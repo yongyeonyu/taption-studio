@@ -7,7 +7,10 @@ nonisolated enum TimelineRenderPerformanceTuning {
         case optimized
     }
 
-    nonisolated static let defaultUsesSubtitleSegmentDrawingGroup = false
+    /// Static subtitle fills and already-rasterized text tiles are bounded to
+    /// one four-viewport page, so keep that page as a Metal-backed drawing
+    /// group. Dynamic selection/trim chrome remains outside this texture.
+    nonisolated static let defaultUsesSubtitleSegmentDrawingGroup = true
     nonisolated static let defaultUsesSubtitleStaticRenderDiagnosticsLogging = true
     nonisolated static let defaultUsesAsyncWaveformCanvas = false
     nonisolated static let defaultUsesAsyncTimelineRulerCanvas = false

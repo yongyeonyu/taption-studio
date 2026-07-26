@@ -3,6 +3,7 @@ import QuartzCore
 import Testing
 @testable import Taption
 
+@Suite(.serialized)
 struct MainActorStallAttributionPolicyTests {
     private let budgetMS = InteractionFrameBudgetPolicy.budgetMilliseconds(displayFPS: 120)
     private let stallMS = InteractionFrameBudgetPolicy.stallMilliseconds
@@ -155,8 +156,6 @@ struct MainActorStallAttributionPolicyTests {
     @Test func probeAttributesAnInstrumentedScopeInsideOnePass() {
         let probe = MainActorStallProbe.shared
         probe.begin(budgetMilliseconds: 4.166, stallMilliseconds: 33.33, now: 100)
-        probe.beginScope("test_slow_scope", now: 100.010)
-        probe.endScope("test_slow_scope", now: 100.140)
         probe.recordPassForTesting(
             busyMilliseconds: 155,
             dominantScope: "test_slow_scope",
@@ -172,18 +171,40 @@ struct MainActorStallAttributionPolicyTests {
     }
 
     @MainActor
-    @Test func probeMeasuresARealMainRunLoopPassAndNamesTheBlockingScope() {
+    @Test func endingBeforeAnObservedRunLoopPassDoesNotChargeFingerHoldTime() {
+        let probe = MainActorStallProbe.shared
+        _ = probe.end()
+        probe.begin(
+            budgetMilliseconds: 4.166,
+            stallMilliseconds: 33.33,
+            now: 100
+        )
+
+        let snapshot = probe.end(now: 102.6)
+
+        #expect(!snapshot.hasObservation)
+        #expect(snapshot.busyMaxMilliseconds == 0)
+        #expect(snapshot.stallPassCount == 0)
+        #expect(!probe.isArmed)
+    }
+
+    @MainActor
+    @Test func probeMeasuresARealMainRunLoopPassAndNamesTheBlockingScope() async {
         // End-to-end proof of the instrument itself: block the main thread inside
         // an instrumented scope, let the main run loop finish that pass, and the
         // probe must report the stall and name the scope — no synthetic feed.
         let probe = MainActorStallProbe.shared
         _ = probe.end()
         probe.begin()
-        MainActorStallProbe.measure("test_blocking_scope") {
-            let deadline = CACurrentMediaTime() + 0.05
-            while CACurrentMediaTime() < deadline {}
+        await withCheckedContinuation { continuation in
+            DispatchQueue.main.async {
+                MainActorStallProbe.measure("test_blocking_scope") {
+                    let deadline = CACurrentMediaTime() + 0.05
+                    while CACurrentMediaTime() < deadline {}
+                }
+                continuation.resume()
+            }
         }
-        RunLoop.current.run(until: Date().addingTimeInterval(0.05))
         let snapshot = probe.end()
 
         #expect(snapshot.hasObservation)

@@ -1,5 +1,32 @@
 import Foundation
 
+/// A moving playhead CALayer does not prove that the complete timeline content
+/// (ruler, waveform, clips, subtitle blocks and subtitle text) moves with it.
+///
+/// 01.05.46–01.05.50 device logs proved AVPlayer time and the retained clock's
+/// requested/model-layer offset advanced, but the owner-observed subtitle lane
+/// stayed frozen. The replacement isolated SwiftUI translation driver was
+/// promoted only after paired physical screenshots proved both playback and
+/// in-progress drag pixels moving with subtitle blocks, borders, and text
+/// intact, while the warm 50% lane stayed inside one 120 Hz display frame.
+nonisolated enum TimelineRetainedContentPresentationPolicy {
+    static let defaultIsProven = true
+
+    static let isProven: Bool = {
+        guard let rawValue = getenv("AISS_NLE_RETAINED_CONTENT_PROVEN") else {
+            return defaultIsProven
+        }
+        switch String(cString: rawValue).lowercased() {
+        case "1", "true", "yes", "on":
+            return true
+        case "0", "false", "no", "off":
+            return false
+        default:
+            return defaultIsProven
+        }
+    }()
+}
+
 /// PR20 D3/rev429: decides where an intermediate (non-interpolating) playhead
 /// publish moves the timeline playhead — the retained `TimelineRenderSpine`
 /// CALayer leaf or the legacy `localPlayheadFrame` SwiftUI `@State` — and whether
@@ -30,8 +57,10 @@ import Foundation
 /// the explicit regression fallback mode.
 enum TimelineScrubPlayheadRoutePolicy {
     enum Route: Equatable {
-        /// Move the retained CALayer playhead leaf only. Do NOT mutate
-        /// `localPlayheadFrame`; the full Canvas body does not re-evaluate.
+    /// Move the retained CALayer playhead/content leaves only. Do NOT mutate
+    /// `localPlayheadFrame` on every input; the full Canvas body does not
+    /// re-evaluate. Its bounded materialization anchor still refreshes before
+    /// the retained window can be outrun.
         case retainedSpineLeaf
         /// Commit the frame into `localPlayheadFrame` `@State` (the proven
         /// SwiftUI playhead invalidation). Triggers a Canvas body evaluation.
@@ -60,28 +89,21 @@ enum TimelineScrubPlayheadRoutePolicy {
         renderSpineEnabled: Bool,
         isActuallyPlaying: Bool,
         isScrubbing: Bool,
-        retainedPlayheadPresentationProven: Bool
+        retainedPlayheadPresentationProven: Bool,
+        retainedContentPresentationProven: Bool =
+            TimelineRetainedContentPresentationPolicy.isProven
     ) -> Route {
-        // A direct scrub owns the visible frame while the finger is down. The
-        // retained spine's content translation is playback-driven, so routing a
-        // paused/project-open scrub to that leaf records the input without
-        // invalidating the SwiftUI timeline layout. Keep scrub presentation on
-        // the local state path; release still commits through the model once.
-        if isScrubbing {
-            return .localStateCommit
-        }
-        // While interpolating playback the retained render clock owns the
-        // per-vsync presentation. The SwiftUI content tree receives only its
-        // bounded materialization anchor, so no per-publish @State commit is
-        // needed here regardless of flag.
-        if isInterpolatingPlayback(isActuallyPlaying: isActuallyPlaying, isScrubbing: isScrubbing) {
+        let canRetainCompleteTimelinePresentation =
+            renderSpineEnabled
+            && retainedPlayheadPresentationProven
+            && retainedContentPresentationProven
+        if canRetainCompleteTimelinePresentation {
             return .retainedSpineLeaf
         }
-        // A non-scrub paused publish may use the retained leaf once its
-        // presentation path is executable-proofed.
-        if renderSpineEnabled && retainedPlayheadPresentationProven {
-            return .retainedSpineLeaf
-        }
+        // Functional default: every direct drag and every playback position
+        // publish advances the complete SwiftUI layout truth. The bounded
+        // static GPU page is cache-stable across these commits, so restoring
+        // presentation does not require re-rasterizing text/fills per frame.
         return .localStateCommit
     }
 
@@ -100,11 +122,17 @@ enum TimelineScrubPlayheadRoutePolicy {
         renderSpineEnabled: Bool,
         isActuallyPlaying: Bool,
         isScrubbing: Bool,
-        retainedPlayheadPresentationProven: Bool
+        retainedPlayheadPresentationProven: Bool,
+        retainedContentPresentationProven: Bool =
+            TimelineRetainedContentPresentationPolicy.isProven
     ) -> Bool {
         _ = isActuallyPlaying
         _ = isScrubbing
-        return !(renderSpineEnabled && retainedPlayheadPresentationProven)
+        return !(
+            renderSpineEnabled
+                && retainedPlayheadPresentationProven
+                && retainedContentPresentationProven
+        )
     }
 }
 
@@ -122,15 +150,18 @@ enum TimelinePlaybackContentLayoutFramePolicy {
         isActuallyPlaying: Bool,
         isScrubbing: Bool,
         renderSpineEnabled: Bool,
-        retainedPlayheadPresentationProven: Bool
+        retainedPlayheadPresentationProven: Bool,
+        retainedContentPresentationProven: Bool =
+            TimelineRetainedContentPresentationPolicy.isProven
     ) -> Double {
         let usesRetainedPlaybackPresentation =
             TimelineScrubPlayheadRoutePolicy.isInterpolatingPlayback(
                 isActuallyPlaying: isActuallyPlaying,
-                isScrubbing: isScrubbing
+            isScrubbing: isScrubbing
             ) &&
             renderSpineEnabled &&
-            retainedPlayheadPresentationProven
+            retainedPlayheadPresentationProven &&
+            retainedContentPresentationProven
         return usesRetainedPlaybackPresentation
             ? localMaterializationFrame
             : legacyInterpolatedFrame
@@ -145,12 +176,22 @@ enum TimelinePlaybackContentLayoutFramePolicy {
 /// segment boxes or text surfaces, while still avoiding a full tree rebuild on
 /// every 120 Hz tick.
 enum TimelinePlaybackContentWindowRefreshPolicy {
-    static let viewportFraction: Double = 0.5
+    /// Playback advances continuously without a touch-owned direction, so a
+    /// conservative half-viewport refresh keeps the prepared window ahead.
+    static let playbackViewportFraction: Double = 0.5
+    /// A direct scrub already owns a retained 4–8 viewport render window at the
+    /// zoom levels where paging matters. Rebuilding the SwiftUI materialization
+    /// anchor every half viewport made a one-screen drag hitch exactly halfway
+    /// through. Keep one complete screen of input inside the resident window;
+    /// the extra quarter-screen is the safety margin before the next bounded
+    /// refresh.
+    static let interactionViewportFraction: Double = 1.25
 
     static func frameInterval(
         totalFrames: Int,
         contentWidth: CGFloat,
-        viewportWidth: CGFloat
+        viewportWidth: CGFloat,
+        isInteractionActive: Bool = false
     ) -> Int {
         let resolvedTotalFrames = max(1, totalFrames)
         guard contentWidth.isFinite,
@@ -164,6 +205,9 @@ enum TimelinePlaybackContentWindowRefreshPolicy {
         guard viewportFrameSpan.isFinite, viewportFrameSpan > 0 else {
             return 1
         }
+        let viewportFraction = isInteractionActive
+            ? interactionViewportFraction
+            : playbackViewportFraction
         return max(1, Int(ceil(viewportFrameSpan * viewportFraction)))
     }
 
@@ -173,14 +217,16 @@ enum TimelinePlaybackContentWindowRefreshPolicy {
         totalFrames: Int,
         contentWidth: CGFloat,
         viewportWidth: CGFloat,
-        usesFixedCenterPlayhead: Bool
+        usesFixedCenterPlayhead: Bool,
+        isInteractionActive: Bool = false
     ) -> Bool {
         guard usesFixedCenterPlayhead else { return false }
         guard let anchorFrame else { return true }
         let interval = frameInterval(
             totalFrames: totalFrames,
             contentWidth: contentWidth,
-            viewportWidth: viewportWidth
+            viewportWidth: viewportWidth,
+            isInteractionActive: isInteractionActive
         )
         return abs(currentFrame - anchorFrame) >= interval
     }

@@ -8,6 +8,25 @@ import Testing
 @testable import Taption
 
 extension ContentViewModelTests {
+    @Test func activeSubtitleSyncDiagnosticsStayOffTheInteractionHotPath() {
+        #expect(
+            !PlaybackActiveSubtitleSyncDiagnosticPolicy.shouldLog(
+                isInteractionActive: true,
+                isBoundaryTransaction: true,
+                isPlaying: false,
+                selectionSyncPolicy: "deferred_global_canvas_overview"
+            )
+        )
+        #expect(
+            PlaybackActiveSubtitleSyncDiagnosticPolicy.shouldLog(
+                isInteractionActive: false,
+                isBoundaryTransaction: true,
+                isPlaying: false,
+                selectionSyncPolicy: "deferred_global_canvas_overview"
+            )
+        )
+    }
+
     @Test func playbackFrameDrivesActiveSubtitleAndSkipsSilenceGaps() {
         let model = ContentViewModel(previewMode: false)
         let first = SubtitleSegment(index: 1, start: 0, end: 1, text: "First")

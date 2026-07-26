@@ -199,8 +199,9 @@ final class TimelineRenderSpineTests: XCTestCase {
 
     func testClockPublishesSameContentTranslationUsedByCenteredPlayhead() {
         let clock = TimelineRenderClock()
+        let owner = NSObject()
         var received: [TimelineFrameInput] = []
-        clock.setContentTranslationConsumer { _, input in received.append(input) }
+        clock.setContentTranslationConsumer(owner: owner) { _, input in received.append(input) }
         let snapshot = TimelineSnapshot(
             documentVersion: 1,
             totalFrames: 300,
@@ -231,6 +232,42 @@ final class TimelineRenderSpineTests: XCTestCase {
         XCTAssertEqual(playingInput?.playheadScreenX(snapshot: snapshot), 300)
     }
 
+    func testStaleContentHostCannotClearReplacementSubtitleTransform() {
+        let clock = TimelineRenderClock()
+        let staleOwner = NSObject()
+        let activeOwner = NSObject()
+        var staleCount = 0
+        var activeCount = 0
+        clock.setContentTranslationConsumer(owner: staleOwner) { _, _ in
+            staleCount += 1
+        }
+        clock.setContentTranslationConsumer(owner: activeOwner) { _, _ in
+            activeCount += 1
+        }
+
+        // SwiftUI may dismantle an old presentation driver after its
+        // replacement has already registered. That late teardown must not
+        // unregister the active subtitle-segment driver.
+        clock.removeContentTranslationConsumer(owner: staleOwner)
+        clock.updateSnapshot(TimelineSnapshot(
+            documentVersion: 1,
+            totalFrames: 300,
+            fps: 30,
+            segments: [],
+            clips: []
+        ))
+        clock.updateViewport(
+            contentOffsetX: 0,
+            contentWidth: 6_000,
+            viewportWidth: 600,
+            fallbackTime: 2,
+            isPlaying: false
+        )
+
+        XCTAssertEqual(staleCount, 0)
+        XCTAssertEqual(activeCount, 1)
+    }
+
     func testContentTranslationDriverAppliesOnlyFiniteChangedOffsets() {
         let driver = TimelineContentTranslationDriver(contentOffsetX: 12)
         let finiteInput = TimelineFrameInput(
@@ -254,9 +291,18 @@ final class TimelineRenderSpineTests: XCTestCase {
         )
         driver.apply(invalidInput)
         XCTAssertEqual(driver.contentOffsetX, -45)
+
+        #if DEBUG
+        let snapshot = driver.retainedContentPresentationSnapshot
+        XCTAssertEqual(snapshot.sampleCount, 1)
+        XCTAssertEqual(snapshot.appliedOffsetX, -45)
+        XCTAssertEqual(snapshot.layerOffsetX, -45)
+        XCTAssertEqual(snapshot.reverseDirectionCount, 0)
+        XCTAssertEqual(snapshot.layerMismatchCount, 0)
+        #endif
     }
 
-    func testContentTranslationGPUBackingStaysViewportBounded() {
+    func testRetainedScrollHostOwnsKnownTimelineSurfacesAtEveryContentWidth() {
         XCTAssertTrue(
             TimelineContentTranslationRenderPolicy.usesBoundedGPUBacking(
                 contentWidth: 1_366,
@@ -271,14 +317,14 @@ final class TimelineRenderSpineTests: XCTestCase {
                 surfaceRole: "waveform_panel"
             )
         )
-        XCTAssertFalse(
+        XCTAssertTrue(
             TimelineContentTranslationRenderPolicy.usesBoundedGPUBacking(
                 contentWidth: 4_099,
                 viewportWidth: 1_366,
                 surfaceRole: "waveform_panel"
             )
         )
-        XCTAssertFalse(
+        XCTAssertTrue(
             TimelineContentTranslationRenderPolicy.usesBoundedGPUBacking(
                 contentWidth: 96_000,
                 viewportWidth: 1_366,
@@ -299,12 +345,58 @@ final class TimelineRenderSpineTests: XCTestCase {
                 surfaceRole: "subtitle_frame_track"
             )
         )
+        XCTAssertTrue(
+            TimelineContentTranslationRenderPolicy.usesBoundedGPUBacking(
+                contentWidth: 96_000,
+                viewportWidth: 1_366,
+                surfaceRole: "subtitle_frame_track"
+            )
+        )
         XCTAssertFalse(
             TimelineContentTranslationRenderPolicy.usesBoundedGPUBacking(
                 contentWidth: 1_366,
                 viewportWidth: 1_366,
                 surfaceRole: "future_timeline_surface"
             )
+        )
+    }
+
+    func testRetainedScrollGeometryKeepsFixedCenterEdgeInsetsAndExactOffset() {
+        XCTAssertEqual(
+            TimelineRetainedContentScrollGeometry.horizontalInset(
+                viewportWidth: 1_366
+            ),
+            683
+        )
+        XCTAssertEqual(
+            TimelineRetainedContentScrollGeometry.scrollOffsetX(
+                contentOffsetX: 683,
+                contentWidth: 96_000,
+                viewportWidth: 1_366
+            ),
+            -683
+        )
+        XCTAssertEqual(
+            TimelineRetainedContentScrollGeometry.scrollOffsetX(
+                contentOffsetX: -47_317,
+                contentWidth: 96_000,
+                viewportWidth: 1_366
+            ),
+            47_317
+        )
+        XCTAssertEqual(
+            TimelineRetainedContentScrollGeometry.scrollOffsetX(
+                contentOffsetX: -95_317,
+                contentWidth: 96_000,
+                viewportWidth: 1_366
+            ),
+            95_317
+        )
+        XCTAssertEqual(
+            TimelineRetainedContentScrollGeometry.visualContentOffsetX(
+                scrollOffsetX: 47_317
+            ),
+            -47_317
         )
     }
 
@@ -353,6 +445,78 @@ final class TimelineRenderSpineTests: XCTestCase {
 
         XCTAssertEqual(clock.lateTickCount, 1)
         XCTAssertGreaterThanOrEqual(clock.maxTickGapMs, 250)
+    }
+
+    func testClockHealthLogPolicyAllowsIdleCadenceTicks() {
+        XCTAssertTrue(
+            TimelineRenderClockHealthLogPolicy.shouldLog(
+                tickCount: 1,
+                isRenderSpineEnabled: true,
+                isInteractionActive: false
+            )
+        )
+        XCTAssertTrue(
+            TimelineRenderClockHealthLogPolicy.shouldLog(
+                tickCount: 60,
+                isRenderSpineEnabled: true,
+                isInteractionActive: false
+            )
+        )
+        XCTAssertFalse(
+            TimelineRenderClockHealthLogPolicy.shouldLog(
+                tickCount: 59,
+                isRenderSpineEnabled: true,
+                isInteractionActive: false
+            )
+        )
+    }
+
+    func testClockHealthLogPolicySuppressesActiveInteractionTicks() {
+        XCTAssertFalse(
+            TimelineRenderClockHealthLogPolicy.shouldLog(
+                tickCount: 1,
+                isRenderSpineEnabled: true,
+                isInteractionActive: true
+            )
+        )
+        XCTAssertFalse(
+            TimelineRenderClockHealthLogPolicy.shouldLog(
+                tickCount: 60,
+                isRenderSpineEnabled: true,
+                isInteractionActive: true
+            )
+        )
+    }
+
+    func testClockHealthLogPolicyRequiresRenderSpine() {
+        XCTAssertFalse(
+            TimelineRenderClockHealthLogPolicy.shouldLog(
+                tickCount: 1,
+                isRenderSpineEnabled: false,
+                isInteractionActive: false
+            )
+        )
+    }
+
+    func testEngineProfileLogPolicyNeverRunsOnActiveInteraction() {
+        XCTAssertTrue(
+            TimelineEngineProfileLogPolicy.shouldLog(
+                sampleCount: 1,
+                isInteractionActive: false
+            )
+        )
+        XCTAssertTrue(
+            TimelineEngineProfileLogPolicy.shouldLog(
+                sampleCount: 60,
+                isInteractionActive: false
+            )
+        )
+        XCTAssertFalse(
+            TimelineEngineProfileLogPolicy.shouldLog(
+                sampleCount: 60,
+                isInteractionActive: true
+            )
+        )
     }
 
     func testSpineFlagDefaultsOn() {
@@ -411,6 +575,40 @@ final class TimelineRenderSpineTests: XCTestCase {
         XCTAssertEqual(playhead?.isHidden, false)
         XCTAssertEqual(playhead?.position.x, 50)
         XCTAssertTrue(playhead?.position.x.isFinite ?? false)
+    }
+
+    func testHostViewCommitsTailGeometryWithoutWaitingForAnotherFrameTick() {
+        let view = TimelineTrackHostUIView()
+        view.configurePlayhead(color: .red, topY: 12, height: 100)
+        let snapshot = TimelineSnapshot(
+            documentVersion: 1,
+            totalFrames: 100,
+            fps: 30,
+            segments: [],
+            clips: []
+        )
+        view.applyFrame(
+            snapshot: snapshot,
+            frameInput: TimelineFrameInput(
+                playheadTime: 1,
+                playheadFrame: 50,
+                contentOffsetX: 0,
+                contentWidth: 800,
+                viewportWidth: 800,
+                isPlaying: false
+            )
+        )
+
+        let playhead = view.layer.sublayers?.first
+        XCTAssertEqual(playhead?.position, CGPoint(x: 400, y: 12))
+        XCTAssertEqual(playhead?.bounds.height, 100)
+
+        // Resizing/restoring the ㄴ handle does not necessarily publish a new
+        // media frame. The retained tail must still move and resize now.
+        view.configurePlayhead(color: .green, topY: 64, height: 220)
+
+        XCTAssertEqual(playhead?.position, CGPoint(x: 400, y: 64))
+        XCTAssertEqual(playhead?.bounds.height, 220)
     }
 
     func testHostViewHidesPlayheadWhenSnapshotHasNoFrames() {

@@ -1,6 +1,32 @@
 import SwiftUI
 import UIKit
 
+/// The subtitle-row delete control keeps its established 28-point touch target
+/// while presenting a visually quieter control than the global editor close
+/// button. Selection owns the outline; an inactive row keeps only its dim fill
+/// and symbol so a retained scrub transcript cannot look fully selected.
+nonisolated enum SubtitleEditorDeleteControlVisualContract {
+    static let hitTargetSize = EditorCloseIndicatorVisualContract.hitTargetSize
+    static let visualScale: CGFloat = 0.8
+    static let visualDiameter =
+        EditorCloseIndicatorVisualContract.hitTargetSize * visualScale
+    static let symbolSize =
+        EditorCloseIndicatorVisualContract.symbolSize * visualScale
+
+    static func drawsBorder(isSelected: Bool) -> Bool {
+        isSelected
+    }
+
+    static func visualFrame(in hitTargetFrame: CGRect) -> CGRect {
+        CGRect(
+            x: hitTargetFrame.midX - visualDiameter / 2,
+            y: hitTargetFrame.midY - visualDiameter / 2,
+            width: visualDiameter,
+            height: visualDiameter
+        )
+    }
+}
+
 struct SubtitleEditorTextTapRecognizerOverlay: UIViewRepresentable {
     var onSingleTap: () -> Void
     var onDoubleTap: () -> Void
@@ -192,8 +218,10 @@ extension SubtitleEditorRowView {
 
             if !segment.isGap && !warningMessages.isEmpty {
                 Button {
-                    onShowWarnings(segment.id, displayIndex, warningMessages)
                     isWarningPopoverPresented = true
+                    DispatchQueue.main.async {
+                        onShowWarnings(segment.id, displayIndex, warningMessages)
+                    }
                 } label: {
                     Image(systemName: "exclamationmark.triangle.fill")
                         .font(.system(
@@ -788,18 +816,26 @@ private struct SubtitleEditorCircularDeleteButton: View {
             ZStack {
                 Circle()
                     .fill(editorInterfaceSettings.palette.popupBackground.opacity(0.92))
-                Circle()
-                    .stroke(editorInterfaceSettings.palette.border, lineWidth: 1)
+                if SubtitleEditorDeleteControlVisualContract.drawsBorder(
+                    isSelected: isEnabled
+                ) {
+                    Circle()
+                        .stroke(editorInterfaceSettings.palette.border, lineWidth: 1)
+                }
                 Image(systemName: "xmark")
                     .font(.system(
-                        size: EditorCloseIndicatorVisualContract.symbolSize,
+                        size: SubtitleEditorDeleteControlVisualContract.symbolSize,
                         weight: .bold
                     ))
                     .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
             }
             .frame(
-                width: EditorCloseIndicatorVisualContract.hitTargetSize,
-                height: EditorCloseIndicatorVisualContract.hitTargetSize
+                width: SubtitleEditorDeleteControlVisualContract.visualDiameter,
+                height: SubtitleEditorDeleteControlVisualContract.visualDiameter
+            )
+            .frame(
+                width: SubtitleEditorDeleteControlVisualContract.hitTargetSize,
+                height: SubtitleEditorDeleteControlVisualContract.hitTargetSize
             )
             .contentShape(Circle())
             .opacity(isEnabled ? 1 : 0.42)

@@ -129,9 +129,18 @@ nonisolated enum SubtitleEditorScrollFollowPolicy {
         selectedSubtitleID: UUID?,
         activeSubtitleID: UUID?,
         isManualScrollActive: Bool,
-        source: SubtitleEditorScrollFollowSource
+        source: SubtitleEditorScrollFollowSource,
+        usesRetainedScrubTranscript: Bool = false
     ) -> Bool {
         guard selectedSubtitleID != nil || activeSubtitleID != nil else {
+            return false
+        }
+        if usesRetainedScrubTranscript,
+           source == .globalCanvas || source == .timelineTrackpad {
+            // The normal-mode scrub surface is a retained transcript. Moving
+            // the virtualized UIScrollView on every navigation frame would
+            // both let the highlight escape the viewport between boundaries
+            // and reintroduce the measured subtitle-editor hitch.
             return false
         }
         if source == .globalCanvas {
@@ -144,14 +153,14 @@ nonisolated enum SubtitleEditorScrollFollowPolicy {
         source: SubtitleEditorScrollFollowSource,
         targetReason: SubtitleEditorVisibleTargetRequest.Reason? = nil
     ) -> SubtitleEditorSelectionFollowBehavior {
-        if source == .timelineTrackpad,
-           targetReason == .editingTimeline || targetReason == .editingSubtitleEditor {
+        if source == .timelineTrackpad {
             return .center
         }
         return switch source {
-        case .timelineTrackpad, .keyboardNavigation:
+        case .keyboardNavigation:
             .keepVisible(padding: trackpadKeepVisiblePadding)
-        case .none, .globalCanvas, .playback, .historyEdit, .editorSelection,
+        case .none, .globalCanvas, .timelineTrackpad, .playback,
+                .historyEdit, .editorSelection,
                 .editingEntry, .boundaryJump:
             .center
         }
@@ -216,4 +225,50 @@ nonisolated enum SubtitleEditorScrollFollowPolicy {
 
         return nil
     }
+}
+
+/// Center-follow geometry for the retained normal-mode scrub transcript.
+/// The collection owns every surrounding row, so changing the active subtitle
+/// translates one continuous transcript instead of replacing a synthetic
+/// center row. First/last-row section insets make the same calculation valid at
+/// both document boundaries.
+nonisolated enum SubtitleEditorScrubTranscriptFollowPolicy {
+    /// Allows the root SwiftUI list one update turn to install its final
+    /// centered offset before the retained scrub transcript stands down.
+    static let finalHandoffDelay: TimeInterval = 0.05
+
+    static func centeredContentOffset(
+        rowCenterY: CGFloat,
+        contentHeight: CGFloat,
+        viewportHeight: CGFloat
+    ) -> CGFloat {
+        let resolvedViewportHeight = max(0, viewportHeight)
+        let maximumOffset = max(0, contentHeight - resolvedViewportHeight)
+        return min(
+            max(0, rowCenterY - resolvedViewportHeight / 2),
+            maximumOffset
+        )
+    }
+
+    static func drawsSelectionChrome(isGap: Bool) -> Bool {
+        !isGap
+    }
+
+    @MainActor
+    static func selectionChromeFrame(in rowBounds: CGRect) -> CGRect {
+        let leftInset =
+            SubtitleEditorPanelLayoutMetrics.selectionSafeHorizontalInset
+        let rightInset =
+            SubtitleEditorPanelLayoutMetrics.selectionSafeHorizontalInset
+            + SubtitleEditorPanelLayoutMetrics.rowContentTrailingPadding
+        let verticalInset =
+            SubtitleEditorPanelLayoutMetrics.selectionSafeVerticalInset
+        return CGRect(
+            x: rowBounds.minX + leftInset,
+            y: rowBounds.minY + verticalInset,
+            width: max(0, rowBounds.width - leftInset - rightInset),
+            height: max(0, rowBounds.height - verticalInset * 2)
+        )
+    }
+
 }

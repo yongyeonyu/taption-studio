@@ -577,6 +577,7 @@ struct SubtitleVideoExportRendererTests {
             forceActualRenderInTests: true
         )
         defer { try? FileManager.default.removeItem(at: outputURL.deletingLastPathComponent()) }
+        defer { try? FileManager.default.removeItem(at: outputURL.deletingLastPathComponent()) }
 
         let attributes = try FileManager.default.attributesOfItem(atPath: outputURL.path)
         let size = try #require(attributes[.size] as? NSNumber)
@@ -614,13 +615,20 @@ struct SubtitleVideoExportRendererTests {
             settings: settings,
             forceActualRenderInTests: true
         )
-        defer { try? FileManager.default.removeItem(at: outputURL.deletingLastPathComponent()) }
 
         let asset = AVURLAsset(url: outputURL)
         let videoTracks = try await asset.loadTracks(withMediaType: .video)
         let videoTrack = try #require(videoTracks.first)
         let preferredTransform = try await videoTrack.load(.preferredTransform)
         #expect(preferredTransform == .identity)
+
+        let imageGenerator = AVAssetImageGenerator(asset: asset)
+        imageGenerator.appliesPreferredTrackTransform = true
+        let displayedImage = try await imageGenerator.image(
+            at: CMTime(seconds: 0.1, preferredTimescale: 600)
+        ).image
+        let displayedInk = try #require(overlayInkProfile(of: displayedImage))
+        #expect(displayedInk.bottomGlyphEdgeInk > displayedInk.topGlyphEdgeInk)
 
         let formatDescriptions = try await videoTrack.load(.formatDescriptions)
         let formatDescription = try #require(formatDescriptions.first)
@@ -856,13 +864,14 @@ struct SubtitleVideoExportRendererTests {
         #expect(ink.inkPixels > 0)
         #expect(ink.leftInk > ink.rightInk)
         #expect(ink.centroidCol < Double(ink.width) / 2)
+        #expect(ink.bottomGlyphEdgeInk > ink.topGlyphEdgeInk)
     }
 
     @Test func clearPixelBufferKeepsImageUprightNonMirroredAndPreservesAlpha() throws {
         let size = 16
-        // Source: opaque red only in the VISUAL top-LEFT quadrant, transparent
-        // everywhere else. bitmapContext has a bottom-left origin (no flip), so CG
-        // y in [size/2, size] is the visual top and x in [0, size/2] is the left.
+        // Source: opaque red only in the visual top-left quadrant, transparent
+        // everywhere else. The Quartz bitmap source uses a bottom-left user
+        // space, so its upper half maps to the first displayed rows.
         let context = try #require(SubtitleVideoExportRenderBuffers.bitmapContext(width: size, height: size))
         context.clear(CGRect(x: 0, y: 0, width: size, height: size))
         context.setFillColor(CGColor(red: 1, green: 0, blue: 0, alpha: 1))
@@ -1152,6 +1161,8 @@ private struct OverlayInkProfile {
     let bottomInk: Int
     let leftInk: Int
     let rightInk: Int
+    let topGlyphEdgeInk: Int
+    let bottomGlyphEdgeInk: Int
 }
 
 private func overlayInkProfile(of image: CGImage) -> OverlayInkProfile? {
@@ -1186,12 +1197,14 @@ private func overlayInkProfile(of image: CGImage) -> OverlayInkProfile? {
     var bottomInk = 0
     var leftInk = 0
     var rightInk = 0
+    var inkByRow = [Int](repeating: 0, count: height)
     for row in 0..<height {
         for col in 0..<width {
             // RGBA readback: alpha is the last byte of each pixel.
             let alpha = data[row * bytesPerRow + col * 4 + 3]
             if alpha > 16 {
                 inkPixels += 1
+                inkByRow[row] += 1
                 sumRow += Double(row)
                 sumCol += Double(col)
                 if row < height / 2 { topInk += 1 } else { bottomInk += 1 }
@@ -1199,6 +1212,7 @@ private func overlayInkProfile(of image: CGImage) -> OverlayInkProfile? {
             }
         }
     }
+    let glyphEdgeInk = glyphEdgeInkCounts(inkByRow: inkByRow)
     return OverlayInkProfile(
         width: width,
         height: height,
@@ -1209,7 +1223,9 @@ private func overlayInkProfile(of image: CGImage) -> OverlayInkProfile? {
         topInk: topInk,
         bottomInk: bottomInk,
         leftInk: leftInk,
-        rightInk: rightInk
+        rightInk: rightInk,
+        topGlyphEdgeInk: glyphEdgeInk.top,
+        bottomGlyphEdgeInk: glyphEdgeInk.bottom
     )
 }
 
@@ -1238,6 +1254,7 @@ private func overlayInkProfile(of pixelBuffer: CVPixelBuffer) -> OverlayInkProfi
     var bottomInk = 0
     var leftInk = 0
     var rightInk = 0
+    var inkByRow = [Int](repeating: 0, count: height)
 
     for row in 0..<height {
         for col in 0..<width {
@@ -1245,6 +1262,7 @@ private func overlayInkProfile(of pixelBuffer: CVPixelBuffer) -> OverlayInkProfi
             let alpha = bytes[row * bytesPerRow + col * 4 + 3]
             if alpha > 16 {
                 inkPixels += 1
+                inkByRow[row] += 1
                 sumRow += Double(row)
                 sumCol += Double(col)
                 if row < height / 2 { topInk += 1 } else { bottomInk += 1 }
@@ -1253,6 +1271,7 @@ private func overlayInkProfile(of pixelBuffer: CVPixelBuffer) -> OverlayInkProfi
         }
     }
 
+    let glyphEdgeInk = glyphEdgeInkCounts(inkByRow: inkByRow)
     return OverlayInkProfile(
         width: width,
         height: height,
@@ -1263,6 +1282,23 @@ private func overlayInkProfile(of pixelBuffer: CVPixelBuffer) -> OverlayInkProfi
         topInk: topInk,
         bottomInk: bottomInk,
         leftInk: leftInk,
-        rightInk: rightInk
+        rightInk: rightInk,
+        topGlyphEdgeInk: glyphEdgeInk.top,
+        bottomGlyphEdgeInk: glyphEdgeInk.bottom
+    )
+}
+
+private func glyphEdgeInkCounts(inkByRow: [Int]) -> (top: Int, bottom: Int) {
+    guard let firstInkRow = inkByRow.firstIndex(where: { $0 > 0 }),
+          let lastInkRow = inkByRow.lastIndex(where: { $0 > 0 }) else {
+        return (0, 0)
+    }
+    let glyphHeight = lastInkRow - firstInkRow + 1
+    let edgeBandHeight = max(1, glyphHeight / 4)
+    let topEnd = min(lastInkRow + 1, firstInkRow + edgeBandHeight)
+    let bottomStart = max(firstInkRow, lastInkRow - edgeBandHeight + 1)
+    return (
+        inkByRow[firstInkRow..<topEnd].reduce(0, +),
+        inkByRow[bottomStart...lastInkRow].reduce(0, +)
     )
 }

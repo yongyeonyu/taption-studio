@@ -123,6 +123,70 @@ final class NLEMultisourceCompositionBuilderTests: XCTestCase {
         XCTAssertEqual(runs.map(\.clipCount), [1, 1])
     }
 
+    func testCoalescesContiguousSameSourceClipsIntoOneVideoRun() {
+        let sourceURL = temporaryURL(filename: "continuous-video-source.mp4")
+        let first = mappedClip(
+            id: "first",
+            sourceURL: sourceURL,
+            displayName: "continuous-video-source.mp4",
+            timelineStartFrame: 0,
+            timelineEndFrame: 100,
+            sourceStartFrame: 0,
+            sourceFrameCount: 100,
+            sourceMediaFrameCount: 200
+        )
+        let second = mappedClip(
+            id: "second",
+            sourceURL: sourceURL,
+            displayName: "continuous-video-source.mp4",
+            order: 1,
+            timelineStartFrame: 100,
+            timelineEndFrame: 200,
+            sourceStartFrame: 100,
+            sourceFrameCount: 100,
+            sourceMediaFrameCount: 200
+        )
+
+        let runs = NLEMultisourceCompositionBuilder.videoRuns(for: [first, second])
+
+        XCTAssertEqual(runs.count, 1)
+        XCTAssertEqual(runs.first?.clipIDs, ["first", "second"])
+        XCTAssertEqual(runs.first?.timelineStartFrame, 0)
+        XCTAssertEqual(runs.first?.timelineEndFrame, 200)
+        XCTAssertEqual(runs.first?.sourceStartFrame, 0)
+        XCTAssertEqual(runs.first?.sourceEndFrame, 200)
+    }
+
+    func testKeepsDifferentPlaybackRatesAsSeparateVideoRuns() {
+        let sourceURL = temporaryURL(filename: "rate-change-source.mp4")
+        let first = mappedClip(
+            id: "first",
+            sourceURL: sourceURL,
+            displayName: "rate-change-source.mp4",
+            timelineStartFrame: 0,
+            timelineEndFrame: 100,
+            sourceStartFrame: 0,
+            sourceFrameCount: 100,
+            sourceMediaFrameCount: 300
+        )
+        let second = mappedClip(
+            id: "second",
+            sourceURL: sourceURL,
+            displayName: "rate-change-source.mp4",
+            order: 1,
+            timelineStartFrame: 100,
+            timelineEndFrame: 200,
+            sourceStartFrame: 100,
+            sourceFrameCount: 200,
+            sourceMediaFrameCount: 300
+        )
+
+        let runs = NLEMultisourceCompositionBuilder.videoRuns(for: [first, second])
+
+        XCTAssertEqual(runs.count, 2)
+        XCTAssertEqual(runs.map(\.clipCount), [1, 1])
+    }
+
     func testMapsFullSourceRangeToExactFrameDerivedTimelineRange() throws {
         let sourceRange = CMTimeRange(
             start: .zero,
@@ -225,6 +289,47 @@ final class NLEMultisourceCompositionBuilderTests: XCTestCase {
         XCTAssertEqual(secondSegment.timeMapping.target.duration.seconds, 10.0 / 30.0, accuracy: 0.02)
         XCTAssertEqual(secondSegment.timeMapping.source.start.seconds, 5.0 / 30.0, accuracy: 0.02)
         XCTAssertEqual(secondSegment.timeMapping.source.duration.seconds, 10.0 / 30.0, accuracy: 0.02)
+    }
+
+    func testBuildCoalescesOrdinaryCutIntoOneContinuousVideoSegment() async throws {
+        let sourceURL = temporaryURL(filename: "continuous-cut-source.mp4")
+        try await makeTinyVideo(at: sourceURL, frameCount: 60)
+        let firstClip = mappedClip(
+            id: "clip_first",
+            sourceURL: sourceURL,
+            displayName: "continuous-cut-source.mp4",
+            timelineStartFrame: 0,
+            timelineEndFrame: 30,
+            sourceStartFrame: 0,
+            sourceFrameCount: 30,
+            sourceMediaFrameCount: 60
+        )
+        let secondClip = mappedClip(
+            id: "clip_second",
+            sourceURL: sourceURL,
+            displayName: "continuous-cut-source.mp4",
+            order: 1,
+            timelineStartFrame: 30,
+            timelineEndFrame: 60,
+            sourceStartFrame: 30,
+            sourceFrameCount: 30,
+            sourceMediaFrameCount: 60
+        )
+
+        let composition = try await NLEMultisourceCompositionBuilder.build(
+            clips: [firstClip, secondClip],
+            assetForClip: { _ in AVURLAsset(url: sourceURL) },
+            timelineFPS: 30
+        )
+
+        let videoTracks = try await composition.loadTracks(withMediaType: .video)
+        let videoTrack = try XCTUnwrap(videoTracks.first)
+        let segment = try XCTUnwrap(videoTrack.segments.first)
+        XCTAssertEqual(videoTrack.segments.count, 1)
+        XCTAssertEqual(segment.timeMapping.target.start.seconds, 0, accuracy: 0.001)
+        XCTAssertEqual(segment.timeMapping.target.duration.seconds, 2, accuracy: 0.02)
+        XCTAssertEqual(segment.timeMapping.source.start.seconds, 0, accuracy: 0.001)
+        XCTAssertEqual(segment.timeMapping.source.duration.seconds, 2, accuracy: 0.02)
     }
 
     func testBuildsCompositionWithTimelineGap() async throws {

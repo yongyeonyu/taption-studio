@@ -553,6 +553,11 @@ enum SubtitleSegmentTrackStaticFillPrimitiveFactory {
         let subtitleBoundarySignature = subtitleBoundaryColor.rgbaDiagnosticsSignature
             + signatureModeSuffix
             + ":subtitle-boundary"
+        let gapBoundaryColor = UIColor(palette.gapStroke)
+            .resolvedColor(with: traitCollection)
+        let gapBoundarySignature = gapBoundaryColor.rgbaDiagnosticsSignature
+            + signatureModeSuffix
+            + ":gap-boundary"
         let subtitleBoundaryWidth = 1 / max(1, displayScale)
 
         var primitives: [SegmentTimelineStaticFillPrimitive] = []
@@ -592,18 +597,18 @@ enum SubtitleSegmentTrackStaticFillPrimitiveFactory {
                 rect: block.rect,
                 fillColor: fillColor,
                 fillColorSignature: fillColorSignature,
-                strokeColor: block.segment.isGap || allowsTimelineEditing
-                    ? nil
+                // Bake the neutral one-pixel border into the resident static
+                // page in edit mode too. Selection/overlap/trim chrome remains
+                // a thin dynamic overlay above it, but a late dynamic update
+                // can no longer make every segment outline disappear.
+                strokeColor: block.segment.isGap
+                    ? gapBoundaryColor
                     : subtitleBoundaryColor,
-                strokeColorSignature: block.segment.isGap || allowsTimelineEditing
-                    ? nil
+                strokeColorSignature: block.segment.isGap
+                    ? gapBoundarySignature
                     : subtitleBoundarySignature,
-                strokeWidth: block.segment.isGap || allowsTimelineEditing
-                    ? 0
-                    : subtitleBoundaryWidth,
-                strokeRect: block.segment.isGap || allowsTimelineEditing
-                    ? nil
-                    : block.rect
+                strokeWidth: subtitleBoundaryWidth,
+                strokeRect: block.rect
             ))
             for separatorX in block.internalSeparatorXs where separatorX.isFinite {
                 primitives.append(

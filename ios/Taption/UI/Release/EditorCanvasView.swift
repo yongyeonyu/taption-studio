@@ -358,6 +358,7 @@ struct EditorCanvasView: View {
     /// VideoPlayerPanelView's onCanvasControlsPresentationChanged callback,
     /// so the playhead widget overlay yields instead of covering the popover.
     @State var isVideoCanvasSettingsPopoverPresented = false
+    @State var isVideoCanvasOutsideDismissArmed = false
     @State var videoCanvasSettingsInteractionFrame: CGRect?
     @State private var handledBetaDeviceTestEditModeProbeRequestID: UUID?
     @State private var handledBetaDeviceTestVideoInfoProbeRequestID: UUID?
@@ -941,6 +942,7 @@ struct EditorCanvasView: View {
             }
             .overlay {
                 if isVideoCanvasSettingsPopoverPresented,
+                   isVideoCanvasOutsideDismissArmed,
                    let videoCanvasSettingsInteractionFrame {
                     outsideRectDismissOverlay(
                         excludedRect: videoCanvasSettingsInteractionFrame.insetBy(
@@ -948,6 +950,24 @@ struct EditorCanvasView: View {
                             dy: -4
                         )
                     ) {
+                        AutomationLogger.shared.log(
+                            "video_canvas_settings_outside_dismissed",
+                            fields: [
+                                "excluded_min_x": .double(
+                                    Double(videoCanvasSettingsInteractionFrame.minX)
+                                ),
+                                "excluded_min_y": .double(
+                                    Double(videoCanvasSettingsInteractionFrame.minY)
+                                ),
+                                "excluded_width": .double(
+                                    Double(videoCanvasSettingsInteractionFrame.width)
+                                ),
+                                "excluded_height": .double(
+                                    Double(videoCanvasSettingsInteractionFrame.height)
+                                ),
+                                "status": .string("dismissed")
+                            ]
+                        )
                         NotificationCenter.default.post(
                             name: .taptionDismissVideoCanvasControls,
                             object: nil

@@ -30,10 +30,28 @@ nonisolated struct PlaybackResourceSample: Equatable, Sendable {
         processResidentRatio: Double
     ) -> String {
         let availableGiB = Double(max(0, availableMemoryBytes)) / 1_073_741_824.0
-        if availableMemoryRatio <= 0.10 || availableGiB <= 1.5 || processResidentRatio >= 0.78 {
+        let hasAvailableMemoryMeasurement =
+            availableMemoryBytes > 0 && availableMemoryRatio > 0
+        // `host_statistics64` reports reclaimable system pages, not the
+        // process's iOS jetsam headroom. The previous desktop-sized absolute
+        // thresholds classified an 8 GB iPad with 1.6 GB still available and a
+        // ~340 MB Taption RSS as warning/critical. The adaptive governor then
+        // could purge warm waveform caches and rebuild them without a kernel
+        // critical-pressure event.
+        //
+        // Keep this periodic sample conservative and device-scaled. Real iOS
+        // pressure remains authoritative through DispatchSource memory-pressure
+        // events and UIApplication.didReceiveMemoryWarningNotification.
+        if (
+            hasAvailableMemoryMeasurement
+                && (availableMemoryRatio <= 0.03 || availableGiB <= 0.25)
+        ) || processResidentRatio >= 0.50 {
             return "critical"
         }
-        if availableMemoryRatio <= 0.20 || availableGiB <= 3.0 || processResidentRatio >= 0.64 {
+        if (
+            hasAvailableMemoryMeasurement
+                && (availableMemoryRatio <= 0.075 || availableGiB <= 0.50)
+        ) || processResidentRatio >= 0.35 {
             return "warning"
         }
         return "normal"

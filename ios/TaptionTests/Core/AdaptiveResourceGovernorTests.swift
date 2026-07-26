@@ -305,6 +305,33 @@ struct AdaptiveResourceGovernorTests {
         #expect(AdaptiveCacheSheddingLevel.trimHalf < AdaptiveCacheSheddingLevel.purgeAll)
     }
 
+    @Test func waveformWarningTrimsOldestHalfWithoutBecomingAPurge() {
+        #expect(
+            WaveformMemoryCacheSheddingPolicy.removalCount(
+                entryCount: 8,
+                level: .none
+            ) == 0
+        )
+        #expect(
+            WaveformMemoryCacheSheddingPolicy.removalCount(
+                entryCount: 8,
+                level: .trimHalf
+            ) == 4
+        )
+        #expect(
+            WaveformMemoryCacheSheddingPolicy.removalCount(
+                entryCount: 7,
+                level: .trimHalf
+            ) == 3
+        )
+        #expect(
+            WaveformMemoryCacheSheddingPolicy.removalCount(
+                entryCount: 8,
+                level: .purgeAll
+            ) == 8
+        )
+    }
+
     @Test func coolNonRealtimeExportUsesUtilityPriority() {
         let budget = AdaptiveResourceBudgetPolicy.budget(for: signals(cores: 8))
         for workKind in [

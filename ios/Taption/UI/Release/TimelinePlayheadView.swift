@@ -192,6 +192,10 @@ enum PlayheadPlacementTransactionDiagnosticPolicy {
 enum PlayheadWidgetPlacementDiagnosticPolicy {
     static let playbackOKSampleInterval: TimeInterval = 2.0
 
+    static func shouldEvaluate(isInteractionActive: Bool) -> Bool {
+        !isInteractionActive
+    }
+
     static func shouldLog(
         signatureChanged: Bool,
         layoutSignatureChanged: Bool,
@@ -512,7 +516,12 @@ struct PlayheadUnifiedOverlayView: View {
         showTime: Bool,
         showSubtitle: Bool
     ) {
-        guard showTime else { return }
+        guard showTime,
+              PlayheadWidgetPlacementDiagnosticPolicy.shouldEvaluate(
+                isInteractionActive: BackgroundAnalysisInteractionGate.shared.isInteractionActive
+              ) else {
+            return
+        }
         let tolerance: CGFloat = 0.5
         let timeWidthExpansionPending = PlayheadUnifiedOverlayPlacementPolicy.hasPendingMeasuredWidthExpansion(
             appliedWidth: placement.timeWidth,
@@ -1370,7 +1379,13 @@ struct PlayheadInteractiveSliceOverlay: View {
     private func logSelectionBeanPositionResolvedIfNeeded(
         _ anchor: PlayheadSelectionBeanAnchor?
     ) {
-        guard !isPlaying, let anchor else { return }
+        guard !isPlaying,
+              PlayheadWidgetPlacementDiagnosticPolicy.shouldEvaluate(
+                isInteractionActive: BackgroundAnalysisInteractionGate.shared.isInteractionActive
+              ),
+              let anchor else {
+            return
+        }
         logSelectionBeanInteraction(
             event: "position_resolved",
             anchor: anchor,

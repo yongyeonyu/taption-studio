@@ -418,7 +418,9 @@ nonisolated final class AdaptiveResourceGovernor: @unchecked Sendable {
     /// Subsequent background re-samples retain this hardware baseline and only
     /// vary thermal, power, memory, activity, and interaction signals.
     func noteBaselinePerformanceTier(_ performanceTier: DevicePerformanceTier) {
-        refreshSignals { $0.performanceTier = performanceTier }
+        refreshSignals(reason: "performance_tier_baseline") {
+            $0.performanceTier = performanceTier
+        }
     }
 
     /// Idempotent. Call once at app launch; safe to call again.
@@ -437,7 +439,9 @@ nonisolated final class AdaptiveResourceGovernor: @unchecked Sendable {
         memorySource.setEventHandler { [weak self] in
             guard let self else { return }
             let stage = memorySource.data.contains(.critical) ? "critical" : "warning"
-            self.refreshSignals { $0.memoryPressureStage = stage }
+            self.refreshSignals(reason: "kernel_memory_pressure") {
+                $0.memoryPressureStage = stage
+            }
         }
         memorySource.activate()
 
@@ -474,7 +478,7 @@ nonisolated final class AdaptiveResourceGovernor: @unchecked Sendable {
             queue: nil
         ) { [weak self] _ in
             self?.signalQueue.async {
-                self?.refreshSignals { signals in
+                self?.refreshSignals(reason: "application_memory_warning") { signals in
                     if AdaptiveResourceBudgetPolicy.normalizedMemoryStage(signals.memoryPressureStage) == "normal" {
                         signals.memoryPressureStage = "warning"
                     }
@@ -487,7 +491,9 @@ nonisolated final class AdaptiveResourceGovernor: @unchecked Sendable {
             queue: nil
         ) { [weak self] _ in
             self?.signalQueue.async {
-                self?.refreshSignals { $0.isAppActive = true }
+                self?.refreshSignals(reason: "application_became_active") {
+                    $0.isAppActive = true
+                }
                 self?.resampleEnvironmentSignals()
             }
         }
@@ -497,7 +503,9 @@ nonisolated final class AdaptiveResourceGovernor: @unchecked Sendable {
             queue: nil
         ) { [weak self] _ in
             self?.signalQueue.async {
-                self?.refreshSignals { $0.isAppActive = false }
+                self?.refreshSignals(reason: "application_entered_background") {
+                    $0.isAppActive = false
+                }
                 let continuedProcessingActive = self?.state.withLock {
                     $0.signals.isContinuedProcessingActive
                 } ?? false
@@ -518,13 +526,17 @@ nonisolated final class AdaptiveResourceGovernor: @unchecked Sendable {
     /// the user is actively interacting.
     func noteInteractionCritical(_ isActive: Bool) {
         signalQueue.async { [weak self] in
-            self?.refreshSignals { $0.isInteractionCritical = isActive }
+            self?.refreshSignals(reason: "interaction_critical_changed") {
+                $0.isInteractionCritical = isActive
+            }
         }
     }
 
     func noteContinuedProcessingActive(_ isActive: Bool) {
         signalQueue.async { [weak self] in
-            self?.refreshSignals { $0.isContinuedProcessingActive = isActive }
+            self?.refreshSignals(reason: "continued_processing_changed") {
+                $0.isContinuedProcessingActive = isActive
+            }
         }
     }
 
@@ -593,7 +605,7 @@ nonisolated final class AdaptiveResourceGovernor: @unchecked Sendable {
             isInteractionCritical: false,
             isAppActive: true
         )
-        refreshSignals { signals in
+        refreshSignals(reason: "environment_resample") { signals in
             signals.activeProcessorCount = sampled.activeProcessorCount
             signals.performanceTier = sampled.performanceTier
             signals.thermalState = sampled.thermalState
@@ -602,7 +614,10 @@ nonisolated final class AdaptiveResourceGovernor: @unchecked Sendable {
         }
     }
 
-    private func refreshSignals(_ mutate: @Sendable (inout AdaptiveResourceSignals) -> Void) {
+    private func refreshSignals(
+        reason: String,
+        _ mutate: @Sendable (inout AdaptiveResourceSignals) -> Void
+    ) {
         let transition: (old: AdaptiveResourceBudget, new: AdaptiveResourceBudget)? = state.withLock { mutableState in
             var signals = mutableState.signals
             mutate(&signals)
@@ -631,11 +646,16 @@ nonisolated final class AdaptiveResourceGovernor: @unchecked Sendable {
                 )
             }
         }
-        logBudget(reason: "signal_change")
+        logBudget(reason: reason)
     }
 
     private func logBudget(reason: String) {
         let snapshot = state.withLock { (signals: $0.signals, budget: $0.budget) }
+        // Budget transitions are infrequent. Capture the same raw memory
+        // sample used by the periodic classifier so a future device package
+        // can distinguish an actual kernel/application warning from a sampled
+        // threshold transition without reconstructing it from nearby events.
+        let resourceSample = PlaybackResourceSampler.memoryOnlySample()
         AutomationLogger.shared.log(
             "adaptive_resource_budget_changed",
             fields: [
@@ -671,6 +691,21 @@ nonisolated final class AdaptiveResourceGovernor: @unchecked Sendable {
                     snapshot.budget.editorPresentationQuality.preservesMaximumRefreshRate
                 ),
                 "memory_pressure_stage": .string(snapshot.signals.memoryPressureStage),
+                "sampled_available_memory_bytes": .int(
+                    resourceSample.availableMemoryBytes
+                ),
+                "sampled_available_memory_ratio": .double(
+                    resourceSample.availableMemoryRatio
+                ),
+                "sampled_process_resident_bytes": .int(
+                    resourceSample.processRSSBytes
+                ),
+                "sampled_process_resident_ratio": .double(
+                    resourceSample.processResidentRatio
+                ),
+                "sampled_memory_pressure_stage": .string(
+                    resourceSample.pressureStage
+                ),
                 "thermal_state": .int(Int(snapshot.signals.thermalState.rawValue)),
                 "low_power_mode": .bool(snapshot.signals.lowPowerModeEnabled),
                 "interaction_critical": .bool(snapshot.signals.isInteractionCritical),

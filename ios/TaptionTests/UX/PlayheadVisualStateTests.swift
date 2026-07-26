@@ -150,6 +150,16 @@ struct PlayheadVisualStateTests {
 
     @Test func playheadWidgetPlacementDiagnosticsCoalesceOnlyCleanPlaybackMovement() {
         #expect(
+            !PlayheadWidgetPlacementDiagnosticPolicy.shouldEvaluate(
+                isInteractionActive: true
+            )
+        )
+        #expect(
+            PlayheadWidgetPlacementDiagnosticPolicy.shouldEvaluate(
+                isInteractionActive: false
+            )
+        )
+        #expect(
             !PlayheadWidgetPlacementDiagnosticPolicy.shouldLog(
                 signatureChanged: false,
                 layoutSignatureChanged: false,

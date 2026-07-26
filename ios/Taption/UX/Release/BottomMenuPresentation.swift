@@ -113,6 +113,18 @@ nonisolated enum BottomMenuStatusPresentation {
     static let visibleDuration: TimeInterval = 3
     static let rapidDuplicateInterval: TimeInterval = 0.75
     static let padVerticalOffset: CGFloat = 8
+    static let lineHeight: CGFloat = 14
+    static let lineSpacing: CGFloat = 2
+    static var stackHeight: CGFloat {
+        lineHeight * CGFloat(maximumVisibleEntryCount)
+            + lineSpacing * CGFloat(maximumVisibleEntryCount - 1)
+    }
+    /// The fixed three-row stack is centered as a whole, so move it upward
+    /// until the newest (bottom) row occupies the visual center. Older rows
+    /// then advance upward one non-overlapping slot per incoming message.
+    static var newestLineCenterOffsetY: CGFloat {
+        -CGFloat(maximumVisibleEntryCount - 1) * (lineHeight + lineSpacing) / 2
+    }
     private static let suppressedIdleMessages = [
         "Sample iPad UI inside the red frame.",
         "iPad preview sample."
@@ -134,6 +146,13 @@ nonisolated struct BottomMenuStatusLogState: Equatable {
 
     private(set) var entries: [Entry] = []
     private var nextID: UInt64 = 0
+
+    /// Storage stays newest-first for duplicate and expiry checks; rendering
+    /// is chronological so a new entry owns the center line and pushes all
+    /// existing lines upward.
+    var displayEntries: [Entry] {
+        Array(entries.reversed())
+    }
 
     @discardableResult
     mutating func enqueue(

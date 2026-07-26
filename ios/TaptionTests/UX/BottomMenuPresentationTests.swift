@@ -62,6 +62,23 @@ struct BottomMenuPresentationTests {
         #expect(state.enqueue("Three", now: 1.3) != nil)
         #expect(state.enqueue("Four", now: 1.4) != nil)
         #expect(state.entries.map(\.message) == ["Four", "Three", "Two"])
+        #expect(state.displayEntries.map(\.message) == ["Two", "Three", "Four"])
+    }
+
+    @Test func statusLogUsesThreeFixedRowsWithNewestAtTheVisualCenter() {
+        #expect(BottomMenuStatusPresentation.maximumVisibleEntryCount == 3)
+        #expect(BottomMenuStatusPresentation.lineHeight > 0)
+        #expect(BottomMenuStatusPresentation.lineSpacing > 0)
+        #expect(
+            BottomMenuStatusPresentation.stackHeight
+                == BottomMenuStatusPresentation.lineHeight * 3
+                    + BottomMenuStatusPresentation.lineSpacing * 2
+        )
+        #expect(
+            BottomMenuStatusPresentation.newestLineCenterOffsetY
+                == -(BottomMenuStatusPresentation.lineHeight
+                    + BottomMenuStatusPresentation.lineSpacing)
+        )
     }
 
     @Test func statusLogExpiresEntriesAfterThreeSeconds() {

@@ -10,16 +10,26 @@ struct BottomMenuStatusLogView: View {
     @State private var removalTasks: [UInt64: Task<Void, Never>] = [:]
 
     var body: some View {
-        VStack(alignment: .center, spacing: 1) {
-            ForEach(logState.entries) { entry in
+        VStack(
+            alignment: .center,
+            spacing: BottomMenuStatusPresentation.lineSpacing
+        ) {
+            ForEach(logState.displayEntries) { entry in
                 Text(appUILocalization.text(entry.message))
                     .font(.system(size: 11, weight: .medium))
                     .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
                     .lineLimit(1)
-                    .transition(.opacity.combined(with: .move(edge: .top)))
+                    .frame(height: BottomMenuStatusPresentation.lineHeight)
+                    .transition(.opacity)
             }
         }
-        .frame(maxWidth: 420, maxHeight: .infinity, alignment: .top)
+        .frame(maxWidth: 420)
+        .frame(
+            height: BottomMenuStatusPresentation.stackHeight,
+            alignment: .bottom
+        )
+        .offset(y: BottomMenuStatusPresentation.newestLineCenterOffsetY)
+        .animation(.easeOut(duration: 0.16), value: logState.displayEntries)
         .allowsHitTesting(false)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("label.status_log")

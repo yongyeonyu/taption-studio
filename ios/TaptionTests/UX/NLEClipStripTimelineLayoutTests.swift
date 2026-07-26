@@ -18,7 +18,8 @@ struct NLEClipStripTimelineLayoutTests {
 
         #expect(sliceSource.components(separatedBy: "textColorOverride: .white").count == 3)
         #expect(navigationSource.contains("scrubSubtitleSplitDraftPlayhead(toFrame: frame"))
-        #expect(popupSource.contains(".allowsHitTesting(kind != \"split\")"))
+        #expect(!popupSource.contains(".allowsHitTesting(kind != \"split\")"))
+        #expect(popupSource.contains(".onTapGesture(perform: onCancel)"))
         #expect(subtitleSplitPopupSource.contains("button.subtitle_split.cancel"))
         #expect(subtitleSplitPopupSource.contains("button.subtitle_split.confirm"))
         #expect(!subtitleSplitPopupSource.contains("Image(systemName: \"xmark\")"))
@@ -993,12 +994,12 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(overlaySource.contains("\"video_canvas_settings_updated\""))
         #expect(overlaySource.contains("\"video_canvas_settings_presented\""))
         #expect(overlaySource.contains("\"video_canvas_settings_apply_all_requested\""))
-        #expect(overlaySource.contains("Button(action: {})"))
-        #expect(overlaySource.contains(".highPriorityGesture(TapGesture().onEnded(togglePresented))"))
+        #expect(overlaySource.contains("Button(action: togglePresented)"))
+        #expect(!overlaySource.contains(".highPriorityGesture(TapGesture().onEnded(togglePresented))"))
         #expect(overlaySource.contains("@Binding var isPresented"))
         #expect(overlaySource.contains("let onApplyAll: (VideoCanvasDisplaySettings) -> Void"))
         #expect(overlaySource.contains(".buttonStyle(.plain)"))
-        #expect(overlaySource.contains(".accessibilityAction(named: Text(AppUIStrings.videoCanvasMenuTitle), togglePresented)"))
+        #expect(!overlaySource.contains(".accessibilityAction(named: Text(AppUIStrings.videoCanvasMenuTitle), togglePresented)"))
         // Owner: the Canvas/조정 buttons shed their 44pt minimum height —
         // the visible box height (22/24) is the whole footprint now.
         #expect(!overlaySource.contains(".frame(minWidth: compact ? 96 : 112"))
@@ -1036,6 +1037,33 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(!source.contains("contentOffsetXPixels"))
         #expect(source.contains("invalidatingContent(layout: layout, size: laneSize)"))
         #expect(source.contains(".id(invalidationKey)"))
+    }
+
+    @Test func canvasOutsideDismissRegionsNeverCoverTheInteractiveMenu() {
+        let canvasSize = CGSize(width: 1_000, height: 800)
+        let menu = CGRect(x: 100, y: 50, width: 300, height: 400)
+        let regions = EditorOutsideRectDismissLayoutPolicy.dismissRegions(
+            canvasSize: canvasSize,
+            excludedRect: menu
+        )
+
+        #expect(regions.count == 4)
+        #expect(
+            regions.allSatisfy {
+                let overlap = $0.intersection(menu)
+                return overlap.isNull || overlap.isEmpty
+            }
+        )
+        let dismissArea = regions.reduce(CGFloat.zero) { partial, rect in
+            partial + rect.width * rect.height
+        }
+        #expect(dismissArea == canvasSize.width * canvasSize.height - menu.width * menu.height)
+
+        let fullyOutside = EditorOutsideRectDismissLayoutPolicy.dismissRegions(
+            canvasSize: canvasSize,
+            excludedRect: CGRect(x: 2_000, y: 2_000, width: 100, height: 100)
+        )
+        #expect(fullyOutside == [CGRect(origin: .zero, size: canvasSize)])
     }
 
     @Test func renderSpinePathKeepsRequestedPlayheadMarkerOverlay() throws {
@@ -1239,7 +1267,7 @@ struct NLEClipStripTimelineLayoutTests {
         let source = try sourceText("Taption/UI/Release/SubtitleEditorPanelView.swift")
         let rowSource = try sourceSlice(
             in: source,
-            from: "private func rowView(for segment: SubtitleSegment)",
+            from: "private func rowView(",
             to: "private var closeSubtitlesButton"
         )
 
@@ -1248,6 +1276,46 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(rowSource.contains("if !allowsEditing"))
         #expect(rowSource.contains("onSelectSubtitle(segment.id)"))
         #expect(rowSource.contains("row.subtitle_segment."))
+    }
+
+    @Test func subtitleEditorMetadataPlacesFilenameLeftAndCountBeforeSearch() throws {
+        let source = try sourceText("Taption/UI/Release/SubtitleEditorPanelView.swift")
+        let topActions = try sourceSlice(
+            in: source,
+            from: "private var subtitleEditorTopActions",
+            to: "private var subtitleEditorMetadata"
+        )
+        let metadata = try sourceSlice(
+            in: source,
+            from: "private var subtitleEditorMetadata",
+            to: "private var closeSubtitlesButton"
+        )
+
+        #expect(topActions.contains("label.subtitle_editor.count"))
+        #expect(
+            sourceOrder(
+                in: String(topActions),
+                first: "label.subtitle_editor.count",
+                second: "searchToggleButton"
+            )
+        )
+        #expect(metadata.contains("label.subtitle_editor.filename"))
+        #expect(!metadata.contains("label.subtitle_editor.count"))
+    }
+
+    @Test func timelineInlineEditorMasksRetainedTextAndKeepsTopLeadingGeometry() throws {
+        let source = try sourceText("Taption/UI/Release/SegmentTimelineBlockView.swift")
+        let textBody = try sourceSlice(
+            in: source,
+            from: "private func timelineTextBody",
+            to: "private var timelineTextColor"
+        )
+
+        #expect(source.contains("else if isTextEditing"))
+        #expect(source.contains("editorInterfaceSettings.palette.panelBackground"))
+        #expect(textBody.contains("textAlignment: .left"))
+        #expect(textBody.contains(".padding(.top, 3)"))
+        #expect(textBody.contains("isTextEditing ? .topLeading : .leading"))
     }
 
     @Test func markerFlagTapOutranksRowSelectionAndRemountsEachMarkerPopup() throws {

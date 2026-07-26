@@ -34,6 +34,32 @@ enum PlaybackActiveSubtitleVisualTransactionBus {
     }
 }
 
+#if DEBUG
+/// Physical-device A/B seam for isolating a slow visual-transaction subscriber.
+/// The default is `none`; release builds cannot suppress any shipped surface.
+nonisolated enum ActiveSubtitleVisualTransactionDebugPolicy {
+    nonisolated enum Surface: String {
+        case none
+        case subtitleEditor = "subtitle_editor"
+        case subtitleFrameTrack = "subtitle_frame_track"
+        case videoOverlay = "video_overlay"
+        case playhead
+        case all
+    }
+
+    private static let skippedSurface = Surface(
+        rawValue: ProcessInfo.processInfo.environment[
+            "TAPTION_DEBUG_SCRUB_BUS_SKIP_SURFACE"
+        ] ?? ""
+    ) ?? .none
+
+    static func skips(_ surface: Surface, transaction: PlaybackActiveSubtitleVisualTransaction) -> Bool {
+        guard transaction.presentationSource.isTimelineScrub else { return false }
+        return skippedSurface == .all || skippedSurface == surface
+    }
+}
+#endif
+
 /// Which edge of the selected NLE clip a `<<` / `>>` transport press targets
 /// while the timeline is in clip edit mode.
 nonisolated enum NLEClipTransportJumpEdge: String, Sendable {

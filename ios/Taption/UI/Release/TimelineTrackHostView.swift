@@ -2,6 +2,81 @@ import Combine
 import SwiftUI
 import UIKit
 
+#if DEBUG
+struct TimelineRetainedContentPresentationSnapshot: Equatable {
+    static let zero = TimelineRetainedContentPresentationSnapshot(
+        sampleCount: 0,
+        appliedOffsetX: 0,
+        layerOffsetX: 0,
+        reverseDirectionCount: 0,
+        layerMismatchCount: 0
+    )
+
+    let sampleCount: UInt64
+    let appliedOffsetX: CGFloat
+    let layerOffsetX: CGFloat
+    let reverseDirectionCount: UInt64
+    let layerMismatchCount: UInt64
+}
+
+@MainActor
+protocol TimelineRetainedContentPresentationSource: AnyObject {
+    var retainedContentPresentationSnapshot: TimelineRetainedContentPresentationSnapshot { get }
+}
+
+/// Physical-debug proof seam for the active retained-content presentation
+/// driver. The hot path keeps counters on the driver itself; the registry only
+/// resolves a weak snapshot before/after a benchmark lane. Pixel movement is
+/// proved separately by the paired physical-device snapshots.
+@MainActor
+final class TimelineRetainedContentPresentationProbe {
+    static let shared = TimelineRetainedContentPresentationProbe()
+
+    private struct Entry {
+        let ownerID: ObjectIdentifier
+        let snapshot: () -> TimelineRetainedContentPresentationSnapshot?
+    }
+
+    private var entriesBySurfaceRole: [String: Entry] = [:]
+
+    func register(
+        surfaceRole: String,
+        source: any TimelineRetainedContentPresentationSource
+    ) {
+        entriesBySurfaceRole[surfaceRole] = Entry(
+            ownerID: ObjectIdentifier(source),
+            snapshot: { [weak source] in
+                source?.retainedContentPresentationSnapshot
+            }
+        )
+    }
+
+    func unregister(
+        surfaceRole: String,
+        source: any TimelineRetainedContentPresentationSource
+    ) {
+        guard entriesBySurfaceRole[surfaceRole]?.ownerID == ObjectIdentifier(source) else {
+            return
+        }
+        entriesBySurfaceRole[surfaceRole] = nil
+    }
+
+    func snapshot(surfaceRole: String) -> TimelineRetainedContentPresentationSnapshot {
+        entriesBySurfaceRole[surfaceRole]?.snapshot() ?? .zero
+    }
+}
+#endif
+
+nonisolated enum TimelineEngineProfileLogPolicy {
+    static func shouldLog(
+        sampleCount: UInt64,
+        isInteractionActive: Bool
+    ) -> Bool {
+        guard !isInteractionActive else { return false }
+        return sampleCount == 1 || sampleCount.isMultiple(of: 60)
+    }
+}
+
 /// Narrow observable scalar for the retained viewport translation path.
 ///
 /// This object is owned and observed only by `TimelineContentTranslationView`;
@@ -10,6 +85,10 @@ import UIKit
 @MainActor
 final class TimelineContentTranslationDriver: ObservableObject {
     @Published private(set) var contentOffsetX: CGFloat
+    #if DEBUG
+    private var diagnosticSampleCount: UInt64 = 0
+    private var diagnosticReverseDirectionCount: UInt64 = 0
+    #endif
 
     init(contentOffsetX: CGFloat) {
         self.contentOffsetX = contentOffsetX.isFinite ? contentOffsetX : 0
@@ -28,9 +107,29 @@ final class TimelineContentTranslationDriver: ObservableObject {
               abs(contentOffsetX - self.contentOffsetX) > 0.000_1 else {
             return
         }
+        #if DEBUG
+        if contentOffsetX > self.contentOffsetX + 0.5 {
+            diagnosticReverseDirectionCount &+= 1
+        }
+        diagnosticSampleCount &+= 1
+        #endif
         self.contentOffsetX = contentOffsetX
     }
 }
+
+#if DEBUG
+extension TimelineContentTranslationDriver: TimelineRetainedContentPresentationSource {
+    var retainedContentPresentationSnapshot: TimelineRetainedContentPresentationSnapshot {
+        TimelineRetainedContentPresentationSnapshot(
+            sampleCount: diagnosticSampleCount,
+            appliedOffsetX: contentOffsetX,
+            layerOffsetX: contentOffsetX,
+            reverseDirectionCount: diagnosticReverseDirectionCount,
+            layerMismatchCount: 0
+        )
+    }
+}
+#endif
 
 /// Bounds direct CALayer translation to a small, viewport-scale host. At fit
 /// and low zoom the complete lane subtree is otherwise revisited for every
@@ -59,8 +158,60 @@ nonisolated enum TimelineContentTranslationRenderPolicy {
               viewportWidth > 0 else {
             return false
         }
-        return contentWidth <= maximumTextureWidth
-            && contentWidth <= viewportWidth * maximumViewportPages
+        // The retained host is a viewport-sized UIScrollView. Its SwiftUI
+        // document view may keep exact full-timeline coordinates, but only the
+        // already-bounded resident pages intersect the clipped viewport. A
+        // direct contentOffset mutation is therefore a Core Animation scroll
+        // transform instead of a 120 Hz ObservableObject/SwiftUI publication.
+        //
+        // `maximum*` remain the historical backing limits for callers and
+        // diagnostics; the scroll host never asks Core Animation to rasterize
+        // the complete content width into one texture.
+        _ = maximumTextureWidth
+        _ = maximumViewportPages
+        return true
+    }
+}
+
+nonisolated enum TimelineRetainedContentScrollGeometry {
+    static func horizontalInset(viewportWidth: CGFloat) -> CGFloat {
+        max(0, viewportWidth) / 2
+    }
+
+    static func scrollOffsetX(
+        contentOffsetX: CGFloat,
+        contentWidth: CGFloat,
+        viewportWidth: CGFloat
+    ) -> CGFloat {
+        guard contentOffsetX.isFinite,
+              contentWidth.isFinite,
+              viewportWidth.isFinite else {
+            return 0
+        }
+        let inset = horizontalInset(viewportWidth: viewportWidth)
+        let minimum = -inset
+        let maximum = max(
+            minimum,
+            max(0, contentWidth) - max(0, viewportWidth) + inset
+        )
+        return min(maximum, max(minimum, -contentOffsetX))
+    }
+
+    static func visualContentOffsetX(scrollOffsetX: CGFloat) -> CGFloat {
+        scrollOffsetX.isFinite ? -scrollOffsetX : 0
+    }
+}
+
+/// The UIKit/CALayer translation host may replace the executable SwiftUI
+/// offset only after complete-content physical presentation is proven. Keeping
+/// the render spine enabled for the fixed playhead alone must not route ruler,
+/// waveform, clip, or subtitle content through an unproven host.
+nonisolated enum TimelineContentTranslationHostPolicy {
+    static func usesRetainedHost(
+        renderSpineEnabled: Bool,
+        retainedContentPresentationProven: Bool
+    ) -> Bool {
+        renderSpineEnabled && retainedContentPresentationProven
     }
 }
 
@@ -112,14 +263,25 @@ struct TimelineContentTranslationView<Content: View>: View {
                 renderClock: renderClock,
                 restingContentOffsetX: restingContentOffsetX,
                 isLiveTranslationActive: isLiveTranslationActive,
+                contentWidth: contentWidth,
+                viewportWidth: viewportWidth,
+                surfaceRole: surfaceRole,
                 content: content
             )
+            .frame(width: viewportWidth)
+            .frame(maxHeight: .infinity, alignment: .topLeading)
         } else {
             content
                 .offset(x: driver.contentOffsetX)
                 .onAppear {
                     driver.settle(at: restingContentOffsetX)
-                    renderClock.setContentTranslationConsumer { [weak driver] _, frameInput in
+                    #if DEBUG
+                    TimelineRetainedContentPresentationProbe.shared.register(
+                        surfaceRole: surfaceRole,
+                        source: driver
+                    )
+                    #endif
+                    renderClock.setContentTranslationConsumer(owner: driver) { [weak driver] _, frameInput in
                         driver?.apply(frameInput)
                     }
                     renderClock.requestSettlingTick()
@@ -129,7 +291,13 @@ struct TimelineContentTranslationView<Content: View>: View {
                     driver.settle(at: newOffsetX)
                 }
                 .onDisappear {
-                    renderClock.setContentTranslationConsumer(nil)
+                    #if DEBUG
+                    TimelineRetainedContentPresentationProbe.shared.unregister(
+                        surfaceRole: surfaceRole,
+                        source: driver
+                    )
+                    #endif
+                    renderClock.removeContentTranslationConsumer(owner: driver)
                 }
         }
     }
@@ -142,6 +310,9 @@ private struct TimelineRetainedContentTranslationHost<Content: View>: UIViewCont
     let renderClock: TimelineRenderClock
     let restingContentOffsetX: CGFloat
     let isLiveTranslationActive: Bool
+    let contentWidth: CGFloat
+    let viewportWidth: CGFloat
+    let surfaceRole: String
     let content: Content
 
     @Environment(\.appUILocalization) private var appUILocalization
@@ -157,9 +328,20 @@ private struct TimelineRetainedContentTranslationHost<Content: View>: UIViewCont
             rootView: hostedRoot
         )
         controller.renderClock = renderClock
+        #if DEBUG
+        controller.diagnosticSurfaceRole = surfaceRole
+        TimelineRetainedContentPresentationProbe.shared.register(
+            surfaceRole: surfaceRole,
+            source: controller
+        )
+        #endif
         controller.loadViewIfNeeded()
+        controller.configure(
+            contentWidth: contentWidth,
+            viewportWidth: viewportWidth
+        )
         controller.apply(contentOffsetX: restingContentOffsetX)
-        renderClock.setContentTranslationConsumer { [weak controller] _, frameInput in
+        renderClock.setContentTranslationConsumer(owner: controller) { [weak controller] _, frameInput in
             controller?.apply(contentOffsetX: frameInput.contentOffsetX)
         }
         renderClock.requestSettlingTick()
@@ -170,17 +352,33 @@ private struct TimelineRetainedContentTranslationHost<Content: View>: UIViewCont
         _ controller: TimelineRetainedContentHostingController<Content>,
         context: Context
     ) {
-        controller.rootView = hostedRoot
-        if !isLiveTranslationActive {
-            controller.apply(contentOffsetX: restingContentOffsetX)
-        }
+        // Keep the already-materialized SwiftUI/GPU tree frozen for the whole
+        // drag or playback interval. Reassigning `rootView` when the retained
+        // clock becomes active schedules a fresh hosting-tree render on the
+        // first movement frame, which turns an otherwise sub-millisecond layer
+        // transform into a visible 50–70 ms hitch. All live movement is the
+        // direct CALayer translation below; one complete root refresh and
+        // offset settle happens after the interaction ends.
+        guard !isLiveTranslationActive else { return }
+        controller.updateRootView(hostedRoot)
+        controller.configure(
+            contentWidth: contentWidth,
+            viewportWidth: viewportWidth
+        )
+        controller.apply(contentOffsetX: restingContentOffsetX)
     }
 
     static func dismantleUIViewController(
         _ controller: TimelineRetainedContentHostingController<Content>,
         coordinator: ()
     ) {
-        controller.renderClock?.setContentTranslationConsumer(nil)
+        #if DEBUG
+        TimelineRetainedContentPresentationProbe.shared.unregister(
+            surfaceRole: controller.diagnosticSurfaceRole,
+            source: controller
+        )
+        #endif
+        controller.renderClock?.removeContentTranslationConsumer(owner: controller)
         controller.renderClock = nil
     }
 
@@ -222,20 +420,118 @@ private struct TimelineRetainedContentRoot<Content: View>: View {
 
 @MainActor
 private final class TimelineRetainedContentHostingController<Content: View>:
-    UIHostingController<TimelineRetainedContentRoot<Content>> {
+    UIViewController {
+    private let contentController: UIHostingController<TimelineRetainedContentRoot<Content>>
+    private let scrollView = UIScrollView()
     weak var renderClock: TimelineRenderClock?
+    private var contentWidth: CGFloat = 1
+    private var viewportWidth: CGFloat = 1
     private var appliedContentOffsetX: CGFloat = .nan
+    #if DEBUG
+    var diagnosticSurfaceRole = ""
+    private var diagnosticSampleCount: UInt64 = 0
+    private var diagnosticReverseDirectionCount: UInt64 = 0
+    private var diagnosticLayerMismatchCount: UInt64 = 0
+    private var diagnosticLayerOffsetX: CGFloat = 0
+    #endif
+
+    init(rootView: TimelineRetainedContentRoot<Content>) {
+        contentController = UIHostingController(rootView: rootView)
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not supported")
+    }
 
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .clear
         view.isOpaque = false
-        view.clipsToBounds = false
-        view.layer.actions = [
+        view.clipsToBounds = true
+        view.layer.masksToBounds = true
+
+        scrollView.backgroundColor = .clear
+        scrollView.isOpaque = false
+        scrollView.clipsToBounds = true
+        scrollView.layer.masksToBounds = true
+        scrollView.contentInsetAdjustmentBehavior = .never
+        scrollView.showsHorizontalScrollIndicator = false
+        scrollView.showsVerticalScrollIndicator = false
+        scrollView.alwaysBounceHorizontal = false
+        scrollView.alwaysBounceVertical = false
+        scrollView.bounces = false
+        scrollView.scrollsToTop = false
+        // Product pan/pinch/trim recognizers remain owned by the hosted
+        // timeline content. The scroll view is only a programmatically driven
+        // Core Animation viewport and must not arbitrate those gestures.
+        scrollView.isScrollEnabled = false
+        view.addSubview(scrollView)
+
+        addChild(contentController)
+        let contentView = contentController.view!
+        contentView.translatesAutoresizingMaskIntoConstraints = true
+        contentView.backgroundColor = .clear
+        contentView.isOpaque = false
+        contentView.clipsToBounds = false
+        contentView.layer.masksToBounds = false
+        contentView.layer.actions = [
             "transform": NSNull(),
             "position": NSNull(),
             "bounds": NSNull()
         ]
+        scrollView.addSubview(contentView)
+        contentController.didMove(toParent: self)
+    }
+
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        let resolvedViewportWidth = max(1, view.bounds.width)
+        viewportWidth = resolvedViewportWidth
+        scrollView.frame = view.bounds
+        scrollView.contentInset = UIEdgeInsets(
+            top: 0,
+            left: TimelineRetainedContentScrollGeometry.horizontalInset(
+                viewportWidth: resolvedViewportWidth
+            ),
+            bottom: 0,
+            right: TimelineRetainedContentScrollGeometry.horizontalInset(
+                viewportWidth: resolvedViewportWidth
+            )
+        )
+        scrollView.contentSize = CGSize(
+            width: max(resolvedViewportWidth, contentWidth),
+            height: max(1, view.bounds.height)
+        )
+        contentController.view.frame = CGRect(
+            x: 0,
+            y: 0,
+            width: max(resolvedViewportWidth, contentWidth),
+            height: max(1, view.bounds.height)
+        )
+        applyScrollOffset()
+    }
+
+    func updateRootView(_ rootView: TimelineRetainedContentRoot<Content>) {
+        contentController.rootView = rootView
+    }
+
+    func configure(contentWidth: CGFloat, viewportWidth: CGFloat) {
+        guard contentWidth.isFinite,
+              viewportWidth.isFinite,
+              contentWidth > 0,
+              viewportWidth > 0 else {
+            return
+        }
+        let geometryChanged =
+            abs(self.contentWidth - contentWidth) > 0.000_1
+            || abs(self.viewportWidth - viewportWidth) > 0.000_1
+        self.contentWidth = contentWidth
+        self.viewportWidth = viewportWidth
+        if geometryChanged {
+            view.setNeedsLayout()
+        }
     }
 
     func apply(contentOffsetX: CGFloat) {
@@ -244,15 +540,72 @@ private final class TimelineRetainedContentHostingController<Content: View>:
                 || abs(contentOffsetX - appliedContentOffsetX) > 0.000_1 else {
             return
         }
+        #if DEBUG
+        if appliedContentOffsetX.isFinite,
+           contentOffsetX > appliedContentOffsetX + 0.5 {
+            diagnosticReverseDirectionCount &+= 1
+        }
+        #endif
         appliedContentOffsetX = contentOffsetX
+        applyScrollOffset()
+    }
+
+    private func applyScrollOffset() {
+        guard isViewLoaded,
+              appliedContentOffsetX.isFinite,
+              scrollView.bounds.width > 0 else {
+            return
+        }
+        let resolvedViewportWidth = max(1, scrollView.bounds.width)
+        let targetX = TimelineRetainedContentScrollGeometry.scrollOffsetX(
+            contentOffsetX: appliedContentOffsetX,
+            contentWidth: contentWidth,
+            viewportWidth: resolvedViewportWidth
+        )
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        view.layer.setAffineTransform(
-            CGAffineTransform(translationX: contentOffsetX, y: 0)
+        scrollView.setContentOffset(
+            CGPoint(x: targetX, y: 0),
+            animated: false
         )
         CATransaction.commit()
+        #if DEBUG
+        diagnosticSampleCount &+= 1
+        diagnosticLayerOffsetX =
+            TimelineRetainedContentScrollGeometry.visualContentOffsetX(
+                scrollOffsetX: scrollView.contentOffset.x
+            )
+        let expectedVisualOffset =
+            TimelineRetainedContentScrollGeometry.visualContentOffsetX(
+                scrollOffsetX: targetX
+            )
+        // UIScrollView quantizes its logical content offset to the backing
+        // scale. Treat a sub-pixel round-off as the same presentation; the
+        // physical snapshot pair separately proves actual pixel movement.
+        let layerTolerance = 1 / max(
+            1,
+            scrollView.window?.screen.scale ?? UIScreen.main.scale
+        )
+        if abs(diagnosticLayerOffsetX - expectedVisualOffset) > layerTolerance {
+            diagnosticLayerMismatchCount &+= 1
+        }
+        #endif
     }
 }
+
+#if DEBUG
+extension TimelineRetainedContentHostingController: TimelineRetainedContentPresentationSource {
+    var retainedContentPresentationSnapshot: TimelineRetainedContentPresentationSnapshot {
+        TimelineRetainedContentPresentationSnapshot(
+            sampleCount: diagnosticSampleCount,
+            appliedOffsetX: appliedContentOffsetX.isFinite ? appliedContentOffsetX : 0,
+            layerOffsetX: diagnosticLayerOffsetX,
+            reverseDirectionCount: diagnosticReverseDirectionCount,
+            layerMismatchCount: diagnosticLayerMismatchCount
+        )
+    }
+}
+#endif
 
 /// UIKit-hosted retained-layer surface for engine-backed timeline rendering.
 /// It owns exactly one playhead-line node, moved from one render clock without
@@ -282,11 +635,12 @@ struct TimelineSegmentSurfaceHostView: UIViewRepresentable {
         let view = TimelineSegmentSurfaceHostUIView()
         view.isUserInteractionEnabled = false
         view.configure(config)
-        renderClock.setSegmentSurfaceConsumer { [weak view] snapshot, frameInput in
+        renderClock.setSegmentSurfaceConsumer(owner: view) { [weak view] snapshot, frameInput in
             view?.applyFrame(snapshot: snapshot, frameInput: frameInput)
         }
-        view.onDismantle = { [renderClock] in
-            renderClock.setSegmentSurfaceConsumer(nil)
+        view.onDismantle = { [renderClock, weak view] in
+            guard let view else { return }
+            renderClock.removeSegmentSurfaceConsumer(owner: view)
         }
         // A freshly attached consumer has no retained frame yet; while
         // paused the clock is idle, so request one settling tick so the
@@ -493,12 +847,13 @@ struct TimelineTrackHostView: UIViewRepresentable {
             opacity: playheadOpacity,
             xOffset: playheadXOffset
         )
-        renderClock.setConsumer { [weak view] snapshot, frameInput in
+        renderClock.setConsumer(owner: view) { [weak view] snapshot, frameInput in
             view?.applyFrame(snapshot: snapshot, frameInput: frameInput)
         }
         renderClock.requestSettlingTick()
-        view.onDismantle = { [renderClock] in
-            renderClock.setConsumer(nil)
+        view.onDismantle = { [renderClock, weak view] in
+            guard let view else { return }
+            renderClock.removeConsumer(owner: view)
         }
         return view
     }
@@ -553,17 +908,28 @@ final class TimelineTrackHostUIView: UIView {
         opacity: CGFloat = CGFloat(PlayheadVisualState.playheadLineOpacity),
         xOffset: CGFloat = 0
     ) {
-        playheadLayer.backgroundColor = color.cgColor
-        playheadLayer.opacity = Float(max(0, min(1, opacity)))
         configuredTopY = topY
         configuredHeight = max(1, height)
         configuredXOffset = xOffset
+        // The ㄴ layout handle can move the waveform/subtitle bridge without
+        // advancing the media frame. Geometry therefore commits here, not on
+        // the next render-clock tick: otherwise the retained GPU tail keeps
+        // its previous Y origin after the panels are resized or restored.
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        playheadLayer.backgroundColor = color.cgColor
+        playheadLayer.opacity = Float(max(0, min(1, opacity)))
         playheadLayer.bounds = CGRect(
             x: 0,
             y: 0,
             width: 1,
             height: configuredHeight
         )
+        playheadLayer.position = CGPoint(
+            x: playheadLayer.position.x,
+            y: configuredTopY
+        )
+        CATransaction.commit()
     }
 
     /// Per-vsync consumer: pure layer mutation inside an uncommitted-action
@@ -590,7 +956,10 @@ final class TimelineTrackHostUIView: UIView {
         snapshot: TimelineSnapshot,
         frameInput: TimelineFrameInput
     ) {
-        guard frameInputSampleCount == 1 || frameInputSampleCount.isMultiple(of: 60) else {
+        guard TimelineEngineProfileLogPolicy.shouldLog(
+            sampleCount: frameInputSampleCount,
+            isInteractionActive: BackgroundAnalysisInteractionGate.shared.isInteractionActive
+        ) else {
             return
         }
         let sampleCount = frameInputSampleCount > UInt64(Int.max)

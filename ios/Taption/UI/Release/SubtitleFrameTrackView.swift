@@ -1,5 +1,6 @@
 import SwiftUI
 import Combine
+import UIKit
 
 private struct SubtitleSegmentRetainedRenderWindowResolution {
     let frameRange: ClosedRange<Int>
@@ -99,6 +100,91 @@ private final class SubtitleTimelineStaticTextSourceWindowCache: ObservableObjec
         )
         retainedWindow = nextWindow
         return nextWindow
+    }
+}
+
+/// Holds the four-viewport static fill/text page steady across ordinary
+/// playback and drag frames. The complete timeline may still publish its
+/// executable layout frame every display tick, but the expensive Metal-backed
+/// page changes only after 1.25 viewports of travel.
+private final class SubtitleTimelineGPUResidentPageCache: ObservableObject {
+    private var retainedOriginX: CGFloat?
+    private var retainedLayerWidth: CGFloat = 0
+    private var retainedViewportWidth: CGFloat = 0
+    private var retainedContentWidth: CGFloat = 0
+
+    func resolve(
+        viewportWidth: CGFloat,
+        contentWidth: CGFloat,
+        contentOffsetX: CGFloat,
+        sourceFullWidthTimelineLayerCount: Int,
+        clippedTimelineLayerCount: Int,
+        hitTestOverlayPreserved: Bool,
+        isEnabled: Bool
+    ) -> SegmentTimelineViewportLayerClipDiagnostics {
+        let padding = isEnabled
+            ? SegmentTimelineGPUResidentPagePolicy.paddingViewportCount
+            : 0
+        let candidate = SegmentTimelineViewportLayerClipDiagnostics(
+            viewportWidth: viewportWidth,
+            contentWidth: contentWidth,
+            contentOffsetX: contentOffsetX,
+            sourceFullWidthTimelineLayerCount: sourceFullWidthTimelineLayerCount,
+            clippedTimelineLayerCount: clippedTimelineLayerCount,
+            hitTestOverlayPreserved: hitTestOverlayPreserved,
+            viewportPaddingCount: padding
+        )
+        guard isEnabled else {
+            reset()
+            return candidate
+        }
+
+        let geometryMatches = retainedLayerWidth == candidate.layerWidth
+            && retainedViewportWidth == viewportWidth
+            && retainedContentWidth == contentWidth
+        if geometryMatches,
+           let retainedOriginX,
+           SegmentTimelineGPUResidentPagePolicy.canReuse(
+               layerOriginX: retainedOriginX,
+               layerWidth: candidate.layerWidth,
+               viewportWidth: viewportWidth,
+               contentWidth: contentWidth,
+               contentOffsetX: contentOffsetX
+           ) {
+            return SegmentTimelineViewportLayerClipDiagnostics(
+                viewportWidth: viewportWidth,
+                contentWidth: contentWidth,
+                contentOffsetX: contentOffsetX,
+                sourceFullWidthTimelineLayerCount: sourceFullWidthTimelineLayerCount,
+                clippedTimelineLayerCount: clippedTimelineLayerCount,
+                hitTestOverlayPreserved: hitTestOverlayPreserved,
+                viewportPaddingCount: padding,
+                retainedLayerOriginX: retainedOriginX
+            )
+        }
+
+        let nextOriginX = candidate.layerOriginX
+        retainedOriginX = nextOriginX
+        retainedLayerWidth = candidate.layerWidth
+        retainedViewportWidth = viewportWidth
+        retainedContentWidth = contentWidth
+        return SegmentTimelineViewportLayerClipDiagnostics(
+            viewportWidth: viewportWidth,
+            contentWidth: contentWidth,
+            contentOffsetX: contentOffsetX,
+            sourceFullWidthTimelineLayerCount: sourceFullWidthTimelineLayerCount,
+            clippedTimelineLayerCount: clippedTimelineLayerCount,
+            hitTestOverlayPreserved: hitTestOverlayPreserved,
+            viewportPaddingCount: padding,
+            retainedLayerOriginX: nextOriginX
+        )
+    }
+
+    private func reset() {
+        retainedOriginX = nil
+        retainedLayerWidth = 0
+        retainedViewportWidth = 0
+        retainedContentWidth = 0
     }
 }
 
@@ -665,7 +751,51 @@ nonisolated enum SubtitleFrameTrackPlaybackHighlightPolicy {
     }
 }
 
-private struct SubtitleFrameTrackLocalizedPlaybackVisualLayer: View {
+nonisolated enum SubtitleFrameTrackLocalizedHighlightLayerPolicy {
+    static func orderedRelevantIDs(
+        initialActiveSubtitleID: UUID?,
+        selectedSubtitleID: UUID?,
+        activeSubtitleID: UUID?,
+        isEnabled: Bool,
+        isTimelineScrubOverrideActive: Bool
+    ) -> [UUID] {
+        guard isEnabled || isTimelineScrubOverrideActive else { return [] }
+        var relevantIDs: [UUID] = []
+        func appendIfUnique(_ id: UUID?) {
+            guard let id, !relevantIDs.contains(id) else { return }
+            relevantIDs.append(id)
+        }
+        if isTimelineScrubOverrideActive {
+            appendIfUnique(initialActiveSubtitleID)
+            appendIfUnique(selectedSubtitleID)
+        }
+        // Paint the current row last so its live highlight stays above the
+        // neutralizing layers for stale root-owned rows.
+        appendIfUnique(activeSubtitleID)
+        return relevantIDs
+    }
+}
+
+private struct SubtitleFrameTrackLocalizedHighlightStyle {
+    let fillColor: CGColor
+    let strokeColor: CGColor
+    let lineWidth: CGFloat
+    let dashPattern: [NSNumber]?
+    let drawsFill: Bool
+}
+
+private struct SubtitleFrameTrackLocalizedHighlightPresentation {
+    let id: UUID
+    let rect: CGRect
+    let neutralStyle: SubtitleFrameTrackLocalizedHighlightStyle
+    let activeStyle: SubtitleFrameTrackLocalizedHighlightStyle
+}
+
+/// The active-segment highlight changes on subtitle boundaries, but the
+/// segment page and its text do not. Keep that highlight in retained Core
+/// Animation layers so a boundary tick mutates at most three small GPU-backed
+/// shapes instead of invalidating a SwiftUI `ForEach` above the static page.
+private struct SubtitleFrameTrackLocalizedPlaybackVisualLayer: UIViewRepresentable {
     let primitivesByID: [UUID: SubtitleFrameTrackLocalizedPlaybackVisualPrimitive]
     let sourceName: String
     let initialActiveSubtitleID: UUID?
@@ -675,9 +805,7 @@ private struct SubtitleFrameTrackLocalizedPlaybackVisualLayer: View {
     let boundaryDragAdjustedSegmentIDs: Set<UUID>
     let longPressSelectedSegmentIDs: Set<UUID>
     let mergePreviewCandidateSegmentIDs: Set<UUID>
-
-    @State private var activeSubtitleID: UUID?
-    @State private var isTimelineScrubOverrideActive = false
+    let palette: EditorChromePalette
 
     init(
         primitives: [SubtitleFrameTrackLocalizedPlaybackVisualPrimitive],
@@ -688,7 +816,8 @@ private struct SubtitleFrameTrackLocalizedPlaybackVisualLayer: View {
         overlappingSubtitleIDs: Set<UUID>,
         boundaryDragAdjustedSegmentIDs: Set<UUID>,
         longPressSelectedSegmentIDs: Set<UUID>,
-        mergePreviewCandidateSegmentIDs: Set<UUID>
+        mergePreviewCandidateSegmentIDs: Set<UUID>,
+        palette: EditorChromePalette
     ) {
         self.primitivesByID = Dictionary(
             primitives.map { ($0.id, $0) },
@@ -702,113 +831,273 @@ private struct SubtitleFrameTrackLocalizedPlaybackVisualLayer: View {
         self.boundaryDragAdjustedSegmentIDs = boundaryDragAdjustedSegmentIDs
         self.longPressSelectedSegmentIDs = longPressSelectedSegmentIDs
         self.mergePreviewCandidateSegmentIDs = mergePreviewCandidateSegmentIDs
-        _activeSubtitleID = State(initialValue: initialActiveSubtitleID)
+        self.palette = palette
     }
 
-    var body: some View {
-        ZStack(alignment: .topLeading) {
-            ForEach(renderPrimitives) { primitive in
-                let neutralizesStaleRootHighlight =
-                    isTimelineScrubOverrideActive
-                    && primitive.id != activeSubtitleID
-                ZStack {
-                    if neutralizesStaleRootHighlight {
-                        SegmentTimelineScrubNeutralizingOverlayView(
-                            segment: primitive.segment
-                        )
-                    } else {
-                        SegmentTimelineDynamicFillOverlayView(
-                            segment: primitive.segment,
-                            activeSubtitleID: activeSubtitleID,
-                            selectedSubtitleID: activeSubtitleID,
-                            editingSubtitleID: nil,
-                            mergePreviewCandidateSegmentIDs: mergePreviewCandidateSegmentIDs
-                        )
-                        SegmentTimelineChromeOverlayView(
-                            segment: primitive.segment,
-                            activeSubtitleID: activeSubtitleID,
-                            selectedSubtitleID: activeSubtitleID,
-                            editingSubtitleID: nil,
-                            overlappingSubtitleIDs: overlappingSubtitleIDs,
-                            boundaryDragAdjustedSegmentIDs: boundaryDragAdjustedSegmentIDs,
-                            longPressSelectedSegmentIDs: longPressSelectedSegmentIDs,
-                            mergePreviewCandidateSegmentIDs: mergePreviewCandidateSegmentIDs
-                        )
-                    }
-                }
-                .frame(width: primitive.rect.width, height: primitive.rect.height)
-                .position(x: primitive.rect.midX, y: primitive.rect.midY)
-            }
-        }
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-        .onReceive(PlaybackActiveSubtitleVisualTransactionBus.publisher) { transaction in
-            guard transaction.sourceName == sourceName else { return }
-            if transaction.presentationSource == .playback {
-                guard isEnabled else { return }
-            } else {
-                isTimelineScrubOverrideActive = !transaction.isFinal
-            }
-            activeSubtitleID = transaction.activeSubtitleID
-        }
-        .onChange(of: initialActiveSubtitleID) { _, newValue in
-            if !isEnabled || activeSubtitleID == nil {
-                activeSubtitleID = newValue
-            }
-            if isTimelineScrubOverrideActive, newValue == activeSubtitleID {
-                isTimelineScrubOverrideActive = false
-            }
-        }
-        .onChange(of: sourceName) { _, _ in
-            activeSubtitleID = initialActiveSubtitleID
-            isTimelineScrubOverrideActive = false
-        }
-        .onChange(of: isEnabled) { _, _ in
-            activeSubtitleID = initialActiveSubtitleID
-        }
+    func makeUIView(context: Context) -> SubtitleFrameTrackLocalizedHighlightHostView {
+        let view = SubtitleFrameTrackLocalizedHighlightHostView()
+        configure(view)
+        return view
     }
 
-    private var renderPrimitives: [SubtitleFrameTrackLocalizedPlaybackVisualPrimitive] {
-        guard isEnabled || isTimelineScrubOverrideActive else { return [] }
-        var relevantIDs: [UUID] = []
-        func appendIfUnique(_ id: UUID?) {
-            guard let id, !relevantIDs.contains(id) else { return }
-            relevantIDs.append(id)
+    func updateUIView(
+        _ view: SubtitleFrameTrackLocalizedHighlightHostView,
+        context: Context
+    ) {
+        configure(view)
+    }
+
+    private func configure(_ view: SubtitleFrameTrackLocalizedHighlightHostView) {
+        let presentations = primitivesByID.values.map { primitive in
+            let neutralResolvedStyle = SegmentTimelineChromeStyleResolver.resolve(
+                segment: primitive.segment,
+                activeSubtitleID: nil,
+                selectedSubtitleID: nil,
+                editingSubtitleID: nil,
+                overlappingSubtitleIDs: [],
+                boundaryDragAdjustedSegmentIDs: [],
+                longPressSelectedSegmentIDs: [],
+                mergePreviewCandidateSegmentIDs: [],
+                palette: palette
+            )
+            let activeResolvedStyle = SegmentTimelineChromeStyleResolver.resolve(
+                segment: primitive.segment,
+                activeSubtitleID: primitive.id,
+                selectedSubtitleID: primitive.id,
+                editingSubtitleID: nil,
+                overlappingSubtitleIDs: overlappingSubtitleIDs,
+                boundaryDragAdjustedSegmentIDs: boundaryDragAdjustedSegmentIDs,
+                longPressSelectedSegmentIDs: longPressSelectedSegmentIDs,
+                mergePreviewCandidateSegmentIDs: mergePreviewCandidateSegmentIDs,
+                palette: palette
+            )
+            return SubtitleFrameTrackLocalizedHighlightPresentation(
+                id: primitive.id,
+                rect: primitive.rect,
+                neutralStyle: Self.style(
+                    neutralResolvedStyle,
+                    drawsFill: true
+                ),
+                activeStyle: Self.style(
+                    activeResolvedStyle,
+                    drawsFill: SegmentTimelineDynamicFillOverlayPolicy.shouldDrawDynamicFill(
+                        segment: primitive.segment,
+                        activeSubtitleID: primitive.id,
+                        selectedSubtitleID: primitive.id,
+                        editingSubtitleID: nil,
+                        mergePreviewCandidateSegmentIDs: mergePreviewCandidateSegmentIDs
+                    )
+                )
+            )
         }
-        if isTimelineScrubOverrideActive {
-            appendIfUnique(initialActiveSubtitleID)
-            appendIfUnique(selectedSubtitleID)
-        }
-        // Paint the current row last so its live highlight stays above the
-        // neutralizing overlays for the stale root-owned rows.
-        appendIfUnique(activeSubtitleID)
-        return relevantIDs.compactMap { primitivesByID[$0] }
+        view.configure(
+            presentations: presentations,
+            sourceName: sourceName,
+            initialActiveSubtitleID: initialActiveSubtitleID,
+            selectedSubtitleID: selectedSubtitleID,
+            isEnabled: isEnabled
+        )
+    }
+
+    private static func style(
+        _ style: SegmentTimelineChromeStyle,
+        drawsFill: Bool
+    ) -> SubtitleFrameTrackLocalizedHighlightStyle {
+        SubtitleFrameTrackLocalizedHighlightStyle(
+            fillColor: UIColor(style.fill).cgColor,
+            strokeColor: UIColor(style.stroke).cgColor,
+            lineWidth: style.lineWidth,
+            dashPattern: style.usesDashedStroke ? [4, 3] : nil,
+            drawsFill: drawsFill
+        )
     }
 }
 
-private struct SegmentTimelineScrubNeutralizingOverlayView: View {
-    let segment: SubtitleSegment
-    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+@MainActor
+private final class SubtitleFrameTrackLocalizedHighlightHostView: UIView {
+    private var transactionCancellable: AnyCancellable?
+    private var presentationsByID:
+        [UUID: SubtitleFrameTrackLocalizedHighlightPresentation] = [:]
+    private var sourceName = ""
+    private var initialActiveSubtitleID: UUID?
+    private var selectedSubtitleID: UUID?
+    private var activeSubtitleID: UUID?
+    private var isEnabled = false
+    private var isTimelineScrubOverrideActive = false
+    private var assignedLayers: [UUID: CAShapeLayer] = [:]
+    private var availableLayers: [CAShapeLayer] = []
 
-    var body: some View {
-        let style = SegmentTimelineChromeStyleResolver.resolve(
-            segment: segment,
-            activeSubtitleID: nil,
-            selectedSubtitleID: nil,
-            editingSubtitleID: nil,
-            overlappingSubtitleIDs: [],
-            boundaryDragAdjustedSegmentIDs: [],
-            longPressSelectedSegmentIDs: [],
-            mergePreviewCandidateSegmentIDs: [],
-            palette: editorInterfaceSettings.palette
-        )
-        Rectangle()
-            .fill(style.fill)
-            .overlay {
-                Rectangle().strokeBorder(style.stroke, lineWidth: style.lineWidth)
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backgroundColor = .clear
+        clipsToBounds = true
+        isUserInteractionEnabled = false
+        isAccessibilityElement = false
+        accessibilityElementsHidden = true
+        transactionCancellable = PlaybackActiveSubtitleVisualTransactionBus.publisher
+            .sink { [weak self] transaction in
+                self?.consume(transaction)
             }
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
+    }
+
+    required init?(coder: NSCoder) {
+        nil
+    }
+
+    deinit {
+        transactionCancellable?.cancel()
+    }
+
+    func configure(
+        presentations: [SubtitleFrameTrackLocalizedHighlightPresentation],
+        sourceName: String,
+        initialActiveSubtitleID: UUID?,
+        selectedSubtitleID: UUID?,
+        isEnabled: Bool
+    ) {
+        let sourceChanged = self.sourceName != sourceName
+        let initialChanged = self.initialActiveSubtitleID != initialActiveSubtitleID
+        let enabledChanged = self.isEnabled != isEnabled
+        self.sourceName = sourceName
+        presentationsByID = Dictionary(
+            presentations.map { ($0.id, $0) },
+            uniquingKeysWith: { _, latest in latest }
+        )
+        self.initialActiveSubtitleID = initialActiveSubtitleID
+        self.selectedSubtitleID = selectedSubtitleID
+        self.isEnabled = isEnabled
+
+        if sourceChanged {
+            activeSubtitleID = initialActiveSubtitleID
+            isTimelineScrubOverrideActive = false
+        } else {
+            if enabledChanged {
+                activeSubtitleID = initialActiveSubtitleID
+            } else if initialChanged, !isEnabled || activeSubtitleID == nil {
+                activeSubtitleID = initialActiveSubtitleID
+            }
+            if initialChanged,
+               isTimelineScrubOverrideActive,
+               initialActiveSubtitleID == activeSubtitleID {
+                isTimelineScrubOverrideActive = false
+            }
+        }
+        render()
+    }
+
+    private func consume(_ transaction: PlaybackActiveSubtitleVisualTransaction) {
+        guard transaction.sourceName == sourceName else { return }
+        #if DEBUG
+        guard !ActiveSubtitleVisualTransactionDebugPolicy.skips(
+            .subtitleFrameTrack,
+            transaction: transaction
+        ) else { return }
+        #endif
+        var nextOverride = isTimelineScrubOverrideActive
+        if transaction.presentationSource == .playback {
+            guard isEnabled else { return }
+        } else {
+            nextOverride = !transaction.isFinal
+        }
+        guard activeSubtitleID != transaction.activeSubtitleID
+                || isTimelineScrubOverrideActive != nextOverride else {
+            return
+        }
+        activeSubtitleID = transaction.activeSubtitleID
+        isTimelineScrubOverrideActive = nextOverride
+        render()
+    }
+
+    private func render() {
+        let desiredIDs = SubtitleFrameTrackLocalizedHighlightLayerPolicy
+            .orderedRelevantIDs(
+                initialActiveSubtitleID: initialActiveSubtitleID,
+                selectedSubtitleID: selectedSubtitleID,
+                activeSubtitleID: activeSubtitleID,
+                isEnabled: isEnabled,
+                isTimelineScrubOverrideActive: isTimelineScrubOverrideActive
+            )
+            .filter { presentationsByID[$0] != nil }
+        let desiredSet = Set(desiredIDs)
+
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+
+        let staleIDs = assignedLayers.keys.filter { !desiredSet.contains($0) }
+        for id in staleIDs {
+            guard let staleLayer = assignedLayers.removeValue(forKey: id) else {
+                continue
+            }
+            staleLayer.isHidden = true
+            availableLayers.append(staleLayer)
+        }
+
+        for (zIndex, id) in desiredIDs.enumerated() {
+            guard let presentation = presentationsByID[id] else { continue }
+            let highlightLayer: CAShapeLayer
+            if let assigned = assignedLayers[id] {
+                highlightLayer = assigned
+            } else if let reusable = availableLayers.popLast() {
+                highlightLayer = reusable
+                assignedLayers[id] = reusable
+            } else {
+                let created = makeHighlightLayer()
+                layer.addSublayer(created)
+                assignedLayers[id] = created
+                highlightLayer = created
+            }
+            let neutralizesStaleRootHighlight =
+                isTimelineScrubOverrideActive && id != activeSubtitleID
+            apply(
+                presentation: presentation,
+                style: neutralizesStaleRootHighlight
+                    ? presentation.neutralStyle
+                    : presentation.activeStyle,
+                zIndex: zIndex,
+                to: highlightLayer
+            )
+        }
+    }
+
+    private func makeHighlightLayer() -> CAShapeLayer {
+        let highlightLayer = CAShapeLayer()
+        highlightLayer.contentsScale = window?.screen.scale ?? UIScreen.main.scale
+        highlightLayer.drawsAsynchronously = true
+        highlightLayer.actions = [
+            "bounds": NSNull(),
+            "position": NSNull(),
+            "path": NSNull(),
+            "fillColor": NSNull(),
+            "strokeColor": NSNull(),
+            "lineWidth": NSNull(),
+            "lineDashPattern": NSNull(),
+            "hidden": NSNull(),
+            "zPosition": NSNull()
+        ]
+        return highlightLayer
+    }
+
+    private func apply(
+        presentation: SubtitleFrameTrackLocalizedHighlightPresentation,
+        style: SubtitleFrameTrackLocalizedHighlightStyle,
+        zIndex: Int,
+        to highlightLayer: CAShapeLayer
+    ) {
+        highlightLayer.frame = presentation.rect
+        let inset = style.lineWidth / 2
+        highlightLayer.path = CGPath(
+            rect: highlightLayer.bounds.insetBy(dx: inset, dy: inset),
+            transform: nil
+        )
+        highlightLayer.fillColor = style.drawsFill
+            ? style.fillColor
+            : UIColor.clear.cgColor
+        highlightLayer.strokeColor = style.strokeColor
+        highlightLayer.lineWidth = style.lineWidth
+        highlightLayer.lineDashPattern = style.dashPattern
+        highlightLayer.zPosition = CGFloat(zIndex)
+        highlightLayer.isHidden = false
     }
 }
 
@@ -901,6 +1190,7 @@ struct SubtitleFrameTrackView: View, Equatable {
     @StateObject private var textLayoutPreparationCache = SubtitleFrameTrackTextLayoutPreparationCache()
     @StateObject private var staticRenderPreparationCache = SubtitleFrameTrackStaticRenderPreparationCache()
     @StateObject private var staticTextSourceWindowCache = SubtitleTimelineStaticTextSourceWindowCache()
+    @StateObject private var gpuResidentPageCache = SubtitleTimelineGPUResidentPageCache()
     @StateObject private var displayLineCache = SubtitleTimelineDisplayLineCache()
     @StateObject private var displayRowsCache = SubtitleTimelineDisplayRowsCache()
     @StateObject private var staticTextRasterCache = SubtitleTimelineStaticTextRasterCache()
@@ -1213,6 +1503,15 @@ struct SubtitleFrameTrackView: View, Equatable {
                 || gestureManager.activeBoundaryDragKey != nil
                 || gestureManager.activeSegmentMoveDragKey != nil
                 || gestureManager.activeSelectionMoveDragKey != nil
+            let usesGPUResidentSubtitlePage = TimelineRenderSpinePolicy.isEnabled
+                && TimelineRenderSpinePolicy.retainedPlayheadPresentationProven
+                && showsTimelineSegmentBlocks
+            let isGPUResidentPageMovementInFlight = context.isPlaying
+                || context.zoomState.wrappedValue.isPinchInteractionActive
+                || context.viewportState.wrappedValue.isPanInteractionActive
+                || gestureManager.activeBoundaryDragKey != nil
+                || gestureManager.activeSegmentMoveDragKey != nil
+                || gestureManager.activeSelectionMoveDragKey != nil
             // The shipping path keeps only bounded GPU-backed pages resident.
             // Full-document surface materialization remains an opt-in A/B seam;
             // semantic subtitle/clip/frame indexes are resident either way.
@@ -1245,14 +1544,13 @@ struct SubtitleFrameTrackView: View, Equatable {
                 normalFrameRange: normalRenderFrameRange,
                 layout: layout,
                 totalFrames: totalFrames,
-                retainsDuringPlayback: context.followsPlaybackCentered && (
-                    !EditorViewportWindowingFeature.isEnabled || !allowsTimelineEditing
-                ),
-                prewarmsRetainedPlaybackWindow: (
-                    !EditorViewportWindowingFeature.isEnabled || !allowsTimelineEditing
-                ) && SubtitleSegmentRenderWindow.prewarmsRetainedPlaybackWindow(for: layout),
+                retainsDuringPlayback: usesGPUResidentSubtitlePage
+                    && context.followsPlaybackCentered
+                    && context.isPlaying,
+                prewarmsRetainedPlaybackWindow: usesGPUResidentSubtitlePage
+                    && SubtitleSegmentRenderWindow.prewarmsRetainedPlaybackWindow(for: layout),
                 isMovementInFlight: EditorViewportWindowingFeature.isEnabled
-                    && isSegmentMaterializationMovementInFlight
+                    && isGPUResidentPageMovementInFlight
             )
             let frameGeometry = layout.frameGeometry(totalFrames: totalFrames)
             let playbackFollowingSubtitleID: UUID? = {
@@ -1639,13 +1937,18 @@ struct SubtitleFrameTrackView: View, Equatable {
                 contentOffsetX: layout.contentOffsetX,
                 fullWidthTimelineLayerCount: 4
             )
-            let viewportLayerClipDiagnostics = SegmentTimelineViewportLayerClipDiagnostics(
+            let viewportLayerClipDiagnostics = gpuResidentPageCache.resolve(
                 viewportWidth: layout.viewportWidth,
                 contentWidth: layout.contentWidth,
                 contentOffsetX: layout.contentOffsetX,
                 sourceFullWidthTimelineLayerCount: 4,
                 clippedTimelineLayerCount: 4,
-                hitTestOverlayPreserved: true
+                hitTestOverlayPreserved: true,
+                isEnabled: SegmentTimelineGPUResidentPagePolicy.resolvedPaddingViewportCount(
+                    renderSpineEnabled: TimelineRenderSpinePolicy.isEnabled,
+                    retainedPresentationProven: TimelineRenderSpinePolicy
+                        .retainedPlayheadPresentationProven
+                ) > 0
             )
             let viewportLayerOriginX = viewportLayerClipDiagnostics.layerOriginX
             let viewportLayerWidth = viewportLayerClipDiagnostics.layerWidth
@@ -1660,14 +1963,21 @@ struct SubtitleFrameTrackView: View, Equatable {
                 return SegmentTimelineViewportStaticTextSourcePruningPolicy.sourceWindow(
                     viewportMinX: viewportLayerOriginX,
                     viewportWidth: viewportLayerWidth,
-                    contentWidth: layout.contentWidth
+                    contentWidth: layout.contentWidth,
+                    // The viewport layer is already a four-screen resident
+                    // page. A second proportional pad would inflate this to
+                    // twelve screens and defeat bounded GPU residency.
+                    viewportPaddingCount: 0
                 )
             }()
             let c125StaticTextSourceWindow = staticTextSourceWindowCache.resolve(
                 normalWindow: normalC125StaticTextSourceWindow,
-                viewportWidth: viewportLayerWidth,
+                // Retention padding is expressed in real viewports, not in
+                // four-screen GPU pages.
+                viewportWidth: layout.viewportWidth,
                 contentWidth: layout.contentWidth,
-                retainsDuringPlayback: context.isPlaying
+                retainsDuringPlayback: usesGPUResidentSubtitlePage
+                    && isGPUResidentPageMovementInFlight
             )
             // Text focus-LOD (#6 lever, dark-flagged): above the density
             // threshold only playhead-window/focused segments keep text;
@@ -2244,7 +2554,8 @@ struct SubtitleFrameTrackView: View, Equatable {
                     overlappingSubtitleIDs: renderedOverlapSegmentIDs,
                     boundaryDragAdjustedSegmentIDs: renderedBoundaryDragAdjustedSegmentIDsForDisplay,
                     longPressSelectedSegmentIDs: renderedLongPressSelectionIDs,
-                    mergePreviewCandidateSegmentIDs: renderedMergePreviewCandidateSegmentIDs
+                    mergePreviewCandidateSegmentIDs: renderedMergePreviewCandidateSegmentIDs,
+                    palette: editorInterfaceSettings.palette
                 )
                 .frame(width: viewportLayerWidth, height: size.height)
                 .clipped()

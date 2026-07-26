@@ -1149,7 +1149,9 @@ extension ContentViewModel {
         toFrame frame: Int,
         exact: Bool = false,
         clearsSelection: Bool = true,
-        usesScrubCoalescing: Bool = false
+        usesScrubCoalescing: Bool = false,
+        finishesScrubCoalescing: Bool = false,
+        completionHandler: (@Sendable (Bool) -> Void)? = nil
     ) {
         // Any explicit seek supersedes a pending media-attach playhead pin
         // (the attach path re-sets the pin after its own restore seek).
@@ -1175,8 +1177,20 @@ extension ContentViewModel {
             // Mid-scrub: completion-coalesced tolerance seek keeps the video
             // preview tracking the finger at device decode speed.
             playbackController.scrubSeek(to: cmTime, tolerance: tolerance)
+            completionHandler?(false)
+        } else if finishesScrubCoalescing {
+            playbackController.finishScrubSeek(
+                to: cmTime,
+                tolerance: tolerance,
+                completionHandler: completionHandler ?? { _ in }
+            )
         } else {
-            playbackController.seek(to: cmTime, tolerance: tolerance, cancelsPendingSeeks: true)
+            playbackController.seek(
+                to: cmTime,
+                tolerance: tolerance,
+                cancelsPendingSeeks: true,
+                completionHandler: completionHandler
+            )
         }
         resetPlaybackPositionPublisher()
         setPlaybackActive(playbackController.isPlaying)

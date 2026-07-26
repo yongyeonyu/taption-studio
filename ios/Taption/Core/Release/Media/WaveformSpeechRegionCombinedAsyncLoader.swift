@@ -37,10 +37,21 @@ actor WaveformSpeechRegionCombinedMemoizer {
         }
     }
 
-    func removeAll() {
-        storage.removeAll()
-        accessOrder.removeAll()
-        inFlight.removeAll()
+    func shedMemory(_ level: AdaptiveCacheSheddingLevel) {
+        let removalCount = WaveformMemoryCacheSheddingPolicy.removalCount(
+            entryCount: accessOrder.count,
+            level: level
+        )
+        if removalCount > 0 {
+            for key in accessOrder.prefix(removalCount) {
+                storage.removeValue(forKey: key)
+            }
+            accessOrder.removeFirst(removalCount)
+        }
+        if level == .purgeAll {
+            inFlight.values.forEach { $0.task.cancel() }
+            inFlight.removeAll()
+        }
     }
 
     func extractionTask(

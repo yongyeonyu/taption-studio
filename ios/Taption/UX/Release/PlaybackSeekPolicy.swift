@@ -26,6 +26,7 @@ enum PlaybackSeekPolicy {
     }
 
     static func timelineScrubRequiresExactSeek(finished: Bool) -> Bool {
-        finished
+        _ = finished
+        return true
     }
 }

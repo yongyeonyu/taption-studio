@@ -4,6 +4,20 @@ import AVFoundation
 import Photos
 import QuartzCore
 
+nonisolated enum PlaybackActiveSubtitleSyncDiagnosticPolicy {
+    static func shouldLog(
+        isInteractionActive: Bool,
+        isBoundaryTransaction: Bool,
+        isPlaying: Bool,
+        selectionSyncPolicy: String
+    ) -> Bool {
+        guard !isInteractionActive else { return false }
+        if isBoundaryTransaction { return true }
+        if !isPlaying { return true }
+        return selectionSyncPolicy != "unchanged"
+    }
+}
+
 extension ContentViewModel {
     func resetPlaybackVisualActiveSubtitleState() {
         hasPlaybackVisualActiveSubtitleState = false
@@ -202,12 +216,6 @@ extension ContentViewModel {
                 selectionSyncPolicy: selectionSyncPolicy
             )
         }
-        let boundaryTransactionOrdinal = playbackBoundaryTransactionIndex
-        let boundaryTransactionID = "\(boundaryTransactionOrdinal):\(previousID?.uuidString ?? "none"):\(nextID?.uuidString ?? "none")"
-        let boundaryTransactionKind = c108BoundaryTransitionKind(
-            previous: previousProjection,
-            next: projection
-        )
         if localizesBoundaryVisualTransaction {
             playbackLocalizedBoundaryVisualTransactionCount += 1
             playbackLocalizedBoundarySegmentCountMax = max(
@@ -221,6 +229,14 @@ extension ContentViewModel {
         ) else {
             return true
         }
+        let boundaryTransactionOrdinal = playbackBoundaryTransactionIndex
+        let boundaryTransactionID =
+            "\(boundaryTransactionOrdinal):\(previousID?.uuidString ?? "none"):"
+            + "\(nextID?.uuidString ?? "none")"
+        let boundaryTransactionKind = c108BoundaryTransitionKind(
+            previous: previousProjection,
+            next: projection
+        )
         playbackActiveSubtitleSyncDiagnosticTotalCount += 1
         let syncDiagnosticOrdinal = playbackActiveSubtitleSyncDiagnosticTotalCount
         let shouldLogActiveSubtitleSyncDiagnostic = shouldLogPlaybackActiveSubtitleSyncDiagnostic(
@@ -239,7 +255,7 @@ extension ContentViewModel {
             projection: projection,
             previousProjection: previousProjection,
             selectionSyncPolicy: selectionSyncPolicy,
-            localizesBoundaryVisualTransaction: localizesBoundaryVisualTransaction,
+            localizesBoundaryVisualTransaction: localizesActiveSubtitleVisualTransaction,
             visualActiveSubtitlePublished: visualActiveSubtitlePublished,
             localizedBoundarySegmentCount: localizedBoundarySegmentCount,
             isBoundaryTransaction: isBoundaryTransaction,
@@ -521,9 +537,12 @@ extension ContentViewModel {
         isBoundaryTransaction: Bool,
         selectionSyncPolicy: String
     ) -> Bool {
-        if isBoundaryTransaction { return true }
-        if !isPlaying { return true }
-        return selectionSyncPolicy != "unchanged"
+        PlaybackActiveSubtitleSyncDiagnosticPolicy.shouldLog(
+            isInteractionActive: BackgroundAnalysisInteractionGate.shared.isInteractionActive,
+            isBoundaryTransaction: isBoundaryTransaction,
+            isPlaying: isPlaying,
+            selectionSyncPolicy: selectionSyncPolicy
+        )
     }
 
     @discardableResult

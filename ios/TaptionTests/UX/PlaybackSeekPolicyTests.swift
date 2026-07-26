@@ -26,8 +26,8 @@ struct PlaybackSeekPolicyTests {
         #expect(tolerance == PlaybackSeekPolicy.maximumPreviewToleranceSeconds)
     }
 
-    @Test func timelineScrubPreviewRequiresExactSeekOnlyOnRelease() {
+    @Test func timelineScrubPreviewAndReleaseBothRequireExactFrameSeek() {
         #expect(PlaybackSeekPolicy.timelineScrubRequiresExactSeek(finished: true))
-        #expect(!PlaybackSeekPolicy.timelineScrubRequiresExactSeek(finished: false))
+        #expect(PlaybackSeekPolicy.timelineScrubRequiresExactSeek(finished: false))
     }
 }

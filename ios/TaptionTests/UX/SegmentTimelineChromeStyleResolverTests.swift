@@ -214,10 +214,12 @@ struct SegmentTimelineChromeStyleResolverTests {
             mergePreviewCandidateSegmentIDs: [mergePreview.id],
             palette: palette
         ))
-        #expect(primitiveByID[subtitle.id]?.strokeColorSignature == nil)
-        #expect(primitiveByID[subtitle.id]?.strokeWidth == 0)
-        #expect(primitiveByID[gap.id]?.strokeColorSignature == nil)
-        #expect(primitiveByID[gap.id]?.strokeWidth == 0)
+        // The neutral border is part of the resident static GPU page in edit
+        // mode. Active/overlap/trim colors remain dynamic overlays above it.
+        #expect(primitiveByID[subtitle.id]?.strokeColorSignature != nil)
+        #expect(primitiveByID[subtitle.id]?.strokeWidth == 1)
+        #expect(primitiveByID[gap.id]?.strokeColorSignature != nil)
+        #expect(primitiveByID[gap.id]?.strokeWidth == 1)
     }
 
     @Test func staticFillKeepsPlainInactiveFillBelowTheArrowGate() {
@@ -278,8 +280,8 @@ struct SegmentTimelineChromeStyleResolverTests {
         )
         #expect(lowZoomByID[subtitle.id]?.strokeColorSignature != nil)
         #expect(lowZoomByID[subtitle.id]?.strokeWidth == 1)
-        #expect(normalByID[subtitle.id]?.strokeColorSignature == nil)
-        #expect(normalByID[subtitle.id]?.strokeWidth == 0)
+        #expect(normalByID[subtitle.id]?.strokeColorSignature != nil)
+        #expect(normalByID[subtitle.id]?.strokeWidth == 1)
     }
 
     @Test func staticFillRectPolicyPixelAlignsFractionalEdges() {

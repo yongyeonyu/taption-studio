@@ -23,16 +23,26 @@ actor WaveformAsyncSpeechRegionMemoizer {
     private var inFlight: [String: InFlightExtraction] = [:]
     private static let extractionPriority: TaskPriority = .utility
 
-    func removeAll() {
-        inFlight.values.forEach { $0.task.cancel() }
-        storage.removeAll()
-        accessOrder.removeAll()
-        inFlight.removeAll()
+    func shedMemory(_ level: AdaptiveCacheSheddingLevel) {
+        let removalCount = WaveformMemoryCacheSheddingPolicy.removalCount(
+            entryCount: accessOrder.count,
+            level: level
+        )
+        if removalCount > 0 {
+            for key in accessOrder.prefix(removalCount) {
+                storage.removeValue(forKey: key)
+            }
+            accessOrder.removeFirst(removalCount)
+        }
+        if level == .purgeAll {
+            inFlight.values.forEach { $0.task.cancel() }
+            inFlight.removeAll()
+        }
     }
 
     #if DEBUG
     func clear() {
-        removeAll()
+        shedMemory(.purgeAll)
     }
 
     func waiterCount(for key: String) -> Int {
@@ -705,6 +715,12 @@ enum WaveformSpeechRegionAsyncLoader {
     #endif
 
     nonisolated static func purgeMemoryCaches() async {
-        await WaveformAsyncSpeechRegionMemoizer.shared.removeAll()
+        await shedMemoryCaches(.purgeAll)
+    }
+
+    nonisolated static func shedMemoryCaches(
+        _ level: AdaptiveCacheSheddingLevel
+    ) async {
+        await WaveformAsyncSpeechRegionMemoizer.shared.shedMemory(level)
     }
 }

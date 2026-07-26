@@ -356,7 +356,8 @@ struct SubtitleEditorPanelView: View {
                                                 selectedSubtitleID: selectedSubtitleID,
                                                 activeSubtitleID: effectiveActiveSubtitleID,
                                                 isManualScrollActive: scrollDriver.isManualScrollActive,
-                                                source: scrollFollowSource
+                                                source: scrollFollowSource,
+                                                usesRetainedScrubTranscript: !hidesTopActions
                                             ) else {
                                                 return
                                             }
@@ -417,6 +418,50 @@ struct SubtitleEditorPanelView: View {
                                             scrollToVisibleTarget(animated: false)
                                         }
 
+                                        if !hidesTopActions {
+                                            SubtitleEditorScrubTranscriptView(
+                                                sourceName: sourceName,
+                                                subtitlesRevision: subtitlesRevision,
+                                                subtitles: subtitles,
+                                                layoutKey: SubtitleEditorScrubTranscriptLayoutKey(
+                                                    subtitlesRevision: subtitlesRevision,
+                                                    panelWidthPixels: Int(
+                                                        (
+                                                            max(0, geometry.size.width)
+                                                                * max(1, displayScale)
+                                                        ).rounded()
+                                                    ),
+                                                    textSizeStep:
+                                                        editorInterfaceSettings.textSizeStep,
+                                                    hidesTimeTags: hidesTimeTags
+                                                ),
+                                                panelBackground: UIColor(
+                                                    editorInterfaceSettings.palette.panelBackground
+                                                ),
+                                                rowPresentation: { segment in
+                                                    scrubTranscriptRowPresentation(
+                                                        for: segment,
+                                                        layoutWidth:
+                                                            geometry.size.width
+                                                            + (
+                                                                hidesTimeTags
+                                                                    ? SubtitleEditorPanelLayoutMetrics
+                                                                        .timeTagColumnWidth
+                                                                    : 0
+                                                            )
+                                                    )
+                                                }
+                                            )
+                                            .padding(
+                                                .trailing,
+                                                SubtitleEditorPanelLayoutMetrics
+                                                    .scrollbarClearanceFromRows
+                                            )
+                                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                            .allowsHitTesting(false)
+                                            .zIndex(40)
+                                        }
+
                                         SubtitleEditorScrollbarView(
                                             contentHeight: viewportResolution.contentHeight,
                                             viewportHeight: geometry.size.height,
@@ -471,8 +516,22 @@ struct SubtitleEditorPanelView: View {
         .accessibilityValue(allowsEditing ? "Editing enabled" : "Read only. Zoom to the triangle scale to edit")
         .onReceive(PlaybackActiveSubtitleVisualTransactionBus.publisher) { transaction in
             guard transaction.sourceName == sourceName else { return }
+            #if DEBUG
+            guard !ActiveSubtitleVisualTransactionDebugPolicy.skips(
+                .subtitleEditor,
+                transaction: transaction
+            ) else { return }
+            #endif
             if transaction.presentationSource == .playback {
                 guard isPlaying else { return }
+            }
+            // Normal-mode timeline scrubs stay leaf-only: the retained
+            // transcript moves its surrounding row context while the shipping
+            // SwiftUI list remains frozen. Edit mode retains its existing
+            // row-follow behavior because no scrub transcript is mounted there.
+            if transaction.presentationSource.isTimelineScrub,
+               !hidesTopActions {
+                return
             }
             if transaction.presentationSource.isTimelineScrub, transaction.isFinal {
                 playbackBusOverride = nil
@@ -562,10 +621,290 @@ struct SubtitleEditorPanelView: View {
         )
     }
 
+    private func scrubTranscriptRowPresentation(
+        for segment: SubtitleSegment,
+        layoutWidth: CGFloat
+    ) -> SubtitleEditorScrubTranscriptRowPresentation {
+        let displayIndex = viewportWindowCache.displayIndex(for: segment.id)
+        let isOverlapping = overlappingSubtitleIDs.contains(segment.id)
+        let hasUnsavedTimingChange =
+            unsavedSubtitleChanges.hasTimingHighlight(for: segment.id)
+        let hasUnsavedTextChange =
+            unsavedSubtitleChanges.hasTextChange(for: segment.id)
+        let fontSize = EditorTextScaleMetrics.editorFontSize(
+            for: editorInterfaceSettings
+        )
+        let textLayout = rowTextLayoutCache.resolve(
+            text: segment.text,
+            width: layoutWidth,
+            fontSize: fontSize,
+            displayScale: displayScale,
+            maxLines: subtitleEditorDisplayMaxLineCount,
+            isGap: segment.isGap,
+            settings: editorInterfaceSettings
+        )
+        let rowHeight: CGFloat
+        if let range = viewportWindowCache.verticalRange(for: segment.id) {
+            rowHeight = max(1, range.maxY - range.minY)
+        } else {
+            rowHeight = max(1, textLayout.rowHeight)
+        }
+
+        let hidesCentiseconds = editorInterfaceSettings.textSizeStep >= 3
+        let timeDisplay = SubtitleRowTimeLabelPolicy.display(
+            startSeconds: segment.start,
+            endSeconds: segment.end,
+            fps: timelineMarkersFPS,
+            showsStart:
+                !hidesTimeTags
+                && editorInterfaceSettings.showsSubtitleStartTime,
+            showsEnd:
+                !hidesTimeTags
+                && editorInterfaceSettings.showsSubtitleEndTime,
+            format: editorInterfaceSettings.subtitleTimeDisplayFormat,
+            includesCentiseconds: !hidesCentiseconds
+        )
+        let visibleTimeCellCount = [
+            timeDisplay.startText,
+            timeDisplay.endText
+        ].compactMap { $0 }.count
+        let timeColumnWidth: CGFloat
+        if visibleTimeCellCount > 0 {
+            timeColumnWidth = SubtitleEditorPanelLayoutMetrics
+                .tightenedTimeTagColumnWidth(
+                    baseWidth: SubtitleEditorSpeakerLaneLayout
+                        .timeTagColumnWidth(
+                            fontSize: fontSize,
+                            hidesCentiseconds: hidesCentiseconds,
+                            visibleCellCount: visibleTimeCellCount
+                        ),
+                    visibleCellCount: visibleTimeCellCount
+                )
+        } else {
+            timeColumnWidth = 0
+        }
+
+        let warningMessages = warningMessages(
+            for: segment.id,
+            isOverlapping: isOverlapping,
+            isLowConfidence: lowConfidenceSubtitleIDs.contains(segment.id),
+            hasUnsavedTimingChange: hasUnsavedTimingChange,
+            hasUnsavedTextChange: hasUnsavedTextChange
+        )
+        let markerFrames = SubtitleRowMarkerPresentationPolicy.markerFrames(
+            inSegment: segment,
+            allMarkerFrames: timelineMarkerFrames,
+            fps: timelineMarkersFPS
+        )
+        let speakerBadges: [SubtitleEditorScrubTranscriptSpeakerBadge]
+        if showsSpeakerIcon, !segment.isGap {
+            speakerBadges = segment.resolvedSpeakerLineAssignments(
+                lineCount: textLayout.displayLines.count
+            ).map { speakerID in
+                let slot = SpeakerPresentation.slotIfKnown(for: speakerID)
+                return SubtitleEditorScrubTranscriptSpeakerBadge(
+                    label: slot?.shortLabel ?? "--",
+                    color: slot.map {
+                        UIColor(SpeakerPalette.color(hex: $0.colorHex))
+                    } ?? UIColor.white.withAlphaComponent(0.46),
+                    isAssigned: slot != nil
+                )
+            }
+        } else {
+            speakerBadges = []
+        }
+
+        let selectionAppearance:
+            SubtitleEditorScrubTranscriptSelectionAppearance
+        if isOverlapping {
+            selectionAppearance =
+                SubtitleEditorScrubTranscriptSelectionAppearance(
+                    fillColor: nil,
+                    strokeColor: UIColor(
+                        editorInterfaceSettings.palette.destructiveAccent
+                    )
+                )
+        } else if segment.isGap {
+            selectionAppearance =
+                SubtitleEditorScrubTranscriptSelectionAppearance(
+                    fillColor: UIColor(
+                        editorInterfaceSettings.palette.selectedGapFill
+                    ),
+                    strokeColor: UIColor(
+                        editorInterfaceSettings.palette.selectedGapStroke
+                    )
+                )
+        } else {
+            selectionAppearance =
+                SubtitleEditorScrubTranscriptSelectionAppearance(
+                    fillColor: UIColor(
+                        editorInterfaceSettings.palette.rowSelectionFill
+                    ),
+                    strokeColor: UIColor(
+                        editorInterfaceSettings.palette.accentPrimary
+                            .opacity(0.95)
+                    )
+                )
+        }
+
+        let rowOverlayColor: UIColor? = {
+            if segment.isGap {
+                return UIColor(
+                    editorInterfaceSettings.palette.panelBackgroundAlt
+                ).withAlphaComponent(0.72)
+            }
+            if isOverlapping {
+                return UIColor(
+                    editorInterfaceSettings.palette.destructiveAccent
+                ).withAlphaComponent(0.10)
+            }
+            guard !displayIndex.isMultiple(of: 2) else { return nil }
+            return UIColor(editorInterfaceSettings.palette.rowAlternateFill)
+        }()
+
+        let textRole = SubtitleEditorRowColorPolicy.subtitleTextRole(
+            isTimingOverlapping: isOverlapping,
+            hasUnsavedTextChange: hasUnsavedTextChange,
+            hasRecognizedVoiceInputText:
+                VoiceInputPlaceholderPolicy.isRecognizedTranscript(segment)
+        )
+        let timeRole = SubtitleEditorRowColorPolicy.timeTagRole(
+            isTimingOverlapping: isOverlapping,
+            hasUnsavedTimingChange: hasUnsavedTimingChange,
+            isGap: segment.isGap
+        )
+        let showsLowConfidence =
+            lowConfidenceSubtitleIDs.contains(segment.id)
+            && !segment.isGap
+            && !isOverlapping
+            && !hasUnsavedTextChange
+
+        return SubtitleEditorScrubTranscriptRowPresentation(
+            id: segment.id,
+            rowHeight: rowHeight,
+            drawsSelectionChrome: SubtitleEditorScrubTranscriptFollowPolicy
+                .drawsSelectionChrome(isGap: segment.isGap),
+            panelBackgroundColor: UIColor(
+                editorInterfaceSettings.palette.panelBackground
+            ),
+            rowOverlayColor: rowOverlayColor,
+            selectionAppearance: selectionAppearance,
+            unselectedOverlapStrokeColor: isOverlapping
+                ? UIColor(
+                    editorInterfaceSettings.palette.destructiveAccent
+                ).withAlphaComponent(0.5)
+                : nil,
+            startTimeText: timeDisplay.startText,
+            endTimeText: timeDisplay.endText,
+            showsTimeDivider: timeDisplay.showsDivider,
+            timeColumnWidth: timeColumnWidth,
+            timeTextColor: scrubTranscriptUIColor(
+                for: timeRole,
+                segment: segment
+            ),
+            timeBorderColor: UIColor(
+                editorInterfaceSettings.palette.border
+            ).withAlphaComponent(0.5),
+            timeDividerColor: UIColor(
+                editorInterfaceSettings.palette.mutedText
+            ).withAlphaComponent(0.5),
+            textLines: textLayout.displayLines,
+            textColor: showsLowConfidence
+                ? (
+                    editorInterfaceSettings.whiteModeEnabled
+                        ? UIColor(red: 0.42, green: 0.45, blue: 0.50, alpha: 1)
+                        : UIColor.white.withAlphaComponent(0.45)
+                )
+                : scrubTranscriptUIColor(for: textRole, segment: segment),
+            fontSize: fontSize,
+            lineHeight: SubtitleEditorSpeakerLaneLayout.subtitleLineHeight(
+                fontSize: fontSize
+            ),
+            showsLowConfidenceUnderline: showsLowConfidence,
+            speakerBadges: speakerBadges,
+            speakerLaneWidth: showsSpeakerIcon
+                ? SubtitleEditorSpeakerLaneLayout.speakerIconLaneWidth(
+                    fontSize: fontSize
+                )
+                : 0,
+            warningColor: warningMessages.isEmpty
+                ? nil
+                : UIColor(
+                    isOverlapping
+                        ? editorInterfaceSettings.palette.destructiveAccent
+                        : editorInterfaceSettings.palette.clipEmphasisAccent
+                ),
+            markerColor: markerFrames.isEmpty
+                ? nil
+                : UIColor(
+                    editorInterfaceSettings.palette.destructiveAccent
+                ),
+            markerBadgeText: SubtitleRowMarkerPresentationPolicy.badgeCount(
+                forMarkerFrames: markerFrames
+            ).map(String.init),
+            deleteFillColor: UIColor(
+                editorInterfaceSettings.palette.popupBackground
+            ).withAlphaComponent(0.92),
+            deleteBorderColor: UIColor(
+                editorInterfaceSettings.palette.border
+            ),
+            deleteSymbolColor: UIColor(
+                editorInterfaceSettings.palette.secondaryText
+            ),
+            gapPrimaryActionText: segment.isGap
+                ? appUILocalization.text(AppUIStrings.splitMenuTitle)
+                : nil,
+            gapSecondaryActionText: segment.isGap
+                ? appUILocalization.text(AppUIStrings.addRowMenuTitle)
+                : nil,
+            gapActionTextColor: UIColor(
+                editorInterfaceSettings.palette.primaryText
+            )
+        )
+    }
+
+    private func scrubTranscriptUIColor(
+        for role: SubtitleEditorRowTextRole,
+        segment: SubtitleSegment
+    ) -> UIColor {
+        switch role {
+        case .base:
+            return UIColor(
+                segment.isGap
+                    ? editorInterfaceSettings.palette.mutedText
+                    : editorInterfaceSettings.palette.rowBaseText
+            )
+        case .silenceTimeTag:
+            return editorInterfaceSettings.whiteModeEnabled
+                ? UIColor(red: 0.300, green: 0.330, blue: 0.390, alpha: 1)
+                : UIColor.white.withAlphaComponent(0.42)
+        case .overlap:
+            return UIColor(
+                editorInterfaceSettings.palette.destructiveAccent
+            ).withAlphaComponent(0.96)
+        case .unsavedTiming:
+            return UIColor(editorInterfaceSettings.palette.timingEditAccent)
+        case .unsavedText:
+            return UIColor(editorInterfaceSettings.palette.accentWarning)
+        case .recognizedVoiceInputText:
+            return UIColor(
+                editorInterfaceSettings.palette
+                    .recognizedVoiceInputTextAccent
+            )
+        }
+    }
+
     @ViewBuilder
-    private func rowView(for segment: SubtitleSegment) -> some View {
-        let isActive = segment.id == renderedActiveSubtitleID || segment.id == renderedSelectedSubtitleID
-        let isSelected = segment.id == renderedSelectedSubtitleID
+    private func rowView(
+        for segment: SubtitleSegment,
+        forcedSelection: Bool? = nil
+    ) -> some View {
+        let isActive = forcedSelection
+            ?? (
+                segment.id == renderedActiveSubtitleID
+                    || segment.id == renderedSelectedSubtitleID
+            )
+        let isSelected = forcedSelection ?? (segment.id == renderedSelectedSubtitleID)
         let isOverlapping = overlappingSubtitleIDs.contains(segment.id)
         let displayIndex = viewportWindowCache.displayIndex(for: segment.id)
         let markerFramesInSegment = SubtitleRowMarkerPresentationPolicy.markerFrames(
@@ -659,6 +998,11 @@ struct SubtitleEditorPanelView: View {
     @ViewBuilder
     private var subtitleEditorTopActions: some View {
         HStack(spacing: 4) {
+            Text(appUILocalization.text(AppUIStrings.subtitleEditorCount(subtitles.count)))
+                .font(.system(size: 9, weight: .medium, design: .monospaced))
+                .foregroundStyle(editorInterfaceSettings.palette.mutedText)
+                .lineLimit(1)
+                .accessibilityIdentifier("label.subtitle_editor.count")
             searchToggleButton
             closeSubtitlesButton
         }
@@ -683,20 +1027,12 @@ struct SubtitleEditorPanelView: View {
     }
 
     private var subtitleEditorMetadata: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(appUILocalization.text(AppUIStrings.subtitleEditorCount(subtitles.count)))
-                .font(.system(size: 9, weight: .medium, design: .monospaced))
-                .foregroundStyle(editorInterfaceSettings.palette.mutedText)
-                .lineLimit(1)
-                .accessibilityIdentifier("label.subtitle_editor.count")
-
-            Text(appUILocalization.text(subtitleSourceFilename))
-                .font(.system(size: 10, weight: .bold, design: .default))
-                .foregroundStyle(editorInterfaceSettings.palette.primaryText.opacity(0.94))
-                .lineLimit(1)
-                .minimumScaleFactor(0.68)
-                .accessibilityIdentifier("label.subtitle_editor.filename")
-        }
+        Text(appUILocalization.text(subtitleSourceFilename))
+            .font(.system(size: 10, weight: .bold, design: .default))
+            .foregroundStyle(editorInterfaceSettings.palette.primaryText.opacity(0.94))
+            .lineLimit(1)
+            .minimumScaleFactor(0.68)
+            .accessibilityIdentifier("label.subtitle_editor.filename")
         .multilineTextAlignment(.leading)
         .frame(maxWidth: 220, alignment: .leading)
         .padding(.leading, 10)
@@ -1009,6 +1345,1068 @@ struct SubtitleEditorPanelView: View {
 
 }
 
+private struct SubtitleEditorScrubTranscriptLayoutKey: Equatable {
+    let subtitlesRevision: Int
+    let panelWidthPixels: Int
+    let textSizeStep: Int
+    let hidesTimeTags: Bool
+}
+
+private typealias SubtitleEditorScrubTranscriptRowPresentationProvider =
+    (SubtitleSegment) -> SubtitleEditorScrubTranscriptRowPresentation
+
+private struct SubtitleEditorScrubTranscriptSelectionAppearance {
+    let fillColor: UIColor?
+    let strokeColor: UIColor
+}
+
+private struct SubtitleEditorScrubTranscriptSpeakerBadge {
+    let label: String
+    let color: UIColor
+    let isAssigned: Bool
+}
+
+private struct SubtitleEditorScrubTranscriptRowPresentation {
+    let id: UUID
+    let rowHeight: CGFloat
+    let drawsSelectionChrome: Bool
+    let panelBackgroundColor: UIColor
+    let rowOverlayColor: UIColor?
+    let selectionAppearance: SubtitleEditorScrubTranscriptSelectionAppearance
+    let unselectedOverlapStrokeColor: UIColor?
+    let startTimeText: String?
+    let endTimeText: String?
+    let showsTimeDivider: Bool
+    let timeColumnWidth: CGFloat
+    let timeTextColor: UIColor
+    let timeBorderColor: UIColor
+    let timeDividerColor: UIColor
+    let textLines: [String]
+    let textColor: UIColor
+    let fontSize: CGFloat
+    let lineHeight: CGFloat
+    let showsLowConfidenceUnderline: Bool
+    let speakerBadges: [SubtitleEditorScrubTranscriptSpeakerBadge]
+    let speakerLaneWidth: CGFloat
+    let warningColor: UIColor?
+    let markerColor: UIColor?
+    let markerBadgeText: String?
+    let deleteFillColor: UIColor
+    let deleteBorderColor: UIColor
+    let deleteSymbolColor: UIColor
+    let gapPrimaryActionText: String?
+    let gapSecondaryActionText: String?
+    let gapActionTextColor: UIColor
+}
+
+/// Normal-mode timeline navigation uses a retained UIKit transcript instead of
+/// swapping one synthetic row over a frozen list. UICollectionView keeps only
+/// the surrounding rows resident, reuses/prefetches cells, and moves the whole
+/// transcript to the next centered row. Its lightweight cells consume
+/// precomputed text/time/speaker presentations and the shipping row metrics;
+/// no SwiftUI host is created or diffed on a boundary frame.
+private struct SubtitleEditorScrubTranscriptView: UIViewRepresentable {
+    let sourceName: String
+    let subtitlesRevision: Int
+    let subtitles: [SubtitleSegment]
+    let layoutKey: SubtitleEditorScrubTranscriptLayoutKey
+    let panelBackground: UIColor
+    let rowPresentation:
+        SubtitleEditorScrubTranscriptRowPresentationProvider
+
+    func makeUIView(context: Context) -> SubtitleEditorScrubTranscriptHostView {
+        let view = SubtitleEditorScrubTranscriptHostView()
+        view.configure(
+            sourceName: sourceName,
+            subtitles: subtitles,
+            layoutKey: layoutKey,
+            panelBackground: panelBackground,
+            rowPresentation: rowPresentation
+        )
+        return view
+    }
+
+    func updateUIView(
+        _ view: SubtitleEditorScrubTranscriptHostView,
+        context: Context
+    ) {
+        view.configure(
+            sourceName: sourceName,
+            subtitles: subtitles,
+            layoutKey: layoutKey,
+            panelBackground: panelBackground,
+            rowPresentation: rowPresentation
+        )
+    }
+}
+
+@MainActor
+private final class SubtitleEditorScrubTranscriptRowDrawingView: UIView {
+    var presentation: SubtitleEditorScrubTranscriptRowPresentation? {
+        didSet {
+            isOpaque = presentation != nil
+            setNeedsDisplay()
+        }
+    }
+    var showsFocusChrome = false {
+        didSet {
+            guard oldValue != showsFocusChrome else { return }
+            setNeedsDisplay()
+        }
+    }
+
+    private static let warningImage = UIImage(
+        systemName: "exclamationmark.triangle.fill",
+        withConfiguration: UIImage.SymbolConfiguration(
+            pointSize: SubtitleEditorRowWarningPresentation.iconPointSize,
+            weight: .bold
+        )
+    )
+    private static let markerImage = UIImage(
+        systemName: TimelineMarker.iconSystemName,
+        withConfiguration: UIImage.SymbolConfiguration(
+            pointSize: 13,
+            weight: .bold
+        )
+    )
+    private static let deleteImage = UIImage(
+        systemName: "xmark",
+        withConfiguration: UIImage.SymbolConfiguration(
+            pointSize: SubtitleEditorDeleteControlVisualContract.symbolSize,
+            weight: .bold
+        )
+    )
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isUserInteractionEnabled = false
+        contentMode = .redraw
+    }
+
+    required init?(coder: NSCoder) {
+        nil
+    }
+
+    override func draw(_ rect: CGRect) {
+        guard let presentation,
+              let context = UIGraphicsGetCurrentContext() else {
+            return
+        }
+        context.saveGState()
+        presentation.panelBackgroundColor.setFill()
+        context.fill(rect)
+        if let rowOverlayColor = presentation.rowOverlayColor {
+            rowOverlayColor.setFill()
+            context.fill(rect)
+        }
+
+        let chromeFrame = SubtitleEditorScrubTranscriptFollowPolicy
+            .selectionChromeFrame(
+                in: rect
+            )
+        if showsFocusChrome && presentation.drawsSelectionChrome {
+            presentation.selectionAppearance.fillColor?.setFill()
+            if presentation.selectionAppearance.fillColor != nil {
+                context.fill(chromeFrame)
+            }
+            stroke(
+                chromeFrame,
+                color: presentation.selectionAppearance.strokeColor,
+                lineWidth:
+                    SubtitleEditorPanelLayoutMetrics.selectionChromeStrokeWidth
+            )
+        } else if let overlapStroke =
+                    presentation.unselectedOverlapStrokeColor {
+            stroke(
+                chromeFrame,
+                color: overlapStroke,
+                lineWidth:
+                    SubtitleEditorPanelLayoutMetrics.selectionChromeStrokeWidth
+            )
+        }
+
+        let contentLeading =
+            SubtitleEditorPanelLayoutMetrics.rowContentLeadingPadding
+        var contentX = contentLeading
+        if presentation.timeColumnWidth > 0 {
+            drawTimePair(
+                presentation,
+                in: CGRect(
+                    x: contentX,
+                    y: 0,
+                    width: presentation.timeColumnWidth,
+                    height: rect.height
+                )
+            )
+            contentX += presentation.timeColumnWidth + 16
+        }
+
+        let textStackHeight =
+            presentation.lineHeight
+                * CGFloat(max(1, presentation.textLines.count))
+            + SubtitleEditorPanelLayoutMetrics.subtitleLineSpacing
+                * CGFloat(max(0, presentation.textLines.count - 1))
+        let textStackY = max(0, (rect.height - textStackHeight) / 2)
+
+        if presentation.speakerLaneWidth > 0 {
+            drawSpeakerBadges(
+                presentation,
+                x: contentX,
+                stackY: textStackY
+            )
+            contentX += presentation.speakerLaneWidth + 12
+        }
+
+        let deleteSize = SubtitleEditorDeleteControlVisualContract.hitTargetSize
+        let deleteFrame = CGRect(
+            x: rect.maxX
+                - SubtitleEditorPanelLayoutMetrics.rowContentTrailingPadding
+                - 4
+                - deleteSize,
+            y: (rect.height - deleteSize) / 2,
+            width: deleteSize,
+            height: deleteSize
+        )
+        drawDeleteControl(
+            presentation,
+            in: deleteFrame,
+            enabled: showsFocusChrome && presentation.drawsSelectionChrome
+        )
+
+        var trailingX = deleteFrame.minX - 12
+        if let warningColor = presentation.warningColor {
+            trailingX -= SubtitleEditorRowWarningPresentation.reservedWidth
+            drawSymbol(
+                Self.warningImage,
+                color: warningColor,
+                in: CGRect(
+                    x: trailingX,
+                    y: (rect.height - 14) / 2,
+                    width: 14,
+                    height: 14
+                )
+            )
+            trailingX -= 8
+        }
+        if let markerColor = presentation.markerColor {
+            trailingX -= SubtitleEditorRowWarningPresentation.reservedWidth
+            drawSymbol(
+                Self.markerImage,
+                color: markerColor,
+                in: CGRect(
+                    x: trailingX,
+                    y: (rect.height - 14) / 2,
+                    width: 14,
+                    height: 14
+                )
+            )
+            if let markerBadgeText = presentation.markerBadgeText {
+                drawMarkerCount(
+                    markerBadgeText,
+                    color: markerColor,
+                    origin: CGPoint(x: trailingX + 8, y: rect.midY - 11)
+                )
+            }
+            trailingX -= 8
+        }
+
+        if let primary = presentation.gapPrimaryActionText,
+           let secondary = presentation.gapSecondaryActionText {
+            drawGapActions(
+                primary: primary,
+                secondary: secondary,
+                color: presentation.gapActionTextColor,
+                borderColor: presentation.timeBorderColor,
+                availableFrame: CGRect(
+                    x: contentX,
+                    y: 0,
+                    width: max(0, trailingX - contentX),
+                    height: rect.height
+                )
+            )
+        } else {
+            drawSubtitleText(
+                presentation,
+                frame: CGRect(
+                    x: contentX,
+                    y: textStackY,
+                    width: max(0, trailingX - contentX),
+                    height: textStackHeight
+                )
+            )
+        }
+        context.restoreGState()
+    }
+
+    private func drawTimePair(
+        _ presentation: SubtitleEditorScrubTranscriptRowPresentation,
+        in frame: CGRect
+    ) {
+        let pairHeight = min(
+            max(22, presentation.fontSize * 1.82),
+            max(0, frame.height - 4)
+        )
+        let pairFrame = CGRect(
+            x: frame.minX,
+            y: frame.midY - pairHeight / 2,
+            width: frame.width,
+            height: pairHeight
+        )
+        let pairPath = UIBezierPath(
+            roundedRect: pairFrame,
+            cornerRadius: 6
+        )
+        presentation.timeBorderColor.setStroke()
+        pairPath.lineWidth = 0.8
+        pairPath.stroke()
+
+        let labels = [
+            presentation.startTimeText,
+            presentation.endTimeText
+        ].compactMap { $0 }
+        guard !labels.isEmpty else { return }
+        let inset =
+            SubtitleEditorPanelLayoutMetrics.timeTagPairHorizontalInset
+        let dividerWidth: CGFloat = presentation.showsTimeDivider ? 0.8 : 0
+        let spacing = SubtitleEditorPanelLayoutMetrics.timeTagCellSpacing
+        let cellWidth = SubtitleEditorPanelLayoutMetrics.timeTagCellWidth(
+            columnWidth: frame.width,
+            visibleCellCount: labels.count,
+            spacing: spacing,
+            dividerWidth: dividerWidth
+        )
+        var x = pairFrame.minX + inset
+        drawCenteredText(
+            labels[0],
+            color: presentation.timeTextColor,
+            font: .monospacedSystemFont(
+                ofSize: max(8, presentation.fontSize - 2),
+                weight: .semibold
+            ),
+            in: CGRect(
+                x: x,
+                y: pairFrame.minY,
+                width: cellWidth,
+                height: pairFrame.height
+            )
+        )
+        guard labels.count > 1 else { return }
+        x += cellWidth + spacing / 2
+        if presentation.showsTimeDivider {
+            let dividerHeight = min(
+                pairFrame.height - 2,
+                max(22, presentation.fontSize * 1.82)
+            )
+            presentation.timeDividerColor.setFill()
+            UIRectFill(
+                CGRect(
+                    x: x,
+                    y: pairFrame.midY - dividerHeight / 2,
+                    width: dividerWidth,
+                    height: dividerHeight
+                )
+            )
+            x += dividerWidth + spacing / 2
+        } else {
+            x += spacing
+        }
+        drawCenteredText(
+            labels[1],
+            color: presentation.timeTextColor,
+            font: .monospacedSystemFont(
+                ofSize: max(8, presentation.fontSize - 2),
+                weight: .semibold
+            ),
+            in: CGRect(
+                x: x,
+                y: pairFrame.minY,
+                width: cellWidth,
+                height: pairFrame.height
+            )
+        )
+    }
+
+    private func drawSpeakerBadges(
+        _ presentation: SubtitleEditorScrubTranscriptRowPresentation,
+        x: CGFloat,
+        stackY: CGFloat
+    ) {
+        let iconWidth = SubtitleEditorSpeakerLaneLayout.speakerIconWidth(
+            fontSize: presentation.fontSize
+        )
+        for (index, badge) in presentation.speakerBadges.enumerated() {
+            let lineY = stackY
+                + CGFloat(index)
+                    * (
+                        presentation.lineHeight
+                        + SubtitleEditorPanelLayoutMetrics.subtitleLineSpacing
+                    )
+            let badgeFrame = CGRect(
+                x: x + (presentation.speakerLaneWidth - iconWidth) / 2,
+                y: lineY + 1.5,
+                width: iconWidth,
+                height: max(16, presentation.lineHeight - 3)
+            )
+            let path = UIBezierPath(
+                roundedRect: badgeFrame,
+                cornerRadius: 3
+            )
+            badge.color.withAlphaComponent(
+                showsFocusChrome ? 0.18 : 0.10
+            ).setFill()
+            path.fill()
+            badge.color.withAlphaComponent(
+                showsFocusChrome ? 0.92 : 0.54
+            ).setStroke()
+            path.lineWidth = showsFocusChrome ? 1.25 : 1
+            if badge.isAssigned {
+                path.stroke()
+            } else {
+                let dash: [CGFloat] = [3, 2]
+                path.setLineDash(dash, count: dash.count, phase: 0)
+                path.stroke()
+            }
+            drawCenteredText(
+                badge.label,
+                color: badge.isAssigned
+                    ? badge.color
+                    : UIColor.white.withAlphaComponent(0.58),
+                font: .monospacedSystemFont(
+                    ofSize: max(8, min(11, iconWidth * 0.36)),
+                    weight: .black
+                ),
+                in: badgeFrame
+            )
+        }
+    }
+
+    private func drawSubtitleText(
+        _ presentation: SubtitleEditorScrubTranscriptRowPresentation,
+        frame: CGRect
+    ) {
+        let font = UIFont.systemFont(
+            ofSize: presentation.fontSize,
+            weight: .regular
+        )
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.alignment = .left
+        paragraph.lineBreakMode = .byTruncatingTail
+        for (index, line) in presentation.textLines.enumerated() {
+            let lineFrame = CGRect(
+                x: frame.minX,
+                y: frame.minY
+                    + CGFloat(index)
+                        * (
+                            presentation.lineHeight
+                            + SubtitleEditorPanelLayoutMetrics
+                                .subtitleLineSpacing
+                        )
+                    + max(0, (presentation.lineHeight - font.lineHeight) / 2),
+                width: frame.width,
+                height: font.lineHeight
+            )
+            var attributes: [NSAttributedString.Key: Any] = [
+                .font: font,
+                .foregroundColor: presentation.textColor,
+                .paragraphStyle: paragraph
+            ]
+            if presentation.showsLowConfidenceUnderline {
+                attributes[.underlineStyle] =
+                    NSUnderlineStyle.single.rawValue
+                    | NSUnderlineStyle.patternDot.rawValue
+                attributes[.underlineColor] = presentation.textColor
+            }
+            ((line.isEmpty ? " " : line) as NSString).draw(
+                in: lineFrame,
+                withAttributes: attributes
+            )
+        }
+    }
+
+    private func drawDeleteControl(
+        _ presentation: SubtitleEditorScrubTranscriptRowPresentation,
+        in frame: CGRect,
+        enabled: Bool
+    ) {
+        let alpha: CGFloat = enabled ? 1 : 0.42
+        let visualFrame =
+            SubtitleEditorDeleteControlVisualContract.visualFrame(
+                in: frame
+            )
+        let circle = UIBezierPath(ovalIn: visualFrame)
+        presentation.deleteFillColor.withAlphaComponent(alpha).setFill()
+        circle.fill()
+        if SubtitleEditorDeleteControlVisualContract.drawsBorder(
+            isSelected: enabled
+        ) {
+            presentation.deleteBorderColor.setStroke()
+            circle.lineWidth = 1
+            circle.stroke()
+        }
+        let symbolSize = SubtitleEditorDeleteControlVisualContract.symbolSize
+        drawSymbol(
+            Self.deleteImage,
+            color: presentation.deleteSymbolColor.withAlphaComponent(alpha),
+            in: CGRect(
+                x: visualFrame.midX - symbolSize / 2,
+                y: visualFrame.midY - symbolSize / 2,
+                width: symbolSize,
+                height: symbolSize
+            )
+        )
+    }
+
+    private func drawGapActions(
+        primary: String,
+        secondary: String,
+        color: UIColor,
+        borderColor: UIColor,
+        availableFrame: CGRect
+    ) {
+        let spacing: CGFloat = 8
+        let buttonWidth = max(
+            52,
+            min(88, (availableFrame.width - spacing) / 2)
+        )
+        let totalWidth = buttonWidth * 2 + spacing
+        var x = max(
+            availableFrame.minX,
+            availableFrame.maxX - totalWidth
+        )
+        for title in [primary, secondary] {
+            let frame = CGRect(
+                x: x,
+                y: availableFrame.midY - 12,
+                width: buttonWidth,
+                height: 24
+            )
+            let path = UIBezierPath(
+                roundedRect: frame,
+                cornerRadius: 5
+            )
+            borderColor.setStroke()
+            path.lineWidth = 1
+            path.stroke()
+            drawCenteredText(
+                title,
+                color: color.withAlphaComponent(
+                    showsFocusChrome ? 1 : 0.55
+                ),
+                font: .systemFont(ofSize: 10, weight: .semibold),
+                in: frame.insetBy(dx: 3, dy: 0)
+            )
+            x += buttonWidth + spacing
+        }
+    }
+
+    private func drawMarkerCount(
+        _ text: String,
+        color: UIColor,
+        origin: CGPoint
+    ) {
+        let frame = CGRect(
+            x: origin.x,
+            y: origin.y,
+            width: 18,
+            height: 13
+        )
+        let path = UIBezierPath(
+            roundedRect: frame,
+            cornerRadius: frame.height / 2
+        )
+        color.setFill()
+        path.fill()
+        drawCenteredText(
+            text,
+            color: .white,
+            font: .systemFont(ofSize: 9, weight: .bold),
+            in: frame
+        )
+    }
+
+    private func drawCenteredText(
+        _ text: String,
+        color: UIColor,
+        font: UIFont,
+        in frame: CGRect
+    ) {
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.alignment = .center
+        paragraph.lineBreakMode = .byTruncatingTail
+        let drawFrame = CGRect(
+            x: frame.minX,
+            y: frame.midY - font.lineHeight / 2,
+            width: frame.width,
+            height: font.lineHeight
+        )
+        (text as NSString).draw(
+            in: drawFrame,
+            withAttributes: [
+                .font: font,
+                .foregroundColor: color,
+                .paragraphStyle: paragraph
+            ]
+        )
+    }
+
+    private func drawSymbol(
+        _ image: UIImage?,
+        color: UIColor,
+        in frame: CGRect
+    ) {
+        image?.withTintColor(
+            color,
+            renderingMode: .alwaysOriginal
+        ).draw(in: frame)
+    }
+
+    private func stroke(
+        _ frame: CGRect,
+        color: UIColor,
+        lineWidth: CGFloat
+    ) {
+        color.setStroke()
+        let path = UIBezierPath(
+            rect: frame.insetBy(
+                dx: lineWidth / 2,
+                dy: lineWidth / 2
+            )
+        )
+        path.lineWidth = lineWidth
+        path.stroke()
+    }
+}
+
+@MainActor
+private final class SubtitleEditorScrubTranscriptCell: UICollectionViewCell {
+    private let drawingView = SubtitleEditorScrubTranscriptRowDrawingView()
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        isOpaque = true
+        backgroundColor = .clear
+        contentView.isOpaque = true
+        contentView.addSubview(drawingView)
+    }
+
+    required init?(coder: NSCoder) {
+        nil
+    }
+
+    func configure(
+        presentation: SubtitleEditorScrubTranscriptRowPresentation,
+        selected: Bool
+    ) {
+        drawingView.presentation = presentation
+        isSelected = selected
+        drawingView.showsFocusChrome =
+            selected && presentation.drawsSelectionChrome
+    }
+
+    override func prepareForReuse() {
+        super.prepareForReuse()
+        isSelected = false
+        drawingView.showsFocusChrome = false
+        drawingView.presentation = nil
+    }
+
+    override var isSelected: Bool {
+        didSet {
+            drawingView.showsFocusChrome =
+                isSelected
+                && (drawingView.presentation?.drawsSelectionChrome ?? false)
+        }
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        drawingView.frame = contentView.bounds
+    }
+}
+
+@MainActor
+private final class SubtitleEditorScrubTranscriptHostView:
+    UIView,
+    UICollectionViewDataSource,
+    UICollectionViewDelegateFlowLayout {
+    private static let reuseIdentifier = "SubtitleEditorScrubTranscriptCell"
+
+    private let flowLayout: UICollectionViewFlowLayout
+    private let collectionView: UICollectionView
+    private var transactionCancellable: AnyCancellable?
+    private var sourceName = ""
+    private var presentations:
+        [SubtitleEditorScrubTranscriptRowPresentation] = []
+    private var rowHeights: [CGFloat] = []
+    private var rowMidpointOffsets: [CGFloat] = []
+    private var rowHeightSum: CGFloat = 0
+    private var indexByID: [UUID: Int] = [:]
+    private var layoutKey: SubtitleEditorScrubTranscriptLayoutKey?
+    private var activeSubtitleID: UUID?
+    private var lastLaidOutSize: CGSize = .zero
+    private var pendingHandoffHide: DispatchWorkItem?
+
+    override init(frame: CGRect) {
+        let layout = UICollectionViewFlowLayout()
+        layout.scrollDirection = .vertical
+        layout.minimumLineSpacing = 0
+        layout.minimumInteritemSpacing = 0
+        flowLayout = layout
+        collectionView = UICollectionView(frame: .zero, collectionViewLayout: layout)
+        super.init(frame: frame)
+
+        clipsToBounds = true
+        isOpaque = true
+        isUserInteractionEnabled = false
+        alpha = 0
+        collectionView.dataSource = self
+        collectionView.delegate = self
+        collectionView.showsVerticalScrollIndicator = false
+        collectionView.alwaysBounceVertical = false
+        collectionView.isPrefetchingEnabled = true
+        collectionView.isUserInteractionEnabled = false
+        collectionView.register(
+            SubtitleEditorScrubTranscriptCell.self,
+            forCellWithReuseIdentifier: Self.reuseIdentifier
+        )
+        addSubview(collectionView)
+
+        transactionCancellable = PlaybackActiveSubtitleVisualTransactionBus.publisher
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] transaction in
+                self?.consume(transaction)
+            }
+    }
+
+    required init?(coder: NSCoder) {
+        nil
+    }
+
+    deinit {
+        pendingHandoffHide?.cancel()
+        transactionCancellable?.cancel()
+    }
+
+    func configure(
+        sourceName: String,
+        subtitles: [SubtitleSegment],
+        layoutKey: SubtitleEditorScrubTranscriptLayoutKey,
+        panelBackground: UIColor,
+        rowPresentation:
+            SubtitleEditorScrubTranscriptRowPresentationProvider
+    ) {
+        let sourceChanged = self.sourceName != sourceName
+        let layoutChanged = self.layoutKey != layoutKey
+        self.sourceName = sourceName
+        backgroundColor = panelBackground
+        collectionView.backgroundColor = panelBackground
+
+        if sourceChanged || layoutChanged {
+            pendingHandoffHide?.cancel()
+            pendingHandoffHide = nil
+            self.layoutKey = layoutKey
+            presentations = subtitles.map(rowPresentation)
+            rowHeights = presentations.map { max(1, $0.rowHeight) }
+            var accumulatedHeight: CGFloat = 0
+            rowMidpointOffsets = rowHeights.map { rowHeight in
+                let midpoint = accumulatedHeight + rowHeight / 2
+                accumulatedHeight += rowHeight
+                return midpoint
+            }
+            rowHeightSum = accumulatedHeight
+            indexByID = Dictionary(
+                uniqueKeysWithValues: presentations.enumerated().map {
+                    ($0.element.id, $0.offset)
+                }
+            )
+            activeSubtitleID = nil
+            alpha = 0
+            collectionView.reloadData()
+            flowLayout.invalidateLayout()
+            setNeedsLayout()
+        }
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        collectionView.frame = bounds
+        guard bounds.size != lastLaidOutSize else { return }
+        lastLaidOutSize = bounds.size
+        let firstHeight = rowHeights.first ?? 0
+        let lastHeight = rowHeights.last ?? 0
+        flowLayout.sectionInset = UIEdgeInsets(
+            top: max(0, (bounds.height - firstHeight) / 2),
+            left: 0,
+            bottom: max(0, (bounds.height - lastHeight) / 2),
+            right: 0
+        )
+        flowLayout.invalidateLayout()
+        // Pay the complete collection-layout cost when the panel geometry
+        // changes, before a timeline gesture begins. Focus changes below use
+        // the O(1) precomputed row midpoint and never force layout in the
+        // input-to-display path.
+        collectionView.layoutIfNeeded()
+        if let activeSubtitleID,
+           let index = indexByID[activeSubtitleID] {
+            centerRow(at: index)
+        }
+    }
+
+    func collectionView(
+        _ collectionView: UICollectionView,
+        numberOfItemsInSection section: Int
+    ) -> Int {
+        _ = section
+        return presentations.count
+    }
+
+    func collectionView(
+        _ collectionView: UICollectionView,
+        cellForItemAt indexPath: IndexPath
+    ) -> UICollectionViewCell {
+        guard let cell = collectionView.dequeueReusableCell(
+            withReuseIdentifier: Self.reuseIdentifier,
+            for: indexPath
+        ) as? SubtitleEditorScrubTranscriptCell else {
+            return UICollectionViewCell()
+        }
+        guard presentations.indices.contains(indexPath.item) else {
+            return cell
+        }
+        let presentation = presentations[indexPath.item]
+        cell.configure(
+            presentation: presentation,
+            selected: presentation.id == activeSubtitleID
+        )
+        return cell
+    }
+
+    func collectionView(
+        _ collectionView: UICollectionView,
+        layout collectionViewLayout: UICollectionViewLayout,
+        sizeForItemAt indexPath: IndexPath
+    ) -> CGSize {
+        _ = collectionViewLayout
+        let height = rowHeights.indices.contains(indexPath.item)
+            ? rowHeights[indexPath.item]
+            : SubtitleEditorPanelLayoutMetrics.singleLineRowHeight
+        return CGSize(width: collectionView.bounds.width, height: max(1, height))
+    }
+
+    private func consume(_ transaction: PlaybackActiveSubtitleVisualTransaction) {
+        guard transaction.sourceName == sourceName,
+              transaction.presentationSource.isTimelineScrub else {
+            return
+        }
+        #if DEBUG
+        guard !ActiveSubtitleVisualTransactionDebugPolicy.skips(
+            .subtitleEditor,
+            transaction: transaction
+        ) else { return }
+        #endif
+        if transaction.isFinal {
+            collectionView.layer.removeAllAnimations()
+            applyFocusedRow(from: transaction)
+            // The final root selection is published immediately before this
+            // leaf event, but SwiftUI positions the shipping list on the next
+            // update turn. Retain the identical transcript briefly so the
+            // handoff cannot flash the pre-scrub scroll position.
+            scheduleHideAfterFinalSelectionHandoff()
+            return
+        }
+        pendingHandoffHide?.cancel()
+        pendingHandoffHide = nil
+        applyFocusedRow(from: transaction)
+    }
+
+    /// Applies both intermediate and release-frame focus through one path.
+    /// Release can land on a different subtitle from the last sampled move, so
+    /// skipping the final transaction leaves the old row centered until the
+    /// retained transcript disappears.
+    private func applyFocusedRow(
+        from transaction: PlaybackActiveSubtitleVisualTransaction
+    ) {
+        guard let nextID = transaction.activeSubtitleID
+                ?? transaction.activeSubtitleSegment?.id else {
+            let previousIndex = activeSubtitleID.flatMap { indexByID[$0] }
+            activeSubtitleID = nil
+            if let previousIndex,
+               presentations.indices.contains(previousIndex) {
+                collectionView.deselectItem(
+                    at: IndexPath(item: previousIndex, section: 0),
+                    animated: false
+                )
+            }
+            if alpha == 0 {
+                alpha = 1
+            }
+            accessibilityValue = ""
+            return
+        }
+        guard let nextIndex = indexByID[nextID] else {
+            return
+        }
+
+        if activeSubtitleID == nextID {
+            let wasVisible = alpha > 0
+            if !wasVisible {
+                centerRow(at: nextIndex)
+                alpha = 1
+                logPresentationGeometry(focusedIndex: nextIndex)
+            }
+            accessibilityIdentifier =
+                "overlay.subtitle_editor.timeline_scrub_transcript"
+            accessibilityValue = transaction.activeSubtitleText
+            return
+        }
+
+        let previousID = activeSubtitleID
+        let previousIndex = previousID.flatMap { indexByID[$0] } ?? nextIndex
+        activeSubtitleID = nextID
+        if presentations.indices.contains(previousIndex),
+           previousIndex != nextIndex {
+            collectionView.deselectItem(
+                at: IndexPath(item: previousIndex, section: 0),
+                animated: false
+            )
+        }
+        collectionView.selectItem(
+            at: IndexPath(item: nextIndex, section: 0),
+            animated: false,
+            scrollPosition: []
+        )
+        let wasVisible = alpha > 0
+        centerRow(at: nextIndex)
+        if !wasVisible {
+            alpha = 1
+            logPresentationGeometry(focusedIndex: nextIndex)
+        }
+        accessibilityIdentifier = "overlay.subtitle_editor.timeline_scrub_transcript"
+        accessibilityValue = transaction.activeSubtitleText
+    }
+
+    private func logPresentationGeometry(focusedIndex: Int) {
+        guard rowHeights.indices.contains(focusedIndex),
+              rowMidpointOffsets.indices.contains(focusedIndex) else {
+            return
+        }
+        let rowHeight = rowHeights[focusedIndex]
+        let rowCenterY = flowLayout.sectionInset.top
+            + rowMidpointOffsets[focusedIndex]
+        let presentedCenterY = rowCenterY
+            - collectionView.contentOffset.y
+        let viewportCenterY = collectionView.bounds.height / 2
+        let selectionChromeFrame = SubtitleEditorScrubTranscriptFollowPolicy
+            .selectionChromeFrame(
+                in: CGRect(
+                    origin: .zero,
+                    size: CGSize(
+                        width: collectionView.bounds.width,
+                        height: rowHeight
+                    )
+                )
+            )
+        AutomationLogger.shared.log(
+            "subtitle_editor_scrub_transcript_presented",
+            fields: [
+                "subtitle_count": .int(presentations.count),
+                "visible_row_count": .int(
+                    min(
+                        presentations.count,
+                        max(
+                            1,
+                            Int(
+                                ceil(
+                                    collectionView.bounds.height
+                                        / max(1, rowHeight)
+                                )
+                            ) + 2
+                        )
+                    )
+                ),
+                "focused_row_index": .int(focusedIndex),
+                "focused_row_height": .double(Double(rowHeight)),
+                "viewport_width": .double(Double(collectionView.bounds.width)),
+                "viewport_height": .double(Double(collectionView.bounds.height)),
+                "focused_row_presented_center_y": .double(
+                    Double(presentedCenterY)
+                ),
+                "viewport_center_y": .double(Double(viewportCenterY)),
+                "center_delta_y": .double(
+                    Double(abs(presentedCenterY - viewportCenterY))
+                ),
+                "selection_chrome_min_x": .double(
+                    Double(selectionChromeFrame.minX)
+                ),
+                "selection_chrome_max_x": .double(
+                    Double(selectionChromeFrame.maxX)
+                ),
+                "selection_chrome_min_y": .double(
+                    Double(selectionChromeFrame.minY)
+                ),
+                "selection_chrome_max_y": .double(
+                    Double(selectionChromeFrame.maxY)
+                ),
+                "row_geometry_authority": .string(
+                    "shipping_metrics_lightweight_cell"
+                )
+            ]
+        )
+    }
+
+    private func scheduleHideAfterFinalSelectionHandoff() {
+        pendingHandoffHide?.cancel()
+        let workItem = DispatchWorkItem { [weak self] in
+            guard let self else { return }
+            UIView.performWithoutAnimation {
+                self.alpha = 0
+            }
+            let previousIndex = self.activeSubtitleID.flatMap {
+                self.indexByID[$0]
+            }
+            self.activeSubtitleID = nil
+            if let previousIndex,
+               self.presentations.indices.contains(previousIndex) {
+                self.collectionView.deselectItem(
+                    at: IndexPath(item: previousIndex, section: 0),
+                    animated: false
+                )
+            }
+            self.pendingHandoffHide = nil
+        }
+        pendingHandoffHide = workItem
+        DispatchQueue.main.asyncAfter(
+            deadline: .now()
+                + SubtitleEditorScrubTranscriptFollowPolicy.finalHandoffDelay,
+            execute: workItem
+        )
+    }
+
+    private func centerRow(at index: Int) {
+        guard presentations.indices.contains(index),
+              rowMidpointOffsets.indices.contains(index) else { return }
+        let rowCenterY = flowLayout.sectionInset.top
+            + rowMidpointOffsets[index]
+        let contentHeight = flowLayout.sectionInset.top
+            + rowHeightSum
+            + flowLayout.sectionInset.bottom
+        let targetY = SubtitleEditorScrubTranscriptFollowPolicy.centeredContentOffset(
+            rowCenterY: rowCenterY,
+            contentHeight: contentHeight,
+            viewportHeight: collectionView.bounds.height
+        )
+        let target = CGPoint(x: 0, y: targetY)
+        // Timeline input is authoritative for the same display frame. A
+        // cosmetic scroll animation leaves the focused row between positions
+        // for several display frames and compounds when 240 Hz samples cross
+        // consecutive subtitle boundaries. Translate the retained transcript
+        // immediately; surrounding rows move as one continuous list.
+        UIView.performWithoutAnimation {
+            collectionView.setContentOffset(target, animated: false)
+        }
+    }
+}
+
 private struct TimelineMarkerEditorPreviewBubble: View {
     let marker: TimelineMarker
 
@@ -1208,32 +2606,14 @@ private final class SubtitleEditorViewportWindowCache: ObservableObject {
             ? 1
             : exactIndexBuildGeneration + 1
         let generation = exactIndexBuildGeneration
-        let items = subtitles.map {
-            SubtitleEditorViewportIndexBuildItem(
-                id: $0.id,
-                text: $0.text,
-                isGap: $0.isGap
-            )
-        }
-        AutomationLogger.shared.log(
-            "subtitle_editor_viewport_index_background_started",
-            fields: [
-                "subtitle_count": .int(items.count),
-                "subtitles_revision": .int(subtitlesRevision),
-                "approximate_build_elapsed_ms": .double(approximateBuildElapsedMS),
-                "rebuild_action": .string(
-                    rebuildAction == .preserveInstalledIndexAndRebuild
-                        ? "preserve_installed_rows"
-                        : "approximate_swap"
-                ),
-                "status": .string("started")
-            ]
-        )
         let started = ProcessInfo.processInfo.systemUptime
         let task = Task.detached(priority: .userInitiated) {
             // Geometry commonly settles twice while the project shell replaces
             // the browser. Debounce the exact all-row pass so the obsolete
-            // width is cancelled before it consumes a core.
+            // width is cancelled before it consumes a core. Do not map the
+            // complete subtitle document on the main actor before this gate:
+            // an ㄴ-handle drag produced 75 schedules for 648 rows while only
+            // 16 survived the debounce in the attached iPad log.
             try? await Task.sleep(nanoseconds: 250_000_000)
             guard !Task.isCancelled else {
                 return SubtitleEditorViewportIndexBuildResult(
@@ -1241,6 +2621,28 @@ private final class SubtitleEditorViewportWindowCache: ObservableObject {
                     rowIndexByID: [:]
                 )
             }
+            let items = subtitles.map {
+                SubtitleEditorViewportIndexBuildItem(
+                    id: $0.id,
+                    text: $0.text,
+                    isGap: $0.isGap
+                )
+            }
+            AutomationLogger.shared.log(
+                "subtitle_editor_viewport_index_background_started",
+                fields: [
+                    "subtitle_count": .int(items.count),
+                    "subtitles_revision": .int(subtitlesRevision),
+                    "approximate_build_elapsed_ms": .double(approximateBuildElapsedMS),
+                    "rebuild_action": .string(
+                        rebuildAction == .preserveInstalledIndexAndRebuild
+                            ? "preserve_installed_rows"
+                            : "approximate_swap"
+                    ),
+                    "mapping_actor": .string("detached_after_debounce"),
+                    "status": .string("started")
+                ]
+            )
             return SubtitleEditorViewportIndexBuilder.build(
                 items: items,
                 metrics: metrics

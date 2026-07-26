@@ -138,6 +138,10 @@ struct PlayheadSnapCandidateIndex: Equatable {
 }
 
 extension ContentViewModel {
+    // 절대 계약: 재생 중 플레이헤드 전체는 중앙 X에 고정한다. AVPlayer의
+    // 동일 시간축/프레임으로 룰러·파형·클립·자막 세그먼트·자막 에디터를
+    // 실시간 이동/중앙 포커싱하며, 선택 하이라이트와 세그먼트 텍스트를
+    // 매 프레임 유지한다. 이 가시 동작을 성능 최적화로 생략하지 않는다.
     func togglePlayback(preservingSelectionForEditing: Bool = false) {
         if player == nil, let controllerPlayer = playbackController.player {
             player = controllerPlayer
@@ -289,7 +293,8 @@ extension ContentViewModel {
         seek(
             toFrame: targetFrame,
             exact: PlaybackSeekPolicy.timelineScrubRequiresExactSeek(finished: finished),
-            usesScrubCoalescing: !finished
+            usesScrubCoalescing: !finished,
+            finishesScrubCoalescing: finished
         )
         if finished {
             logAutomation(
@@ -364,7 +369,8 @@ extension ContentViewModel {
         timelineIsExpanded: Bool = false,
         avoidEdgeSubtitleSelection: Bool = false,
         bypassesVADSnapping: Bool = false,
-        usesGlobalCanvasOverviewSeekThrottle: Bool = false
+        usesGlobalCanvasOverviewSeekThrottle: Bool = false,
+        seekCompletionHandler: (@Sendable (Bool) -> Void)? = nil
     ) {
         // D3: an intermediate global-canvas overview tick crosses hundreds of
         // subtitle/clip boundaries. `previewTimelinePosition`/`seek` run before
@@ -391,7 +397,10 @@ extension ContentViewModel {
         }
         flushDeferredPlaybackTimelineCacheInvalidationIfNeeded(reason: "timeline_scrub_started")
         flushDeferredPlayheadSnapCandidateRefreshIfNeeded(reason: "timeline_scrub_started")
-        guard editableTimelineTotalFrames > 0 else { return }
+        guard editableTimelineTotalFrames > 0 else {
+            seekCompletionHandler?(false)
+            return
+        }
         let rawFrame = FrameClockSync.clampedFrame(frame, totalFrames: editableTimelineTotalFrames)
         // @Published fires objectWillChange in willSet with no equality check, and
         // ContentView is the god object's only observer — so re-writing the same
@@ -488,7 +497,9 @@ extension ContentViewModel {
                 toFrame: targetFrame,
                 exact: exactSeek,
                 clearsSelection: false,
-                usesScrubCoalescing: !finished
+                usesScrubCoalescing: !finished,
+                finishesScrubCoalescing: finished,
+                completionHandler: seekCompletionHandler
             )
             if finished {
                 logAutomation(
@@ -509,6 +520,8 @@ extension ContentViewModel {
             } else {
                 timelineNavigationScrubTelemetry.recordIntermediateSeek()
             }
+        } else {
+            seekCompletionHandler?(false)
         }
         if let completedScrubTelemetry {
             logAutomation(

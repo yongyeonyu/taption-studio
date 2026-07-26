@@ -28,6 +28,7 @@ struct SubtitleSegmentTrackStaticTextLayer: View, Equatable {
                 }
             }
         }
+        .subtitleTrackDrawingGroupIfNeeded()
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }

@@ -1278,6 +1278,992 @@ extension ContentViewModel {
         proofLogger.log("beta_device_test_completed", fields: completedFields)
     }
 
+    /// Physical-device performance lane for an actual saved Taption project.
+    ///
+    /// Unlike `interaction_global_drag_performance`, this does not manufacture
+    /// a 30-minute black media/1,000-subtitle/300-clip document. The staged
+    /// FCPXML and its sibling `.assets` directory are hash-validated and opened
+    /// through the shipped project-open path. The project sidecar supplies the
+    /// expected subtitle/clip/media identity, and the lane waits until the
+    /// Photos-backed AVPlayer item is ready before measuring exact 0/50/100%
+    /// navigation. UIKit touch injection remains a separate XCUI proof.
+    func performInteractionProjectDragPerformanceBetaDeviceTest(
+        configuration: BetaDeviceTestConfiguration,
+        proofLogger: BetaDeviceTestFileEventLogger
+    ) async {
+        let startedUptime = ProcessInfo.processInfo.systemUptime
+        let projectURL = configuration.mediaURL
+        let assetState: TaptionFCPXMLProjectAssetState?
+        let assetValidationError: String?
+        do {
+            assetState = try TaptionFCPXMLProjectAssetsReader.validatedState(for: projectURL)
+            assetValidationError = nil
+        } catch {
+            assetState = nil
+            assetValidationError = error.localizedDescription
+        }
+
+        let expectedSubtitleCount = assetState?.editEnvironment.editor?.subtitleSegmentCount ?? 0
+        let expectedClipCount = assetState?.clips.count ?? 0
+        let expectedMediaTotalFrames = assetState?.cutEvidenceTotalFrames ?? 0
+        let expectedPhotoIdentifier = assetState?.editEnvironment.media?.photoLibraryIdentifier ?? ""
+        let expectedPrefix = configuration.requiredMediaFilenamePrefix?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let projectFilenameMatched = expectedPrefix.map {
+            projectURL.lastPathComponent.hasPrefix($0)
+        } ?? true
+        let projectOpened = assetState != nil
+            && projectFilenameMatched
+            && loadFCPXMLProject(from: projectURL)
+
+        let runtimeDeadline = ProcessInfo.processInfo.systemUptime + 90
+        while projectOpened,
+              ProcessInfo.processInfo.systemUptime < runtimeDeadline {
+            let itemReady = player?.currentItem?.status == .readyToPlay
+            let documentReady = subtitles.filter { !$0.isGap }.count == expectedSubtitleCount
+                && nleTimelineClips.count == expectedClipCount
+                && videoState.totalFrames == expectedMediaTotalFrames
+            let photoRuntimeReady = expectedPhotoIdentifier.isEmpty
+                || (
+                    selectedPhotoLibraryVideoIdentifier == expectedPhotoIdentifier
+                    && nleRuntimeAssetByClipID.count >= expectedClipCount
+                )
+            if itemReady && documentReady && photoRuntimeReady {
+                break
+            }
+            try? await Task.sleep(nanoseconds: 100_000_000)
+        }
+
+        let playerItemStatus: String
+        switch player?.currentItem?.status {
+        case .readyToPlay?:
+            playerItemStatus = "ready_to_play"
+        case .failed?:
+            playerItemStatus = "failed"
+        case .unknown?:
+            playerItemStatus = "unknown"
+        case nil:
+            playerItemStatus = "missing"
+        @unknown default:
+            playerItemStatus = "unknown_future"
+        }
+
+        let sourceRows = subtitles.filter { !$0.isGap }
+        let actualSubtitleCount = sourceRows.count
+        let actualClipCount = nleTimelineClips.count
+        let allSubtitleTextPresent = sourceRows.allSatisfy {
+            !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+        let photoIdentifierMatched = !expectedPhotoIdentifier.isEmpty
+            && selectedPhotoLibraryVideoIdentifier == expectedPhotoIdentifier
+        let runtimeAssetsAttached = nleRuntimeAssetByClipID.count >= expectedClipCount
+        let fixturePassed = projectOpened
+            && expectedSubtitleCount > 0
+            && expectedClipCount > 0
+            && expectedMediaTotalFrames > 0
+            && actualSubtitleCount == expectedSubtitleCount
+            && actualClipCount == expectedClipCount
+            && videoState.totalFrames == expectedMediaTotalFrames
+            && allSubtitleTextPresent
+            && photoIdentifierMatched
+            && runtimeAssetsAttached
+            && playerItemStatus == "ready_to_play"
+            && UIScreen.main.maximumFramesPerSecond >= 120
+
+        var startedFields = betaDeviceTestFields(configuration: configuration)
+        startedFields.merge([
+            "workflow": .string("interaction_project_drag_performance"),
+            "project_filename": .string(projectURL.lastPathComponent),
+            "project_assets_validated": .bool(assetState != nil),
+            "project_asset_validation_error": .string(assetValidationError ?? ""),
+            "project_filename_matched": .bool(projectFilenameMatched),
+            "expected_subtitle_count": .int(expectedSubtitleCount),
+            "subtitle_count": .int(actualSubtitleCount),
+            "expected_clip_count": .int(expectedClipCount),
+            "clip_count": .int(actualClipCount),
+            "expected_media_total_frames": .int(expectedMediaTotalFrames),
+            "media_total_frames": .int(videoState.totalFrames),
+            "timeline_total_frames": .int(timelineTotalFrames),
+            "subtitle_text_all_present": .bool(allSubtitleTextPresent),
+            "photo_identifier_matched": .bool(photoIdentifierMatched),
+            "runtime_asset_count": .int(nleRuntimeAssetByClipID.count),
+            "runtime_assets_attached": .bool(runtimeAssetsAttached),
+            "player_item_status": .string(playerItemStatus),
+            "source_name": .string(videoState.sourceName),
+            "source_width": .int(Int(videoState.resolution.width.rounded())),
+            "source_height": .int(Int(videoState.resolution.height.rounded())),
+            "source_fps": .double(videoState.normalizedFPS),
+            "maximum_frames_per_second": .int(UIScreen.main.maximumFramesPerSecond),
+            "stage": .string("started")
+        ]) { _, new in new }
+        logAutomation("beta_device_test_interaction_project_drag_performance_started", fields: startedFields)
+        proofLogger.log("beta_device_test_interaction_project_drag_performance_started", fields: startedFields)
+        logBetaDeviceTestAssertion(
+            "interaction_project_drag_performance_fixture",
+            passed: fixturePassed,
+            fields: startedFields,
+            proofLogger: proofLogger
+        )
+
+        guard fixturePassed else {
+            var failedFields = startedFields
+            failedFields["assertion_failure_count"] = .int(1)
+            failedFields["status"] = .string("failed")
+            logAutomation("beta_device_test_completed", fields: failedFields)
+            proofLogger.log("beta_device_test_completed", fields: failedFields)
+            return
+        }
+
+        // Touch-down memory barrier: retain the complete subtitle arrays,
+        // frame indexes, clip array/index and existing waveform cache before
+        // the first measured input. These are the same stores product gestures
+        // use; there is no per-tick document decode or projection rebuild.
+        prepareTimelineNavigationMemorySnapshot()
+        let navigationCache = timelineDerivedState()
+        if nleSyncedClipIndex == nil {
+            nleSyncedClipIndex = NLEMulticlipTimelinePlanner.SyncedClipIndex(
+                clips: nleTimelineClips
+            )
+        }
+        let clipIndex = nleSyncedClipIndex
+        let memorySnapshotPassed =
+            navigationCache.displayedSubtitles.count == expectedSubtitleCount
+            && navigationCache.displayedSubtitleFrameIndex.segmentCount == expectedSubtitleCount
+            && navigationCache.timelineSubtitleFrameIndex.segmentCount
+                == navigationCache.timelineSubtitles.count
+            && clipIndex?.clipCount == expectedClipCount
+            && timelineCache != nil
+        logBetaDeviceTestAssertion(
+            "interaction_project_drag_performance_memory_snapshot",
+            passed: memorySnapshotPassed,
+            fields: [
+                "subtitle_array_count": .int(navigationCache.displayedSubtitles.count),
+                "displayed_subtitle_index_count": .int(
+                    navigationCache.displayedSubtitleFrameIndex.segmentCount
+                ),
+                "timeline_subtitle_array_count": .int(navigationCache.timelineSubtitles.count),
+                "timeline_subtitle_index_count": .int(
+                    navigationCache.timelineSubtitleFrameIndex.segmentCount
+                ),
+                "clip_array_count": .int(nleTimelineClips.count),
+                "clip_index_count": .int(clipIndex?.clipCount ?? 0),
+                "waveform_peak_count": .int(waveformPeaks.count),
+                "waveform_cache_level_count": .int(waveformCache.levels.count),
+                "waveform_loading": .bool(waveformLoadState.isLoading),
+                "timeline_cache_ready": .bool(timelineCache != nil),
+                "status": .string(memorySnapshotPassed ? "ok" : "failed")
+            ],
+            proofLogger: proofLogger
+        )
+
+        let originalZoom = timelineInteraction.zoomState.scale
+        let originalViewport = timelineInteraction.viewportState
+        let originalVideoState = videoState
+        let originalSilentVideoState = silentVideoState
+        let originalSelectedSubtitleID = selectedSubtitleID
+        let originalSelectedClipID = selectedNLEClipID
+        let totalFrames = max(1, editableTimelineTotalFrames)
+        let tickCount = 120
+        let frameBudgetMS = InteractionFrameBudgetPolicy.budgetMilliseconds()
+        let displayFrameBudgetMS = (
+            InteractionFrameBudgetPolicy.displayFrameMilliseconds() * 100
+        ).rounded(.up) / 100
+        let stallBudgetMS = InteractionFrameBudgetPolicy.stallMilliseconds
+        let releaseSeekCompletionBudgetMS = 100.0
+        let initialWaveformWasLoading = waveformLoadState.isLoading
+
+        struct Lane {
+            let percent: Int
+            let phase: String
+        }
+        let settledWaveform = await waitForInteractionPerformanceWaveform(timeoutSeconds: 90)
+        let waveformPhase = settledWaveform ? "waveform_settled" : "waveform_timeout"
+        let lanes = [
+            Lane(percent: 50, phase: "\(waveformPhase)_0"),
+            Lane(percent: 0, phase: waveformPhase),
+            Lane(percent: 50, phase: "\(waveformPhase)_1"),
+            Lane(percent: 50, phase: "\(waveformPhase)_2"),
+            Lane(percent: 100, phase: waveformPhase)
+        ]
+        var failingLaneCount = 0
+        var fiftyPercentP95WorstMS = 0.0
+        var fiftyPercentMaxWorstMS = 0.0
+        var fiftyPercentLaneCount = 0
+        var capturedFiftyPercentSnapshot = false
+
+        for lane in lanes {
+            videoState = originalVideoState
+            silentVideoState = originalSilentVideoState
+            selectedSubtitleID = originalSelectedSubtitleID
+            selectedNLEClipID = originalSelectedClipID
+            activeTimelineScrubPreviewFrame = nil
+            let scale = TimelineZoomState.scale(forDisplayPercent: lane.percent)
+            // Set the persisted model truth, not only the interaction store.
+            // Otherwise the normal 200 ms workspace propagation can restore
+            // the previous value halfway through a measured lane.
+            timelineZoomScale = scale
+            timelineInteraction.viewportState = TimelineViewportState()
+            prepareTimelineNavigationMemorySnapshot()
+            try? await Task.sleep(nanoseconds: 250_000_000)
+            let observedZoomScale = timelineInteraction.zoomState.scale
+            let observedZoomPercent = TimelineZoomState.displayPercent(
+                forScale: observedZoomScale
+            )
+            let zoomExact = observedZoomPercent == lane.percent
+                && abs(observedZoomScale - scale) <= 0.000_001
+
+            // One full-width direct drag at the current zoom. At fit this is
+            // the complete project; at 50% it is exactly one visible viewport,
+            // matching the physical finger route instead of teleporting across
+            // half the document per lane.
+            let viewportWidth = max(1, UIScreen.main.bounds.width)
+            let contentWidth = TimelineZoomState(scale: observedZoomScale)
+                .contentWidth(fitting: viewportWidth)
+            let viewportFrameSpan = min(
+                totalFrames,
+                max(
+                    1,
+                    Int(
+                        ceil(
+                            Double(totalFrames)
+                                * Double(viewportWidth / max(1, contentWidth))
+                        )
+                    )
+                )
+            )
+            let centerFrame = totalFrames / 2
+            var lowerFrame = max(0, centerFrame - viewportFrameSpan / 2)
+            var upperFrame = min(totalFrames, lowerFrame + viewportFrameSpan)
+            if upperFrame - lowerFrame < viewportFrameSpan {
+                lowerFrame = max(0, upperFrame - viewportFrameSpan)
+            }
+            upperFrame = max(lowerFrame + 1, upperFrame)
+            let span = upperFrame - lowerFrame
+
+            // Begin from the frame already under the user's finger. The former
+            // harness charged a synthetic jump from the previous lane to the
+            // first sample, which forced a cold materialization-window rebuild
+            // at tick zero. A real one-screen drag starts from the currently
+            // presented viewport, so settle that exact start frame before
+            // arming the measured interval.
+            await withCheckedContinuation { continuation in
+                scrubTimelineNavigation(
+                    toFrame: lowerFrame,
+                    finished: true,
+                    timelineIsExpanded: true,
+                    bypassesVADSnapping: true,
+                    usesGlobalCanvasOverviewSeekThrottle: true,
+                    seekCompletionHandler: { _ in
+                        continuation.resume()
+                    }
+                )
+            }
+            // The model release above owns the one product AVPlayer seek.
+            // Await its decoder completion, then leave one 120 Hz presentation
+            // interval for the resulting observer/UI transaction to drain before
+            // arming the 240 Hz input-work and 120 Hz display measurements.
+            try? await Task.sleep(nanoseconds: 8_333_334)
+
+            // The real UIKit pan recognizer publishes `.began` before its first
+            // `.changed` frame. Arm the model-only benchmark at the settled
+            // start frame as the equivalent touch-down so retained transcript,
+            // playhead, and translation-driver lifecycle work is complete
+            // before the first measured movement. Without this explicit arm,
+            // the synthetic lane charged gesture-start setup to tick zero even
+            // though the shipping recognizer performs it at touch-down.
+            PerformanceInteractionIntervalRecorder.shared.begin(.scrub)
+            scrubTimelineNavigation(
+                toFrame: lowerFrame,
+                finished: false,
+                timelineIsExpanded: true,
+                bypassesVADSnapping: true,
+                usesGlobalCanvasOverviewSeekThrottle: true
+            )
+            try? await Task.sleep(nanoseconds: 8_333_334)
+
+            editingLatencyVideoStatePublishCount = 0
+            editingLatencyMidScrubVideoStatePublishCount = 0
+            editingLatencyScrubSeekDecisionCount = 0
+            editingLatencyScrubSeekCompletionCount = 0
+            editingLatencySelectedSubtitlePublishCount = 0
+            editingLatencySelectedNLEClipPublishCount = 0
+            editingLatencyOverviewDeferredSelectionSuppressedCount = 0
+            let timelineRebuildCountBefore = betaDeviceTimelineFullRebuildCount
+
+            var tierC = EditingLatencyTierCAccumulator()
+            tierC.record(
+                sample: PlaybackResourceSampler.sample(),
+                thermalState: Self.editingLatencyThermalStateLabel(
+                    ProcessInfo.processInfo.thermalState
+                )
+            )
+            let probe = EditingLatencyTierBProbe(
+                caseID: "actual_project_\(lane.percent)_\(lane.phase)",
+                maximumFramesPerSecond: UIScreen.main.maximumFramesPerSecond
+            )
+            // The probe's two display-settle frames now observe an already
+            // armed gesture, matching the product touch-down/movement order.
+            await probe.start()
+            let retainedSubtitlePresentationBefore =
+                TimelineRetainedContentPresentationProbe.shared.snapshot(
+                    surfaceRole: "subtitle_frame_track"
+                )
+
+            var requestWallSamplesMS: [Double] = []
+            requestWallSamplesMS.reserveCapacity(tickCount)
+            var measuredTargetFrames: [Int] = []
+            measuredTargetFrames.reserveCapacity(tickCount)
+            var subtitleBoundaryCrossedByTick: [Bool] = []
+            subtitleBoundaryCrossedByTick.reserveCapacity(tickCount)
+            var previewSeekPerformedByTick: [Bool] = []
+            previewSeekPerformedByTick.reserveCapacity(tickCount)
+            var previousMeasuredSubtitleID: UUID?
+            var activeSubtitleSampleCount = 0
+            var blankActiveSubtitleSampleCount = 0
+            var clipCoveredSampleCount = 0
+            for tick in 0..<tickCount {
+                let progress = Double(tick + 1) / Double(max(1, tickCount))
+                let targetFrame = FrameClockSync.clampedFrame(
+                    lowerFrame + Int(progress * Double(span)),
+                    totalFrames: totalFrames
+                )
+                measuredTargetFrames.append(targetFrame)
+                let measuredProjection = navigationCache.timelineSubtitleFrameIndex
+                    .activeSegmentProjection(currentFrame: targetFrame)
+                let measuredSubtitleID = measuredProjection?.segment.isGap == false
+                    ? measuredProjection?.id
+                    : nil
+                subtitleBoundaryCrossedByTick.append(
+                    tick > 0 && measuredSubtitleID != previousMeasuredSubtitleID
+                )
+                previousMeasuredSubtitleID = measuredSubtitleID
+                if let projection = measuredProjection,
+                   !projection.segment.isGap {
+                    activeSubtitleSampleCount += 1
+                    if projection.segment.text
+                        .trimmingCharacters(in: .whitespacesAndNewlines)
+                        .isEmpty {
+                        blankActiveSubtitleSampleCount += 1
+                    }
+                }
+                if clipIndex?.syncedClipID(at: targetFrame) != nil {
+                    clipCoveredSampleCount += 1
+                }
+
+                let expectedSampleCount = probe.recordInputEvent()
+                let requestStarted = ProcessInfo.processInfo.systemUptime
+                let seekCompletionCountBefore = editingLatencyScrubSeekCompletionCount
+                scrubTimelineNavigation(
+                    toFrame: targetFrame,
+                    finished: false,
+                    timelineIsExpanded: true,
+                    bypassesVADSnapping: true,
+                    usesGlobalCanvasOverviewSeekThrottle: true
+                )
+                previewSeekPerformedByTick.append(
+                    editingLatencyScrubSeekCompletionCount > seekCompletionCountBefore
+                )
+                requestWallSamplesMS.append(
+                    max(0, ProcessInfo.processInfo.systemUptime - requestStarted) * 1_000
+                )
+                _ = await probe.waitForInputCommit(
+                    expectedSampleCount: expectedSampleCount
+                )
+            }
+
+            let midScrubRootPublishCount = editingLatencyMidScrubVideoStatePublishCount
+            let midDragSelectedSubtitlePublishCount =
+                editingLatencySelectedSubtitlePublishCount
+            let midDragSelectedClipPublishCount =
+                editingLatencySelectedNLEClipPublishCount
+            let deferredSelectionSuppressedCount =
+                editingLatencyOverviewDeferredSelectionSuppressedCount
+            let releaseTargetFrame = FrameClockSync.clampedFrame(
+                upperFrame,
+                totalFrames: totalFrames
+            )
+            // Stop the live-movement probe before finger-up. The exact
+            // release seek can legitimately make the video decoder miss a
+            // presentation interval, but that is not a dropped drag frame.
+            // Measure that random-access handoff separately and await it so it
+            // cannot leak into the following zoom lane.
+            let tierB = probe.stop()
+            let releaseSeekStarted = ProcessInfo.processInfo.systemUptime
+            let releaseSeekCompleted: Bool = await withCheckedContinuation { continuation in
+                scrubTimelineNavigation(
+                    toFrame: releaseTargetFrame,
+                    finished: true,
+                    timelineIsExpanded: true,
+                    bypassesVADSnapping: true,
+                    usesGlobalCanvasOverviewSeekThrottle: true,
+                    seekCompletionHandler: { completed in
+                        continuation.resume(returning: completed)
+                    }
+                )
+                PerformanceInteractionIntervalRecorder.shared.end(.scrub)
+            }
+            let releaseSeekCompletionMS = max(
+                0,
+                ProcessInfo.processInfo.systemUptime - releaseSeekStarted
+            ) * 1_000
+            let releaseFrameMatched = videoState.currentFrame == releaseTargetFrame
+            let retainedSubtitlePresentationAfter =
+                TimelineRetainedContentPresentationProbe.shared.snapshot(
+                    surfaceRole: "subtitle_frame_track"
+                )
+            let retainedSubtitlePresentationSampleDelta =
+                retainedSubtitlePresentationAfter.sampleCount
+                    >= retainedSubtitlePresentationBefore.sampleCount
+                ? retainedSubtitlePresentationAfter.sampleCount
+                    - retainedSubtitlePresentationBefore.sampleCount
+                : 0
+            let retainedSubtitlePresentationReverseDelta =
+                retainedSubtitlePresentationAfter.reverseDirectionCount
+                    >= retainedSubtitlePresentationBefore.reverseDirectionCount
+                ? retainedSubtitlePresentationAfter.reverseDirectionCount
+                    - retainedSubtitlePresentationBefore.reverseDirectionCount
+                : 0
+            let retainedSubtitlePresentationMismatchDelta =
+                retainedSubtitlePresentationAfter.layerMismatchCount
+                    >= retainedSubtitlePresentationBefore.layerMismatchCount
+                ? retainedSubtitlePresentationAfter.layerMismatchCount
+                    - retainedSubtitlePresentationBefore.layerMismatchCount
+                : 0
+            let retainedSubtitlePresentationOffsetDelta = abs(
+                retainedSubtitlePresentationAfter.appliedOffsetX
+                    - retainedSubtitlePresentationBefore.appliedOffsetX
+            )
+            let retainedSubtitlePresentationRequired =
+                TimelineRetainedContentPresentationPolicy.isProven
+                && contentWidth > viewportWidth + 1
+            let retainedSubtitlePresentationPassed =
+                !retainedSubtitlePresentationRequired
+                || (
+                    retainedSubtitlePresentationSampleDelta >= UInt64(tickCount)
+                    && retainedSubtitlePresentationOffsetDelta >= viewportWidth * 0.5
+                    && retainedSubtitlePresentationReverseDelta == 0
+                    && retainedSubtitlePresentationMismatchDelta == 0
+                )
+            tierC.record(
+                sample: PlaybackResourceSampler.sample(),
+                thermalState: Self.editingLatencyThermalStateLabel(
+                    ProcessInfo.processInfo.thermalState
+                )
+            )
+
+            let inputLatency = tierB.inputLatency
+            let rawInputLatency = tierB.inputLatencySamplesMilliseconds
+            let slowInputIndices = rawInputLatency.indices.filter {
+                rawInputLatency[$0] > displayFrameBudgetMS
+            }
+            let slowInputBoundaryCount = slowInputIndices.reduce(into: 0) { count, index in
+                if index < subtitleBoundaryCrossedByTick.count,
+                   subtitleBoundaryCrossedByTick[index] {
+                    count += 1
+                }
+            }
+            let slowInputSeekCount = slowInputIndices.reduce(into: 0) { count, index in
+                if index < previewSeekPerformedByTick.count,
+                   previewSeekPerformedByTick[index] {
+                    count += 1
+                }
+            }
+            let slowInputSamples = slowInputIndices.prefix(16).map { index in
+                let frame = index < measuredTargetFrames.count
+                    ? measuredTargetFrames[index]
+                    : -1
+                let boundary = index < subtitleBoundaryCrossedByTick.count
+                    && subtitleBoundaryCrossedByTick[index]
+                let seek = index < previewSeekPerformedByTick.count
+                    && previewSeekPerformedByTick[index]
+                return "\(index):\(frame):\(String(format: "%.2f", rawInputLatency[index]))"
+                    + ":b\(boundary ? 1 : 0):s\(seek ? 1 : 0)"
+            }.joined(separator: ",")
+            let maximumInputIndex = rawInputLatency.indices.max {
+                rawInputLatency[$0] < rawInputLatency[$1]
+            }
+            let requestSummary = EditingLatencyDistributionSummary.make(
+                samplesMS: requestWallSamplesMS
+            )
+            let tierCSummary = tierC.summary
+            let timelineRebuildDelta = max(
+                0,
+                betaDeviceTimelineFullRebuildCount - timelineRebuildCountBefore
+            )
+            let lanePassed =
+                zoomExact
+                && inputLatency.sampleCount == tickCount
+                && tierB.inputTimeoutCount == 0
+                && requestSummary.p95Milliseconds <= frameBudgetMS
+                && requestSummary.maximumMilliseconds <= stallBudgetMS
+                && inputLatency.p95Milliseconds <= displayFrameBudgetMS
+                && inputLatency.maximumMilliseconds <= stallBudgetMS
+                && tierB.refreshHeld
+                && midScrubRootPublishCount == 0
+                && midDragSelectedSubtitlePublishCount == 0
+                && midDragSelectedClipPublishCount == 0
+                && deferredSelectionSuppressedCount > 0
+                && editingLatencyVideoStatePublishCount <= 1
+                && timelineRebuildDelta == 0
+                && activeSubtitleSampleCount > 0
+                && blankActiveSubtitleSampleCount == 0
+                && clipCoveredSampleCount == tickCount
+                && releaseFrameMatched
+                && releaseSeekCompleted
+                && releaseSeekCompletionMS <= releaseSeekCompletionBudgetMS
+                && subtitles.filter { !$0.isGap }.count == expectedSubtitleCount
+                && nleTimelineClips.count == expectedClipCount
+                && player?.currentItem?.status == .readyToPlay
+                && retainedSubtitlePresentationPassed
+            if !lanePassed {
+                failingLaneCount += 1
+            }
+            if lane.percent == 50 {
+                fiftyPercentLaneCount += 1
+                fiftyPercentP95WorstMS = max(
+                    fiftyPercentP95WorstMS,
+                    inputLatency.p95Milliseconds
+                )
+                fiftyPercentMaxWorstMS = max(
+                    fiftyPercentMaxWorstMS,
+                    inputLatency.maximumMilliseconds
+                )
+            }
+
+            let fields: [String: AutomationLogValue] = [
+                "proof_scope": .string(
+                    "physical_device_actual_project_model_route_plus_display_link"
+                ),
+                "product_touch_injection_exercised": .bool(false),
+                "content_translation_acknowledged": .bool(
+                    retainedSubtitlePresentationPassed
+                ),
+                // Kept explicit so older report readers do not misinterpret
+                // the isolated SwiftUI translation driver as the retired
+                // UIHostingController CALayer route.
+                "calayer_presentation_acknowledged": .bool(false),
+                "retained_subtitle_transform_required": .bool(
+                    retainedSubtitlePresentationRequired
+                ),
+                "retained_subtitle_transform_applied_count": .int(
+                    Int(min(retainedSubtitlePresentationSampleDelta, UInt64(Int.max)))
+                ),
+                "retained_subtitle_transform_offset_delta_px": .double(
+                    Double(retainedSubtitlePresentationOffsetDelta)
+                ),
+                "retained_subtitle_transform_reverse_count": .int(
+                    Int(min(retainedSubtitlePresentationReverseDelta, UInt64(Int.max)))
+                ),
+                "retained_subtitle_transform_layer_mismatch_count": .int(
+                    Int(min(retainedSubtitlePresentationMismatchDelta, UInt64(Int.max)))
+                ),
+                "retained_subtitle_transform_passed": .bool(
+                    retainedSubtitlePresentationPassed
+                ),
+                "project_filename": .string(projectURL.lastPathComponent),
+                "source_name": .string(videoState.sourceName),
+                "subtitle_count": .int(actualSubtitleCount),
+                "clip_count": .int(actualClipCount),
+                "zoom_percent": .int(lane.percent),
+                "zoom_scale": .double(scale),
+                "observed_zoom_percent": .int(observedZoomPercent),
+                "observed_zoom_scale": .double(observedZoomScale),
+                "zoom_exact": .bool(zoomExact),
+                "measurement_phase": .string(lane.phase),
+                "tick_count": .int(tickCount),
+                "viewport_width": .double(Double(viewportWidth)),
+                "content_width": .double(Double(contentWidth)),
+                "viewport_frame_span": .int(viewportFrameSpan),
+                "sweep_lower_frame": .int(lowerFrame),
+                "sweep_upper_frame": .int(upperFrame),
+                "sweep_frame_span": .int(span),
+                "request_wall_p50_ms": .double(requestSummary.p50Milliseconds),
+                "request_wall_p95_ms": .double(requestSummary.p95Milliseconds),
+                "request_wall_max_ms": .double(requestSummary.maximumMilliseconds),
+                "input_to_next_display_link_p50_ms": .double(
+                    inputLatency.p50Milliseconds
+                ),
+                "input_to_next_display_link_p95_ms": .double(
+                    inputLatency.p95Milliseconds
+                ),
+                "input_to_next_display_link_max_ms": .double(
+                    inputLatency.maximumMilliseconds
+                ),
+                "input_to_next_display_link_sample_count": .int(
+                    inputLatency.sampleCount
+                ),
+                "input_commit_timeout_count": .int(tierB.inputTimeoutCount),
+                "slow_input_sample_count": .int(slowInputIndices.count),
+                "slow_input_boundary_count": .int(slowInputBoundaryCount),
+                "slow_input_preview_seek_count": .int(slowInputSeekCount),
+                "slow_input_samples": .string(slowInputSamples),
+                "maximum_input_tick_index": .int(maximumInputIndex ?? -1),
+                "maximum_input_target_frame": .int(
+                    maximumInputIndex.flatMap { index in
+                        index < measuredTargetFrames.count
+                            ? measuredTargetFrames[index]
+                            : nil
+                    } ?? -1
+                ),
+                "maximum_input_crossed_subtitle_boundary": .bool(
+                    maximumInputIndex.map { index in
+                        index < subtitleBoundaryCrossedByTick.count
+                            && subtitleBoundaryCrossedByTick[index]
+                    } ?? false
+                ),
+                "maximum_input_performed_preview_seek": .bool(
+                    maximumInputIndex.map { index in
+                        index < previewSeekPerformedByTick.count
+                            && previewSeekPerformedByTick[index]
+                    } ?? false
+                ),
+                "dropped_interval_count": .int(tierB.frameTiming.overBudgetCount),
+                "body_eval_count": .int(tierB.counters.bodyEvalCount),
+                "body_eval_by_surface": .string(
+                    tierB.counters.bodyEvalCountsSummary
+                ),
+                "top_body_eval_surface": .string(
+                    tierB.counters.topBodyEvalSurface
+                ),
+                "main_hop_count": .int(tierB.counters.mainHopCount),
+                "allocated_main_hop_count": .int(
+                    tierB.counters.allocatedMainHopCount
+                ),
+                "main_hops_per_tick": .double(
+                    tierB.mainHopsPerTick(inputTickCount: tickCount)
+                ),
+                "allocated_main_hop_ratio": .double(
+                    tierB.allocatedMainHopRatio
+                ),
+                "root_publish_count": .int(editingLatencyVideoStatePublishCount),
+                "mid_scrub_root_publish_count": .int(midScrubRootPublishCount),
+                "mid_drag_selected_subtitle_publish_count": .int(
+                    midDragSelectedSubtitlePublishCount
+                ),
+                "mid_drag_selected_nle_clip_publish_count": .int(
+                    midDragSelectedClipPublishCount
+                ),
+                "overview_deferred_selection_suppressed_count": .int(
+                    deferredSelectionSuppressedCount
+                ),
+                "timeline_full_rebuild_count": .int(timelineRebuildDelta),
+                "active_subtitle_sample_count": .int(activeSubtitleSampleCount),
+                "blank_active_subtitle_sample_count": .int(
+                    blankActiveSubtitleSampleCount
+                ),
+                "clip_covered_sample_count": .int(clipCoveredSampleCount),
+                "release_frame_matched": .bool(releaseFrameMatched),
+                "release_target_frame": .int(releaseTargetFrame),
+                "release_committed_frame": .int(videoState.currentFrame),
+                "release_seek_completed": .bool(releaseSeekCompleted),
+                "release_seek_completion_ms": .double(releaseSeekCompletionMS),
+                "release_seek_completion_budget_ms": .double(
+                    releaseSeekCompletionBudgetMS
+                ),
+                "waveform_loading": .bool(waveformLoadState.isLoading),
+                "waveform_peak_count": .int(waveformPeaks.count),
+                "cpu_percent_p50": .double(tierCSummary.cpu.p50Milliseconds),
+                "cpu_percent_p95": .double(tierCSummary.cpu.p95Milliseconds),
+                "cpu_percent_max": .double(tierCSummary.cpu.maximumMilliseconds),
+                "rss_start_bytes": .int(tierCSummary.rssStartBytes),
+                "rss_end_bytes": .int(tierCSummary.rssEndBytes),
+                "rss_peak_bytes": .int(tierCSummary.rssPeakBytes),
+                "thermal_start": .string(tierCSummary.thermalStart),
+                "thermal_end": .string(tierCSummary.thermalEnd),
+                "thermal_worst": .string(tierCSummary.thermalWorst),
+                "maximum_frames_per_second": .int(tierB.maximumFramesPerSecond),
+                "refresh_held": .bool(tierB.refreshHeld),
+                "frame_budget_target_hz": .int(
+                    InteractionFrameBudgetPolicy.targetRefreshHz
+                ),
+                "frame_budget_ms": .double(frameBudgetMS),
+                "display_frame_budget_ms": .double(displayFrameBudgetMS),
+                "stall_budget_ms": .double(stallBudgetMS),
+                "lane_passed": .bool(lanePassed)
+            ]
+            logAutomation("interaction_project_drag_performance_zoom", fields: fields)
+            proofLogger.log("interaction_project_drag_performance_zoom", fields: fields)
+            logBetaDeviceTestAssertion(
+                "interaction_project_drag_\(lane.percent)_\(lane.phase)",
+                passed: lanePassed,
+                fields: fields,
+                proofLogger: proofLogger
+            )
+
+            if lane.percent == 50, !capturedFiftyPercentSnapshot {
+                capturedFiftyPercentSnapshot = true
+                let visualProofFrame = FrameClockSync.clampedFrame(
+                    lowerFrame + span / 2,
+                    totalFrames: totalFrames
+                )
+                // Pixel proof must distinguish an actually translated timeline
+                // from a model/layer command that was later neutralized by host
+                // layout. Return to the lane start, capture it, then keep the
+                // scrub open while capturing the midpoint. Release-only motion
+                // cannot pass this pair.
+                await withCheckedContinuation { continuation in
+                    scrubTimelineNavigation(
+                        toFrame: lowerFrame,
+                        finished: true,
+                        timelineIsExpanded: true,
+                        bypassesVADSnapping: true,
+                        usesGlobalCanvasOverviewSeekThrottle: true,
+                        seekCompletionHandler: { _ in continuation.resume() }
+                    )
+                }
+                try? await Task.sleep(nanoseconds: 100_000_000)
+                await captureBetaDeviceTestVisualSnapshot(
+                    label: "actual_how_to_project_50_percent_drag_before",
+                    configuration: configuration,
+                    proofLogger: proofLogger
+                )
+                scrubTimelineNavigation(
+                    toFrame: visualProofFrame,
+                    finished: false,
+                    timelineIsExpanded: true,
+                    bypassesVADSnapping: true,
+                    usesGlobalCanvasOverviewSeekThrottle: true
+                )
+                try? await Task.sleep(nanoseconds: 50_000_000)
+                await captureBetaDeviceTestVisualSnapshot(
+                    label: "actual_how_to_project_50_percent_drag_mid",
+                    configuration: configuration,
+                    proofLogger: proofLogger
+                )
+                scrubTimelineNavigation(
+                    toFrame: visualProofFrame,
+                    finished: true,
+                    timelineIsExpanded: true,
+                    bypassesVADSnapping: true,
+                    usesGlobalCanvasOverviewSeekThrottle: true
+                )
+                try? await Task.sleep(nanoseconds: 100_000_000)
+                await captureBetaDeviceTestVisualSnapshot(
+                    label: "actual_how_to_project_50_percent",
+                    configuration: configuration,
+                    proofLogger: proofLogger
+                )
+            }
+        }
+
+        // The owner's absolute contract includes AVPlayer playback, not only
+        // synthetic drag publishes. Keep the actual How-to project at 50%,
+        // start the product playback route, and prove the mounted subtitle
+        // content-translation driver receives and applies the same per-display
+        // transform while the retained player frame advances. The paired
+        // snapshots below remain the render-server/pixel movement proof.
+        let playbackProbeScale = TimelineZoomState.scale(forDisplayPercent: 50)
+        timelineZoomScale = playbackProbeScale
+        timelineInteraction.viewportState = TimelineViewportState()
+        let playbackProbeStartFrame = totalFrames / 2
+        await withCheckedContinuation { continuation in
+            scrubTimelineNavigation(
+                toFrame: playbackProbeStartFrame,
+                finished: true,
+                timelineIsExpanded: true,
+                bypassesVADSnapping: true,
+                usesGlobalCanvasOverviewSeekThrottle: true,
+                seekCompletionHandler: { _ in continuation.resume() }
+            )
+        }
+        try? await Task.sleep(nanoseconds: 100_000_000)
+        if isPlaying {
+            togglePlayback(preservingSelectionForEditing: true)
+        }
+        let playbackPresentationBefore =
+            TimelineRetainedContentPresentationProbe.shared.snapshot(
+                surfaceRole: "subtitle_frame_track"
+            )
+        await captureBetaDeviceTestVisualSnapshot(
+            label: "actual_how_to_project_50_percent_playback_before",
+            configuration: configuration,
+            proofLogger: proofLogger
+        )
+        // Playback deliberately advances `silentVideoState` so the root
+        // ContentView does not invalidate at 120 Hz. `videoState` is the
+        // last committed position until playback stops. Prove both halves of
+        // that contract: live AVPlayer progress while playing, then the exact
+        // committed project frame after the stop transition.
+        let playbackFrameBefore = silentVideoState.currentFrame
+        togglePlayback(preservingSelectionForEditing: true)
+        let playbackStarted = isPlaying
+        try? await Task.sleep(nanoseconds: 750_000_000)
+        await captureBetaDeviceTestVisualSnapshot(
+            label: "actual_how_to_project_50_percent_playback_mid",
+            configuration: configuration,
+            proofLogger: proofLogger
+        )
+        try? await Task.sleep(nanoseconds: 1_250_000_000)
+        let playbackPresentationAfter =
+            TimelineRetainedContentPresentationProbe.shared.snapshot(
+                surfaceRole: "subtitle_frame_track"
+            )
+        let playbackFrameAfter = silentVideoState.currentFrame
+        if isPlaying {
+            togglePlayback(preservingSelectionForEditing: true)
+        }
+        let playbackCommittedFrameAfterStop = videoState.currentFrame
+        let playbackLiveFrameAfterStop = silentVideoState.currentFrame
+        let playbackPresentationSampleDelta =
+            playbackPresentationAfter.sampleCount >= playbackPresentationBefore.sampleCount
+            ? playbackPresentationAfter.sampleCount - playbackPresentationBefore.sampleCount
+            : 0
+        let playbackPresentationReverseDelta =
+            playbackPresentationAfter.reverseDirectionCount
+                >= playbackPresentationBefore.reverseDirectionCount
+            ? playbackPresentationAfter.reverseDirectionCount
+                - playbackPresentationBefore.reverseDirectionCount
+            : 0
+        let playbackPresentationMismatchDelta =
+            playbackPresentationAfter.layerMismatchCount
+                >= playbackPresentationBefore.layerMismatchCount
+            ? playbackPresentationAfter.layerMismatchCount
+                - playbackPresentationBefore.layerMismatchCount
+            : 0
+        let playbackPresentationOffsetDelta = abs(
+            playbackPresentationAfter.appliedOffsetX
+                - playbackPresentationBefore.appliedOffsetX
+        )
+        let playbackFrameDelta = max(0, playbackFrameAfter - playbackFrameBefore)
+        let playbackCommitFrameError = abs(
+            playbackCommittedFrameAfterStop - playbackLiveFrameAfterStop
+        )
+        let playbackPresentationPassed =
+            playbackStarted
+            && playbackFrameDelta >= max(1, Int(videoState.normalizedFPS.rounded()))
+            && playbackCommitFrameError <= 1
+            && playbackPresentationSampleDelta
+                >= UInt64(max(30, UIScreen.main.maximumFramesPerSecond))
+            && playbackPresentationOffsetDelta >= 25
+            && playbackPresentationReverseDelta == 0
+            && playbackPresentationMismatchDelta == 0
+        let playbackFields: [String: AutomationLogValue] = [
+            "project_filename": .string(projectURL.lastPathComponent),
+            "zoom_percent": .int(50),
+            "playback_started": .bool(playbackStarted),
+            "playback_frame_before": .int(playbackFrameBefore),
+            "playback_frame_after": .int(playbackFrameAfter),
+            "playback_frame_delta": .int(playbackFrameDelta),
+            "playback_committed_frame_after_stop": .int(
+                playbackCommittedFrameAfterStop
+            ),
+            "playback_live_frame_after_stop": .int(playbackLiveFrameAfterStop),
+            "playback_commit_frame_error": .int(playbackCommitFrameError),
+            "content_translation_acknowledged": .bool(
+                playbackPresentationPassed
+            ),
+            "calayer_presentation_acknowledged": .bool(false),
+            "retained_subtitle_transform_applied_count": .int(
+                Int(min(playbackPresentationSampleDelta, UInt64(Int.max)))
+            ),
+            "retained_subtitle_transform_offset_delta_px": .double(
+                Double(playbackPresentationOffsetDelta)
+            ),
+            "retained_subtitle_transform_reverse_count": .int(
+                Int(min(playbackPresentationReverseDelta, UInt64(Int.max)))
+            ),
+            "retained_subtitle_transform_layer_mismatch_count": .int(
+                Int(min(playbackPresentationMismatchDelta, UInt64(Int.max)))
+            ),
+            "subtitle_text_all_present": .bool(allSubtitleTextPresent),
+            "status": .string(playbackPresentationPassed ? "ok" : "failed")
+        ]
+        logAutomation(
+            "interaction_project_playback_retained_subtitle_sync",
+            fields: playbackFields
+        )
+        proofLogger.log(
+            "interaction_project_playback_retained_subtitle_sync",
+            fields: playbackFields
+        )
+        logBetaDeviceTestAssertion(
+            "interaction_project_playback_retained_subtitle_sync",
+            passed: playbackPresentationPassed,
+            fields: playbackFields,
+            proofLogger: proofLogger
+        )
+        await captureBetaDeviceTestVisualSnapshot(
+            label: "actual_how_to_project_50_percent_playback",
+            configuration: configuration,
+            proofLogger: proofLogger
+        )
+
+        timelineZoomScale = originalZoom
+        timelineInteraction.viewportState = originalViewport
+        videoState = originalVideoState
+        silentVideoState = originalSilentVideoState
+        selectedSubtitleID = originalSelectedSubtitleID
+        selectedNLEClipID = originalSelectedClipID
+        activeTimelineScrubPreviewFrame = nil
+        seek(
+            toFrame: originalVideoState.currentFrame,
+            exact: true,
+            clearsSelection: false
+        )
+
+        let passed = memorySnapshotPassed
+            && lanes.count == 5
+            && fiftyPercentLaneCount == 3
+            && failingLaneCount == 0
+            && playbackPresentationPassed
+        logBetaDeviceTestAssertion(
+            "interaction_project_drag_performance_acceptance",
+            passed: passed,
+            fields: [
+                "lane_count": .int(lanes.count),
+                "failing_lane_count": .int(failingLaneCount),
+                "fifty_percent_lane_count": .int(fiftyPercentLaneCount),
+                "fifty_percent_p95_worst_ms": .double(fiftyPercentP95WorstMS),
+                "fifty_percent_max_worst_ms": .double(fiftyPercentMaxWorstMS),
+                "frame_budget_target_hz": .int(
+                    InteractionFrameBudgetPolicy.targetRefreshHz
+                ),
+                "frame_budget_ms": .double(frameBudgetMS),
+                "initial_waveform_was_loading": .bool(initialWaveformWasLoading),
+                "waveform_settled_before_warm_lanes": .bool(settledWaveform),
+                "actual_project_assets_validated": .bool(assetState != nil),
+                "actual_photo_video_ready": .bool(
+                    player?.currentItem?.status == .readyToPlay
+                ),
+                "actual_subtitle_count": .int(actualSubtitleCount),
+                "actual_clip_count": .int(actualClipCount),
+                "playback_retained_subtitle_sync_passed": .bool(
+                    playbackPresentationPassed
+                ),
+                "status": .string(passed ? "ok" : "failed")
+            ],
+            proofLogger: proofLogger
+        )
+
+        var completedFields = betaDeviceTestFields(configuration: configuration)
+        completedFields.merge([
+            "workflow": .string("interaction_project_drag_performance"),
+            "elapsed_sec": .double(ProcessInfo.processInfo.systemUptime - startedUptime),
+            "project_filename": .string(projectURL.lastPathComponent),
+            "subtitle_count": .int(actualSubtitleCount),
+            "clip_count": .int(actualClipCount),
+            "failing_lane_count": .int(failingLaneCount),
+            "fifty_percent_p95_worst_ms": .double(fiftyPercentP95WorstMS),
+            "fifty_percent_max_worst_ms": .double(fiftyPercentMaxWorstMS),
+            "playback_retained_subtitle_sync_passed": .bool(
+                playbackPresentationPassed
+            ),
+            "maximum_frames_per_second": .int(UIScreen.main.maximumFramesPerSecond),
+            "assertion_failure_count": .int(passed ? 0 : 1),
+            "status": .string(passed ? "ok" : "failed")
+        ]) { _, new in new }
+        logAutomation(
+            "beta_device_test_interaction_project_drag_performance_completed",
+            fields: completedFields
+        )
+        proofLogger.log(
+            "beta_device_test_interaction_project_drag_performance_completed",
+            fields: completedFields
+        )
+        logAutomation("beta_device_test_completed", fields: completedFields)
+        proofLogger.log("beta_device_test_completed", fields: completedFields)
+    }
+
     func performInteractionGlobalDragPerformanceBetaDeviceTest(
         configuration: BetaDeviceTestConfiguration,
         proofLogger: BetaDeviceTestFileEventLogger

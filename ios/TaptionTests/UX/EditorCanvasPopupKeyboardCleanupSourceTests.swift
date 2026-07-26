@@ -2,6 +2,41 @@ import Foundation
 import Testing
 
 struct EditorCanvasPopupKeyboardCleanupSourceTests {
+    @Test func timelineHotPathDiagnosticsSuppressRedundantFramesAndSampleFollowProof() throws {
+        let source = try sourceFile(
+            "Taption/UI/Release/EditorCanvasView+InteractionDiagnostics.swift"
+        )
+
+        #expect(source.contains(#"if action == "timeline_scrub", !isFinal"#))
+        #expect(source.contains(#"if action == "timeline_visible_follow_sample""#))
+        #expect(source.contains("shouldEmitHotPathSample("))
+        #expect(source.contains(#""diagnostic_detail": .string("timeline_hot_path_compact")"#))
+        #expect(source.contains(#""diagnostic_sampling_hz""#))
+    }
+
+    @Test func subtitleViewportExactIndexMapsRowsOnlyAfterBackgroundDebounce() throws {
+        let source = try sourceFile(
+            "Taption/UI/Release/SubtitleEditorPanelView.swift"
+        )
+        let owner = try sourceSlice(
+            source,
+            from: "private func scheduleExactIndexBuild(",
+            to: "func verticalRange(for id: UUID)"
+        )
+
+        try expect(
+            "try? await Task.sleep(nanoseconds: 250_000_000)",
+            before: "let items = subtitles.map",
+            in: owner
+        )
+        try expect(
+            "guard !Task.isCancelled",
+            before: "let items = subtitles.map",
+            in: owner
+        )
+        #expect(owner.contains(#""mapping_actor": .string("detached_after_debounce")"#))
+    }
+
     @Test func boundaryOverwriteRequestPresentsExplicitActionPopup() throws {
         let source = try sourceFile("Taption/UI/Release/EditorCanvasView+Popups.swift")
         let requestSource = try sourceSlice(
@@ -234,6 +269,8 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
 
         for scrubBody in [globalScrubBody, trackpadScrubBody] {
             #expect(scrubBody.contains("textInputNavigationController.keepKeyboardRetentionActive()"))
+            #expect(scrubBody.contains("logEditorInteractionSample("))
+            #expect(!scrubBody.contains("logEditorInteractionTrace("))
             #expect(scrubBody.contains(#""editing_session_preserved": .bool(editorMode.isEditing)"#))
             #expect(scrubBody.contains(#""keyboard_dismiss_allowed": .bool(false)"#))
             #expect(scrubBody.contains("editableSubtitleID(at: frame)"))
@@ -730,6 +767,7 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
         )
 
         for declaration in [
+            "func logEditorInteractionSample(",
             "func logEditorInteractionTrace(",
             "func editorInteractionTraceFields("
         ] {

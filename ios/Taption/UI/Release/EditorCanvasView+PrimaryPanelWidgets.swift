@@ -217,6 +217,19 @@ extension EditorCanvasView {
                 if isVideoCanvasSettingsPopoverPresented != presented {
                     isVideoCanvasSettingsPopoverPresented = presented
                 }
+                if presented {
+                    // Do not let the outside-tap layer join the same touch
+                    // transaction that opened the menu. It arms one main-loop
+                    // turn later, before any subsequent physical tap.
+                    isVideoCanvasOutsideDismissArmed = false
+                    DispatchQueue.main.async {
+                        if isVideoCanvasSettingsPopoverPresented {
+                            isVideoCanvasOutsideDismissArmed = true
+                        }
+                    }
+                } else {
+                    isVideoCanvasOutsideDismissArmed = false
+                }
             },
             onRequestVideoInfo: requestVideoInfo,
             clipDeletionConfirmation: videoPlayerClipDeletionConfirmation,

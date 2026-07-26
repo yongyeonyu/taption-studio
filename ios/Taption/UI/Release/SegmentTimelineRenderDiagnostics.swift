@@ -603,6 +603,35 @@ nonisolated struct SegmentTimelineViewportLayerClipDiagnostics: Equatable {
     let sourceFullWidthTimelineLayerCount: Int
     let clippedTimelineLayerCount: Int
     let hitTestOverlayPreserved: Bool
+    /// Extra resident GPU-page coverage on each side of the visible viewport.
+    /// `1.5` yields one four-viewport page: visible + 1.5 leading + 1.5
+    /// trailing. This stays below the static-surface 12,288-pixel ceiling on
+    /// supported iPads while letting a fast pan reuse the already-uploaded
+    /// fill/text textures instead of briefly exposing an empty lane.
+    let viewportPaddingCount: CGFloat
+    /// Stable page origin supplied by the owner cache. When nil, diagnostics
+    /// computes a newly centered page from the current visible offset.
+    let retainedLayerOriginX: CGFloat?
+
+    init(
+        viewportWidth: CGFloat,
+        contentWidth: CGFloat,
+        contentOffsetX: CGFloat,
+        sourceFullWidthTimelineLayerCount: Int,
+        clippedTimelineLayerCount: Int,
+        hitTestOverlayPreserved: Bool,
+        viewportPaddingCount: CGFloat = 0,
+        retainedLayerOriginX: CGFloat? = nil
+    ) {
+        self.viewportWidth = viewportWidth
+        self.contentWidth = contentWidth
+        self.contentOffsetX = contentOffsetX
+        self.sourceFullWidthTimelineLayerCount = sourceFullWidthTimelineLayerCount
+        self.clippedTimelineLayerCount = clippedTimelineLayerCount
+        self.hitTestOverlayPreserved = hitTestOverlayPreserved
+        self.viewportPaddingCount = viewportPaddingCount
+        self.retainedLayerOriginX = retainedLayerOriginX
+    }
 
     var isActive: Bool {
         viewportWidth > 1 &&
@@ -613,12 +642,19 @@ nonisolated struct SegmentTimelineViewportLayerClipDiagnostics: Equatable {
 
     var layerOriginX: CGFloat {
         let maximumOriginX = max(0, contentWidth - layerWidth)
-        return min(max(0, -contentOffsetX), maximumOriginX)
+        if let retainedLayerOriginX, retainedLayerOriginX.isFinite {
+            return min(max(0, retainedLayerOriginX), maximumOriginX)
+        }
+        let visibleOriginX = max(0, -contentOffsetX)
+        let leadingPadding = max(0, viewportPaddingCount) * max(1, viewportWidth)
+        return min(max(0, visibleOriginX - leadingPadding), maximumOriginX)
     }
 
     var layerWidth: CGFloat {
         let maxContentWidth = max(1, contentWidth)
-        return max(1, min(max(1, viewportWidth), maxContentWidth))
+        let viewportPageCount = 1 + (2 * max(0, viewportPaddingCount))
+        let residentWidth = max(1, viewportWidth) * viewportPageCount
+        return max(1, min(residentWidth, maxContentWidth))
     }
 
     var fullWidthTimelineLayerCountAfter: Int {
@@ -659,6 +695,59 @@ nonisolated struct SegmentTimelineViewportLayerClipDiagnostics: Equatable {
         return fullWidthTimelineLayerCountAfter == 0
             ? "viewport_layer_clipping_applied"
             : "full_width_layers_remaining"
+    }
+}
+
+/// Bounded static subtitle page that stays resident while the retained
+/// timeline spine applies transform-only drag updates.
+nonisolated enum SegmentTimelineGPUResidentPagePolicy {
+    static let paddingViewportCount: CGFloat = 1.5
+    static let residentViewportCount: CGFloat = 4
+    /// Recenter only after the visible viewport consumes 1.25 of the initial
+    /// 1.5-page pad. This keeps one quarter viewport ready as a safety strip.
+    static let refreshSafetyViewportCount: CGFloat = 0.25
+
+    static func resolvedPaddingViewportCount(
+        renderSpineEnabled: Bool,
+        retainedPresentationProven: Bool
+    ) -> CGFloat {
+        renderSpineEnabled && retainedPresentationProven
+            ? paddingViewportCount
+            : 0
+    }
+
+    static func canReuse(
+        layerOriginX: CGFloat,
+        layerWidth: CGFloat,
+        viewportWidth: CGFloat,
+        contentWidth: CGFloat,
+        contentOffsetX: CGFloat
+    ) -> Bool {
+        guard layerOriginX.isFinite,
+              layerWidth.isFinite,
+              viewportWidth.isFinite,
+              contentWidth.isFinite,
+              contentOffsetX.isFinite,
+              layerWidth > 0,
+              viewportWidth > 0,
+              contentWidth > 0 else {
+            return false
+        }
+        if layerWidth >= contentWidth {
+            return true
+        }
+        let maximumOriginX = max(0, contentWidth - layerWidth)
+        let clampedOriginX = min(max(0, layerOriginX), maximumOriginX)
+        let visibleOriginX = min(
+            max(0, -contentOffsetX),
+            max(0, contentWidth - viewportWidth)
+        )
+        let visibleEndX = min(contentWidth, visibleOriginX + viewportWidth)
+        let safetyWidth = viewportWidth * refreshSafetyViewportCount
+        let leadingSafety = clampedOriginX > 0 ? safetyWidth : 0
+        let trailingSafety = clampedOriginX < maximumOriginX ? safetyWidth : 0
+        return visibleOriginX >= clampedOriginX + leadingSafety
+            && visibleEndX <= clampedOriginX + layerWidth - trailingSafety
     }
 }
 
@@ -1265,4 +1354,3 @@ nonisolated enum SegmentTimelineRenderPacketDiagnostics {
         (value * 100).rounded() / 100
     }
 }
-

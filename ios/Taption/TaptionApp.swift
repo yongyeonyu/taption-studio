@@ -48,8 +48,11 @@ struct TaptionApp: App {
         AdaptiveResourceGovernor.shared.register(cacheTrimLabel: "waveform_memory_caches") { level in
             guard level != .none else { return }
             Task {
-                await WaveformAsyncLoader.purgeMemoryCaches()
-                await WaveformSpeechRegionAsyncLoader.purgeMemoryCaches()
+                // A warning trims only the oldest half. Purging every warm
+                // waveform/VAD entry for `.trimHalf` caused avoidable cold
+                // reloads while the active editor still had ample iPad memory.
+                await WaveformAsyncLoader.shedMemoryCaches(level)
+                await WaveformSpeechRegionAsyncLoader.shedMemoryCaches(level)
             }
         }
 

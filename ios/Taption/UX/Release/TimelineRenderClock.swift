@@ -17,6 +17,17 @@ import UIKit
 ///
 /// The playhead host uses this only behind `AISS_NLE_RENDER_SPINE`; the explicit
 /// regression fallback retains the SwiftUI presentation path.
+nonisolated enum TimelineRenderClockHealthLogPolicy {
+    static func shouldLog(
+        tickCount: UInt64,
+        isRenderSpineEnabled: Bool,
+        isInteractionActive: Bool
+    ) -> Bool {
+        guard isRenderSpineEnabled, !isInteractionActive else { return false }
+        return tickCount == 1 || tickCount.isMultiple(of: 60)
+    }
+}
+
 @MainActor
 final class TimelineRenderClock {
     /// Consumer callback; must be allocation-free and cheap (layer transform
@@ -33,13 +44,17 @@ final class TimelineRenderClock {
     private var fallbackTime: TimeInterval = 0
     private var anchorUptime: TimeInterval = 0
     private var consumer: FrameConsumer?
+    private var consumerOwnerID: ObjectIdentifier?
     private var segmentSurfaceConsumer: FrameConsumer?
+    private var segmentSurfaceConsumerOwnerID: ObjectIdentifier?
     private var contentTranslationConsumer: FrameConsumer?
+    private var contentTranslationConsumerOwnerID: ObjectIdentifier?
     private(set) var tickCount: UInt64 = 0
 
     // Retained-path clock health telemetry. This clock only runs behind
-    // AISS_NLE_RENDER_SPINE (default on). Keep per-tick work to scalar math;
-    // dictionary allocation happens only in the cadence-gated log flush.
+    // AISS_NLE_RENDER_SPINE (default on). Keep active-interaction work to
+    // scalar math; dictionary construction and log dispatch happen only while
+    // the editor is idle.
     private let displayFPS = PlaybackRefreshClock.supportedDisplayFPS()
     private var lastTickUptime: TimeInterval = 0
     private(set) var lateTickCount: UInt64 = 0
@@ -72,7 +87,19 @@ final class TimelineRenderClock {
     }
 
     func setConsumer(_ consumer: FrameConsumer?) {
+        consumerOwnerID = nil
         self.consumer = consumer
+    }
+
+    func setConsumer(owner: AnyObject, _ consumer: @escaping FrameConsumer) {
+        consumerOwnerID = ObjectIdentifier(owner)
+        self.consumer = consumer
+    }
+
+    func removeConsumer(owner: AnyObject) {
+        guard consumerOwnerID == ObjectIdentifier(owner) else { return }
+        consumerOwnerID = nil
+        consumer = nil
     }
 
     /// Slice-2 spine: second consumer slot for the retained segment
@@ -80,14 +107,48 @@ final class TimelineRenderClock {
     /// playhead host stays above it. Same per-vsync contract as
     /// `setConsumer`.
     func setSegmentSurfaceConsumer(_ consumer: FrameConsumer?) {
+        segmentSurfaceConsumerOwnerID = nil
         self.segmentSurfaceConsumer = consumer
+    }
+
+    func setSegmentSurfaceConsumer(
+        owner: AnyObject,
+        _ consumer: @escaping FrameConsumer
+    ) {
+        segmentSurfaceConsumerOwnerID = ObjectIdentifier(owner)
+        segmentSurfaceConsumer = consumer
+    }
+
+    func removeSegmentSurfaceConsumer(owner: AnyObject) {
+        guard segmentSurfaceConsumerOwnerID == ObjectIdentifier(owner) else {
+            return
+        }
+        segmentSurfaceConsumerOwnerID = nil
+        segmentSurfaceConsumer = nil
     }
 
     /// Retained viewport-content transform. The consumer must only publish the
     /// sampled scalar offset to the narrow SwiftUI translation wrapper; it must
     /// never rebuild segment geometry or mutate the document per display tick.
-    func setContentTranslationConsumer(_ consumer: FrameConsumer?) {
+    func setContentTranslationConsumer(
+        owner: AnyObject,
+        _ consumer: @escaping FrameConsumer
+    ) {
+        contentTranslationConsumerOwnerID = ObjectIdentifier(owner)
         contentTranslationConsumer = consumer
+    }
+
+    /// A retained SwiftUI host can be replaced before its old controller's
+    /// dismantle callback arrives. Only the controller that currently owns the
+    /// content slot may clear it; otherwise the stale callback removes the new
+    /// subtitle-lane transform and leaves that lane frozen while the playhead
+    /// and other clocks continue.
+    func removeContentTranslationConsumer(owner: AnyObject) {
+        guard contentTranslationConsumerOwnerID == ObjectIdentifier(owner) else {
+            return
+        }
+        contentTranslationConsumerOwnerID = nil
+        contentTranslationConsumer = nil
     }
 
     /// One on-demand tick when a consumer attaches or reconfigures so retained
@@ -160,6 +221,10 @@ final class TimelineRenderClock {
         tickOnce()
     }
 
+    // 절대 계약: 이 샘플 프레임은 재생 가시 상태의 단일 진실이다.
+    // 중앙 플레이헤드는 고정한 채 동일 frameInput으로 타임라인 콘텐츠,
+    // 세그먼트 표면과 자막/클립 translation을 모두 갱신한다. 어느 consumer도
+    // 재생 중 정지시키거나 release-only로 지연하는 최적화는 허용하지 않는다.
     private func tickOnce() {
         guard consumer != nil ||
               segmentSurfaceConsumer != nil ||
@@ -228,8 +293,13 @@ final class TimelineRenderClock {
     }
 
     private func logClockHealthIfNeeded() {
-        guard TimelineRenderSpinePolicy.isEnabled else { return }
-        guard tickCount == 1 || tickCount.isMultiple(of: 60) else { return }
+        guard TimelineRenderClockHealthLogPolicy.shouldLog(
+            tickCount: tickCount,
+            isRenderSpineEnabled: TimelineRenderSpinePolicy.isEnabled,
+            isInteractionActive: BackgroundAnalysisInteractionGate.shared.isInteractionActive
+        ) else {
+            return
+        }
         AutomationLogger.shared.log(
             "timeline_render_clock_health",
             fields: [

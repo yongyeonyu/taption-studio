@@ -171,6 +171,12 @@ nonisolated enum EditingLatencyDisplayCommitTimestampPolicy {
     }
 }
 
+nonisolated enum EditingLatencyTierBWarmupPolicy {
+    static func requiresManualBaselineSeed(warmupSampleCount: Int) -> Bool {
+        warmupSampleCount <= 0
+    }
+}
+
 nonisolated struct EditingLatencyTierCAccumulator: Equatable, Sendable {
     private var cpuSamples: [Double] = []
     private var rssSamples: [Int] = []
@@ -208,6 +214,7 @@ nonisolated struct EditingLatencyTierCAccumulator: Equatable, Sendable {
 
 struct EditingLatencyTierBResult {
     let inputLatency: EditingLatencyDistributionSummary
+    let inputLatencySamplesMilliseconds: [Double]
     let frameTiming: PlaybackVSyncFrameTimingSnapshot
     let counters: EditingLatencyCounterSnapshot
     let maximumFramesPerSecond: Int
@@ -270,11 +277,20 @@ final class EditingLatencyTierBProbe: NSObject {
               ProcessInfo.processInfo.systemUptime < deadline {
             try? await Task.sleep(nanoseconds: 1_000_000)
         }
-        _ = frameTiming.consumeSnapshot(preferredDisplayFPS: maximumFramesPerSecond)
+        let warmup = frameTiming.consumeSnapshot(
+            preferredDisplayFPS: maximumFramesPerSecond
+        )
         // A heavily rebuilding surface can consume the whole warm-up window
         // before CADisplayLink fires. Seed a fresh baseline explicitly so even
-        // a one-input case measures its first reflected display interval.
-        frameTiming.record(timestamp: CACurrentMediaTime())
+        // a one-input case measures its first reflected display interval. Once
+        // a real interval exists, retain CADisplayLink's last timestamp; an
+        // unconditional synthetic timestamp made the first measured interval
+        // look like one dropped frame on otherwise healthy lanes.
+        if EditingLatencyTierBWarmupPolicy.requiresManualBaselineSeed(
+            warmupSampleCount: warmup.sampleCount
+        ) {
+            frameTiming.record(timestamp: CACurrentMediaTime())
+        }
     }
 
     @discardableResult
@@ -309,6 +325,7 @@ final class EditingLatencyTierBProbe: NSObject {
         resolvePendingInputs(at: ProcessInfo.processInfo.systemUptime)
         return EditingLatencyTierBResult(
             inputLatency: .make(samplesMS: inputLatencySamplesMS),
+            inputLatencySamplesMilliseconds: inputLatencySamplesMS,
             frameTiming: frameTiming.snapshot(preferredDisplayFPS: maximumFramesPerSecond),
             counters: EditingLatencyInstrumentation.shared.endCase(caseID),
             maximumFramesPerSecond: maximumFramesPerSecond,

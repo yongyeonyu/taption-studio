@@ -278,6 +278,119 @@ struct SubtitleEditorScrollFollowPolicyTests {
         )
     }
 
+    @Test func retainedScrubTranscriptFreezesShippingListDuringNavigation() {
+        for source in [
+            SubtitleEditorScrollFollowSource.globalCanvas,
+            .timelineTrackpad
+        ] {
+            #expect(
+                !SubtitleEditorScrollFollowPolicy.shouldFollowNavigationFrame(
+                    selectedSubtitleID: UUID(),
+                    activeSubtitleID: nil,
+                    isManualScrollActive: false,
+                    source: source,
+                    usesRetainedScrubTranscript: true
+                )
+            )
+        }
+    }
+
+    @Test func scrubTranscriptCentersMiddleRowAndClampsDocumentEdges() {
+        #expect(
+            SubtitleEditorScrubTranscriptFollowPolicy.centeredContentOffset(
+                rowCenterY: 680,
+                contentHeight: 2_000,
+                viewportHeight: 360
+            ) == 500
+        )
+        #expect(
+            SubtitleEditorScrubTranscriptFollowPolicy.centeredContentOffset(
+                rowCenterY: 40,
+                contentHeight: 2_000,
+                viewportHeight: 360
+            ) == 0
+        )
+        #expect(
+            SubtitleEditorScrubTranscriptFollowPolicy.centeredContentOffset(
+                rowCenterY: 1_960,
+                contentHeight: 2_000,
+                viewportHeight: 360
+            ) == 1_640
+        )
+    }
+
+    @MainActor
+    @Test func scrubTranscriptSelectionChromeMatchesShippingRowInsets() {
+        let frame = SubtitleEditorScrubTranscriptFollowPolicy
+            .selectionChromeFrame(
+                in: CGRect(x: 0, y: 0, width: 670, height: 31)
+            )
+        #expect(frame == CGRect(x: 2, y: 3, width: 665, height: 25))
+        #expect(frame.maxX == 667)
+        #expect(frame.maxY == 28)
+    }
+
+    @Test func scrubTranscriptFinalHandoffIsBounded() {
+        #expect(
+            SubtitleEditorScrubTranscriptFollowPolicy.finalHandoffDelay < 0.1
+        )
+    }
+
+    @Test func scrubTranscriptNeverPaintsSelectionChromeForSilenceRows() {
+        #expect(
+            !SubtitleEditorScrubTranscriptFollowPolicy.drawsSelectionChrome(
+                isGap: true
+            )
+        )
+        #expect(
+            SubtitleEditorScrubTranscriptFollowPolicy.drawsSelectionChrome(
+                isGap: false
+            )
+        )
+    }
+
+    @Test func subtitleDeleteControlShrinksVisualWithoutShrinkingHitTarget() {
+        #expect(
+            SubtitleEditorDeleteControlVisualContract.hitTargetSize
+                == EditorCloseIndicatorVisualContract.hitTargetSize
+        )
+        #expect(SubtitleEditorDeleteControlVisualContract.visualScale == 0.8)
+        #expect(
+            SubtitleEditorDeleteControlVisualContract.visualDiameter
+                == EditorCloseIndicatorVisualContract.hitTargetSize * 0.8
+        )
+        #expect(
+            SubtitleEditorDeleteControlVisualContract.symbolSize
+                == EditorCloseIndicatorVisualContract.symbolSize * 0.8
+        )
+        #expect(
+            SubtitleEditorDeleteControlVisualContract.drawsBorder(
+                isSelected: true
+            )
+        )
+        #expect(
+            !SubtitleEditorDeleteControlVisualContract.drawsBorder(
+                isSelected: false
+            )
+        )
+
+        let hitFrame = CGRect(x: 10, y: 20, width: 28, height: 28)
+        let visualFrame =
+            SubtitleEditorDeleteControlVisualContract.visualFrame(
+                in: hitFrame
+            )
+        #expect(visualFrame.midX == hitFrame.midX)
+        #expect(visualFrame.midY == hitFrame.midY)
+        #expect(
+            visualFrame.width
+                == SubtitleEditorDeleteControlVisualContract.visualDiameter
+        )
+        #expect(
+            visualFrame.height
+                == SubtitleEditorDeleteControlVisualContract.visualDiameter
+        )
+    }
+
     @Test func nonGlobalNavigationStillRespectsManualScrollGuard() {
         #expect(
             !SubtitleEditorScrollFollowPolicy.shouldFollowNavigationFrame(
@@ -398,15 +511,12 @@ struct SubtitleEditorScrollFollowPolicyTests {
         )
     }
 
-    @Test func trackpadSelectionFollowUsesKeepVisibleViewportRule() {
-        guard case let .keepVisible(padding) = SubtitleEditorScrollFollowPolicy.selectionFollowBehavior(
-            source: .timelineTrackpad
-        ) else {
-            Issue.record("Trackpad selection follow should keep the row visible instead of recentering it.")
-            return
-        }
-
-        #expect(padding > 0)
+    @Test func trackpadSelectionFollowAlwaysCentersDuringAndAfterNavigation() {
+        #expect(
+            SubtitleEditorScrollFollowPolicy.selectionFollowBehavior(
+                source: .timelineTrackpad
+            ) == .center
+        )
         #expect(
             SubtitleEditorScrollFollowPolicy.selectionFollowBehavior(
                 source: .timelineTrackpad,

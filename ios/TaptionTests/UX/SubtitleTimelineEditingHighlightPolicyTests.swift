@@ -119,4 +119,57 @@ struct SubtitleTimelineEditingHighlightPolicyTests {
             ) == nil
         )
     }
+
+    @Test func retainedHighlightLayerPaintsOnlyCurrentPlaybackRow() {
+        let activeID = UUID()
+
+        #expect(
+            SubtitleFrameTrackLocalizedHighlightLayerPolicy.orderedRelevantIDs(
+                initialActiveSubtitleID: UUID(),
+                selectedSubtitleID: UUID(),
+                activeSubtitleID: activeID,
+                isEnabled: true,
+                isTimelineScrubOverrideActive: false
+            ) == [activeID]
+        )
+    }
+
+    @Test func retainedHighlightLayerNeutralizesStaleRowsBeforeCurrentScrubRow() {
+        let initialID = UUID()
+        let selectedID = UUID()
+        let activeID = UUID()
+
+        #expect(
+            SubtitleFrameTrackLocalizedHighlightLayerPolicy.orderedRelevantIDs(
+                initialActiveSubtitleID: initialID,
+                selectedSubtitleID: selectedID,
+                activeSubtitleID: activeID,
+                isEnabled: false,
+                isTimelineScrubOverrideActive: true
+            ) == [initialID, selectedID, activeID]
+        )
+    }
+
+    @Test func retainedHighlightLayerDeduplicatesRowsAndHidesAfterScrubHandoff() {
+        let sharedID = UUID()
+
+        #expect(
+            SubtitleFrameTrackLocalizedHighlightLayerPolicy.orderedRelevantIDs(
+                initialActiveSubtitleID: sharedID,
+                selectedSubtitleID: sharedID,
+                activeSubtitleID: sharedID,
+                isEnabled: false,
+                isTimelineScrubOverrideActive: true
+            ) == [sharedID]
+        )
+        #expect(
+            SubtitleFrameTrackLocalizedHighlightLayerPolicy.orderedRelevantIDs(
+                initialActiveSubtitleID: sharedID,
+                selectedSubtitleID: sharedID,
+                activeSubtitleID: sharedID,
+                isEnabled: false,
+                isTimelineScrubOverrideActive: false
+            ).isEmpty
+        )
+    }
 }

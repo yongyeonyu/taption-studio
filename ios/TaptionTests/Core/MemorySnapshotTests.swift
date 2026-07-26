@@ -77,7 +77,10 @@ struct MemorySnapshotTests {
     @Test func peakAccumulatorRetainsPeakAndPressureAcrossIntermediateSamples() {
         var accumulator = MemoryPeakAccumulator()
         accumulator.record(sample(rssMB: 200, availableMB: 4_000))
-        accumulator.record(sample(rssMB: 700, availableMB: 2_000))
+        // The iOS-scaled classifier deliberately treats 2 GB free on a 4 GB
+        // device as normal. Use genuine warning headroom so this accumulator
+        // test continues to exercise peak-stage retention.
+        accumulator.record(sample(rssMB: 700, availableMB: 400))
         accumulator.record(sample(rssMB: 300, availableMB: 3_000))
 
         let summary = accumulator.summary
@@ -85,7 +88,7 @@ struct MemorySnapshotTests {
         #expect(summary.startRSSBytes == 200 * 1_048_576)
         #expect(summary.peakRSSBytes == 700 * 1_048_576)
         #expect(summary.endRSSBytes == 300 * 1_048_576)
-        #expect(summary.minimumAvailableMemoryBytes == 2_000 * 1_048_576)
+        #expect(summary.minimumAvailableMemoryBytes == 400 * 1_048_576)
         #expect(summary.peakPressureStage == "warning")
         #expect(accumulator.fields()["memory_rss_peak_mb"] == .double(700.0))
     }

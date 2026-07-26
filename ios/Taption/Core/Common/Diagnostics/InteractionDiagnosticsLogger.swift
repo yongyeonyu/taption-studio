@@ -11,6 +11,7 @@ final class InteractionDiagnosticsLogger: @unchecked Sendable {
 
     private static let flushRecordThreshold = 8
     private static let flushInterval: TimeInterval = 1.0
+    static let hotPathMinimumSampleInterval: TimeInterval = 0.1
 
     private let outputURL: URL
     private let clock: () -> Date
@@ -18,6 +19,7 @@ final class InteractionDiagnosticsLogger: @unchecked Sendable {
     private let writeQueue = DispatchQueue(label: "com.taption.app.interaction-diagnostics-writer")
     private let encoder: JSONEncoder
     private var pendingRecords: [AutomationLogRecord] = []
+    private var hotPathLastSampleUptimeByKey: [String: TimeInterval] = [:]
     private var lastFlushDate: Date
     private var nextSequence = 0
     // Size cap for the append-only interaction log, mirroring AutomationLogger so
@@ -41,6 +43,26 @@ final class InteractionDiagnosticsLogger: @unchecked Sendable {
 
     var logURL: URL {
         outputURL
+    }
+
+    /// Hot gesture callbacks can arrive at the display-input rate. The
+    /// diagnostic stream samples them at 10 Hz while always admitting the
+    /// final record, so measurement cannot become the 240 Hz workload it is
+    /// supposed to observe.
+    func shouldEmitHotPathSample(
+        key: String,
+        force: Bool,
+        uptime: TimeInterval = ProcessInfo.processInfo.systemUptime
+    ) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        if !force,
+           let lastUptime = hotPathLastSampleUptimeByKey[key],
+           uptime - lastUptime < Self.hotPathMinimumSampleInterval {
+            return false
+        }
+        hotPathLastSampleUptimeByKey[key] = uptime
+        return true
     }
 
     func log(_ event: String, fields: [String: AutomationLogValue] = [:], flush: Bool = false) {

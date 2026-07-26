@@ -151,6 +151,11 @@ final class MainActorStallProbe {
     private var openScopes: [OpenScope] = []
     private var passScopes: [PassScope] = []
     private var passStartedUptime: CFTimeInterval = 0
+    /// True only after the run-loop observer has witnessed the beginning of a
+    /// real pass. A touch can remain down while the run loop sleeps; charging
+    /// begin→end as one pass falsely reported 0.8–2.6 second "main stalls" in
+    /// the attached device log even when each visual callback took ~2.8 ms.
+    private var isPassOpen = false
     private var budgetMilliseconds = InteractionFrameBudgetPolicy.budgetMilliseconds()
     private var stallMilliseconds = InteractionFrameBudgetPolicy.stallMilliseconds
     private(set) var isArmed = false
@@ -170,6 +175,7 @@ final class MainActorStallProbe {
         openScopes.removeAll(keepingCapacity: true)
         passScopes.removeAll(keepingCapacity: true)
         passStartedUptime = now
+        isPassOpen = false
         isArmed = true
         installObserverIfNeeded()
     }
@@ -178,7 +184,10 @@ final class MainActorStallProbe {
     @discardableResult
     func end(now: CFTimeInterval = CACurrentMediaTime()) -> MainActorStallSnapshot {
         guard isArmed else { return MainActorStallSnapshot() }
-        closePass(at: now)
+        if isPassOpen {
+            closePass(at: now)
+        }
+        isPassOpen = false
         isArmed = false
         removeObserver()
         openScopes.removeAll(keepingCapacity: true)
@@ -198,6 +207,7 @@ final class MainActorStallProbe {
 
     func beginScope(_ name: StaticString, now: CFTimeInterval = CACurrentMediaTime()) {
         guard isArmed,
+              isPassOpen,
               name.hasPointerRepresentation,
               openScopes.count < Self.maximumTrackedScopesPerPass
         else { return }
@@ -211,7 +221,7 @@ final class MainActorStallProbe {
     }
 
     func endScope(_ name: StaticString, now: CFTimeInterval = CACurrentMediaTime()) {
-        guard isArmed, name.hasPointerRepresentation else { return }
+        guard isArmed, isPassOpen, name.hasPointerRepresentation else { return }
         let key = UnsafeRawPointer(name.utf8Start)
         guard let index = openScopes.lastIndex(where: { $0.key == key }) else { return }
         let scope = openScopes.remove(at: index)
@@ -276,7 +286,8 @@ final class MainActorStallProbe {
 
     private func installObserverIfNeeded() {
         guard observer == nil else { return }
-        let activities = CFRunLoopActivity.beforeWaiting.rawValue
+        let activities = CFRunLoopActivity.beforeSources.rawValue
+            | CFRunLoopActivity.beforeWaiting.rawValue
             | CFRunLoopActivity.afterWaiting.rawValue
             | CFRunLoopActivity.exit.rawValue
         let created = CFRunLoopObserverCreateWithHandler(
@@ -306,12 +317,15 @@ final class MainActorStallProbe {
             let probe = MainActorStallProbe.shared
             guard probe.isArmed else { return }
             let now = CACurrentMediaTime()
-            if activity == .afterWaiting {
+            if activity == .afterWaiting || activity == .beforeSources {
+                guard !probe.isPassOpen else { return }
                 probe.passStartedUptime = now
                 probe.passScopes.removeAll(keepingCapacity: true)
+                probe.isPassOpen = true
             } else {
+                guard probe.isPassOpen else { return }
                 probe.closePass(at: now)
-                probe.passStartedUptime = now
+                probe.isPassOpen = false
             }
         }
     }

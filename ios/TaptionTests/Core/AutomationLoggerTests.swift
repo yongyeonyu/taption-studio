@@ -144,6 +144,19 @@ struct AutomationLoggerTests {
         #expect(records[1]["log_sequence"] as? Int == 1)
     }
 
+    @Test func interactionHotPathSamplerAdmitsTenHertzAndAlwaysAdmitsFinalRecord() {
+        let logger = InteractionDiagnosticsLogger(
+            outputURL: temporaryLogURL(filename: "input.jsonl")
+        )
+
+        #expect(logger.shouldEmitHotPathSample(key: "scrub", force: false, uptime: 10))
+        #expect(!logger.shouldEmitHotPathSample(key: "scrub", force: false, uptime: 10.05))
+        #expect(logger.shouldEmitHotPathSample(key: "scrub", force: false, uptime: 10.101))
+        #expect(logger.shouldEmitHotPathSample(key: "scrub", force: true, uptime: 10.11))
+        #expect(!logger.shouldEmitHotPathSample(key: "scrub", force: false, uptime: 10.12))
+        #expect(logger.shouldEmitHotPathSample(key: "other", force: false, uptime: 10.12))
+    }
+
     @MainActor
     @Test func diagnosticsLogPackageIncludesAutomationAndInteractionLogs() throws {
         let baseDirectory = FileManager.default.temporaryDirectory

@@ -1,6 +1,66 @@
 import SwiftUI
 
 extension EditorCanvasView {
+    /// Compact per-input-frame trace for timeline hot paths.
+    ///
+    /// `editorInteractionTraceFields` intentionally captures the complete
+    /// editor/focus state for lifecycle boundaries. Building that large
+    /// dictionary twice for every scrub callback produced 1,240 full records in
+    /// the attached six-minute device log and repeatedly rotated an 8 MB
+    /// input.jsonl file. Per-frame follow proof needs only the supplied exact
+    /// frame/viewport fields; lifecycle start/end events still use the full
+    /// schema below.
+    func logEditorInteractionSample(
+        action: String,
+        phase: String,
+        source: String,
+        fields additionalFields: [String: AutomationLogValue] = [:],
+        flush: Bool = false
+    ) {
+        let isFinal = phase == "ended"
+        // `timeline_visible_follow_sample` contains the complete before/after
+        // proof, so its per-frame sibling is redundant until release.
+        if action == "timeline_scrub", !isFinal {
+            return
+        }
+        if action == "timeline_visible_follow_sample" {
+            guard InteractionDiagnosticsLogger.shared.shouldEmitHotPathSample(
+                key: "timeline_visible_follow_sample:\(source)",
+                force: isFinal
+            ) else {
+                return
+            }
+        }
+        var fields: [String: AutomationLogValue] = [
+            "trace_schema_version": .int(1),
+            "diagnostic_detail": .string("timeline_hot_path_compact"),
+            "diagnostic_sampling_hz": .double(
+                1.0 / InteractionDiagnosticsLogger.hotPathMinimumSampleInterval
+            ),
+            "input_kind": .string("editor_trace"),
+            "screen": .string("editor"),
+            "screen_mode": .string(editorMode.isEditing ? "editor_text_editing" : "editor"),
+            "interaction_mode": .string(
+                editorMode.isEditing
+                    ? TimelineInteractionMode.subtitleEditing.rawValue
+                    : TimelineInteractionMode.normal.rawValue
+            ),
+            "source": .string(source),
+            "action": .string(action),
+            "phase": .string(phase),
+            "video_current_frame": .int(videoState.currentFrame),
+            "is_playing": .bool(isPlaying),
+            "timeline_zoom_scale": .double(timelineZoomState.scale),
+            "timeline_zoom_fit_to_view": .bool(timelineZoomState.isFitToView)
+        ]
+        fields.merge(additionalFields, uniquingKeysWith: { _, new in new })
+        InteractionDiagnosticsLogger.shared.log(
+            "input_editor_trace",
+            fields: fields,
+            flush: flush
+        )
+    }
+
     func logEditorInteractionTrace(
         action: String,
         phase: String,

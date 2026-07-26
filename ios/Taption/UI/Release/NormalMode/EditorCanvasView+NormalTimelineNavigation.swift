@@ -135,6 +135,10 @@ extension EditorCanvasView {
         onTogglePlayback()
     }
 
+    // 절대 계약: 이 스크럽은 고정 중앙 플레이헤드를 움직이지 않는다.
+    // 입력된 동일 프레임으로 룰러·파형·클립·자막 세그먼트·자막 에디터·
+    // 비디오 프리뷰를 같은 interaction update 안에서 함께 이동/포커싱한다.
+    // release-only 동기화, 두 개의 선택 하이라이트, 텍스트 없는 세그먼트는 실패다.
     func scrubGlobalCanvasTimelineNavigation(toFrame frame: Int, finished: Bool) {
         let _ = logKeyboardLifecycleFunction()
         // Owner (07-18 final): timeline navigation never exits an active
@@ -156,7 +160,7 @@ extension EditorCanvasView {
         if editorMode.isEditing {
             suppressTimelineInlineTextFocusDuringUserNavigation = !finished
         }
-        logEditorInteractionTrace(
+        logEditorInteractionSample(
             action: "timeline_scrub",
             phase: finished ? "ended" : "changed",
             source: "global_canvas",
@@ -176,8 +180,8 @@ extension EditorCanvasView {
         timelineNavigationFocusFrame = frame
         subtitleEditorScrollFollowSource = .globalCanvas
         // CORE UX: global canvas drag and touch-widget drag must stay on the same navigation path.
-        // 삭제 금지 - touching on this surface should also keep playhead and selection synchronized,
-        // with edge behavior matching touch-widget playhead scrubs.
+        // 삭제 금지 - 이 표면도 고정 중앙 플레이헤드 아래에서 타임라인과
+        // 선택을 같은 프레임으로 동기화하며, 가장자리 동작도 위젯과 동일하다.
         timelineSelectionFocusToken = nil
         onScrubTimelineNavigationToFrame(
             frame,
@@ -230,6 +234,10 @@ extension EditorCanvasView {
         }
     }
 
+    // 절대 계약: 터치 위젯 드래그도 고정 중앙 플레이헤드를 움직이지 않는다.
+    // 매 입력 프레임마다 룰러·파형·클립·자막 세그먼트·자막 에디터·
+    // 비디오 프리뷰를 하나의 프레임으로 즉시 이동/포커싱해야 한다.
+    // 드래그 종료까지 기다리거나 선택이 둘로 보이는 경로로 바꾸지 않는다.
     func scrubTrackpadPlayheadTimelineNavigation(toFrame frame: Int, finished: Bool) {
         let _ = logKeyboardLifecycleFunction()
         // ui15: an active split draft owns the playhead scrub — it is its own
@@ -252,7 +260,7 @@ extension EditorCanvasView {
             reason: "trackpad_playhead_scrub",
             source: "timeline_trackpad"
         )
-        logEditorInteractionTrace(
+        logEditorInteractionSample(
             action: "timeline_scrub",
             phase: finished ? "ended" : "changed",
             source: "timeline_trackpad",
@@ -268,8 +276,8 @@ extension EditorCanvasView {
         )
         timelineNavigationFocusFrame = frame
         subtitleEditorScrollFollowSource = .timelineTrackpad
-        // 삭제 금지: 현재 터치 위젯 드래그 시나리오는 이 경로가 정답이다.
-        // 드래그 중에는 플레이헤드가 따라오고, 사용자가 기대하는 현재 iPad UX와 일치한다.
+        // 삭제 금지: 터치 위젯 드래그의 단일 동기화 경로다. 플레이헤드는
+        // 중앙에 고정되고 모든 타임라인 콘텐츠가 그 아래에서 함께 이동한다.
         onScrubTimelineNavigationToFrame(
             frame,
             finished,
@@ -331,7 +339,7 @@ extension EditorCanvasView {
         let afterViewportOffsetX = timelineViewportState.contentOffsetX
         let afterNavigationFocusFrame = timelineNavigationFocusFrame
         let afterScrollFollowSource = subtitleEditorScrollFollowSource
-        logEditorInteractionTrace(
+        logEditorInteractionSample(
             action: "timeline_visible_follow_sample",
             phase: finished ? "ended" : "changed",
             source: source,

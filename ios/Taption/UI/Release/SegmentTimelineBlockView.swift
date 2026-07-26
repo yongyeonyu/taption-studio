@@ -245,6 +245,9 @@ struct SegmentTimelineBlockView: View, Equatable {
                 ZStack {
                     if drawsCanvasChrome {
                         (isActive ? editorInterfaceSettings.palette.selectedGapFill : editorInterfaceSettings.palette.panelBackgroundAlt.opacity(0.56))
+                    } else if isTextEditing {
+                        editorInterfaceSettings.palette.panelBackground
+                        editorInterfaceSettings.palette.selectedGapFill
                     } else {
                         Color.clear
                     }
@@ -293,6 +296,13 @@ struct SegmentTimelineBlockView: View, Equatable {
                 ZStack {
                     if drawsCanvasChrome {
                         (isActive ? editorInterfaceSettings.palette.selectedSubtitleSegmentFill : editorInterfaceSettings.palette.inactiveSegmentFill)
+                    } else if isTextEditing {
+                        // The retained GPU text surface can still contain the
+                        // pre-edit raster for one display turn. Cover only the
+                        // editing tile before mounting the live input so the
+                        // subtitle never appears twice.
+                        editorInterfaceSettings.palette.panelBackground
+                        editorInterfaceSettings.palette.selectedSubtitleSegmentFill
                     } else {
                         Color.clear
                     }
@@ -586,7 +596,7 @@ struct SegmentTimelineBlockView: View, Equatable {
                             weight: .medium
                         ),
                         textColor: timelineTextColor,
-                        textAlignment: .center,
+                        textAlignment: .left,
                         accessibilityIdentifier: "field.subtitle_timeline_text.\(segment.index)",
                         keyboardNavigationController: keyboardNavigationController,
                         keyboardNavigationMode: .timeline,
@@ -617,6 +627,7 @@ struct SegmentTimelineBlockView: View, Equatable {
                             maxHeight: EditorTextScaleMetrics.timelineTextInputMaxHeight(for: editorInterfaceSettings)
                         )
                         .padding(.horizontal, edgeInset)
+                        .padding(.top, 3)
                         .accessibilityLabel(
                             appUILocalization.text("Subtitle segment text")
                         )
@@ -640,7 +651,7 @@ struct SegmentTimelineBlockView: View, Equatable {
             .frame(
                 maxWidth: .infinity,
                 maxHeight: .infinity,
-                alignment: isTextEditing ? .center : .leading
+                alignment: isTextEditing ? .topLeading : .leading
             )
         }
     }

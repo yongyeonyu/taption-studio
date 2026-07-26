@@ -225,7 +225,11 @@ private struct TouchWidgetPopupContainer<Content: View>: View {
                 Color.black.opacity(0.58)
                     .contentShape(Rectangle())
                     .onTapGesture(perform: onCancel)
-                    .allowsHitTesting(kind != "split")
+                    // Subtitle split follows the same modal contract as the
+                    // other edit popups: tapping anywhere outside the popup
+                    // cancels it. The previous split-only hit-test bypass let
+                    // the tap fall through to the editor and left the popup
+                    // open.
 
                 content()
                     .padding(.horizontal, TouchWidgetPopupPlacementPolicy.horizontalInset)

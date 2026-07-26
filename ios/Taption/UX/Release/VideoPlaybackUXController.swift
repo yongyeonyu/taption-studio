@@ -169,12 +169,35 @@ final class VideoPlaybackUXController {
         stopTimeUpdateDisplayLink()
     }
 
-    func seek(to time: CMTime, tolerance: CMTime, cancelsPendingSeeks: Bool = true) {
+    func seek(
+        to time: CMTime,
+        tolerance: CMTime,
+        cancelsPendingSeeks: Bool = true,
+        completionHandler: (@Sendable (Bool) -> Void)? = nil
+    ) {
+        // Invalidate the scrub generation first, then wait for its serial
+        // submission queue to observe that invalidation. Otherwise a block
+        // that was already queued by the finger path can submit one stale
+        // AVPlayer seek after this release-time exact seek.
+        resetScrubSeekCoalescing()
+        scrubSeekQueue.sync {}
         if cancelsPendingSeeks {
             player?.currentItem?.cancelPendingSeeks()
         }
-        resetScrubSeekCoalescing()
-        player?.seek(to: time, toleranceBefore: tolerance, toleranceAfter: tolerance)
+        if let player {
+            if let completionHandler {
+                player.seek(
+                    to: time,
+                    toleranceBefore: tolerance,
+                    toleranceAfter: tolerance,
+                    completionHandler: completionHandler
+                )
+            } else {
+                player.seek(to: time, toleranceBefore: tolerance, toleranceAfter: tolerance)
+            }
+        } else {
+            completionHandler?(false)
+        }
         pause()
     }
 
@@ -187,34 +210,255 @@ final class VideoPlaybackUXController {
     /// is issued the moment the player finishes. Low-end devices therefore
     /// self-throttle to their decode speed and ProMotion devices track the
     /// finger at full rate.
+    private let scrubSeekLock = NSLock()
+    private let scrubSeekQueue = DispatchQueue(
+        label: "com.taption.playback.scrub-seek",
+        qos: .userInteractive
+    )
+    private struct ScrubSeekRequest: @unchecked Sendable {
+        let time: CMTime
+        let tolerance: CMTime
+    }
+
+    private final class ScrubSeekCompletionBox: @unchecked Sendable {
+        private let handler: @Sendable (Bool) -> Void
+
+        init(_ handler: @escaping @Sendable (Bool) -> Void) {
+            self.handler = handler
+        }
+
+        func callAsFunction(_ completed: Bool) {
+            handler(completed)
+        }
+    }
+
+    private struct TerminalScrubSeek: @unchecked Sendable {
+        let request: ScrubSeekRequest
+        let completion: ScrubSeekCompletionBox
+    }
+
+    private var isScrubSeekSessionActive = false
     private var isScrubSeekInFlight = false
-    private var pendingScrubSeek: (time: CMTime, tolerance: CMTime)?
+    private var activeScrubSeek: ScrubSeekRequest?
+    private var pendingScrubSeek: ScrubSeekRequest?
+    private var terminalScrubSeek: TerminalScrubSeek?
+    private var scrubSeekGeneration: UInt64 = 0
 
     func scrubSeek(to time: CMTime, tolerance: CMTime) {
         guard let player else { return }
-        if isScrubSeekInFlight {
-            pendingScrubSeek = (time, tolerance)
-            return
+        let request = ScrubSeekRequest(time: time, tolerance: tolerance)
+        let shouldPausePlayer: Bool
+        let shouldIssueSeek: Bool
+        let generation: UInt64
+        let interruptedTerminalCompletion: ScrubSeekCompletionBox?
+        scrubSeekLock.lock()
+        interruptedTerminalCompletion = terminalScrubSeek?.completion
+        if terminalScrubSeek != nil {
+            // A new finger-down supersedes a release still waiting on the
+            // decoder. Its old completion must not terminate the new session.
+            scrubSeekGeneration &+= 1
+            isScrubSeekSessionActive = false
+            isScrubSeekInFlight = false
+            activeScrubSeek = nil
+            pendingScrubSeek = nil
+            terminalScrubSeek = nil
         }
-        isScrubSeekInFlight = true
-        player.seek(to: time, toleranceBefore: tolerance, toleranceAfter: tolerance) { [weak self] _ in
-            DispatchQueue.main.async { [weak self] in
-                self?.finishScrubSeek()
+        shouldPausePlayer = !isScrubSeekSessionActive
+        isScrubSeekSessionActive = true
+        generation = scrubSeekGeneration
+        if isScrubSeekInFlight {
+            pendingScrubSeek = request
+            shouldIssueSeek = false
+        } else {
+            isScrubSeekInFlight = true
+            activeScrubSeek = request
+            shouldIssueSeek = true
+        }
+        scrubSeekLock.unlock()
+        interruptedTerminalCompletion?(false)
+
+        // Pause once at scrub-session entry. The old recursive completion path
+        // called `pause()` for every decoded preview frame, repeatedly draining
+        // the time mailbox and touching CADisplayLink on the main actor.
+        if shouldPausePlayer {
+            if isPlaying {
+                pause()
+            } else {
+                player.pause()
             }
         }
-        pause()
+        guard shouldIssueSeek else { return }
+        issueScrubSeek(
+            on: player,
+            request: request,
+            generation: generation
+        )
     }
 
-    private func finishScrubSeek() {
-        isScrubSeekInFlight = false
-        guard let next = pendingScrubSeek else { return }
-        pendingScrubSeek = nil
-        scrubSeek(to: next.time, tolerance: next.tolerance)
+    /// Ends a scrub without cancelling and re-submitting the same last frame.
+    /// Every intermediate timeline seek is exact, so when finger-up matches
+    /// the active request its existing decoder completion is the exact release
+    /// completion. If the final coordinate changed, only that newest exact
+    /// request remains pending behind the current decoder operation.
+    func finishScrubSeek(
+        to time: CMTime,
+        tolerance: CMTime,
+        completionHandler: @escaping @Sendable (Bool) -> Void
+    ) {
+        guard let player else {
+            completionHandler(false)
+            return
+        }
+        let request = ScrubSeekRequest(time: time, tolerance: tolerance)
+        let shouldPausePlayer: Bool
+        let shouldIssueSeek: Bool
+        let generation: UInt64
+        let replacedTerminalCompletion: ScrubSeekCompletionBox?
+        scrubSeekLock.lock()
+        replacedTerminalCompletion = terminalScrubSeek?.completion
+        shouldPausePlayer = !isScrubSeekSessionActive
+        isScrubSeekSessionActive = true
+        generation = scrubSeekGeneration
+        terminalScrubSeek = TerminalScrubSeek(
+            request: request,
+            completion: ScrubSeekCompletionBox(completionHandler)
+        )
+        if isScrubSeekInFlight {
+            if let activeScrubSeek,
+               Self.requestsMatch(activeScrubSeek, request) {
+                pendingScrubSeek = nil
+            } else {
+                pendingScrubSeek = request
+            }
+            shouldIssueSeek = false
+        } else {
+            isScrubSeekInFlight = true
+            activeScrubSeek = request
+            pendingScrubSeek = nil
+            shouldIssueSeek = true
+        }
+        scrubSeekLock.unlock()
+        replacedTerminalCompletion?(false)
+
+        if shouldPausePlayer {
+            if isPlaying {
+                pause()
+            } else {
+                player.pause()
+            }
+        }
+        guard shouldIssueSeek else { return }
+        issueScrubSeek(
+            on: player,
+            request: request,
+            generation: generation
+        )
+    }
+
+    /// AVPlayer owns decoding off-main. Keep the completion-coalesced chain on
+    /// that completion context as well; only the latest pending request
+    /// survives. Timeline/playhead/subtitle presentation has already advanced
+    /// synchronously through the retained render spine on the input thread.
+    private func issueScrubSeek(
+        on player: AVPlayer,
+        request: ScrubSeekRequest,
+        generation: UInt64
+    ) {
+        // Issuing AVPlayer's random-access seek from the input/main thread can
+        // let its decoder/layer transaction interrupt the same run-loop turn
+        // that must move the retained subtitle transcript. Keep the complete
+        // seek chain on one user-interactive serial queue; the input thread only
+        // replaces the newest pending target under the lock.
+        scrubSeekQueue.async { [weak self] in
+            guard let self, self.isCurrentScrubSeekGeneration(generation) else {
+                return
+            }
+            player.seek(
+                to: request.time,
+                toleranceBefore: request.tolerance,
+                toleranceAfter: request.tolerance
+            ) { [weak self] completed in
+                self?.completeScrubSeek(
+                    on: player,
+                    request: request,
+                    generation: generation,
+                    completed: completed
+                )
+            }
+        }
+    }
+
+    private func isCurrentScrubSeekGeneration(_ generation: UInt64) -> Bool {
+        scrubSeekLock.lock()
+        defer { scrubSeekLock.unlock() }
+        return scrubSeekGeneration == generation && isScrubSeekSessionActive
+    }
+
+    private func completeScrubSeek(
+        on player: AVPlayer,
+        request: ScrubSeekRequest,
+        generation: UInt64,
+        completed: Bool
+    ) {
+        let next: ScrubSeekRequest?
+        let terminalCompletion: ScrubSeekCompletionBox?
+        scrubSeekLock.lock()
+        guard scrubSeekGeneration == generation else {
+            scrubSeekLock.unlock()
+            return
+        }
+        if let terminalScrubSeek,
+           Self.requestsMatch(terminalScrubSeek.request, request) {
+            terminalCompletion = terminalScrubSeek.completion
+            self.terminalScrubSeek = nil
+            activeScrubSeek = nil
+            pendingScrubSeek = nil
+            isScrubSeekInFlight = false
+            isScrubSeekSessionActive = false
+            next = nil
+        } else {
+            terminalCompletion = nil
+            next = pendingScrubSeek
+            pendingScrubSeek = nil
+            activeScrubSeek = next
+            if next == nil {
+                isScrubSeekInFlight = false
+            }
+        }
+        scrubSeekLock.unlock()
+
+        if let terminalCompletion {
+            terminalCompletion(completed)
+            return
+        }
+        guard let next else { return }
+        issueScrubSeek(
+            on: player,
+            request: next,
+            generation: generation
+        )
     }
 
     func resetScrubSeekCoalescing() {
+        let terminalCompletion: ScrubSeekCompletionBox?
+        scrubSeekLock.lock()
+        terminalCompletion = terminalScrubSeek?.completion
+        scrubSeekGeneration &+= 1
+        isScrubSeekSessionActive = false
         isScrubSeekInFlight = false
+        activeScrubSeek = nil
         pendingScrubSeek = nil
+        terminalScrubSeek = nil
+        scrubSeekLock.unlock()
+        terminalCompletion?(false)
+    }
+
+    private static func requestsMatch(
+        _ lhs: ScrubSeekRequest,
+        _ rhs: ScrubSeekRequest
+    ) -> Bool {
+        CMTimeCompare(lhs.time, rhs.time) == 0
+            && CMTimeCompare(lhs.tolerance, rhs.tolerance) == 0
     }
 
     func seekForLoop(to time: CMTime, tolerance: CMTime, cancelsPendingSeeks: Bool = true) {

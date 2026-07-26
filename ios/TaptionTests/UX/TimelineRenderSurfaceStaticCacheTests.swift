@@ -6,6 +6,69 @@ import UIKit
 @testable import Taption
 
 struct TimelineRenderSurfaceStaticCacheTests {
+    @Test func subtitleGPUResidentPageKeepsFourViewportsReadyAroundVisibleContent() {
+        let diagnostics = SegmentTimelineViewportLayerClipDiagnostics(
+            viewportWidth: 1_366,
+            contentWidth: 94_639,
+            contentOffsetX: -47_000,
+            sourceFullWidthTimelineLayerCount: 4,
+            clippedTimelineLayerCount: 4,
+            hitTestOverlayPreserved: true,
+            viewportPaddingCount: SegmentTimelineGPUResidentPagePolicy.paddingViewportCount
+        )
+
+        #expect(SegmentTimelineGPUResidentPagePolicy.residentViewportCount == 4)
+        #expect(diagnostics.layerWidth == 5_464)
+        #expect(diagnostics.layerOriginX == 44_951)
+        #expect(diagnostics.layerOriginX <= 47_000 - (1.5 * 1_366))
+        #expect(diagnostics.layerOriginX + diagnostics.layerWidth >= 47_000 + (2.5 * 1_366))
+    }
+
+    @Test func subtitleGPUResidentPageClampsWithoutLosingEdgeCoverage() {
+        let nearStart = SegmentTimelineViewportLayerClipDiagnostics(
+            viewportWidth: 1_366,
+            contentWidth: 94_639,
+            contentOffsetX: -200,
+            sourceFullWidthTimelineLayerCount: 4,
+            clippedTimelineLayerCount: 4,
+            hitTestOverlayPreserved: true,
+            viewportPaddingCount: SegmentTimelineGPUResidentPagePolicy.paddingViewportCount
+        )
+        let nearEnd = SegmentTimelineViewportLayerClipDiagnostics(
+            viewportWidth: 1_366,
+            contentWidth: 94_639,
+            contentOffsetX: -(94_639 - 1_366),
+            sourceFullWidthTimelineLayerCount: 4,
+            clippedTimelineLayerCount: 4,
+            hitTestOverlayPreserved: true,
+            viewportPaddingCount: SegmentTimelineGPUResidentPagePolicy.paddingViewportCount
+        )
+
+        #expect(nearStart.layerOriginX == 0)
+        #expect(nearEnd.layerOriginX == CGFloat(94_639 - 5_464))
+    }
+
+    @Test func subtitleGPUResidentPageReusesTextureUntilSafetyStripIsReached() {
+        let viewportWidth: CGFloat = 1_366
+        let pageOriginX: CGFloat = 44_951
+        let pageWidth: CGFloat = 5_464
+
+        #expect(SegmentTimelineGPUResidentPagePolicy.canReuse(
+            layerOriginX: pageOriginX,
+            layerWidth: pageWidth,
+            viewportWidth: viewportWidth,
+            contentWidth: 94_639,
+            contentOffsetX: -(47_000 + (viewportWidth * 1.20))
+        ))
+        #expect(!SegmentTimelineGPUResidentPagePolicy.canReuse(
+            layerOriginX: pageOriginX,
+            layerWidth: pageWidth,
+            viewportWidth: viewportWidth,
+            contentWidth: 94_639,
+            contentOffsetX: -(47_000 + (viewportWidth * 1.26))
+        ))
+    }
+
     @Test func c125StaticTextSourceWindowAddsOneViewportPaddingAndClampsToContent() {
         let window = SegmentTimelineViewportStaticTextSourcePruningPolicy.sourceWindow(
             viewportMinX: 1_000,

@@ -56,6 +56,24 @@ nonisolated enum NLEMultisourceCompositionBuilder {
         let normalizesClockSkew: Bool
     }
 
+    /// Adjacent cuts from one source are still separate document clips, but
+    /// they do not need to become separate AVComposition video segments when
+    /// neither side changes source time or playback rate. Keeping the player
+    /// track continuous avoids forcing the decoder through an artificial
+    /// segment boundary while scrubbing near an ordinary cut.
+    struct VideoRun: Equatable, Sendable {
+        let firstClipID: String
+        let lastClipID: String
+        let clipIDs: [String]
+        let clipCount: Int
+        let timelineStartFrame: Int
+        let timelineEndFrame: Int
+        let sourceStartFrame: Int
+        let sourceEndFrame: Int
+        let sourceMediaFrameCount: Int
+        let sourceFPS: Double
+    }
+
     static func audioTimelineMapping(
         requestedSourceRange: CMTimeRange,
         sourceMediaDuration: CMTime,
@@ -196,7 +214,69 @@ nonisolated enum NLEMultisourceCompositionBuilder {
         return runs
     }
 
+    static func videoRuns(
+        for clips: [AISSProjectMappedClip]
+    ) -> [VideoRun] {
+        let orderedClips = clips
+            .filter { $0.kind == .video && $0.timelineEndFrame > $0.timelineStartFrame }
+            .sorted { lhs, rhs in
+                if lhs.timelineTrackOrder == rhs.timelineTrackOrder {
+                    if lhs.timelineStartFrame == rhs.timelineStartFrame {
+                        return lhs.order < rhs.order
+                    }
+                    return lhs.timelineStartFrame < rhs.timelineStartFrame
+                }
+                return lhs.timelineTrackOrder < rhs.timelineTrackOrder
+            }
+        var runs: [VideoRun] = []
+        var previousClip: AISSProjectMappedClip?
+
+        for clip in orderedClips {
+            if let previousClip,
+               canCoalesceMedia(previousClip, clip),
+               hasMatchingPlaybackRate(previousClip, clip),
+               let previousRun = runs.last {
+                runs[runs.count - 1] = VideoRun(
+                    firstClipID: previousRun.firstClipID,
+                    lastClipID: clip.id,
+                    clipIDs: previousRun.clipIDs + [clip.id],
+                    clipCount: previousRun.clipCount + 1,
+                    timelineStartFrame: previousRun.timelineStartFrame,
+                    timelineEndFrame: clip.timelineEndFrame,
+                    sourceStartFrame: previousRun.sourceStartFrame,
+                    sourceEndFrame: clip.sourceEndFrame,
+                    sourceMediaFrameCount: previousRun.sourceMediaFrameCount,
+                    sourceFPS: previousRun.sourceFPS
+                )
+            } else {
+                runs.append(
+                    VideoRun(
+                        firstClipID: clip.id,
+                        lastClipID: clip.id,
+                        clipIDs: [clip.id],
+                        clipCount: 1,
+                        timelineStartFrame: clip.timelineStartFrame,
+                        timelineEndFrame: clip.timelineEndFrame,
+                        sourceStartFrame: clip.sourceStartFrame,
+                        sourceEndFrame: clip.sourceEndFrame,
+                        sourceMediaFrameCount: clip.sourceMediaFrameCount,
+                        sourceFPS: FrameClockSync.normalizeFPS(clip.fps)
+                    )
+                )
+            }
+            previousClip = clip
+        }
+        return runs
+    }
+
     private static func canCoalesceAudio(
+        _ lhs: AISSProjectMappedClip,
+        _ rhs: AISSProjectMappedClip
+    ) -> Bool {
+        canCoalesceMedia(lhs, rhs)
+    }
+
+    private static func canCoalesceMedia(
         _ lhs: AISSProjectMappedClip,
         _ rhs: AISSProjectMappedClip
     ) -> Bool {
@@ -217,6 +297,22 @@ nonisolated enum NLEMultisourceCompositionBuilder {
         }
         return !lhs.sourceInstanceID.isEmpty
             && lhs.sourceInstanceID == rhs.sourceInstanceID
+    }
+
+    private static func hasMatchingPlaybackRate(
+        _ lhs: AISSProjectMappedClip,
+        _ rhs: AISSProjectMappedClip
+    ) -> Bool {
+        let lhsTimelineFrameCount = lhs.timelineEndFrame - lhs.timelineStartFrame
+        let rhsTimelineFrameCount = rhs.timelineEndFrame - rhs.timelineStartFrame
+        guard lhs.sourceFrameCount > 0,
+              rhs.sourceFrameCount > 0,
+              lhsTimelineFrameCount > 0,
+              rhsTimelineFrameCount > 0 else {
+            return false
+        }
+        return Int64(lhs.sourceFrameCount) * Int64(rhsTimelineFrameCount)
+            == Int64(rhs.sourceFrameCount) * Int64(lhsTimelineFrameCount)
     }
 
     enum BuildError: Error, Equatable, Sendable {
@@ -290,6 +386,13 @@ nonisolated enum NLEMultisourceCompositionBuilder {
         let audioRunByFirstClipID = Dictionary(
             uniqueKeysWithValues: audioRuns(for: videoClips).map { ($0.firstClipID, $0) }
         )
+        let resolvedVideoRuns = videoRuns(for: videoClips)
+        let videoRunByFirstClipID = Dictionary(
+            uniqueKeysWithValues: resolvedVideoRuns.map { ($0.firstClipID, $0) }
+        )
+        let videoRunContinuationClipIDs = Set(
+            resolvedVideoRuns.flatMap { $0.clipIDs.dropFirst() }
+        )
 
         // Output-preserving early bail-out (coalescing by cancellation). If a
         // newer rebuild generation already superseded this one, skip before
@@ -306,6 +409,9 @@ nonisolated enum NLEMultisourceCompositionBuilder {
         var transformInitializedTrackKeys = Set<TimelineTrackKey>()
 
         for clip in videoClips {
+            if videoRunContinuationClipIDs.contains(clip.id) {
+                continue
+            }
             // Bail before this clip's expensive asset load + track insertion if
             // a newer generation has already superseded us mid-build. On a long
             // timeline this stops the remaining per-clip work immediately.
@@ -325,12 +431,19 @@ nonisolated enum NLEMultisourceCompositionBuilder {
                 throw BuildError.missingVideoTrack(clip.id)
             }
 
-            let sourceRange = sourceTimeRange(for: clip)
+            let videoRun = videoRunByFirstClipID[clip.id]
+            let sourceRange = videoRun.map(sourceTimeRange(for:)) ?? sourceTimeRange(for: clip)
             guard sourceRange.duration > .zero else {
                 throw BuildError.invalidSourceRange(clip.id)
             }
-            let timelineStart = FrameClockSync.cmTime(for: clip.timelineStartFrame, fps: timelineFPS)
-            let timelineEnd = FrameClockSync.cmTime(for: clip.timelineEndFrame, fps: timelineFPS)
+            let timelineStart = FrameClockSync.cmTime(
+                for: videoRun?.timelineStartFrame ?? clip.timelineStartFrame,
+                fps: timelineFPS
+            )
+            let timelineEnd = FrameClockSync.cmTime(
+                for: videoRun?.timelineEndFrame ?? clip.timelineEndFrame,
+                fps: timelineFPS
+            )
             let timelineRange = CMTimeRange(start: timelineStart, end: timelineEnd)
             guard let videoTimelineRange = mappedTimelineRange(
                 sourceRange: sourceRange,
@@ -453,6 +566,18 @@ nonisolated enum NLEMultisourceCompositionBuilder {
         let sourceFPS = FrameClockSync.normalizeFPS(clip.fps)
         let sourceStart = FrameClockSync.cmTime(for: clip.sourceStartFrame, fps: sourceFPS)
         let sourceDuration = FrameClockSync.cmTime(for: max(0, clip.sourceFrameCount), fps: sourceFPS)
+        return CMTimeRange(start: sourceStart, duration: sourceDuration)
+    }
+
+    private static func sourceTimeRange(for run: VideoRun) -> CMTimeRange {
+        let sourceStart = FrameClockSync.cmTime(
+            for: run.sourceStartFrame,
+            fps: run.sourceFPS
+        )
+        let sourceDuration = FrameClockSync.cmTime(
+            for: max(0, run.sourceEndFrame - run.sourceStartFrame),
+            fps: run.sourceFPS
+        )
         return CMTimeRange(start: sourceStart, duration: sourceDuration)
     }
 

@@ -4,6 +4,41 @@ import Testing
 @testable import Taption
 
 struct TimelineZoomStateTests {
+    @Test func frameXCacheDiagnosticsNeverWriteAtPinchInputCadence() {
+        #expect(
+            TimelineFrameXCacheDiagnosticPolicy.shouldLog(
+                lastUptime: nil,
+                now: 10,
+                isFirstRender: false,
+                changesProjectTruth: false
+            )
+        )
+        #expect(
+            !TimelineFrameXCacheDiagnosticPolicy.shouldLog(
+                lastUptime: 10,
+                now: 10.004,
+                isFirstRender: false,
+                changesProjectTruth: false
+            )
+        )
+        #expect(
+            TimelineFrameXCacheDiagnosticPolicy.shouldLog(
+                lastUptime: 10,
+                now: 10.25,
+                isFirstRender: false,
+                changesProjectTruth: false
+            )
+        )
+        #expect(
+            TimelineFrameXCacheDiagnosticPolicy.shouldLog(
+                lastUptime: 10,
+                now: 10.004,
+                isFirstRender: false,
+                changesProjectTruth: true
+            )
+        )
+    }
+
     @Test func readOnlyTimelineDismissesOnlyAnActiveEditingContext() {
         #expect(!TimelineEditingAvailabilityPolicy.shouldDismissEditor(
             isEditingAllowed: false,
@@ -379,50 +414,66 @@ struct TimelineZoomStateTests {
         ))
     }
 
-    @Test func scrubAlwaysKeepsLocalStateCommitForImmediateVisualResponse() {
-        // A direct scrub must invalidate the local timeline layout even after
-        // the retained playback leaf is proven. The retained content transform
-        // only advances during playback; using it for a paused/project-open
-        // scrub accepts input but leaves the visible timeline frozen.
+    @Test func completeTimelineUsesRetainedPresentationAfterDevicePixelProof() {
+        #expect(TimelineRetainedContentPresentationPolicy.defaultIsProven)
+        #expect(TimelineContentTranslationHostPolicy.usesRetainedHost(
+            renderSpineEnabled: true,
+            retainedContentPresentationProven:
+                TimelineRetainedContentPresentationPolicy.defaultIsProven
+        ))
+        #expect(TimelineContentTranslationRenderPolicy.usesBoundedGPUBacking(
+            contentWidth: 2_732,
+            viewportWidth: 1_366,
+            surfaceRole: "subtitle_frame_track"
+        ))
+        #expect(TimelineContentTranslationHostPolicy.usesRetainedHost(
+            renderSpineEnabled: true,
+            retainedContentPresentationProven: true
+        ))
+        // A moving playhead alone is insufficient: the ruler, waveform, clips,
+        // subtitle blocks and text must all have physical presentation proof.
         #expect(TimelineScrubPlayheadRoutePolicy.route(
             renderSpineEnabled: true,
             isActuallyPlaying: false,
             isScrubbing: true,
-            retainedPlayheadPresentationProven: false
+            retainedPlayheadPresentationProven: true,
+            retainedContentPresentationProven: false
         ) == .localStateCommit)
         // Spine off (A/B lane): legacy @State commit is the only driver.
         #expect(TimelineScrubPlayheadRoutePolicy.route(
             renderSpineEnabled: false,
             isActuallyPlaying: false,
             isScrubbing: true,
-            retainedPlayheadPresentationProven: false
+            retainedPlayheadPresentationProven: true,
+            retainedContentPresentationProven: true
         ) == .localStateCommit)
-        // Proof of the playback leaf must not change direct-scrub ownership.
+        // Only the explicit future A/B lane with complete-content proof may
+        // suppress the executable local presentation.
         #expect(TimelineScrubPlayheadRoutePolicy.route(
             renderSpineEnabled: true,
             isActuallyPlaying: false,
             isScrubbing: true,
-            retainedPlayheadPresentationProven: true
-        ) == .localStateCommit)
-        // The same rule applies when a playing player is temporarily owned by
-        // the user's scrub gesture.
+            retainedPlayheadPresentationProven: true,
+            retainedContentPresentationProven: true
+        ) == .retainedSpineLeaf)
+        // Playback uses the same complete-timeline proof boundary.
         #expect(TimelineScrubPlayheadRoutePolicy.route(
             renderSpineEnabled: true,
             isActuallyPlaying: true,
-            isScrubbing: true,
-            retainedPlayheadPresentationProven: true
+            isScrubbing: false,
+            retainedPlayheadPresentationProven: true,
+            retainedContentPresentationProven: false
         ) == .localStateCommit)
-        // Interpolating playback: the interpolating clock owns the frame, so no
-        // per-publish @State commit regardless of spine/proof flags.
         #expect(TimelineScrubPlayheadRoutePolicy.route(
-            renderSpineEnabled: false,
+            renderSpineEnabled: true,
             isActuallyPlaying: true,
             isScrubbing: false,
-            retainedPlayheadPresentationProven: false
+            retainedPlayheadPresentationProven: true,
+            retainedContentPresentationProven: true
         ) == .retainedSpineLeaf)
     }
 
-    @Test func legacyRenderClockSyncStaysProvenUntilRetainedLeafProofed() {
+    @Test func legacyRenderClockSyncStaysLiveUntilCompleteContentIsProofed() {
         // rev429 fix: the legacy interpolating render clock is the proven visual
         // invalidation. A scrub/paused publish MUST keep syncing it until the
         // retained CALayer leaf is both live and executable-proofed. Skipping the
@@ -431,29 +482,32 @@ struct TimelineZoomStateTests {
             renderSpineEnabled: true,
             isActuallyPlaying: false,
             isScrubbing: true,
-            retainedPlayheadPresentationProven: false
+            retainedPlayheadPresentationProven: false,
+            retainedContentPresentationProven: false
         ) == true)
         // Spine off (A/B lane): legacy clock must keep syncing.
         #expect(TimelineScrubPlayheadRoutePolicy.shouldSyncLegacyPlaybackRenderClock(
             renderSpineEnabled: false,
             isActuallyPlaying: false,
             isScrubbing: true,
-            retainedPlayheadPresentationProven: false
+            retainedPlayheadPresentationProven: false,
+            retainedContentPresentationProven: false
         ) == true)
-        // Only spine-on AND executable-proofed skips the legacy sync.
+        // Playhead-only proof must not disable full-timeline presentation.
         #expect(TimelineScrubPlayheadRoutePolicy.shouldSyncLegacyPlaybackRenderClock(
             renderSpineEnabled: true,
             isActuallyPlaying: false,
             isScrubbing: true,
-            retainedPlayheadPresentationProven: true
-        ) == false)
-        // Proven retained playback uses its own display-link clock and does not
-        // republish legacy interpolated time through SwiftUI.
+            retainedPlayheadPresentationProven: true,
+            retainedContentPresentationProven: false
+        ) == true)
+        // Only complete physical proof may suppress the legacy clock.
         #expect(TimelineScrubPlayheadRoutePolicy.shouldSyncLegacyPlaybackRenderClock(
             renderSpineEnabled: true,
             isActuallyPlaying: true,
             isScrubbing: false,
-            retainedPlayheadPresentationProven: true
+            retainedPlayheadPresentationProven: true,
+            retainedContentPresentationProven: true
         ) == false)
     }
 
@@ -494,6 +548,44 @@ struct TimelineZoomStateTests {
         ))
     }
 
+    @Test func fixedCenterScrubKeepsOneViewportInsideRetainedWindow() {
+        let totalFrames = 101_555
+        let viewportWidth: CGFloat = 1_824
+        let contentWidth: CGFloat = viewportWidth * 240
+        let playbackInterval = TimelinePlaybackContentWindowRefreshPolicy.frameInterval(
+            totalFrames: totalFrames,
+            contentWidth: contentWidth,
+            viewportWidth: viewportWidth
+        )
+        let interactionInterval = TimelinePlaybackContentWindowRefreshPolicy.frameInterval(
+            totalFrames: totalFrames,
+            contentWidth: contentWidth,
+            viewportWidth: viewportWidth,
+            isInteractionActive: true
+        )
+
+        #expect(playbackInterval == 212)
+        #expect(interactionInterval == 529)
+        #expect(!TimelinePlaybackContentWindowRefreshPolicy.shouldRefresh(
+            currentFrame: 7_089,
+            anchorFrame: 6_665,
+            totalFrames: totalFrames,
+            contentWidth: contentWidth,
+            viewportWidth: viewportWidth,
+            usesFixedCenterPlayhead: true,
+            isInteractionActive: true
+        ))
+        #expect(TimelinePlaybackContentWindowRefreshPolicy.shouldRefresh(
+            currentFrame: 7_194,
+            anchorFrame: 6_665,
+            totalFrames: totalFrames,
+            contentWidth: contentWidth,
+            viewportWidth: viewportWidth,
+            usesFixedCenterPlayhead: true,
+            isInteractionActive: true
+        ))
+    }
+
     @Test func movingPlayheadRegressionPathDoesNotRequestContentWindowRefresh() {
         #expect(!TimelinePlaybackContentWindowRefreshPolicy.shouldRefresh(
             currentFrame: 900,
@@ -512,7 +604,8 @@ struct TimelineZoomStateTests {
             isActuallyPlaying: true,
             isScrubbing: false,
             renderSpineEnabled: true,
-            retainedPlayheadPresentationProven: true
+            retainedPlayheadPresentationProven: true,
+            retainedContentPresentationProven: true
         ) == 6_700)
     }
 
@@ -523,7 +616,8 @@ struct TimelineZoomStateTests {
             isActuallyPlaying: true,
             isScrubbing: false,
             renderSpineEnabled: false,
-            retainedPlayheadPresentationProven: true
+            retainedPlayheadPresentationProven: true,
+            retainedContentPresentationProven: false
         ) == 6_712.5)
     }
 

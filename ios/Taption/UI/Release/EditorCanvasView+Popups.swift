@@ -61,14 +61,22 @@ extension EditorCanvasView {
         excludedRect: CGRect,
         action: @escaping () -> Void
     ) -> some View {
-        Color.black.opacity(0.001)
-            .contentShape(
-                EditorCanvasOutsideRectDismissShape(excludedRect: excludedRect),
-                eoFill: true
+        GeometryReader { proxy in
+            let regions = EditorOutsideRectDismissLayoutPolicy.dismissRegions(
+                canvasSize: proxy.size,
+                excludedRect: excludedRect
             )
-            .onTapGesture(perform: action)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .accessibilityHidden(true)
+            ZStack(alignment: .topLeading) {
+                ForEach(Array(regions.enumerated()), id: \.offset) { _, region in
+                    Color.black.opacity(0.001)
+                        .frame(width: region.width, height: region.height)
+                        .position(x: region.midX, y: region.midY)
+                        .contentShape(Rectangle())
+                        .onTapGesture(perform: action)
+                }
+            }
+        }
+        .accessibilityHidden(true)
     }
 
     @ViewBuilder

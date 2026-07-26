@@ -1593,7 +1593,15 @@ enum SubtitleVideoExportRenderer {
         let framesetter = CTFramesetterCreateWithAttributedString(string)
         let path = CGPath(rect: rect, transform: nil)
         let frame = CTFramesetterCreateFrame(framesetter, CFRange(location: 0, length: string.length), path, nil)
+        // The export canvas uses top-left layout coordinates, while CoreText
+        // draws glyphs in a bottom-left text space. Reflect only inside the
+        // resolved text rect: this makes glyphs upright without moving the
+        // subtitle, background, avatar, or alpha raster to the opposite edge.
+        context.saveGState()
+        context.translateBy(x: 0, y: rect.minY + rect.maxY)
+        context.scaleBy(x: 1, y: -1)
         CTFrameDraw(frame, context)
+        context.restoreGState()
     }
 
     private nonisolated static func attributedSize(

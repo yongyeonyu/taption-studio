@@ -223,10 +223,29 @@ nonisolated enum TimelineFrameXCoordinateCachePolicy {
     }
 }
 
+nonisolated enum TimelineFrameXCacheDiagnosticPolicy {
+    static let minimumInterval: TimeInterval = 0.25
+
+    static func shouldLog(
+        lastUptime: TimeInterval?,
+        now: TimeInterval,
+        isFirstRender: Bool,
+        changesProjectTruth: Bool
+    ) -> Bool {
+        if isFirstRender || changesProjectTruth {
+            return true
+        }
+        guard now.isFinite else { return false }
+        guard let lastUptime, lastUptime.isFinite else { return true }
+        return now - lastUptime >= minimumInterval
+    }
+}
+
 @MainActor
 final class TimelineFrameXCoordinateCacheOwner: ObservableObject {
     private var store = TimelineFrameXCoordinateCacheStore()
     private static var probeGeneration = 0
+    private var lastProbeUptime: TimeInterval?
 
     // Monotonic across surfaces so interleaving between them is readable.
     private static func nextProbeGeneration() -> Int {
@@ -262,6 +281,21 @@ final class TimelineFrameXCoordinateCacheOwner: ObservableObject {
             guard isPlaying || reason != "first_render" else {
                 return cache
             }
+            let now = ProcessInfo.processInfo.systemUptime
+            guard TimelineFrameXCacheDiagnosticPolicy.shouldLog(
+                lastUptime: lastProbeUptime,
+                now: now,
+                isFirstRender: reason == "first_render",
+                changesProjectTruth:
+                    previousSignature?.totalFrames != cache.signature.totalFrames
+            ) else {
+                return cache
+            }
+            lastProbeUptime = now
+            let mappingChangeAxis = Self.mappingChangeAxis(
+                previous: previousSignature,
+                current: cache.signature
+            )
             AutomationLogger.shared.log(
                 "timeline_frame_x_cache_rebuild",
                 fields: [
@@ -277,9 +311,7 @@ final class TimelineFrameXCoordinateCacheOwner: ObservableObject {
                     // scrolling — this attributes each one to a genuine zoom
                     // (content_width), a project change (total_frames), or a
                     // display-scale change.
-                    "mapping_change_axis": .string(
-                        Self.mappingChangeAxis(previous: previousSignature, current: cache.signature)
-                    ),
+                    "mapping_change_axis": .string(mappingChangeAxis),
                     "surface_role": .string(surfaceRole),
                     "probe_width_source": .string(widthSource),
                     "probe_fitting_viewport_width": .double(Self.round2(Double(fittingViewportWidth))),
@@ -1197,7 +1229,7 @@ struct TimelineViewportCanvas<Content: View>: View {
     private func spinePlayheadHost(
         layout: TimelineViewportLayout,
         size: CGSize,
-        isInterpolatingPlayback: Bool
+        isRetainedTranslationActive: Bool
     ) -> some View {
         let playheadUIColor = UIColor(
             Color.playheadAccent(
@@ -1218,28 +1250,28 @@ struct TimelineViewportCanvas<Content: View>: View {
             syncSpineIdleState(
                 layout: layout,
                 currentTime: videoState.currentTime,
-                isInterpolatingPlayback: isInterpolatingPlayback
+                isRetainedTranslationActive: isRetainedTranslationActive
             )
         }
         .onChange(of: layout.contentOffsetX) { _, _ in
             syncSpineIdleState(
                 layout: layout,
                 currentTime: videoState.currentTime,
-                isInterpolatingPlayback: isInterpolatingPlayback
+                isRetainedTranslationActive: isRetainedTranslationActive
             )
         }
         .onChange(of: layout.contentWidth) { _, _ in
             syncSpineIdleState(
                 layout: layout,
                 currentTime: videoState.currentTime,
-                isInterpolatingPlayback: isInterpolatingPlayback
+                isRetainedTranslationActive: isRetainedTranslationActive
             )
         }
         .onChange(of: spineDocumentVersion) { _, _ in
             syncSpineIdleState(
                 layout: layout,
                 currentTime: videoState.currentTime,
-                isInterpolatingPlayback: isInterpolatingPlayback
+                isRetainedTranslationActive: isRetainedTranslationActive
             )
         }
     }
@@ -1252,9 +1284,9 @@ struct TimelineViewportCanvas<Content: View>: View {
     private func syncSpineIdleState(
         layout: TimelineViewportLayout,
         currentTime: TimeInterval,
-        isInterpolatingPlayback: Bool
+        isRetainedTranslationActive: Bool
     ) {
-        guard TimelineRenderSpinePolicy.isEnabled, !isInterpolatingPlayback else { return }
+        guard TimelineRenderSpinePolicy.isEnabled, !isRetainedTranslationActive else { return }
         spineRenderClock.updateSnapshot(makeSpineSnapshot())
         spineRenderClock.updateViewport(
             contentOffsetX: layout.contentOffsetX,
@@ -1276,6 +1308,18 @@ struct TimelineViewportCanvas<Content: View>: View {
                 isActuallyPlaying: isActuallyPlaying,
                 isScrubbing: isPlayheadScrubbing
             )
+            let isRetainedScrubPlayheadActive =
+                TimelineRenderSpinePolicy.isEnabled
+                && TimelineRenderSpinePolicy.retainedPlayheadPresentationProven
+                && (
+                    isPlayheadScrubbing
+                    || playheadVisualState == .moving
+                )
+            let isRetainedSpineClockActive =
+                isInterpolatingPlayback || isRetainedScrubPlayheadActive
+            let isRetainedContentTranslationActive =
+                TimelineRetainedContentPresentationPolicy.isProven
+                && isRetainedSpineClockActive
             #if DEBUG
             let _ = NLEReactiveBodyInstrumentationPolicy.logReactiveBodyEval(
                 surface: "timelineViewportCanvas",
@@ -1293,7 +1337,9 @@ struct TimelineViewportCanvas<Content: View>: View {
                 isActuallyPlaying: isActuallyPlaying,
                 isScrubbing: isPlayheadScrubbing,
                 renderSpineEnabled: TimelineRenderSpinePolicy.isEnabled,
-                retainedPlayheadPresentationProven: TimelineRenderSpinePolicy.retainedPlayheadPresentationProven
+                retainedPlayheadPresentationProven: TimelineRenderSpinePolicy.retainedPlayheadPresentationProven,
+                retainedContentPresentationProven:
+                    TimelineRetainedContentPresentationPolicy.isProven
             )
             let frameXCache: TimelineFrameXCoordinateCache? = TimelineFrameXCoordinateCachePolicy.shouldResolveCache(
                 viewportWidth: laneViewportWidth,
@@ -1341,11 +1387,15 @@ struct TimelineViewportCanvas<Content: View>: View {
                     .frame(width: laneViewportWidth, height: proxy.size.height)
                     .allowsHitTesting(false)
                 }
-                if TimelineRenderSpinePolicy.isEnabled {
+                if TimelineContentTranslationHostPolicy.usesRetainedHost(
+                    renderSpineEnabled: TimelineRenderSpinePolicy.isEnabled,
+                    retainedContentPresentationProven:
+                        TimelineRetainedContentPresentationPolicy.isProven
+                ) {
                     TimelineContentTranslationView(
                         renderClock: spineRenderClock,
                         restingContentOffsetX: layout.contentOffsetX,
-                        isLiveTranslationActive: isInterpolatingPlayback,
+                        isLiveTranslationActive: isRetainedContentTranslationActive,
                         contentWidth: layout.contentWidth,
                         viewportWidth: layout.viewportWidth,
                         surfaceRole: diagnosticSurfaceRole
@@ -1382,7 +1432,7 @@ struct TimelineViewportCanvas<Content: View>: View {
                         spinePlayheadHost(
                             layout: layout,
                             size: laneSize,
-                            isInterpolatingPlayback: isInterpolatingPlayback
+                            isRetainedTranslationActive: isRetainedSpineClockActive
                         )
                         .zIndex(100)
                     }
@@ -1629,7 +1679,9 @@ struct TimelineViewportCanvas<Content: View>: View {
                     renderSpineEnabled: TimelineRenderSpinePolicy.isEnabled,
                     isActuallyPlaying: isActuallyPlaying,
                     isScrubbing: isPlayheadScrubbing,
-                    retainedPlayheadPresentationProven: TimelineRenderSpinePolicy.retainedPlayheadPresentationProven
+                    retainedPlayheadPresentationProven: TimelineRenderSpinePolicy.retainedPlayheadPresentationProven,
+                    retainedContentPresentationProven:
+                        TimelineRetainedContentPresentationPolicy.isProven
                 ) {
                 case .localStateCommit:
                     localPlayheadFrame = Double(timeInfo.currentFrame)
@@ -1645,7 +1697,9 @@ struct TimelineViewportCanvas<Content: View>: View {
                         totalFrames: totalFrames,
                         contentWidth: layout.contentWidth,
                         viewportWidth: layout.viewportWidth,
-                        usesFixedCenterPlayhead: usesFixedCenterPlayhead
+                        usesFixedCenterPlayhead: usesFixedCenterPlayhead,
+                        isInteractionActive:
+                            BackgroundAnalysisInteractionGate.shared.isInteractionActive
                     ) {
                         // The render clock continues owning the 120 Hz transform.
                         // Defer the bounded SwiftUI state write until after the
@@ -1687,7 +1741,9 @@ struct TimelineViewportCanvas<Content: View>: View {
                     renderSpineEnabled: TimelineRenderSpinePolicy.isEnabled,
                     isActuallyPlaying: isActuallyPlaying,
                     isScrubbing: isPlayheadScrubbing,
-                    retainedPlayheadPresentationProven: TimelineRenderSpinePolicy.retainedPlayheadPresentationProven
+                    retainedPlayheadPresentationProven: TimelineRenderSpinePolicy.retainedPlayheadPresentationProven,
+                    retainedContentPresentationProven:
+                        TimelineRetainedContentPresentationPolicy.isProven
                 ) {
                     let shouldStartRenderClock = !TimelineRenderPerformanceTuning.shouldDeferPlaybackRenderClockStart()
                     playbackRenderClock.sync(
@@ -1749,7 +1805,9 @@ struct TimelineViewportCanvas<Content: View>: View {
             renderSpineEnabled: TimelineRenderSpinePolicy.isEnabled,
             isActuallyPlaying: isActuallyPlaying,
             isScrubbing: isPlayheadScrubbing,
-            retainedPlayheadPresentationProven: TimelineRenderSpinePolicy.retainedPlayheadPresentationProven
+            retainedPlayheadPresentationProven: TimelineRenderSpinePolicy.retainedPlayheadPresentationProven,
+            retainedContentPresentationProven:
+                TimelineRetainedContentPresentationPolicy.isProven
         ) else {
             playbackRenderClock.stop()
             return
@@ -1871,6 +1929,12 @@ private struct TimelineViewportLocalizedPlayheadView: View {
         )
         .onReceive(PlaybackActiveSubtitleVisualTransactionBus.publisher) { transaction in
             guard transaction.sourceName == sourceName else { return }
+            #if DEBUG
+            guard !ActiveSubtitleVisualTransactionDebugPolicy.skips(
+                .playhead,
+                transaction: transaction
+            ) else { return }
+            #endif
             if transaction.presentationSource == .playback {
                 guard localizesPlaybackBoundary else { return }
             }

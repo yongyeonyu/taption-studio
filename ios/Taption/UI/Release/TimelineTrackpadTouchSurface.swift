@@ -1454,8 +1454,11 @@ final class TimelineTrackpadUIView: UIView {
         fields["main_thread_busy_unattributed_ms"] = .double(
             (snapshot.worstUnattributedMilliseconds * 100).rounded() / 100
         )
+        fields["main_thread_idle_time_excluded"] = .bool(true)
         fields["main_thread_busy_source"] = .string(
-            snapshot.hasObservation ? "main_run_loop_pass_observer" : "not_observed"
+            snapshot.hasObservation
+                ? "main_run_loop_observed_busy_pass_only_v2"
+                : "not_observed"
         )
     }
 

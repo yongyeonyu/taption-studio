@@ -66,9 +66,28 @@ import Testing
         #expect(snapshot.overBudgetCount == 1)
     }
 
+    @Test func tierBWarmupSeedsOnlyWhenNoRealDisplayIntervalExists() {
+        #expect(
+            EditingLatencyTierBWarmupPolicy.requiresManualBaselineSeed(
+                warmupSampleCount: 0
+            )
+        )
+        #expect(
+            !EditingLatencyTierBWarmupPolicy.requiresManualBaselineSeed(
+                warmupSampleCount: 1
+            )
+        )
+        #expect(
+            !EditingLatencyTierBWarmupPolicy.requiresManualBaselineSeed(
+                warmupSampleCount: 2
+            )
+        )
+    }
+
     @Test func tierBResultSeparatesFrameDropsFromComputeAndMainHopRatios() {
         let result = EditingLatencyTierBResult(
             inputLatency: .make(samplesMS: [2, 4]),
+            inputLatencySamplesMilliseconds: [2, 4],
             frameTiming: PlaybackVSyncFrameTimingSnapshot(
                 sampleCount: 10,
                 frameTimeP95Milliseconds: 8.33,
@@ -88,6 +107,7 @@ import Testing
         )
 
         #expect(!result.refreshHeld)
+        #expect(result.inputLatencySamplesMilliseconds == [2, 4])
         #expect(result.mainHopsPerTick(inputTickCount: 4) == 0.5)
         #expect(result.allocatedMainHopRatio == 0.5)
     }

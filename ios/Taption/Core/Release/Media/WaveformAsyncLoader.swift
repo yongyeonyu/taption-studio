@@ -1,6 +1,23 @@
 import AVFoundation
 import Foundation
 
+nonisolated enum WaveformMemoryCacheSheddingPolicy {
+    static func removalCount(
+        entryCount: Int,
+        level: AdaptiveCacheSheddingLevel
+    ) -> Int {
+        let entryCount = max(0, entryCount)
+        switch level {
+        case .none:
+            return 0
+        case .trimHalf:
+            return entryCount / 2
+        case .purgeAll:
+            return entryCount
+        }
+    }
+}
+
 private actor WaveformAsyncPeakMemoizer {
     static let shared = WaveformAsyncPeakMemoizer()
     private static let maxEntries = 8
@@ -40,10 +57,21 @@ private actor WaveformAsyncPeakMemoizer {
         }
     }
 
-    func removeAll() {
-        storage.removeAll()
-        accessOrder.removeAll()
-        inFlight.removeAll()
+    func shedMemory(_ level: AdaptiveCacheSheddingLevel) {
+        let removalCount = WaveformMemoryCacheSheddingPolicy.removalCount(
+            entryCount: accessOrder.count,
+            level: level
+        )
+        if removalCount > 0 {
+            for key in accessOrder.prefix(removalCount) {
+                storage.removeValue(forKey: key)
+            }
+            accessOrder.removeFirst(removalCount)
+        }
+        if level == .purgeAll {
+            inFlight.values.forEach { $0.task.cancel() }
+            inFlight.removeAll()
+        }
     }
 
     func extractionTask(
@@ -874,7 +902,13 @@ enum WaveformAsyncLoader {
     }
 
     nonisolated static func purgeMemoryCaches() async {
-        await WaveformAsyncPeakMemoizer.shared.removeAll()
-        await WaveformSpeechRegionCombinedMemoizer.shared.removeAll()
+        await shedMemoryCaches(.purgeAll)
+    }
+
+    nonisolated static func shedMemoryCaches(
+        _ level: AdaptiveCacheSheddingLevel
+    ) async {
+        await WaveformAsyncPeakMemoizer.shared.shedMemory(level)
+        await WaveformSpeechRegionCombinedMemoizer.shared.shedMemory(level)
     }
 }

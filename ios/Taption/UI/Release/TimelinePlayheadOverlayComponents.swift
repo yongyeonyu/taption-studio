@@ -967,6 +967,12 @@ private struct TimelinePlayheadLocalizedUnifiedOverlayView: View {
         )
         .onReceive(PlaybackActiveSubtitleVisualTransactionBus.publisher) { transaction in
             guard transaction.sourceName == sourceName else { return }
+            #if DEBUG
+            guard !ActiveSubtitleVisualTransactionDebugPolicy.skips(
+                .playhead,
+                transaction: transaction
+            ) else { return }
+            #endif
             if transaction.presentationSource == .playback {
                 guard isPlaying else { return }
             }
@@ -1002,13 +1008,53 @@ struct SubtitleEditorKeyboardOverlayModifier: ViewModifier {
     }
 }
 
-struct EditorCanvasOutsideRectDismissShape: Shape {
-    let excludedRect: CGRect
+nonisolated enum EditorOutsideRectDismissLayoutPolicy {
+    /// Four disjoint hit-test rectangles leave the menu itself with no
+    /// dismiss view above it. This is more robust than an even-odd SwiftUI
+    /// content shape, whose hole could still win hit testing on iPad.
+    static func dismissRegions(
+        canvasSize: CGSize,
+        excludedRect: CGRect
+    ) -> [CGRect] {
+        let bounds = CGRect(
+            origin: .zero,
+            size: CGSize(
+                width: max(0, canvasSize.width),
+                height: max(0, canvasSize.height)
+            )
+        )
+        guard !bounds.isEmpty else { return [] }
+        let excluded = excludedRect.standardized.intersection(bounds)
+        guard !excluded.isNull, !excluded.isEmpty else {
+            return [bounds]
+        }
 
-    func path(in rect: CGRect) -> Path {
-        var path = Path()
-        path.addRect(rect)
-        path.addRect(excludedRect)
-        return path
+        return [
+            CGRect(
+                x: bounds.minX,
+                y: bounds.minY,
+                width: bounds.width,
+                height: max(0, excluded.minY - bounds.minY)
+            ),
+            CGRect(
+                x: bounds.minX,
+                y: excluded.maxY,
+                width: bounds.width,
+                height: max(0, bounds.maxY - excluded.maxY)
+            ),
+            CGRect(
+                x: bounds.minX,
+                y: excluded.minY,
+                width: max(0, excluded.minX - bounds.minX),
+                height: excluded.height
+            ),
+            CGRect(
+                x: excluded.maxX,
+                y: excluded.minY,
+                width: max(0, bounds.maxX - excluded.maxX),
+                height: excluded.height
+            )
+        ]
+        .filter { !$0.isEmpty }
     }
 }
