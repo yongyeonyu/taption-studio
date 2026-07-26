@@ -239,6 +239,9 @@ struct TimelineSegmentTapRecognizerOverlay: UIViewRepresentable {
     var onLongPressChanged: ((CGFloat, CGFloat) -> Void)? = nil
     var onLongPressEnded: ((CGFloat, CGFloat) -> Void)? = nil
     var onLongPressCancelled: (() -> Void)? = nil
+    var onPanBegan: ((CGFloat) -> Void)? = nil
+    var onPanChanged: ((CGFloat) -> Void)? = nil
+    var onPanEnded: ((CGFloat) -> Void)? = nil
 
     func makeCoordinator() -> Coordinator {
         Coordinator(
@@ -249,7 +252,10 @@ struct TimelineSegmentTapRecognizerOverlay: UIViewRepresentable {
             onLongPressBegan: onLongPressBegan,
             onLongPressChanged: onLongPressChanged,
             onLongPressEnded: onLongPressEnded,
-            onLongPressCancelled: onLongPressCancelled
+            onLongPressCancelled: onLongPressCancelled,
+            onPanBegan: onPanBegan,
+            onPanChanged: onPanChanged,
+            onPanEnded: onPanEnded
         )
     }
 
@@ -271,12 +277,22 @@ struct TimelineSegmentTapRecognizerOverlay: UIViewRepresentable {
         longPress.minimumPressDuration = SubtitleSegmentLongPressMergeGesturePolicy.activationDuration
         longPress.allowableMovement = SubtitleSegmentLongPressMergeGesturePolicy.maximumTouchTravel
         longPress.delegate = context.coordinator
+        let pan = UIPanGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.handlePan(_:)))
+        pan.maximumNumberOfTouches = 1
+        pan.cancelsTouchesInView = false
+        pan.delegate = context.coordinator
+        // A moving finger fails the long press and becomes timeline
+        // navigation. A stationary hold wins first and keeps the existing
+        // subtitle-move gesture, so the two edits can never run together.
+        pan.require(toFail: longPress)
         singleTap.require(toFail: doubleTap)
         singleTap.require(toFail: longPress)
+        singleTap.require(toFail: pan)
 
         view.addGestureRecognizer(singleTap)
         view.addGestureRecognizer(doubleTap)
         view.addGestureRecognizer(longPress)
+        view.addGestureRecognizer(pan)
         return view
     }
 
@@ -289,6 +305,9 @@ struct TimelineSegmentTapRecognizerOverlay: UIViewRepresentable {
         context.coordinator.onLongPressChanged = onLongPressChanged
         context.coordinator.onLongPressEnded = onLongPressEnded
         context.coordinator.onLongPressCancelled = onLongPressCancelled
+        context.coordinator.onPanBegan = onPanBegan
+        context.coordinator.onPanChanged = onPanChanged
+        context.coordinator.onPanEnded = onPanEnded
     }
 
     final class Coordinator: NSObject, UIGestureRecognizerDelegate {
@@ -300,6 +319,9 @@ struct TimelineSegmentTapRecognizerOverlay: UIViewRepresentable {
         var onLongPressChanged: ((CGFloat, CGFloat) -> Void)?
         var onLongPressEnded: ((CGFloat, CGFloat) -> Void)?
         var onLongPressCancelled: (() -> Void)?
+        var onPanBegan: ((CGFloat) -> Void)?
+        var onPanChanged: ((CGFloat) -> Void)?
+        var onPanEnded: ((CGFloat) -> Void)?
         private var longPressStartX: CGFloat?
 
         init(
@@ -310,7 +332,10 @@ struct TimelineSegmentTapRecognizerOverlay: UIViewRepresentable {
             onLongPressBegan: ((CGFloat) -> Void)?,
             onLongPressChanged: ((CGFloat, CGFloat) -> Void)?,
             onLongPressEnded: ((CGFloat, CGFloat) -> Void)?,
-            onLongPressCancelled: (() -> Void)?
+            onLongPressCancelled: (() -> Void)?,
+            onPanBegan: ((CGFloat) -> Void)?,
+            onPanChanged: ((CGFloat) -> Void)?,
+            onPanEnded: ((CGFloat) -> Void)?
         ) {
             self.onSingleTap = onSingleTap
             self.onDoubleTap = onDoubleTap
@@ -320,6 +345,9 @@ struct TimelineSegmentTapRecognizerOverlay: UIViewRepresentable {
             self.onLongPressChanged = onLongPressChanged
             self.onLongPressEnded = onLongPressEnded
             self.onLongPressCancelled = onLongPressCancelled
+            self.onPanBegan = onPanBegan
+            self.onPanChanged = onPanChanged
+            self.onPanEnded = onPanEnded
         }
 
         // A palm arrives as `.direct`, byte-identical to a deliberate finger, so
@@ -374,6 +402,22 @@ struct TimelineSegmentTapRecognizerOverlay: UIViewRepresentable {
             case .cancelled, .failed:
                 longPressStartX = nil
                 onLongPressCancelled?()
+            default:
+                break
+            }
+        }
+
+        @objc func handlePan(_ recognizer: UIPanGestureRecognizer) {
+            let locationX = recognizer.location(in: recognizer.view).x
+            switch recognizer.state {
+            case .began:
+                onPanBegan?(locationX)
+            case .changed:
+                onPanChanged?(locationX)
+            case .ended:
+                onPanEnded?(locationX)
+            case .cancelled, .failed:
+                onPanEnded?(locationX)
             default:
                 break
             }

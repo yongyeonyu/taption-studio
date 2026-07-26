@@ -156,8 +156,13 @@ struct WaveformPanelView: View {
                     followsPlaybackCentered: followsPlaybackCentered,
                     isActuallyPlaying: isPlaying,
                     circleY: waveformPlayheadCenterY,
+                    // One-finger navigation stays on the frame-exact scrub
+                    // overlay below. The shared UIKit pinch recognizer must
+                    // remain active across the ruler, waveform and clip rail
+                    // so a two-finger gesture beginning on any of them updates
+                    // the canonical zoom/viewport transform.
                     allowsPan: false,
-                    allowsPinch: false,
+                    allowsPinch: true,
                     showsPlayheadMarker: false,
                     showsPlayheadLine: false,
                     playheadVisualState: playheadVisualState,
@@ -352,8 +357,8 @@ struct WaveformPanelView: View {
                     onMarkerAdd: onCreateTimelineMarker,
                     onMarkerTap: onEditTimelineMarkerMemo,
                     onMarkerDelete: onDeleteTimelineMarker,
-                    cutBoundaries: .empty,
-                    cutBoundaryEditingEnabled: false,
+                    cutBoundaries: cutBoundaries,
+                    cutBoundaryEditingEnabled: cutBoundaryEditingEnabled,
                     onCutBoundaryDragEnded: onCutBoundaryDragEnded,
                     onCutBoundaryAdd: onCutBoundaryAdd,
                     onCutBoundaryDelete: onCutBoundaryDelete
@@ -375,8 +380,8 @@ struct WaveformPanelView: View {
                     onMarkerAdd: onCreateTimelineMarker,
                     onMarkerTap: onEditTimelineMarkerMemo,
                     onMarkerDelete: onDeleteTimelineMarker,
-                    cutBoundaries: .empty,
-                    cutBoundaryEditingEnabled: false,
+                    cutBoundaries: cutBoundaries,
+                    cutBoundaryEditingEnabled: cutBoundaryEditingEnabled,
                     onCutBoundaryDragEnded: onCutBoundaryDragEnded,
                     onCutBoundaryAdd: onCutBoundaryAdd,
                     onCutBoundaryDelete: onCutBoundaryDelete

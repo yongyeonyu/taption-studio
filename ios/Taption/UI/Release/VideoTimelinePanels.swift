@@ -343,7 +343,7 @@ struct SubtitleSegmentsPanelView: View {
             playTimePublisher: context.playTimePublisher,
             totalFrames: context.timelineTotalFrames,
             navigationFocusFrame: context.navigationFocusFrame,
-            zoomState: context.zoomState.wrappedValue,
+            zoomState: context.zoomState,
             viewportState: context.viewportState,
             followsPlaybackCentered: context.followsPlaybackCentered,
             isPlaying: context.playbackClockIsPlaying,

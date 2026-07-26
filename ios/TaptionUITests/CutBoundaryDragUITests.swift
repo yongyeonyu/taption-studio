@@ -57,31 +57,62 @@ final class CutBoundaryDragUITests: XCTestCase {
     /// rev433: synthetic automation begins navigation on the three real child
     /// surfaces. Owner real-touch remains the final tactile arbitration gate.
     @MainActor
+    func testGlobalCanvasAcceptsPinchAndPanNavigation() throws {
+        let app = launchFixture()
+        let globalCanvas = largestGlobalCanvas(app)
+        let stateProbe = activeTimelineProjection(app)
+        XCTAssertTrue(globalCanvas.waitForExistence(timeout: 12), "Missing global-canvas navigation surface")
+        XCTAssertTrue(stateProbe.waitForExistence(timeout: 12), "Missing timeline projection state probe")
+
+        let beforePinch = timelineProjectionState(stateProbe)
+        globalCanvas.pinch(withScale: 1.8, velocity: 1.0)
+        XCTAssertTrue(
+            waitForProjectionChange(stateProbe, from: beforePinch, timeout: 3),
+            "Global-canvas pinch did not change the canonical timeline projection"
+        )
+
+        let beforePan = timelineProjectionState(stateProbe)
+        let start = globalCanvas.coordinate(withNormalizedOffset: CGVector(dx: 0.70, dy: 0.50))
+        let end = globalCanvas.coordinate(withNormalizedOffset: CGVector(dx: 0.40, dy: 0.50))
+        start.press(forDuration: 0.08, thenDragTo: end)
+        XCTAssertTrue(
+            waitForProjectionChange(stateProbe, from: beforePan, timeout: 3),
+            "Global-canvas drag did not change the canonical timeline projection"
+        )
+    }
+
+    @MainActor
     func testRulerClipAndSubtitleSurfacesAcceptPinchAndPanNavigation() throws {
         let app = launchFixture()
         let ruler = activeRulerGesture(app)
         let clipSurface = app.descendants(matching: .any)["timeline.surface.waveform_panel"].firstMatch
         let subtitleSurface = app.descendants(matching: .any)["timeline.surface.subtitle_frame_track"].firstMatch
+        let globalCanvas = largestGlobalCanvas(app)
+        let stateProbe = activeTimelineProjection(app)
         let targets = [
-            (name: "ruler", surface: ruler, stateProbe: clipSurface),
-            (name: "clip", surface: clipSurface, stateProbe: clipSurface),
-            (name: "subtitle", surface: subtitleSurface, stateProbe: subtitleSurface)
+            (name: "ruler", surface: ruler, panY: CGFloat(0.50)),
+            (name: "subtitle", surface: subtitleSurface, panY: CGFloat(0.50)),
+            (name: "global_canvas", surface: globalCanvas, panY: CGFloat(0.50)),
+            // The filename rail intentionally owns clip selection/reordering.
+            // Begin navigation in the lower visible clip/waveform body, which
+            // is the clip lane's non-editing pan region.
+            (name: "clip", surface: clipSurface, panY: CGFloat(0.85))
         ]
-        for (name, surface, stateProbe) in targets {
+        for (name, surface, panY) in targets {
             XCTAssertTrue(surface.waitForExistence(timeout: 12), "Missing \(name) navigation surface")
             XCTAssertTrue(stateProbe.waitForExistence(timeout: 12), "Missing \(name) state probe")
-            let beforePinch = String(describing: stateProbe.value)
-            surface.pinch(withScale: 1.18, velocity: 0.6)
+            let beforePinch = timelineProjectionState(stateProbe)
+            surface.pinch(withScale: 1.8, velocity: 1.0)
             XCTAssertTrue(
-                waitForValueChange(stateProbe, from: beforePinch, timeout: 3),
+                waitForProjectionChange(stateProbe, from: beforePinch, timeout: 3),
                 "\(name) pinch did not change timeline zoom/offset state"
             )
-            let beforePan = String(describing: stateProbe.value)
-            let start = surface.coordinate(withNormalizedOffset: CGVector(dx: 0.70, dy: 0.50))
-            let end = surface.coordinate(withNormalizedOffset: CGVector(dx: 0.40, dy: 0.50))
+            let beforePan = timelineProjectionState(stateProbe)
+            let start = surface.coordinate(withNormalizedOffset: CGVector(dx: 0.70, dy: panY))
+            let end = surface.coordinate(withNormalizedOffset: CGVector(dx: 0.40, dy: panY))
             start.press(forDuration: 0.08, thenDragTo: end)
             XCTAssertTrue(
-                waitForValueChange(stateProbe, from: beforePan, timeout: 3),
+                waitForProjectionChange(stateProbe, from: beforePan, timeout: 3),
                 "\(name) pan did not change timeline zoom/offset state"
             )
         }
@@ -237,6 +268,41 @@ final class CutBoundaryDragUITests: XCTestCase {
         return best
     }
 
+    private func largestGlobalCanvas(_ app: XCUIApplication) -> XCUIElement {
+        let query = app.descendants(matching: .any)
+            .matching(identifier: "panel.global_canvas")
+        return query.allElementsBoundByIndex.max {
+            ($0.frame.width * $0.frame.height) < ($1.frame.width * $1.frame.height)
+        } ?? query.firstMatch
+    }
+
+    private func activeTimelineProjection(_ app: XCUIApplication) -> XCUIElement {
+        let query = app.descendants(matching: .any)
+            .matching(identifier: "diagnostic.timeline_projection.waveform_panel")
+        return query.allElementsBoundByIndex.max {
+            ($0.frame.width * $0.frame.height) < ($1.frame.width * $1.frame.height)
+        } ?? query.firstMatch
+    }
+
+    private func timelineProjectionState(_ element: XCUIElement) -> String {
+        "\(element.label)|\(String(describing: element.value))"
+    }
+
+    private func waitForProjectionChange(
+        _ element: XCUIElement,
+        from baseline: String,
+        timeout: TimeInterval
+    ) -> Bool {
+        let deadline = Date().addingTimeInterval(timeout)
+        repeat {
+            if timelineProjectionState(element) != baseline {
+                return true
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+        } while Date() < deadline
+        return timelineProjectionState(element) != baseline
+    }
+
     private func parseFramesValue(_ rawValue: Any?) -> [Int] {
         String(describing: rawValue ?? "")
             .split(whereSeparator: { !$0.isNumber })
@@ -257,21 +323,6 @@ final class CutBoundaryDragUITests: XCTestCase {
             RunLoop.current.run(until: Date().addingTimeInterval(0.1))
         }
         return latest
-    }
-
-    private func waitForValueChange(
-        _ element: XCUIElement,
-        from baseline: String,
-        timeout: TimeInterval
-    ) -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while Date() < deadline {
-            if String(describing: element.value) != baseline {
-                return true
-            }
-            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
-        }
-        return false
     }
 
     private func waitForModelFramesChange(

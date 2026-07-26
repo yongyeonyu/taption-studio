@@ -365,6 +365,20 @@ struct SegmentTimelineBlockView: View, Equatable {
                                 resetLongPressMergeUpdateTracking()
                                 resetBodyMoveVisualOffset()
                                 onCancelLongPressMerge()
+                            },
+                            onPanBegan: { localX in
+                                guard allowsSurfacePan else { return }
+                                isSurfacePanning = true
+                                onBeginSurfacePan(surfacePanLocation(localX: localX))
+                            },
+                            onPanChanged: { localX in
+                                guard allowsSurfacePan, isSurfacePanning else { return }
+                                onUpdateSurfacePan(surfacePanLocation(localX: localX), false)
+                            },
+                            onPanEnded: { localX in
+                                guard allowsSurfacePan, isSurfacePanning else { return }
+                                onUpdateSurfacePan(surfacePanLocation(localX: localX), true)
+                                isSurfacePanning = false
                             }
                         )
                         .allowsHitTesting(true)
@@ -664,6 +678,15 @@ struct SegmentTimelineBlockView: View, Equatable {
         TimelineSubtitleSegmentTouchSelectionPolicy.accessibilityValue(
             isSelected: isSelected,
             text: block.segment.text
+        )
+    }
+
+    private func surfacePanLocation(localX: CGFloat) -> CGPoint {
+        CGPoint(
+            x: contentStartX + localX,
+            y: contentTopY + EditorTextScaleMetrics.timelineSegmentBlockHeight(
+                for: editorInterfaceSettings
+            ) / 2
         )
     }
 

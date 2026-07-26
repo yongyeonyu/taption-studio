@@ -1130,8 +1130,14 @@ struct SubtitleFrameTrackView: View, Equatable {
             circleY: focusesSubtitleSliceTarget
                 ? subtitleSliceHandleCenterY
                 : CGFloat(PlayheadVisualState.subtitleTrackRestingY),
+            // One-finger segment semantics stay on the existing scrub/edit
+            // gestures. Short body drags pan through the block-owned
+            // fixed-center route, while a held body drag keeps the subtitle
+            // move contract. Two-finger zoom is recognized simultaneously by
+            // the canonical viewport owner even when it begins on a subtitle
+            // block or an empty part of this lane.
             allowsPan: false,
-            allowsPinch: false,
+            allowsPinch: true,
             showsPlayheadMarker: focusesSubtitleSliceTarget,
             // TimelinePlayheadBridgeView is the sole line owner from the clip
             // lane through the subtitle body. This canvas keeps only the
@@ -2135,7 +2141,49 @@ struct SubtitleFrameTrackView: View, Equatable {
                 }
             }()
             ZStack(alignment: .topLeading) {
-                Rectangle().fill(Color.clear)
+                // Keep truly empty subtitle-lane space navigable too. Segment
+                // bodies use the UIKit/SwiftUI arbitration above; this
+                // background receives only touches that did not begin on an
+                // interactive subtitle, gap, diamond or boundary handle.
+                Rectangle()
+                    .fill(Color.clear)
+                    .contentShape(Rectangle())
+                    .gesture(
+                        DragGesture(
+                            minimumDistance: 10,
+                            coordinateSpace: .named(TimelineBoundaryDragCoordinateSpace.name)
+                        )
+                        .onChanged { value in
+                            if editModeSegmentPanAnchor == nil {
+                                beginSubtitleEditModeSegmentPan(
+                                    at: value.startLocation,
+                                    layout: layout,
+                                    totalFrames: totalFrames
+                                )
+                            }
+                            updateSubtitleEditModeSegmentPan(
+                                at: value.location,
+                                finished: false,
+                                layout: layout,
+                                totalFrames: totalFrames
+                            )
+                        }
+                        .onEnded { value in
+                            if editModeSegmentPanAnchor == nil {
+                                beginSubtitleEditModeSegmentPan(
+                                    at: value.startLocation,
+                                    layout: layout,
+                                    totalFrames: totalFrames
+                                )
+                            }
+                            updateSubtitleEditModeSegmentPan(
+                                at: value.location,
+                                finished: true,
+                                layout: layout,
+                                totalFrames: totalFrames
+                            )
+                        }
+                    )
                 if !densityStripBars.isEmpty {
                     SubtitleFrameTrackDensityStripLayer(
                         bars: densityStripBars,
@@ -2217,9 +2265,11 @@ struct SubtitleFrameTrackView: View, Equatable {
                     let isLongPressSelectionMoveParticipant = gestureManager.activeSegmentLongPressSelectionAction?.selectedSegmentIDs.contains(
                         block.segment.id
                     ) == true
-                    // Whole-segment move is owned by boundary-arrow hold; body drag remains reserved for edit-mode surface pan.
-                    let isSubtitleEditModeActive = preservesKeyboardOnTouch
-                    let allowsSurfacePan = isSubtitleEditModeActive
+                    // A short body drag always navigates the fixed-center
+                    // timeline. Whole-segment movement begins only after the
+                    // existing long-press arbitration succeeds, so normal and
+                    // keyboard edit modes share one touch contract.
+                    let allowsSurfacePan = true
                     let displayWidth = blockLayout.block.segment.isGap ? blockLayout.width : blockLayout.visualWidth
                     let textEdgeInset = SubtitleSegmentTextSafeAreaPolicy.edgeInset(
                         segmentWidth: displayWidth,
@@ -2296,6 +2346,41 @@ struct SubtitleFrameTrackView: View, Equatable {
                         drawsCanvasChrome: false,
                         isInteractionLocked: isInteractionLockedBlock,
                         allowsSurfacePan: allowsSurfacePan,
+                        allowsLongPressMerge: allowsTimelineEditing && !block.segment.isGap,
+                        onBeginLongPressMerge: {
+                            gestureManager.beginSegmentLongPressMerge(
+                                segmentID: segmentID,
+                                subtitles: context.subtitles,
+                                videoState: context.videoState
+                            )
+                        },
+                        onUpdateLongPressMerge: { translationX, targetFrame in
+                            gestureManager.updateSegmentLongPressMerge(
+                                segmentID: segmentID,
+                                translationX: translationX,
+                                targetFrame: targetFrame,
+                                subtitles: context.subtitles,
+                                videoState: context.videoState,
+                                totalFrames: totalFrames,
+                                enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping,
+                                magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep
+                            )
+                        },
+                        onFinishLongPressMerge: { translationX, targetFrame in
+                            gestureManager.finishSegmentLongPressMerge(
+                                segmentID: segmentID,
+                                translationX: translationX,
+                                targetFrame: targetFrame,
+                                subtitles: context.subtitles,
+                                videoState: context.videoState,
+                                totalFrames: totalFrames,
+                                enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping,
+                                magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep
+                            )
+                        },
+                        onCancelLongPressMerge: {
+                            gestureManager.cancelSegmentLongPressMerge(segmentID: segmentID)
+                        },
                         onBeginSurfacePan: { location in
                             beginSubtitleEditModeSegmentPan(
                                 at: location,
@@ -2414,6 +2499,99 @@ struct SubtitleFrameTrackView: View, Equatable {
                         },
                         allowsHitAt: { contentX in
                             hitTestLayout(contentX) != nil
+                        },
+                        onLongPressBegan: { startX in
+                            guard allowsTimelineEditing,
+                                  let hit = hitTestLayout(startX),
+                                  !hit.layout.block.segment.isGap else {
+                                return
+                            }
+                            gestureManager.beginSegmentLongPressMerge(
+                                segmentID: hit.layout.block.segment.id,
+                                subtitles: context.subtitles,
+                                videoState: context.videoState
+                            )
+                        },
+                        onLongPressChanged: { startX, currentX in
+                            guard allowsTimelineEditing,
+                                  let hit = hitTestLayout(startX),
+                                  !hit.layout.block.segment.isGap else {
+                                return
+                            }
+                            let translationX = currentX - startX
+                            let targetFrame = SubtitleSegmentDragPreviewPolicy
+                                .wholeSegmentMoveTargetStartFrame(
+                                    originalStartFrame: hit.layout.block.startFrame,
+                                    translationX: translationX,
+                                    totalFrames: totalFrames,
+                                    contentWidth: layout.contentWidth
+                                )
+                            _ = gestureManager.updateSegmentLongPressMerge(
+                                segmentID: hit.layout.block.segment.id,
+                                translationX: translationX,
+                                targetFrame: targetFrame,
+                                subtitles: context.subtitles,
+                                videoState: context.videoState,
+                                totalFrames: totalFrames,
+                                enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping,
+                                magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep
+                            )
+                        },
+                        onLongPressEnded: { startX, currentX in
+                            guard allowsTimelineEditing,
+                                  let hit = hitTestLayout(startX),
+                                  !hit.layout.block.segment.isGap else {
+                                return
+                            }
+                            let translationX = currentX - startX
+                            let targetFrame = SubtitleSegmentDragPreviewPolicy
+                                .wholeSegmentMoveTargetStartFrame(
+                                    originalStartFrame: hit.layout.block.startFrame,
+                                    translationX: translationX,
+                                    totalFrames: totalFrames,
+                                    contentWidth: layout.contentWidth
+                                )
+                            gestureManager.finishSegmentLongPressMerge(
+                                segmentID: hit.layout.block.segment.id,
+                                translationX: translationX,
+                                targetFrame: targetFrame,
+                                subtitles: context.subtitles,
+                                videoState: context.videoState,
+                                totalFrames: totalFrames,
+                                enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping,
+                                magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep
+                            )
+                        },
+                        onLongPressCancelled: {
+                            guard let segmentID = gestureManager
+                                .activeSegmentLongPressSelectionAction?
+                                .anchorSegmentID else {
+                                return
+                            }
+                            gestureManager.cancelSegmentLongPressMerge(segmentID: segmentID)
+                        },
+                        onPanBegan: { contentX in
+                            beginSubtitleEditModeSegmentPan(
+                                at: CGPoint(x: contentX, y: segmentCenterY),
+                                layout: layout,
+                                totalFrames: totalFrames
+                            )
+                        },
+                        onPanChanged: { contentX in
+                            updateSubtitleEditModeSegmentPan(
+                                at: CGPoint(x: contentX, y: segmentCenterY),
+                                finished: false,
+                                layout: layout,
+                                totalFrames: totalFrames
+                            )
+                        },
+                        onPanEnded: { contentX in
+                            updateSubtitleEditModeSegmentPan(
+                                at: CGPoint(x: contentX, y: segmentCenterY),
+                                finished: true,
+                                layout: layout,
+                                totalFrames: totalFrames
+                            )
                         }
                     )
                     .frame(width: layout.contentWidth, height: segmentBlockHeight)

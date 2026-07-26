@@ -48,7 +48,7 @@ struct SubtitleGlobalCanvasView: View, Equatable {
     let playTimePublisher: PassthroughSubject<(currentTime: TimeInterval, currentFrame: Int), Never>
     let totalFrames: Int
     let navigationFocusFrame: Int?
-    let zoomState: TimelineZoomState
+    @Binding var zoomState: TimelineZoomState
     @Binding var viewportState: TimelineViewportState
     let followsPlaybackCentered: Bool
     let isPlaying: Bool
@@ -133,11 +133,34 @@ struct SubtitleGlobalCanvasView: View, Equatable {
                 viewportWidth: size.width,
                 followsPlaybackCentered: followsLivePlayback
             )
+            let detailedViewportLayout = TimelineViewportLayout.make(
+                viewportWidth: size.width,
+                currentFrame: previewFrame,
+                totalFrames: totalFrames,
+                zoomState: zoomState,
+                viewportState: viewportState,
+                followsPlaybackCentered: followsLivePlayback
+            )
 
             Canvas(rendersAsynchronously: false) { context, canvasSize in
                 _ = livePlaybackRevision
                 draw(snapshot: snapshot, in: CGRect(origin: .zero, size: canvasSize), context: context)
             }
+            // The global overview's one-finger drag keeps its direct frame
+            // scrub below. A two-finger pinch shares the detailed lanes'
+            // retained zoom/viewport owner, so a gesture beginning on empty
+            // overview space changes the exact same frame-to-X transform.
+            .timelineViewportGestures(
+                zoomState: $zoomState,
+                viewportState: $viewportState,
+                viewportWidth: size.width,
+                contentWidth: detailedViewportLayout.contentWidth,
+                playheadContentX: detailedViewportLayout.playheadContentX,
+                totalFrames: totalFrames,
+                allowsPan: false,
+                allowsPinch: true,
+                onUserNavigationStarted: onUserNavigationStarted
+            )
             .modifier(
                 GlobalCanvasScrubGestureModifier(
                     scrubGesture: scrubGesture(snapshot: snapshot, width: size.width),

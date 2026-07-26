@@ -1,8 +1,27 @@
-# Taption 01.05.28 (560)
+# Taption 01.05.29 (561)
 
-- Release app version: `01.05.28`
-- Document version: `01.05.28-ios`
-- App build number: `560`
+- Release app version: `01.05.29`
+- Document version: `01.05.29-ios`
+- App build number: `561`
+
+## Timeline surface navigation and subtitle movement
+
+- One-finger pan and two-finger zoom now share the canonical fixed-center
+  timeline projection when the gesture begins on the ruler, clip/waveform
+  lane, subtitle lane or empty global canvas.
+- A short drag on a subtitle body navigates the timeline. Holding the body for
+  0.4 seconds before dragging moves the whole subtitle segment, with the
+  existing preview-only update path and one undo/save commit on release.
+- UIKit gesture arbitration makes the moving-finger pan wait for the held-body
+  recognizer to fail, so navigation and subtitle movement cannot commit in the
+  same touch sequence.
+- The ruler once again receives the current cut-boundary model and editing
+  state in both render paths. A real simulator drag moved exactly one saved
+  boundary, and a long press on empty ruler space added a new boundary.
+- Focused simulator evidence passed all ruler, clip, subtitle and global-canvas
+  pan/pinch surfaces, 48 subtitle move/arbitration tests, and the live
+  cut-boundary drag/add scenario. Connected-iPad touch proof remains a
+  separate release gate.
 
 ## Cold Recent-project Photos request coalescing
 

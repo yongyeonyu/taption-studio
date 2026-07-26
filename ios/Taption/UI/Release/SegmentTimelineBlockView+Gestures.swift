@@ -82,7 +82,12 @@ extension SegmentTimelineBlockView {
     var segmentSurfacePanGesture: some Gesture {
         DragGesture(minimumDistance: 10, coordinateSpace: .named(TimelineBoundaryDragCoordinateSpace.name))
             .onChanged { value in
-                guard !isInteractionLocked, !isTextEditing, allowsSurfacePan else { return }
+                guard !isInteractionLocked,
+                      !isTextEditing,
+                      allowsSurfacePan,
+                      !isLongPressMergeActive else {
+                    return
+                }
                 if !isSurfacePanning {
                     isSurfacePanning = true
                     onBeginSurfacePan(value.startLocation)
@@ -91,7 +96,12 @@ extension SegmentTimelineBlockView {
             }
             .onEnded { value in
                 defer { isSurfacePanning = false }
-                guard !isInteractionLocked, !isTextEditing, allowsSurfacePan else { return }
+                guard !isInteractionLocked,
+                      !isTextEditing,
+                      allowsSurfacePan,
+                      !isLongPressMergeActive else {
+                    return
+                }
                 if !isSurfacePanning {
                     onBeginSurfacePan(value.startLocation)
                 }
