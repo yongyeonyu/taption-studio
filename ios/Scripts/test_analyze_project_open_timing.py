@@ -288,6 +288,32 @@ class ProjectOpenTimingAnalyzerTests(unittest.TestCase):
         self.assertEqual(payload["scenario"], "photos_backed")
         self.assertEqual(payload["thresholds_ms"]["media_attach_duration_ms"], 600)
 
+    def test_home_recent_open_does_not_gate_a_browser_stage_that_was_absent(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            log = Path(temp) / "project-open.jsonl"
+            rows = project_open_rows_with(
+                {"project_browser_dismiss_started": 60}
+            )
+            for row in rows:
+                if row["event"] == "project_browser_dismiss_started":
+                    row["browser_presented"] = False
+                    row["status"] = "not_presented"
+            write_jsonl(log, rows)
+            result = self.run_analyzer(
+                log,
+                "--scenario",
+                "large_subtitle_reference",
+            )
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["status"], "pass")
+        self.assertFalse(payload["browser_dismiss_required"])
+        self.assertEqual(
+            payload["durations_ms"]["tap_to_browser_dismiss_started_ms"],
+            60,
+        )
+
     def test_scenario_large_subtitle_reference_fails_stage_over_budget(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             log = Path(temp) / "project-open.jsonl"

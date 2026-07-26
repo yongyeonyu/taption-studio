@@ -73,6 +73,63 @@ nonisolated final class PhotoLibraryVideoPlaybackAssetMemoryCache: @unchecked Se
     }
 }
 
+nonisolated struct PhotoLibraryVideoPlaybackPreparedAsset: @unchecked Sendable {
+    let value: PhotoLibraryVideoPlaybackAsset
+    let resourceLookupElapsedMilliseconds: Double
+    let assetPrepareElapsedMilliseconds: Double
+    let preferredDeliveryModeRaw: Int
+}
+
+nonisolated struct PhotoLibraryVideoPlaybackCoordinatedLoad: @unchecked Sendable {
+    let prepared: PhotoLibraryVideoPlaybackPreparedAsset
+    let reusedInFlight: Bool
+}
+
+/// Coalesces simultaneous project-open consumers before the memory cache has
+/// been populated. A Photos-backed project attaches the same source to the
+/// direct player, clip runtime and composition runtime at nearly the same
+/// instant; only one of those consumers should issue the expensive PhotoKit
+/// AVAsset request.
+@MainActor
+final class PhotoLibraryVideoPlaybackAssetLoadCoordinator {
+    private typealias Waiter = CheckedContinuation<
+        PhotoLibraryVideoPlaybackPreparedAsset,
+        Error
+    >
+    private var waiters: [String: [Waiter]] = [:]
+
+    /// Returns an already in-flight result to consumers. `nil` means this
+    /// caller atomically claimed producer ownership and must later call
+    /// `finish`. The producer itself remains on its current MainActor task, so
+    /// project-open work cannot be delayed by scheduling a second task.
+    func preparedAssetIfInFlightOrClaimProducer(
+        localIdentifier: String
+    ) async throws -> PhotoLibraryVideoPlaybackPreparedAsset? {
+        let key = localIdentifier.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !key.isEmpty else { return nil }
+        if waiters[key] == nil {
+            waiters[key] = []
+            return nil
+        }
+        return try await withCheckedThrowingContinuation { continuation in
+            waiters[key, default: []].append(continuation)
+        }
+    }
+
+    func finish(
+        localIdentifier: String,
+        result: Result<PhotoLibraryVideoPlaybackPreparedAsset, Error>
+    ) {
+        let key = localIdentifier.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !key.isEmpty, let pending = waiters.removeValue(forKey: key) else {
+            return
+        }
+        for continuation in pending {
+            continuation.resume(with: result)
+        }
+    }
+}
+
 enum PhotoLibraryVideoPlaybackPipelineError: Error, Equatable, LocalizedError {
     case missingIdentifier
     case assetNotFound
@@ -101,6 +158,7 @@ enum PhotoLibraryVideoPlaybackPipelineError: Error, Equatable, LocalizedError {
 
 enum PhotoLibraryVideoPlaybackPipeline {
     private static let playbackAssetCache = PhotoLibraryVideoPlaybackAssetMemoryCache()
+    private static let assetLoadCoordinator = PhotoLibraryVideoPlaybackAssetLoadCoordinator()
 
     static func load(localIdentifier: String?) async throws -> PhotoLibraryVideoPlaybackAsset {
         let loadStartedUptime = ProcessInfo.processInfo.systemUptime
@@ -120,40 +178,96 @@ enum PhotoLibraryVideoPlaybackPipeline {
             let finishedUptime = ProcessInfo.processInfo.systemUptime
             logSuccessfulLoad(
                 cacheHit: true,
+                inFlightReuse: false,
+                reuseSource: "memory_cache",
                 preferredDeliveryMode: preferredDeliveryMode(),
                 loadStartedUptime: loadStartedUptime,
                 authorizationFinishedUptime: authorizationFinishedUptime,
                 assetLookupFinishedUptime: assetLookupFinishedUptime,
-                resourceLookupFinishedUptime: assetLookupFinishedUptime,
+                resourceLookupElapsedMilliseconds: 0,
+                assetPrepareElapsedMilliseconds: milliseconds(
+                    assetLookupFinishedUptime,
+                    finishedUptime
+                ),
                 finishedUptime: finishedUptime
             )
             return cached
         }
 
-        let displayName = displayName(for: asset)
-        let resourceLookupFinishedUptime = ProcessInfo.processInfo.systemUptime
-        let deliveryMode = preferredDeliveryMode()
-        let avAsset = try await requestAVAsset(
-            for: asset,
-            preferredDeliveryMode: deliveryMode
-        )
-        let result = PhotoLibraryVideoPlaybackAsset(
-            localIdentifier: asset.localIdentifier,
-            displayName: displayName,
-            asset: avAsset
-        )
-        playbackAssetCache.insert(result)
+        let coordinated: PhotoLibraryVideoPlaybackCoordinatedLoad
+        if let inFlight = try await assetLoadCoordinator
+            .preparedAssetIfInFlightOrClaimProducer(
+                localIdentifier: asset.localIdentifier
+            ) {
+            coordinated = PhotoLibraryVideoPlaybackCoordinatedLoad(
+                prepared: inFlight,
+                reusedInFlight: true
+            )
+        } else {
+            do {
+                let resourceLookupStartedUptime = ProcessInfo.processInfo.systemUptime
+                let displayName = displayName(for: asset)
+                let resourceLookupFinishedUptime = ProcessInfo.processInfo.systemUptime
+                let deliveryMode = preferredDeliveryMode()
+                let assetPrepareStartedUptime = ProcessInfo.processInfo.systemUptime
+                let avAsset = try await requestAVAsset(
+                    for: asset,
+                    preferredDeliveryMode: deliveryMode
+                )
+                let assetPrepareFinishedUptime = ProcessInfo.processInfo.systemUptime
+                let result = PhotoLibraryVideoPlaybackAsset(
+                    localIdentifier: asset.localIdentifier,
+                    displayName: displayName,
+                    asset: avAsset
+                )
+                playbackAssetCache.insert(result)
+                let prepared = PhotoLibraryVideoPlaybackPreparedAsset(
+                    value: result,
+                    resourceLookupElapsedMilliseconds: milliseconds(
+                        resourceLookupStartedUptime,
+                        resourceLookupFinishedUptime
+                    ),
+                    assetPrepareElapsedMilliseconds: milliseconds(
+                        assetPrepareStartedUptime,
+                        assetPrepareFinishedUptime
+                    ),
+                    preferredDeliveryModeRaw: deliveryMode.rawValue
+                )
+                assetLoadCoordinator.finish(
+                    localIdentifier: asset.localIdentifier,
+                    result: .success(prepared)
+                )
+                coordinated = PhotoLibraryVideoPlaybackCoordinatedLoad(
+                    prepared: prepared,
+                    reusedInFlight: false
+                )
+            } catch {
+                assetLoadCoordinator.finish(
+                    localIdentifier: asset.localIdentifier,
+                    result: .failure(error)
+                )
+                throw error
+            }
+        }
         let finishedUptime = ProcessInfo.processInfo.systemUptime
+        let prepared = coordinated.prepared
         logSuccessfulLoad(
             cacheHit: false,
-            preferredDeliveryMode: deliveryMode,
+            inFlightReuse: coordinated.reusedInFlight,
+            reuseSource: coordinated.reusedInFlight ? "in_flight" : "photo_kit",
+            preferredDeliveryModeRaw: prepared.preferredDeliveryModeRaw,
             loadStartedUptime: loadStartedUptime,
             authorizationFinishedUptime: authorizationFinishedUptime,
             assetLookupFinishedUptime: assetLookupFinishedUptime,
-            resourceLookupFinishedUptime: resourceLookupFinishedUptime,
+            resourceLookupElapsedMilliseconds: coordinated.reusedInFlight
+                ? 0
+                : prepared.resourceLookupElapsedMilliseconds,
+            assetPrepareElapsedMilliseconds: coordinated.reusedInFlight
+                ? milliseconds(assetLookupFinishedUptime, finishedUptime)
+                : prepared.assetPrepareElapsedMilliseconds,
             finishedUptime: finishedUptime
         )
-        return result
+        return prepared.value
     }
 
     nonisolated static func candidateLocalIdentifiers(from localIdentifier: String?) -> [String] {
@@ -308,16 +422,17 @@ enum PhotoLibraryVideoPlaybackPipeline {
 
     private static func logSuccessfulLoad(
         cacheHit: Bool,
-        preferredDeliveryMode: PHVideoRequestOptionsDeliveryMode,
+        inFlightReuse: Bool,
+        reuseSource: String,
+        preferredDeliveryMode: PHVideoRequestOptionsDeliveryMode? = nil,
+        preferredDeliveryModeRaw: Int? = nil,
         loadStartedUptime: TimeInterval,
         authorizationFinishedUptime: TimeInterval,
         assetLookupFinishedUptime: TimeInterval,
-        resourceLookupFinishedUptime: TimeInterval,
+        resourceLookupElapsedMilliseconds: Double,
+        assetPrepareElapsedMilliseconds: Double,
         finishedUptime: TimeInterval
     ) {
-        func milliseconds(_ start: TimeInterval, _ end: TimeInterval) -> Double {
-            max(0, end - start) * 1_000
-        }
         AutomationLogger.shared.log(
             "photo_library_playback_asset_load",
             fields: [
@@ -327,20 +442,24 @@ enum PhotoLibraryVideoPlaybackPipeline {
                 "asset_lookup_elapsed_ms": .double(
                     milliseconds(authorizationFinishedUptime, assetLookupFinishedUptime)
                 ),
-                "resource_lookup_elapsed_ms": .double(
-                    milliseconds(assetLookupFinishedUptime, resourceLookupFinishedUptime)
-                ),
-                "asset_prepare_elapsed_ms": .double(
-                    milliseconds(resourceLookupFinishedUptime, finishedUptime)
-                ),
+                "resource_lookup_elapsed_ms": .double(resourceLookupElapsedMilliseconds),
+                "asset_prepare_elapsed_ms": .double(assetPrepareElapsedMilliseconds),
                 "total_elapsed_ms": .double(
                     milliseconds(loadStartedUptime, finishedUptime)
                 ),
                 "cache_hit": .bool(cacheHit),
-                "preferred_delivery_mode_raw": .int(preferredDeliveryMode.rawValue),
+                "in_flight_reuse": .bool(inFlightReuse),
+                "reuse_source": .string(reuseSource),
+                "preferred_delivery_mode_raw": .int(
+                    preferredDeliveryModeRaw ?? preferredDeliveryMode?.rawValue ?? -1
+                ),
                 "status": .string("ok")
             ]
         )
+    }
+
+    private static func milliseconds(_ start: TimeInterval, _ end: TimeInterval) -> Double {
+        max(0, end - start) * 1_000
     }
 
     private static func displayName(for asset: PHAsset) -> String {

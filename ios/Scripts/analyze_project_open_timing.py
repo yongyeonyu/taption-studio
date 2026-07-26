@@ -522,6 +522,14 @@ def analyze(
             "project_open_complete",
         ),
     }
+    browser_dismiss_event = events_by_alias.get("project_browser_dismiss_started")
+    browser_dismiss_required = True
+    if browser_dismiss_event is not None:
+        browser_presented = browser_dismiss_event.record.get("browser_presented")
+        dismiss_status = browser_dismiss_event.record.get("status")
+        browser_dismiss_required = not (
+            browser_presented is False or dismiss_status == "not_presented"
+        )
 
     explicit_thresholds = {
         "tap_to_browser_dismiss_started_ms": max_browser_dismiss_start_ms,
@@ -542,6 +550,11 @@ def analyze(
         for name, explicit_value in explicit_thresholds.items()
     }
     for name, threshold in thresholds.items():
+        if (
+            name == "tap_to_browser_dismiss_started_ms"
+            and not browser_dismiss_required
+        ):
+            continue
         failure = threshold_failure(name, durations.get(name), threshold)
         if failure:
             failures.append(failure)
@@ -581,6 +594,7 @@ def analyze(
         "required_events": list(REQUIRED_EVENTS),
         "event_offsets": event_offsets,
         "durations_ms": durations,
+        "browser_dismiss_required": browser_dismiss_required,
         "thresholds_ms": thresholds,
         "explicit_thresholds_ms": explicit_thresholds,
         "scenario": resolved_scenario,

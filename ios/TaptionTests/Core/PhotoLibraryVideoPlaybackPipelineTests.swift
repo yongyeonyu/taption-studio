@@ -5,6 +5,22 @@ import UIKit
 @testable import Taption
 
 struct PhotoLibraryVideoPlaybackPipelineTests {
+    private actor InvocationCounter {
+        private var count = 0
+
+        func increment() {
+            count += 1
+        }
+
+        func value() -> Int {
+            count
+        }
+    }
+
+    private enum CoordinatorTestError: Error {
+        case failed
+    }
+
     @Test func missingIdentifierFailsBeforePhotoLibraryLookup() async {
         await expectMissingIdentifier(nil)
         await expectMissingIdentifier("")
@@ -135,5 +151,127 @@ struct PhotoLibraryVideoPlaybackPipelineTests {
         #expect(cache.value(for: "photo-id") != nil)
         cache.removeAll()
         #expect(cache.value(for: "photo-id") == nil)
+    }
+
+    @Test @MainActor
+    func simultaneousPlaybackAssetLoadsShareOneProducer() async throws {
+        let coordinator = PhotoLibraryVideoPlaybackAssetLoadCoordinator()
+        let invocations = InvocationCounter()
+
+        async let first = coordinatedLoad(
+            coordinator: coordinator,
+            localIdentifier: "photo-id"
+        ) {
+            await invocations.increment()
+            try await Task.sleep(nanoseconds: 50_000_000)
+            return makePreparedAsset(displayName: "First.mov")
+        }
+        async let second = coordinatedLoad(
+            coordinator: coordinator,
+            localIdentifier: " photo-id "
+        ) {
+            await invocations.increment()
+            try await Task.sleep(nanoseconds: 50_000_000)
+            return makePreparedAsset(displayName: "Second.mov")
+        }
+        let (firstResult, secondResult) = try await (first, second)
+        let invocationCount = await invocations.value()
+
+        #expect(invocationCount == 1)
+        #expect(
+            [firstResult.reusedInFlight, secondResult.reusedInFlight]
+                .filter { $0 }
+                .count == 1
+        )
+        let reusedTheSameAsset =
+            firstResult.prepared.value.asset === secondResult.prepared.value.asset
+        let reusedTheSameName =
+            firstResult.prepared.value.displayName == secondResult.prepared.value.displayName
+        #expect(reusedTheSameAsset)
+        #expect(reusedTheSameName)
+    }
+
+    @Test @MainActor
+    func failedPlaybackAssetProducerDoesNotPoisonNextLoad() async throws {
+        let coordinator = PhotoLibraryVideoPlaybackAssetLoadCoordinator()
+        let invocations = InvocationCounter()
+
+        do {
+            _ = try await coordinatedLoad(
+                coordinator: coordinator,
+                localIdentifier: "photo-id"
+            ) {
+                await invocations.increment()
+                throw CoordinatorTestError.failed
+            }
+            Issue.record("Expected the first coordinated load to fail.")
+        } catch CoordinatorTestError.failed {
+            // Expected.
+        }
+
+        let recovered = try await coordinatedLoad(
+            coordinator: coordinator,
+            localIdentifier: "photo-id"
+        ) {
+            await invocations.increment()
+            return makePreparedAsset(displayName: "Recovered.mov")
+        }
+        let invocationCount = await invocations.value()
+
+        #expect(invocationCount == 2)
+        #expect(!recovered.reusedInFlight)
+        let recoveredDisplayName = recovered.prepared.value.displayName
+        #expect(recoveredDisplayName == "Recovered.mov")
+    }
+
+    @MainActor
+    private func coordinatedLoad(
+        coordinator: PhotoLibraryVideoPlaybackAssetLoadCoordinator,
+        localIdentifier: String,
+        operation: @escaping @MainActor @Sendable () async throws
+            -> PhotoLibraryVideoPlaybackPreparedAsset
+    ) async throws -> PhotoLibraryVideoPlaybackCoordinatedLoad {
+        if let prepared = try await coordinator
+            .preparedAssetIfInFlightOrClaimProducer(
+                localIdentifier: localIdentifier
+            ) {
+            return PhotoLibraryVideoPlaybackCoordinatedLoad(
+                prepared: prepared,
+                reusedInFlight: true
+            )
+        }
+
+        do {
+            let prepared = try await operation()
+            coordinator.finish(
+                localIdentifier: localIdentifier,
+                result: .success(prepared)
+            )
+            return PhotoLibraryVideoPlaybackCoordinatedLoad(
+                prepared: prepared,
+                reusedInFlight: false
+            )
+        } catch {
+            coordinator.finish(
+                localIdentifier: localIdentifier,
+                result: .failure(error)
+            )
+            throw error
+        }
+    }
+
+    private func makePreparedAsset(
+        displayName: String
+    ) -> PhotoLibraryVideoPlaybackPreparedAsset {
+        PhotoLibraryVideoPlaybackPreparedAsset(
+            value: PhotoLibraryVideoPlaybackAsset(
+                localIdentifier: "photo-id",
+                displayName: displayName,
+                asset: AVMutableComposition()
+            ),
+            resourceLookupElapsedMilliseconds: 1,
+            assetPrepareElapsedMilliseconds: 2,
+            preferredDeliveryModeRaw: PHVideoRequestOptionsDeliveryMode.automatic.rawValue
+        )
     }
 }
