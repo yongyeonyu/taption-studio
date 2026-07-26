@@ -75,7 +75,7 @@ class PaidPublicReleaseSurfaceAuditTests(unittest.TestCase):
             "ios/Taption/Core/Common/Help/HelpContent.swift",
             textwrap.dedent(
                 """\
-                let help = "Open Source Notices libfvad dav1d libwebm libvpx Opus BSD 2-Clause BSD 3-Clause"
+                let help = "Open Source Notices libfvad dav1d libwebm libvpx Opus BSD 2-Clause BSD 3-Clause WhisperKit Argmax OSS 1.0.0 OpenAI Whisper first-party code"
                 """
             ),
         )
@@ -295,6 +295,7 @@ class PaidPublicReleaseSurfaceAuditTests(unittest.TestCase):
                                     {"token": "Help", "hit": True},
                                     {"token": "Auto Caption", "hit": True},
                                 ],
+                                "renderedTextSample": "Taption Help Auto Caption iPad iPhone Open Source Notices dav1d libwebm libvpx Opus WhisperKit OpenAI Whisper",
                             },
                             {
                                 "name": "supportURL",
@@ -307,6 +308,7 @@ class PaidPublicReleaseSurfaceAuditTests(unittest.TestCase):
                                     {"token": "Help", "hit": True},
                                     {"token": "Auto Caption", "hit": True},
                                 ],
+                                "renderedTextSample": "Taption Help Auto Caption iPad iPhone Open Source Notices dav1d libwebm libvpx Opus WhisperKit OpenAI Whisper",
                             },
                             {
                                 "name": "privacyPolicyURL",
@@ -318,6 +320,7 @@ class PaidPublicReleaseSurfaceAuditTests(unittest.TestCase):
                                     {"token": "Privacy", "hit": True},
                                     {"token": "Taption", "hit": True},
                                 ],
+                                "renderedTextSample": "Taption Privacy Data Not Collected",
                             },
                         ]
                     }
@@ -335,6 +338,56 @@ class PaidPublicReleaseSurfaceAuditTests(unittest.TestCase):
         self.assertEqual(completed.returncode, 0, completed.stderr + completed.stdout)
         result = json.loads(completed.stdout)
         self.assertTrue(result["gates"]["app_store_url_render_proof_passed"])
+
+    def test_rendered_url_proof_rejects_removed_vlc_runtime_copy(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.write_fixture_repo(root)
+            proof_path = root / "ios/Reports/ValidationEvidence/app_store_url_render_proof.json"
+            proof_path.parent.mkdir(parents=True, exist_ok=True)
+            complete_support = (
+                "Taption Help Auto Caption iPad iPhone Open Source Notices "
+                "dav1d libwebm libvpx Opus WhisperKit OpenAI Whisper"
+            )
+            proof_path.write_text(
+                json.dumps(
+                    {
+                        "results": [
+                            {
+                                "name": "marketingURL",
+                                "status": "pass",
+                                "url": "https://example.com/help",
+                                "renderedTextSample": f"{complete_support} SwiftVLC libVLC",
+                            },
+                            {
+                                "name": "supportURL",
+                                "status": "pass",
+                                "url": "https://example.com/support",
+                                "renderedTextSample": complete_support,
+                            },
+                            {
+                                "name": "privacyPolicyURL",
+                                "status": "pass",
+                                "url": "https://example.com/Privacy-Policy",
+                                "renderedTextSample": "Taption Privacy Data Not Collected",
+                            },
+                        ]
+                    }
+                ),
+                encoding="utf-8",
+            )
+
+            completed = run_audit_for_repo(
+                root,
+                "--require-pass",
+                "--url-render-proof",
+                str(proof_path.relative_to(root)),
+            )
+
+        self.assertEqual(completed.returncode, 5)
+        result = json.loads(completed.stdout)
+        failures = result["facts"]["app_store_url_render_proof"]["failures"]
+        self.assertEqual(["SwiftVLC", "libVLC"], failures[0]["forbidden_hits"])
 
     def test_rendered_url_proof_fails_when_support_page_is_not_visible(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
@@ -382,6 +435,7 @@ class PaidPublicReleaseSurfaceAuditTests(unittest.TestCase):
                                     {"token": "Privacy", "hit": True},
                                     {"token": "Taption", "hit": True},
                                 ],
+                                "renderedTextSample": "Taption Privacy Data Not Collected",
                             },
                         ]
                     }

@@ -24,6 +24,7 @@ REQUIRED_TOKENS = [
     "Data Not Collected",
     "paid upfront",
     "iPad",
+    "iPhone",
     "SRT",
     "on-device",
     "not uploaded",
@@ -35,6 +36,9 @@ REQUIRED_TOKENS = [
     "Opus",
     "BSD 2-Clause",
     "BSD 3-Clause",
+    "WhisperKit",
+    "Argmax OSS",
+    "OpenAI Whisper",
 ]
 
 FORBIDDEN_TOKENS = [
@@ -42,6 +46,8 @@ FORBIDDEN_TOKENS = [
     "banner ad",
     "interstitial ad",
     "rewarded ad",
+    "SwiftVLC",
+    "libVLC",
     "Notion page not found",
     "permission",
 ]

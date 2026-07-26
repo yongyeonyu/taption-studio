@@ -62,6 +62,10 @@ REQUIRED_OPEN_SOURCE_NOTICE_TOKENS = [
     "Opus",
     "BSD 2-Clause",
     "BSD 3-Clause",
+    "WhisperKit",
+    "Argmax OSS 1.0.0",
+    "OpenAI Whisper",
+    "first-party code",
 ]
 
 REQUIRED_APP_STORE_COPY_TOKENS = [
@@ -80,10 +84,45 @@ REQUIRED_APP_STORE_URL_NAMES = [
 ]
 
 REQUIRED_RENDERED_URL_TOKENS = {
-    "marketingURL": ["Taption", "Help", "Auto Caption"],
-    "supportURL": ["Taption", "Help", "Auto Caption"],
-    "privacyPolicyURL": ["Privacy", "Taption"],
+    "marketingURL": [
+        "Taption",
+        "Help",
+        "Auto Caption",
+        "iPad",
+        "iPhone",
+        "Open Source Notices",
+        "dav1d",
+        "libwebm",
+        "libvpx",
+        "Opus",
+        "WhisperKit",
+        "OpenAI Whisper",
+    ],
+    "supportURL": [
+        "Taption",
+        "Help",
+        "Auto Caption",
+        "iPad",
+        "iPhone",
+        "Open Source Notices",
+        "dav1d",
+        "libwebm",
+        "libvpx",
+        "Opus",
+        "WhisperKit",
+        "OpenAI Whisper",
+    ],
+    "privacyPolicyURL": ["Privacy", "Taption", "Data Not Collected"],
 }
+
+FORBIDDEN_RENDERED_URL_TOKENS = [
+    "SwiftVLC",
+    "libVLC",
+    "Remove Ads",
+    "banner ad",
+    "interstitial ad",
+    "rewarded ad",
+]
 
 URL_RENDER_BLOCKER_MARKERS = [
     "notion_page_not_found_or_permission",
@@ -197,6 +236,16 @@ def validate_url_render_proof(
             for marker in item.get("blockerMarkers", [])
             if marker in URL_RENDER_BLOCKER_MARKERS
         )
+        reported_forbidden_hits = {
+            str(token)
+            for token in item.get("forbiddenHits", [])
+            if isinstance(token, str)
+        }
+        forbidden_hits = sorted(
+            token
+            for token in FORBIDDEN_RENDERED_URL_TOKENS
+            if token in rendered_text or token in reported_forbidden_hits
+        )
         status = item.get("status")
         url_mismatch = (
             isinstance(source_url, str)
@@ -212,16 +261,18 @@ def validate_url_render_proof(
                 "body_length": item.get("bodyLength"),
                 "missing_tokens": missing_tokens,
                 "blocker_markers": blocker_markers,
+                "forbidden_hits": forbidden_hits,
                 "url_mismatch": url_mismatch,
             }
         )
-        if status == "fail" or missing_tokens or blocker_markers or url_mismatch:
+        if status == "fail" or missing_tokens or blocker_markers or forbidden_hits or url_mismatch:
             failures.append(
                 {
                     "name": name,
                     "status": status,
                     "missing_tokens": missing_tokens,
                     "blocker_markers": blocker_markers,
+                    "forbidden_hits": forbidden_hits,
                     "url_mismatch": url_mismatch,
                 }
             )

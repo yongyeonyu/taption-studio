@@ -18,8 +18,9 @@ SCRIPT = REPO_ROOT / "ios/Scripts/audit_app_store_support_page_artifact.py"
 def valid_page_source() -> str:
     required_copy = (
         "Taption Help Support Auto Caption Privacy Data Not Collected paid upfront "
-        "iPad SRT on-device not uploaded Open Source Notices libfvad dav1d libwebm "
-        "libvpx Opus BSD 2-Clause BSD 3-Clause does not show advertising "
+        "iPad iPhone SRT on-device not uploaded Open Source Notices libfvad dav1d libwebm "
+        "libvpx Opus BSD 2-Clause BSD 3-Clause WhisperKit Argmax OSS OpenAI Whisper "
+        "does not show advertising "
     )
     return textwrap.dedent(
         f"""\
@@ -100,6 +101,22 @@ class AppStoreSupportPageArtifactAuditTests(unittest.TestCase):
         self.assertEqual(completed.returncode, 5)
         payload = json.loads(completed.stdout)
         self.assertIn("banner ad", payload["facts"]["forbidden_hits"])
+
+    def test_removed_vlc_runtime_copy_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            page = Path(temp) / "support.html"
+            page.write_text(
+                valid_page_source().replace(
+                    "does not show advertising",
+                    "uses SwiftVLC and libVLC",
+                ),
+                encoding="utf-8",
+            )
+            completed = run_audit("--page", str(page), "--require-pass")
+
+        self.assertEqual(completed.returncode, 5)
+        payload = json.loads(completed.stdout)
+        self.assertEqual(["SwiftVLC", "libVLC"], payload["facts"]["forbidden_hits"])
 
     def test_remote_script_fails_self_contained_static_page_gate(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
