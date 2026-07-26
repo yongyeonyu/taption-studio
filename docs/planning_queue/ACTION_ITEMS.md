@@ -36,25 +36,6 @@ proof and logs in Git or `ios/Reports/`.
 - Prioritize responsiveness over low memory/CPU usage, while retaining OS
   pressure and integrity safeguards.
 
-### Project menu and interchange
-
-- `Export Project`: export the current Taption project.
-- `Import Project`: open Files and import a supported Taption, Final Cut Pro or
-  LumaFusion project through an explicit compatibility route.
-- `Open Project`: open an existing local Taption project.
-- Unsupported or ambiguous project formats must fail with a clear message and
-  must not partially mutate the current project.
-
-### Speaker recognition
-
-- Add license-compatible speaker diarization to `영상 분석`.
-- Review the existing AISS implementation as behavior reference without
-  copying incompatible code or models.
-- Produce speaker-attributed, two-line subtitle presentation while preserving
-  canonical subtitle timing and editable text.
-- Record model/source license, device resource policy and focused quality
-  fixtures before release.
-
 ## P1 — release gates
 
 ### Physical interaction

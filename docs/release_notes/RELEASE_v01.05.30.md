@@ -25,10 +25,14 @@
 
 ## Validation carried into this candidate
 
-- The retained 30-minute/1,000-cue speaker-recognition fixture is available for
-  the connected-iPad gate. Focused simulator coverage verifies two-speaker
-  separation, background-music rejection, settings gating, timing-neutral
-  attribution, project sidecar restoration, and project-first learned voice
-  profiles.
+- On the connected iPad Pro 12.9-inch (6th generation), the retained
+  30-minute/1,000-cue speaker-recognition fixture completed in 49.16 seconds.
+  It produced speaker IDs `00,01`, kept all 1,000 subtitles, and preserved the
+  exact 0.0–1799.7 second timing envelope and editable text. The clustering
+  processed 3,608 analysis windows, accepted two speakers at score 0.278
+  against the 0.18 gate, and committed one undo step.
+- Focused simulator coverage verifies two-speaker separation, background-music
+  rejection, settings gating, timing-neutral attribution, project sidecar
+  restoration, and project-first learned voice profiles.
 - Subtitle-editor rows retain the long-press body drag-and-drop reorder path,
   including timing-preserving reorder, one-step undo, and save integration.
