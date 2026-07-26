@@ -137,9 +137,7 @@ struct SubtitleGlobalCanvasView: View, Equatable {
                 viewportWidth: size.width,
                 currentFrame: previewFrame,
                 totalFrames: totalFrames,
-                zoomState: zoomState,
-                viewportState: viewportState,
-                followsPlaybackCentered: followsLivePlayback
+                zoomState: zoomState
             )
 
             Canvas(rendersAsynchronously: false) { context, canvasSize in

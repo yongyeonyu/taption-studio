@@ -541,20 +541,12 @@ struct TimelineTrackpadGesturePolicyTests {
     @Test func fixedCenterTrackpadPublishesViewportOnlyOnRelease() {
         #expect(
             !TimelineTrackpadGesturePolicy.shouldPublishViewportStateForTrackpadFocusFrame(
-                usesFixedCenterPresentation: true,
                 finished: false
             )
         )
         #expect(
             TimelineTrackpadGesturePolicy.shouldPublishViewportStateForTrackpadFocusFrame(
-                usesFixedCenterPresentation: true,
                 finished: true
-            )
-        )
-        #expect(
-            TimelineTrackpadGesturePolicy.shouldPublishViewportStateForTrackpadFocusFrame(
-                usesFixedCenterPresentation: false,
-                finished: false
             )
         )
     }

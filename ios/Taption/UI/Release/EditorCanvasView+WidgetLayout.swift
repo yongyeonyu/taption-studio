@@ -205,9 +205,7 @@ extension EditorCanvasView {
             viewportWidth: max(1, waveformFrame.width),
             currentFrame: videoState.currentFrame,
             totalFrames: max(timelineTotalFrames, 1),
-            zoomState: timelineZoomState,
-            viewportState: timelineViewportState,
-            followsPlaybackCentered: playbackClockIsPlaying
+            zoomState: timelineZoomState
         )
         return TimelinePlayheadBridge(
             xPosition: waveformFrame.minX + viewportLayout.playheadScreenX,

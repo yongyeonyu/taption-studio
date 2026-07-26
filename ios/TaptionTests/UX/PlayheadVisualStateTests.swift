@@ -764,52 +764,6 @@ struct PlayheadVisualStateTests {
         #expect(placement.contentOriginX(contentOffsetX: contentOffsetX) + contentOffsetX == 220)
     }
 
-    // Legacy-path badge placement (kill-switch only): fixed-center playhead is
-    // the product default since 2026-07-07, so off-center playhead screen
-    // positions only occur with `usesFixedCenterPlayhead: false`.
-    @Test func badgePlacementUsesViewportPlayheadXWhenZoomed() {
-        let layout = TimelineViewportLayout.make(
-            viewportWidth: 1_000,
-            currentFrame: 250,
-            totalFrames: 1_000,
-            zoomState: TimelineZoomState(scale: 4),
-            viewportState: TimelineViewportState(contentOffsetX: -503.5),
-            usesFixedCenterPlayhead: false
-        )
-        let placement = TimelinePlayheadBadgePlacement.resolve(
-            playheadScreenX: layout.playheadScreenX,
-            badgeWidth: 112,
-            viewportWidth: layout.viewportWidth
-        )
-
-        #expect(layout.playheadScreenX == 496.5)
-        #expect(placement.side == .right)
-        #expect(placement.originX == layout.playheadScreenX)
-        #expect(placement.originX + placement.badgeWidth <= layout.viewportWidth - TimelinePlayheadBadgePlacement.sideInset)
-    }
-
-    @Test func badgePlacementFlipsInViewportCoordinatesWhenZoomedNearRightEdge() {
-        let layout = TimelineViewportLayout.make(
-            viewportWidth: 1_000,
-            currentFrame: 375,
-            totalFrames: 1_000,
-            zoomState: TimelineZoomState(scale: 4),
-            viewportState: TimelineViewportState(contentOffsetX: -503.5),
-            usesFixedCenterPlayhead: false
-        )
-        let placement = TimelinePlayheadBadgePlacement.resolve(
-            playheadScreenX: layout.playheadScreenX,
-            badgeWidth: 112,
-            viewportWidth: layout.viewportWidth
-        )
-
-        #expect(layout.playheadScreenX == 964.0)
-        #expect(placement.side == .left)
-        #expect(placement.originX == 852.0)
-        #expect(placement.originX >= TimelinePlayheadBadgePlacement.sideInset)
-        #expect(placement.originX + placement.badgeWidth <= layout.viewportWidth - TimelinePlayheadBadgePlacement.sideInset)
-    }
-
     @Test func badgePlacementShrinksToStayInsideNarrowViewport() {
         let placement = TimelinePlayheadBadgePlacement.resolve(
             playheadScreenX: 40,

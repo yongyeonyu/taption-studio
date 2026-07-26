@@ -855,22 +855,11 @@ extension ContentViewModel {
                 scale,
                 probeSource: "beta_device_test.performance_scale"
             )
-            var viewportState = TimelineViewportState()
-            let contentWidth = TimelineZoomState(scale: scale).contentWidth(fitting: viewportWidth)
-            viewportState.centerOnFrame(
-                dragRange.upperBound,
-                totalFrames: totalFrames,
-                viewportWidth: viewportWidth,
-                contentWidth: contentWidth
-            )
             let layout = TimelineViewportLayout.make(
                 viewportWidth: viewportWidth,
                 currentFrame: dragRange.upperBound,
                 totalFrames: totalFrames,
-                zoomState: TimelineZoomState(scale: scale),
-                viewportState: viewportState,
-                followsPlaybackCentered: false,
-                usesFixedCenterPlayhead: false
+                zoomState: TimelineZoomState(scale: scale)
             )
             let visibleFrameRange = SubtitleSegmentRenderWindow.visibleFrameRangeWithViewportPadding(
                 for: layout,
@@ -2907,13 +2896,6 @@ extension ContentViewModel {
                 // UIKit touch events or acknowledge the CALayer presentation.
                 let proofZoomState = TimelineZoomState(scale: scale)
                 let proofContentWidth = proofZoomState.contentWidth(fitting: viewportWidth)
-                var proofViewportState = TimelineViewportState()
-                proofViewportState.centerOnFrame(
-                    lower,
-                    totalFrames: totalFrames,
-                    viewportWidth: viewportWidth,
-                    contentWidth: proofContentWidth
-                )
                 var leafScreenXs: [CGFloat] = []
                 leafScreenXs.reserveCapacity(intermediateTickCount)
 
@@ -2929,10 +2911,7 @@ extension ContentViewModel {
                         viewportWidth: viewportWidth,
                         currentFrame: targetFrame,
                         totalFrames: totalFrames,
-                        zoomState: proofZoomState,
-                        viewportState: proofViewportState,
-                        followsPlaybackCentered: false,
-                        keepsPlayheadVisible: false
+                        zoomState: proofZoomState
                     ).playheadScreenX)
                     let expected = probe.recordInputEvent()
                     let started = ProcessInfo.processInfo.systemUptime
@@ -3168,62 +3147,47 @@ extension ContentViewModel {
         selectedSubtitleID = originalSelectedID
         activeTimelineScrubPreviewFrame = nil
 
-        // Playback geometry projection check for centered and non-centered
-        // modes. This does not start AVPlayer or inspect a layer presentation;
-        // actual playback remains a separate physical/UI proof surface.
+        // Playback geometry projection check for the unconditional fixed-center
+        // product route. This does not start AVPlayer or inspect a layer
+        // presentation; actual playback remains a separate physical/UI proof.
         let advanceScales = interactionPerformanceZoomInButtonScales()
         let advanceZoom = TimelineZoomState(scale: advanceScales[advanceScales.count / 2])
-        let advanceContentWidth = advanceZoom.contentWidth(fitting: viewportWidth)
-        var advanceViewportState = TimelineViewportState()
-        advanceViewportState.centerOnFrame(
-            lower,
-            totalFrames: totalFrames,
-            viewportWidth: viewportWidth,
-            contentWidth: advanceContentWidth
-        )
-        var nonCenteredLeafXs: [CGFloat] = []
-        var centeredContentOffsets: [CGFloat] = []
+        var fixedCenterLeafXs: [CGFloat] = []
+        var fixedCenterContentOffsets: [CGFloat] = []
         let advanceTickCount = 24
         for tick in 0..<advanceTickCount {
             let progress = Double(tick) / Double(max(1, advanceTickCount - 1))
             let frame = FrameClockSync.clampedFrame(lower + Int(progress * Double(span)), totalFrames: totalFrames)
-            nonCenteredLeafXs.append(TimelineViewportLayout.make(
+            let layout = TimelineViewportLayout.make(
                 viewportWidth: viewportWidth,
                 currentFrame: frame,
                 totalFrames: totalFrames,
-                zoomState: advanceZoom,
-                viewportState: advanceViewportState,
-                followsPlaybackCentered: false,
-                usesFixedCenterPlayhead: false
-            ).playheadScreenX)
-            let playheadContentX = advanceContentWidth * CGFloat(frame) / CGFloat(max(1, totalFrames))
-            centeredContentOffsets.append(TimelineViewportState.centeredPlaybackContentOffset(
-                viewportWidth: viewportWidth,
-                contentWidth: advanceContentWidth,
-                playheadContentX: playheadContentX
-            ))
-        }
-        func isMonotonicNonDecreasing(_ values: [CGFloat]) -> Bool {
-            guard values.count >= 2 else { return false }
-            for index in 1..<values.count where values[index] + 0.01 < values[index - 1] { return false }
-            return true
+                zoomState: advanceZoom
+            )
+            fixedCenterLeafXs.append(layout.playheadScreenX)
+            fixedCenterContentOffsets.append(layout.contentOffsetX)
         }
         func isMonotonicNonIncreasing(_ values: [CGFloat]) -> Bool {
             guard values.count >= 2 else { return false }
             for index in 1..<values.count where values[index] > values[index - 1] + 0.01 { return false }
             return true
         }
-        let nonCenteredAdvanceDeltaPx = Double((nonCenteredLeafXs.max() ?? 0) - (nonCenteredLeafXs.min() ?? 0))
-        let centeredAdvanceDeltaPx = Double((centeredContentOffsets.max() ?? 0) - (centeredContentOffsets.min() ?? 0))
-        let nonCenteredAdvancePassed = nonCenteredAdvanceDeltaPx > 0 && isMonotonicNonDecreasing(nonCenteredLeafXs)
-        let centeredAdvancePassed = centeredAdvanceDeltaPx > 0 && isMonotonicNonIncreasing(centeredContentOffsets)
+        let fixedCenterLeafDeltaPx = Double(
+            (fixedCenterLeafXs.max() ?? 0) - (fixedCenterLeafXs.min() ?? 0)
+        )
+        let fixedCenterContentOffsetDeltaPx = Double(
+            (fixedCenterContentOffsets.max() ?? 0) - (fixedCenterContentOffsets.min() ?? 0)
+        )
+        let fixedCenterLeafPassed = fixedCenterLeafDeltaPx <= 0.5
+        let fixedCenterContentPassed = fixedCenterContentOffsetDeltaPx > 0
+            && isMonotonicNonIncreasing(fixedCenterContentOffsets)
         let movementWorstLeafDeltaResolved = movementWorstLeafDeltaPx.isFinite ? movementWorstLeafDeltaPx : 0
         let movementProofSweepPassed = movementWorstLeafDeltaResolved > 0
             && movementMonotonicViolationTotal == 0
             && movementBlankFrameTickTotal == 0
             && movementReleaseFrameMismatchTotal == 0
-            && nonCenteredAdvancePassed
-            && centeredAdvancePassed
+            && fixedCenterLeafPassed
+            && fixedCenterContentPassed
 
         let passed = failingScaleCount == 0
             && zoomInScaleCount == 22
@@ -3287,10 +3251,14 @@ extension ContentViewModel {
                 "movement_monotonic_violation_total": .int(movementMonotonicViolationTotal),
                 "movement_blank_frame_tick_total": .int(movementBlankFrameTickTotal),
                 "movement_release_frame_mismatch_total": .int(movementReleaseFrameMismatchTotal),
-                "playback_non_centered_geometry_passed": .bool(nonCenteredAdvancePassed),
-                "playback_non_centered_geometry_delta_px": .double((nonCenteredAdvanceDeltaPx * 100).rounded() / 100),
-                "playback_centered_geometry_passed": .bool(centeredAdvancePassed),
-                "playback_centered_geometry_offset_delta_px": .double((centeredAdvanceDeltaPx * 100).rounded() / 100)
+                "playback_fixed_center_x_passed": .bool(fixedCenterLeafPassed),
+                "playback_fixed_center_x_delta_px": .double(
+                    (fixedCenterLeafDeltaPx * 100).rounded() / 100
+                ),
+                "playback_content_translation_passed": .bool(fixedCenterContentPassed),
+                "playback_content_offset_delta_px": .double(
+                    (fixedCenterContentOffsetDeltaPx * 100).rounded() / 100
+                )
             ],
             proofLogger: proofLogger
         )

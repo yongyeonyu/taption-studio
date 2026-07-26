@@ -395,8 +395,8 @@ struct TimelineZoomStateTests {
     @Test func interpolatingPlaybackTruthComesFromActualPlayingNotCenteredFollow() {
         // rev429 root-cause: the interpolating-playback truth is the ACTUAL
         // player isPlaying gated by the scrub-preview state — never the
-        // centered-follow mode. Playing + not scrubbing is interpolating in every
-        // viewport mode (centered, non-centered overview, fit-to-view).
+        // historical centered-follow flag. Playing + not scrubbing is
+        // interpolating in every fixed-center viewport mode.
         #expect(TimelineScrubPlayheadRoutePolicy.isInterpolatingPlayback(
             isActuallyPlaying: true,
             isScrubbing: false
@@ -527,24 +527,21 @@ struct TimelineZoomStateTests {
             anchorFrame: 6_665,
             totalFrames: totalFrames,
             contentWidth: contentWidth,
-            viewportWidth: viewportWidth,
-            usesFixedCenterPlayhead: true
+            viewportWidth: viewportWidth
         ))
         #expect(TimelinePlaybackContentWindowRefreshPolicy.shouldRefresh(
             currentFrame: 6_877,
             anchorFrame: 6_665,
             totalFrames: totalFrames,
             contentWidth: contentWidth,
-            viewportWidth: viewportWidth,
-            usesFixedCenterPlayhead: true
+            viewportWidth: viewportWidth
         ))
         #expect(TimelinePlaybackContentWindowRefreshPolicy.shouldRefresh(
             currentFrame: 6_453,
             anchorFrame: 6_665,
             totalFrames: totalFrames,
             contentWidth: contentWidth,
-            viewportWidth: viewportWidth,
-            usesFixedCenterPlayhead: true
+            viewportWidth: viewportWidth
         ))
     }
 
@@ -572,7 +569,6 @@ struct TimelineZoomStateTests {
             totalFrames: totalFrames,
             contentWidth: contentWidth,
             viewportWidth: viewportWidth,
-            usesFixedCenterPlayhead: true,
             isInteractionActive: true
         ))
         #expect(TimelinePlaybackContentWindowRefreshPolicy.shouldRefresh(
@@ -581,19 +577,7 @@ struct TimelineZoomStateTests {
             totalFrames: totalFrames,
             contentWidth: contentWidth,
             viewportWidth: viewportWidth,
-            usesFixedCenterPlayhead: true,
             isInteractionActive: true
-        ))
-    }
-
-    @Test func movingPlayheadRegressionPathDoesNotRequestContentWindowRefresh() {
-        #expect(!TimelinePlaybackContentWindowRefreshPolicy.shouldRefresh(
-            currentFrame: 900,
-            anchorFrame: 0,
-            totalFrames: 10_000,
-            contentWidth: 10_000,
-            viewportWidth: 1_000,
-            usesFixedCenterPlayhead: false
         ))
     }
 

@@ -48,11 +48,13 @@ struct FixedCenterPlayheadScrollPolicyTests {
         #expect(FixedCenterPlayheadScrollPolicy.clampedTime(3, duration: 8) == 3)
     }
 
-    @Test func fixedCenterPlaybackIsProductDefault() {
+    @Test func fixedCenterPlaybackIsAnUnconditionalProductContract() {
         // Owner-approved 2026-07-25 absolute contract: the playhead stays at
         // one shared center X during playback and every navigation interaction.
-        #expect(FixedCenterPlayheadScrollPolicy.defaultIsEnabled)
-        #expect(FixedCenterPlayheadScrollPolicy.isEnabled)
+        #expect(FixedCenterPlayheadScrollPolicy.usesFixedCenter(
+            contentWidth: 1_000,
+            viewportWidth: 1_000
+        ))
     }
 
     @Test func shippedPolicyFixesCenterAtEveryZoomRegardlessOfPlayback() {
@@ -83,9 +85,7 @@ struct FixedCenterPlayheadScrollPolicyTests {
             viewportWidth: 1_000,
             currentFrame: 250,
             totalFrames: 1_000,
-            zoomState: TimelineZoomState(scale: TimelineZoomState.fitScale),
-            viewportState: TimelineViewportState(contentOffsetX: -500),
-            usesFixedCenterPlayhead: true
+            zoomState: TimelineZoomState(scale: TimelineZoomState.fitScale)
         )
 
         #expect(layout.contentWidth == 1_000)
@@ -94,31 +94,12 @@ struct FixedCenterPlayheadScrollPolicyTests {
         #expect(layout.isPlayheadVisible)
     }
 
-    @Test func viewportLayoutUsesCenteredPlayheadWhenExplicitlyEnabled() {
+    @Test func zoomedLayoutDerivesOffsetFromFrame() {
         let layout = TimelineViewportLayout.make(
             viewportWidth: 1_000,
             currentFrame: 250,
             totalFrames: 1_000,
-            zoomState: TimelineZoomState(scale: 2),
-            viewportState: TimelineViewportState(contentOffsetX: -123),
-            displayScale: 2,
-            usesFixedCenterPlayhead: true
-        )
-
-        #expect(layout.playheadScreenX == 500)
-        #expect(layout.contentOffsetX == 0)
-        #expect(layout.isPlayheadVisible)
-    }
-
-    @Test func viewportLayoutFixesCenterAtZoomedScaleByDefault() {
-        // The stale viewport-state offset (-123) must be ignored: the default
-        // layout derives the offset from the playhead frame alone.
-        let layout = TimelineViewportLayout.make(
-            viewportWidth: 1_000,
-            currentFrame: 250,
-            totalFrames: 1_000,
-            zoomState: TimelineZoomState(scale: 4),
-            viewportState: TimelineViewportState(contentOffsetX: -123)
+            zoomState: TimelineZoomState(scale: 4)
         )
 
         #expect(layout.playheadScreenX == 500)
@@ -151,22 +132,17 @@ struct FixedCenterPlayheadScrollPolicyTests {
     }
 
     @Test func zoomedDirectTouchKeepsPlayheadCenteredWhileContentTranslates() {
-        let viewportState = TimelineViewportState(contentOffsetX: -500)
         let first = TimelineViewportLayout.make(
             viewportWidth: 1_000,
             currentFrame: 250,
             totalFrames: 1_000,
-            zoomState: TimelineZoomState(scale: 4),
-            viewportState: viewportState,
-            keepsPlayheadVisible: false
+            zoomState: TimelineZoomState(scale: 4)
         )
         let second = TimelineViewportLayout.make(
             viewportWidth: 1_000,
             currentFrame: 375,
             totalFrames: 1_000,
-            zoomState: TimelineZoomState(scale: 4),
-            viewportState: viewportState,
-            keepsPlayheadVisible: false
+            zoomState: TimelineZoomState(scale: 4)
         )
 
         #expect(first.playheadScreenX == 500)
@@ -187,18 +163,4 @@ struct FixedCenterPlayheadScrollPolicyTests {
         #expect(layout.contentOffsetX == 250)
     }
 
-    @Test func viewportLayoutKeepsLegacyOffsetWhenFixedCenterDisabled() {
-        let layout = TimelineViewportLayout.make(
-            viewportWidth: 1_000,
-            currentFrame: 250,
-            totalFrames: 1_000,
-            zoomState: TimelineZoomState(scale: 2),
-            viewportState: TimelineViewportState(contentOffsetX: -123),
-            displayScale: 2,
-            usesFixedCenterPlayhead: false
-        )
-
-        #expect(layout.contentOffsetX == -123)
-        #expect(layout.playheadScreenX == 377)
-    }
 }

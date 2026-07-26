@@ -3,16 +3,16 @@ import Testing
 @testable import Taption
 
 struct TimelinePlayheadOverlayPositionPolicyTests {
-    @Test func livePositionSelectsProjectedBridge() {
+    @Test func livePositionCannotDetachTheBaseBridge() {
         let base = TimelinePlayheadBridge(xPosition: 10, topY: 20, bottomY: 30)
-        let live = TimelinePlayheadBridge(xPosition: 40, topY: 20, bottomY: 30)
+        let live = TimelinePlayheadBridge(xPosition: 40, topY: 50, bottomY: 60)
 
         #expect(
             TimelinePlayheadOverlayPositionPolicy.bridge(
                 base: base,
                 live: live,
                 isLivePositionActive: true
-            ) == live
+            ) == base
         )
     }
 
@@ -24,39 +24,8 @@ struct TimelinePlayheadOverlayPositionPolicyTests {
             TimelinePlayheadOverlayPositionPolicy.bridge(
                 base: base,
                 live: live,
-                isLivePositionActive: true,
-                keepsBaseXForLivePosition: true
+                isLivePositionActive: true
             ) == base
-        )
-    }
-
-    @Test func fixedCenterPinsLivePositionEvenAtFitWidth() {
-        #expect(
-            TimelinePlayheadOverlayPositionPolicy.keepsBaseXForLivePosition(
-                usesFixedCenterPlayhead: true,
-                isPlaying: true,
-                contentWidth: 1_000,
-                viewportWidth: 1_000
-            )
-        )
-    }
-
-    @Test func legacyCenteredPlaybackPinsOnlyZoomedTimeline() {
-        #expect(
-            TimelinePlayheadOverlayPositionPolicy.keepsBaseXForLivePosition(
-                usesFixedCenterPlayhead: false,
-                isPlaying: true,
-                contentWidth: 4_000,
-                viewportWidth: 1_000
-            )
-        )
-        #expect(
-            !TimelinePlayheadOverlayPositionPolicy.keepsBaseXForLivePosition(
-                usesFixedCenterPlayhead: false,
-                isPlaying: true,
-                contentWidth: 1_000,
-                viewportWidth: 1_000
-            )
         )
     }
 
@@ -72,25 +41,13 @@ struct TimelinePlayheadOverlayPositionPolicyTests {
         let centerX = FixedCenterPlayheadScrollPolicy.playheadX(viewportWidth: viewportWidth)
         #expect(centerX == 683)
 
-        let keepsBaseX = TimelinePlayheadOverlayPositionPolicy.keepsBaseXForLivePosition(
-            usesFixedCenterPlayhead: FixedCenterPlayheadScrollPolicy.usesFixedCenter(
-                contentWidth: 12_000,
-                viewportWidth: viewportWidth
-            ),
-            isPlaying: false,
-            contentWidth: 12_000,
-            viewportWidth: viewportWidth
-        )
-        #expect(keepsBaseX, "Paused fixed-center must still pin the widgets to base X")
-
         let base = TimelinePlayheadBridge(xPosition: centerX, topY: 0, bottomY: 100)
         // The stale projection value from the log's worst sample.
         let live = TimelinePlayheadBridge(xPosition: 927.7, topY: 0, bottomY: 100)
         let resolved = TimelinePlayheadOverlayPositionPolicy.bridge(
             base: base,
             live: live,
-            isLivePositionActive: true,
-            keepsBaseXForLivePosition: keepsBaseX
+            isLivePositionActive: true
         )
 
         #expect(resolved.xPosition == centerX)

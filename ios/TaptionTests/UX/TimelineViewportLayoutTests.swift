@@ -30,7 +30,6 @@ struct TimelineViewportLayoutTests {
                 currentFrame: 60_899,
                 totalFrames: totalFrames,
                 zoomState: zoomState,
-                followsPlaybackCentered: true,
                 displayScale: 2
             )
             let subtitle = TimelineViewportLayout.make(
@@ -38,7 +37,6 @@ struct TimelineViewportLayoutTests {
                 currentFrame: 60_899,
                 totalFrames: totalFrames,
                 zoomState: zoomState,
-                followsPlaybackCentered: true,
                 displayScale: 2
             )
 
@@ -237,7 +235,6 @@ struct TimelineViewportLayoutTests {
             playheadFrame: 600.5,
             totalFrames: 1_200,
             zoomState: TimelineZoomState(scale: 4),
-            followsPlaybackCentered: true,
             displayScale: 2
         )
 
@@ -397,7 +394,6 @@ struct TimelineViewportLayoutTests {
             playheadFrame: 600.5,
             totalFrames: 1_200,
             zoomState: TimelineZoomState(scale: 4),
-            followsPlaybackCentered: true,
             displayScale: 2,
             frameXCache: cache
         )
@@ -406,7 +402,6 @@ struct TimelineViewportLayoutTests {
             playheadFrame: 600.5,
             totalFrames: 1_200,
             zoomState: TimelineZoomState(scale: 4),
-            followsPlaybackCentered: true,
             displayScale: 2
         )
 
@@ -429,7 +424,6 @@ struct TimelineViewportLayoutTests {
             currentFrame: 250,
             totalFrames: 1_000,
             zoomState: TimelineZoomState(scale: 4),
-            viewportState: TimelineViewportState(contentOffsetX: -500),
             displayScale: 2,
             frameXCache: cache
         )
@@ -459,7 +453,6 @@ struct TimelineViewportLayoutTests {
             playheadFrame: 600.5,
             totalFrames: 1_200,
             zoomState: TimelineZoomState(scale: 4),
-            followsPlaybackCentered: true,
             displayScale: 2,
             frameXCache: mismatchedCache
         )
@@ -468,7 +461,6 @@ struct TimelineViewportLayoutTests {
             playheadFrame: 600.5,
             totalFrames: 1_200,
             zoomState: TimelineZoomState(scale: 4),
-            followsPlaybackCentered: true,
             displayScale: 2
         )
 
@@ -476,68 +468,12 @@ struct TimelineViewportLayoutTests {
         #expect(abs(cached.playheadScreenX - uncached.playheadScreenX) < 0.001)
     }
 
-    // Legacy-path contract (kill-switch only): fixed-center playhead is the
-    // product default since 2026-07-07, so legacy viewport semantics are
-    // pinned with `usesFixedCenterPlayhead: false` until the legacy follow
-    // paths are removed.
-    @Test func fitModeKeepsTimelineCoordinatesAlignedToViewport() {
-        let layout = TimelineViewportLayout.make(
-            viewportWidth: 1_000,
-            currentFrame: 300,
-            totalFrames: 1_200,
-            zoomState: TimelineZoomState(scale: 1),
-            usesFixedCenterPlayhead: false
-        )
-
-        #expect(layout.contentWidth == 1_000)
-        #expect(layout.contentOffsetX == 0)
-        #expect(layout.playheadContentX == 250)
-        #expect(layout.playheadScreenX == 250)
-        #expect(layout.isPlayheadVisible)
-    }
-
-    @Test func zoomModeKeepsManualPanInsteadOfPinningPlayheadToCenter() {
-        let layout = TimelineViewportLayout.make(
-            viewportWidth: 1_000,
-            currentFrame: 300,
-            totalFrames: 1_200,
-            zoomState: TimelineZoomState(scale: 4),
-            viewportState: TimelineViewportState(contentOffsetX: -180),
-            usesFixedCenterPlayhead: false
-        )
-
-        #expect(layout.contentWidth == 4_000)
-        #expect(layout.playheadContentX == 1_000)
-        #expect(layout.playheadScreenX == 820)
-        #expect(layout.contentOffsetX == -180)
-        #expect(layout.isPlayheadVisible)
-    }
-
-    @Test func zoomModeLetsManualPanMovePastPlayhead() {
-        let layout = TimelineViewportLayout.make(
-            viewportWidth: 1_000,
-            currentFrame: 300,
-            totalFrames: 1_200,
-            zoomState: TimelineZoomState(scale: 4),
-            viewportState: TimelineViewportState(contentOffsetX: -3_000),
-            usesFixedCenterPlayhead: false
-        )
-
-        #expect(layout.contentWidth == 4_000)
-        #expect(layout.playheadContentX == 1_000)
-        #expect(layout.playheadScreenX == 36.0)
-        #expect(layout.contentOffsetX == -964.0)
-        #expect(layout.isPlayheadVisible)
-    }
-
     @Test func playbackFollowCentersPlayheadWhenTimelineCanScroll() {
         let layout = TimelineViewportLayout.make(
             viewportWidth: 1_000,
             currentFrame: 600,
             totalFrames: 1_200,
-            zoomState: TimelineZoomState(scale: 4),
-            viewportState: TimelineViewportState(contentOffsetX: -180),
-            followsPlaybackCentered: true
+            zoomState: TimelineZoomState(scale: 4)
         )
 
         #expect(layout.contentWidth == 4_000)
@@ -552,8 +488,7 @@ struct TimelineViewportLayoutTests {
             viewportWidth: 1_000,
             playheadFrame: 600.5,
             totalFrames: 1_200,
-            zoomState: TimelineZoomState(scale: 4),
-            followsPlaybackCentered: true
+            zoomState: TimelineZoomState(scale: 4)
         )
 
         #expect(layout.contentWidth == 4_000)
@@ -569,7 +504,6 @@ struct TimelineViewportLayoutTests {
             playheadFrame: 600.25,
             totalFrames: 1_200,
             zoomState: TimelineZoomState(scale: 4),
-            followsPlaybackCentered: true,
             displayScale: 2
         )
 
@@ -585,9 +519,7 @@ struct TimelineViewportLayoutTests {
             viewportWidth: 1_000,
             currentFrame: 480,
             totalFrames: 1_200,
-            zoomState: TimelineZoomState(scale: 4),
-            viewportState: TimelineViewportState(contentOffsetX: -900),
-            followsPlaybackCentered: true
+            zoomState: TimelineZoomState(scale: 4)
         )
 
         #expect(layout.contentWidth == 4_000)
@@ -597,41 +529,12 @@ struct TimelineViewportLayoutTests {
         #expect(layout.isPlayheadVisible)
     }
 
-    @Test func playbackFollowUsesCenterAfterFollowStateLocks() {
-        var viewportState = TimelineViewportState(contentOffsetX: -900)
-        viewportState.followPlayheadCentered(
-            viewportWidth: 1_000,
-            contentWidth: 4_000,
-            playheadContentX: 1_200
-        )
-        viewportState.followPlayheadCentered(
-            viewportWidth: 1_000,
-            contentWidth: 4_000,
-            playheadContentX: 1_500
-        )
-        let layout = TimelineViewportLayout.make(
-            viewportWidth: 1_000,
-            currentFrame: 450,
-            totalFrames: 1_200,
-            zoomState: TimelineZoomState(scale: 4),
-            viewportState: viewportState,
-            followsPlaybackCentered: true
-        )
-
-        #expect(layout.contentWidth == 4_000)
-        #expect(layout.playheadContentX == 1_500)
-        #expect(layout.contentOffsetX == -1_000)
-        #expect(layout.playheadScreenX == 500)
-        #expect(layout.isPlayheadVisible)
-    }
-
     @Test func playbackFollowKeepsEarlyPlayheadMovingUntilCenterIsReachable() {
         let layout = TimelineViewportLayout.make(
             viewportWidth: 1_000,
             currentFrame: 60,
             totalFrames: 1_200,
-            zoomState: TimelineZoomState(scale: 4),
-            followsPlaybackCentered: true
+            zoomState: TimelineZoomState(scale: 4)
         )
 
         #expect(layout.contentWidth == 4_000)
@@ -659,8 +562,7 @@ struct TimelineViewportLayoutTests {
             viewportWidth: 1_000,
             currentFrame: 250,
             totalFrames: 1_000,
-            zoomState: TimelineZoomState(scale: 4),
-            viewportState: TimelineViewportState(contentOffsetX: -500)
+            zoomState: TimelineZoomState(scale: 4)
         )
 
         #expect(layout.contentWidth == 4_000)
@@ -669,14 +571,12 @@ struct TimelineViewportLayoutTests {
         #expect(layout.frame(atViewportX: 4_500, totalFrames: 1_000) == 1_000)
     }
 
-    @Test func viewportFrameTickPositionsKeepFractionalPanAlignment() {
+    @Test func viewportFrameTickPositionsKeepFractionalFrameAlignment() {
         let layout = TimelineViewportLayout.make(
             viewportWidth: 1_000,
-            currentFrame: 250,
+            playheadFrame: 250.875,
             totalFrames: 1_000,
-            zoomState: TimelineZoomState(scale: 4),
-            viewportState: TimelineViewportState(contentOffsetX: -503.5),
-            usesFixedCenterPlayhead: false
+            zoomState: TimelineZoomState(scale: 4)
         )
 
         #expect(layout.viewportX(frame: 125, totalFrames: 1_000) == -3.5)
@@ -688,8 +588,7 @@ struct TimelineViewportLayoutTests {
             viewportWidth: 1_000,
             currentFrame: 250,
             totalFrames: 1_000,
-            zoomState: TimelineZoomState(scale: 4),
-            viewportState: TimelineViewportState(contentOffsetX: -503.5)
+            zoomState: TimelineZoomState(scale: 4)
         )
 
         let targetX = layout.viewportX(frame: 375, totalFrames: 1_000)
@@ -702,8 +601,7 @@ struct TimelineViewportLayoutTests {
             viewportWidth: 1_000,
             currentFrame: 250,
             totalFrames: 1_000,
-            zoomState: TimelineZoomState(scale: 4),
-            viewportState: TimelineViewportState(contentOffsetX: -503.5)
+            zoomState: TimelineZoomState(scale: 4)
         )
         let geometry = layout.frameGeometry(totalFrames: 1_000)
 
@@ -748,8 +646,7 @@ struct TimelineViewportLayoutTests {
             viewportWidth: 1_000,
             currentFrame: 250,
             totalFrames: 1_000,
-            zoomState: TimelineZoomState(scale: 4),
-            viewportState: TimelineViewportState(contentOffsetX: -500)
+            zoomState: TimelineZoomState(scale: 4)
         )
 
         let range = layout.visibleTimeRange(duration: 100)
@@ -763,58 +660,10 @@ struct TimelineViewportLayoutTests {
             viewportWidth: 1_000,
             currentFrame: 250,
             totalFrames: 1_000,
-            zoomState: TimelineZoomState(scale: 4),
-            viewportState: TimelineViewportState(contentOffsetX: -500)
+            zoomState: TimelineZoomState(scale: 4)
         )
 
         #expect(layout.visibleFrameRange(totalFrames: 1_000) == 125...375)
     }
 
-    @Test func viewportRevealsDraggedSegmentNearRightEdge() {
-        var viewportState = TimelineViewportState(contentOffsetX: -500)
-
-        viewportState.revealContentRange(
-            viewportWidth: 1_000,
-            contentWidth: 4_000,
-            startContentX: 1_360,
-            endContentX: 1_560,
-            edgeInset: 120
-        )
-
-        let layout = TimelineViewportLayout.make(
-            viewportWidth: 1_000,
-            currentFrame: 365,
-            totalFrames: 1_000,
-            zoomState: TimelineZoomState(scale: 4),
-            viewportState: viewportState,
-            usesFixedCenterPlayhead: false
-        )
-
-        #expect(layout.contentOffsetX == -680)
-        #expect(1_560 + layout.contentOffsetX == 880)
-    }
-
-    @Test func viewportRevealsDraggedSegmentNearLeftEdge() {
-        var viewportState = TimelineViewportState(contentOffsetX: -500)
-
-        viewportState.revealContentRange(
-            viewportWidth: 1_000,
-            contentWidth: 4_000,
-            startContentX: 420,
-            endContentX: 520,
-            edgeInset: 100
-        )
-
-        let layout = TimelineViewportLayout.make(
-            viewportWidth: 1_000,
-            currentFrame: 117,
-            totalFrames: 1_000,
-            zoomState: TimelineZoomState(scale: 4),
-            viewportState: viewportState,
-            usesFixedCenterPlayhead: false
-        )
-
-        #expect(layout.contentOffsetX == -320)
-        #expect(420 + layout.contentOffsetX == 100)
-    }
 }

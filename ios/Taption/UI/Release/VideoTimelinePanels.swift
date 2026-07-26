@@ -477,9 +477,7 @@ struct SubtitleSegmentsPanelView: View {
             viewportWidth: viewportWidth,
             currentFrame: context.videoState.currentFrame,
             totalFrames: context.timelineTotalFrames,
-            zoomState: context.zoomState.wrappedValue,
-            viewportState: context.viewportState.wrappedValue,
-            followsPlaybackCentered: false
+            zoomState: context.zoomState.wrappedValue
         )
         update()
         alignViewportToPlayhead(

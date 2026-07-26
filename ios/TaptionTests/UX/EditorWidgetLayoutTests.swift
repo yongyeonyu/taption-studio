@@ -750,7 +750,6 @@ struct EditorWidgetLayoutTests {
             currentFrame: 600,
             totalFrames: 1_200,
             zoomState: TimelineZoomState(scale: 4),
-            followsPlaybackCentered: true,
             displayScale: 2
         )
         #expect(abs(timeline.playheadScreenX - visibleCorner.x) < 0.001)

@@ -723,7 +723,8 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
 
         #expect(layoutSource.contains("EditorWidgetLayoutBuilder.keyboardEditingFrames("))
         #expect(layoutSource.contains("TimelinePlayheadBridgeLayout.resolve("))
-        #expect(layoutSource.contains("followsPlaybackCentered: playbackClockIsPlaying"))
+        #expect(layoutSource.contains("let viewportLayout = TimelineViewportLayout.make("))
+        #expect(!layoutSource.contains("followsPlaybackCentered:"))
         #expect(hostSource.contains("let playheadBridge = timelinePlayheadBridge("))
         #expect(hostSource.contains("let waveformOverlayVerticalScale = waveformVerticalScale("))
     }

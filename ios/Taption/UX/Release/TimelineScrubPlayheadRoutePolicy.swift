@@ -43,10 +43,10 @@ nonisolated enum TimelineRetainedContentPresentationPolicy {
 ///
 /// rev429 root-cause fix: the truth that gates all of this is the ACTUAL player
 /// `isPlaying` and the ACTUAL `isScrubbing` (scrub-preview) state — never the
-/// `followsPlaybackCentered` centered-follow *mode*. Centered-follow is a viewport
-/// behavior, not playback; keying the interpolation on it froze the playhead in
-/// non-centered overview / fit-to-view / read-only playback. The route now takes
-/// explicit `isActuallyPlaying` + `isScrubbing`.
+/// `followsPlaybackCentered` historical follow *mode*. That flag is not a
+/// playback clock; keying interpolation on it froze timeline translation in
+/// overview / fit-to-view / read-only playback. The route takes explicit
+/// `isActuallyPlaying` + `isScrubbing`.
 ///
 /// rev429 also gates the retained-leaf-only optimization behind
 /// `retainedPlayheadPresentationProven`
@@ -217,10 +217,8 @@ enum TimelinePlaybackContentWindowRefreshPolicy {
         totalFrames: Int,
         contentWidth: CGFloat,
         viewportWidth: CGFloat,
-        usesFixedCenterPlayhead: Bool,
         isInteractionActive: Bool = false
     ) -> Bool {
-        guard usesFixedCenterPlayhead else { return false }
         guard let anchorFrame else { return true }
         let interval = frameInterval(
             totalFrames: totalFrames,

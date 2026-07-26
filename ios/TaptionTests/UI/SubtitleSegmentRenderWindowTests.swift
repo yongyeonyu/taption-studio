@@ -17,23 +17,18 @@ struct SubtitleSegmentRenderWindowTests {
         #expect(padMargin > phoneMargin)
     }
 
-    // Legacy-path contract (kill-switch only): fixed-center playhead is the
-    // product default since 2026-07-07; manual viewport offsets only apply
-    // with `usesFixedCenterPlayhead: false`.
-    @Test func visibleWindowUsesViewportOffsetWithMargin() {
+    @Test func visibleWindowUsesFixedCenterFrameOffsetWithMargin() {
         let layout = TimelineViewportLayout.make(
             viewportWidth: 1_000,
             currentFrame: 4_036,
             totalFrames: 10_000,
-            zoomState: TimelineZoomState(scale: 10),
-            viewportState: TimelineViewportState(contentOffsetX: -4_000),
-            usesFixedCenterPlayhead: false
+            zoomState: TimelineZoomState(scale: 10)
         )
 
         let bounds = SubtitleSegmentRenderWindow.bounds(for: layout, margin: 120)
 
-        #expect(bounds.lowerContentX == 3_880)
-        #expect(bounds.upperContentX == 5_120)
+        #expect(bounds.lowerContentX == 3_416)
+        #expect(bounds.upperContentX == 4_656)
     }
 
     @Test func retainedPlaybackWindowKeepsSmallPlaybackTicksInsideSameFrameRange() {
@@ -41,8 +36,7 @@ struct SubtitleSegmentRenderWindowTests {
             viewportWidth: 1_000,
             currentFrame: 4_036,
             totalFrames: 10_000,
-            zoomState: TimelineZoomState(scale: 10),
-            viewportState: TimelineViewportState(contentOffsetX: -4_000)
+            zoomState: TimelineZoomState(scale: 10)
         )
         let baseRange = SubtitleSegmentRenderWindow.frameRange(
             for: layout,
@@ -174,8 +168,7 @@ struct SubtitleSegmentRenderWindowTests {
             viewportWidth: 1_000,
             currentFrame: 4_036,
             totalFrames: 10_000,
-            zoomState: TimelineZoomState(scale: 10),
-            viewportState: TimelineViewportState(contentOffsetX: -4_000)
+            zoomState: TimelineZoomState(scale: 10)
         )
 
         #expect(!SubtitleSegmentRenderWindow.intersects(
@@ -199,21 +192,19 @@ struct SubtitleSegmentRenderWindowTests {
             viewportWidth: 1_000,
             currentFrame: 4_036,
             totalFrames: 10_000,
-            zoomState: TimelineZoomState(scale: 10),
-            viewportState: TimelineViewportState(contentOffsetX: -4_000),
-            usesFixedCenterPlayhead: false
+            zoomState: TimelineZoomState(scale: 10)
         )
 
         #expect(SubtitleSegmentRenderWindow.intersects(
-            startFrame: 3_860,
-            endFrame: 3_900,
+            startFrame: 3_400,
+            endFrame: 3_430,
             totalFrames: 10_000,
             layout: layout,
             margin: 120
         ))
         #expect(!SubtitleSegmentRenderWindow.intersects(
-            startFrame: 3_820,
-            endFrame: 3_850,
+            startFrame: 3_370,
+            endFrame: 3_390,
             totalFrames: 10_000,
             layout: layout,
             margin: 120

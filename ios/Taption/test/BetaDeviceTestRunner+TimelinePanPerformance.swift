@@ -88,8 +88,14 @@ extension ContentViewModel {
             let zoomState = TimelineZoomState(scale: scale)
             let contentWidth = zoomState.contentWidth(fitting: viewportWidth)
             let maximumTranslation = max(0, contentWidth - viewportWidth)
-            var viewportState = TimelineViewportState()
-            viewportState.beginPan(resolvedContentOffsetX: 0)
+            let halfViewportFrameSpan = Int(
+                (Double(resolvedTotalFrames) * Double(viewportWidth / max(1, contentWidth)) / 2)
+                    .rounded()
+            )
+            let anchorFrame = FrameClockSync.clampedFrame(
+                halfViewportFrameSpan,
+                totalFrames: resolvedTotalFrames
+            )
             let candidateCache = SubtitleSegmentMaterializationWindowCache()
             var previousBaselineRange: ClosedRange<Int>?
             var previousCandidateRange: ClosedRange<Int>?
@@ -102,20 +108,19 @@ extension ContentViewModel {
                 let phase = Double(sampleIndex % 120) / 119
                 let triangleProgress = sampleIndex % 240 < 120 ? phase : 1 - phase
                 let translationX = -CGFloat(triangleProgress) * maximumTranslation
-                viewportState.updatePan(
-                    translationX: translationX,
-                    viewportWidth: viewportWidth,
-                    contentWidth: contentWidth,
-                    playheadContentX: contentWidth / 2
+                let targetFrame = FrameClockSync.clampedFrame(
+                    anchorFrame + FixedCenterPlayheadScrollPolicy.scrubFrameDelta(
+                        dragPointsX: translationX,
+                        contentWidth: contentWidth,
+                        totalFrames: resolvedTotalFrames
+                    ),
+                    totalFrames: resolvedTotalFrames
                 )
                 let layout = TimelineViewportLayout.make(
                     viewportWidth: viewportWidth,
-                    currentFrame: resolvedTotalFrames / 2,
+                    currentFrame: targetFrame,
                     totalFrames: resolvedTotalFrames,
-                    zoomState: zoomState,
-                    viewportState: viewportState,
-                    followsPlaybackCentered: false,
-                    usesFixedCenterPlayhead: false
+                    zoomState: zoomState
                 )
                 let visibleRange = layout.visibleFrameRange(totalFrames: resolvedTotalFrames)
 
@@ -169,13 +174,6 @@ extension ContentViewModel {
                     coverageFailureCount += 1
                 }
             }
-            viewportState.endPan(
-                translationX: -maximumTranslation,
-                viewportWidth: viewportWidth,
-                contentWidth: contentWidth,
-                playheadContentX: contentWidth / 2
-            )
-
             allBaselineSamples.append(contentsOf: baselineSamples)
             allCandidateSamples.append(contentsOf: candidateSamples)
             let fields: [String: AutomationLogValue] = [

@@ -72,8 +72,6 @@ struct TimelineTrackpadView: View {
                 currentFrame: videoState.currentFrame,
                 totalFrames: resolvedTotalFrames,
                 zoomState: zoomState,
-                viewportState: viewportState,
-                followsPlaybackCentered: followsPlaybackCentered,
                 displayScale: displayScale,
                 frameXCache: frameXCache
             )
@@ -570,13 +568,8 @@ struct TimelineTrackpadView: View {
                 * zoomSensitivityMultiplier,
             surface: .widgetPlayheadDrag
         )
-        let usesFixedCenterPresentation = FixedCenterPlayheadScrollPolicy.usesFixedCenter(
-            contentWidth: layout.contentWidth,
-            viewportWidth: layout.viewportWidth
-        )
         let shouldPublishViewportState = TimelineTrackpadGesturePolicy
             .shouldPublishViewportStateForTrackpadFocusFrame(
-                usesFixedCenterPresentation: usesFixedCenterPresentation,
                 finished: finished
             )
         let shouldWriteViewport = shouldPublishViewportState
@@ -611,7 +604,7 @@ struct TimelineTrackpadView: View {
             fields: [
                 "target_frame": .int(targetFrame),
                 "finished": .bool(finished),
-                "uses_fixed_center_presentation": .bool(usesFixedCenterPresentation),
+                "uses_fixed_center_presentation": .bool(true),
                 "viewport_state_published": .bool(shouldWriteViewport)
             ]
         )

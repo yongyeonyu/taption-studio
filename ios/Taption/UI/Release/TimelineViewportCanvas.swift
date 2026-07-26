@@ -418,24 +418,16 @@ struct TimelineViewportLayout: Equatable, Sendable {
         currentFrame: Int,
         totalFrames: Int,
         zoomState: TimelineZoomState,
-        viewportState: TimelineViewportState = TimelineViewportState(),
-        followsPlaybackCentered: Bool = false,
         displayScale: CGFloat = 0,
-        frameXCache: TimelineFrameXCoordinateCache? = nil,
-        usesFixedCenterPlayhead: Bool? = nil,
-        keepsPlayheadVisible: Bool = true
+        frameXCache: TimelineFrameXCoordinateCache? = nil
     ) -> TimelineViewportLayout {
         make(
             viewportWidth: viewportWidth,
             playheadFrame: Double(currentFrame),
             totalFrames: totalFrames,
             zoomState: zoomState,
-            viewportState: viewportState,
-            followsPlaybackCentered: followsPlaybackCentered,
             displayScale: displayScale,
-            frameXCache: frameXCache,
-            usesFixedCenterPlayhead: usesFixedCenterPlayhead,
-            keepsPlayheadVisible: keepsPlayheadVisible
+            frameXCache: frameXCache
         )
     }
 
@@ -444,12 +436,8 @@ struct TimelineViewportLayout: Equatable, Sendable {
         playheadFrame: Double,
         totalFrames: Int,
         zoomState: TimelineZoomState,
-        viewportState: TimelineViewportState = TimelineViewportState(),
-        followsPlaybackCentered: Bool = false,
         displayScale: CGFloat = 0,
-        frameXCache: TimelineFrameXCoordinateCache? = nil,
-        usesFixedCenterPlayhead: Bool? = nil,
-        keepsPlayheadVisible: Bool = true
+        frameXCache: TimelineFrameXCoordinateCache? = nil
     ) -> TimelineViewportLayout {
         let trace = TimelineDragPerformanceTrace.begin("viewport_layout_make")
         defer {
@@ -479,74 +467,22 @@ struct TimelineViewportLayout: Equatable, Sendable {
         let playheadContentX = matchingFrameXCache?.contentX(forFrame: clampedFrame)
             ?? frameXTransform.contentX(forFrame: clampedFrame)
 
-        let resolvedUsesFixedCenterPlayhead = usesFixedCenterPlayhead
-            ?? FixedCenterPlayheadScrollPolicy.usesFixedCenter(
-                contentWidth: contentWidth,
-                viewportWidth: resolvedViewportWidth
-            )
-        if resolvedUsesFixedCenterPlayhead {
-            let centeredPlayheadX = pixelAligned(
-                FixedCenterPlayheadScrollPolicy.playheadX(viewportWidth: resolvedViewportWidth),
-                displayScale: displayScale
-            )
-            return TimelineViewportLayout(
-                viewportWidth: resolvedViewportWidth,
-                contentWidth: contentWidth,
-                contentOffsetX: pixelAligned(
-                    centeredPlayheadX - playheadContentX,
-                    displayScale: displayScale
-                ),
-                playheadContentX: playheadContentX,
-                playheadScreenX: centeredPlayheadX,
-                isPlayheadVisible: true,
-                frameXCache: matchingFrameXCache
-            )
-        }
-
-        if zoomState.isFitToView {
-            return TimelineViewportLayout(
-                viewportWidth: resolvedViewportWidth,
-                contentWidth: contentWidth,
-                contentOffsetX: 0,
-                playheadContentX: playheadContentX,
-                // Playhead must never leave the visible viewport, even if upstream math drifts.
-                // Keep it clamped to [0, viewportWidth] for hard safety.
-                playheadScreenX: min(max(0, playheadContentX), resolvedViewportWidth),
-                isPlayheadVisible: true,
-                frameXCache: matchingFrameXCache
-            )
-        }
-
-        let contentOffsetX: CGFloat
-        if followsPlaybackCentered {
-            contentOffsetX = pixelAligned(
-                TimelineViewportState.centeredPlaybackContentOffset(
-                    viewportWidth: resolvedViewportWidth,
-                    contentWidth: contentWidth,
-                    playheadContentX: playheadContentX
-                ),
-                displayScale: displayScale
-            )
-        } else {
-            contentOffsetX = TimelineViewportState.resolvedContentOffset(
-                viewportWidth: resolvedViewportWidth,
-                contentWidth: contentWidth,
-                requestedContentOffsetX: viewportState.contentOffsetX,
-                playheadContentX: playheadContentX,
-                keepsPlayheadVisible: keepsPlayheadVisible
-            )
-        }
-        // Keep playhead rendering anchored in the visible viewport.
-        // This prevents accidental escape from the current screen during drag/zoom/pan races.
-        let rawPlayheadScreenX = playheadContentX + contentOffsetX
-        let playheadScreenX = pixelAligned(rawPlayheadScreenX, displayScale: displayScale)
+        // Product invariant: every layout is derived from the retained project
+        // frame and the one shared viewport-center X.
+        let playheadScreenX = pixelAligned(
+            FixedCenterPlayheadScrollPolicy.playheadX(viewportWidth: resolvedViewportWidth),
+            displayScale: displayScale
+        )
         return TimelineViewportLayout(
             viewportWidth: resolvedViewportWidth,
             contentWidth: contentWidth,
-            contentOffsetX: contentOffsetX,
+            contentOffsetX: pixelAligned(
+                playheadScreenX - playheadContentX,
+                displayScale: displayScale
+            ),
             playheadContentX: playheadContentX,
             playheadScreenX: playheadScreenX,
-            isPlayheadVisible: rawPlayheadScreenX >= 0 && rawPlayheadScreenX <= resolvedViewportWidth,
+            isPlayheadVisible: true,
             frameXCache: matchingFrameXCache
         )
     }
@@ -1089,9 +1025,9 @@ struct TimelineViewportCanvas<Content: View>: View {
     @Binding var viewportState: TimelineViewportState
     let followsPlaybackCentered: Bool
     /// The ACTUAL player `isPlaying` (rev429). Playback-clock truth is derived
-    /// from this, never from `followsPlaybackCentered` (a centered-follow mode,
-    /// not playback) — so the playhead interpolates during playback in centered,
-    /// non-centered overview, fit-to-view, editable and read-only modes alike.
+    /// from this, never from the historical `followsPlaybackCentered` flag —
+    /// so the fixed-center timeline translates during playback in overview,
+    /// fit-to-view, editable and read-only modes alike.
     let isActuallyPlaying: Bool
     let circleY: CGFloat
     let allowsPan: Bool
@@ -1364,15 +1300,8 @@ struct TimelineViewportCanvas<Content: View>: View {
                 playheadFrame: renderFrame,
                 totalFrames: totalFrames,
                 zoomState: zoomState,
-                viewportState: viewportState,
-                followsPlaybackCentered: followsPlaybackCentered,
                 displayScale: displayScale,
-                frameXCache: frameXCache,
-                usesFixedCenterPlayhead: FixedCenterPlayheadScrollPolicy.usesFixedCenter(
-                    contentWidth: zoomState.contentWidth(fitting: laneViewportWidth),
-                    viewportWidth: laneViewportWidth
-                ),
-                keepsPlayheadVisible: !isPlayheadScrubbing
+                frameXCache: frameXCache
             )
             ZStack(alignment: .topLeading) {
                 if TimelineRenderSpinePolicy.isEnabled, let spineSegmentSurface {
@@ -1555,11 +1484,9 @@ struct TimelineViewportCanvas<Content: View>: View {
                     totalFrames: totalFrames,
                     isPlaying: isActuallyPlaying && !isPlayheadScrubbing
                 )
-                if !syncSelectionFocusIfNeeded(layout) {
-                    syncPlaybackCenterIfNeeded(layout)
-                }
+                _ = syncSelectionFocusIfNeeded(layout)
             }
-            .onChange(of: followsPlaybackCentered) { _, followsPlayback in
+            .onChange(of: followsPlaybackCentered) { _, _ in
                 // followsPlaybackCentered drives viewport centering only; the
                 // render clock's playing truth comes from isActuallyPlaying.
                 syncLegacyPlaybackRenderClock(
@@ -1567,11 +1494,7 @@ struct TimelineViewportCanvas<Content: View>: View {
                     totalFrames: totalFrames,
                     isPlaying: isActuallyPlaying && !isPlayheadScrubbing
                 )
-                if followsPlayback, !syncSelectionFocusIfNeeded(layout) {
-                    syncPlaybackCenterIfNeeded(layout)
-                } else if !followsPlayback {
-                    persistPlaybackCenterForCurrentFrame(layout)
-                }
+                _ = syncSelectionFocusIfNeeded(layout)
             }
             .onChange(of: isActuallyPlaying) { _, _ in
                 // rev429: actual playback start/stop re-anchors the interpolating
@@ -1593,10 +1516,8 @@ struct TimelineViewportCanvas<Content: View>: View {
                 configurePlaybackRenderClock(viewportWidth: laneViewportWidth)
                 if zoomState.isFitToView {
                     viewportState.resetToFit()
-                } else if syncSelectionFocusIfNeeded(layout) {
-                    return
                 } else {
-                    syncPlaybackCenterIfNeeded(layout)
+                    _ = syncSelectionFocusIfNeeded(layout)
                 }
             }
             .onAppear {
@@ -1608,21 +1529,7 @@ struct TimelineViewportCanvas<Content: View>: View {
                     totalFrames: totalFrames,
                     isPlaying: isActuallyPlaying && !isPlayheadScrubbing
                 )
-                if !syncSelectionFocusIfNeeded(layout) && !syncPlaybackCenterIfNeeded(layout) {
-                    // A restored workspace offset is where the user actually
-                    // left the viewport; recentering on the playhead here
-                    // fights it and the global-canvas box visibly ping-pongs
-                    // right after load. Peek only — the async sourceName
-                    // arrival below consumes the hold.
-                    if videoState.totalFrames > 0, !viewportState.holdsRestoredOffset {
-                        viewportState.centerOnFrame(
-                            videoState.currentFrame,
-                            totalFrames: totalFrames,
-                            viewportWidth: layout.viewportWidth,
-                            contentWidth: layout.contentWidth
-                        )
-                    }
-                }
+                _ = syncSelectionFocusIfNeeded(layout)
             }
             .onChange(of: laneViewportWidth) { _, newWidth in
                 configurePlaybackRenderClock(viewportWidth: newWidth)
@@ -1687,17 +1594,12 @@ struct TimelineViewportCanvas<Content: View>: View {
                     localPlayheadFrame = Double(timeInfo.currentFrame)
                     contentWindowRefreshAnchorFrame = timeInfo.currentFrame
                 case .retainedSpineLeaf:
-                    let usesFixedCenterPlayhead = FixedCenterPlayheadScrollPolicy.usesFixedCenter(
-                        contentWidth: layout.contentWidth,
-                        viewportWidth: layout.viewportWidth
-                    )
                     if TimelinePlaybackContentWindowRefreshPolicy.shouldRefresh(
                         currentFrame: timeInfo.currentFrame,
                         anchorFrame: contentWindowRefreshAnchorFrame,
                         totalFrames: totalFrames,
                         contentWidth: layout.contentWidth,
                         viewportWidth: layout.viewportWidth,
-                        usesFixedCenterPlayhead: usesFixedCenterPlayhead,
                         isInteractionActive:
                             BackgroundAnalysisInteractionGate.shared.isInteractionActive
                     ) {
@@ -1847,53 +1749,6 @@ struct TimelineViewportCanvas<Content: View>: View {
         return true
     }
 
-    @discardableResult
-    private func syncPlaybackCenterIfNeeded(_ layout: TimelineViewportLayout) -> Bool {
-        if FixedCenterPlayheadScrollPolicy.usesFixedCenter(
-            contentWidth: layout.contentWidth,
-            viewportWidth: layout.viewportWidth
-        ) {
-            return true
-        }
-        guard followsPlaybackCentered, !zoomState.isFitToView else {
-            return false
-        }
-        // Owner-approved commercial-NLE UX candidate: page-jump follow. When
-        // enabled, the viewport stays put while the playhead crosses the safe
-        // band and only re-scrolls on band exit (low-end CPU win — no per-tick
-        // offset writes). Legacy continuous centering stays the default until
-        // the manager device-proofs the flag.
-        if TimelinePlaybackFollowPolicy.usesPageJumpFollow {
-            viewportState.followPlayheadPageJump(
-                viewportWidth: layout.viewportWidth,
-                contentWidth: layout.contentWidth,
-                playheadContentX: layout.playheadContentX,
-                displayScale: displayScale
-            )
-            return true
-        }
-        viewportState.followPlayheadCentered(
-            viewportWidth: layout.viewportWidth,
-            contentWidth: layout.contentWidth,
-            playheadContentX: layout.playheadContentX,
-            displayScale: displayScale
-        )
-        return true
-    }
-
-    private func persistPlaybackCenterForCurrentFrame(_ layout: TimelineViewportLayout) {
-        guard !FixedCenterPlayheadScrollPolicy.usesFixedCenter(
-            contentWidth: layout.contentWidth,
-            viewportWidth: layout.viewportWidth
-        ) else { return }
-        guard !zoomState.isFitToView else { return }
-        viewportState.followPlayheadCentered(
-            viewportWidth: layout.viewportWidth,
-            contentWidth: layout.contentWidth,
-            playheadContentX: layout.playheadContentX,
-            displayScale: displayScale
-        )
-    }
 }
 
 private struct TimelineViewportLocalizedPlayheadView: View {

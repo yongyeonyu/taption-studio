@@ -13,33 +13,11 @@ nonisolated enum TimelinePlayheadOverlayPositionPolicy {
     static func bridge(
         base: TimelinePlayheadBridge,
         live: TimelinePlayheadBridge,
-        isLivePositionActive: Bool,
-        keepsBaseXForLivePosition: Bool = false
+        isLivePositionActive: Bool
     ) -> TimelinePlayheadBridge {
         guard isLivePositionActive else { return base }
-        guard keepsBaseXForLivePosition else { return live }
-        return TimelinePlayheadBridge(
-            xPosition: base.xPosition,
-            topY: base.topY,
-            bottomY: base.bottomY
-        )
-    }
-
-    static func keepsBaseXForLivePosition(
-        usesFixedCenterPlayhead: Bool,
-        isPlaying: Bool,
-        contentWidth: CGFloat,
-        viewportWidth: CGFloat
-    ) -> Bool {
-        if usesFixedCenterPlayhead {
-            return true
-        }
-        guard isPlaying,
-              contentWidth.isFinite,
-              viewportWidth.isFinite else {
-            return false
-        }
-        return contentWidth > viewportWidth + 0.5
+        _ = live
+        return base
     }
 }
 
@@ -403,17 +381,7 @@ struct TimelinePlayheadOverlayView: View {
             let positionBridge = TimelinePlayheadOverlayPositionPolicy.bridge(
                 base: playheadBridge,
                 live: liveProjectedBridge,
-                isLivePositionActive: isLivePositionActive,
-                keepsBaseXForLivePosition: TimelinePlayheadOverlayPositionPolicy
-                    .keepsBaseXForLivePosition(
-                        usesFixedCenterPlayhead: FixedCenterPlayheadScrollPolicy.usesFixedCenter(
-                            contentWidth: playheadScrubLayout.contentWidth,
-                            viewportWidth: playheadScrubLayout.viewportWidth
-                        ),
-                        isPlaying: isPlaying,
-                        contentWidth: playheadScrubLayout.contentWidth,
-                        viewportWidth: playheadScrubLayout.viewportWidth
-                    )
+                isLivePositionActive: isLivePositionActive
             )
             let detachmentDiagnostic = PlayheadOverlayDetachmentDiagnostic(
                 baseX: playheadBridge.xPosition,

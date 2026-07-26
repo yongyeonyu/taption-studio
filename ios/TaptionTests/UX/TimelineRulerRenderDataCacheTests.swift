@@ -122,7 +122,6 @@ struct TimelineRulerRenderDataCacheTests {
             currentFrame: currentFrame,
             totalFrames: 5_400,
             zoomState: TimelineZoomState(scale: 12),
-            followsPlaybackCentered: true,
             displayScale: 2
         )
     }

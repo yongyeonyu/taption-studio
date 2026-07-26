@@ -13,22 +13,6 @@ nonisolated enum FixedCenterPlayheadScrollPolicy {
     /// seek, scrub, pan and drag at every zoom level. All navigation moves
     /// timeline content beneath the fixed playhead; playback state never
     /// changes where the playhead is drawn.
-    nonisolated static let defaultIsEnabled = true
-
-    nonisolated static let isEnabled: Bool = {
-        guard let rawValue = getenv("AISS_FIXED_CENTER_PLAYHEAD") else {
-            return defaultIsEnabled
-        }
-        switch String(cString: rawValue).lowercased() {
-        case "1", "true", "yes", "on":
-            return true
-        case "0", "false", "no", "off":
-            return false
-        default:
-            return defaultIsEnabled
-        }
-    }()
-
     /// Fixed-center is valid at every zoom, including fit-to-view. At the media
     /// head and tail the required leading/trailing blank canvas is intentional:
     /// it keeps the playhead centered while timeline content flows underneath.
@@ -36,8 +20,7 @@ nonisolated enum FixedCenterPlayheadScrollPolicy {
         contentWidth: CGFloat,
         viewportWidth: CGFloat
     ) -> Bool {
-        guard isEnabled,
-              contentWidth.isFinite,
+        guard contentWidth.isFinite,
               viewportWidth.isFinite else {
             return false
         }

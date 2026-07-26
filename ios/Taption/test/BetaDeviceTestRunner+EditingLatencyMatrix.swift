@@ -21,23 +21,12 @@ extension ContentViewModel {
         configuration: BetaDeviceTestConfiguration,
         proofLogger: BetaDeviceTestFileEventLogger
     ) async -> EditingLatencyMatrixSeedResult {
-        let contentWidth = TimelineZoomState(scale: triangleZoomScale).contentWidth(fitting: viewportWidth)
         let segmentRange = FrameClockSync.segmentFrameRange(for: segment, fps: videoState.normalizedFPS)
-        var viewportState = TimelineViewportState()
-        viewportState.centerOnFrame(
-            segmentRange.upperBound,
-            totalFrames: totalFrames,
-            viewportWidth: viewportWidth,
-            contentWidth: contentWidth
-        )
         let layout = TimelineViewportLayout.make(
             viewportWidth: viewportWidth,
             currentFrame: segmentRange.upperBound,
             totalFrames: totalFrames,
-            zoomState: TimelineZoomState(scale: triangleZoomScale),
-            viewportState: viewportState,
-            followsPlaybackCentered: false,
-            usesFixedCenterPlayhead: false
+            zoomState: TimelineZoomState(scale: triangleZoomScale)
         )
         let originalSubtitles = subtitles
         timelineInteraction.zoomToScale(

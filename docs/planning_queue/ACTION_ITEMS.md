@@ -22,17 +22,12 @@ proof and logs in Git or `ios/Reports/`.
 - Before waveform loading completes, ruler ticks, empty waveform grid, clip
   blocks, subtitle blocks and playhead must already use the same frame-to-X
   transform.
-- Remove or replace legacy code, tests and benchmarks that require the visible
-  playhead X to follow the finger; those expectations are superseded by the
-  absolute fixed-center contract.
 ### Large-project benchmark
 
 - Use the exact long-video project from the latest owner device log as the
   repeatable fixture; do not substitute short synthetic media.
 - Measure project open, pan, zoom, playback, cut and trim on the same source and
   exact source revision.
-- Generate captions for the initially caption-free benchmark media, save them
-  into the project and retain a large-caption variant for later A/B runs.
 - Prioritize responsiveness over low memory/CPU usage, while retaining OS
   pressure and integrity safeguards.
 

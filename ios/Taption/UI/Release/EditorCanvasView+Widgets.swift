@@ -39,9 +39,7 @@ extension EditorCanvasView {
                     viewportWidth: waveformWidgetFrame.width,
                     currentFrame: videoState.currentFrame,
                     totalFrames: timelineTotalFrames,
-                    zoomState: timelineZoomState,
-                    viewportState: timelineViewportState,
-                    followsPlaybackCentered: playbackClockIsPlaying
+                    zoomState: timelineZoomState
                 )
                 TimelinePlayheadOverlayView(
                     playheadBridge: playheadBridge,

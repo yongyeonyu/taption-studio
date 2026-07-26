@@ -61,7 +61,6 @@ struct NLEDragSkimmingPolicyTests {
             currentFrame: 500,
             totalFrames: 1_000,
             zoomState: TimelineZoomState(scale: 4),
-            viewportState: TimelineViewportState(contentOffsetX: -1_500),
             displayScale: 2,
             frameXCache: cache
         )
