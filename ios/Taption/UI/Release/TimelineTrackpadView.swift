@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct TimelineTrackpadView: View {
     private static let trackpadFitPinchThreshold = 0.12
@@ -35,7 +36,6 @@ struct TimelineTrackpadView: View {
     @Environment(\.displayScale) private var displayScale
     @Environment(\.appUILocalization) private var appUILocalization
 
-    @State private var touchPoints: [TimelineTrackpadTouchPoint] = []
     @State private var isPlayheadMovementModeActive = false
     @State private var lastNotifiedFocusFrame: Int?
     @State private var lastNotifiedFocusCommandFrame: Int?
@@ -83,12 +83,17 @@ struct TimelineTrackpadView: View {
                     .fill(editorInterfaceSettings.palette.touchWidgetBase)
                 TimelineTrackpadDotPatternView(touchPointEdgeInset: touchPointEdgeInset)
                 TimelineTrackpadTouchSurface(
-                    touchPoints: $touchPoints,
                     accessibilityLabel: AppUIStrings.timelineTrackpadTitle,
                     accessibilityValue: interactionState.trackpadAccessibilityValue(
                         baseHint: trackpadAccessibilityHint
                     ),
-                    editorInterfaceSettings: editorInterfaceSettings,
+                    touchPointFillColor: UIColor(
+                        editorInterfaceSettings.palette.accentTrackpadTouchFill
+                    ),
+                    touchPointStrokeColor: UIColor(
+                        editorInterfaceSettings.palette.accentTrackpadTouchStroke
+                    ),
+                    touchIndicatorsEnabled: interactionState.allowsTrackpadGestures,
                     preservesKeyboardOnTouch: preservesKeyboardOnTouch,
                     onKeyboardPreservingTouchBegan: onKeyboardNavigationTouchBegan,
                     onKeyboardPreservingTouchEnded: onKeyboardNavigationTouchEnded,
@@ -182,7 +187,6 @@ struct TimelineTrackpadView: View {
                     automationTwoFingerSliceReplayToken: automationTwoFingerSliceReplayToken
                 )
                 .allowsHitTesting(interactionState.allowsTrackpadGestures)
-                touchPointLayer
             }
             .onAppear {
                 logTrackpadSurfaceState(
@@ -251,7 +255,6 @@ struct TimelineTrackpadView: View {
         }
         .onChange(of: interactionState) { _, nextState in
             if !nextState.allowsTrackpadGestures {
-                touchPoints = []
                 isPlayheadMovementModeActive = false
                 lastNotifiedFocusFrame = nil
                 lastNotifiedFocusCommandFrame = nil
@@ -326,20 +329,6 @@ struct TimelineTrackpadView: View {
             ],
             flush: true
         )
-    }
-
-    private var touchPointLayer: some View {
-        ForEach(touchPoints) { point in
-            Circle()
-                .fill(editorInterfaceSettings.palette.accentTrackpadTouchFill)
-                .overlay(
-                    Circle()
-                        .stroke(editorInterfaceSettings.palette.accentTrackpadTouchStroke, lineWidth: 1)
-                )
-                .frame(width: 30, height: 30)
-                .position(point.position)
-                .allowsHitTesting(false)
-        }
     }
 
     private func beginPan(

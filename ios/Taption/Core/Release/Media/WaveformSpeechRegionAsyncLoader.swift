@@ -34,6 +34,10 @@ actor WaveformAsyncSpeechRegionMemoizer {
     func clear() {
         removeAll()
     }
+
+    func waiterCount(for key: String) -> Int {
+        inFlight[key]?.waiterIDs.count ?? 0
+    }
     #endif
 
     func result(for key: String) -> AudioSpeechRegionExtractionResult? {
@@ -683,6 +687,22 @@ enum WaveformSpeechRegionAsyncLoader {
             WaveformSpeechRegionDiskCache.removeAll()
         }
     }
+
+    #if DEBUG
+    nonisolated static func inFlightWaiterCountForTesting(
+        request: WaveformSpeechRegionLoadRequest
+    ) async -> Int {
+        guard let key = cacheKey(
+            for: request.url,
+            durationHint: request.durationHint,
+            sensitivitySettings: request.sensitivitySettings,
+            noiseSuppressionEnabled: request.noiseSuppressionEnabled
+        ) else {
+            return 0
+        }
+        return await WaveformAsyncSpeechRegionMemoizer.shared.waiterCount(for: key)
+    }
+    #endif
 
     nonisolated static func purgeMemoryCaches() async {
         await WaveformAsyncSpeechRegionMemoizer.shared.removeAll()

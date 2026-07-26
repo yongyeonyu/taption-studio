@@ -1,11 +1,13 @@
+import QuartzCore
 import SwiftUI
 import UIKit
 
 struct TimelineTrackpadTouchSurface: UIViewRepresentable {
-    @Binding var touchPoints: [TimelineTrackpadTouchPoint]
     let accessibilityLabel: String
     let accessibilityValue: String
-    let editorInterfaceSettings: EditorInterfaceSettings
+    let touchPointFillColor: UIColor
+    let touchPointStrokeColor: UIColor
+    let touchIndicatorsEnabled: Bool
     let preservesKeyboardOnTouch: Bool
     let onKeyboardPreservingTouchBegan: () -> Void
     let onKeyboardPreservingTouchEnded: () -> Void
@@ -33,20 +35,19 @@ struct TimelineTrackpadTouchSurface: UIViewRepresentable {
         let view = TimelineTrackpadUIView()
         view.isMultipleTouchEnabled = true
         updateCallbacks(on: view)
+        updateTouchIndicators(on: view)
         updateAccessibility(on: view)
         return view
     }
 
     func updateUIView(_ uiView: TimelineTrackpadUIView, context: Context) {
         updateCallbacks(on: uiView)
+        updateTouchIndicators(on: uiView)
         updateAccessibility(on: uiView)
         uiView.performAutomationTwoFingerSliceReplayIfNeeded(token: automationTwoFingerSliceReplayToken)
     }
 
     private func updateCallbacks(on view: TimelineTrackpadUIView) {
-        view.onTouchPointsChanged = { points in
-            touchPoints = points
-        }
         view.preservesKeyboardOnTouch = preservesKeyboardOnTouch
         view.onKeyboardPreservingTouchBegan = onKeyboardPreservingTouchBegan
         view.onKeyboardPreservingTouchEnded = onKeyboardPreservingTouchEnded
@@ -70,6 +71,14 @@ struct TimelineTrackpadTouchSurface: UIViewRepresentable {
         view.forcesPlayheadMovementMode = forcesPlayheadMovementMode
     }
 
+    private func updateTouchIndicators(on view: TimelineTrackpadUIView) {
+        view.updateTouchIndicatorAppearance(
+            fillColor: touchPointFillColor,
+            strokeColor: touchPointStrokeColor
+        )
+        view.setTouchIndicatorsEnabled(touchIndicatorsEnabled)
+    }
+
     private func updateAccessibility(on view: TimelineTrackpadUIView) {
         view.isAccessibilityElement = true
         view.accessibilityLabel = accessibilityLabel
@@ -83,6 +92,7 @@ final class TimelineTrackpadUIView: UIView {
     private static var doubleTapMaximumDistance: CGFloat { TimelineTrackpadGesturePolicy.doubleTapMaximumDistance }
     private static let physicalUITouchEventSource = "ui_touch"
     private static let physicalUITouchEventPath = "physical_uikit_callback"
+    private static let touchIndicatorDiameter: CGFloat = 30
 
     enum SuppressedTouchSequence {
         case none
@@ -109,7 +119,6 @@ final class TimelineTrackpadUIView: UIView {
         let distance: CGFloat
     }
 
-    var onTouchPointsChanged: ([TimelineTrackpadTouchPoint]) -> Void = { _ in }
     var preservesKeyboardOnTouch = false {
         didSet {
             let _ = logKeyboardLifecycleFunction()
@@ -184,8 +193,10 @@ final class TimelineTrackpadUIView: UIView {
     private var suppressedTouchSequence: SuppressedTouchSequence = .none
     private var isKeyboardPreservingTouchActive = false
     private var lastPublishedTouchPoints: [TimelineTrackpadTouchPoint] = []
-    private var pendingTouchPoints: [TimelineTrackpadTouchPoint] = []
-    private var hasPendingTouchPointPublish = false
+    private var touchIndicatorLayers: [CAShapeLayer] = []
+    private var touchIndicatorFillColor = UIColor.clear
+    private var touchIndicatorStrokeColor = UIColor.clear
+    private var touchIndicatorsEnabled = true
     private var touchLatencySequenceID = 0
     private let diagnosticSurfaceLifecycleID = UUID()
     private var backgroundAnalysisInteractionGateSource: String {
@@ -233,6 +244,30 @@ final class TimelineTrackpadUIView: UIView {
         isOpaque = false
         isExclusiveTouch = false
         isMultipleTouchEnabled = true
+    }
+
+    func updateTouchIndicatorAppearance(fillColor: UIColor, strokeColor: UIColor) {
+        guard !fillColor.isEqual(touchIndicatorFillColor)
+                || !strokeColor.isEqual(touchIndicatorStrokeColor) else {
+            return
+        }
+        touchIndicatorFillColor = fillColor
+        touchIndicatorStrokeColor = strokeColor
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for indicatorLayer in touchIndicatorLayers {
+            indicatorLayer.fillColor = fillColor.cgColor
+            indicatorLayer.strokeColor = strokeColor.cgColor
+        }
+        CATransaction.commit()
+    }
+
+    func setTouchIndicatorsEnabled(_ isEnabled: Bool) {
+        guard touchIndicatorsEnabled != isEnabled else { return }
+        touchIndicatorsEnabled = isEnabled
+        if !isEnabled {
+            updateTouchIndicatorLayers([])
+        }
     }
 
     func performAutomationTwoFingerSliceReplayIfNeeded(token: Int) {
@@ -1229,7 +1264,7 @@ final class TimelineTrackpadUIView: UIView {
         return start.squaredDistance(to: current)
     }
 
-    private func refreshTouchPoints(immediate: Bool = false) {
+    private func refreshTouchPoints(immediate _: Bool = false) {
         let points: [TimelineTrackpadTouchPoint]
         if activeTouches.count == 1, let activeTouch = activeTouches.first {
             points = [
@@ -1247,26 +1282,39 @@ final class TimelineTrackpadUIView: UIView {
             .sorted { $0.id < $1.id }
         }
         guard points != lastPublishedTouchPoints else { return }
-        pendingTouchPoints = points
-        if immediate {
-            hasPendingTouchPointPublish = false
-            publishPendingTouchPoints()
-            return
-        }
-        guard !hasPendingTouchPointPublish else { return }
-        hasPendingTouchPointPublish = true
-        DispatchQueue.main.async { [weak self] in
-            guard let self else { return }
-            self.hasPendingTouchPointPublish = false
-            self.publishPendingTouchPoints()
-        }
+        lastPublishedTouchPoints = points
+        dragSummaryDiagnostic?.recordTouchIndicatorLayerUpdate()
+        updateTouchIndicatorLayers(points)
     }
 
-    private func publishPendingTouchPoints() {
-        guard pendingTouchPoints != lastPublishedTouchPoints else { return }
-        lastPublishedTouchPoints = pendingTouchPoints
-        dragSummaryDiagnostic?.recordSwiftUIPublish()
-        onTouchPointsChanged(pendingTouchPoints)
+    private func updateTouchIndicatorLayers(_ points: [TimelineTrackpadTouchPoint]) {
+        let visiblePoints = touchIndicatorsEnabled ? points : []
+        while touchIndicatorLayers.count < visiblePoints.count {
+            let indicatorLayer = CAShapeLayer()
+            let diameter = Self.touchIndicatorDiameter
+            indicatorLayer.bounds = CGRect(x: 0, y: 0, width: diameter, height: diameter)
+            indicatorLayer.path = UIBezierPath(
+                ovalIn: CGRect(x: 0, y: 0, width: diameter, height: diameter)
+            ).cgPath
+            indicatorLayer.fillColor = touchIndicatorFillColor.cgColor
+            indicatorLayer.strokeColor = touchIndicatorStrokeColor.cgColor
+            indicatorLayer.lineWidth = 1
+            indicatorLayer.zPosition = 1_000
+            layer.addSublayer(indicatorLayer)
+            touchIndicatorLayers.append(indicatorLayer)
+        }
+
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for (index, indicatorLayer) in touchIndicatorLayers.enumerated() {
+            if index < visiblePoints.count {
+                indicatorLayer.position = visiblePoints[index].position
+                indicatorLayer.isHidden = false
+            } else {
+                indicatorLayer.isHidden = true
+            }
+        }
+        CATransaction.commit()
     }
 
     private func beginTouchLatencySequence() {

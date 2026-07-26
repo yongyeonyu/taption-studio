@@ -1,8 +1,8 @@
-# Taption 01.05.27 (559)
+# Taption 01.05.28 (560)
 
-- Release app version: `01.05.27`
-- Document version: `01.05.27-ios`
-- App build number: `559`
+- Release app version: `01.05.28`
+- Document version: `01.05.28-ios`
+- App build number: `560`
 
 ## Cold Recent-project Photos request coalescing
 
@@ -17,11 +17,11 @@
 - `photo_library_playback_asset_load` distinguishes `photo_kit`, `in_flight`
   and `memory_cache` reuse so cold/warm stage duration and invocation counts
   can be proven without recording the Photos identifier.
-- Three same-device cold Recent-project launches each issued exactly one
-  PhotoKit producer (176.660–178.757 ms), one in-flight reuse
-  (83.418–86.797 ms) and one later memory-cache reuse (2.853–2.911 ms).
-  The interactive shell appeared in 91–95 ms, media attach took 12–13 ms and
-  the complete open took 722–732 ms.
+- Three clean-source same-device cold Recent-project launches each issued
+  exactly one PhotoKit producer (175.211–179.943 ms), one in-flight reuse
+  (83.142–175.471 ms) and one later memory-cache reuse (2.828–2.886 ms).
+  The interactive shell appeared in 91–94 ms, media attach took 12–14 ms and
+  the complete open took 716–811 ms.
 - A Home/Recent open has no project-browser dismissal stage. The timing gate
   now records that explicit `not_presented` event without applying the
   browser-only 40 ms budget; all other stage and ordering gates remain
@@ -76,13 +76,24 @@
   are hosted once and translated by the retained render clock through direct
   `CALayer.transform` mutation; enlarged timelines keep the existing
   three-viewport resident window so GPU surface size remains bounded.
-- Build-559 physical-iPad proof waited for all 162,488 cached waveform peaks
-  before each drag. Forward/return p95 was 2.145/2.534 ms at 0%,
-  2.424/2.761 ms at 50%, and 1.881/2.862 ms at 100%; all six values passed the
-  4.167 ms processing budget. The corresponding maxima were 6.367/4.451 ms,
-  5.966/4.061 ms and 8.003/3.876 ms, so every sample also stayed below one
-  8.333 ms physical display frame. No pending re-entry, render-packet rebuild
-  or snap-index lookup occurred during any drag.
+- The moving 30-point touch indicator is now a reusable GPU-backed
+  `CAShapeLayer` owned by the UIKit touch surface. Its position and theme
+  colors update inside disabled-action layer transactions, so a drag no
+  longer publishes the indicator through `TimelineTrackpadView` SwiftUI state.
+  Drag summaries report the layer-update count and prove the removed SwiftUI
+  publish count independently.
+- Build-560 physical-iPad A/B waited for all 162,488 cached waveform peaks
+  before each drag. At the requested exact 50% scale, forward/return
+  touch-to-visual p95 was 1.925/1.821 ms and the corresponding maxima were
+  7.048/3.316 ms. Both p95 values passed the 4.167 ms processing budget and
+  every 50% sample stayed below one 8.333 ms physical display frame.
+- The same 50% drags changed the touch-indicator path from 33/36 SwiftUI
+  publishes in the clean build-559 control to 0/0 in build 560, while the
+  retained `CAShapeLayer` handled 42/44 position updates. Callback work stayed
+  in budget; the 116–232 ms gaps between some callbacks reflect the physical
+  XCUI driver's sparse event-delivery cadence and are not counted as app
+  processing time. No pending re-entry, render-packet rebuild or snap-index
+  lookup occurred during either drag.
 - The 0%, 50% and 100% screenshots show the waveform, two clips, timed
   subtitle blocks and internal subtitle text still painted after the frame
   movement. The selected editor row, video subtitle overlay and fixed-center

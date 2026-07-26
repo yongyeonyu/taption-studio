@@ -298,13 +298,22 @@ final class WaveformSpeechRegionAsyncLoaderTests: XCTestCase {
             )
         }
 
-        await Task.yield()
+        var joinedWaiterCount = 0
+        for _ in 0..<1_000 {
+            joinedWaiterCount = await WaveformSpeechRegionAsyncLoader
+                .inFlightWaiterCountForTesting(request: secondRequest)
+            if joinedWaiterCount >= 2 {
+                break
+            }
+            await Task.yield()
+        }
         await pause.resume()
 
         let firstResult = await firstTask.value
         let secondResult = await secondTask.value
 
         let invocationCount = await counter.currentValue()
+        XCTAssertEqual(joinedWaiterCount, 2)
         XCTAssertEqual(invocationCount, 1)
         XCTAssertEqual(firstResult.extraction.speechRanges, [expectedRange])
         XCTAssertEqual(secondResult.extraction.speechRanges, [expectedRange])

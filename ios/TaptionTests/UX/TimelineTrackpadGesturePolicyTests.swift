@@ -56,6 +56,7 @@ struct TimelineTrackpadGesturePolicyTests {
         )
         diagnostic.recordModelCommit(mode: "pan")
         diagnostic.recordSwiftUIPublish()
+        diagnostic.recordTouchIndicatorLayerUpdate()
 
         let fields = diagnostic.fields(
             endedUptime: 100.050,
@@ -82,6 +83,7 @@ struct TimelineTrackpadGesturePolicyTests {
         #expect(fields["snap_candidate_lookup_count"] == .int(0))
         #expect(fields["render_packet_rebuild_count"] == .int(0))
         #expect(fields["swiftui_publish_count_per_drag"] == .int(1))
+        #expect(fields["touch_indicator_layer_update_count_per_drag"] == .int(1))
         let gestureIntentLockMS = Self.doubleValue(fields["gesture_intent_lock_ms"]) ?? -1
         #expect(gestureIntentLockMS > 11.9)
         #expect(gestureIntentLockMS < 12.1)
@@ -154,6 +156,37 @@ struct TimelineTrackpadGesturePolicyTests {
 
         #expect(diagnostic.changedTouchCount == 4)
         #expect(diagnostic.maxChangedTouchCount == 2)
+    }
+
+    @Test func calayerTouchIndicatorDoesNotPublishSwiftUIState() {
+        var diagnostic = TimelineTrackpadDragSummaryDiagnostic(
+            sequenceID: 44,
+            beganUptime: 300
+        )
+        diagnostic.recordTouchIndicatorLayerUpdate()
+
+        let fields = diagnostic.fields(
+            endedUptime: 300.010,
+            phase: "ended",
+            touchCount: 0,
+            mode: "pan",
+            inputKind: "touch",
+            screenMode: "editor",
+            location: .zero,
+            allowsTwoFingerSlice: true,
+            preservesKeyboard: false
+        )
+
+        #expect(fields["swiftui_publish_count_per_drag"] == .int(0))
+        #expect(
+            fields["swiftui_publish_count_source"]
+                == .string("trackpad_touch_indicator_calayer")
+        )
+        #expect(fields["touch_indicator_layer_update_count_per_drag"] == .int(1))
+        #expect(
+            fields["touch_indicator_layer_update_source"]
+                == .string("trackpad_touch_indicator_calayer")
+        )
     }
 
     @Test func touchLatencyDiagnosticFieldsExposeTimingAndPredictionCounters() {

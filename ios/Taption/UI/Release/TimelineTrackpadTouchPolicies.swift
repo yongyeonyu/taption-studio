@@ -262,6 +262,7 @@ nonisolated struct TimelineTrackpadDragSummaryDiagnostic: Equatable {
     var visualCallbackCount = 0
     var modelCommitCount = 0
     var swiftUIPublishCount = 0
+    var touchIndicatorLayerUpdateCount = 0
     private var gestureIntentLockMilliseconds: Double?
     private var firstPreviewMilliseconds: Double?
     private var visualLatencyValues: [Double] = []
@@ -350,6 +351,10 @@ nonisolated struct TimelineTrackpadDragSummaryDiagnostic: Equatable {
 
     mutating func recordSwiftUIPublish() {
         swiftUIPublishCount += 1
+    }
+
+    mutating func recordTouchIndicatorLayerUpdate() {
+        touchIndicatorLayerUpdateCount += 1
     }
 
     mutating func recordGestureIntentLock(lockedUptime: CFTimeInterval) {
@@ -515,7 +520,17 @@ nonisolated struct TimelineTrackpadDragSummaryDiagnostic: Equatable {
             "render_packet_rebuild_count": .int(0),
             "render_packet_rebuild_count_source": .string("not_observed_by_touch_surface"),
             "swiftui_publish_count_per_drag": .int(swiftUIPublishCount),
-            "swiftui_publish_count_source": .string("trackpad_touch_point_state_updates"),
+            "swiftui_publish_count_source": .string(
+                swiftUIPublishCount == 0
+                    ? "trackpad_touch_indicator_calayer"
+                    : "trackpad_touch_point_state_updates"
+            ),
+            "touch_indicator_layer_update_count_per_drag": .int(
+                touchIndicatorLayerUpdateCount
+            ),
+            "touch_indicator_layer_update_source": .string(
+                "trackpad_touch_indicator_calayer"
+            ),
             "x": .double(Double(location.x)),
             "y": .double(Double(location.y)),
             "allows_two_finger_slice": .bool(allowsTwoFingerSlice),
@@ -554,4 +569,3 @@ nonisolated struct TimelineTrackpadDragSummaryDiagnostic: Equatable {
         return (milliseconds * 100).rounded() / 100
     }
 }
-
