@@ -44,7 +44,7 @@ run_xcodebuild_quiet "$BUILD_LOG_PATH" \
   -project "$PROJECT_PATH" \
   -scheme "$SCHEME" \
   -configuration "$CONFIGURATION" \
-  -destination "platform=iOS,id=$DEVICE_ID" \
+  -destination "generic/platform=iOS" \
   -derivedDataPath "$DERIVED_DATA_PATH" \
   build
 
@@ -52,13 +52,13 @@ BUILT_PRODUCTS_DIR="$(read_xcode_build_setting BUILT_PRODUCTS_DIR "$BUILD_SETTIN
   -project "$PROJECT_PATH" \
   -scheme "$SCHEME" \
   -configuration "$CONFIGURATION" \
-  -destination "platform=iOS,id=$DEVICE_ID" \
+  -destination "generic/platform=iOS" \
   -derivedDataPath "$DERIVED_DATA_PATH")"
 FULL_PRODUCT_NAME="$(read_xcode_build_setting FULL_PRODUCT_NAME "$BUILD_SETTINGS_LOG_PATH" \
   -project "$PROJECT_PATH" \
   -scheme "$SCHEME" \
   -configuration "$CONFIGURATION" \
-  -destination "platform=iOS,id=$DEVICE_ID" \
+  -destination "generic/platform=iOS" \
   -derivedDataPath "$DERIVED_DATA_PATH")"
 APP_PATH="$BUILT_PRODUCTS_DIR/$FULL_PRODUCT_NAME"
 
