@@ -845,14 +845,26 @@ extension ContentViewModelTests {
             fps: 30,
             resolution: CGSize(width: 1280, height: 720)
         )
-        let removedSubtitleID = UUID()
+        let unaffectedSubtitleID = UUID(uuidString: "00000000-0000-0000-0000-000000000801")!
+        let removedSubtitleID = UUID(uuidString: "00000000-0000-0000-0000-000000000803")!
         model.subtitles = [
-            SubtitleSegment(index: 1, start: 0.4, end: 0.9, text: "first"),
+            SubtitleSegment(
+                id: unaffectedSubtitleID,
+                index: 1,
+                start: 0.4,
+                end: 0.9,
+                text: "first"
+            ),
             SubtitleSegment(index: 2, start: 1.8, end: 2.2, text: "left remainder"),
             SubtitleSegment(id: removedSubtitleID, index: 3, start: 2.2, end: 2.8, text: "removed"),
             SubtitleSegment(index: 4, start: 2.8, end: 3.2, text: "right remainder"),
             SubtitleSegment(index: 5, start: 3.2, end: 3.8, text: "after")
         ]
+        let subtitlesBefore = model.subtitles
+        let unaffectedFrameChecksumBefore = FrameClockSync.segmentFrameRange(
+            for: try #require(model.subtitles.first(where: { $0.id == unaffectedSubtitleID })),
+            fps: 30
+        )
         model.selectedSubtitleID = removedSubtitleID
         model.waveformSpeechRanges = [
             WaveformSpeechRange(start: 0.5, end: 1.0),
@@ -879,6 +891,15 @@ extension ContentViewModelTests {
         #expect(abs(model.subtitles[2].end - 2.2) < 0.0001)
         #expect(abs(model.subtitles[3].start - 2.2) < 0.0001)
         #expect(abs(model.subtitles[3].end - 2.8) < 0.0001)
+        let unaffectedSubtitleAfter = try #require(
+            model.subtitles.first(where: { $0.id == unaffectedSubtitleID })
+        )
+        #expect(unaffectedSubtitleAfter.id == unaffectedSubtitleID)
+        #expect(unaffectedSubtitleAfter.text == "first")
+        #expect(
+            FrameClockSync.segmentFrameRange(for: unaffectedSubtitleAfter, fps: 30)
+                == unaffectedFrameChecksumBefore
+        )
         #expect(model.waveformSpeechRanges == [
             WaveformSpeechRange(start: 0.5, end: 1.0),
             WaveformSpeechRange(start: 1.8, end: 2.0),
@@ -909,7 +930,7 @@ extension ContentViewModelTests {
         #expect(model.undoSubtitleEdit())
         #expect(model.nleTimelineClips.map(\.timelineStartFrame) == [0, 90])
         #expect(model.nleTimelineClips.map(\.timelineEndFrame) == [90, 150])
-        #expect(model.subtitles.map(\.text) == ["first", "left remainder", "removed", "right remainder", "after"])
+        #expect(model.subtitles == subtitlesBefore)
         #expect(model.waveformSpeechRanges == [
             WaveformSpeechRange(start: 0.5, end: 1.0),
             WaveformSpeechRange(start: 1.8, end: 2.2),

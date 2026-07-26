@@ -5,18 +5,6 @@ proof and logs in Git or `ios/Reports/`.
 
 ## P0 — editor correctness and responsiveness
 
-### Single-track NLE clip editing
-
-- Selecting a clip exposes trim arrows. Moving an arrow changes that clip edge
-  and the subtitle touching the edge as one undoable operation.
-- Unrelated subtitle ID/text/frame checksums must remain unchanged.
-- Save, exit and reopen must preserve semantic clip ranges, subtitle timing and
-  the cut-boundary delete control.
-- A cut or trim must reuse existing waveform/VAD data and avoid rebuilding the
-  whole timeline or composition per gesture update.
-- Current synthetic connected-iPad trim proof is retained in `ios/Reports`;
-  direct owner-finger shorten/extend proof remains open.
-
 ### Timeline navigation and geometry
 
 - In normal mode and software/external-keyboard edit mode, keep the complete

@@ -1737,6 +1737,16 @@ extension ContentViewModelTests {
         #expect(reopened.nleTimelineClips.map(\.sourceStartFrame) == [0, 30, 0])
         #expect(reopened.nleTimelineClips.map(\.sourceEndFrame) == [30, 55, 60])
         #expect(reopened.selectedNLEClipID == "clip_0_first_cut_30")
+        #expect(
+            NLEClipCutBoundaryMergeDisplayPolicy.mergeEligibleSeamClipIDs(
+                in: reopened.nleTimelineClips
+            ) == ["clip_0_first"]
+        )
+        #expect(
+            NLEClipCutBoundaryMergeDisplayPolicy.mergeEligibleSeamFrames(
+                in: reopened.nleTimelineClips
+            ) == [30]
+        )
         #expect(reopened.selectedVideoURL?.standardizedFileURL == firstURL.standardizedFileURL)
         #expect(reopened.nleRuntimeAssetByClipID.keys.sorted() == expectedIDs)
         #expect(reopenedRecorder.events.contains { event, fields in
