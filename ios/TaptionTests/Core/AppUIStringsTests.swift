@@ -423,6 +423,12 @@ struct AppUIStringsTests {
             "Import Project",
             "Open Project"
         ])
+        #expect(AppUIStrings.projectExportTaptionTitle == "Export Taption Project")
+        #expect(AppUIStrings.projectExportIncludeVideo == "Include Video")
+        #expect(
+            AppUIStrings.projectImportAmbiguousMessage
+                == "Select a folder that contains exactly one project."
+        )
     }
 
     @Test func voiceBoundaryStringsStayEnglishAndActionable() {

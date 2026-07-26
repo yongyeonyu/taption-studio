@@ -70,6 +70,25 @@ struct LocalAISSProjectFile: Equatable, Sendable {
     let modifiedAt: Date
 }
 
+nonisolated struct TaptionProjectExportSnapshot: Equatable, Sendable {
+    let temporaryDirectoryURL: URL
+    let projectFolderURL: URL
+}
+
+nonisolated enum TaptionProjectFolderTransferError: LocalizedError {
+    case invalidProject
+    case missingAssets
+
+    var errorDescription: String? {
+        switch self {
+        case .invalidProject:
+            return "This Taption project is invalid."
+        case .missingAssets:
+            return "This Taption project is missing its assets."
+        }
+    }
+}
+
 struct LocalAISSProjectStore {
     let projectDirectoryURL: URL
     private let fileManager: FileManager
@@ -136,6 +155,136 @@ struct LocalAISSProjectStore {
                 return lhs.url.lastPathComponent < rhs.url.lastPathComponent
             }
             return lhs.modifiedAt > rhs.modifiedAt
+        }
+    }
+
+    /// Copies a live managed project into a private immutable export snapshot.
+    /// Only the native `.fcpxml` and its generated asset tree are included;
+    /// source media remains an external reference by project-format contract.
+    nonisolated static func makeExportSnapshot(
+        of url: URL,
+        fileManager: FileManager = .default
+    ) throws -> TaptionProjectExportSnapshot {
+        let projectURL = url.standardizedFileURL
+        let stem = projectURL.deletingPathExtension().lastPathComponent
+        guard projectURL.pathExtension.lowercased() == "fcpxml",
+              projectURL.deletingLastPathComponent().lastPathComponent == stem,
+              fileManager.fileExists(atPath: projectURL.path) else {
+            throw TaptionProjectFolderTransferError.invalidProject
+        }
+        let sourceAssetsURL = TaptionFCPXMLProjectWriter.assetsDirectoryURL(for: projectURL)
+        guard fileManager.fileExists(atPath: sourceAssetsURL.path) else {
+            throw TaptionProjectFolderTransferError.missingAssets
+        }
+        guard try TaptionFCPXMLProjectAssetsReader.validatedState(
+            for: projectURL,
+            fileManager: fileManager
+        ) != nil else {
+            throw TaptionProjectFolderTransferError.invalidProject
+        }
+
+        let temporaryDirectoryURL = fileManager.temporaryDirectory
+            .appendingPathComponent("TaptionProjectExports", isDirectory: true)
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let projectFolderURL = temporaryDirectoryURL
+            .appendingPathComponent(
+                projectURL.deletingPathExtension().lastPathComponent,
+                isDirectory: true
+            )
+        do {
+            try fileManager.createDirectory(
+                at: projectFolderURL,
+                withIntermediateDirectories: true
+            )
+            try fileManager.copyItem(
+                at: projectURL,
+                to: projectFolderURL.appendingPathComponent(projectURL.lastPathComponent)
+            )
+            try fileManager.copyItem(
+                at: sourceAssetsURL,
+                to: projectFolderURL.appendingPathComponent(
+                    sourceAssetsURL.lastPathComponent,
+                    isDirectory: true
+                )
+            )
+            return TaptionProjectExportSnapshot(
+                temporaryDirectoryURL: temporaryDirectoryURL,
+                projectFolderURL: projectFolderURL
+            )
+        } catch {
+            try? fileManager.removeItem(at: temporaryDirectoryURL)
+            throw error
+        }
+    }
+
+    /// Imports a validated native project as a new managed local project.
+    /// Validation happens before any destination is created; collisions are
+    /// restemmed as a unit so manifest paths and canonical SRT names stay valid.
+    func importTaptionProject(at url: URL) throws -> URL {
+        let sourceProjectURL = url.standardizedFileURL
+        guard sourceProjectURL.pathExtension.lowercased() == "fcpxml",
+              fileManager.fileExists(atPath: sourceProjectURL.path),
+              try TaptionFCPXMLProjectAssetsReader.validatedState(
+                for: sourceProjectURL,
+                fileManager: fileManager
+              ) != nil else {
+            throw TaptionProjectFolderTransferError.invalidProject
+        }
+        if isManagedProjectURL(sourceProjectURL) {
+            return sourceProjectURL
+        }
+
+        let sourceAssetsURL = TaptionFCPXMLProjectWriter.assetsDirectoryURL(
+            for: sourceProjectURL
+        )
+        guard fileManager.fileExists(atPath: sourceAssetsURL.path) else {
+            throw TaptionProjectFolderTransferError.missingAssets
+        }
+
+        try fileManager.createDirectory(
+            at: projectDirectoryURL,
+            withIntermediateDirectories: true
+        )
+        let oldStem = sourceProjectURL.deletingPathExtension().lastPathComponent
+        let newStem = uniqueProjectStem(preferred: safeFilenameStem(oldStem))
+        let destinationFolderURL = projectDirectoryURL
+            .appendingPathComponent(newStem, isDirectory: true)
+        let destinationProjectURL = destinationFolderURL
+            .appendingPathComponent("\(newStem).fcpxml")
+            .standardizedFileURL
+        let destinationAssetsURL = TaptionFCPXMLProjectWriter.assetsDirectoryURL(
+            for: destinationProjectURL
+        )
+
+        do {
+            try fileManager.createDirectory(
+                at: destinationFolderURL,
+                withIntermediateDirectories: false
+            )
+            try fileManager.copyItem(
+                at: sourceProjectURL,
+                to: destinationProjectURL
+            )
+            try fileManager.copyItem(
+                at: sourceAssetsURL,
+                to: destinationAssetsURL
+            )
+            if oldStem != newStem {
+                try renameStemDerivedAssetFiles(
+                    in: destinationAssetsURL,
+                    oldStem: oldStem,
+                    newStem: newStem
+                )
+                rewriteManifestAfterStemChange(
+                    projectURL: destinationProjectURL,
+                    oldStem: oldStem,
+                    newStem: newStem
+                )
+            }
+            return destinationProjectURL
+        } catch {
+            try? fileManager.removeItem(at: destinationFolderURL)
+            throw error
         }
     }
 

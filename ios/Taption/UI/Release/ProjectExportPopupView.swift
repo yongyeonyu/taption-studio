@@ -5,6 +5,7 @@ import SwiftUI
 struct ProjectExportPopupView: View {
     @Binding var includeVideo: Bool
     @Binding var targetIsMacbook: Bool
+    let onExportTaption: () -> Void
     let onExportLuma: () -> Void
     let onExportFinalCut: () -> Void
 
@@ -21,6 +22,12 @@ struct ProjectExportPopupView: View {
                     .font(.system(size: 18, weight: .bold))
                     .foregroundStyle(editorInterfaceSettings.palette.primaryText)
             }
+
+            exportRow(
+                title: AppUIStrings.projectExportTaptionTitle,
+                accessibilityIdentifier: "button.project_export.taption",
+                action: onExportTaption
+            )
 
             exportRow(
                 title: AppUIStrings.projectExportLumaTitle,

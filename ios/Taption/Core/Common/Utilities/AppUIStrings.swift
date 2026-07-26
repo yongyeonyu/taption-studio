@@ -40,12 +40,24 @@ enum AppUIStrings {
     static let projectMenuOpen = "Open Project"
     static let projectMenuItems = [projectMenuExport, projectMenuImport, projectMenuOpen]
     static let projectExportPopupTitle = "Export Project"
+    static let projectExportTaptionTitle = "Export Taption Project"
     static let projectExportLumaTitle = "Export to LumaFusion Project"
     static let projectExportFinalCutTitle = "Export to Final Cut Project"
     static let projectExportOutputButton = "Export"
     static let projectExportIncludeVideo = "Include Video"
     static let projectExportTargetIPad = "For iPad"
     static let projectExportTargetMacBook = "For MacBook"
+    static let taptionProjectExportPreparingMessage = "Preparing Taption project..."
+    static func taptionProjectExportReadyMessage(_ name: String) -> String {
+        "Taption project ready: \(name)"
+    }
+    static func taptionProjectExportCompletedMessage(_ name: String) -> String {
+        "Taption project exported: \(name)"
+    }
+    static let taptionProjectExportCancelledMessage = "Taption project export cancelled."
+    static func taptionProjectExportFailed(_ reason: String) -> String {
+        "Taption project export failed: \(reason)"
+    }
     static let lumaMenuTitle = "Luma"
     static let lumaAddToProjectMenuTitle = "Add to Project"
     static let lumaNewProjectMenuTitle = "New Project"
@@ -247,6 +259,10 @@ enum AppUIStrings {
     static let projectBrowserMetadataTemplate = "{value1}: {value2}"
     static let projectImportEmptyTitle = "Import Project"
     static let projectImportEmptyMessage = "Project is empty."
+    static let projectImportAmbiguousMessage =
+        "Select a folder that contains exactly one project."
+    static let projectImportUnsupportedMessage =
+        "This project format is unsupported or invalid."
     static let projectBrowserDeleteTitle = "Delete"
     static let projectBrowserDeleteFailedMessage = "Project delete failed."
     static let projectCardRenameTitle = "Rename"

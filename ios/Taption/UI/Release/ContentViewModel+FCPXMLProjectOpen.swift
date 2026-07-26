@@ -35,7 +35,8 @@ extension ContentViewModel {
     /// a missing/moved source degrades to a timeline + subtitles view without
     /// the video (no crash). Reconnecting moved media (prompt for the original)
     /// is a follow-up gated on the owner's policy decision.
-    func loadFCPXMLProject(from url: URL) {
+    @discardableResult
+    func loadFCPXMLProject(from url: URL) -> Bool {
         let openStartedUptime = ProcessInfo.processInfo.systemUptime
         let projectOpenTraceContext = currentProjectOpenTraceContext()
         scheduleProjectOpenMainActorResponsivenessProbe(
@@ -44,7 +45,6 @@ extension ContentViewModel {
             context: projectOpenTraceContext
         )
         var phaseStartedUptime = openStartedUptime
-        flushAutosaveBackupIfNeeded(reason: SubtitleAutosaveTrigger.importReplace.rawValue)
         let didAccess = url.startAccessingSecurityScopedResource()
         defer {
             if didAccess {
@@ -84,6 +84,9 @@ extension ContentViewModel {
                     "segment_count": .int(fastPlan.importedSubtitles.count)
                 ]
             )
+            flushAutosaveBackupIfNeeded(
+                reason: SubtitleAutosaveTrigger.importReplace.rawValue
+            )
             applyOpenedFCPXMLProject(fastPlan)
             _ = logProjectOpenMainActorPhase(
                 "project_apply_returned",
@@ -93,7 +96,7 @@ extension ContentViewModel {
                 context: projectOpenTraceContext,
                 fields: ["fast_path": .bool(true)]
             )
-            return
+            return true
         }
         phaseStartedUptime = logProjectOpenMainActorPhase(
             "validated_frame_sidecar_plan",
@@ -114,7 +117,7 @@ extension ContentViewModel {
                     "reason": .string("unreadable")
                 ]
             )
-            return
+            return false
         }
         phaseStartedUptime = logProjectOpenMainActorPhase(
             "canonical_fcpxml_read",
@@ -135,6 +138,21 @@ extension ContentViewModel {
             phaseStartedUptime: phaseStartedUptime,
             openStartedUptime: openStartedUptime,
             context: projectOpenTraceContext
+        )
+        guard Self.isSupportedProjectImport(parsed, xml: xml) else {
+            statusMessage = AppUIStrings.projectImportUnsupportedMessage
+            logAutomation(
+                "fcpxml_project_load_failed",
+                fields: [
+                    "filename": .string(AutomationLogger.pathTail(url)),
+                    "status": .string("unsupported"),
+                    "reason": .string("invalid_or_unsupported_structure")
+                ]
+            )
+            return false
+        }
+        flushAutosaveBackupIfNeeded(
+            reason: SubtitleAutosaveTrigger.importReplace.rawValue
         )
 
         // Taption-authored projects validate every `<name>.assets` hash before
@@ -258,7 +276,13 @@ extension ContentViewModel {
                 assetState: assetState,
                 projectUserSettings: projectUserSettings,
                 projectAssetStateWasReset: projectAssetStateWasReset,
-                persistsSourceProject: true,
+                persistsSourceProject:
+                    localProjectStore.isManagedProjectURL(url)
+                    || FileManager.default.fileExists(
+                        atPath: TaptionFCPXMLProjectWriter
+                            .manifestURL(for: url)
+                            .path
+                    ),
                 isFastPath: false
             )
         )
@@ -270,5 +294,24 @@ extension ContentViewModel {
             context: projectOpenTraceContext,
             fields: ["fast_path": .bool(false)]
         )
+        return true
+    }
+
+    /// The current compatibility adapter requires one positive-duration video
+    /// spine and resolvable asset references. Fail before replacing any editor
+    /// state when a foreign/partial XML does not meet that contract.
+    nonisolated static func isSupportedProjectImport(
+        _ parsed: FinalCutProjectImport.ParsedProject,
+        xml: String
+    ) -> Bool {
+        guard xml.localizedCaseInsensitiveContains("<fcpxml"),
+              !parsed.clips.isEmpty else {
+            return false
+        }
+        return parsed.clips.allSatisfy { clip in
+            clip.durationFrame > 0
+                && !clip.assetRef.isEmpty
+                && parsed.assetSources[clip.assetRef]?.isEmpty == false
+        }
     }
 }

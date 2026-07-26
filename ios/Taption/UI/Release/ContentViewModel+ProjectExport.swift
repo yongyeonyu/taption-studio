@@ -2,7 +2,8 @@ import Foundation
 
 // MARK: - "프로젝트" menu → 프로젝트 내보내기 popup (owner 2026-07-21)
 //
-// One popup exposes both third-party exports:
+// One popup exposes the native project and both third-party exports:
+//   • Taption project folder             [Export]
 //   • 루마퓨전 프로젝트로 내보내기  [출력]
 //   • 파이널컷 프로젝트로 내보내기  [출력]  + 영상 제외(기본 ON) + 맥북/아이패드(기본 아이패드)
 //
@@ -24,6 +25,113 @@ extension ContentViewModel {
 
     func dismissProjectExportPopup() {
         isProjectExportPopupPresented = false
+    }
+
+    /// Saves the latest editor state, snapshots the complete native project
+    /// folder (`.fcpxml` + generated assets), then lets Files copy that folder.
+    /// Export never exposes or moves the live managed folder.
+    func exportCurrentTaptionProject() {
+        isProjectExportPopupPresented = false
+        guard taptionProjectExportTask == nil else { return }
+        clearPreparedTaptionProjectExport(removeFiles: true)
+        statusMessage = AppUIStrings.taptionProjectExportPreparingMessage
+
+        taptionProjectExportTask = Task { [weak self] in
+            guard let self else { return }
+            guard await self.saveCurrentProjectAsFCPXMLForSaveAction(
+                reason: "native_project_export"
+            ), let projectURL = self.loadedAISSProjectURL else {
+                self.taptionProjectExportTask = nil
+                return
+            }
+
+            do {
+                let prepared = try await Task.detached(priority: .userInitiated) {
+                    try LocalAISSProjectStore.makeExportSnapshot(of: projectURL)
+                }.value
+                guard !Task.isCancelled else {
+                    try? FileManager.default.removeItem(at: prepared.temporaryDirectoryURL)
+                    self.taptionProjectExportTask = nil
+                    return
+                }
+                self.taptionProjectExportPreparedDirectoryURL = prepared.temporaryDirectoryURL
+                self.taptionProjectExportPreparedURL = prepared.projectFolderURL
+                self.isTaptionProjectExportPickerPresented = true
+                self.statusMessage = AppUIStrings.taptionProjectExportReadyMessage(
+                    prepared.projectFolderURL.lastPathComponent
+                )
+                self.logAutomation(
+                    "taption_project_export_prepared",
+                    fields: [
+                        "status": .string("ok"),
+                        "folder": .string(
+                            AutomationLogger.pathTail(prepared.projectFolderURL)
+                        )
+                    ]
+                )
+            } catch {
+                self.clearPreparedTaptionProjectExport(removeFiles: true)
+                self.statusMessage = AppUIStrings.taptionProjectExportFailed(
+                    error.localizedDescription
+                )
+                self.logAutomation(
+                    "taption_project_export_prepared",
+                    fields: [
+                        "status": .string("error"),
+                        "reason": .string(error.localizedDescription)
+                    ]
+                )
+            }
+            self.taptionProjectExportTask = nil
+        }
+    }
+
+    func handleTaptionProjectExportPickerCompletion(_ result: Result<URL, Error>) {
+        isTaptionProjectExportPickerPresented = false
+        switch result {
+        case .success(let url):
+            statusMessage = AppUIStrings.taptionProjectExportCompletedMessage(
+                url.lastPathComponent
+            )
+            logAutomation(
+                "taption_project_export_completed",
+                fields: [
+                    "status": .string("ok"),
+                    "folder": .string(AutomationLogger.pathTail(url))
+                ]
+            )
+        case .failure(let error):
+            let nsError = error as NSError
+            if nsError.domain == NSCocoaErrorDomain,
+               nsError.code == CocoaError.userCancelled.rawValue {
+                statusMessage = AppUIStrings.taptionProjectExportCancelledMessage
+                logAutomation(
+                    "taption_project_export_completed",
+                    fields: ["status": .string("cancelled")]
+                )
+            } else {
+                statusMessage = AppUIStrings.taptionProjectExportFailed(
+                    error.localizedDescription
+                )
+                logAutomation(
+                    "taption_project_export_completed",
+                    fields: [
+                        "status": .string("error"),
+                        "reason": .string(error.localizedDescription)
+                    ]
+                )
+            }
+        }
+        clearPreparedTaptionProjectExport(removeFiles: true)
+    }
+
+    func clearPreparedTaptionProjectExport(removeFiles: Bool) {
+        if removeFiles, let taptionProjectExportPreparedDirectoryURL {
+            try? FileManager.default.removeItem(at: taptionProjectExportPreparedDirectoryURL)
+        }
+        taptionProjectExportPreparedDirectoryURL = nil
+        taptionProjectExportPreparedURL = nil
+        isTaptionProjectExportPickerPresented = false
     }
 
     /// 파이널컷 프로젝트로 내보내기 "출력".

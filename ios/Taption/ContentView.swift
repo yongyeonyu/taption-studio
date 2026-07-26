@@ -129,6 +129,16 @@ struct ContentView: View {
     }
 
     @ViewBuilder
+    private var taptionProjectExportPickerSheet: some View {
+        if let exportURL = model.taptionProjectExportPreparedURL {
+            TaptionProjectExportPickerView(
+                exportURL: exportURL,
+                onCompletion: model.handleTaptionProjectExportPickerCompletion
+            )
+        }
+    }
+
+    @ViewBuilder
     private var lumaExportPickerSheet: some View {
         if let exportURL = model.lumaPreparedPrimaryURL {
             LumaProjectExportPickerView(
@@ -193,6 +203,7 @@ struct ContentView: View {
                         set: { model.fcpExportExcludeVideo = !$0 }
                     ),
                     targetIsMacbook: $model.fcpExportTargetIsMacbook,
+                    onExportTaption: { model.exportCurrentTaptionProject() },
                     onExportLuma: { model.exportProjectAsLuma() },
                     onExportFinalCut: { model.exportProjectAsFinalCut() }
                 )
@@ -327,9 +338,8 @@ struct ContentView: View {
         presentForcedHelpIfNeeded()
     }
 
-    private var mainNavigationStack: some View {
-        NavigationStack {
-            mainViewContent
+    private var mainNavigationPresentationBase: some View {
+        mainViewContent
                 .environment(\.appUILocalization, appUILocalization)
                 .environment(\.projectOpenRowTouchDownHandler) { entry, surface in
                     model.recordProjectRowTouchDown(entry, surface: surface)
@@ -378,11 +388,25 @@ struct ContentView: View {
                 }
                 .background {
                     Color.clear.sheet(
+                        isPresented: model.previewMode
+                            ? .constant(false)
+                            : $model.isTaptionProjectExportPickerPresented
+                    ) {
+                        taptionProjectExportPickerSheet
+                    }
+                }
+                .background {
+                    Color.clear.sheet(
                         isPresented: model.previewMode ? .constant(false) : $model.isLumaExportPickerPresented
                     ) {
                         lumaExportPickerSheet
                     }
                 }
+    }
+
+    private var mainNavigationStack: some View {
+        NavigationStack {
+            mainNavigationPresentationBase
                 .confirmationDialog(
                     lumaPromptTitle,
                     isPresented: lumaTrackPromptPresentedBinding,
@@ -1243,6 +1267,44 @@ private struct FCPXMLExportPickerView: UIViewControllerRepresentable {
 
         func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
             onCompletion(.success(urls.isEmpty ? exportURLs : urls))
+        }
+
+        func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+            onCompletion(.failure(CocoaError(.userCancelled)))
+        }
+    }
+}
+
+private struct TaptionProjectExportPickerView: UIViewControllerRepresentable {
+    let exportURL: URL
+    let onCompletion: (Result<URL, Error>) -> Void
+
+    func makeUIViewController(context: Context) -> UIDocumentPickerViewController {
+        let picker = UIDocumentPickerViewController(
+            forExporting: [exportURL],
+            asCopy: true
+        )
+        picker.delegate = context.coordinator
+        return picker
+    }
+
+    func updateUIViewController(_ uiViewController: UIDocumentPickerViewController, context: Context) {}
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(exportURL: exportURL, onCompletion: onCompletion)
+    }
+
+    final class Coordinator: NSObject, UIDocumentPickerDelegate {
+        private let exportURL: URL
+        private let onCompletion: (Result<URL, Error>) -> Void
+
+        init(exportURL: URL, onCompletion: @escaping (Result<URL, Error>) -> Void) {
+            self.exportURL = exportURL
+            self.onCompletion = onCompletion
+        }
+
+        func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+            onCompletion(.success(urls.first ?? exportURL))
         }
 
         func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {

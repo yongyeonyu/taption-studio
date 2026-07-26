@@ -988,6 +988,26 @@
 "projectImportEmptyMessage" = "Project is empty.";
 "Project is empty." = "Project is empty.";
 "projectExportIncludeVideo" = "Include Video";
+"projectExportTaptionTitle" = "Export Taption Project";
+"Export Taption Project" = "Export Taption Project";
+"taptionProjectExportPreparingMessage" = "Preparing Taption project...";
+"Preparing Taption project..." = "Preparing Taption project...";
+"taptionProjectExportReadyMessage" = "Taption project ready: {value1}";
+"Taption project ready: {value1}" = "Taption project ready: {value1}";
+"taptionProjectExportCompletedMessage" = "Taption project exported: {value1}";
+"Taption project exported: {value1}" = "Taption project exported: {value1}";
+"taptionProjectExportCancelledMessage" = "Taption project export cancelled.";
+"Taption project export cancelled." = "Taption project export cancelled.";
+"taptionProjectExportFailed" = "Taption project export failed: {value1}";
+"Taption project export failed: {value1}" = "Taption project export failed: {value1}";
+"projectImportAmbiguousMessage" = "Select a folder that contains exactly one project.";
+"Select a folder that contains exactly one project." = "Select a folder that contains exactly one project.";
+"projectImportUnsupportedMessage" = "This project format is unsupported or invalid.";
+"This project format is unsupported or invalid." = "This project format is unsupported or invalid.";
+"derived_taptionprojectfoldertransfererror_invalid" = "This Taption project is invalid.";
+"This Taption project is invalid." = "This Taption project is invalid.";
+"derived_taptionprojectfoldertransfererror_assets" = "This Taption project is missing its assets.";
+"This Taption project is missing its assets." = "This Taption project is missing its assets.";
 
 /* Screen: settings */
 "derived_editorsettingspopupview_47_ea1d3df2" = "Control";

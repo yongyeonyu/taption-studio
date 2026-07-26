@@ -261,6 +261,8 @@ extension ContentViewModel {
         mediaOpenPreparationTask = nil
         subtitleVideoExportTask?.cancel()
         subtitleVideoExportTask = nil
+        taptionProjectExportTask?.cancel()
+        taptionProjectExportTask = nil
         lumaProjectPreparationTask?.cancel()
         lumaProjectPreparationTask = nil
         lumaProjectPreparationID = nil
@@ -269,6 +271,7 @@ extension ContentViewModel {
         cancelBackgroundCutBoundaryDetection(reason: "exit_editor_session")
         cancelSpeakerDiarization(reason: "exit_editor_session")
         clearPreparedSubtitleVideoExport(removeFile: true)
+        clearPreparedTaptionProjectExport(removeFiles: true)
         if let lumaPreparedDirectoryURL {
             try? FileManager.default.removeItem(at: lumaPreparedDirectoryURL)
         }

@@ -40,6 +40,172 @@ import Testing
 }
 
 @MainActor
+@Suite struct ProjectFolderImportSafetyTests {
+    @Test func ambiguousFolderFailsBeforeMutatingCurrentProject() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try Data().write(to: root.appendingPathComponent("A.fcpxml"))
+        try Data().write(to: root.appendingPathComponent("B.lfarchive"))
+
+        let sentinel = SubtitleSegment(
+            index: 1,
+            start: 1,
+            end: 2,
+            text: "keep current project"
+        )
+        let model = ContentViewModel(previewMode: false)
+        model.subtitles = [sentinel]
+
+        model.handleProjectImportPickerResult(.success([root]))
+
+        #expect(model.projectImportErrorMessage == AppUIStrings.projectImportAmbiguousMessage)
+        #expect(model.subtitles == [sentinel])
+        #expect(model.loadedAISSProjectURL == nil)
+    }
+
+    @Test func malformedFinalCutProjectFailsBeforeMutatingCurrentProject() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try "not xml".write(
+            to: root.appendingPathComponent("Broken.fcpxml"),
+            atomically: true,
+            encoding: .utf8
+        )
+
+        let sentinel = SubtitleSegment(
+            index: 1,
+            start: 1,
+            end: 2,
+            text: "keep malformed import"
+        )
+        let model = ContentViewModel(previewMode: false)
+        model.subtitles = [sentinel]
+
+        model.handleProjectImportPickerResult(.success([root]))
+
+        #expect(model.projectImportErrorMessage == AppUIStrings.projectImportUnsupportedMessage)
+        #expect(model.subtitles == [sentinel])
+        #expect(model.loadedAISSProjectURL == nil)
+    }
+
+    @Test func emptyLumaArchiveFailsBeforeMutatingCurrentProject() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try "{}".write(
+            to: root.appendingPathComponent("Empty.lfarchive"),
+            atomically: true,
+            encoding: .utf8
+        )
+
+        let sentinel = SubtitleSegment(
+            index: 1,
+            start: 1,
+            end: 2,
+            text: "keep empty luma import"
+        )
+        let model = ContentViewModel(previewMode: false)
+        model.subtitles = [sentinel]
+
+        model.handleProjectImportPickerResult(.success([root]))
+
+        #expect(model.projectImportErrorMessage == AppUIStrings.projectImportUnsupportedMessage)
+        #expect(model.subtitles == [sentinel])
+        #expect(model.loadedAISSProjectURL == nil)
+    }
+
+    @Test func nativeProjectSnapshotAndCollisionImportKeepCompleteValidatedBundle() throws {
+        let fileManager = FileManager.default
+        let root = fileManager.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let sourceFolder = root.appendingPathComponent("Native", isDirectory: true)
+        let sourceProject = sourceFolder.appendingPathComponent("Native.fcpxml")
+        let managedRoot = root.appendingPathComponent("managed", isDirectory: true)
+        try fileManager.createDirectory(at: sourceFolder, withIntermediateDirectories: true)
+        defer { try? fileManager.removeItem(at: root) }
+
+        let video = FinalCutProjectExportVideo(
+            fileURL: URL(fileURLWithPath: "/tmp/native-project-source.mov"),
+            displayName: "native-project-source.mov",
+            duration: 10,
+            fps: 30,
+            width: 1920,
+            height: 1080
+        )
+        _ = try TaptionFCPXMLProjectWriter().write(
+            to: sourceProject,
+            video: video,
+            subtitles: [
+                SubtitleSegment(index: 1, start: 0, end: 1, text: "native")
+            ],
+            clips: [],
+            environment: .empty,
+            styleSettings: SubtitleStyleSettings()
+        )
+        try "ignore".write(
+            to: sourceFolder.appendingPathComponent("unrelated.txt"),
+            atomically: true,
+            encoding: .utf8
+        )
+
+        let snapshot = try LocalAISSProjectStore.makeExportSnapshot(
+            of: sourceProject,
+            fileManager: fileManager
+        )
+        defer { try? fileManager.removeItem(at: snapshot.temporaryDirectoryURL) }
+        #expect(
+            fileManager.fileExists(
+                atPath: snapshot.projectFolderURL
+                    .appendingPathComponent("Native.fcpxml")
+                    .path
+            )
+        )
+        #expect(
+            fileManager.fileExists(
+                atPath: snapshot.projectFolderURL
+                    .appendingPathComponent("Native.assets", isDirectory: true)
+                    .path
+            )
+        )
+        #expect(
+            !fileManager.fileExists(
+                atPath: snapshot.projectFolderURL
+                    .appendingPathComponent("unrelated.txt")
+                    .path
+            )
+        )
+
+        let collisionFolder = managedRoot.appendingPathComponent("Native", isDirectory: true)
+        try fileManager.createDirectory(at: collisionFolder, withIntermediateDirectories: true)
+        let store = LocalAISSProjectStore(
+            projectDirectoryURL: managedRoot,
+            fileManager: fileManager
+        )
+        let importedURL = try store.importTaptionProject(at: sourceProject)
+
+        #expect(importedURL.lastPathComponent == "Native_1.fcpxml")
+        #expect(store.isManagedProjectURL(importedURL))
+        #expect(
+            try TaptionFCPXMLProjectAssetsReader.validatedState(
+                for: importedURL,
+                fileManager: fileManager
+            ) != nil
+        )
+        #expect(
+            try String(
+                contentsOf: sourceFolder.appendingPathComponent("unrelated.txt"),
+                encoding: .utf8
+            ) == "ignore"
+        )
+    }
+}
+
+@MainActor
 struct ContentViewModelClearCacheTests {
     @Test func clearTemporaryWorkspaceAlsoClearsRecentProjects() throws {
         let suiteName = "ContentViewModelClearCacheTests.\(UUID().uuidString)"

@@ -38,6 +38,13 @@ extension ContentViewModel {
                     reportEmptyProjectFolderImport(folderURL: selectedFolderURL)
                     return
                 }
+                guard projectURLs.count == 1, let projectURL = projectURLs.first else {
+                    reportAmbiguousProjectFolderImport(
+                        folderURL: selectedFolderURL,
+                        projectCount: projectURLs.count
+                    )
+                    return
+                }
                 addActiveImportSecurityScopes(for: projectURLs)
                 logAutomation(
                     "project_folder_import_resolved",
@@ -47,7 +54,7 @@ extension ContentViewModel {
                         "projects": .string(Self.fileListDescription(projectURLs))
                     ]
                 )
-                handleImportedFiles(projectURLs)
+                importProjectFromSelectedFolder(projectURL)
             case .failure(let error):
                 let nsError = error as NSError
                 if nsError.domain == NSCocoaErrorDomain,
@@ -79,6 +86,95 @@ extension ContentViewModel {
                     "folder": .string(folderURL.map(AutomationLogger.pathTail) ?? "")
                 ]
             )
+        }
+
+        private func reportAmbiguousProjectFolderImport(
+            folderURL: URL,
+            projectCount: Int
+        ) {
+            projectImportErrorMessage = AppUIStrings.projectImportAmbiguousMessage
+            statusMessage = AppUIStrings.projectImportAmbiguousMessage
+            logAutomation(
+                "project_folder_import_ambiguous",
+                fields: [
+                    "status": .string("ambiguous"),
+                    "folder": .string(AutomationLogger.pathTail(folderURL)),
+                    "project_count": .int(projectCount)
+                ]
+            )
+        }
+
+        private func importProjectFromSelectedFolder(_ projectURL: URL) {
+            let pathExtension = projectURL.pathExtension.lowercased()
+            switch pathExtension {
+            case "fcpxml":
+                if ProjectFolderImportResolver.isNativeTaptionProject(projectURL) {
+                    do {
+                        let importedURL = try localProjectStore.importTaptionProject(
+                            at: projectURL
+                        )
+                        guard loadFCPXMLProject(from: importedURL) else {
+                            projectImportErrorMessage = statusMessage
+                            return
+                        }
+                        logAutomation(
+                            "project_folder_import_route",
+                            fields: [
+                                "status": .string("ok"),
+                                "route": .string("taption"),
+                                "filename": .string(
+                                    AutomationLogger.pathTail(importedURL)
+                                )
+                            ]
+                        )
+                    } catch {
+                        let message = AppUIStrings.projectLoadFailed(
+                            error.localizedDescription
+                        )
+                        projectImportErrorMessage = message
+                        statusMessage = message
+                        logAutomation(
+                            "project_folder_import_route",
+                            fields: [
+                                "status": .string("error"),
+                                "route": .string("taption"),
+                                "reason": .string(error.localizedDescription)
+                            ]
+                        )
+                    }
+                } else if !loadFCPXMLProject(from: projectURL) {
+                    projectImportErrorMessage = statusMessage
+                } else {
+                    logAutomation(
+                        "project_folder_import_route",
+                        fields: [
+                            "status": .string("ok"),
+                            "route": .string("final_cut"),
+                            "filename": .string(
+                                AutomationLogger.pathTail(projectURL)
+                            )
+                        ]
+                    )
+                }
+            case "lfarchive", "lfpackage":
+                if !loadLumaFusionProject(from: projectURL) {
+                    projectImportErrorMessage = statusMessage
+                } else {
+                    logAutomation(
+                        "project_folder_import_route",
+                        fields: [
+                            "status": .string("ok"),
+                            "route": .string("lumafusion"),
+                            "filename": .string(
+                                AutomationLogger.pathTail(projectURL)
+                            )
+                        ]
+                    )
+                }
+            default:
+                projectImportErrorMessage = AppUIStrings.projectImportUnsupportedMessage
+                statusMessage = AppUIStrings.projectImportUnsupportedMessage
+            }
         }
     
         func handleImportResult(_ result: Result<[URL], Error>) {

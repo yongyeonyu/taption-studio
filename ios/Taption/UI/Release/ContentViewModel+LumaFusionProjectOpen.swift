@@ -5,14 +5,29 @@ extension ContentViewModel {
     /// tail as native/FCPXML projects. A package can restore its bundled video;
     /// a plain archive without an accessible media path still restores clips and
     /// subtitles and reports the missing-media state instead of inventing data.
-    func loadLumaFusionProject(from url: URL) {
-        flushAutosaveBackupIfNeeded(reason: SubtitleAutosaveTrigger.importReplace.rawValue)
+    @discardableResult
+    func loadLumaFusionProject(from url: URL) -> Bool {
         let didAccess = url.startAccessingSecurityScopedResource()
         defer {
             if didAccess { url.stopAccessingSecurityScopedResource() }
         }
         do {
             let project = try LumaFusionProjectImport.load(from: url)
+            guard !project.clips.isEmpty else {
+                statusMessage = AppUIStrings.projectImportUnsupportedMessage
+                logAutomation(
+                    "lumafusion_project_load_failed",
+                    fields: [
+                        "filename": .string(AutomationLogger.pathTail(url)),
+                        "reason": .string("empty_video_timeline"),
+                        "status": .string("unsupported")
+                    ]
+                )
+                return false
+            }
+            flushAutosaveBackupIfNeeded(
+                reason: SubtitleAutosaveTrigger.importReplace.rawValue
+            )
             applyOpenedFCPXMLProject(
                 FCPXMLProjectOpenPlan(
                     url: url,
@@ -46,6 +61,7 @@ extension ContentViewModel {
                     "status": .string("ok")
                 ]
             )
+            return true
         } catch {
             statusMessage = AppUIStrings.projectLoadFailed(url.lastPathComponent)
             logAutomation(
@@ -56,6 +72,7 @@ extension ContentViewModel {
                     "status": .string("error")
                 ]
             )
+            return false
         }
     }
 }

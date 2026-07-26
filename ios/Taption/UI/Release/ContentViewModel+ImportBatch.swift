@@ -33,6 +33,16 @@ nonisolated enum ProjectFolderImportResolver {
             }
     }
 
+    static func isNativeTaptionProject(
+        _ url: URL,
+        fileManager: FileManager = .default
+    ) -> Bool {
+        guard url.pathExtension.lowercased() == "fcpxml" else { return false }
+        return fileManager.fileExists(
+            atPath: TaptionFCPXMLProjectWriter.manifestURL(for: url).path
+        )
+    }
+
     private static func isDirectory(
         _ url: URL,
         fileManager: FileManager

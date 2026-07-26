@@ -731,6 +731,26 @@
 "projectImportEmptyMessage" = "프로젝트가 비어있습니다";
 "Project is empty." = "프로젝트가 비어있습니다";
 "projectExportIncludeVideo" = "비디오 포함";
+"projectExportTaptionTitle" = "Taption 프로젝트 내보내기";
+"Export Taption Project" = "Taption 프로젝트 내보내기";
+"taptionProjectExportPreparingMessage" = "Taption 프로젝트를 준비하는 중...";
+"Preparing Taption project..." = "Taption 프로젝트를 준비하는 중...";
+"taptionProjectExportReadyMessage" = "Taption 프로젝트 준비 완료: {value1}";
+"Taption project ready: {value1}" = "Taption 프로젝트 준비 완료: {value1}";
+"taptionProjectExportCompletedMessage" = "Taption 프로젝트를 내보냈습니다: {value1}";
+"Taption project exported: {value1}" = "Taption 프로젝트를 내보냈습니다: {value1}";
+"taptionProjectExportCancelledMessage" = "Taption 프로젝트 내보내기를 취소했습니다.";
+"Taption project export cancelled." = "Taption 프로젝트 내보내기를 취소했습니다.";
+"taptionProjectExportFailed" = "Taption 프로젝트 내보내기에 실패했습니다: {value1}";
+"Taption project export failed: {value1}" = "Taption 프로젝트 내보내기에 실패했습니다: {value1}";
+"projectImportAmbiguousMessage" = "프로젝트가 하나만 들어 있는 폴더를 선택해 주세요.";
+"Select a folder that contains exactly one project." = "프로젝트가 하나만 들어 있는 폴더를 선택해 주세요.";
+"projectImportUnsupportedMessage" = "지원하지 않거나 올바르지 않은 프로젝트 형식입니다.";
+"This project format is unsupported or invalid." = "지원하지 않거나 올바르지 않은 프로젝트 형식입니다.";
+"derived_taptionprojectfoldertransfererror_invalid" = "올바르지 않은 Taption 프로젝트입니다.";
+"This Taption project is invalid." = "올바르지 않은 Taption 프로젝트입니다.";
+"derived_taptionprojectfoldertransfererror_assets" = "Taption 프로젝트 에셋이 없습니다.";
+"This Taption project is missing its assets." = "Taption 프로젝트 에셋이 없습니다.";
 
 /* Screen: settings */
 "diagnosticsLogICloudExportedTemplate" = "iCloud Drive/TaptionLogs에 로그 업로드됨: {filename}";

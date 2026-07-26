@@ -535,7 +535,8 @@ final class ContentViewModel: ObservableObject {
     @Published var isSubtitleVideoExportPickerPresented = false
     @Published var isFCPXMLExportPickerPresented = false
     @Published var isLumaExportPickerPresented = false
-    /// "프로젝트 내보내기" popup (owner 2026-07-21): Luma + Final Cut in one sheet.
+    @Published var isTaptionProjectExportPickerPresented = false
+    /// "프로젝트 내보내기" popup: native Taption + Luma + Final Cut.
     @Published var isProjectExportPopupPresented = false
     /// Final Cut export options in the popup. Owner defaults: 영상 제외 = ON,
     /// target = 아이패드용.
@@ -545,6 +546,7 @@ final class ContentViewModel: ObservableObject {
     @Published var subtitleVideoExportPreparedURL: URL?
     @Published var fcpxmlExportPreparedURL: URL?
     @Published var fcpxmlExportPreparedExportURLs: [URL] = []
+    @Published var taptionProjectExportPreparedURL: URL?
     @Published var lumaPreparedPrimaryURL: URL?
     @Published var lumaPreparedExportURLs: [URL] = []
     @Published var lumaTrackPrompt: LumaProjectTrackPromptState?
@@ -811,6 +813,8 @@ final class ContentViewModel: ObservableObject {
     var hasUnsavedProjectUserSettingsChanges = false
     var srtExportStatusBeforeRequest: String?
     var explicitProjectSaveTask: Task<Void, Never>?
+    var taptionProjectExportTask: Task<Void, Never>?
+    var taptionProjectExportPreparedDirectoryURL: URL?
     var scriptEditableSegmentsCache: ScriptEditableSegmentsCache?
     var subtitleIndexByIDCache: SubtitleIndexByIDCache?
     var pendingSRTSaveAction: SRTSaveAction?
