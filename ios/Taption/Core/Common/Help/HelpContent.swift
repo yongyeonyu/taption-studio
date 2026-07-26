@@ -289,7 +289,7 @@ enum HelpContent {
             slides: [
                 (
                     imageName: nil,
-                    description: "Taption is built with the help of third-party open source software."
+                    description: "Taption is built with open source software and on-device machine-learning resources."
                 ),
                 (
                     imageName: nil,
@@ -305,15 +305,19 @@ enum HelpContent {
                 ),
                 (
                     imageName: nil,
-                    description: "libfvad (BSD 3-Clause License): A standalone voice activity detection subset derived from WebRTC."
+                    description: "WhisperKit from Argmax OSS 1.0.0 runs speech recognition under the MIT License. Its notices cover Apache 2.0 swift-transformers-derived code; downloaded OpenAI Whisper model code and weights are MIT-licensed."
                 ),
                 (
                     imageName: nil,
-                    description: "Copyright notice: Copyright (c) 2016 Daniel Pirch. All rights reserved."
+                    description: "libfvad provides WebRTC-derived voice activity detection under the BSD 3-Clause License. WebRTC audio processing, Abseil, RNNoise, and applicable patent notices are also included."
                 ),
                 (
                     imageName: nil,
-                    description: "Redistribution and use in source and binary forms, with or without modification, are permitted when the bundled BSD license conditions are met. Complete third-party notices are included in the app bundle."
+                    description: "Taption's shipping speaker diarization is first-party code. It links no third-party diarization library and downloads no diarization weights."
+                ),
+                (
+                    imageName: nil,
+                    description: "Complete third-party license and patent texts are included in the app bundle and enumerated by Taption-Third-Party-Notice-Index.txt."
                 )
             ]
         )

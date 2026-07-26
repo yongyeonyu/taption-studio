@@ -228,14 +228,30 @@ struct HelpContentTests {
 
     @Test func helpOpenSourceLicensesNamesPermissiveCodecStackAndExcludesLegacyRuntime() async throws {
         let text = topicText("help-open-source-licenses")
-        #expect(text.contains("open source") || text.contains("notices"))
+        let englishTopic = HelpLanguage.english
+            .immediateLocalizedTopics(from: HelpContent.topics)
+            .first(where: { $0.id == "help-open-source-licenses" })
+        let englishText = englishTopic?
+            .slides
+            .map(\.description)
+            .joined(separator: " ")
+            .lowercased() ?? ""
+
+        #expect(englishTopic?.slides.count == 8)
+        #expect(text.contains("open source") || text.contains("notices") || text.contains("오픈소스"))
         #expect(text.contains("libfvad") || text.contains("bsd"))
         #expect(text.contains("dav1d"))
         #expect(text.contains("libwebm"))
         #expect(text.contains("libvpx"))
         #expect(text.contains("opus"))
-        #expect(text.contains("does not bundle vlc"))
-        #expect(text.contains("ffmpeg"))
+        #expect(englishText.contains("does not bundle vlc"))
+        #expect(englishText.contains("ffmpeg"))
+        #expect(englishText.contains("whisperkit"))
+        #expect(englishText.contains("argmax oss 1.0.0"))
+        #expect(englishText.contains("openai whisper"))
+        #expect(englishText.contains("first-party code"))
+        #expect(englishText.contains("no third-party diarization library"))
+        #expect(englishText.contains("taption-third-party-notice-index.txt"))
         #expect(!text.contains("swiftvlc"))
     }
 

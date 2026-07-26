@@ -1,0 +1,28 @@
+Taption third-party notice index
+
+Speech recognition
+- Argmax OSS / WhisperKit 1.0.0:
+  Argmax-OSS-MIT.txt and Argmax-OSS-NOTICES.txt
+- OpenAI Whisper model code and weights:
+  OpenAI-Whisper-MIT.txt
+
+Voice activity and audio processing
+- libfvad:
+  libfvad-BSD-3-Clause.txt and libfvad-PATENTS.txt
+- WebRTC audio processing:
+  WebRTCAPM-LICENSE.txt, WebRTCAPM-PATENTS.txt,
+  WebRTCAPM-Abseil-LICENSE.txt, and WebRTCAPM-RNNoise-LICENSE.txt
+
+Media codecs
+- dav1d:
+  dav1d-BSD-2-Clause.txt and AOM-Patent-License-1.0.txt
+- libwebm:
+  libwebm-BSD-3-Clause.txt and libwebm-WebM-Patent-Grant.txt
+- libvpx:
+  libvpx-BSD-3-Clause.txt and libvpx-WebM-Patent-Grant.txt
+- Opus:
+  opus-BSD-3-Clause.txt
+
+Speaker diarization
+- The shipping Taption speaker-separation engine is first-party code. It does
+  not link a third-party diarization library or download diarization weights.

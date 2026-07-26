@@ -434,7 +434,7 @@ enum HelpLanguage: String, CaseIterable, Identifiable, Equatable, Sendable {
             return "Contact: send privacy-related questions to support@taption.app."
         // help-open-source-licenses
         case "help-open-source-licenses-slide-1":
-            return "Taption is built with the help of open source software libraries."
+            return "Taption is built with open source software and on-device machine-learning resources."
         case "help-open-source-licenses-slide-2":
             return "dav1d 1.5.2 (BSD 2-Clause License and AOM Patent License 1.0) decodes AV1 only when the native Apple media path cannot decode the source."
         case "help-open-source-licenses-slide-3":
@@ -442,11 +442,13 @@ enum HelpLanguage: String, CaseIterable, Identifiable, Equatable, Sendable {
         case "help-open-source-licenses-slide-4":
             return "AVFoundation, Core Media, and VideoToolbox create the HEVC/AAC compatibility output. Taption does not bundle VLC or FFmpeg."
         case "help-open-source-licenses-slide-5":
-            return "libfvad (BSD 3-Clause License): a standalone voice activity detection subset derived from WebRTC."
+            return "WhisperKit from Argmax OSS 1.0.0 runs speech recognition under the MIT License. Its notices cover Apache 2.0 swift-transformers-derived code; downloaded OpenAI Whisper model code and weights are MIT-licensed."
         case "help-open-source-licenses-slide-6":
-            return "Copyright notice: Copyright (c) 2016 Daniel Pirch. All rights reserved."
+            return "libfvad provides WebRTC-derived voice activity detection under the BSD 3-Clause License. WebRTC audio processing, Abseil, RNNoise, and applicable patent notices are also included."
         case "help-open-source-licenses-slide-7":
-            return "Redistribution and use in source and binary forms is permitted when the bundled BSD license conditions are met. Complete third-party notices are included in the app bundle."
+            return "Taption's shipping speaker diarization is first-party code. It links no third-party diarization library and downloads no diarization weights."
+        case "help-open-source-licenses-slide-8":
+            return "Complete third-party license and patent texts are included in the app bundle and enumerated by Taption-Third-Party-Notice-Index.txt."
         default:
             return fallback
         }

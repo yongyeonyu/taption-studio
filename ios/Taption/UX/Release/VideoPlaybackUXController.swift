@@ -298,8 +298,9 @@ final class VideoPlaybackUXController {
     /// Ends a scrub without cancelling and re-submitting the same last frame.
     /// Every intermediate timeline seek is exact, so when finger-up matches
     /// the active request its existing decoder completion is the exact release
-    /// completion. If the final coordinate changed, only that newest exact
-    /// request remains pending behind the current decoder operation.
+    /// completion. If the final coordinate changed, preempt the obsolete
+    /// in-flight decode so long-GOP media does not serialize two random-access
+    /// decodes after finger-up.
     func finishScrubSeek(
         to time: CMTime,
         tolerance: CMTime,
@@ -312,18 +313,35 @@ final class VideoPlaybackUXController {
         let request = ScrubSeekRequest(time: time, tolerance: tolerance)
         let shouldPausePlayer: Bool
         let shouldIssueSeek: Bool
-        let generation: UInt64
+        let shouldCancelActiveSeek: Bool
+        var generation: UInt64
         let replacedTerminalCompletion: ScrubSeekCompletionBox?
         scrubSeekLock.lock()
         replacedTerminalCompletion = terminalScrubSeek?.completion
         shouldPausePlayer = !isScrubSeekSessionActive
         isScrubSeekSessionActive = true
         generation = scrubSeekGeneration
+        shouldCancelActiveSeek = PlaybackSeekPolicy.terminalScrubShouldPreemptActiveSeek(
+            isSeekInFlight: isScrubSeekInFlight,
+            activeTime: activeScrubSeek?.time,
+            activeTolerance: activeScrubSeek?.tolerance,
+            terminalTime: request.time,
+            terminalTolerance: request.tolerance
+        )
         terminalScrubSeek = TerminalScrubSeek(
             request: request,
             completion: ScrubSeekCompletionBox(completionHandler)
         )
-        if isScrubSeekInFlight {
+        if shouldCancelActiveSeek {
+            // Any completion from the cancelled request belongs to the old
+            // generation and must not consume the new terminal completion.
+            scrubSeekGeneration &+= 1
+            generation = scrubSeekGeneration
+            isScrubSeekInFlight = true
+            activeScrubSeek = request
+            pendingScrubSeek = nil
+            shouldIssueSeek = true
+        } else if isScrubSeekInFlight {
             if let activeScrubSeek,
                Self.requestsMatch(activeScrubSeek, request) {
                 pendingScrubSeek = nil
@@ -340,6 +358,9 @@ final class VideoPlaybackUXController {
         scrubSeekLock.unlock()
         replacedTerminalCompletion?(false)
 
+        if shouldCancelActiveSeek {
+            player.currentItem?.cancelPendingSeeks()
+        }
         if shouldPausePlayer {
             if isPlaying {
                 pause()

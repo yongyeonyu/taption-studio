@@ -58,8 +58,8 @@ proof and logs in Git or `ios/Reports/`.
 
 - Validate Taption project, FCPXML/FCP bundle and LumaFusion interchange using
   real exported fixtures.
-- Close permissive open-source license notices for codecs, Whisper/VAD and
-  diarization resources.
+- Approve the bundled permissive notice set for codecs, Whisper/VAD and the
+  first-party diarization disclosure in release evidence.
 - Complete iPad+iPhone release-quality checks, privacy/support URLs, screenshots
   and paid-upfront App Store metadata.
 

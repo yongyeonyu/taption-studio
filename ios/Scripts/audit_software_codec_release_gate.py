@@ -75,6 +75,12 @@ FRAMEWORK_INFO_PLISTS = [
 ]
 
 NOTICE_FILES = [
+    "ios/Taption/Resources/ThirdPartyNotices/Taption-Third-Party-Notice-Index.txt",
+    "ios/Taption/Resources/ThirdPartyNotices/Argmax-OSS-MIT.txt",
+    "ios/Taption/Resources/ThirdPartyNotices/Argmax-OSS-NOTICES.txt",
+    "ios/Taption/Resources/ThirdPartyNotices/OpenAI-Whisper-MIT.txt",
+    "ios/Taption/Resources/ThirdPartyNotices/libfvad-BSD-3-Clause.txt",
+    "ios/Taption/Resources/ThirdPartyNotices/libfvad-PATENTS.txt",
     "ios/Taption/Resources/ThirdPartyNotices/dav1d-BSD-2-Clause.txt",
     "ios/Taption/Resources/ThirdPartyNotices/AOM-Patent-License-1.0.txt",
     "ios/Taption/Resources/ThirdPartyNotices/libvpx-BSD-3-Clause.txt",
@@ -93,6 +99,12 @@ REQUIRED_HELP_TOKENS = [
     "BSD 2-Clause",
     "BSD 3-Clause",
     "AOM Patent License",
+    "WhisperKit",
+    "Argmax OSS 1.0.0",
+    "OpenAI Whisper",
+    "libfvad",
+    "first-party code",
+    "no third-party diarization library",
 ]
 
 RELEASE_EVIDENCE_FIELDS = {
@@ -278,6 +290,14 @@ def audit(repo_root: Path, artifact_root: Path | None, evidence_file: Path | Non
         relative_path: (repo_root / relative_path).is_file()
         for relative_path in NOTICE_FILES
     }
+    artifact_notices = (
+        {
+            Path(relative_path).name: (artifact_root / Path(relative_path).name).is_file()
+            for relative_path in NOTICE_FILES
+        }
+        if artifact_root is not None
+        else None
+    )
     help_text = "\n".join(
         read_text(repo_root / relative_path)
         for relative_path in [
@@ -324,6 +344,7 @@ def audit(repo_root: Path, artifact_root: Path | None, evidence_file: Path | Non
         "framework_binaries": framework_binaries,
         "framework_bundle_metadata": framework_metadata,
         "notice_files": notices,
+        "artifact_notice_files": artifact_notices,
         "package_graph_present": package_graph_present,
         "imports_present": imports_present,
         "forbidden_graph_tokens": forbidden_graph_tokens,
@@ -352,12 +373,21 @@ def audit(repo_root: Path, artifact_root: Path | None, evidence_file: Path | Non
         "release_ready_intent_true": schema_error is None
         and evidence.get("release_ready_intent") is True,
     }
+    if artifact_notices is not None:
+        gates["artifact_notice_files_present"] = all(artifact_notices.values())
     gate_details: dict[str, Any] = {
         "codec_runtime_matches": {
             "expected": EXPECTED_RUNTIME_ID,
             "actual": evidence.get("codec_runtime"),
         },
         "app_help_notice_present": {"missing_tokens": missing_help_tokens},
+        "artifact_notice_files_present": {
+            "missing_files": (
+                sorted(name for name, present in artifact_notices.items() if not present)
+                if artifact_notices is not None
+                else []
+            )
+        },
         "no_vlc_or_ffmpeg_runtime": {
             "forbidden_graph_tokens": forbidden_graph_tokens,
             "forbidden_source_refs": forbidden_source_refs,

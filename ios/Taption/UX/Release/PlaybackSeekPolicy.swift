@@ -29,4 +29,22 @@ enum PlaybackSeekPolicy {
         _ = finished
         return true
     }
+
+    /// A release-time exact seek must not wait behind an obsolete in-flight
+    /// preview seek. Long-GOP media can otherwise pay for two serial decodes
+    /// after finger-up: first the stale preview frame, then the committed
+    /// release frame. Reuse the active decode only when both its target and
+    /// tolerance already match the terminal request exactly.
+    static func terminalScrubShouldPreemptActiveSeek(
+        isSeekInFlight: Bool,
+        activeTime: CMTime?,
+        activeTolerance: CMTime?,
+        terminalTime: CMTime,
+        terminalTolerance: CMTime
+    ) -> Bool {
+        guard isSeekInFlight else { return false }
+        guard let activeTime, let activeTolerance else { return true }
+        return CMTimeCompare(activeTime, terminalTime) != 0
+            || CMTimeCompare(activeTolerance, terminalTolerance) != 0
+    }
 }

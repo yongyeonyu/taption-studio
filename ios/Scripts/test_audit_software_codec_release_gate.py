@@ -46,7 +46,9 @@ class SoftwareCodecReleaseGateAuditTests(unittest.TestCase):
         help_dir.mkdir(parents=True, exist_ok=True)
         (help_dir / "HelpContent.swift").write_text(
             "Open Source Notices dav1d 1.5.2 libwebm 1.0.0.32 libvpx 1.15.2 "
-            "Opus 1.5.2 BSD 2-Clause BSD 3-Clause AOM Patent License\n",
+            "Opus 1.5.2 BSD 2-Clause BSD 3-Clause AOM Patent License "
+            "WhisperKit Argmax OSS 1.0.0 OpenAI Whisper libfvad first-party code "
+            "no third-party diarization library\n",
             encoding="utf-8",
         )
         codec_dir = root / "ios/Taption/Core/Release/Media"
@@ -127,6 +129,29 @@ class SoftwareCodecReleaseGateAuditTests(unittest.TestCase):
             "app_help_notice_present",
         ]:
             self.assertIn(gate_name, result["gates"])
+
+    def test_artifact_notice_gate_checks_every_named_notice(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            artifact_root = Path(temp) / "Taption.app"
+            shutil.copytree(
+                REPO_ROOT / "ios/Taption/Resources/ThirdPartyNotices",
+                artifact_root,
+            )
+
+            complete = run_audit("--artifact-root", str(artifact_root))
+            complete_result = json.loads(complete.stdout)
+            self.assertTrue(complete_result["gates"]["artifact_notice_files_present"])
+
+            missing_name = "Argmax-OSS-NOTICES.txt"
+            (artifact_root / missing_name).unlink()
+            incomplete = run_audit("--artifact-root", str(artifact_root))
+            incomplete_result = json.loads(incomplete.stdout)
+
+        self.assertFalse(incomplete_result["gates"]["artifact_notice_files_present"])
+        self.assertIn(
+            missing_name,
+            incomplete_result["gate_details"]["artifact_notice_files_present"]["missing_files"],
+        )
 
     def test_ignores_approval_marker_strings_without_structured_evidence(self) -> None:
         marker_text = "\n".join(

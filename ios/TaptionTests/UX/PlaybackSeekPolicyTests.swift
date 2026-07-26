@@ -1,4 +1,5 @@
 import Testing
+import CoreMedia
 @testable import Taption
 
 struct PlaybackSeekPolicyTests {
@@ -29,5 +30,54 @@ struct PlaybackSeekPolicyTests {
     @Test func timelineScrubPreviewAndReleaseBothRequireExactFrameSeek() {
         #expect(PlaybackSeekPolicy.timelineScrubRequiresExactSeek(finished: true))
         #expect(PlaybackSeekPolicy.timelineScrubRequiresExactSeek(finished: false))
+    }
+
+    @Test func terminalScrubPreemptsDifferentInFlightFrame() {
+        let active = CMTime(value: 120, timescale: 60)
+        let terminal = CMTime(value: 121, timescale: 60)
+
+        #expect(PlaybackSeekPolicy.terminalScrubShouldPreemptActiveSeek(
+            isSeekInFlight: true,
+            activeTime: active,
+            activeTolerance: .zero,
+            terminalTime: terminal,
+            terminalTolerance: .zero
+        ))
+    }
+
+    @Test func terminalScrubReusesMatchingExactInFlightFrame() {
+        let target = CMTime(value: 121, timescale: 60)
+
+        #expect(!PlaybackSeekPolicy.terminalScrubShouldPreemptActiveSeek(
+            isSeekInFlight: true,
+            activeTime: target,
+            activeTolerance: .zero,
+            terminalTime: target,
+            terminalTolerance: .zero
+        ))
+    }
+
+    @Test func terminalScrubPreemptsMatchingFrameWithDifferentTolerance() {
+        let target = CMTime(value: 121, timescale: 60)
+
+        #expect(PlaybackSeekPolicy.terminalScrubShouldPreemptActiveSeek(
+            isSeekInFlight: true,
+            activeTime: target,
+            activeTolerance: CMTime(value: 1, timescale: 60),
+            terminalTime: target,
+            terminalTolerance: .zero
+        ))
+    }
+
+    @Test func terminalScrubDoesNotCancelWhenNoSeekIsInFlight() {
+        let target = CMTime(value: 121, timescale: 60)
+
+        #expect(!PlaybackSeekPolicy.terminalScrubShouldPreemptActiveSeek(
+            isSeekInFlight: false,
+            activeTime: nil,
+            activeTolerance: nil,
+            terminalTime: target,
+            terminalTolerance: .zero
+        ))
     }
 }
