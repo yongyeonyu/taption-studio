@@ -13,7 +13,7 @@ import sys
 from typing import Any
 
 
-DEFAULT_PAGE_PATH = Path("ios/Reports/ValidationEvidence/taption_help_support_page_candidate_20260702.html")
+DEFAULT_PAGE_PATH = Path("ios/Reports/ValidationEvidence/taption_help_support_page_candidate.html")
 
 REQUIRED_TOKENS = [
     "Taption",
@@ -49,7 +49,8 @@ FORBIDDEN_TOKENS = [
     "SwiftVLC",
     "libVLC",
     "Notion page not found",
-    "permission",
+    "permission denied",
+    "You do not have permission",
 ]
 
 

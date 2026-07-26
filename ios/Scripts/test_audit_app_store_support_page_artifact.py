@@ -152,6 +152,25 @@ class AppStoreSupportPageArtifactAuditTests(unittest.TestCase):
         self.assertFalse(payload["gates"]["html_lang_en"])
         self.assertFalse(payload["gates"]["viewport_meta_present"])
 
+    def test_permission_error_page_fails_publish_readiness(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            page = Path(temp) / "support.html"
+            page.write_text(
+                valid_page_source().replace(
+                    "does not show advertising",
+                    "You do not have permission to view this page",
+                ),
+                encoding="utf-8",
+            )
+            completed = run_audit("--page", str(page), "--require-pass")
+
+        self.assertEqual(completed.returncode, 5)
+        payload = json.loads(completed.stdout)
+        self.assertIn(
+            "You do not have permission",
+            payload["facts"]["forbidden_hits"],
+        )
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
