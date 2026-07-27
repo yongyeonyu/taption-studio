@@ -7,7 +7,15 @@ enum VideoPreviewPerformancePolicy {
     }
 
     static var preferredForwardBufferDuration: TimeInterval {
-        DeviceResourceManager.currentProfile().preferredForwardBufferDuration
+        if let rawValue = ProcessInfo.processInfo.environment[
+            "AISS_VIDEO_PREVIEW_FORWARD_BUFFER_SECONDS"
+        ],
+        let override = TimeInterval(rawValue),
+        override.isFinite,
+        override >= 0 {
+            return override
+        }
+        return DeviceResourceManager.currentProfile().preferredForwardBufferDuration
     }
 
     static var deferredMetadataLoadDelayNanoseconds: UInt64 {

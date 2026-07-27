@@ -1831,6 +1831,7 @@ extension ContentViewModel {
                 )
             let tierB = probe.stop()
             let releaseSeekStarted = ProcessInfo.processInfo.systemUptime
+            var releaseRequestReturnedUptime = releaseSeekStarted
             var releaseImmediateCommittedFrame = videoState.currentFrame
             let releaseSeekCompleted: Bool = await withCheckedContinuation { continuation in
                 scrubTimelineNavigation(
@@ -1848,11 +1849,19 @@ extension ContentViewModel {
                 // long-GOP frame off-main; capture both facts separately.
                 releaseImmediateCommittedFrame = videoState.currentFrame
                 PerformanceInteractionIntervalRecorder.shared.end(.scrub)
+                releaseRequestReturnedUptime =
+                    ProcessInfo.processInfo.systemUptime
             }
+            let releaseRequestWallMS = max(
+                0,
+                releaseRequestReturnedUptime - releaseSeekStarted
+            ) * 1_000
             let releaseSeekCompletionMS = max(
                 0,
                 ProcessInfo.processInfo.systemUptime - releaseSeekStarted
             ) * 1_000
+            let releaseDecoderSnapshot =
+                playbackController.scrubSeekDecoderDebugSnapshot()
             let releaseImmediateFrameMatched =
                 releaseImmediateCommittedFrame == releaseTargetFrame
             let releaseFrameMatched =
@@ -2309,6 +2318,28 @@ extension ContentViewModel {
                 "release_committed_frame": .int(videoState.currentFrame),
                 "release_seek_completed": .bool(releaseSeekCompleted),
                 "release_seek_completion_ms": .double(releaseSeekCompletionMS),
+                "release_request_wall_ms": .double(releaseRequestWallMS),
+                "release_last_decoder_completion_latency_ms": .double(
+                    releaseDecoderSnapshot.lastCompletionLatencyMilliseconds
+                ),
+                "release_scrub_seek_issued_count": .int(
+                    releaseDecoderSnapshot.issuedCount
+                ),
+                "release_scrub_seek_completion_count": .int(
+                    releaseDecoderSnapshot.completionCount
+                ),
+                "release_completed_seek_reuse_count": .int(
+                    releaseDecoderSnapshot.completedSeekReuseCount
+                ),
+                "release_terminal_preempt_count": .int(
+                    releaseDecoderSnapshot.terminalPreemptCount
+                ),
+                "release_terminal_wait_for_active_count": .int(
+                    releaseDecoderSnapshot.terminalWaitForActiveCount
+                ),
+                "release_terminal_new_issue_count": .int(
+                    releaseDecoderSnapshot.terminalNewIssueCount
+                ),
                 "release_seek_completion_budget_ms": .double(
                     releaseSeekCompletionBudgetMS
                 ),

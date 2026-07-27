@@ -80,4 +80,48 @@ struct PlaybackSeekPolicyTests {
             terminalTolerance: .zero
         ))
     }
+
+    @Test func terminalScrubReusesMatchingCompletedExactFrame() {
+        let target = CMTime(value: 121, timescale: 60)
+
+        #expect(PlaybackSeekPolicy.terminalScrubCanReuseCompletedSeek(
+            isSeekInFlight: false,
+            completedTime: target,
+            completedTolerance: .zero,
+            terminalTime: target,
+            terminalTolerance: .zero
+        ))
+    }
+
+    @Test func terminalScrubDoesNotReuseCompletedFrameWhileNewerSeekIsInFlight() {
+        let target = CMTime(value: 121, timescale: 60)
+
+        #expect(!PlaybackSeekPolicy.terminalScrubCanReuseCompletedSeek(
+            isSeekInFlight: true,
+            completedTime: target,
+            completedTolerance: .zero,
+            terminalTime: target,
+            terminalTolerance: .zero
+        ))
+    }
+
+    @Test func terminalScrubDoesNotReuseDifferentCompletedFrameOrTolerance() {
+        let completed = CMTime(value: 120, timescale: 60)
+        let terminal = CMTime(value: 121, timescale: 60)
+
+        #expect(!PlaybackSeekPolicy.terminalScrubCanReuseCompletedSeek(
+            isSeekInFlight: false,
+            completedTime: completed,
+            completedTolerance: .zero,
+            terminalTime: terminal,
+            terminalTolerance: .zero
+        ))
+        #expect(!PlaybackSeekPolicy.terminalScrubCanReuseCompletedSeek(
+            isSeekInFlight: false,
+            completedTime: terminal,
+            completedTolerance: CMTime(value: 1, timescale: 60),
+            terminalTime: terminal,
+            terminalTolerance: .zero
+        ))
+    }
 }

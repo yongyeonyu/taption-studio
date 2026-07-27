@@ -47,4 +47,25 @@ enum PlaybackSeekPolicy {
         return CMTimeCompare(activeTime, terminalTime) != 0
             || CMTimeCompare(activeTolerance, terminalTolerance) != 0
     }
+
+    /// A completed exact preview already establishes the same AVPlayer frame
+    /// requested at finger-up. Reissuing that identical seek can force another
+    /// long-GOP random-access decode even though the release model frame is
+    /// already exact. Reuse is valid only while no newer seek is in flight and
+    /// both target and tolerance match the completed request exactly.
+    static func terminalScrubCanReuseCompletedSeek(
+        isSeekInFlight: Bool,
+        completedTime: CMTime?,
+        completedTolerance: CMTime?,
+        terminalTime: CMTime,
+        terminalTolerance: CMTime
+    ) -> Bool {
+        guard !isSeekInFlight,
+              let completedTime,
+              let completedTolerance else {
+            return false
+        }
+        return CMTimeCompare(completedTime, terminalTime) == 0
+            && CMTimeCompare(completedTolerance, terminalTolerance) == 0
+    }
 }

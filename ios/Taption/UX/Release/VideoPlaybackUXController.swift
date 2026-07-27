@@ -37,6 +37,10 @@ private struct VideoPlaybackTimeUpdateSample: Equatable, Sendable {
 nonisolated struct ScrubSeekDecoderDebugSnapshot: Equatable, Sendable {
     let issuedCount: Int
     let completionCount: Int
+    let completedSeekReuseCount: Int
+    let terminalPreemptCount: Int
+    let terminalWaitForActiveCount: Int
+    let terminalNewIssueCount: Int
     let lastCompletionLatencyMilliseconds: Double
 }
 #endif
@@ -261,17 +265,26 @@ final class VideoPlaybackUXController {
     private var isScrubSeekInFlight = false
     private var activeScrubSeek: ScrubSeekRequest?
     private var pendingScrubSeek: ScrubSeekRequest?
+    private var completedScrubSeek: ScrubSeekRequest?
     private var terminalScrubSeek: TerminalScrubSeek?
     private var scrubSeekGeneration: UInt64 = 0
     #if DEBUG
     private var scrubSeekDebugIssuedCount = 0
     private var scrubSeekDebugCompletionCount = 0
+    private var scrubSeekDebugCompletedReuseCount = 0
+    private var scrubSeekDebugTerminalPreemptCount = 0
+    private var scrubSeekDebugTerminalWaitForActiveCount = 0
+    private var scrubSeekDebugTerminalNewIssueCount = 0
     private var scrubSeekDebugLastCompletionLatencyMS = 0.0
 
     func resetScrubSeekDecoderDebugSnapshot() {
         scrubSeekLock.lock()
         scrubSeekDebugIssuedCount = 0
         scrubSeekDebugCompletionCount = 0
+        scrubSeekDebugCompletedReuseCount = 0
+        scrubSeekDebugTerminalPreemptCount = 0
+        scrubSeekDebugTerminalWaitForActiveCount = 0
+        scrubSeekDebugTerminalNewIssueCount = 0
         scrubSeekDebugLastCompletionLatencyMS = 0
         scrubSeekLock.unlock()
     }
@@ -282,6 +295,11 @@ final class VideoPlaybackUXController {
         return ScrubSeekDecoderDebugSnapshot(
             issuedCount: scrubSeekDebugIssuedCount,
             completionCount: scrubSeekDebugCompletionCount,
+            completedSeekReuseCount: scrubSeekDebugCompletedReuseCount,
+            terminalPreemptCount: scrubSeekDebugTerminalPreemptCount,
+            terminalWaitForActiveCount:
+                scrubSeekDebugTerminalWaitForActiveCount,
+            terminalNewIssueCount: scrubSeekDebugTerminalNewIssueCount,
             lastCompletionLatencyMilliseconds:
                 scrubSeekDebugLastCompletionLatencyMS
         )
@@ -305,6 +323,7 @@ final class VideoPlaybackUXController {
             isScrubSeekInFlight = false
             activeScrubSeek = nil
             pendingScrubSeek = nil
+            completedScrubSeek = nil
             terminalScrubSeek = nil
         }
         shouldPausePlayer = !isScrubSeekSessionActive
@@ -361,8 +380,9 @@ final class VideoPlaybackUXController {
         }
         let request = ScrubSeekRequest(time: time, tolerance: tolerance)
         let shouldPausePlayer: Bool
-        let shouldIssueSeek: Bool
+        var shouldIssueSeek = false
         let shouldCancelActiveSeek: Bool
+        let reusesCompletedSeek: Bool
         var generation: UInt64
         let replacedTerminalCompletion: ScrubSeekCompletionBox?
         scrubSeekLock.lock()
@@ -377,11 +397,32 @@ final class VideoPlaybackUXController {
             terminalTime: request.time,
             terminalTolerance: request.tolerance
         )
-        terminalScrubSeek = TerminalScrubSeek(
-            request: request,
-            completion: ScrubSeekCompletionBox(completionHandler)
+        reusesCompletedSeek = PlaybackSeekPolicy.terminalScrubCanReuseCompletedSeek(
+            isSeekInFlight: isScrubSeekInFlight,
+            completedTime: completedScrubSeek?.time,
+            completedTolerance: completedScrubSeek?.tolerance,
+            terminalTime: request.time,
+            terminalTolerance: request.tolerance
         )
+        if reusesCompletedSeek {
+            #if DEBUG
+            scrubSeekDebugCompletedReuseCount += 1
+            #endif
+            isScrubSeekSessionActive = false
+            activeScrubSeek = nil
+            pendingScrubSeek = nil
+            completedScrubSeek = nil
+            terminalScrubSeek = nil
+        } else {
+            terminalScrubSeek = TerminalScrubSeek(
+                request: request,
+                completion: ScrubSeekCompletionBox(completionHandler)
+            )
+        }
         if shouldCancelActiveSeek {
+            #if DEBUG
+            scrubSeekDebugTerminalPreemptCount += 1
+            #endif
             // Any completion from the cancelled request belongs to the old
             // generation and must not consume the new terminal completion.
             scrubSeekGeneration &+= 1
@@ -389,8 +430,16 @@ final class VideoPlaybackUXController {
             isScrubSeekInFlight = true
             activeScrubSeek = request
             pendingScrubSeek = nil
+            completedScrubSeek = nil
             shouldIssueSeek = true
+        } else if reusesCompletedSeek {
+            // The exact terminal frame was already decoded by the final
+            // intermediate request. Keep the synchronous release commit and
+            // avoid a duplicate long-GOP seek.
         } else if isScrubSeekInFlight {
+            #if DEBUG
+            scrubSeekDebugTerminalWaitForActiveCount += 1
+            #endif
             if let activeScrubSeek,
                Self.requestsMatch(activeScrubSeek, request) {
                 pendingScrubSeek = nil
@@ -399,6 +448,9 @@ final class VideoPlaybackUXController {
             }
             shouldIssueSeek = false
         } else {
+            #if DEBUG
+            scrubSeekDebugTerminalNewIssueCount += 1
+            #endif
             isScrubSeekInFlight = true
             activeScrubSeek = request
             pendingScrubSeek = nil
@@ -407,6 +459,10 @@ final class VideoPlaybackUXController {
         scrubSeekLock.unlock()
         replacedTerminalCompletion?(false)
 
+        if reusesCompletedSeek {
+            completionHandler(true)
+            return
+        }
         if shouldCancelActiveSeek {
             player.currentItem?.cancelPendingSeeks()
         }
@@ -514,11 +570,13 @@ final class VideoPlaybackUXController {
             self.terminalScrubSeek = nil
             activeScrubSeek = nil
             pendingScrubSeek = nil
+            completedScrubSeek = nil
             isScrubSeekInFlight = false
             isScrubSeekSessionActive = false
             next = nil
         } else {
             terminalCompletion = nil
+            completedScrubSeek = completed ? request : nil
             next = pendingScrubSeek
             pendingScrubSeek = nil
             activeScrubSeek = next
@@ -549,6 +607,7 @@ final class VideoPlaybackUXController {
         isScrubSeekInFlight = false
         activeScrubSeek = nil
         pendingScrubSeek = nil
+        completedScrubSeek = nil
         terminalScrubSeek = nil
         scrubSeekLock.unlock()
         terminalCompletion?(false)
