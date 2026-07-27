@@ -42,6 +42,7 @@ struct DetailedWaveformView: View {
     let visibleRange: ClosedRange<TimeInterval>
     let waveformDuration: TimeInterval
     var playheadClipRange: WaveformClipHighlightRange?
+    var usesResidentStaticSurface = false
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.displayScale) private var displayScale
     @StateObject private var speechOverlayMergeCache = WaveformSpeechOverlayMergeCache()
@@ -136,6 +137,10 @@ struct DetailedWaveformView: View {
                 )
             }
             .id(renderSignature)
+            .timelineResidentStaticDrawingGroupIfNeeded(
+                usesResidentStaticSurface
+                    && TimelineRenderPerformanceTuning.usesTimelineWaveformDrawingGroup
+            )
         }
         .overlay {
             Rectangle()

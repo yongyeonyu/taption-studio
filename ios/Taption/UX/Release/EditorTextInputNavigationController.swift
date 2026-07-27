@@ -1029,6 +1029,16 @@ final class EditorTextInputNavigationController: ObservableObject {
             )
     }
 
+    /// A blocked resign is a user keyboard-dismiss request only after every
+    /// row-to-row navigation/focus handoff has settled. UIKit also asks the
+    /// outgoing subtitle view to resign while `<<` / `>>` replaces that row;
+    /// classifying that internal handoff as user intent exits edit mode.
+    var shouldClassifyBlockedResignAsUserKeyboardDismiss: Bool {
+        !isKeyboardNavigationInteractionActive
+            && pendingSubtitleEditorTransferTargetID == nil
+            && !isBlockingFocusAcquisitionForKeyboardHide
+    }
+
     func hasActiveTextInputRegistration(
         mode: KeyboardNavigationOverlayMode,
         segmentID: UUID

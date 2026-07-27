@@ -155,4 +155,16 @@ struct PlaybackPerformanceMonitorTests {
         #expect(consumed.overBudgetCount == 0)
         #expect(consumed.jitterMilliseconds == 0)
     }
+
+    @Test func vsyncFrameTimingCanObserveIdleCallbacksWithoutChargingTheirIntervals() {
+        var accumulator = PlaybackVSyncFrameTimingAccumulator()
+        accumulator.record(timestamp: 1.000)
+        accumulator.record(timestamp: 1.050, includesInterval: false)
+        accumulator.record(timestamp: 1.058, includesInterval: true)
+
+        let snapshot = accumulator.snapshot(preferredDisplayFPS: 120)
+        #expect(snapshot.sampleCount == 1)
+        #expect(snapshot.frameTimeMaxMilliseconds == 8.0)
+        #expect(snapshot.overBudgetCount == 0)
+    }
 }

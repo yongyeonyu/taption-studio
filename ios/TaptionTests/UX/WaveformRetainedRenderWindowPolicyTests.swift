@@ -193,4 +193,89 @@ final class WaveformRetainedRenderWindowPolicyTests: XCTestCase {
             )
         )
     }
+
+    func testResidentCacheKeepsOneFullViewportDragOnSameGPUPage() throws {
+        let cache = WaveformRetainedRenderWindowCache()
+        let initial = try XCTUnwrap(
+            cache.resolve(
+                contentOffsetX: -5_900,
+                viewportWidth: 1_000,
+                contentWidth: 100_000,
+                isEnabled: true
+            )
+        )
+
+        XCTAssertEqual(initial.startX, 4_400)
+        XCTAssertEqual(initial.width, 4_000)
+        for visibleLeft in stride(from: 5_900.0, through: 6_900.0, by: 100.0) {
+            let reused = cache.resolve(
+                contentOffsetX: -CGFloat(visibleLeft),
+                viewportWidth: 1_000,
+                contentWidth: 100_000,
+                isEnabled: true
+            )
+            XCTAssertEqual(
+                reused,
+                initial,
+                "one full viewport must stay on the touch-down GPU page"
+            )
+        }
+    }
+
+    func testResidentCacheRecentersOnlyAfterSafetyStripIsConsumed() throws {
+        let cache = WaveformRetainedRenderWindowCache()
+        let initial = try XCTUnwrap(
+            cache.resolve(
+                contentOffsetX: -5_900,
+                viewportWidth: 1_000,
+                contentWidth: 100_000,
+                isEnabled: true
+            )
+        )
+        let insideSafety = try XCTUnwrap(
+            cache.resolve(
+                contentOffsetX: -7_100,
+                viewportWidth: 1_000,
+                contentWidth: 100_000,
+                isEnabled: true
+            )
+        )
+        let recentered = try XCTUnwrap(
+            cache.resolve(
+                contentOffsetX: -7_200,
+                viewportWidth: 1_000,
+                contentWidth: 100_000,
+                isEnabled: true
+            )
+        )
+
+        XCTAssertEqual(insideSafety, initial)
+        XCTAssertNotEqual(recentered, initial)
+        XCTAssertEqual(recentered.startX, 5_700)
+        XCTAssertEqual(recentered.width, 4_000)
+    }
+
+    func testResidentPixelWindowMapsIdenticallyIntoTimeAndFrameDomains() throws {
+        let pixels = WaveformRetainedPixelWindow(startX: 2_000, width: 4_000)
+        let timeWindow = try XCTUnwrap(
+            WaveformRetainedRenderWindowPolicy.window(
+                pixelWindow: pixels,
+                contentWidth: 10_000,
+                duration: 100
+            )
+        )
+        let frameWindow = try XCTUnwrap(
+            WaveformRetainedRenderWindowPolicy.frameWindow(
+                pixelWindow: pixels,
+                contentWidth: 10_000,
+                totalFrames: 3_000
+            )
+        )
+
+        XCTAssertEqual(timeWindow.startX, frameWindow.startX)
+        XCTAssertEqual(timeWindow.width, frameWindow.width)
+        XCTAssertEqual(timeWindow.timeRange.lowerBound, 20, accuracy: 0.000_001)
+        XCTAssertEqual(timeWindow.timeRange.upperBound, 60, accuracy: 0.000_001)
+        XCTAssertEqual(frameWindow.frameRange, 600...1_800)
+    }
 }

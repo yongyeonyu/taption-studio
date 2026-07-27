@@ -576,7 +576,6 @@ extension ContentViewModel {
             }
             return
         }
-        clearSelectedNLEClipForSubtitleSelectionIfNeeded(segmentID: segmentID, source: "select_subtitle")
         selectedSubtitleID = segmentID
         if voiceScriptState.isActive {
             voiceScriptState.selectedSegmentID = segmentID
@@ -592,7 +591,6 @@ extension ContentViewModel {
 
     func selectSubtitleAndSyncPlayback(_ segmentID: UUID, preferredFrame: Int? = nil) {
         guard let segment = subtitle(for: segmentID) else { return }
-        clearSelectedNLEClipForSubtitleSelectionIfNeeded(segmentID: segmentID, source: "select_subtitle_sync_playback")
         let fps = videoState.normalizedFPS
         let segmentRange = FrameClockSync.segmentFrameRange(for: segment, fps: fps)
         let upperPlayableFrame = max(segmentRange.lowerBound, segmentRange.upperBound - 1)
@@ -607,6 +605,11 @@ extension ContentViewModel {
             upperPlayableFrame: upperPlayableFrame,
             isReanchorOfSelectedSegment: selectedSubtitleID == segmentID,
             currentFrame: videoState.currentFrame
+        )
+        synchronizeSelectedNLEClipForSubtitleSelection(
+            segmentID: segmentID,
+            targetFrame: targetFrame,
+            source: "select_subtitle_sync_playback"
         )
 
         selectedSubtitleID = segmentID
@@ -633,16 +636,32 @@ extension ContentViewModel {
         )
     }
 
-    private func clearSelectedNLEClipForSubtitleSelectionIfNeeded(segmentID: UUID, source: String) {
-        guard let clearedClipID = selectedNLEClipID else { return }
-        selectedNLEClipID = nil
+    /// Subtitle focus and clip focus are two views of the same timeline frame.
+    /// Never clear the clip selection merely because a subtitle row became
+    /// active: that removes the selected outline during live drag. A subtitle
+    /// action that also moves the playhead synchronizes the outline to the clip
+    /// containing the exact target frame before the seek is published.
+    private func synchronizeSelectedNLEClipForSubtitleSelection(
+        segmentID: UUID,
+        targetFrame: Int,
+        source: String
+    ) {
+        guard !nleTimelineClips.isEmpty else { return }
+        let targetClipID = nleTimelineClips.count == 1
+            ? nleTimelineClips.first?.id
+            : syncedNLEClipID(at: targetFrame)
+        guard targetClipID != selectedNLEClipID else { return }
+        let previousClipID = selectedNLEClipID
+        selectedNLEClipID = targetClipID
         logAutomation(
-            "nle_clip_selection_cleared_for_subtitle_selection",
+            "nle_clip_selection_synchronized_for_subtitle_selection",
             fields: [
-                "cleared_clip_id": .string(clearedClipID),
+                "previous_clip_id": .string(previousClipID ?? ""),
+                "selected_clip_id": .string(targetClipID ?? ""),
+                "target_frame": .int(targetFrame),
                 "target_segment_id": .string(segmentID.uuidString),
                 "source": .string(source),
-                "status": .string("ok")
+                "status": .string(targetClipID == nil ? "timeline_gap" : "selected")
             ]
         )
     }

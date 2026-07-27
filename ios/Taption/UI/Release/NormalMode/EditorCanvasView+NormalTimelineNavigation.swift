@@ -235,8 +235,9 @@ extension EditorCanvasView {
     }
 
     // 절대 계약: 터치 위젯 드래그도 고정 중앙 플레이헤드를 움직이지 않는다.
-    // 매 입력 프레임마다 룰러·파형·클립·자막 세그먼트·자막 에디터·
-    // 비디오 프리뷰를 하나의 프레임으로 즉시 이동/포커싱해야 한다.
+    // 매 입력 프레임마다 룰러·파형·클립·자막 세그먼트(텍스트 포함)·
+    // 자막 에디터와 클립/자막 하이라이트·비디오 프리뷰를 하나의
+    // 프로젝트 프레임으로 즉시 이동/포커싱해야 한다.
     // 드래그 종료까지 기다리거나 선택이 둘로 보이는 경로로 바꾸지 않는다.
     func scrubTrackpadPlayheadTimelineNavigation(toFrame frame: Int, finished: Bool) {
         let _ = logKeyboardLifecycleFunction()

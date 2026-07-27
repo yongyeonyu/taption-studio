@@ -8,14 +8,10 @@ struct VideoPlayerSubtitleRasterizedFrame {
 }
 
 nonisolated enum VideoPlayerSubtitleOverlayRasterizer {
-    /// The canonical export bitmap is produced through a top-left Core Graphics
-    /// text transform and is consumed by the writer's bottom-left image path.
-    /// SwiftUI displays that same raw `CGImage` with the opposite vertical
-    /// storage interpretation, so the player needs one vertical-axis
-    /// compensation while preserving left-to-right text order. Keep this at
-    /// the display boundary; changing the shared raster would invert the
-    /// exported subtitle video instead.
-    static let swiftUIImageOrientation: Image.Orientation = .downMirrored
+    /// `makeOverlayImage` already returns an upright, non-mirrored bitmap.
+    /// SwiftUI must display those pixels unchanged. Applying an EXIF mirror here
+    /// flips only the player overlay while the source video remains upright.
+    static let swiftUIImageOrientation: Image.Orientation = .up
 
     nonisolated static func render(
         text: String,

@@ -186,14 +186,19 @@ enum SubtitleBoundaryAdjustment {
         fps: Double,
         frameRanges _: [UUID: SubtitleBoundaryFrameRange]? = nil
     ) -> Bool {
-        let rows = SubtitleTimelineRows.renumber(subtitles)
-        guard let index = rows.firstIndex(where: { $0.id == segmentID }),
-              !rows[index].isGap else {
+        _ = fps
+        guard let segment = subtitles.first(where: { $0.id == segmentID }) else {
             return false
         }
+        return canEnterWholeSegmentMove(segment: segment)
+    }
+
+    /// O(1) render-path form. Eligibility depends only on the row itself:
+    /// every real subtitle may move and generated silence rows may not.
+    static func canEnterWholeSegmentMove(segment: SubtitleSegment) -> Bool {
         // Product contract: long-pressing any real subtitle body or arrow
         // enters fixed-duration whole-segment move. Gap rows stay excluded.
-        return true
+        !segment.isGap
     }
 
     nonisolated static func frameRanges(

@@ -116,6 +116,12 @@ either the software keyboard or an external keyboard:
   frame in the same interaction update. The subtitle and clip containing that
   frame are highlighted immediately. Waiting for touch release to synchronize
   any surface is a failure.
+- This live drag behavior is the editor's non-negotiable default, not an
+  optional detail level: the active subtitle-editor row, clip block, subtitle
+  block and both containing-frame highlights must all change on every input
+  frame. An optimization that freezes, defers, hides or release-only updates
+  any one of those four surfaces is a functional regression regardless of its
+  measured frame rate.
 - At every playback time, every subtitle entering the visible main timeline
   keeps both its segment block and its internal text. A populated subtitle
   list, video burn-in/preview or global overview does not substitute for this

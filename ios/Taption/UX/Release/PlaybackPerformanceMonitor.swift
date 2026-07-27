@@ -85,12 +85,20 @@ struct PlaybackVSyncFrameTimingAccumulator: Equatable, Sendable {
         self.sampleLimit = max(2, sampleLimit)
     }
 
-    mutating func record(timestamp: TimeInterval) {
+    mutating func record(
+        timestamp: TimeInterval,
+        includesInterval: Bool = true
+    ) {
         guard timestamp.isFinite, timestamp >= 0 else { return }
         defer { lastTimestamp = timestamp }
         guard let previous = lastTimestamp else { return }
         let elapsedMS = (timestamp - previous) * 1_000
         guard elapsedMS.isFinite, elapsedMS >= 0 else { return }
+        // A latency probe still observes every callback to keep its baseline
+        // current, but it only includes intervals during which an input was
+        // actually waiting for presentation. Otherwise setup/teardown gaps
+        // are misreported as dropped gesture frames.
+        guard includesInterval else { return }
         samplesMS.append(elapsedMS)
         if samplesMS.count > sampleLimit {
             samplesMS.removeFirst(samplesMS.count - sampleLimit)

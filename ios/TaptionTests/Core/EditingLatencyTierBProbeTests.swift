@@ -84,7 +84,7 @@ import Testing
         )
     }
 
-    @Test func tierBResultSeparatesFrameDropsFromComputeAndMainHopRatios() {
+    @Test func tierBResultSeparatesInputPresentationBudgetFromRawDisplayIntervals() {
         let result = EditingLatencyTierBResult(
             inputLatency: .make(samplesMS: [2, 4]),
             inputLatencySamplesMilliseconds: [2, 4],
@@ -106,10 +106,24 @@ import Testing
             inputTimeoutCount: 0
         )
 
-        #expect(!result.refreshHeld)
+        // The raw display-link stream saw a prior long interval, but both
+        // actual input-to-presentation samples met the 120 Hz budget.
+        #expect(result.inputPresentationOverBudgetCount == 0)
+        #expect(result.refreshHeld)
         #expect(result.inputLatencySamplesMilliseconds == [2, 4])
         #expect(result.mainHopsPerTick(inputTickCount: 4) == 0.5)
         #expect(result.allocatedMainHopRatio == 0.5)
+
+        let lateInput = EditingLatencyTierBResult(
+            inputLatency: .make(samplesMS: [2, 9]),
+            inputLatencySamplesMilliseconds: [2, 9],
+            frameTiming: result.frameTiming,
+            counters: result.counters,
+            maximumFramesPerSecond: 120,
+            inputTimeoutCount: 0
+        )
+        #expect(lateInput.inputPresentationOverBudgetCount == 1)
+        #expect(!lateInput.refreshHeld)
     }
 
     @Test func matrixCatalogContainsThirtyNineUniqueCases() {

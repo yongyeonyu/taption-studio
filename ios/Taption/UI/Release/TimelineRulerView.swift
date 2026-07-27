@@ -136,62 +136,69 @@ struct TimelineRulerView: View {
                 )
             }()
             ZStack(alignment: .topLeading) {
-                Rectangle().fill(editorInterfaceSettings.palette.panelBackground)
-                Canvas(rendersAsynchronously: TimelineRenderPerformanceTuning.usesAsyncTimelineRulerCanvas) { context, size in
-                    // B1: fine subdivision ticks render as small round dots
-                    // (r≈1pt) rather than line segments. The major/second ticks
-                    // below stay as lines. Accumulate every dot into one path and
-                    // fill once so the per-frame Canvas cost is a single draw.
-                    let frameDotRadius: CGFloat = 1
-                    let frameDotCenterY: CGFloat = 40
-                    var frameDotPath = Path()
-                    for x in renderData.frameTickPixelPositions {
-                        let centerX = TimelineCanvasPixelAlignmentPolicy.pixelAlignedStrokeCenter(
-                            x,
-                            lineWidth: frameDotRadius * 2,
-                            displayScale: displayScale
-                        )
-                        frameDotPath.addEllipse(
-                            in: CGRect(
-                                x: centerX - frameDotRadius,
-                                y: frameDotCenterY - frameDotRadius,
-                                width: frameDotRadius * 2,
-                                height: frameDotRadius * 2
+                Group {
+                    Rectangle().fill(editorInterfaceSettings.palette.panelBackground)
+                    Canvas(rendersAsynchronously: TimelineRenderPerformanceTuning.usesAsyncTimelineRulerCanvas) { context, size in
+                        // B1: fine subdivision ticks render as small round dots
+                        // (r≈1pt) rather than line segments. The major/second ticks
+                        // below stay as lines. Accumulate every dot into one path and
+                        // fill once so the per-frame Canvas cost is a single draw.
+                        let frameDotRadius: CGFloat = 1
+                        let frameDotCenterY: CGFloat = 40
+                        var frameDotPath = Path()
+                        for x in renderData.frameTickPixelPositions {
+                            let centerX = TimelineCanvasPixelAlignmentPolicy.pixelAlignedStrokeCenter(
+                                x,
+                                lineWidth: frameDotRadius * 2,
+                                displayScale: displayScale
                             )
+                            frameDotPath.addEllipse(
+                                in: CGRect(
+                                    x: centerX - frameDotRadius,
+                                    y: frameDotCenterY - frameDotRadius,
+                                    width: frameDotRadius * 2,
+                                    height: frameDotRadius * 2
+                                )
+                            )
+                        }
+                        context.fill(
+                            frameDotPath,
+                            with: .color(editorInterfaceSettings.palette.mutedText.opacity(0.76))
                         )
-                    }
-                    context.fill(
-                        frameDotPath,
-                        with: .color(editorInterfaceSettings.palette.mutedText.opacity(0.76))
-                    )
 
-                    var secondTickPath = Path()
-                    for x in renderData.secondTickPixelPositions {
-                        let centerX = TimelineCanvasPixelAlignmentPolicy.pixelAlignedStrokeCenter(
-                            x,
-                            lineWidth: 1,
-                            displayScale: displayScale
+                        var secondTickPath = Path()
+                        for x in renderData.secondTickPixelPositions {
+                            let centerX = TimelineCanvasPixelAlignmentPolicy.pixelAlignedStrokeCenter(
+                                x,
+                                lineWidth: 1,
+                                displayScale: displayScale
+                            )
+                            secondTickPath.move(to: CGPoint(x: centerX, y: 26))
+                            secondTickPath.addLine(to: CGPoint(x: centerX, y: 43.5))
+                        }
+                        context.stroke(
+                            secondTickPath,
+                            with: .color(editorInterfaceSettings.palette.primaryText.opacity(0.92)),
+                            lineWidth: 1
                         )
-                        secondTickPath.move(to: CGPoint(x: centerX, y: 26))
-                        secondTickPath.addLine(to: CGPoint(x: centerX, y: 43.5))
                     }
-                    context.stroke(
-                        secondTickPath,
-                        with: .color(editorInterfaceSettings.palette.primaryText.opacity(0.92)),
-                        lineWidth: 1
-                    )
+                    .allowsHitTesting(false)
+
+                    ForEach(renderData.secondMarks) { mark in
+                        if renderData.resolvedSecondLabels.contains(mark.second) {
+                            Text(FrameClockSync.clockText(frame: mark.frame, fps: fps))
+                                .font(.system(size: 10, weight: .medium, design: .monospaced))
+                                .foregroundStyle(editorInterfaceSettings.palette.primaryText.opacity(0.94))
+                                .fixedSize()
+                                .position(x: max(22, min(width - 22, mark.x)), y: 12)
+                        }
+                    }
                 }
+                .timelineResidentStaticDrawingGroupIfNeeded(
+                    retainedWindow != nil
+                        && TimelineRenderPerformanceTuning.usesTimelineRulerDrawingGroup
+                )
                 .allowsHitTesting(false)
-
-                ForEach(renderData.secondMarks) { mark in
-                    if renderData.resolvedSecondLabels.contains(mark.second) {
-                        Text(FrameClockSync.clockText(frame: mark.frame, fps: fps))
-                            .font(.system(size: 10, weight: .medium, design: .monospaced))
-                            .foregroundStyle(editorInterfaceSettings.palette.primaryText.opacity(0.94))
-                            .fixedSize()
-                            .position(x: max(22, min(width - 22, mark.x)), y: 12)
-                    }
-                }
 
                 ForEach(markers) { marker in
                     TimelineMarkerPin()

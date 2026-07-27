@@ -2,6 +2,15 @@ import Foundation
 import AVFoundation
 import UIKit
 
+#if DEBUG
+private enum TimelineScrubDebugPolicy {
+    static let skipsIntermediatePlayerSeek =
+        ProcessInfo.processInfo.environment[
+            "TAPTION_DEBUG_TIMELINE_SKIP_INTERMEDIATE_PLAYER_SEEK"
+        ] == "1"
+}
+#endif
+
 struct PlayheadSnapCandidateCache: Equatable {
     let signature: PlayheadSnapCandidateIndex.Signature
     let index: PlayheadSnapCandidateIndex
@@ -372,6 +381,11 @@ extension ContentViewModel {
         usesGlobalCanvasOverviewSeekThrottle: Bool = false,
         seekCompletionHandler: (@Sendable (Bool) -> Void)? = nil
     ) {
+        // ABSOLUTE DEFAULT CONTRACT: every drag input frame drives the active
+        // subtitle-editor row, clip segment, subtitle segment (including text),
+        // and their containing-frame highlights from this same project frame.
+        // Freezing/defering a surface until release is a functional regression,
+        // even when it improves a performance number.
         // D3: an intermediate global-canvas overview tick crosses hundreds of
         // subtitle/clip boundaries. `previewTimelinePosition`/`seek` run before
         // the existing overview selection defer (`shouldSyncNavigationSelection`
@@ -454,7 +468,16 @@ extension ContentViewModel {
         if shouldDeferOverviewSeek {
             timelineNavigationCoalescedPreviewCount += 1
         }
-        let didPerformSeek = shouldSeek && !shouldDeferOverviewSeek
+        #if DEBUG
+        let skipsIntermediatePlayerSeek =
+            !finished && TimelineScrubDebugPolicy.skipsIntermediatePlayerSeek
+        #else
+        let skipsIntermediatePlayerSeek = false
+        #endif
+        let didPerformSeek =
+            shouldSeek
+            && !shouldDeferOverviewSeek
+            && !skipsIntermediatePlayerSeek
         #if DEBUG
         if didPerformSeek {
             editingLatencyScrubSeekCompletionCount += 1

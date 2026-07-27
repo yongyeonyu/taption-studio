@@ -109,6 +109,24 @@ struct EditorTextInputNavigationControllerTests {
     }
 
     @MainActor
+    @Test func boundaryJumpViewReplacementCannotMasqueradeAsUserKeyboardDismiss() {
+        let controller = EditorTextInputNavigationController()
+        let sourceID = UUID()
+        let targetID = UUID()
+
+        #expect(controller.shouldClassifyBlockedResignAsUserKeyboardDismiss)
+
+        controller.beginKeyboardNavigationInteraction(from: sourceID)
+        #expect(!controller.shouldClassifyBlockedResignAsUserKeyboardDismiss)
+
+        controller.endKeyboardNavigationInteraction()
+        #expect(controller.shouldClassifyBlockedResignAsUserKeyboardDismiss)
+
+        controller.prepareSubtitleEditorTransfer(to: targetID, preserveKeyboard: false)
+        #expect(!controller.shouldClassifyBlockedResignAsUserKeyboardDismiss)
+    }
+
+    @MainActor
     @Test func specialNavigationRouteSurvivesTransientMissingEditingIDDuringRetention() async {
         let controller = EditorTextInputNavigationController()
         let segmentID = UUID()

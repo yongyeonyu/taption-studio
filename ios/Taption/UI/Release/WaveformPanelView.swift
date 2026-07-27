@@ -78,6 +78,7 @@ struct WaveformPanelView: View {
     @Environment(\.displayScale) private var displayScale
     @StateObject private var nleClipStripBlockCache = NLEClipStripBlockCacheOwner()
     @StateObject private var nleClipAvailabilityCache = NLEClipAvailabilityCacheOwner()
+    @State private var retainedRenderWindowCache = WaveformRetainedRenderWindowCache()
     // Owner 2026-07-11 ("클립 경계 그림자 프리뷰"): the selected-clip trim drag's
     // frame-quantized ghost destination (edge + boundary frame), or nil while
     // idle. Rendered as a KPD-147-style shadow; the real clip box never moves.
@@ -193,6 +194,12 @@ struct WaveformPanelView: View {
                     contentInvalidationID: AnyHashable(waveformRenderIdentity),
                     playTimePublisher: playTimePublisher
                 ) { layout, size in
+                    let retainedPixelWindow = retainedRenderWindowCache.resolve(
+                        contentOffsetX: layout.contentOffsetX,
+                        viewportWidth: layout.viewportWidth,
+                        contentWidth: layout.contentWidth,
+                        isEnabled: WaveformRetainedRenderWindowPolicy.isEnabled
+                    )
                     let nleClipBlocks = nleClipStripBlockCache.blocks(
                         for: nleTimelineClips,
                         totalFrames: totalFrames,
@@ -209,13 +216,15 @@ struct WaveformPanelView: View {
                                 layout: layout,
                                 totalFrames: totalFrames,
                                 rulerHeight: rulerHeight,
-                                dividerHeight: rulerDividerHeight
+                                dividerHeight: rulerDividerHeight,
+                                retainedPixelWindow: retainedPixelWindow
                             )
                             waveformLayer(
                                 layout: layout,
                                 totalFrames: totalFrames,
                                 waveformHeight: waveformPanelHeight,
-                                nleClipBlocks: nleClipBlocks
+                                nleClipBlocks: nleClipBlocks,
+                                retainedPixelWindow: retainedPixelWindow
                             )
                             .id(waveformRenderIdentity)
                         }
@@ -326,17 +335,17 @@ struct WaveformPanelView: View {
         layout: TimelineViewportLayout,
         totalFrames: Int,
         rulerHeight: CGFloat,
-        dividerHeight: CGFloat
+        dividerHeight: CGFloat,
+        retainedPixelWindow: WaveformRetainedPixelWindow?
     ) -> some View {
         // Empty session (no media loaded): draw no ruler at all — a lone
         // "00:00" tick over the placeholder reads as debris (owner 2026-07-11).
         if videoState.duration <= 0, videoState.totalFrames <= 0 {
             Color.clear
                 .frame(width: layout.viewportWidth, height: rulerHeight + dividerHeight)
-        } else if WaveformRetainedRenderWindowPolicy.isEnabled,
+        } else if let retainedPixelWindow,
            let frameWindow = WaveformRetainedRenderWindowPolicy.frameWindow(
-                contentOffsetX: layout.contentOffsetX,
-                viewportWidth: layout.viewportWidth,
+                pixelWindow: retainedPixelWindow,
                 contentWidth: layout.contentWidth,
                 totalFrames: totalFrames
            ) {
@@ -402,7 +411,8 @@ struct WaveformPanelView: View {
         layout: TimelineViewportLayout,
         totalFrames: Int,
         waveformHeight: CGFloat,
-        nleClipBlocks: [NLEMulticlipTimelinePlanner.ClipStripBlock]
+        nleClipBlocks: [NLEMulticlipTimelinePlanner.ClipStripBlock],
+        retainedPixelWindow: WaveformRetainedPixelWindow?
     ) -> some View {
         ZStack(alignment: .topLeading) {
             Rectangle().fill(Color.clear)
@@ -438,10 +448,9 @@ struct WaveformPanelView: View {
                 // Waveform geometry is video-timeline geometry. The exact
                 // frame-derived video duration is the sole horizontal authority;
                 // subtitle extent and independently rounded audio duration are not.
-                if WaveformRetainedRenderWindowPolicy.isEnabled,
+                if let retainedPixelWindow,
                    let renderWindow = WaveformRetainedRenderWindowPolicy.window(
-                        contentOffsetX: layout.contentOffsetX,
-                        viewportWidth: layout.viewportWidth,
+                        pixelWindow: retainedPixelWindow,
                         contentWidth: layout.contentWidth,
                         duration: authoritativeWaveformDuration
                    ) {
@@ -459,6 +468,7 @@ struct WaveformPanelView: View {
                         committedCurrentFrame: videoState.currentFrame,
                         sourceName: videoState.sourceName,
                         isPlaying: isPlaying,
+                        usesResidentStaticSurface: true,
                         followsPlayheadClipHighlightDuringPlayback:
                             followsPlayheadClipHighlightDuringPlayback,
                         playTimePublisher: playTimePublisher
@@ -479,6 +489,7 @@ struct WaveformPanelView: View {
                         committedCurrentFrame: videoState.currentFrame,
                         sourceName: videoState.sourceName,
                         isPlaying: isPlaying,
+                        usesResidentStaticSurface: false,
                         followsPlayheadClipHighlightDuringPlayback:
                             followsPlayheadClipHighlightDuringPlayback,
                         playTimePublisher: playTimePublisher
@@ -496,7 +507,8 @@ struct WaveformPanelView: View {
                 blocks: nleClipBlocks,
                 layout: layout,
                 totalFrames: totalFrames,
-                widgetHeight: waveformHeight
+                widgetHeight: waveformHeight,
+                retainedPixelWindow: retainedPixelWindow
             )
             .allowsHitTesting(false)
             nleClipOverlay(
@@ -636,7 +648,8 @@ struct WaveformPanelView: View {
         blocks: [NLEMulticlipTimelinePlanner.ClipStripBlock],
         layout: TimelineViewportLayout,
         totalFrames: Int,
-        widgetHeight: CGFloat
+        widgetHeight: CGFloat,
+        retainedPixelWindow: WaveformRetainedPixelWindow?
     ) -> some View {
         if NLEClipStripPresentationPolicy.showsClipEditing(clipCount: blocks.count) {
             let resolvedTotalFrames = max(totalFrames, blocks.map(\.timelineEndFrame).max() ?? 1)
@@ -644,7 +657,8 @@ struct WaveformPanelView: View {
                 blocks: blocks,
                 totalFrames: resolvedTotalFrames,
                 layout: layout,
-                widgetHeight: widgetHeight
+                widgetHeight: widgetHeight,
+                retainedPixelWindow: retainedPixelWindow
             )
         }
     }
@@ -853,30 +867,54 @@ struct WaveformPanelView: View {
         blocks: [NLEMulticlipTimelinePlanner.ClipStripBlock],
         totalFrames: Int,
         layout: TimelineViewportLayout,
-        widgetHeight: CGFloat
+        widgetHeight: CGFloat,
+        retainedPixelWindow: WaveformRetainedPixelWindow?
     ) -> some View {
-        NLEClipSegmentBoxesLayer(
-            blocks: blocks,
+        let retainedWindow = retainedPixelWindow.flatMap {
+            WaveformRetainedRenderWindowPolicy.frameWindow(
+                pixelWindow: $0,
+                contentWidth: layout.contentWidth,
+                totalFrames: totalFrames
+            )
+        }
+        let renderStartX = retainedWindow?.startX ?? 0
+        let renderWidth = retainedWindow?.width ?? layout.contentWidth
+        let renderBlocks: [NLEMulticlipTimelinePlanner.ClipStripBlock]
+        if let frameRange = retainedWindow?.frameRange {
+            renderBlocks = blocks.filter {
+                $0.timelineEndFrame >= frameRange.lowerBound
+                    && $0.timelineStartFrame <= frameRange.upperBound
+            }
+        } else {
+            renderBlocks = blocks
+        }
+        return NLEClipSegmentBoxesLayer(
+            blocks: renderBlocks,
             totalFrames: totalFrames,
             contentWidth: layout.contentWidth,
             viewportWidth: layout.viewportWidth,
+            renderStartX: renderStartX,
+            renderWidth: renderWidth,
+            usesResidentStaticSurface: retainedWindow != nil,
             widgetHeight: widgetHeight
         )
         .equatable()
+        .offset(x: renderStartX)
     }
 }
 
-/// Static clip segment boxes over the waveform band. The geometry lives in
-/// content coordinates and depends only on the block set, zoom (content
-/// width) and widget height — never on the scroll offset — so the view is
-/// Equatable: a pan/scrub tick that re-evaluates the enclosing viewport
-/// content closure compares equal here and skips rebuilding/redrawing the
-/// full-content-width Canvas for every movement tick.
+/// Retained clip segment boxes over the waveform band. Only a four-viewport
+/// GPU surface is mounted at high zoom; a full-document Canvas can
+/// exceed the device texture limit and drop both the resting and selected
+/// outlines. The shared window stays resident across a full viewport drag.
 private struct NLEClipSegmentBoxesLayer: View, Equatable {
     let blocks: [NLEMulticlipTimelinePlanner.ClipStripBlock]
     let totalFrames: Int
     let contentWidth: CGFloat
     let viewportWidth: CGFloat
+    let renderStartX: CGFloat
+    let renderWidth: CGFloat
+    let usesResidentStaticSurface: Bool
     let widgetHeight: CGFloat
     @Environment(\.displayScale) private var displayScale
 
@@ -884,6 +922,9 @@ private struct NLEClipSegmentBoxesLayer: View, Equatable {
         lhs.totalFrames == rhs.totalFrames &&
             lhs.contentWidth == rhs.contentWidth &&
             lhs.viewportWidth == rhs.viewportWidth &&
+            lhs.renderStartX == rhs.renderStartX &&
+            lhs.renderWidth == rhs.renderWidth &&
+            lhs.usesResidentStaticSurface == rhs.usesResidentStaticSurface &&
             lhs.widgetHeight == rhs.widgetHeight &&
             lhs.blocks == rhs.blocks
     }
@@ -902,13 +943,13 @@ private struct NLEClipSegmentBoxesLayer: View, Equatable {
                     totalFrames: totalFrames,
                     contentWidth: contentWidth,
                     viewportWidth: viewportWidth
-                )
+                ) - renderStartX
                 let endX = NLEClipStripTimelineLayout.contentX(
                     forFrame: block.timelineEndFrame,
                     totalFrames: totalFrames,
                     contentWidth: contentWidth,
                     viewportWidth: viewportWidth
-                )
+                ) - renderStartX
                 let visualWidth = max(1, endX - startX)
                 let strokeLineWidth = clipSegmentBorderLineWidth
                 let fillRect = TimelineCanvasPixelAlignmentPolicy.pixelAlignedRect(
@@ -965,7 +1006,11 @@ private struct NLEClipSegmentBoxesLayer: View, Equatable {
                 lineWidth: NLEClipStripVisualStyle.selectedClipBoxStrokeLineWidth
             )
         }
-        .frame(width: contentWidth, height: widgetHeight, alignment: .topLeading)
+        .frame(width: renderWidth, height: widgetHeight, alignment: .topLeading)
+        .timelineResidentStaticDrawingGroupIfNeeded(
+            usesResidentStaticSurface
+                && TimelineRenderPerformanceTuning.usesTimelineClipBoxDrawingGroup
+        )
     }
 }
 
@@ -1336,6 +1381,7 @@ private struct WaveformPlaybackHighlightedDetailView: View {
     let committedCurrentFrame: Int
     let sourceName: String
     let isPlaying: Bool
+    let usesResidentStaticSurface: Bool
     let followsPlayheadClipHighlightDuringPlayback: Bool
     let playTimePublisher: PassthroughSubject<(currentTime: TimeInterval, currentFrame: Int), Never>
 
@@ -1355,7 +1401,8 @@ private struct WaveformPlaybackHighlightedDetailView: View {
                     totalFrames: max(totalFrames, 1)
                 ),
                 clipIndex: clipIndex
-            )
+            ),
+            usesResidentStaticSurface: usesResidentStaticSurface
         )
         .onReceive(playTimePublisher) { timeInfo in
             let frame = FrameClockSync.clampedFrame(

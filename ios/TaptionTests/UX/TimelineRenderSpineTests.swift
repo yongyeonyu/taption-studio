@@ -302,7 +302,7 @@ final class TimelineRenderSpineTests: XCTestCase {
         #endif
     }
 
-    func testRetainedScrollHostOwnsKnownTimelineSurfacesAtEveryContentWidth() {
+    func testRetainedLayerHostOwnsKnownTimelineSurfacesAtEveryContentWidth() {
         XCTAssertTrue(
             TimelineContentTranslationRenderPolicy.usesBoundedGPUBacking(
                 contentWidth: 1_366,
@@ -361,40 +361,68 @@ final class TimelineRenderSpineTests: XCTestCase {
         )
     }
 
-    func testRetainedScrollGeometryKeepsFixedCenterEdgeInsetsAndExactOffset() {
+    func testRetainedLayerGeometryKeepsFixedCenterEdgesAndExactOffset() {
         XCTAssertEqual(
-            TimelineRetainedContentScrollGeometry.horizontalInset(
+            TimelineRetainedContentLayerGeometry.visualOffsetX(
+                contentOffsetX: 683,
+                contentWidth: 96_000,
                 viewportWidth: 1_366
             ),
             683
         )
         XCTAssertEqual(
-            TimelineRetainedContentScrollGeometry.scrollOffsetX(
-                contentOffsetX: 683,
-                contentWidth: 96_000,
-                viewportWidth: 1_366
-            ),
-            -683
-        )
-        XCTAssertEqual(
-            TimelineRetainedContentScrollGeometry.scrollOffsetX(
+            TimelineRetainedContentLayerGeometry.visualOffsetX(
                 contentOffsetX: -47_317,
                 contentWidth: 96_000,
                 viewportWidth: 1_366
             ),
-            47_317
+            -47_317
         )
         XCTAssertEqual(
-            TimelineRetainedContentScrollGeometry.scrollOffsetX(
+            TimelineRetainedContentLayerGeometry.visualOffsetX(
                 contentOffsetX: -95_317,
                 contentWidth: 96_000,
                 viewportWidth: 1_366
             ),
-            95_317
+            -95_317
         )
         XCTAssertEqual(
-            TimelineRetainedContentScrollGeometry.visualContentOffsetX(
-                scrollOffsetX: 47_317
+            TimelineRetainedContentLayerGeometry.visualOffsetX(
+                contentOffsetX: 900,
+                contentWidth: 96_000,
+                viewportWidth: 1_366
+            ),
+            683
+        )
+        XCTAssertEqual(
+            TimelineRetainedContentLayerGeometry.visualOffsetX(
+                contentOffsetX: -96_000,
+                contentWidth: 96_000,
+                viewportWidth: 1_366
+            ),
+            -95_317
+        )
+
+        let residentWindow =
+            TimelineRetainedContentLayerGeometry.residentWindow(
+                contentOffsetX: -47_317,
+                contentWidth: 96_000,
+                viewportWidth: 1_366
+            )
+        XCTAssertEqual(residentWindow.originX, 45_268)
+        XCTAssertEqual(residentWindow.width, 5_464)
+        let hostTranslationX =
+            TimelineRetainedContentLayerGeometry.hostTranslationX(
+                contentOffsetX: -47_317,
+                contentWidth: 96_000,
+                viewportWidth: 1_366,
+                residentWindow: residentWindow
+            )
+        XCTAssertEqual(hostTranslationX, -2_049)
+        XCTAssertEqual(
+            TimelineRetainedContentLayerGeometry.logicalContentOffsetX(
+                hostTranslationX: hostTranslationX,
+                residentWindow: residentWindow
             ),
             -47_317
         )

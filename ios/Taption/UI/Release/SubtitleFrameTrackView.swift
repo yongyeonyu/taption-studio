@@ -2948,12 +2948,13 @@ struct SubtitleFrameTrackView: View, Equatable {
                 }
                 ForEach(c114BoundaryHandleBlockLayouts) { blockLayout in
                     let block = blockLayout.block
-                    let allowsWholeSegmentMove = SubtitleBoundaryAdjustment.canEnterWholeSegmentMove(
-                        from: displaySubtitles,
-                        segmentID: block.segment.id,
-                        fps: fps,
-                        frameRanges: displayFrameRanges
-                    )
+                    // Render-path eligibility is row-local. Never sort/renumber
+                    // the complete subtitle document from each visible row:
+                    // 648 rows made this closure quadratic during every drag.
+                    let allowsWholeSegmentMove = SubtitleBoundaryAdjustment
+                        .canEnterWholeSegmentMove(
+                            segment: block.segment
+                        )
                     let supportsDirectBoundaryEditing = SubtitleSegmentEditingPresentationPolicy.supportsDirectBoundaryEditing(
                         isGap: block.segment.isGap,
                         isEditing: preservesKeyboardOnTouch,

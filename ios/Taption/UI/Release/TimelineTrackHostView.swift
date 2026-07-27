@@ -158,27 +158,34 @@ nonisolated enum TimelineContentTranslationRenderPolicy {
               viewportWidth > 0 else {
             return false
         }
-        // The retained host is a viewport-sized UIScrollView. Its SwiftUI
-        // document view may keep exact full-timeline coordinates, but only the
-        // already-bounded resident pages intersect the clipped viewport. A
-        // direct contentOffset mutation is therefore a Core Animation scroll
-        // transform instead of a 120 Hz ObservableObject/SwiftUI publication.
+        // The retained host is a viewport-sized clipped UIView. Its SwiftUI
+        // document view keeps exact full-timeline coordinates, while the
+        // already-bounded resident pages are moved by one direct CALayer-backed
+        // UIView transform. Do not route this through UIScrollView: its first
+        // contentOffset change after a zoom transition materializes document
+        // tiles for the 94k–960k point timeline and produces a visible hitch.
         //
         // `maximum*` remain the historical backing limits for callers and
-        // diagnostics; the scroll host never asks Core Animation to rasterize
-        // the complete content width into one texture.
+        // diagnostics; the transparent document host contains only bounded
+        // resident child surfaces, never one full-width raster texture.
         _ = maximumTextureWidth
         _ = maximumViewportPages
         return true
     }
 }
 
-nonisolated enum TimelineRetainedContentScrollGeometry {
-    static func horizontalInset(viewportWidth: CGFloat) -> CGFloat {
-        max(0, viewportWidth) / 2
-    }
+nonisolated struct TimelineRetainedContentLayerWindow: Equatable {
+    static let unit = TimelineRetainedContentLayerWindow(originX: 0, width: 1)
 
-    static func scrollOffsetX(
+    let originX: CGFloat
+    let width: CGFloat
+}
+
+nonisolated enum TimelineRetainedContentLayerGeometry {
+    static let residentPaddingViewportCount: CGFloat = 1.5
+    static let residentViewportCount: CGFloat = 4
+
+    static func visualOffsetX(
         contentOffsetX: CGFloat,
         contentWidth: CGFloat,
         viewportWidth: CGFloat
@@ -188,17 +195,70 @@ nonisolated enum TimelineRetainedContentScrollGeometry {
               viewportWidth.isFinite else {
             return 0
         }
-        let inset = horizontalInset(viewportWidth: viewportWidth)
-        let minimum = -inset
-        let maximum = max(
-            minimum,
-            max(0, contentWidth) - max(0, viewportWidth) + inset
+        let centerInset = max(0, viewportWidth) / 2
+        let minimum = min(
+            centerInset,
+            centerInset - max(0, contentWidth)
         )
-        return min(maximum, max(minimum, -contentOffsetX))
+        return min(centerInset, max(minimum, contentOffsetX))
     }
 
-    static func visualContentOffsetX(scrollOffsetX: CGFloat) -> CGFloat {
-        scrollOffsetX.isFinite ? -scrollOffsetX : 0
+    static func residentWindow(
+        contentOffsetX: CGFloat,
+        contentWidth: CGFloat,
+        viewportWidth: CGFloat
+    ) -> TimelineRetainedContentLayerWindow {
+        guard contentOffsetX.isFinite,
+              contentWidth.isFinite,
+              viewportWidth.isFinite,
+              contentWidth > 0,
+              viewportWidth > 0 else {
+            return .unit
+        }
+        let residentWidth = min(
+            contentWidth,
+            viewportWidth * residentViewportCount
+        )
+        let maximumOriginX = max(0, contentWidth - residentWidth)
+        let visibleOriginX = min(
+            max(0, -contentOffsetX),
+            max(0, contentWidth - viewportWidth)
+        )
+        let originX = min(
+            max(
+                0,
+                visibleOriginX - viewportWidth * residentPaddingViewportCount
+            ),
+            maximumOriginX
+        )
+        return TimelineRetainedContentLayerWindow(
+            originX: originX,
+            width: max(1, residentWidth)
+        )
+    }
+
+    static func hostTranslationX(
+        contentOffsetX: CGFloat,
+        contentWidth: CGFloat,
+        viewportWidth: CGFloat,
+        residentWindow: TimelineRetainedContentLayerWindow
+    ) -> CGFloat {
+        visualOffsetX(
+            contentOffsetX: contentOffsetX,
+            contentWidth: contentWidth,
+            viewportWidth: viewportWidth
+        ) + residentWindow.originX
+    }
+
+    static func logicalContentOffsetX(
+        hostTranslationX: CGFloat,
+        residentWindow: TimelineRetainedContentLayerWindow
+    ) -> CGFloat {
+        guard hostTranslationX.isFinite,
+              residentWindow.originX.isFinite else {
+            return 0
+        }
+        return hostTranslationX - residentWindow.originX
     }
 }
 
@@ -324,8 +384,9 @@ private struct TimelineRetainedContentTranslationHost<Content: View>: UIViewCont
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     func makeUIViewController(context: Context) -> TimelineRetainedContentHostingController<Content> {
+        let residentWindow = retainedLayerWindow
         let controller = TimelineRetainedContentHostingController(
-            rootView: hostedRoot
+            rootView: hostedRoot(residentWindow: residentWindow)
         )
         controller.renderClock = renderClock
         #if DEBUG
@@ -338,7 +399,8 @@ private struct TimelineRetainedContentTranslationHost<Content: View>: UIViewCont
         controller.loadViewIfNeeded()
         controller.configure(
             contentWidth: contentWidth,
-            viewportWidth: viewportWidth
+            viewportWidth: viewportWidth,
+            residentWindow: residentWindow
         )
         controller.apply(contentOffsetX: restingContentOffsetX)
         renderClock.setContentTranslationConsumer(owner: controller) { [weak controller] _, frameInput in
@@ -360,10 +422,14 @@ private struct TimelineRetainedContentTranslationHost<Content: View>: UIViewCont
         // direct CALayer translation below; one complete root refresh and
         // offset settle happens after the interaction ends.
         guard !isLiveTranslationActive else { return }
-        controller.updateRootView(hostedRoot)
+        let residentWindow = retainedLayerWindow
+        controller.updateRootView(
+            hostedRoot(residentWindow: residentWindow)
+        )
         controller.configure(
             contentWidth: contentWidth,
-            viewportWidth: viewportWidth
+            viewportWidth: viewportWidth,
+            residentWindow: residentWindow
         )
         controller.apply(contentOffsetX: restingContentOffsetX)
     }
@@ -382,9 +448,20 @@ private struct TimelineRetainedContentTranslationHost<Content: View>: UIViewCont
         controller.renderClock = nil
     }
 
-    private var hostedRoot: TimelineRetainedContentRoot<Content> {
+    private var retainedLayerWindow: TimelineRetainedContentLayerWindow {
+        TimelineRetainedContentLayerGeometry.residentWindow(
+            contentOffsetX: restingContentOffsetX,
+            contentWidth: contentWidth,
+            viewportWidth: viewportWidth
+        )
+    }
+
+    private func hostedRoot(
+        residentWindow: TimelineRetainedContentLayerWindow
+    ) -> TimelineRetainedContentRoot<Content> {
         TimelineRetainedContentRoot(
             content: content,
+            residentWindow: residentWindow,
             appUILocalization: appUILocalization,
             editorInterfaceSettings: editorInterfaceSettings,
             displayScale: displayScale,
@@ -398,6 +475,7 @@ private struct TimelineRetainedContentTranslationHost<Content: View>: UIViewCont
 
 private struct TimelineRetainedContentRoot<Content: View>: View {
     let content: Content
+    let residentWindow: TimelineRetainedContentLayerWindow
     let appUILocalization: AppUILocalization
     let editorInterfaceSettings: EditorInterfaceSettings
     let displayScale: CGFloat
@@ -408,6 +486,12 @@ private struct TimelineRetainedContentRoot<Content: View>: View {
 
     var body: some View {
         content
+            .offset(x: -residentWindow.originX)
+            .frame(
+                width: residentWindow.width,
+                alignment: .topLeading
+            )
+            .clipped()
             .environment(\.appUILocalization, appUILocalization)
             .environment(\.editorInterfaceSettings, editorInterfaceSettings)
             .environment(\.displayScale, displayScale)
@@ -418,14 +502,30 @@ private struct TimelineRetainedContentRoot<Content: View>: View {
     }
 }
 
+extension View {
+    /// Converts only bounded, non-interactive timeline artwork into a retained
+    /// Metal surface. Callers must keep selection, trim and gesture overlays
+    /// outside this modifier so the absolute live-synchronization contract
+    /// remains functional during drag and playback.
+    @ViewBuilder
+    func timelineResidentStaticDrawingGroupIfNeeded(_ isEnabled: Bool) -> some View {
+        if isEnabled {
+            drawingGroup(opaque: false, colorMode: .linear)
+        } else {
+            self
+        }
+    }
+}
+
 @MainActor
 private final class TimelineRetainedContentHostingController<Content: View>:
     UIViewController {
     private let contentController: UIHostingController<TimelineRetainedContentRoot<Content>>
-    private let scrollView = UIScrollView()
+    private let viewportView = UIView()
     weak var renderClock: TimelineRenderClock?
     private var contentWidth: CGFloat = 1
     private var viewportWidth: CGFloat = 1
+    private var residentWindow: TimelineRetainedContentLayerWindow = .unit
     private var appliedContentOffsetX: CGFloat = .nan
     #if DEBUG
     var diagnosticSurfaceRole = ""
@@ -452,22 +552,19 @@ private final class TimelineRetainedContentHostingController<Content: View>:
         view.clipsToBounds = true
         view.layer.masksToBounds = true
 
-        scrollView.backgroundColor = .clear
-        scrollView.isOpaque = false
-        scrollView.clipsToBounds = true
-        scrollView.layer.masksToBounds = true
-        scrollView.contentInsetAdjustmentBehavior = .never
-        scrollView.showsHorizontalScrollIndicator = false
-        scrollView.showsVerticalScrollIndicator = false
-        scrollView.alwaysBounceHorizontal = false
-        scrollView.alwaysBounceVertical = false
-        scrollView.bounces = false
-        scrollView.scrollsToTop = false
+        viewportView.backgroundColor = .clear
+        viewportView.isOpaque = false
+        viewportView.clipsToBounds = true
+        viewportView.layer.masksToBounds = true
+        viewportView.layer.actions = [
+            "transform": NSNull(),
+            "position": NSNull(),
+            "bounds": NSNull()
+        ]
         // Product pan/pinch/trim recognizers remain owned by the hosted
-        // timeline content. The scroll view is only a programmatically driven
-        // Core Animation viewport and must not arbitrate those gestures.
-        scrollView.isScrollEnabled = false
-        view.addSubview(scrollView)
+        // timeline content. This view is only a clipped presentation viewport
+        // and must not arbitrate those gestures.
+        view.addSubview(viewportView)
 
         addChild(contentController)
         let contentView = contentController.view!
@@ -481,7 +578,7 @@ private final class TimelineRetainedContentHostingController<Content: View>:
             "position": NSNull(),
             "bounds": NSNull()
         ]
-        scrollView.addSubview(contentView)
+        viewportView.addSubview(contentView)
         contentController.didMove(toParent: self)
     }
 
@@ -489,46 +586,50 @@ private final class TimelineRetainedContentHostingController<Content: View>:
         super.viewDidLayoutSubviews()
         let resolvedViewportWidth = max(1, view.bounds.width)
         viewportWidth = resolvedViewportWidth
-        scrollView.frame = view.bounds
-        scrollView.contentInset = UIEdgeInsets(
-            top: 0,
-            left: TimelineRetainedContentScrollGeometry.horizontalInset(
-                viewportWidth: resolvedViewportWidth
-            ),
-            bottom: 0,
-            right: TimelineRetainedContentScrollGeometry.horizontalInset(
-                viewportWidth: resolvedViewportWidth
-            )
-        )
-        scrollView.contentSize = CGSize(
-            width: max(resolvedViewportWidth, contentWidth),
-            height: max(1, view.bounds.height)
-        )
-        contentController.view.frame = CGRect(
+        let resolvedHeight = max(1, view.bounds.height)
+        let resolvedContentWidth = max(1, residentWindow.width)
+        viewportView.frame = view.bounds
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        contentController.view.bounds = CGRect(
             x: 0,
             y: 0,
-            width: max(resolvedViewportWidth, contentWidth),
-            height: max(1, view.bounds.height)
+            width: resolvedContentWidth,
+            height: resolvedHeight
         )
-        applyScrollOffset()
+        contentController.view.center = CGPoint(
+            x: resolvedContentWidth / 2,
+            y: resolvedHeight / 2
+        )
+        CATransaction.commit()
+        applyLayerTranslation()
     }
 
     func updateRootView(_ rootView: TimelineRetainedContentRoot<Content>) {
         contentController.rootView = rootView
     }
 
-    func configure(contentWidth: CGFloat, viewportWidth: CGFloat) {
+    func configure(
+        contentWidth: CGFloat,
+        viewportWidth: CGFloat,
+        residentWindow: TimelineRetainedContentLayerWindow
+    ) {
         guard contentWidth.isFinite,
               viewportWidth.isFinite,
               contentWidth > 0,
-              viewportWidth > 0 else {
+              viewportWidth > 0,
+              residentWindow.originX.isFinite,
+              residentWindow.width.isFinite,
+              residentWindow.width > 0 else {
             return
         }
         let geometryChanged =
             abs(self.contentWidth - contentWidth) > 0.000_1
             || abs(self.viewportWidth - viewportWidth) > 0.000_1
+            || self.residentWindow != residentWindow
         self.contentWidth = contentWidth
         self.viewportWidth = viewportWidth
+        self.residentWindow = residentWindow
         if geometryChanged {
             view.setNeedsLayout()
         }
@@ -547,46 +648,49 @@ private final class TimelineRetainedContentHostingController<Content: View>:
         }
         #endif
         appliedContentOffsetX = contentOffsetX
-        applyScrollOffset()
+        applyLayerTranslation()
     }
 
-    private func applyScrollOffset() {
+    private func applyLayerTranslation() {
         guard isViewLoaded,
               appliedContentOffsetX.isFinite,
-              scrollView.bounds.width > 0 else {
+              viewportView.bounds.width > 0 else {
             return
         }
-        let resolvedViewportWidth = max(1, scrollView.bounds.width)
-        let targetX = TimelineRetainedContentScrollGeometry.scrollOffsetX(
+        let resolvedViewportWidth = max(1, viewportView.bounds.width)
+        let targetX = TimelineRetainedContentLayerGeometry.hostTranslationX(
             contentOffsetX: appliedContentOffsetX,
             contentWidth: contentWidth,
-            viewportWidth: resolvedViewportWidth
+            viewportWidth: resolvedViewportWidth,
+            residentWindow: residentWindow
         )
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        scrollView.setContentOffset(
-            CGPoint(x: targetX, y: 0),
-            animated: false
+        contentController.view.transform = CGAffineTransform(
+            translationX: targetX,
+            y: 0
         )
         CATransaction.commit()
         #if DEBUG
         diagnosticSampleCount &+= 1
         diagnosticLayerOffsetX =
-            TimelineRetainedContentScrollGeometry.visualContentOffsetX(
-                scrollOffsetX: scrollView.contentOffset.x
+            TimelineRetainedContentLayerGeometry.logicalContentOffsetX(
+                hostTranslationX: contentController.view.transform.tx,
+                residentWindow: residentWindow
             )
-        let expectedVisualOffset =
-            TimelineRetainedContentScrollGeometry.visualContentOffsetX(
-                scrollOffsetX: targetX
-            )
-        // UIScrollView quantizes its logical content offset to the backing
-        // scale. Treat a sub-pixel round-off as the same presentation; the
-        // physical snapshot pair separately proves actual pixel movement.
+        // Treat a sub-pixel round-off as the same presentation; the physical
+        // snapshot pair separately proves actual pixel movement.
         let layerTolerance = 1 / max(
             1,
-            scrollView.window?.screen.scale ?? UIScreen.main.scale
+            viewportView.window?.screen.scale ?? UIScreen.main.scale
         )
-        if abs(diagnosticLayerOffsetX - expectedVisualOffset) > layerTolerance {
+        let expectedLogicalOffsetX =
+            TimelineRetainedContentLayerGeometry.visualOffsetX(
+                contentOffsetX: appliedContentOffsetX,
+                contentWidth: contentWidth,
+                viewportWidth: resolvedViewportWidth
+            )
+        if abs(diagnosticLayerOffsetX - expectedLogicalOffsetX) > layerTolerance {
             diagnosticLayerMismatchCount &+= 1
         }
         #endif

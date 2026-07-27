@@ -220,8 +220,17 @@ struct EditingLatencyTierBResult {
     let maximumFramesPerSecond: Int
     let inputTimeoutCount: Int
 
+    var inputPresentationOverBudgetCount: Int {
+        let budgetMilliseconds = 1_000 / Double(max(1, maximumFramesPerSecond))
+        return inputLatencySamplesMilliseconds.filter {
+            $0.isFinite && $0 > budgetMilliseconds
+        }.count
+    }
+
     var refreshHeld: Bool {
-        maximumFramesPerSecond >= 120 && frameTiming.overBudgetCount == 0
+        maximumFramesPerSecond >= 120
+            && inputTimeoutCount == 0
+            && inputPresentationOverBudgetCount == 0
     }
 
     func mainHopsPerTick(inputTickCount: Int) -> Double {
@@ -242,6 +251,12 @@ final class EditingLatencyTierBProbe: NSObject {
         let signpostState: OSSignpostIntervalState
     }
 
+    private struct InputCommitWaiter {
+        let expectedSampleCount: Int
+        let continuation: CheckedContinuation<Bool, Never>
+        let timeoutTimer: Timer
+    }
+
     private let caseID: String
     private let maximumFramesPerSecond: Int
     private var displayLink: CADisplayLink?
@@ -249,6 +264,7 @@ final class EditingLatencyTierBProbe: NSObject {
     private var pendingInputs: [PendingInput] = []
     private var inputLatencySamplesMS: [Double] = []
     private var inputTimeoutCount = 0
+    private var inputCommitWaiters: [UUID: InputCommitWaiter] = [:]
 
     init(caseID: String, maximumFramesPerSecond: Int) {
         self.caseID = caseID
@@ -309,20 +325,35 @@ final class EditingLatencyTierBProbe: NSObject {
         expectedSampleCount: Int,
         timeoutSeconds: TimeInterval = 0.25
     ) async -> Bool {
-        let deadline = ProcessInfo.processInfo.systemUptime + max(0.01, timeoutSeconds)
-        while inputLatencySamplesMS.count < expectedSampleCount,
-              ProcessInfo.processInfo.systemUptime < deadline {
-            try? await Task.sleep(nanoseconds: 1_000_000)
+        guard inputLatencySamplesMS.count < expectedSampleCount else {
+            return true
         }
-        let completed = inputLatencySamplesMS.count >= expectedSampleCount
-        if !completed { inputTimeoutCount += 1 }
-        return completed
+        let token = UUID()
+        let timeoutNanoseconds = UInt64(
+            max(0.01, timeoutSeconds) * 1_000_000_000
+        )
+        return await withCheckedContinuation { continuation in
+            let timeoutTimer = Timer(
+                timeInterval: Double(timeoutNanoseconds) / 1_000_000_000,
+                target: self,
+                selector: #selector(inputCommitTimeoutTimerDidFire(_:)),
+                userInfo: token,
+                repeats: false
+            )
+            inputCommitWaiters[token] = InputCommitWaiter(
+                expectedSampleCount: expectedSampleCount,
+                continuation: continuation,
+                timeoutTimer: timeoutTimer
+            )
+            RunLoop.main.add(timeoutTimer, forMode: .common)
+        }
     }
 
     func stop() -> EditingLatencyTierBResult {
         displayLink?.invalidate()
         displayLink = nil
         resolvePendingInputs(at: ProcessInfo.processInfo.systemUptime)
+        resolveInputCommitWaiters(forceFailure: true)
         return EditingLatencyTierBResult(
             inputLatency: .make(samplesMS: inputLatencySamplesMS),
             inputLatencySamplesMilliseconds: inputLatencySamplesMS,
@@ -334,6 +365,10 @@ final class EditingLatencyTierBProbe: NSObject {
     }
 
     @objc private func displayLinkDidTick(_ displayLink: CADisplayLink) {
+        // Raw CADisplayLink cadence is diagnostic only. Whether a drag update
+        // met the interaction budget comes from the event-to-next-presentation
+        // samples below; a long interval that began before an input arrived
+        // must not be charged to that input.
         frameTiming.record(timestamp: displayLink.targetTimestamp)
         resolvePendingInputs(
             at: EditingLatencyDisplayCommitTimestampPolicy.resolvedTimestamp(
@@ -353,6 +388,37 @@ final class EditingLatencyTierBProbe: NSObject {
             inputLatencySamplesMS.append(max(0, uptime - pending.startedUptime) * 1_000)
         }
         pendingInputs.removeAll(keepingCapacity: true)
+        resolveInputCommitWaiters(forceFailure: false)
+    }
+
+    private func timeoutInputCommitWaiter(_ token: UUID) {
+        guard let waiter = inputCommitWaiters.removeValue(forKey: token) else {
+            return
+        }
+        inputTimeoutCount += 1
+        waiter.timeoutTimer.invalidate()
+        waiter.continuation.resume(returning: false)
+    }
+
+    @objc private func inputCommitTimeoutTimerDidFire(_ timer: Timer) {
+        guard let token = timer.userInfo as? UUID else { return }
+        timeoutInputCommitWaiter(token)
+    }
+
+    private func resolveInputCommitWaiters(forceFailure: Bool) {
+        let completedSampleCount = inputLatencySamplesMS.count
+        let readyTokens = inputCommitWaiters.compactMap { token, waiter in
+            forceFailure || completedSampleCount >= waiter.expectedSampleCount
+                ? token
+                : nil
+        }
+        for token in readyTokens {
+            guard let waiter = inputCommitWaiters.removeValue(forKey: token) else {
+                continue
+            }
+            waiter.timeoutTimer.invalidate()
+            waiter.continuation.resume(returning: !forceFailure)
+        }
     }
 }
 #endif

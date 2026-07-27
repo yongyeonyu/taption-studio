@@ -30,6 +30,8 @@ struct VideoPlayerSubtitleExportParityTests {
 
     @MainActor
     @Test func playerRasterOrientationMatchesTheUprightStyledFallback() throws {
+        #expect(VideoPlayerSubtitleOverlayRasterizer.swiftUIImageOrientation == .up)
+
         var settings = paritySettings
         settings.alignment = .left
         settings.verticalOffset = 0

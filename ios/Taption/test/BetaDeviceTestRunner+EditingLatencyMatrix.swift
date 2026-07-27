@@ -238,7 +238,12 @@ extension ContentViewModel {
             "tier_b_input_max_ms": .double(tierB.inputLatency.maximumMilliseconds),
             "tier_b_worst_hitch_ms": .double(tierB.inputLatency.maximumMilliseconds),
             "tier_b_input_timeout_count": .int(tierB.inputTimeoutCount),
-            "tier_b_dropped_frame_count": .int(tierB.frameTiming.overBudgetCount),
+            "tier_b_dropped_frame_count": .int(
+                tierB.inputPresentationOverBudgetCount
+            ),
+            "tier_b_raw_cadisplaylink_over_budget_interval_count": .int(
+                tierB.frameTiming.overBudgetCount
+            ),
             "tier_b_longest_stall_ms": .double(tierB.frameTiming.frameTimeMaxMilliseconds),
             "tier_b_frame_interval_p95_ms": .double(tierB.frameTiming.frameTimeP95Milliseconds),
             "tier_b_maximum_refresh_hz": .int(tierB.maximumFramesPerSecond),

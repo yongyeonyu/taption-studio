@@ -757,9 +757,37 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(segmentBoxSource.contains("var selectedStrokePath = Path()"))
         #expect(segmentBoxSource.contains("with: .color(NLEClipStripVisualStyle.selectedClipWaveformSurface)"))
         #expect(segmentBoxSource.contains("with: .color(NLEClipStripVisualStyle.selectedClipBoxStroke)"))
+        #expect(segmentBoxSource.contains("usesResidentStaticSurface: retainedWindow != nil"))
+        #expect(segmentBoxSource.contains(
+            "TimelineRenderPerformanceTuning.usesTimelineClipBoxDrawingGroup"
+        ))
         #expect(!segmentBoxSource.contains("Color.blue.opacity(0.5)"))
         #expect(!segmentBoxSource.contains("ForEach(blocks)"))
         #expect(!segmentBoxSource.contains("RoundedRectangle("))
+    }
+
+    @Test func boundedRulerWaveformAndClipArtworkUseIndependentResidentGPUSurfaces() throws {
+        let tuningSource = try sourceText(
+            "Taption/Core/Common/Utilities/TimelineRenderPerformanceTuning.swift"
+        )
+        let rulerSource = try sourceText("Taption/UI/Release/TimelineRulerView.swift")
+        let waveformSource = try sourceText("Taption/UI/Release/DetailedWaveformView.swift")
+        let hostSource = try sourceText("Taption/UI/Release/TimelineTrackHostView.swift")
+
+        #expect(tuningSource.contains("defaultUsesTimelineRulerDrawingGroup = true"))
+        #expect(tuningSource.contains("defaultUsesTimelineWaveformDrawingGroup = true"))
+        #expect(tuningSource.contains("defaultUsesTimelineClipBoxDrawingGroup = true"))
+        #expect(rulerSource.contains(
+            "TimelineRenderPerformanceTuning.usesTimelineRulerDrawingGroup"
+        ))
+        #expect(waveformSource.contains(
+            "TimelineRenderPerformanceTuning.usesTimelineWaveformDrawingGroup"
+        ))
+        #expect(hostSource.contains("func timelineResidentStaticDrawingGroupIfNeeded("))
+        #expect(hostSource.contains(
+            "Callers must keep selection, trim and gesture overlays"
+        ))
+        #expect(hostSource.contains("contentController.view.transform = CGAffineTransform("))
     }
 
     @Test func waveformLoadingStateUsesFallbackTimelineImmediately() throws {
@@ -1424,7 +1452,8 @@ struct NLEClipStripTimelineLayoutTests {
                 blocks: nleClipBlocks,
                 layout: layout,
                 totalFrames: totalFrames,
-                widgetHeight: waveformHeight
+                widgetHeight: waveformHeight,
+                retainedPixelWindow: retainedPixelWindow
             )
             .allowsHitTesting(false)
             nleClipOverlay(
@@ -1434,6 +1463,13 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(!waveformSource.contains("clipSegmentHeight = max(1, widgetHeight - 2)"))
         #expect(waveformSource.contains("regularFillPath.addRect(fillRect)"))
         #expect(waveformSource.contains("selectedFillPath.addRect(fillRect)"))
+        #expect(waveformSource.contains("WaveformRetainedRenderWindowPolicy.frameWindow("))
+        #expect(waveformSource.contains("@State private var retainedRenderWindowCache = WaveformRetainedRenderWindowCache()"))
+        #expect(waveformSource.contains("let retainedPixelWindow = retainedRenderWindowCache.resolve("))
+        #expect(waveformSource.contains("let renderStartX = retainedWindow?.startX ?? 0"))
+        #expect(waveformSource.contains("let renderWidth = retainedWindow?.width ?? layout.contentWidth"))
+        #expect(waveformSource.contains(".frame(width: renderWidth, height: widgetHeight"))
+        #expect(waveformSource.contains(".offset(x: renderStartX)"))
         #expect(waveformSource.contains("@StateObject private var nleClipStripBlockCache = NLEClipStripBlockCacheOwner()"))
         #expect(waveformSource.contains("let nleClipBlocks = nleClipStripBlockCache.blocks("))
         #expect(waveformSource.contains("showsBlocks: showsTimelineBlocks"))

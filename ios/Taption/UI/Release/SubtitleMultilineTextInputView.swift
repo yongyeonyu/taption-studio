@@ -186,11 +186,15 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
                 )
         }
         uiView.shouldTreatBlockedResignAsUserKeyboardDismiss = {
-            [weak uiView] in
-            guard let uiView else { return false }
+            [weak uiView, weak keyboardNavigationController] in
+            guard let uiView, let keyboardNavigationController else {
+                return false
+            }
             return UIApplication.shared.applicationState == .active
                 && uiView.window != nil
                 && uiView.isFirstResponder
+                && keyboardNavigationController
+                    .shouldClassifyBlockedResignAsUserKeyboardDismiss
         }
         uiView.shouldBlockResignFirstResponder = {
             let parent = context.coordinator.parent

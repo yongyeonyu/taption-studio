@@ -22,10 +22,77 @@ nonisolated struct WaveformRetainedRenderWindow: Equatable, Sendable {
     let timeRange: ClosedRange<TimeInterval>
 }
 
+/// Content-space geometry shared by the ruler, waveform and clip-border GPU
+/// surfaces. Keeping one resolution for all three lanes prevents a navigation
+/// frame from showing a new waveform page with a stale or missing clip border.
+nonisolated struct WaveformRetainedPixelWindow: Equatable, Sendable {
+    let startX: CGFloat
+    let width: CGFloat
+}
+
+/// Holds a centered four-viewport GPU page across ordinary playback and drag
+/// frames. A full one-viewport navigation remains inside the resident page, so
+/// the first traversal does not allocate a replacement Canvas surface midway
+/// through the gesture.
+nonisolated final class WaveformRetainedRenderWindowCache {
+    private var retainedWindow: WaveformRetainedPixelWindow?
+    private var retainedViewportWidth: CGFloat = 0
+    private var retainedContentWidth: CGFloat = 0
+
+    func resolve(
+        contentOffsetX: CGFloat,
+        viewportWidth: CGFloat,
+        contentWidth: CGFloat,
+        isEnabled: Bool
+    ) -> WaveformRetainedPixelWindow? {
+        guard isEnabled,
+              let candidate = WaveformRetainedRenderWindowPolicy.centeredResidentPixelWindow(
+                contentOffsetX: contentOffsetX,
+                viewportWidth: viewportWidth,
+                contentWidth: contentWidth
+              ) else {
+            reset()
+            return nil
+        }
+
+        let geometryMatches = retainedViewportWidth == viewportWidth
+            && retainedContentWidth == contentWidth
+        if geometryMatches,
+           let retainedWindow,
+           WaveformRetainedRenderWindowPolicy.canReuseResidentPixelWindow(
+               retainedWindow,
+               contentOffsetX: contentOffsetX,
+               viewportWidth: viewportWidth,
+               contentWidth: contentWidth
+           ) {
+            return retainedWindow
+        }
+
+        retainedWindow = candidate
+        retainedViewportWidth = viewportWidth
+        retainedContentWidth = contentWidth
+        return candidate
+    }
+
+    private func reset() {
+        retainedWindow = nil
+        retainedViewportWidth = 0
+        retainedContentWidth = 0
+    }
+}
+
 nonisolated enum WaveformRetainedRenderWindowPolicy {
     nonisolated static let defaultIsEnabled = true
     /// One page of margin on each side of the visible page.
     nonisolated static let pagesPerWindow: CGFloat = 3
+    /// Resident page used by the live ruler/waveform/clip-border surfaces.
+    /// The visible viewport plus 1.5 viewports on each side stays below the
+    /// supported iPad static-surface ceiling while covering a full drag sweep.
+    nonisolated static let residentPaddingViewportCount: CGFloat = 1.5
+    nonisolated static let residentPagesPerWindow: CGFloat = 4
+    /// Rebuild only after the visible viewport consumes 1.25 of the initial
+    /// 1.5-page pad, leaving a quarter-viewport safety strip.
+    nonisolated static let refreshSafetyViewportCount: CGFloat = 0.25
 
     /// Slice-0a launch-resolved freeze: consumed in render bodies / scroll
     /// paths, so parsed from the environment exactly once (static let
@@ -73,6 +140,33 @@ nonisolated enum WaveformRetainedRenderWindowPolicy {
         )
     }
 
+    /// Converts a cache-owned pixel window into the waveform time domain.
+    nonisolated static func window(
+        pixelWindow: WaveformRetainedPixelWindow,
+        contentWidth: CGFloat,
+        duration: TimeInterval
+    ) -> WaveformRetainedRenderWindow? {
+        guard duration.isFinite, duration > 0,
+              contentWidth.isFinite, contentWidth > 0,
+              pixelWindow.startX.isFinite,
+              pixelWindow.width.isFinite,
+              pixelWindow.width > 0 else {
+            return nil
+        }
+        let startTime = duration * Double(pixelWindow.startX / contentWidth)
+        let endTime = duration * Double(
+            (pixelWindow.startX + pixelWindow.width) / contentWidth
+        )
+        guard startTime.isFinite, endTime.isFinite, endTime > startTime else {
+            return nil
+        }
+        return WaveformRetainedRenderWindow(
+            startX: pixelWindow.startX,
+            width: pixelWindow.width,
+            timeRange: startTime...endTime
+        )
+    }
+
     /// Same page-aligned window in the frame domain, for consumers (e.g. the
     /// timeline ruler) whose render data is keyed by frame rather than time.
     nonisolated static func frameWindow(
@@ -95,6 +189,109 @@ nonisolated enum WaveformRetainedRenderWindowPolicy {
         let clampedStart = min(max(0, startFrame), resolvedTotalFrames)
         let clampedEnd = max(clampedStart + 1, min(resolvedTotalFrames, endFrame))
         return (pixels.startX, pixels.width, clampedStart...clampedEnd)
+    }
+
+    /// Converts the same cache-owned pixel window into the ruler/clip frame
+    /// domain so every retained lane swaps pages atomically.
+    nonisolated static func frameWindow(
+        pixelWindow: WaveformRetainedPixelWindow,
+        contentWidth: CGFloat,
+        totalFrames: Int
+    ) -> (startX: CGFloat, width: CGFloat, frameRange: ClosedRange<Int>)? {
+        guard contentWidth.isFinite, contentWidth > 0,
+              pixelWindow.startX.isFinite,
+              pixelWindow.width.isFinite,
+              pixelWindow.width > 0 else {
+            return nil
+        }
+        let resolvedTotalFrames = max(1, totalFrames)
+        let startFrame = Int(
+            (Double(resolvedTotalFrames) * Double(pixelWindow.startX / contentWidth))
+                .rounded(.down)
+        )
+        let endFrame = Int(
+            (
+                Double(resolvedTotalFrames)
+                    * Double((pixelWindow.startX + pixelWindow.width) / contentWidth)
+            ).rounded(.up)
+        )
+        let clampedStart = min(max(0, startFrame), resolvedTotalFrames)
+        let clampedEnd = max(clampedStart + 1, min(resolvedTotalFrames, endFrame))
+        return (
+            pixelWindow.startX,
+            pixelWindow.width,
+            clampedStart...clampedEnd
+        )
+    }
+
+    /// Fresh live-page candidate centered on the exact visible viewport. The
+    /// cache, not page quantization, is what keeps this stable during motion.
+    nonisolated static func centeredResidentPixelWindow(
+        contentOffsetX: CGFloat,
+        viewportWidth: CGFloat,
+        contentWidth: CGFloat
+    ) -> WaveformRetainedPixelWindow? {
+        guard viewportWidth.isFinite, viewportWidth > 0,
+              contentWidth.isFinite, contentWidth > 0,
+              contentOffsetX.isFinite else {
+            return nil
+        }
+        if contentWidth <= viewportWidth * residentPagesPerWindow {
+            return WaveformRetainedPixelWindow(startX: 0, width: contentWidth)
+        }
+
+        let visibleLeft = min(
+            max(0, -contentOffsetX),
+            max(0, contentWidth - viewportWidth)
+        )
+        let residentWidth = min(
+            contentWidth,
+            viewportWidth * residentPagesPerWindow
+        )
+        let maximumStartX = max(0, contentWidth - residentWidth)
+        let startX = min(
+            max(0, visibleLeft - viewportWidth * residentPaddingViewportCount),
+            maximumStartX
+        )
+        return WaveformRetainedPixelWindow(
+            startX: startX,
+            width: residentWidth
+        )
+    }
+
+    nonisolated static func canReuseResidentPixelWindow(
+        _ retainedWindow: WaveformRetainedPixelWindow,
+        contentOffsetX: CGFloat,
+        viewportWidth: CGFloat,
+        contentWidth: CGFloat
+    ) -> Bool {
+        guard retainedWindow.startX.isFinite,
+              retainedWindow.width.isFinite,
+              contentOffsetX.isFinite,
+              viewportWidth.isFinite,
+              contentWidth.isFinite,
+              retainedWindow.width > 0,
+              viewportWidth > 0,
+              contentWidth > 0 else {
+            return false
+        }
+        if retainedWindow.width >= contentWidth {
+            return true
+        }
+
+        let maximumStartX = max(0, contentWidth - retainedWindow.width)
+        let startX = min(max(0, retainedWindow.startX), maximumStartX)
+        let endX = min(contentWidth, startX + retainedWindow.width)
+        let visibleStartX = min(
+            max(0, -contentOffsetX),
+            max(0, contentWidth - viewportWidth)
+        )
+        let visibleEndX = min(contentWidth, visibleStartX + viewportWidth)
+        let safetyWidth = viewportWidth * refreshSafetyViewportCount
+        let leadingSafety = startX > 0 ? safetyWidth : 0
+        let trailingSafety = endX < contentWidth ? safetyWidth : 0
+        return visibleStartX >= startX + leadingSafety
+            && visibleEndX <= endX - trailingSafety
     }
 
     /// Shared page-aligned pixel window in content space, or `nil` when the

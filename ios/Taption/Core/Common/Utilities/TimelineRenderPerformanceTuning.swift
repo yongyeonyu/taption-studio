@@ -11,6 +11,13 @@ nonisolated enum TimelineRenderPerformanceTuning {
     /// one four-viewport page, so keep that page as a Metal-backed drawing
     /// group. Dynamic selection/trim chrome remains outside this texture.
     nonisolated static let defaultUsesSubtitleSegmentDrawingGroup = true
+    /// The ruler, waveform and clip-box canvases are also bounded to the same
+    /// four-viewport resident page. Materialize each static page as its own
+    /// Metal surface before live translation starts so Core Animation never
+    /// has to rasterize a newly exposed strip during a drag.
+    nonisolated static let defaultUsesTimelineRulerDrawingGroup = true
+    nonisolated static let defaultUsesTimelineWaveformDrawingGroup = true
+    nonisolated static let defaultUsesTimelineClipBoxDrawingGroup = true
     nonisolated static let defaultUsesSubtitleStaticRenderDiagnosticsLogging = true
     nonisolated static let defaultUsesAsyncWaveformCanvas = false
     nonisolated static let defaultUsesAsyncTimelineRulerCanvas = false
@@ -25,6 +32,21 @@ nonisolated enum TimelineRenderPerformanceTuning {
     nonisolated static let usesSubtitleSegmentDrawingGroup = boolValue(
         name: "AISS_SUBTITLE_SEGMENT_DRAWING_GROUP",
         defaultValue: defaultUsesSubtitleSegmentDrawingGroup
+    )
+
+    nonisolated static let usesTimelineRulerDrawingGroup = boolValue(
+        name: "AISS_TIMELINE_RULER_DRAWING_GROUP",
+        defaultValue: defaultUsesTimelineRulerDrawingGroup
+    )
+
+    nonisolated static let usesTimelineWaveformDrawingGroup = boolValue(
+        name: "AISS_TIMELINE_WAVEFORM_DRAWING_GROUP",
+        defaultValue: defaultUsesTimelineWaveformDrawingGroup
+    )
+
+    nonisolated static let usesTimelineClipBoxDrawingGroup = boolValue(
+        name: "AISS_TIMELINE_CLIP_BOX_DRAWING_GROUP",
+        defaultValue: defaultUsesTimelineClipBoxDrawingGroup
     )
 
     private nonisolated static let envUsesSubtitleStaticRenderDiagnosticsLogging = boolValue(

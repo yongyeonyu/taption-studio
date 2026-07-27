@@ -489,9 +489,13 @@ struct TimelineTrackpadView: View {
             totalFrames: resolvedTotalFrames,
             sensitivity: Self.playheadDetailDragSensitivity
         )
-        // CORE UX FEATURE: when the playhead turns purple, subtitle segments must stay fixed
-        // and only the playhead may move inside the visible viewport. 삭제 금지 - centering the
-        // viewport here makes the whole subtitle track slide during playhead drag.
+        // The callback owns the absolute default timeline contract: the complete
+        // playhead stays at the shared center X while the active editor row,
+        // clip/subtitle blocks (with text), and both containing-frame highlights
+        // move from this exact filtered frame on every input update.
+        // This leaf must only map the gesture; it must not apply a second
+        // viewport translation, defer a surface until release, or move the
+        // playhead independently.
         let filteredFrame = playheadDragFrameJitterFilter.filteredFrame(targetFrame, finished: finished)
         onPlayheadDragFrame(filteredFrame, finished)
         if finished {
