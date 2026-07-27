@@ -96,11 +96,14 @@ nonisolated enum TimelineTrackpadGesturePolicy {
         finished || lastNotifiedFrame != targetFrame
     }
 
-    /// Fixed-center navigation presents every intermediate frame through the
-    /// retained render spine. Publishing `TimelineViewportState` for the same
-    /// frame would invalidate every SwiftUI timeline lane at digitizer cadence.
-    /// Persist the viewport once on release.
-    static func shouldPublishViewportStateForTrackpadFocusFrame(
+    /// IMPORTANT!! This decides only when to persist the settled viewport; it
+    /// does not gate visible movement. Every distinct input frame is still
+    /// delivered through `onTrackpadFocusFrameChanged`, which drives the
+    /// functional full-surface preview path. Persisting the same frame here too
+    /// would create a second SwiftUI invalidation per input. One persistence
+    /// write on release preserves exact state without making presentation
+    /// release-only.
+    static func shouldPersistViewportStateForTrackpadFocusFrame(
         finished: Bool
     ) -> Bool {
         finished
@@ -112,9 +115,10 @@ nonisolated enum TimelineTrackpadGesturePolicy {
         finished: Bool,
         minimumFrameDelta: Int = Self.trackpadFocusCommandMinimumFrameDelta
     ) -> Bool {
+        _ = minimumFrameDelta
         guard !finished else { return true }
         guard let lastNotifiedFrame else { return true }
-        return abs(targetFrame - lastNotifiedFrame) >= max(1, minimumFrameDelta)
+        return targetFrame != lastNotifiedFrame
     }
 
     /// The sample the single-finger intent decision should read.

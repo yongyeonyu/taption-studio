@@ -5,11 +5,18 @@ import Foundation
 ///
 /// 01.05.46–01.05.50 device logs proved AVPlayer time and the retained clock's
 /// requested/model-layer offset advanced, but the owner-observed subtitle lane
-/// stayed frozen. The replacement isolated SwiftUI translation driver was
-/// promoted only after paired physical screenshots proved both playback and
-/// in-progress drag pixels moving with subtitle blocks, borders, and text
-/// intact, while the warm 50% lane stayed inside one 120 Hz display frame.
+/// stayed frozen. Build 628 reproduced the same functional failure: video
+/// preview pixels changed during the drag while the remaining timeline waited
+/// for release. Build 633 then proved the corrected retained host with paired
+/// physical pixels: frame 50045 and in-progress frame 50778 each aligned the
+/// time/frame widget, ruler, waveform, clips, subtitle blocks/text, active
+/// editor and selection. All five 240 Hz lanes passed only after that proof.
 nonisolated enum TimelineRetainedContentPresentationPolicy {
+    /// IMPORTANT!! Never default to the retained-only path from model/layer
+    /// telemetry or a timing benchmark. It may become the default only after
+    /// current physical pixels prove ruler, waveform, clips, subtitle
+    /// blocks/text, selection and preview moving together on every input frame.
+    /// Functional full-surface synchronization outranks the 240 Hz budget.
     static let defaultIsProven = true
 
     static let isProven: Bool = {
@@ -132,6 +139,33 @@ enum TimelineScrubPlayheadRoutePolicy {
             renderSpineEnabled
                 && retainedPlayheadPresentationProven
                 && retainedContentPresentationProven
+        )
+    }
+
+    /// The local-state fallback already invalidates every visible timeline
+    /// surface for a paused drag publish. Re-anchoring the legacy observable
+    /// clock for that same input emits a second, visually redundant body
+    /// evaluation. Keep the clock live for interpolating playback; the settled
+    /// release/onChange path re-anchors it once after the drag.
+    static func shouldSyncLegacyPlaybackRenderClockForPositionPublish(
+        renderSpineEnabled: Bool,
+        isActuallyPlaying: Bool,
+        isScrubbing: Bool,
+        retainedPlayheadPresentationProven: Bool,
+        retainedContentPresentationProven: Bool =
+            TimelineRetainedContentPresentationPolicy.isProven
+    ) -> Bool {
+        isInterpolatingPlayback(
+            isActuallyPlaying: isActuallyPlaying,
+            isScrubbing: isScrubbing
+        ) && shouldSyncLegacyPlaybackRenderClock(
+            renderSpineEnabled: renderSpineEnabled,
+            isActuallyPlaying: isActuallyPlaying,
+            isScrubbing: isScrubbing,
+            retainedPlayheadPresentationProven:
+                retainedPlayheadPresentationProven,
+            retainedContentPresentationProven:
+                retainedContentPresentationProven
         )
     }
 }

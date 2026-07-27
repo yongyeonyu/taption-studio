@@ -1240,6 +1240,16 @@ extension ContentViewModel {
         }
         guard targetState != videoState else { return }
         videoState = targetState
+        // IMPORTANT!! A committed/release frame must reach the same narrow
+        // position publisher used by every in-progress drag input. Several
+        // leaf surfaces intentionally ignore root videoState churn; omitting
+        // this publish left the time/frame widget on the previous release for
+        // the first input of the next drag while ruler, waveform, clips,
+        // subtitles, editor and selection had already moved to the new frame.
+        publishLivePlaybackPosition(
+            targetState,
+            reason: "timeline_scrub_commit"
+        )
     }
 
     func setPlaybackActive(_ playing: Bool) {

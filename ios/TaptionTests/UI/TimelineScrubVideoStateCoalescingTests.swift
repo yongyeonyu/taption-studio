@@ -38,6 +38,7 @@ struct TimelineScrubVideoStateCoalescingTests {
             #expect(model.videoState.currentFrame == 120)
             #expect(model.silentVideoState.currentFrame == 120)
             #expect(publishedVideoFrames == [120])
+            #expect(publishedLiveFrames == [90, 0, 120])
         }
     }
 

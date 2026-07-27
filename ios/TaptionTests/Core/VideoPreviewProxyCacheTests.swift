@@ -136,6 +136,50 @@ struct VideoPreviewProxyCacheTests {
         #expect(portrait.keyFrameInterval == 6)
     }
 
+    @Test func nleSeekPreviewCompositionAspectFitsRotatedAndLetterboxMedia()
+        throws
+    {
+        let portraitTransform = CGAffineTransform(
+            a: 0,
+            b: 1,
+            c: -1,
+            d: 0,
+            tx: 1_080,
+            ty: 0
+        )
+        let portrait = try #require(
+            NLESeekOptimizedPreviewVideoComposition.aspectFitTransform(
+                naturalSize: CGSize(width: 1_920, height: 1_080),
+                preferredTransform: portraitTransform,
+                renderSize: CGSize(width: 540, height: 960)
+            )
+        )
+        let portraitRect = CGRect(
+            origin: .zero,
+            size: CGSize(width: 1_920, height: 1_080)
+        ).applying(portrait).standardized
+        #expect(abs(portraitRect.minX) < 0.001)
+        #expect(abs(portraitRect.minY) < 0.001)
+        #expect(abs(portraitRect.width - 540) < 0.001)
+        #expect(abs(portraitRect.height - 960) < 0.001)
+
+        let letterbox = try #require(
+            NLESeekOptimizedPreviewVideoComposition.aspectFitTransform(
+                naturalSize: CGSize(width: 1_920, height: 1_080),
+                preferredTransform: .identity,
+                renderSize: CGSize(width: 960, height: 960)
+            )
+        )
+        let letterboxRect = CGRect(
+            origin: .zero,
+            size: CGSize(width: 1_920, height: 1_080)
+        ).applying(letterbox).standardized
+        #expect(abs(letterboxRect.minX) < 0.001)
+        #expect(abs(letterboxRect.minY - 210) < 0.001)
+        #expect(abs(letterboxRect.width - 960) < 0.001)
+        #expect(abs(letterboxRect.height - 540) < 0.001)
+    }
+
     @Test func nleSeekPreviewCacheRequiresExactSourceIdentity() throws {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)

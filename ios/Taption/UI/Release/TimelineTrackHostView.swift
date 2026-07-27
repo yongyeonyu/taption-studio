@@ -292,6 +292,29 @@ nonisolated enum TimelineRetainedContentTransformPolicy {
     }
 }
 
+/// Stable identity for the SwiftUI content materialized inside the retained
+/// translation host. The CALayer transform owns ordinary per-input movement;
+/// a changed identity means the resident content itself must refresh now
+/// (initial anchor, subtitle/clip boundary, edit selection, or release).
+nonisolated struct TimelineRetainedContentMaterializationIdentity: Hashable {
+    let materializationFrame: Int
+    let committedFrame: Int
+    let ownerIdentity: AnyHashable?
+    let contentInvalidationID: AnyHashable?
+    let activeSubtitleText: String
+    let documentVersion: UInt64
+}
+
+nonisolated enum TimelineRetainedContentHostUpdatePolicy {
+    static func shouldRefreshMaterializedContent(
+        isLiveTranslationActive: Bool,
+        currentIdentity: TimelineRetainedContentMaterializationIdentity,
+        materializedIdentity: TimelineRetainedContentMaterializationIdentity?
+    ) -> Bool {
+        !isLiveTranslationActive || currentIdentity != materializedIdentity
+    }
+}
+
 /// Keeps the interactive SwiftUI timeline content intact while isolating the
 /// per-vsync work to one horizontal transform. This is the content counterpart
 /// of the retained playhead layer: the playhead stays centered and the ruler,
@@ -303,6 +326,7 @@ struct TimelineContentTranslationView<Content: View>: View {
     let contentWidth: CGFloat
     let viewportWidth: CGFloat
     let surfaceRole: String
+    let materializationIdentity: TimelineRetainedContentMaterializationIdentity
     let content: Content
 
     @StateObject private var driver: TimelineContentTranslationDriver
@@ -314,6 +338,7 @@ struct TimelineContentTranslationView<Content: View>: View {
         contentWidth: CGFloat,
         viewportWidth: CGFloat,
         surfaceRole: String,
+        materializationIdentity: TimelineRetainedContentMaterializationIdentity,
         @ViewBuilder content: () -> Content
     ) {
         self.renderClock = renderClock
@@ -322,6 +347,7 @@ struct TimelineContentTranslationView<Content: View>: View {
         self.contentWidth = contentWidth
         self.viewportWidth = viewportWidth
         self.surfaceRole = surfaceRole
+        self.materializationIdentity = materializationIdentity
         self.content = content()
         _driver = StateObject(
             wrappedValue: TimelineContentTranslationDriver(
@@ -343,6 +369,7 @@ struct TimelineContentTranslationView<Content: View>: View {
                 contentWidth: contentWidth,
                 viewportWidth: viewportWidth,
                 surfaceRole: surfaceRole,
+                materializationIdentity: materializationIdentity,
                 content: content
             )
             .frame(width: viewportWidth)
@@ -390,6 +417,7 @@ private struct TimelineRetainedContentTranslationHost<Content: View>: UIViewCont
     let contentWidth: CGFloat
     let viewportWidth: CGFloat
     let surfaceRole: String
+    let materializationIdentity: TimelineRetainedContentMaterializationIdentity
     let content: Content
 
     @Environment(\.appUILocalization) private var appUILocalization
@@ -420,6 +448,7 @@ private struct TimelineRetainedContentTranslationHost<Content: View>: UIViewCont
             residentWindow: residentWindow
         )
         controller.settle(contentOffsetX: restingContentOffsetX)
+        controller.didMaterialize(identity: materializationIdentity)
         renderClock.setContentTranslationConsumer(owner: controller) { [weak controller] _, frameInput in
             controller?.applyLive(contentOffsetX: frameInput.contentOffsetX)
         }
@@ -431,14 +460,20 @@ private struct TimelineRetainedContentTranslationHost<Content: View>: UIViewCont
         _ controller: TimelineRetainedContentHostingController<Content>,
         context: Context
     ) {
-        // Keep the already-materialized SwiftUI/GPU tree frozen for the whole
-        // drag or playback interval. Reassigning `rootView` when the retained
-        // clock becomes active schedules a fresh hosting-tree render on the
-        // first movement frame, which turns an otherwise sub-millisecond layer
-        // transform into a visible 50–70 ms hitch. All live movement is the
-        // direct CALayer translation below; one complete root refresh and
-        // offset settle happens after the interaction ends.
-        guard !isLiveTranslationActive else { return }
+        // IMPORTANT!! Ordinary input movement stays a direct CALayer
+        // translation. A changed materialization identity is not ordinary
+        // movement: it is an initial anchor, subtitle/clip/selection boundary,
+        // edit-content change, or committed release. Refreshing that identity
+        // immediately is required so the fast retained path never leaves text,
+        // highlight, ruler, waveform, or segments on an older project frame.
+        guard TimelineRetainedContentHostUpdatePolicy
+            .shouldRefreshMaterializedContent(
+                isLiveTranslationActive: isLiveTranslationActive,
+                currentIdentity: materializationIdentity,
+                materializedIdentity: controller.materializedIdentity
+            ) else {
+            return
+        }
         let residentWindow = retainedLayerWindow
         controller.updateRootView(
             hostedRoot(residentWindow: residentWindow)
@@ -449,6 +484,7 @@ private struct TimelineRetainedContentTranslationHost<Content: View>: UIViewCont
             residentWindow: residentWindow
         )
         controller.settle(contentOffsetX: restingContentOffsetX)
+        controller.didMaterialize(identity: materializationIdentity)
     }
 
     static func dismantleUIViewController(
@@ -545,6 +581,7 @@ private final class TimelineRetainedContentHostingController<Content: View>:
     private var residentWindow: TimelineRetainedContentLayerWindow = .unit
     private var appliedContentOffsetX: CGFloat = .nan
     private var transformRoute: TimelineRetainedContentTransformPolicy.Route = .settledUIView
+    private(set) var materializedIdentity: TimelineRetainedContentMaterializationIdentity?
     #if DEBUG
     var diagnosticSurfaceRole = ""
     private var diagnosticSampleCount: UInt64 = 0
@@ -665,6 +702,12 @@ private final class TimelineRetainedContentHostingController<Content: View>:
             contentOffsetX: contentOffsetX,
             route: .liveCALayer
         )
+    }
+
+    func didMaterialize(
+        identity: TimelineRetainedContentMaterializationIdentity
+    ) {
+        materializedIdentity = identity
     }
 
     private func apply(

@@ -19,6 +19,15 @@ proof and logs in Git or `ios/Reports/`.
 - Every drag input frame must update the player, subtitle editor, subtitle and
   clip highlights, waveform and visible timeline content to one exact frame
   without waiting for release.
+- Build 634 makes the retained full-surface route the ordinary default.
+  Environment-free paired physical-device captures at frame `50045` and the
+  in-progress frame `50778` align the time/frame widget, ruler, waveform,
+  clips, subtitle blocks/text, active editor, selection and highlights. The
+  remaining acceptance gate is direct owner touch at all zoom levels and in
+  normal, software-keyboard and external-keyboard edit modes; the automated
+  route is explicitly model-route equivalent, not physical touch injection.
+- Treat that full-surface live synchronization as the prerequisite for every
+  240 Hz benchmark. Never trade it away to meet a frame budget.
 - Before waveform loading completes, ruler ticks, empty waveform grid, clip
   blocks, subtitle blocks and playhead must already use the same frame-to-X
   transform.
@@ -31,25 +40,16 @@ proof and logs in Git or `ios/Reports/`.
   borders, subtitle text, selection highlights and fixed-center movement
   visible during every drag and playback frame.
 - Reduce and remeasure release-frame decoder settle separately from the
-  synchronous exact timeline/model commit. Build 625 measured the release
-  request itself at 1.58–1.99 ms, but the matching AVPlayer exact-seek callback
-  at 199–209 ms with all five lanes over the 100 ms decoder-settle gate.
-  Fast-startup and zero-forward-buffer A/B runs did not remove the 201–216 ms
-  cost, and both active-seek preemption and active-seek waiting reproduced it.
-  Build 627 generates seek-optimized per-source preview assets for the 60 fps
-  H.264 Photos sources and keeps original assets as waveform/export truth. It
-  invalidates changed file sources, removes partial/corrupt cache entries,
-  stages cache writes atomically and reports cache/generation state in the
-  device proof. The build 626 cache-miss physical run still measured
-  194.97–203.50 ms decoder completion across all five lanes, so no decoder
-  improvement is accepted yet. Install build 627 after device unlock, let
-  generation finish, reopen the retained project, prove a cache hit and repeat
-  the same lanes before judging the preview route. Do not hide decoder time
-  inside the retained-timeline result or delay visible release-frame
+  synchronous exact timeline/model commit. Two environment-free build 634
+  runs kept the 100% release request at `3.77–4.01 ms` and committed the exact
+  frame immediately, but a newly issued AVPlayer terminal decode completed at
+  `226.31–228.49 ms`, over the separate `100 ms` gate. Do not hide decoder
+  time inside the retained-timeline result or delay visible release-frame
   synchronization until decode completion.
-- Recheck the 0% first-exposure lane while validating that preview route.
-  Build 625 kept its p95 at 4.46 ms but observed one 14.28 ms display interval;
-  50% repeated lanes remained at or below 7.98 ms and 100% at 7.90 ms.
+- Recheck the 0% lane. Both build 634 environment-free runs kept synchronous
+  input p95 at `0.35 ms`, but each observed one `14.41–14.47 ms` presentation
+  interval. The repeated 50% and 100% lanes stayed within one 120 Hz display
+  interval with no drops.
 - Repeat 0%, repeated 50% and 100% lanes in both directions after any change.
   Require exact frame commit, no blank subtitle block/text, correct clip
   coverage and visible default/selected clip borders before accepting latency.

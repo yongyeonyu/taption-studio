@@ -97,7 +97,9 @@ technical inputs, not default reading. Old history is available through Git.
   playback moves the playhead, drag updates the screen, and trim/cut edits
   remain visible and durable.
 - During timeline gestures, prefer preview-only state and one model/undo/save
-  commit on release. Avoid whole-document or whole-waveform work per frame.
+  commit on release. Preview-only means transient visible state still updates
+  on every input frame; it never permits release-only rendering. Avoid
+  whole-document or whole-waveform work per frame.
 - Use cached waveform, subtitle and clip-frame indexes where valid. Preserve
   exact source/project/export truth.
 - Memory and CPU may be used aggressively for editor responsiveness, while
@@ -107,8 +109,21 @@ technical inputs, not default reading. Old history is available through Git.
 
 ## Product contracts
 
+- **드래그 입력 프레임 전체 표면 실시간 동기화 계약:** 드래그 중 매
+  입력 프레임마다 비디오 미리보기, 룰러, 파형, 클립, 자막 블록·텍스트,
+  활성 자막 편집기, 선택·하이라이트를 하나의 동일한 프로젝트 프레임으로
+  즉시 갱신한다. 손을 뗄 때 일괄 갱신하거나 어느 한 표면만 먼저 움직이는
+  동작은 금지한다. 240Hz 성능 목표는 이 계약을 훼손하지 않는 범위에서만
+  적용한다.
 - The following timeline synchronization contract is absolute in normal mode
   and in edit mode with either the software or external keyboard.
+- Drag input-frame full-surface synchronization is a functional prerequisite
+  and always outranks the 240 Hz work budget. Every input frame must move the
+  video preview, ruler, waveform, clips, subtitle blocks and text, active
+  subtitle editor, selection and highlights to one project frame. Updating
+  only one surface during the drag or waiting until release for any other
+  surface is a functional failure; no performance result from that path may
+  pass.
 - The complete center playhead (handle and full-height tail) is permanently
   fixed to one shared horizontal center X during playback and every timeline
   navigation, seek, scrub and drag interaction. It must never move away from

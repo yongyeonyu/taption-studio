@@ -221,7 +221,8 @@ final class TimelineRenderClock {
         tickOnce()
     }
 
-    // 절대 계약: 이 샘플 프레임은 재생 가시 상태의 단일 진실이다.
+    // IMPORTANT!! 절대 계약: 이 샘플 프레임은 재생/드래그 가시 상태의
+    // 단일 진실이다.
     // 중앙 플레이헤드는 고정한 채 동일 frameInput으로 타임라인 콘텐츠,
     // 세그먼트 표면과 자막/클립 translation을 모두 갱신한다. 어느 consumer도
     // 재생 중 정지시키거나 release-only로 지연하는 최적화는 허용하지 않는다.

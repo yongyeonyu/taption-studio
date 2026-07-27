@@ -572,11 +572,15 @@ struct TimelineTrackpadView: View {
                 * zoomSensitivityMultiplier,
             surface: .widgetPlayheadDrag
         )
-        let shouldPublishViewportState = TimelineTrackpadGesturePolicy
-            .shouldPublishViewportStateForTrackpadFocusFrame(
+        // IMPORTANT!! Visible full-surface movement is delivered below through
+        // `onTrackpadFocusFrameChanged` for every distinct input frame. This
+        // separate viewport write only persists the settled release position;
+        // treating it as the visual driver would violate the product contract.
+        let shouldPersistViewportState = TimelineTrackpadGesturePolicy
+            .shouldPersistViewportStateForTrackpadFocusFrame(
                 finished: finished
             )
-        let shouldWriteViewport = shouldPublishViewportState
+        let shouldWriteViewport = shouldPersistViewportState
             && TimelineTrackpadGesturePolicy.shouldWriteViewportForTrackpadFocusFrame(
                 lastNotifiedFrame: lastNotifiedFocusFrame,
                 targetFrame: targetFrame,
@@ -596,6 +600,10 @@ struct TimelineTrackpadView: View {
             targetFrame: targetFrame,
             finished: finished
         ) {
+            // IMPORTANT!! This is the per-input full-surface synchronization
+            // command. It must update preview, ruler, waveform, clips,
+            // subtitle blocks/text, editor, selection and highlights before
+            // release. Only an exact duplicate project frame may be skipped.
             lastNotifiedFocusCommandFrame = targetFrame
             onTrackpadFocusFrameChanged(targetFrame, finished)
         }

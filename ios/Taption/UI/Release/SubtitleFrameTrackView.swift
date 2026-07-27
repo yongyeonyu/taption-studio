@@ -2,6 +2,14 @@ import SwiftUI
 import Combine
 import UIKit
 
+private struct SubtitleFrameTrackRetainedContentIdentity: Hashable {
+    let subtitlesRevision: Int
+    let selectedSubtitleID: UUID?
+    let activeSubtitleID: UUID?
+    let editingSubtitleID: UUID?
+    let focusedEditingSubtitleID: UUID?
+}
+
 private struct SubtitleSegmentRetainedRenderWindowResolution {
     let frameRange: ClosedRange<Int>
     let isRetained: Bool
@@ -1475,6 +1483,15 @@ struct SubtitleFrameTrackView: View, Equatable {
             onUserNavigationStarted: callbacks.onUserNavigationStarted,
             diagnosticSurfaceRole: "subtitle_frame_track",
             canonicalLaneViewportWidth: canonicalLaneViewportWidth,
+            retainedContentIdentity: AnyHashable(
+                SubtitleFrameTrackRetainedContentIdentity(
+                    subtitlesRevision: context.subtitlesRevision,
+                    selectedSubtitleID: context.selectedSubtitleID,
+                    activeSubtitleID: context.activeSubtitleID,
+                    editingSubtitleID: context.editingSubtitleID,
+                    focusedEditingSubtitleID: context.focusedEditingSubtitleID
+                )
+            ),
             playTimePublisher: context.playTimePublisher,
             spineSegments: spineSegments,
             spineDocumentVersion: SubtitleFrameTrackCacheGeneration.unsignedRevision(context.subtitlesRevision),

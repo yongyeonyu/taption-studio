@@ -414,7 +414,7 @@ struct TimelineZoomStateTests {
         ))
     }
 
-    @Test func completeTimelineUsesRetainedPresentationAfterDevicePixelProof() {
+    @Test func completeTimelineDefaultsToRetainedPresentationAfterPixelProof() {
         #expect(TimelineRetainedContentPresentationPolicy.defaultIsProven)
         #expect(TimelineContentTranslationHostPolicy.usesRetainedHost(
             renderSpineEnabled: true,
@@ -509,6 +509,27 @@ struct TimelineZoomStateTests {
             retainedPlayheadPresentationProven: true,
             retainedContentPresentationProven: true
         ) == false)
+        // A paused drag already publishes the exact frame through the
+        // functional local-state path. The observable legacy clock must not
+        // duplicate that visible invalidation for the same input.
+        #expect(!TimelineScrubPlayheadRoutePolicy
+            .shouldSyncLegacyPlaybackRenderClockForPositionPublish(
+                renderSpineEnabled: true,
+                isActuallyPlaying: false,
+                isScrubbing: true,
+                retainedPlayheadPresentationProven: false,
+                retainedContentPresentationProven: false
+            ))
+        // Interpolating playback still uses the legacy clock while retained
+        // complete-content presentation is unproved.
+        #expect(TimelineScrubPlayheadRoutePolicy
+            .shouldSyncLegacyPlaybackRenderClockForPositionPublish(
+                renderSpineEnabled: true,
+                isActuallyPlaying: true,
+                isScrubbing: false,
+                retainedPlayheadPresentationProven: false,
+                retainedContentPresentationProven: false
+            ))
     }
 
     @Test func fixedCenterPlaybackRefreshesMaterializedContentEveryHalfViewport() {

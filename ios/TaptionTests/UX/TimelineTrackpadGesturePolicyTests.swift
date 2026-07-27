@@ -538,20 +538,20 @@ struct TimelineTrackpadGesturePolicyTests {
         )
     }
 
-    @Test func fixedCenterTrackpadPublishesViewportOnlyOnRelease() {
+    @Test func fixedCenterTrackpadPersistsViewportAfterPerInputVisualCommands() {
         #expect(
-            !TimelineTrackpadGesturePolicy.shouldPublishViewportStateForTrackpadFocusFrame(
+            !TimelineTrackpadGesturePolicy.shouldPersistViewportStateForTrackpadFocusFrame(
                 finished: false
             )
         )
         #expect(
-            TimelineTrackpadGesturePolicy.shouldPublishViewportStateForTrackpadFocusFrame(
+            TimelineTrackpadGesturePolicy.shouldPersistViewportStateForTrackpadFocusFrame(
                 finished: true
             )
         )
     }
 
-    @Test func trackpadFocusFrameCommandNotificationsSkipOneFrameJitterButFinish() {
+    @Test func trackpadFocusFrameCommandNotificationsKeepEveryChangedFrame() {
         #expect(
             TimelineTrackpadGesturePolicy.shouldNotifyCommandForTrackpadFocusFrame(
                 lastNotifiedFrame: nil,
@@ -560,7 +560,7 @@ struct TimelineTrackpadGesturePolicyTests {
             )
         )
         #expect(
-            !TimelineTrackpadGesturePolicy.shouldNotifyCommandForTrackpadFocusFrame(
+            TimelineTrackpadGesturePolicy.shouldNotifyCommandForTrackpadFocusFrame(
                 lastNotifiedFrame: 100,
                 targetFrame: 101,
                 finished: false
@@ -570,6 +570,13 @@ struct TimelineTrackpadGesturePolicyTests {
             TimelineTrackpadGesturePolicy.shouldNotifyCommandForTrackpadFocusFrame(
                 lastNotifiedFrame: 100,
                 targetFrame: 102,
+                finished: false
+            )
+        )
+        #expect(
+            !TimelineTrackpadGesturePolicy.shouldNotifyCommandForTrackpadFocusFrame(
+                lastNotifiedFrame: 100,
+                targetFrame: 100,
                 finished: false
             )
         )

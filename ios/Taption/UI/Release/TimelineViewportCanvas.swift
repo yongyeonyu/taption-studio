@@ -1053,6 +1053,7 @@ struct TimelineViewportCanvas<Content: View>: View {
     let diagnosticSurfaceRole: String
     let canonicalLaneViewportWidth: CGFloat?
     let contentInvalidationID: AnyHashable?
+    let retainedContentIdentity: AnyHashable?
     let content: (TimelineViewportLayout, CGSize) -> Content
     let playTimePublisher: PassthroughSubject<(currentTime: TimeInterval, currentFrame: Int), Never>?
     // Slice-2 spine (dark-flagged): document segments + version feeding the
@@ -1105,6 +1106,7 @@ struct TimelineViewportCanvas<Content: View>: View {
         diagnosticSurfaceRole: String = "timeline_viewport",
         canonicalLaneViewportWidth: CGFloat? = nil,
         contentInvalidationID: AnyHashable? = nil,
+        retainedContentIdentity: AnyHashable? = nil,
         playTimePublisher: PassthroughSubject<(currentTime: TimeInterval, currentFrame: Int), Never>? = nil,
         spineSegments: [TimelineSnapshot.Segment] = [],
         spineDocumentVersion: UInt64 = 0,
@@ -1141,6 +1143,7 @@ struct TimelineViewportCanvas<Content: View>: View {
         self.diagnosticSurfaceRole = diagnosticSurfaceRole
         self.canonicalLaneViewportWidth = canonicalLaneViewportWidth
         self.contentInvalidationID = contentInvalidationID
+        self.retainedContentIdentity = retainedContentIdentity
         self.playTimePublisher = playTimePublisher
         self.spineSegments = spineSegments
         self.spineDocumentVersion = spineDocumentVersion
@@ -1337,7 +1340,17 @@ struct TimelineViewportCanvas<Content: View>: View {
                         isLiveTranslationActive: isRetainedContentTranslationActive,
                         contentWidth: layout.contentWidth,
                         viewportWidth: layout.viewportWidth,
-                        surfaceRole: diagnosticSurfaceRole
+                        surfaceRole: diagnosticSurfaceRole,
+                        materializationIdentity:
+                            TimelineRetainedContentMaterializationIdentity(
+                                materializationFrame:
+                                    Int(renderFrame.rounded()),
+                                committedFrame: videoState.currentFrame,
+                                ownerIdentity: retainedContentIdentity,
+                                contentInvalidationID: contentInvalidationID,
+                                activeSubtitleText: activeSubtitleText,
+                                documentVersion: spineDocumentVersion
+                            )
                     ) {
                         invalidatingContent(layout: layout, size: laneSize)
                             .frame(width: layout.contentWidth, height: proxy.size.height)
@@ -1609,8 +1622,13 @@ struct TimelineViewportCanvas<Content: View>: View {
                         TimelineRetainedContentPresentationPolicy.isProven
                 ) {
                 case .localStateCommit:
+                    // IMPORTANT!! This single transient frame is the complete
+                    // visible drag truth. It moves ruler, waveform, clips,
+                    // subtitle blocks/text, editor, selection and preview
+                    // together. Do not add a second per-input @State write for
+                    // a performance cache: the committed-frame onChange below
+                    // settles `contentWindowRefreshAnchorFrame` once on release.
                     localPlayheadFrame = Double(timeInfo.currentFrame)
-                    contentWindowRefreshAnchorFrame = timeInfo.currentFrame
                 case .retainedSpineLeaf:
                     if TimelinePlaybackContentWindowRefreshPolicy.shouldRefresh(
                         currentFrame: timeInfo.currentFrame,
@@ -1657,7 +1675,8 @@ struct TimelineViewportCanvas<Content: View>: View {
                 // The legacy clock remains available behind the launch flag for
                 // regression A/B, but no longer republishes a SwiftUI time value
                 // on every playback display tick in the default path.
-                if TimelineScrubPlayheadRoutePolicy.shouldSyncLegacyPlaybackRenderClock(
+                if TimelineScrubPlayheadRoutePolicy
+                    .shouldSyncLegacyPlaybackRenderClockForPositionPublish(
                     renderSpineEnabled: TimelineRenderSpinePolicy.isEnabled,
                     isActuallyPlaying: isActuallyPlaying,
                     isScrubbing: isPlayheadScrubbing,

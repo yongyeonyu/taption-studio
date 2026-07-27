@@ -1,5 +1,5 @@
 import AVFoundation
-import CoreImage
+import CoreGraphics
 import CryptoKit
 import Foundation
 
@@ -433,6 +433,103 @@ nonisolated struct NLESeekOptimizedPreviewArtifact: Sendable {
     let byteCount: Int
 }
 
+nonisolated enum NLESeekOptimizedPreviewVideoComposition {
+    static func aspectFitTransform(
+        naturalSize: CGSize,
+        preferredTransform: CGAffineTransform,
+        renderSize: CGSize
+    ) -> CGAffineTransform? {
+        let transformedRect = CGRect(origin: .zero, size: naturalSize)
+            .applying(preferredTransform)
+            .standardized
+        guard transformedRect.minX.isFinite,
+              transformedRect.minY.isFinite,
+              transformedRect.width.isFinite,
+              transformedRect.height.isFinite,
+              transformedRect.width > 0,
+              transformedRect.height > 0,
+              renderSize.width.isFinite,
+              renderSize.height.isFinite,
+              renderSize.width > 0,
+              renderSize.height > 0 else {
+            return nil
+        }
+        let scale = min(
+            renderSize.width / transformedRect.width,
+            renderSize.height / transformedRect.height
+        )
+        guard scale.isFinite, scale > 0 else { return nil }
+        let scaledSize = CGSize(
+            width: transformedRect.width * scale,
+            height: transformedRect.height * scale
+        )
+        return preferredTransform
+            .concatenating(
+                CGAffineTransform(
+                    translationX: -transformedRect.minX,
+                    y: -transformedRect.minY
+                )
+            )
+            .concatenating(
+                CGAffineTransform(scaleX: scale, y: scale)
+            )
+            .concatenating(
+                CGAffineTransform(
+                    translationX:
+                        (renderSize.width - scaledSize.width) / 2,
+                    y:
+                        (renderSize.height - scaledSize.height) / 2
+                )
+            )
+    }
+
+    static func make(
+        asset: AVAsset,
+        videoTrack: AVAssetTrack,
+        sourceFPS: Double,
+        plan: NLESeekOptimizedPreviewPlan
+    ) async throws -> AVMutableVideoComposition {
+        let naturalSize = try await videoTrack.load(.naturalSize)
+        let preferredTransform = try await videoTrack.load(
+            .preferredTransform
+        )
+        let duration = try await asset.load(.duration)
+        guard duration.isValid,
+              duration.isNumeric,
+              duration > .zero,
+              let transform = aspectFitTransform(
+                  naturalSize: naturalSize,
+                  preferredTransform: preferredTransform,
+                  renderSize: plan.renderSize
+              ) else {
+            throw NLESeekOptimizedPreviewService.error(
+                code: 10,
+                message: "NLE preview video geometry is invalid."
+            )
+        }
+
+        let composition = AVMutableVideoComposition()
+        composition.renderSize = plan.renderSize
+        composition.frameDuration = FrameClockSync.cmTime(
+            for: 1,
+            fps: sourceFPS
+        )
+        let instruction = AVMutableVideoCompositionInstruction()
+        instruction.timeRange = CMTimeRange(
+            start: .zero,
+            duration: duration
+        )
+        instruction.backgroundColor = CGColor(gray: 0, alpha: 1)
+        let layerInstruction = AVMutableVideoCompositionLayerInstruction(
+            assetTrack: videoTrack
+        )
+        layerInstruction.setTransform(transform, at: .zero)
+        instruction.layerInstructions = [layerInstruction]
+        composition.instructions = [instruction]
+        return composition
+    }
+}
+
 nonisolated enum NLESeekOptimizedPreviewService {
     static func generateAndStore(
         asset: AVAsset,
@@ -513,72 +610,21 @@ nonisolated enum NLESeekOptimizedPreviewService {
     ) async throws -> (video: Int, audio: Int) {
         try Task.checkCancellation()
         let videoTracks = try await asset.loadTracks(withMediaType: .video)
-        guard !videoTracks.isEmpty else {
+        guard let videoTrack = videoTracks.first else {
             throw error(code: 1, message: "NLE preview has no video track.")
         }
         let audioTracks = try await asset.loadTracks(withMediaType: .audio)
-        let renderSize = plan.renderSize
-        let videoComposition = try await AVMutableVideoComposition
-            .videoComposition(
-                with: asset,
-                applyingCIFiltersWithHandler: { request in
-                    autoreleasepool {
-                        let source = request.sourceImage
-                        let extent = source.extent
-                        guard extent.width > 0, extent.height > 0 else {
-                            request.finish(
-                                with: NSError(
-                                    domain: "NLESeekOptimizedPreview",
-                                    code: 2
-                                )
-                            )
-                            return
-                        }
-                        let normalized = source.transformed(
-                            by: CGAffineTransform(
-                                translationX: -extent.minX,
-                                y: -extent.minY
-                            )
-                        )
-                        let scale = min(
-                            renderSize.width / extent.width,
-                            renderSize.height / extent.height
-                        )
-                        let scaled = normalized.transformed(
-                            by: CGAffineTransform(
-                                scaleX: scale,
-                                y: scale
-                            )
-                        )
-                        let centered = scaled.transformed(
-                            by: CGAffineTransform(
-                                translationX:
-                                    (renderSize.width - scaled.extent.width) / 2
-                                        - scaled.extent.minX,
-                                y:
-                                    (renderSize.height - scaled.extent.height) / 2
-                                        - scaled.extent.minY
-                            )
-                        )
-                        let background = CIImage(color: .black).cropped(
-                            to: CGRect(origin: .zero, size: renderSize)
-                        )
-                        request.finish(
-                            with: centered.composited(over: background),
-                            context: nil
-                        )
-                    }
-                }
+        let videoComposition = try await
+            NLESeekOptimizedPreviewVideoComposition.make(
+                asset: asset,
+                videoTrack: videoTrack,
+                sourceFPS: sourceFPS,
+                plan: plan
             )
-        videoComposition.renderSize = renderSize
-        videoComposition.frameDuration = FrameClockSync.cmTime(
-            for: 1,
-            fps: sourceFPS
-        )
 
         let reader = try AVAssetReader(asset: asset)
         let videoOutput = AVAssetReaderVideoCompositionOutput(
-            videoTracks: videoTracks,
+            videoTracks: [videoTrack],
             videoSettings: [
                 kCVPixelBufferPixelFormatTypeKey as String:
                     kCVPixelFormatType_32BGRA

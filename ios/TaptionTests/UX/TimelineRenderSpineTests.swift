@@ -376,6 +376,62 @@ final class TimelineRenderSpineTests: XCTestCase {
         )
     }
 
+    func testRetainedContentFreezesUnchangedIdentityDuringLiveTranslation() {
+        let identity = TimelineRetainedContentMaterializationIdentity(
+            materializationFrame: 500,
+            committedFrame: 480,
+            ownerIdentity: AnyHashable("subtitle-a"),
+            contentInvalidationID: nil,
+            activeSubtitleText: "A",
+            documentVersion: 1
+        )
+
+        XCTAssertFalse(
+            TimelineRetainedContentHostUpdatePolicy
+                .shouldRefreshMaterializedContent(
+                    isLiveTranslationActive: true,
+                    currentIdentity: identity,
+                    materializedIdentity: identity
+                )
+        )
+    }
+
+    func testRetainedContentRefreshesChangedIdentityDuringLiveTranslation() {
+        let previous = TimelineRetainedContentMaterializationIdentity(
+            materializationFrame: 500,
+            committedFrame: 480,
+            ownerIdentity: AnyHashable("subtitle-a"),
+            contentInvalidationID: nil,
+            activeSubtitleText: "A",
+            documentVersion: 1
+        )
+        let committedRelease = TimelineRetainedContentMaterializationIdentity(
+            materializationFrame: 620,
+            committedFrame: 620,
+            ownerIdentity: AnyHashable("subtitle-b"),
+            contentInvalidationID: nil,
+            activeSubtitleText: "B",
+            documentVersion: 1
+        )
+
+        XCTAssertTrue(
+            TimelineRetainedContentHostUpdatePolicy
+                .shouldRefreshMaterializedContent(
+                    isLiveTranslationActive: true,
+                    currentIdentity: committedRelease,
+                    materializedIdentity: previous
+                )
+        )
+        XCTAssertTrue(
+            TimelineRetainedContentHostUpdatePolicy
+                .shouldRefreshMaterializedContent(
+                    isLiveTranslationActive: false,
+                    currentIdentity: previous,
+                    materializedIdentity: previous
+                )
+        )
+    }
+
     func testCommittedIdleFrameReanchorsBeforeFirstChangedInput() {
         XCTAssertTrue(
             TimelinePlaybackContentWindowRefreshPolicy
