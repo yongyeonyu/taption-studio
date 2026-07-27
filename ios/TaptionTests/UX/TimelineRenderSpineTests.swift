@@ -40,7 +40,12 @@ final class TimelineRenderSpineTests: XCTestCase {
         XCTAssertFalse(snapshot.segments[0].isGap)
         XCTAssertTrue(snapshot.segments[1].isGap)
         XCTAssertEqual(snapshot.clips, [
-            TimelineSnapshot.Clip(id: "clip_1", startFrame: 0, endFrame: 60)
+            TimelineSnapshot.Clip(
+                id: "clip_1",
+                startFrame: 0,
+                endFrame: 60,
+                title: "a"
+            )
         ])
     }
 
@@ -268,6 +273,46 @@ final class TimelineRenderSpineTests: XCTestCase {
         XCTAssertEqual(activeCount, 1)
     }
 
+    func testSiblingRetainedPagesConsumeTheSameRenderFrame() {
+        let clock = TimelineRenderClock()
+        let waveformOwner = NSObject()
+        let clipOwner = NSObject()
+        var waveformInputs: [TimelineFrameInput] = []
+        var clipInputs: [TimelineFrameInput] = []
+        clock.setContentTranslationConsumer(owner: waveformOwner) {
+            _, input in waveformInputs.append(input)
+        }
+        clock.setContentTranslationConsumer(owner: clipOwner) {
+            _, input in clipInputs.append(input)
+        }
+        clock.updateSnapshot(
+            TimelineSnapshot(
+                documentVersion: 4,
+                totalFrames: 600,
+                fps: 60,
+                segments: [],
+                clips: []
+            )
+        )
+        clock.updateViewport(
+            contentOffsetX: 0,
+            contentWidth: 6_000,
+            viewportWidth: 600,
+            fallbackTime: 3,
+            isPlaying: false
+        )
+
+        XCTAssertEqual(waveformInputs.count, 1)
+        XCTAssertEqual(clipInputs.count, 1)
+        XCTAssertEqual(waveformInputs.last, clipInputs.last)
+        XCTAssertEqual(waveformInputs.last?.playheadFrame, 180)
+
+        clock.removeContentTranslationConsumer(owner: waveformOwner)
+        clock.requestSettlingTick()
+        XCTAssertEqual(waveformInputs.count, 1)
+        XCTAssertEqual(clipInputs.count, 2)
+    }
+
     func testContentTranslationDriverAppliesOnlyFiniteChangedOffsets() {
         let driver = TimelineContentTranslationDriver(contentOffsetX: 12)
         let finiteInput = TimelineFrameInput(
@@ -376,6 +421,98 @@ final class TimelineRenderSpineTests: XCTestCase {
             ),
             .liveCALayer
         )
+    }
+
+    func testPinchLayerTransformKeepsTheSharedCenterFrameFixed() {
+        let residentWidth: CGFloat = 4_000
+        let viewportWidth: CGFloat = 1_000
+        let baseTranslationX: CGFloat = -1_200
+        let scaleX: CGFloat = 1.75
+        let translationX = TimelinePinchLayerTransformPolicy.layerTranslationX(
+            baseTranslationX: baseTranslationX,
+            residentWidth: residentWidth,
+            viewportWidth: viewportWidth,
+            scaleX: scaleX
+        )
+
+        for localX: CGFloat in [0, 800, 2_000, 3_800] {
+            let layerProjectedX = residentWidth / 2
+                + scaleX * (localX - residentWidth / 2)
+                + translationX
+            let expectedX = TimelinePinchLayerTransformPolicy.projectedScreenX(
+                baseScreenX: localX + baseTranslationX,
+                viewportWidth: viewportWidth,
+                scaleX: scaleX
+            )
+            XCTAssertEqual(layerProjectedX, expectedX, accuracy: 0.000_1)
+        }
+
+        XCTAssertEqual(
+            TimelinePinchLayerTransformPolicy.projectedScreenX(
+                baseScreenX: viewportWidth / 2,
+                viewportWidth: viewportWidth,
+                scaleX: scaleX
+            ),
+            viewportWidth / 2,
+            accuracy: 0.000_1
+        )
+        XCTAssertEqual(
+            TimelinePinchLayerTransformPolicy.inverseOverlayScaleX(
+                parentScaleX: 1.75
+            ) * 1.75,
+            1,
+            accuracy: 0.000_1
+        )
+    }
+
+    func testPinchCommitMaterializesOnlyAtTheFinalScaledWidth() {
+        let expectedWidth =
+            TimelinePinchCommitMaterializationPolicy.expectedContentWidth(
+                baseContentWidth: 12_000,
+                scaleX: 1.25
+            )
+        XCTAssertEqual(expectedWidth, 15_000)
+        XCTAssertTrue(
+            TimelinePinchCommitMaterializationPolicy.matchesCommittedWidth(
+                expectedContentWidth: expectedWidth,
+                candidateContentWidth: 15_000.25,
+                displayScale: 2
+            )
+        )
+        XCTAssertFalse(
+            TimelinePinchCommitMaterializationPolicy.matchesCommittedWidth(
+                expectedContentWidth: expectedWidth,
+                candidateContentWidth: 14_900,
+                displayScale: 2
+            )
+        )
+        XCTAssertEqual(
+            TimelinePinchLayerTransformPolicy.frameBudgetMilliseconds,
+            1_000.0 / 240.0,
+            accuracy: 0.000_001
+        )
+    }
+
+    func testGlobalViewportChromeUsesTheSamePinchScaleAroundProjectFrame() {
+        let projected =
+            TimelinePinchGlobalViewportProjectionPolicy.projectedRange(
+                baseStart: 0.20,
+                baseEnd: 0.60,
+                anchor: 0.40,
+                scaleX: 2
+            )
+        XCTAssertEqual(projected.start, 0.30, accuracy: 0.000_001)
+        XCTAssertEqual(projected.end, 0.50, accuracy: 0.000_001)
+
+        let projectStart =
+            TimelinePinchGlobalViewportProjectionPolicy.projectedRange(
+                baseStart: 0,
+                baseEnd: 0.40,
+                anchor: 0,
+                scaleX: 2
+            )
+        XCTAssertEqual(projectStart.start, 0, accuracy: 0.000_001)
+        XCTAssertEqual(projectStart.end, 0.20, accuracy: 0.000_001)
     }
 
     func testPhysicalTouchGateKeepsRetainedTranslationLiveWithoutHandleMode() {

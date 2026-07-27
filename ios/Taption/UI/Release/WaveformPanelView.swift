@@ -148,6 +148,76 @@ struct WaveformPanelView: View {
                     lineEndY: nil,
                     verticalScale: verticalScale
                 ) + rulerHeight + rulerDividerHeight
+                let nleClipBlocks = nleClipStripBlockCache.blocks(
+                    for: nleTimelineClips,
+                    totalFrames: totalFrames,
+                    selectedClipID: selectedNLEClipID,
+                    showsBlocks: showsTimelineBlocks
+                )
+                let displayNLEClipBlocks =
+                    mergeDisplayGatedBlocks(nleClipBlocks)
+                let spineClips = displayNLEClipBlocks.map { block in
+                    TimelineSnapshot.Clip(
+                        id: block.id,
+                        startFrame: block.timelineStartFrame,
+                        endFrame: block.timelineEndFrame,
+                        title: block.displayName,
+                        isSelected: block.isSelected,
+                        deletesTrailingBoundary:
+                            block.deletableTrailingBoundary
+                    )
+                }
+                let clipSurfaceVersion =
+                    TimelineClipSurfaceSnapshotVersion.resolve(
+                        clips: spineClips,
+                        isPlaying: isPlaying
+                    )
+                let clipSurfaceConfig:
+                    TimelineClipSurfaceLayerConfig? = {
+                        guard !spineClips.isEmpty else { return nil }
+                        let traits = UITraitCollection.current
+                        return TimelineClipSurfaceLayerConfig(
+                            topY: rulerHeight + rulerDividerHeight,
+                            height: waveformPanelHeight,
+                            regularFillColor: UIColor(
+                                NLEClipStripVisualStyle
+                                    .inactiveClipWaveformSurface
+                            ).resolvedColor(with: traits),
+                            selectedFillColor: UIColor(
+                                NLEClipStripVisualStyle
+                                    .selectedClipWaveformSurface
+                            ).resolvedColor(with: traits),
+                            regularStrokeColor: UIColor(
+                                NLEClipStripVisualStyle.clipBoxStroke
+                            ).resolvedColor(with: traits),
+                            selectedStrokeColor: UIColor(
+                                NLEClipStripVisualStyle
+                                    .selectedClipBoxStroke
+                            ).resolvedColor(with: traits),
+                            textColor: UIColor(
+                                NLEClipStripVisualStyle.filenameForeground
+                            ).resolvedColor(with: traits),
+                            arrowFillColor:
+                                UIColor.white.withAlphaComponent(0.56),
+                            arrowStrokeColor:
+                                UIColor.black.withAlphaComponent(0.92),
+                            deleteFillColor: UIColor(
+                                editorInterfaceSettings.palette
+                                    .destructiveAccent
+                            ).resolvedColor(with: traits),
+                            deleteStrokeColor:
+                                UIColor.white.withAlphaComponent(0.75),
+                            fontSize: 9,
+                            arrowWidth:
+                                BoundaryHandleInteractionTuning
+                                    .arrowVisibleWidth,
+                            arrowHeight:
+                                BoundaryHandleInteractionTuning
+                                    .arrowVisibleHeight,
+                            displayScale: displayScale,
+                            isPlaying: isPlaying
+                        )
+                    }()
 
                 TimelineViewportCanvas(
                     videoState: videoState,
@@ -192,7 +262,46 @@ struct WaveformPanelView: View {
                     diagnosticSurfaceRole: "waveform_panel",
                     canonicalLaneViewportWidth: canonicalLaneViewportWidth,
                     contentInvalidationID: AnyHashable(waveformRenderIdentity),
-                    playTimePublisher: playTimePublisher
+                    retainedOverlaySurfaceRole:
+                        spineClips.isEmpty
+                            ? nil
+                            : "waveform_clip_overlay",
+                    retainedOverlayContentInvalidationID:
+                        AnyHashable(clipSurfaceVersion),
+                    retainedOverlayContent: {
+                        overlayLayout, overlaySize in
+                        AnyView(
+                            nleClipRetainedOverlay(
+                                blocks: displayNLEClipBlocks,
+                                layout: overlayLayout,
+                                totalFrames: totalFrames,
+                                waveformTopY:
+                                    rulerHeight + rulerDividerHeight,
+                                waveformHeight: waveformPanelHeight
+                            )
+                            .frame(
+                                width: overlayLayout.contentWidth,
+                                height: overlaySize.height,
+                                alignment: .topLeading
+                            )
+                        )
+                    },
+                    foregroundContent: {
+                        foregroundLayout, foregroundSize in
+                        nleClipTrimGhostForeground(
+                            blocks: displayNLEClipBlocks,
+                            layout: foregroundLayout,
+                            totalFrames: totalFrames,
+                            waveformTopY:
+                                rulerHeight + rulerDividerHeight,
+                            waveformHeight: waveformPanelHeight,
+                            canvasSize: foregroundSize
+                        )
+                    },
+                    playTimePublisher: playTimePublisher,
+                    spineClips: spineClips,
+                    spineDocumentVersion: clipSurfaceVersion,
+                    spineClipSurface: clipSurfaceConfig
                 ) { layout, size in
                     let retainedPixelWindow = retainedRenderWindowCache.resolve(
                         contentOffsetX: layout.contentOffsetX,
@@ -200,52 +309,25 @@ struct WaveformPanelView: View {
                         contentWidth: layout.contentWidth,
                         isEnabled: WaveformRetainedRenderWindowPolicy.isEnabled
                     )
-                    let nleClipBlocks = nleClipStripBlockCache.blocks(
-                        for: nleTimelineClips,
-                        totalFrames: totalFrames,
-                        selectedClipID: selectedNLEClipID,
-                        showsBlocks: showsTimelineBlocks
-                    )
-                    ZStack(alignment: .topLeading) {
-                        VStack(alignment: .leading, spacing: 0) {
-                            // EditorPanelBoundaryLayer is the single owner of
-                            // the full-width subtitle/video-to-timeline rule.
-                            // Drawing the same rule here made only the waveform
-                            // side double-thick.
-                            rulerLayer(
-                                layout: layout,
-                                totalFrames: totalFrames,
-                                rulerHeight: rulerHeight,
-                                dividerHeight: rulerDividerHeight,
-                                retainedPixelWindow: retainedPixelWindow
-                            )
-                            waveformLayer(
-                                layout: layout,
-                                totalFrames: totalFrames,
-                                waveformHeight: waveformPanelHeight,
-                                nleClipBlocks: nleClipBlocks,
-                                retainedPixelWindow: retainedPixelWindow
-                            )
-                            .id(waveformRenderIdentity)
-                        }
-                        .zIndex(1)
-
-                        // Owner 2026-07-11 ("클립 선택 후 클립 경계면 조정 진행
-                        // 시 클립 경계면이 그림자 처럼 미리보기"): the selected
-                        // clip's trim-drag shadow. Same KPD-147 ghost visuals
-                        // (translucent yellow line + pin + faint white origin
-                        // marker); the real clip box never moves mid-drag.
-                        if let ghost = clipTrimGhostPreview {
-                            nleClipTrimGhostOverlay(
-                                ghost: ghost,
-                                blocks: nleClipBlocks,
-                                layout: layout,
-                                totalFrames: totalFrames,
-                                waveformTopY: rulerHeight + rulerDividerHeight,
-                                waveformHeight: waveformPanelHeight
-                            )
-                            .zIndex(4)
-                        }
+                    VStack(alignment: .leading, spacing: 0) {
+                        // EditorPanelBoundaryLayer is the single owner of
+                        // the full-width subtitle/video-to-timeline rule.
+                        // Drawing the same rule here made only the waveform
+                        // side double-thick.
+                        rulerLayer(
+                            layout: layout,
+                            totalFrames: totalFrames,
+                            rulerHeight: rulerHeight,
+                            dividerHeight: rulerDividerHeight,
+                            retainedPixelWindow: retainedPixelWindow
+                        )
+                        waveformLayer(
+                            layout: layout,
+                            totalFrames: totalFrames,
+                            waveformHeight: waveformPanelHeight,
+                            retainedPixelWindow: retainedPixelWindow
+                        )
+                        .id(waveformRenderIdentity)
                     }
                     .frame(width: layout.contentWidth, height: size.height, alignment: .topLeading)
                     .contentShape(Rectangle())
@@ -411,7 +493,6 @@ struct WaveformPanelView: View {
         layout: TimelineViewportLayout,
         totalFrames: Int,
         waveformHeight: CGFloat,
-        nleClipBlocks: [NLEMulticlipTimelinePlanner.ClipStripBlock],
         retainedPixelWindow: WaveformRetainedPixelWindow?
     ) -> some View {
         ZStack(alignment: .topLeading) {
@@ -498,13 +579,33 @@ struct WaveformPanelView: View {
                     .offset(x: -layout.contentOffsetX)
                 }
             }
-            // Clip boxes render above the waveform drawing (owner 2026-07-10
-            // "클립 박스 잘 안보이네": translucent fills, opaque strokes) but
-            // below the clip strip (owner 2026-07-25 "클립 화살표가 하이라이트
-            // 보다 위에"): the selection highlight must never cover the trim
-            // arrows, the filename rail, or the seam ✕.
+        }
+        .frame(width: layout.contentWidth, height: waveformHeight, alignment: .topLeading)
+    }
+
+    /// Clip artwork and input live in a retained page separate from the
+    /// waveform/ruler. Ordinary drag/playback translates both pages from the
+    /// same render-clock sample. Pinch hides only this page and replaces it
+    /// with `TimelineClipSurfaceHostView`, so the waveform never disappears
+    /// and no clip bitmap, filename, arrow or ✕ is stretched.
+    private func nleClipRetainedOverlay(
+        blocks: [NLEMulticlipTimelinePlanner.ClipStripBlock],
+        layout: TimelineViewportLayout,
+        totalFrames: Int,
+        waveformTopY: CGFloat,
+        waveformHeight: CGFloat
+    ) -> some View {
+        let retainedPixelWindow = retainedRenderWindowCache.resolve(
+            contentOffsetX: layout.contentOffsetX,
+            viewportWidth: layout.viewportWidth,
+            contentWidth: layout.contentWidth,
+            isEnabled: WaveformRetainedRenderWindowPolicy.isEnabled
+        )
+        return ZStack(alignment: .topLeading) {
+            // Clip boxes render above the waveform drawing but below filename,
+            // trim-arrow and seam controls.
             nleClipWidgetSegmentBoxes(
-                blocks: nleClipBlocks,
+                blocks: blocks,
                 layout: layout,
                 totalFrames: totalFrames,
                 widgetHeight: waveformHeight,
@@ -512,13 +613,51 @@ struct WaveformPanelView: View {
             )
             .allowsHitTesting(false)
             nleClipOverlay(
-                blocks: nleClipBlocks,
+                blocks: blocks,
                 layout: layout,
                 totalFrames: totalFrames,
                 waveformHeight: waveformHeight
             )
         }
-        .frame(width: layout.contentWidth, height: waveformHeight, alignment: .topLeading)
+        .frame(
+            width: layout.contentWidth,
+            height: waveformHeight,
+            alignment: .topLeading
+        )
+        .offset(y: waveformTopY)
+    }
+
+    /// IMPORTANT!! The trim destination is a live dynamic overlay, not retained page
+    /// content. Every boundary input immediately redraws it at the current
+    /// project frame; release-only materialization must never make the preview
+    /// disappear.
+    private func nleClipTrimGhostForeground(
+        blocks: [NLEMulticlipTimelinePlanner.ClipStripBlock],
+        layout: TimelineViewportLayout,
+        totalFrames: Int,
+        waveformTopY: CGFloat,
+        waveformHeight: CGFloat,
+        canvasSize: CGSize
+    ) -> AnyView {
+        guard let ghost = clipTrimGhostPreview else {
+            return AnyView(EmptyView())
+        }
+        return AnyView(
+            nleClipTrimGhostOverlay(
+                ghost: ghost,
+                blocks: blocks,
+                layout: layout,
+                totalFrames: totalFrames,
+                waveformTopY: waveformTopY,
+                waveformHeight: waveformHeight
+            )
+            .frame(
+                width: layout.contentWidth,
+                height: canvasSize.height,
+                alignment: .topLeading
+            )
+            .allowsHitTesting(false)
+        )
     }
 
     @ViewBuilder
@@ -769,8 +908,36 @@ struct WaveformPanelView: View {
                 totalFrames: resolvedTotalFrames,
                 layout: layout
             )
-            edgeCenterXs.append(geometry.startX + layout.contentOffsetX)
-            edgeCenterXs.append(geometry.endX + layout.contentOffsetX)
+            let leadingPlacement = NLEClipTrimEndcapPlacementPolicy.placement(
+                edge: .leading,
+                boundaryX: geometry.startX + layout.contentOffsetX,
+                touchesProjectBoundary:
+                    NLEClipTrimEndcapPlacementPolicy.touchesProjectBoundary(
+                        edge: .leading,
+                        timelineStartFrame: clip.timelineStartFrame,
+                        timelineEndFrame: clip.timelineEndFrame,
+                        totalFrames: resolvedTotalFrames
+                    ),
+                touchTargetSize: hitSize,
+                arrowVisibleWidth:
+                    BoundaryHandleInteractionTuning.arrowVisibleWidth
+            )
+            let trailingPlacement = NLEClipTrimEndcapPlacementPolicy.placement(
+                edge: .trailing,
+                boundaryX: geometry.endX + layout.contentOffsetX,
+                touchesProjectBoundary:
+                    NLEClipTrimEndcapPlacementPolicy.touchesProjectBoundary(
+                        edge: .trailing,
+                        timelineStartFrame: clip.timelineStartFrame,
+                        timelineEndFrame: clip.timelineEndFrame,
+                        totalFrames: resolvedTotalFrames
+                    ),
+                touchTargetSize: hitSize,
+                arrowVisibleWidth:
+                    BoundaryHandleInteractionTuning.arrowVisibleWidth
+            )
+            edgeCenterXs.append(leadingPlacement.touchTargetCenterX)
+            edgeCenterXs.append(trailingPlacement.touchTargetCenterX)
         }
         rects.append(contentsOf: edgeCenterXs.compactMap { centerX in
             let rect = NLEClipTrimScrubExclusionPolicy.edgeColumn(

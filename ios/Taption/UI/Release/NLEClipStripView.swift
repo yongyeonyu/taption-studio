@@ -108,6 +108,61 @@ nonisolated enum NLEClipStripPresentationPolicy {
     }
 }
 
+nonisolated struct NLEClipTrimHandlePlacement: Equatable, Sendable {
+    let touchTargetCenterX: CGFloat
+    let arrowVisualOffsetX: CGFloat
+}
+
+/// Keeps project-end trim controls wholly inside the retained content bounds.
+/// The arrow tip remains on the exact frame boundary while its complete 52pt
+/// touch surface moves inward. Interior cut boundaries keep their centered
+/// placement.
+nonisolated enum NLEClipTrimEndcapPlacementPolicy {
+    static func touchesProjectBoundary(
+        edge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,
+        timelineStartFrame: Int,
+        timelineEndFrame: Int,
+        totalFrames: Int
+    ) -> Bool {
+        switch edge {
+        case .leading:
+            timelineStartFrame <= 0
+        case .trailing:
+            timelineEndFrame >= max(1, totalFrames)
+        }
+    }
+
+    static func placement(
+        edge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,
+        boundaryX: CGFloat,
+        touchesProjectBoundary: Bool,
+        touchTargetSize: CGFloat,
+        arrowVisibleWidth: CGFloat
+    ) -> NLEClipTrimHandlePlacement {
+        guard touchesProjectBoundary else {
+            return NLEClipTrimHandlePlacement(
+                touchTargetCenterX: boundaryX,
+                arrowVisualOffsetX: 0
+            )
+        }
+        let targetInset = max(0, touchTargetSize) / 2
+        let arrowInset = max(0, arrowVisibleWidth) / 2
+        let visualOffset = max(0, targetInset - arrowInset)
+        switch edge {
+        case .leading:
+            return NLEClipTrimHandlePlacement(
+                touchTargetCenterX: boundaryX + targetInset,
+                arrowVisualOffsetX: -visualOffset
+            )
+        case .trailing:
+            return NLEClipTrimHandlePlacement(
+                touchTargetCenterX: boundaryX - targetInset,
+                arrowVisualOffsetX: visualOffset
+            )
+        }
+    }
+}
+
 struct NLEClipStripView: View {
     static let height: CGFloat = 34
     nonisolated static let selectedMinimumWidth: CGFloat = 148
@@ -264,6 +319,10 @@ struct NLEClipStripView: View {
             width: max(layout.contentWidth, layout.viewportWidth),
             height: trimHandleSurfaceHeight
         )
+        // IMPORTANT!! Project-start/end handles are moved inward by
+        // NLEClipTrimEndcapPlacementPolicy before this content-bound clip.
+        // Their arrow tips still mark the exact boundary, while the complete
+        // visual and 52pt physical touch surfaces remain inside this frame.
         .clipped()
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("strip.nle_clips")
@@ -284,6 +343,7 @@ struct NLEClipStripView: View {
     ) -> some View {
         NLEClipCutBoundaryDeleteControl(
             seamFrame: block.timelineEndFrame,
+            compensatesParentPinchScale: true,
             action: onDeleteCutBoundary
         )
         // Sit at the TOP of the 34pt rail so the ✕ clears the vertically-centered
@@ -379,7 +439,21 @@ struct NLEClipStripView: View {
                 clipTrimDragHandles(
                     blockID: block.id,
                     totalFrames: max(totalFrames, block.timelineEndFrame),
-                    visualWidth: visualWidth
+                    visualWidth: visualWidth,
+                    leadingTouchesProjectBoundary:
+                        NLEClipTrimEndcapPlacementPolicy.touchesProjectBoundary(
+                            edge: .leading,
+                            timelineStartFrame: block.timelineStartFrame,
+                            timelineEndFrame: block.timelineEndFrame,
+                            totalFrames: totalFrames
+                        ),
+                    trailingTouchesProjectBoundary:
+                        NLEClipTrimEndcapPlacementPolicy.touchesProjectBoundary(
+                            edge: .trailing,
+                            timelineStartFrame: block.timelineStartFrame,
+                            timelineEndFrame: block.timelineEndFrame,
+                            totalFrames: totalFrames
+                        )
                 )
                 .frame(
                     width: visualWidth,
@@ -413,12 +487,48 @@ struct NLEClipStripView: View {
         max(isSelected ? selectedMinimumWidth : 22, visualWidth)
     }
 
-    private func clipTrimDragHandles(blockID: String, totalFrames: Int, visualWidth: CGFloat) -> some View {
-        ZStack(alignment: .topLeading) {
-            clipTrimDragHandle(blockID: blockID, edge: .leading, totalFrames: totalFrames)
-                .position(x: 0, y: trimHandleSurfaceHeight / 2)
-            clipTrimDragHandle(blockID: blockID, edge: .trailing, totalFrames: totalFrames)
-                .position(x: visualWidth, y: trimHandleSurfaceHeight / 2)
+    private func clipTrimDragHandles(
+        blockID: String,
+        totalFrames: Int,
+        visualWidth: CGFloat,
+        leadingTouchesProjectBoundary: Bool,
+        trailingTouchesProjectBoundary: Bool
+    ) -> some View {
+        let leadingPlacement = NLEClipTrimEndcapPlacementPolicy.placement(
+            edge: .leading,
+            boundaryX: 0,
+            touchesProjectBoundary: leadingTouchesProjectBoundary,
+            touchTargetSize: BoundaryHandleInteractionTuning.touchTargetSize,
+            arrowVisibleWidth: BoundaryHandleInteractionTuning.arrowVisibleWidth
+        )
+        let trailingPlacement = NLEClipTrimEndcapPlacementPolicy.placement(
+            edge: .trailing,
+            boundaryX: visualWidth,
+            touchesProjectBoundary: trailingTouchesProjectBoundary,
+            touchTargetSize: BoundaryHandleInteractionTuning.touchTargetSize,
+            arrowVisibleWidth: BoundaryHandleInteractionTuning.arrowVisibleWidth
+        )
+        return ZStack(alignment: .topLeading) {
+            clipTrimDragHandle(
+                blockID: blockID,
+                edge: .leading,
+                totalFrames: totalFrames,
+                arrowVisualOffsetX: leadingPlacement.arrowVisualOffsetX
+            )
+            .position(
+                x: leadingPlacement.touchTargetCenterX,
+                y: trimHandleSurfaceHeight / 2
+            )
+            clipTrimDragHandle(
+                blockID: blockID,
+                edge: .trailing,
+                totalFrames: totalFrames,
+                arrowVisualOffsetX: trailingPlacement.arrowVisualOffsetX
+            )
+            .position(
+                x: trailingPlacement.touchTargetCenterX,
+                y: trimHandleSurfaceHeight / 2
+            )
         }
         .frame(width: visualWidth, height: trimHandleSurfaceHeight, alignment: .center)
     }
@@ -426,12 +536,14 @@ struct NLEClipStripView: View {
     private func clipTrimDragHandle(
         blockID: String,
         edge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,
-        totalFrames: Int
+        totalFrames: Int,
+        arrowVisualOffsetX: CGFloat
     ) -> some View {
         let trimPhase = trimArrowHandlePhase(edge: edge)
         return NLEClipTrimArrowHandleView(
             edge: edge,
-            phase: trimPhase
+            phase: trimPhase,
+            arrowVisualOffsetX: arrowVisualOffsetX
         )
             .contentShape(Rectangle())
             // The UIKit scrub overlay yields this selected edge's complete
@@ -1705,39 +1817,200 @@ private enum NLEClipTrimArrowHandlePhase: Sendable {
     }
 }
 
-/// Shared visual/hit target for a heal-join seam. The normal clip rail and the
-/// tiny near-playhead priority overlay use exactly the same control so the copy
-/// drawn above the fixed playhead cannot drift in size, color or hit geometry.
-struct NLEClipCutBoundaryDeleteControl: View {
+/// Shared retained visual/hit target for a heal-join seam. A stable UIButton +
+/// CAShapeLayer pair prevents SwiftUI image remnants while the parent timeline
+/// page receives its live horizontal pinch transform.
+struct NLEClipCutBoundaryDeleteControl: UIViewRepresentable {
     let seamFrame: Int
+    var compensatesParentPinchScale = false
     let action: (Int) -> Void
 
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
-    var body: some View {
-        Button {
-            action(seamFrame)
-        } label: {
-            Image(systemName: "xmark")
-                .font(.system(size: 8, weight: .heavy))
-                .foregroundStyle(Color.white)
-                .frame(width: 15, height: 15)
-                .background(Circle().fill(editorInterfaceSettings.palette.destructiveAccent))
-                .overlay(Circle().stroke(Color.white.opacity(0.75), lineWidth: 1))
-                .frame(
-                    width: NLEClipCutBoundaryMergeDisplayPolicy.deleteControlHitSize,
-                    height: NLEClipCutBoundaryMergeDisplayPolicy.deleteControlHitSize
-                )
-                .contentShape(Rectangle())
+    func makeCoordinator() -> Coordinator {
+        Coordinator(seamFrame: seamFrame, action: action)
+    }
+
+    func makeUIView(context: Context) -> NLEClipCutBoundaryDeleteUIKitControl {
+        let control = NLEClipCutBoundaryDeleteUIKitControl(
+            compensatesParentPinchScale: compensatesParentPinchScale
+        )
+        control.addTarget(
+            context.coordinator,
+            action: #selector(Coordinator.activate),
+            for: .touchUpInside
+        )
+        if compensatesParentPinchScale {
+            TimelinePinchSurfaceCoordinator.shared.registerOverlay(control)
         }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("button.nle_clip.delete_cut_boundary.\(seamFrame)")
+        return control
+    }
+
+    func updateUIView(
+        _ control: NLEClipCutBoundaryDeleteUIKitControl,
+        context: Context
+    ) {
+        context.coordinator.seamFrame = seamFrame
+        context.coordinator.action = action
+        control.update(
+            fillColor: UIColor(editorInterfaceSettings.palette.destructiveAccent)
+                .resolvedColor(with: control.traitCollection),
+            accessibilityIdentifier:
+                "button.nle_clip.delete_cut_boundary.\(seamFrame)"
+        )
+    }
+
+    static func dismantleUIView(
+        _ control: NLEClipCutBoundaryDeleteUIKitControl,
+        coordinator: Coordinator
+    ) {
+        if control.compensatesParentPinchScale {
+            TimelinePinchSurfaceCoordinator.shared.unregisterOverlay(control)
+        }
+    }
+
+    final class Coordinator: NSObject {
+        var seamFrame: Int
+        var action: (Int) -> Void
+
+        init(seamFrame: Int, action: @escaping (Int) -> Void) {
+            self.seamFrame = seamFrame
+            self.action = action
+        }
+
+        @objc func activate() {
+            action(seamFrame)
+        }
+    }
+}
+
+@MainActor
+final class NLEClipCutBoundaryDeleteUIKitControl: UIControl,
+    TimelinePinchDynamicOverlayParticipant {
+    let compensatesParentPinchScale: Bool
+    private let circleLayer = CAShapeLayer()
+    private let xLayer = CAShapeLayer()
+    private var appliedPinchScaleX: CGFloat = 1
+
+    init(compensatesParentPinchScale: Bool) {
+        self.compensatesParentPinchScale = compensatesParentPinchScale
+        super.init(frame: .zero)
+        backgroundColor = .clear
+        isOpaque = false
+        isAccessibilityElement = true
+        layer.actions = [
+            "transform": NSNull(),
+            "position": NSNull(),
+            "bounds": NSNull()
+        ]
+        circleLayer.fillColor = UIColor.systemRed.cgColor
+        circleLayer.strokeColor = UIColor.white.withAlphaComponent(0.75).cgColor
+        circleLayer.lineWidth = 1
+        circleLayer.actions = [
+            "path": NSNull(),
+            "position": NSNull(),
+            "bounds": NSNull(),
+            "fillColor": NSNull(),
+            "strokeColor": NSNull()
+        ]
+        xLayer.fillColor = nil
+        xLayer.strokeColor = UIColor.white.cgColor
+        xLayer.lineWidth = 1.8
+        xLayer.lineCap = .round
+        xLayer.actions = [
+            "path": NSNull(),
+            "position": NSNull(),
+            "bounds": NSNull()
+        ]
+        layer.addSublayer(circleLayer)
+        layer.addSublayer(xLayer)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not supported")
+    }
+
+    override var intrinsicContentSize: CGSize {
+        let size = NLEClipCutBoundaryMergeDisplayPolicy.deleteControlHitSize
+        return CGSize(width: size, height: size)
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        let circleSize: CGFloat = 15
+        let circleRect = CGRect(
+            x: (bounds.width - circleSize) / 2,
+            y: (bounds.height - circleSize) / 2,
+            width: circleSize,
+            height: circleSize
+        )
+        circleLayer.frame = bounds
+        circleLayer.path = UIBezierPath(ovalIn: circleRect).cgPath
+        let xInset: CGFloat = 5.25
+        let xPath = UIBezierPath()
+        xPath.move(to: CGPoint(x: circleRect.minX + xInset, y: circleRect.minY + xInset))
+        xPath.addLine(
+            to: CGPoint(x: circleRect.maxX - xInset, y: circleRect.maxY - xInset)
+        )
+        xPath.move(to: CGPoint(x: circleRect.maxX - xInset, y: circleRect.minY + xInset))
+        xPath.addLine(
+            to: CGPoint(x: circleRect.minX + xInset, y: circleRect.maxY - xInset)
+        )
+        xLayer.frame = bounds
+        xLayer.path = xPath.cgPath
+        applyInverseParentScale()
+        CATransaction.commit()
+    }
+
+    func update(fillColor: UIColor, accessibilityIdentifier: String) {
+        circleLayer.fillColor = fillColor.cgColor
+        self.accessibilityIdentifier = accessibilityIdentifier
+        setNeedsLayout()
+    }
+
+    var timelinePinchOverlayRole: String {
+        "clip_delete_control"
+    }
+
+    func applyTimelinePinchOverlay(scaleX: CGFloat) {
+        guard compensatesParentPinchScale else { return }
+        appliedPinchScaleX =
+            TimelinePinchLayerTransformPolicy.clampedScaleX(scaleX)
+        applyInverseParentScale()
+    }
+
+    func resetTimelinePinchOverlay() {
+        appliedPinchScaleX = 1
+        applyInverseParentScale()
+    }
+
+    private func applyInverseParentScale() {
+        let inverseScaleX =
+            TimelinePinchLayerTransformPolicy.inverseOverlayScaleX(
+                parentScaleX: appliedPinchScaleX
+            )
+        let ownsTransaction = !TimelinePinchSurfaceCoordinator.shared
+            .isApplyingCoordinatedLayerTransaction
+        if ownsTransaction {
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+        }
+        layer.setAffineTransform(
+            CGAffineTransform(scaleX: inverseScaleX, y: 1)
+        )
+        if ownsTransaction {
+            CATransaction.commit()
+        }
     }
 }
 
 private struct NLEClipTrimArrowHandleView: View {
     let edge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge
     let phase: NLEClipTrimArrowHandlePhase
+    let arrowVisualOffsetX: CGFloat
 
     var body: some View {
         let subtitleEdge: SubtitleBoundaryEdge = edge == .leading ? .start : .end
@@ -1764,6 +2037,7 @@ private struct NLEClipTrimArrowHandleView: View {
                     width: BoundaryHandleInteractionTuning.arrowVisibleWidth,
                     height: BoundaryHandleInteractionTuning.arrowVisibleHeight
                 )
+                .offset(x: arrowVisualOffsetX)
         }
         .frame(
             width: BoundaryHandleInteractionTuning.touchTargetSize,

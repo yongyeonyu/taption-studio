@@ -50,8 +50,18 @@ struct BottomMenuPresentationTests {
         #expect(!BottomMenuStatusPresentation.shouldEnqueue("  \n"))
     }
 
-    @Test func padStatusLogClearsTheTopBoundary() {
-        #expect(BottomMenuStatusPresentation.padVerticalOffset == 8)
+    @Test func padStatusLogFitsThreeRowsBetweenTouchpadBoundaryAndDeviceBottom() {
+        let layout = BottomMenuStatusPresentation.padFooterLayout
+        let footerHeight = EditorBottomMenuLayoutMetrics.minimumPadHeight
+        let topMargin =
+            (footerHeight - layout.stackHeight) / 2 + layout.verticalOffsetY
+        let bottomMargin =
+            (footerHeight - layout.stackHeight) / 2 - layout.verticalOffsetY
+
+        #expect(layout.fontSize == BottomMenuStatusPresentation.fontSize - 1)
+        #expect(layout.stackHeight <= footerHeight)
+        #expect(abs(topMargin) < 0.001)
+        #expect(bottomMargin >= 9)
     }
 
     @Test func statusLogKeepsNewestFirstCapsAtThreeAndSuppressesRapidDuplicates() {

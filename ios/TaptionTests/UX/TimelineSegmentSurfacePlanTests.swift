@@ -3,10 +3,82 @@ import Foundation
 import Testing
 @testable import Taption
 
-/// #6 slice-2: retained single-surface segment track — pure plan core.
+/// GPU vector subtitle segment projection — pure frame-domain core.
 struct TimelineSegmentSurfacePlanTests {
-    @Test func surfaceLayerPolicyDefaultsToDisabled() {
-        #expect(!TimelineSegmentSurfaceLayerPolicy.defaultIsEnabled)
+    @Test func vectorSurfaceLayerPolicyDefaultsToEnabled() {
+        #expect(TimelineSegmentSurfaceLayerPolicy.defaultIsEnabled)
+    }
+
+    @Test func vectorGeometryExpandsBoundsAroundFixedProjectFrame() {
+        let base = TimelineSegmentVectorSurfacePlan.geometry(
+            startFrame: 400,
+            endFrame: 600,
+            totalFrames: 1_000,
+            contentWidth: 1_000,
+            viewportWidth: 400,
+            projectFrame: 500,
+            topY: 10,
+            height: 44
+        )
+        let zoomed = TimelineSegmentVectorSurfacePlan.geometry(
+            startFrame: 400,
+            endFrame: 600,
+            totalFrames: 1_000,
+            contentWidth: 2_000,
+            viewportWidth: 400,
+            projectFrame: 500,
+            topY: 10,
+            height: 44
+        )
+
+        #expect(base.isVisible)
+        #expect(zoomed.isVisible)
+        #expect(base.screenRect == CGRect(x: 100, y: 10, width: 200, height: 44))
+        #expect(zoomed.screenRect == CGRect(x: 0, y: 10, width: 400, height: 44))
+        #expect(base.screenRect.midX == 200)
+        #expect(zoomed.screenRect.midX == 200)
+    }
+
+    @Test func vectorProjectionExposesExactOverscannedFrameWindow() {
+        let projection = TimelineSegmentVectorSurfacePlan.projection(
+            totalFrames: 1_000,
+            contentWidth: 1_000,
+            viewportWidth: 400,
+            projectFrame: 500,
+            topY: 10,
+            height: 44
+        )
+
+        #expect(projection.visibleFrameRange == 236...764)
+    }
+
+    @Test func vectorVisibilityIndexSkipsOffscreenSegmentsWithoutAllocation() {
+        let segments = TimelineSegmentVectorSurfacePlan.orderedForVisibility(
+            stride(from: 900, through: 0, by: -100).map { startFrame in
+                TimelineSnapshot.Segment(
+                    id: UUID(),
+                    startFrame: startFrame,
+                    endFrame: startFrame + 99,
+                    isGap: false
+                )
+            }
+        )
+
+        let range = TimelineSegmentVectorSurfacePlan.visibleSegmentIndexRange(
+            segments: segments,
+            frameRange: 236...764
+        )
+        #expect(range == 2...7)
+        #expect(
+            range.map { Array(segments[$0]).map(\.startFrame) }
+                == [200, 300, 400, 500, 600, 700]
+        )
+        #expect(
+            TimelineSegmentVectorSurfacePlan.visibleSegmentIndexRange(
+                segments: segments,
+                frameRange: 1_100...1_200
+            ) == nil
+        )
     }
 
     @Test func supportsSurfaceOnlyWithinLowZoomRasterWindow() {

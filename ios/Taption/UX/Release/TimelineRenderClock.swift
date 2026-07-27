@@ -47,8 +47,13 @@ final class TimelineRenderClock {
     private var consumerOwnerID: ObjectIdentifier?
     private var segmentSurfaceConsumer: FrameConsumer?
     private var segmentSurfaceConsumerOwnerID: ObjectIdentifier?
-    private var contentTranslationConsumer: FrameConsumer?
-    private var contentTranslationConsumerOwnerID: ObjectIdentifier?
+    /// A canvas may own more than one independently materialized retained
+    /// page (for example waveform/ruler plus clip chrome). Every page must
+    /// consume the exact same sampled project frame before the display tick
+    /// completes; replacing a single slot would freeze whichever page
+    /// registered first.
+    private var contentTranslationConsumers:
+        [ObjectIdentifier: FrameConsumer] = [:]
     private(set) var tickCount: UInt64 = 0
 
     // Retained-path clock health telemetry. This clock only runs behind
@@ -134,21 +139,14 @@ final class TimelineRenderClock {
         owner: AnyObject,
         _ consumer: @escaping FrameConsumer
     ) {
-        contentTranslationConsumerOwnerID = ObjectIdentifier(owner)
-        contentTranslationConsumer = consumer
+        contentTranslationConsumers[ObjectIdentifier(owner)] = consumer
     }
 
     /// A retained SwiftUI host can be replaced before its old controller's
-    /// dismantle callback arrives. Only the controller that currently owns the
-    /// content slot may clear it; otherwise the stale callback removes the new
-    /// subtitle-lane transform and leaves that lane frozen while the playhead
-    /// and other clocks continue.
+    /// dismantle callback arrives. Removal is owner-scoped so late teardown
+    /// cannot clear either the replacement or a sibling retained page.
     func removeContentTranslationConsumer(owner: AnyObject) {
-        guard contentTranslationConsumerOwnerID == ObjectIdentifier(owner) else {
-            return
-        }
-        contentTranslationConsumerOwnerID = nil
-        contentTranslationConsumer = nil
+        contentTranslationConsumers[ObjectIdentifier(owner)] = nil
     }
 
     /// One on-demand tick when a consumer attaches or reconfigures so retained
@@ -229,7 +227,7 @@ final class TimelineRenderClock {
     private func tickOnce() {
         guard consumer != nil ||
               segmentSurfaceConsumer != nil ||
-              contentTranslationConsumer != nil else {
+              !contentTranslationConsumers.isEmpty else {
             return
         }
         let time = currentSampledTime()
@@ -252,7 +250,12 @@ final class TimelineRenderClock {
         )
         consumer?(snapshot, frameInput)
         segmentSurfaceConsumer?(snapshot, frameInput)
-        contentTranslationConsumer?(snapshot, frameInput)
+        // IMPORTANT!! All retained pages receive the same POD input within
+        // this display callback. No page is release-only or one frame late.
+        for contentTranslationConsumer in
+            contentTranslationConsumers.values {
+            contentTranslationConsumer(snapshot, frameInput)
+        }
         logClockHealthIfNeeded()
     }
 

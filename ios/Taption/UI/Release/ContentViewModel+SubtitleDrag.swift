@@ -1,6 +1,12 @@
 import Foundation
 import Combine
 
+private struct DirectTabTimingAdjustment {
+    let rows: [SubtitleSegment]
+    let changedSpan: ClosedRange<Int>
+    let indexByID: [UUID: Int]
+}
+
 // MARK: - Subtitle Boundary Drag & Segment Move Extension
 extension ContentViewModel {
     func beginSubtitleBoundaryDrag(
@@ -476,7 +482,8 @@ extension ContentViewModel {
         segmentID: UUID,
         edge: SubtitleBoundaryEdge,
         behavior: SubtitleBoundaryDragBehavior,
-        targetFrame: Int
+        targetFrame: Int,
+        context: SubtitleBoundaryDragContext? = nil
     ) -> Int {
         guard behavior == .singleEdge else { return targetFrame }
         return SubtitleFrameTrackGestureManager.singleGapAttachmentFrameIfNearOneGapClose(
@@ -485,6 +492,7 @@ extension ContentViewModel {
             edge: edge,
             requestedFrame: targetFrame,
             fps: videoState.normalizedFPS,
+            context: context,
             enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping
         ) ?? targetFrame
     }
@@ -494,7 +502,9 @@ extension ContentViewModel {
         segmentID: UUID,
         edge: SubtitleBoundaryEdge,
         behavior: SubtitleBoundaryDragBehavior = .pairedBoundary,
-        targetFrame: Int
+        targetFrame: Int,
+        context: SubtitleBoundaryDragContext? = nil,
+        renumberResult: Bool = true
     ) -> [SubtitleSegment] {
         let usesBoundaryMoveMagnets = behavior == .singleEdgeMove
             ? true
@@ -511,9 +521,10 @@ extension ContentViewModel {
             totalFrames: editableTimelineTotalFrames,
             playheadFrame: videoState.currentFrame,
             behavior: behavior,
-            context: timelineDragSession?.boundary?.dragContext,
+            context: context ?? timelineDragSession?.boundary?.dragContext,
             enableMagnetSnapping: usesBoundaryMoveMagnets,
-            magnetSnappingStrengthStep: boundaryMoveMagnetStrengthStep
+            magnetSnappingStrengthStep: boundaryMoveMagnetStrengthStep,
+            renumberResult: renumberResult
         )
     }
 
@@ -635,28 +646,100 @@ extension ContentViewModel {
         segmentID: UUID,
         edge: SubtitleBoundaryEdge,
         behavior: SubtitleBoundaryDragBehavior,
-        targetFrame: Int
+        targetFrame: Int,
+        context: SubtitleBoundaryDragContext? = nil
     ) {
+        let operationStartedAt = ProcessInfo.processInfo.systemUptime
         let before = subtitles
         let adjustedTargetFrame = singleGapCloseAdjustedTargetFrame(
             from: before,
             segmentID: segmentID,
             edge: edge,
             behavior: behavior,
-            targetFrame: targetFrame
+            targetFrame: targetFrame,
+            context: context
         )
-        let rows = adjustedSubtitleRows(
-            from: before,
-            segmentID: segmentID,
-            edge: edge,
-            behavior: behavior,
-            targetFrame: adjustedTargetFrame
-        )
+        let directAdjustment: DirectTabTimingAdjustment?
+        let rows: [SubtitleSegment]
+        if let context,
+           let adjustment = directlyAdjustedTabTimingRows(
+                from: before,
+                segmentID: segmentID,
+                edge: edge,
+                behavior: behavior,
+                targetFrame: adjustedTargetFrame,
+                context: context
+           ) {
+            directAdjustment = adjustment
+            rows = adjustment.rows
+        } else {
+            directAdjustment = nil
+            rows = adjustedSubtitleRows(
+                from: before,
+                segmentID: segmentID,
+                edge: edge,
+                behavior: behavior,
+                targetFrame: adjustedTargetFrame,
+                context: context,
+                renumberResult: context == nil
+            )
+        }
+        let rowsReadyAt = ProcessInfo.processInfo.systemUptime
         guard rows != before else { return }
-        subtitles = preservingSubtitlePersistentIndices(rows, basedOn: before)
-        selectedSubtitleID = segmentID
-        registerSubtitleEdit(before: before)
-        statusMessage = AppUIStrings.segmentBoundaryAdjustedMessage
+        if let directAdjustment {
+            // IMPORTANT!! `I` changes a known one/two-row timing span. Hand
+            // that exact span to cache/history/dirty-state owners instead of
+            // rediscovering it with full-document prefix/suffix scans.
+            pendingSubtitleTimelineEditScript = .timingOnly(
+                span: directAdjustment.changedSpan
+            )
+            subtitles = directAdjustment.rows
+            pendingSubtitleTimelineEditScript = nil
+            subtitleIndexByIDCache = SubtitleIndexByIDCache(
+                signature: subtitleSourceRevision,
+                indexByID: directAdjustment.indexByID
+            )
+            let changedRange = directAdjustment.changedSpan.lowerBound..<(directAdjustment.changedSpan.upperBound + 1)
+            registerSubtitleEdit(
+                before: before,
+                beforeRange: changedRange,
+                afterRange: changedRange,
+                afterIndexByID: directAdjustment.indexByID
+            )
+            scheduleTabTimingLookupContextPrewarm(
+                revision: subtitleSourceRevision,
+                rows: directAdjustment.rows,
+                fps: context?.normalizedFPS ?? videoState.normalizedFPS,
+                totalFrames: context?.totalFrames
+                    ?? editableTimelineTotalFrames
+            )
+        } else {
+            subtitles = context == nil
+                ? preservingSubtitlePersistentIndices(rows, basedOn: before)
+                : rows
+            registerSubtitleEdit(before: before)
+        }
+        let modelCommitReadyAt = ProcessInfo.processInfo.systemUptime
+        if selectedSubtitleID != segmentID {
+            selectedSubtitleID = segmentID
+        }
+        if statusMessage != AppUIStrings.segmentBoundaryAdjustedMessage {
+            statusMessage = AppUIStrings.segmentBoundaryAdjustedMessage
+        }
+        let presentationStateReadyAt = ProcessInfo.processInfo.systemUptime
+        let resultSegment: SubtitleSegment?
+        if let directOffset = directAdjustment?.indexByID[segmentID],
+           rows.indices.contains(directOffset) {
+            resultSegment = rows[directOffset]
+        } else {
+            resultSegment = rows.first(where: { $0.id == segmentID })
+        }
+        let resultFrameRange = resultSegment.map {
+                FrameClockSync.segmentFrameRange(
+                    for: $0,
+                    fps: videoState.normalizedFPS
+                )
+            }
         logAutomation(
             "subtitle_boundary_adjusted",
             fields: [
@@ -669,20 +752,150 @@ extension ContentViewModel {
                 "overwritten_segment_ids": .string(""),
                 "before_count": .int(before.count),
                 "after_count": .int(rows.count),
-                "result_start_frame": .int(rows.first(where: { $0.id == segmentID }).map { FrameClockSync.segmentFrameRange(for: $0, fps: videoState.normalizedFPS).lowerBound } ?? -1),
-                "result_end_frame": .int(rows.first(where: { $0.id == segmentID }).map { FrameClockSync.segmentFrameRange(for: $0, fps: videoState.normalizedFPS).upperBound } ?? -1),
+                "result_start_frame": .int(resultFrameRange?.lowerBound ?? -1),
+                "result_end_frame": .int(resultFrameRange?.upperBound ?? -1),
+                "rows_prepare_ms": .double(
+                    max(0, rowsReadyAt - operationStartedAt) * 1_000
+                ),
+                "model_commit_ms": .double(
+                    max(0, modelCommitReadyAt - rowsReadyAt) * 1_000
+                ),
+                "presentation_state_ms": .double(
+                    max(0, presentationStateReadyAt - modelCommitReadyAt)
+                        * 1_000
+                ),
                 "status": .string("ok")
             ]
         )
     }
 
+    /// `I` alignment changes one subtitle, or two attached neighbors. Reuse
+    /// the prewarmed frame context and mutate only those rows; rebuilding and
+    /// renumbering all 648 rows delayed the visible update beyond one frame.
+    private func directlyAdjustedTabTimingRows(
+        from before: [SubtitleSegment],
+        segmentID: UUID,
+        edge: SubtitleBoundaryEdge,
+        behavior: SubtitleBoundaryDragBehavior,
+        targetFrame: Int,
+        context: SubtitleBoundaryDragContext
+    ) -> DirectTabTimingAdjustment? {
+        guard behavior != .singleEdgeMove,
+              let rowIndex = context.rowIndexByID[segmentID],
+              context.rows.indices.contains(rowIndex) else {
+            return nil
+        }
+        let adjustedRanges = SubtitleBoundaryAdjustment.adjustedFrameRanges(
+            from: before,
+            segmentID: segmentID,
+            edge: edge,
+            targetFrame: targetFrame,
+            fps: videoState.normalizedFPS,
+            totalFrames: editableTimelineTotalFrames,
+            playheadFrame: videoState.currentFrame,
+            behavior: behavior,
+            context: context,
+            // IMPORTANT!! `I` already supplies the exact playhead frame. The
+            // single-gap close rule was resolved above; rebuilding every
+            // magnetic candidate here cannot change the target and only delays
+            // the retained subtitle-surface update.
+            enableMagnetSnapping: false,
+            magnetSnappingStrengthStep: 0
+        )
+        var changedIDs = [segmentID]
+        if behavior == .pairedBoundary {
+            let neighborIndex = edge == .start ? rowIndex - 1 : rowIndex + 1
+            guard context.rows.indices.contains(neighborIndex),
+                  !context.rows[neighborIndex].isGap else {
+                return nil
+            }
+            changedIDs.append(context.rows[neighborIndex].id)
+        }
+
+        let indexCache = resolvedSubtitleIndexByIDCache().indexByID
+        var updated = before
+        var changedOffsets: [Int] = []
+        changedOffsets.reserveCapacity(changedIDs.count)
+        for changedID in changedIDs {
+            guard let offset = indexCache[changedID],
+                  updated.indices.contains(offset),
+                  let range = adjustedRanges[changedID] else {
+                return nil
+            }
+            let segment = updated[offset]
+            updated[offset] = segment.updatingTiming(
+                start: FrameClockSync.time(
+                    for: range.startFrame,
+                    fps: context.normalizedFPS
+                ),
+                end: FrameClockSync.time(
+                    for: range.endFrame,
+                    fps: context.normalizedFPS
+                )
+            )
+            changedOffsets.append(offset)
+        }
+        guard let lowerOffset = changedOffsets.min(),
+              let upperOffset = changedOffsets.max() else {
+            return nil
+        }
+        return DirectTabTimingAdjustment(
+            rows: updated,
+            changedSpan: lowerOffset...upperOffset,
+            indexByID: indexCache
+        )
+    }
+
     func handleTabShortcutPressed(source: String = "keyboard_tab") -> SubtitleSegmentMergeProposal? {
+        let actionStartedAt = ProcessInfo.processInfo.systemUptime
+        let inputSubtitleCount = subtitles.count
         let playheadFrame = videoState.currentFrame
         let fps = videoState.normalizedFPS
         let totalFrames = editableTimelineTotalFrames
+        var contextReadyAt = actionStartedAt
+        var targetReadyAt = actionStartedAt
+        var outcome = "no_target"
+        var lookupContextCacheHit = false
+        defer {
+            let finishedAt = ProcessInfo.processInfo.systemUptime
+            let budgetMS = InteractionFrameBudgetPolicy.budgetMilliseconds()
+            let contextBuildMS = max(0, contextReadyAt - actionStartedAt) * 1_000
+            let targetLookupMS = max(0, targetReadyAt - contextReadyAt) * 1_000
+            let totalMS = max(0, finishedAt - actionStartedAt) * 1_000
+            logAutomation(
+                "subtitle_tab_timing_budget",
+                fields: [
+                    "source": .string(source),
+                    "subtitle_count": .int(inputSubtitleCount),
+                    "playhead_frame": .int(playheadFrame),
+                    "context_build_ms": .double(contextBuildMS),
+                    "target_lookup_ms": .double(targetLookupMS),
+                    "action_total_ms": .double(totalMS),
+                    "frame_budget_ms": .double(budgetMS),
+                    "lookup_over_240hz_budget": .bool(
+                        contextBuildMS + targetLookupMS > budgetMS
+                    ),
+                    "lookup_context_cache_hit": .bool(lookupContextCacheHit),
+                    "action_over_240hz_budget": .bool(totalMS > budgetMS),
+                    "outcome": .string(outcome),
+                    "status": .string(totalMS <= budgetMS ? "pass" : "over_budget")
+                ]
+            )
+        }
 
-        let rows = SubtitleTimelineRows.renumber(subtitles)
-        let ranges = SubtitleBoundaryAdjustment.frameRangesByID(from: rows, fps: fps)
+        // IMPORTANT!! `I` alignment is a one-input-frame operation. Build the
+        // immutable row/range/index context once, then reuse its O(1) ID lookup
+        // for every attached-boundary candidate. Re-running `firstIndex` for
+        // both edges of every subtitle made this path O(n²) on real projects.
+        let lookupResolution = resolvedTabTimingLookupContext(
+            fps: fps,
+            totalFrames: totalFrames
+        )
+        let lookupContext = lookupResolution.context
+        lookupContextCacheHit = lookupResolution.cacheHit
+        let rows = lookupContext.rows
+        let ranges = lookupContext.ranges
+        contextReadyAt = ProcessInfo.processInfo.systemUptime
         if applyTabTimingSilenceBridgeIfNeeded(
             source: source,
             rows: rows,
@@ -690,6 +903,8 @@ extension ContentViewModel {
             playheadFrame: playheadFrame,
             fps: fps
         ) {
+            targetReadyAt = ProcessInfo.processInfo.systemUptime
+            outcome = "silence_bridge"
             return nil
         }
 
@@ -697,10 +912,13 @@ extension ContentViewModel {
             rows: rows,
             ranges: ranges,
             playheadFrame: playheadFrame,
-            fps: fps
+            fps: fps,
+            lookupContext: lookupContext
         ) else {
+            targetReadyAt = ProcessInfo.processInfo.systemUptime
             return nil
         }
+        targetReadyAt = ProcessInfo.processInfo.systemUptime
 
         logAutomation(
             "subtitle_tab_timing_requested",
@@ -715,7 +933,19 @@ extension ContentViewModel {
             ]
         )
 
-        if let proposal = SubtitleSegmentMergeProposal.resolveForDrag(
+        let targetRange = ranges[target.segmentID]
+        let extendsOutsideCurrentSegment = target.behavior == .singleEdge
+            && {
+                guard let targetRange else { return true }
+                switch target.edge {
+                case .start:
+                    return playheadFrame < targetRange.startFrame
+                case .end:
+                    return playheadFrame > targetRange.endFrame
+                }
+            }()
+        if extendsOutsideCurrentSegment,
+           let proposal = SubtitleSegmentMergeProposal.resolveForDrag(
             from: rows,
             segmentID: target.segmentID,
             edge: target.edge,
@@ -723,9 +953,11 @@ extension ContentViewModel {
             targetFrame: playheadFrame,
             fps: fps,
             totalFrames: totalFrames,
+            dragContext: lookupContext,
             enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping,
             magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep
         ) {
+            outcome = "merge_proposal"
             return proposal
         }
 
@@ -734,8 +966,10 @@ extension ContentViewModel {
                 segmentID: target.segmentID,
                 edge: target.edge,
                 behavior: .pairedBoundary,
-                targetFrame: playheadFrame
+                targetFrame: playheadFrame,
+                context: lookupContext
             )
+            outcome = "paired_boundary"
             return nil
         }
 
@@ -743,9 +977,75 @@ extension ContentViewModel {
             segmentID: target.segmentID,
             edge: target.edge,
             behavior: .singleEdge,
-            targetFrame: playheadFrame
+            targetFrame: playheadFrame,
+            context: lookupContext
         )
+        outcome = "single_edge"
         return nil
+    }
+
+    func resolvedTabTimingLookupContext(
+        fps: Double,
+        totalFrames: Int
+    ) -> (context: SubtitleBoundaryDragContext, cacheHit: Bool) {
+        let normalizedFPS = FrameClockSync.normalizeFPS(fps)
+        let fpsMilliframe = Int((normalizedFPS * 1_000).rounded())
+        let resolvedTotalFrames = max(1, totalFrames)
+        if let cached = subtitleBoundaryLookupContextCache,
+           cached.signature == subtitleSourceRevision,
+           cached.fpsMilliframe == fpsMilliframe,
+           cached.totalFrames == resolvedTotalFrames {
+            return (cached.context, true)
+        }
+
+        let context = SubtitleBoundaryAdjustment.lookupContext(
+            from: subtitles,
+            fps: normalizedFPS,
+            totalFrames: resolvedTotalFrames
+        )
+        subtitleBoundaryLookupContextCache = SubtitleBoundaryLookupContextCache(
+            signature: subtitleSourceRevision,
+            fpsMilliframe: fpsMilliframe,
+            totalFrames: resolvedTotalFrames,
+            context: context
+        )
+        return (context, false)
+    }
+
+    private func scheduleTabTimingLookupContextPrewarm(
+        revision: Int,
+        rows: [SubtitleSegment],
+        fps: Double,
+        totalFrames: Int
+    ) {
+        let normalizedFPS = FrameClockSync.normalizeFPS(fps)
+        let fpsMilliframe = Int((normalizedFPS * 1_000).rounded())
+        let resolvedTotalFrames = max(1, totalFrames)
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.subtitleSourceRevision == revision else {
+                return
+            }
+            Task.detached(priority: .userInitiated) {
+                let context = SubtitleBoundaryAdjustment.lookupContext(
+                    from: rows,
+                    fps: normalizedFPS,
+                    totalFrames: resolvedTotalFrames
+                )
+                await MainActor.run { [weak self] in
+                    guard let self,
+                          self.subtitleSourceRevision == revision else {
+                        return
+                    }
+                    self.subtitleBoundaryLookupContextCache =
+                        SubtitleBoundaryLookupContextCache(
+                            signature: revision,
+                            fpsMilliframe: fpsMilliframe,
+                            totalFrames: resolvedTotalFrames,
+                            context: context
+                        )
+                }
+            }
+        }
     }
 }
 
@@ -869,13 +1169,15 @@ private extension ContentViewModel {
         rows: [SubtitleSegment],
         ranges: [UUID: SubtitleBoundaryFrameRange],
         playheadFrame: Int,
-        fps: Double
+        fps: Double,
+        lookupContext: SubtitleBoundaryDragContext
     ) -> TabTimingTarget? {
         if let attachedTarget = closestAttachedTabTimingTarget(
             rows: rows,
             ranges: ranges,
             playheadFrame: playheadFrame,
-            fps: fps
+            fps: fps,
+            lookupContext: lookupContext
         ) {
             return attachedTarget
         }
@@ -884,7 +1186,8 @@ private extension ContentViewModel {
             rows: rows,
             ranges: ranges,
             playheadFrame: playheadFrame,
-            fps: fps
+            fps: fps,
+            lookupContext: lookupContext
         ) {
             return containingTarget
         }
@@ -892,7 +1195,8 @@ private extension ContentViewModel {
         if let gapTarget = gapExtensionTabTimingTarget(
             rows: rows,
             ranges: ranges,
-            playheadFrame: playheadFrame
+            playheadFrame: playheadFrame,
+            lookupContext: lookupContext
         ) {
             return gapTarget
         }
@@ -901,7 +1205,8 @@ private extension ContentViewModel {
             rows: rows,
             ranges: ranges,
             playheadFrame: playheadFrame,
-            fps: fps
+            fps: fps,
+            lookupContext: lookupContext
         )
     }
 
@@ -909,145 +1214,250 @@ private extension ContentViewModel {
         rows: [SubtitleSegment],
         ranges: [UUID: SubtitleBoundaryFrameRange],
         playheadFrame: Int,
-        fps: Double
+        fps: Double,
+        lookupContext: SubtitleBoundaryDragContext
     ) -> TabTimingTarget? {
         let searchFrames = max(1, FrameClockSync.frame(for: 0.75, fps: fps, mode: .ceil))
-        var best: TabTimingTarget?
-        for segment in rows where !segment.isGap {
-            guard let range = ranges[segment.id] else { continue }
-            for edge in [SubtitleBoundaryEdge.start, .end] {
-                guard SubtitleBoundaryAdjustment.isAttachedBoundary(
-                    from: rows,
-                    segmentID: segment.id,
-                    edge: edge,
-                    fps: fps,
-                    frameRanges: ranges
-                ) else {
-                    continue
-                }
-                let frame = edge == .start ? range.startFrame : range.endFrame
-                let distance = abs(frame - playheadFrame)
-                guard distance <= searchFrames else { continue }
-                if best.map({ distance < $0.distanceFrames }) ?? true {
-                    best = TabTimingTarget(
-                        segmentID: segment.id,
-                        edge: edge,
-                        behavior: .pairedBoundary,
-                        reason: "attached_diamond",
-                        distanceFrames: distance
-                    )
-                }
-            }
+        guard let candidate = closestTabTimingBoundaryCandidate(
+            in: lookupContext.orderedAttachedBoundaryCandidates,
+            to: playheadFrame,
+            maximumDistanceFrames: searchFrames
+        ),
+        lookupContext.rows.indices.contains(candidate.rowIndex) else {
+            return nil
         }
-        return best
+        return TabTimingTarget(
+            segmentID: lookupContext.rows[candidate.rowIndex].id,
+            edge: candidate.edge,
+            behavior: .pairedBoundary,
+            reason: "attached_diamond",
+            distanceFrames: abs(candidate.frame - playheadFrame)
+        )
     }
 
     static func containingSegmentTabTimingTarget(
         rows: [SubtitleSegment],
         ranges: [UUID: SubtitleBoundaryFrameRange],
         playheadFrame: Int,
-        fps: Double
+        fps: Double,
+        lookupContext: SubtitleBoundaryDragContext
     ) -> TabTimingTarget? {
-        for segment in rows where !segment.isGap {
-            guard let range = ranges[segment.id],
-                  playheadFrame >= range.startFrame,
-                  playheadFrame <= range.endFrame else {
-                continue
+        let starts = lookupContext.realRowStartFrames
+        guard !starts.isEmpty else { return nil }
+        var position = upperBoundFrameIndex(in: starts, frame: playheadFrame) - 1
+        var firstContainingPosition: Int?
+        while position >= 0 {
+            let rowIndex = lookupContext.realRowIndices[position]
+            guard lookupContext.rows.indices.contains(rowIndex) else {
+                return nil
             }
-            let startDistance = abs(playheadFrame - range.startFrame)
-            let endDistance = abs(range.endFrame - playheadFrame)
-            let edge: SubtitleBoundaryEdge = startDistance <= endDistance ? .start : .end
-            let isAttached = SubtitleBoundaryAdjustment.isAttachedBoundary(
-                from: rows,
-                segmentID: segment.id,
-                edge: edge,
-                fps: fps,
-                frameRanges: ranges
-            )
-            return TabTimingTarget(
-                segmentID: segment.id,
-                edge: edge,
-                behavior: isAttached ? .pairedBoundary : .singleEdge,
-                reason: "containing_segment",
-                distanceFrames: min(startDistance, endDistance)
-            )
+            let segment = lookupContext.rows[rowIndex]
+            if let range = lookupContext.ranges[segment.id],
+               playheadFrame >= range.startFrame,
+               playheadFrame <= range.endFrame {
+                firstContainingPosition = position
+            }
+            guard position > 0,
+                  lookupContext.realRowPrefixMaxEndFrames[position - 1]
+                    >= playheadFrame else {
+                break
+            }
+            position -= 1
         }
-        return nil
+        guard let firstContainingPosition else { return nil }
+        let rowIndex = lookupContext.realRowIndices[firstContainingPosition]
+        let segment = lookupContext.rows[rowIndex]
+        guard let range = lookupContext.ranges[segment.id] else { return nil }
+        let startDistance = abs(playheadFrame - range.startFrame)
+        let endDistance = abs(range.endFrame - playheadFrame)
+        let edge: SubtitleBoundaryEdge =
+            startDistance <= endDistance ? .start : .end
+        let isAttached = SubtitleBoundaryAdjustment.isAttachedBoundary(
+            from: rows,
+            segmentID: segment.id,
+            edge: edge,
+            fps: fps,
+            frameRanges: ranges,
+            context: lookupContext
+        )
+        return TabTimingTarget(
+            segmentID: segment.id,
+            edge: edge,
+            behavior: isAttached ? .pairedBoundary : .singleEdge,
+            reason: "containing_segment",
+            distanceFrames: min(startDistance, endDistance)
+        )
     }
 
     static func gapExtensionTabTimingTarget(
         rows: [SubtitleSegment],
         ranges: [UUID: SubtitleBoundaryFrameRange],
-        playheadFrame: Int
+        playheadFrame: Int,
+        lookupContext: SubtitleBoundaryDragContext
     ) -> TabTimingTarget? {
-        let realRows = rows.filter { !$0.isGap }
-        guard realRows.count >= 2 else { return nil }
-        for index in 0..<(realRows.count - 1) {
-            let left = realRows[index]
-            let right = realRows[index + 1]
-            guard let leftRange = ranges[left.id],
-                  let rightRange = ranges[right.id],
-                  leftRange.endFrame < rightRange.startFrame,
-                  playheadFrame >= leftRange.endFrame,
-                  playheadFrame <= rightRange.startFrame else {
-                continue
-            }
-            let leftDistance = abs(playheadFrame - leftRange.endFrame)
-            let rightDistance = abs(rightRange.startFrame - playheadFrame)
-            if leftDistance <= rightDistance {
-                return TabTimingTarget(
-                    segmentID: left.id,
-                    edge: .end,
-                    behavior: .singleEdge,
-                    reason: "gap_extension",
-                    distanceFrames: leftDistance
-                )
-            } else {
-                return TabTimingTarget(
-                    segmentID: right.id,
-                    edge: .start,
-                    behavior: .singleEdge,
-                    reason: "gap_extension",
-                    distanceFrames: rightDistance
-                )
-            }
+        let starts = lookupContext.realRowStartFrames
+        guard starts.count >= 2 else { return nil }
+        let rightPosition = lowerBoundFrameIndex(
+            in: starts,
+            frame: playheadFrame
+        )
+        guard rightPosition > 0,
+              rightPosition < lookupContext.realRowIndices.count else {
+            return nil
         }
-        return nil
+        let leftRowIndex = lookupContext.realRowIndices[rightPosition - 1]
+        let rightRowIndex = lookupContext.realRowIndices[rightPosition]
+        guard rows.indices.contains(leftRowIndex),
+              rows.indices.contains(rightRowIndex) else {
+            return nil
+        }
+        let left = rows[leftRowIndex]
+        let right = rows[rightRowIndex]
+        guard let leftRange = ranges[left.id],
+              let rightRange = ranges[right.id],
+              leftRange.endFrame < rightRange.startFrame,
+              playheadFrame >= leftRange.endFrame,
+              playheadFrame <= rightRange.startFrame else {
+            return nil
+        }
+        let leftDistance = abs(playheadFrame - leftRange.endFrame)
+        let rightDistance = abs(rightRange.startFrame - playheadFrame)
+        if leftDistance <= rightDistance {
+            return TabTimingTarget(
+                segmentID: left.id,
+                edge: .end,
+                behavior: .singleEdge,
+                reason: "gap_extension",
+                distanceFrames: leftDistance
+            )
+        }
+        return TabTimingTarget(
+            segmentID: right.id,
+            edge: .start,
+            behavior: .singleEdge,
+            reason: "gap_extension",
+            distanceFrames: rightDistance
+        )
     }
 
     static func nearestSegmentTabTimingTarget(
         rows: [SubtitleSegment],
         ranges: [UUID: SubtitleBoundaryFrameRange],
         playheadFrame: Int,
-        fps: Double
+        fps: Double,
+        lookupContext: SubtitleBoundaryDragContext
     ) -> TabTimingTarget? {
         let maximumDistanceFrames = max(1, FrameClockSync.frame(for: 0.75, fps: fps, mode: .ceil))
-        var best: TabTimingTarget?
-        for segment in rows where !segment.isGap {
-            guard let range = ranges[segment.id] else { continue }
-            for edge in [SubtitleBoundaryEdge.start, .end] {
-                let frame = edge == .start ? range.startFrame : range.endFrame
-                let distance = abs(frame - playheadFrame)
-                let isAttached = SubtitleBoundaryAdjustment.isAttachedBoundary(
-                    from: rows,
-                    segmentID: segment.id,
-                    edge: edge,
-                    fps: fps,
-                    frameRanges: ranges
-                )
-                if best.map({ distance < $0.distanceFrames }) ?? true {
-                    best = TabTimingTarget(
-                        segmentID: segment.id,
-                        edge: edge,
-                        behavior: isAttached ? .pairedBoundary : .singleEdge,
-                        reason: "nearest_segment_edge",
-                        distanceFrames: distance
+        guard let candidate = closestTabTimingBoundaryCandidate(
+            in: lookupContext.orderedBoundaryCandidates,
+            to: playheadFrame,
+            maximumDistanceFrames: maximumDistanceFrames
+        ),
+        rows.indices.contains(candidate.rowIndex) else {
+            return nil
+        }
+        return TabTimingTarget(
+            segmentID: rows[candidate.rowIndex].id,
+            edge: candidate.edge,
+            behavior: candidate.isAttached ? .pairedBoundary : .singleEdge,
+            reason: "nearest_segment_edge",
+            distanceFrames: abs(candidate.frame - playheadFrame)
+        )
+    }
+
+    static func closestTabTimingBoundaryCandidate(
+        in candidates: [SubtitleBoundaryDragContext.BoundaryLookupCandidate],
+        to playheadFrame: Int,
+        maximumDistanceFrames: Int
+    ) -> SubtitleBoundaryDragContext.BoundaryLookupCandidate? {
+        guard !candidates.isEmpty else { return nil }
+        let lowerFrame = playheadFrame - max(0, maximumDistanceFrames)
+        let upperFrame = playheadFrame + max(0, maximumDistanceFrames)
+        var index = lowerBoundBoundaryCandidateIndex(
+            in: candidates,
+            frame: lowerFrame
+        )
+        var best:
+            SubtitleBoundaryDragContext.BoundaryLookupCandidate?
+        var bestDistance = Int.max
+        while index < candidates.count {
+            let candidate = candidates[index]
+            guard candidate.frame <= upperFrame else { break }
+            let distance = abs(candidate.frame - playheadFrame)
+            let isEarlierDocumentCandidate: Bool
+            if let best {
+                isEarlierDocumentCandidate =
+                    candidate.rowIndex < best.rowIndex
+                    || (
+                        candidate.rowIndex == best.rowIndex
+                        && candidate.edge == .start
+                        && best.edge == .end
                     )
-                }
+            } else {
+                isEarlierDocumentCandidate = true
+            }
+            if distance < bestDistance
+                || (
+                    distance == bestDistance
+                    && isEarlierDocumentCandidate
+                ) {
+                best = candidate
+                bestDistance = distance
+            }
+            index += 1
+        }
+        return best
+    }
+
+    static func lowerBoundBoundaryCandidateIndex(
+        in candidates: [SubtitleBoundaryDragContext.BoundaryLookupCandidate],
+        frame: Int
+    ) -> Int {
+        var lower = 0
+        var upper = candidates.count
+        while lower < upper {
+            let middle = lower + (upper - lower) / 2
+            if candidates[middle].frame < frame {
+                lower = middle + 1
+            } else {
+                upper = middle
             }
         }
-        guard let best, best.distanceFrames <= maximumDistanceFrames else { return nil }
-        return best
+        return lower
+    }
+
+    static func lowerBoundFrameIndex(
+        in frames: [Int],
+        frame: Int
+    ) -> Int {
+        var lower = 0
+        var upper = frames.count
+        while lower < upper {
+            let middle = lower + (upper - lower) / 2
+            if frames[middle] < frame {
+                lower = middle + 1
+            } else {
+                upper = middle
+            }
+        }
+        return lower
+    }
+
+    static func upperBoundFrameIndex(
+        in frames: [Int],
+        frame: Int
+    ) -> Int {
+        var lower = 0
+        var upper = frames.count
+        while lower < upper {
+            let middle = lower + (upper - lower) / 2
+            if frames[middle] <= frame {
+                lower = middle + 1
+            } else {
+                upper = middle
+            }
+        }
+        return lower
     }
 
     func recordContentBoundarySummaryUpdate(enableMagnetSnapping: Bool) {

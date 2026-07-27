@@ -327,6 +327,53 @@ struct TimelineZoomStateTests {
         #expect(!state.isPinchInteractionActive)
     }
 
+    @Test func gpuPinchPreviewDoesNotPublishScaleUntilFinalSample() {
+        var state = TimelineZoomState(scale: 12)
+        state.beginPinch()
+
+        let previewScale = state.detailedPinchPreviewScale(
+            magnification: 2,
+            sensitivity: 0.56
+        )
+
+        #expect(previewScale > 12)
+        #expect(state.scale == 12)
+        #expect(state.isPinchInteractionActive)
+        #expect(
+            TimelineZoomState.contentWidth(
+                forScale: previewScale,
+                fitting: 1_024
+            ) > state.contentWidth(fitting: 1_024)
+        )
+
+        state.endDetailedPinch(
+            magnification: 2,
+            sensitivity: 0.56
+        )
+        #expect(state.scale == previewScale)
+        #expect(!state.isPinchInteractionActive)
+    }
+
+    @Test func gpuPinchEndPreviewMatchesFitThresholdCommit() {
+        var state = TimelineZoomState(scale: 24)
+        state.beginPinch()
+
+        #expect(
+            state.detailedPinchEndScale(
+                magnification: 0.1,
+                fitThreshold: 0.12,
+                sensitivity: 0.56
+            ) == TimelineZoomState.fitScale
+        )
+
+        state.endDetailedPinch(
+            magnification: 0.1,
+            fitThreshold: 0.12,
+            sensitivity: 0.56
+        )
+        #expect(state.scale == TimelineZoomState.fitScale)
+    }
+
     @Test func zoomInButtonSequenceFromFitToMaximumProducesExactDisplayedPercents() {
         // PR20 D3 harness contract: driving the real zoomIn() button from fit to
         // maximum yields exactly 22 scales at these displayed percentages.

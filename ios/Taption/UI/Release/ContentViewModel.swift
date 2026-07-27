@@ -766,6 +766,13 @@ final class ContentViewModel: ObservableObject {
         let indexByID: [UUID: Int]
     }
 
+    struct SubtitleBoundaryLookupContextCache {
+        let signature: Int
+        let fpsMilliframe: Int
+        let totalFrames: Int
+        let context: SubtitleBoundaryDragContext
+    }
+
     struct PendingPlaybackSelectionOverride: Equatable {
         let segmentID: UUID
         let expectedFrameRange: ClosedRange<Int>
@@ -820,6 +827,7 @@ final class ContentViewModel: ObservableObject {
     var taptionProjectExportPreparedDirectoryURL: URL?
     var scriptEditableSegmentsCache: ScriptEditableSegmentsCache?
     var subtitleIndexByIDCache: SubtitleIndexByIDCache?
+    var subtitleBoundaryLookupContextCache: SubtitleBoundaryLookupContextCache?
     var pendingSRTSaveAction: SRTSaveAction?
     var pendingSRTSavePurpose: SRTSavePurpose = .regular
     var pendingFCPXMLVideoMode: FinalCutProjectExportVideoMode?
@@ -1477,6 +1485,7 @@ final class ContentViewModel: ObservableObject {
         invalidatePlayheadSnapCandidateCache(defersDuringActivePlayback: true)
         scriptEditableSegmentsCache = nil
         subtitleIndexByIDCache = nil
+        subtitleBoundaryLookupContextCache = nil
     }
 
     private func advanceSubtitleSourceRevision() {

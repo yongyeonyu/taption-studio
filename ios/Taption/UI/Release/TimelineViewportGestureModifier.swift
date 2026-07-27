@@ -18,6 +18,8 @@ struct TimelineViewportGestureModifier: ViewModifier {
     let totalFrames: Int
     let allowsPan: Bool
     let allowsPinch: Bool
+    let isPlaying: Bool
+    let surfaceRole: String
     let onUserNavigationStarted: () -> Void
     /// Fixed-center pan: the pan gesture is timeline navigation. Every input
     /// frame maps the accumulated translation to one exact project frame and
@@ -62,6 +64,7 @@ struct TimelineViewportGestureModifier: ViewModifier {
     /// movement fast path forever.
     private func cancelPinch() {
         guard isPinching else { return }
+        TimelinePinchSurfaceCoordinator.shared.cancel(sourceRole: surfaceRole)
         zoomState.cancelPinch()
         isPinching = false
     }
@@ -98,14 +101,43 @@ struct TimelineViewportGestureModifier: ViewModifier {
     private func handleUIKitPinch(_ phase: UIGestureRecognizer.State, _ scale: CGFloat) {
         switch phase {
         case .began:
-            zoomState.beginPinch(); viewportState.releasePlaybackFollow()
-            isPinching = true; onUserNavigationStarted()
+            let baseScale = zoomState.scale
+            zoomState.beginPinch()
+            viewportState.releasePlaybackFollow()
+            isPinching = true
+            // IMPORTANT!! Pinch is a visual navigation transform, not a seek.
+            // Playback must keep advancing the shared project frame while the
+            // ruler/waveform/clip/subtitle hosts zoom around the fixed center.
+            if !isPlaying {
+                onUserNavigationStarted()
+            }
+            TimelinePinchSurfaceCoordinator.shared.begin(
+                sourceRole: surfaceRole,
+                isPlaying: isPlaying,
+                projectFrame: panAnchorFrameForGestureStart(),
+                baseScale: baseScale
+            )
         case .changed:
             if !isPinching { handleUIKitPinch(.began, 1) }
-            zoomState.updateDetailedPinch(magnification: scale)
-            alignViewportToPlayhead(oldContentWidth: contentWidth, playheadContentX: playheadContentX)
+            let previewScale = zoomState.detailedPinchPreviewScale(
+                magnification: scale
+            )
+            TimelinePinchSurfaceCoordinator.shared.update(
+                sourceRole: surfaceRole,
+                scaleX: pinchScaleX(for: previewScale),
+                projectFrame: panAnchorFrameForGestureStart()
+            )
         case .ended:
             guard isPinching else { return }
+            let targetScale = zoomState.detailedPinchEndScale(
+                magnification: scale
+            )
+            TimelinePinchSurfaceCoordinator.shared.finish(
+                sourceRole: surfaceRole,
+                scaleX: pinchScaleX(for: targetScale),
+                projectFrame: panAnchorFrameForGestureStart(),
+                targetScale: targetScale
+            )
             zoomState.endDetailedPinch(magnification: scale)
             alignViewportToPlayhead(oldContentWidth: contentWidth, playheadContentX: playheadContentX)
             isPinching = false
@@ -113,6 +145,21 @@ struct TimelineViewportGestureModifier: ViewModifier {
             cancelPinch()
         default: break
         }
+    }
+
+    private func pinchScaleX(for targetScale: Double) -> CGFloat {
+        let targetContentWidth = TimelineZoomState.contentWidth(
+            forScale: targetScale,
+            fitting: viewportWidth
+        )
+        let committedBaseContentWidth = TimelineZoomState.contentWidth(
+            forScale: zoomState.scale,
+            fitting: viewportWidth
+        )
+        // IMPORTANT!! Back-to-back gestures can arrive before the preceding
+        // SwiftUI layout exposes its new `contentWidth`. The committed zoom
+        // scalar is the stable base for composing the new retained transform.
+        return targetContentWidth / max(1, committedBaseContentWidth)
     }
 
     private func handleUIKitPan(_ phase: UIGestureRecognizer.State, _ translation: CGPoint) {
@@ -262,6 +309,8 @@ extension View {
         totalFrames: Int = 0,
         allowsPan: Bool = true,
         allowsPinch: Bool = true,
+        isPlaying: Bool = false,
+        surfaceRole: String = "timeline_viewport",
         onUserNavigationStarted: @escaping () -> Void,
         onPanFrameNavigation: ((Int, Bool) -> Void)? = nil,
         onPanActivityChanged: ((Bool) -> Void)? = nil
@@ -276,6 +325,8 @@ extension View {
                 totalFrames: totalFrames,
                 allowsPan: allowsPan,
                 allowsPinch: allowsPinch,
+                isPlaying: isPlaying,
+                surfaceRole: surfaceRole,
                 onUserNavigationStarted: onUserNavigationStarted,
                 onPanFrameNavigation: onPanFrameNavigation,
                 onPanActivityChanged: onPanActivityChanged

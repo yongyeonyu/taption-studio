@@ -19,12 +19,46 @@ nonisolated struct TimelineSnapshot: Equatable, Sendable {
         let startFrame: Int
         let endFrame: Int
         let isGap: Bool
+        let text: String
+
+        init(
+            id: UUID,
+            startFrame: Int,
+            endFrame: Int,
+            isGap: Bool,
+            text: String = ""
+        ) {
+            self.id = id
+            self.startFrame = startFrame
+            self.endFrame = endFrame
+            self.isGap = isGap
+            self.text = text
+        }
     }
 
     nonisolated struct Clip: Equatable, Sendable {
         let id: String
         let startFrame: Int
         let endFrame: Int
+        let title: String
+        let isSelected: Bool
+        let deletesTrailingBoundary: Bool
+
+        init(
+            id: String,
+            startFrame: Int,
+            endFrame: Int,
+            title: String = "",
+            isSelected: Bool = false,
+            deletesTrailingBoundary: Bool = false
+        ) {
+            self.id = id
+            self.startFrame = startFrame
+            self.endFrame = endFrame
+            self.title = title
+            self.isSelected = isSelected
+            self.deletesTrailingBoundary = deletesTrailingBoundary
+        }
     }
 
     /// Monotonic document version; surfaces use it to decide whether their
@@ -67,14 +101,16 @@ nonisolated struct TimelineSnapshot: Equatable, Sendable {
                 id: segment.id,
                 startFrame: FrameClockSync.frame(for: segment.start, fps: normalizedFPS, mode: .floor),
                 endFrame: FrameClockSync.frame(for: segment.end, fps: normalizedFPS, mode: .ceil),
-                isGap: segment.isGap
+                isGap: segment.isGap,
+                text: segment.text
             )
         }
         let clipRows = clips.map { clip in
             Clip(
                 id: clip.id,
                 startFrame: max(0, clip.timelineStartFrame),
-                endFrame: max(0, clip.timelineEndFrame)
+                endFrame: max(0, clip.timelineEndFrame),
+                title: clip.displayName
             )
         }
         return TimelineSnapshot(

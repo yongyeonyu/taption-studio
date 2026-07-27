@@ -13,7 +13,9 @@ extension SubtitleBoundaryAdjustment {
         return ranges
     }
 
-    static func maxEndFrame(_ ranges: [UUID: SubtitleBoundaryFrameRange]) -> Int {
+    nonisolated static func maxEndFrame(
+        _ ranges: [UUID: SubtitleBoundaryFrameRange]
+    ) -> Int {
         var maxEndFrame = 0
         for range in ranges.values {
             if range.endFrame > maxEndFrame {

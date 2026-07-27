@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import Taption
 
-/// Edit-mode row focus always executes the top-pin request. Selection and
+/// Edit-mode row focus always executes the center request. Selection and
 /// playback keep their existing visibility-follow contracts.
 struct SubtitleEditorFocusCenteringPolicyTests {
     @Test func editingTargetsNeverPreserveAStaleLowerScrollPosition() {

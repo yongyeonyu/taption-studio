@@ -5,18 +5,105 @@ import UIKit
 
 @testable import Taption
 
-/// #6 slice-2 host regression: a config change (e.g. white-mode palette
-/// toggle) while the render clock is idle must schedule a re-raster from
-/// the retained inputs instead of clearing the surface and waiting for a
-/// tick that never comes (black segment band).
+/// GPU vector subtitle pinch regressions. Segment bounds must be reprojected
+/// live while glyph and arrow transforms remain fixed in screen space.
 @MainActor
 struct TimelineSegmentSurfaceHostTests {
+    @MainActor
+    private final class RetainedSurfaceProbe:
+        TimelinePinchRetainedSurfaceParticipant {
+        let timelinePinchSurfaceRole = "probe_retained"
+        private(set) var timelinePinchPresentedProjectFrame = -1
+        private(set) var timelinePinchAppliedScaleX: CGFloat = 1
+        private(set) var beginCount = 0
+
+        func beginTimelinePinchPresentation() {
+            beginCount += 1
+        }
+
+        func applyTimelinePinchPresentation(
+            scaleX: CGFloat,
+            projectFrame: Int
+        ) {
+            timelinePinchAppliedScaleX = scaleX
+            timelinePinchPresentedProjectFrame = projectFrame
+        }
+
+        func finishTimelinePinchPresentation(
+            scaleX: CGFloat,
+            projectFrame: Int
+        ) {
+            applyTimelinePinchPresentation(
+                scaleX: scaleX,
+                projectFrame: projectFrame
+            )
+        }
+
+        func cancelTimelinePinchPresentation() {}
+    }
+
+    @MainActor
+    private final class GeometrySurfaceProbe:
+        TimelinePinchGeometrySurfaceParticipant {
+        let timelinePinchGeometrySurfaceRole = "probe_geometry"
+        let timelinePinchVisibleNodeCount = 1
+        let timelinePinchFixedTextNodeCount = 1
+        let timelinePinchFixedArrowNodeCount = 2
+        private(set) var timelinePinchGeometryProjectFrame = -1
+        private(set) var timelinePinchGeometryScaleX: CGFloat = 1
+        private(set) var beginScales: [CGFloat] = []
+
+        func beginTimelinePinchGeometry(
+            scaleX: CGFloat,
+            projectFrame: Int
+        ) {
+            beginScales.append(scaleX)
+            applyTimelinePinchGeometry(
+                scaleX: scaleX,
+                projectFrame: projectFrame
+            )
+        }
+
+        func applyTimelinePinchGeometry(
+            scaleX: CGFloat,
+            projectFrame: Int
+        ) {
+            timelinePinchGeometryScaleX = scaleX
+            timelinePinchGeometryProjectFrame = projectFrame
+        }
+
+        func finishTimelinePinchGeometry(
+            scaleX: CGFloat,
+            projectFrame: Int
+        ) {
+            applyTimelinePinchGeometry(
+                scaleX: scaleX,
+                projectFrame: projectFrame
+            )
+        }
+
+        func resetTimelinePinchGeometry() {}
+    }
+
     private func config(subtitleFill: UIColor) -> TimelineSegmentSurfaceLayerConfig {
         TimelineSegmentSurfaceLayerConfig(
-            topY: 0,
+            topY: 10,
             height: 44,
             gapFillColor: .darkGray,
             subtitleFillColor: subtitleFill,
+            selectedFillColor: .systemBlue,
+            inactiveStrokeColor: .gray,
+            selectedStrokeColor: .cyan,
+            textColor: .white,
+            arrowFillColor: UIColor.white.withAlphaComponent(0.56),
+            arrowStrokeColor: UIColor.black.withAlphaComponent(0.92),
+            activeSegmentID: nil,
+            selectedSegmentID: nil,
+            editingSegmentID: nil,
+            fontSize: 15,
+            arrowWidth: 36,
+            arrowHeight: 24,
+            arrowInset: 6,
             displayScale: 2
         )
     }
@@ -27,8 +114,13 @@ struct TimelineSegmentSurfaceHostTests {
             totalFrames: 1_000,
             fps: 30,
             segments: [
-                .init(id: UUID(), startFrame: 0, endFrame: 500, isGap: false),
-                .init(id: UUID(), startFrame: 500, endFrame: 1_000, isGap: true)
+                .init(
+                    id: UUID(),
+                    startFrame: 400,
+                    endFrame: 600,
+                    isGap: false,
+                    text: "Fixed glyphs"
+                )
             ],
             clips: []
         )
@@ -37,45 +129,87 @@ struct TimelineSegmentSurfaceHostTests {
     private var pausedFrameInput: TimelineFrameInput {
         TimelineFrameInput(
             playheadTime: 1,
-            playheadFrame: 30,
+            playheadFrame: 500,
             contentOffsetX: 0,
-            contentWidth: 800,
+            contentWidth: 1_000,
             viewportWidth: 400,
             isPlaying: false
         )
     }
 
-    @Test func configureChangeWhilePausedSchedulesReRasterFromRetainedInputs() async {
-        let host = TimelineSegmentSurfaceHostUIView()
-        host.configure(config(subtitleFill: .systemBlue))
-        // No frame consumed yet: nothing retained, nothing to raster.
-        #expect(host.scheduledRasterCountForTesting == 0)
-
-        // One paused frame retains (snapshot, frameInput) and schedules
-        // the initial raster.
-        host.applyFrame(snapshot: snapshot, frameInput: pausedFrameInput)
-        #expect(host.scheduledRasterCountForTesting == 1)
-
-        // Config change while the initial raster is still queued: the
-        // immediate re-raster coalesces into the queued one, and the queued
-        // block reschedules for the new config once it drains — previously
-        // it dropped silently and left the cleared surface black.
-        host.configure(config(subtitleFill: .white))
-        #expect(host.scheduledRasterCountForTesting == 1)
-        await drainMainQueue()
-        #expect(host.scheduledRasterCountForTesting == 2)
-
-        // Unchanged config schedules nothing new.
-        await drainMainQueue()
-        let settled = host.scheduledRasterCountForTesting
-        host.configure(config(subtitleFill: .white))
-        #expect(host.scheduledRasterCountForTesting == settled)
+    private var clipConfig: TimelineClipSurfaceLayerConfig {
+        TimelineClipSurfaceLayerConfig(
+            topY: 10,
+            height: 64,
+            regularFillColor: .darkGray,
+            selectedFillColor: .systemYellow,
+            regularStrokeColor: .gray,
+            selectedStrokeColor: .yellow,
+            textColor: .white,
+            arrowFillColor: UIColor.white.withAlphaComponent(0.56),
+            arrowStrokeColor: UIColor.black.withAlphaComponent(0.92),
+            deleteFillColor: .systemRed,
+            deleteStrokeColor: .white,
+            fontSize: 9,
+            arrowWidth: 36,
+            arrowHeight: 24,
+            displayScale: 2,
+            isPlaying: false
+        )
     }
 
-    private func drainMainQueue() async {
-        await withCheckedContinuation { continuation in
-            DispatchQueue.main.async { continuation.resume() }
-        }
+    private var clipSnapshot: TimelineSnapshot {
+        TimelineSnapshot(
+            documentVersion: 9,
+            totalFrames: 1_000,
+            fps: 30,
+            segments: [],
+            clips: [
+                .init(
+                    id: "clip-1",
+                    startFrame: 400,
+                    endFrame: 600,
+                    title: "Fixed clip chrome.mov",
+                    isSelected: true,
+                    deletesTrailingBoundary: true
+                )
+            ]
+        )
+    }
+
+    @Test func pinchReprojectsBoundsWithoutScalingTextOrArrows() {
+        let host = TimelineSegmentSurfaceHostUIView(
+            frame: CGRect(x: 0, y: 0, width: 400, height: 80)
+        )
+        host.configure(config(subtitleFill: .systemBlue))
+        host.applyFrame(snapshot: snapshot, frameInput: pausedFrameInput)
+        #expect(host.visibleNodeCount == 0)
+
+        host.beginTimelinePinchGeometry(scaleX: 1, projectFrame: 500)
+        let baseWidth = host.firstVisibleNodeWidthForTesting
+        let baseFontSize = host.firstVisibleNodeFontSizeForTesting
+        #expect(host.visibleNodeCount == 1)
+        #expect(host.fixedTextNodeCount == 1)
+        #expect(host.fixedArrowNodeCount == 2)
+        #expect(baseWidth == 200)
+        #expect(baseFontSize == 15)
+        #expect(host.visibleChromeUsesIdentityTransformsForTesting)
+
+        host.applyTimelinePinchGeometry(scaleX: 2, projectFrame: 500)
+        #expect(host.firstVisibleNodeWidthForTesting == baseWidth * 2)
+        #expect(host.firstVisibleNodeFontSizeForTesting == baseFontSize)
+        #expect(host.fixedArrowNodeCount == 2)
+        #expect(host.visibleChromeUsesIdentityTransformsForTesting)
+
+        // A palette/config refresh reuses the live vector nodes and never
+        // falls back to an asynchronous bitmap capture.
+        host.configure(config(subtitleFill: .white))
+        #expect(host.visibleNodeCount == 1)
+        #expect(host.firstVisibleNodeFontSizeForTesting == baseFontSize)
+        #expect(host.visibleChromeUsesIdentityTransformsForTesting)
+
+        host.resetTimelinePinchGeometry()
+        #expect(host.visibleNodeCount == 0)
     }
 
     @Test func settlingTickFeedsSegmentSurfaceConsumerWhilePaused() {
@@ -90,5 +224,198 @@ struct TimelineSegmentSurfaceHostTests {
         // so a freshly attached host can raster without playback.
         clock.requestSettlingTick()
         #expect(consumedCount == 1)
+    }
+
+    @Test func clipPinchReprojectsBoundsWithFixedChromeAndDeleteMark() {
+        let host = TimelineClipSurfaceHostUIView(
+            frame: CGRect(x: 0, y: 0, width: 400, height: 100)
+        )
+        host.configure(clipConfig)
+        host.applyFrame(
+            snapshot: clipSnapshot,
+            frameInput: pausedFrameInput
+        )
+        #expect(host.visibleNodeCount == 0)
+
+        host.beginTimelinePinchGeometry(
+            scaleX: 1,
+            projectFrame: 500
+        )
+        let baseWidth = host.firstVisibleNodeWidthForTesting
+        let baseFontSize = host.firstVisibleNodeFontSizeForTesting
+        #expect(baseWidth == 200)
+        #expect(baseFontSize == 9)
+        #expect(host.fixedTextNodeCount == 1)
+        #expect(host.fixedArrowNodeCount == 2)
+        #expect(host.fixedDeleteNodeCount == 1)
+        #expect(host.visibleChromeUsesIdentityTransformsForTesting)
+
+        host.applyTimelinePinchGeometry(
+            scaleX: 2,
+            projectFrame: 500
+        )
+        #expect(host.firstVisibleNodeWidthForTesting == baseWidth * 2)
+        #expect(host.firstVisibleNodeFontSizeForTesting == baseFontSize)
+        #expect(host.fixedArrowNodeCount == 2)
+        #expect(host.fixedDeleteNodeCount == 1)
+        #expect(host.visibleChromeUsesIdentityTransformsForTesting)
+
+        host.resetTimelinePinchGeometry()
+        #expect(host.visibleNodeCount == 0)
+    }
+
+    @Test func clipSnapshotVersionChangesOnlyWithPresentationTruth() {
+        let clips = clipSnapshot.clips
+        let first = TimelineClipSurfaceSnapshotVersion.resolve(
+            clips: clips,
+            isPlaying: false
+        )
+        #expect(
+            first
+                == TimelineClipSurfaceSnapshotVersion.resolve(
+                    clips: clips,
+                    isPlaying: false
+                )
+        )
+        #expect(
+            first
+                != TimelineClipSurfaceSnapshotVersion.resolve(
+                    clips: clips,
+                    isPlaying: true
+                )
+        )
+        let changedEnd = [
+            TimelineSnapshot.Clip(
+                id: clips[0].id,
+                startFrame: clips[0].startFrame,
+                endFrame: clips[0].endFrame + 1,
+                title: clips[0].title,
+                isSelected: clips[0].isSelected,
+                deletesTrailingBoundary:
+                    clips[0].deletesTrailingBoundary
+            )
+        ]
+        #expect(
+            first
+                != TimelineClipSurfaceSnapshotVersion.resolve(
+                    clips: changedEnd,
+                    isPlaying: false
+                )
+        )
+    }
+
+    @Test func backToBackPinchComposesOntoPendingGPUCommit() {
+        let coordinator = TimelinePinchSurfaceCoordinator()
+        let retained = RetainedSurfaceProbe()
+        let geometry = GeometrySurfaceProbe()
+        coordinator.registerSurface(retained)
+        coordinator.registerGeometrySurface(geometry)
+
+        coordinator.begin(
+            sourceRole: "timeline_trackpad",
+            isPlaying: false,
+            projectFrame: 500,
+            baseScale: 100
+        )
+        coordinator.update(
+            sourceRole: "timeline_trackpad",
+            scaleX: 2,
+            projectFrame: 500
+        )
+        coordinator.finish(
+            sourceRole: "timeline_trackpad",
+            scaleX: 2,
+            projectFrame: 500,
+            targetScale: 200
+        )
+
+        // Begin the next physical gesture before the retained controller has
+        // reported the preceding committed page. Its already-visible 2x GPU
+        // base must be preserved rather than rejecting the gesture.
+        coordinator.begin(
+            sourceRole: "timeline_trackpad",
+            isPlaying: false,
+            projectFrame: 501,
+            baseScale: 200
+        )
+        #expect(retained.beginCount == 2)
+        #expect(geometry.beginScales == [1, 2])
+
+        coordinator.update(
+            sourceRole: "timeline_trackpad",
+            scaleX: 0.5,
+            projectFrame: 501
+        )
+        #expect(retained.timelinePinchAppliedScaleX == 1)
+        #expect(retained.timelinePinchPresentedProjectFrame == 501)
+        #expect(geometry.timelinePinchGeometryScaleX == 1)
+        #expect(geometry.timelinePinchGeometryProjectFrame == 501)
+
+        coordinator.cancel(sourceRole: "timeline_trackpad")
+    }
+
+    @Test func playbackDuringPinchFansOneProjectFrameToEverySurface() {
+        let coordinator = TimelinePinchSurfaceCoordinator()
+        let retained = RetainedSurfaceProbe()
+        let geometry = GeometrySurfaceProbe()
+        coordinator.registerSurface(retained)
+        coordinator.registerGeometrySurface(geometry)
+
+        coordinator.begin(
+            sourceRole: "timeline_trackpad",
+            isPlaying: true,
+            projectFrame: 500,
+            baseScale: 100
+        )
+        coordinator.update(
+            sourceRole: "timeline_trackpad",
+            scaleX: 1.5,
+            projectFrame: 500
+        )
+        coordinator.applyPlaybackProjectFrame(501)
+
+        #expect(retained.timelinePinchPresentedProjectFrame == 501)
+        #expect(geometry.timelinePinchGeometryProjectFrame == 501)
+        #expect(retained.timelinePinchAppliedScaleX == 1.5)
+        #expect(geometry.timelinePinchGeometryScaleX == 1.5)
+
+        coordinator.cancel(sourceRole: "timeline_trackpad")
+    }
+
+    @Test func staleTouchSampleCannotRewindPlaybackPinchFrame() {
+        let coordinator = TimelinePinchSurfaceCoordinator()
+        let retained = RetainedSurfaceProbe()
+        let geometry = GeometrySurfaceProbe()
+        coordinator.registerSurface(retained)
+        coordinator.registerGeometrySurface(geometry)
+
+        coordinator.begin(
+            sourceRole: "timeline_trackpad",
+            isPlaying: true,
+            projectFrame: 500,
+            baseScale: 100
+        )
+        coordinator.applyPlaybackProjectFrame(503)
+
+        // A touch callback may still close over the preceding model frame.
+        // It changes scale but must keep the newer player-timebase frame.
+        coordinator.update(
+            sourceRole: "timeline_trackpad",
+            scaleX: 1.25,
+            projectFrame: 501
+        )
+        #expect(retained.timelinePinchPresentedProjectFrame == 503)
+        #expect(geometry.timelinePinchGeometryProjectFrame == 503)
+
+        coordinator.finish(
+            sourceRole: "timeline_trackpad",
+            scaleX: 1.25,
+            projectFrame: 501,
+            targetScale: 125
+        )
+        #expect(retained.timelinePinchPresentedProjectFrame == 503)
+        #expect(geometry.timelinePinchGeometryProjectFrame == 503)
+
+        coordinator.cancel(sourceRole: "timeline_trackpad")
     }
 }

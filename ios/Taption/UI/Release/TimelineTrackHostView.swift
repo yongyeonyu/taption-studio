@@ -71,6 +71,671 @@ final class TimelineRetainedContentPresentationProbe {
 }
 #endif
 
+@MainActor
+protocol TimelinePinchRetainedSurfaceParticipant: AnyObject {
+    var timelinePinchSurfaceRole: String { get }
+    var timelinePinchPresentedProjectFrame: Int { get }
+    var timelinePinchAppliedScaleX: CGFloat { get }
+    func beginTimelinePinchPresentation()
+    func applyTimelinePinchPresentation(scaleX: CGFloat, projectFrame: Int)
+    func finishTimelinePinchPresentation(scaleX: CGFloat, projectFrame: Int)
+    func cancelTimelinePinchPresentation()
+}
+
+@MainActor
+protocol TimelinePinchDynamicOverlayParticipant: AnyObject {
+    var timelinePinchOverlayRole: String { get }
+    func applyTimelinePinchOverlay(scaleX: CGFloat)
+    func resetTimelinePinchOverlay()
+}
+
+@MainActor
+protocol TimelinePinchGeometrySurfaceParticipant: AnyObject {
+    var timelinePinchGeometrySurfaceRole: String { get }
+    var timelinePinchVisibleNodeCount: Int { get }
+    var timelinePinchFixedTextNodeCount: Int { get }
+    var timelinePinchFixedArrowNodeCount: Int { get }
+    var timelinePinchFixedDeleteNodeCount: Int { get }
+    var timelinePinchGeometryProjectFrame: Int { get }
+    var timelinePinchGeometryScaleX: CGFloat { get }
+    func beginTimelinePinchGeometry(scaleX: CGFloat, projectFrame: Int)
+    func applyTimelinePinchGeometry(scaleX: CGFloat, projectFrame: Int)
+    func finishTimelinePinchGeometry(scaleX: CGFloat, projectFrame: Int)
+    func resetTimelinePinchGeometry()
+}
+
+extension TimelinePinchGeometrySurfaceParticipant {
+    var timelinePinchFixedDeleteNodeCount: Int { 0 }
+}
+
+/// One input-callback owner for every GPU-resident timeline page and lightweight
+/// overlay. No SwiftUI/model publish occurs between begin and finish.
+///
+/// IMPORTANT!! Every pinch sample fans the same scale to ruler, waveform and
+/// clip pages, frame-projects subtitle vector nodes, and updates dynamic
+/// overlays in this single synchronous call. Playback keeps supplying the same
+/// project frame through the render clock. Optimizations may not skip a
+/// surface or defer it until release.
+@MainActor
+final class TimelinePinchSurfaceCoordinator {
+    static let shared = TimelinePinchSurfaceCoordinator()
+
+    private struct ApplyMeasurement {
+        let totalMilliseconds: Double
+        let retainedSurfaceMilliseconds: Double
+        let geometrySurfaceMilliseconds: Double
+        let dynamicOverlayMilliseconds: Double
+
+        var coordinatorOverheadMilliseconds: Double {
+            max(
+                0,
+                totalMilliseconds
+                    - retainedSurfaceMilliseconds
+                    - geometrySurfaceMilliseconds
+                    - dynamicOverlayMilliseconds
+            )
+        }
+    }
+
+    private final class WeakSurface {
+        weak var value: (any TimelinePinchRetainedSurfaceParticipant)?
+        init(_ value: any TimelinePinchRetainedSurfaceParticipant) {
+            self.value = value
+        }
+    }
+
+    private final class WeakOverlay {
+        weak var value: (any TimelinePinchDynamicOverlayParticipant)?
+        init(_ value: any TimelinePinchDynamicOverlayParticipant) {
+            self.value = value
+        }
+    }
+
+    private final class WeakGeometrySurface {
+        weak var value: (any TimelinePinchGeometrySurfaceParticipant)?
+        init(_ value: any TimelinePinchGeometrySurfaceParticipant) {
+            self.value = value
+        }
+    }
+
+    private var surfaces: [ObjectIdentifier: WeakSurface] = [:]
+    private var overlays: [ObjectIdentifier: WeakOverlay] = [:]
+    private var geometrySurfaces: [ObjectIdentifier: WeakGeometrySurface] = [:]
+    private var pendingCommittedSurfaceIDs = Set<ObjectIdentifier>()
+    private var activeSourceRole: String?
+    private var activeScaleX: CGFloat = 1
+    private var interactionBaseScaleX: CGFloat = 1
+    private var startScale: Double = 1
+    private var targetScale: Double = 1
+    private var startProjectFrame = 0
+    private var latestProjectFrame = 0
+    private var isPlaying = false
+    private var updateSampleCount = 0
+    private var overBudgetSampleCount = 0
+    private var totalApplyMilliseconds = 0.0
+    private var maximumApplyMilliseconds = 0.0
+    private var playbackSyncSampleCount = 0
+    private var playbackSyncOverBudgetSampleCount = 0
+    private var playbackSyncTotalApplyMilliseconds = 0.0
+    private var playbackSyncMaximumApplyMilliseconds = 0.0
+    private var retainedSurfaceMaximumApplyMilliseconds = 0.0
+    private var geometrySurfaceMaximumApplyMilliseconds = 0.0
+    private var dynamicOverlayMaximumApplyMilliseconds = 0.0
+    private var coordinatorOverheadMaximumApplyMilliseconds = 0.0
+    private var finishUptime: TimeInterval?
+    private var coordinatedLayerTransactionDepth = 0
+
+    var currentScaleX: CGFloat {
+        activeSourceRole == nil ? 1 : activeScaleX
+    }
+
+    var isPinchPresentationActive: Bool {
+        activeSourceRole != nil
+    }
+
+    var isAcceptingPinchInput: Bool {
+        activeSourceRole != nil && finishUptime == nil
+    }
+
+    /// Participants use this to avoid opening nested Core Animation
+    /// transactions. One input callback owns exactly one disabled-actions
+    /// transaction across every retained page, vector node and overlay.
+    var isApplyingCoordinatedLayerTransaction: Bool {
+        coordinatedLayerTransactionDepth > 0
+    }
+
+    func registerSurface(_ surface: any TimelinePinchRetainedSurfaceParticipant) {
+        surfaces[ObjectIdentifier(surface)] = WeakSurface(surface)
+    }
+
+    func unregisterSurface(_ surface: any TimelinePinchRetainedSurfaceParticipant) {
+        let identifier = ObjectIdentifier(surface)
+        surfaces[identifier] = nil
+        pendingCommittedSurfaceIDs.remove(identifier)
+        settleFinishedPinchIfPossible()
+    }
+
+    func registerOverlay(_ overlay: any TimelinePinchDynamicOverlayParticipant) {
+        overlays[ObjectIdentifier(overlay)] = WeakOverlay(overlay)
+        if activeSourceRole != nil {
+            performCoordinatedLayerTransaction {
+                overlay.applyTimelinePinchOverlay(scaleX: activeScaleX)
+            }
+        }
+    }
+
+    func unregisterOverlay(_ overlay: any TimelinePinchDynamicOverlayParticipant) {
+        overlays[ObjectIdentifier(overlay)] = nil
+    }
+
+    func registerGeometrySurface(
+        _ surface: any TimelinePinchGeometrySurfaceParticipant
+    ) {
+        geometrySurfaces[ObjectIdentifier(surface)] = WeakGeometrySurface(surface)
+        if activeSourceRole != nil {
+            performCoordinatedLayerTransaction {
+                surface.beginTimelinePinchGeometry(
+                    scaleX: activeScaleX,
+                    projectFrame: latestProjectFrame
+                )
+            }
+        }
+    }
+
+    func unregisterGeometrySurface(
+        _ surface: any TimelinePinchGeometrySurfaceParticipant
+    ) {
+        geometrySurfaces[ObjectIdentifier(surface)] = nil
+    }
+
+    func begin(
+        sourceRole: String,
+        isPlaying: Bool,
+        projectFrame: Int,
+        baseScale: Double
+    ) {
+        pruneReleasedParticipants()
+        let handsOffPendingCommit =
+            activeSourceRole != nil && finishUptime != nil
+        guard activeSourceRole == nil || handsOffPendingCommit else { return }
+        if handsOffPendingCommit {
+            let settleUptime = max(
+                0,
+                ProcessInfo.processInfo.systemUptime - (finishUptime ?? 0)
+            )
+            // IMPORTANT!! A new physical pinch may begin before SwiftUI has
+            // materialized the prior release. Ignoring that begin freezes all
+            // retained surfaces for the entire next gesture. Close the prior
+            // measurement, retain its already-visible GPU presentation, and
+            // synchronously hand it to the new input sequence.
+            logFinishedPinch(
+                settleUptime: settleUptime,
+                completionReason: "superseded_by_next_pinch"
+            )
+            AutomationLogger.shared.log(
+                "timeline_pinch_commit_handoff",
+                fields: [
+                    "previous_source_role": .string(activeSourceRole ?? "unknown"),
+                    "next_source_role": .string(sourceRole),
+                    "pending_materialization_count":
+                        .int(pendingCommittedSurfaceIDs.count),
+                    "preserved_scale_x": .double(Double(activeScaleX)),
+                    "preserved_project_frame": .int(latestProjectFrame),
+                    "status": .string("recovered")
+                ]
+            )
+            pendingCommittedSurfaceIDs.removeAll(keepingCapacity: true)
+            finishUptime = nil
+        } else {
+            activeScaleX = 1
+        }
+        interactionBaseScaleX = activeScaleX
+        activeSourceRole = sourceRole
+        startScale = baseScale.isFinite ? baseScale : 1
+        targetScale = startScale
+        startProjectFrame = max(0, projectFrame)
+        latestProjectFrame = startProjectFrame
+        self.isPlaying = isPlaying
+        updateSampleCount = 0
+        overBudgetSampleCount = 0
+        totalApplyMilliseconds = 0
+        maximumApplyMilliseconds = 0
+        playbackSyncSampleCount = 0
+        playbackSyncOverBudgetSampleCount = 0
+        playbackSyncTotalApplyMilliseconds = 0
+        playbackSyncMaximumApplyMilliseconds = 0
+        retainedSurfaceMaximumApplyMilliseconds = 0
+        geometrySurfaceMaximumApplyMilliseconds = 0
+        dynamicOverlayMaximumApplyMilliseconds = 0
+        coordinatorOverheadMaximumApplyMilliseconds = 0
+        finishUptime = nil
+        pendingCommittedSurfaceIDs.removeAll(keepingCapacity: true)
+        performCoordinatedLayerTransaction {
+            for entry in surfaces.values {
+                entry.value?.beginTimelinePinchPresentation()
+            }
+            for entry in geometrySurfaces.values {
+                entry.value?.beginTimelinePinchGeometry(
+                    scaleX: activeScaleX,
+                    projectFrame: startProjectFrame
+                )
+            }
+            for entry in overlays.values {
+                entry.value?.applyTimelinePinchOverlay(scaleX: activeScaleX)
+            }
+        }
+    }
+
+    func update(
+        sourceRole: String,
+        scaleX: CGFloat,
+        projectFrame: Int
+    ) {
+        guard activeSourceRole == sourceRole, finishUptime == nil else { return }
+        let resolvedScaleX = TimelinePinchLayerTransformPolicy.clampedScaleX(
+            interactionBaseScaleX
+                * TimelinePinchLayerTransformPolicy.clampedScaleX(scaleX)
+        )
+        // IMPORTANT!! During playback the display-linked player sample is the
+        // project-frame authority. SwiftUI gesture closures can still carry a
+        // model frame from the preceding source-FPS update; accepting it here
+        // would visibly rewind every lane after the render clock had already
+        // advanced video, editor and retained/vector surfaces together.
+        if !isPlaying {
+            latestProjectFrame = max(0, projectFrame)
+        }
+        activeScaleX = resolvedScaleX
+        let measurement = applyPresentation(
+            scaleX: resolvedScaleX,
+            projectFrame: latestProjectFrame
+        )
+        recordPhaseMaximums(measurement)
+        updateSampleCount += 1
+        totalApplyMilliseconds += measurement.totalMilliseconds
+        maximumApplyMilliseconds = max(
+            maximumApplyMilliseconds,
+            measurement.totalMilliseconds
+        )
+        if measurement.totalMilliseconds
+            > TimelinePinchLayerTransformPolicy.frameBudgetMilliseconds {
+            overBudgetSampleCount += 1
+        }
+    }
+
+    /// Canonical playback continuation while two fingers remain down. The
+    /// segment render-clock consumer calls this first; every retained surface,
+    /// vector segment and dynamic overlay receives the same player frame in
+    /// this one transaction before independent surface clocks can diverge.
+    func applyPlaybackProjectFrame(_ projectFrame: Int) {
+        guard activeSourceRole != nil,
+              finishUptime == nil else {
+            return
+        }
+        isPlaying = true
+        let resolvedProjectFrame = max(0, projectFrame)
+        guard resolvedProjectFrame != latestProjectFrame else { return }
+        latestProjectFrame = resolvedProjectFrame
+        let measurement = applyPresentation(
+            scaleX: activeScaleX,
+            projectFrame: resolvedProjectFrame
+        )
+        recordPhaseMaximums(measurement)
+        playbackSyncSampleCount += 1
+        playbackSyncTotalApplyMilliseconds += measurement.totalMilliseconds
+        playbackSyncMaximumApplyMilliseconds = max(
+            playbackSyncMaximumApplyMilliseconds,
+            measurement.totalMilliseconds
+        )
+        if measurement.totalMilliseconds
+            > TimelinePinchLayerTransformPolicy.frameBudgetMilliseconds {
+            playbackSyncOverBudgetSampleCount += 1
+        }
+    }
+
+    func finish(
+        sourceRole: String,
+        scaleX: CGFloat,
+        projectFrame: Int,
+        targetScale: Double
+    ) {
+        guard activeSourceRole == sourceRole, finishUptime == nil else { return }
+        update(
+            sourceRole: sourceRole,
+            scaleX: scaleX,
+            projectFrame: projectFrame
+        )
+        if !isPlaying {
+            latestProjectFrame = max(0, projectFrame)
+        }
+        self.targetScale = targetScale.isFinite ? targetScale : startScale
+        finishUptime = ProcessInfo.processInfo.systemUptime
+        let live = liveSurfaces()
+        pendingCommittedSurfaceIDs = Set(live.map(ObjectIdentifier.init))
+        performCoordinatedLayerTransaction {
+            for surface in live {
+                surface.finishTimelinePinchPresentation(
+                    scaleX: activeScaleX,
+                    projectFrame: latestProjectFrame
+                )
+            }
+            for surface in liveGeometrySurfaces() {
+                surface.finishTimelinePinchGeometry(
+                    scaleX: activeScaleX,
+                    projectFrame: latestProjectFrame
+                )
+            }
+        }
+        settleFinishedPinchIfPossible()
+    }
+
+    func cancel(sourceRole: String) {
+        guard activeSourceRole == sourceRole else { return }
+        performCoordinatedLayerTransaction {
+            for surface in liveSurfaces() {
+                surface.cancelTimelinePinchPresentation()
+            }
+            for surface in liveGeometrySurfaces() {
+                surface.resetTimelinePinchGeometry()
+            }
+            for overlay in liveOverlays() {
+                overlay.resetTimelinePinchOverlay()
+            }
+        }
+        resetSession()
+    }
+
+    func retainedSurfaceDidMaterialize(
+        _ surface: any TimelinePinchRetainedSurfaceParticipant
+    ) {
+        pendingCommittedSurfaceIDs.remove(ObjectIdentifier(surface))
+        settleFinishedPinchIfPossible()
+    }
+
+    private func settleFinishedPinchIfPossible() {
+        guard activeSourceRole != nil,
+              let finishUptime,
+              pendingCommittedSurfaceIDs.isEmpty else {
+            return
+        }
+        // Capture proof while the final vector geometry and inverse-scaled
+        // overlays still expose the exact frame/scale/counts used for the
+        // gesture. Resetting first would erase those measurements and turn a
+        // correct pinch into a false synchronization failure.
+        logFinishedPinch(
+            settleUptime: ProcessInfo.processInfo.systemUptime - finishUptime,
+            completionReason: "materialized"
+        )
+        performCoordinatedLayerTransaction {
+            for overlay in liveOverlays() {
+                overlay.resetTimelinePinchOverlay()
+            }
+            for surface in liveGeometrySurfaces() {
+                surface.resetTimelinePinchGeometry()
+            }
+        }
+        resetSession()
+    }
+
+    private func logFinishedPinch(
+        settleUptime: TimeInterval,
+        completionReason: String
+    ) {
+        let live = liveSurfaces()
+        let frames = live.map(\.timelinePinchPresentedProjectFrame).filter { $0 >= 0 }
+        let roles = live.map(\.timelinePinchSurfaceRole).sorted()
+        let overlayRoles = liveOverlays().map(\.timelinePinchOverlayRole)
+        let geometry = liveGeometrySurfaces()
+        let geometryRoles = geometry.map(\.timelinePinchGeometrySurfaceRole).sorted()
+        let geometryFrames = geometry
+            .map(\.timelinePinchGeometryProjectFrame)
+            .filter { $0 >= 0 }
+        let minimumFrame = frames.min() ?? latestProjectFrame
+        let maximumFrame = frames.max() ?? latestProjectFrame
+        let combinedSampleCount =
+            updateSampleCount + playbackSyncSampleCount
+        let combinedApplyMilliseconds =
+            totalApplyMilliseconds + playbackSyncTotalApplyMilliseconds
+        let combinedMaximumApplyMilliseconds = max(
+            maximumApplyMilliseconds,
+            playbackSyncMaximumApplyMilliseconds
+        )
+        let combinedOverBudgetSampleCount =
+            overBudgetSampleCount + playbackSyncOverBudgetSampleCount
+        let meanMilliseconds = combinedSampleCount > 0
+            ? combinedApplyMilliseconds / Double(combinedSampleCount)
+            : 0
+        let surfaceScaleMatch = live.allSatisfy {
+            abs($0.timelinePinchAppliedScaleX - activeScaleX) <= 0.000_1
+        }
+        let frameMatch =
+            minimumFrame == latestProjectFrame
+            && maximumFrame == latestProjectFrame
+        let geometryFrameMatch = geometryFrames.allSatisfy {
+            $0 == latestProjectFrame
+        }
+        let geometryScaleMatch = geometry.allSatisfy {
+            abs($0.timelinePinchGeometryScaleX - activeScaleX) <= 0.000_1
+        }
+        let allSurfaceSync =
+            frameMatch
+            && surfaceScaleMatch
+            && geometryFrameMatch
+            && geometryScaleMatch
+        AutomationLogger.shared.log(
+            "timeline_pinch_gpu_transform_budget",
+            fields: [
+                "source_role": .string(activeSourceRole ?? "unknown"),
+                "is_playing": .bool(isPlaying),
+                "start_project_frame": .int(startProjectFrame),
+                "latest_input_project_frame": .int(latestProjectFrame),
+                "presented_frame_min": .int(minimumFrame),
+                "presented_frame_max": .int(maximumFrame),
+                "surface_frame_match": .bool(frameMatch),
+                "surface_scale_match": .bool(surfaceScaleMatch),
+                "geometry_frame_match": .bool(geometryFrameMatch),
+                "geometry_scale_match": .bool(geometryScaleMatch),
+                "retained_surface_count": .int(live.count),
+                "retained_surface_roles": .string(roles.joined(separator: ",")),
+                "geometry_surface_count": .int(geometry.count),
+                "geometry_surface_roles": .string(
+                    geometryRoles.joined(separator: ",")
+                ),
+                "geometry_visible_node_count": .int(
+                    geometry.reduce(0) { $0 + $1.timelinePinchVisibleNodeCount }
+                ),
+                "fixed_text_node_count": .int(
+                    geometry.reduce(0) { $0 + $1.timelinePinchFixedTextNodeCount }
+                ),
+                "fixed_arrow_node_count": .int(
+                    geometry.reduce(0) { $0 + $1.timelinePinchFixedArrowNodeCount }
+                ),
+                "fixed_delete_node_count": .int(
+                    geometry.reduce(0) { $0 + $1.timelinePinchFixedDeleteNodeCount }
+                ),
+                "geometry_mode": .string(
+                    geometry.isEmpty
+                        ? "missing"
+                        : "vector_bounds_position_fixed_chrome"
+                ),
+                "subtitle_geometry_mode": .string(
+                    geometry.contains {
+                        $0.timelinePinchGeometrySurfaceRole
+                            == "subtitle_segment_vector_geometry"
+                    }
+                        ? "vector_bounds_position_fixed_chrome"
+                        : "missing"
+                ),
+                "dynamic_overlay_count": .int(overlayRoles.count),
+                "clip_delete_overlay_count": .int(
+                    overlayRoles.filter { $0 == "clip_delete_control" }.count
+                ),
+                "input_sample_count": .int(updateSampleCount),
+                "playback_sync_sample_count": .int(playbackSyncSampleCount),
+                "playback_sync_mean_ms": .double(
+                    playbackSyncSampleCount > 0
+                        ? playbackSyncTotalApplyMilliseconds
+                            / Double(playbackSyncSampleCount)
+                        : 0
+                ),
+                "playback_sync_max_ms":
+                    .double(playbackSyncMaximumApplyMilliseconds),
+                "playback_sync_over_240hz_budget_count":
+                    .int(playbackSyncOverBudgetSampleCount),
+                "gpu_transform_mean_ms": .double(meanMilliseconds),
+                "gpu_transform_max_ms":
+                    .double(combinedMaximumApplyMilliseconds),
+                "retained_surface_max_ms":
+                    .double(retainedSurfaceMaximumApplyMilliseconds),
+                "geometry_surface_max_ms":
+                    .double(geometrySurfaceMaximumApplyMilliseconds),
+                "dynamic_overlay_max_ms":
+                    .double(dynamicOverlayMaximumApplyMilliseconds),
+                "coordinator_transaction_overhead_max_ms":
+                    .double(coordinatorOverheadMaximumApplyMilliseconds),
+                "over_240hz_budget_count":
+                    .int(combinedOverBudgetSampleCount),
+                "frame_budget_ms": .double(
+                    TimelinePinchLayerTransformPolicy.frameBudgetMilliseconds
+                ),
+                "settle_materialization_ms": .double(max(0, settleUptime * 1_000)),
+                "completion_reason": .string(completionReason),
+                "pending_materialization_count":
+                    .int(pendingCommittedSurfaceIDs.count),
+                "start_scale": .double(startScale),
+                "target_scale": .double(targetScale),
+                "scale_x": .double(Double(activeScaleX)),
+                "all_surface_sync_status": .string(
+                    allSurfaceSync ? "pass" : "fail"
+                ),
+                "status": .string(
+                    combinedMaximumApplyMilliseconds
+                        <= TimelinePinchLayerTransformPolicy.frameBudgetMilliseconds
+                        && allSurfaceSync
+                        && !geometry.isEmpty
+                        ? "pass"
+                        : "fail"
+                )
+            ]
+        )
+    }
+
+    private func applyPresentation(
+        scaleX: CGFloat,
+        projectFrame: Int
+    ) -> ApplyMeasurement {
+        let start = CACurrentMediaTime()
+        var retainedEnd = start
+        var geometryEnd = start
+        var overlayEnd = start
+        performCoordinatedLayerTransaction {
+            for entry in surfaces.values {
+                entry.value?.applyTimelinePinchPresentation(
+                    scaleX: scaleX,
+                    projectFrame: projectFrame
+                )
+            }
+            retainedEnd = CACurrentMediaTime()
+            for entry in geometrySurfaces.values {
+                entry.value?.applyTimelinePinchGeometry(
+                    scaleX: scaleX,
+                    projectFrame: projectFrame
+                )
+            }
+            geometryEnd = CACurrentMediaTime()
+            for entry in overlays.values {
+                entry.value?.applyTimelinePinchOverlay(scaleX: scaleX)
+            }
+            overlayEnd = CACurrentMediaTime()
+        }
+        let end = CACurrentMediaTime()
+        return ApplyMeasurement(
+            totalMilliseconds: max(0, (end - start) * 1_000),
+            retainedSurfaceMilliseconds: max(
+                0,
+                (retainedEnd - start) * 1_000
+            ),
+            geometrySurfaceMilliseconds: max(
+                0,
+                (geometryEnd - retainedEnd) * 1_000
+            ),
+            dynamicOverlayMilliseconds: max(
+                0,
+                (overlayEnd - geometryEnd) * 1_000
+            )
+        )
+    }
+
+    private func recordPhaseMaximums(_ measurement: ApplyMeasurement) {
+        retainedSurfaceMaximumApplyMilliseconds = max(
+            retainedSurfaceMaximumApplyMilliseconds,
+            measurement.retainedSurfaceMilliseconds
+        )
+        geometrySurfaceMaximumApplyMilliseconds = max(
+            geometrySurfaceMaximumApplyMilliseconds,
+            measurement.geometrySurfaceMilliseconds
+        )
+        dynamicOverlayMaximumApplyMilliseconds = max(
+            dynamicOverlayMaximumApplyMilliseconds,
+            measurement.dynamicOverlayMilliseconds
+        )
+        coordinatorOverheadMaximumApplyMilliseconds = max(
+            coordinatorOverheadMaximumApplyMilliseconds,
+            measurement.coordinatorOverheadMilliseconds
+        )
+    }
+
+    private func performCoordinatedLayerTransaction<Result>(
+        _ body: () -> Result
+    ) -> Result {
+        if coordinatedLayerTransactionDepth > 0 {
+            coordinatedLayerTransactionDepth += 1
+            defer { coordinatedLayerTransactionDepth -= 1 }
+            return body()
+        }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        coordinatedLayerTransactionDepth = 1
+        defer {
+            coordinatedLayerTransactionDepth = 0
+            CATransaction.commit()
+        }
+        return body()
+    }
+
+    private func liveSurfaces() -> [any TimelinePinchRetainedSurfaceParticipant] {
+        pruneReleasedParticipants()
+        return surfaces.values.compactMap(\.value)
+    }
+
+    private func liveOverlays() -> [any TimelinePinchDynamicOverlayParticipant] {
+        pruneReleasedParticipants()
+        return overlays.values.compactMap(\.value)
+    }
+
+    private func liveGeometrySurfaces()
+        -> [any TimelinePinchGeometrySurfaceParticipant] {
+        pruneReleasedParticipants()
+        return geometrySurfaces.values.compactMap(\.value)
+    }
+
+    private func pruneReleasedParticipants() {
+        surfaces = surfaces.filter { $0.value.value != nil }
+        overlays = overlays.filter { $0.value.value != nil }
+        geometrySurfaces = geometrySurfaces.filter { $0.value.value != nil }
+        pendingCommittedSurfaceIDs = pendingCommittedSurfaceIDs.filter {
+            surfaces[$0]?.value != nil
+        }
+    }
+
+    private func resetSession() {
+        activeSourceRole = nil
+        activeScaleX = 1
+        interactionBaseScaleX = 1
+        pendingCommittedSurfaceIDs.removeAll(keepingCapacity: true)
+        finishUptime = nil
+    }
+}
+
 nonisolated enum TimelineEngineProfileLogPolicy {
     static func shouldLog(
         sampleCount: UInt64,
@@ -357,6 +1022,8 @@ private struct TimelineRetainedContentTranslationHost<Content: View>: UIViewCont
             rootView: hostedRoot(residentWindow: residentWindow)
         )
         controller.renderClock = renderClock
+        controller.surfaceRole = surfaceRole
+        TimelinePinchSurfaceCoordinator.shared.registerSurface(controller)
         #if DEBUG
         controller.diagnosticSurfaceRole = surfaceRole
         TimelineRetainedContentPresentationProbe.shared.register(
@@ -372,8 +1039,8 @@ private struct TimelineRetainedContentTranslationHost<Content: View>: UIViewCont
         )
         controller.settle(contentOffsetX: restingContentOffsetX)
         controller.didMaterialize(identity: materializationIdentity)
-        renderClock.setContentTranslationConsumer(owner: controller) { [weak controller] _, frameInput in
-            controller?.applyLive(frameInput)
+        renderClock.setContentTranslationConsumer(owner: controller) { [weak controller] snapshot, frameInput in
+            controller?.applyLive(snapshot: snapshot, frameInput: frameInput)
         }
         renderClock.requestSettlingTick()
         return controller
@@ -395,12 +1062,29 @@ private struct TimelineRetainedContentTranslationHost<Content: View>: UIViewCont
                 physicalInteractionGateActive:
                     BackgroundAnalysisInteractionGate.shared.isInteractionActive
             )
-        guard TimelineLiveSurfacePresentationPolicy
+        // IMPORTANT!! A back-to-back pinch can start before the previous
+        // release's SwiftUI update reaches this representable. Do not install
+        // that stale committed page underneath the new live transform. The
+        // coordinator preserves the existing GPU base until the newest
+        // gesture releases, then exactly one current-width page materializes.
+        guard !TimelinePinchSurfaceCoordinator.shared
+            .isAcceptingPinchInput else {
+            return
+        }
+        let requiresPinchCommitMaterialization =
+            controller.requiresTimelinePinchCommitMaterialization(
+                candidateContentWidth: contentWidth,
+                displayScale: displayScale
+            )
+        let ordinarilyRefreshesMaterializedContent =
+            TimelineLiveSurfacePresentationPolicy
             .shouldRefreshMaterializedContent(
                 isLiveTranslationActive: effectiveLiveTranslationActive,
                 currentIdentity: materializationIdentity,
                 materializedIdentity: controller.materializedIdentity
-            ) else {
+            )
+        guard ordinarilyRefreshesMaterializedContent
+                || requiresPinchCommitMaterialization else {
             return
         }
         let residentWindow = retainedLayerWindow
@@ -413,6 +1097,14 @@ private struct TimelineRetainedContentTranslationHost<Content: View>: UIViewCont
             residentWindow: residentWindow
         )
         controller.didMaterialize(identity: materializationIdentity)
+        if requiresPinchCommitMaterialization {
+            // Commit is the one allowed layout/materialization after a
+            // transform-only gesture. Anchor the newly crisp page to the exact
+            // same frame before removing the transient scale.
+            controller.completeTimelinePinchCommitMaterialization()
+            renderClock.requestSettlingTick()
+            return
+        }
         // IMPORTANT!! Never overwrite a physical drag's live CALayer offset
         // with the release-persisted SwiftUI viewport. Build 634 device input
         // logs showed target 48100/48213 while both visible lanes were reset to
@@ -429,6 +1121,7 @@ private struct TimelineRetainedContentTranslationHost<Content: View>: UIViewCont
         _ controller: TimelineRetainedContentHostingController<Content>,
         coordinator: ()
     ) {
+        TimelinePinchSurfaceCoordinator.shared.unregisterSurface(controller)
         #if DEBUG
         TimelineRetainedContentPresentationProbe.shared.unregister(
             surfaceRole: controller.diagnosticSurfaceRole,
@@ -518,6 +1211,15 @@ private final class TimelineRetainedContentHostingController<Content: View>:
     private var viewportWidth: CGFloat = 1
     private var residentWindow: TimelineRetainedContentLayerWindow = .unit
     private var appliedContentOffsetX: CGFloat = .nan
+    var surfaceRole = ""
+    private var timelinePinchBaseContentWidth: CGFloat?
+    private var timelinePinchScaleX: CGFloat = 1
+    private var timelinePinchRequestedScaleX: CGFloat = 1
+    private var timelinePinchLastAppliedScaleX: CGFloat = 1
+    private var timelinePinchExpectedCommittedContentWidth: CGFloat?
+    private var timelinePinchCommittedProjectFrame: Int?
+    private var lastPresentedProjectFrame = -1
+    private var lastPresentedTotalFrames = 1
     private var transformRoute:
         TimelineLiveSurfacePresentationPolicy.TransformRoute = .settledUIView
     private(set) var materializedIdentity:
@@ -573,7 +1275,8 @@ private final class TimelineRetainedContentHostingController<Content: View>:
         contentView.layer.actions = [
             "transform": NSNull(),
             "position": NSNull(),
-            "bounds": NSNull()
+            "bounds": NSNull(),
+            "opacity": NSNull()
         ]
         viewportView.addSubview(contentView)
         contentController.didMove(toParent: self)
@@ -639,7 +1342,20 @@ private final class TimelineRetainedContentHostingController<Content: View>:
         )
     }
 
-    func applyLive(_ frameInput: TimelineFrameInput) {
+    func applyLive(
+        snapshot: TimelineSnapshot,
+        frameInput: TimelineFrameInput
+    ) {
+        lastPresentedTotalFrames = max(1, snapshot.totalFrames)
+        // IMPORTANT!! While pinch is active the segment-surface consumer is
+        // the canonical callback and fans one exact project frame to every
+        // registered lane. Independently timed waveform/subtitle callbacks
+        // must not overwrite that frame afterward.
+        guard !TimelinePinchSurfaceCoordinator.shared
+            .isPinchPresentationActive else {
+            return
+        }
+        lastPresentedProjectFrame = frameInput.playheadFrame
         #if DEBUG
         diagnosticAppliedFrame = frameInput.playheadFrame
         diagnosticRequestedOffsetX = frameInput.contentOffsetX
@@ -654,6 +1370,53 @@ private final class TimelineRetainedContentHostingController<Content: View>:
         identity: TimelineLiveSurfaceMaterializationIdentity
     ) {
         materializedIdentity = identity
+        if timelinePinchCommittedProjectFrame == nil {
+            lastPresentedProjectFrame = identity.materializationFrame
+        }
+    }
+
+    func requiresTimelinePinchCommitMaterialization(
+        candidateContentWidth: CGFloat,
+        displayScale: CGFloat
+    ) -> Bool {
+        guard let timelinePinchExpectedCommittedContentWidth else {
+            return false
+        }
+        return TimelinePinchCommitMaterializationPolicy.matchesCommittedWidth(
+            expectedContentWidth: timelinePinchExpectedCommittedContentWidth,
+            candidateContentWidth: candidateContentWidth,
+            displayScale: displayScale
+        )
+    }
+
+    func completeTimelinePinchCommitMaterialization() {
+        guard timelinePinchExpectedCommittedContentWidth != nil,
+              let committedProjectFrame =
+                  timelinePinchCommittedProjectFrame else {
+            return
+        }
+        let resolvedProjectFrame = min(
+            max(0, committedProjectFrame),
+            max(1, lastPresentedTotalFrames)
+        )
+        let frameTransform = TimelineFrameXTransform(
+            contentWidth: max(1, contentWidth),
+            totalFrames: max(1, lastPresentedTotalFrames)
+        )
+        timelinePinchScaleX = 1
+        timelinePinchRequestedScaleX = 1
+        timelinePinchBaseContentWidth = nil
+        timelinePinchExpectedCommittedContentWidth = nil
+        appliedContentOffsetX =
+            FixedCenterPlayheadScrollPolicy.playheadX(
+                viewportWidth: max(1, viewportWidth)
+            )
+            - frameTransform.contentX(forFrame: resolvedProjectFrame)
+        lastPresentedProjectFrame = resolvedProjectFrame
+        applyLayerTranslation(route: transformRoute)
+        restoreVectorReplacementPageVisibility()
+        timelinePinchCommittedProjectFrame = nil
+        TimelinePinchSurfaceCoordinator.shared.retainedSurfaceDidMaterialize(self)
     }
 
     private func apply(
@@ -692,11 +1455,28 @@ private final class TimelineRetainedContentHostingController<Content: View>:
             viewportWidth: resolvedViewportWidth,
             residentWindow: residentWindow
         )
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
+        let resolvedPinchScaleX =
+            TimelinePinchLayerTransformPolicy.clampedScaleX(timelinePinchScaleX)
+        let transformedTargetX =
+            TimelinePinchLayerTransformPolicy.layerTranslationX(
+                baseTranslationX: targetX,
+                residentWidth: max(1, contentController.view.bounds.width),
+                viewportWidth: resolvedViewportWidth,
+                scaleX: resolvedPinchScaleX
+            )
+        let ownsTransaction = !TimelinePinchSurfaceCoordinator.shared
+            .isApplyingCoordinatedLayerTransaction
+        if ownsTransaction {
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+        }
         let transform = CGAffineTransform(
-            translationX: targetX,
-            y: 0
+            a: resolvedPinchScaleX,
+            b: 0,
+            c: 0,
+            d: 1,
+            tx: transformedTargetX,
+            ty: 0
         )
         switch route {
         case .settledUIView:
@@ -709,12 +1489,18 @@ private final class TimelineRetainedContentHostingController<Content: View>:
             // propagation on each 120 Hz presentation tick.
             contentController.view.layer.setAffineTransform(transform)
         }
-        CATransaction.commit()
+        if ownsTransaction {
+            CATransaction.commit()
+        }
         #if DEBUG
         diagnosticSampleCount &+= 1
         diagnosticLayerOffsetX =
             TimelineRetainedContentLayerGeometry.logicalContentOffsetX(
-                hostTranslationX: contentController.view.layer.affineTransform().tx,
+                // The pinch affine's tx also contains the fixed-center anchor
+                // correction. `targetX` remains the comparable logical
+                // translation; the pinch coordinator separately proves the
+                // applied scale on every registered surface.
+                hostTranslationX: targetX,
                 residentWindow: residentWindow
             )
         // Treat a sub-pixel round-off as the same presentation; the physical
@@ -733,6 +1519,132 @@ private final class TimelineRetainedContentHostingController<Content: View>:
             diagnosticLayerMismatchCount &+= 1
         }
         #endif
+    }
+}
+
+extension TimelineRetainedContentHostingController:
+    TimelinePinchRetainedSurfaceParticipant {
+    var timelinePinchSurfaceRole: String {
+        surfaceRole
+    }
+
+    var timelinePinchPresentedProjectFrame: Int {
+        lastPresentedProjectFrame
+    }
+
+    var timelinePinchAppliedScaleX: CGFloat {
+        timelinePinchLastAppliedScaleX
+    }
+
+    func beginTimelinePinchPresentation() {
+        if timelinePinchBaseContentWidth == nil {
+            timelinePinchBaseContentWidth = contentWidth
+            timelinePinchScaleX = 1
+            timelinePinchRequestedScaleX = 1
+            timelinePinchLastAppliedScaleX = 1
+        } else {
+            // A preceding release is still represented by this same retained
+            // page. Preserve its composed transform so the next gesture starts
+            // from the pixels already on screen instead of snapping backward.
+            timelinePinchRequestedScaleX = timelinePinchScaleX
+            timelinePinchLastAppliedScaleX = timelinePinchScaleX
+        }
+        timelinePinchExpectedCommittedContentWidth = nil
+        timelinePinchCommittedProjectFrame = nil
+        // IMPORTANT!! Subtitle and clip-chrome pages contain rasterized
+        // SwiftUI glyphs and boundary controls. Scaling either page stretches
+        // text/arrows and leaves the cut-delete control behind. Hide only the
+        // page that has a sibling vector replacement; ruler/waveform remain
+        // visible in their separate retained page.
+        if usesVectorPinchReplacement {
+            contentController.view.layer.opacity = 0
+        }
+        applyLayerTranslation(route: .liveCALayer)
+    }
+
+    func applyTimelinePinchPresentation(
+        scaleX: CGFloat,
+        projectFrame: Int
+    ) {
+        guard timelinePinchBaseContentWidth != nil else {
+            beginTimelinePinchPresentation()
+            return applyTimelinePinchPresentation(
+                scaleX: scaleX,
+                projectFrame: projectFrame
+            )
+        }
+        let resolvedScaleX =
+            TimelinePinchLayerTransformPolicy.clampedScaleX(scaleX)
+        let resolvedProjectFrame = min(
+            max(0, projectFrame),
+            max(1, lastPresentedTotalFrames)
+        )
+        let frameTransform = TimelineFrameXTransform(
+            contentWidth: max(1, contentWidth),
+            totalFrames: max(1, lastPresentedTotalFrames)
+        )
+        // IMPORTANT!! This callback frame is the single truth for every lane.
+        // Re-center each retained page from that exact integer before its GPU
+        // zoom so independently timed render clocks cannot leave waveform and
+        // subtitle geometry one project frame apart.
+        appliedContentOffsetX =
+            FixedCenterPlayheadScrollPolicy.playheadX(
+                viewportWidth: max(1, viewportWidth)
+            )
+            - frameTransform.contentX(forFrame: resolvedProjectFrame)
+        lastPresentedProjectFrame = resolvedProjectFrame
+        timelinePinchRequestedScaleX = resolvedScaleX
+        timelinePinchScaleX =
+            usesVectorPinchReplacement ? 1 : resolvedScaleX
+        timelinePinchLastAppliedScaleX = resolvedScaleX
+        applyLayerTranslation(route: .liveCALayer)
+    }
+
+    func finishTimelinePinchPresentation(
+        scaleX: CGFloat,
+        projectFrame: Int
+    ) {
+        applyTimelinePinchPresentation(
+            scaleX: scaleX,
+            projectFrame: projectFrame
+        )
+        let baseContentWidth = timelinePinchBaseContentWidth ?? contentWidth
+        timelinePinchExpectedCommittedContentWidth =
+            TimelinePinchCommitMaterializationPolicy.expectedContentWidth(
+                baseContentWidth: baseContentWidth,
+                scaleX: timelinePinchRequestedScaleX
+            )
+        timelinePinchCommittedProjectFrame = max(0, projectFrame)
+    }
+
+    func cancelTimelinePinchPresentation() {
+        timelinePinchScaleX = 1
+        timelinePinchRequestedScaleX = 1
+        timelinePinchLastAppliedScaleX = 1
+        timelinePinchBaseContentWidth = nil
+        timelinePinchExpectedCommittedContentWidth = nil
+        timelinePinchCommittedProjectFrame = nil
+        restoreVectorReplacementPageVisibility()
+        applyLayerTranslation(route: transformRoute)
+    }
+
+    private var usesVectorPinchReplacement: Bool {
+        surfaceRole == "subtitle_frame_track"
+            || surfaceRole == "waveform_clip_overlay"
+    }
+
+    private func restoreVectorReplacementPageVisibility() {
+        guard usesVectorPinchReplacement else { return }
+        let ownsTransaction = !TimelinePinchSurfaceCoordinator.shared
+            .isApplyingCoordinatedLayerTransaction
+        if ownsTransaction {
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+        }
+        contentController.view.layer.opacity = 1
+        if ownsTransaction {
+            CATransaction.commit()
+        }
     }
 }
 
@@ -758,44 +1670,69 @@ extension TimelineRetainedContentHostingController: TimelineRetainedContentPrese
 ///
 /// The per-vsync path is `CATransaction`-wrapped position mutation only:
 /// no SwiftUI invalidation, no body re-evaluation, no heap allocation.
-/// Slice-2 spine: configuration for the retained single-surface segment
-/// track layer (dark-flagged; see `TimelineSegmentSurfaceLayerPolicy`).
+/// Styling for the retained vector segment surface used while pinch is live.
+/// Geometry is always supplied in the frame domain by `TimelineSnapshot`.
 struct TimelineSegmentSurfaceLayerConfig: Equatable {
     let topY: CGFloat
     let height: CGFloat
     let gapFillColor: UIColor
     let subtitleFillColor: UIColor
+    let selectedFillColor: UIColor
+    let inactiveStrokeColor: UIColor
+    let selectedStrokeColor: UIColor
+    let textColor: UIColor
+    let arrowFillColor: UIColor
+    let arrowStrokeColor: UIColor
+    let activeSegmentID: UUID?
+    let selectedSegmentID: UUID?
+    let editingSegmentID: UUID?
+    let fontSize: CGFloat
+    let arrowWidth: CGFloat
+    let arrowHeight: CGFloat
+    let arrowInset: CGFloat
     let displayScale: CGFloat
 }
 
-/// Slice-2 spine: UIKit host for the retained single-surface segment
-/// track. Mounted BELOW the SwiftUI content (fills must sit under text
-/// and chrome) while `TimelineTrackHostView` keeps the playhead above;
-/// both consume the same `TimelineRenderClock` via separate slots.
+/// UIKit host for the pinch-only vector subtitle surface. It is mounted below
+/// the normal interactive content. The coordinator hides that old geometry
+/// atomically while this surface recomputes visible segment bounds, text and
+/// arrow positions from the same input frame.
 struct TimelineSegmentSurfaceHostView: UIViewRepresentable {
     let renderClock: TimelineRenderClock
     let config: TimelineSegmentSurfaceLayerConfig
+    let initialSnapshot: TimelineSnapshot
+    let initialFrameInput: TimelineFrameInput
 
     func makeUIView(context: Context) -> TimelineSegmentSurfaceHostUIView {
         let view = TimelineSegmentSurfaceHostUIView()
         view.isUserInteractionEnabled = false
         view.configure(config)
+        view.seed(
+            snapshot: initialSnapshot,
+            frameInput: initialFrameInput
+        )
+        TimelinePinchSurfaceCoordinator.shared.registerGeometrySurface(view)
         renderClock.setSegmentSurfaceConsumer(owner: view) { [weak view] snapshot, frameInput in
             view?.applyFrame(snapshot: snapshot, frameInput: frameInput)
         }
         view.onDismantle = { [renderClock, weak view] in
             guard let view else { return }
+            TimelinePinchSurfaceCoordinator.shared.unregisterGeometrySurface(view)
             renderClock.removeSegmentSurfaceConsumer(owner: view)
         }
         // A freshly attached consumer has no retained frame yet; while
-        // paused the clock is idle, so request one settling tick so the
-        // surface rasters without waiting for playback or a model update.
+        // paused the clock is idle, so request one settling tick that seeds
+        // the vector projection without waiting for playback/model updates.
         renderClock.requestSettlingTick()
         return view
     }
 
     func updateUIView(_ view: TimelineSegmentSurfaceHostUIView, context: Context) {
         view.configure(config)
+        view.seed(
+            snapshot: initialSnapshot,
+            frameInput: initialFrameInput
+        )
         // Config changes while paused (e.g. white-mode palette toggle)
         // must not leave the surface cleared until the next model-driven
         // tick; one settling tick re-feeds the consumer immediately.
@@ -807,36 +1744,314 @@ struct TimelineSegmentSurfaceHostView: UIViewRepresentable {
     }
 }
 
-final class TimelineSegmentSurfaceHostUIView: UIView {
-    private let surfaceLayer = CALayer()
+@MainActor
+final class TimelineSegmentSurfaceHostUIView: UIView,
+    TimelinePinchGeometrySurfaceParticipant {
+    private final class SegmentNode {
+        let rootLayer = CALayer()
+        private let textLayer = CATextLayer()
+        private let startArrowLayer = CAShapeLayer()
+        private let endArrowLayer = CAShapeLayer()
+        private var segmentID: UUID?
+        private var documentVersion: UInt64?
+        private var configurationGeneration = -1
+        private var isGap = false
+        private var hasText = false
+        var visibilityGeneration = -1
+
+        init(parentLayer: CALayer) {
+            rootLayer.anchorPoint = .zero
+            rootLayer.masksToBounds = true
+            rootLayer.isHidden = true
+            rootLayer.actions = Self.disabledActions
+            rootLayer.addSublayer(textLayer)
+            rootLayer.addSublayer(startArrowLayer)
+            rootLayer.addSublayer(endArrowLayer)
+            parentLayer.addSublayer(rootLayer)
+
+            textLayer.anchorPoint = .zero
+            textLayer.alignmentMode = .center
+            textLayer.truncationMode = .end
+            textLayer.isWrapped = false
+            textLayer.actions = Self.disabledActions
+            for arrowLayer in [startArrowLayer, endArrowLayer] {
+                arrowLayer.anchorPoint = CGPoint(x: 0.5, y: 0.5)
+                arrowLayer.lineJoin = .round
+                arrowLayer.lineCap = .round
+                arrowLayer.actions = Self.disabledActions
+                arrowLayer.setAffineTransform(.identity)
+            }
+            textLayer.setAffineTransform(.identity)
+        }
+
+        var fixedTextNodeCount: Int {
+            hasText && !rootLayer.isHidden ? 1 : 0
+        }
+
+        var fixedArrowNodeCount: Int {
+            guard !rootLayer.isHidden else { return 0 }
+            return (startArrowLayer.isHidden ? 0 : 1)
+                + (endArrowLayer.isHidden ? 0 : 1)
+        }
+
+        #if DEBUG
+        var visibleWidthForTesting: CGFloat {
+            rootLayer.isHidden ? 0 : rootLayer.bounds.width
+        }
+
+        var fontSizeForTesting: CGFloat {
+            textLayer.fontSize
+        }
+
+        var fixedChromeUsesIdentityTransformsForTesting: Bool {
+            textLayer.affineTransform().isIdentity
+                && startArrowLayer.affineTransform().isIdentity
+                && endArrowLayer.affineTransform().isIdentity
+        }
+        #endif
+
+        func configureIfNeeded(
+            segment: TimelineSnapshot.Segment,
+            documentVersion: UInt64,
+            config: TimelineSegmentSurfaceLayerConfig,
+            configurationGeneration: Int
+        ) {
+            guard segmentID != segment.id
+                    || self.documentVersion != documentVersion
+                    || self.configurationGeneration != configurationGeneration else {
+                return
+            }
+            segmentID = segment.id
+            self.documentVersion = documentVersion
+            self.configurationGeneration = configurationGeneration
+            isGap = segment.isGap
+            let isSelected =
+                segment.id == config.selectedSegmentID
+                || segment.id == config.activeSegmentID
+                || segment.id == config.editingSegmentID
+            rootLayer.backgroundColor = (
+                segment.isGap
+                    ? config.gapFillColor
+                    : (isSelected
+                        ? config.selectedFillColor
+                        : config.subtitleFillColor)
+            ).cgColor
+            rootLayer.borderColor = (
+                isSelected
+                    ? config.selectedStrokeColor
+                    : config.inactiveStrokeColor
+            ).cgColor
+            rootLayer.borderWidth = isSelected ? 2 : 1
+
+            let resolvedText = segment.isGap ? "+" : segment.text
+            hasText = !resolvedText.isEmpty
+            textLayer.string = resolvedText
+            textLayer.font = UIFont.systemFont(
+                ofSize: config.fontSize,
+                weight: segment.isGap ? .light : .medium
+            )
+            textLayer.fontSize = segment.isGap
+                ? max(config.fontSize, 28)
+                : config.fontSize
+            textLayer.foregroundColor = config.textColor.cgColor
+            textLayer.contentsScale = max(1, config.displayScale)
+
+            startArrowLayer.fillColor = config.arrowFillColor.cgColor
+            startArrowLayer.strokeColor = config.arrowStrokeColor.cgColor
+            startArrowLayer.lineWidth = 1
+            startArrowLayer.contentsScale = max(1, config.displayScale)
+            startArrowLayer.path = Self.arrowPath(
+                edge: .start,
+                width: config.arrowWidth,
+                height: config.arrowHeight
+            )
+            endArrowLayer.fillColor = config.arrowFillColor.cgColor
+            endArrowLayer.strokeColor = config.arrowStrokeColor.cgColor
+            endArrowLayer.lineWidth = 1
+            endArrowLayer.contentsScale = max(1, config.displayScale)
+            endArrowLayer.path = Self.arrowPath(
+                edge: .end,
+                width: config.arrowWidth,
+                height: config.arrowHeight
+            )
+        }
+
+        func apply(
+            screenRect: CGRect,
+            config: TimelineSegmentSurfaceLayerConfig
+        ) {
+            let scale = max(1, config.displayScale)
+            let rect = SegmentTimelineStaticFillRectPolicy.pixelAlignedRect(
+                screenRect,
+                displayScale: scale
+            )
+            rootLayer.isHidden = false
+            rootLayer.position = rect.origin
+            rootLayer.bounds = CGRect(
+                origin: .zero,
+                size: rect.size
+            )
+
+            let showsArrows =
+                !isGap
+                && SubtitleSegmentArrowVisibilityPolicy.showsArrows(
+                    segmentWidth: rect.width,
+                    arrowWidth: config.arrowWidth,
+                    arrowInteriorInset: config.arrowInset
+                )
+            startArrowLayer.isHidden = !showsArrows
+            endArrowLayer.isHidden = !showsArrows
+            if showsArrows {
+                let arrowBounds = CGRect(
+                    x: 0,
+                    y: 0,
+                    width: config.arrowWidth,
+                    height: config.arrowHeight
+                )
+                startArrowLayer.bounds = arrowBounds
+                endArrowLayer.bounds = arrowBounds
+                startArrowLayer.position = CGPoint(
+                    x: config.arrowInset + config.arrowWidth / 2,
+                    y: rect.height / 2
+                )
+                endArrowLayer.position = CGPoint(
+                    x: max(
+                        config.arrowInset + config.arrowWidth / 2,
+                        rect.width - config.arrowInset - config.arrowWidth / 2
+                    ),
+                    y: rect.height / 2
+                )
+            }
+
+            let textInset = showsArrows
+                ? config.arrowInset + config.arrowWidth + 6
+                : 8
+            let textHeight = min(
+                rect.height,
+                ceil(max(config.fontSize, isGap ? 28 : config.fontSize) * 1.35)
+            )
+            textLayer.isHidden = !hasText
+            textLayer.position = CGPoint(
+                x: textInset,
+                y: max(0, (rect.height - textHeight) / 2)
+            )
+            textLayer.bounds = CGRect(
+                x: 0,
+                y: 0,
+                width: max(0, rect.width - textInset * 2),
+                height: textHeight
+            )
+            // IMPORTANT!! Root bounds change with the new time projection.
+            // Text and arrows remain identity-transform children: their glyph,
+            // stroke and physical size never inherit the zoom ratio.
+        }
+
+        func hide() {
+            rootLayer.isHidden = true
+        }
+
+        private static let disabledActions: [String: CAAction] = [
+            "position": NSNull(),
+            "bounds": NSNull(),
+            "hidden": NSNull(),
+            "path": NSNull(),
+            "transform": NSNull(),
+            "backgroundColor": NSNull(),
+            "borderColor": NSNull(),
+            "borderWidth": NSNull(),
+            "string": NSNull(),
+            "contents": NSNull(),
+            "foregroundColor": NSNull()
+        ]
+
+        private static func arrowPath(
+            edge: SubtitleBoundaryEdge,
+            width: CGFloat,
+            height: CGFloat
+        ) -> CGPath {
+            let rect = CGRect(
+                x: 0,
+                y: 0,
+                width: max(1, width),
+                height: max(1, height)
+            )
+            let centerY = rect.midY
+            let headX = edge == .start ? rect.minX : rect.maxX
+            let neckX = edge == .start
+                ? rect.minX
+                    + rect.width
+                    * SubtitleBoundaryArrowMetrics.headToNeckWidthRatio
+                : rect.maxX
+                    - rect.width
+                    * SubtitleBoundaryArrowMetrics.headToNeckWidthRatio
+            let tailX = edge == .start ? rect.maxX : rect.minX
+            let shaftHalfHeight =
+                rect.height * SubtitleBoundaryArrowMetrics.shaftHalfHeightRatio
+            let points = [
+                CGPoint(x: headX, y: centerY),
+                CGPoint(x: neckX, y: rect.minY),
+                CGPoint(x: neckX, y: centerY - shaftHalfHeight),
+                CGPoint(x: tailX, y: centerY - shaftHalfHeight),
+                CGPoint(x: tailX, y: centerY + shaftHalfHeight),
+                CGPoint(x: neckX, y: centerY + shaftHalfHeight),
+                CGPoint(x: neckX, y: rect.maxY)
+            ]
+            let path = CGMutablePath()
+            path.addLines(between: points)
+            path.closeSubpath()
+            return path
+        }
+    }
+
     private var config: TimelineSegmentSurfaceLayerConfig?
-    private var rasterDocumentVersion: UInt64?
-    private var rasterContentWidth: CGFloat = 0
-    private var isRasterScheduled = false
-    // Latest consumer inputs, retained so a config change while the render
-    // clock is idle (paused) can re-raster immediately instead of leaving
-    // the cleared surface black until the next tick.
+    private var configurationGeneration = 0
     private var lastSnapshot: TimelineSnapshot?
     private var lastFrameInput: TimelineFrameInput?
+    private var visibilityOrderedSegments: [TimelineSnapshot.Segment] = []
+    private var nodesBySegmentID: [UUID: SegmentNode] = [:]
+    private var reusableNodes: [SegmentNode] = []
+    private var visibleNodes: [SegmentNode] = []
+    private var nextVisibleNodes: [SegmentNode] = []
+    private var visibilityGeneration = 0
+    private var preparedDocumentVersion: UInt64?
+    private var isPinchActive = false
+    private var isCommitMaterializationPending = false
+    private var activeBaseContentWidth: CGFloat?
+    private var activeScaleX: CGFloat = 1
+    private var activeProjectFrame = -1
+    private(set) var visibleNodeCount = 0
+    private(set) var fixedTextNodeCount = 0
+    private(set) var fixedArrowNodeCount = 0
     var onDismantle: (() -> Void)?
 
-#if DEBUG
-    private(set) var scheduledRasterCountForTesting = 0
-#endif
+    #if DEBUG
+    var firstVisibleNodeWidthForTesting: CGFloat {
+        visibleNodes.first?.visibleWidthForTesting ?? 0
+    }
+
+    var firstVisibleNodeFontSizeForTesting: CGFloat {
+        visibleNodes.first?.fontSizeForTesting ?? 0
+    }
+
+    var visibleChromeUsesIdentityTransformsForTesting: Bool {
+        visibleNodes.allSatisfy {
+            $0.fixedChromeUsesIdentityTransformsForTesting
+        }
+    }
+    #endif
 
     override init(frame: CGRect) {
         super.init(frame: frame)
         backgroundColor = .clear
-        surfaceLayer.anchorPoint = .zero
-        surfaceLayer.isHidden = true
-        surfaceLayer.actions = [
+        isOpaque = false
+        clipsToBounds = true
+        layer.masksToBounds = true
+        layer.actions = [
             "position": NSNull(),
             "bounds": NSNull(),
             "hidden": NSNull(),
-            "transform": NSNull(),
-            "contents": NSNull()
+            "transform": NSNull()
         ]
-        layer.addSublayer(surfaceLayer)
     }
 
     @available(*, unavailable)
@@ -847,130 +2062,958 @@ final class TimelineSegmentSurfaceHostUIView: UIView {
     func configure(_ config: TimelineSegmentSurfaceLayerConfig) {
         guard config != self.config else { return }
         self.config = config
-        // Colors/metrics changed: the retained raster is stale.
-        rasterDocumentVersion = nil
-        rasterContentWidth = 0
-        surfaceLayer.contents = nil
-        surfaceLayer.isHidden = true
-        // Re-raster from the retained inputs right away; while paused no
-        // clock tick will arrive to do it, which previously left the track
-        // black until the next scroll/zoom/play.
-        if let lastSnapshot,
-           let lastFrameInput,
-           !lastSnapshot.segments.isEmpty,
-           TimelineSegmentSurfaceRasterPlan.supportsSurface(
-               currentContentWidth: lastFrameInput.contentWidth
-           ) {
-            scheduleRaster(snapshot: lastSnapshot, frameInput: lastFrameInput, config: config)
+        configurationGeneration &+= 1
+        if !isPinchActive, let lastSnapshot {
+            prepareNodesIfNeeded(snapshot: lastSnapshot)
         }
+        renderCurrentGeometryIfNeeded()
     }
 
-    /// Per-vsync consumer (#6 slice-2): transform-only scalar math on the
-    /// hot path; the raster rebuilds asynchronously (one scheduled task)
-    /// on document mutation or crispness-bound breach.
-    func applyFrame(snapshot: TimelineSnapshot, frameInput: TimelineFrameInput) {
+    func seed(
+        snapshot: TimelineSnapshot,
+        frameInput: TimelineFrameInput
+    ) {
+        if lastSnapshot?.documentVersion != snapshot.documentVersion {
+            recycleNodesForDocumentChange()
+            visibilityOrderedSegments =
+                TimelineSegmentVectorSurfacePlan.orderedForVisibility(
+                    snapshot.segments
+                )
+        }
         lastSnapshot = snapshot
         lastFrameInput = frameInput
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        defer { CATransaction.commit() }
-        guard let config,
-              !snapshot.segments.isEmpty,
-              TimelineSegmentSurfaceRasterPlan.supportsSurface(
-                  currentContentWidth: frameInput.contentWidth
-              ) else {
-            surfaceLayer.isHidden = true
-            return
-        }
-        switch TimelineSegmentSurfaceRasterPlan.rasterDecision(
-            baseDocumentVersion: rasterDocumentVersion,
-            currentDocumentVersion: snapshot.documentVersion,
-            baseContentWidth: rasterContentWidth,
-            currentContentWidth: frameInput.contentWidth,
-            maxScaleDrift: SegmentTimelineStaticSurfaceTransformWiring.maxScaleDriftForCrispReuse
-        ) {
-        case .reuse(let scaleX):
-            guard surfaceLayer.contents != nil else {
-                surfaceLayer.isHidden = true
-                return
-            }
-            surfaceLayer.isHidden = false
-            surfaceLayer.position = CGPoint(x: frameInput.contentOffsetX, y: config.topY)
-            surfaceLayer.transform = CATransform3DMakeScale(scaleX, 1, 1)
-        case .reraster:
-            // Keep showing the previous raster (if any) until the fresh
-            // one lands so the track never flashes empty mid-gesture.
-            surfaceLayer.isHidden = surfaceLayer.contents == nil
-            scheduleRaster(snapshot: snapshot, frameInput: frameInput, config: config)
+        nextVisibleNodes.reserveCapacity(snapshot.segments.count)
+        visibleNodes.reserveCapacity(snapshot.segments.count)
+        if !isPinchActive {
+            prepareNodesIfNeeded(snapshot: snapshot)
         }
     }
 
-    private func scheduleRaster(
+    /// The render clock updates the same vector nodes while playback advances
+    /// during a held pinch. This keeps the fixed-center frame synchronized with
+    /// the video instead of freezing the zoom overlay at gesture start.
+    func applyFrame(
+        snapshot: TimelineSnapshot,
+        frameInput: TimelineFrameInput
+    ) {
+        seed(snapshot: snapshot, frameInput: frameInput)
+        guard isPinchActive else { return }
+        if frameInput.isPlaying {
+            TimelinePinchSurfaceCoordinator.shared.applyPlaybackProjectFrame(
+                frameInput.playheadFrame
+            )
+        }
+        // Paused gestures are driven only by the synchronous input
+        // coordinator. A settling/model clock tick may carry a stale frame and
+        // must never overwrite the exact touch frame after that callback.
+    }
+
+    var timelinePinchGeometrySurfaceRole: String {
+        "subtitle_segment_vector_geometry"
+    }
+
+    var timelinePinchVisibleNodeCount: Int {
+        visibleNodeCount
+    }
+
+    var timelinePinchFixedTextNodeCount: Int {
+        fixedTextNodeCount
+    }
+
+    var timelinePinchFixedArrowNodeCount: Int {
+        fixedArrowNodeCount
+    }
+
+    var timelinePinchGeometryProjectFrame: Int {
+        activeProjectFrame
+    }
+
+    var timelinePinchGeometryScaleX: CGFloat {
+        activeScaleX
+    }
+
+    func beginTimelinePinchGeometry(
+        scaleX: CGFloat,
+        projectFrame: Int
+    ) {
+        if !isPinchActive {
+            activeBaseContentWidth = lastFrameInput?.contentWidth
+        }
+        isPinchActive = true
+        isCommitMaterializationPending = false
+        applyTimelinePinchGeometry(
+            scaleX: scaleX,
+            projectFrame: projectFrame
+        )
+    }
+
+    func applyTimelinePinchGeometry(
+        scaleX: CGFloat,
+        projectFrame: Int
+    ) {
+        activeScaleX =
+            TimelinePinchLayerTransformPolicy.clampedScaleX(scaleX)
+        activeProjectFrame = max(0, projectFrame)
+        renderCurrentGeometryIfNeeded()
+    }
+
+    func finishTimelinePinchGeometry(
+        scaleX: CGFloat,
+        projectFrame: Int
+    ) {
+        applyTimelinePinchGeometry(
+            scaleX: scaleX,
+            projectFrame: projectFrame
+        )
+        isCommitMaterializationPending = true
+    }
+
+    func resetTimelinePinchGeometry() {
+        isPinchActive = false
+        isCommitMaterializationPending = false
+        activeScaleX = 1
+        activeProjectFrame = -1
+        activeBaseContentWidth = nil
+        hideAllNodes()
+    }
+
+    private func renderCurrentGeometryIfNeeded() {
+        guard isPinchActive,
+              let lastSnapshot,
+              let lastFrameInput else {
+            return
+        }
+        render(
+            snapshot: lastSnapshot,
+            frameInput: lastFrameInput,
+            scaleX: activeScaleX,
+            projectFrame: activeProjectFrame >= 0
+                ? activeProjectFrame
+                : lastFrameInput.playheadFrame
+        )
+    }
+
+    private func render(
         snapshot: TimelineSnapshot,
         frameInput: TimelineFrameInput,
-        config: TimelineSegmentSurfaceLayerConfig
+        scaleX: CGFloat,
+        projectFrame: Int
     ) {
-        guard !isRasterScheduled else { return }
-        isRasterScheduled = true
-#if DEBUG
-        scheduledRasterCountForTesting += 1
-#endif
-        let baseContentWidth = frameInput.contentWidth
-        let contentOffsetX = frameInput.contentOffsetX
-        DispatchQueue.main.async { [weak self] in
-            guard let self else { return }
-            self.isRasterScheduled = false
-            guard self.config == config else {
-                // The config changed while this raster was queued. Dropping
-                // it silently left the cleared surface black; reschedule
-                // with the current config and the freshest retained inputs.
-                if let currentConfig = self.config {
-                    self.scheduleRaster(
-                        snapshot: self.lastSnapshot ?? snapshot,
-                        frameInput: self.lastFrameInput ?? frameInput,
-                        config: currentConfig
-                    )
-                }
-                return
-            }
-            let fillRects = TimelineSegmentSurfaceRasterPlan.fillRects(
-                segments: snapshot.segments,
-                totalFrames: snapshot.totalFrames,
-                contentWidth: baseContentWidth,
-                height: config.height
-            )
-            guard !fillRects.isEmpty else { return }
-            let format = UIGraphicsImageRendererFormat()
-            format.scale = max(1, config.displayScale)
-            format.opaque = false
-            let renderer = UIGraphicsImageRenderer(
-                size: CGSize(width: baseContentWidth, height: config.height),
-                format: format
-            )
-            let image = renderer.image { rendererContext in
-                let cgContext = rendererContext.cgContext
-                for fill in fillRects {
-                    let color = fill.isGap ? config.gapFillColor : config.subtitleFillColor
-                    cgContext.setFillColor(color.cgColor)
-                    cgContext.fill(fill.rect)
-                }
-            }
+        guard let config,
+              snapshot.totalFrames > 0,
+              !snapshot.segments.isEmpty else {
+            hideAllNodes()
+            return
+        }
+        let contentWidth = max(
+            frameInput.viewportWidth,
+            (activeBaseContentWidth ?? frameInput.contentWidth)
+                * TimelinePinchLayerTransformPolicy.clampedScaleX(scaleX)
+        )
+        let projection = TimelineSegmentVectorSurfacePlan.projection(
+            totalFrames: snapshot.totalFrames,
+            contentWidth: contentWidth,
+            viewportWidth: frameInput.viewportWidth,
+            projectFrame: projectFrame,
+            topY: config.topY,
+            height: config.height
+        )
+        var visibleIndex = 0
+        var visibleTextCount = 0
+        var visibleArrowCount = 0
+        visibilityGeneration &+= 1
+        nextVisibleNodes.removeAll(keepingCapacity: true)
+        let ownsTransaction = !TimelinePinchSurfaceCoordinator.shared
+            .isApplyingCoordinatedLayerTransaction
+        if ownsTransaction {
             CATransaction.begin()
             CATransaction.setDisableActions(true)
-            self.surfaceLayer.contents = image.cgImage
-            self.surfaceLayer.bounds = CGRect(
+        }
+        let candidateRange =
+            TimelineSegmentVectorSurfacePlan.visibleSegmentIndexRange(
+                segments: visibilityOrderedSegments,
+                frameRange: projection.visibleFrameRange
+            )
+        if let candidateRange {
+            for index in candidateRange {
+                let segment = visibilityOrderedSegments[index]
+                let geometry = projection.geometry(
+                    startFrame: segment.startFrame,
+                    endFrame: segment.endFrame
+                )
+                guard geometry.isVisible else { continue }
+                let node = node(for: segment.id)
+                node.configureIfNeeded(
+                    segment: segment,
+                    documentVersion: snapshot.documentVersion,
+                    config: config,
+                    configurationGeneration: configurationGeneration
+                )
+                node.apply(
+                    screenRect: geometry.screenRect,
+                    config: config
+                )
+                node.visibilityGeneration = visibilityGeneration
+                visibleTextCount += node.fixedTextNodeCount
+                visibleArrowCount += node.fixedArrowNodeCount
+                nextVisibleNodes.append(node)
+                visibleIndex += 1
+            }
+        }
+        for node in visibleNodes
+        where node.visibilityGeneration != visibilityGeneration {
+            node.hide()
+        }
+        if ownsTransaction {
+            CATransaction.commit()
+        }
+        swap(&visibleNodes, &nextVisibleNodes)
+        visibleNodeCount = visibleIndex
+        fixedTextNodeCount = visibleTextCount
+        fixedArrowNodeCount = visibleArrowCount
+    }
+
+    private func node(for segmentID: UUID) -> SegmentNode {
+        if let existing = nodesBySegmentID[segmentID] {
+            return existing
+        }
+        let node = reusableNodes.popLast()
+            ?? SegmentNode(parentLayer: layer)
+        nodesBySegmentID[segmentID] = node
+        return node
+    }
+
+    private func prepareNodesIfNeeded(snapshot: TimelineSnapshot) {
+        guard preparedDocumentVersion != snapshot.documentVersion,
+              let config else {
+            return
+        }
+        // IMPORTANT!! Layer allocation, text assignment and arrow-path
+        // construction happen once while idle. A pinch input only mutates
+        // retained node position/bounds and never creates subtitle UI.
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for segment in visibilityOrderedSegments {
+            let node = node(for: segment.id)
+            node.configureIfNeeded(
+                segment: segment,
+                documentVersion: snapshot.documentVersion,
+                config: config,
+                configurationGeneration: configurationGeneration
+            )
+            node.hide()
+        }
+        CATransaction.commit()
+        preparedDocumentVersion = snapshot.documentVersion
+    }
+
+    private func recycleNodesForDocumentChange() {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for node in nodesBySegmentID.values {
+            node.hide()
+            reusableNodes.append(node)
+        }
+        CATransaction.commit()
+        nodesBySegmentID.removeAll(keepingCapacity: true)
+        visibilityOrderedSegments.removeAll(keepingCapacity: true)
+        visibleNodes.removeAll(keepingCapacity: true)
+        nextVisibleNodes.removeAll(keepingCapacity: true)
+        preparedDocumentVersion = nil
+    }
+
+    private func hideAllNodes() {
+        let ownsTransaction = !TimelinePinchSurfaceCoordinator.shared
+            .isApplyingCoordinatedLayerTransaction
+        if ownsTransaction {
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+        }
+        for node in visibleNodes {
+            node.hide()
+        }
+        if ownsTransaction {
+            CATransaction.commit()
+        }
+        visibleNodes.removeAll(keepingCapacity: true)
+        nextVisibleNodes.removeAll(keepingCapacity: true)
+        visibleNodeCount = 0
+        fixedTextNodeCount = 0
+        fixedArrowNodeCount = 0
+    }
+}
+
+/// GPU vector presentation for clip blocks while a two-finger zoom is live.
+/// The waveform/ruler page remains a retained scaled surface, but clip bounds,
+/// filename glyphs, trim arrows and cut-delete marks are reprojected from
+/// 64-bit project frames in screen space. No clip bitmap is stretched.
+struct TimelineClipSurfaceLayerConfig: Equatable {
+    let topY: CGFloat
+    let height: CGFloat
+    let regularFillColor: UIColor
+    let selectedFillColor: UIColor
+    let regularStrokeColor: UIColor
+    let selectedStrokeColor: UIColor
+    let textColor: UIColor
+    let arrowFillColor: UIColor
+    let arrowStrokeColor: UIColor
+    let deleteFillColor: UIColor
+    let deleteStrokeColor: UIColor
+    let fontSize: CGFloat
+    let arrowWidth: CGFloat
+    let arrowHeight: CGFloat
+    let displayScale: CGFloat
+    let isPlaying: Bool
+}
+
+struct TimelineClipSurfaceHostView: UIViewRepresentable {
+    let renderClock: TimelineRenderClock
+    let config: TimelineClipSurfaceLayerConfig
+    let initialSnapshot: TimelineSnapshot
+    let initialFrameInput: TimelineFrameInput
+
+    func makeUIView(context: Context) -> TimelineClipSurfaceHostUIView {
+        let view = TimelineClipSurfaceHostUIView()
+        view.isUserInteractionEnabled = false
+        view.configure(config)
+        view.seed(snapshot: initialSnapshot, frameInput: initialFrameInput)
+        TimelinePinchSurfaceCoordinator.shared.registerGeometrySurface(view)
+        renderClock.setSegmentSurfaceConsumer(owner: view) {
+            [weak view] snapshot, frameInput in
+            view?.applyFrame(snapshot: snapshot, frameInput: frameInput)
+        }
+        view.onDismantle = { [renderClock, weak view] in
+            guard let view else { return }
+            TimelinePinchSurfaceCoordinator.shared
+                .unregisterGeometrySurface(view)
+            renderClock.removeSegmentSurfaceConsumer(owner: view)
+        }
+        renderClock.requestSettlingTick()
+        return view
+    }
+
+    func updateUIView(
+        _ view: TimelineClipSurfaceHostUIView,
+        context: Context
+    ) {
+        view.configure(config)
+        view.seed(snapshot: initialSnapshot, frameInput: initialFrameInput)
+        renderClock.requestSettlingTick()
+    }
+
+    static func dismantleUIView(
+        _ view: TimelineClipSurfaceHostUIView,
+        coordinator: ()
+    ) {
+        view.onDismantle?()
+    }
+}
+
+@MainActor
+final class TimelineClipSurfaceHostUIView: UIView,
+    TimelinePinchGeometrySurfaceParticipant {
+    private final class ClipNode {
+        let rootLayer = CALayer()
+        private let titleLayer = CATextLayer()
+        private let leadingArrowLayer = CAShapeLayer()
+        private let trailingArrowLayer = CAShapeLayer()
+        private let deleteCircleLayer = CAShapeLayer()
+        private let deleteXLayer = CAShapeLayer()
+        private var clipID = ""
+        private var documentVersion: UInt64?
+        private var configurationGeneration = -1
+        private var isSelected = false
+        private var deletesTrailingBoundary = false
+        var visibilityGeneration = -1
+
+        init(parentLayer: CALayer) {
+            rootLayer.anchorPoint = .zero
+            rootLayer.masksToBounds = false
+            rootLayer.isHidden = true
+            rootLayer.actions = Self.disabledActions
+            parentLayer.addSublayer(rootLayer)
+
+            titleLayer.anchorPoint = .zero
+            titleLayer.alignmentMode = .left
+            titleLayer.truncationMode = .end
+            titleLayer.isWrapped = false
+            titleLayer.actions = Self.disabledActions
+            titleLayer.setAffineTransform(.identity)
+            rootLayer.addSublayer(titleLayer)
+
+            for arrowLayer in [leadingArrowLayer, trailingArrowLayer] {
+                arrowLayer.anchorPoint = CGPoint(x: 0.5, y: 0.5)
+                arrowLayer.lineJoin = .round
+                arrowLayer.lineCap = .round
+                arrowLayer.actions = Self.disabledActions
+                arrowLayer.setAffineTransform(.identity)
+                rootLayer.addSublayer(arrowLayer)
+            }
+
+            deleteCircleLayer.anchorPoint = CGPoint(x: 0.5, y: 0.5)
+            deleteCircleLayer.actions = Self.disabledActions
+            deleteCircleLayer.setAffineTransform(.identity)
+            rootLayer.addSublayer(deleteCircleLayer)
+            deleteXLayer.anchorPoint = CGPoint(x: 0.5, y: 0.5)
+            deleteXLayer.fillColor = nil
+            deleteXLayer.lineCap = .round
+            deleteXLayer.actions = Self.disabledActions
+            deleteXLayer.setAffineTransform(.identity)
+            rootLayer.addSublayer(deleteXLayer)
+        }
+
+        var fixedTextNodeCount: Int {
+            rootLayer.isHidden || titleLayer.isHidden ? 0 : 1
+        }
+
+        var fixedArrowNodeCount: Int {
+            guard !rootLayer.isHidden else { return 0 }
+            return (leadingArrowLayer.isHidden ? 0 : 1)
+                + (trailingArrowLayer.isHidden ? 0 : 1)
+        }
+
+        var fixedDeleteNodeCount: Int {
+            rootLayer.isHidden || deleteCircleLayer.isHidden ? 0 : 1
+        }
+
+        #if DEBUG
+        var visibleWidthForTesting: CGFloat {
+            rootLayer.isHidden ? 0 : rootLayer.bounds.width
+        }
+
+        var fontSizeForTesting: CGFloat {
+            titleLayer.fontSize
+        }
+
+        var fixedChromeUsesIdentityTransformsForTesting: Bool {
+            titleLayer.affineTransform().isIdentity
+                && leadingArrowLayer.affineTransform().isIdentity
+                && trailingArrowLayer.affineTransform().isIdentity
+                && deleteCircleLayer.affineTransform().isIdentity
+                && deleteXLayer.affineTransform().isIdentity
+        }
+        #endif
+
+        func configureIfNeeded(
+            clip: TimelineSnapshot.Clip,
+            documentVersion: UInt64,
+            config: TimelineClipSurfaceLayerConfig,
+            configurationGeneration: Int
+        ) {
+            guard clipID != clip.id
+                    || self.documentVersion != documentVersion
+                    || self.configurationGeneration
+                        != configurationGeneration else {
+                return
+            }
+            clipID = clip.id
+            self.documentVersion = documentVersion
+            self.configurationGeneration = configurationGeneration
+            isSelected = clip.isSelected
+            deletesTrailingBoundary = clip.deletesTrailingBoundary
+
+            rootLayer.backgroundColor = (
+                clip.isSelected
+                    ? config.selectedFillColor
+                    : config.regularFillColor
+            ).cgColor
+            rootLayer.borderColor = (
+                clip.isSelected
+                    ? config.selectedStrokeColor
+                    : config.regularStrokeColor
+            ).cgColor
+            rootLayer.borderWidth = clip.isSelected ? 1.5 : 1
+
+            titleLayer.string = clip.title
+            titleLayer.font = UIFont.systemFont(
+                ofSize: config.fontSize,
+                weight: .semibold
+            )
+            titleLayer.fontSize = config.fontSize
+            titleLayer.foregroundColor = config.textColor.cgColor
+            titleLayer.contentsScale = max(1, config.displayScale)
+
+            leadingArrowLayer.path = Self.arrowPath(
+                edge: .start,
+                width: config.arrowWidth,
+                height: config.arrowHeight
+            )
+            trailingArrowLayer.path = Self.arrowPath(
+                edge: .end,
+                width: config.arrowWidth,
+                height: config.arrowHeight
+            )
+            for arrowLayer in [leadingArrowLayer, trailingArrowLayer] {
+                arrowLayer.fillColor = config.arrowFillColor.cgColor
+                arrowLayer.strokeColor = config.arrowStrokeColor.cgColor
+                arrowLayer.lineWidth = 1
+                arrowLayer.contentsScale = max(1, config.displayScale)
+            }
+
+            let deleteDiameter: CGFloat = 15
+            deleteCircleLayer.bounds = CGRect(
                 x: 0,
                 y: 0,
-                width: baseContentWidth,
-                height: config.height
+                width: deleteDiameter,
+                height: deleteDiameter
             )
-            self.surfaceLayer.position = CGPoint(x: contentOffsetX, y: config.topY)
-            self.surfaceLayer.transform = CATransform3DIdentity
-            self.surfaceLayer.isHidden = false
-            CATransaction.commit()
-            self.rasterDocumentVersion = snapshot.documentVersion
-            self.rasterContentWidth = baseContentWidth
+            deleteCircleLayer.path = UIBezierPath(
+                ovalIn: deleteCircleLayer.bounds
+            ).cgPath
+            deleteCircleLayer.fillColor = config.deleteFillColor.cgColor
+            deleteCircleLayer.strokeColor =
+                config.deleteStrokeColor.cgColor
+            deleteCircleLayer.lineWidth = 1
+            deleteCircleLayer.contentsScale = max(1, config.displayScale)
+
+            let deleteXPath = UIBezierPath()
+            deleteXPath.move(to: CGPoint(x: 5, y: 5))
+            deleteXPath.addLine(to: CGPoint(x: 10, y: 10))
+            deleteXPath.move(to: CGPoint(x: 10, y: 5))
+            deleteXPath.addLine(to: CGPoint(x: 5, y: 10))
+            deleteXLayer.bounds = CGRect(
+                x: 0,
+                y: 0,
+                width: deleteDiameter,
+                height: deleteDiameter
+            )
+            deleteXLayer.path = deleteXPath.cgPath
+            deleteXLayer.strokeColor = UIColor.white.cgColor
+            deleteXLayer.lineWidth = 1.8
+            deleteXLayer.contentsScale = max(1, config.displayScale)
         }
+
+        func apply(
+            screenRect: CGRect,
+            config: TimelineClipSurfaceLayerConfig
+        ) {
+            let rect = SegmentTimelineStaticFillRectPolicy.pixelAlignedRect(
+                screenRect,
+                displayScale: max(1, config.displayScale)
+            )
+            rootLayer.isHidden = false
+            rootLayer.position = rect.origin
+            rootLayer.bounds = CGRect(origin: .zero, size: rect.size)
+
+            let showsArrows = isSelected && !config.isPlaying
+            leadingArrowLayer.isHidden = !showsArrows
+            trailingArrowLayer.isHidden = !showsArrows
+            if showsArrows {
+                let arrowBounds = CGRect(
+                    x: 0,
+                    y: 0,
+                    width: config.arrowWidth,
+                    height: config.arrowHeight
+                )
+                leadingArrowLayer.bounds = arrowBounds
+                trailingArrowLayer.bounds = arrowBounds
+                leadingArrowLayer.position = CGPoint(
+                    x: 0,
+                    y: rect.height / 2
+                )
+                trailingArrowLayer.position = CGPoint(
+                    x: rect.width,
+                    y: rect.height / 2
+                )
+            }
+
+            let titleInset = showsArrows
+                ? config.arrowWidth / 2 + 5
+                : 5
+            titleLayer.isHidden = rect.width < 2
+            titleLayer.position = CGPoint(x: titleInset, y: 3)
+            titleLayer.bounds = CGRect(
+                x: 0,
+                y: 0,
+                width: max(0, rect.width - titleInset * 2),
+                height: max(12, ceil(config.fontSize * 1.35))
+            )
+
+            let showsDelete =
+                deletesTrailingBoundary && rect.maxX >= -8
+            deleteCircleLayer.isHidden = !showsDelete
+            deleteXLayer.isHidden = !showsDelete
+            if showsDelete {
+                let position = CGPoint(x: rect.width, y: 8)
+                deleteCircleLayer.position = position
+                deleteXLayer.position = position
+            }
+            // IMPORTANT!! Only the root bounds encode clip duration. Every
+            // glyph, arrow and delete mark remains an identity-transform child
+            // at a fixed screen-space size.
+        }
+
+        func hide() {
+            rootLayer.isHidden = true
+        }
+
+        private static let disabledActions: [String: CAAction] = [
+            "position": NSNull(),
+            "bounds": NSNull(),
+            "hidden": NSNull(),
+            "path": NSNull(),
+            "transform": NSNull(),
+            "backgroundColor": NSNull(),
+            "borderColor": NSNull(),
+            "borderWidth": NSNull(),
+            "string": NSNull(),
+            "foregroundColor": NSNull()
+        ]
+
+        private static func arrowPath(
+            edge: SubtitleBoundaryEdge,
+            width: CGFloat,
+            height: CGFloat
+        ) -> CGPath {
+            let rect = CGRect(
+                x: 0,
+                y: 0,
+                width: max(1, width),
+                height: max(1, height)
+            )
+            let centerY = rect.midY
+            let headX = edge == .start ? rect.minX : rect.maxX
+            let neckX = edge == .start
+                ? rect.minX
+                    + rect.width
+                    * SubtitleBoundaryArrowMetrics.headToNeckWidthRatio
+                : rect.maxX
+                    - rect.width
+                    * SubtitleBoundaryArrowMetrics.headToNeckWidthRatio
+            let tailX = edge == .start ? rect.maxX : rect.minX
+            let shaftHalfHeight =
+                rect.height
+                * SubtitleBoundaryArrowMetrics.shaftHalfHeightRatio
+            let points = [
+                CGPoint(x: headX, y: centerY),
+                CGPoint(x: neckX, y: rect.minY),
+                CGPoint(x: neckX, y: centerY - shaftHalfHeight),
+                CGPoint(x: tailX, y: centerY - shaftHalfHeight),
+                CGPoint(x: tailX, y: centerY + shaftHalfHeight),
+                CGPoint(x: neckX, y: centerY + shaftHalfHeight),
+                CGPoint(x: neckX, y: rect.maxY)
+            ]
+            let path = CGMutablePath()
+            path.addLines(between: points)
+            path.closeSubpath()
+            return path
+        }
+    }
+
+    private var config: TimelineClipSurfaceLayerConfig?
+    private var configurationGeneration = 0
+    private var lastSnapshot: TimelineSnapshot?
+    private var lastFrameInput: TimelineFrameInput?
+    private var nodesByClipID: [String: ClipNode] = [:]
+    private var reusableNodes: [ClipNode] = []
+    private var visibleNodes: [ClipNode] = []
+    private var nextVisibleNodes: [ClipNode] = []
+    private var visibilityGeneration = 0
+    private var preparedDocumentVersion: UInt64?
+    private var isPinchActive = false
+    private var activeBaseContentWidth: CGFloat?
+    private var activeScaleX: CGFloat = 1
+    private var activeProjectFrame = -1
+    private(set) var visibleNodeCount = 0
+    private(set) var fixedTextNodeCount = 0
+    private(set) var fixedArrowNodeCount = 0
+    private(set) var fixedDeleteNodeCount = 0
+    var onDismantle: (() -> Void)?
+
+    #if DEBUG
+    var firstVisibleNodeWidthForTesting: CGFloat {
+        visibleNodes.first?.visibleWidthForTesting ?? 0
+    }
+
+    var firstVisibleNodeFontSizeForTesting: CGFloat {
+        visibleNodes.first?.fontSizeForTesting ?? 0
+    }
+
+    var visibleChromeUsesIdentityTransformsForTesting: Bool {
+        visibleNodes.allSatisfy {
+            $0.fixedChromeUsesIdentityTransformsForTesting
+        }
+    }
+    #endif
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backgroundColor = .clear
+        isOpaque = false
+        clipsToBounds = true
+        layer.masksToBounds = true
+        layer.actions = [
+            "position": NSNull(),
+            "bounds": NSNull(),
+            "hidden": NSNull(),
+            "transform": NSNull()
+        ]
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not supported")
+    }
+
+    func configure(_ config: TimelineClipSurfaceLayerConfig) {
+        guard config != self.config else { return }
+        self.config = config
+        configurationGeneration &+= 1
+        preparedDocumentVersion = nil
+        if let lastSnapshot {
+            prepareNodesIfNeeded(snapshot: lastSnapshot)
+        }
+        renderCurrentGeometryIfNeeded()
+    }
+
+    func seed(
+        snapshot: TimelineSnapshot,
+        frameInput: TimelineFrameInput
+    ) {
+        if lastSnapshot?.documentVersion != snapshot.documentVersion {
+            recycleNodesForDocumentChange()
+        }
+        lastSnapshot = snapshot
+        lastFrameInput = frameInput
+        visibleNodes.reserveCapacity(snapshot.clips.count)
+        nextVisibleNodes.reserveCapacity(snapshot.clips.count)
+        if !isPinchActive {
+            prepareNodesIfNeeded(snapshot: snapshot)
+        }
+    }
+
+    func applyFrame(
+        snapshot: TimelineSnapshot,
+        frameInput: TimelineFrameInput
+    ) {
+        seed(snapshot: snapshot, frameInput: frameInput)
+        guard isPinchActive else { return }
+        if frameInput.isPlaying {
+            TimelinePinchSurfaceCoordinator.shared
+                .applyPlaybackProjectFrame(frameInput.playheadFrame)
+        }
+    }
+
+    var timelinePinchGeometrySurfaceRole: String {
+        "clip_segment_vector_geometry"
+    }
+
+    var timelinePinchVisibleNodeCount: Int {
+        visibleNodeCount
+    }
+
+    var timelinePinchFixedTextNodeCount: Int {
+        fixedTextNodeCount
+    }
+
+    var timelinePinchFixedArrowNodeCount: Int {
+        fixedArrowNodeCount
+    }
+
+    var timelinePinchFixedDeleteNodeCount: Int {
+        fixedDeleteNodeCount
+    }
+
+    var timelinePinchGeometryProjectFrame: Int {
+        activeProjectFrame
+    }
+
+    var timelinePinchGeometryScaleX: CGFloat {
+        activeScaleX
+    }
+
+    func beginTimelinePinchGeometry(
+        scaleX: CGFloat,
+        projectFrame: Int
+    ) {
+        if !isPinchActive {
+            activeBaseContentWidth = lastFrameInput?.contentWidth
+        }
+        isPinchActive = true
+        applyTimelinePinchGeometry(
+            scaleX: scaleX,
+            projectFrame: projectFrame
+        )
+    }
+
+    func applyTimelinePinchGeometry(
+        scaleX: CGFloat,
+        projectFrame: Int
+    ) {
+        activeScaleX =
+            TimelinePinchLayerTransformPolicy.clampedScaleX(scaleX)
+        activeProjectFrame = max(0, projectFrame)
+        renderCurrentGeometryIfNeeded()
+    }
+
+    func finishTimelinePinchGeometry(
+        scaleX: CGFloat,
+        projectFrame: Int
+    ) {
+        applyTimelinePinchGeometry(
+            scaleX: scaleX,
+            projectFrame: projectFrame
+        )
+    }
+
+    func resetTimelinePinchGeometry() {
+        isPinchActive = false
+        activeScaleX = 1
+        activeProjectFrame = -1
+        activeBaseContentWidth = nil
+        hideAllNodes()
+    }
+
+    private func renderCurrentGeometryIfNeeded() {
+        guard isPinchActive,
+              let lastSnapshot,
+              let lastFrameInput else {
+            return
+        }
+        render(
+            snapshot: lastSnapshot,
+            frameInput: lastFrameInput,
+            scaleX: activeScaleX,
+            projectFrame: activeProjectFrame >= 0
+                ? activeProjectFrame
+                : lastFrameInput.playheadFrame
+        )
+    }
+
+    private func render(
+        snapshot: TimelineSnapshot,
+        frameInput: TimelineFrameInput,
+        scaleX: CGFloat,
+        projectFrame: Int
+    ) {
+        guard let config,
+              snapshot.totalFrames > 0,
+              !snapshot.clips.isEmpty else {
+            hideAllNodes()
+            return
+        }
+        let contentWidth = max(
+            frameInput.viewportWidth,
+            (activeBaseContentWidth ?? frameInput.contentWidth)
+                * TimelinePinchLayerTransformPolicy.clampedScaleX(scaleX)
+        )
+        let projection = TimelineSegmentVectorSurfacePlan.projection(
+            totalFrames: snapshot.totalFrames,
+            contentWidth: contentWidth,
+            viewportWidth: frameInput.viewportWidth,
+            projectFrame: projectFrame,
+            topY: config.topY,
+            height: config.height
+        )
+        visibilityGeneration &+= 1
+        nextVisibleNodes.removeAll(keepingCapacity: true)
+        var visibleTextCount = 0
+        var visibleArrowCount = 0
+        var visibleDeleteCount = 0
+        let ownsTransaction = !TimelinePinchSurfaceCoordinator.shared
+            .isApplyingCoordinatedLayerTransaction
+        if ownsTransaction {
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+        }
+        for clip in snapshot.clips {
+            let geometry = projection.geometry(
+                startFrame: clip.startFrame,
+                endFrame: clip.endFrame
+            )
+            guard geometry.isVisible else { continue }
+            let node = node(for: clip.id)
+            node.configureIfNeeded(
+                clip: clip,
+                documentVersion: snapshot.documentVersion,
+                config: config,
+                configurationGeneration: configurationGeneration
+            )
+            node.apply(screenRect: geometry.screenRect, config: config)
+            node.visibilityGeneration = visibilityGeneration
+            visibleTextCount += node.fixedTextNodeCount
+            visibleArrowCount += node.fixedArrowNodeCount
+            visibleDeleteCount += node.fixedDeleteNodeCount
+            nextVisibleNodes.append(node)
+        }
+        for node in visibleNodes
+        where node.visibilityGeneration != visibilityGeneration {
+            node.hide()
+        }
+        if ownsTransaction {
+            CATransaction.commit()
+        }
+        swap(&visibleNodes, &nextVisibleNodes)
+        visibleNodeCount = visibleNodes.count
+        fixedTextNodeCount = visibleTextCount
+        fixedArrowNodeCount = visibleArrowCount
+        fixedDeleteNodeCount = visibleDeleteCount
+    }
+
+    private func node(for clipID: String) -> ClipNode {
+        if let existing = nodesByClipID[clipID] {
+            return existing
+        }
+        let node = reusableNodes.popLast()
+            ?? ClipNode(parentLayer: layer)
+        nodesByClipID[clipID] = node
+        return node
+    }
+
+    private func prepareNodesIfNeeded(snapshot: TimelineSnapshot) {
+        guard preparedDocumentVersion != snapshot.documentVersion,
+              let config else {
+            return
+        }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for clip in snapshot.clips {
+            let node = node(for: clip.id)
+            node.configureIfNeeded(
+                clip: clip,
+                documentVersion: snapshot.documentVersion,
+                config: config,
+                configurationGeneration: configurationGeneration
+            )
+            node.hide()
+        }
+        CATransaction.commit()
+        preparedDocumentVersion = snapshot.documentVersion
+    }
+
+    private func recycleNodesForDocumentChange() {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for node in nodesByClipID.values {
+            node.hide()
+            reusableNodes.append(node)
+        }
+        CATransaction.commit()
+        nodesByClipID.removeAll(keepingCapacity: true)
+        visibleNodes.removeAll(keepingCapacity: true)
+        nextVisibleNodes.removeAll(keepingCapacity: true)
+        preparedDocumentVersion = nil
+    }
+
+    private func hideAllNodes() {
+        let ownsTransaction = !TimelinePinchSurfaceCoordinator.shared
+            .isApplyingCoordinatedLayerTransaction
+        if ownsTransaction {
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+        }
+        for node in visibleNodes {
+            node.hide()
+        }
+        if ownsTransaction {
+            CATransaction.commit()
+        }
+        visibleNodes.removeAll(keepingCapacity: true)
+        nextVisibleNodes.removeAll(keepingCapacity: true)
+        visibleNodeCount = 0
+        fixedTextNodeCount = 0
+        fixedArrowNodeCount = 0
+        fixedDeleteNodeCount = 0
     }
 }
 

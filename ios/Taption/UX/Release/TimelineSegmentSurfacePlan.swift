@@ -1,16 +1,14 @@
 import CoreGraphics
 import Foundation
 
-/// Slice-2 spine: retained single-surface segment track (#6 north star —
-/// "subtitle track like video: one current-state surface + transform").
+/// GPU-resident subtitle-segment geometry used during continuous pinch.
 ///
-/// Launch-frozen dark flag, default OFF (`AISS_NLE_SEGMENT_SURFACE_LAYER=1`
-/// AND the slice-1 spine flag `AISS_NLE_RENDER_SPINE=1` to enable). The
-/// past retained-tile CALayer experiment was falsified on device
-/// (CPU p95 93.9→97.8, CJK parity) — this path must never default on
-/// without a fresh paired connected-iPad proof.
+/// IMPORTANT!! This is not a bitmap/page scale. Each visible segment owns a
+/// retained CALayer whose screen-space position and bounds width are recomputed
+/// from the exact project frame on every pinch input. Text and arrow children
+/// keep identity transforms and therefore never grow or squash with zoom.
 nonisolated enum TimelineSegmentSurfaceLayerPolicy {
-    nonisolated static let defaultIsEnabled = false
+    nonisolated static let defaultIsEnabled = true
 
     nonisolated static let isSurfaceFlagEnabled: Bool = {
         guard let rawValue = getenv("AISS_NLE_SEGMENT_SURFACE_LAYER") else {
@@ -30,6 +28,243 @@ nonisolated enum TimelineSegmentSurfaceLayerPolicy {
     /// the slice-1 spine to be on as well.
     nonisolated static var isEnabled: Bool {
         isSurfaceFlagEnabled && TimelineRenderSpinePolicy.isEnabled
+    }
+}
+
+nonisolated enum TimelineSegmentVectorSurfacePlan {
+    struct Geometry: Equatable, Sendable {
+        let screenRect: CGRect
+        let isVisible: Bool
+    }
+
+    /// One pinch-sample projection shared by every subtitle segment. The
+    /// frame-to-X transform and fixed-center offset are computed once per
+    /// input callback, never once per block.
+    struct Projection: Equatable, Sendable {
+        let totalFrames: Int
+        let transform: TimelineFrameXTransform
+        let contentOffsetX: CGFloat
+        let visibleBounds: CGRect
+        let topY: CGFloat
+        let height: CGFloat
+
+        func geometry(startFrame: Int, endFrame: Int) -> Geometry {
+            let lower = min(totalFrames, max(0, startFrame))
+            let upper = min(totalFrames, max(lower, endFrame))
+            let minimumX = contentOffsetX + transform.contentX(forFrame: lower)
+            let maximumX = contentOffsetX + transform.contentX(forFrame: upper)
+            let rect = CGRect(
+                x: minimumX,
+                y: topY,
+                width: max(1, maximumX - minimumX),
+                height: height
+            )
+            return Geometry(
+                screenRect: rect,
+                isVisible: rect.intersects(visibleBounds)
+            )
+        }
+
+        /// Exact frame-domain window represented by the viewport plus vector
+        /// overscan. It lets the CALayer host binary-search the immutable
+        /// subtitle snapshot instead of scanning hundreds of off-screen rows
+        /// on every physical pinch sample.
+        var visibleFrameRange: ClosedRange<Int> {
+            let lowerContentX = visibleBounds.minX - contentOffsetX
+            let upperContentX = visibleBounds.maxX - contentOffsetX
+            let lowerFrame = transform.contentFrame(
+                atContentX: lowerContentX,
+                rounding: .down
+            )
+            let upperFrame = transform.contentFrame(
+                atContentX: upperContentX,
+                rounding: .up
+            )
+            return min(lowerFrame, upperFrame)...max(lowerFrame, upperFrame)
+        }
+    }
+
+    /// One document-change preparation pass. Gesture callbacks consume this
+    /// ordering with a binary search and allocate no candidate arrays.
+    static func orderedForVisibility(
+        _ segments: [TimelineSnapshot.Segment]
+    ) -> [TimelineSnapshot.Segment] {
+        segments.sorted { lhs, rhs in
+            let lhsStart = min(lhs.startFrame, lhs.endFrame)
+            let rhsStart = min(rhs.startFrame, rhs.endFrame)
+            if lhsStart != rhsStart {
+                return lhsStart < rhsStart
+            }
+            return max(lhs.startFrame, lhs.endFrame)
+                < max(rhs.startFrame, rhs.endFrame)
+        }
+    }
+
+    /// Returns only segments intersecting the current frame window. `segments`
+    /// must use `orderedForVisibility(_:)`; work is O(log n + visible), not
+    /// O(all subtitles), and the returned range is a stack value.
+    static func visibleSegmentIndexRange(
+        segments: [TimelineSnapshot.Segment],
+        frameRange: ClosedRange<Int>
+    ) -> ClosedRange<Int>? {
+        guard !segments.isEmpty else { return nil }
+        let lowerFrame = min(frameRange.lowerBound, frameRange.upperBound)
+        let upperFrame = max(frameRange.lowerBound, frameRange.upperBound)
+
+        var low = 0
+        var high = segments.count
+        while low < high {
+            let middle = (low + high) / 2
+            let start = min(
+                segments[middle].startFrame,
+                segments[middle].endFrame
+            )
+            if start > lowerFrame {
+                high = middle
+            } else {
+                low = middle + 1
+            }
+        }
+        var startIndex = max(0, low - 1)
+        while startIndex > 0 {
+            let previous = segments[startIndex - 1]
+            guard max(previous.startFrame, previous.endFrame) >= lowerFrame else {
+                break
+            }
+            startIndex -= 1
+        }
+        while startIndex < segments.count {
+            let segment = segments[startIndex]
+            if max(segment.startFrame, segment.endFrame) >= lowerFrame {
+                break
+            }
+            startIndex += 1
+        }
+        guard startIndex < segments.count else { return nil }
+
+        low = startIndex
+        high = segments.count
+        while low < high {
+            let middle = (low + high) / 2
+            let start = min(
+                segments[middle].startFrame,
+                segments[middle].endFrame
+            )
+            if start > upperFrame {
+                high = middle
+            } else {
+                low = middle + 1
+            }
+        }
+        let endIndex = min(segments.count - 1, low - 1)
+        guard endIndex >= startIndex else { return nil }
+        return startIndex...endIndex
+    }
+
+    static func projection(
+        totalFrames: Int,
+        contentWidth: CGFloat,
+        viewportWidth: CGFloat,
+        projectFrame: Int,
+        topY: CGFloat,
+        height: CGFloat,
+        overscan: CGFloat = 64
+    ) -> Projection {
+        let resolvedTotalFrames = max(1, totalFrames)
+        let resolvedContentWidth = max(1, contentWidth)
+        let resolvedViewportWidth = max(1, viewportWidth)
+        let resolvedHeight = max(1, height)
+        let clampedProjectFrame = min(
+            resolvedTotalFrames,
+            max(0, projectFrame)
+        )
+        let transform = TimelineFrameXTransform(
+            contentWidth: resolvedContentWidth,
+            totalFrames: resolvedTotalFrames
+        )
+        let contentOffsetX =
+            resolvedViewportWidth / 2
+            - transform.contentX(forFrame: clampedProjectFrame)
+        let resolvedOverscan = max(0, overscan)
+        return Projection(
+            totalFrames: resolvedTotalFrames,
+            transform: transform,
+            contentOffsetX: contentOffsetX,
+            visibleBounds: CGRect(
+                x: -resolvedOverscan,
+                y: topY,
+                width: resolvedViewportWidth + resolvedOverscan * 2,
+                height: resolvedHeight
+            ),
+            topY: topY,
+            height: resolvedHeight
+        )
+    }
+
+    /// Projects a frame-domain segment directly into the viewport for a pinch
+    /// sample. No ancestor layer scale participates in this calculation.
+    static func geometry(
+        startFrame: Int,
+        endFrame: Int,
+        totalFrames: Int,
+        contentWidth: CGFloat,
+        viewportWidth: CGFloat,
+        projectFrame: Int,
+        topY: CGFloat,
+        height: CGFloat,
+        overscan: CGFloat = 64
+    ) -> Geometry {
+        projection(
+            totalFrames: totalFrames,
+            contentWidth: contentWidth,
+            viewportWidth: viewportWidth,
+            projectFrame: projectFrame,
+            topY: topY,
+            height: height,
+            overscan: overscan
+        ).geometry(startFrame: startFrame, endFrame: endFrame)
+    }
+}
+
+/// Stable 64-bit invalidation token for the retained/vector clip pair. This is
+/// presentation identity only; project timing remains exact `Int` frame data.
+/// A deterministic token lets both pages swap on the same document boundary
+/// without rebuilding either one for ordinary drag/playback samples.
+nonisolated enum TimelineClipSurfaceSnapshotVersion {
+    private static let offsetBasis: UInt64 = 14_695_981_039_346_656_037
+    private static let prime: UInt64 = 1_099_511_628_211
+
+    static func resolve(
+        clips: [TimelineSnapshot.Clip],
+        isPlaying: Bool
+    ) -> UInt64 {
+        var value = offsetBasis
+        mix(isPlaying ? 1 : 0, into: &value)
+        mix(UInt64(clips.count), into: &value)
+        for clip in clips {
+            for byte in clip.id.utf8 {
+                mix(UInt64(byte), into: &value)
+            }
+            for byte in clip.title.utf8 {
+                mix(UInt64(byte), into: &value)
+            }
+            mix(
+                UInt64(bitPattern: Int64(clip.startFrame)),
+                into: &value
+            )
+            mix(
+                UInt64(bitPattern: Int64(clip.endFrame)),
+                into: &value
+            )
+            mix(clip.isSelected ? 1 : 0, into: &value)
+            mix(clip.deletesTrailingBoundary ? 1 : 0, into: &value)
+        }
+        return value
+    }
+
+    private static func mix(_ component: UInt64, into value: inout UInt64) {
+        value ^= component
+        value &*= prime
     }
 }
 

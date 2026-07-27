@@ -109,12 +109,51 @@ enum BottomMenuProgressPresentation {
 }
 
 nonisolated enum BottomMenuStatusPresentation {
+    struct Layout: Equatable {
+        let fontSize: CGFloat
+        let lineHeight: CGFloat
+        let lineSpacing: CGFloat
+        let verticalOffsetY: CGFloat
+
+        var stackHeight: CGFloat {
+            lineHeight * CGFloat(BottomMenuStatusPresentation.maximumVisibleEntryCount)
+                + lineSpacing
+                    * CGFloat(BottomMenuStatusPresentation.maximumVisibleEntryCount - 1)
+        }
+    }
+
     static let maximumVisibleEntryCount = 3
     static let visibleDuration: TimeInterval = 3
     static let rapidDuplicateInterval: TimeInterval = 0.75
-    static let padVerticalOffset: CGFloat = 8
+    static let fontSize: CGFloat = 11
     static let lineHeight: CGFloat = 14
     static let lineSpacing: CGFloat = 2
+    static let standardLayout = Layout(
+        fontSize: fontSize,
+        lineHeight: lineHeight,
+        lineSpacing: lineSpacing,
+        verticalOffsetY: newestLineCenterOffsetY
+    )
+    /// The iPad footer is the 44pt band between the touchpad boundary and the
+    /// device bottom. Three compact rows start at that top boundary, leaving
+    /// the remaining space as bottom margin so the newest row never hugs the
+    /// screen edge.
+    static var padFooterLayout: Layout {
+        let layout = Layout(
+            fontSize: fontSize - 1,
+            lineHeight: 11.5,
+            lineSpacing: 0,
+            verticalOffsetY: 0
+        )
+        let centeredTopMargin =
+            (EditorBottomMenuLayoutMetrics.minimumPadHeight - layout.stackHeight) / 2
+        return Layout(
+            fontSize: layout.fontSize,
+            lineHeight: layout.lineHeight,
+            lineSpacing: layout.lineSpacing,
+            verticalOffsetY: -centeredTopMargin
+        )
+    }
     static var stackHeight: CGFloat {
         lineHeight * CGFloat(maximumVisibleEntryCount)
             + lineSpacing * CGFloat(maximumVisibleEntryCount - 1)

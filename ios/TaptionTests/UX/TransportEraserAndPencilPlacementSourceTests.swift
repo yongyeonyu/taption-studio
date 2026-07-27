@@ -46,6 +46,13 @@ struct TransportEraserAndPencilPlacementSourceTests {
         #expect(pencilBlock.contains("iconScale: 0.66"))
         #expect(pencilBlock.contains("showsAccent: isEditModeActive"))
 
+        let tabTimingBlock = try sourceSlice(
+            rowBody,
+            from: #"accessibilityID: "button.video.tabTiming""#,
+            to: #"accessibilityID: "button.video.nextFrame""#
+        )
+        #expect(tabTimingBlock.contains("firesActionOnTouchDown: true"))
+
         // Both wiring sites keep the every-zoom enable condition and their
         // distinct trace sources.
         let mainMenuSource = try sourceFile("Taption/UI/Release/EditorCanvasView+MainMenuWidgets.swift")

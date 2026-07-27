@@ -292,11 +292,10 @@ struct TimelineRenderSurfaceStaticCacheTests {
     }
 
     @Test @MainActor func staticFillSurfaceCacheReusesTransformedBaseDuringZoomMovement() {
-        // #6 levers A/D dark-flag wiring: while a zoom gesture is in
-        // flight and geometry is transform-only within the crispness
-        // bound, the base raster is repositioned by an exact x-scale
-        // instead of re-rasterizing.
-        #expect(!SegmentTimelineStaticSurfaceTransformWiring.defaultIsEnabled)
+        // IMPORTANT!! Retained-surface transform reuse is the production
+        // default. Every zoom input frame repositions the base raster by an
+        // exact x-scale instead of rebuilding it.
+        #expect(SegmentTimelineStaticSurfaceTransformWiring.defaultIsEnabled)
 
         let segment = SubtitleSegment(index: 1, start: 1, end: 3, text: "Hello")
         let segmentID = segment.id
@@ -363,8 +362,9 @@ struct TimelineRenderSurfaceStaticCacheTests {
         }
         #expect(cache.movementTransformReuseCount == 1)
 
-        // Past the crispness bound (>2x) the reuse is refused and the
-        // surface re-rasters even mid-gesture.
+        // IMPORTANT!! Even a >2x gesture step keeps the base GPU surface.
+        // Crisp re-rasterization is release-only; a mid-gesture rebuild is a
+        // functional 240 Hz regression.
         let pastBound = cache.resolveSurfaces(
             primitives: [primitive(x: 300, width: 600)],
             displayScale: 2,
@@ -374,7 +374,10 @@ struct TimelineRenderSurfaceStaticCacheTests {
                 isMovementInFlight: true
             )
         )
-        #expect(pastBound.rebuildCount == 1)
+        #expect(pastBound.rebuildCount == 0)
+        #expect(pastBound.missCount == 0)
+        #expect(pastBound.stabilityKey == base.stabilityKey + ":transform")
+        #expect(cache.movementTransformReuseCount == 2)
 
         // Structural change (new block identity) mid-gesture re-rasters.
         let structuralID = UUID()
@@ -1904,6 +1907,14 @@ struct TimelineRenderSurfaceStaticCacheTests {
         #expect(
             TransformPolicy.viewportTransform(baseContentWidth: 0, currentContentWidth: 1_000)
                 == .identity
+        )
+    }
+
+    @Test func staticSurfaceTransformFallbackShipsEnabledForPinch() {
+        #expect(SegmentTimelineStaticSurfaceTransformWiring.defaultIsEnabled)
+        #expect(
+            SegmentTimelineStaticSurfaceTransformWiring
+                .maxScaleDriftForCrispReuse == 4_800
         )
     }
 

@@ -121,6 +121,7 @@ struct SubtitleSavedChangeBaseline: Equatable, Sendable {
         in subtitles: [SubtitleSegment],
         updating previous: SubtitleUnsavedChangeSet,
         changedSegmentIDs: Set<UUID>,
+        indexByID: [UUID: Int]? = nil,
         timingTolerance: TimeInterval = 0.0005
     ) -> SubtitleUnsavedChangeSet {
         guard !changedSegmentIDs.isEmpty else { return previous }
@@ -134,7 +135,24 @@ struct SubtitleSavedChangeBaseline: Equatable, Sendable {
         metadataChangedIDs.subtract(changedSegmentIDs)
 
         let tolerance = max(0, timingTolerance)
-        for segment in subtitles where changedSegmentIDs.contains(segment.id) && !segment.isGap {
+        let changedSegments: [SubtitleSegment]
+        if let indexByID {
+            // IMPORTANT!! The direct timing path already owns this exact
+            // revision's ID index. Resolve its one/two changed rows directly
+            // instead of filtering the complete subtitle document.
+            changedSegments = changedSegmentIDs.compactMap { segmentID in
+                guard let offset = indexByID[segmentID],
+                      subtitles.indices.contains(offset) else {
+                    return nil
+                }
+                return subtitles[offset]
+            }
+        } else {
+            changedSegments = subtitles.filter {
+                changedSegmentIDs.contains($0.id)
+            }
+        }
+        for segment in changedSegments where !segment.isGap {
             guard let baseline = snapshotsByID[segment.id] else {
                 timingChangedIDs.insert(segment.id)
                 timingHighlightedIDs.insert(segment.id)

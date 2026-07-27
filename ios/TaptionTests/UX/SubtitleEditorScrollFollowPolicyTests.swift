@@ -90,7 +90,7 @@ struct SubtitleEditorScrollFollowPolicyTests {
             SubtitleEditorScrollFollowPolicy.selectionFollowBehavior(
                 source: .editingEntry,
                 targetReason: .editingSubtitleEditor
-            ) == .top(padding: 0)
+            ) == .center
         )
     }
 
@@ -320,6 +320,52 @@ struct SubtitleEditorScrollFollowPolicyTests {
         )
     }
 
+    @Test func scrubTranscriptFinalHandoffRecentersUnchangedShippingSelection() {
+        let activeID = UUID()
+
+        #expect(
+            SubtitleEditorScrubTranscriptFollowPolicy
+                .finalShippingListHandoffTargetID(
+                    isTimelineScrub: true,
+                    isFinal: true,
+                    activeSubtitleID: activeID,
+                    activeSubtitleSegmentID: nil
+                ) == activeID
+        )
+        #expect(
+            SubtitleEditorScrubTranscriptFollowPolicy
+                .finalShippingListHandoffTargetID(
+                    isTimelineScrub: true,
+                    isFinal: false,
+                    activeSubtitleID: activeID,
+                    activeSubtitleSegmentID: nil
+                ) == nil
+        )
+        #expect(
+            SubtitleEditorScrubTranscriptFollowPolicy
+                .finalShippingListHandoffTargetID(
+                    isTimelineScrub: false,
+                    isFinal: true,
+                    activeSubtitleID: activeID,
+                    activeSubtitleSegmentID: nil
+                ) == nil
+        )
+    }
+
+    @Test func scrubTranscriptFinalHandoffUsesLocalizedSegmentFallback() {
+        let segmentID = UUID()
+
+        #expect(
+            SubtitleEditorScrubTranscriptFollowPolicy
+                .finalShippingListHandoffTargetID(
+                    isTimelineScrub: true,
+                    isFinal: true,
+                    activeSubtitleID: nil,
+                    activeSubtitleSegmentID: segmentID
+                ) == segmentID
+        )
+    }
+
     @MainActor
     @Test func scrubTranscriptSelectionChromeMatchesShippingRowInsets() {
         let frame = SubtitleEditorScrubTranscriptFollowPolicy
@@ -512,7 +558,7 @@ struct SubtitleEditorScrollFollowPolicyTests {
         )
     }
 
-    @Test func editingTargetStaysTopPinnedForEveryNavigationSource() {
+    @Test func dragAndPlaybackKeepEditingTargetAtFixedCenter() {
         #expect(
             SubtitleEditorScrollFollowPolicy.selectionFollowBehavior(
                 source: .timelineTrackpad
@@ -522,22 +568,24 @@ struct SubtitleEditorScrollFollowPolicyTests {
             SubtitleEditorScrollFollowPolicy.selectionFollowBehavior(
                 source: .timelineTrackpad,
                 targetReason: .editingSubtitleEditor
-            ) == .top(padding: 0)
-        )
-        #expect(
-            SubtitleEditorScrollFollowPolicy.selectionFollowBehavior(
-                source: .timelineTrackpad,
-                targetReason: .editingTimeline
-            ) == .top(padding: 0)
-        )
-        #expect(
-            SubtitleEditorScrollFollowPolicy.selectionFollowBehavior(
-                source: .editorSelection
             ) == .center
         )
         #expect(
             SubtitleEditorScrollFollowPolicy.selectionFollowBehavior(
-                source: .boundaryJump
+                source: .globalCanvas,
+                targetReason: .editingTimeline
+            ) == .center
+        )
+        #expect(
+            SubtitleEditorScrollFollowPolicy.selectionFollowBehavior(
+                source: .playback,
+                targetReason: .editingSubtitleEditor
+            ) == .center
+        )
+        #expect(
+            SubtitleEditorScrollFollowPolicy.selectionFollowBehavior(
+                source: .editingEntry,
+                targetReason: .editingSubtitleEditor
             ) == .center
         )
     }

@@ -436,7 +436,9 @@ extension SubtitleEditorRowView {
             iconWidth: speakerIconWidth,
             lineHeight: subtitleDisplayLineHeight,
             action: {
-                selectRowPreservingEditingIfNeeded()
+                // IMPORTANT!! Do not retarget selection/edit mode before
+                // presenting this picker. On iPad that can remove the popover
+                // anchor during presentation and abort the app.
                 speakerPickerLineIndex = lineIndex
             }
         )
@@ -458,7 +460,14 @@ extension SubtitleEditorRowView {
                 currentSpeaker: speakerID,
                 onSelect: { selectedSpeakerID in
                     speakerPickerLineIndex = nil
-                    postSpeakerAssignment(selectedSpeakerID, lineIndex: lineIndex)
+                    // Dismiss the iPad popover before the model update
+                    // selects/rebuilds the target row.
+                    DispatchQueue.main.async {
+                        postSpeakerAssignment(
+                            selectedSpeakerID,
+                            lineIndex: lineIndex
+                        )
+                    }
                 }
             )
             .presentationCompactAdaptation(.popover)
@@ -483,7 +492,11 @@ extension SubtitleEditorRowView {
     }
 
     var currentSpeakerAssignments: [String?] {
-        segment.resolvedSpeakerLineAssignments(lineCount: displayedLineCount)
+        segment.resolvedSpeakerLineAssignments(
+            lineCount: SubtitleMultilineTextPolicy.explicitLineCount(
+                for: draftText
+            )
+        )
     }
 
     var displayedLineCount: Int {

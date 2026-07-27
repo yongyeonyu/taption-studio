@@ -20,10 +20,11 @@ struct TimelineZoomState: Equatable, Sendable {
     static let detailedPinchSensitivity: Double = 0.42
     static let maximumContentWidth: CGFloat = 960_000
 
-    // Scale can change at touch-input cadence during a pinch. Do not attach
-    // file diagnostics to didSet: the 2026-07-26 device package contained 228
-    // mutation rows and three frame-cache rows per change. Explicit, infrequent
-    // setVisibleDuration writes retain their owner diagnostic below.
+    // IMPORTANT!! A continuous pinch previews through the shared retained
+    // CALayer transform and commits this scalar only once on release. Publishing
+    // `scale` at touch-input cadence rebuilt ruler/waveform/clip/subtitle
+    // geometry and left the clip-delete control trailing old frames. Explicit,
+    // infrequent writes retain their owner diagnostic below.
     private(set) var scale: Double
     private var interactionStartScale: Double
 
@@ -130,8 +131,7 @@ struct TimelineZoomState: Equatable, Sendable {
     }
 
     mutating func updatePinch(magnification: CGFloat) {
-        let nextScale = interactionStartScale * max(0.01, Double(magnification))
-        scale = Self.clampedScale(nextScale)
+        scale = pinchPreviewScale(magnification: magnification)
     }
 
     mutating func updateDetailedPinch(
@@ -139,6 +139,42 @@ struct TimelineZoomState: Equatable, Sendable {
         sensitivity: Double = Self.detailedPinchSensitivity
     ) {
         updatePinch(magnification: Self.detailedPinchMagnification(magnification, sensitivity: sensitivity))
+    }
+
+    /// Non-publishing preview used by the live GPU pinch path. Every retained
+    /// surface consumes the resulting width ratio in the same input callback;
+    /// the model scale, undo/persistence observers and SwiftUI layout stay
+    /// untouched until the final gesture sample.
+    func pinchPreviewScale(magnification: CGFloat) -> Double {
+        let nextScale = interactionStartScale * max(0.01, Double(magnification))
+        return Self.clampedScale(nextScale)
+    }
+
+    func detailedPinchPreviewScale(
+        magnification: CGFloat,
+        sensitivity: Double = Self.detailedPinchSensitivity
+    ) -> Double {
+        pinchPreviewScale(
+            magnification: Self.detailedPinchMagnification(
+                magnification,
+                sensitivity: sensitivity
+            )
+        )
+    }
+
+    func detailedPinchEndScale(
+        magnification: CGFloat,
+        fitThreshold: Double = Self.fitPinchThreshold,
+        sensitivity: Double = Self.detailedPinchSensitivity
+    ) -> Double {
+        let rawMagnification = Double(magnification)
+        guard rawMagnification.isFinite, rawMagnification > fitThreshold else {
+            return Self.fitScale
+        }
+        return detailedPinchPreviewScale(
+            magnification: magnification,
+            sensitivity: sensitivity
+        )
     }
 
     mutating func endPinch(magnification: CGFloat, fitThreshold: Double = Self.fitPinchThreshold) {
@@ -294,6 +330,13 @@ struct TimelineZoomState: Equatable, Sendable {
     }
 
     func contentWidth(fitting viewportWidth: CGFloat) -> CGFloat {
+        Self.contentWidth(forScale: scale, fitting: viewportWidth)
+    }
+
+    static func contentWidth(
+        forScale scale: Double,
+        fitting viewportWidth: CGFloat
+    ) -> CGFloat {
         let baseWidth = max(1, viewportWidth)
         let scaledWidth = baseWidth * CGFloat(scale)
         return max(baseWidth, min(Self.maximumContentWidth, scaledWidth))

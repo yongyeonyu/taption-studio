@@ -1,5 +1,6 @@
 import Combine
 import SwiftUI
+import UIKit
 
 nonisolated enum SubtitleGlobalCanvasMarkerHitPolicy {
     static let horizontalHitRadius: CGFloat = 18
@@ -140,9 +141,40 @@ struct SubtitleGlobalCanvasView: View, Equatable {
                 zoomState: zoomState
             )
 
-            Canvas(rendersAsynchronously: false) { context, canvasSize in
-                _ = livePlaybackRevision
-                draw(snapshot: snapshot, in: CGRect(origin: .zero, size: canvasSize), context: context)
+            ZStack(alignment: .topLeading) {
+                Canvas(rendersAsynchronously: false) { context, canvasSize in
+                    _ = livePlaybackRevision
+                    draw(
+                        snapshot: snapshot,
+                        in: CGRect(origin: .zero, size: canvasSize),
+                        context: context
+                    )
+                }
+                .allowsHitTesting(false)
+
+                // IMPORTANT!! The global overview is part of the same live
+                // pinch contract. Its viewport/playhead chrome is a tiny
+                // retained CAShapeLayer overlay updated by the shared pinch
+                // callback, while the hundreds of static mini-map segments
+                // remain untouched.
+                SubtitleGlobalCanvasViewportOverlay(
+                    viewportStartFraction: snapshot.viewportStartFraction,
+                    viewportEndFraction: snapshot.viewportEndFraction,
+                    playheadFraction: snapshot.playheadFraction,
+                    showsPlayhead: showsPlayheadIndicator,
+                    isPinchInteractionActive: zoomState.isPinchInteractionActive,
+                    viewportColor: UIColor(
+                        editorInterfaceSettings.palette.accentPrimaryStroke
+                    ),
+                    playheadColor: UIColor(
+                        (editorInterfaceSettings.whiteModeEnabled
+                            ? editorInterfaceSettings.palette.accentAlert
+                            : editorInterfaceSettings.palette.destructiveAccent)
+                            .opacity(0.96)
+                    )
+                )
+                .frame(width: size.width, height: size.height)
+                .allowsHitTesting(false)
             }
             // The global overview's one-finger drag keeps its direct frame
             // scrub below. A two-finger pinch shares the detailed lanes'
@@ -157,6 +189,8 @@ struct SubtitleGlobalCanvasView: View, Equatable {
                 totalFrames: totalFrames,
                 allowsPan: false,
                 allowsPinch: true,
+                isPlaying: isPlaying,
+                surfaceRole: "subtitle_global_canvas",
                 onUserNavigationStarted: onUserNavigationStarted
             )
             .modifier(
@@ -404,7 +438,6 @@ struct SubtitleGlobalCanvasView: View, Equatable {
             stroke: subtitleHue.opacity(isWhiteMode ? 0.72 : 0.76),
             context: context
         )
-        drawViewport(snapshot: snapshot, in: rect, context: context)
         context.stroke(Path(rect), with: .color(outerStrokeColor), lineWidth: 1)
     }
 
@@ -623,6 +656,187 @@ struct SubtitleGlobalCanvasView: View, Equatable {
         )
         let relative = (snapshot.playheadFraction - snapshot.viewportStartFraction) / viewportSpan
         return max(0, min(1, CGFloat(relative)))
+    }
+}
+
+private struct SubtitleGlobalCanvasViewportOverlay: UIViewRepresentable {
+    let viewportStartFraction: Double
+    let viewportEndFraction: Double
+    let playheadFraction: Double
+    let showsPlayhead: Bool
+    let isPinchInteractionActive: Bool
+    let viewportColor: UIColor
+    let playheadColor: UIColor
+
+    func makeUIView(context: Context) -> SubtitleGlobalCanvasViewportOverlayView {
+        let view = SubtitleGlobalCanvasViewportOverlayView()
+        TimelinePinchSurfaceCoordinator.shared.registerOverlay(view)
+        return view
+    }
+
+    func updateUIView(
+        _ view: SubtitleGlobalCanvasViewportOverlayView,
+        context: Context
+    ) {
+        view.update(
+            viewportStartFraction: viewportStartFraction,
+            viewportEndFraction: viewportEndFraction,
+            playheadFraction: playheadFraction,
+            showsPlayhead: showsPlayhead,
+            isPinchInteractionActive: isPinchInteractionActive,
+            viewportColor: viewportColor,
+            playheadColor: playheadColor
+        )
+    }
+
+    static func dismantleUIView(
+        _ view: SubtitleGlobalCanvasViewportOverlayView,
+        coordinator: ()
+    ) {
+        TimelinePinchSurfaceCoordinator.shared.unregisterOverlay(view)
+    }
+}
+
+@MainActor
+private final class SubtitleGlobalCanvasViewportOverlayView: UIView,
+    TimelinePinchDynamicOverlayParticipant {
+    private let viewportLayer = CAShapeLayer()
+    private let playheadLayer = CAShapeLayer()
+    private var viewportStartFraction = 0.0
+    private var viewportEndFraction = 1.0
+    private var playheadFraction = 0.0
+    private var showsPlayhead = false
+    private var isPinchInteractionActive = false
+    private var appliedPinchScaleX: CGFloat = 1
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backgroundColor = .clear
+        isOpaque = false
+        isUserInteractionEnabled = false
+        viewportLayer.fillColor = nil
+        viewportLayer.lineWidth = 2
+        playheadLayer.fillColor = nil
+        playheadLayer.lineWidth = 1.5
+        for shapeLayer in [viewportLayer, playheadLayer] {
+            shapeLayer.actions = [
+                "path": NSNull(),
+                "position": NSNull(),
+                "bounds": NSNull(),
+                "strokeColor": NSNull(),
+                "hidden": NSNull()
+            ]
+            layer.addSublayer(shapeLayer)
+        }
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) is not supported")
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        updatePaths()
+    }
+
+    func update(
+        viewportStartFraction: Double,
+        viewportEndFraction: Double,
+        playheadFraction: Double,
+        showsPlayhead: Bool,
+        isPinchInteractionActive: Bool,
+        viewportColor: UIColor,
+        playheadColor: UIColor
+    ) {
+        if !TimelinePinchSurfaceCoordinator.shared.isAcceptingPinchInput {
+            self.viewportStartFraction = min(1, max(0, viewportStartFraction))
+            self.viewportEndFraction = min(
+                1,
+                max(self.viewportStartFraction, viewportEndFraction)
+            )
+            self.playheadFraction = min(1, max(0, playheadFraction))
+            self.showsPlayhead = showsPlayhead
+            self.isPinchInteractionActive = isPinchInteractionActive
+            if !isPinchInteractionActive {
+                appliedPinchScaleX = 1
+            }
+        }
+        viewportLayer.strokeColor = viewportColor.cgColor
+        playheadLayer.strokeColor = playheadColor.cgColor
+        updatePaths()
+    }
+
+    var timelinePinchOverlayRole: String {
+        "global_canvas_viewport"
+    }
+
+    func applyTimelinePinchOverlay(scaleX: CGFloat) {
+        isPinchInteractionActive = true
+        appliedPinchScaleX =
+            TimelinePinchLayerTransformPolicy.clampedScaleX(scaleX)
+        updatePaths()
+    }
+
+    func resetTimelinePinchOverlay() {
+        isPinchInteractionActive = false
+        appliedPinchScaleX = 1
+        updatePaths()
+    }
+
+    private func updatePaths() {
+        guard bounds.width > 0, bounds.height > 0 else { return }
+        let scaleX = isPinchInteractionActive ? appliedPinchScaleX : 1
+        let projectedRange =
+            TimelinePinchGlobalViewportProjectionPolicy.projectedRange(
+                baseStart: viewportStartFraction,
+                baseEnd: viewportEndFraction,
+                anchor: playheadFraction,
+                scaleX: scaleX
+            )
+        let startFraction = projectedRange.start
+        let endFraction = projectedRange.end
+        let startX = bounds.minX + bounds.width * CGFloat(startFraction)
+        let endX = bounds.minX + bounds.width * CGFloat(endFraction)
+        var viewportRect = CGRect(
+            x: startX,
+            y: bounds.minY + 2,
+            width: max(2, endX - startX),
+            height: max(1, bounds.height - 5)
+        )
+        if viewportRect.width > 4 {
+            viewportRect = viewportRect
+                .insetBy(dx: 1, dy: 0)
+                .intersection(bounds)
+        }
+        let ownsTransaction = !TimelinePinchSurfaceCoordinator.shared
+            .isApplyingCoordinatedLayerTransaction
+        if ownsTransaction {
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+        }
+        viewportLayer.frame = bounds
+        viewportLayer.path = UIBezierPath(rect: viewportRect).cgPath
+        playheadLayer.frame = bounds
+        playheadLayer.isHidden = !showsPlayhead
+        if showsPlayhead, viewportRect.width > 0, viewportRect.height > 0 {
+            let span = max(0.000_1, endFraction - startFraction)
+            let relative = max(
+                0,
+                min(1, (playheadFraction - startFraction) / span)
+            )
+            let playheadX = viewportRect.minX
+                + viewportRect.width * CGFloat(relative)
+            let path = UIBezierPath()
+            path.move(to: CGPoint(x: playheadX, y: viewportRect.minY))
+            path.addLine(to: CGPoint(x: playheadX, y: viewportRect.maxY))
+            playheadLayer.path = path.cgPath
+        } else {
+            playheadLayer.path = nil
+        }
+        if ownsTransaction {
+            CATransaction.commit()
+        }
     }
 }
 

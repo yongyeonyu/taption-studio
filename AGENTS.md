@@ -149,6 +149,28 @@ technical inputs, not default reading. Old history is available through Git.
   gesture to the exact current project frame and translates the synchronized
   timeline beneath the fixed-center playhead in the same interaction update.
   Moving the playhead away from center is a functional failure.
+- During every two-finger zoom input frame, ruler, waveform, clip segments and
+  cut-delete controls, subtitle blocks/text, active editor, selection chrome
+  and the global overview consume one shared scale around that same fixed
+  project frame. The GPU preview must not publish full layout/model scale per
+  input, pause playback, leave a stale/ghost surface, or wait for release;
+  playback may advance the project frame, and every surface must advance with
+  it before the final scale is committed once.
+- During that zoom, subtitle segments are newly projected as retained GPU
+  vector layers by changing each block's position and bounds width. Scaling a
+  rasterized subtitle page or stretching subtitle text, boundary arrows or
+  touch chrome is a functional failure; glyph, stroke and hit-target sizes
+  remain fixed in screen space while only time-domain segment width changes.
+- Clip segments follow the same zoom rule: every input frame reprojects each
+  visible clip's vector position and bounds from exact project frames. Clip
+  filenames, trim arrows, cut-delete controls, strokes and touch targets keep
+  fixed screen-space sizes. Stretching a clip bitmap or leaving old clip
+  chrome visible as a trailing/ghost surface is a functional failure.
+- Subtitle-boundary and clip-boundary trims keep their destination preview
+  visible on every input frame while video, editor, selection, waveform and
+  both segment lanes consume the same project frame. A missing, stale or
+  release-only trim preview is a functional failure. The document, undo and
+  save state still commit exactly once on release.
 - Ruler, clip, subtitle and empty global-canvas regions support pan and
   two-finger zoom without losing selection, trim or edit semantics.
 - Playback continuously advances the retained project frame from the AVPlayer

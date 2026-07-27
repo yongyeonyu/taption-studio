@@ -103,8 +103,10 @@ struct PadBottomMenuBarView: View {
             let chromeStyle = editorInterfaceSettings.palette
 
             ZStack {
-                BottomMenuStatusLogView(statusMessage: statusMessage)
-                    .offset(y: BottomMenuStatusPresentation.padVerticalOffset)
+                BottomMenuStatusLogView(
+                    statusMessage: statusMessage,
+                    layout: BottomMenuStatusPresentation.padFooterLayout
+                )
 
                 if !locksPlaybackTransportToKeyboardEdge {
                     HStack(alignment: .center, spacing: 18) {

@@ -1423,12 +1423,24 @@ struct SubtitleFrameTrackView: View, Equatable {
         let segmentTopY = (trackHeight / 2) - (segmentBlockHeight / 2)
         let focusesSubtitleSliceTarget = context.sliceEditTarget == .subtitle
         let subtitleSliceHandleCenterY = segmentTopY + segmentBlockHeight / 2
-        // #6 slice-2 (dark-flagged): retained single-surface segment fills
-        // on the spine render clock; nil/empty when the flag is off so the
-        // legacy per-block path is untouched.
+        // IMPORTANT!! Pinch owns a retained vector node per visible subtitle.
+        // Every input sample changes only each node's frame-domain position
+        // and bounds width. Text and boundary arrows keep fixed screen-space
+        // sizes; horizontally scaling the old subtitle page is forbidden.
         let spineSegmentSurfaceConfig: TimelineSegmentSurfaceLayerConfig? = {
             guard TimelineSegmentSurfaceLayerPolicy.isEnabled else { return nil }
             let traitCollection = UITraitCollection.current
+            let resolvedActiveSubtitleID =
+                context.isPlaying ? nil : context.activeSubtitleID
+            let resolvedSelectedSubtitleID =
+                context.isPlaying ? nil : context.selectedSubtitleID
+            let resolvedEditingSubtitleID =
+                SubtitleTimelineEditingHighlightPolicy.paintedEditingHighlightID(
+                    editingSubtitleID: context.editingSubtitleID,
+                    isPlaying: context.isPlaying,
+                    isSelectedSubtitleLoopPlaybackActive:
+                        context.isSelectedSubtitleLoopPlaybackActive
+                )
             return TimelineSegmentSurfaceLayerConfig(
                 topY: segmentTopY,
                 height: segmentBlockHeight,
@@ -1438,6 +1450,29 @@ struct SubtitleFrameTrackView: View, Equatable {
                 subtitleFillColor: UIColor(
                     editorInterfaceSettings.palette.inactiveSegmentFill
                 ).resolvedColor(with: traitCollection),
+                selectedFillColor: UIColor(
+                    editorInterfaceSettings.palette.selectedSubtitleSegmentFill
+                ).resolvedColor(with: traitCollection),
+                inactiveStrokeColor: UIColor(
+                    editorInterfaceSettings.palette.inactiveSegmentStroke
+                ).resolvedColor(with: traitCollection),
+                selectedStrokeColor: UIColor(
+                    editorInterfaceSettings.palette.accentPrimaryStroke
+                ).resolvedColor(with: traitCollection),
+                textColor: UIColor(
+                    editorInterfaceSettings.palette.primaryText.opacity(0.90)
+                ).resolvedColor(with: traitCollection),
+                arrowFillColor: UIColor.white.withAlphaComponent(0.56),
+                arrowStrokeColor: UIColor.black.withAlphaComponent(0.92),
+                activeSegmentID: resolvedActiveSubtitleID,
+                selectedSegmentID: resolvedSelectedSubtitleID,
+                editingSegmentID: resolvedEditingSubtitleID,
+                fontSize: EditorTextScaleMetrics.timelineFontSize(
+                    for: editorInterfaceSettings
+                ),
+                arrowWidth: BoundaryHandleInteractionTuning.arrowVisibleWidth,
+                arrowHeight: BoundaryHandleInteractionTuning.arrowVisibleHeight,
+                arrowInset: BoundaryHandleInteractionTuning.arrowInteriorInset,
                 displayScale: displayScale
             )
         }()
@@ -2212,9 +2247,10 @@ struct SubtitleFrameTrackView: View, Equatable {
                 displayScale: displayScale
             )
             let c122StaticFillPrimitives = staticRenderPreparation.payload.staticFillPrimitives
-            // #6 levers A/D (dark-flagged): during a continuous zoom
-            // gesture the fill surface cache reuses its base raster via an
-            // exact x-scale transform; settle re-rasterizes once, crisp.
+            // IMPORTANT!! This is settled/fallback artwork only. During pinch
+            // the old subtitle page is hidden and the retained vector host
+            // redraws block bounds with fixed-size text/arrows. No input frame
+            // may re-raster or horizontally scale this fallback surface.
             let c122StaticFillSurfaceResolution = staticFillSurfaceCache.resolveSurfaces(
                 primitives: c122StaticFillPrimitives,
                 displayScale: displayScale,

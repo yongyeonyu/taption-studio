@@ -146,7 +146,18 @@ struct SubtitleSegmentMergeProposal: Identifiable, Equatable, Sendable {
             return nil
         case .singleEdge:
             let allSourceRows = dragContext?.rows ?? orderedSubtitleRows(from: subtitles)
-            let sourceRows = realRowsContext?.rows ?? allSourceRows.filter { !$0.isGap }
+            let resolvedRealRowsContext: SubtitleBoundaryDragContext?
+            let sourceRows: [SubtitleSegment]
+            if let realRowsContext {
+                sourceRows = realRowsContext.rows
+                resolvedRealRowsContext = realRowsContext
+            } else if allSourceRows.contains(where: \.isGap) {
+                sourceRows = allSourceRows.filter { !$0.isGap }
+                resolvedRealRowsContext = nil
+            } else {
+                sourceRows = allSourceRows
+                resolvedRealRowsContext = dragContext
+            }
             // Boundary dragging only needs the resulting frame ranges to decide
             // which neighboring rows are covered. Avoid materializing and copying
             // every subtitle into `previewSubtitles` on every finger update; the
@@ -159,7 +170,7 @@ struct SubtitleSegmentMergeProposal: Identifiable, Equatable, Sendable {
                 fps: fps,
                 totalFrames: totalFrames,
                 behavior: behavior,
-                context: realRowsContext,
+                context: resolvedRealRowsContext,
                 enableMagnetSnapping: enableMagnetSnapping,
                 magnetSnappingStrengthStep: magnetSnappingStrengthStep
             )
@@ -177,10 +188,12 @@ struct SubtitleSegmentMergeProposal: Identifiable, Equatable, Sendable {
                   let keepRange = previewRanges[segmentID] else {
                 return nil
             }
+            let coveredIDSet = Set(coveredSegmentIDs)
             let selectedSegmentIDs = sourceRows
                 .map(\.id)
-                .filter { $0 == segmentID || coveredSegmentIDs.contains($0) }
-            let selectedSegments = sourceRows.filter { selectedSegmentIDs.contains($0.id) }
+                .filter { $0 == segmentID || coveredIDSet.contains($0) }
+            let selectedIDSet = Set(selectedSegmentIDs)
+            let selectedSegments = sourceRows.filter { selectedIDSet.contains($0.id) }
             return SubtitleSegmentMergeProposal(
                 leftSegmentID: selectedSegmentIDs.first ?? segmentID,
                 rightSegmentID: selectedSegmentIDs.last ?? segmentID,
@@ -298,15 +311,21 @@ struct SubtitleSegmentMergeProposal: Identifiable, Equatable, Sendable {
             return false
         }
         let coveredIDSet = Set(coveredSegmentIDs)
-        for coveredIndex in rows.indices where coveredIDSet.contains(rows[coveredIndex].id) {
-            let lower = min(draggedIndex, coveredIndex)
-            let upper = max(draggedIndex, coveredIndex)
-            guard lower + 1 < upper else { continue }
-            if rows[(lower + 1)..<upper].contains(where: \.isGap) {
-                return true
+        var firstCoveredIndex = Int.max
+        var lastCoveredIndex = Int.min
+        for index in rows.indices where coveredIDSet.contains(rows[index].id) {
+            if index < firstCoveredIndex {
+                firstCoveredIndex = index
+            }
+            if index > lastCoveredIndex {
+                lastCoveredIndex = index
             }
         }
-        return false
+        guard firstCoveredIndex != Int.max else { return false }
+        let lower = min(draggedIndex, firstCoveredIndex)
+        let upper = max(draggedIndex, lastCoveredIndex)
+        guard lower + 1 < upper else { return false }
+        return rows[(lower + 1)..<upper].contains(where: \.isGap)
     }
 
     private static func maxEndFrame(in ranges: [UUID: SubtitleBoundaryFrameRange]) -> Int {

@@ -148,7 +148,7 @@ struct TimelineTrackpadView: View {
                     },
                     onTwoFingerSliceVisualOffsetChanged: onTwoFingerSliceVisualOffsetChanged,
                     onPinchBegan: {
-                        beginPinch()
+                        beginPinch(layout: layout)
                     },
                     onPinchChanged: { magnification in
                         updatePinch(magnification, layout: layout)
@@ -391,26 +391,67 @@ struct TimelineTrackpadView: View {
         TimelineDragPerformanceTrace.end(trace)
     }
 
-    private func beginPinch() {
+    private func beginPinch(layout: TimelineViewportLayout) {
+        let baseScale = zoomState.scale
         viewportState.releasePlaybackFollow()
         zoomState.beginPinch()
+        TimelinePinchSurfaceCoordinator.shared.begin(
+            sourceRole: "timeline_trackpad",
+            isPlaying: isPlaying,
+            projectFrame: videoState.currentFrame,
+            baseScale: baseScale
+        )
     }
 
     private func updatePinch(_ magnification: CGFloat, layout: TimelineViewportLayout) {
-        zoomState.updateDetailedPinch(
+        let previewScale = zoomState.detailedPinchPreviewScale(
             magnification: magnification,
             sensitivity: Self.trackpadDetailedPinchSensitivity
         )
-        alignViewportToPlayhead(layout: layout)
+        TimelinePinchSurfaceCoordinator.shared.update(
+            sourceRole: "timeline_trackpad",
+            scaleX: pinchScaleX(for: previewScale, layout: layout),
+            projectFrame: videoState.currentFrame
+        )
     }
 
     private func finishPinch(_ magnification: CGFloat, layout: TimelineViewportLayout) {
+        let targetScale = zoomState.detailedPinchEndScale(
+            magnification: magnification,
+            fitThreshold: Self.trackpadFitPinchThreshold,
+            sensitivity: Self.trackpadDetailedPinchSensitivity
+        )
+        TimelinePinchSurfaceCoordinator.shared.finish(
+            sourceRole: "timeline_trackpad",
+            scaleX: pinchScaleX(for: targetScale, layout: layout),
+            projectFrame: videoState.currentFrame,
+            targetScale: targetScale
+        )
         zoomState.endDetailedPinch(
             magnification: magnification,
             fitThreshold: Self.trackpadFitPinchThreshold,
             sensitivity: Self.trackpadDetailedPinchSensitivity
         )
         alignViewportToPlayhead(layout: layout)
+    }
+
+    private func pinchScaleX(
+        for targetScale: Double,
+        layout: TimelineViewportLayout
+    ) -> CGFloat {
+        let targetContentWidth = TimelineZoomState.contentWidth(
+            forScale: targetScale,
+            fitting: layout.viewportWidth
+        )
+        let committedBaseContentWidth = TimelineZoomState.contentWidth(
+            forScale: zoomState.scale,
+            fitting: layout.viewportWidth
+        )
+        // IMPORTANT!! `layout.contentWidth` may still be materializing the
+        // preceding release when a rapid next pinch begins. Derive this
+        // gesture's relative scale from its committed model base instead, so
+        // the coordinator can compose it onto the GPU page already visible.
+        return targetContentWidth / max(1, committedBaseContentWidth)
     }
 
     private func beginPlayheadDrag(

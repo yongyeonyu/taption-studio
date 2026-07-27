@@ -41,10 +41,22 @@ enum TimelineDragSession: Equatable, Sendable {
     }
 }
 
-struct SubtitleBoundaryDragContext: Equatable, Sendable {
+nonisolated struct SubtitleBoundaryDragContext: Equatable, Sendable {
+    struct BoundaryLookupCandidate: Equatable, Sendable {
+        let rowIndex: Int
+        let frame: Int
+        let edge: SubtitleBoundaryEdge
+        let isAttached: Bool
+    }
+
     let rows: [SubtitleSegment]
     let ranges: [UUID: SubtitleBoundaryFrameRange]
     let rowIndexByID: [UUID: Int]
+    let realRowIndices: [Int]
+    let realRowStartFrames: [Int]
+    let realRowPrefixMaxEndFrames: [Int]
+    let orderedBoundaryCandidates: [BoundaryLookupCandidate]
+    let orderedAttachedBoundaryCandidates: [BoundaryLookupCandidate]
     let maxEndFrame: Int
     let normalizedFPS: Double
     let totalFrames: Int
@@ -63,6 +75,71 @@ struct SubtitleBoundaryDragContext: Equatable, Sendable {
             rowIndexByID[row.id] = index
         }
         self.rowIndexByID = rowIndexByID
+        var realRowIndices: [Int] = []
+        var realRowStartFrames: [Int] = []
+        var realRowPrefixMaxEndFrames: [Int] = []
+        var boundaryCandidates: [BoundaryLookupCandidate] = []
+        realRowIndices.reserveCapacity(rows.count)
+        realRowStartFrames.reserveCapacity(rows.count)
+        realRowPrefixMaxEndFrames.reserveCapacity(rows.count)
+        boundaryCandidates.reserveCapacity(rows.count * 2)
+        var prefixMaxEndFrame = 0
+        for (index, row) in rows.enumerated() where !row.isGap {
+            guard let range = ranges[row.id] else { continue }
+            realRowIndices.append(index)
+            realRowStartFrames.append(range.startFrame)
+            prefixMaxEndFrame = max(prefixMaxEndFrame, range.endFrame)
+            realRowPrefixMaxEndFrames.append(prefixMaxEndFrame)
+
+            let startAttached: Bool
+            if index > 0,
+               !rows[index - 1].isGap,
+               let previousRange = ranges[rows[index - 1].id] {
+                startAttached =
+                    abs(previousRange.endFrame - range.startFrame) <= 1
+            } else {
+                startAttached = false
+            }
+            let endAttached: Bool
+            if index + 1 < rows.count,
+               !rows[index + 1].isGap,
+               let nextRange = ranges[rows[index + 1].id] {
+                endAttached =
+                    abs(nextRange.startFrame - range.endFrame) <= 1
+            } else {
+                endAttached = false
+            }
+            boundaryCandidates.append(
+                BoundaryLookupCandidate(
+                    rowIndex: index,
+                    frame: range.startFrame,
+                    edge: .start,
+                    isAttached: startAttached
+                )
+            )
+            boundaryCandidates.append(
+                BoundaryLookupCandidate(
+                    rowIndex: index,
+                    frame: range.endFrame,
+                    edge: .end,
+                    isAttached: endAttached
+                )
+            )
+        }
+        boundaryCandidates.sort {
+            if $0.frame != $1.frame {
+                return $0.frame < $1.frame
+            }
+            if $0.rowIndex != $1.rowIndex {
+                return $0.rowIndex < $1.rowIndex
+            }
+            return $0.edge == .start && $1.edge == .end
+        }
+        self.realRowIndices = realRowIndices
+        self.realRowStartFrames = realRowStartFrames
+        self.realRowPrefixMaxEndFrames = realRowPrefixMaxEndFrames
+        orderedBoundaryCandidates = boundaryCandidates
+        orderedAttachedBoundaryCandidates = boundaryCandidates.filter(\.isAttached)
         // Invariant for the lifetime of a drag (ranges are a fixed snapshot),
         // so precompute once here instead of rescanning ranges every tick.
         self.maxEndFrame = SubtitleBoundaryAdjustment.maxEndFrame(ranges)
@@ -128,6 +205,26 @@ enum SubtitleBoundaryAdjustment {
     ) -> SubtitleBoundaryDragContext {
         let normalizedFPS = FrameClockSync.normalizeFPS(fps)
         let rows = SubtitleTimelineRows.renumber(subtitles)
+        let ranges = frameRangesByID(from: rows, fps: normalizedFPS)
+        return SubtitleBoundaryDragContext(
+            rows: rows,
+            ranges: ranges,
+            normalizedFPS: normalizedFPS,
+            totalFrames: max(1, totalFrames)
+        )
+    }
+
+    /// Lightweight read/resolve context for one-shot commands such as the
+    /// transport `I` alignment action. Persistent indices are not rewritten:
+    /// already-ordered documents reuse their array storage and unsorted input
+    /// is sorted once only when required.
+    nonisolated static func lookupContext(
+        from subtitles: [SubtitleSegment],
+        fps: Double,
+        totalFrames: Int
+    ) -> SubtitleBoundaryDragContext {
+        let normalizedFPS = FrameClockSync.normalizeFPS(fps)
+        let rows = SubtitleTimelineRows.ordered(subtitles)
         let ranges = frameRangesByID(from: rows, fps: normalizedFPS)
         return SubtitleBoundaryDragContext(
             rows: rows,
@@ -248,7 +345,8 @@ enum SubtitleBoundaryAdjustment {
         context: SubtitleBoundaryDragContext? = nil,
         enableMagnetSnapping: Bool = true,
         magnetSnappingStrengthStep: Int = EditorInterfaceSettings.defaultMagnetSnappingStrengthStep,
-        allowAttachedGapPairing: Bool = false
+        allowAttachedGapPairing: Bool = false,
+        renumberResult: Bool = true
     ) -> [SubtitleSegment] {
         let adjustment = resolvedFrameAdjustment(
             from: subtitles,
@@ -280,7 +378,9 @@ enum SubtitleBoundaryAdjustment {
                 end: FrameClockSync.time(for: range.endFrame, fps: normalizedFPS)
             )
         }
-        return SubtitleTimelineRows.renumber(rows)
+        return renumberResult
+            ? SubtitleTimelineRows.renumber(rows)
+            : SubtitleTimelineRows.ordered(rows)
     }
 
     static func movedFrameRanges(

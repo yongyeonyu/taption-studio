@@ -27,9 +27,10 @@ proof and logs in Git or `ios/Reports/`.
   direct owner touch at all zoom levels and in normal, software-keyboard and
   external-keyboard edit modes; automated paired captures remain model-route
   equivalent, not physical touch injection.
-- On build 637, visually confirm that an active subtitle-editor row is pinned
-  to the top and that its timeline segment presents exactly one top-aligned
-  text surface while the software keyboard is visible.
+- On build 645, visually confirm that an active subtitle-editor row remains on
+  one exact vertical center through drag and final retained-surface handoff,
+  while its timeline segment presents exactly one top-aligned text surface
+  with the software keyboard visible.
 - Treat that full-surface live synchronization as the prerequisite for every
   240 Hz benchmark. Never trade it away to meet a frame budget.
 - Before waveform loading completes, ruler ticks, empty waveform grid, clip
@@ -69,6 +70,20 @@ proof and logs in Git or `ios/Reports/`.
 - Verify clip shorten/extend, cut deletion after reopen, global-canvas
   pan/pinch, playback and subtitle synchronization with current-session
   connected-iPad evidence.
+- On build 645, repeat two-finger zoom while paused and while
+  playing across ruler, waveform, clip, subtitle and global-canvas start
+  surfaces. Require `timeline_pinch_gpu_transform_budget` status `pass`, zero
+  over-4.166ms callbacks, equal retained-surface frames/scales, live mini-map
+  viewport motion and no trailing/ghost clip cut-delete `×`. A release-only
+  update or playback pause is a functional failure regardless of timing.
+- On build 645, confirm the first leading and final trailing clip-trim arrows
+  are fully visible and accept direct touch across the supported zoom range.
+- On build 645, confirm repeated short drags that remain inside one subtitle
+  keep the selected subtitle-editor row at one exact vertical center before,
+  during and after every retained-surface handoff.
+- On build 645, confirm subtitle- and clip-boundary destination previews remain
+  visible and frame-synchronized on every trim input, with one model/undo/save
+  commit only when the gesture ends.
 - Verify actual video pixels in the preview on the connected iPad. App-internal
   `drawHierarchy` screenshots omit `AVPlayerLayer` content and cannot establish
   either success or failure. Build 626 system-compositor UI capture attempts
@@ -111,6 +126,38 @@ proof and logs in Git or `ios/Reports/`.
   translation, search/chapter/style presets and project synchronization.
 - Each adopted feature must be reimplemented against current owners, focused
   tests and current-device behavior before its rescue branch can be deleted.
+
+### Chatterbox user-voice TTS in the Voice menu
+
+- Base the spike on Resemble AI's official
+  `resemble-ai/chatterbox` repository, pin the audited upstream commit and
+  retain its MIT notice. Preserve the model's PerTh watermark in every
+  generated artifact.
+- Treat "voice learning" as explicit local voice-profile enrollment from a
+  consented reference recording. Upstream Chatterbox performs zero-shot voice
+  cloning from reference audio; do not present this as device-side model
+  training unless a separate fine-tuning implementation is approved.
+- Add `My Voice` to the existing Voice menu with record/import, quality check,
+  preview, rename, re-record and irreversible delete actions. Store reference
+  audio and derived conditioning data locally by default, never upload without
+  a separate explicit consent step, and expose provenance/watermark disclosure.
+- Introduce a `VoiceSynthesisEngine` boundary instead of coupling UI to
+  PyTorch. First gate an iOS-native Core ML/Metal port: Chatterbox-Nano
+  (110M, English) is the constrained-device candidate; Multilingual V3
+  (500M, Korean and other supported languages) requires separate memory,
+  thermal, model-download and latency acceptance. The upstream Python/PyTorch
+  package is reference code and must not be embedded as an unsupported iOS
+  runtime.
+- Generate the selected subtitle or Script-mode range asynchronously, support
+  cancel/retry, and install successful PCM/audio output as the existing
+  `VoiceScriptRecordingArtifact` so current per-segment export and mixdown
+  remain the single audio-document path. Generation must not alter subtitle
+  frame timing, text, selection or timeline synchronization.
+- Ship no model route until focused tests prove availability/fallback,
+  consent/deletion, deterministic artifact ownership, project reopen and
+  export. Physical iPad+iPhone gates must report first/warm generation latency,
+  real-time factor, peak RSS, thermal state, output duration, interruption
+  recovery, offline behavior and audible owner-approved voice similarity.
 
 ## Acceptance rules
 

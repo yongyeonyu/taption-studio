@@ -813,23 +813,44 @@ extension EditorCanvasView {
             videoState.currentFrame,
             totalFrames: timelineTotalFrames
         )
+        let isMainTransport = source == "main_playback_transport"
+        let actionStartedAt = ProcessInfo.processInfo.systemUptime
+
+        // IMPORTANT!! Alignment must mutate the shared project frame before
+        // diagnostic formatting or flushing. Logging is evidence, never an
+        // input-to-visible-update gate.
+        handleTabPressed(source: source)
+        let actionElapsedMS = max(
+            0,
+            ProcessInfo.processInfo.systemUptime - actionStartedAt
+        ) * 1_000
         var fields: [String: AutomationLogValue] = [
             "playhead_frame": .int(playheadFrame),
             "slice_edit_target": .string(timelineSliceEditTarget.rawValue),
-            "touch_window_kind": .string("two_finger_tap")
+            "touch_window_kind": .string(
+                isMainTransport ? "one_finger_button" : "two_finger_tap"
+            ),
+            "input_surface": .string(
+                isMainTransport ? "main_playback_transport" : "timeline_trackpad"
+            ),
+            "activation_policy": .string(
+                isMainTransport ? "touch_down" : "gesture_terminal"
+            ),
+            "action_elapsed_ms": .double(actionElapsedMS)
         ]
-        if Self.isTrackpadPhysicalUITouchContextActive {
+        if !isMainTransport, Self.isTrackpadPhysicalUITouchContextActive {
             fields["touch_event_source"] = .string("ui_touch")
             fields["touch_surface_event_path"] = .string("physical_uikit_callback")
         }
         logEditorInteractionTrace(
-            action: "trackpad_two_finger_tab_timing",
-            phase: "requested",
+            action: isMainTransport
+                ? "main_transport_tab_timing"
+                : "trackpad_two_finger_tab_timing",
+            phase: "action_completed",
             source: source,
             fields: fields,
-            flush: true
+            flush: false
         )
-        handleTabPressed(source: source)
     }
 
     func requestSelectedNLEClipSplitIfAvailable(

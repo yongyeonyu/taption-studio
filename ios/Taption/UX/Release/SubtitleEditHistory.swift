@@ -189,13 +189,34 @@ struct SubtitleEditHistory: Equatable, Codable {
         beforeNLE: NLETimelineEditSnapshot? = nil,
         afterNLE: NLETimelineEditSnapshot? = nil
     ) {
-        guard before != after || beforeNLE != afterNLE else { return }
-        let delta = SubtitleEditHistoryDelta.make(
+        if let boundedDelta = SubtitleEditHistoryDelta.make(
             before: before,
             after: after,
             beforeRange: beforeRange,
             afterRange: afterRange
-        ) ?? SubtitleEditHistoryDelta.make(before: before, after: after)
+        ) {
+            // IMPORTANT!! A bounded timing edit already supplies its exact
+            // splice. Comparing both complete documents before using it made a
+            // late-project `I` press walk all 643 rows on the input frame.
+            guard boundedDelta.removed != boundedDelta.inserted
+                    || beforeNLE != afterNLE else {
+                return
+            }
+            registerChange(
+                delta: boundedDelta,
+                beforeNLE: beforeNLE,
+                afterNLE: afterNLE,
+                beforeMarkers: nil,
+                afterMarkers: nil,
+                beforeSourceOverlays: nil,
+                afterSourceOverlays: nil
+            )
+            return
+        }
+
+        // Fail open for callers whose ranges cannot describe the documents.
+        guard before != after || beforeNLE != afterNLE else { return }
+        let delta = SubtitleEditHistoryDelta.make(before: before, after: after)
         registerChange(
             delta: delta,
             beforeNLE: beforeNLE,

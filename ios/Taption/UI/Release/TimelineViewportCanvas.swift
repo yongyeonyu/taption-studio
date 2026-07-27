@@ -1055,12 +1055,25 @@ struct TimelineViewportCanvas<Content: View>: View {
     let contentInvalidationID: AnyHashable?
     let retainedContentIdentity: AnyHashable?
     let content: (TimelineViewportLayout, CGSize) -> Content
+    /// A separately retained interactive page for artwork that must be hidden
+    /// and replaced by frame-projected vector geometry during pinch. Keeping
+    /// it out of the waveform/ruler page lets those base pixels remain visible.
+    let retainedOverlaySurfaceRole: String?
+    let retainedOverlayContentInvalidationID: AnyHashable?
+    let retainedOverlayContent:
+        ((TimelineViewportLayout, CGSize) -> AnyView)?
+    /// Small stateful preview overlays (for example a trim ghost) must be able
+    /// to redraw immediately without waiting for retained-page materialization.
+    let foregroundContent:
+        ((TimelineViewportLayout, CGSize) -> AnyView)?
     let playTimePublisher: PassthroughSubject<(currentTime: TimeInterval, currentFrame: Int), Never>?
     // Slice-2 spine (dark-flagged): document segments + version feeding the
     // engine snapshot, and the retained segment surface config for the host.
     let spineSegments: [TimelineSnapshot.Segment]
+    let spineClips: [TimelineSnapshot.Clip]
     let spineDocumentVersion: UInt64
     let spineSegmentSurface: TimelineSegmentSurfaceLayerConfig?
+    let spineClipSurface: TimelineClipSurfaceLayerConfig?
 
     @State private var isPlayheadScrubbing = false
     @State private var localPlayheadFrame: Double = 0
@@ -1107,10 +1120,18 @@ struct TimelineViewportCanvas<Content: View>: View {
         canonicalLaneViewportWidth: CGFloat? = nil,
         contentInvalidationID: AnyHashable? = nil,
         retainedContentIdentity: AnyHashable? = nil,
+        retainedOverlaySurfaceRole: String? = nil,
+        retainedOverlayContentInvalidationID: AnyHashable? = nil,
+        retainedOverlayContent:
+            ((TimelineViewportLayout, CGSize) -> AnyView)? = nil,
+        foregroundContent:
+            ((TimelineViewportLayout, CGSize) -> AnyView)? = nil,
         playTimePublisher: PassthroughSubject<(currentTime: TimeInterval, currentFrame: Int), Never>? = nil,
         spineSegments: [TimelineSnapshot.Segment] = [],
+        spineClips: [TimelineSnapshot.Clip] = [],
         spineDocumentVersion: UInt64 = 0,
         spineSegmentSurface: TimelineSegmentSurfaceLayerConfig? = nil,
+        spineClipSurface: TimelineClipSurfaceLayerConfig? = nil,
         @ViewBuilder content: @escaping (TimelineViewportLayout, CGSize) -> Content
     ) {
         self.videoState = videoState
@@ -1144,10 +1165,17 @@ struct TimelineViewportCanvas<Content: View>: View {
         self.canonicalLaneViewportWidth = canonicalLaneViewportWidth
         self.contentInvalidationID = contentInvalidationID
         self.retainedContentIdentity = retainedContentIdentity
+        self.retainedOverlaySurfaceRole = retainedOverlaySurfaceRole
+        self.retainedOverlayContentInvalidationID =
+            retainedOverlayContentInvalidationID
+        self.retainedOverlayContent = retainedOverlayContent
+        self.foregroundContent = foregroundContent
         self.playTimePublisher = playTimePublisher
         self.spineSegments = spineSegments
+        self.spineClips = spineClips
         self.spineDocumentVersion = spineDocumentVersion
         self.spineSegmentSurface = spineSegmentSurface
+        self.spineClipSurface = spineClipSurface
         self.content = content
     }
 
@@ -1159,7 +1187,7 @@ struct TimelineViewportCanvas<Content: View>: View {
             totalFrames: max(1, totalFrames),
             fps: videoState.normalizedFPS,
             segments: spineSegments,
-            clips: []
+            clips: spineClips
         )
     }
 
@@ -1322,13 +1350,26 @@ struct TimelineViewportCanvas<Content: View>: View {
             )
             ZStack(alignment: .topLeading) {
                 if TimelineRenderSpinePolicy.isEnabled, let spineSegmentSurface {
-                    // Slice-2 spine (dark by default): retained single-surface
-                    // segment fills, mounted below the SwiftUI content so
-                    // text/chrome draw above; moved per tick by layer
-                    // transform from the same spine render clock.
+                    // IMPORTANT!! Pinch-only retained vector subtitle nodes.
+                    // The host is below the settled SwiftUI page; while pinch
+                    // is active that old page is hidden and these nodes redraw
+                    // segment bounds, fixed-size text and fixed-size arrows
+                    // from the same project frame on every input callback.
                     TimelineSegmentSurfaceHostView(
                         renderClock: spineRenderClock,
-                        config: spineSegmentSurface
+                        config: spineSegmentSurface,
+                        initialSnapshot: makeSpineSnapshot(),
+                        initialFrameInput: TimelineFrameInput(
+                            playheadTime: videoState.currentTime,
+                            playheadFrame: FrameClockSync.clampedFrame(
+                                Int(renderFrame.rounded()),
+                                totalFrames: max(1, totalFrames)
+                            ),
+                            contentOffsetX: layout.contentOffsetX,
+                            contentWidth: layout.contentWidth,
+                            viewportWidth: layout.viewportWidth,
+                            isPlaying: isInterpolatingPlayback
+                        )
                     )
                     .frame(width: laneViewportWidth, height: proxy.size.height)
                     .allowsHitTesting(false)
@@ -1363,6 +1404,100 @@ struct TimelineViewportCanvas<Content: View>: View {
                     invalidatingContent(layout: layout, size: laneSize)
                         .frame(width: layout.contentWidth, height: proxy.size.height)
                         .offset(x: layout.contentOffsetX)
+                }
+
+                if TimelineRenderSpinePolicy.isEnabled,
+                   let spineClipSurface {
+                    // IMPORTANT!! This host sits above the waveform/ruler base
+                    // and below the interactive clip page. Pinch atomically
+                    // hides that old clip page, then this GPU vector surface
+                    // redraws clip bounds, filenames, arrows and cut-delete
+                    // marks from the same exact project frame.
+                    TimelineClipSurfaceHostView(
+                        renderClock: spineRenderClock,
+                        config: spineClipSurface,
+                        initialSnapshot: makeSpineSnapshot(),
+                        initialFrameInput: TimelineFrameInput(
+                            playheadTime: videoState.currentTime,
+                            playheadFrame: FrameClockSync.clampedFrame(
+                                Int(renderFrame.rounded()),
+                                totalFrames: max(1, totalFrames)
+                            ),
+                            contentOffsetX: layout.contentOffsetX,
+                            contentWidth: layout.contentWidth,
+                            viewportWidth: layout.viewportWidth,
+                            isPlaying: isInterpolatingPlayback
+                        )
+                    )
+                    .frame(
+                        width: laneViewportWidth,
+                        height: proxy.size.height
+                    )
+                    .allowsHitTesting(false)
+                    .zIndex(2)
+                }
+
+                if let retainedOverlaySurfaceRole,
+                   retainedOverlayContent != nil {
+                    if TimelineLiveSurfacePresentationPolicy.usesRetainedHost(
+                        renderSpineEnabled: TimelineRenderSpinePolicy.isEnabled,
+                        retainedContentPresentationProven:
+                            TimelineRetainedContentPresentationPolicy.isProven
+                    ) {
+                        TimelineContentTranslationView(
+                            renderClock: spineRenderClock,
+                            restingContentOffsetX: layout.contentOffsetX,
+                            isLiveTranslationActive:
+                                isRetainedContentTranslationActive,
+                            contentWidth: layout.contentWidth,
+                            viewportWidth: layout.viewportWidth,
+                            surfaceRole: retainedOverlaySurfaceRole,
+                            materializationIdentity:
+                                TimelineLiveSurfaceMaterializationIdentity(
+                                    materializationFrame:
+                                        Int(renderFrame.rounded()),
+                                    committedFrame:
+                                        videoState.currentFrame,
+                                    ownerIdentity:
+                                        retainedOverlayContentInvalidationID,
+                                    contentInvalidationID:
+                                        retainedOverlayContentInvalidationID,
+                                    activeSubtitleText: "",
+                                    documentVersion:
+                                        spineDocumentVersion
+                                )
+                        ) {
+                            invalidatingRetainedOverlayContent(
+                                layout: layout,
+                                size: laneSize
+                            )
+                            .frame(
+                                width: layout.contentWidth,
+                                height: proxy.size.height
+                            )
+                        }
+                    } else {
+                        invalidatingRetainedOverlayContent(
+                            layout: layout,
+                            size: laneSize
+                        )
+                        .frame(
+                            width: layout.contentWidth,
+                            height: proxy.size.height
+                        )
+                        .offset(x: layout.contentOffsetX)
+                    }
+                }
+
+                if let foregroundContent {
+                    foregroundContent(layout, laneSize)
+                        .frame(
+                            width: layout.contentWidth,
+                            height: proxy.size.height,
+                            alignment: .topLeading
+                        )
+                        .offset(x: layout.contentOffsetX)
+                        .zIndex(4)
                 }
 
                 if TimelineRenderSpinePolicy.isEnabled,
@@ -1464,6 +1599,8 @@ struct TimelineViewportCanvas<Content: View>: View {
                 totalFrames: totalFrames,
                 allowsPan: allowsPan,
                 allowsPinch: allowsPinch,
+                isPlaying: isActuallyPlaying,
+                surfaceRole: diagnosticSurfaceRole,
                 onUserNavigationStarted: onUserNavigationStarted,
                 onPanFrameNavigation: (onScrubFrame == nil && onScrubFrameWithLayout == nil)
                     ? nil
@@ -1713,6 +1850,28 @@ struct TimelineViewportCanvas<Content: View>: View {
                 .id(invalidationKey)
         } else {
             content(layout, size)
+        }
+    }
+
+    @ViewBuilder
+    private func invalidatingRetainedOverlayContent(
+        layout: TimelineViewportLayout,
+        size: CGSize
+    ) -> some View {
+        if let retainedOverlayContent {
+            if let retainedOverlayContentInvalidationID {
+                let invalidationKey = TimelineViewportContentInvalidationKey(
+                    base: retainedOverlayContentInvalidationID,
+                    layout: layout,
+                    size: size,
+                    totalFrames: totalFrames,
+                    displayScale: displayScale
+                )
+                retainedOverlayContent(layout, size)
+                    .id(invalidationKey)
+            } else {
+                retainedOverlayContent(layout, size)
+            }
         }
     }
 

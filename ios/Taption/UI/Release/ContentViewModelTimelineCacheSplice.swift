@@ -131,10 +131,22 @@ extension ContentViewModel.TimelineCache {
 
         // The video envelope must be unchanged: if the retime moves the maximum
         // covered frame, trailing-gap topology can change far from the edit.
-        let recomputedTotalFrames = max(
-            max(1, rawCanvasTotalFrames),
-            FrameClockSync.maxUpperFrame(for: displayed, fps: normalizedFPS)
-        )
+        let videoEnvelopeFrames = max(1, rawCanvasTotalFrames)
+        let recomputedTotalFrames: Int
+        if videoEnvelopeFrames >= timelineTotalFrames {
+            // The video already owns the complete envelope and every edited
+            // target is clamped to it. Re-scanning all 643 subtitle ends cannot
+            // change topology, so keep this input frame bounded.
+            recomputedTotalFrames = videoEnvelopeFrames
+        } else {
+            recomputedTotalFrames = max(
+                videoEnvelopeFrames,
+                FrameClockSync.maxUpperFrame(
+                    for: displayed,
+                    fps: normalizedFPS
+                )
+            )
+        }
         guard recomputedTotalFrames == timelineTotalFrames else {
             return nil
         }

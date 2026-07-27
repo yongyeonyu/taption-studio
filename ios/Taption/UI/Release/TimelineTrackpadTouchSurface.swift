@@ -1374,7 +1374,7 @@ final class TimelineTrackpadUIView: UIView {
     }
 
     private func recordVisualDragCallback(
-        countsAsModelCommit: Bool = true,
+        countsAsModelCommit: Bool = false,
         completedUptime: CFTimeInterval = CACurrentMediaTime()
     ) {
         isContinuationOfLockedTouchSequence = true

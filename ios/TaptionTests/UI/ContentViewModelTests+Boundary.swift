@@ -1010,6 +1010,63 @@ extension ContentViewModelTests {
         #expect(model.subtitles == [first, second])
     }
 
+    @Test func tabTimingLargeProjectLookupStaysInsideInteractionBudget() {
+        var budgetFields: [String: AutomationLogValue] = [:]
+        let model = ContentViewModel(
+            previewMode: false,
+            automationLogger: { event, fields in
+                guard event == "subtitle_tab_timing_budget" else { return }
+                budgetFields = fields
+            }
+        )
+        model.subtitles = (0..<648).map { offset in
+            let start = Double(offset * 2)
+            return SubtitleSegment(
+                index: offset + 1,
+                start: start,
+                end: start + 1,
+                text: "Subtitle \(offset + 1)"
+            )
+        }
+        let targetOffset = 324
+        let playheadFrame = targetOffset * 60 + 15
+        model.videoState = VideoPresentationState(
+            currentTime: Double(playheadFrame) / 30,
+            duration: 1_300,
+            currentFrame: playheadFrame,
+            totalFrames: 39_000,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "tab-large-project.mp4"
+        )
+        _ = model.prewarmLoadedProjectEditingRuntime(
+            source: "unit_test_large_project"
+        )
+        let before = model.subtitles
+
+        _ = model.handleTabShortcutPressed(source: "unit_test_large_project")
+
+        #expect(budgetFields["subtitle_count"] == .int(648))
+        #expect(budgetFields["outcome"] == .string("single_edge"))
+        #expect(budgetFields["lookup_context_cache_hit"] == .bool(true))
+        #expect(budgetFields["lookup_over_240hz_budget"] == .bool(false))
+        #expect(
+            budgetFields["action_over_240hz_budget"] == .bool(false),
+            "budget fields: \(budgetFields)"
+        )
+        let changedRange = FrameClockSync.segmentFrameRange(
+            for: model.subtitles[targetOffset],
+            fps: 30
+        )
+        #expect(changedRange.lowerBound == playheadFrame)
+        #expect(changedRange.upperBound == targetOffset * 60 + 30)
+        #expect(
+            model.subtitles.indices
+                .filter { $0 != targetOffset }
+                .allSatisfy { model.subtitles[$0] == before[$0] }
+        )
+    }
+
     @Test func adjustFirstSegmentStartAndLastSegmentEndBoundaryViaKeyboardShortcutSuccess() {
         let model = ContentViewModel(previewMode: false)
         // Subtitle A from 1.0s to 2.0s (frames 30 to 60)

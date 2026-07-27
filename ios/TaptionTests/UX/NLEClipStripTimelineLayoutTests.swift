@@ -432,8 +432,10 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(source.contains("let modelApplied = onMoveClip(block.id, targetIndex)"))
         #expect(source.contains("defer { resetClipMoveDragPreview() }"))
         #expect(source.contains("NLEClipTrimArrowHandleView("))
-        #expect(source.contains(".position(x: 0, y: trimHandleSurfaceHeight / 2)"))
-        #expect(source.contains(".position(x: visualWidth, y: trimHandleSurfaceHeight / 2)"))
+        #expect(source.contains("x: leadingPlacement.touchTargetCenterX"))
+        #expect(source.contains("x: trailingPlacement.touchTargetCenterX"))
+        #expect(source.contains("arrowVisualOffsetX: leadingPlacement.arrowVisualOffsetX"))
+        #expect(source.contains("arrowVisualOffsetX: trailingPlacement.arrowVisualOffsetX"))
         #expect(source.contains("SubtitleBoundaryArrowShape(edge: subtitleEdge)"))
         #expect(source.contains(".accessibilityValue(trimPhase.accessibilityValue)"))
         #expect(source.contains("LongPressGesture("))
@@ -535,6 +537,83 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(scrubCaptures(trailingEdgeX + handleSize))
     }
 
+    @Test func clipStripInsetsFirstAndFinalTrimHandlesWithoutMovingBoundaryTips() throws {
+        let source = try sourceText("Taption/UI/Release/NLEClipStripView.swift")
+        let waveformSource = try sourceText("Taption/UI/Release/WaveformPanelView.swift")
+        let stripBody = try sourceSlice(
+            in: source,
+            from: "var body: some View {",
+            to: "private var visibleBlocks:"
+        )
+
+        // Endcaps stay inside every SwiftUI/GPU clip. The arrow point remains
+        // on the exact project boundary, and the scrub overlay uses the same
+        // inward 52pt target center as the visible handle.
+        #expect(stripBody.contains(".clipped()"))
+        #expect(source.contains("NLEClipTrimEndcapPlacementPolicy.placement("))
+        #expect(
+            waveformSource.contains(
+                "NLEClipTrimEndcapPlacementPolicy.placement("
+            )
+        )
+
+        let handleSize = BoundaryHandleInteractionTuning.touchTargetSize
+        let arrowWidth = BoundaryHandleInteractionTuning.arrowVisibleWidth
+        let leadingPlacement = NLEClipTrimEndcapPlacementPolicy.placement(
+            edge: .leading,
+            boundaryX: 0,
+            touchesProjectBoundary: true,
+            touchTargetSize: handleSize,
+            arrowVisibleWidth: arrowWidth
+        )
+        let trailingPlacement = NLEClipTrimEndcapPlacementPolicy.placement(
+            edge: .trailing,
+            boundaryX: 1_024,
+            touchesProjectBoundary: true,
+            touchTargetSize: handleSize,
+            arrowVisibleWidth: arrowWidth
+        )
+        let interiorPlacement = NLEClipTrimEndcapPlacementPolicy.placement(
+            edge: .leading,
+            boundaryX: 480,
+            touchesProjectBoundary: false,
+            touchTargetSize: handleSize,
+            arrowVisibleWidth: arrowWidth
+        )
+        #expect(leadingPlacement.touchTargetCenterX == 26)
+        #expect(leadingPlacement.arrowVisualOffsetX == -14)
+        #expect(trailingPlacement.touchTargetCenterX == 998)
+        #expect(trailingPlacement.arrowVisualOffsetX == 14)
+        #expect(interiorPlacement.touchTargetCenterX == 480)
+        #expect(interiorPlacement.arrowVisualOffsetX == 0)
+
+        let leadingArrowCenter =
+            leadingPlacement.touchTargetCenterX
+                + leadingPlacement.arrowVisualOffsetX
+        let trailingArrowCenter =
+            trailingPlacement.touchTargetCenterX
+                + trailingPlacement.arrowVisualOffsetX
+        #expect(leadingArrowCenter - arrowWidth / 2 == 0)
+        #expect(trailingArrowCenter + arrowWidth / 2 == 1_024)
+
+        let leadingColumn = NLEClipTrimScrubExclusionPolicy.edgeColumn(
+            centerX: leadingPlacement.touchTargetCenterX,
+            touchTargetWidth: handleSize,
+            canvasSize: CGSize(width: 1_024, height: 160)
+        )
+        let trailingColumn = NLEClipTrimScrubExclusionPolicy.edgeColumn(
+            centerX: trailingPlacement.touchTargetCenterX,
+            touchTargetWidth: handleSize,
+            canvasSize: CGSize(width: 1_024, height: 160)
+        )
+        #expect(leadingColumn.minX == 0)
+        #expect(leadingColumn.maxX == handleSize)
+        #expect(trailingColumn.minX == 1_024 - handleSize)
+        #expect(trailingColumn.maxX == 1_024)
+        #expect(leadingColumn.height == 160)
+        #expect(trailingColumn.height == 160)
+    }
+
     @Test func selectedShortClipTrimTargetsUseTheSharedMinimumInteractionWidth() {
         let width = NLEClipStripView.interactionWidth(
             visualWidth: 64,
@@ -570,6 +649,9 @@ struct NLEClipStripTimelineLayoutTests {
         // fast scan 0.32s — the pin follows the conditional duration.
         #expect(body.contains("minimumDuration: longPressToggle != nil ? 0.5 : 0.32"))
         #expect(body.contains("DragGesture(minimumDistance: 0)"))
+        #expect(body.contains("guard firesActionOnTouchDown, isEnabled else { return }"))
+        #expect(body.contains("\"action_invoked_before_touch_up\": .bool(true)"))
+        #expect(body.contains("\"dispatch_count\": .int(1)"))
         #expect(body.contains("suppressReleaseTap = true"))
         #expect(body.contains("suppressReleaseTap = false"))
         #expect(body.contains(".disabled(!isEnabled && longPressToggle == nil)"))
@@ -633,10 +715,20 @@ struct NLEClipStripTimelineLayoutTests {
     @Test func waveformPanelHostsUnifiedClipStripOverlay() throws {
         let waveformSource = try sourceText("Taption/UI/Release/WaveformPanelView.swift")
         let timelineSource = try sourceText("Taption/UI/Release/NLEClipStripView.swift")
+        let viewportSource = try sourceText(
+            "Taption/UI/Release/TimelineViewportCanvas.swift"
+        )
 
         #expect(waveformSource.contains("private func nleClipOverlay("))
+        #expect(waveformSource.contains("private func nleClipRetainedOverlay("))
+        #expect(waveformSource.contains("private func nleClipTrimGhostForeground("))
         #expect(waveformSource.contains("private func nleClipWidgetSegmentBoxes("))
         #expect(waveformSource.contains("NLEClipStripView("))
+        #expect(waveformSource.contains("\"waveform_clip_overlay\""))
+        #expect(waveformSource.contains("spineClips: spineClips"))
+        #expect(waveformSource.contains("spineClipSurface: clipSurfaceConfig"))
+        #expect(viewportSource.contains("TimelineClipSurfaceHostView("))
+        #expect(viewportSource.contains("if let foregroundContent"))
         #expect(waveformSource.contains("trimHandleSurfaceHeight: waveformHeight"))
         #expect(waveformSource.contains(".frame(width: layout.contentWidth, height: waveformHeight)"))
         #expect(waveformSource.contains("nleClipSegmentBoxes("))
@@ -787,7 +879,12 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(hostSource.contains(
             "Callers must keep selection, trim and gesture overlays"
         ))
-        #expect(hostSource.contains("contentController.view.transform = CGAffineTransform("))
+        #expect(hostSource.contains("contentController.view.transform = transform"))
+        #expect(
+            hostSource.contains(
+                "contentController.view.layer.setAffineTransform(transform)"
+            )
+        )
     }
 
     @Test func waveformLoadingStateUsesFallbackTimelineImmediately() throws {
@@ -1339,11 +1436,12 @@ struct NLEClipStripTimelineLayoutTests {
             to: "private var timelineTextColor"
         )
 
-        #expect(source.contains("else if isTextEditing"))
+        #expect(source.contains("else if coversRetainedTextForEditingSession"))
         #expect(source.contains("editorInterfaceSettings.palette.panelBackground"))
         #expect(textBody.contains("textAlignment: .left"))
         #expect(textBody.contains(".padding(.top, 3)"))
-        #expect(textBody.contains("isTextEditing ? .topLeading : .leading"))
+        #expect(textBody.contains("alignment: coversRetainedTextForEditingSession"))
+        #expect(textBody.contains("? .topLeading"))
     }
 
     @Test func markerFlagTapOutranksRowSelectionAndRemountsEachMarkerPopup() throws {
@@ -1449,7 +1547,7 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(waveformSource.contains(
             """
             nleClipWidgetSegmentBoxes(
-                blocks: nleClipBlocks,
+                blocks: blocks,
                 layout: layout,
                 totalFrames: totalFrames,
                 widgetHeight: waveformHeight,
@@ -1474,8 +1572,16 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(waveformSource.contains("let nleClipBlocks = nleClipStripBlockCache.blocks("))
         #expect(waveformSource.contains("showsBlocks: showsTimelineBlocks"))
         #expect(waveformSource.contains("guard showsTimelineBlocks else { return [] }"))
-        #expect(waveformSource.contains("waveformHeight: waveformPanelHeight,\n                                nleClipBlocks: nleClipBlocks"))
-        #expect(waveformSource.contains("nleClipWidgetSegmentBoxes(\n                blocks: nleClipBlocks"))
+        #expect(
+            waveformSource.contains(
+                "nleClipRetainedOverlay(\n                                blocks: displayNLEClipBlocks"
+            )
+        )
+        #expect(waveformSource.contains("nleClipWidgetSegmentBoxes(\n                blocks: blocks"))
+        #expect(waveformSource.contains("retainedOverlaySurfaceRole:"))
+        #expect(waveformSource.contains("retainedOverlayContent:"))
+        #expect(waveformSource.contains("foregroundContent:"))
+        #expect(waveformSource.contains("nleClipTrimGhostForeground("))
         #expect(waveformSource.contains("final class NLEClipStripBlockCacheOwner: ObservableObject"))
         #expect(waveformSource.components(separatedBy: "NLEMulticlipTimelinePlanner.clipStripBlocks(").count == 2)
         #expect(!segmentBoxSource.contains(".stroke(Color.gray.opacity"))

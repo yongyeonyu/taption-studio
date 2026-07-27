@@ -3,18 +3,17 @@ import Combine
 import QuartzCore
 import UIKit
 
-/// Editing owns a fixed top anchor in the subtitle list. A row tap, timeline
-/// edit transfer or transport editing entry must materialize that row and move
-/// it to the top before focus; preserving a stale lower/center position leaves
-/// the active row immediately above the software keyboard.
+/// Editing owns the same fixed-center focus as normal subtitle navigation. A
+/// row tap, timeline edit transfer or transport editing entry materializes and
+/// centers that row before focus so edit mode never changes its visual anchor.
 nonisolated enum SubtitleEditorFocusCenteringPolicy {
     static func preservesCurrentScrollPosition(
         reason: SubtitleEditorVisibleTargetRequest.Reason,
         source: SubtitleEditorScrollFollowSource = .none
     ) -> Bool {
-        // IMPORTANT!! Edit-mode targets are top-pinned by
-        // SubtitleEditorScrollFollowPolicy. Do not short-circuit that request
-        // for direct row selection or any navigation source.
+        // IMPORTANT!! Edit-mode targets are centered by
+        // SubtitleEditorScrollFollowPolicy. Do not preserve a stale offset for
+        // direct row selection or any navigation source.
         _ = reason
         _ = source
         return false
@@ -524,15 +523,102 @@ struct SubtitleEditorPanelView: View {
             if transaction.presentationSource == .playback {
                 guard isPlaying else { return }
             }
-            // Normal-mode timeline scrubs stay leaf-only: the retained
-            // transcript moves its surrounding row context while the shipping
-            // SwiftUI list remains frozen. Edit mode retains its existing
-            // row-follow behavior because no scrub transcript is mounted there.
+            // Normal-mode intermediate timeline scrubs stay leaf-only: the
+            // retained transcript moves its surrounding row context while the
+            // shipping SwiftUI list remains frozen. On the final input frame,
+            // however, the shipping list must be centered explicitly even when
+            // the final subtitle ID equals its previous selection.
+            //
+            // IMPORTANT!! The retained transcript and shipping list are two
+            // visual surfaces for one subtitle-editor frame. Never let release
+            // hand back to the shipping list at a different Y anchor; repeated
+            // drags would make the center focus visibly jump.
             if transaction.presentationSource.isTimelineScrub,
                !hidesTopActions {
+                if let targetID =
+                    SubtitleEditorScrubTranscriptFollowPolicy
+                        .finalShippingListHandoffTargetID(
+                            isTimelineScrub: true,
+                            isFinal: transaction.isFinal,
+                            activeSubtitleID: transaction.activeSubtitleID,
+                            activeSubtitleSegmentID:
+                                transaction.activeSubtitleSegment?.id
+                        ) {
+                    let followSource: SubtitleEditorScrollFollowSource =
+                        transaction.presentationSource == .globalCanvas
+                            ? .globalCanvas
+                            : .timelineTrackpad
+                    scrollTo(
+                        id: targetID,
+                        animated: false,
+                        source: followSource,
+                        behaviorOverride: .center
+                    )
+                    AutomationLogger.shared.log(
+                        "subtitle_editor_scrub_center_handoff_requested",
+                        fields: [
+                            "target_subtitle_id": .string(
+                                targetID.uuidString
+                            ),
+                            "project_frame": .int(transaction.currentFrame),
+                            "viewport_center_y": .double(
+                                Double(scrollViewportHeight / 2)
+                            ),
+                            "follow_source": .string(
+                                String(describing: followSource)
+                            ),
+                            "center_contract": .string(
+                                "fixed_editor_frame_center"
+                            ),
+                            "editor_mode": .string("normal")
+                        ]
+                    )
+                }
                 return
             }
             if transaction.presentationSource.isTimelineScrub, transaction.isFinal {
+                if let targetID =
+                    SubtitleEditorScrubTranscriptFollowPolicy
+                        .finalShippingListHandoffTargetID(
+                            isTimelineScrub: true,
+                            isFinal: true,
+                            activeSubtitleID: transaction.activeSubtitleID,
+                            activeSubtitleSegmentID:
+                                transaction.activeSubtitleSegment?.id
+                        ) {
+                    let followSource: SubtitleEditorScrollFollowSource =
+                        transaction.presentationSource == .globalCanvas
+                            ? .globalCanvas
+                            : .timelineTrackpad
+                    // IMPORTANT!! Edit mode has no retained transcript to mask a
+                    // release correction. Commit the final row through the exact
+                    // same center anchor used by every intermediate drag frame.
+                    scrollTo(
+                        id: targetID,
+                        animated: false,
+                        source: followSource,
+                        behaviorOverride: .center
+                    )
+                    AutomationLogger.shared.log(
+                        "subtitle_editor_scrub_center_handoff_requested",
+                        fields: [
+                            "target_subtitle_id": .string(
+                                targetID.uuidString
+                            ),
+                            "project_frame": .int(transaction.currentFrame),
+                            "viewport_center_y": .double(
+                                Double(scrollViewportHeight / 2)
+                            ),
+                            "follow_source": .string(
+                                String(describing: followSource)
+                            ),
+                            "center_contract": .string(
+                                "fixed_editor_frame_center"
+                            ),
+                            "editor_mode": .string("edit")
+                        ]
+                    )
+                }
                 playbackBusOverride = nil
                 return
             }
@@ -698,7 +784,9 @@ struct SubtitleEditorPanelView: View {
         let speakerBadges: [SubtitleEditorScrubTranscriptSpeakerBadge]
         if showsSpeakerIcon, !segment.isGap {
             speakerBadges = segment.resolvedSpeakerLineAssignments(
-                lineCount: textLayout.displayLines.count
+                lineCount: SubtitleMultilineTextPolicy.explicitLineCount(
+                    for: segment.text
+                )
             ).map { speakerID in
                 let slot = SpeakerPresentation.slotIfKnown(for: speakerID)
                 return SubtitleEditorScrubTranscriptSpeakerBadge(
@@ -1271,13 +1359,16 @@ struct SubtitleEditorPanelView: View {
     private func scrollTo(
         id: UUID,
         animated: Bool,
-        source: SubtitleEditorScrollFollowSource
+        source: SubtitleEditorScrollFollowSource,
+        behaviorOverride: SubtitleEditorSelectionFollowBehavior? = nil
     ) {
         let targetReason = visibleTarget?.id == id ? visibleTarget?.reason : nil
-        switch SubtitleEditorScrollFollowPolicy.selectionFollowBehavior(
-            source: source,
-            targetReason: targetReason
-        ) {
+        let followBehavior = behaviorOverride
+            ?? SubtitleEditorScrollFollowPolicy.selectionFollowBehavior(
+                source: source,
+                targetReason: targetReason
+            )
+        switch followBehavior {
         case .center:
             guard let rowRange = rowVerticalRange(for: id) else { return }
             let centerY = (rowRange.minY + rowRange.maxY) / 2

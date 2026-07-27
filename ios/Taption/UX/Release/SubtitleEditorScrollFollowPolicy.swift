@@ -155,13 +155,12 @@ nonisolated enum SubtitleEditorScrollFollowPolicy {
         source: SubtitleEditorScrollFollowSource,
         targetReason: SubtitleEditorVisibleTargetRequest.Reason? = nil
     ) -> SubtitleEditorSelectionFollowBehavior {
-        // IMPORTANT!! In edit mode the active subtitle row is a fixed top
-        // anchor. Never preserve its stale lower position or recenter it under
-        // the keyboard; every edit-entry/retarget request places the row at the
-        // top of the subtitle editor.
+        // IMPORTANT!! Edit mode owns the same fixed editor-frame center as
+        // normal navigation. Entry, direct selection, keyboard navigation,
+        // playback and drag must never hand the active row to another Y anchor.
         if targetReason == .editingTimeline
             || targetReason == .editingSubtitleEditor {
-            return .top(padding: editingTopPadding)
+            return .center
         }
         if source == .timelineTrackpad {
             return .center
@@ -265,6 +264,24 @@ nonisolated enum SubtitleEditorScrubTranscriptFollowPolicy {
             max(0, rowCenterY - resolvedViewportHeight / 2),
             maximumOffset
         )
+    }
+
+    /// The final project frame can remain inside the already-selected subtitle,
+    /// so selection identity alone cannot trigger the shipping list's
+    /// `onChange` follow path. Return an explicit final center target in both
+    /// normal and edit mode; normal mode hands off from the retained transcript,
+    /// while edit mode settles its live list through the same center anchor.
+    static func finalShippingListHandoffTargetID(
+        isTimelineScrub: Bool,
+        isFinal: Bool,
+        activeSubtitleID: UUID?,
+        activeSubtitleSegmentID: UUID?
+    ) -> UUID? {
+        guard isTimelineScrub,
+              isFinal else {
+            return nil
+        }
+        return activeSubtitleID ?? activeSubtitleSegmentID
     }
 
     static func drawsSelectionChrome(isGap: Bool) -> Bool {

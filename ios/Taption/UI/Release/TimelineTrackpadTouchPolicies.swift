@@ -512,7 +512,7 @@ nonisolated struct TimelineTrackpadDragSummaryDiagnostic: Equatable {
             "predicted_touch_total": .int(predictedTouchCount),
             "visual_callback_count_per_drag": .int(visualCallbackCount),
             "model_commit_count_per_drag": .int(modelCommitCount),
-            "model_commit_count_source": .string("trackpad_visual_callbacks"),
+            "model_commit_count_source": .string("release_callbacks_only"),
             "snap_lookup_count": .int(snapLookupCount),
             "snap_candidate_lookup_count": .int(snapCandidateLookupCount),
             "snap_candidate_lookup_ms": .double(snapCandidateLookupMilliseconds),

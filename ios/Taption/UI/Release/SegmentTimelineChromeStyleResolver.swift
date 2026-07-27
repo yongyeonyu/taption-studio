@@ -536,16 +536,17 @@ nonisolated enum SegmentTimelineLowZoomBlockCoalescingPolicy {
     }
 }
 
-/// Dark-flag wiring for the movement-coalescing levers A (transform-
-/// decoupled static surface) and D (static rebuild coalescing) on the
-/// static fill surface pipeline (#6).
+/// Shipping fallback wiring for the movement-coalescing levers A (transform-
+/// decoupled static surface) and D (static rebuild coalescing) on the static
+/// fill surface pipeline (#6).
 ///
-/// Launch-frozen, default OFF (`AISS_NLE_STATIC_SURFACE_TRANSFORM=1` to
-/// enable) until connected-iPad proof: while a zoom gesture is in flight
-/// the retained base raster is repositioned by an exact x-scale instead
-/// of re-rasterizing every pinch step.
+/// Default ON: the primary pinch route now transforms the complete retained
+/// host without publishing scale per input frame. If an alternate/legacy
+/// gesture path still reevaluates the fill cache mid-pinch, this guard also
+/// forbids per-step raster work. Set `AISS_NLE_STATIC_SURFACE_TRANSFORM=0`
+/// only for focused regression A/B.
 nonisolated enum SegmentTimelineStaticSurfaceTransformWiring {
-    nonisolated static let defaultIsEnabled = false
+    nonisolated static let defaultIsEnabled = true
 
     nonisolated static let isEnabled: Bool = {
         guard let rawValue = getenv("AISS_NLE_STATIC_SURFACE_TRANSFORM") else {
@@ -561,10 +562,10 @@ nonisolated enum SegmentTimelineStaticSurfaceTransformWiring {
         }
     }()
 
-    /// Reuse the base raster within half…double scale; past that the
-    /// stretch would look soft, so re-raster (ledger-suggested first
-    /// value; device lane tunes).
-    static let maxScaleDriftForCrispReuse: CGFloat = 2
+    /// Never re-raster inside a continuous pinch. The retained preview may be
+    /// temporarily scaled across the complete supported range; release builds
+    /// one crisp surface at the committed width.
+    static let maxScaleDriftForCrispReuse: CGFloat = 4_800
 }
 
 /// Low-zoom LOD levers C (quantization) and E (block coalescing) on the STATIC

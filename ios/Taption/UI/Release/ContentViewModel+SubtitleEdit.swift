@@ -62,6 +62,10 @@ extension ContentViewModel {
 
         let subtitleIndex = resolvedSubtitleIndexByIDCache()
         let timeline = timelineDerivedState()
+        let tabTimingLookupContext = resolvedTabTimingLookupContext(
+            fps: canvasVideoState.normalizedFPS,
+            totalFrames: timeline.timelineTotalFrames
+        ).context
         playbackTimelineCacheSnapshot = timeline
         prewarmPlayheadSnapCandidateCacheForProjectLoad()
 
@@ -76,6 +80,7 @@ extension ContentViewModel {
             "source": .string(source),
             "subtitle_count": .int(subtitles.count),
             "subtitle_index_count": .int(subtitleIndex.indexByID.count),
+            "tab_timing_lookup_count": .int(tabTimingLookupContext.rows.count),
             "displayed_subtitle_count": .int(timeline.displayedSubtitles.count),
             "timeline_subtitle_count": .int(timeline.timelineSubtitles.count),
             "editor_subtitle_count": .int(timeline.editorSubtitles.count),
@@ -312,11 +317,13 @@ extension ContentViewModel {
     func registerSubtitleEdit(
         before: [SubtitleSegment],
         beforeRange: Range<Int>,
-        afterRange: Range<Int>
+        afterRange: Range<Int>,
+        afterIndexByID: [UUID: Int]? = nil
     ) {
         // The reprojection can renumber/reorder rows beyond the edited range,
         // so the range-splice fast path is only sound for legacy documents.
-        if usesSourceSubtitleStructure {
+        if usesSourceSubtitleStructure,
+           latestSourceSubtitleProjection != nil {
             registerSubtitleEdit(before: before)
             return
         }
@@ -331,14 +338,23 @@ extension ContentViewModel {
             beforeRange: beforeRange,
             afterRange: afterRange
         )
-        canUndoSubtitleEdit = subtitleEditHistory.canUndo
-        canRedoSubtitleEdit = subtitleEditHistory.canRedo
+        let nextCanUndo = subtitleEditHistory.canUndo
+        if canUndoSubtitleEdit != nextCanUndo {
+            canUndoSubtitleEdit = nextCanUndo
+        }
+        let nextCanRedo = subtitleEditHistory.canRedo
+        if canRedoSubtitleEdit != nextCanRedo {
+            canRedoSubtitleEdit = nextCanRedo
+        }
         subtitleEditHistoryFocusTarget = nil
         var changedSegmentIDs = Set(before[beforeRange.clamped(to: before.indices)].map(\.id))
         changedSegmentIDs.formUnion(
             subtitles[afterRange.clamped(to: subtitles.indices)].map(\.id)
         )
-        refreshSubtitleUnsavedChanges(changedSegmentIDs: changedSegmentIDs)
+        refreshSubtitleUnsavedChanges(
+            changedSegmentIDs: changedSegmentIDs,
+            indexByID: afterIndexByID
+        )
     }
 
     func registerSubtitleEdit(
@@ -438,11 +454,15 @@ extension ContentViewModel {
         scheduleAutosaveBackupIfNeeded()
     }
 
-    private func refreshSubtitleUnsavedChanges(changedSegmentIDs: Set<UUID>) {
+    private func refreshSubtitleUnsavedChanges(
+        changedSegmentIDs: Set<UUID>,
+        indexByID: [UUID: Int]? = nil
+    ) {
         unsavedSubtitleChanges = savedSubtitleBaseline.changes(
             in: subtitles,
             updating: unsavedSubtitleChanges,
-            changedSegmentIDs: changedSegmentIDs
+            changedSegmentIDs: changedSegmentIDs,
+            indexByID: indexByID
         )
         // A subtitle-only edit cannot change these independent dirty axes.
         // Preserve their already-published values and only reschedule backup.

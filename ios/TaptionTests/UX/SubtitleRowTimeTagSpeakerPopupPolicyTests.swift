@@ -153,11 +153,59 @@ struct SubtitleRowTimeTagSpeakerPopupPolicyTests {
         #expect(laneSource.contains("speakerPickerLineIndex = lineIndex"))
         #expect(laneSource.contains("SubtitleRowSpeakerPickerView("))
         #expect(laneSource.contains("postSpeakerAssignment("))
+        #expect(laneSource.contains("DispatchQueue.main.async"))
+        #expect(!laneSource.contains("selectRowPreservingEditingIfNeeded()"))
         #expect(!laneSource.contains("onAssignNextSpeaker("))
 
         #expect(componentsSource.contains("button.subtitle_row.speaker_badge."))
         #expect(componentsSource.contains("popover.subtitle_row.speaker_picker"))
         #expect(componentsSource.contains("button.subtitle_row.speaker_option."))
+    }
+
+    @Test func softWrappedSingleLineKeepsOneSpeakerBadge() throws {
+        let text = String(
+            repeating: "A long subtitle without a newline ",
+            count: 8
+        )
+        let segment = SubtitleSegment(
+            index: 1,
+            start: 0,
+            end: 1,
+            text: text,
+            speaker: "00"
+        )
+
+        let explicitLineCount =
+            SubtitleMultilineTextPolicy.explicitLineCount(for: text)
+        #expect(explicitLineCount == 1)
+        #expect(
+            segment.resolvedSpeakerLineAssignments(
+                lineCount: explicitLineCount
+            ).count == 1
+        )
+
+        let componentsSource = try sourceFile(
+            "Taption/UI/Release/SubtitleEditorRowComponents.swift"
+        )
+        let assignmentsSource = try sourceSlice(
+            componentsSource,
+            from: "var currentSpeakerAssignments: [String?]",
+            to: "var displayedLineCount: Int"
+        )
+        #expect(
+            assignmentsSource.contains(
+                "SubtitleMultilineTextPolicy.explicitLineCount"
+            )
+        )
+
+        let panelSource = try sourceFile(
+            "Taption/UI/Release/SubtitleEditorPanelView.swift"
+        )
+        #expect(
+            panelSource.contains(
+                "lineCount: SubtitleMultilineTextPolicy.explicitLineCount"
+            )
+        )
     }
 
     @Test func contentViewAppliesSpeakerPickerSelectionThroughDirectSetter() throws {

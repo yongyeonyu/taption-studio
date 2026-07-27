@@ -738,11 +738,11 @@ final class SubtitleTimelineStaticFillSurfaceCache: ObservableObject {
             )
         }
 
-        // #6 levers A/D: while a zoom gesture is in flight and only the
+        // IMPORTANT!! #6 levers A/D: while a zoom gesture is in flight and only the
         // rects moved (transform-only), reuse the base raster repositioned
         // by an exact x-scale about the content origin instead of
-        // re-rasterizing every pinch step; settle (or structural change,
-        // or crispness drift past the bound) falls through to a rebuild.
+        // re-rasterizing every pinch step; settle (or a structural change)
+        // falls through to one rebuild.
         // Color guard: geometryChangeClass only sees geometry, but the
         // base raster baked fill colors in. Any change to a primitive's
         // fillColorSignature (selection stroke fills, merge preview,

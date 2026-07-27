@@ -3,6 +3,7 @@ import UIKit
 
 struct BottomMenuStatusLogView: View {
     let statusMessage: String
+    var layout = BottomMenuStatusPresentation.standardLayout
 
     @Environment(\.appUILocalization) private var appUILocalization
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
@@ -12,23 +13,23 @@ struct BottomMenuStatusLogView: View {
     var body: some View {
         VStack(
             alignment: .center,
-            spacing: BottomMenuStatusPresentation.lineSpacing
+            spacing: layout.lineSpacing
         ) {
             ForEach(logState.displayEntries) { entry in
                 Text(appUILocalization.text(entry.message))
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.system(size: layout.fontSize, weight: .medium))
                     .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
                     .lineLimit(1)
-                    .frame(height: BottomMenuStatusPresentation.lineHeight)
+                    .frame(height: layout.lineHeight)
                     .transition(.opacity)
             }
         }
         .frame(maxWidth: 420)
         .frame(
-            height: BottomMenuStatusPresentation.stackHeight,
+            height: layout.stackHeight,
             alignment: .bottom
         )
-        .offset(y: BottomMenuStatusPresentation.newestLineCenterOffsetY)
+        .offset(y: layout.verticalOffsetY)
         .animation(.easeOut(duration: 0.16), value: logState.displayEntries)
         .allowsHitTesting(false)
         .accessibilityElement(children: .combine)
@@ -1083,6 +1084,7 @@ struct FooterVideoTransportControlsView: View {
                 symbolName: nil,
                 accessibilityID: "button.video.tabTiming",
                 isEnabled: isVideoLoaded,
+                firesActionOnTouchDown: true,
                 accentColor: Color.playheadAccent(
                     for: .moving,
                     whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled
@@ -1238,6 +1240,7 @@ struct VideoTransportButton: View {
     let symbolName: String?
     let accessibilityID: String
     let isEnabled: Bool
+    var firesActionOnTouchDown = false
     var accentColor: Color? = nil
     var showsAccent = false
     /// Resolve the accent from this button's own environment settings
@@ -1255,6 +1258,7 @@ struct VideoTransportButton: View {
     @State private var repeatTask: Task<Void, Never>?
     @State private var suppressReleaseTap = false
     @State private var pressLifecycleIsActive = false
+    @State private var activeTouchSequenceID: String?
 
     var body: some View {
         Button {
@@ -1318,8 +1322,55 @@ struct VideoTransportButton: View {
                     // release action to consume it. A new contact always
                     // starts a clean interaction.
                     suppressReleaseTap = false
+                    guard firesActionOnTouchDown, isEnabled else { return }
+
+                    // IMPORTANT!! Timing alignment changes visible timeline
+                    // truth. Dispatch it on the first touch sample so the
+                    // subtitle surface can update while the finger is still
+                    // down; touch-up must only finish the gesture.
+                    let sequenceID = UUID().uuidString
+                    activeTouchSequenceID = sequenceID
+                    suppressReleaseTap = true
+                    let actionStartedAt = ProcessInfo.processInfo.systemUptime
+                    action()
+                    let actionElapsedMS = max(
+                        0,
+                        ProcessInfo.processInfo.systemUptime - actionStartedAt
+                    ) * 1_000
+                    AutomationLogger.shared.log(
+                        "video_transport_touch_down_action",
+                        fields: [
+                            "touch_sequence_id": .string(sequenceID),
+                            "control_id": .string(accessibilityID),
+                            "phase": .string("action_completed"),
+                            "activation_policy": .string("touch_down"),
+                            "fires_on_touch_down": .bool(true),
+                            "action_invoked_before_touch_up": .bool(true),
+                            "dispatch_count": .int(1),
+                            "action_elapsed_ms": .double(actionElapsedMS),
+                            "frame_budget_ms": .double(
+                                InteractionFrameBudgetPolicy.budgetMilliseconds()
+                            ),
+                            "status": .string("ok")
+                        ]
+                    )
                 }
                 .onEnded { _ in
+                    if firesActionOnTouchDown,
+                       let sequenceID = activeTouchSequenceID {
+                        AutomationLogger.shared.log(
+                            "video_transport_touch_down_action",
+                            fields: [
+                                "touch_sequence_id": .string(sequenceID),
+                                "control_id": .string(accessibilityID),
+                                "phase": .string("ended"),
+                                "activation_policy": .string("touch_down"),
+                                "dispatch_count": .int(1),
+                                "status": .string("ok")
+                            ]
+                        )
+                    }
+                    activeTouchSequenceID = nil
                     pressLifecycleIsActive = false
                     repeatTask?.cancel()
                     repeatTask = nil
@@ -1327,6 +1378,7 @@ struct VideoTransportButton: View {
             including: .all
         )
         .onDisappear {
+            activeTouchSequenceID = nil
             pressLifecycleIsActive = false
             repeatTask?.cancel()
             repeatTask = nil
@@ -1338,6 +1390,7 @@ struct VideoTransportButton: View {
         .onReceive(
             NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)
         ) { _ in
+            activeTouchSequenceID = nil
             pressLifecycleIsActive = false
             suppressReleaseTap = false
             repeatTask?.cancel()

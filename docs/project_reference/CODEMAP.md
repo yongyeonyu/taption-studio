@@ -87,12 +87,32 @@
   - single owner for GPU-resident base-surface eligibility, live CALayer
     translation, materialization refresh and physical-touch live-state policy
 - `ios/Taption/UI/Release/TimelineViewportCanvas.swift`
-  - viewport layout, display-link visual clock, waveform/timeline surface
+  - viewport layout, display-link visual clock, waveform/timeline surface;
+    separately retains base artwork and interactive clip chrome, mounts
+    pinch-only subtitle/clip vector hosts and keeps trim ghosts in the direct
+    foreground so previews never wait for retained-page materialization
 - `ios/Taption/UI/Release/TimelineTrackHostView.swift`
+  - one-callback retained CALayer pan/playback/pinch presentation coordinator;
+    pinch keeps bounded waveform/ruler pages and frame-projected subtitle/clip
+    vector nodes on the same project frame, while text, arrows and cut-delete
+    chrome remain fixed-size children; one disabled-actions transaction covers
+    every surface and crisp settled geometry commits once at release
+  - rapid back-to-back pinch begins synchronously inherit the still-visible GPU
+    scale/frame while the preceding SwiftUI commit materializes; playback frame
+    updates and the mini-map viewport use that same coordinator callback
   - bounded retained-layer host, fixed-center content translation and shared
     static GPU-surface modifier
+- `ios/Taption/UX/Release/TimelineSegmentSurfacePlan.swift`
+  - per-input frame-domain subtitle/clip projection and deterministic 64-bit
+    clip presentation identity; computes one viewport transform and updates
+    visible retained segment positions/bounds without bitmap scaling; a
+    document-prepared start-frame order and binary visible-range lookup keep
+    subtitle callbacks proportional to on-screen nodes
 - `ios/Taption/UI/Release/TimelineRulerView.swift`
 - `ios/Taption/UI/Release/WaveformPanelView.swift`
+  - retains ruler/waveform separately from clip artwork, feeds exact clip
+    frame/title/selection truth to the vector host, and renders clip-trim
+    destination ghosts as immediate foreground UI
 - `ios/Taption/UI/Release/DetailedWaveformView.swift`
   - shared retained ruler, waveform and default/selected clip-border surfaces
 - `ios/Taption/UX/Release/WaveformRetainedRenderWindowPolicy.swift`
@@ -100,7 +120,11 @@
 - `ios/Taption/UI/Release/VideoTimelinePanels.swift`
   - subtitle panel composition and recognition-menu presentation
 - `ios/Taption/UI/Release/NLEClipStripView.swift`
-  - NLE clip-strip layout, render window, trim handles and edge auto-scroll
+  - NLE clip-strip layout, render window, trim handles and edge auto-scroll;
+    first/final trim controls move inward while their arrow tips retain the
+    exact boundary, preserving the complete arrow and 52pt touch surface;
+    cut-delete `×` uses a retained UIKit/CAShapeLayer hit target with inverse
+    pinch-scale compensation so no stale SwiftUI image remains
 - `ios/Taption/UI/Release/TimelinePanelInteractionSupport.swift`
   - shared panel layout metrics, drag-preview clock and UIKit tap bridge
 - `ios/Taption/UI/Release/ContentViewModel+Waveform.swift`
@@ -113,8 +137,14 @@
     surface
 - `ios/Taption/UI/Release/SubtitleEditorPanelView.swift`
 - `ios/Taption/UX/Release/SubtitleEditorScrollFollowPolicy.swift`
-  - subtitle-list virtualization and source-aware follow; edit targets are
-    pinned to the top rather than centered
+  - subtitle-list virtualization and source-aware follow; normal-mode retained
+    scrub handoff and edit-mode timeline navigation both keep the shipping list
+    on one fixed center anchor through the final frame
+- `ios/Taption/UI/Common/SharedEditorBottomMenuViews.swift`
+- `ios/Taption/UI/Release/Pad/PadBottomMenuBarView.swift`
+- `ios/Taption/UX/Release/BottomMenuPresentation.swift`
+  - bottom-center status feedback: three fixed rows, newest entry on the visual
+    center row, rapid duplicate suppression and three-second expiration
 - `ios/Taption/UI/Release/SegmentTimelineChromeStyleResolver.swift`
   - subtitle chrome policy, cached/static layer routing
 - `ios/Taption/UX/Release/SubtitleOverlayPresentationMetrics.swift`
