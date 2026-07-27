@@ -36,11 +36,14 @@ proof and logs in Git or `ios/Reports/`.
   at 199–209 ms with all five lanes over the 100 ms decoder-settle gate.
   Fast-startup and zero-forward-buffer A/B runs did not remove the 201–216 ms
   cost, and both active-seek preemption and active-seek waiting reproduced it.
-  The next implementation must provide seek-optimized per-clip preview assets
-  for the 60 fps H.264 Photos sources used by the two-clip AVComposition while
-  preserving exact project-frame mapping and keeping original assets as export
-  truth. Do not hide decoder time inside the retained-timeline result or delay
-  visible release-frame synchronization until decode completion.
+  Build 626 now generates seek-optimized per-source preview assets for the
+  60 fps H.264 Photos sources and keeps original assets as waveform/export
+  truth. Its cache-miss physical run still measured 194.97–203.50 ms decoder
+  completion across all five lanes, so no decoder improvement is accepted yet.
+  Let generation finish, reopen the retained project, prove a cache hit and
+  repeat the same lanes before judging the preview route. Do not hide decoder
+  time inside the retained-timeline result or delay visible release-frame
+  synchronization until decode completion.
 - Recheck the 0% first-exposure lane while validating that preview route.
   Build 625 kept its p95 at 4.46 ms but observed one 14.28 ms display interval;
   50% repeated lanes remained at or below 7.98 ms and 100% at 7.90 ms.
@@ -59,6 +62,11 @@ proof and logs in Git or `ios/Reports/`.
 - Verify clip shorten/extend, cut deletion after reopen, global-canvas
   pan/pinch, playback and subtitle synchronization with current-session
   connected-iPad evidence.
+- Verify actual video pixels in the preview on the connected iPad. App-internal
+  `drawHierarchy` screenshots omit `AVPlayerLayer` content and cannot establish
+  either success or failure. Build 626 system-compositor UI capture attempts
+  failed before app launch while enabling automation mode, so visible preview
+  output remains unproved.
 - On the retained `How-to-Filter...` project, verify fixed-center playhead
   geometry and synchronized content movement at every zoom step in normal,
   software-keyboard and real external-keyboard edit modes. Repeat layout and

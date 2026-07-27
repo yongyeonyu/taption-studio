@@ -113,4 +113,74 @@ struct VideoPreviewProxyCacheTests {
             cachesDirectoryURL: caches
         ) == .miss(.missingEntry))
     }
+
+    @Test func nleSeekPreviewPolicyBoundsResolutionAndGOPDuration() throws {
+        let landscape = try #require(
+            NLESeekOptimizedPreviewPolicy.plan(
+                sourceSize: CGSize(width: 1920, height: 1080),
+                fps: 60
+            )
+        )
+        #expect(landscape.renderSize == CGSize(width: 960, height: 540))
+        #expect(landscape.keyFrameInterval == 12)
+        #expect(landscape.averageBitRate >= 2_000_000)
+        #expect(landscape.averageBitRate <= 5_000_000)
+
+        let portrait = try #require(
+            NLESeekOptimizedPreviewPolicy.plan(
+                sourceSize: CGSize(width: 1080, height: 1920),
+                fps: 30
+            )
+        )
+        #expect(portrait.renderSize == CGSize(width: 540, height: 960))
+        #expect(portrait.keyFrameInterval == 6)
+    }
+
+    @Test func nleSeekPreviewCacheRequiresExactSourceIdentity() throws {
+        let root = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let caches = root.appendingPathComponent("Caches", isDirectory: true)
+        let generated = root.appendingPathComponent("nle-proxy.mp4")
+        try FileManager.default.createDirectory(
+            at: root,
+            withIntermediateDirectories: true
+        )
+        try Data(repeating: 4, count: 128).write(to: generated)
+        let plan = try #require(
+            NLESeekOptimizedPreviewPolicy.plan(
+                sourceSize: CGSize(width: 1920, height: 1080),
+                fps: 60
+            )
+        )
+        let cached = try NLESeekOptimizedPreviewCache.store(
+            generatedURL: generated,
+            sourceKey: "ph:///source-a",
+            sourceFPS: 60,
+            sourceTotalFrames: 101_557,
+            plan: plan,
+            cachesDirectoryURL: caches
+        )
+        #expect(NLESeekOptimizedPreviewCache.lookup(
+            sourceKey: "ph:///source-a",
+            sourceFPS: 60,
+            sourceTotalFrames: 101_557,
+            plan: plan,
+            cachesDirectoryURL: caches
+        ) == cached)
+        #expect(NLESeekOptimizedPreviewCache.lookup(
+            sourceKey: "ph:///source-a",
+            sourceFPS: 60,
+            sourceTotalFrames: 101_558,
+            plan: plan,
+            cachesDirectoryURL: caches
+        ) == nil)
+        #expect(NLESeekOptimizedPreviewCache.lookup(
+            sourceKey: "ph:///source-b",
+            sourceFPS: 60,
+            sourceTotalFrames: 101_557,
+            plan: plan,
+            cachesDirectoryURL: caches
+        ) == nil)
+    }
 }

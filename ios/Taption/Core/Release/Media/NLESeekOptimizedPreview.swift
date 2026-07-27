@@ -1,0 +1,572 @@
+import AVFoundation
+import CoreImage
+import CryptoKit
+import Foundation
+
+nonisolated struct NLESeekOptimizedPreviewPlan: Equatable, Sendable {
+    let renderSize: CGSize
+    let keyFrameInterval: Int
+    let averageBitRate: Int
+
+    var label: String {
+        "\(Int(renderSize.width))x\(Int(renderSize.height))-gop\(keyFrameInterval)"
+    }
+}
+
+nonisolated enum NLESeekOptimizedPreviewPolicy {
+    static let maximumLongEdge: CGFloat = 960
+    static let keyFrameIntervalSeconds = 0.2
+    static let minimumAverageBitRate = 2_000_000
+    static let maximumAverageBitRate = 5_000_000
+
+    static func plan(
+        sourceSize: CGSize,
+        fps: Double
+    ) -> NLESeekOptimizedPreviewPlan? {
+        let sourceWidth = abs(sourceSize.width)
+        let sourceHeight = abs(sourceSize.height)
+        guard sourceWidth >= 2, sourceHeight >= 2 else { return nil }
+        let scale = min(
+            1,
+            maximumLongEdge / max(sourceWidth, sourceHeight)
+        )
+        let renderSize = CGSize(
+            width: evenDimension(sourceWidth * scale),
+            height: evenDimension(sourceHeight * scale)
+        )
+        let normalizedFPS = FrameClockSync.normalizeFPS(fps)
+        let keyFrameInterval = max(
+            1,
+            Int((normalizedFPS * keyFrameIntervalSeconds).rounded())
+        )
+        let pixelRate = renderSize.width * renderSize.height * normalizedFPS
+        let averageBitRate = min(
+            maximumAverageBitRate,
+            max(minimumAverageBitRate, Int((pixelRate * 0.12).rounded()))
+        )
+        return NLESeekOptimizedPreviewPlan(
+            renderSize: renderSize,
+            keyFrameInterval: keyFrameInterval,
+            averageBitRate: averageBitRate
+        )
+    }
+
+    static func videoOutputSettings(
+        plan: NLESeekOptimizedPreviewPlan,
+        fps: Double
+    ) -> [String: Any] {
+        [
+            AVVideoCodecKey: AVVideoCodecType.h264,
+            AVVideoWidthKey: Int(plan.renderSize.width),
+            AVVideoHeightKey: Int(plan.renderSize.height),
+            AVVideoCompressionPropertiesKey: [
+                AVVideoAverageBitRateKey: plan.averageBitRate,
+                AVVideoMaxKeyFrameIntervalKey: plan.keyFrameInterval,
+                AVVideoMaxKeyFrameIntervalDurationKey:
+                    keyFrameIntervalSeconds,
+                AVVideoExpectedSourceFrameRateKey:
+                    Int(FrameClockSync.normalizeFPS(fps).rounded()),
+                AVVideoAllowFrameReorderingKey: false,
+                AVVideoProfileLevelKey:
+                    AVVideoProfileLevelH264HighAutoLevel
+            ]
+        ]
+    }
+
+    private static func evenDimension(_ value: CGFloat) -> CGFloat {
+        let rounded = max(2, Int(value.rounded()))
+        return CGFloat(rounded.isMultiple(of: 2) ? rounded : rounded - 1)
+    }
+}
+
+nonisolated enum NLESeekOptimizedPreviewCache {
+    static let schemaVersion = 1
+    static let maximumEntryCount = 4
+    static let maximumByteCount: Int64 = 3 * 1_024 * 1_024 * 1_024
+
+    private struct Metadata: Codable {
+        let schemaVersion: Int
+        let sourceKey: String
+        let sourceFPSMilliframe: Int
+        let sourceTotalFrames: Int
+        let planLabel: String
+        let outputFilename: String
+    }
+
+    static func lookup(
+        sourceKey: String,
+        sourceFPS: Double,
+        sourceTotalFrames: Int,
+        plan: NLESeekOptimizedPreviewPlan,
+        fileManager: FileManager = .default,
+        cachesDirectoryURL: URL? = nil
+    ) -> URL? {
+        let directory = entryDirectory(
+            sourceKey: sourceKey,
+            plan: plan,
+            fileManager: fileManager,
+            cachesDirectoryURL: cachesDirectoryURL
+        )
+        let metadataURL = directory.appendingPathComponent("metadata.json")
+        guard let data = try? Data(contentsOf: metadataURL),
+              let metadata = try? JSONDecoder().decode(
+                  Metadata.self,
+                  from: data
+              ),
+              metadata.schemaVersion == schemaVersion,
+              metadata.sourceKey == sourceKey,
+              metadata.sourceFPSMilliframe == fpsMilliframe(sourceFPS),
+              metadata.sourceTotalFrames == sourceTotalFrames,
+              metadata.planLabel == plan.label else {
+            return nil
+        }
+        let outputURL = directory.appendingPathComponent(
+            metadata.outputFilename
+        )
+        let byteCount = (
+            (try? fileManager.attributesOfItem(
+                atPath: outputURL.path
+            )[.size]) as? NSNumber
+        )?.int64Value ?? 0
+        guard byteCount > 0 else {
+            try? fileManager.removeItem(at: directory)
+            return nil
+        }
+        try? fileManager.setAttributes(
+            [.modificationDate: Date()],
+            ofItemAtPath: directory.path
+        )
+        return outputURL
+    }
+
+    @discardableResult
+    static func store(
+        generatedURL: URL,
+        sourceKey: String,
+        sourceFPS: Double,
+        sourceTotalFrames: Int,
+        plan: NLESeekOptimizedPreviewPlan,
+        fileManager: FileManager = .default,
+        cachesDirectoryURL: URL? = nil
+    ) throws -> URL {
+        let root = rootDirectory(
+            fileManager: fileManager,
+            cachesDirectoryURL: cachesDirectoryURL
+        )
+        let entry = entryDirectory(
+            sourceKey: sourceKey,
+            plan: plan,
+            fileManager: fileManager,
+            cachesDirectoryURL: cachesDirectoryURL
+        )
+        try fileManager.createDirectory(
+            at: root,
+            withIntermediateDirectories: true
+        )
+        if fileManager.fileExists(atPath: entry.path) {
+            try fileManager.removeItem(at: entry)
+        }
+        try fileManager.createDirectory(
+            at: entry,
+            withIntermediateDirectories: true
+        )
+        let outputFilename = "nle-seek-preview-\(plan.label).mp4"
+        let outputURL = entry.appendingPathComponent(outputFilename)
+        do {
+            try fileManager.copyItem(at: generatedURL, to: outputURL)
+            let metadata = Metadata(
+                schemaVersion: schemaVersion,
+                sourceKey: sourceKey,
+                sourceFPSMilliframe: fpsMilliframe(sourceFPS),
+                sourceTotalFrames: sourceTotalFrames,
+                planLabel: plan.label,
+                outputFilename: outputFilename
+            )
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.sortedKeys]
+            try encoder.encode(metadata).write(
+                to: entry.appendingPathComponent("metadata.json"),
+                options: .atomic
+            )
+            trim(preserving: entry, root: root, fileManager: fileManager)
+            return outputURL
+        } catch {
+            try? fileManager.removeItem(at: entry)
+            throw error
+        }
+    }
+
+    private static func rootDirectory(
+        fileManager: FileManager,
+        cachesDirectoryURL: URL?
+    ) -> URL {
+        TaptionManagedCacheWorkspace.previewProxyCacheDirectory(
+            fileManager: fileManager,
+            cachesDirectoryURL: cachesDirectoryURL
+        ).appendingPathComponent("nle-seek", isDirectory: true)
+    }
+
+    private static func entryDirectory(
+        sourceKey: String,
+        plan: NLESeekOptimizedPreviewPlan,
+        fileManager: FileManager,
+        cachesDirectoryURL: URL?
+    ) -> URL {
+        let key = "\(sourceKey)|\(plan.label)"
+        let digest = SHA256.hash(data: Data(key.utf8))
+            .map { String(format: "%02x", $0) }
+            .joined()
+        return rootDirectory(
+            fileManager: fileManager,
+            cachesDirectoryURL: cachesDirectoryURL
+        ).appendingPathComponent(
+            String(digest.prefix(24)),
+            isDirectory: true
+        )
+    }
+
+    private static func trim(
+        preserving entry: URL,
+        root: URL,
+        fileManager: FileManager
+    ) {
+        guard let entries = try? fileManager.contentsOfDirectory(
+            at: root,
+            includingPropertiesForKeys: [.contentModificationDateKey],
+            options: [.skipsHiddenFiles]
+        ) else { return }
+        let candidates = entries.map { candidate in
+            (
+                url: candidate,
+                modifiedAt: (
+                    try? candidate.resourceValues(
+                        forKeys: [.contentModificationDateKey]
+                    ).contentModificationDate
+                ) ?? .distantPast,
+                byteCount: directoryByteCount(
+                    candidate,
+                    fileManager: fileManager
+                )
+            )
+        }.sorted { $0.modifiedAt < $1.modifiedAt }
+        var entryCount = candidates.count
+        var byteCount = candidates.reduce(Int64(0)) {
+            $0 + $1.byteCount
+        }
+        for candidate in candidates where candidate.url != entry {
+            guard entryCount > maximumEntryCount
+                    || byteCount > maximumByteCount else {
+                break
+            }
+            guard (try? fileManager.removeItem(at: candidate.url)) != nil else {
+                continue
+            }
+            entryCount -= 1
+            byteCount -= candidate.byteCount
+        }
+    }
+
+    private static func directoryByteCount(
+        _ directory: URL,
+        fileManager: FileManager
+    ) -> Int64 {
+        let enumerator = fileManager.enumerator(
+            at: directory,
+            includingPropertiesForKeys: [.isRegularFileKey, .fileSizeKey],
+            options: [.skipsHiddenFiles]
+        )
+        var total: Int64 = 0
+        while let url = enumerator?.nextObject() as? URL {
+            let values = try? url.resourceValues(
+                forKeys: [.isRegularFileKey, .fileSizeKey]
+            )
+            if values?.isRegularFile == true {
+                total += Int64(values?.fileSize ?? 0)
+            }
+        }
+        return total
+    }
+
+    private static func fpsMilliframe(_ fps: Double) -> Int {
+        Int((FrameClockSync.normalizeFPS(fps) * 1_000).rounded())
+    }
+}
+
+nonisolated enum NLESeekOptimizedPreviewService {
+    static func generateAndStore(
+        asset: AVAsset,
+        sourceKey: String,
+        sourceFPS: Double,
+        sourceTotalFrames: Int,
+        plan: NLESeekOptimizedPreviewPlan
+    ) async throws -> URL {
+        let directory = TaptionTemporaryWorkspace
+            .videoCompatibilityDirectory()
+        try TaptionTemporaryWorkspace.ensureDirectory(directory)
+        let temporaryURL = directory
+            .appendingPathComponent(
+                "nle-seek-preview-\(UUID().uuidString)"
+            )
+            .appendingPathExtension("mp4")
+        defer { try? FileManager.default.removeItem(at: temporaryURL) }
+        try await encode(
+            asset: asset,
+            outputURL: temporaryURL,
+            sourceFPS: sourceFPS,
+            plan: plan
+        )
+        return try NLESeekOptimizedPreviewCache.store(
+            generatedURL: temporaryURL,
+            sourceKey: sourceKey,
+            sourceFPS: sourceFPS,
+            sourceTotalFrames: sourceTotalFrames,
+            plan: plan
+        )
+    }
+
+    private static func encode(
+        asset: AVAsset,
+        outputURL: URL,
+        sourceFPS: Double,
+        plan: NLESeekOptimizedPreviewPlan
+    ) async throws {
+        let videoTracks = try await asset.loadTracks(withMediaType: .video)
+        guard !videoTracks.isEmpty else {
+            throw error(code: 1, message: "NLE preview has no video track.")
+        }
+        let audioTracks = try await asset.loadTracks(withMediaType: .audio)
+        let renderSize = plan.renderSize
+        let videoComposition = try await AVMutableVideoComposition
+            .videoComposition(
+                with: asset,
+                applyingCIFiltersWithHandler: { request in
+                    autoreleasepool {
+                        let source = request.sourceImage
+                        let extent = source.extent
+                        guard extent.width > 0, extent.height > 0 else {
+                            request.finish(
+                                with: NSError(
+                                    domain: "NLESeekOptimizedPreview",
+                                    code: 2
+                                )
+                            )
+                            return
+                        }
+                        let normalized = source.transformed(
+                            by: CGAffineTransform(
+                                translationX: -extent.minX,
+                                y: -extent.minY
+                            )
+                        )
+                        let scale = min(
+                            renderSize.width / extent.width,
+                            renderSize.height / extent.height
+                        )
+                        let scaled = normalized.transformed(
+                            by: CGAffineTransform(
+                                scaleX: scale,
+                                y: scale
+                            )
+                        )
+                        let centered = scaled.transformed(
+                            by: CGAffineTransform(
+                                translationX:
+                                    (renderSize.width - scaled.extent.width) / 2
+                                        - scaled.extent.minX,
+                                y:
+                                    (renderSize.height - scaled.extent.height) / 2
+                                        - scaled.extent.minY
+                            )
+                        )
+                        let background = CIImage(color: .black).cropped(
+                            to: CGRect(origin: .zero, size: renderSize)
+                        )
+                        request.finish(
+                            with: centered.composited(over: background),
+                            context: nil
+                        )
+                    }
+                }
+            )
+        videoComposition.renderSize = renderSize
+        videoComposition.frameDuration = FrameClockSync.cmTime(
+            for: 1,
+            fps: sourceFPS
+        )
+
+        let reader = try AVAssetReader(asset: asset)
+        let videoOutput = AVAssetReaderVideoCompositionOutput(
+            videoTracks: videoTracks,
+            videoSettings: [
+                kCVPixelBufferPixelFormatTypeKey as String:
+                    kCVPixelFormatType_32BGRA
+            ]
+        )
+        videoOutput.videoComposition = videoComposition
+        videoOutput.alwaysCopiesSampleData = false
+        guard reader.canAdd(videoOutput) else {
+            throw error(
+                code: 3,
+                message: "NLE preview video reader is unavailable."
+            )
+        }
+        reader.add(videoOutput)
+
+        var audioOutput: AVAssetReaderAudioMixOutput?
+        if !audioTracks.isEmpty {
+            let output = AVAssetReaderAudioMixOutput(
+                audioTracks: audioTracks,
+                audioSettings: [AVFormatIDKey: kAudioFormatLinearPCM]
+            )
+            output.alwaysCopiesSampleData = false
+            if reader.canAdd(output) {
+                reader.add(output)
+                audioOutput = output
+            }
+        }
+
+        try? FileManager.default.removeItem(at: outputURL)
+        let writer = try AVAssetWriter(
+            outputURL: outputURL,
+            fileType: .mp4
+        )
+        let videoInput = AVAssetWriterInput(
+            mediaType: .video,
+            outputSettings:
+                NLESeekOptimizedPreviewPolicy.videoOutputSettings(
+                    plan: plan,
+                    fps: sourceFPS
+                )
+        )
+        videoInput.expectsMediaDataInRealTime = false
+        guard writer.canAdd(videoInput) else {
+            throw error(
+                code: 4,
+                message: "NLE preview video writer is unavailable."
+            )
+        }
+        writer.add(videoInput)
+
+        var audioInput: AVAssetWriterInput?
+        if audioOutput != nil {
+            let input = AVAssetWriterInput(
+                mediaType: .audio,
+                outputSettings: [
+                    AVFormatIDKey: kAudioFormatMPEG4AAC,
+                    AVSampleRateKey: 48_000,
+                    AVNumberOfChannelsKey: 2,
+                    AVEncoderBitRateKey: 160_000
+                ]
+            )
+            input.expectsMediaDataInRealTime = false
+            if writer.canAdd(input) {
+                writer.add(input)
+                audioInput = input
+            } else {
+                audioOutput = nil
+            }
+        }
+
+        guard writer.startWriting(), reader.startReading() else {
+            throw writer.error
+                ?? reader.error
+                ?? error(code: 5, message: "NLE preview encode did not start.")
+        }
+        writer.startSession(atSourceTime: .zero)
+        do {
+            let videoPump = NLESeekOptimizedPreviewSamplePump(
+                output: videoOutput,
+                input: videoInput
+            )
+            let audioPump = {
+                guard let audioOutput, let audioInput else {
+                    return nil as NLESeekOptimizedPreviewSamplePump?
+                }
+                return NLESeekOptimizedPreviewSamplePump(
+                    output: audioOutput,
+                    input: audioInput
+                )
+            }()
+            async let videoSampleCount = videoPump.writeSamples()
+            async let audioSampleCount = audioPump?.writeSamples() ?? 0
+            let counts = try await (videoSampleCount, audioSampleCount)
+            guard counts.0 > 0 else {
+                throw error(
+                    code: 6,
+                    message: "NLE preview encoded no video frames."
+                )
+            }
+        } catch {
+            reader.cancelReading()
+            writer.cancelWriting()
+            throw error
+        }
+        guard reader.status != .failed else {
+            writer.cancelWriting()
+            throw reader.error
+                ?? error(code: 7, message: "NLE preview reader failed.")
+        }
+        await withCheckedContinuation {
+            (continuation: CheckedContinuation<Void, Never>) in
+            writer.finishWriting { continuation.resume() }
+        }
+        guard writer.status == .completed,
+              FileManager.default.fileExists(atPath: outputURL.path) else {
+            throw writer.error
+                ?? error(code: 8, message: "NLE preview writer failed.")
+        }
+    }
+
+    fileprivate static func error(code: Int, message: String) -> NSError {
+        NSError(
+            domain: "NLESeekOptimizedPreview",
+            code: code,
+            userInfo: [NSLocalizedDescriptionKey: message]
+        )
+    }
+}
+
+/// Each pump exclusively owns one reader output and one writer input while
+/// audio and video are drained concurrently. AVFoundation does not mark these
+/// reference types as Sendable, so the ownership boundary is explicit here.
+private nonisolated final class NLESeekOptimizedPreviewSamplePump:
+    @unchecked Sendable
+{
+    private let output: AVAssetReaderOutput
+    private let input: AVAssetWriterInput
+
+    init(
+        output: AVAssetReaderOutput,
+        input: AVAssetWriterInput
+    ) {
+        self.output = output
+        self.input = input
+    }
+
+    func writeSamples() async throws -> Int {
+        var sampleCount = 0
+        while true {
+            if Task.isCancelled {
+                throw CancellationError()
+            }
+            if sampleCount.isMultiple(of: 8) {
+                await BackgroundAnalysisInteractionGate.shared
+                    .waitUntilInteractionEnds()
+            }
+            guard input.isReadyForMoreMediaData else {
+                try await Task.sleep(nanoseconds: 2_000_000)
+                continue
+            }
+            guard let sample = output.copyNextSampleBuffer() else { break }
+            guard input.append(sample) else {
+                throw NLESeekOptimizedPreviewService.error(
+                    code: 9,
+                    message: "NLE preview sample append failed."
+                )
+            }
+            sampleCount += 1
+        }
+        input.markAsFinished()
+        return sampleCount
+    }
+}

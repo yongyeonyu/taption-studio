@@ -673,6 +673,7 @@ final class ContentViewModel: ObservableObject {
     var nleResolvedSourceURLByKey: [String: URL] = [:]
     var nleMultisourceCompositionGeneration = 0
     var nleMultisourceCompositionTask: Task<Void, Never>?
+    var nleSeekOptimizedPreviewGenerationTask: Task<Void, Never>?
     var directProjectOpenPlayerPreparationTask: Task<Void, Never>?
     var nleMultisourceCompositionInFlightRequest: NLEMultisourceCompositionInFlightRequest?
     var pendingNLEMultisourcePlaybackGeneration: Int?
@@ -1349,6 +1350,7 @@ final class ContentViewModel: ObservableObject {
         waveformSpeechRegionDisplayProgressTask?.cancel()
         directProjectOpenPlayerPreparationTask?.cancel()
         nleMultisourceCompositionTask?.cancel()
+        nleSeekOptimizedPreviewGenerationTask?.cancel()
         nleMultisourceCompositionInFlightRequest = nil
         pendingNLEMultisourcePlaybackGeneration = nil
         pendingNLEMultisourcePlaybackPreservesSelection = false
@@ -2453,6 +2455,8 @@ final class ContentViewModel: ObservableObject {
         InteractionDiagnosticsLogger.shared.discardBufferedRecords()
         previewProxyGenerationTask?.cancel()
         previewProxyGenerationTask = nil
+        nleSeekOptimizedPreviewGenerationTask?.cancel()
+        nleSeekOptimizedPreviewGenerationTask = nil
         let removedUsage = (try? TaptionTemporaryWorkspace.clear()) ?? .empty
         // KPD-220: also reclaim redundant Whisper model download staging
         // (`.cache/huggingface/download`), which the temp-workspace clear did

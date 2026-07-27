@@ -7,6 +7,7 @@ import Foundation
 /// never mutated again after that handoff.
 nonisolated struct NLEMultisourceDetachedBuildProduct: @unchecked Sendable {
     let composition: AVMutableComposition
+    let playbackComposition: AVMutableComposition?
     let duration: CMTime
     let videoTrackCount: Int
     let videoSegmentCount: Int
@@ -19,6 +20,7 @@ nonisolated struct NLEMultisourceDetachedBuildInput: @unchecked Sendable {
     let clips: [AISSProjectMappedClip]
     let runtimeAssets: [String: AVAsset]
     let runtimeSourceURLs: [String: URL]
+    let seekPreviewAssetsByClipID: [String: AVAsset]
     let timelineFPS: Double
 }
 
@@ -190,6 +192,11 @@ extension ContentViewModel {
                 return (clip.id, sourceURL)
             }
         )
+        let seekPreviewResolution = resolveNLESeekOptimizedPreviews(
+            clips: clips,
+            runtimeAssets: runtimeAssets,
+            runtimeSourceURLs: runtimeSourceURLs
+        )
         let videoClips = clips.filter { $0.kind == .video && $0.timelineEndFrame > $0.timelineStartFrame }
         let timelineTrackCount = Set(
             videoClips.map { "\($0.timelineTrackType)|\($0.timelineTrackOrder)|\($0.timelineTrackID)" }
@@ -227,6 +234,8 @@ extension ContentViewModel {
             clips: clips,
             runtimeAssets: runtimeAssets,
             runtimeSourceURLs: runtimeSourceURLs,
+            seekPreviewAssetsByClipID:
+                seekPreviewResolution.cachedAssetsByClipID,
             timelineFPS: timelineFPS
         )
         nleMultisourceCompositionTask = Task { [weak self] in
@@ -252,6 +261,35 @@ extension ContentViewModel {
                         },
                         timelineFPS: detachedBuildInput.timelineFPS
                     )
+                    let playbackComposition: AVMutableComposition?
+                    if detachedBuildInput.seekPreviewAssetsByClipID.isEmpty {
+                        playbackComposition = nil
+                    } else {
+                        playbackComposition = try await
+                            NLEMultisourceCompositionBuilder.build(
+                                clips: detachedBuildInput.clips,
+                                assetForClip: { clip in
+                                    if let previewAsset = detachedBuildInput
+                                        .seekPreviewAssetsByClipID[clip.id] {
+                                        return previewAsset
+                                    }
+                                    if let asset = detachedBuildInput
+                                        .runtimeAssets[clip.id] {
+                                        return asset
+                                    }
+                                    guard let sourceURL = clip.sourceURL else {
+                                        throw NLEMultisourceRuntimeAssetError
+                                            .missingRuntimeAsset(clip.id)
+                                    }
+                                    return AVURLAsset(
+                                        url: detachedBuildInput
+                                            .runtimeSourceURLs[clip.id]
+                                            ?? sourceURL
+                                    )
+                                },
+                                timelineFPS: detachedBuildInput.timelineFPS
+                            )
+                    }
                     let duration = try await composition.load(.duration)
                     let compositionVideoTracks = try await composition.loadTracks(withMediaType: .video)
                     let compositionVideoSegmentCount = compositionVideoTracks.reduce(0) { count, track in
@@ -259,6 +297,7 @@ extension ContentViewModel {
                     }
                     return NLEMultisourceDetachedBuildProduct(
                         composition: composition,
+                        playbackComposition: playbackComposition,
                         duration: duration,
                         videoTrackCount: compositionVideoTracks.count,
                         videoSegmentCount: compositionVideoSegmentCount,
@@ -273,6 +312,8 @@ extension ContentViewModel {
                     detachedBuildTask.cancel()
                 }
                 let composition = buildProduct.composition
+                let playbackComposition =
+                    buildProduct.playbackComposition
                 let duration = buildProduct.duration
                 let compositionVideoTrackCount = buildProduct.videoTrackCount
                 let compositionVideoSegmentCount = buildProduct.videoSegmentCount
@@ -310,7 +351,48 @@ extension ContentViewModel {
                         request?.projectOpenTraceContext ?? projectOpenTraceContext
                     let mainActorApplyStartedAt = ProcessInfo.processInfo.systemUptime
                     let playerApplyStartedAt = ProcessInfo.processInfo.systemUptime
-                    self.prepareLoadedMediaPlayer(for: composition)
+                    let playbackAsset: AVAsset =
+                        playbackComposition ?? composition
+                    if playbackComposition != nil {
+                        self.logAutomation(
+                            "nle_seek_preview_cache_hit",
+                            fields: self.fieldsWithProjectOpenTrace([
+                                "generation": .int(generation),
+                                "cached_clip_count": .int(
+                                    seekPreviewResolution
+                                        .cachedAssetsByClipID.count
+                                ),
+                                "cached_source_count": .int(
+                                    max(
+                                        0,
+                                        seekPreviewResolution
+                                            .eligibleSourceCount
+                                            - seekPreviewResolution
+                                                .generationRequests.count
+                                    )
+                                ),
+                                "status": .string("reused")
+                            ], context: completionProjectOpenTraceContext)
+                        )
+                    } else {
+                        self.logAutomation(
+                            "nle_seek_preview_cache_miss",
+                            fields: self.fieldsWithProjectOpenTrace([
+                                "generation": .int(generation),
+                                "eligible_source_count": .int(
+                                    seekPreviewResolution
+                                        .eligibleSourceCount
+                                ),
+                                "status": .string(
+                                    seekPreviewResolution
+                                        .eligibleSourceCount == 0
+                                        ? "unsupported_source_geometry"
+                                        : "generation_scheduled"
+                                )
+                            ], context: completionProjectOpenTraceContext)
+                        )
+                    }
+                    self.prepareLoadedMediaPlayer(for: playbackAsset)
                     let playerApplyElapsedMS = nleMulticlipOperationElapsedMilliseconds(
                         since: playerApplyStartedAt
                     )
@@ -331,6 +413,13 @@ extension ContentViewModel {
                         waveformSourceID: "nle_multisource_composition",
                         waveformCacheKey: waveformCacheKey
                     )
+                    if !seekPreviewResolution.generationRequests.isEmpty {
+                        self.scheduleNLESeekOptimizedPreviewGeneration(
+                            requests:
+                                seekPreviewResolution.generationRequests,
+                            generation: generation
+                        )
+                    }
                     // Record exactly which clip list the waveform about to be
                     // produced describes, so promoting it back into source
                     // ("producer") domain never has to infer the topology.

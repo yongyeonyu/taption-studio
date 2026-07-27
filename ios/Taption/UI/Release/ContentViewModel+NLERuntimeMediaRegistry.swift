@@ -158,6 +158,8 @@ extension ContentViewModel {
     func clearNLERuntimeMediaRegistry() {
         nlePhotoLibraryRuntimeReattachmentTask?.cancel()
         nlePhotoLibraryRuntimeReattachmentTask = nil
+        nleSeekOptimizedPreviewGenerationTask?.cancel()
+        nleSeekOptimizedPreviewGenerationTask = nil
         nleRuntimeAssetByClipID = [:]
         nleClipSourceKeyByID = [:]
         nleSecurityScopedSourceURLByKey.values.forEach { $0.stopAccessingSecurityScopedResource() }
