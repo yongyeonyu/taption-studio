@@ -381,6 +381,8 @@ extension ContentViewModel {
         usesGlobalCanvasOverviewSeekThrottle: Bool = false,
         seekCompletionHandler: (@Sendable (Bool) -> Void)? = nil
     ) {
+        let beginsTimelineScrub =
+            !finished && activeTimelineScrubPreviewFrame == nil
         // ABSOLUTE DEFAULT CONTRACT: every drag input frame drives the active
         // subtitle-editor row, clip segment, subtitle segment (including text),
         // and their containing-frame highlights from this same project frame.
@@ -435,6 +437,20 @@ extension ContentViewModel {
         }
         activeTimelineScrubPreviewFrame = finished ? nil : targetFrame
         previewTimelinePosition(toFrame: targetFrame)
+        if beginsTimelineScrub {
+            // UIKit sends `.began` before the first moving `.changed` frame.
+            // When touch-down remains inside the current subtitle,
+            // `previewTimelinePosition` correctly emits no boundary
+            // transaction. Still arm the retained subtitle-track highlight
+            // here so its small layer pool is ready before the first movement
+            // crosses a subtitle boundary.
+            publishTimelineScrubVisualTransactionStarted(
+                currentFrame: targetFrame,
+                source: usesGlobalCanvasOverviewSeekThrottle
+                    ? .globalCanvas
+                    : .timelineTrackpad
+            )
+        }
 
         let now = ProcessInfo.processInfo.systemUptime
         let interval = TimelineScrubSeekPerformancePolicy.minimumPreviewInterval(

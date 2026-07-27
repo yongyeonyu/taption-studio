@@ -172,4 +172,25 @@ struct SubtitleTimelineEditingHighlightPolicyTests {
             ).isEmpty
         )
     }
+
+    @Test func retainedHighlightLayerPrewarmsThreeReusableScrubLayers() {
+        #expect(
+            SubtitleFrameTrackLocalizedHighlightLayerPolicy.prewarmLayerCount(
+                assignedCount: 0,
+                availableCount: 0
+            ) == 3
+        )
+        #expect(
+            SubtitleFrameTrackLocalizedHighlightLayerPolicy.prewarmLayerCount(
+                assignedCount: 1,
+                availableCount: 1
+            ) == 1
+        )
+        #expect(
+            SubtitleFrameTrackLocalizedHighlightLayerPolicy.prewarmLayerCount(
+                assignedCount: 3,
+                availableCount: 2
+            ) == 0
+        )
+    }
 }

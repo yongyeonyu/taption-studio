@@ -752,6 +752,20 @@ nonisolated enum SubtitleFrameTrackPlaybackHighlightPolicy {
 }
 
 nonisolated enum SubtitleFrameTrackLocalizedHighlightLayerPolicy {
+    static let maximumRetainedLayerCount = 3
+
+    static func prewarmLayerCount(
+        assignedCount: Int,
+        availableCount: Int
+    ) -> Int {
+        max(
+            0,
+            maximumRetainedLayerCount
+                - max(0, assignedCount)
+                - max(0, availableCount)
+        )
+    }
+
     static func orderedRelevantIDs(
         initialActiveSubtitleID: UUID?,
         selectedSubtitleID: UUID?,
@@ -999,13 +1013,33 @@ private final class SubtitleFrameTrackLocalizedHighlightHostView: UIView {
         } else {
             nextOverride = !transaction.isFinal
         }
+        let beginsTimelineScrubOverride =
+            !isTimelineScrubOverrideActive && nextOverride
         guard activeSubtitleID != transaction.activeSubtitleID
                 || isTimelineScrubOverrideActive != nextOverride else {
             return
         }
+        if beginsTimelineScrubOverride {
+            prewarmHighlightLayers()
+        }
         activeSubtitleID = transaction.activeSubtitleID
         isTimelineScrubOverrideActive = nextOverride
         render()
+    }
+
+    private func prewarmHighlightLayers() {
+        let additionalCount =
+            SubtitleFrameTrackLocalizedHighlightLayerPolicy.prewarmLayerCount(
+                assignedCount: assignedLayers.count,
+                availableCount: availableLayers.count
+            )
+        guard additionalCount > 0 else { return }
+        for _ in 0..<additionalCount {
+            let highlightLayer = makeHighlightLayer()
+            highlightLayer.isHidden = true
+            layer.addSublayer(highlightLayer)
+            availableLayers.append(highlightLayer)
+        }
     }
 
     private func render() {

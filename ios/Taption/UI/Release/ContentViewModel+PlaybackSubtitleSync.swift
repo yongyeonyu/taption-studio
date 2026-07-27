@@ -99,9 +99,32 @@ extension ContentViewModel {
         return SubtitleLineDisplayPolicy.activeSubtitleText(for: activeSegment)
     }
 
+    func publishTimelineScrubVisualTransactionStarted(
+        currentFrame: Int,
+        source: ActiveSubtitleVisualTransactionSource
+    ) {
+        publishTimelineScrubVisualTransaction(
+            currentFrame: currentFrame,
+            source: source,
+            isFinal: false
+        )
+    }
+
     func publishTimelineScrubVisualTransactionEnded(
         currentFrame: Int,
         source: ActiveSubtitleVisualTransactionSource
+    ) {
+        publishTimelineScrubVisualTransaction(
+            currentFrame: currentFrame,
+            source: source,
+            isFinal: true
+        )
+    }
+
+    private func publishTimelineScrubVisualTransaction(
+        currentFrame: Int,
+        source: ActiveSubtitleVisualTransactionSource,
+        isFinal: Bool
     ) {
         let projection = PlaybackSubtitleSync.activeSubtitleProjection(
             in: timelineSubtitleFrameIndex,
@@ -113,7 +136,7 @@ extension ContentViewModel {
                 currentFrame: currentFrame,
                 sourceName: silentVideoState.sourceName,
                 presentationSource: source,
-                isFinal: true,
+                isFinal: isFinal,
                 previousSubtitleID: lastPlaybackActiveSubtitleID,
                 activeSubtitleID: projection?.id,
                 activeSubtitleText: playbackLocalizedActiveSubtitleText(activeSegment),
