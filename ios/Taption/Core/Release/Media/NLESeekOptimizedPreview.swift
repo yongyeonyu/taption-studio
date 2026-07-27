@@ -79,10 +79,47 @@ nonisolated enum NLESeekOptimizedPreviewPolicy {
     }
 }
 
+nonisolated enum NLESeekOptimizedPreviewSourceIdentity {
+    static func fileCacheKey(
+        baseKey: String,
+        sourceURL: URL,
+        sourceDuration: TimeInterval,
+        fileManager: FileManager = .default
+    ) -> String? {
+        guard let signature = AV1EncodedMediaCache.sourceSignature(
+            sourceURL: sourceURL,
+            sourceDuration: sourceDuration,
+            fileManager: fileManager
+        ) else {
+            return nil
+        }
+        return [
+            baseKey,
+            "bytes=\(signature.fileSize)",
+            "mtime_us=\(signature.modificationTimeMicros)",
+            "duration_us=\(signature.durationMicros)"
+        ].joined(separator: "|")
+    }
+}
+
 nonisolated enum NLESeekOptimizedPreviewCache {
-    static let schemaVersion = 1
+    static let schemaVersion = 2
     static let maximumEntryCount = 4
     static let maximumByteCount: Int64 = 3 * 1_024 * 1_024 * 1_024
+
+    enum MissReason: String, Equatable, Sendable {
+        case missingEntry = "missing_entry"
+        case unreadableMetadata = "unreadable_metadata"
+        case staleSource = "stale_source"
+        case missingOutput = "missing_output"
+        case emptyOutput = "empty_output"
+        case corruptOutput = "corrupt_output"
+    }
+
+    enum LookupResult: Equatable, Sendable {
+        case hit(URL)
+        case miss(MissReason)
+    }
 
     private struct Metadata: Codable {
         let schemaVersion: Int
@@ -91,6 +128,7 @@ nonisolated enum NLESeekOptimizedPreviewCache {
         let sourceTotalFrames: Int
         let planLabel: String
         let outputFilename: String
+        let outputByteCount: Int64
     }
 
     static func lookup(
@@ -101,6 +139,27 @@ nonisolated enum NLESeekOptimizedPreviewCache {
         fileManager: FileManager = .default,
         cachesDirectoryURL: URL? = nil
     ) -> URL? {
+        guard case .hit(let url) = lookupResult(
+            sourceKey: sourceKey,
+            sourceFPS: sourceFPS,
+            sourceTotalFrames: sourceTotalFrames,
+            plan: plan,
+            fileManager: fileManager,
+            cachesDirectoryURL: cachesDirectoryURL
+        ) else {
+            return nil
+        }
+        return url
+    }
+
+    static func lookupResult(
+        sourceKey: String,
+        sourceFPS: Double,
+        sourceTotalFrames: Int,
+        plan: NLESeekOptimizedPreviewPlan,
+        fileManager: FileManager = .default,
+        cachesDirectoryURL: URL? = nil
+    ) -> LookupResult {
         let directory = entryDirectory(
             sourceKey: sourceKey,
             plan: plan,
@@ -108,21 +167,35 @@ nonisolated enum NLESeekOptimizedPreviewCache {
             cachesDirectoryURL: cachesDirectoryURL
         )
         let metadataURL = directory.appendingPathComponent("metadata.json")
+        guard fileManager.fileExists(atPath: metadataURL.path) else {
+            try? fileManager.removeItem(at: directory)
+            return .miss(.missingEntry)
+        }
         guard let data = try? Data(contentsOf: metadataURL),
               let metadata = try? JSONDecoder().decode(
                   Metadata.self,
                   from: data
-              ),
-              metadata.schemaVersion == schemaVersion,
+              ) else {
+            try? fileManager.removeItem(at: directory)
+            return .miss(.unreadableMetadata)
+        }
+        guard metadata.schemaVersion == schemaVersion,
               metadata.sourceKey == sourceKey,
               metadata.sourceFPSMilliframe == fpsMilliframe(sourceFPS),
               metadata.sourceTotalFrames == sourceTotalFrames,
-              metadata.planLabel == plan.label else {
-            return nil
+              metadata.planLabel == plan.label,
+              metadata.outputFilename
+                == "nle-seek-preview-\(plan.label).mp4" else {
+            try? fileManager.removeItem(at: directory)
+            return .miss(.staleSource)
         }
         let outputURL = directory.appendingPathComponent(
             metadata.outputFilename
         )
+        guard fileManager.fileExists(atPath: outputURL.path) else {
+            try? fileManager.removeItem(at: directory)
+            return .miss(.missingOutput)
+        }
         let byteCount = (
             (try? fileManager.attributesOfItem(
                 atPath: outputURL.path
@@ -130,13 +203,17 @@ nonisolated enum NLESeekOptimizedPreviewCache {
         )?.int64Value ?? 0
         guard byteCount > 0 else {
             try? fileManager.removeItem(at: directory)
-            return nil
+            return .miss(.emptyOutput)
+        }
+        guard byteCount == metadata.outputByteCount else {
+            try? fileManager.removeItem(at: directory)
+            return .miss(.corruptOutput)
         }
         try? fileManager.setAttributes(
             [.modificationDate: Date()],
             ofItemAtPath: directory.path
         )
-        return outputURL
+        return .hit(outputURL)
     }
 
     @discardableResult
@@ -146,9 +223,25 @@ nonisolated enum NLESeekOptimizedPreviewCache {
         sourceFPS: Double,
         sourceTotalFrames: Int,
         plan: NLESeekOptimizedPreviewPlan,
+        maximumEntryCount: Int =
+            NLESeekOptimizedPreviewCache.maximumEntryCount,
+        maximumByteCount: Int64 =
+            NLESeekOptimizedPreviewCache.maximumByteCount,
         fileManager: FileManager = .default,
         cachesDirectoryURL: URL? = nil
     ) throws -> URL {
+        let generatedByteCount = (
+            (try? fileManager.attributesOfItem(
+                atPath: generatedURL.path
+            )[.size]) as? NSNumber
+        )?.int64Value ?? 0
+        guard generatedByteCount > 0 else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        guard maximumByteCount > 0,
+              generatedByteCount <= maximumByteCount else {
+            throw CocoaError(.fileWriteOutOfSpace)
+        }
         let root = rootDirectory(
             fileManager: fileManager,
             cachesDirectoryURL: cachesDirectoryURL
@@ -163,35 +256,53 @@ nonisolated enum NLESeekOptimizedPreviewCache {
             at: root,
             withIntermediateDirectories: true
         )
-        if fileManager.fileExists(atPath: entry.path) {
-            try fileManager.removeItem(at: entry)
-        }
+        let stagingEntry = root.appendingPathComponent(
+            ".staging-\(UUID().uuidString)",
+            isDirectory: true
+        )
         try fileManager.createDirectory(
-            at: entry,
+            at: stagingEntry,
             withIntermediateDirectories: true
         )
         let outputFilename = "nle-seek-preview-\(plan.label).mp4"
         let outputURL = entry.appendingPathComponent(outputFilename)
+        let stagingOutputURL = stagingEntry.appendingPathComponent(
+            outputFilename
+        )
         do {
-            try fileManager.copyItem(at: generatedURL, to: outputURL)
+            try fileManager.copyItem(
+                at: generatedURL,
+                to: stagingOutputURL
+            )
             let metadata = Metadata(
                 schemaVersion: schemaVersion,
                 sourceKey: sourceKey,
                 sourceFPSMilliframe: fpsMilliframe(sourceFPS),
                 sourceTotalFrames: sourceTotalFrames,
                 planLabel: plan.label,
-                outputFilename: outputFilename
+                outputFilename: outputFilename,
+                outputByteCount: generatedByteCount
             )
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.sortedKeys]
             try encoder.encode(metadata).write(
-                to: entry.appendingPathComponent("metadata.json"),
+                to: stagingEntry.appendingPathComponent("metadata.json"),
                 options: .atomic
             )
-            trim(preserving: entry, root: root, fileManager: fileManager)
+            if fileManager.fileExists(atPath: entry.path) {
+                try fileManager.removeItem(at: entry)
+            }
+            try fileManager.moveItem(at: stagingEntry, to: entry)
+            trim(
+                preserving: entry,
+                root: root,
+                maximumEntryCount: max(1, maximumEntryCount),
+                maximumByteCount: maximumByteCount,
+                fileManager: fileManager
+            )
             return outputURL
         } catch {
-            try? fileManager.removeItem(at: entry)
+            try? fileManager.removeItem(at: stagingEntry)
             throw error
         }
     }
@@ -228,6 +339,8 @@ nonisolated enum NLESeekOptimizedPreviewCache {
     private static func trim(
         preserving entry: URL,
         root: URL,
+        maximumEntryCount: Int,
+        maximumByteCount: Int64,
         fileManager: FileManager
     ) {
         guard let entries = try? fileManager.contentsOfDirectory(
@@ -292,6 +405,34 @@ nonisolated enum NLESeekOptimizedPreviewCache {
     }
 }
 
+nonisolated enum NLESeekOptimizedPreviewTemporaryOutput {
+    static func withFile<T: Sendable>(
+        directoryURL: URL,
+        fileManager: FileManager = .default,
+        operation: (URL) async throws -> T
+    ) async throws -> T {
+        try fileManager.createDirectory(
+            at: directoryURL,
+            withIntermediateDirectories: true
+        )
+        let temporaryURL = directoryURL
+            .appendingPathComponent(
+                "nle-seek-preview-\(UUID().uuidString)"
+            )
+            .appendingPathExtension("mp4")
+        defer { try? fileManager.removeItem(at: temporaryURL) }
+        return try await operation(temporaryURL)
+    }
+}
+
+nonisolated struct NLESeekOptimizedPreviewArtifact: Sendable {
+    let url: URL
+    let videoSampleCount: Int
+    let audioSampleCount: Int
+    let elapsedMilliseconds: Int
+    let byteCount: Int
+}
+
 nonisolated enum NLESeekOptimizedPreviewService {
     static func generateAndStore(
         asset: AVAsset,
@@ -300,28 +441,68 @@ nonisolated enum NLESeekOptimizedPreviewService {
         sourceTotalFrames: Int,
         plan: NLESeekOptimizedPreviewPlan
     ) async throws -> URL {
-        let directory = TaptionTemporaryWorkspace
-            .videoCompatibilityDirectory()
-        try TaptionTemporaryWorkspace.ensureDirectory(directory)
-        let temporaryURL = directory
-            .appendingPathComponent(
-                "nle-seek-preview-\(UUID().uuidString)"
-            )
-            .appendingPathExtension("mp4")
-        defer { try? FileManager.default.removeItem(at: temporaryURL) }
-        try await encode(
+        try await generateArtifactAndStore(
             asset: asset,
-            outputURL: temporaryURL,
-            sourceFPS: sourceFPS,
-            plan: plan
-        )
-        return try NLESeekOptimizedPreviewCache.store(
-            generatedURL: temporaryURL,
             sourceKey: sourceKey,
             sourceFPS: sourceFPS,
             sourceTotalFrames: sourceTotalFrames,
             plan: plan
-        )
+        ).url
+    }
+
+    static func generateArtifactAndStore(
+        asset: AVAsset,
+        sourceKey: String,
+        sourceFPS: Double,
+        sourceTotalFrames: Int,
+        plan: NLESeekOptimizedPreviewPlan,
+        fileManager: FileManager = .default,
+        cachesDirectoryURL: URL? = nil,
+        temporaryDirectoryURL: URL? = nil
+    ) async throws -> NLESeekOptimizedPreviewArtifact {
+        let directory = temporaryDirectoryURL
+            ?? TaptionTemporaryWorkspace.videoCompatibilityDirectory()
+        let startedAt = ProcessInfo.processInfo.systemUptime
+        return try await NLESeekOptimizedPreviewTemporaryOutput.withFile(
+            directoryURL: directory,
+            fileManager: fileManager
+        ) { temporaryURL in
+            let counts = try await encode(
+                asset: asset,
+                outputURL: temporaryURL,
+                sourceFPS: sourceFPS,
+                plan: plan
+            )
+            try Task.checkCancellation()
+            let cachedURL = try NLESeekOptimizedPreviewCache.store(
+                generatedURL: temporaryURL,
+                sourceKey: sourceKey,
+                sourceFPS: sourceFPS,
+                sourceTotalFrames: sourceTotalFrames,
+                plan: plan,
+                fileManager: fileManager,
+                cachesDirectoryURL: cachesDirectoryURL
+            )
+            let byteCount = (
+                (try? fileManager.attributesOfItem(
+                    atPath: cachedURL.path
+                )[.size]) as? NSNumber
+            )?.intValue ?? 0
+            return NLESeekOptimizedPreviewArtifact(
+                url: cachedURL,
+                videoSampleCount: counts.video,
+                audioSampleCount: counts.audio,
+                elapsedMilliseconds: max(
+                    0,
+                    Int(
+                        (
+                            ProcessInfo.processInfo.systemUptime - startedAt
+                        ) * 1_000
+                    )
+                ),
+                byteCount: byteCount
+            )
+        }
     }
 
     private static func encode(
@@ -329,7 +510,8 @@ nonisolated enum NLESeekOptimizedPreviewService {
         outputURL: URL,
         sourceFPS: Double,
         plan: NLESeekOptimizedPreviewPlan
-    ) async throws {
+    ) async throws -> (video: Int, audio: Int) {
+        try Task.checkCancellation()
         let videoTracks = try await asset.loadTracks(withMediaType: .video)
         guard !videoTracks.isEmpty else {
             throw error(code: 1, message: "NLE preview has no video track.")
@@ -416,7 +598,14 @@ nonisolated enum NLESeekOptimizedPreviewService {
         if !audioTracks.isEmpty {
             let output = AVAssetReaderAudioMixOutput(
                 audioTracks: audioTracks,
-                audioSettings: [AVFormatIDKey: kAudioFormatLinearPCM]
+                audioSettings: [
+                    AVFormatIDKey: kAudioFormatLinearPCM,
+                    AVSampleRateKey: 48_000,
+                    AVNumberOfChannelsKey: 2,
+                    AVLinearPCMBitDepthKey: 16,
+                    AVLinearPCMIsFloatKey: false,
+                    AVLinearPCMIsNonInterleaved: false
+                ]
             )
             output.alwaysCopiesSampleData = false
             if reader.canAdd(output) {
@@ -473,6 +662,7 @@ nonisolated enum NLESeekOptimizedPreviewService {
                 ?? error(code: 5, message: "NLE preview encode did not start.")
         }
         writer.startSession(atSourceTime: .zero)
+        let counts: (Int, Int)
         do {
             let videoPump = NLESeekOptimizedPreviewSamplePump(
                 output: videoOutput,
@@ -489,7 +679,7 @@ nonisolated enum NLESeekOptimizedPreviewService {
             }()
             async let videoSampleCount = videoPump.writeSamples()
             async let audioSampleCount = audioPump?.writeSamples() ?? 0
-            let counts = try await (videoSampleCount, audioSampleCount)
+            counts = try await (videoSampleCount, audioSampleCount)
             guard counts.0 > 0 else {
                 throw error(
                     code: 6,
@@ -515,6 +705,7 @@ nonisolated enum NLESeekOptimizedPreviewService {
             throw writer.error
                 ?? error(code: 8, message: "NLE preview writer failed.")
         }
+        return (counts.0, counts.1)
     }
 
     fileprivate static func error(code: Int, message: String) -> NSError {

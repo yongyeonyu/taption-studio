@@ -100,6 +100,235 @@ extension ContentViewModelTests {
         }
     }
 
+    @Test func nleSeekPreviewResolutionDeduplicatesSharedPhotoSource() {
+        let model = ContentViewModel(previewMode: false)
+        let identifier = "preview-dedupe-\(UUID().uuidString)/L0/001"
+        let first = makeNLEPhotoClip(
+            id: "preview_dedupe_first",
+            order: 0,
+            identifier: identifier,
+            startFrame: 0,
+            endFrame: 30,
+            sourceEndFrame: 30,
+            sourceMediaFrameCount: 60
+        )
+        let second = makeNLEPhotoClip(
+            id: "preview_dedupe_second",
+            order: 1,
+            identifier: identifier,
+            startFrame: 30,
+            endFrame: 60,
+            sourceStartFrame: 30,
+            sourceEndFrame: 60,
+            sourceMediaFrameCount: 60
+        )
+        let sharedAsset = AVMutableComposition()
+        let resolution = model.resolveNLESeekOptimizedPreviews(
+            clips: [first, second],
+            runtimeAssets: [
+                first.id: sharedAsset,
+                second.id: sharedAsset
+            ],
+            runtimeSourceURLs: [:]
+        )
+        #expect(resolution.eligibleSourceCount == 1)
+        #expect(resolution.cachedSourceCount == 0)
+        #expect(resolution.cachedAssetsByClipID.isEmpty)
+        #expect(resolution.generationRequests.count == 1)
+    }
+
+    @Test func nleSeekPreviewCacheReplacesOnlyPlayerComposition()
+        async throws
+    {
+        let recorder = AutomationEventRecorder()
+        let firstURL = temporaryNLEVideoURL(filename: "original-first.mov")
+        let secondURL = temporaryNLEVideoURL(filename: "original-second.mov")
+        let firstPreviewURL = temporaryNLEVideoURL(
+            filename: "preview-first.mp4"
+        )
+        let secondPreviewURL = temporaryNLEVideoURL(
+            filename: "preview-second.mp4"
+        )
+        defer {
+            try? FileManager.default.removeItem(
+                at: firstURL.deletingLastPathComponent()
+            )
+            try? FileManager.default.removeItem(
+                at: secondURL.deletingLastPathComponent()
+            )
+            try? FileManager.default.removeItem(
+                at: firstPreviewURL.deletingLastPathComponent()
+            )
+            try? FileManager.default.removeItem(
+                at: secondPreviewURL.deletingLastPathComponent()
+            )
+        }
+        try await makeTinyNLEVideo(at: firstURL, frameCount: 30)
+        try await makeTinyNLEVideo(at: secondURL, frameCount: 30)
+        try await makeTinyNLEVideo(
+            at: firstPreviewURL,
+            width: 80,
+            height: 46,
+            frameCount: 30
+        )
+        try await makeTinyNLEVideo(
+            at: secondPreviewURL,
+            width: 80,
+            height: 46,
+            frameCount: 30
+        )
+
+        let clips = [
+            makeNLESaveClip(
+                id: "preview_first",
+                order: 0,
+                sourcePath: firstURL.path,
+                startFrame: 0,
+                endFrame: 30,
+                sourceStartFrame: 0,
+                sourceEndFrame: 30,
+                sourceMediaFrameCount: 30
+            ),
+            makeNLESaveClip(
+                id: "preview_second",
+                order: 1,
+                sourcePath: secondURL.path,
+                startFrame: 30,
+                endFrame: 60,
+                sourceStartFrame: 0,
+                sourceEndFrame: 30,
+                sourceMediaFrameCount: 30
+            )
+        ]
+        let plan = try #require(
+            NLESeekOptimizedPreviewPolicy.plan(
+                sourceSize: CGSize(width: 1920, height: 1080),
+                fps: 30
+            )
+        )
+        let firstKey = try #require(
+            NLESeekOptimizedPreviewSourceIdentity.fileCacheKey(
+                baseKey: ContentViewModel.nleRuntimeSourceKey(for: firstURL),
+                sourceURL: firstURL,
+                sourceDuration: 1
+            )
+        )
+        let secondKey = try #require(
+            NLESeekOptimizedPreviewSourceIdentity.fileCacheKey(
+                baseKey: ContentViewModel.nleRuntimeSourceKey(for: secondURL),
+                sourceURL: secondURL,
+                sourceDuration: 1
+            )
+        )
+        let firstCachedURL = try NLESeekOptimizedPreviewCache.store(
+            generatedURL: firstPreviewURL,
+            sourceKey: firstKey,
+            sourceFPS: 30,
+            sourceTotalFrames: 30,
+            plan: plan
+        )
+        let secondCachedURL = try NLESeekOptimizedPreviewCache.store(
+            generatedURL: secondPreviewURL,
+            sourceKey: secondKey,
+            sourceFPS: 30,
+            sourceTotalFrames: 30,
+            plan: plan
+        )
+        defer {
+            try? FileManager.default.removeItem(
+                at: firstCachedURL.deletingLastPathComponent()
+            )
+            try? FileManager.default.removeItem(
+                at: secondCachedURL.deletingLastPathComponent()
+            )
+        }
+
+        let model = ContentViewModel(
+            previewMode: false,
+            automationLogger: { event, fields in
+                recorder.append(event, fields: fields)
+            }
+        )
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 2,
+            currentFrame: 0,
+            totalFrames: 60,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080),
+            sourceName: "2 clips"
+        )
+        model.nleTimelinePrimaryFPS = 30
+        model.nleTimelineClips = clips
+        model.nleRuntimeAssetByClipID = [
+            clips[0].id: AVURLAsset(url: firstURL),
+            clips[1].id: AVURLAsset(url: secondURL)
+        ]
+        model.scheduleNLEMultisourcePlayerRebuild(
+            reason: "unit_seek_preview_player_only"
+        )
+
+        #expect(await waitForAutomationEvent(
+            recorder,
+            matching: { event, fields in
+                event == "nle_multisource_composition_rebuild_completed"
+                    && fields["reason"]
+                        == .string("unit_seek_preview_player_only")
+            }
+        ))
+        let completed = recorder.events.last { event, fields in
+            event == "nle_multisource_composition_rebuild_completed"
+                && fields["reason"]
+                    == .string("unit_seek_preview_player_only")
+        }
+        #expect(
+            completed?.1["nle_seek_preview_playback_active"] == .bool(true)
+        )
+        #expect(
+            completed?.1["nle_seek_preview_cached_source_count"] == .int(2)
+        )
+        #expect(
+            completed?.1["nle_seek_preview_cached_clip_count"] == .int(2)
+        )
+        #expect(
+            completed?.1["nle_seek_preview_generation_request_count"]
+                == .int(0)
+        )
+        #expect(model.nleSeekOptimizedPreviewRuntimeState.playbackUsesCache)
+        #expect(
+            model.nleSeekOptimizedPreviewRuntimeState.generationStatus
+                == "cache_hit"
+        )
+
+        let playerAsset = try #require(model.player?.currentItem?.asset)
+        guard case .runtimeAsset(let exportRuntimeAsset)? =
+            model.burnedSubtitleVideoExportSource else {
+            Issue.record("Expected original NLE export runtime asset.")
+            return
+        }
+        #expect(playerAsset !== exportRuntimeAsset.asset)
+        #expect(
+            model.loadedMediaRuntimeOverrides?.waveformSourceID
+                == "nle_multisource_composition"
+        )
+        let playerTrack = try #require(
+            try await playerAsset.loadTracks(withMediaType: .video).first
+        )
+        let exportTrack = try #require(
+            try await exportRuntimeAsset.asset.loadTracks(
+                withMediaType: .video
+            ).first
+        )
+        let playerNaturalSize = try await playerTrack.load(.naturalSize)
+        let exportNaturalSize = try await exportTrack.load(.naturalSize)
+        let playerSegments = try await playerTrack.load(.segments)
+        let exportSegments = try await exportTrack.load(.segments)
+        #expect(playerNaturalSize == CGSize(width: 80, height: 46))
+        #expect(exportNaturalSize == CGSize(width: 160, height: 90))
+        #expect(playerSegments.count == 2)
+        #expect(exportSegments.count == 2)
+    }
+
     @Test func projectOpenNLEWaveformWaitsForPlayerReadyBeforeBackgroundDecode() async throws {
         let recorder = AutomationEventRecorder()
         let firstURL = temporaryNLEVideoURL(filename: "project-open-first.mov")

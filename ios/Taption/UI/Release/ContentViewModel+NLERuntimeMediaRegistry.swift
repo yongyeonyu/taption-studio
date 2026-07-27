@@ -160,6 +160,7 @@ extension ContentViewModel {
         nlePhotoLibraryRuntimeReattachmentTask = nil
         nleSeekOptimizedPreviewGenerationTask?.cancel()
         nleSeekOptimizedPreviewGenerationTask = nil
+        nleSeekOptimizedPreviewRuntimeState = .empty
         nleRuntimeAssetByClipID = [:]
         nleClipSourceKeyByID = [:]
         nleSecurityScopedSourceURLByKey.values.forEach { $0.stopAccessingSecurityScopedResource() }

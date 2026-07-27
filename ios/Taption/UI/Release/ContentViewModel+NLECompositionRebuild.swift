@@ -197,6 +197,34 @@ extension ContentViewModel {
             runtimeAssets: runtimeAssets,
             runtimeSourceURLs: runtimeSourceURLs
         )
+        let seekPreviewMissSummary = seekPreviewResolution
+            .cacheMissReasonCounts
+            .sorted { $0.key < $1.key }
+            .map { "\($0.key)=\($0.value)" }
+            .joined(separator: ",")
+        nleSeekOptimizedPreviewRuntimeState =
+            NLESeekOptimizedPreviewRuntimeState(
+                generation: generation,
+                eligibleSourceCount:
+                    seekPreviewResolution.eligibleSourceCount,
+                cachedSourceCount:
+                    seekPreviewResolution.cachedSourceCount,
+                cachedClipCount:
+                    seekPreviewResolution.cachedAssetsByClipID.count,
+                generationRequestCount:
+                    seekPreviewResolution.generationRequests.count,
+                completedSourceCount: 0,
+                failedSourceCount: 0,
+                playbackUsesCache: false,
+                generationStatus:
+                    seekPreviewResolution.generationRequests.isEmpty
+                    ? (
+                        seekPreviewResolution.cachedSourceCount > 0
+                        ? "cache_hit"
+                        : "idle"
+                    )
+                    : "generation_pending"
+            )
         let videoClips = clips.filter { $0.kind == .video && $0.timelineEndFrame > $0.timelineStartFrame }
         let timelineTrackCount = Set(
             videoClips.map { "\($0.timelineTrackType)|\($0.timelineTrackOrder)|\($0.timelineTrackID)" }
@@ -227,6 +255,21 @@ extension ContentViewModel {
                 "generation": .int(generation),
                 "clip_count": .int(clips.count),
                 "target_frame": .int(targetFrame),
+                "nle_seek_preview_eligible_source_count": .int(
+                    seekPreviewResolution.eligibleSourceCount
+                ),
+                "nle_seek_preview_cached_source_count": .int(
+                    seekPreviewResolution.cachedSourceCount
+                ),
+                "nle_seek_preview_cached_clip_count": .int(
+                    seekPreviewResolution.cachedAssetsByClipID.count
+                ),
+                "nle_seek_preview_generation_request_count": .int(
+                    seekPreviewResolution.generationRequests.count
+                ),
+                "nle_seek_preview_cache_miss_reasons": .string(
+                    seekPreviewMissSummary
+                ),
                 "status": .string("started")
             ], context: projectOpenTraceContext)
         )
@@ -353,6 +396,8 @@ extension ContentViewModel {
                     let playerApplyStartedAt = ProcessInfo.processInfo.systemUptime
                     let playbackAsset: AVAsset =
                         playbackComposition ?? composition
+                    self.nleSeekOptimizedPreviewRuntimeState
+                        .playbackUsesCache = playbackComposition != nil
                     if playbackComposition != nil {
                         self.logAutomation(
                             "nle_seek_preview_cache_hit",
@@ -363,13 +408,7 @@ extension ContentViewModel {
                                         .cachedAssetsByClipID.count
                                 ),
                                 "cached_source_count": .int(
-                                    max(
-                                        0,
-                                        seekPreviewResolution
-                                            .eligibleSourceCount
-                                            - seekPreviewResolution
-                                                .generationRequests.count
-                                    )
+                                    seekPreviewResolution.cachedSourceCount
                                 ),
                                 "status": .string("reused")
                             ], context: completionProjectOpenTraceContext)
@@ -382,6 +421,9 @@ extension ContentViewModel {
                                 "eligible_source_count": .int(
                                     seekPreviewResolution
                                         .eligibleSourceCount
+                                ),
+                                "cache_miss_reasons": .string(
+                                    seekPreviewMissSummary
                                 ),
                                 "status": .string(
                                     seekPreviewResolution
@@ -508,6 +550,26 @@ extension ContentViewModel {
                             "waveform_reload_deferred": .bool(
                                 completionDefersWaveformUntilPlayerReady
                             ),
+                            "nle_seek_preview_playback_active": .bool(
+                                playbackComposition != nil
+                            ),
+                            "nle_seek_preview_eligible_source_count": .int(
+                                seekPreviewResolution.eligibleSourceCount
+                            ),
+                            "nle_seek_preview_cached_source_count": .int(
+                                seekPreviewResolution.cachedSourceCount
+                            ),
+                            "nle_seek_preview_cached_clip_count": .int(
+                                seekPreviewResolution
+                                    .cachedAssetsByClipID.count
+                            ),
+                            "nle_seek_preview_generation_request_count": .int(
+                                seekPreviewResolution
+                                    .generationRequests.count
+                            ),
+                            "nle_seek_preview_cache_miss_reasons": .string(
+                                seekPreviewMissSummary
+                            ),
                             "status": .string("ok")
                         ], context: completionProjectOpenTraceContext)
                     )
@@ -540,6 +602,8 @@ extension ContentViewModel {
                     self.clearPendingNLEMultisourcePlaybackRequest(generation: generation)
                     self.clearNLEMultisourceCompositionInFlightRequest(generation: generation)
                     self.nleMultisourceCompositionTask = nil
+                    self.nleSeekOptimizedPreviewRuntimeState
+                        .generationStatus = "rebuild_failed"
                 }
             }
         }

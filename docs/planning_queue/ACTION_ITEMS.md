@@ -36,13 +36,16 @@ proof and logs in Git or `ios/Reports/`.
   at 199–209 ms with all five lanes over the 100 ms decoder-settle gate.
   Fast-startup and zero-forward-buffer A/B runs did not remove the 201–216 ms
   cost, and both active-seek preemption and active-seek waiting reproduced it.
-  Build 626 now generates seek-optimized per-source preview assets for the
-  60 fps H.264 Photos sources and keeps original assets as waveform/export
-  truth. Its cache-miss physical run still measured 194.97–203.50 ms decoder
-  completion across all five lanes, so no decoder improvement is accepted yet.
-  Let generation finish, reopen the retained project, prove a cache hit and
-  repeat the same lanes before judging the preview route. Do not hide decoder
-  time inside the retained-timeline result or delay visible release-frame
+  Build 627 generates seek-optimized per-source preview assets for the 60 fps
+  H.264 Photos sources and keeps original assets as waveform/export truth. It
+  invalidates changed file sources, removes partial/corrupt cache entries,
+  stages cache writes atomically and reports cache/generation state in the
+  device proof. The build 626 cache-miss physical run still measured
+  194.97–203.50 ms decoder completion across all five lanes, so no decoder
+  improvement is accepted yet. Install build 627 after device unlock, let
+  generation finish, reopen the retained project, prove a cache hit and repeat
+  the same lanes before judging the preview route. Do not hide decoder time
+  inside the retained-timeline result or delay visible release-frame
   synchronization until decode completion.
 - Recheck the 0% first-exposure lane while validating that preview route.
   Build 625 kept its p95 at 4.46 ms but observed one 14.28 ms display interval;

@@ -1383,6 +1383,25 @@ extension ContentViewModel {
             "source_height": .int(Int(videoState.resolution.height.rounded())),
             "source_fps": .double(videoState.normalizedFPS),
             "maximum_frames_per_second": .int(UIScreen.main.maximumFramesPerSecond),
+            "nle_seek_preview_playback_active": .bool(
+                nleSeekOptimizedPreviewRuntimeState.playbackUsesCache
+            ),
+            "nle_seek_preview_eligible_source_count": .int(
+                nleSeekOptimizedPreviewRuntimeState.eligibleSourceCount
+            ),
+            "nle_seek_preview_cached_source_count": .int(
+                nleSeekOptimizedPreviewRuntimeState.cachedSourceCount
+            ),
+            "nle_seek_preview_cached_clip_count": .int(
+                nleSeekOptimizedPreviewRuntimeState.cachedClipCount
+            ),
+            "nle_seek_preview_generation_request_count": .int(
+                nleSeekOptimizedPreviewRuntimeState
+                    .generationRequestCount
+            ),
+            "nle_seek_preview_generation_status": .string(
+                nleSeekOptimizedPreviewRuntimeState.generationStatus
+            ),
             "stage": .string("started")
         ]) { _, new in new }
         logAutomation("beta_device_test_interaction_project_drag_performance_started", fields: startedFields)
@@ -2648,6 +2667,31 @@ extension ContentViewModel {
                 playbackPresentationPassed
             ),
             "maximum_frames_per_second": .int(UIScreen.main.maximumFramesPerSecond),
+            "nle_seek_preview_playback_active": .bool(
+                nleSeekOptimizedPreviewRuntimeState.playbackUsesCache
+            ),
+            "nle_seek_preview_eligible_source_count": .int(
+                nleSeekOptimizedPreviewRuntimeState.eligibleSourceCount
+            ),
+            "nle_seek_preview_cached_source_count": .int(
+                nleSeekOptimizedPreviewRuntimeState.cachedSourceCount
+            ),
+            "nle_seek_preview_cached_clip_count": .int(
+                nleSeekOptimizedPreviewRuntimeState.cachedClipCount
+            ),
+            "nle_seek_preview_generation_request_count": .int(
+                nleSeekOptimizedPreviewRuntimeState
+                    .generationRequestCount
+            ),
+            "nle_seek_preview_completed_source_count": .int(
+                nleSeekOptimizedPreviewRuntimeState.completedSourceCount
+            ),
+            "nle_seek_preview_failed_source_count": .int(
+                nleSeekOptimizedPreviewRuntimeState.failedSourceCount
+            ),
+            "nle_seek_preview_generation_status": .string(
+                nleSeekOptimizedPreviewRuntimeState.generationStatus
+            ),
             "assertion_failure_count": .int(passed ? 0 : 1),
             "status": .string(passed ? "ok" : "failed")
         ]) { _, new in new }

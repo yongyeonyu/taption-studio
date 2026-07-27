@@ -674,6 +674,8 @@ final class ContentViewModel: ObservableObject {
     var nleMultisourceCompositionGeneration = 0
     var nleMultisourceCompositionTask: Task<Void, Never>?
     var nleSeekOptimizedPreviewGenerationTask: Task<Void, Never>?
+    var nleSeekOptimizedPreviewRuntimeState =
+        NLESeekOptimizedPreviewRuntimeState.empty
     var directProjectOpenPlayerPreparationTask: Task<Void, Never>?
     var nleMultisourceCompositionInFlightRequest: NLEMultisourceCompositionInFlightRequest?
     var pendingNLEMultisourcePlaybackGeneration: Int?

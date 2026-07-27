@@ -17,6 +17,24 @@ nonisolated struct NLESeekOptimizedPreviewResolution:
     let cachedAssetsByClipID: [String: AVAsset]
     let generationRequests: [NLESeekOptimizedPreviewGenerationRequest]
     let eligibleSourceCount: Int
+    let cachedSourceCount: Int
+    let cacheMissReasonCounts: [String: Int]
+}
+
+nonisolated struct NLESeekOptimizedPreviewRuntimeState:
+    Equatable, Sendable
+{
+    var generation = 0
+    var eligibleSourceCount = 0
+    var cachedSourceCount = 0
+    var cachedClipCount = 0
+    var generationRequestCount = 0
+    var completedSourceCount = 0
+    var failedSourceCount = 0
+    var playbackUsesCache = false
+    var generationStatus = "idle"
+
+    static let empty = NLESeekOptimizedPreviewRuntimeState()
 }
 
 extension ContentViewModel {
@@ -29,6 +47,8 @@ extension ContentViewModel {
         var generationRequestByIdentity:
             [String: NLESeekOptimizedPreviewGenerationRequest] = [:]
         var eligibleSourceIdentities = Set<String>()
+        var cachedSourceIdentities = Set<String>()
+        var cacheMissReasonBySourceIdentity: [String: String] = [:]
 
         for clip in clips where clip.kind == .video {
             guard clip.sourceMediaFrameCount > 0,
@@ -39,20 +59,35 @@ extension ContentViewModel {
                   ) else {
                 continue
             }
-            let sourceKey: String
+            let sourceKey: String?
             if let sourceURL = clip.sourceURL, !sourceURL.isFileURL {
                 // PHAsset identifiers are case-sensitive. Preserve the exact
                 // URL spelling instead of using the runtime registry's
                 // case-folded lookup key as a persistent cache identity.
                 sourceKey = sourceURL.absoluteString
                     .precomposedStringWithCanonicalMapping
-            } else if let registeredKey = nleClipSourceKeyByID[clip.id] {
-                sourceKey = registeredKey
-            } else if let sourceURL = clip.sourceURL {
-                sourceKey = Self.nleRuntimeSourceKey(for: sourceURL)
             } else {
-                sourceKey = "source-instance:\(clip.sourceInstanceID)"
+                let baseKey = nleClipSourceKeyByID[clip.id]
+                    ?? clip.sourceURL.map(Self.nleRuntimeSourceKey(for:))
+                    ?? "source-instance:\(clip.sourceInstanceID)"
+                let resolvedFileURL = runtimeSourceURLs[clip.id]
+                    ?? (runtimeAssets[clip.id] as? AVURLAsset)?.url
+                    ?? clip.sourceURL
+                if let resolvedFileURL, resolvedFileURL.isFileURL {
+                    sourceKey =
+                        NLESeekOptimizedPreviewSourceIdentity.fileCacheKey(
+                            baseKey: baseKey,
+                            sourceURL: resolvedFileURL,
+                            sourceDuration: FrameClockSync.time(
+                                for: clip.sourceMediaFrameCount,
+                                fps: clip.fps
+                            )
+                        )
+                } else {
+                    sourceKey = nil
+                }
             }
+            guard let sourceKey else { continue }
             let sourceFPS = FrameClockSync.normalizeFPS(clip.fps)
             let sourceIdentity = [
                 sourceKey,
@@ -62,14 +97,19 @@ extension ContentViewModel {
             ].joined(separator: "|")
             eligibleSourceIdentities.insert(sourceIdentity)
 
-            if let cachedURL = NLESeekOptimizedPreviewCache.lookup(
+            switch NLESeekOptimizedPreviewCache.lookupResult(
                 sourceKey: sourceKey,
                 sourceFPS: sourceFPS,
                 sourceTotalFrames: clip.sourceMediaFrameCount,
                 plan: plan
             ) {
+            case .hit(let cachedURL):
                 cachedAssetsByClipID[clip.id] = AVURLAsset(url: cachedURL)
+                cachedSourceIdentities.insert(sourceIdentity)
                 continue
+            case .miss(let reason):
+                cacheMissReasonBySourceIdentity[sourceIdentity] =
+                    reason.rawValue
             }
             guard generationRequestByIdentity[sourceIdentity] == nil else {
                 continue
@@ -100,7 +140,12 @@ extension ContentViewModel {
             generationRequests: generationRequestByIdentity.values.sorted {
                 $0.sourceKey < $1.sourceKey
             },
-            eligibleSourceCount: eligibleSourceIdentities.count
+            eligibleSourceCount: eligibleSourceIdentities.count,
+            cachedSourceCount: cachedSourceIdentities.count,
+            cacheMissReasonCounts: cacheMissReasonBySourceIdentity.values
+                .reduce(into: [:]) { counts, reason in
+                    counts[reason, default: 0] += 1
+                }
         )
     }
 
@@ -118,6 +163,11 @@ extension ContentViewModel {
                 "status": .string("scheduled")
             ]
         )
+        nleSeekOptimizedPreviewRuntimeState.generationStatus = "scheduled"
+        nleSeekOptimizedPreviewRuntimeState.generationRequestCount =
+            requests.count
+        nleSeekOptimizedPreviewRuntimeState.completedSourceCount = 0
+        nleSeekOptimizedPreviewRuntimeState.failedSourceCount = 0
         nleSeekOptimizedPreviewGenerationTask = Task(
             priority: .utility
         ) { [weak self] in
@@ -133,6 +183,8 @@ extension ContentViewModel {
                   self?.nleMultisourceCompositionGeneration == generation else {
                 return
             }
+            self?.nleSeekOptimizedPreviewRuntimeState.generationStatus =
+                "encoding"
             for (index, request) in requests.enumerated() {
                 guard !Task.isCancelled,
                       self?.nleMultisourceCompositionGeneration
@@ -154,19 +206,16 @@ extension ContentViewModel {
                     ]
                 )
                 do {
-                    let outputURL = try await NLESeekOptimizedPreviewService
-                        .generateAndStore(
+                    let artifact = try await NLESeekOptimizedPreviewService
+                        .generateArtifactAndStore(
                             asset: request.asset,
                             sourceKey: request.sourceKey,
                             sourceFPS: request.sourceFPS,
                             sourceTotalFrames: request.sourceTotalFrames,
                             plan: request.plan
                         )
-                    let byteCount = (
-                        (try? FileManager.default.attributesOfItem(
-                            atPath: outputURL.path
-                        )[.size]) as? NSNumber
-                    )?.intValue ?? 0
+                    self?.nleSeekOptimizedPreviewRuntimeState
+                        .completedSourceCount += 1
                     self?.logAutomation(
                         "nle_seek_preview_generation_completed",
                         fields: [
@@ -177,11 +226,24 @@ extension ContentViewModel {
                             "target_resolution": .string(
                                 request.plan.label
                             ),
-                            "output_file_size_bytes": .int(byteCount),
+                            "video_sample_count": .int(
+                                artifact.videoSampleCount
+                            ),
+                            "audio_sample_count": .int(
+                                artifact.audioSampleCount
+                            ),
+                            "encode_elapsed_ms": .int(
+                                artifact.elapsedMilliseconds
+                            ),
+                            "output_file_size_bytes": .int(
+                                artifact.byteCount
+                            ),
                             "status": .string("ok")
                         ]
                     )
                 } catch is CancellationError {
+                    self?.nleSeekOptimizedPreviewRuntimeState
+                        .generationStatus = "cancelled"
                     self?.logAutomation(
                         "nle_seek_preview_generation_completed",
                         fields: [
@@ -192,6 +254,8 @@ extension ContentViewModel {
                     )
                     break
                 } catch {
+                    self?.nleSeekOptimizedPreviewRuntimeState
+                        .failedSourceCount += 1
                     self?.logAutomation(
                         "nle_seek_preview_generation_completed",
                         fields: [
@@ -204,6 +268,15 @@ extension ContentViewModel {
                 }
             }
             if self?.nleMultisourceCompositionGeneration == generation {
+                if self?.nleSeekOptimizedPreviewRuntimeState
+                    .generationStatus != "cancelled" {
+                    self?.nleSeekOptimizedPreviewRuntimeState
+                        .generationStatus =
+                            self?.nleSeekOptimizedPreviewRuntimeState
+                                .failedSourceCount == 0
+                            ? "completed"
+                            : "completed_with_error"
+                }
                 self?.nleSeekOptimizedPreviewGenerationTask = nil
             }
         }
