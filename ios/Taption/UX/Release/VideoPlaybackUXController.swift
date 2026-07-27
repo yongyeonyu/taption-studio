@@ -33,6 +33,14 @@ private struct VideoPlaybackTimeUpdateSample: Equatable, Sendable {
     let activelyPlaying: Bool
 }
 
+#if DEBUG
+nonisolated struct ScrubSeekDecoderDebugSnapshot: Equatable, Sendable {
+    let issuedCount: Int
+    let completionCount: Int
+    let lastCompletionLatencyMilliseconds: Double
+}
+#endif
+
 nonisolated struct VideoPlaybackTimeUpdateDeliveryKey: Equatable, Sendable {
     let frame: Int
     let activelyPlaying: Bool
@@ -255,6 +263,30 @@ final class VideoPlaybackUXController {
     private var pendingScrubSeek: ScrubSeekRequest?
     private var terminalScrubSeek: TerminalScrubSeek?
     private var scrubSeekGeneration: UInt64 = 0
+    #if DEBUG
+    private var scrubSeekDebugIssuedCount = 0
+    private var scrubSeekDebugCompletionCount = 0
+    private var scrubSeekDebugLastCompletionLatencyMS = 0.0
+
+    func resetScrubSeekDecoderDebugSnapshot() {
+        scrubSeekLock.lock()
+        scrubSeekDebugIssuedCount = 0
+        scrubSeekDebugCompletionCount = 0
+        scrubSeekDebugLastCompletionLatencyMS = 0
+        scrubSeekLock.unlock()
+    }
+
+    func scrubSeekDecoderDebugSnapshot() -> ScrubSeekDecoderDebugSnapshot {
+        scrubSeekLock.lock()
+        defer { scrubSeekLock.unlock() }
+        return ScrubSeekDecoderDebugSnapshot(
+            issuedCount: scrubSeekDebugIssuedCount,
+            completionCount: scrubSeekDebugCompletionCount,
+            lastCompletionLatencyMilliseconds:
+                scrubSeekDebugLastCompletionLatencyMS
+        )
+    }
+    #endif
 
     func scrubSeek(to time: CMTime, tolerance: CMTime) {
         guard let player else { return }
@@ -412,6 +444,12 @@ final class VideoPlaybackUXController {
         // that must move the retained subtitle transcript. Keep the complete
         // seek chain on one user-interactive serial queue; the input thread only
         // replaces the newest pending target under the lock.
+        #if DEBUG
+        let issuedUptime = ProcessInfo.processInfo.systemUptime
+        scrubSeekLock.lock()
+        scrubSeekDebugIssuedCount += 1
+        scrubSeekLock.unlock()
+        #endif
         scrubSeekQueue.async { [weak self] in
             guard let self, self.isCurrentScrubSeekGeneration(generation) else {
                 return
@@ -421,6 +459,11 @@ final class VideoPlaybackUXController {
                 toleranceBefore: request.tolerance,
                 toleranceAfter: request.tolerance
             ) { [weak self] completed in
+                #if DEBUG
+                self?.recordScrubSeekDecoderCompletion(
+                    issuedUptime: issuedUptime
+                )
+                #endif
                 self?.completeScrubSeek(
                     on: player,
                     request: request,
@@ -430,6 +473,21 @@ final class VideoPlaybackUXController {
             }
         }
     }
+
+    #if DEBUG
+    private func recordScrubSeekDecoderCompletion(
+        issuedUptime: TimeInterval
+    ) {
+        let latencyMS = max(
+            0,
+            ProcessInfo.processInfo.systemUptime - issuedUptime
+        ) * 1_000
+        scrubSeekLock.lock()
+        scrubSeekDebugCompletionCount += 1
+        scrubSeekDebugLastCompletionLatencyMS = latencyMS
+        scrubSeekLock.unlock()
+    }
+    #endif
 
     private func isCurrentScrubSeekGeneration(_ generation: UInt64) -> Bool {
         scrubSeekLock.lock()

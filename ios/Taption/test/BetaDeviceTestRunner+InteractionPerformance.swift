@@ -1644,6 +1644,7 @@ extension ContentViewModel {
             editingLatencySelectedSubtitlePublishCount = 0
             editingLatencySelectedNLEClipPublishCount = 0
             editingLatencyOverviewDeferredSelectionSuppressedCount = 0
+            playbackController.resetScrubSeekDecoderDebugSnapshot()
             let timelineRebuildCountBefore = betaDeviceTimelineFullRebuildCount
 
             var tierC = EditingLatencyTierCAccumulator()
@@ -1686,6 +1687,10 @@ extension ContentViewModel {
             subtitleBoundaryCrossedByTick.reserveCapacity(tickCount)
             var previewSeekPerformedByTick: [Bool] = []
             previewSeekPerformedByTick.reserveCapacity(tickCount)
+            var decoderCompletionByTick: [Bool] = []
+            decoderCompletionByTick.reserveCapacity(tickCount)
+            var decoderCompletionLatencyByTickMS: [Double] = []
+            decoderCompletionLatencyByTickMS.reserveCapacity(tickCount)
             var previousMeasuredSubtitleID: UUID?
             var activeSubtitleSampleCount = 0
             var blankActiveSubtitleSampleCount = 0
@@ -1740,6 +1745,8 @@ extension ContentViewModel {
                         surfaceRole: "subtitle_frame_track"
                     )
                     : nil
+                let decoderBefore =
+                    playbackController.scrubSeekDecoderDebugSnapshot()
                 let expectedSampleCount = probe.recordInputEvent()
                 let requestStarted = ProcessInfo.processInfo.systemUptime
                 let seekCompletionCountBefore = editingLatencyScrubSeekCompletionCount
@@ -1758,6 +1765,15 @@ extension ContentViewModel {
                 )
                 _ = await probe.waitForInputCommit(
                     expectedSampleCount: expectedSampleCount
+                )
+                let decoderAfter =
+                    playbackController.scrubSeekDecoderDebugSnapshot()
+                decoderCompletionByTick.append(
+                    decoderAfter.completionCount
+                        > decoderBefore.completionCount
+                )
+                decoderCompletionLatencyByTickMS.append(
+                    decoderAfter.lastCompletionLatencyMilliseconds
                 )
                 if tick == 0, let firstInputPresentationBefore {
                     firstInputCounters = probe.counterSnapshot().delta(
@@ -1943,6 +1959,13 @@ extension ContentViewModel {
                     count += 1
                 }
             }
+            let slowInputDecoderCompletionCount =
+                slowInputIndices.reduce(into: 0) { count, index in
+                    if index < decoderCompletionByTick.count,
+                       decoderCompletionByTick[index] {
+                        count += 1
+                    }
+                }
             let slowInputSamples = slowInputIndices.prefix(16).map { index in
                 let frame = index < measuredTargetFrames.count
                     ? measuredTargetFrames[index]
@@ -1951,8 +1974,15 @@ extension ContentViewModel {
                     && subtitleBoundaryCrossedByTick[index]
                 let seek = index < previewSeekPerformedByTick.count
                     && previewSeekPerformedByTick[index]
+                let decoderCompletion = index < decoderCompletionByTick.count
+                    && decoderCompletionByTick[index]
+                let decoderLatency = index < decoderCompletionLatencyByTickMS.count
+                    ? decoderCompletionLatencyByTickMS[index]
+                    : 0
                 return "\(index):\(frame):\(String(format: "%.2f", rawInputLatency[index]))"
                     + ":b\(boundary ? 1 : 0):s\(seek ? 1 : 0)"
+                    + ":d\(decoderCompletion ? 1 : 0)"
+                    + ":dl\(String(format: "%.2f", decoderLatency))"
             }.joined(separator: ",")
             let maximumInputIndex = rawInputLatency.indices.max {
                 rawInputLatency[$0] < rawInputLatency[$1]
@@ -1962,6 +1992,10 @@ extension ContentViewModel {
             )
             let firstInputRequestWallMS = requestWallSamplesMS.first ?? 0
             let firstInputDisplayLatencyMS = rawInputLatency.first ?? 0
+            let firstInputStartedAfterPreviousDisplayMS =
+                tierB.inputStartedAfterPreviousDisplaySamplesMilliseconds.first ?? 0
+            let firstInputResolvedDisplayIntervalMS =
+                tierB.inputResolvedDisplayIntervalSamplesMilliseconds.first ?? 0
             let firstInputPerformedPreviewSeek =
                 previewSeekPerformedByTick.first ?? false
             let tierCSummary = tierC.summary
@@ -2150,6 +2184,15 @@ extension ContentViewModel {
                 "first_input_to_next_display_link_ms": .double(
                     firstInputDisplayLatencyMS
                 ),
+                "first_input_started_after_previous_display_ms": .double(
+                    firstInputStartedAfterPreviousDisplayMS
+                ),
+                "first_input_resolved_display_interval_ms": .double(
+                    firstInputResolvedDisplayIntervalMS
+                ),
+                "first_input_missed_display_interval": .bool(
+                    firstInputResolvedDisplayIntervalMS > displayFrameBudgetMS
+                ),
                 "first_input_performed_preview_seek": .bool(
                     firstInputPerformedPreviewSeek
                 ),
@@ -2175,6 +2218,9 @@ extension ContentViewModel {
                 "slow_input_sample_count": .int(slowInputIndices.count),
                 "slow_input_boundary_count": .int(slowInputBoundaryCount),
                 "slow_input_preview_seek_count": .int(slowInputSeekCount),
+                "slow_input_decoder_completion_count": .int(
+                    slowInputDecoderCompletionCount
+                ),
                 "slow_input_samples": .string(slowInputSamples),
                 "maximum_input_tick_index": .int(maximumInputIndex ?? -1),
                 "maximum_input_target_frame": .int(
@@ -2195,6 +2241,19 @@ extension ContentViewModel {
                         index < previewSeekPerformedByTick.count
                             && previewSeekPerformedByTick[index]
                     } ?? false
+                ),
+                "maximum_input_observed_decoder_completion": .bool(
+                    maximumInputIndex.map { index in
+                        index < decoderCompletionByTick.count
+                            && decoderCompletionByTick[index]
+                    } ?? false
+                ),
+                "maximum_input_decoder_completion_latency_ms": .double(
+                    maximumInputIndex.map { index in
+                        index < decoderCompletionLatencyByTickMS.count
+                            ? decoderCompletionLatencyByTickMS[index]
+                            : 0
+                    } ?? 0
                 ),
                 "dropped_interval_count": .int(
                     tierB.inputPresentationOverBudgetCount

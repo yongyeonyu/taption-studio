@@ -31,16 +31,19 @@ proof and logs in Git or `ios/Reports/`.
   borders, subtitle text, selection highlights and fixed-center movement
   visible during every drag and playback frame.
 - Close the remaining 0% overview first-seek presentation hitch on the physical
-  `How-to-Filter...` fixture. Build 617 removed the cold 50%/100% body
-  rematerialization: two current-session runs held those lanes to zero body
-  evaluations, one retained transform and at most 7.98 ms. The 0% first seek
-  still took 16.93–17.81 ms with one raw dropped interval despite the same
-  zero-body/one-transform path; isolate preview seek and display cadence next.
+  `How-to-Filter...` fixture. Build 620 kept repeated 50% and 100% lanes at
+  zero drops and at most 7.99 ms, but the 0% first exact preview seek consumed
+  one 18.39 ms display interval and resolved 17.93 ms after input. That slow
+  tick had no subtitle-boundary crossing or AVPlayer seek-completion callback;
+  other lanes observed decoder completions without exceeding 7.99 ms. The 619
+  scrub-queue QoS experiment was inconsistent and is reverted. Isolate the
+  first overview AVPlayer seek's output/display transaction next without
+  weakening exact per-frame preview or retained-timeline synchronization.
 - Reduce and remeasure release-frame decoder settle separately from the
-  synchronous exact timeline/model commit. The current 617 long-GOP result was
-  roughly 165–208 ms across two runs against the 100 ms decoder-settle gate; do
-  not hide it inside the retained-timeline result or delay visible release-frame
-  synchronization until decode completion.
+  synchronous exact timeline/model commit. The current 620 long-GOP result was
+  roughly 196–209 ms across all five lanes against the 100 ms decoder-settle
+  gate; do not hide it inside the retained-timeline result or delay visible
+  release-frame synchronization until decode completion.
 - Repeat 0%, repeated 50% and 100% lanes in both directions after any change.
   Require exact frame commit, no blank subtitle block/text, correct clip
   coverage and visible default/selected clip borders before accepting latency.

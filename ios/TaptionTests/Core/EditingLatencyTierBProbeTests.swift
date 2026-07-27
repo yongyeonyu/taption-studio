@@ -117,6 +117,8 @@ import Testing
         let result = EditingLatencyTierBResult(
             inputLatency: .make(samplesMS: [2, 4]),
             inputLatencySamplesMilliseconds: [2, 4],
+            inputStartedAfterPreviousDisplaySamplesMilliseconds: [6, 4],
+            inputResolvedDisplayIntervalSamplesMilliseconds: [8, 8],
             frameTiming: PlaybackVSyncFrameTimingSnapshot(
                 sampleCount: 10,
                 frameTimeP95Milliseconds: 8.33,
@@ -140,12 +142,20 @@ import Testing
         #expect(result.inputPresentationOverBudgetCount == 0)
         #expect(result.refreshHeld)
         #expect(result.inputLatencySamplesMilliseconds == [2, 4])
+        #expect(
+            result.inputStartedAfterPreviousDisplaySamplesMilliseconds == [6, 4]
+        )
+        #expect(
+            result.inputResolvedDisplayIntervalSamplesMilliseconds == [8, 8]
+        )
         #expect(result.mainHopsPerTick(inputTickCount: 4) == 0.5)
         #expect(result.allocatedMainHopRatio == 0.5)
 
         let lateInput = EditingLatencyTierBResult(
             inputLatency: .make(samplesMS: [2, 9]),
             inputLatencySamplesMilliseconds: [2, 9],
+            inputStartedAfterPreviousDisplaySamplesMilliseconds: [6, 1],
+            inputResolvedDisplayIntervalSamplesMilliseconds: [8, 10],
             frameTiming: result.frameTiming,
             counters: result.counters,
             maximumFramesPerSecond: 120,

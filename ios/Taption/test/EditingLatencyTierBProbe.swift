@@ -267,6 +267,8 @@ nonisolated struct EditingLatencyTierCAccumulator: Equatable, Sendable {
 struct EditingLatencyTierBResult {
     let inputLatency: EditingLatencyDistributionSummary
     let inputLatencySamplesMilliseconds: [Double]
+    let inputStartedAfterPreviousDisplaySamplesMilliseconds: [Double]
+    let inputResolvedDisplayIntervalSamplesMilliseconds: [Double]
     let frameTiming: PlaybackVSyncFrameTimingSnapshot
     let counters: EditingLatencyCounterSnapshot
     let maximumFramesPerSecond: Int
@@ -300,6 +302,7 @@ struct EditingLatencyTierBResult {
 final class EditingLatencyTierBProbe: NSObject {
     private struct PendingInput {
         let startedUptime: TimeInterval
+        let previousDisplayCommitUptime: TimeInterval
         let signpostState: OSSignpostIntervalState
     }
 
@@ -315,6 +318,9 @@ final class EditingLatencyTierBProbe: NSObject {
     private var frameTiming = PlaybackVSyncFrameTimingAccumulator(sampleLimit: 65_536)
     private var pendingInputs: [PendingInput] = []
     private var inputLatencySamplesMS: [Double] = []
+    private var inputStartedAfterPreviousDisplaySamplesMS: [Double] = []
+    private var inputResolvedDisplayIntervalSamplesMS: [Double] = []
+    private var lastDisplayCommitUptime: TimeInterval?
     private var inputTimeoutCount = 0
     private var inputCommitWaiters: [UUID: InputCommitWaiter] = [:]
 
@@ -366,8 +372,10 @@ final class EditingLatencyTierBProbe: NSObject {
         let state = PerfSignpost.editingLatencySignposter.beginAnimationInterval(
             PerfSignpost.EditingLatencyPhase.inputToCommit.signpostName
         )
+        let startedUptime = ProcessInfo.processInfo.systemUptime
         pendingInputs.append(PendingInput(
-            startedUptime: ProcessInfo.processInfo.systemUptime,
+            startedUptime: startedUptime,
+            previousDisplayCommitUptime: lastDisplayCommitUptime ?? startedUptime,
             signpostState: state
         ))
         return inputLatencySamplesMS.count + pendingInputs.count
@@ -413,6 +421,10 @@ final class EditingLatencyTierBProbe: NSObject {
         return EditingLatencyTierBResult(
             inputLatency: .make(samplesMS: inputLatencySamplesMS),
             inputLatencySamplesMilliseconds: inputLatencySamplesMS,
+            inputStartedAfterPreviousDisplaySamplesMilliseconds:
+                inputStartedAfterPreviousDisplaySamplesMS,
+            inputResolvedDisplayIntervalSamplesMilliseconds:
+                inputResolvedDisplayIntervalSamplesMS,
             frameTiming: frameTiming.snapshot(preferredDisplayFPS: maximumFramesPerSecond),
             counters: EditingLatencyInstrumentation.shared.endCase(caseID),
             maximumFramesPerSecond: maximumFramesPerSecond,
@@ -426,12 +438,13 @@ final class EditingLatencyTierBProbe: NSObject {
         // samples below; a long interval that began before an input arrived
         // must not be charged to that input.
         frameTiming.record(timestamp: displayLink.targetTimestamp)
-        resolvePendingInputs(
-            at: EditingLatencyDisplayCommitTimestampPolicy.resolvedTimestamp(
+        let resolvedUptime =
+            EditingLatencyDisplayCommitTimestampPolicy.resolvedTimestamp(
                 timestamp: displayLink.timestamp,
                 targetTimestamp: displayLink.targetTimestamp
             )
-        )
+        resolvePendingInputs(at: resolvedUptime)
+        lastDisplayCommitUptime = resolvedUptime
     }
 
     private func resolvePendingInputs(at uptime: TimeInterval) {
@@ -442,6 +455,15 @@ final class EditingLatencyTierBProbe: NSObject {
                 pending.signpostState
             )
             inputLatencySamplesMS.append(max(0, uptime - pending.startedUptime) * 1_000)
+            inputStartedAfterPreviousDisplaySamplesMS.append(
+                max(
+                    0,
+                    pending.startedUptime - pending.previousDisplayCommitUptime
+                ) * 1_000
+            )
+            inputResolvedDisplayIntervalSamplesMS.append(
+                max(0, uptime - pending.previousDisplayCommitUptime) * 1_000
+            )
         }
         pendingInputs.removeAll(keepingCapacity: true)
         resolveInputCommitWaiters(forceFailure: false)
