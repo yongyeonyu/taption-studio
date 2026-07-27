@@ -416,12 +416,19 @@ final class BetaDeviceTestFileEventLogger: @unchecked Sendable {
     let outputURL: URL
 
     private let clock: @Sendable () -> Date
+    private let mirrorsJSONLToStandardOutput: Bool
     private let lock = NSLock()
     private let encoder = JSONEncoder()
 
-    init(outputURL: URL, clock: @escaping @Sendable () -> Date = Date.init) {
+    init(
+        outputURL: URL,
+        clock: @escaping @Sendable () -> Date = Date.init,
+        mirrorsJSONLToStandardOutput: Bool? = nil
+    ) {
         self.outputURL = outputURL
         self.clock = clock
+        self.mirrorsJSONLToStandardOutput = mirrorsJSONLToStandardOutput
+            ?? (ProcessInfo.processInfo.environment["TAPTION_BETA_DEVICE_TEST_STDOUT_JSONL"] == "1")
         encoder.outputFormatting = [.sortedKeys]
     }
 
@@ -463,6 +470,9 @@ final class BetaDeviceTestFileEventLogger: @unchecked Sendable {
                 try handle.close()
             } else {
                 try data.write(to: outputURL, options: .atomic)
+            }
+            if mirrorsJSONLToStandardOutput {
+                try? FileHandle.standardOutput.write(contentsOf: data)
             }
         } catch {
             print("Beta device test logger failed: \(error.localizedDescription)")

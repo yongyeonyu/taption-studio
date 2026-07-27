@@ -1489,6 +1489,14 @@ struct TimelineViewportCanvas<Content: View>: View {
             }
             .onChange(of: videoState.currentFrame) { _, _ in
                 localPlayheadFrame = Double(videoState.currentFrame)
+                if TimelinePlaybackContentWindowRefreshPolicy
+                    .shouldAdoptCommittedFrameAsAnchor(
+                        isInteractionActive:
+                            BackgroundAnalysisInteractionGate.shared.isInteractionActive
+                    ),
+                   contentWindowRefreshAnchorFrame != videoState.currentFrame {
+                    contentWindowRefreshAnchorFrame = videoState.currentFrame
+                }
                 syncLegacyPlaybackRenderClock(
                     videoState: videoState,
                     totalFrames: totalFrames,

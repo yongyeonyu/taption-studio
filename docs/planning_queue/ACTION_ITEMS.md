@@ -30,21 +30,16 @@ proof and logs in Git or `ios/Reports/`.
   subtitle surfaces now on `main`. Any follow-up optimization must keep clip
   borders, subtitle text, selection highlights and fixed-center movement
   visible during every drag and playback frame.
-- Close the remaining first-movement hitch on the physical `How-to-Filter...`
-  fixture. Build 614 moved the live retained-content transform directly through
-  `CALayer` and removed a redundant paused-player `pause()` call; all 240 Hz
-  synchronous request p95 values were at most 0.44 ms and every 120 Hz
-  presentation p95 passed in two current-session runs. Repeated 50% lanes had
-  zero drops, but cold 50%/100% tick zero still varied from roughly 15–29 ms
-  with two `TimelineViewportCanvas` body evaluations. The earlier 613 A/B also
-  rejected preview-seek dispatch and the retained waveform page as sole causes.
-  Keep those overrides diagnostic-only. Next measure the cold retained-surface
-  presentation and two body evaluations at touch-down separately from the
-  first changed input; do not convert the p95 pass into a zero-drop claim.
+- Close the remaining 0% overview first-seek presentation hitch on the physical
+  `How-to-Filter...` fixture. Build 617 removed the cold 50%/100% body
+  rematerialization: two current-session runs held those lanes to zero body
+  evaluations, one retained transform and at most 7.98 ms. The 0% first seek
+  still took 16.93–17.81 ms with one raw dropped interval despite the same
+  zero-body/one-transform path; isolate preview seek and display cadence next.
 - Reduce and remeasure release-frame decoder settle separately from the
-  synchronous exact timeline/model commit. The current 614 long-GOP result was
-  roughly 161–209 ms across two runs against the 100 ms decoder-settle gate; do not
-  hide it inside the retained-timeline result or delay visible release-frame
+  synchronous exact timeline/model commit. The current 617 long-GOP result was
+  roughly 165–208 ms across two runs against the 100 ms decoder-settle gate; do
+  not hide it inside the retained-timeline result or delay visible release-frame
   synchronization until decode completion.
 - Repeat 0%, repeated 50% and 100% lanes in both directions after any change.
   Require exact frame commit, no blank subtitle block/text, correct clip

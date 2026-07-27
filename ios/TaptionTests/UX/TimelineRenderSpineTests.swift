@@ -376,6 +376,17 @@ final class TimelineRenderSpineTests: XCTestCase {
         )
     }
 
+    func testCommittedIdleFrameReanchorsBeforeFirstChangedInput() {
+        XCTAssertTrue(
+            TimelinePlaybackContentWindowRefreshPolicy
+                .shouldAdoptCommittedFrameAsAnchor(isInteractionActive: false)
+        )
+        XCTAssertFalse(
+            TimelinePlaybackContentWindowRefreshPolicy
+                .shouldAdoptCommittedFrameAsAnchor(isInteractionActive: true)
+        )
+    }
+
     func testRetainedLayerGeometryKeepsFixedCenterEdgesAndExactOffset() {
         XCTAssertEqual(
             TimelineRetainedContentLayerGeometry.visualOffsetX(

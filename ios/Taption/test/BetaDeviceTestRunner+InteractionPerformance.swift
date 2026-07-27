@@ -1567,6 +1567,14 @@ extension ContentViewModel {
             // before the first measured movement. Without this explicit arm,
             // the synthetic lane charged gesture-start setup to tick zero even
             // though the shipping recognizer performs it at touch-down.
+            let gestureArmCaseID =
+                "actual_project_\(lane.percent)_\(lane.phase)_gesture_arm"
+            EditingLatencyInstrumentation.shared.beginCase(gestureArmCaseID)
+            let gestureArmStarted = ProcessInfo.processInfo.systemUptime
+            let gestureArmPresentationBefore =
+                TimelineRetainedContentPresentationProbe.shared.snapshot(
+                    surfaceRole: "subtitle_frame_track"
+                )
             PerformanceInteractionIntervalRecorder.shared.begin(.scrub)
             scrubTimelineNavigation(
                 toFrame: lowerFrame,
@@ -1606,6 +1614,28 @@ extension ContentViewModel {
                         surfaceRole: "subtitle_frame_track"
                     )
             }
+            let gestureArmPresentationAfter =
+                TimelineRetainedContentPresentationProbe.shared.snapshot(
+                    surfaceRole: "subtitle_frame_track"
+                )
+            let gestureArmCounters =
+                EditingLatencyInstrumentation.shared.endCase(gestureArmCaseID)
+            let gestureArmElapsedMS = max(
+                0,
+                ProcessInfo.processInfo.systemUptime - gestureArmStarted
+            ) * 1_000
+            let gestureArmTransformDelta =
+                gestureArmPresentationAfter.sampleCount
+                    >= gestureArmPresentationBefore.sampleCount
+                ? gestureArmPresentationAfter.sampleCount
+                    - gestureArmPresentationBefore.sampleCount
+                : 0
+            let gestureArmMismatchDelta =
+                gestureArmPresentationAfter.layerMismatchCount
+                    >= gestureArmPresentationBefore.layerMismatchCount
+                ? gestureArmPresentationAfter.layerMismatchCount
+                    - gestureArmPresentationBefore.layerMismatchCount
+                : 0
 
             editingLatencyVideoStatePublishCount = 0
             editingLatencyMidScrubVideoStatePublishCount = 0
@@ -1661,6 +1691,10 @@ extension ContentViewModel {
             var blankActiveSubtitleSampleCount = 0
             var clipCoveredSampleCount = 0
             var expectedClipCoveredSampleCount = 0
+            var firstInputCounters = EditingLatencyCounterSnapshot.empty
+            var firstInputRetainedTransformDelta: UInt64 = 0
+            var firstInputRetainedMismatchDelta: UInt64 = 0
+            var firstInputRetainedOffsetErrorPX = 0.0
             for tick in 0..<tickCount {
                 let progress = Double(tick + 1) / Double(max(1, tickCount))
                 let targetFrame = FrameClockSync.clampedFrame(
@@ -1698,6 +1732,14 @@ extension ContentViewModel {
                     clipCoveredSampleCount += 1
                 }
 
+                let firstInputCountersBefore = tick == 0
+                    ? probe.counterSnapshot()
+                    : .empty
+                let firstInputPresentationBefore = tick == 0
+                    ? TimelineRetainedContentPresentationProbe.shared.snapshot(
+                        surfaceRole: "subtitle_frame_track"
+                    )
+                    : nil
                 let expectedSampleCount = probe.recordInputEvent()
                 let requestStarted = ProcessInfo.processInfo.systemUptime
                 let seekCompletionCountBefore = editingLatencyScrubSeekCompletionCount
@@ -1717,6 +1759,38 @@ extension ContentViewModel {
                 _ = await probe.waitForInputCommit(
                     expectedSampleCount: expectedSampleCount
                 )
+                if tick == 0, let firstInputPresentationBefore {
+                    firstInputCounters = probe.counterSnapshot().delta(
+                        since: firstInputCountersBefore
+                    )
+                    let firstInputPresentationAfter =
+                        TimelineRetainedContentPresentationProbe.shared.snapshot(
+                            surfaceRole: "subtitle_frame_track"
+                        )
+                    firstInputRetainedTransformDelta =
+                        firstInputPresentationAfter.sampleCount
+                            >= firstInputPresentationBefore.sampleCount
+                        ? firstInputPresentationAfter.sampleCount
+                            - firstInputPresentationBefore.sampleCount
+                        : 0
+                    firstInputRetainedMismatchDelta =
+                        firstInputPresentationAfter.layerMismatchCount
+                            >= firstInputPresentationBefore.layerMismatchCount
+                        ? firstInputPresentationAfter.layerMismatchCount
+                            - firstInputPresentationBefore.layerMismatchCount
+                        : 0
+                    let firstInputExpectedOffsetX = TimelineViewportLayout.make(
+                        viewportWidth: viewportWidth,
+                        currentFrame: targetFrame,
+                        totalFrames: totalFrames,
+                        zoomState: TimelineZoomState(scale: observedZoomScale),
+                        displayScale: UIScreen.main.scale
+                    ).contentOffsetX
+                    firstInputRetainedOffsetErrorPX = abs(
+                        firstInputPresentationAfter.appliedOffsetX
+                            - firstInputExpectedOffsetX
+                    )
+                }
             }
 
             let midScrubRootPublishCount = editingLatencyMidScrubVideoStatePublishCount
@@ -1886,6 +1960,10 @@ extension ContentViewModel {
             let requestSummary = EditingLatencyDistributionSummary.make(
                 samplesMS: requestWallSamplesMS
             )
+            let firstInputRequestWallMS = requestWallSamplesMS.first ?? 0
+            let firstInputDisplayLatencyMS = rawInputLatency.first ?? 0
+            let firstInputPerformedPreviewSeek =
+                previewSeekPerformedByTick.first ?? false
             let tierCSummary = tierC.summary
             let timelineRebuildDelta = max(
                 0,
@@ -2025,6 +2103,25 @@ extension ContentViewModel {
                 "observed_zoom_scale": .double(observedZoomScale),
                 "zoom_exact": .bool(zoomExact),
                 "measurement_phase": .string(lane.phase),
+                "gesture_arm_scope": .string(
+                    "model_route_equivalent_not_physical_touch"
+                ),
+                "gesture_arm_elapsed_ms": .double(gestureArmElapsedMS),
+                "gesture_arm_body_eval_count": .int(
+                    gestureArmCounters.bodyEvalCount
+                ),
+                "gesture_arm_body_eval_by_surface": .string(
+                    gestureArmCounters.bodyEvalCountsSummary
+                ),
+                "gesture_arm_main_hop_count": .int(
+                    gestureArmCounters.mainHopCount
+                ),
+                "gesture_arm_retained_transform_applied_count": .int(
+                    Int(gestureArmTransformDelta)
+                ),
+                "gesture_arm_retained_transform_layer_mismatch_count": .int(
+                    Int(gestureArmMismatchDelta)
+                ),
                 "tick_count": .int(tickCount),
                 "viewport_width": .double(Double(viewportWidth)),
                 "content_width": .double(Double(contentWidth)),
@@ -2035,6 +2132,9 @@ extension ContentViewModel {
                 "request_wall_p50_ms": .double(requestSummary.p50Milliseconds),
                 "request_wall_p95_ms": .double(requestSummary.p95Milliseconds),
                 "request_wall_max_ms": .double(requestSummary.maximumMilliseconds),
+                "first_input_request_wall_ms": .double(
+                    firstInputRequestWallMS
+                ),
                 "input_to_next_display_link_p50_ms": .double(
                     inputLatency.p50Milliseconds
                 ),
@@ -2046,6 +2146,30 @@ extension ContentViewModel {
                 ),
                 "input_to_next_display_link_sample_count": .int(
                     inputLatency.sampleCount
+                ),
+                "first_input_to_next_display_link_ms": .double(
+                    firstInputDisplayLatencyMS
+                ),
+                "first_input_performed_preview_seek": .bool(
+                    firstInputPerformedPreviewSeek
+                ),
+                "first_input_body_eval_count": .int(
+                    firstInputCounters.bodyEvalCount
+                ),
+                "first_input_body_eval_by_surface": .string(
+                    firstInputCounters.bodyEvalCountsSummary
+                ),
+                "first_input_main_hop_count": .int(
+                    firstInputCounters.mainHopCount
+                ),
+                "first_input_retained_transform_applied_count": .int(
+                    Int(firstInputRetainedTransformDelta)
+                ),
+                "first_input_retained_transform_layer_mismatch_count": .int(
+                    Int(firstInputRetainedMismatchDelta)
+                ),
+                "first_input_retained_offset_error_px": .double(
+                    firstInputRetainedOffsetErrorPX
                 ),
                 "input_commit_timeout_count": .int(tierB.inputTimeoutCount),
                 "slow_input_sample_count": .int(slowInputIndices.count),

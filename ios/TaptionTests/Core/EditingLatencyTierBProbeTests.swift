@@ -28,6 +28,35 @@ import Testing
         #expect(EditingLatencyCounterSnapshot.empty.bodyEvalCountsSummary == "none")
     }
 
+    @Test func counterSnapshotDeltaIsPhaseLocalAndNeverNegative() {
+        let baseline = EditingLatencyCounterSnapshot(
+            bodyEvalCount: 3,
+            bodyEvalCountsBySurface: [
+                "TimelineViewportCanvas": 2,
+                "ContentView": 1
+            ],
+            mainHopCount: 4,
+            allocatedMainHopCount: 1
+        )
+        let current = EditingLatencyCounterSnapshot(
+            bodyEvalCount: 6,
+            bodyEvalCountsBySurface: [
+                "TimelineViewportCanvas": 4,
+                "ContentView": 1,
+                "EditorCanvasView": 1
+            ],
+            mainHopCount: 7,
+            allocatedMainHopCount: 1
+        )
+
+        let delta = current.delta(since: baseline)
+        #expect(delta.bodyEvalCount == 3)
+        #expect(delta.bodyEvalCountsSummary == "TimelineViewportCanvas=2,EditorCanvasView=1")
+        #expect(delta.mainHopCount == 3)
+        #expect(delta.allocatedMainHopCount == 0)
+        #expect(baseline.delta(since: current) == .empty)
+    }
+
     @Test func distributionUsesNearestRankPercentiles() {
         let summary = EditingLatencyDistributionSummary.make(
             samplesMS: [1, 2, 3, 4, 5, .nan, -1]

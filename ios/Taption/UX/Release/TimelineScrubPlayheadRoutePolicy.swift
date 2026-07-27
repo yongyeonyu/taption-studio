@@ -209,6 +209,18 @@ enum TimelinePlaybackContentWindowRefreshPolicy {
     /// refresh.
     static let interactionViewportFraction: Double = 1.25
 
+    /// A committed idle seek/release has already rebuilt the bounded SwiftUI
+    /// window at the exact visible frame. Adopt that frame as the next live
+    /// movement anchor immediately. Otherwise the first changed input after a
+    /// zoom lane compares against the previous lane's anchor and schedules two
+    /// cold `TimelineViewportCanvas` body evaluations on that first display
+    /// interval.
+    static func shouldAdoptCommittedFrameAsAnchor(
+        isInteractionActive: Bool
+    ) -> Bool {
+        !isInteractionActive
+    }
+
     static func frameInterval(
         totalFrames: Int,
         contentWidth: CGFloat,

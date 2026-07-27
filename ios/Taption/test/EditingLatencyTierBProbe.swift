@@ -48,6 +48,30 @@ nonisolated struct EditingLatencyCounterSnapshot: Equatable, Sendable {
             .map { "\($0.key)=\($0.value)" }
             .joined(separator: ",")
     }
+
+    func delta(since baseline: EditingLatencyCounterSnapshot) -> EditingLatencyCounterSnapshot {
+        let surfaces = Set(bodyEvalCountsBySurface.keys)
+            .union(baseline.bodyEvalCountsBySurface.keys)
+        let bodyEvalDelta = Dictionary(
+            uniqueKeysWithValues: surfaces.compactMap { surface in
+                let count = max(
+                    0,
+                    bodyEvalCountsBySurface[surface, default: 0]
+                        - baseline.bodyEvalCountsBySurface[surface, default: 0]
+                )
+                return count > 0 ? (surface, count) : nil
+            }
+        )
+        return EditingLatencyCounterSnapshot(
+            bodyEvalCount: bodyEvalDelta.values.reduce(0, +),
+            bodyEvalCountsBySurface: bodyEvalDelta,
+            mainHopCount: max(0, mainHopCount - baseline.mainHopCount),
+            allocatedMainHopCount: max(
+                0,
+                allocatedMainHopCount - baseline.allocatedMainHopCount
+            )
+        )
+    }
 }
 
 nonisolated struct EditingLatencyCounterAccumulator: Equatable, Sendable {
@@ -112,6 +136,13 @@ nonisolated final class EditingLatencyInstrumentation: @unchecked Sendable {
         activeCaseID = nil
         accumulator = EditingLatencyCounterAccumulator()
         return snapshot
+    }
+
+    func snapshot(caseID: String) -> EditingLatencyCounterSnapshot {
+        lock.lock()
+        defer { lock.unlock() }
+        guard activeCaseID == caseID else { return .empty }
+        return accumulator.snapshot
     }
 }
 
@@ -368,6 +399,10 @@ final class EditingLatencyTierBProbe: NSObject {
             )
             RunLoop.main.add(timeoutTimer, forMode: .common)
         }
+    }
+
+    func counterSnapshot() -> EditingLatencyCounterSnapshot {
+        EditingLatencyInstrumentation.shared.snapshot(caseID: caseID)
     }
 
     func stop() -> EditingLatencyTierBResult {
