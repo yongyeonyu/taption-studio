@@ -177,6 +177,27 @@ nonisolated enum EditingLatencyTierBWarmupPolicy {
     }
 }
 
+/// Physical interaction acceptance follows the public validation contract:
+/// p95 must fit one display interval and any individual outlier must remain
+/// below the explicit stall gate. Display-interval drops stay visible as a
+/// separate diagnostic instead of silently turning a p95 pass into a
+/// zero-drop requirement.
+nonisolated enum EditingLatencyPresentationAcceptancePolicy {
+    static func passes(
+        p95Milliseconds: Double,
+        maximumMilliseconds: Double,
+        displayFrameBudgetMilliseconds: Double,
+        stallBudgetMilliseconds: Double,
+        timeoutCount: Int
+    ) -> Bool {
+        p95Milliseconds.isFinite
+            && maximumMilliseconds.isFinite
+            && p95Milliseconds <= displayFrameBudgetMilliseconds
+            && maximumMilliseconds <= stallBudgetMilliseconds
+            && timeoutCount == 0
+    }
+}
+
 nonisolated struct EditingLatencyTierCAccumulator: Equatable, Sendable {
     private var cpuSamples: [Double] = []
     private var rssSamples: [Int] = []

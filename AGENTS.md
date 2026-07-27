@@ -37,6 +37,37 @@
 Tiny answers and single commands do not need a plan. Unknown-cause bugs use
 `reproduce -> competing hypotheses -> cheapest distinguishing measurement`.
 
+## New-chat continuation protocol
+
+When the user says `이전 작업 이어서`, `새 채팅 이어서` or
+`이어가기 프로토콜 실행`, continue from repository truth instead of asking
+for a pasted chat summary:
+
+1. Run `git status --short --branch`, then record `HEAD`, `origin/main` and the
+   live `AppVersion.current`. Dirty files are active user work; preserve them.
+2. Read unfinished work from `ACTION_ITEMS.md`, then the closest current owner
+   and focused tests from `CODEMAP.md`. Read `VALIDATION.md` only for the proof
+   required by that item and the release note matching the live version.
+3. Inspect the newest relevant evidence by modification time under
+   `ios/Reports/`. For device-log work, also locate the newest iCloud log using
+   the command in this file. Never treat an older report as current because its
+   filename looks authoritative.
+4. Post one short continuation update naming: branch/dirty scope, live version,
+   selected unfinished item, newest evidence path and the next distinguishing
+   check. Separate remembered context from facts reverified in this session.
+5. Resume at the next unproven action. Do not repeat completed work unless the
+   source changed, the evidence belongs to another build/session, or the
+   required acceptance gate was never proved.
+6. Preserve product contracts while diagnosing performance. A faster result
+   is invalid if drag/playback stops moving any synchronized surface, subtitle
+   text or clip/default-selection border.
+7. Before closeout, update only durable current contracts or unfinished work;
+   leave generated evidence in `ios/Reports/`. Report code/build, install,
+   readback and observed physical behavior as separate facts.
+
+This protocol is the only new-chat handoff mechanism. Do not create per-chat
+handoff files, summaries, ledgers or agent prompts in `docs/`.
+
 ## Core documents
 
 Read only when relevant:

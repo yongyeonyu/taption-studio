@@ -139,6 +139,15 @@ input-to-visible movement p95 must be at most `8.333 ms`; report
 display-interval drops separately instead of converting a p95 pass into a
 zero-drop claim.
 
+Measure the synchronous input route, next visible presentation, first actual
+intermediate AVPlayer preview seek and release-frame decoder completion as four
+separate intervals. The shipping path must still request the exact preview
+frame during the gesture; a DEBUG seek bypass may distinguish a hypothesis but
+cannot pass behavior. On finger-up, record the immediate exact
+timeline/model-frame commit before awaiting long-GOP decoder completion, then
+report decoder settle against its own gate. Harness-only lane teleports and
+their SwiftUI cleanup must finish before the gesture probe is armed.
+
 Long-form playback must also cross more than two initial viewport widths. Use
 the physical `How-to-Filter-Your-Ideal-Type-A-Married-Person-s-Guide` project
 as the current candidate and prove the absolute subtitle block/text contract

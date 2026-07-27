@@ -126,6 +126,30 @@ import Testing
         #expect(!lateInput.refreshHeld)
     }
 
+    @Test func presentationAcceptanceKeepsP95AndIndividualDropsSeparate() {
+        #expect(EditingLatencyPresentationAcceptancePolicy.passes(
+            p95Milliseconds: 7.96,
+            maximumMilliseconds: 24.16,
+            displayFrameBudgetMilliseconds: 8.34,
+            stallBudgetMilliseconds: 33.34,
+            timeoutCount: 0
+        ))
+        #expect(!EditingLatencyPresentationAcceptancePolicy.passes(
+            p95Milliseconds: 8.35,
+            maximumMilliseconds: 24.16,
+            displayFrameBudgetMilliseconds: 8.34,
+            stallBudgetMilliseconds: 33.34,
+            timeoutCount: 0
+        ))
+        #expect(!EditingLatencyPresentationAcceptancePolicy.passes(
+            p95Milliseconds: 7.96,
+            maximumMilliseconds: 34,
+            displayFrameBudgetMilliseconds: 8.34,
+            stallBudgetMilliseconds: 33.34,
+            timeoutCount: 0
+        ))
+    }
+
     @Test func matrixCatalogContainsThirtyNineUniqueCases() {
         #expect(EditingLatencyMatrixCatalog.caseIDs.count == 39)
         #expect(Set(EditingLatencyMatrixCatalog.caseIDs).count == 39)

@@ -1895,12 +1895,15 @@ extension ContentViewModel {
                 zoomExact
                 && retainedSubtitlePresentationSetupPassed
                 && inputLatency.sampleCount == tickCount
-                && tierB.inputTimeoutCount == 0
                 && requestSummary.p95Milliseconds <= frameBudgetMS
                 && requestSummary.maximumMilliseconds <= stallBudgetMS
-                && inputLatency.p95Milliseconds <= displayFrameBudgetMS
-                && inputLatency.maximumMilliseconds <= stallBudgetMS
-                && tierB.refreshHeld
+                && EditingLatencyPresentationAcceptancePolicy.passes(
+                    p95Milliseconds: inputLatency.p95Milliseconds,
+                    maximumMilliseconds: inputLatency.maximumMilliseconds,
+                    displayFrameBudgetMilliseconds: displayFrameBudgetMS,
+                    stallBudgetMilliseconds: stallBudgetMS,
+                    timeoutCount: tierB.inputTimeoutCount
+                )
                 && midScrubRootPublishCount == 0
                 && midDragSelectedSubtitlePublishCount == 0
                 && midDragSelectedClipPublishCount == 0

@@ -275,6 +275,23 @@ nonisolated enum TimelineContentTranslationHostPolicy {
     }
 }
 
+/// The settled editor owns a normal UIView transform so UIKit hit testing and
+/// coordinate conversion keep matching the visible timeline. Once a gesture
+/// has already begun, the retained render clock can move the same backing
+/// layer directly. Avoiding 120 UIKit property writes per second keeps the
+/// live route out of SwiftUI/UIView geometry propagation without changing the
+/// gesture's semantic coordinate space.
+nonisolated enum TimelineRetainedContentTransformPolicy {
+    enum Route: Equatable {
+        case settledUIView
+        case liveCALayer
+    }
+
+    static func route(isLiveTranslationActive: Bool) -> Route {
+        isLiveTranslationActive ? .liveCALayer : .settledUIView
+    }
+}
+
 /// Keeps the interactive SwiftUI timeline content intact while isolating the
 /// per-vsync work to one horizontal transform. This is the content counterpart
 /// of the retained playhead layer: the playhead stays centered and the ruler,
@@ -402,9 +419,9 @@ private struct TimelineRetainedContentTranslationHost<Content: View>: UIViewCont
             viewportWidth: viewportWidth,
             residentWindow: residentWindow
         )
-        controller.apply(contentOffsetX: restingContentOffsetX)
+        controller.settle(contentOffsetX: restingContentOffsetX)
         renderClock.setContentTranslationConsumer(owner: controller) { [weak controller] _, frameInput in
-            controller?.apply(contentOffsetX: frameInput.contentOffsetX)
+            controller?.applyLive(contentOffsetX: frameInput.contentOffsetX)
         }
         renderClock.requestSettlingTick()
         return controller
@@ -431,7 +448,7 @@ private struct TimelineRetainedContentTranslationHost<Content: View>: UIViewCont
             viewportWidth: viewportWidth,
             residentWindow: residentWindow
         )
-        controller.apply(contentOffsetX: restingContentOffsetX)
+        controller.settle(contentOffsetX: restingContentOffsetX)
     }
 
     static func dismantleUIViewController(
@@ -527,6 +544,7 @@ private final class TimelineRetainedContentHostingController<Content: View>:
     private var viewportWidth: CGFloat = 1
     private var residentWindow: TimelineRetainedContentLayerWindow = .unit
     private var appliedContentOffsetX: CGFloat = .nan
+    private var transformRoute: TimelineRetainedContentTransformPolicy.Route = .settledUIView
     #if DEBUG
     var diagnosticSurfaceRole = ""
     private var diagnosticSampleCount: UInt64 = 0
@@ -602,7 +620,7 @@ private final class TimelineRetainedContentHostingController<Content: View>:
             y: resolvedHeight / 2
         )
         CATransaction.commit()
-        applyLayerTranslation()
+        applyLayerTranslation(route: transformRoute)
     }
 
     func updateRootView(_ rootView: TimelineRetainedContentRoot<Content>) {
@@ -635,10 +653,28 @@ private final class TimelineRetainedContentHostingController<Content: View>:
         }
     }
 
-    func apply(contentOffsetX: CGFloat) {
+    func settle(contentOffsetX: CGFloat) {
+        apply(
+            contentOffsetX: contentOffsetX,
+            route: .settledUIView
+        )
+    }
+
+    func applyLive(contentOffsetX: CGFloat) {
+        apply(
+            contentOffsetX: contentOffsetX,
+            route: .liveCALayer
+        )
+    }
+
+    private func apply(
+        contentOffsetX: CGFloat,
+        route: TimelineRetainedContentTransformPolicy.Route
+    ) {
         guard contentOffsetX.isFinite,
               !appliedContentOffsetX.isFinite
-                || abs(contentOffsetX - appliedContentOffsetX) > 0.000_1 else {
+                || abs(contentOffsetX - appliedContentOffsetX) > 0.000_1
+                || route != transformRoute else {
             return
         }
         #if DEBUG
@@ -648,10 +684,13 @@ private final class TimelineRetainedContentHostingController<Content: View>:
         }
         #endif
         appliedContentOffsetX = contentOffsetX
-        applyLayerTranslation()
+        transformRoute = route
+        applyLayerTranslation(route: route)
     }
 
-    private func applyLayerTranslation() {
+    private func applyLayerTranslation(
+        route: TimelineRetainedContentTransformPolicy.Route
+    ) {
         guard isViewLoaded,
               appliedContentOffsetX.isFinite,
               viewportView.bounds.width > 0 else {
@@ -666,16 +705,27 @@ private final class TimelineRetainedContentHostingController<Content: View>:
         )
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        contentController.view.transform = CGAffineTransform(
+        let transform = CGAffineTransform(
             translationX: targetX,
             y: 0
         )
+        switch route {
+        case .settledUIView:
+            // Return transform ownership to UIView while idle so future hit
+            // testing starts from the same geometry the user sees.
+            contentController.view.transform = transform
+        case .liveCALayer:
+            // The gesture is already captured by the outer timeline canvas.
+            // Mutating only the backing layer avoids UIView geometry
+            // propagation on each 120 Hz presentation tick.
+            contentController.view.layer.setAffineTransform(transform)
+        }
         CATransaction.commit()
         #if DEBUG
         diagnosticSampleCount &+= 1
         diagnosticLayerOffsetX =
             TimelineRetainedContentLayerGeometry.logicalContentOffsetX(
-                hostTranslationX: contentController.view.transform.tx,
+                hostTranslationX: contentController.view.layer.affineTransform().tx,
                 residentWindow: residentWindow
             )
         // Treat a sub-pixel round-off as the same presentation; the physical

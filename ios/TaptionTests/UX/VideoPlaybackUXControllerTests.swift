@@ -4,6 +4,24 @@ import Testing
 @testable import Taption
 
 struct VideoPlaybackUXControllerTests {
+    @Test func scrubEntrySkipsRedundantPauseForAnAlreadyPausedPlayer() {
+        #expect(!ScrubSeekPlayerPausePolicy.requiresPause(
+            controllerIsPlaying: false,
+            playerRate: 0,
+            timeControlStatus: .paused
+        ))
+        #expect(ScrubSeekPlayerPausePolicy.requiresPause(
+            controllerIsPlaying: true,
+            playerRate: 1,
+            timeControlStatus: .playing
+        ))
+        #expect(ScrubSeekPlayerPausePolicy.requiresPause(
+            controllerIsPlaying: false,
+            playerRate: 0,
+            timeControlStatus: .waitingToPlayAtSpecifiedRate
+        ))
+    }
+
     @Test func disabledPrepareKeepsPlayerNilForSnapshotAndUITestRuns() {
         let controller = VideoPlaybackUXController()
         let url = URL(fileURLWithPath: "/tmp/missing-fixture.mp4")

@@ -26,6 +26,29 @@ proof and logs in Git or `ios/Reports/`.
 
 - Use the exact long-video project from the latest owner device log as the
   repeatable fixture; do not substitute short synthetic media.
+- Preserve the bounded four-viewport retained ruler, waveform, clip-border and
+  subtitle surfaces now on `main`. Any follow-up optimization must keep clip
+  borders, subtitle text, selection highlights and fixed-center movement
+  visible during every drag and playback frame.
+- Close the remaining first-movement hitch on the physical `How-to-Filter...`
+  fixture. Build 614 moved the live retained-content transform directly through
+  `CALayer` and removed a redundant paused-player `pause()` call; all 240 Hz
+  synchronous request p95 values were at most 0.44 ms and every 120 Hz
+  presentation p95 passed in two current-session runs. Repeated 50% lanes had
+  zero drops, but cold 50%/100% tick zero still varied from roughly 15–29 ms
+  with two `TimelineViewportCanvas` body evaluations. The earlier 613 A/B also
+  rejected preview-seek dispatch and the retained waveform page as sole causes.
+  Keep those overrides diagnostic-only. Next measure the cold retained-surface
+  presentation and two body evaluations at touch-down separately from the
+  first changed input; do not convert the p95 pass into a zero-drop claim.
+- Reduce and remeasure release-frame decoder settle separately from the
+  synchronous exact timeline/model commit. The current 614 long-GOP result was
+  roughly 161–209 ms across two runs against the 100 ms decoder-settle gate; do not
+  hide it inside the retained-timeline result or delay visible release-frame
+  synchronization until decode completion.
+- Repeat 0%, repeated 50% and 100% lanes in both directions after any change.
+  Require exact frame commit, no blank subtitle block/text, correct clip
+  coverage and visible default/selected clip borders before accepting latency.
 - Measure project open, pan, zoom, playback, cut and trim on the same source and
   exact source revision.
 - Prioritize responsiveness over low memory/CPU usage, while retaining OS
@@ -50,6 +73,10 @@ proof and logs in Git or `ios/Reports/`.
 
 - Keep drag and playback frame work inside the active display budget on the
   current iPad and the oldest supported device.
+- Keep synchronous per-input work within the 240 Hz work budget (`4.167 ms`)
+  while judging input-to-visible presentation against the physical display
+  interval (`8.333 ms` on a 120 Hz iPad). Report p50, p95, max, timeouts and raw
+  display-link stalls as separate facts.
 - Measure rather than infer improvements: p50/p95/max, invocation count, CPU,
   RSS and visible behavior must be correlated to one run.
 - Do not accept a faster path that freezes playhead/video or delays clip edits.

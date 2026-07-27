@@ -361,6 +361,21 @@ final class TimelineRenderSpineTests: XCTestCase {
         )
     }
 
+    func testRetainedContentUsesLayerOnlyForLiveTranslation() {
+        XCTAssertEqual(
+            TimelineRetainedContentTransformPolicy.route(
+                isLiveTranslationActive: false
+            ),
+            .settledUIView
+        )
+        XCTAssertEqual(
+            TimelineRetainedContentTransformPolicy.route(
+                isLiveTranslationActive: true
+            ),
+            .liveCALayer
+        )
+    }
+
     func testRetainedLayerGeometryKeepsFixedCenterEdgesAndExactOffset() {
         XCTAssertEqual(
             TimelineRetainedContentLayerGeometry.visualOffsetX(

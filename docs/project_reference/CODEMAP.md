@@ -85,6 +85,15 @@
 ### TimelineRenderSurfaceOwner
 - `ios/Taption/UI/Release/TimelineViewportCanvas.swift`
   - viewport layout, display-link visual clock, waveform/timeline surface
+- `ios/Taption/UI/Release/TimelineTrackHostView.swift`
+  - bounded retained-layer host, fixed-center content translation and shared
+    static GPU-surface modifier
+- `ios/Taption/UI/Release/TimelineRulerView.swift`
+- `ios/Taption/UI/Release/WaveformPanelView.swift`
+- `ios/Taption/UI/Release/DetailedWaveformView.swift`
+  - shared retained ruler, waveform and default/selected clip-border surfaces
+- `ios/Taption/UX/Release/WaveformRetainedRenderWindowPolicy.swift`
+  - four-viewport resident pixel window, reuse threshold and frame/time mapping
 - `ios/Taption/UI/Release/VideoTimelinePanels.swift`
   - subtitle panel composition and recognition-menu presentation
 - `ios/Taption/UI/Release/NLEClipStripView.swift`
@@ -171,6 +180,12 @@
 - `ios/Taption/UI/Release/ContentViewModel+Playback.swift`
 - `ios/Taption/UI/Release/EditorCanvasView+InteractionDiagnostics.swift`
   - editor input trace schema and correlated keyboard/playback/timeline state
+- `ios/Taption/test/EditingLatencyTierBProbe.swift`
+- `ios/Taption/test/BetaDeviceTestRunner+InteractionPerformance.swift`
+  - input-to-next-presentation samples, raw display cadence, exact release
+    commit and AVPlayer decoder-settle measurements
+- `ios/Scripts/run_beta_device_test.sh`
+  - connected-device fixture launch and explicit render/seek diagnostic flags
 - `ios/Reports/`
 
 ### MediaCodecRouteOwner
@@ -218,6 +233,9 @@
 - `ios/TaptionTests/UX/TimelineViewportLayoutTests.swift`
 - `ios/TaptionTests/UX/PlayheadVisualStateTests.swift`
 - `ios/TaptionTests/UX/SegmentTimelineChromeStyleResolverTests.swift`
+- `ios/TaptionTests/UX/TimelineRenderSpineTests.swift`
+- `ios/TaptionTests/UX/WaveformRetainedRenderWindowPolicyTests.swift`
+- `ios/TaptionTests/UX/NLEClipStripTimelineLayoutTests.swift`
 
 ### C5 Interaction
 - `ios/TaptionTests/UI/SubtitleFrameTrackGestureManagerTests.swift`

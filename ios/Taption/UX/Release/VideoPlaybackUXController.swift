@@ -2,6 +2,18 @@ import AVFoundation
 import Foundation
 import QuartzCore
 
+nonisolated enum ScrubSeekPlayerPausePolicy {
+    static func requiresPause(
+        controllerIsPlaying: Bool,
+        playerRate: Float,
+        timeControlStatus: AVPlayer.TimeControlStatus
+    ) -> Bool {
+        controllerIsPlaying
+            || playerRate != 0
+            || timeControlStatus != .paused
+    }
+}
+
 struct VideoPlaybackDiagnosticEvent: Equatable, Sendable {
     let reason: String
     let timeControlStatus: String
@@ -280,7 +292,12 @@ final class VideoPlaybackUXController {
         // Pause once at scrub-session entry. The old recursive completion path
         // called `pause()` for every decoded preview frame, repeatedly draining
         // the time mailbox and touching CADisplayLink on the main actor.
-        if shouldPausePlayer {
+        if shouldPausePlayer,
+           ScrubSeekPlayerPausePolicy.requiresPause(
+               controllerIsPlaying: isPlaying,
+               playerRate: player.rate,
+               timeControlStatus: player.timeControlStatus
+           ) {
             if isPlaying {
                 pause()
             } else {
@@ -361,7 +378,12 @@ final class VideoPlaybackUXController {
         if shouldCancelActiveSeek {
             player.currentItem?.cancelPendingSeeks()
         }
-        if shouldPausePlayer {
+        if shouldPausePlayer,
+           ScrubSeekPlayerPausePolicy.requiresPause(
+               controllerIsPlaying: isPlaying,
+               playerRate: player.rate,
+               timeControlStatus: player.timeControlStatus
+           ) {
             if isPlaying {
                 pause()
             } else {
