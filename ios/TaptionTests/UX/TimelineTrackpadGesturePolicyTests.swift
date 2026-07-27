@@ -551,6 +551,19 @@ struct TimelineTrackpadGesturePolicyTests {
         )
     }
 
+    @Test func ordinaryTrackpadPanKeepsFullSurfaceVisualActiveUntilRelease() {
+        #expect(
+            TimelineTrackpadGesturePolicy.isFullSurfaceVisualActive(
+                finished: false
+            )
+        )
+        #expect(
+            !TimelineTrackpadGesturePolicy.isFullSurfaceVisualActive(
+                finished: true
+            )
+        )
+    }
+
     @Test func trackpadFocusFrameCommandNotificationsKeepEveryChangedFrame() {
         #expect(
             TimelineTrackpadGesturePolicy.shouldNotifyCommandForTrackpadFocusFrame(

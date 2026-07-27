@@ -3,22 +3,21 @@ import Combine
 import QuartzCore
 import UIKit
 
-/// Editing must preserve the user's subtitle-list scroll position. A row tap
-/// selects/focuses that row in place; it must never recenter the list merely
-/// because the software keyboard is active. Explicit transport editing entry
-/// is different: it must materialize and center the playhead row before focus.
+/// Editing owns a fixed top anchor in the subtitle list. A row tap, timeline
+/// edit transfer or transport editing entry must materialize that row and move
+/// it to the top before focus; preserving a stale lower/center position leaves
+/// the active row immediately above the software keyboard.
 nonisolated enum SubtitleEditorFocusCenteringPolicy {
     static func preservesCurrentScrollPosition(
         reason: SubtitleEditorVisibleTargetRequest.Reason,
         source: SubtitleEditorScrollFollowSource = .none
     ) -> Bool {
-        guard source != .globalCanvas,
-              source != .timelineTrackpad,
-              source != .keyboardNavigation,
-              source != .editingEntry else {
-            return false
-        }
-        return reason == .editingSubtitleEditor || reason == .editingTimeline
+        // IMPORTANT!! Edit-mode targets are top-pinned by
+        // SubtitleEditorScrollFollowPolicy. Do not short-circuit that request
+        // for direct row selection or any navigation source.
+        _ = reason
+        _ = source
+        return false
     }
 
     static func requiresTargetMaterialization(
@@ -1284,6 +1283,15 @@ struct SubtitleEditorPanelView: View {
             let centerY = (rowRange.minY + rowRange.maxY) / 2
             scrollToContentOffset(
                 centerY - scrollViewportHeight / 2,
+                animated: animated
+            )
+        case let .top(padding):
+            guard let rowRange = rowVerticalRange(for: id) else { return }
+            scrollToContentOffset(
+                SubtitleEditorScrollFollowPolicy.topTargetOffset(
+                    rowMinY: rowRange.minY,
+                    padding: padding
+                ),
                 animated: animated
             )
         case let .keepVisible(padding):

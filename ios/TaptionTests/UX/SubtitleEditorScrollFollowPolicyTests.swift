@@ -75,7 +75,7 @@ struct SubtitleEditorScrollFollowPolicyTests {
             )
         )
         #expect(
-            SubtitleEditorFocusCenteringPolicy.preservesCurrentScrollPosition(
+            !SubtitleEditorFocusCenteringPolicy.preservesCurrentScrollPosition(
                 reason: .editingSubtitleEditor,
                 source: .editorSelection
             )
@@ -88,8 +88,9 @@ struct SubtitleEditorScrollFollowPolicyTests {
         )
         #expect(
             SubtitleEditorScrollFollowPolicy.selectionFollowBehavior(
-                source: .editingEntry
-            ) == .center
+                source: .editingEntry,
+                targetReason: .editingSubtitleEditor
+            ) == .top(padding: 0)
         )
     }
 
@@ -511,7 +512,7 @@ struct SubtitleEditorScrollFollowPolicyTests {
         )
     }
 
-    @Test func trackpadSelectionFollowAlwaysCentersDuringAndAfterNavigation() {
+    @Test func editingTargetStaysTopPinnedForEveryNavigationSource() {
         #expect(
             SubtitleEditorScrollFollowPolicy.selectionFollowBehavior(
                 source: .timelineTrackpad
@@ -521,13 +522,13 @@ struct SubtitleEditorScrollFollowPolicyTests {
             SubtitleEditorScrollFollowPolicy.selectionFollowBehavior(
                 source: .timelineTrackpad,
                 targetReason: .editingSubtitleEditor
-            ) == .center
+            ) == .top(padding: 0)
         )
         #expect(
             SubtitleEditorScrollFollowPolicy.selectionFollowBehavior(
                 source: .timelineTrackpad,
                 targetReason: .editingTimeline
-            ) == .center
+            ) == .top(padding: 0)
         )
         #expect(
             SubtitleEditorScrollFollowPolicy.selectionFollowBehavior(
@@ -538,6 +539,21 @@ struct SubtitleEditorScrollFollowPolicyTests {
             SubtitleEditorScrollFollowPolicy.selectionFollowBehavior(
                 source: .boundaryJump
             ) == .center
+        )
+    }
+
+    @Test func editingTopOffsetPlacesRowMinYAtViewportTop() {
+        #expect(
+            SubtitleEditorScrollFollowPolicy.topTargetOffset(
+                rowMinY: 640,
+                padding: 0
+            ) == 640
+        )
+        #expect(
+            SubtitleEditorScrollFollowPolicy.topTargetOffset(
+                rowMinY: 12,
+                padding: 18
+            ) == 0
         )
     }
 

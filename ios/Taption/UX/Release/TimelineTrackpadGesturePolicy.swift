@@ -109,6 +109,15 @@ nonisolated enum TimelineTrackpadGesturePolicy {
         finished
     }
 
+    /// IMPORTANT!! An ordinary one-finger trackpad pan is a live playhead
+    /// navigation even though it is not the playhead-handle recognizer's
+    /// explicit movement mode. Keep the retained full-surface host armed for
+    /// the complete open gesture and clear it only after the exact release
+    /// frame has been dispatched.
+    static func isFullSurfaceVisualActive(finished: Bool) -> Bool {
+        !finished
+    }
+
     static func shouldNotifyCommandForTrackpadFocusFrame(
         lastNotifiedFrame: Int?,
         targetFrame: Int,

@@ -83,6 +83,9 @@
 - `ios/Taption/UX/Release/PlaybackPerformanceMonitor.swift`
 
 ### TimelineRenderSurfaceOwner
+- `ios/Taption/UX/Release/TimelineLiveSurfacePresentationPolicy.swift`
+  - single owner for GPU-resident base-surface eligibility, live CALayer
+    translation, materialization refresh and physical-touch live-state policy
 - `ios/Taption/UI/Release/TimelineViewportCanvas.swift`
   - viewport layout, display-link visual clock, waveform/timeline surface
 - `ios/Taption/UI/Release/TimelineTrackHostView.swift`
@@ -105,7 +108,13 @@
     MediaSessionOwner, displayed waveform/speech ranges feed render/document
     owners, and automation rows belong to DiagnosticsOwner
 - `ios/Taption/UI/Release/SegmentTimelineBlockView.swift`
-  - subtitle segment block fallback surface and hit/label composition
+  - subtitle segment block fallback surface and hit/label composition; the
+    active edit target covers stale retained text and owns one top-aligned text
+    surface
+- `ios/Taption/UI/Release/SubtitleEditorPanelView.swift`
+- `ios/Taption/UX/Release/SubtitleEditorScrollFollowPolicy.swift`
+  - subtitle-list virtualization and source-aware follow; edit targets are
+    pinned to the top rather than centered
 - `ios/Taption/UI/Release/SegmentTimelineChromeStyleResolver.swift`
   - subtitle chrome policy, cached/static layer routing
 - `ios/Taption/UX/Release/SubtitleOverlayPresentationMetrics.swift`

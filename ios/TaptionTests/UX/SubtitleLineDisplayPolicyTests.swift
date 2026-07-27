@@ -59,4 +59,36 @@ struct SubtitleLineDisplayPolicyTests {
             ) == 3
         )
     }
+
+    @Test func activeEditingSegmentOwnsOneTopTextSurface() {
+        let editingID = UUID()
+        let otherID = UUID()
+
+        #expect(
+            TimelineSubtitleSegmentTextPresentationPolicy.isEditingSessionTarget(
+                activeEditingSegmentID: editingID,
+                segmentID: editingID
+            )
+        )
+        #expect(
+            !TimelineSubtitleSegmentTextPresentationPolicy.isEditingSessionTarget(
+                activeEditingSegmentID: editingID,
+                segmentID: otherID
+            )
+        )
+        #expect(
+            !TimelineSubtitleSegmentTextPresentationPolicy
+                .usesRetainedStaticTextLayer(
+                    requested: true,
+                    isEditingSessionTarget: true
+                )
+        )
+        #expect(
+            TimelineSubtitleSegmentTextPresentationPolicy
+                .usesRetainedStaticTextLayer(
+                    requested: true,
+                    isEditingSessionTarget: false
+                )
+        )
+    }
 }

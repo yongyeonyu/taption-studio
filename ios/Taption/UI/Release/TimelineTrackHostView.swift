@@ -6,14 +6,18 @@ import UIKit
 struct TimelineRetainedContentPresentationSnapshot: Equatable {
     static let zero = TimelineRetainedContentPresentationSnapshot(
         sampleCount: 0,
+        appliedFrame: -1,
         appliedOffsetX: 0,
+        requestedOffsetX: 0,
         layerOffsetX: 0,
         reverseDirectionCount: 0,
         layerMismatchCount: 0
     )
 
     let sampleCount: UInt64
+    let appliedFrame: Int
     let appliedOffsetX: CGFloat
+    let requestedOffsetX: CGFloat
     let layerOffsetX: CGFloat
     let reverseDirectionCount: UInt64
     let layerMismatchCount: UInt64
@@ -87,6 +91,8 @@ final class TimelineContentTranslationDriver: ObservableObject {
     @Published private(set) var contentOffsetX: CGFloat
     #if DEBUG
     private var diagnosticSampleCount: UInt64 = 0
+    private var diagnosticAppliedFrame: Int = -1
+    private var diagnosticRequestedOffsetX: CGFloat = 0
     private var diagnosticReverseDirectionCount: UInt64 = 0
     #endif
 
@@ -95,6 +101,11 @@ final class TimelineContentTranslationDriver: ObservableObject {
     }
 
     func apply(_ frameInput: TimelineFrameInput) {
+        guard frameInput.contentOffsetX.isFinite else { return }
+        #if DEBUG
+        diagnosticAppliedFrame = frameInput.playheadFrame
+        diagnosticRequestedOffsetX = frameInput.contentOffsetX
+        #endif
         setContentOffsetX(frameInput.contentOffsetX)
     }
 
@@ -122,7 +133,9 @@ extension TimelineContentTranslationDriver: TimelineRetainedContentPresentationS
     var retainedContentPresentationSnapshot: TimelineRetainedContentPresentationSnapshot {
         TimelineRetainedContentPresentationSnapshot(
             sampleCount: diagnosticSampleCount,
+            appliedFrame: diagnosticAppliedFrame,
             appliedOffsetX: contentOffsetX,
+            requestedOffsetX: diagnosticRequestedOffsetX,
             layerOffsetX: contentOffsetX,
             reverseDirectionCount: diagnosticReverseDirectionCount,
             layerMismatchCount: 0
@@ -130,49 +143,6 @@ extension TimelineContentTranslationDriver: TimelineRetainedContentPresentationS
     }
 }
 #endif
-
-/// Bounds direct CALayer translation to a small, viewport-scale host. At fit
-/// and low zoom the complete lane subtree is otherwise revisited for every
-/// retained-spine offset publish. Hosting it once lets Core Animation move the
-/// resident render tree directly. Enlarged timelines keep their existing
-/// retained-window path so a many-thousand-point surface is never allocated.
-nonisolated enum TimelineContentTranslationRenderPolicy {
-    static let maximumViewportPages: CGFloat = 3
-    static let maximumTextureWidth: CGFloat = 8_192
-
-    static func usesBoundedGPUBacking(
-        contentWidth: CGFloat,
-        viewportWidth: CGFloat,
-        surfaceRole: String
-    ) -> Bool {
-        // These are the two detailed lanes mounted by TimelineViewportCanvas.
-        // Their bounded low-zoom content can safely live in one translated
-        // UIKit host; unknown/future surfaces remain on the SwiftUI fallback.
-        guard surfaceRole == "waveform_panel"
-                || surfaceRole == "subtitle_frame_track" else {
-            return false
-        }
-        guard contentWidth.isFinite,
-              viewportWidth.isFinite,
-              contentWidth > 0,
-              viewportWidth > 0 else {
-            return false
-        }
-        // The retained host is a viewport-sized clipped UIView. Its SwiftUI
-        // document view keeps exact full-timeline coordinates, while the
-        // already-bounded resident pages are moved by one direct CALayer-backed
-        // UIView transform. Do not route this through UIScrollView: its first
-        // contentOffset change after a zoom transition materializes document
-        // tiles for the 94k–960k point timeline and produces a visible hitch.
-        //
-        // `maximum*` remain the historical backing limits for callers and
-        // diagnostics; the transparent document host contains only bounded
-        // resident child surfaces, never one full-width raster texture.
-        _ = maximumTextureWidth
-        _ = maximumViewportPages
-        return true
-    }
-}
 
 nonisolated struct TimelineRetainedContentLayerWindow: Equatable {
     static let unit = TimelineRetainedContentLayerWindow(originX: 0, width: 1)
@@ -262,59 +232,6 @@ nonisolated enum TimelineRetainedContentLayerGeometry {
     }
 }
 
-/// The UIKit/CALayer translation host may replace the executable SwiftUI
-/// offset only after complete-content physical presentation is proven. Keeping
-/// the render spine enabled for the fixed playhead alone must not route ruler,
-/// waveform, clip, or subtitle content through an unproven host.
-nonisolated enum TimelineContentTranslationHostPolicy {
-    static func usesRetainedHost(
-        renderSpineEnabled: Bool,
-        retainedContentPresentationProven: Bool
-    ) -> Bool {
-        renderSpineEnabled && retainedContentPresentationProven
-    }
-}
-
-/// The settled editor owns a normal UIView transform so UIKit hit testing and
-/// coordinate conversion keep matching the visible timeline. Once a gesture
-/// has already begun, the retained render clock can move the same backing
-/// layer directly. Avoiding 120 UIKit property writes per second keeps the
-/// live route out of SwiftUI/UIView geometry propagation without changing the
-/// gesture's semantic coordinate space.
-nonisolated enum TimelineRetainedContentTransformPolicy {
-    enum Route: Equatable {
-        case settledUIView
-        case liveCALayer
-    }
-
-    static func route(isLiveTranslationActive: Bool) -> Route {
-        isLiveTranslationActive ? .liveCALayer : .settledUIView
-    }
-}
-
-/// Stable identity for the SwiftUI content materialized inside the retained
-/// translation host. The CALayer transform owns ordinary per-input movement;
-/// a changed identity means the resident content itself must refresh now
-/// (initial anchor, subtitle/clip boundary, edit selection, or release).
-nonisolated struct TimelineRetainedContentMaterializationIdentity: Hashable {
-    let materializationFrame: Int
-    let committedFrame: Int
-    let ownerIdentity: AnyHashable?
-    let contentInvalidationID: AnyHashable?
-    let activeSubtitleText: String
-    let documentVersion: UInt64
-}
-
-nonisolated enum TimelineRetainedContentHostUpdatePolicy {
-    static func shouldRefreshMaterializedContent(
-        isLiveTranslationActive: Bool,
-        currentIdentity: TimelineRetainedContentMaterializationIdentity,
-        materializedIdentity: TimelineRetainedContentMaterializationIdentity?
-    ) -> Bool {
-        !isLiveTranslationActive || currentIdentity != materializedIdentity
-    }
-}
-
 /// Keeps the interactive SwiftUI timeline content intact while isolating the
 /// per-vsync work to one horizontal transform. This is the content counterpart
 /// of the retained playhead layer: the playhead stays centered and the ruler,
@@ -326,7 +243,7 @@ struct TimelineContentTranslationView<Content: View>: View {
     let contentWidth: CGFloat
     let viewportWidth: CGFloat
     let surfaceRole: String
-    let materializationIdentity: TimelineRetainedContentMaterializationIdentity
+    let materializationIdentity: TimelineLiveSurfaceMaterializationIdentity
     let content: Content
 
     @StateObject private var driver: TimelineContentTranslationDriver
@@ -338,7 +255,7 @@ struct TimelineContentTranslationView<Content: View>: View {
         contentWidth: CGFloat,
         viewportWidth: CGFloat,
         surfaceRole: String,
-        materializationIdentity: TimelineRetainedContentMaterializationIdentity,
+        materializationIdentity: TimelineLiveSurfaceMaterializationIdentity,
         @ViewBuilder content: () -> Content
     ) {
         self.renderClock = renderClock
@@ -357,7 +274,13 @@ struct TimelineContentTranslationView<Content: View>: View {
     }
 
     var body: some View {
-        if TimelineContentTranslationRenderPolicy.usesBoundedGPUBacking(
+        let effectiveLiveTranslationActive =
+            TimelineLiveSurfacePresentationPolicy.isLive(
+                declaredLive: isLiveTranslationActive,
+                physicalInteractionGateActive:
+                    BackgroundAnalysisInteractionGate.shared.isInteractionActive
+            )
+        if TimelineLiveSurfacePresentationPolicy.usesGPUResidentBaseSurface(
             contentWidth: contentWidth,
             viewportWidth: viewportWidth,
             surfaceRole: surfaceRole
@@ -365,7 +288,7 @@ struct TimelineContentTranslationView<Content: View>: View {
             TimelineRetainedContentTranslationHost(
                 renderClock: renderClock,
                 restingContentOffsetX: restingContentOffsetX,
-                isLiveTranslationActive: isLiveTranslationActive,
+                isLiveTranslationActive: effectiveLiveTranslationActive,
                 contentWidth: contentWidth,
                 viewportWidth: viewportWidth,
                 surfaceRole: surfaceRole,
@@ -391,7 +314,7 @@ struct TimelineContentTranslationView<Content: View>: View {
                     renderClock.requestSettlingTick()
                 }
                 .onChange(of: restingContentOffsetX) { _, newOffsetX in
-                    guard !isLiveTranslationActive else { return }
+                    guard !effectiveLiveTranslationActive else { return }
                     driver.settle(at: newOffsetX)
                 }
                 .onDisappear {
@@ -417,7 +340,7 @@ private struct TimelineRetainedContentTranslationHost<Content: View>: UIViewCont
     let contentWidth: CGFloat
     let viewportWidth: CGFloat
     let surfaceRole: String
-    let materializationIdentity: TimelineRetainedContentMaterializationIdentity
+    let materializationIdentity: TimelineLiveSurfaceMaterializationIdentity
     let content: Content
 
     @Environment(\.appUILocalization) private var appUILocalization
@@ -450,7 +373,7 @@ private struct TimelineRetainedContentTranslationHost<Content: View>: UIViewCont
         controller.settle(contentOffsetX: restingContentOffsetX)
         controller.didMaterialize(identity: materializationIdentity)
         renderClock.setContentTranslationConsumer(owner: controller) { [weak controller] _, frameInput in
-            controller?.applyLive(contentOffsetX: frameInput.contentOffsetX)
+            controller?.applyLive(frameInput)
         }
         renderClock.requestSettlingTick()
         return controller
@@ -466,9 +389,15 @@ private struct TimelineRetainedContentTranslationHost<Content: View>: UIViewCont
         // edit-content change, or committed release. Refreshing that identity
         // immediately is required so the fast retained path never leaves text,
         // highlight, ruler, waveform, or segments on an older project frame.
-        guard TimelineRetainedContentHostUpdatePolicy
+        let effectiveLiveTranslationActive =
+            TimelineLiveSurfacePresentationPolicy.isLive(
+                declaredLive: isLiveTranslationActive,
+                physicalInteractionGateActive:
+                    BackgroundAnalysisInteractionGate.shared.isInteractionActive
+            )
+        guard TimelineLiveSurfacePresentationPolicy
             .shouldRefreshMaterializedContent(
-                isLiveTranslationActive: isLiveTranslationActive,
+                isLiveTranslationActive: effectiveLiveTranslationActive,
                 currentIdentity: materializationIdentity,
                 materializedIdentity: controller.materializedIdentity
             ) else {
@@ -483,8 +412,17 @@ private struct TimelineRetainedContentTranslationHost<Content: View>: UIViewCont
             viewportWidth: viewportWidth,
             residentWindow: residentWindow
         )
-        controller.settle(contentOffsetX: restingContentOffsetX)
         controller.didMaterialize(identity: materializationIdentity)
+        // IMPORTANT!! Never overwrite a physical drag's live CALayer offset
+        // with the release-persisted SwiftUI viewport. Build 634 device input
+        // logs showed target 48100/48213 while both visible lanes were reset to
+        // the unchanged 48097 offset. Refresh changed text/highlight content,
+        // then immediately reapply the render clock's exact current frame.
+        if effectiveLiveTranslationActive {
+            renderClock.requestSettlingTick()
+        } else {
+            controller.settle(contentOffsetX: restingContentOffsetX)
+        }
     }
 
     static func dismantleUIViewController(
@@ -580,11 +518,15 @@ private final class TimelineRetainedContentHostingController<Content: View>:
     private var viewportWidth: CGFloat = 1
     private var residentWindow: TimelineRetainedContentLayerWindow = .unit
     private var appliedContentOffsetX: CGFloat = .nan
-    private var transformRoute: TimelineRetainedContentTransformPolicy.Route = .settledUIView
-    private(set) var materializedIdentity: TimelineRetainedContentMaterializationIdentity?
+    private var transformRoute:
+        TimelineLiveSurfacePresentationPolicy.TransformRoute = .settledUIView
+    private(set) var materializedIdentity:
+        TimelineLiveSurfaceMaterializationIdentity?
     #if DEBUG
     var diagnosticSurfaceRole = ""
     private var diagnosticSampleCount: UInt64 = 0
+    private var diagnosticAppliedFrame: Int = -1
+    private var diagnosticRequestedOffsetX: CGFloat = 0
     private var diagnosticReverseDirectionCount: UInt64 = 0
     private var diagnosticLayerMismatchCount: UInt64 = 0
     private var diagnosticLayerOffsetX: CGFloat = 0
@@ -697,22 +639,26 @@ private final class TimelineRetainedContentHostingController<Content: View>:
         )
     }
 
-    func applyLive(contentOffsetX: CGFloat) {
+    func applyLive(_ frameInput: TimelineFrameInput) {
+        #if DEBUG
+        diagnosticAppliedFrame = frameInput.playheadFrame
+        diagnosticRequestedOffsetX = frameInput.contentOffsetX
+        #endif
         apply(
-            contentOffsetX: contentOffsetX,
+            contentOffsetX: frameInput.contentOffsetX,
             route: .liveCALayer
         )
     }
 
     func didMaterialize(
-        identity: TimelineRetainedContentMaterializationIdentity
+        identity: TimelineLiveSurfaceMaterializationIdentity
     ) {
         materializedIdentity = identity
     }
 
     private func apply(
         contentOffsetX: CGFloat,
-        route: TimelineRetainedContentTransformPolicy.Route
+        route: TimelineLiveSurfacePresentationPolicy.TransformRoute
     ) {
         guard contentOffsetX.isFinite,
               !appliedContentOffsetX.isFinite
@@ -732,7 +678,7 @@ private final class TimelineRetainedContentHostingController<Content: View>:
     }
 
     private func applyLayerTranslation(
-        route: TimelineRetainedContentTransformPolicy.Route
+        route: TimelineLiveSurfacePresentationPolicy.TransformRoute
     ) {
         guard isViewLoaded,
               appliedContentOffsetX.isFinite,
@@ -795,7 +741,9 @@ extension TimelineRetainedContentHostingController: TimelineRetainedContentPrese
     var retainedContentPresentationSnapshot: TimelineRetainedContentPresentationSnapshot {
         TimelineRetainedContentPresentationSnapshot(
             sampleCount: diagnosticSampleCount,
+            appliedFrame: diagnosticAppliedFrame,
             appliedOffsetX: appliedContentOffsetX.isFinite ? appliedContentOffsetX : 0,
+            requestedOffsetX: diagnosticRequestedOffsetX,
             layerOffsetX: diagnosticLayerOffsetX,
             reverseDirectionCount: diagnosticReverseDirectionCount,
             layerMismatchCount: diagnosticLayerMismatchCount

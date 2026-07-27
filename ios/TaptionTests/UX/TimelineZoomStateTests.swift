@@ -416,17 +416,17 @@ struct TimelineZoomStateTests {
 
     @Test func completeTimelineDefaultsToRetainedPresentationAfterPixelProof() {
         #expect(TimelineRetainedContentPresentationPolicy.defaultIsProven)
-        #expect(TimelineContentTranslationHostPolicy.usesRetainedHost(
+        #expect(TimelineLiveSurfacePresentationPolicy.usesRetainedHost(
             renderSpineEnabled: true,
             retainedContentPresentationProven:
                 TimelineRetainedContentPresentationPolicy.defaultIsProven
         ))
-        #expect(TimelineContentTranslationRenderPolicy.usesBoundedGPUBacking(
+        #expect(TimelineLiveSurfacePresentationPolicy.usesGPUResidentBaseSurface(
             contentWidth: 2_732,
             viewportWidth: 1_366,
             surfaceRole: "subtitle_frame_track"
         ))
-        #expect(TimelineContentTranslationHostPolicy.usesRetainedHost(
+        #expect(TimelineLiveSurfacePresentationPolicy.usesRetainedHost(
             renderSpineEnabled: true,
             retainedContentPresentationProven: true
         ))

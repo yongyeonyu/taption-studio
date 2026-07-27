@@ -295,7 +295,9 @@ final class TimelineRenderSpineTests: XCTestCase {
         #if DEBUG
         let snapshot = driver.retainedContentPresentationSnapshot
         XCTAssertEqual(snapshot.sampleCount, 1)
+        XCTAssertEqual(snapshot.appliedFrame, 30)
         XCTAssertEqual(snapshot.appliedOffsetX, -45)
+        XCTAssertEqual(snapshot.requestedOffsetX, -45)
         XCTAssertEqual(snapshot.layerOffsetX, -45)
         XCTAssertEqual(snapshot.reverseDirectionCount, 0)
         XCTAssertEqual(snapshot.layerMismatchCount, 0)
@@ -304,56 +306,56 @@ final class TimelineRenderSpineTests: XCTestCase {
 
     func testRetainedLayerHostOwnsKnownTimelineSurfacesAtEveryContentWidth() {
         XCTAssertTrue(
-            TimelineContentTranslationRenderPolicy.usesBoundedGPUBacking(
+            TimelineLiveSurfacePresentationPolicy.usesGPUResidentBaseSurface(
                 contentWidth: 1_366,
                 viewportWidth: 1_366,
                 surfaceRole: "waveform_panel"
             )
         )
         XCTAssertTrue(
-            TimelineContentTranslationRenderPolicy.usesBoundedGPUBacking(
+            TimelineLiveSurfacePresentationPolicy.usesGPUResidentBaseSurface(
                 contentWidth: 4_098,
                 viewportWidth: 1_366,
                 surfaceRole: "waveform_panel"
             )
         )
         XCTAssertTrue(
-            TimelineContentTranslationRenderPolicy.usesBoundedGPUBacking(
+            TimelineLiveSurfacePresentationPolicy.usesGPUResidentBaseSurface(
                 contentWidth: 4_099,
                 viewportWidth: 1_366,
                 surfaceRole: "waveform_panel"
             )
         )
         XCTAssertTrue(
-            TimelineContentTranslationRenderPolicy.usesBoundedGPUBacking(
+            TimelineLiveSurfacePresentationPolicy.usesGPUResidentBaseSurface(
                 contentWidth: 96_000,
                 viewportWidth: 1_366,
                 surfaceRole: "waveform_panel"
             )
         )
         XCTAssertFalse(
-            TimelineContentTranslationRenderPolicy.usesBoundedGPUBacking(
+            TimelineLiveSurfacePresentationPolicy.usesGPUResidentBaseSurface(
                 contentWidth: .infinity,
                 viewportWidth: 1_366,
                 surfaceRole: "waveform_panel"
             )
         )
         XCTAssertTrue(
-            TimelineContentTranslationRenderPolicy.usesBoundedGPUBacking(
+            TimelineLiveSurfacePresentationPolicy.usesGPUResidentBaseSurface(
                 contentWidth: 1_366,
                 viewportWidth: 1_366,
                 surfaceRole: "subtitle_frame_track"
             )
         )
         XCTAssertTrue(
-            TimelineContentTranslationRenderPolicy.usesBoundedGPUBacking(
+            TimelineLiveSurfacePresentationPolicy.usesGPUResidentBaseSurface(
                 contentWidth: 96_000,
                 viewportWidth: 1_366,
                 surfaceRole: "subtitle_frame_track"
             )
         )
         XCTAssertFalse(
-            TimelineContentTranslationRenderPolicy.usesBoundedGPUBacking(
+            TimelineLiveSurfacePresentationPolicy.usesGPUResidentBaseSurface(
                 contentWidth: 1_366,
                 viewportWidth: 1_366,
                 surfaceRole: "future_timeline_surface"
@@ -363,21 +365,54 @@ final class TimelineRenderSpineTests: XCTestCase {
 
     func testRetainedContentUsesLayerOnlyForLiveTranslation() {
         XCTAssertEqual(
-            TimelineRetainedContentTransformPolicy.route(
+            TimelineLiveSurfacePresentationPolicy.transformRoute(
                 isLiveTranslationActive: false
             ),
             .settledUIView
         )
         XCTAssertEqual(
-            TimelineRetainedContentTransformPolicy.route(
+            TimelineLiveSurfacePresentationPolicy.transformRoute(
                 isLiveTranslationActive: true
             ),
             .liveCALayer
         )
     }
 
+    func testPhysicalTouchGateKeepsRetainedTranslationLiveWithoutHandleMode() {
+        XCTAssertTrue(
+            TimelineLiveSurfacePresentationPolicy.isLive(
+                declaredLive: false,
+                physicalInteractionGateActive: true
+            )
+        )
+        XCTAssertTrue(
+            TimelineLiveSurfacePresentationPolicy.isLive(
+                declaredLive: true,
+                physicalInteractionGateActive: false
+            )
+        )
+        XCTAssertFalse(
+            TimelineLiveSurfacePresentationPolicy.isLive(
+                declaredLive: false,
+                physicalInteractionGateActive: false
+            )
+        )
+    }
+
+    func testEveryDistinctInputFrameCanReachLatestOnlyVideoPreviewQueue() {
+        XCTAssertEqual(
+            TimelineLiveSurfacePresentationPolicy
+                .videoPreviewInputDispatchInterval,
+            0
+        )
+        XCTAssertEqual(
+            TimelineLiveSurfacePresentationPolicy.videoPreviewInputFrameDelta,
+            1
+        )
+    }
+
     func testRetainedContentFreezesUnchangedIdentityDuringLiveTranslation() {
-        let identity = TimelineRetainedContentMaterializationIdentity(
+        let identity = TimelineLiveSurfaceMaterializationIdentity(
             materializationFrame: 500,
             committedFrame: 480,
             ownerIdentity: AnyHashable("subtitle-a"),
@@ -387,7 +422,7 @@ final class TimelineRenderSpineTests: XCTestCase {
         )
 
         XCTAssertFalse(
-            TimelineRetainedContentHostUpdatePolicy
+            TimelineLiveSurfacePresentationPolicy
                 .shouldRefreshMaterializedContent(
                     isLiveTranslationActive: true,
                     currentIdentity: identity,
@@ -397,7 +432,7 @@ final class TimelineRenderSpineTests: XCTestCase {
     }
 
     func testRetainedContentRefreshesChangedIdentityDuringLiveTranslation() {
-        let previous = TimelineRetainedContentMaterializationIdentity(
+        let previous = TimelineLiveSurfaceMaterializationIdentity(
             materializationFrame: 500,
             committedFrame: 480,
             ownerIdentity: AnyHashable("subtitle-a"),
@@ -405,7 +440,7 @@ final class TimelineRenderSpineTests: XCTestCase {
             activeSubtitleText: "A",
             documentVersion: 1
         )
-        let committedRelease = TimelineRetainedContentMaterializationIdentity(
+        let committedRelease = TimelineLiveSurfaceMaterializationIdentity(
             materializationFrame: 620,
             committedFrame: 620,
             ownerIdentity: AnyHashable("subtitle-b"),
@@ -415,7 +450,7 @@ final class TimelineRenderSpineTests: XCTestCase {
         )
 
         XCTAssertTrue(
-            TimelineRetainedContentHostUpdatePolicy
+            TimelineLiveSurfacePresentationPolicy
                 .shouldRefreshMaterializedContent(
                     isLiveTranslationActive: true,
                     currentIdentity: committedRelease,
@@ -423,7 +458,7 @@ final class TimelineRenderSpineTests: XCTestCase {
                 )
         )
         XCTAssertTrue(
-            TimelineRetainedContentHostUpdatePolicy
+            TimelineLiveSurfacePresentationPolicy
                 .shouldRefreshMaterializedContent(
                     isLiveTranslationActive: false,
                     currentIdentity: previous,

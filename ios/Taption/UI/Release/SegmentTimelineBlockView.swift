@@ -8,6 +8,7 @@ private struct SegmentTimelineStaticTextBody: View, Equatable {
     let hasRecognizedVoiceInputText: Bool
     let edgeInset: CGFloat
     let editorInterfaceSettings: EditorInterfaceSettings
+    var isTopAligned = false
 
     var body: some View {
         TimelineSubtitleSegmentTextContentView(
@@ -15,7 +16,8 @@ private struct SegmentTimelineStaticTextBody: View, Equatable {
             displayLines: displayLines,
             hasUnsavedTextChange: hasUnsavedTextChange,
             hasRecognizedVoiceInputText: hasRecognizedVoiceInputText,
-            edgeInset: edgeInset
+            edgeInset: edgeInset,
+            isTopAligned: isTopAligned
         )
         .environment(\.editorInterfaceSettings, editorInterfaceSettings)
     }
@@ -245,7 +247,7 @@ struct SegmentTimelineBlockView: View, Equatable {
                 ZStack {
                     if drawsCanvasChrome {
                         (isActive ? editorInterfaceSettings.palette.selectedGapFill : editorInterfaceSettings.palette.panelBackgroundAlt.opacity(0.56))
-                    } else if isTextEditing {
+                    } else if coversRetainedTextForEditingSession {
                         editorInterfaceSettings.palette.panelBackground
                         editorInterfaceSettings.palette.selectedGapFill
                     } else {
@@ -296,11 +298,12 @@ struct SegmentTimelineBlockView: View, Equatable {
                 ZStack {
                     if drawsCanvasChrome {
                         (isActive ? editorInterfaceSettings.palette.selectedSubtitleSegmentFill : editorInterfaceSettings.palette.inactiveSegmentFill)
-                    } else if isTextEditing {
-                        // The retained GPU text surface can still contain the
-                        // pre-edit raster for one display turn. Cover only the
-                        // editing tile before mounting the live input so the
-                        // subtitle never appears twice.
+                    } else if coversRetainedTextForEditingSession {
+                        // IMPORTANT!! The retained GPU page can still contain
+                        // this segment's pre-edit raster while the active input
+                        // lives in either the subtitle editor or timeline.
+                        // Cover the complete tile first, then draw exactly one
+                        // top-aligned editing-session text surface.
                         editorInterfaceSettings.palette.panelBackground
                         editorInterfaceSettings.palette.selectedSubtitleSegmentFill
                     } else {
@@ -534,6 +537,17 @@ struct SegmentTimelineBlockView: View, Equatable {
 
     private var blockEdgeInset: CGFloat { textEdgeInset }
 
+    private var isEditingSessionTarget: Bool {
+        TimelineSubtitleSegmentTextPresentationPolicy.isEditingSessionTarget(
+            activeEditingSegmentID: activeEditingSegmentID,
+            segmentID: block.segment.id
+        )
+    }
+
+    private var coversRetainedTextForEditingSession: Bool {
+        isTextEditing || isEditingSessionTarget
+    }
+
     private var usesAggressivePhoneSegmentSimplification: Bool {
         UIDevice.current.userInterfaceIdiom == .phone && blockDisplayWidth < 88
     }
@@ -632,7 +646,11 @@ struct SegmentTimelineBlockView: View, Equatable {
                             appUILocalization.text("Subtitle segment text")
                         )
                         .accessibilityIdentifier("field.subtitle_timeline_text.\(segment.index)")
-                } else if usesRetainedStaticTextLayer {
+                } else if TimelineSubtitleSegmentTextPresentationPolicy
+                    .usesRetainedStaticTextLayer(
+                        requested: usesRetainedStaticTextLayer,
+                        isEditingSessionTarget: isEditingSessionTarget
+                    ) {
                     Color.clear
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .accessibilityHidden(true)
@@ -643,7 +661,8 @@ struct SegmentTimelineBlockView: View, Equatable {
                         hasUnsavedTextChange: hasUnsavedTextChange,
                         hasRecognizedVoiceInputText: hasRecognizedVoiceInputText,
                         edgeInset: edgeInset,
-                        editorInterfaceSettings: editorInterfaceSettings
+                        editorInterfaceSettings: editorInterfaceSettings,
+                        isTopAligned: isEditingSessionTarget
                     )
                     .equatable()
                 }
@@ -651,7 +670,9 @@ struct SegmentTimelineBlockView: View, Equatable {
             .frame(
                 maxWidth: .infinity,
                 maxHeight: .infinity,
-                alignment: isTextEditing ? .topLeading : .leading
+                alignment: coversRetainedTextForEditingSession
+                    ? .topLeading
+                    : .leading
             )
         }
     }

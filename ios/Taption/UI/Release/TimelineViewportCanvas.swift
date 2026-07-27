@@ -1258,7 +1258,11 @@ struct TimelineViewportCanvas<Content: View>: View {
                 isInterpolatingPlayback || isRetainedScrubPlayheadActive
             let isRetainedContentTranslationActive =
                 TimelineRetainedContentPresentationPolicy.isProven
-                && isRetainedSpineClockActive
+                && TimelineLiveSurfacePresentationPolicy.isLive(
+                    declaredLive: isRetainedSpineClockActive,
+                    physicalInteractionGateActive:
+                        BackgroundAnalysisInteractionGate.shared.isInteractionActive
+                )
             #if DEBUG
             let _ = NLEReactiveBodyInstrumentationPolicy.logReactiveBodyEval(
                 surface: "timelineViewportCanvas",
@@ -1329,7 +1333,7 @@ struct TimelineViewportCanvas<Content: View>: View {
                     .frame(width: laneViewportWidth, height: proxy.size.height)
                     .allowsHitTesting(false)
                 }
-                if TimelineContentTranslationHostPolicy.usesRetainedHost(
+                if TimelineLiveSurfacePresentationPolicy.usesRetainedHost(
                     renderSpineEnabled: TimelineRenderSpinePolicy.isEnabled,
                     retainedContentPresentationProven:
                         TimelineRetainedContentPresentationPolicy.isProven
@@ -1342,7 +1346,7 @@ struct TimelineViewportCanvas<Content: View>: View {
                         viewportWidth: layout.viewportWidth,
                         surfaceRole: diagnosticSurfaceRole,
                         materializationIdentity:
-                            TimelineRetainedContentMaterializationIdentity(
+                            TimelineLiveSurfaceMaterializationIdentity(
                                 materializationFrame:
                                     Int(renderFrame.rounded()),
                                 committedFrame: videoState.currentFrame,

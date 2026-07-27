@@ -1172,13 +1172,33 @@ extension ContentViewModel {
         let tolerance = PlaybackSeekPolicy.tolerance(exact: exact, fps: videoState.fps)
         lastExplicitSeekUptime = ProcessInfo.processInfo.systemUptime
         lastExplicitSeekFrame = targetState.currentFrame
+        let frameWasAlreadyPresented =
+            lastLivePlaybackPositionPublishFrame == targetState.currentFrame
         silentVideoState = targetState
         if usesScrubCoalescing {
-            // Mid-scrub: completion-coalesced tolerance seek keeps the video
-            // preview tracking the finger at device decode speed.
+            // IMPORTANT!! The same target frame has already reached every
+            // retained timeline surface through previewTimelinePosition in the
+            // current input callback. Hand that exact frame to AVPlayer's
+            // latest-only decoder queue now. Do not reset/re-publish the narrow
+            // position bus here: doing so moved every timeline CALayer twice
+            // for one finger sample and consumed the 240 Hz input budget.
             playbackController.scrubSeek(to: cmTime, tolerance: tolerance)
             completionHandler?(false)
-        } else if finishesScrubCoalescing {
+            if isPlaying != playbackController.isPlaying {
+                setPlaybackActive(playbackController.isPlaying)
+            }
+            if !frameWasAlreadyPresented {
+                _ = syncPlaybackActiveSubtitleIfNeeded(
+                    currentFrame: targetState.currentFrame
+                )
+                publishLivePlaybackPosition(
+                    targetState,
+                    reason: "timeline_scrub_seek"
+                )
+            }
+            return
+        }
+        if finishesScrubCoalescing {
             playbackController.finishScrubSeek(
                 to: cmTime,
                 tolerance: tolerance,
@@ -1195,12 +1215,7 @@ extension ContentViewModel {
         resetPlaybackPositionPublisher()
         setPlaybackActive(playbackController.isPlaying)
         _ = syncPlaybackActiveSubtitleIfNeeded(currentFrame: targetState.currentFrame)
-        if usesScrubCoalescing {
-            publishLivePlaybackPosition(
-                targetState,
-                reason: "timeline_scrub_seek"
-            )
-        } else if targetState != videoState {
+        if targetState != videoState {
             // Scrub release: the caller ran previewTimelinePosition(toFrame:) first,
             // which committed this exact target via the same
             // synchronizedTimelineState(from: videoState, targetFrame:). Skip the

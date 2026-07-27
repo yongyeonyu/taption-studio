@@ -252,6 +252,15 @@ extension EditorCanvasView {
             textInputNavigationController.keepKeyboardRetentionActive()
             suppressTimelineInlineTextFocusDuringUserNavigation = !finished
         }
+        if TimelineTrackpadGesturePolicy.isFullSurfaceVisualActive(
+            finished: finished
+        ), !isPlayheadMovementVisualActive {
+            // IMPORTANT!! A normal trackpad pan does not enter the dedicated
+            // playhead-handle movement mode. Arm the complete retained surface
+            // once at the first changed input; never write this state on every
+            // frame. Per-frame work remains one render-clock/CALayer transform.
+            isPlayheadMovementVisualActive = true
+        }
         let followDispatchStarted = ProcessInfo.processInfo.systemUptime
         let beforeVideoFrame = videoState.currentFrame
         let beforeViewportOffsetX = timelineViewportState.contentOffsetX
@@ -309,6 +318,7 @@ extension EditorCanvasView {
             expectedScrollFollowSource: .timelineTrackpad
         )
         if finished {
+            isPlayheadMovementVisualActive = false
             suppressTextEditingTransferForTimelineNavigationUntil = 0
             DispatchQueue.main.async {
                 self.suppressTimelineInlineTextFocusDuringUserNavigation = false
@@ -340,44 +350,113 @@ extension EditorCanvasView {
         let afterViewportOffsetX = timelineViewportState.contentOffsetX
         let afterNavigationFocusFrame = timelineNavigationFocusFrame
         let afterScrollFollowSource = subtitleEditorScrollFollowSource
+        var fields: [String: AutomationLogValue] = [
+            "visible_follow_contract": .string("full_surface_same_project_frame"),
+            "trackpad_global_canvas_pan_sensitivity": .double(
+                Double(TimelineTrackpadView.globalCanvasPanSensitivity)
+            ),
+            "trackpad_global_canvas_pan_sensitivity_contract": .string("damped_0.32"),
+            "target_frame": .int(targetFrame),
+            "finished": .bool(finished),
+            "follow_dispatch_elapsed_ms": .double(
+                max(0, (ProcessInfo.processInfo.systemUptime - callbackStartedUptime) * 1_000)
+            ),
+            "video_frame_before": .int(beforeVideoFrame),
+            "video_frame_observed_after_dispatch": .int(videoState.currentFrame),
+            "video_frame_observed_delta": .int(videoState.currentFrame - beforeVideoFrame),
+            "video_frame_field_scope": .string("committed_model_not_preview_pixel"),
+            "timeline_navigation_focus_before": .int(beforeNavigationFocusFrame ?? -1),
+            "timeline_navigation_focus_after": .int(afterNavigationFocusFrame ?? -1),
+            "timeline_navigation_focus_delta_to_target": .int(
+                afterNavigationFocusFrame.map { abs($0 - targetFrame) } ?? -1
+            ),
+            "timeline_navigation_focus_matches_target": .bool(
+                afterNavigationFocusFrame == targetFrame
+            ),
+            "timeline_viewport_offset_before": .double(Double(beforeViewportOffsetX)),
+            "timeline_viewport_offset_after": .double(Double(afterViewportOffsetX)),
+            "timeline_viewport_offset_delta": .double(
+                Double(afterViewportOffsetX - beforeViewportOffsetX)
+            ),
+            "viewport_field_scope": .string("release_persistence_not_live_presentation"),
+            "full_surface_visual_active": .bool(isPlayheadMovementVisualActive),
+            "scroll_follow_source_before": .string("\(beforeScrollFollowSource)"),
+            "scroll_follow_source_after": .string("\(afterScrollFollowSource)"),
+            "scroll_follow_source_expected": .string("\(expectedScrollFollowSource)"),
+            "scroll_follow_source_matches_expected": .bool(
+                afterScrollFollowSource == expectedScrollFollowSource
+            )
+        ]
+        #if DEBUG
+        let waveformPresentation =
+            TimelineRetainedContentPresentationProbe.shared.snapshot(
+                surfaceRole: "waveform_panel"
+            )
+        let subtitlePresentation =
+            TimelineRetainedContentPresentationProbe.shared.snapshot(
+                surfaceRole: "subtitle_frame_track"
+            )
+        let presentationTolerance: CGFloat = 0.5
+        let waveformAppliedRequestedOffset =
+            abs(
+                waveformPresentation.appliedOffsetX
+                    - waveformPresentation.requestedOffsetX
+            ) <= presentationTolerance
+        let subtitleAppliedRequestedOffset =
+            abs(
+                subtitlePresentation.appliedOffsetX
+                    - subtitlePresentation.requestedOffsetX
+            ) <= presentationTolerance
+        let retainedFramesMatchTarget =
+            waveformPresentation.appliedFrame == targetFrame
+            && subtitlePresentation.appliedFrame == targetFrame
+        let retainedOffsetsMatch =
+            abs(
+                waveformPresentation.appliedOffsetX
+                    - subtitlePresentation.appliedOffsetX
+            ) <= presentationTolerance
+        let retainedTimelineSurfacesPassed =
+            retainedFramesMatchTarget
+            && waveformAppliedRequestedOffset
+            && subtitleAppliedRequestedOffset
+            && retainedOffsetsMatch
+        fields["retained_waveform_frame"] = .int(
+            waveformPresentation.appliedFrame
+        )
+        fields["retained_subtitle_frame"] = .int(
+            subtitlePresentation.appliedFrame
+        )
+        fields["retained_waveform_applied_offset_x"] = .double(
+            Double(waveformPresentation.appliedOffsetX)
+        )
+        fields["retained_waveform_requested_offset_x"] = .double(
+            Double(waveformPresentation.requestedOffsetX)
+        )
+        fields["retained_subtitle_applied_offset_x"] = .double(
+            Double(subtitlePresentation.appliedOffsetX)
+        )
+        fields["retained_subtitle_requested_offset_x"] = .double(
+            Double(subtitlePresentation.requestedOffsetX)
+        )
+        fields["retained_frames_match_target"] = .bool(
+            retainedFramesMatchTarget
+        )
+        fields["retained_offsets_match"] = .bool(retainedOffsetsMatch)
+        fields["retained_timeline_surfaces_passed"] = .bool(
+            retainedTimelineSurfacesPassed
+        )
+        fields["release_only_visual_failure"] = .bool(
+            !finished && !retainedTimelineSurfacesPassed
+        )
+        fields["video_preview_pixel_scope"] = .string(
+            "requires_physical_screen_observation"
+        )
+        #endif
         logEditorInteractionSample(
             action: "timeline_visible_follow_sample",
             phase: finished ? "ended" : "changed",
             source: source,
-            fields: [
-                "visible_follow_contract": .string("procreate_immediate_first_response"),
-                "trackpad_global_canvas_pan_sensitivity": .double(
-                    Double(TimelineTrackpadView.globalCanvasPanSensitivity)
-                ),
-                "trackpad_global_canvas_pan_sensitivity_contract": .string("damped_0.32"),
-                "target_frame": .int(targetFrame),
-                "finished": .bool(finished),
-                "follow_dispatch_elapsed_ms": .double(
-                    max(0, (ProcessInfo.processInfo.systemUptime - callbackStartedUptime) * 1_000)
-                ),
-                "video_frame_before": .int(beforeVideoFrame),
-                "video_frame_observed_after_dispatch": .int(videoState.currentFrame),
-                "video_frame_observed_delta": .int(videoState.currentFrame - beforeVideoFrame),
-                "timeline_navigation_focus_before": .int(beforeNavigationFocusFrame ?? -1),
-                "timeline_navigation_focus_after": .int(afterNavigationFocusFrame ?? -1),
-                "timeline_navigation_focus_delta_to_target": .int(
-                    afterNavigationFocusFrame.map { abs($0 - targetFrame) } ?? -1
-                ),
-                "timeline_navigation_focus_matches_target": .bool(
-                    afterNavigationFocusFrame == targetFrame
-                ),
-                "timeline_viewport_offset_before": .double(Double(beforeViewportOffsetX)),
-                "timeline_viewport_offset_after": .double(Double(afterViewportOffsetX)),
-                "timeline_viewport_offset_delta": .double(
-                    Double(afterViewportOffsetX - beforeViewportOffsetX)
-                ),
-                "scroll_follow_source_before": .string("\(beforeScrollFollowSource)"),
-                "scroll_follow_source_after": .string("\(afterScrollFollowSource)"),
-                "scroll_follow_source_expected": .string("\(expectedScrollFollowSource)"),
-                "scroll_follow_source_matches_expected": .bool(
-                    afterScrollFollowSource == expectedScrollFollowSource
-                )
-            ],
+            fields: fields,
             flush: finished
         )
     }

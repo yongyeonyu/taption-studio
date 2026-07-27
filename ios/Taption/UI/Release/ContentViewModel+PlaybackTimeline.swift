@@ -285,12 +285,9 @@ extension ContentViewModel {
         selectedSubtitleID = nil
         previewTimelinePosition(toFrame: targetFrame)
         let now = ProcessInfo.processInfo.systemUptime
-        let interval = timelineIsExpanded
-            ? TimelineScrubSeekPerformancePolicy.minimumPreviewInterval(
-                videoDuration: videoState.durationFrameTime,
-                isTimelineExpanded: timelineIsExpanded
-            )
-            : 0
+        let interval =
+            TimelineLiveSurfacePresentationPolicy
+                .videoPreviewInputDispatchInterval
         guard waveformSeekCoalescer.shouldSeek(
             frame: targetFrame,
             finished: finished,
@@ -435,33 +432,21 @@ extension ContentViewModel {
             timelineNavigationScrubTelemetry.recordIntermediateTick(targetFrame: targetFrame)
             completedScrubTelemetry = nil
         }
-        activeTimelineScrubPreviewFrame = finished ? nil : targetFrame
-        previewTimelinePosition(toFrame: targetFrame)
-        if beginsTimelineScrub {
-            // UIKit sends `.began` before the first moving `.changed` frame.
-            // When touch-down remains inside the current subtitle,
-            // `previewTimelinePosition` correctly emits no boundary
-            // transaction. Still arm the retained subtitle-track highlight
-            // here so its small layer pool is ready before the first movement
-            // crosses a subtitle boundary.
-            publishTimelineScrubVisualTransactionStarted(
-                currentFrame: targetFrame,
-                source: usesGlobalCanvasOverviewSeekThrottle
-                    ? .globalCanvas
-                    : .timelineTrackpad
-            )
-        }
+        presentTimelineLiveSurfaceFrame(
+            targetFrame: targetFrame,
+            finished: finished,
+            beginsTimelineScrub: beginsTimelineScrub,
+            source: usesGlobalCanvasOverviewSeekThrottle
+                ? .globalCanvas
+                : .timelineTrackpad
+        )
 
         let now = ProcessInfo.processInfo.systemUptime
-        let interval = TimelineScrubSeekPerformancePolicy.minimumPreviewInterval(
-            videoDuration: videoState.durationFrameTime,
-            isTimelineExpanded: timelineIsExpanded,
-            isGlobalCanvasOverview: usesGlobalCanvasOverviewSeekThrottle
-        )
-        let minimumFrameDelta = TimelineScrubSeekPerformancePolicy.minimumPreviewFrameDelta(
-            fps: videoState.normalizedFPS,
-            isGlobalCanvasOverview: usesGlobalCanvasOverviewSeekThrottle
-        )
+        let interval =
+            TimelineLiveSurfacePresentationPolicy
+                .videoPreviewInputDispatchInterval
+        let minimumFrameDelta =
+            TimelineLiveSurfacePresentationPolicy.videoPreviewInputFrameDelta
         let shouldSeek = timelineNavigationSeekCoalescer.shouldSeek(
             frame: targetFrame,
             finished: finished,
@@ -476,14 +461,6 @@ extension ContentViewModel {
         if !shouldSeek {
             timelineNavigationCoalescedPreviewCount += 1
         }
-        let shouldDeferOverviewSeek =
-            shouldSeek
-            && usesGlobalCanvasOverviewSeekThrottle
-            && !finished
-            && timelineNavigationCoalescedPreviewCount == 0
-        if shouldDeferOverviewSeek {
-            timelineNavigationCoalescedPreviewCount += 1
-        }
         #if DEBUG
         let skipsIntermediatePlayerSeek =
             !finished && TimelineScrubDebugPolicy.skipsIntermediatePlayerSeek
@@ -492,7 +469,6 @@ extension ContentViewModel {
         #endif
         let didPerformSeek =
             shouldSeek
-            && !shouldDeferOverviewSeek
             && !skipsIntermediatePlayerSeek
         #if DEBUG
         if didPerformSeek {
@@ -603,6 +579,42 @@ extension ContentViewModel {
                 fields: ["target_frame": .int(targetFrame)]
             )
         }
+    }
+
+    /// Performance-critical input-frame fan-out.
+    ///
+    /// IMPORTANT!! This synchronous call is the sole owner of the current drag
+    /// project frame for ruler, waveform, clips, subtitle blocks/text, active
+    /// editor and selection/highlight. `scrubTimelineNavigation` immediately
+    /// hands the same `targetFrame` to the AVPlayer scrub queue before returning
+    /// from this input callback. Never split either side into release-only work.
+    private func presentTimelineLiveSurfaceFrame(
+        targetFrame: Int,
+        finished: Bool,
+        beginsTimelineScrub: Bool,
+        source: ActiveSubtitleVisualTransactionSource
+    ) {
+        activeTimelineScrubPreviewFrame = finished ? nil : targetFrame
+        let activeSubtitleIDBeforePresentation = lastPlaybackActiveSubtitleID
+        previewTimelinePosition(toFrame: targetFrame)
+        guard beginsTimelineScrub else { return }
+        let boundaryTransactionAlreadyPublished =
+            activeSubtitleIDBeforePresentation != lastPlaybackActiveSubtitleID
+        guard !boundaryTransactionAlreadyPublished else {
+            // The exact input frame already published the lightweight
+            // boundary overlay through syncPlaybackActiveSubtitleIfNeeded.
+            // Publishing a second "started" row here made selection/highlight
+            // process the same finger sample twice.
+            return
+        }
+
+        // UIKit sends `.began` before the first moving `.changed` frame. When
+        // touch-down remains inside the current subtitle, the boundary sync
+        // emits no transaction, so pre-arm the lightweight dynamic overlay.
+        publishTimelineScrubVisualTransactionStarted(
+            currentFrame: targetFrame,
+            source: source
+        )
     }
 
     private func snapPlayheadFrameToVAD(_ frame: Int, timelineIsExpanded: Bool) -> Int {

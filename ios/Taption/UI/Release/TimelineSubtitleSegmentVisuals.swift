@@ -1,6 +1,20 @@
 import SwiftUI
 
 nonisolated enum TimelineSubtitleSegmentTextPresentationPolicy {
+    static func isEditingSessionTarget(
+        activeEditingSegmentID: UUID?,
+        segmentID: UUID
+    ) -> Bool {
+        activeEditingSegmentID == segmentID
+    }
+
+    static func usesRetainedStaticTextLayer(
+        requested: Bool,
+        isEditingSessionTarget: Bool
+    ) -> Bool {
+        requested && !isEditingSessionTarget
+    }
+
     static func renderedText(from displayLines: [String]) -> String {
         displayLines.joined(separator: "\n")
     }
@@ -34,6 +48,7 @@ struct TimelineSubtitleSegmentTextContentView: View {
     let edgeInset: CGFloat
     var softWrapLineLimit: Int? = nil
     var textColorOverride: Color? = nil
+    var isTopAligned = false
 
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
@@ -54,7 +69,11 @@ struct TimelineSubtitleSegmentTextContentView: View {
         .padding(.leading, edgeInset)
         .padding(.trailing, edgeInset)
         .padding(.top, 3)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+        .frame(
+            maxWidth: .infinity,
+            maxHeight: .infinity,
+            alignment: isTopAligned ? .topLeading : .leading
+        )
     }
 
     private var timelineTextColor: Color {

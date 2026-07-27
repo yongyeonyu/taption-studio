@@ -3,6 +3,7 @@ import CoreGraphics
 
 nonisolated enum SubtitleEditorSelectionFollowBehavior: Equatable, Sendable {
     case center
+    case top(padding: CGFloat)
     case keepVisible(padding: CGFloat)
 }
 
@@ -84,6 +85,7 @@ nonisolated enum SubtitleEditorPlaybackHighlightPolicy {
 
 nonisolated enum SubtitleEditorScrollFollowPolicy {
     nonisolated static let trackpadKeepVisiblePadding: CGFloat = 18
+    nonisolated static let editingTopPadding: CGFloat = 0
 
     nonisolated static func visibleTarget(
         editingTimelineSubtitleID: UUID?,
@@ -153,6 +155,14 @@ nonisolated enum SubtitleEditorScrollFollowPolicy {
         source: SubtitleEditorScrollFollowSource,
         targetReason: SubtitleEditorVisibleTargetRequest.Reason? = nil
     ) -> SubtitleEditorSelectionFollowBehavior {
+        // IMPORTANT!! In edit mode the active subtitle row is a fixed top
+        // anchor. Never preserve its stale lower position or recenter it under
+        // the keyboard; every edit-entry/retarget request places the row at the
+        // top of the subtitle editor.
+        if targetReason == .editingTimeline
+            || targetReason == .editingSubtitleEditor {
+            return .top(padding: editingTopPadding)
+        }
         if source == .timelineTrackpad {
             return .center
         }
@@ -197,6 +207,13 @@ nonisolated enum SubtitleEditorScrollFollowPolicy {
                 .keyboardNavigation, .boundaryJump:
             return false
         }
+    }
+
+    nonisolated static func topTargetOffset(
+        rowMinY: CGFloat,
+        padding: CGFloat
+    ) -> CGFloat {
+        max(0, rowMinY - max(0, padding))
     }
 
     nonisolated static func keepVisibleTargetOffset(

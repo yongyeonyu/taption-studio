@@ -78,6 +78,28 @@ struct TimelineScrubVideoStateCoalescingTests {
         }
     }
 
+    @Test func presentedDragFrameIsNotRepublishedByDecoderDispatch() {
+        let model = makeModel(sourceName: "scrub-single-fanout.mp4")
+        var publishedLiveFrames: [Int] = []
+        let livePositionCancellable = model.playTimePublisher
+            .sink { publishedLiveFrames.append($0.currentFrame) }
+
+        model.activeTimelineScrubPreviewFrame = 60
+        model.previewTimelinePosition(toFrame: 60)
+        model.seek(
+            toFrame: 60,
+            exact: false,
+            clearsSelection: false,
+            usesScrubCoalescing: true
+        )
+
+        withExtendedLifetime(livePositionCancellable) {
+            #expect(publishedLiveFrames == [60])
+            #expect(model.videoState.currentFrame == 0)
+            #expect(model.silentVideoState.currentFrame == 60)
+        }
+    }
+
     @Test func waveformAndTimelineNavigationCommitOnlyOnRelease() {
         let model = makeModel(sourceName: "scrub-entry-points.mp4")
         var publishedVideoFrames: [Int] = []

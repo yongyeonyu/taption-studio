@@ -19,13 +19,17 @@ proof and logs in Git or `ios/Reports/`.
 - Every drag input frame must update the player, subtitle editor, subtitle and
   clip highlights, waveform and visible timeline content to one exact frame
   without waiting for release.
-- Build 634 makes the retained full-surface route the ordinary default.
-  Environment-free paired physical-device captures at frame `50045` and the
-  in-progress frame `50778` align the time/frame widget, ruler, waveform,
-  clips, subtitle blocks/text, active editor, selection and highlights. The
-  remaining acceptance gate is direct owner touch at all zoom levels and in
-  normal, software-keyboard and external-keyboard edit modes; the automated
-  route is explicitly model-route equivalent, not physical touch injection.
+- Build 634 physical UIKit touch logs disproved the automated model-route
+  result: changed targets `48100` and `48213` left the retained lanes at
+  frame `48097` until release. Build 637 is installed on the connected iPad
+  with ordinary physical pan routed through the live CALayer path and
+  per-input retained-frame diagnostics. The remaining acceptance gate is
+  direct owner touch at all zoom levels and in normal, software-keyboard and
+  external-keyboard edit modes; automated paired captures remain model-route
+  equivalent, not physical touch injection.
+- On build 637, visually confirm that an active subtitle-editor row is pinned
+  to the top and that its timeline segment presents exactly one top-aligned
+  text surface while the software keyboard is visible.
 - Treat that full-surface live synchronization as the prerequisite for every
   240 Hz benchmark. Never trade it away to meet a frame budget.
 - Before waveform loading completes, ruler ticks, empty waveform grid, clip
