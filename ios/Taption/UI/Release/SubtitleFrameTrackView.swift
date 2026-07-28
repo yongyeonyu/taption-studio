@@ -1457,8 +1457,12 @@ struct SubtitleFrameTrackView: View, Equatable {
                     editorInterfaceSettings.palette
                         .recognizedVoiceInputTextAccent
                 ).resolvedColor(with: traitCollection),
-                arrowFillColor: UIColor.white.withAlphaComponent(0.56),
-                arrowStrokeColor: UIColor.black.withAlphaComponent(0.92),
+                arrowFillColor: UIColor(
+                    editorInterfaceSettings.palette.boundaryArrowFill
+                ).resolvedColor(with: traitCollection),
+                arrowStrokeColor: UIColor(
+                    editorInterfaceSettings.palette.boundaryArrowStroke
+                ).resolvedColor(with: traitCollection),
                 fontSize: EditorTextScaleMetrics.timelineFontSize(
                     for: editorInterfaceSettings
                 ),

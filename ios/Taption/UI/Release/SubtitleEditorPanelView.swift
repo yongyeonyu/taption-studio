@@ -828,8 +828,12 @@ struct SubtitleEditorPanelView: View {
                 return SubtitleEditorScrubTranscriptSpeakerBadge(
                     label: slot?.shortLabel ?? "--",
                     color: slot.map {
-                        UIColor(SpeakerPalette.color(hex: $0.colorHex))
-                    } ?? UIColor.white.withAlphaComponent(0.46),
+                        UIColor(
+                            SpeakerPalette.color(
+                                hex: editorInterfaceSettings.palette.speakerSlotChromeHex(for: $0.colorHex)
+                            )
+                        )
+                    } ?? UIColor(editorInterfaceSettings.palette.speakerSlotUnassignedChrome),
                     isAssigned: slot != nil
                 )
             }
@@ -957,7 +961,7 @@ struct SubtitleEditorPanelView: View {
                 isOverlapping
                     ? editorInterfaceSettings.palette.destructiveAccent
                         .opacity(0.86)
-                    : Color.white.opacity(0.62)
+                    : editorInterfaceSettings.palette.chromeInk(0.62)
             ),
             fontSize: fontSize,
             lineHeight: SubtitleEditorSpeakerLaneLayout.subtitleLineHeight(

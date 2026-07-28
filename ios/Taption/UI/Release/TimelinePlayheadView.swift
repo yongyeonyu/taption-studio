@@ -868,7 +868,7 @@ struct PlayheadInteractiveSliceOverlay: View {
                 .frame(width: knobDiameter, height: knobDiameter)
                 .overlay(
                     Circle()
-                        .stroke(Color.white.opacity(0.86), lineWidth: 1)
+                        .stroke(editorInterfaceSettings.palette.chromeInk(0.86), lineWidth: 1)
                 )
                 .shadow(color: accent.opacity(0.65), radius: 8, y: 2)
                 .position(x: xPosition, y: draggingKnobCenterY)
@@ -881,7 +881,7 @@ struct PlayheadInteractiveSliceOverlay: View {
                 .frame(width: gripDiameter, height: gripDiameter)
                 .overlay(
                     Circle()
-                        .stroke(Color.white.opacity(0.88), lineWidth: 0.8)
+                        .stroke(editorInterfaceSettings.palette.chromeInk(0.88), lineWidth: 0.8)
                 )
                 .position(x: xPosition, y: redKnobCenterY)
                 .allowsHitTesting(false)
@@ -897,7 +897,7 @@ struct PlayheadInteractiveSliceOverlay: View {
                     .frame(width: knobDiameter, height: knobDiameter)
                     .overlay(
                         Circle()
-                            .stroke(Color.white.opacity(0.86), lineWidth: 1)
+                            .stroke(editorInterfaceSettings.palette.chromeInk(0.86), lineWidth: 1)
                     )
                     .shadow(color: restingSelectionBeanAccent.opacity(0.5), radius: 6, y: 1)
                     .position(x: xPosition, y: restingSelectionBeanCenterY)

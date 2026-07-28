@@ -204,10 +204,12 @@ struct WaveformPanelView: View {
                             textColor: UIColor(
                                 NLEClipStripVisualStyle.filenameForeground
                             ).resolvedColor(with: traits),
-                            arrowFillColor:
-                                UIColor.white.withAlphaComponent(0.56),
-                            arrowStrokeColor:
-                                UIColor.black.withAlphaComponent(0.92),
+                            arrowFillColor: UIColor(
+                                editorInterfaceSettings.palette.boundaryArrowFill
+                            ).resolvedColor(with: traits),
+                            arrowStrokeColor: UIColor(
+                                editorInterfaceSettings.palette.boundaryArrowStroke
+                            ).resolvedColor(with: traits),
                             deleteFillColor: UIColor(
                                 editorInterfaceSettings.palette
                                     .destructiveAccent
@@ -1234,7 +1236,10 @@ struct WaveformPanelView: View {
                 displayScale: displayScale
             )
             Rectangle()
-                .fill(Color.white.opacity(PlayheadCutBoundaryArrowMetrics.originMarkerOpacity))
+                .fill(
+                    editorInterfaceSettings.palette
+                        .chromeInk(PlayheadCutBoundaryArrowMetrics.originMarkerOpacity)
+                )
                 .frame(width: 1, height: waveformHeight)
                 .position(x: originX, y: centerY)
                 .allowsHitTesting(false)

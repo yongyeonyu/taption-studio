@@ -825,12 +825,12 @@ private struct STTManagedModelRow: View {
         }
         .padding(.horizontal, 9)
         .frame(height: 46)
-        .background(isSelected ? editorInterfaceSettings.palette.accentPrimary.opacity(0.13) : Color.white.opacity(0.035))
+        .background(isSelected ? editorInterfaceSettings.palette.accentPrimary.opacity(0.13) : editorInterfaceSettings.palette.chromeWash(0.035))
         .background(
             GeometryReader { proxy in
                 if isDownloading, let downloadProgress {
                     Rectangle()
-                        .fill(Color.white.opacity(0.28))
+                        .fill(editorInterfaceSettings.palette.chromeInk(0.28))
                         .frame(
                             width: proxy.size.width
                                 * CGFloat(min(max(downloadProgress, 0), 1))
@@ -900,7 +900,7 @@ private struct STTPopupCommandButton: View {
                 .foregroundStyle(foregroundColor)
                 .frame(maxWidth: .infinity)
                 .frame(height: 34)
-                .background(Color.white.opacity(isEnabled ? 0.06 : 0.025))
+                .background(editorInterfaceSettings.palette.chromeWash(isEnabled ? 0.06 : 0.025))
                 .overlay(
                     RoundedRectangle(cornerRadius: 0)
                         .stroke(borderColor, lineWidth: 1)

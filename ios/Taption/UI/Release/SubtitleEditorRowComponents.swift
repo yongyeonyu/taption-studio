@@ -368,7 +368,7 @@ extension SubtitleEditorRowView {
     var subtitleSourceLabelColor: Color {
         isTimingOverlapping
             ? overlapAccent.opacity(0.86)
-            : Color.white.opacity(0.62)
+            : editorInterfaceSettings.palette.chromeInk(0.62)
     }
 
     /// Owner (07-29) 1-C: fixed-width trailing column. Every row's label is
@@ -1030,10 +1030,16 @@ struct SubtitleRowSpeakerBadgeButton: View {
     let lineHeight: CGFloat
     let action: () -> Void
     @Environment(\.appUILocalization) private var appUILocalization
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
     var body: some View {
         let slot = SpeakerPresentation.slotIfKnown(for: speaker)
-        let accentColor = slot.map { SpeakerPalette.color(hex: $0.colorHex) } ?? Color.white.opacity(0.46)
+        // Owner 07-29: on a light panel the stored slot colors sat at
+        // 1.78-2.46:1 and the unassigned white wash was invisible. Chrome now
+        // resolves through the palette's white-mode speaker variants.
+        let palette = editorInterfaceSettings.palette
+        let accentColor = slot.map { SpeakerPalette.color(hex: palette.speakerSlotChromeHex(for: $0.colorHex)) }
+            ?? palette.speakerSlotUnassignedChrome
         let iconLabel = slot?.shortLabel ?? "--"
 
         Button(action: action) {
@@ -1041,7 +1047,7 @@ struct SubtitleRowSpeakerBadgeButton: View {
                 .font(.system(size: max(8, min(11, iconWidth * 0.36)), weight: .black, design: .monospaced))
                 .lineLimit(1)
                 .minimumScaleFactor(0.72)
-                .foregroundStyle(slot == nil ? Color.white.opacity(0.58) : accentColor)
+                .foregroundStyle(slot == nil ? palette.speakerSlotUnassignedGlyph : accentColor)
                 .frame(width: iconWidth, height: max(16, lineHeight - 3), alignment: .center)
                 // Rounded fill with a circular corner curve. A square-cornered
                 // background with rounded, continuous-curve stroke did not
@@ -1049,7 +1055,7 @@ struct SubtitleRowSpeakerBadgeButton: View {
                 // one `UIBezierPath(roundedRect:cornerRadius: 3)`.
                 .background(
                     RoundedRectangle(cornerRadius: 3, style: .circular)
-                        .fill((slot == nil ? Color.white : accentColor).opacity(isActive ? 0.18 : 0.10))
+                        .fill((slot == nil ? palette.speakerSlotUnassignedChrome : accentColor).opacity(isActive ? 0.18 : 0.10))
                 )
                 .overlay {
                     RoundedRectangle(cornerRadius: 3, style: .circular)
@@ -1107,7 +1113,7 @@ struct SubtitleRowSpeakerPickerView: View {
             optionRow(
                 label: appUILocalization.text(SpeakerPresentation.noneLabel),
                 shortLabel: "--",
-                accentColor: Color.white.opacity(0.46),
+                accentColor: editorInterfaceSettings.palette.speakerSlotUnassignedChrome,
                 isCurrent: currentSlotID == nil && currentRawNonSlotSpeaker == nil,
                 accessibilitySuffix: "none"
             ) {
@@ -1118,7 +1124,9 @@ struct SubtitleRowSpeakerPickerView: View {
                 optionRow(
                     label: appUILocalization.text(slot.name),
                     shortLabel: slot.shortLabel,
-                    accentColor: SpeakerPalette.color(hex: slot.colorHex),
+                    accentColor: SpeakerPalette.color(
+                        hex: editorInterfaceSettings.palette.speakerSlotChromeHex(for: slot.colorHex)
+                    ),
                     isCurrent: currentSlotID == slot.id,
                     accessibilitySuffix: slot.id
                 ) {
@@ -1130,7 +1138,7 @@ struct SubtitleRowSpeakerPickerView: View {
                 optionRow(
                     label: rawSpeaker,
                     shortLabel: "SP",
-                    accentColor: Color.white.opacity(0.72),
+                    accentColor: editorInterfaceSettings.palette.speakerSlotUnmappedChrome,
                     isCurrent: true,
                     accessibilitySuffix: "current_raw"
                 ) {

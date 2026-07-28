@@ -349,12 +349,12 @@ private struct HelpHeaderView: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(appUILocalization.text(AppUIStrings.helpScreenTitle))
                     .font(.system(size: 22, weight: .bold))
-                    .foregroundStyle(Color.white)
+                    .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                     .lineLimit(1)
 
                 Text(appUILocalization.text(AppUIStrings.helpScreenSubtitle))
                     .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(Color.white.opacity(0.62))
+                    .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.62))
                     .lineLimit(2)
             }
 
@@ -372,11 +372,11 @@ private struct HelpHeaderView: View {
             Button(appUILocalization.text(AppUIStrings.helpCloseTitle), action: onClose)
                 .buttonStyle(.plain)
                 .font(.system(size: 13, weight: .bold))
-                .foregroundStyle(Color.white)
+                .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                 .padding(.horizontal, 14)
                 .frame(height: 34)
-                .background(Color.white.opacity(0.05))
-                .overlay(Rectangle().stroke(Color.white.opacity(0.22), lineWidth: 1))
+                .background(editorInterfaceSettings.palette.chromeWash(0.05))
+                .overlay(Rectangle().stroke(editorInterfaceSettings.palette.chromeInk(0.22), lineWidth: 1))
                 .accessibilityIdentifier("button.help.close")
         }
         .padding(.horizontal, 18)
@@ -417,7 +417,7 @@ private struct HelpTopicListView: View {
                         VStack(alignment: .leading, spacing: 5) {
                             Text(appUILocalization.text(AppUIStrings.helpTopicsTitle))
                                 .font(.system(size: 11, weight: .bold, design: .monospaced))
-                                .foregroundStyle(Color.white.opacity(0.48))
+                                .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.48))
                                 .padding(.horizontal, 12)
                                 .padding(.top, 12)
 
@@ -496,7 +496,7 @@ private struct HelpTopicListView: View {
                             )
                         )
                         .font(.system(size: 10, weight: .medium))
-                        .foregroundStyle(Color.white.opacity(0.58))
+                        .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.58))
                         .lineLimit(2)
                     }
 
@@ -571,18 +571,18 @@ private struct HelpTopicListView: View {
     private func topicTitle(_ topic: HelpTopic, selected: Bool, size: CGFloat) -> some View {
         Text(topic.title)
             .font(.system(size: size, weight: selected ? .bold : .semibold))
-            .foregroundStyle(selected ? editorInterfaceSettings.palette.accentPrimary : Color.white.opacity(0.76))
+            .foregroundStyle(selected ? editorInterfaceSettings.palette.accentPrimary : editorInterfaceSettings.palette.chromeInk(0.76))
             .lineLimit(1)
     }
 
     private func topicBackground(selected: Bool) -> some View {
         Rectangle()
-            .fill(selected ? editorInterfaceSettings.palette.accentPrimary.opacity(0.12) : Color.white.opacity(0.025))
+            .fill(selected ? editorInterfaceSettings.palette.accentPrimary.opacity(0.12) : editorInterfaceSettings.palette.chromeWash(0.025))
     }
 
     private func topicBorder(selected: Bool) -> some View {
         Rectangle()
-            .stroke(selected ? editorInterfaceSettings.palette.accentPrimary.opacity(0.78) : Color.white.opacity(0.10), lineWidth: 1)
+            .stroke(selected ? editorInterfaceSettings.palette.accentPrimary.opacity(0.78) : editorInterfaceSettings.palette.chromeInk(0.10), lineWidth: 1)
     }
 }
 
@@ -665,7 +665,7 @@ private struct HelpTopicDetailView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(topic.summary)
                         .font(.system(size: 15, weight: .medium))
-                        .foregroundStyle(Color.white.opacity(0.72))
+                        .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.72))
                         .lineSpacing(4)
                 }
                 .padding(.horizontal, 24)
@@ -702,14 +702,14 @@ private struct HelpTopicDetailView: View {
                                     .clipShape(RoundedRectangle(cornerRadius: 6))
                                     .overlay(
                                         RoundedRectangle(cornerRadius: 6)
-                                            .stroke(Color.white.opacity(0.12), lineWidth: 1)
+                                            .stroke(editorInterfaceSettings.palette.chromeInk(0.12), lineWidth: 1)
                                     )
                                     .accessibilityLabel(Text(slide.description))
                                     .padding(.bottom, 14)
 
                                 Text(slide.description)
                                     .font(.system(size: 14, weight: .regular))
-                                    .foregroundStyle(Color.white.opacity(0.9))
+                                    .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.9))
                                     .lineSpacing(5)
                                     .padding(.horizontal, 4)
                                     // The image already announces the slide text
@@ -721,7 +721,7 @@ private struct HelpTopicDetailView: View {
                                 VStack(alignment: .leading, spacing: 10) {
                                     Text(slide.description)
                                         .font(.system(size: 14, weight: .medium))
-                                        .foregroundStyle(Color.white.opacity(0.92))
+                                        .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.92))
                                         .lineSpacing(5)
                                 }
                                 .padding(.all, 14)
@@ -732,7 +732,7 @@ private struct HelpTopicDetailView: View {
                                             LinearGradient(
                                                 colors: [
                                                     editorInterfaceSettings.palette.accentPrimary.opacity(0.07),
-                                                    Color.white.opacity(0.01)
+                                                    editorInterfaceSettings.palette.chromeWash(0.01)
                                                 ],
                                                 startPoint: .topLeading,
                                                 endPoint: .bottomTrailing
@@ -741,7 +741,7 @@ private struct HelpTopicDetailView: View {
                                 )
                                 .overlay(
                                     RoundedRectangle(cornerRadius: 8)
-                                        .stroke(Color.white.opacity(0.08), lineWidth: 1)
+                                        .stroke(editorInterfaceSettings.palette.chromeInk(0.08), lineWidth: 1)
                                 )
                             }
                         }
@@ -781,13 +781,13 @@ private struct HelpTopicNavigationControlView: View {
                     Text(language.id == "ko" ? "이전" : "Prev")
                 }
                 .font(.system(size: 13, weight: .bold))
-                .foregroundStyle(currentIndex == 0 ? Color.white.opacity(0.25) : editorInterfaceSettings.palette.accentPrimary)
+                .foregroundStyle(currentIndex == 0 ? editorInterfaceSettings.palette.chromeInk(0.25) : editorInterfaceSettings.palette.accentPrimary)
                 .padding(.horizontal, 14)
                 .frame(height: 34)
-                .background(Color.white.opacity(0.04))
+                .background(editorInterfaceSettings.palette.chromeWash(0.04))
                 .overlay(
                     Rectangle()
-                        .stroke(currentIndex == 0 ? Color.white.opacity(0.1) : editorInterfaceSettings.palette.accentPrimary.opacity(0.35), lineWidth: 1)
+                        .stroke(currentIndex == 0 ? editorInterfaceSettings.palette.chromeInk(0.1) : editorInterfaceSettings.palette.accentPrimary.opacity(0.35), lineWidth: 1)
                 )
             }
             .disabled(currentIndex == 0)
@@ -806,13 +806,13 @@ private struct HelpTopicNavigationControlView: View {
                     Text("->")
                 }
                 .font(.system(size: 13, weight: .bold))
-                .foregroundStyle(currentIndex == (topics.count - 1) ? Color.white.opacity(0.25) : editorInterfaceSettings.palette.accentPrimary)
+                .foregroundStyle(currentIndex == (topics.count - 1) ? editorInterfaceSettings.palette.chromeInk(0.25) : editorInterfaceSettings.palette.accentPrimary)
                 .padding(.horizontal, 14)
                 .frame(height: 34)
-                .background(Color.white.opacity(0.04))
+                .background(editorInterfaceSettings.palette.chromeWash(0.04))
                 .overlay(
                     Rectangle()
-                        .stroke(currentIndex == (topics.count - 1) ? Color.white.opacity(0.1) : editorInterfaceSettings.palette.accentPrimary.opacity(0.35), lineWidth: 1)
+                        .stroke(currentIndex == (topics.count - 1) ? editorInterfaceSettings.palette.chromeInk(0.1) : editorInterfaceSettings.palette.accentPrimary.opacity(0.35), lineWidth: 1)
                 )
             }
             .disabled(currentIndex == (topics.count - 1))

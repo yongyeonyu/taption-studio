@@ -494,7 +494,7 @@ private final class SubtitleEditorScrubTranscriptRowDrawingView: UIView {
                 badge.label,
                 color: badge.isAssigned
                     ? badge.color
-                    : UIColor.white.withAlphaComponent(0.58),
+                    : UIColor(SpeakerPalette.unassignedGlyphColor),
                 font: .monospacedSystemFont(
                     ofSize: max(8, min(11, iconWidth * 0.36)),
                     weight: .black

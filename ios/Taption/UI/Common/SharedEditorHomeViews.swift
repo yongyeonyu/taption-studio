@@ -11,6 +11,19 @@ extension EnvironmentValues {
     }
 }
 
+/// Owner (07-29) task 2: the project browser card ran flush to the list's
+/// horizontal bounds (`listRowInsets` leading/trailing 0), so the thumbnail
+/// strip and the project title were clipped against the sheet edge on both
+/// iPad and iPhone. The card now keeps a symmetric outer margin, and the card
+/// body keeps a slightly wider inner inset, while the title's existing
+/// middle-truncation continues to handle names that are still too long.
+nonisolated enum ProjectBrowserCardMetrics {
+    static let rowOuterHorizontalMargin: CGFloat = 8
+    static let rowVerticalMargin: CGFloat = 4
+    static let cardHorizontalPadding: CGFloat = 14
+    static let cardVerticalPadding: CGFloat = 10
+}
+
 struct HomeRecentProjectsView: View {
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     let entries: [RecentProjectEntry]
@@ -237,7 +250,12 @@ struct ProjectBrowserView: View {
                 .accessibilityLabel(AppUIStrings.openManagedProjectAccessibility(entry.displayName))
                 .accessibilityIdentifier("button.project_browser.\(index)")
                 .listRowBackground(Color.clear)
-                .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                .listRowInsets(EdgeInsets(
+                    top: ProjectBrowserCardMetrics.rowVerticalMargin,
+                    leading: ProjectBrowserCardMetrics.rowOuterHorizontalMargin,
+                    bottom: ProjectBrowserCardMetrics.rowVerticalMargin,
+                    trailing: ProjectBrowserCardMetrics.rowOuterHorizontalMargin
+                ))
                 .listRowSeparator(.hidden)
                 .swipeActions(edge: .leading, allowsFullSwipe: false) {
                     Button(role: .destructive) {
@@ -310,8 +328,8 @@ struct ProjectBrowserView: View {
                     .truncationMode(.middle)
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
+        .padding(.horizontal, ProjectBrowserCardMetrics.cardHorizontalPadding)
+        .padding(.vertical, ProjectBrowserCardMetrics.cardVerticalPadding)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(editorInterfaceSettings.palette.toolbarBackground)
         .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))

@@ -27,10 +27,23 @@ struct SubtitleBoundaryArrowView: View {
 
     var body: some View {
         SubtitleBoundaryArrowShape(edge: edge)
-            .fill(Color.white.opacity(0.56))
+            .fill(
+                (
+                    EditorAccentThemeRuntime.currentTheme.prefersLightAppearance
+                        ? Color.black
+                        : Color.white
+                ).opacity(0.56)
+            )
             .overlay(
                 SubtitleBoundaryArrowShape(edge: edge)
-                    .stroke(Color.black.opacity(0.92), lineWidth: 1)
+                    .stroke(
+                        (
+                            EditorAccentThemeRuntime.currentTheme.prefersLightAppearance
+                                ? Color.white
+                                : Color.black
+                        ).opacity(0.92),
+                        lineWidth: 1
+                    )
             )
         .allowsHitTesting(false)
         .accessibilityHidden(true)

@@ -246,7 +246,10 @@ struct NLEClipBoundaryGhostBoundsTests {
         // Shared with the KPD-147 arrow ghost: the destination triangle pin and the
         // faint white from-marker at the pre-drag boundary.
         #expect(source.contains("PlayheadCutBoundaryGhostPin()"))
-        #expect(source.contains("Color.white.opacity(PlayheadCutBoundaryArrowMetrics.originMarkerOpacity)"))
+        // Same shared opacity constant, now routed through the palette: on the
+        // light waveform panel a white marker at 0.3 was invisible, so white
+        // mode renders the identical weight ink-side instead.
+        #expect(source.contains(".chromeInk(PlayheadCutBoundaryArrowMetrics.originMarkerOpacity)"))
         // The destination line itself no longer reuses the arrow ghost's
         // opacity/line-width; `nleClipTrimGhostOverlay` now draws the same red
         // dashed boundary that segment movement uses, spanning the full waveform

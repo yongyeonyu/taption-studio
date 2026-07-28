@@ -557,7 +557,7 @@ private struct TimelineRulerCutBoundaryPin: View {
     private var fillColor: Color {
         switch kind {
         case .exact:
-            return isActive ? editorInterfaceSettings.palette.clipEmphasisAccent : Color.white
+            return isActive ? editorInterfaceSettings.palette.clipEmphasisAccent : editorInterfaceSettings.palette.chromeInk(1.0)
         case .detected:
             return isActive
                 ? editorInterfaceSettings.palette.accentPrimary

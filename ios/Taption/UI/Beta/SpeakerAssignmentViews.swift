@@ -12,7 +12,7 @@ struct SpeakerChipView: View {
         Button(action: action) {
             HStack(spacing: compact ? 3 : 5) {
                 Circle()
-                    .fill(SpeakerPalette.color(hex: slot.colorHex))
+                    .fill(SpeakerPalette.chromeColor(hex: slot.colorHex))
                     .frame(width: compact ? 6 : 7, height: compact ? 6 : 7)
                 Text(
                     compact
@@ -23,13 +23,13 @@ struct SpeakerChipView: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
             }
-            .foregroundStyle(SpeakerPalette.color(hex: slot.colorHex))
+            .foregroundStyle(SpeakerPalette.chromeColor(hex: slot.colorHex))
             .padding(.horizontal, compact ? 5 : 7)
             .frame(height: compact ? 20 : 22)
-            .background(SpeakerPalette.color(hex: slot.colorHex).opacity(isActive ? 0.18 : 0.10))
+            .background(SpeakerPalette.chromeColor(hex: slot.colorHex).opacity(isActive ? 0.18 : 0.10))
             .overlay(
                 RoundedRectangle(cornerRadius: 0)
-                    .stroke(SpeakerPalette.color(hex: slot.colorHex).opacity(isActive ? 0.92 : 0.58), lineWidth: 1)
+                    .stroke(SpeakerPalette.chromeColor(hex: slot.colorHex).opacity(isActive ? 0.92 : 0.58), lineWidth: 1)
             )
             .contentShape(Rectangle())
         }
@@ -53,7 +53,7 @@ struct SpeakerLineAssignmentChipView: View {
 
     var body: some View {
         let slot = SpeakerPresentation.slotIfKnown(for: speaker)
-        let accentColor = slot.map { SpeakerPalette.color(hex: $0.colorHex) } ?? Color.white.opacity(0.42)
+        let accentColor = slot.map { SpeakerPalette.chromeColor(hex: $0.colorHex) } ?? SpeakerPalette.unassignedChromeColor
         let label = slot?.shortLabel
             ?? appUILocalization.text(SpeakerPresentation.noneLabel)
 
@@ -61,7 +61,7 @@ struct SpeakerLineAssignmentChipView: View {
             HStack(spacing: compact ? 3 : 5) {
                 Text("\(lineIndex + 1)")
                     .font(.system(size: compact ? 8 : 10, weight: .black, design: .monospaced))
-                    .foregroundStyle(Color.white.opacity(0.54))
+                    .foregroundStyle(SpeakerPalette.unassignedGlyphColor)
 
                 Circle()
                     .fill(slot == nil ? Color.clear : accentColor)
@@ -76,13 +76,13 @@ struct SpeakerLineAssignmentChipView: View {
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
             }
-            .foregroundStyle(slot == nil ? Color.white.opacity(0.72) : accentColor)
+            .foregroundStyle(slot == nil ? SpeakerPalette.unmappedSpeakerChromeColor : accentColor)
             .padding(.horizontal, compact ? 5 : 7)
             .frame(height: compact ? 20 : 22)
-            .background((slot == nil ? Color.white : accentColor).opacity(isActive ? 0.16 : 0.08))
+            .background((slot == nil ? SpeakerPalette.unassignedChromeColor : accentColor).opacity(isActive ? 0.16 : 0.08))
             .overlay(
                 RoundedRectangle(cornerRadius: 0)
-                    .stroke((slot == nil ? Color.white : accentColor).opacity(isActive ? 0.9 : 0.48), lineWidth: 1)
+                    .stroke((slot == nil ? SpeakerPalette.unassignedChromeColor : accentColor).opacity(isActive ? 0.9 : 0.48), lineWidth: 1)
             )
             .contentShape(Rectangle())
         }
@@ -107,7 +107,7 @@ struct SpeakerLineAssignmentIconView: View {
 
     var body: some View {
         let slot = SpeakerPresentation.slotIfKnown(for: speaker)
-        let accentColor = slot.map { SpeakerPalette.color(hex: $0.colorHex) } ?? Color.white.opacity(0.46)
+        let accentColor = slot.map { SpeakerPalette.chromeColor(hex: $0.colorHex) } ?? SpeakerPalette.unassignedChromeColor
         let iconLabel = slot?.shortLabel ?? "--"
 
         Button(action: action) {
@@ -115,9 +115,9 @@ struct SpeakerLineAssignmentIconView: View {
                 .font(.system(size: max(8, min(11, iconWidth * 0.36)), weight: .black, design: .monospaced))
                 .lineLimit(1)
                 .minimumScaleFactor(0.72)
-                .foregroundStyle(slot == nil ? Color.white.opacity(0.58) : accentColor)
+                .foregroundStyle(slot == nil ? SpeakerPalette.unassignedGlyphColor : accentColor)
                 .frame(width: iconWidth, height: max(16, lineHeight - 3), alignment: .center)
-                .background((slot == nil ? Color.white : accentColor).opacity(isActive ? 0.18 : 0.10))
+                .background((slot == nil ? SpeakerPalette.unassignedChromeColor : accentColor).opacity(isActive ? 0.18 : 0.10))
                 .overlay {
                     RoundedRectangle(cornerRadius: 3, style: .continuous)
                         .stroke(
@@ -149,19 +149,19 @@ struct SpeakerColorLaneView: View {
         Button(action: action) {
             ZStack(alignment: .leading) {
                 Rectangle()
-                    .fill(SpeakerPalette.color(hex: slot.colorHex).opacity(isActive ? 0.26 : 0.16))
+                    .fill(SpeakerPalette.chromeColor(hex: slot.colorHex).opacity(isActive ? 0.26 : 0.16))
                 Rectangle()
-                    .fill(SpeakerPalette.color(hex: slot.colorHex))
+                    .fill(SpeakerPalette.chromeColor(hex: slot.colorHex))
                     .frame(width: 3)
                 Text(appUILocalization.text(slot.name))
                     .font(.system(size: 10, weight: .bold, design: .monospaced))
-                    .foregroundStyle(SpeakerPalette.color(hex: slot.colorHex).opacity(0.96))
+                    .foregroundStyle(SpeakerPalette.chromeColor(hex: slot.colorHex).opacity(0.96))
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
                     .padding(.leading, 8)
                     .padding(.trailing, 6)
             }
-            .overlay(Rectangle().stroke(Color.white.opacity(0.08), lineWidth: 1))
+            .overlay(Rectangle().stroke(SpeakerPalette.unassignedChromeColor.opacity(0.18), lineWidth: 1))
         }
         .buttonStyle(.plain)
         .accessibilityLabel(
@@ -174,6 +174,42 @@ struct SpeakerColorLaneView: View {
 }
 
 enum SpeakerPalette {
+    /// Speaker color as it must render in editor CHROME (row badge, picker,
+    /// speaker lane). White mode substitutes the darkened same-family variant
+    /// owned by `SpeakerSlotChromePalette` so the badge stays visible on a
+    /// light panel. Never use this for subtitle STYLE — `color(hex:)` is the
+    /// user's own data and must stay byte-exact.
+    ///
+    /// Reads the process-wide theme mirror because these call sites are static
+    /// tint contexts without the SwiftUI environment, the same escape hatch
+    /// `ScissorsTintPolicy` and `PlayheadVisualColor` already use.
+    static func chromeColor(hex: String) -> Color {
+        color(
+            hex: SpeakerSlotChromePalette.chromeHex(
+                for: hex,
+                isWhiteModeEnabled: EditorAccentThemeRuntime.currentTheme.prefersLightAppearance
+            )
+        )
+    }
+
+    static var unassignedChromeColor: Color {
+        SpeakerSlotChromePalette.unassignedChrome(
+            isWhiteModeEnabled: EditorAccentThemeRuntime.currentTheme.prefersLightAppearance
+        )
+    }
+
+    static var unassignedGlyphColor: Color {
+        SpeakerSlotChromePalette.unassignedGlyph(
+            isWhiteModeEnabled: EditorAccentThemeRuntime.currentTheme.prefersLightAppearance
+        )
+    }
+
+    static var unmappedSpeakerChromeColor: Color {
+        SpeakerSlotChromePalette.unmappedSpeakerChrome(
+            isWhiteModeEnabled: EditorAccentThemeRuntime.currentTheme.prefersLightAppearance
+        )
+    }
+
     static func color(hex: String) -> Color {
         var raw = hex.trimmingCharacters(in: .whitespacesAndNewlines)
         if raw.hasPrefix("#") {

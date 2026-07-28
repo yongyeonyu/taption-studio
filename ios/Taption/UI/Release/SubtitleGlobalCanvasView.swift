@@ -504,7 +504,10 @@ struct SubtitleGlobalCanvasView: View, Equatable {
                 width: min(width, max(1, rect.maxX - startX)),
                 height: rect.height
             )
-            let fill = Color.white.opacity(0.24)
+            // Every other color in this draw pass already branches on white
+            // mode; this selected-clip band did not, so it vanished on the
+            // light recessed canvas.
+            let fill = editorInterfaceSettings.palette.chromeWash(0.24)
             context.fill(Path(overlayRect), with: .color(fill))
         }
     }

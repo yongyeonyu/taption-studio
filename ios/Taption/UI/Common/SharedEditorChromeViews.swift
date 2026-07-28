@@ -8,9 +8,9 @@ struct KeyboardEditBarView: View {
             Button(action: {}) {
                 Image(systemName: "slider.horizontal.3")
                     .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(Color.white.opacity(0.82))
+                    .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.82))
                     .frame(width: 38, height: 38)
-                    .background(Color.white.opacity(0.08))
+                    .background(editorInterfaceSettings.palette.chromeWash(0.08))
                     .clipShape(Circle())
             }
             .buttonStyle(.plain)
@@ -20,21 +20,21 @@ struct KeyboardEditBarView: View {
             HStack {
                 Text(appUILocalization.text(AppUIStrings.keyboardEditPlaceholder))
                     .font(.system(size: 15, weight: .medium))
-                    .foregroundStyle(Color.white.opacity(0.44))
+                    .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.44))
                     .lineLimit(1)
                 Spacer(minLength: 8)
             }
             .padding(.horizontal, 12)
             .frame(height: 40)
-            .background(Color.white.opacity(0.10))
+            .background(editorInterfaceSettings.palette.chromeWash(0.10))
             .clipShape(RoundedRectangle(cornerRadius: 8))
-            .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.white.opacity(0.12), lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: 8).stroke(editorInterfaceSettings.palette.chromeInk(0.12), lineWidth: 1))
             .accessibilityIdentifier("label.keyboard_edit_prompt")
 
             Button(action: {}) {
                 Image(systemName: "arrow.up.circle.fill")
                     .font(.system(size: 26, weight: .semibold))
-                    .foregroundStyle(Color.white.opacity(0.86))
+                    .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.86))
                     .frame(width: 38, height: 38)
             }
             .buttonStyle(.plain)

@@ -115,27 +115,27 @@ extension EditorAccentTheme {
             )
         case .arcticBlue:
             return .init(
-                arrowIdle: .hex(0x64748B), diamondIdle: .hex(0x94A3B8),
-                arrowSelected: .hex(0x7C3AED), diamondSelected: .hex(0xEA580C),
-                mergePreview: .hex(0x059669), moving: .hex(0xD97706), error: .hex(0xDC2626)
+                arrowIdle: .hex(0x64748B), diamondIdle: .hex(0x6B7A91),
+                arrowSelected: .hex(0x7C3AED), diamondSelected: .hex(0xC2410C),
+                mergePreview: .hex(0x047857), moving: .hex(0xB45309), error: .hex(0xDC2626)
             )
         case .rosePaper:
             return .init(
-                arrowIdle: .hex(0x7C6B73), diamondIdle: .hex(0xA18A96),
+                arrowIdle: .hex(0x7C6B73), diamondIdle: .hex(0x7A6874),
                 arrowSelected: .hex(0x6D28D9), diamondSelected: .hex(0xBE123C),
-                mergePreview: .hex(0x0D9488), moving: .hex(0xCA8A04), error: .hex(0xDC2626)
+                mergePreview: .hex(0x0F766E), moving: .hex(0xA16207), error: .hex(0xDC2626)
             )
         case .sageStudio:
             return .init(
-                arrowIdle: .hex(0x64756B), diamondIdle: .hex(0x8AA095),
+                arrowIdle: .hex(0x64756B), diamondIdle: .hex(0x6B7F74),
                 arrowSelected: .hex(0x0284C7), diamondSelected: .hex(0xC026D3),
-                mergePreview: .hex(0x30A46C), moving: .hex(0xA16207), error: .hex(0xDC2626)
+                mergePreview: .hex(0x177F53), moving: .hex(0xA16207), error: .hex(0xDC2626)
             )
         case .warmSand:
             return .init(
-                arrowIdle: .hex(0x7C7064), diamondIdle: .hex(0xA39280),
+                arrowIdle: .hex(0x7C7064), diamondIdle: .hex(0x7C6F5E),
                 arrowSelected: .hex(0x4F46E5), diamondSelected: .hex(0xDB2777),
-                mergePreview: .hex(0x059669), moving: .hex(0xD97706), error: .hex(0xDC2626)
+                mergePreview: .hex(0x047857), moving: .hex(0xB45309), error: .hex(0xDC2626)
             )
         case .auroraContrast:
             return .init(
@@ -147,7 +147,7 @@ extension EditorAccentTheme {
             return .init(
                 arrowIdle: .hex(0x4B5563), diamondIdle: .hex(0x6B7280),
                 arrowSelected: .hex(0x6B21A8), diamondSelected: .hex(0xB91C1C),
-                mergePreview: .hex(0x047857), moving: .hex(0xD97706), error: .hex(0xB91C1C)
+                mergePreview: .hex(0x047857), moving: .hex(0xB45309), error: .hex(0xB91C1C)
             )
         }
     }

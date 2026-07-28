@@ -55,10 +55,14 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
         case .orange: return Color(red: 255.0 / 255.0, green: 158.0 / 255.0, blue: 100.0 / 255.0) // #FF9E64
         case .green:  return Color(red: 158.0 / 255.0, green: 206.0 / 255.0, blue: 106.0 / 255.0) // #9ECE6A
         case .yellow: return Color(red: 224.0 / 255.0, green: 175.0 / 255.0, blue: 104.0 / 255.0) // #E0AF68
+        // Light-appearance themes are always white mode (`whiteModeEnabled ==
+        // prefersLightAppearance`), so their accents are white-mode values and
+        // must clear 3:1 against the light panel/recessed surfaces. Hue family
+        // preserved; lightness lowered only as far as the bar requires.
         case .arcticBlue: return Color(red: 62.0 / 255.0, green: 99.0 / 255.0, blue: 221.0 / 255.0) // #3E63DD
-        case .rosePaper: return Color(red: 233.0 / 255.0, green: 61.0 / 255.0, blue: 130.0 / 255.0) // #E93D82
-        case .sageStudio: return Color(red: 48.0 / 255.0, green: 164.0 / 255.0, blue: 108.0 / 255.0) // #30A46C
-        case .warmSand: return Color(red: 217.0 / 255.0, green: 119.0 / 255.0, blue: 6.0 / 255.0) // #D97706
+        case .rosePaper: return Color(red: 212.0 / 255.0, green: 38.0 / 255.0, blue: 103.0 / 255.0) // #D42667
+        case .sageStudio: return Color(red: 23.0 / 255.0, green: 127.0 / 255.0, blue: 83.0 / 255.0) // #177F53
+        case .warmSand: return Color(red: 180.0 / 255.0, green: 83.0 / 255.0, blue: 9.0 / 255.0) // #B45309
         case .auroraContrast: return Color(red: 34.0 / 255.0, green: 211.0 / 255.0, blue: 238.0 / 255.0) // #22D3EE
         case .monoContrast: return Color(red: 29.0 / 255.0, green: 78.0 / 255.0, blue: 216.0 / 255.0) // #1D4ED8
         }
@@ -76,11 +80,15 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
         case .orange: return Color(red: 125.0 / 255.0, green: 207.0 / 255.0, blue: 255.0 / 255.0) // #7DCFFF sky
         case .green:  return Color(red: 187.0 / 255.0, green: 154.0 / 255.0, blue: 247.0 / 255.0) // #BB9AF7 violet
         case .yellow: return Color(red: 122.0 / 255.0, green: 162.0 / 255.0, blue: 247.0 / 255.0) // #7AA2F7 blue
-        case .arcticBlue, .auroraContrast: return Color(red: 245.0 / 255.0, green: 158.0 / 255.0, blue: 11.0 / 255.0) // #F59E0B
+        case .auroraContrast: return Color(red: 245.0 / 255.0, green: 158.0 / 255.0, blue: 11.0 / 255.0) // #F59E0B
+        // Split out of the aurora case: aurora is a dark theme and keeps
+        // #F59E0B, while arctic renders on a light panel where that amber is
+        // 1.55:1. Same amber family, darkened to clear the 3:1 graphic bar.
+        case .arcticBlue: return Color(red: 180.0 / 255.0, green: 83.0 / 255.0, blue: 9.0 / 255.0) // #B45309
         case .rosePaper: return Color(red: 37.0 / 255.0, green: 99.0 / 255.0, blue: 235.0 / 255.0) // #2563EB
         case .sageStudio: return Color(red: 124.0 / 255.0, green: 58.0 / 255.0, blue: 237.0 / 255.0) // #7C3AED
         case .warmSand: return Color(red: 79.0 / 255.0, green: 70.0 / 255.0, blue: 229.0 / 255.0) // #4F46E5
-        case .monoContrast: return Color(red: 217.0 / 255.0, green: 119.0 / 255.0, blue: 6.0 / 255.0) // #D97706
+        case .monoContrast: return Color(red: 180.0 / 255.0, green: 83.0 / 255.0, blue: 9.0 / 255.0) // #B45309
         }
     }
 
@@ -89,10 +97,12 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
     var subtitleCutTint: Color {
         switch self {
         case .blue: return Color.blue
-        case .arcticBlue: return Color(red: 13.0 / 255.0, green: 148.0 / 255.0, blue: 136.0 / 255.0)
+        // Drives `inactiveWaveformAccent`, which renders on the recessed
+        // (darkest light) surface, so the light themes need >= 3:1 there.
+        case .arcticBlue: return Color(red: 15.0 / 255.0, green: 118.0 / 255.0, blue: 110.0 / 255.0) // #0F766E
         case .rosePaper: return Color(red: 147.0 / 255.0, green: 51.0 / 255.0, blue: 234.0 / 255.0)
         case .sageStudio: return Color(red: 15.0 / 255.0, green: 118.0 / 255.0, blue: 110.0 / 255.0)
-        case .warmSand: return Color(red: 2.0 / 255.0, green: 132.0 / 255.0, blue: 199.0 / 255.0)
+        case .warmSand: return Color(red: 3.0 / 255.0, green: 105.0 / 255.0, blue: 161.0 / 255.0) // #0369A1
         case .auroraContrast: return Color(red: 96.0 / 255.0, green: 165.0 / 255.0, blue: 250.0 / 255.0)
         case .monoContrast: return Color(red: 55.0 / 255.0, green: 65.0 / 255.0, blue: 81.0 / 255.0)
         case .orange, .green, .yellow: return darkAccent
@@ -122,9 +132,11 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
         case .orange: return Color(red: 115.0 / 255.0, green: 218.0 / 255.0, blue: 202.0 / 255.0) // #73DACA
         case .green:  return Color(red: 125.0 / 255.0, green: 207.0 / 255.0, blue: 255.0 / 255.0) // #7DCFFF
         case .yellow: return Color(red: 42.0 / 255.0, green: 195.0 / 255.0, blue: 222.0 / 255.0) // #2AC3DE
-        case .arcticBlue, .rosePaper: return Color(red: 2.0 / 255.0, green: 132.0 / 255.0, blue: 199.0 / 255.0)
+        // Also drives `recognizedVoiceInputTextAccent`, which is TEXT, so the
+        // light themes are held to 4.5:1 rather than the 3:1 graphic bar.
+        case .arcticBlue, .rosePaper: return Color(red: 3.0 / 255.0, green: 105.0 / 255.0, blue: 161.0 / 255.0) // #0369A1
         case .sageStudio: return Color(red: 3.0 / 255.0, green: 105.0 / 255.0, blue: 161.0 / 255.0)
-        case .warmSand: return Color(red: 8.0 / 255.0, green: 145.0 / 255.0, blue: 178.0 / 255.0)
+        case .warmSand: return Color(red: 12.0 / 255.0, green: 107.0 / 255.0, blue: 130.0 / 255.0) // #0C6B82
         case .auroraContrast: return Color(red: 45.0 / 255.0, green: 212.0 / 255.0, blue: 191.0 / 255.0)
         case .monoContrast: return Color(red: 3.0 / 255.0, green: 105.0 / 255.0, blue: 161.0 / 255.0)
         }
@@ -166,9 +178,11 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
         case .orange: return Color(red: 247.0 / 255.0, green: 118.0 / 255.0, blue: 142.0 / 255.0)
         case .green:  return Color(red: 255.0 / 255.0, green: 158.0 / 255.0, blue: 100.0 / 255.0)
         case .yellow: return Color(red: 187.0 / 255.0, green: 86.0 / 255.0, blue: 143.0 / 255.0)
-        case .arcticBlue: return Color(red: 234.0 / 255.0, green: 88.0 / 255.0, blue: 12.0 / 255.0)
-        case .rosePaper: return Color(red: 249.0 / 255.0, green: 115.0 / 255.0, blue: 22.0 / 255.0)
-        case .sageStudio: return Color(red: 234.0 / 255.0, green: 88.0 / 255.0, blue: 12.0 / 255.0)
+        // Drives the transport stop/pause glyph, so the light themes need the
+        // 3:1 graphic bar on both panel and app surfaces.
+        case .arcticBlue: return Color(red: 194.0 / 255.0, green: 65.0 / 255.0, blue: 12.0 / 255.0) // #C2410C
+        case .rosePaper: return Color(red: 194.0 / 255.0, green: 65.0 / 255.0, blue: 12.0 / 255.0) // #C2410C
+        case .sageStudio: return Color(red: 194.0 / 255.0, green: 65.0 / 255.0, blue: 12.0 / 255.0) // #C2410C
         case .warmSand: return Color(red: 194.0 / 255.0, green: 65.0 / 255.0, blue: 12.0 / 255.0)
         case .auroraContrast: return Color(red: 249.0 / 255.0, green: 115.0 / 255.0, blue: 22.0 / 255.0)
         case .monoContrast: return Color(red: 194.0 / 255.0, green: 65.0 / 255.0, blue: 12.0 / 255.0)
@@ -183,7 +197,7 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
         case .green:  return Color(red: 255.0 / 255.0, green: 196.0 / 255.0, blue: 104.0 / 255.0)
         case .yellow: return Color(red: 255.0 / 255.0, green: 202.0 / 255.0, blue: 113.0 / 255.0)
         case .arcticBlue: return Color(red: 180.0 / 255.0, green: 83.0 / 255.0, blue: 9.0 / 255.0)
-        case .rosePaper: return Color(red: 202.0 / 255.0, green: 138.0 / 255.0, blue: 4.0 / 255.0)
+        case .rosePaper: return Color(red: 161.0 / 255.0, green: 98.0 / 255.0, blue: 7.0 / 255.0) // #A16207
         case .sageStudio: return Color(red: 161.0 / 255.0, green: 98.0 / 255.0, blue: 7.0 / 255.0)
         case .warmSand: return Color(red: 146.0 / 255.0, green: 64.0 / 255.0, blue: 14.0 / 255.0)
         case .auroraContrast: return Color(red: 250.0 / 255.0, green: 204.0 / 255.0, blue: 21.0 / 255.0)
@@ -254,6 +268,62 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
 
     var selectedGapStrokeBase: Color {
         self == .blue ? Color(red: 1.0, green: 0.95, blue: 0.0) : clipEmphasis
+    }
+}
+
+/// Speaker-slot colors as they render in editor **chrome** — the subtitle-row
+/// speaker badge, the badge picker, the speaker lane.
+///
+/// `SpeakerSlot.colorHex` is persisted identity, not a chrome color: it is
+/// written into SRT through `SRTSpeakerColorCodec` and it seeds the user's
+/// subtitle style. It must never change. White mode therefore keeps each
+/// slot's hue family and only lowers its lightness, so the four slots stay
+/// mutually distinguishable while the badge glyph clears the 4.5:1 text bar on
+/// the light panel (which also carries the 1pt badge stroke past 3:1).
+///
+/// A literal complement (hue rotation) would have made every slot readable too,
+/// but it would have destroyed the thing the color is for: S1 must stay "the
+/// blue speaker" in both appearances. Darkening inside the family keeps that.
+nonisolated enum SpeakerSlotChromePalette {
+    /// Stored slot hex (uppercase, no `#`) -> white-mode chrome hex.
+    nonisolated static let whiteModeHexByStoredHex: [String: String] = [
+        "579DFF": "1D4ED8", // Speaker 1 · blue    2.38:1 -> 4.89:1
+        "75C76B": "166534", // Speaker 2 · green   1.80:1 -> 5.20:1
+        "FF9F2F": "92400E", // Speaker 3 · orange  1.78:1 -> 5.17:1
+        "D682FF": "7E22CE"  // Speaker 4 · violet  2.15:1 -> 5.09:1
+    ]
+
+    nonisolated static func normalizedKey(_ rawHex: String) -> String {
+        var raw = rawHex.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        if raw.hasPrefix("#") {
+            raw.removeFirst()
+        }
+        return raw
+    }
+
+    /// Dark mode returns the stored color untouched.
+    nonisolated static func chromeHex(for storedHex: String, isWhiteModeEnabled: Bool) -> String {
+        guard isWhiteModeEnabled,
+              let mapped = whiteModeHexByStoredHex[normalizedKey(storedHex)] else {
+            return storedHex
+        }
+        return "#" + mapped
+    }
+
+    /// Fill/stroke base for a line with no speaker assigned (the dashed `--`
+    /// badge). Dark mode keeps the legacy white wash.
+    nonisolated static func unassignedChrome(isWhiteModeEnabled: Bool) -> Color {
+        isWhiteModeEnabled ? Color.black.opacity(0.62) : Color.white.opacity(0.46)
+    }
+
+    /// The `--` glyph itself, held to the text bar.
+    nonisolated static func unassignedGlyph(isWhiteModeEnabled: Bool) -> Color {
+        isWhiteModeEnabled ? Color.black.opacity(0.74) : Color.white.opacity(0.58)
+    }
+
+    /// An imported speaker that maps onto no slot.
+    nonisolated static func unmappedSpeakerChrome(isWhiteModeEnabled: Bool) -> Color {
+        isWhiteModeEnabled ? Color.black.opacity(0.80) : Color.white.opacity(0.72)
     }
 }
 
@@ -466,13 +536,13 @@ struct EditorChromePalette {
 
     var border: Color {
         isWhiteModeEnabled
-            ? Color(red: 0.776, green: 0.800, blue: 0.842)
+            ? Color(red: 0.463, green: 0.494, blue: 0.549) // #767E8C, >= 3:1 on every light surface
             : Color.white.opacity(0.16)
     }
 
     var divider: Color {
         isWhiteModeEnabled
-            ? Color(red: 0.832, green: 0.850, blue: 0.886)
+            ? Color(red: 0.620, green: 0.655, blue: 0.722) // #9EA7B8
             : Color.white.opacity(0.14)
     }
 
@@ -490,13 +560,15 @@ struct EditorChromePalette {
 
     var mutedText: Color {
         isWhiteModeEnabled
-            ? Color.black.opacity(0.54)
+            ? Color.black.opacity(0.62) // 4.47:1 -> 5.56:1 on the light panel
             : neutralMutedText
     }
 
+    /// Placeholder / hint text. Still the faintest text step, but now above the
+    /// 4.5:1 text bar instead of 2.7:1.
     var faintText: Color {
         isWhiteModeEnabled
-            ? Color(red: 0.520, green: 0.556, blue: 0.620)
+            ? Color(red: 0.369, green: 0.400, blue: 0.459) // #5E6675
             : Color.white.opacity(0.55)
     }
 
@@ -612,32 +684,35 @@ struct EditorChromePalette {
         return isWhiteModeEnabled ? base.opacity(0.26) : base.opacity(0.24)
     }
 
+    /// White mode renders this at full strength: any alpha wash toward a light
+    /// background both drops the fill under 3:1 and drops the `accentOnPrimary`
+    /// label on top of it under 4.5:1.
     var accentPrimaryStrongFill: Color {
         isWhiteModeEnabled
-            ? accentPrimary.opacity(0.90)
+            ? accentPrimary
             : darkAccent.opacity(0.95)
     }
 
     var accentPrimaryBorder: Color {
         isWhiteModeEnabled
-            ? accentPrimary.opacity(0.46)
+            ? accentPrimary.opacity(0.62)
             : darkAccent.opacity(0.74)
     }
 
     var accentPrimaryStroke: Color {
         isWhiteModeEnabled
-            ? accentPrimary.opacity(0.86)
+            ? accentPrimary
             : darkAccent.opacity(0.95)
     }
 
     var selectedGapStroke: Color {
         let base = accentTheme.selectedGapStrokeBase
-        return isWhiteModeEnabled ? base.opacity(0.90) : base.opacity(0.98)
+        return isWhiteModeEnabled ? base : base.opacity(0.98)
     }
 
     var accentPrimaryOutline: Color {
         isWhiteModeEnabled
-            ? accentPrimary.opacity(0.26)
+            ? accentPrimary.opacity(0.38)
             : darkAccent.opacity(0.18)
     }
 
@@ -649,7 +724,7 @@ struct EditorChromePalette {
 
     var accentTrackpadTouchStroke: Color {
         isWhiteModeEnabled
-            ? accentPrimary.opacity(0.82)
+            ? accentPrimary
             : darkAccent.opacity(0.90)
     }
 
@@ -661,13 +736,13 @@ struct EditorChromePalette {
 
     var touchWidgetBorder: Color {
         isWhiteModeEnabled
-            ? Color(red: 0.736, green: 0.768, blue: 0.824)
+            ? Color(red: 0.620, green: 0.655, blue: 0.722) // #9EA7B8
             : Color.white.opacity(0.12)
     }
 
     var trackpadDot: Color {
         isWhiteModeEnabled
-            ? Color(white: 0.47, opacity: 0.22)
+            ? Color(white: 0.34, opacity: 0.36)
             : Color(white: 0.76, opacity: 0.18)
     }
 
@@ -708,9 +783,11 @@ struct EditorChromePalette {
             : Color.white.opacity(0.14)
     }
 
+    /// The inactive subtitle-segment fill is almost the background, so this
+    /// stroke is the only thing that delimits a subtitle block: 3:1 applies.
     var inactiveSegmentStroke: Color {
         isWhiteModeEnabled
-            ? Color(red: 0.656, green: 0.692, blue: 0.760)
+            ? Color(red: 0.443, green: 0.475, blue: 0.533) // #717988
             : Color.white.opacity(0.18)
     }
 
@@ -720,9 +797,11 @@ struct EditorChromePalette {
             : Color.white.opacity(0.045)
     }
 
+    /// Same argument as `inactiveSegmentStroke`: the subtle control's fill is
+    /// within a hair of the panel, so the outline identifies the control.
     var subtleControlStroke: Color {
         isWhiteModeEnabled
-            ? Color(red: 0.618, green: 0.660, blue: 0.732)
+            ? Color(red: 0.427, green: 0.459, blue: 0.514) // #6D7583
             : Color.white.opacity(0.22)
     }
 
@@ -734,5 +813,71 @@ struct EditorChromePalette {
 
     var badgeShadow: Color {
         .clear
+    }
+
+    // MARK: - Legacy white-on-dark chrome
+
+    /// Chrome written before the palette existed reads `Color.white.opacity(x)`
+    /// on a dark surface. On a light surface that is invisible.
+    ///
+    /// `chromeInk` is for FOREGROUND use — text, glyphs, strokes. Dark mode
+    /// returns exactly the original literal, byte-identical; white mode returns
+    /// the ink-side equivalent. The two sides are not symmetric (black ink needs
+    /// more coverage than a white wash to reach the same weight), so white mode
+    /// applies one monotone curve: relative emphasis order is preserved, and
+    /// everything the original used as body text lands above 4.5:1.
+    func chromeInk(_ darkWashOpacity: Double) -> Color {
+        isWhiteModeEnabled
+            ? Color.black.opacity(Self.inkOpacityOnLight(forWhiteWash: darkWashOpacity))
+            : Color.white.opacity(darkWashOpacity)
+    }
+
+    /// `chromeWash` is the BACKGROUND counterpart — the faint surface tints that
+    /// separate a row or a control from its panel. These must stay faint, so
+    /// they scale rather than follow the ink curve.
+    func chromeWash(_ darkWashOpacity: Double) -> Color {
+        isWhiteModeEnabled
+            ? Color.black.opacity(darkWashOpacity * 0.9)
+            : Color.white.opacity(darkWashOpacity)
+    }
+
+    static func inkOpacityOnLight(forWhiteWash darkWashOpacity: Double) -> Double {
+        min(1.0, max(0.0, darkWashOpacity) * 0.72 + 0.22)
+    }
+
+    /// Subtitle/clip boundary arrows are a white body with a black rim. On a
+    /// light lane that reads inverted, so white mode swaps the pair and keeps
+    /// the exact same weights. `DiamondGuideLineView` already flips this way.
+    var boundaryArrowFill: Color {
+        isWhiteModeEnabled
+            ? Color.black.opacity(0.56)
+            : Color.white.opacity(0.56)
+    }
+
+    var boundaryArrowStroke: Color {
+        isWhiteModeEnabled
+            ? Color.white.opacity(0.92)
+            : Color.black.opacity(0.92)
+    }
+
+    // MARK: - Speaker slot chrome
+
+    /// Chrome hex for a stored `SpeakerSlot.colorHex`. Views must route the
+    /// speaker badge through this instead of the stored hex, which stays the
+    /// persisted SRT/subtitle-style identity.
+    func speakerSlotChromeHex(for storedHex: String) -> String {
+        SpeakerSlotChromePalette.chromeHex(for: storedHex, isWhiteModeEnabled: isWhiteModeEnabled)
+    }
+
+    var speakerSlotUnassignedChrome: Color {
+        SpeakerSlotChromePalette.unassignedChrome(isWhiteModeEnabled: isWhiteModeEnabled)
+    }
+
+    var speakerSlotUnassignedGlyph: Color {
+        SpeakerSlotChromePalette.unassignedGlyph(isWhiteModeEnabled: isWhiteModeEnabled)
+    }
+
+    var speakerSlotUnmappedChrome: Color {
+        SpeakerSlotChromePalette.unmappedSpeakerChrome(isWhiteModeEnabled: isWhiteModeEnabled)
     }
 }
