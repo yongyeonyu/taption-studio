@@ -131,11 +131,19 @@
   - cross-owner waveform orchestration; cache/extraction belongs to
     MediaSessionOwner, displayed waveform/speech ranges feed render/document
     owners, and automation rows belong to DiagnosticsOwner
+- `ios/Taption/UI/Release/ContentViewModel+WaveformProjectPersistence.swift`
+  - durable project waveform/VAD asset save, fingerprint, recovery and
+    fail-closed restore paths; live extraction and progress publication remain
+    in `ContentViewModel+Waveform.swift`
 - `ios/Taption/UI/Release/SegmentTimelineBlockView.swift`
   - subtitle segment block fallback surface and hit/label composition; the
     active edit target covers stale retained text and owns one top-aligned text
     surface
 - `ios/Taption/UI/Release/SubtitleEditorPanelView.swift`
+- `ios/Taption/UI/Release/SubtitleEditorScrubTranscriptSurface.swift`
+  - retained UIKit subtitle transcript used during normal-mode timeline
+    navigation; precomputed row presentations, lightweight drawing cells and
+    fixed-center release handoff stay off the SwiftUI boundary-frame path
 - `ios/Taption/UX/Release/SubtitleEditorScrollFollowPolicy.swift`
   - subtitle-list virtualization and source-aware follow; normal-mode retained
     scrub handoff and edit-mode timeline navigation both keep the shipping list
