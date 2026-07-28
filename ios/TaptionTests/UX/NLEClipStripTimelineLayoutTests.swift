@@ -728,6 +728,16 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(waveformSource.contains("spineClips: spineClips"))
         #expect(waveformSource.contains("spineClipSurface: clipSurfaceConfig"))
         #expect(viewportSource.contains("TimelineClipSurfaceHostView("))
+        #expect(
+            waveformSource.contains(
+                "usesRetainedVectorBase:"
+            )
+        )
+        #expect(
+            waveformSource.contains(
+                "TimelineClipSurfaceLayerPolicy.isEnabled"
+            )
+        )
         #expect(viewportSource.contains("if let foregroundContent"))
         #expect(waveformSource.contains("trimHandleSurfaceHeight: waveformHeight"))
         #expect(waveformSource.contains(".frame(width: layout.contentWidth, height: waveformHeight)"))
@@ -904,7 +914,9 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(waveformSource.contains("WaveformPanelRenderIdentity"))
         #expect(waveformSource.contains("WaveformPanelViewportRenderIdentity"))
         #expect(waveformSource.contains(".id(waveformRenderIdentity)"))
-        #expect(waveformSource.contains(".id(waveformViewportIdentity)"))
+        #expect(!waveformSource.contains(".id(waveformViewportIdentity)"))
+        #expect(waveformSource.contains("spineWaveformSurface:"))
+        #expect(waveformSource.contains("TimelineWaveformGPUSceneConfiguration"))
         #expect(waveformSource.contains("contentInvalidationID: AnyHashable(waveformRenderIdentity)"))
         #expect(!waveformSource.contains("TimelineViewportCanvas(") || sourceOrder(in: waveformSource, first: "TimelineViewportCanvas(", second: "contentInvalidationID: AnyHashable(waveformRenderIdentity)"))
         #expect(waveformSource.contains("let contentFingerprint: UInt64"))

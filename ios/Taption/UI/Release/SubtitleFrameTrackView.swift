@@ -1423,10 +1423,11 @@ struct SubtitleFrameTrackView: View, Equatable {
         let segmentTopY = (trackHeight / 2) - (segmentBlockHeight / 2)
         let focusesSubtitleSliceTarget = context.sliceEditTarget == .subtitle
         let subtitleSliceHandleCenterY = segmentTopY + segmentBlockHeight / 2
-        // IMPORTANT!! Pinch owns a retained vector node per visible subtitle.
-        // Every input sample changes only each node's frame-domain position
-        // and bounds width. Text and boundary arrows keep fixed screen-space
-        // sizes; horizontally scaling the old subtitle page is forbidden.
+        // IMPORTANT!! The persistent presenter owns one retained vector node
+        // per visible subtitle during drag, playback and pinch. Every input
+        // sample changes only frame-domain position/bounds. Text and boundary
+        // arrows keep fixed screen-space sizes; horizontally scaling the old
+        // subtitle page is forbidden.
         let spineSegmentSurfaceConfig: TimelineSegmentSurfaceLayerConfig? = {
             guard TimelineSegmentSurfaceLayerPolicy.isEnabled else { return nil }
             let traitCollection = UITraitCollection.current
@@ -1462,6 +1463,13 @@ struct SubtitleFrameTrackView: View, Equatable {
                 textColor: UIColor(
                     editorInterfaceSettings.palette.primaryText.opacity(0.90)
                 ).resolvedColor(with: traitCollection),
+                warningTextColor: UIColor(
+                    editorInterfaceSettings.palette.accentWarning
+                ).resolvedColor(with: traitCollection),
+                recognizedVoiceTextColor: UIColor(
+                    editorInterfaceSettings.palette
+                        .recognizedVoiceInputTextAccent
+                ).resolvedColor(with: traitCollection),
                 arrowFillColor: UIColor.white.withAlphaComponent(0.56),
                 arrowStrokeColor: UIColor.black.withAlphaComponent(0.92),
                 activeSegmentID: resolvedActiveSubtitleID,
@@ -1476,16 +1484,46 @@ struct SubtitleFrameTrackView: View, Equatable {
                 displayScale: displayScale
             )
         }()
-        let spineSegments: [TimelineSnapshot.Segment] = TimelineSegmentSurfaceLayerPolicy.isEnabled &&
-            showsTimelineSegmentBlocks
-            ? TimelineSnapshot.build(
-                documentVersion: SubtitleFrameTrackCacheGeneration.unsignedRevision(context.subtitlesRevision),
-                subtitles: displaySubtitles,
-                clips: [],
-                totalFrames: totalFrames,
-                fps: fps
-            ).segments
+        let spineSegments: [TimelineSnapshot.Segment] =
+            TimelineSegmentSurfaceLayerPolicy.isEnabled
+                && showsTimelineSegmentBlocks
+            ? displaySubtitles.map { segment in
+                let previewRange = displayFrameRanges?[segment.id]
+                return TimelineSnapshot.Segment(
+                    id: segment.id,
+                    startFrame:
+                        previewRange?.startFrame
+                        ?? FrameClockSync.frame(
+                            for: segment.start,
+                            fps: fps,
+                            mode: .floor
+                        ),
+                    endFrame:
+                        previewRange?.endFrame
+                        ?? FrameClockSync.frame(
+                            for: segment.end,
+                            fps: fps,
+                            mode: .ceil
+                    ),
+                    isGap: segment.isGap,
+                    text: segment.text,
+                    textTone: {
+                        guard context.unsavedSubtitleChanges
+                            .hasTextChange(for: segment.id) else {
+                            return .normal
+                        }
+                        return VoiceInputPlaceholderPolicy
+                            .isRecognizedTranscript(segment)
+                            ? .recognizedVoice
+                            : .warning
+                    }()
+                )
+            }
             : []
+        let spineSegmentVersion =
+            TimelineSegmentSurfaceSnapshotVersion.resolve(
+                segments: spineSegments
+            )
 
         TimelineViewportCanvas(
             videoState: context.videoState,
@@ -1529,7 +1567,7 @@ struct SubtitleFrameTrackView: View, Equatable {
             ),
             playTimePublisher: context.playTimePublisher,
             spineSegments: spineSegments,
-            spineDocumentVersion: SubtitleFrameTrackCacheGeneration.unsignedRevision(context.subtitlesRevision),
+            spineDocumentVersion: spineSegmentVersion,
             spineSegmentSurface: spineSegmentSurfaceConfig
         ) { layout, size in
             let segmentBlockHeight = EditorTextScaleMetrics.timelineSegmentBlockHeight(for: editorInterfaceSettings)
@@ -2647,15 +2685,21 @@ struct SubtitleFrameTrackView: View, Equatable {
                 .frame(width: viewportLayerWidth, height: size.height)
                 .clipped()
                 .offset(x: viewportLayerOriginX)
-                SubtitleSegmentTrackStaticTextLayer(
-                    tiles: viewportStaticTextTiles,
-                    surfaces: viewportStaticTextSurfaces,
-                    usesWhiteMode: editorInterfaceSettings.whiteModeEnabled
-                )
-                .equatable()
-                .frame(width: viewportLayerWidth, height: size.height)
-                .clipped()
-                .offset(x: viewportLayerOriginX)
+                if !TimelineSegmentSurfaceLayerPolicy.isEnabled {
+                    SubtitleSegmentTrackStaticTextLayer(
+                        tiles: viewportStaticTextTiles,
+                        surfaces: viewportStaticTextSurfaces,
+                        usesWhiteMode:
+                            editorInterfaceSettings.whiteModeEnabled
+                    )
+                    .equatable()
+                    .frame(
+                        width: viewportLayerWidth,
+                        height: size.height
+                    )
+                    .clipped()
+                    .offset(x: viewportLayerOriginX)
+                }
                 ForEach(c114InteractiveBlockLayouts) { blockLayout in
                     let block = blockLayout.block
                     let segmentID = block.segment.id
@@ -2717,7 +2761,10 @@ struct SubtitleFrameTrackView: View, Equatable {
                         isOverlappingSegment: isOverlappingSegmentBlock,
                         isBoundaryDragAdjustedSegment: isBoundaryDragAdjustedSegmentBlock,
                         staticDisplayLines: resolvedTextLayoutPass.displayLinesBySegmentID[segmentID],
-                        usesRetainedStaticTextLayer: c116StaticTextLayerSegmentIDs.contains(segmentID),
+                        usesRetainedStaticTextLayer:
+                            TimelineSegmentSurfaceLayerPolicy.isEnabled
+                            || c116StaticTextLayerSegmentIDs
+                                .contains(segmentID),
                         suppressesTextForFocusLOD: textFocusRenderingIDs.map { !$0.contains(segmentID) } ?? false,
                         isSelectionMoveParticipant: isSelectionMoveParticipant,
                         isLongPressSelectionMoveParticipant: isLongPressSelectionMoveParticipant,

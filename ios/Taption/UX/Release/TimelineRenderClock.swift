@@ -33,10 +33,15 @@ final class TimelineRenderClock {
     /// Consumer callback; must be allocation-free and cheap (layer transform
     /// mutation class of work only).
     typealias FrameConsumer = (TimelineSnapshot, TimelineFrameInput) -> Void
+    typealias SceneConsumer = (
+        TimelineSceneSnapshot,
+        TimelinePresentationPacket
+    ) -> Void
 
     private var displayLink: CADisplayLink?
     private weak var player: AVPlayer?
     private var snapshot: TimelineSnapshot = .empty
+    private var sceneSnapshot: TimelineSceneSnapshot = .empty
     private var contentOffsetX: CGFloat = 0
     private var contentWidth: CGFloat = 0
     private var viewportWidth: CGFloat = 0
@@ -54,6 +59,8 @@ final class TimelineRenderClock {
     /// registered first.
     private var contentTranslationConsumers:
         [ObjectIdentifier: FrameConsumer] = [:]
+    private var sceneConsumers: [ObjectIdentifier: SceneConsumer] = [:]
+    private var presentationGeneration: UInt64 = 0
     private(set) var tickCount: UInt64 = 0
 
     // Retained-path clock health telemetry. This clock only runs behind
@@ -158,6 +165,27 @@ final class TimelineRenderClock {
 
     func updateSnapshot(_ snapshot: TimelineSnapshot) {
         self.snapshot = snapshot
+        sceneSnapshot = TimelineSceneSnapshot(
+            timeline: snapshot,
+            waveformRevision: sceneSnapshot.waveformRevision,
+            styleRevision: sceneSnapshot.styleRevision
+        )
+    }
+
+    func updateSceneSnapshot(_ sceneSnapshot: TimelineSceneSnapshot) {
+        self.sceneSnapshot = sceneSnapshot
+        snapshot = sceneSnapshot.timeline
+    }
+
+    func setSceneConsumer(
+        owner: AnyObject,
+        _ consumer: @escaping SceneConsumer
+    ) {
+        sceneConsumers[ObjectIdentifier(owner)] = consumer
+    }
+
+    func removeSceneConsumer(owner: AnyObject) {
+        sceneConsumers[ObjectIdentifier(owner)] = nil
     }
 
     /// Viewport transform + fallback (paused) playhead time from the model;
@@ -227,7 +255,8 @@ final class TimelineRenderClock {
     private func tickOnce() {
         guard consumer != nil ||
               segmentSurfaceConsumer != nil ||
-              !contentTranslationConsumers.isEmpty else {
+              !contentTranslationConsumers.isEmpty ||
+              !sceneConsumers.isEmpty else {
             return
         }
         let time = currentSampledTime()
@@ -248,6 +277,18 @@ final class TimelineRenderClock {
             viewportWidth: viewportWidth,
             isPlaying: isPlaying
         )
+        presentationGeneration &+= 1
+        let presentationPacket = TimelinePresentationPacket(
+            generation: presentationGeneration,
+            scene: sceneSnapshot,
+            frameInput: frameInput
+        )
+        // IMPORTANT!! The scene packet is created exactly once per sampled
+        // frame. Every GPU/CA surface consumes the same generation before any
+        // legacy compatibility consumer is allowed to observe the tick.
+        for sceneConsumer in sceneConsumers.values {
+            sceneConsumer(sceneSnapshot, presentationPacket)
+        }
         consumer?(snapshot, frameInput)
         segmentSurfaceConsumer?(snapshot, frameInput)
         // IMPORTANT!! All retained pages receive the same POD input within

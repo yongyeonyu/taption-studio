@@ -95,6 +95,8 @@ struct TimelineSegmentSurfaceHostTests {
             inactiveStrokeColor: .gray,
             selectedStrokeColor: .cyan,
             textColor: .white,
+            warningTextColor: .systemYellow,
+            recognizedVoiceTextColor: .systemGreen,
             arrowFillColor: UIColor.white.withAlphaComponent(0.56),
             arrowStrokeColor: UIColor.black.withAlphaComponent(0.92),
             activeSegmentID: nil,
@@ -183,7 +185,8 @@ struct TimelineSegmentSurfaceHostTests {
         )
         host.configure(config(subtitleFill: .systemBlue))
         host.applyFrame(snapshot: snapshot, frameInput: pausedFrameInput)
-        #expect(host.visibleNodeCount == 0)
+        #expect(host.visibleNodeCount == 1)
+        #expect(host.fixedTextNodeCount == 1)
 
         host.beginTimelinePinchGeometry(scaleX: 1, projectFrame: 500)
         let baseWidth = host.firstVisibleNodeWidthForTesting
@@ -209,7 +212,8 @@ struct TimelineSegmentSurfaceHostTests {
         #expect(host.visibleChromeUsesIdentityTransformsForTesting)
 
         host.resetTimelinePinchGeometry()
-        #expect(host.visibleNodeCount == 0)
+        #expect(host.visibleNodeCount == 1)
+        #expect(host.firstVisibleNodeWidthForTesting == baseWidth)
     }
 
     @Test func settlingTickFeedsSegmentSurfaceConsumerWhilePaused() {
@@ -235,7 +239,13 @@ struct TimelineSegmentSurfaceHostTests {
             snapshot: clipSnapshot,
             frameInput: pausedFrameInput
         )
-        #expect(host.visibleNodeCount == 0)
+        // The clip base is persistent during ordinary drag/playback. Dynamic
+        // arrows and delete chrome remain in the interactive overlay until
+        // pinch temporarily hides that page.
+        #expect(host.visibleNodeCount == 1)
+        #expect(host.fixedTextNodeCount == 1)
+        #expect(host.fixedArrowNodeCount == 0)
+        #expect(host.fixedDeleteNodeCount == 0)
 
         host.beginTimelinePinchGeometry(
             scaleX: 1,
@@ -261,7 +271,10 @@ struct TimelineSegmentSurfaceHostTests {
         #expect(host.visibleChromeUsesIdentityTransformsForTesting)
 
         host.resetTimelinePinchGeometry()
-        #expect(host.visibleNodeCount == 0)
+        #expect(host.visibleNodeCount == 1)
+        #expect(host.fixedTextNodeCount == 1)
+        #expect(host.fixedArrowNodeCount == 0)
+        #expect(host.fixedDeleteNodeCount == 0)
     }
 
     @Test func clipSnapshotVersionChangesOnlyWithPresentationTruth() {
@@ -300,6 +313,87 @@ struct TimelineSegmentSurfaceHostTests {
                 != TimelineClipSurfaceSnapshotVersion.resolve(
                     clips: changedEnd,
                     isPlaying: false
+                )
+        )
+    }
+
+    @Test func clipVisibilityLookupKeepsPerFrameWorkBounded() {
+        let clips = (0..<1_000).map { index in
+            TimelineSnapshot.Clip(
+                id: "clip-\(index)",
+                startFrame: index * 20,
+                endFrame: index * 20 + 20,
+                title: "Clip \(index)",
+                isSelected: false,
+                deletesTrailingBoundary: false
+            )
+        }
+        let ordered =
+            TimelineClipVectorSurfacePlan.orderedForVisibility(clips)
+        let range = TimelineClipVectorSurfacePlan.visibleClipIndexRange(
+            clips: ordered,
+            frameRange: 9_980...10_040
+        )
+        #expect(range?.count == 5)
+        #expect(range?.lowerBound == 498)
+        #expect(range?.upperBound == 502)
+    }
+
+    @Test func segmentSnapshotVersionIncludesLivePreviewGeometryAndText() {
+        let segments = snapshot.segments
+        let first = TimelineSegmentSurfaceSnapshotVersion.resolve(
+            segments: segments
+        )
+        #expect(
+            first
+                == TimelineSegmentSurfaceSnapshotVersion.resolve(
+                    segments: segments
+                )
+        )
+        let moved = [
+            TimelineSnapshot.Segment(
+                id: segments[0].id,
+                startFrame: segments[0].startFrame + 1,
+                endFrame: segments[0].endFrame + 1,
+                isGap: segments[0].isGap,
+                text: segments[0].text
+            )
+        ]
+        #expect(
+            first
+                != TimelineSegmentSurfaceSnapshotVersion.resolve(
+                    segments: moved
+                )
+        )
+        let edited = [
+            TimelineSnapshot.Segment(
+                id: segments[0].id,
+                startFrame: segments[0].startFrame,
+                endFrame: segments[0].endFrame,
+                isGap: segments[0].isGap,
+                text: "Changed before save"
+            )
+        ]
+        #expect(
+            first
+                != TimelineSegmentSurfaceSnapshotVersion.resolve(
+                    segments: edited
+                )
+        )
+        let warned = [
+            TimelineSnapshot.Segment(
+                id: segments[0].id,
+                startFrame: segments[0].startFrame,
+                endFrame: segments[0].endFrame,
+                isGap: segments[0].isGap,
+                text: segments[0].text,
+                textTone: .warning
+            )
+        ]
+        #expect(
+            first
+                != TimelineSegmentSurfaceSnapshotVersion.resolve(
+                    segments: warned
                 )
         )
     }

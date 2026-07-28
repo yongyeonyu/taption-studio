@@ -88,6 +88,10 @@ struct WaveformPanelView: View {
     // the extractor posts (~1%/250ms); reset whenever the request changes.
     @State private var loadingWaveformProgressPercent: Int?
     @State private var loadingWaveformProgressRequestID: UUID?
+    /// The proven Canvas remains visible until Metal submits its first complete
+    /// resident frame. Afterwards the Canvas becomes a zero-work clear leaf;
+    /// the persistent GPU scene stays mounted across every zoom value.
+    @State private var gpuWaveformReady = false
 
     private var cache: WaveformLowResolutionCache {
         let sourceCache = presentationStore.state.cache
@@ -126,11 +130,6 @@ struct WaveformPanelView: View {
         )
         BorderPanel(title: AppUIStrings.timelinePanelTitle, showsTitle: false, drawsBorder: false) {
             GeometryReader { proxy in
-                let waveformViewportIdentity = WaveformPanelViewportRenderIdentity(
-                    renderIdentity: waveformRenderIdentity,
-                    viewportSize: proxy.size,
-                    displayScale: displayScale
-                )
                 let totalFrames = max(timelineTotalFrames, 1)
                 let rulerHeight = TimelineWaveformPlayheadMetrics.scaledRulerHeight(verticalScale: verticalScale)
                 let rulerDividerHeight = TimelineWaveformPlayheadMetrics.rulerDividerHeight
@@ -218,6 +217,73 @@ struct WaveformPanelView: View {
                             isPlaying: isPlaying
                         )
                     }()
+                let waveformGPUSceneConfiguration:
+                    TimelineWaveformGPUSceneConfiguration? = {
+                        guard !cache.isEmpty,
+                              TimelineWaveformGPUScenePolicy.isEnabled else {
+                            return nil
+                        }
+                        let traits = UITraitCollection.current
+                        let palette = editorInterfaceSettings.palette
+                        let whiteModeEnabled =
+                            editorInterfaceSettings.whiteModeEnabled
+                        return TimelineWaveformGPUSceneConfiguration(
+                            waveformRevision:
+                                waveformRenderIdentity
+                                    .contentFingerprint,
+                            styleRevision:
+                                TimelineWaveformGPUScenePlan
+                                    .styleRevision(
+                                        accentThemeRawValue:
+                                            editorInterfaceSettings
+                                                .accentTheme.rawValue,
+                                        waveformFloor:
+                                            editorInterfaceSettings
+                                                .waveformFloor,
+                                        waveformHeightScale:
+                                            editorInterfaceSettings
+                                                .waveformHeightScale,
+                                        whiteModeEnabled:
+                                            whiteModeEnabled
+                                    ),
+                            cache: cache,
+                            speechRanges: speechRanges,
+                            topY: rulerHeight + rulerDividerHeight,
+                            height: waveformPanelHeight,
+                            displayScale: displayScale,
+                            waveformFloor:
+                                editorInterfaceSettings.waveformFloor,
+                            waveformHeightScale:
+                                editorInterfaceSettings
+                                    .waveformHeightScale,
+                            waveformColumnWidthMultiplier:
+                                editorInterfaceSettings
+                                    .waveformColumnWidthMultiplier,
+                            backgroundColor: UIColor(
+                                palette.panelBackground
+                            ).resolvedColor(with: traits),
+                            inactiveWaveformColor: UIColor(
+                                palette.inactiveWaveformAccent
+                            ).resolvedColor(with: traits),
+                            activeWaveformColor: UIColor(
+                                NLEClipStripVisualStyle.playheadFill
+                            ).resolvedColor(with: traits),
+                            baselineColor: UIColor(
+                                palette.inactiveWaveformAccent.opacity(
+                                    whiteModeEnabled ? 0.66 : 0.72
+                                )
+                            ).resolvedColor(with: traits),
+                            speechFillColor: UIColor(
+                                palette.destructiveAccent.opacity(0.20)
+                            ).resolvedColor(with: traits),
+                            speechStrokeColor: UIColor(
+                                palette.destructiveAccent.opacity(0.55)
+                            ).resolvedColor(with: traits),
+                            whiteModeEnabled: whiteModeEnabled,
+                            followsPlayheadClipHighlightDuringPlayback:
+                                followsPlayheadClipHighlightDuringPlayback
+                        )
+                    }()
 
                 TimelineViewportCanvas(
                     videoState: videoState,
@@ -301,7 +367,20 @@ struct WaveformPanelView: View {
                     playTimePublisher: playTimePublisher,
                     spineClips: spineClips,
                     spineDocumentVersion: clipSurfaceVersion,
-                    spineClipSurface: clipSurfaceConfig
+                    spineClipSurface: clipSurfaceConfig,
+                    spineWaveformSurface:
+                        waveformGPUSceneConfiguration,
+                    onWaveformGPUReadinessChanged: { isReady in
+                        guard gpuWaveformReady != isReady else {
+                            return
+                        }
+                        // UIKit callbacks can arrive inside a representable
+                        // update. Defer only this one-time readiness handoff;
+                        // project-frame presentation itself stays synchronous.
+                        DispatchQueue.main.async {
+                            gpuWaveformReady = isReady
+                        }
+                    }
                 ) { layout, size in
                     let retainedPixelWindow = retainedRenderWindowCache.resolve(
                         contentOffsetX: layout.contentOffsetX,
@@ -325,14 +404,23 @@ struct WaveformPanelView: View {
                             layout: layout,
                             totalFrames: totalFrames,
                             waveformHeight: waveformPanelHeight,
-                            retainedPixelWindow: retainedPixelWindow
+                            retainedPixelWindow: retainedPixelWindow,
+                            usesLegacyWaveform:
+                                TimelineWaveformGPUScenePlan
+                                    .shouldUseLegacyWaveform(
+                                        isGPUSceneEnabled:
+                                            TimelineWaveformGPUScenePolicy
+                                                .isEnabled,
+                                        isGPUSceneReady:
+                                            gpuWaveformReady,
+                                        cacheIsEmpty: cache.isEmpty
+                                    )
                         )
                         .id(waveformRenderIdentity)
                     }
                     .frame(width: layout.contentWidth, height: size.height, alignment: .topLeading)
                     .contentShape(Rectangle())
                 }
-                .id(waveformViewportIdentity)
                 .transaction { _ in
                 }
                 .frame(width: proxy.size.width, height: proxy.size.height, alignment: .topLeading)
@@ -493,11 +581,14 @@ struct WaveformPanelView: View {
         layout: TimelineViewportLayout,
         totalFrames: Int,
         waveformHeight: CGFloat,
-        retainedPixelWindow: WaveformRetainedPixelWindow?
+        retainedPixelWindow: WaveformRetainedPixelWindow?,
+        usesLegacyWaveform: Bool
     ) -> some View {
         ZStack(alignment: .topLeading) {
             Rectangle().fill(Color.clear)
-            if !loadState.isResolvedForPresentation && !loadState.isLoading {
+            if !usesLegacyWaveform {
+                Color.clear
+            } else if !loadState.isResolvedForPresentation && !loadState.isLoading {
                 Color.clear
                     .frame(width: layout.viewportWidth, height: waveformHeight)
                     .accessibilityValue(loadState.accessibilityValue)
@@ -609,7 +700,9 @@ struct WaveformPanelView: View {
                 layout: layout,
                 totalFrames: totalFrames,
                 widgetHeight: waveformHeight,
-                retainedPixelWindow: retainedPixelWindow
+                retainedPixelWindow: retainedPixelWindow,
+                usesRetainedVectorBase:
+                    TimelineClipSurfaceLayerPolicy.isEnabled
             )
             .allowsHitTesting(false)
             nleClipOverlay(
@@ -686,6 +779,8 @@ struct WaveformPanelView: View {
                     dragCoordinateSpaceName: Self.timelineViewportCoordinateSpaceName,
                     currentFrame: videoState.currentFrame,
                     isPlaying: isPlaying,
+                    usesRetainedVectorBase:
+                        TimelineClipSurfaceLayerPolicy.isEnabled,
                     trimHandleSurfaceHeight: waveformHeight,
                     onEdgeAutoScrollFrameNudge: { frame, finished in
                         onClipSliceEditTargetFocusedAtFrame(frame)
@@ -788,9 +883,11 @@ struct WaveformPanelView: View {
         layout: TimelineViewportLayout,
         totalFrames: Int,
         widgetHeight: CGFloat,
-        retainedPixelWindow: WaveformRetainedPixelWindow?
+        retainedPixelWindow: WaveformRetainedPixelWindow?,
+        usesRetainedVectorBase: Bool
     ) -> some View {
-        if NLEClipStripPresentationPolicy.showsClipEditing(clipCount: blocks.count) {
+        if !usesRetainedVectorBase,
+           NLEClipStripPresentationPolicy.showsClipEditing(clipCount: blocks.count) {
             let resolvedTotalFrames = max(totalFrames, blocks.map(\.timelineEndFrame).max() ?? 1)
             nleClipSegmentBoxes(
                 blocks: blocks,

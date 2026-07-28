@@ -258,18 +258,47 @@ struct SegmentTimelineBlockView: View, Equatable {
                         timelineTextBody(segment: segment, edgeInset: blockEdgeInset)
                     } else {
                         if allowsBodyDrag {
-                            Text("+")
-                                .font(.system(size: 28, weight: .light))
-                                .foregroundStyle(editorInterfaceSettings.palette.primaryText.opacity(0.86))
+                            Group {
+                                if usesRetainedStaticTextLayer {
+                                    Color.clear
+                                } else {
+                                    Text("+")
+                                        .font(
+                                            .system(
+                                                size: 28,
+                                                weight: .light
+                                            )
+                                        )
+                                        .foregroundStyle(
+                                            editorInterfaceSettings.palette
+                                                .primaryText.opacity(0.86)
+                                        )
+                                }
+                            }
                                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                                 .allowsHitTesting(false)
                         } else {
                             Button {
                                 onAddSubtitleFromSilenceSegment(block.segment)
                             } label: {
-                                Text("+")
-                                    .font(.system(size: 28, weight: .light))
-                                    .foregroundStyle(editorInterfaceSettings.palette.primaryText.opacity(0.86))
+                                Group {
+                                    if usesRetainedStaticTextLayer {
+                                        Color.clear
+                                    } else {
+                                        Text("+")
+                                            .font(
+                                                .system(
+                                                    size: 28,
+                                                    weight: .light
+                                                )
+                                            )
+                                            .foregroundStyle(
+                                                editorInterfaceSettings
+                                                    .palette.primaryText
+                                                    .opacity(0.86)
+                                            )
+                                    }
+                                }
                                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                             }
                             .buttonStyle(.plain)

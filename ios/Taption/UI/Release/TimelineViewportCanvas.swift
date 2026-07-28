@@ -1074,6 +1074,11 @@ struct TimelineViewportCanvas<Content: View>: View {
     let spineDocumentVersion: UInt64
     let spineSegmentSurface: TimelineSegmentSurfaceLayerConfig?
     let spineClipSurface: TimelineClipSurfaceLayerConfig?
+    /// Persistent Metal waveform presentation. It receives the same immutable
+    /// scene + per-frame packet as every retained timeline surface.
+    let spineWaveformSurface:
+        TimelineWaveformGPUSceneConfiguration?
+    let onWaveformGPUReadinessChanged: (Bool) -> Void
 
     @State private var isPlayheadScrubbing = false
     @State private var localPlayheadFrame: Double = 0
@@ -1132,6 +1137,10 @@ struct TimelineViewportCanvas<Content: View>: View {
         spineDocumentVersion: UInt64 = 0,
         spineSegmentSurface: TimelineSegmentSurfaceLayerConfig? = nil,
         spineClipSurface: TimelineClipSurfaceLayerConfig? = nil,
+        spineWaveformSurface:
+            TimelineWaveformGPUSceneConfiguration? = nil,
+        onWaveformGPUReadinessChanged:
+            @escaping (Bool) -> Void = { _ in },
         @ViewBuilder content: @escaping (TimelineViewportLayout, CGSize) -> Content
     ) {
         self.videoState = videoState
@@ -1176,6 +1185,9 @@ struct TimelineViewportCanvas<Content: View>: View {
         self.spineDocumentVersion = spineDocumentVersion
         self.spineSegmentSurface = spineSegmentSurface
         self.spineClipSurface = spineClipSurface
+        self.spineWaveformSurface = spineWaveformSurface
+        self.onWaveformGPUReadinessChanged =
+            onWaveformGPUReadinessChanged
         self.content = content
     }
 
@@ -1188,6 +1200,16 @@ struct TimelineViewportCanvas<Content: View>: View {
             fps: videoState.normalizedFPS,
             segments: spineSegments,
             clips: spineClips
+        )
+    }
+
+    private func makeSpineSceneSnapshot() -> TimelineSceneSnapshot {
+        TimelineSceneSnapshot(
+            timeline: makeSpineSnapshot(),
+            waveformRevision:
+                spineWaveformSurface?.waveformRevision ?? 0,
+            styleRevision:
+                spineWaveformSurface?.styleRevision ?? 0
         )
     }
 
@@ -1254,7 +1276,9 @@ struct TimelineViewportCanvas<Content: View>: View {
         isRetainedTranslationActive: Bool
     ) {
         guard TimelineRenderSpinePolicy.isEnabled, !isRetainedTranslationActive else { return }
-        spineRenderClock.updateSnapshot(makeSpineSnapshot())
+        spineRenderClock.updateSceneSnapshot(
+            makeSpineSceneSnapshot()
+        )
         spineRenderClock.updateViewport(
             contentOffsetX: layout.contentOffsetX,
             contentWidth: layout.contentWidth,
@@ -1391,6 +1415,7 @@ struct TimelineViewportCanvas<Content: View>: View {
                                 materializationFrame:
                                     Int(renderFrame.rounded()),
                                 committedFrame: videoState.currentFrame,
+                                totalFrames: max(1, totalFrames),
                                 ownerIdentity: retainedContentIdentity,
                                 contentInvalidationID: contentInvalidationID,
                                 activeSubtitleText: activeSubtitleText,
@@ -1404,6 +1429,41 @@ struct TimelineViewportCanvas<Content: View>: View {
                     invalidatingContent(layout: layout, size: laneSize)
                         .frame(width: layout.contentWidth, height: proxy.size.height)
                         .offset(x: layout.contentOffsetX)
+                }
+
+                if TimelineRenderSpinePolicy.isEnabled,
+                   TimelineWaveformGPUScenePolicy.isEnabled,
+                   let spineWaveformSurface {
+                    // IMPORTANT!! The waveform is one persistent CAMetalLayer.
+                    // Drag/playback/pinch only replace uniforms derived from
+                    // the shared presentation packet; peak buffers survive
+                    // every zoom frame and the legacy Canvas stays underneath
+                    // until the first Metal frame is ready.
+                    TimelineWaveformGPUSceneHostView(
+                        renderClock: spineRenderClock,
+                        configuration: spineWaveformSurface,
+                        initialScene: makeSpineSceneSnapshot(),
+                        initialFrameInput: TimelineFrameInput(
+                            playheadTime: videoState.currentTime,
+                            playheadFrame: FrameClockSync.clampedFrame(
+                                Int(renderFrame.rounded()),
+                                totalFrames: max(1, totalFrames)
+                            ),
+                            contentOffsetX: layout.contentOffsetX,
+                            contentWidth: layout.contentWidth,
+                            viewportWidth: layout.viewportWidth,
+                            isPlaying: isInterpolatingPlayback
+                        ),
+                        onReadinessChanged:
+                            onWaveformGPUReadinessChanged
+                    )
+                    .frame(
+                        width: laneViewportWidth,
+                        height: max(1, spineWaveformSurface.height)
+                    )
+                    .offset(y: spineWaveformSurface.topY)
+                    .allowsHitTesting(false)
+                    .zIndex(1)
                 }
 
                 if TimelineRenderSpinePolicy.isEnabled,
@@ -1458,6 +1518,7 @@ struct TimelineViewportCanvas<Content: View>: View {
                                         Int(renderFrame.rounded()),
                                     committedFrame:
                                         videoState.currentFrame,
+                                    totalFrames: max(1, totalFrames),
                                     ownerIdentity:
                                         retainedOverlayContentInvalidationID,
                                     contentInvalidationID:
@@ -1476,6 +1537,7 @@ struct TimelineViewportCanvas<Content: View>: View {
                                 height: proxy.size.height
                             )
                         }
+                        .zIndex(3)
                     } else {
                         invalidatingRetainedOverlayContent(
                             layout: layout,
@@ -1486,6 +1548,7 @@ struct TimelineViewportCanvas<Content: View>: View {
                             height: proxy.size.height
                         )
                         .offset(x: layout.contentOffsetX)
+                        .zIndex(3)
                     }
                 }
 
@@ -1802,7 +1865,9 @@ struct TimelineViewportCanvas<Content: View>: View {
                     // to the single engine clock; it extrapolates between
                     // these model-rate anchors per vsync and mutates the
                     // retained playhead layer directly.
-                    spineRenderClock.updateSnapshot(makeSpineSnapshot())
+                    spineRenderClock.updateSceneSnapshot(
+                        makeSpineSceneSnapshot()
+                    )
                     spineRenderClock.updateViewport(
                         contentOffsetX: layout.contentOffsetX,
                         contentWidth: layout.contentWidth,

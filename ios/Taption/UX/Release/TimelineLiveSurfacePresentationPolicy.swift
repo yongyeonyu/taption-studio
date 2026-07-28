@@ -196,6 +196,11 @@ nonisolated enum TimelinePinchCommitMaterializationPolicy {
 nonisolated struct TimelineLiveSurfaceMaterializationIdentity: Hashable {
     let materializationFrame: Int
     let committedFrame: Int
+    /// IMPORTANT!! A retained controller may attach while a zoom commit is
+    /// still materializing. Carry the canonical frame extent with that page;
+    /// defaulting a new host to one frame clamps every live surface to frame 1
+    /// and makes the waveform/ruler appear to vanish after release.
+    let totalFrames: Int
     let ownerIdentity: AnyHashable?
     let contentInvalidationID: AnyHashable?
     let activeSubtitleText: String

@@ -104,7 +104,10 @@ proof and logs in Git or `ios/Reports/`.
   waveform, clip, subtitle and global-canvas surfaces. Require
   `timeline_pinch_gpu_transform_budget` status `pass`, zero over-4.167ms
   callbacks, equal retained-surface frames/scales, live mini-map motion and no
-  trailing/ghost cut-delete `×`; playback must not pause.
+  trailing/ghost cut-delete `×`; playback must not pause. Also require
+  `timeline_gpu_waveform_budget` and both
+  `timeline_vector_surface_budget` roles to stay within 4.167 ms, with no
+  legacy waveform flash or blank/stale release frame.
 - Trim the first and last clip edges and representative subtitle/clip
   boundaries at several zoom levels. Leading/trailing arrows must remain fully
   visible and directly touchable, every destination preview and arrow change

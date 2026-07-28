@@ -178,6 +178,9 @@ struct NLEClipStripView: View {
     let dragCoordinateSpaceName: String
     let currentFrame: Int
     let isPlaying: Bool
+    /// The retained vector scene owns clip fills and idle filename glyphs.
+    /// This SwiftUI view keeps only hit testing and genuinely dynamic chrome.
+    var usesRetainedVectorBase = false
     /// The filename rail stays 34pt tall, while trim arrows center within the
     /// full waveform clip surface to match subtitle-segment arrow placement.
     var trimHandleSurfaceHeight: CGFloat = Self.height
@@ -385,6 +388,12 @@ struct NLEClipStripView: View {
                     .padding(.horizontal, filenameInset)
                     .padding(.top, 3)
                     .frame(width: visualWidth, height: Self.height, alignment: .topLeading)
+                    .opacity(
+                        usesRetainedVectorBase
+                            && activeMoveClipID != block.id
+                            ? 0
+                            : 1
+                    )
                     // The full-height clip Canvas below owns every clip fill.
                     // A second filename-rail fill made the waveform read as two
                     // independently highlighted upper/lower bands.

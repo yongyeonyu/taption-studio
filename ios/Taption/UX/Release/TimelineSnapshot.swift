@@ -15,24 +15,33 @@ import Foundation
 /// `TimelineFrameXTransform`.
 nonisolated struct TimelineSnapshot: Equatable, Sendable {
     nonisolated struct Segment: Equatable, Sendable {
+        nonisolated enum TextTone: UInt8, Equatable, Sendable {
+            case normal
+            case warning
+            case recognizedVoice
+        }
+
         let id: UUID
         let startFrame: Int
         let endFrame: Int
         let isGap: Bool
         let text: String
+        let textTone: TextTone
 
         init(
             id: UUID,
             startFrame: Int,
             endFrame: Int,
             isGap: Bool,
-            text: String = ""
+            text: String = "",
+            textTone: TextTone = .normal
         ) {
             self.id = id
             self.startFrame = startFrame
             self.endFrame = endFrame
             self.isGap = isGap
             self.text = text
+            self.textTone = textTone
         }
     }
 

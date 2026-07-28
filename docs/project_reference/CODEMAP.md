@@ -86,33 +86,41 @@
 - `ios/Taption/UX/Release/TimelineLiveSurfacePresentationPolicy.swift`
   - single owner for GPU-resident base-surface eligibility, live CALayer
     translation, materialization refresh and physical-touch live-state policy
+- `ios/Taption/UX/Release/TimelineScenePresentation.swift`
+  - immutable document/style scene snapshot plus one generation-stamped
+    project-frame presentation packet shared by retained timeline surfaces
 - `ios/Taption/UI/Release/TimelineViewportCanvas.swift`
   - viewport layout, display-link visual clock, waveform/timeline surface;
-    separately retains base artwork and interactive clip chrome, mounts
-    pinch-only subtitle/clip vector hosts and keeps trim ghosts in the direct
-    foreground so previews never wait for retained-page materialization
+    mounts the persistent Metal waveform and subtitle/clip vector bases below
+    interactive chrome, and keeps trim ghosts in the direct foreground so
+    previews never wait for retained-page materialization
 - `ios/Taption/UI/Release/TimelineTrackHostView.swift`
   - one-callback retained CALayer pan/playback/pinch presentation coordinator;
-    pinch keeps bounded waveform/ruler pages and frame-projected subtitle/clip
-    vector nodes on the same project frame, while text, arrows and cut-delete
-    chrome remain fixed-size children; one disabled-actions transaction covers
-    every surface and crisp settled geometry commits once at release
+    frame-projects persistent subtitle/clip vector nodes during drag, playback
+    and pinch while text, arrows and cut-delete chrome remain fixed-size
+    children; one disabled-actions transaction covers each presentation
   - rapid back-to-back pinch begins synchronously inherit the still-visible GPU
     scale/frame while the preceding SwiftUI commit materializes; playback frame
     updates and the mini-map viewport use that same coordinator callback
   - bounded retained-layer host, fixed-center content translation and shared
     static GPU-surface modifier
+- `ios/Taption/UI/Release/TimelineWaveformGPUScene.swift`
+- `ios/Taption/UI/Release/TimelineGPUSceneShaders.metal`
+  - persistent CAMetalLayer waveform scene; document cadence prepares resident
+    peak/VAD buffers, while drag/playback/pinch only submits the current
+    viewport/project-frame uniforms and a bounded visible peak range
 - `ios/Taption/UX/Release/TimelineSegmentSurfacePlan.swift`
   - per-input frame-domain subtitle/clip projection and deterministic 64-bit
     clip presentation identity; computes one viewport transform and updates
     visible retained segment positions/bounds without bitmap scaling; a
     document-prepared start-frame order and binary visible-range lookup keep
-    subtitle callbacks proportional to on-screen nodes
+    subtitle and clip callbacks proportional to on-screen nodes
 - `ios/Taption/UI/Release/TimelineRulerView.swift`
 - `ios/Taption/UI/Release/WaveformPanelView.swift`
-  - retains ruler/waveform separately from clip artwork, feeds exact clip
-    frame/title/selection truth to the vector host, and renders clip-trim
-    destination ghosts as immediate foreground UI
+  - feeds waveform buffers and exact clip frame/title/selection truth to
+    persistent presenters, leaves touch semantics in a separate interactive
+    overlay, and renders clip-trim destination ghosts as immediate foreground
+    UI
 - `ios/Taption/UI/Release/DetailedWaveformView.swift`
   - shared retained ruler, waveform and default/selected clip-border surfaces
 - `ios/Taption/UX/Release/WaveformRetainedRenderWindowPolicy.swift`

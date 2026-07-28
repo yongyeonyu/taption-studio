@@ -106,6 +106,100 @@ final class TimelineRenderSpineTests: XCTestCase {
         XCTAssertEqual(input.playheadScreenX(snapshot: snapshot), 300)
     }
 
+    func testPresentationPacketUsesOneExactCenteredFrameTransform() {
+        let timeline = TimelineSnapshot(
+            documentVersion: 11,
+            totalFrames: 1_000,
+            fps: 60,
+            segments: [],
+            clips: []
+        )
+        let scene = TimelineSceneSnapshot(
+            timeline: timeline,
+            waveformRevision: 3,
+            styleRevision: 5
+        )
+        let packet = TimelinePresentationPacket(
+            generation: 9,
+            scene: scene,
+            frameInput: TimelineFrameInput(
+                playheadTime: 8,
+                playheadFrame: 480,
+                contentOffsetX: -999,
+                contentWidth: 4_000,
+                viewportWidth: 600,
+                isPlaying: false
+            )
+        )
+
+        XCTAssertEqual(packet.generation, 9)
+        XCTAssertEqual(packet.documentVersion, 11)
+        XCTAssertEqual(packet.projectFrame, 480)
+        XCTAssertEqual(packet.totalFrames, 1_000)
+        XCTAssertEqual(packet.centerX, 300)
+        XCTAssertEqual(packet.screenX(forFrame: 480), 300, accuracy: 0.001)
+        XCTAssertEqual(packet.screenX(forFrame: 0), -1_620, accuracy: 0.001)
+    }
+
+    func testSceneDeltaContainsOnlyRealContentChanges() {
+        let segmentID = UUID()
+        let unchangedClip = TimelineSnapshot.Clip(
+            id: "clip",
+            startFrame: 0,
+            endFrame: 100,
+            title: "clip.mov"
+        )
+        let previous = TimelineSceneSnapshot(
+            timeline: TimelineSnapshot(
+                documentVersion: 1,
+                totalFrames: 100,
+                fps: 30,
+                segments: [
+                    .init(
+                        id: segmentID,
+                        startFrame: 0,
+                        endFrame: 30,
+                        isGap: false,
+                        text: "Before"
+                    )
+                ],
+                clips: [unchangedClip]
+            ),
+            waveformRevision: 4,
+            styleRevision: 7
+        )
+        let next = TimelineSceneSnapshot(
+            timeline: TimelineSnapshot(
+                documentVersion: 2,
+                totalFrames: 100,
+                fps: 30,
+                segments: [
+                    .init(
+                        id: segmentID,
+                        startFrame: 0,
+                        endFrame: 30,
+                        isGap: false,
+                        text: "After"
+                    )
+                ],
+                clips: [unchangedClip]
+            ),
+            waveformRevision: 4,
+            styleRevision: 8
+        )
+
+        let delta = TimelineSceneDelta.replacing(
+            previous: previous,
+            next: next
+        )
+
+        XCTAssertEqual(delta.changedSegmentIDs, [segmentID])
+        XCTAssertTrue(delta.changedClipIDs.isEmpty)
+        XCTAssertTrue(delta.removedSegmentIDs.isEmpty)
+        XCTAssertFalse(delta.waveformChanged)
+        XCTAssertTrue(delta.styleChanged)
+    }
+
     // MARK: - TimelineRenderClock
 
     func testClockPausedTickUsesFallbackTimeAndEmitsOnce() {
@@ -311,6 +405,52 @@ final class TimelineRenderSpineTests: XCTestCase {
         clock.requestSettlingTick()
         XCTAssertEqual(waveformInputs.count, 1)
         XCTAssertEqual(clipInputs.count, 2)
+    }
+
+    func testSceneConsumersReceiveTheSameIndivisibleGeneration() {
+        let clock = TimelineRenderClock()
+        let waveformOwner = NSObject()
+        let segmentOwner = NSObject()
+        var waveformPackets: [TimelinePresentationPacket] = []
+        var segmentPackets: [TimelinePresentationPacket] = []
+        clock.setSceneConsumer(owner: waveformOwner) {
+            _, packet in waveformPackets.append(packet)
+        }
+        clock.setSceneConsumer(owner: segmentOwner) {
+            _, packet in segmentPackets.append(packet)
+        }
+        clock.updateSceneSnapshot(
+            TimelineSceneSnapshot(
+                timeline: TimelineSnapshot(
+                    documentVersion: 8,
+                    totalFrames: 600,
+                    fps: 60,
+                    segments: [],
+                    clips: []
+                ),
+                waveformRevision: 2,
+                styleRevision: 3
+            )
+        )
+
+        clock.updateViewport(
+            contentOffsetX: 0,
+            contentWidth: 6_000,
+            viewportWidth: 600,
+            fallbackTime: 3,
+            isPlaying: false
+        )
+
+        XCTAssertEqual(waveformPackets.count, 1)
+        XCTAssertEqual(segmentPackets.count, 1)
+        XCTAssertEqual(waveformPackets[0], segmentPackets[0])
+        XCTAssertEqual(waveformPackets[0].projectFrame, 180)
+        XCTAssertEqual(waveformPackets[0].documentVersion, 8)
+        XCTAssertEqual(
+            waveformPackets[0].screenX(forFrame: 180),
+            300,
+            accuracy: 0.001
+        )
     }
 
     func testContentTranslationDriverAppliesOnlyFiniteChangedOffsets() {
@@ -552,6 +692,7 @@ final class TimelineRenderSpineTests: XCTestCase {
         let identity = TimelineLiveSurfaceMaterializationIdentity(
             materializationFrame: 500,
             committedFrame: 480,
+            totalFrames: 1_000,
             ownerIdentity: AnyHashable("subtitle-a"),
             contentInvalidationID: nil,
             activeSubtitleText: "A",
@@ -572,6 +713,7 @@ final class TimelineRenderSpineTests: XCTestCase {
         let previous = TimelineLiveSurfaceMaterializationIdentity(
             materializationFrame: 500,
             committedFrame: 480,
+            totalFrames: 1_000,
             ownerIdentity: AnyHashable("subtitle-a"),
             contentInvalidationID: nil,
             activeSubtitleText: "A",
@@ -580,6 +722,7 @@ final class TimelineRenderSpineTests: XCTestCase {
         let committedRelease = TimelineLiveSurfaceMaterializationIdentity(
             materializationFrame: 620,
             committedFrame: 620,
+            totalFrames: 1_000,
             ownerIdentity: AnyHashable("subtitle-b"),
             contentInvalidationID: nil,
             activeSubtitleText: "B",
@@ -973,5 +1116,104 @@ final class TimelineRenderSpineTests: XCTestCase {
         XCTAssertEqual(playhead?.isHidden, false)
         XCTAssertEqual(playhead?.position.x, 400)
         XCTAssertTrue(playhead?.position.x.isFinite ?? false, "layer position never becomes non-finite")
+    }
+
+    func testWaveformGPUScenePlanKeepsDrawWorkViewportBounded() {
+        let peaks = (0..<32_768).map {
+            Float($0 % 101) / 100
+        }
+        let cache = WaveformLowResolutionCache.build(
+            peaks: peaks,
+            duration: 600,
+            fps: 60,
+            sourceID: "gpu-plan"
+        )
+
+        let fitPlan = TimelineWaveformGPUScenePlan.drawPlan(
+            cache: cache,
+            contentOffsetX: 0,
+            contentWidth: 1_024,
+            viewportWidth: 1_024,
+            displayScale: 2
+        )
+        let zoomedPlan = TimelineWaveformGPUScenePlan.drawPlan(
+            cache: cache,
+            contentOffsetX: -31_744,
+            contentWidth: 65_536,
+            viewportWidth: 1_024,
+            displayScale: 2
+        )
+
+        XCTAssertNotNil(fitPlan)
+        XCTAssertNotNil(zoomedPlan)
+        XCTAssertGreaterThan(
+            fitPlan?.decimation ?? 0,
+            zoomedPlan?.decimation ?? Int.max
+        )
+        XCTAssertLessThan(
+            zoomedPlan?.peakCount ?? Int.max,
+            2_100,
+            "zoom draws only the visible resident peak window"
+        )
+        XCTAssertGreaterThan(
+            zoomedPlan?.firstPeakIndex ?? 0,
+            0,
+            "zoomed viewport starts inside the resident buffer"
+        )
+    }
+
+    func testWaveformGPUScenePlanUsesExactProjectFrameForClipHighlight() {
+        let clips = [
+            TimelineSnapshot.Clip(
+                id: "a",
+                startFrame: 0,
+                endFrame: 100
+            ),
+            TimelineSnapshot.Clip(
+                id: "b",
+                startFrame: 100,
+                endFrame: 250
+            )
+        ]
+
+        XCTAssertEqual(
+            TimelineWaveformGPUScenePlan.activeClipNormalizedRange(
+                clips: clips,
+                projectFrame: 100,
+                totalFrames: 500
+            ),
+            0.2...0.5
+        )
+        XCTAssertNil(
+            TimelineWaveformGPUScenePlan.activeClipNormalizedRange(
+                clips: clips,
+                projectFrame: 300,
+                totalFrames: 500
+            )
+        )
+    }
+
+    func testLegacyWaveformStaysUntilPersistentGPUSceneIsReady() {
+        XCTAssertTrue(
+            TimelineWaveformGPUScenePlan.shouldUseLegacyWaveform(
+                isGPUSceneEnabled: true,
+                isGPUSceneReady: false,
+                cacheIsEmpty: false
+            )
+        )
+        XCTAssertFalse(
+            TimelineWaveformGPUScenePlan.shouldUseLegacyWaveform(
+                isGPUSceneEnabled: true,
+                isGPUSceneReady: true,
+                cacheIsEmpty: false
+            )
+        )
+        XCTAssertTrue(
+            TimelineWaveformGPUScenePlan.shouldUseLegacyWaveform(
+                isGPUSceneEnabled: true,
+                isGPUSceneReady: true,
+                cacheIsEmpty: true
+            )
+        )
     }
 }

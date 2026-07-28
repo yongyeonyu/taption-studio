@@ -1,11 +1,12 @@
 import CoreGraphics
 import Foundation
 
-/// GPU-resident subtitle-segment geometry used during continuous pinch.
+/// GPU-resident subtitle-segment geometry used during every timeline
+/// presentation update.
 ///
 /// IMPORTANT!! This is not a bitmap/page scale. Each visible segment owns a
 /// retained CALayer whose screen-space position and bounds width are recomputed
-/// from the exact project frame on every pinch input. Text and arrow children
+/// from the exact project frame on every input update. Text and arrow children
 /// keep identity transforms and therefore never grow or squash with zoom.
 nonisolated enum TimelineSegmentSurfaceLayerPolicy {
     nonisolated static let defaultIsEnabled = true
@@ -31,15 +32,83 @@ nonisolated enum TimelineSegmentSurfaceLayerPolicy {
     }
 }
 
+/// Persistent vector base for clip blocks and filenames. Gesture ownership
+/// remains in SwiftUI/UIKit overlays; the base scene only presents immutable
+/// frame geometry through retained Core Animation layers.
+nonisolated enum TimelineClipSurfaceLayerPolicy {
+    nonisolated static let defaultIsEnabled = true
+
+    nonisolated static let isSurfaceFlagEnabled: Bool = {
+        guard let rawValue = getenv("AISS_NLE_CLIP_SURFACE_LAYER") else {
+            return defaultIsEnabled
+        }
+        switch String(cString: rawValue).lowercased() {
+        case "1", "true", "yes", "on":
+            return true
+        case "0", "false", "no", "off":
+            return false
+        default:
+            return defaultIsEnabled
+        }
+    }()
+
+    nonisolated static var isEnabled: Bool {
+        isSurfaceFlagEnabled && TimelineRenderSpinePolicy.isEnabled
+    }
+}
+
+/// Stable scene-content revision for the persistent subtitle vector layer.
+/// Preview frame ranges and text edits can change before the document's save
+/// revision advances, so using only the model revision would make a drag
+/// release-only by construction.
+nonisolated enum TimelineSegmentSurfaceSnapshotVersion {
+    private static let offsetBasis: UInt64 = 14_695_981_039_346_656_037
+    private static let prime: UInt64 = 1_099_511_628_211
+
+    static func resolve(
+        segments: [TimelineSnapshot.Segment]
+    ) -> UInt64 {
+        var value = offsetBasis
+        mix(UInt64(segments.count), into: &value)
+        for segment in segments {
+            for byte in segment.id.uuidString.utf8 {
+                mix(UInt64(byte), into: &value)
+            }
+            for byte in segment.text.utf8 {
+                mix(UInt64(byte), into: &value)
+            }
+            mix(
+                UInt64(bitPattern: Int64(segment.startFrame)),
+                into: &value
+            )
+            mix(
+                UInt64(bitPattern: Int64(segment.endFrame)),
+                into: &value
+            )
+            mix(segment.isGap ? 1 : 0, into: &value)
+            mix(UInt64(segment.textTone.rawValue), into: &value)
+        }
+        return value
+    }
+
+    private static func mix(
+        _ component: UInt64,
+        into value: inout UInt64
+    ) {
+        value ^= component
+        value &*= prime
+    }
+}
+
 nonisolated enum TimelineSegmentVectorSurfacePlan {
     struct Geometry: Equatable, Sendable {
         let screenRect: CGRect
         let isVisible: Bool
     }
 
-    /// One pinch-sample projection shared by every subtitle segment. The
+    /// One input-sample projection shared by every subtitle/clip segment. The
     /// frame-to-X transform and fixed-center offset are computed once per
-    /// input callback, never once per block.
+    /// drag/playback/pinch callback, never once per block.
     struct Projection: Equatable, Sendable {
         let totalFrames: Int
         let transform: TimelineFrameXTransform
@@ -201,7 +270,7 @@ nonisolated enum TimelineSegmentVectorSurfacePlan {
         )
     }
 
-    /// Projects a frame-domain segment directly into the viewport for a pinch
+    /// Projects a frame-domain segment directly into the viewport for an input
     /// sample. No ancestor layer scale participates in this calculation.
     static func geometry(
         startFrame: Int,
@@ -265,6 +334,84 @@ nonisolated enum TimelineClipSurfaceSnapshotVersion {
     private static func mix(_ component: UInt64, into value: inout UInt64) {
         value ^= component
         value &*= prime
+    }
+}
+
+/// Prepared clip lookup used by the persistent vector presenter. Clip timing
+/// stays in exact Int project frames, while a binary search limits every
+/// playback/drag/pinch callback to the visible nodes.
+nonisolated enum TimelineClipVectorSurfacePlan {
+    static func orderedForVisibility(
+        _ clips: [TimelineSnapshot.Clip]
+    ) -> [TimelineSnapshot.Clip] {
+        clips.sorted { lhs, rhs in
+            let lhsStart = min(lhs.startFrame, lhs.endFrame)
+            let rhsStart = min(rhs.startFrame, rhs.endFrame)
+            if lhsStart != rhsStart {
+                return lhsStart < rhsStart
+            }
+            return max(lhs.startFrame, lhs.endFrame)
+                < max(rhs.startFrame, rhs.endFrame)
+        }
+    }
+
+    static func visibleClipIndexRange(
+        clips: [TimelineSnapshot.Clip],
+        frameRange: ClosedRange<Int>
+    ) -> ClosedRange<Int>? {
+        guard !clips.isEmpty else { return nil }
+        let lowerFrame = min(frameRange.lowerBound, frameRange.upperBound)
+        let upperFrame = max(frameRange.lowerBound, frameRange.upperBound)
+
+        var low = 0
+        var high = clips.count
+        while low < high {
+            let middle = (low + high) / 2
+            let start = min(
+                clips[middle].startFrame,
+                clips[middle].endFrame
+            )
+            if start > lowerFrame {
+                high = middle
+            } else {
+                low = middle + 1
+            }
+        }
+        var startIndex = max(0, low - 1)
+        while startIndex > 0 {
+            let previous = clips[startIndex - 1]
+            guard max(previous.startFrame, previous.endFrame)
+                    >= lowerFrame else {
+                break
+            }
+            startIndex -= 1
+        }
+        while startIndex < clips.count {
+            let clip = clips[startIndex]
+            if max(clip.startFrame, clip.endFrame) >= lowerFrame {
+                break
+            }
+            startIndex += 1
+        }
+        guard startIndex < clips.count else { return nil }
+
+        low = startIndex
+        high = clips.count
+        while low < high {
+            let middle = (low + high) / 2
+            let start = min(
+                clips[middle].startFrame,
+                clips[middle].endFrame
+            )
+            if start > upperFrame {
+                high = middle
+            } else {
+                low = middle + 1
+            }
+        }
+        let endIndex = min(clips.count - 1, low - 1)
+        guard endIndex >= startIndex else { return nil }
+        return startIndex...endIndex
     }
 }
 

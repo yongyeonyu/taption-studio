@@ -1377,8 +1377,12 @@ private final class TimelineRetainedContentHostingController<Content: View>:
         identity: TimelineLiveSurfaceMaterializationIdentity
     ) {
         materializedIdentity = identity
+        lastPresentedTotalFrames = max(1, identity.totalFrames)
         if timelinePinchCommittedProjectFrame == nil {
-            lastPresentedProjectFrame = identity.materializationFrame
+            lastPresentedProjectFrame = min(
+                max(0, identity.materializationFrame),
+                lastPresentedTotalFrames
+            )
         }
     }
 
@@ -1677,8 +1681,8 @@ extension TimelineRetainedContentHostingController: TimelineRetainedContentPrese
 ///
 /// The per-vsync path is `CATransaction`-wrapped position mutation only:
 /// no SwiftUI invalidation, no body re-evaluation, no heap allocation.
-/// Styling for the retained vector segment surface used while pinch is live.
-/// Geometry is always supplied in the frame domain by `TimelineSnapshot`.
+/// Styling for the persistent vector segment surface. Geometry is always
+/// supplied in the frame domain by `TimelineSnapshot`.
 struct TimelineSegmentSurfaceLayerConfig: Equatable {
     let topY: CGFloat
     let height: CGFloat
@@ -1688,6 +1692,8 @@ struct TimelineSegmentSurfaceLayerConfig: Equatable {
     let inactiveStrokeColor: UIColor
     let selectedStrokeColor: UIColor
     let textColor: UIColor
+    let warningTextColor: UIColor
+    let recognizedVoiceTextColor: UIColor
     let arrowFillColor: UIColor
     let arrowStrokeColor: UIColor
     let activeSegmentID: UUID?
@@ -1700,10 +1706,82 @@ struct TimelineSegmentSurfaceLayerConfig: Equatable {
     let displayScale: CGFloat
 }
 
-/// UIKit host for the pinch-only vector subtitle surface. It is mounted below
-/// the normal interactive content. The coordinator hides that old geometry
-/// atomically while this surface recomputes visible segment bounds, text and
-/// arrow positions from the same input frame.
+/// Lightweight device-log evidence for the CPU-to-Core-Animation presentation
+/// half of the persistent scene. The measured interval ends before logging,
+/// and the row is sampled so diagnostics never become per-input work.
+@MainActor
+private final class TimelineVectorSurfaceBudgetAccumulator {
+    private let surfaceRole: String
+    private var sampleCount: UInt64 = 0
+    private var windowSampleCount = 0
+    private var windowTotalMilliseconds: Double = 0
+    private var windowMaximumMilliseconds: Double = 0
+    private var windowOverBudgetCount = 0
+
+    init(surfaceRole: String) {
+        self.surfaceRole = surfaceRole
+    }
+
+    func record(
+        beginUptime: TimeInterval,
+        projectFrame: Int,
+        visibleNodeCount: Int,
+        isPinchActive: Bool
+    ) {
+        let milliseconds =
+            max(0, CACurrentMediaTime() - beginUptime) * 1_000
+        let budget =
+            TimelinePinchLayerTransformPolicy.frameBudgetMilliseconds
+        sampleCount &+= 1
+        windowSampleCount += 1
+        windowTotalMilliseconds += milliseconds
+        windowMaximumMilliseconds = max(
+            windowMaximumMilliseconds,
+            milliseconds
+        )
+        if milliseconds > budget {
+            windowOverBudgetCount += 1
+        }
+        guard sampleCount == 1 || sampleCount.isMultiple(of: 240) else {
+            return
+        }
+        AutomationLogger.shared.log(
+            "timeline_vector_surface_budget",
+            fields: [
+                "surface_role": .string(surfaceRole),
+                "project_frame": .int(projectFrame),
+                "visible_node_count": .int(visibleNodeCount),
+                "presentation_mode": .string(
+                    isPinchActive ? "pinch" : "persistent"
+                ),
+                "sample_count": .int(windowSampleCount),
+                "mean_ms": .double(
+                    windowSampleCount > 0
+                        ? windowTotalMilliseconds
+                            / Double(windowSampleCount)
+                        : 0
+                ),
+                "max_ms": .double(windowMaximumMilliseconds),
+                "over_240hz_budget_count":
+                    .int(windowOverBudgetCount),
+                "frame_budget_ms": .double(budget),
+                "status": .string(
+                    windowMaximumMilliseconds <= budget
+                        ? "pass"
+                        : "fail"
+                )
+            ]
+        )
+        windowSampleCount = 0
+        windowTotalMilliseconds = 0
+        windowMaximumMilliseconds = 0
+        windowOverBudgetCount = 0
+    }
+}
+
+/// UIKit host for the persistent vector subtitle surface. Interactive SwiftUI
+/// controls remain above it, while base fills/text/arrows stay in retained
+/// Core Animation nodes during drag, playback and pinch.
 struct TimelineSegmentSurfaceHostView: UIViewRepresentable {
     let renderClock: TimelineRenderClock
     let config: TimelineSegmentSurfaceLayerConfig
@@ -1714,7 +1792,7 @@ struct TimelineSegmentSurfaceHostView: UIViewRepresentable {
         let view = TimelineSegmentSurfaceHostUIView()
         view.isUserInteractionEnabled = false
         view.configure(config)
-        view.seed(
+        view.applyFrame(
             snapshot: initialSnapshot,
             frameInput: initialFrameInput
         )
@@ -1736,7 +1814,7 @@ struct TimelineSegmentSurfaceHostView: UIViewRepresentable {
 
     func updateUIView(_ view: TimelineSegmentSurfaceHostUIView, context: Context) {
         view.configure(config)
-        view.seed(
+        view.applyFrame(
             snapshot: initialSnapshot,
             frameInput: initialFrameInput
         )
@@ -1761,6 +1839,8 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         private let endArrowLayer = CAShapeLayer()
         private var segmentID: UUID?
         private var documentVersion: UInt64?
+        private var presentedSegment:
+            TimelineSnapshot.Segment?
         private var configurationGeneration = -1
         private var isGap = false
         private var hasText = false
@@ -1823,12 +1903,14 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             config: TimelineSegmentSurfaceLayerConfig,
             configurationGeneration: Int
         ) {
-            guard segmentID != segment.id
+            guard presentedSegment != segment
+                    || segmentID != segment.id
                     || self.documentVersion != documentVersion
                     || self.configurationGeneration != configurationGeneration else {
                 return
             }
             segmentID = segment.id
+            presentedSegment = segment
             self.documentVersion = documentVersion
             self.configurationGeneration = configurationGeneration
             isGap = segment.isGap
@@ -1860,7 +1942,16 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             textLayer.fontSize = segment.isGap
                 ? max(config.fontSize, 28)
                 : config.fontSize
-            textLayer.foregroundColor = config.textColor.cgColor
+            switch segment.textTone {
+            case .normal:
+                textLayer.foregroundColor = config.textColor.cgColor
+            case .warning:
+                textLayer.foregroundColor =
+                    config.warningTextColor.cgColor
+            case .recognizedVoice:
+                textLayer.foregroundColor =
+                    config.recognizedVoiceTextColor.cgColor
+            }
             textLayer.contentsScale = max(1, config.displayScale)
 
             startArrowLayer.fillColor = config.arrowFillColor.cgColor
@@ -2026,6 +2117,10 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
     private var activeBaseContentWidth: CGFloat?
     private var activeScaleX: CGFloat = 1
     private var activeProjectFrame = -1
+    private let budgetAccumulator =
+        TimelineVectorSurfaceBudgetAccumulator(
+            surfaceRole: "subtitle_segment_vector_geometry"
+        )
     private(set) var visibleNodeCount = 0
     private(set) var fixedTextNodeCount = 0
     private(set) var fixedArrowNodeCount = 0
@@ -2081,7 +2176,14 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         frameInput: TimelineFrameInput
     ) {
         if lastSnapshot?.documentVersion != snapshot.documentVersion {
-            recycleNodesForDocumentChange()
+            let keepsSegmentStructure =
+                lastSnapshot?.segments.elementsEqual(
+                    snapshot.segments,
+                    by: { $0.id == $1.id }
+                ) == true
+            if !keepsSegmentStructure {
+                recycleNodesForDocumentChange()
+            }
             visibilityOrderedSegments =
                 TimelineSegmentVectorSurfacePlan.orderedForVisibility(
                     snapshot.segments
@@ -2104,11 +2206,14 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         frameInput: TimelineFrameInput
     ) {
         seed(snapshot: snapshot, frameInput: frameInput)
-        guard isPinchActive else { return }
-        if frameInput.isPlaying {
+        if isPinchActive, frameInput.isPlaying {
             TimelinePinchSurfaceCoordinator.shared.applyPlaybackProjectFrame(
                 frameInput.playheadFrame
             )
+            return
+        }
+        if !isPinchActive {
+            renderCurrentGeometryIfNeeded()
         }
         // Paused gestures are driven only by the synchronous input
         // coordinator. A settling/model clock tick may carry a stale frame and
@@ -2181,20 +2286,21 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         activeScaleX = 1
         activeProjectFrame = -1
         activeBaseContentWidth = nil
-        hideAllNodes()
+        // IMPORTANT!! Release never clears the resident segment scene. The
+        // final non-pinch packet replaces the transform in the same nodes.
+        renderCurrentGeometryIfNeeded()
     }
 
     private func renderCurrentGeometryIfNeeded() {
-        guard isPinchActive,
-              let lastSnapshot,
+        guard let lastSnapshot,
               let lastFrameInput else {
             return
         }
         render(
             snapshot: lastSnapshot,
             frameInput: lastFrameInput,
-            scaleX: activeScaleX,
-            projectFrame: activeProjectFrame >= 0
+            scaleX: isPinchActive ? activeScaleX : 1,
+            projectFrame: isPinchActive && activeProjectFrame >= 0
                 ? activeProjectFrame
                 : lastFrameInput.playheadFrame
         )
@@ -2206,6 +2312,7 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         scaleX: CGFloat,
         projectFrame: Int
     ) {
+        let beginUptime = CACurrentMediaTime()
         guard let config,
               snapshot.totalFrames > 0,
               !snapshot.segments.isEmpty else {
@@ -2278,6 +2385,12 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         visibleNodeCount = visibleIndex
         fixedTextNodeCount = visibleTextCount
         fixedArrowNodeCount = visibleArrowCount
+        budgetAccumulator.record(
+            beginUptime: beginUptime,
+            projectFrame: projectFrame,
+            visibleNodeCount: visibleNodeCount,
+            isPinchActive: isPinchActive
+        )
     }
 
     private func node(for segmentID: UUID) -> SegmentNode {
@@ -2291,13 +2404,13 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
     }
 
     private func prepareNodesIfNeeded(snapshot: TimelineSnapshot) {
-        guard preparedDocumentVersion != snapshot.documentVersion,
+        guard preparedDocumentVersion == nil,
               let config else {
             return
         }
         // IMPORTANT!! Layer allocation, text assignment and arrow-path
-        // construction happen once while idle. A pinch input only mutates
-        // retained node position/bounds and never creates subtitle UI.
+        // construction happen once while idle. Input callbacks only mutate
+        // retained node position/bounds and never create subtitle UI.
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         for segment in visibilityOrderedSegments {
@@ -2350,10 +2463,11 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
     }
 }
 
-/// GPU vector presentation for clip blocks while a two-finger zoom is live.
-/// The waveform/ruler page remains a retained scaled surface, but clip bounds,
-/// filename glyphs, trim arrows and cut-delete marks are reprojected from
-/// 64-bit project frames in screen space. No clip bitmap is stretched.
+/// Persistent GPU-composited vector presentation for clip blocks. Clip bounds
+/// and filename glyphs are reprojected from exact project frames for ordinary
+/// drag/playback as well as pinch. Interactive arrows and delete controls stay
+/// in the overlay while idle; this surface supplies their fixed-size visual
+/// replacement only while pinch temporarily hides that overlay.
 struct TimelineClipSurfaceLayerConfig: Equatable {
     let topY: CGFloat
     let height: CGFloat
@@ -2383,7 +2497,10 @@ struct TimelineClipSurfaceHostView: UIViewRepresentable {
         let view = TimelineClipSurfaceHostUIView()
         view.isUserInteractionEnabled = false
         view.configure(config)
-        view.seed(snapshot: initialSnapshot, frameInput: initialFrameInput)
+        view.applyFrame(
+            snapshot: initialSnapshot,
+            frameInput: initialFrameInput
+        )
         TimelinePinchSurfaceCoordinator.shared.registerGeometrySurface(view)
         renderClock.setSegmentSurfaceConsumer(owner: view) {
             [weak view] snapshot, frameInput in
@@ -2404,7 +2521,10 @@ struct TimelineClipSurfaceHostView: UIViewRepresentable {
         context: Context
     ) {
         view.configure(config)
-        view.seed(snapshot: initialSnapshot, frameInput: initialFrameInput)
+        view.applyFrame(
+            snapshot: initialSnapshot,
+            frameInput: initialFrameInput
+        )
         renderClock.requestSettlingTick()
     }
 
@@ -2532,10 +2652,19 @@ final class TimelineClipSurfaceHostUIView: UIView,
             rootLayer.borderWidth = clip.isSelected ? 1.5 : 1
 
             titleLayer.string = clip.title
-            titleLayer.font = UIFont.systemFont(
+            let baseFont = UIFont.systemFont(
                 ofSize: config.fontSize,
                 weight: .semibold
             )
+            titleLayer.font = baseFont.fontDescriptor
+                .withDesign(.rounded)
+                .map {
+                    UIFont(
+                        descriptor: $0,
+                        size: config.fontSize
+                    )
+                }
+                ?? baseFont
             titleLayer.fontSize = config.fontSize
             titleLayer.foregroundColor = config.textColor.cgColor
             titleLayer.contentsScale = max(1, config.displayScale)
@@ -2592,7 +2721,8 @@ final class TimelineClipSurfaceHostUIView: UIView,
 
         func apply(
             screenRect: CGRect,
-            config: TimelineClipSurfaceLayerConfig
+            config: TimelineClipSurfaceLayerConfig,
+            showsInteractiveChrome: Bool
         ) {
             let rect = SegmentTimelineStaticFillRectPolicy.pixelAlignedRect(
                 screenRect,
@@ -2602,7 +2732,10 @@ final class TimelineClipSurfaceHostUIView: UIView,
             rootLayer.position = rect.origin
             rootLayer.bounds = CGRect(origin: .zero, size: rect.size)
 
-            let showsArrows = isSelected && !config.isPlaying
+            let showsArrows =
+                showsInteractiveChrome
+                && isSelected
+                && !config.isPlaying
             leadingArrowLayer.isHidden = !showsArrows
             trailingArrowLayer.isHidden = !showsArrows
             if showsArrows {
@@ -2637,7 +2770,9 @@ final class TimelineClipSurfaceHostUIView: UIView,
             )
 
             let showsDelete =
-                deletesTrailingBoundary && rect.maxX >= -8
+                showsInteractiveChrome
+                && deletesTrailingBoundary
+                && rect.maxX >= -8
             deleteCircleLayer.isHidden = !showsDelete
             deleteXLayer.isHidden = !showsDelete
             if showsDelete {
@@ -2711,6 +2846,7 @@ final class TimelineClipSurfaceHostUIView: UIView,
     private var configurationGeneration = 0
     private var lastSnapshot: TimelineSnapshot?
     private var lastFrameInput: TimelineFrameInput?
+    private var visibilityOrderedClips: [TimelineSnapshot.Clip] = []
     private var nodesByClipID: [String: ClipNode] = [:]
     private var reusableNodes: [ClipNode] = []
     private var visibleNodes: [ClipNode] = []
@@ -2721,6 +2857,10 @@ final class TimelineClipSurfaceHostUIView: UIView,
     private var activeBaseContentWidth: CGFloat?
     private var activeScaleX: CGFloat = 1
     private var activeProjectFrame = -1
+    private let budgetAccumulator =
+        TimelineVectorSurfaceBudgetAccumulator(
+            surfaceRole: "clip_segment_vector_geometry"
+        )
     private(set) var visibleNodeCount = 0
     private(set) var fixedTextNodeCount = 0
     private(set) var fixedArrowNodeCount = 0
@@ -2778,7 +2918,18 @@ final class TimelineClipSurfaceHostUIView: UIView,
         frameInput: TimelineFrameInput
     ) {
         if lastSnapshot?.documentVersion != snapshot.documentVersion {
-            recycleNodesForDocumentChange()
+            let keepsClipStructure =
+                lastSnapshot?.clips.elementsEqual(
+                    snapshot.clips,
+                    by: { $0.id == $1.id }
+                ) == true
+            if !keepsClipStructure {
+                recycleNodesForDocumentChange()
+            }
+            visibilityOrderedClips =
+                TimelineClipVectorSurfacePlan.orderedForVisibility(
+                    snapshot.clips
+                )
         }
         lastSnapshot = snapshot
         lastFrameInput = frameInput
@@ -2794,10 +2945,13 @@ final class TimelineClipSurfaceHostUIView: UIView,
         frameInput: TimelineFrameInput
     ) {
         seed(snapshot: snapshot, frameInput: frameInput)
-        guard isPinchActive else { return }
-        if frameInput.isPlaying {
+        if isPinchActive, frameInput.isPlaying {
             TimelinePinchSurfaceCoordinator.shared
                 .applyPlaybackProjectFrame(frameInput.playheadFrame)
+            return
+        }
+        if !isPinchActive {
+            renderCurrentGeometryIfNeeded()
         }
     }
 
@@ -2868,20 +3022,22 @@ final class TimelineClipSurfaceHostUIView: UIView,
         activeScaleX = 1
         activeProjectFrame = -1
         activeBaseContentWidth = nil
-        hideAllNodes()
+        // IMPORTANT!! Release keeps the already-presented clip base on screen.
+        // The settled packet updates the same nodes; no blank/materialization
+        // frame is allowed between gestures.
+        renderCurrentGeometryIfNeeded()
     }
 
     private func renderCurrentGeometryIfNeeded() {
-        guard isPinchActive,
-              let lastSnapshot,
+        guard let lastSnapshot,
               let lastFrameInput else {
             return
         }
         render(
             snapshot: lastSnapshot,
             frameInput: lastFrameInput,
-            scaleX: activeScaleX,
-            projectFrame: activeProjectFrame >= 0
+            scaleX: isPinchActive ? activeScaleX : 1,
+            projectFrame: isPinchActive && activeProjectFrame >= 0
                 ? activeProjectFrame
                 : lastFrameInput.playheadFrame
         )
@@ -2893,6 +3049,7 @@ final class TimelineClipSurfaceHostUIView: UIView,
         scaleX: CGFloat,
         projectFrame: Int
     ) {
+        let beginUptime = CACurrentMediaTime()
         guard let config,
               snapshot.totalFrames > 0,
               !snapshot.clips.isEmpty else {
@@ -2923,25 +3080,37 @@ final class TimelineClipSurfaceHostUIView: UIView,
             CATransaction.begin()
             CATransaction.setDisableActions(true)
         }
-        for clip in snapshot.clips {
-            let geometry = projection.geometry(
-                startFrame: clip.startFrame,
-                endFrame: clip.endFrame
+        let candidateRange =
+            TimelineClipVectorSurfacePlan.visibleClipIndexRange(
+                clips: visibilityOrderedClips,
+                frameRange: projection.visibleFrameRange
             )
-            guard geometry.isVisible else { continue }
-            let node = node(for: clip.id)
-            node.configureIfNeeded(
-                clip: clip,
-                documentVersion: snapshot.documentVersion,
-                config: config,
-                configurationGeneration: configurationGeneration
-            )
-            node.apply(screenRect: geometry.screenRect, config: config)
-            node.visibilityGeneration = visibilityGeneration
-            visibleTextCount += node.fixedTextNodeCount
-            visibleArrowCount += node.fixedArrowNodeCount
-            visibleDeleteCount += node.fixedDeleteNodeCount
-            nextVisibleNodes.append(node)
+        if let candidateRange {
+            for index in candidateRange {
+                let clip = visibilityOrderedClips[index]
+                let geometry = projection.geometry(
+                    startFrame: clip.startFrame,
+                    endFrame: clip.endFrame
+                )
+                guard geometry.isVisible else { continue }
+                let node = node(for: clip.id)
+                node.configureIfNeeded(
+                    clip: clip,
+                    documentVersion: snapshot.documentVersion,
+                    config: config,
+                    configurationGeneration: configurationGeneration
+                )
+                node.apply(
+                    screenRect: geometry.screenRect,
+                    config: config,
+                    showsInteractiveChrome: isPinchActive
+                )
+                node.visibilityGeneration = visibilityGeneration
+                visibleTextCount += node.fixedTextNodeCount
+                visibleArrowCount += node.fixedArrowNodeCount
+                visibleDeleteCount += node.fixedDeleteNodeCount
+                nextVisibleNodes.append(node)
+            }
         }
         for node in visibleNodes
         where node.visibilityGeneration != visibilityGeneration {
@@ -2955,6 +3124,12 @@ final class TimelineClipSurfaceHostUIView: UIView,
         fixedTextNodeCount = visibleTextCount
         fixedArrowNodeCount = visibleArrowCount
         fixedDeleteNodeCount = visibleDeleteCount
+        budgetAccumulator.record(
+            beginUptime: beginUptime,
+            projectFrame: projectFrame,
+            visibleNodeCount: visibleNodeCount,
+            isPinchActive: isPinchActive
+        )
     }
 
     private func node(for clipID: String) -> ClipNode {
@@ -2968,13 +3143,13 @@ final class TimelineClipSurfaceHostUIView: UIView,
     }
 
     private func prepareNodesIfNeeded(snapshot: TimelineSnapshot) {
-        guard preparedDocumentVersion != snapshot.documentVersion,
+        guard preparedDocumentVersion == nil,
               let config else {
             return
         }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        for clip in snapshot.clips {
+        for clip in visibilityOrderedClips {
             let node = node(for: clip.id)
             node.configureIfNeeded(
                 clip: clip,
@@ -2997,6 +3172,7 @@ final class TimelineClipSurfaceHostUIView: UIView,
         }
         CATransaction.commit()
         nodesByClipID.removeAll(keepingCapacity: true)
+        visibilityOrderedClips.removeAll(keepingCapacity: true)
         visibleNodes.removeAll(keepingCapacity: true)
         nextVisibleNodes.removeAll(keepingCapacity: true)
         preparedDocumentVersion = nil
