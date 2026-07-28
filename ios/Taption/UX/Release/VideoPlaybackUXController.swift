@@ -276,6 +276,8 @@ final class VideoPlaybackUXController {
     private var scrubSeekDebugTerminalWaitForActiveCount = 0
     private var scrubSeekDebugTerminalNewIssueCount = 0
     private var scrubSeekDebugLastCompletionLatencyMS = 0.0
+    private var scrubSeekDebugLastIssueUptime: TimeInterval = 0
+    private var scrubSeekDebugTerminalSettle = TimelineTerminalScrubSeekSettleRecord()
 
     func resetScrubSeekDecoderDebugSnapshot() {
         scrubSeekLock.lock()
@@ -286,7 +288,59 @@ final class VideoPlaybackUXController {
         scrubSeekDebugTerminalWaitForActiveCount = 0
         scrubSeekDebugTerminalNewIssueCount = 0
         scrubSeekDebugLastCompletionLatencyMS = 0
+        scrubSeekDebugLastIssueUptime = 0
+        scrubSeekDebugTerminalSettle = TimelineTerminalScrubSeekSettleRecord()
         scrubSeekLock.unlock()
+    }
+
+    /// Stage timestamps for the most recent finger-up scrub seek.
+    ///
+    /// Read after the release completion has been observed. `hasObservation`
+    /// is false until then, and callers must fall back to their own wall
+    /// measurement rather than treating an unfilled record as a fast release.
+    func terminalScrubSeekSettleSnapshot() -> TimelineTerminalScrubSeekSettleRecord {
+        scrubSeekLock.lock()
+        defer { scrubSeekLock.unlock() }
+        return scrubSeekDebugTerminalSettle
+    }
+
+    /// Opens a new stage record at finger-up. The lock is already held by the
+    /// caller, which is what keeps the route and the request timestamp from
+    /// describing two different releases.
+    private func beginTerminalScrubSeekSettleLocked(
+        route: TimelineTerminalScrubSeekRoute,
+        requestUptime: TimeInterval
+    ) {
+        scrubSeekDebugTerminalSettle = TimelineTerminalScrubSeekSettleRecord(
+            route: route,
+            completed: false,
+            requestUptime: requestUptime,
+            decoderIssueUptime: 0,
+            decoderCompletionUptime: 0,
+            deliveryUptime: 0
+        )
+    }
+
+    /// Closes the open stage record as its handler is invoked. Only the first
+    /// delivery counts: a replaced or interrupted terminal completion must not
+    /// overwrite the release it superseded.
+    private func recordTerminalScrubSeekDelivery(
+        completed: Bool,
+        decoderIssueUptime: TimeInterval,
+        decoderCompletionUptime: TimeInterval
+    ) {
+        let deliveryUptime = ProcessInfo.processInfo.systemUptime
+        scrubSeekLock.lock()
+        defer { scrubSeekLock.unlock() }
+        guard scrubSeekDebugTerminalSettle.hasRequest,
+              !scrubSeekDebugTerminalSettle.isDelivered else {
+            return
+        }
+        scrubSeekDebugTerminalSettle.completed = completed
+        scrubSeekDebugTerminalSettle.decoderIssueUptime = decoderIssueUptime
+        scrubSeekDebugTerminalSettle.decoderCompletionUptime =
+            decoderCompletionUptime
+        scrubSeekDebugTerminalSettle.deliveryUptime = deliveryUptime
     }
 
     func scrubSeekDecoderDebugSnapshot() -> ScrubSeekDecoderDebugSnapshot {
@@ -338,7 +392,19 @@ final class VideoPlaybackUXController {
             shouldIssueSeek = true
         }
         scrubSeekLock.unlock()
-        interruptedTerminalCompletion?(false)
+        if interruptedTerminalCompletion != nil {
+            #if DEBUG
+            // A new finger-down ended the previous release before its decoder
+            // settled. Close that record as not completed instead of leaving it
+            // open, so a later reader cannot mistake it for the current one.
+            recordTerminalScrubSeekDelivery(
+                completed: false,
+                decoderIssueUptime: 0,
+                decoderCompletionUptime: 0
+            )
+            #endif
+            interruptedTerminalCompletion?(false)
+        }
 
         // Pause once at scrub-session entry. The old recursive completion path
         // called `pause()` for every decoded preview frame, repeatedly draining
@@ -374,7 +440,23 @@ final class VideoPlaybackUXController {
         tolerance: CMTime,
         completionHandler: @escaping @Sendable (Bool) -> Void
     ) {
+        #if DEBUG
+        let terminalRequestUptime = ProcessInfo.processInfo.systemUptime
+        #endif
         guard let player else {
+            #if DEBUG
+            scrubSeekLock.lock()
+            beginTerminalScrubSeekSettleLocked(
+                route: .playerUnavailable,
+                requestUptime: terminalRequestUptime
+            )
+            scrubSeekLock.unlock()
+            recordTerminalScrubSeekDelivery(
+                completed: false,
+                decoderIssueUptime: 0,
+                decoderCompletionUptime: terminalRequestUptime
+            )
+            #endif
             completionHandler(false)
             return
         }
@@ -456,10 +538,30 @@ final class VideoPlaybackUXController {
             pendingScrubSeek = nil
             shouldIssueSeek = true
         }
+        #if DEBUG
+        beginTerminalScrubSeekSettleLocked(
+            route: TimelineTerminalScrubSeekSettleRecord.route(
+                preemptsActiveSeek: shouldCancelActiveSeek,
+                reusesCompletedSeek: reusesCompletedSeek,
+                issuesNewSeek: shouldIssueSeek
+            ),
+            requestUptime: terminalRequestUptime
+        )
+        #endif
         scrubSeekLock.unlock()
         replacedTerminalCompletion?(false)
 
         if reusesCompletedSeek {
+            #if DEBUG
+            // The decode finished before finger-up, so the release owes the
+            // decoder nothing: settle is zero by construction and this hands
+            // the caller its answer on the calling thread.
+            recordTerminalScrubSeekDelivery(
+                completed: true,
+                decoderIssueUptime: 0,
+                decoderCompletionUptime: terminalRequestUptime
+            )
+            #endif
             completionHandler(true)
             return
         }
@@ -504,6 +606,9 @@ final class VideoPlaybackUXController {
         let issuedUptime = ProcessInfo.processInfo.systemUptime
         scrubSeekLock.lock()
         scrubSeekDebugIssuedCount += 1
+        // Only one scrub seek is ever in flight, so the newest issue is the one
+        // whose completion resolves any registered terminal request.
+        scrubSeekDebugLastIssueUptime = issuedUptime
         scrubSeekLock.unlock()
         #endif
         scrubSeekQueue.async { [weak self] in
@@ -559,6 +664,10 @@ final class VideoPlaybackUXController {
     ) {
         let next: ScrubSeekRequest?
         let terminalCompletion: ScrubSeekCompletionBox?
+        #if DEBUG
+        let completionUptime = ProcessInfo.processInfo.systemUptime
+        var terminalIssueUptime: TimeInterval = 0
+        #endif
         scrubSeekLock.lock()
         guard scrubSeekGeneration == generation else {
             scrubSeekLock.unlock()
@@ -567,6 +676,9 @@ final class VideoPlaybackUXController {
         if let terminalScrubSeek,
            Self.requestsMatch(terminalScrubSeek.request, request) {
             terminalCompletion = terminalScrubSeek.completion
+            #if DEBUG
+            terminalIssueUptime = scrubSeekDebugLastIssueUptime
+            #endif
             self.terminalScrubSeek = nil
             activeScrubSeek = nil
             pendingScrubSeek = nil
@@ -587,6 +699,13 @@ final class VideoPlaybackUXController {
         scrubSeekLock.unlock()
 
         if let terminalCompletion {
+            #if DEBUG
+            recordTerminalScrubSeekDelivery(
+                completed: completed,
+                decoderIssueUptime: terminalIssueUptime,
+                decoderCompletionUptime: completionUptime
+            )
+            #endif
             terminalCompletion(completed)
             return
         }
@@ -610,7 +729,16 @@ final class VideoPlaybackUXController {
         completedScrubSeek = nil
         terminalScrubSeek = nil
         scrubSeekLock.unlock()
-        terminalCompletion?(false)
+        if terminalCompletion != nil {
+            #if DEBUG
+            recordTerminalScrubSeekDelivery(
+                completed: false,
+                decoderIssueUptime: 0,
+                decoderCompletionUptime: 0
+            )
+            #endif
+            terminalCompletion?(false)
+        }
     }
 
     private static func requestsMatch(

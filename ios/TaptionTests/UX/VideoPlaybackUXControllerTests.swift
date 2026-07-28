@@ -3,6 +3,25 @@ import Foundation
 import Testing
 @testable import Taption
 
+/// Seek completions arrive on AVFoundation's callback context, so the test's
+/// observation has to be as thread safe as the production handler.
+private final class ScrubSeekCompletionRecorder: @unchecked Sendable {
+    private let lock = NSLock()
+    private var storage: [Bool] = []
+
+    var values: [Bool] {
+        lock.lock()
+        defer { lock.unlock() }
+        return storage
+    }
+
+    func record(_ completed: Bool) {
+        lock.lock()
+        storage.append(completed)
+        lock.unlock()
+    }
+}
+
 struct VideoPlaybackUXControllerTests {
     @Test func scrubEntrySkipsRedundantPauseForAnAlreadyPausedPlayer() {
         #expect(!ScrubSeekPlayerPausePolicy.requiresPause(
@@ -95,6 +114,52 @@ struct VideoPlaybackUXControllerTests {
         controller.seek(to: CMTime(seconds: 1, preferredTimescale: 600), tolerance: .zero)
 
         #expect(controller.isPlaying == false)
+    }
+
+    /// Every finger-up must leave a readable stage record, including the paths
+    /// that answer inline. Without one the release reader has nothing to fall
+    /// back on but the conflated wall measurement.
+    @Test func terminalScrubSeekWithoutPlayerIsAnsweredInlineAndStillRecorded() {
+        let controller = VideoPlaybackUXController()
+        let completions = ScrubSeekCompletionRecorder()
+
+        controller.finishScrubSeek(
+            to: CMTime(seconds: 1, preferredTimescale: 600),
+            tolerance: .zero,
+            completionHandler: { completed in completions.record(completed) }
+        )
+
+        let settle = controller.terminalScrubSeekSettleSnapshot()
+
+        #expect(completions.values == [false])
+        #expect(settle.route == .playerUnavailable)
+        #expect(settle.route.deliversInline)
+        #expect(settle.hasObservation)
+        #expect(settle.completed == false)
+        #expect(!settle.issuedDecoderSeek)
+        #expect(settle.decoderSettleMilliseconds >= 0)
+        #expect(settle.handlerLatencyMilliseconds < 100)
+    }
+
+    /// Resetting the decoder counters must also drop the previous release's
+    /// stage record; a stale record read as the current one would report a
+    /// settle that belongs to another gesture.
+    @Test func decoderDebugResetClearsThePreviousTerminalSettleRecord() {
+        let controller = VideoPlaybackUXController()
+        controller.finishScrubSeek(
+            to: CMTime(seconds: 1, preferredTimescale: 600),
+            tolerance: .zero,
+            completionHandler: { _ in }
+        )
+
+        #expect(controller.terminalScrubSeekSettleSnapshot().hasObservation)
+
+        controller.resetScrubSeekDecoderDebugSnapshot()
+        let cleared = controller.terminalScrubSeekSettleSnapshot()
+
+        #expect(cleared.route == .none)
+        #expect(!cleared.hasRequest)
+        #expect(!cleared.hasObservation)
     }
 
     @Test func prerollForImmediatePlaybackRequiresPreparedPlayer() {

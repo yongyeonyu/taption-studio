@@ -197,4 +197,136 @@ struct TimelineScrubSeekCoalescerTests {
         #expect(telemetry.intermediateSeekCount == 0)
         #expect(telemetry.finish(finalTargetFrame: 40) == nil)
     }
+
+    /// Build 653's 0% lane reported one 5292.835 ms number for a release whose
+    /// AVPlayer completion measured 7.39 ms. Reproduce that shape and prove the
+    /// stages separate: the decoder gate must see the decode, not the wait for
+    /// a main-actor turn.
+    @Test func terminalSettleSeparatesDecoderSettleFromMainActorDelivery() {
+        let record = TimelineTerminalScrubSeekSettleRecord(
+            route: .awaitedActiveSeek,
+            completed: true,
+            requestUptime: 100.000,
+            decoderIssueUptime: 99.998,
+            decoderCompletionUptime: 100.005_39,
+            deliveryUptime: 100.005_40
+        )
+
+        #expect(record.hasObservation)
+        #expect(record.issuedDecoderSeek)
+        #expect(record.observedDecoderCompletion)
+        // The decode itself started before finger-up because the release
+        // adopted the identical in-flight request.
+        #expect(abs(record.decoderDurationMilliseconds - 7.39) < 0.001)
+        #expect(abs(record.decoderSettleMilliseconds - 5.39) < 0.001)
+        #expect(record.decoderSettleMilliseconds <= 100)
+        #expect(abs(record.completionDeliveryMilliseconds - 0.01) < 0.001)
+        #expect(abs(record.handlerLatencyMilliseconds - 5.40) < 0.001)
+        // Everything past delivery is main-thread occupancy, not seek work.
+        #expect(
+            abs(
+                record.mainActorPublishMilliseconds(observedUptime: 105.292_835)
+                    - 5_287.435
+            ) < 0.01
+        )
+    }
+
+    /// A release that reused an already decoded frame owes the decoder nothing
+    /// and is answered on the calling thread, so it must not be compared with
+    /// an asynchronous route as if both measured the same thing.
+    @Test func reusedTerminalSettleCostsNoDecoderTimeAndDeliversInline() {
+        let record = TimelineTerminalScrubSeekSettleRecord(
+            route: .reusedCompletedSeek,
+            completed: true,
+            requestUptime: 50.0,
+            decoderIssueUptime: 0,
+            decoderCompletionUptime: 50.0,
+            deliveryUptime: 50.002_6
+        )
+
+        #expect(record.route.deliversInline)
+        #expect(!record.issuedDecoderSeek)
+        #expect(record.decoderDurationMilliseconds == 0)
+        #expect(record.decoderSettleMilliseconds == 0)
+        #expect(abs(record.handlerLatencyMilliseconds - 2.6) < 0.001)
+        #expect(TimelineTerminalScrubSeekRoute.awaitedActiveSeek.deliversInline == false)
+        #expect(TimelineTerminalScrubSeekRoute.playerUnavailable.deliversInline)
+    }
+
+    /// Fail-closed: an unfilled or interrupted record must never read as a fast
+    /// release. `hasObservation` is the only permission to replace the caller's
+    /// own wall measurement.
+    @Test func unfilledOrInterruptedTerminalSettleRefusesToLookFast() {
+        let empty = TimelineTerminalScrubSeekSettleRecord()
+
+        #expect(empty.route == .none)
+        #expect(!empty.hasRequest)
+        #expect(!empty.isDelivered)
+        #expect(!empty.hasObservation)
+        #expect(empty.decoderSettleMilliseconds == 0)
+        #expect(empty.handlerLatencyMilliseconds == 0)
+        #expect(empty.mainActorPublishMilliseconds(observedUptime: 12.0) == 0)
+
+        // Finger-down interrupted the release before its decoder settled.
+        let interrupted = TimelineTerminalScrubSeekSettleRecord(
+            route: .awaitedActiveSeek,
+            completed: false,
+            requestUptime: 10.0,
+            decoderIssueUptime: 0,
+            decoderCompletionUptime: 0,
+            deliveryUptime: 10.5
+        )
+
+        #expect(interrupted.hasObservation)
+        #expect(!interrupted.observedDecoderCompletion)
+        #expect(!interrupted.completed)
+        #expect(interrupted.decoderSettleMilliseconds == 0)
+        #expect(abs(interrupted.handlerLatencyMilliseconds - 500) < 0.001)
+
+        // A record still open at read time cannot be scored either.
+        let pending = TimelineTerminalScrubSeekSettleRecord(
+            route: .issuedNewSeek,
+            completed: false,
+            requestUptime: 10.0,
+            decoderIssueUptime: 10.001,
+            decoderCompletionUptime: 0,
+            deliveryUptime: 0
+        )
+
+        #expect(pending.hasRequest)
+        #expect(!pending.isDelivered)
+        #expect(!pending.hasObservation)
+        #expect(pending.completionDeliveryMilliseconds == 0)
+    }
+
+    @Test func terminalRouteClassificationMatchesTheFinishDecision() {
+        #expect(
+            TimelineTerminalScrubSeekSettleRecord.route(
+                preemptsActiveSeek: true,
+                reusesCompletedSeek: false,
+                issuesNewSeek: true
+            ) == .preemptedActiveSeek
+        )
+        #expect(
+            TimelineTerminalScrubSeekSettleRecord.route(
+                preemptsActiveSeek: false,
+                reusesCompletedSeek: true,
+                issuesNewSeek: false
+            ) == .reusedCompletedSeek
+        )
+        #expect(
+            TimelineTerminalScrubSeekSettleRecord.route(
+                preemptsActiveSeek: false,
+                reusesCompletedSeek: false,
+                issuesNewSeek: false
+            ) == .awaitedActiveSeek
+        )
+        #expect(
+            TimelineTerminalScrubSeekSettleRecord.route(
+                preemptsActiveSeek: false,
+                reusesCompletedSeek: false,
+                issuesNewSeek: true
+            ) == .issuedNewSeek
+        )
+    }
 }

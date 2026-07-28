@@ -1849,6 +1849,19 @@ extension ContentViewModel {
                     surfaceRole: "subtitle_frame_track"
                 )
             let tierB = probe.stop()
+            // The release completion is delivered from AVFoundation's callback
+            // context on every route except the inline ones, so an awaiting
+            // main-actor caller cannot observe it until the main run loop turns.
+            // Measure that occupancy across the wait: it is the only way to tell
+            // a slow decoder from a blocked main thread, and build 653's
+            // 5292.835 ms release lived entirely in this window while its
+            // decoder completion measured 7.39 ms. Never restart a window
+            // another owner armed; report no observation instead of stealing
+            // theirs.
+            let releaseStallProbeArmed = !MainActorStallProbe.shared.isArmed
+            if releaseStallProbeArmed {
+                MainActorStallProbe.shared.begin()
+            }
             let releaseSeekStarted = ProcessInfo.processInfo.systemUptime
             var releaseRequestReturnedUptime = releaseSeekStarted
             var releaseImmediateCommittedFrame = videoState.currentFrame
@@ -1871,16 +1884,38 @@ extension ContentViewModel {
                 releaseRequestReturnedUptime =
                     ProcessInfo.processInfo.systemUptime
             }
+            let releaseObservedUptime = ProcessInfo.processInfo.systemUptime
+            let releaseStallSnapshot = releaseStallProbeArmed
+                ? MainActorStallProbe.shared.end()
+                : MainActorStallSnapshot()
             let releaseRequestWallMS = max(
                 0,
                 releaseRequestReturnedUptime - releaseSeekStarted
             ) * 1_000
             let releaseSeekCompletionMS = max(
                 0,
-                ProcessInfo.processInfo.systemUptime - releaseSeekStarted
+                releaseObservedUptime - releaseSeekStarted
             ) * 1_000
             let releaseDecoderSnapshot =
                 playbackController.scrubSeekDecoderDebugSnapshot()
+            let releaseSettle =
+                playbackController.terminalScrubSeekSettleSnapshot()
+            // Fail closed: the stage record only replaces the conflated wall
+            // measurement when this release actually filled it in and AVPlayer
+            // reported the decode finished. An unfilled record reads as zero,
+            // which must never be mistaken for a fast release.
+            let releaseSettleStageObserved =
+                releaseSettle.hasObservation
+                && releaseSettle.observedDecoderCompletion
+                && releaseSettle.completed
+            let releaseDecoderSettleMS = releaseSettleStageObserved
+                ? releaseSettle.decoderSettleMilliseconds
+                : releaseSeekCompletionMS
+            let releaseMainActorPublishMS = releaseSettle.isDelivered
+                ? releaseSettle.mainActorPublishMilliseconds(
+                    observedUptime: releaseObservedUptime
+                )
+                : 0
             let releaseImmediateFrameMatched =
                 releaseImmediateCommittedFrame == releaseTargetFrame
             let releaseFrameMatched =
@@ -2058,9 +2093,12 @@ extension ContentViewModel {
             let releaseCommitPassed =
                 releaseFrameMatched
                 && releaseSeekCompleted
+            // The budget judges decoder settle, which is finger-up until the
+            // exact release frame is decoded. Delivery and main-actor
+            // scheduling are reported beside it instead of inside it.
             let releaseDecoderSettleBudgetPassed =
                 releaseCommitPassed
-                && releaseSeekCompletionMS <= releaseSeekCompletionBudgetMS
+                && releaseDecoderSettleMS <= releaseSeekCompletionBudgetMS
             let lanePassed =
                 dragPathPassed
                 && releaseCommitPassed
@@ -2336,8 +2374,47 @@ extension ContentViewModel {
                 ),
                 "release_committed_frame": .int(videoState.currentFrame),
                 "release_seek_completed": .bool(releaseSeekCompleted),
+                // Kept for existing report parsers. It is finger-up until an
+                // awaiting main actor observed the completion, so it sums the
+                // four stages emitted below.
                 "release_seek_completion_ms": .double(releaseSeekCompletionMS),
                 "release_request_wall_ms": .double(releaseRequestWallMS),
+                "release_terminal_route": .string(releaseSettle.route.rawValue),
+                "release_terminal_route_delivers_inline": .bool(
+                    releaseSettle.route.deliversInline
+                ),
+                "release_settle_stage_observed": .bool(
+                    releaseSettleStageObserved
+                ),
+                "release_decoder_settle_ms": .double(releaseDecoderSettleMS),
+                "release_decoder_duration_ms": .double(
+                    releaseSettle.decoderDurationMilliseconds
+                ),
+                "release_completion_delivery_ms": .double(
+                    releaseSettle.completionDeliveryMilliseconds
+                ),
+                "release_handler_latency_ms": .double(
+                    releaseSettle.handlerLatencyMilliseconds
+                ),
+                "release_main_actor_publish_ms": .double(
+                    releaseMainActorPublishMS
+                ),
+                "release_main_actor_observed": .bool(releaseStallProbeArmed),
+                "release_main_actor_pass_count": .int(
+                    releaseStallSnapshot.passCount
+                ),
+                "release_main_actor_busy_max_ms": .double(
+                    releaseStallSnapshot.busyMaxMilliseconds
+                ),
+                "release_main_actor_busy_total_ms": .double(
+                    releaseStallSnapshot.busyTotalMilliseconds
+                ),
+                "release_main_actor_stall_pass_count": .int(
+                    releaseStallSnapshot.stallPassCount
+                ),
+                "release_main_actor_worst_attribution": .string(
+                    releaseStallSnapshot.worstAttribution
+                ),
                 "release_last_decoder_completion_latency_ms": .double(
                     releaseDecoderSnapshot.lastCompletionLatencyMilliseconds
                 ),

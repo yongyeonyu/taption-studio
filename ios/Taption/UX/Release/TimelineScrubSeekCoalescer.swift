@@ -203,3 +203,122 @@ enum TimelineScrubSeekPerformancePolicy {
         return 1
     }
 }
+
+/// Which decision the finger-up (terminal) scrub seek took.
+///
+/// Two of these routes hand the caller its completion synchronously on the
+/// input thread; the rest deliver it from AVFoundation's completion context and
+/// therefore need a main-actor turn before any awaiting caller observes it. A
+/// release measured without the route conflates those cases.
+nonisolated enum TimelineTerminalScrubSeekRoute: String, Equatable, Sendable {
+    case none = "none"
+    /// The identical exact frame had already finished decoding before finger-up.
+    case reusedCompletedSeek = "reused_completed_seek"
+    /// An obsolete in-flight decode was cancelled and replaced by the release.
+    case preemptedActiveSeek = "preempted_active_seek"
+    /// The identical exact request was already decoding; its completion is the
+    /// release completion.
+    case awaitedActiveSeek = "awaited_active_seek"
+    /// Nothing was in flight, so the release started the decode itself.
+    case issuedNewSeek = "issued_new_seek"
+    /// No player was attached; the caller was answered inline as not completed.
+    case playerUnavailable = "player_unavailable"
+
+    /// Routes answered on the calling thread, with no AVFoundation callback and
+    /// no main-actor hop between the decoder and the caller.
+    var deliversInline: Bool {
+        self == .reusedCompletedSeek || self == .playerUnavailable
+    }
+}
+
+/// Stage timestamps for one finger-up scrub seek.
+///
+/// Build 653 reported `release_seek_completion_ms = 5292.835` on the 0% lane
+/// while the same release recorded a 7.39 ms AVPlayer completion latency, an
+/// exact immediate frame/model commit and zero retained-layer mismatches. That
+/// single number timed finger-up until an awaiting main-actor continuation
+/// resumed, so it summed decoder settle, completion delivery and main-actor
+/// scheduling into one value whose meaning also changed with the route. Keeping
+/// the stages apart is what lets the 100 ms decoder gate mean the decoder.
+///
+/// All fields are monotonic `systemUptime` readings; zero means "not observed".
+nonisolated struct TimelineTerminalScrubSeekSettleRecord: Equatable, Sendable {
+    /// Which finish path serviced the release.
+    var route: TimelineTerminalScrubSeekRoute = .none
+    /// AVPlayer's own completion verdict for the resolving seek.
+    var completed = false
+    /// Finger-up, taken as `finishScrubSeek` is entered.
+    var requestUptime: TimeInterval = 0
+    /// When the resolving seek was handed to AVPlayer. This can precede
+    /// `requestUptime` when the release adopted an already running decode.
+    var decoderIssueUptime: TimeInterval = 0
+    /// When AVPlayer invoked the resolving seek's completion handler.
+    var decoderCompletionUptime: TimeInterval = 0
+    /// When the caller's release handler actually ran.
+    var deliveryUptime: TimeInterval = 0
+
+    static func route(
+        preemptsActiveSeek: Bool,
+        reusesCompletedSeek: Bool,
+        issuesNewSeek: Bool
+    ) -> TimelineTerminalScrubSeekRoute {
+        if preemptsActiveSeek {
+            return .preemptedActiveSeek
+        }
+        if reusesCompletedSeek {
+            return .reusedCompletedSeek
+        }
+        return issuesNewSeek ? .issuedNewSeek : .awaitedActiveSeek
+    }
+
+    var hasRequest: Bool { requestUptime > 0 }
+    var isDelivered: Bool { deliveryUptime > 0 }
+    var issuedDecoderSeek: Bool { decoderIssueUptime > 0 }
+    var observedDecoderCompletion: Bool { decoderCompletionUptime > 0 }
+
+    /// A record is only usable when the release was seen and answered.
+    var hasObservation: Bool {
+        hasRequest && isDelivered && deliveryUptime >= requestUptime
+    }
+
+    /// How long AVPlayer spent on the resolving decode itself.
+    var decoderDurationMilliseconds: Double {
+        guard issuedDecoderSeek, observedDecoderCompletion else { return 0 }
+        return Self.milliseconds(from: decoderIssueUptime, to: decoderCompletionUptime)
+    }
+
+    /// Finger-up until the decoder held the exact release frame. This is the
+    /// value the 100 ms release gate judges; an adopted or reused decode that
+    /// was already finished costs zero.
+    var decoderSettleMilliseconds: Double {
+        guard hasRequest, observedDecoderCompletion else { return 0 }
+        return Self.milliseconds(from: requestUptime, to: decoderCompletionUptime)
+    }
+
+    /// Decoder completion until the caller's handler ran.
+    var completionDeliveryMilliseconds: Double {
+        guard observedDecoderCompletion, isDelivered else { return 0 }
+        return Self.milliseconds(from: decoderCompletionUptime, to: deliveryUptime)
+    }
+
+    /// Finger-up until the caller's handler ran.
+    var handlerLatencyMilliseconds: Double {
+        guard hasObservation else { return 0 }
+        return Self.milliseconds(from: requestUptime, to: deliveryUptime)
+    }
+
+    /// Handler until an awaiting main actor observed it. Everything this
+    /// measures is main-thread occupancy, not seek work.
+    func mainActorPublishMilliseconds(observedUptime: TimeInterval) -> Double {
+        guard isDelivered else { return 0 }
+        return Self.milliseconds(from: deliveryUptime, to: observedUptime)
+    }
+
+    private static func milliseconds(
+        from start: TimeInterval,
+        to end: TimeInterval
+    ) -> Double {
+        guard start.isFinite, end.isFinite else { return 0 }
+        return max(0, end - start) * 1_000
+    }
+}
