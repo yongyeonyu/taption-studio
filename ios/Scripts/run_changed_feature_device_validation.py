@@ -311,6 +311,7 @@ OWNER_RULES = [
             "ios/Taption/UI/Release/ContentViewModel+WaveformProjectIdentity.swift",
             "ios/Taption/UI/Release/ContentViewModel+WaveformProjectPersistence.swift",
             "ios/Taption/UI/Release/ContentViewModel+WaveformProjectPersistenceScheduling.swift",
+            "ios/Taption/UI/Release/ContentViewModel+WaveformProjectFileRestore.swift",
             "ios/Taption/UI/Release/ContentViewModel+WaveformProjectRestore.swift",
             "ios/Taption/UI/Release/ContentViewModel+WaveformProjectRestorePreparation.swift",
             "ios/Taption/UI/Release/ContentViewModel+WaveformProjectSavePreparation.swift",

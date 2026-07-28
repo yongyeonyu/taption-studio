@@ -1,29 +1,11 @@
 import Foundation
 
-/// Project-bound synchronous waveform restoration and application.
+/// Exact project-bound synchronous waveform restoration and application.
 ///
-/// This owner validates project waveform identity and applies zero-extraction
-/// restores. Large-bundle preparation stays away from MainActor in its
-/// dedicated owner.
+/// This owner validates an already-resolved project waveform fingerprint and
+/// applies zero-extraction restores. Direct file URL adaptation and large-bundle
+/// preparation stay in their dedicated owners.
 extension ContentViewModel {
-    /// Restores the project-bundled canonical waveform (if valid) directly into
-    /// the presentation, proving a zero-extraction fast path on reopen. Returns
-    /// `false` — leaving the normal extraction path to run — when no project is
-    /// loaded, the media has no canonical identity, or the bundle is missing /
-    /// stale / corrupt (fail-closed).
-    @discardableResult
-    func restoreProjectBundledWaveformPeaksIfPossible(url: URL, requestID: UUID) -> Bool {
-        guard let fingerprint = WaveformAsyncLoader.canonicalMediaCacheKey(for: url),
-              !fingerprint.isEmpty else {
-            return false
-        }
-        return restoreProjectBundledWaveformPeaksIfPossible(
-            fingerprint: fingerprint,
-            sourceID: AutomationLogger.pathTail(url),
-            requestID: requestID
-        )
-    }
-
     /// Restores an exact project waveform for either a canonical file or an NLE
     /// composition signature. A clip/source/timeline mismatch fails closed and
     /// leaves the caller on the existing extraction path.

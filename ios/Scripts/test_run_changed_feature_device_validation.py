@@ -304,6 +304,7 @@ class ChangedFeatureDeviceValidationTests(unittest.TestCase):
     def test_waveform_project_persistence_and_restore_changes_select_waveform_vad_plans(self) -> None:
         changed_files = (
             "ios/Taption/UI/Release/ContentViewModel+WaveformProjectPersistence.swift",
+            "ios/Taption/UI/Release/ContentViewModel+WaveformProjectFileRestore.swift",
             "ios/Taption/UI/Release/ContentViewModel+WaveformProjectRestore.swift",
         )
         for changed_file in changed_files:
