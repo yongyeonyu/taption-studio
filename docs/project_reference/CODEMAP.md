@@ -134,7 +134,10 @@
   - NLE multisource waveform placeholder, player-ready deferred reload,
     derived timeline assembly and extraction fallback orchestration
 - `ios/Taption/UI/Release/ContentViewModel+WaveformSpeechRegions.swift`
-  - URL, asset and combined waveform/VAD request construction and task dispatch
+  - URL and asset VAD request construction plus single-result task dispatch
+- `ios/Taption/UI/Release/ContentViewModel+WaveformSpeechRegionCombinedLoad.swift`
+  - combined waveform/VAD request construction, project-cache restoration,
+    diagnostics and asynchronous result dispatch
 - `ios/Taption/UI/Release/ContentViewModel+WaveformSpeechRegionScheduling.swift`
   - VAD load-state admission and reason-aware immediate or deferred request
     scheduling
@@ -160,10 +163,11 @@
 - `ios/Taption/UI/Release/ContentViewModel+WaveformProjectPersistence.swift`
   - durable project waveform/VAD asset save, fingerprint, recovery and
     fail-closed restore paths; live waveform extraction remains in
-    `ContentViewModel+Waveform.swift`, VAD execution remains in
-    `ContentViewModel+WaveformSpeechRegions.swift`, scheduling remains in
-    `ContentViewModel+WaveformSpeechRegionScheduling.swift`, and progress
-    remains in `ContentViewModel+WaveformSpeechRegionProgress.swift`
+    `ContentViewModel+Waveform.swift`, single VAD execution remains in
+    `ContentViewModel+WaveformSpeechRegions.swift`, combined execution remains
+    in `ContentViewModel+WaveformSpeechRegionCombinedLoad.swift`, scheduling
+    remains in `ContentViewModel+WaveformSpeechRegionScheduling.swift`, and
+    progress remains in `ContentViewModel+WaveformSpeechRegionProgress.swift`
 - `ios/Taption/UI/Release/SegmentTimelineBlockView.swift`
   - subtitle segment block fallback surface and hit/label composition; the
     active edit target covers stale retained text and owns one top-aligned text
