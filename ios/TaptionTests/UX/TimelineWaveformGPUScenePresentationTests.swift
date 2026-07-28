@@ -13,22 +13,38 @@ import XCTest
 final class TimelineWaveformGPUScenePresentationTests: XCTestCase {
     // MARK: - Present mode A/B switch
 
-    func testPresentModeDefaultsToTransactionContract() {
+    func testPresentModeDefaultsToImmediateAfterModeAFailedItsDrawableGate() {
+        // Build 656 field measurement, 177 drawable-stall records in one
+        // session: drawable_wait_ms p50 5.94 / p95 11.42 / max 14.78 against
+        // the 4.167 ms synchronous budget, with schedule_wait_ms 0,
+        // drawable_nil_count 0 and in_flight_frames 0 throughout. The published
+        // fallback criterion for the A/B was drawable_wait_max_ms < 4.167, so
+        // mode A is out of the default position and mode B takes it.
+        XCTAssertGreaterThan(
+            5.94,
+            TimelineWaveformGPUSceneRenderSampling.interactionBudgetMilliseconds,
+            "the measured p50 wait alone exceeds the synchronous input budget"
+        )
         XCTAssertEqual(
             TimelineWaveformGPUScenePresentModePolicy.defaultMode,
-            .transaction
+            .immediate
         )
         XCTAssertEqual(
             TimelineWaveformGPUScenePresentModePolicy.mode(forRawValue: nil),
-            .transaction,
-            "an unset AISS_METAL_PRESENT_MODE keeps the documented contract"
+            .immediate,
+            "an unset AISS_METAL_PRESENT_MODE takes the measured-faster arm"
         )
         XCTAssertEqual(
             TimelineWaveformGPUScenePresentModePolicy.mode(
                 forRawValue: "unrecognized"
             ),
+            .immediate,
+            "an unparseable override must not silently pick the other arm"
+        )
+        XCTAssertEqual(
+            TimelineWaveformGPUScenePresentModePolicy.mode(forRawValue: "a"),
             .transaction,
-            "an unparseable override must not silently pick the A/B arm"
+            "mode A stays selectable for re-measurement"
         )
     }
 

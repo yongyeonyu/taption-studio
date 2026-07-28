@@ -25,6 +25,64 @@ nonisolated enum TimelineLiveSurfacePresentationPolicy {
     static let videoPreviewInputDispatchInterval: TimeInterval = 0
     static let videoPreviewInputFrameDelta = 1
 
+    static let clipLaneRole = "waveform_clip_overlay"
+
+    /// Every timeline page that must translate with the shared project frame.
+    ///
+    /// IMPORTANT!! Membership here is the whole difference between a lane that
+    /// moves inside the render-clock tick and a lane that waits for a SwiftUI
+    /// view update. A role that is absent falls back to
+    /// `.offset(x: driver.contentOffsetX)`, which publishes an
+    /// `ObservableObject` and therefore lands in a *later* view-update pass, and
+    /// it is never registered with `TimelinePinchSurfaceCoordinator`, so pinch
+    /// can neither hide its raster nor include it in the atomic commit barrier.
+    ///
+    /// `waveform_clip_overlay` was split out of `waveform_panel` into its own
+    /// retained page after this list was written and was never added, so the
+    /// clip lane silently left the retained path: build 656 field pinch records
+    /// all report `retained_surface_roles = subtitle_frame_track,waveform_panel`
+    /// with `retained_surface_count = 2`. That is the measured cause of the clip
+    /// boxes standing still under a drag while the ruler/waveform/subtitle lanes
+    /// moved, and of the duplicated clip highlight after a zoom (the stale
+    /// SwiftUI clip page stayed visible on top of `clip_segment_vector_geometry`
+    /// instead of being hidden for the gesture).
+    static let gpuResidentBaseSurfaceRoles: Set<String> = [
+        "waveform_panel",
+        clipLaneRole,
+        "subtitle_frame_track"
+    ]
+
+    /// Launch-frozen A/B for the clip lane rejoining the retained path.
+    ///
+    /// Moving the clip page into a `UIHostingController` also moves its trim
+    /// handles, cut-delete controls and drag recognizers into that hosted view.
+    /// The subtitle page has shipped that exact nesting for a long time, but
+    /// clip-lane gesture behavior is a physical-device fact, not a simulator
+    /// one. `AISS_NLE_CLIP_RETAINED_LANE=0` restores the previous SwiftUI
+    /// offset path without a rebuild, so a device regression has an immediate
+    /// answer instead of blocking on one.
+    static let clipLaneUsesRetainedPath: Bool = {
+        guard let rawValue = getenv("AISS_NLE_CLIP_RETAINED_LANE") else {
+            return true
+        }
+        switch String(cString: rawValue)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased() {
+        case "0", "false", "no", "off":
+            return false
+        default:
+            return true
+        }
+    }()
+
+    static func isRetainedLaneRole(_ surfaceRole: String) -> Bool {
+        guard gpuResidentBaseSurfaceRoles.contains(surfaceRole) else {
+            return false
+        }
+        guard surfaceRole == clipLaneRole else { return true }
+        return clipLaneUsesRetainedPath
+    }
+
     /// The retained host is viewport-clipped and materializes only bounded
     /// resident pages. It never allocates a full-timeline texture.
     static func usesGPUResidentBaseSurface(
@@ -32,10 +90,7 @@ nonisolated enum TimelineLiveSurfacePresentationPolicy {
         viewportWidth: CGFloat,
         surfaceRole: String
     ) -> Bool {
-        switch surfaceRole {
-        case "waveform_panel", "subtitle_frame_track":
-            break
-        default:
+        guard isRetainedLaneRole(surfaceRole) else {
             return false
         }
         guard contentWidth.isFinite,
@@ -86,6 +141,75 @@ nonisolated enum TimelineLiveSurfacePresentationPolicy {
         materializedIdentity: TimelineLiveSurfaceMaterializationIdentity?
     ) -> Bool {
         !isLiveTranslationActive || currentIdentity != materializedIdentity
+    }
+}
+
+/// One retained lane's last presented project frame and translation.
+nonisolated struct TimelineRetainedLaneFrameSample: Equatable, Sendable {
+    let role: String
+    let projectFrame: Int
+    let contentOffsetX: CGFloat
+
+    init(role: String, projectFrame: Int, contentOffsetX: CGFloat) {
+        self.role = role
+        self.projectFrame = projectFrame
+        self.contentOffsetX = contentOffsetX.isFinite ? contentOffsetX : 0
+    }
+}
+
+/// Drag/pan counterpart of the pinch coordinator's `surface_frame_match`.
+///
+/// IMPORTANT!! `timeline_pinch_gpu_transform_budget` proves every lane consumed
+/// one project frame, but it only exists for pinch. Ordinary drag and pan had
+/// no per-lane check at all, which is why the clip lane could sit on the
+/// SwiftUI offset path — outside the render-clock tick and outside the pinch
+/// coordinator — through an entire release without a single failing record.
+/// This comparison closes that hole: it is evaluated after a tick has completed
+/// so a lane that has not yet been updated in the current tick cannot register
+/// as a false mismatch.
+nonisolated enum TimelineRetainedLaneFrameSyncPolicy {
+    /// Sub-half-point differences map to the same device pixel at 2x.
+    static let contentOffsetTolerance: CGFloat = 0.5
+    /// The contract is exact: every lane shows the same project frame.
+    static let allowedFrameSpan = 0
+
+    static func frameSpan(_ samples: [TimelineRetainedLaneFrameSample]) -> Int {
+        let frames = samples.map(\.projectFrame).filter { $0 >= 0 }
+        guard let minimum = frames.min(), let maximum = frames.max() else {
+            return 0
+        }
+        return maximum - minimum
+    }
+
+    static func contentOffsetSpan(
+        _ samples: [TimelineRetainedLaneFrameSample]
+    ) -> CGFloat {
+        let offsets = samples.map(\.contentOffsetX).filter(\.isFinite)
+        guard let minimum = offsets.min(), let maximum = offsets.max() else {
+            return 0
+        }
+        return maximum - minimum
+    }
+
+    /// A single lane is trivially synchronized; two or more must agree exactly
+    /// on the frame and within one device pixel on the translation.
+    static func isSynchronized(
+        _ samples: [TimelineRetainedLaneFrameSample]
+    ) -> Bool {
+        guard samples.count > 1 else { return true }
+        return frameSpan(samples) <= allowedFrameSpan
+            && contentOffsetSpan(samples) <= contentOffsetTolerance
+    }
+
+    /// `subtitle_frame_track=13440;waveform_clip_overlay=13440` — sorted so a
+    /// log diff is stable across dictionary iteration order.
+    static func laneFieldValue(
+        _ samples: [TimelineRetainedLaneFrameSample]
+    ) -> String {
+        samples
+            .sorted { $0.role < $1.role }
+            .map { "\($0.role)=\($0.projectFrame)" }
+            .joined(separator: ";")
     }
 }
 

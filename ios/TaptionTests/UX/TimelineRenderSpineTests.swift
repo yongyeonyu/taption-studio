@@ -548,6 +548,360 @@ final class TimelineRenderSpineTests: XCTestCase {
         )
     }
 
+    /// Owner regression (build 656): clip boxes stood still under a drag while
+    /// ruler, waveform and subtitle lanes moved, and a zoom left two clip
+    /// highlights on screen.
+    ///
+    /// The clip artwork was split out of `waveform_panel` into its own
+    /// `waveform_clip_overlay` retained page after this whitelist was written
+    /// and was never added to it, so the page silently fell back to
+    /// `.offset(x: driver.contentOffsetX)`. That path publishes an
+    /// `ObservableObject` instead of writing the CALayer transform inside the
+    /// render-clock tick, and it never reaches
+    /// `TimelinePinchSurfaceCoordinator.registerSurface`, so pinch could not
+    /// hide the stale raster over `clip_segment_vector_geometry` either. Every
+    /// field pinch record in that session reported
+    /// `retained_surface_roles = subtitle_frame_track,waveform_panel`.
+    func testClipOverlayIsARetainedLaneSoItTranslatesInsideTheRenderClockTick() {
+        for contentWidth in [1_366.0, 4_099.0, 96_000.0, 289_014.3] {
+            XCTAssertTrue(
+                TimelineLiveSurfacePresentationPolicy.usesGPUResidentBaseSurface(
+                    contentWidth: CGFloat(contentWidth),
+                    viewportWidth: 1_366,
+                    surfaceRole: "waveform_clip_overlay"
+                ),
+                "the clip page must translate like the lanes it is aligned to"
+            )
+        }
+        XCTAssertFalse(
+            TimelineLiveSurfacePresentationPolicy.usesGPUResidentBaseSurface(
+                contentWidth: .nan,
+                viewportWidth: 1_366,
+                surfaceRole: "waveform_clip_overlay"
+            ),
+            "an invalid geometry still fails closed"
+        )
+        XCTAssertEqual(
+            TimelineLiveSurfacePresentationPolicy.gpuResidentBaseSurfaceRoles,
+            ["waveform_panel", "waveform_clip_overlay", "subtitle_frame_track"],
+            "the three lanes that share one frame-to-X transform"
+        )
+        XCTAssertTrue(
+            TimelineLiveSurfacePresentationPolicy.clipLaneUsesRetainedPath,
+            "the clip lane is retained by default; the flag is the escape hatch"
+        )
+        XCTAssertTrue(
+            TimelineLiveSurfacePresentationPolicy.isRetainedLaneRole(
+                "waveform_panel"
+            )
+        )
+        XCTAssertTrue(
+            TimelineLiveSurfacePresentationPolicy.isRetainedLaneRole(
+                "subtitle_frame_track"
+            )
+        )
+        XCTAssertFalse(
+            TimelineLiveSurfacePresentationPolicy.isRetainedLaneRole(
+                "future_timeline_surface"
+            )
+        )
+    }
+
+    /// The escape hatch may only ever remove the clip lane; a typo or an unset
+    /// variable must keep the fixed behavior rather than silently reverting it.
+    func testClipLaneEscapeHatchOnlyOptsOutOnAnExplicitOffValue() throws {
+        let source = try sourceText(
+            "Taption/UX/Release/TimelineLiveSurfacePresentationPolicy.swift"
+        )
+        XCTAssertTrue(source.contains("AISS_NLE_CLIP_RETAINED_LANE"))
+        let flag = try XCTUnwrap(
+            source.range(of: "static let clipLaneUsesRetainedPath: Bool = {")
+        )
+        let end = try XCTUnwrap(
+            source.range(
+                of: "static func isRetainedLaneRole(",
+                range: flag.upperBound ..< source.endIndex
+            )
+        )
+        let body = String(source[flag.upperBound ..< end.lowerBound])
+        XCTAssertTrue(
+            body.contains("case \"0\", \"false\", \"no\", \"off\":"),
+            "only an explicit off value opts out"
+        )
+        XCTAssertTrue(
+            body.contains("default:\n            return true"),
+            "an unparseable value keeps the retained lane"
+        )
+        XCTAssertTrue(
+            body.contains("guard let rawValue = getenv(")
+                && body.contains("return true"),
+            "an unset variable keeps the retained lane"
+        )
+    }
+
+    /// Both pages that hand their pixels to a vector replacement during pinch
+    /// must be retained pages; otherwise the coordinator can never hide them
+    /// and the old raster stays on screen next to the new vector geometry.
+    func testEveryVectorPinchReplacementPageIsAlsoARetainedLane() throws {
+        let source = try sourceText(
+            "Taption/UI/Release/TimelineTrackHostView.swift"
+        )
+        let replacementRoles = ["subtitle_frame_track", "waveform_clip_overlay"]
+        for role in replacementRoles {
+            XCTAssertTrue(
+                source.contains("surfaceRole == \"\(role)\""),
+                "\(role) is declared a vector-replacement page"
+            )
+            XCTAssertTrue(
+                TimelineLiveSurfacePresentationPolicy
+                    .gpuResidentBaseSurfaceRoles.contains(role),
+                "\(role) hides its raster during pinch, so it must be retained"
+            )
+        }
+    }
+
+    /// The atomic pinch barrier waits for every registered page. Adding the
+    /// clip page adds a participant that can stall it, so the wait is bounded
+    /// instead of trusted: without this a page that never re-materializes
+    /// leaves every retained lane hidden and frozen until the next pinch.
+    func testPinchSettleBarrierIsBoundedWellAboveTheMeasuredSettleTime() throws {
+        // Field build 656: settle_materialization_ms p50 81.8 / p95 156.9 /
+        // max 276.9 over 47 pinches.
+        XCTAssertGreaterThan(
+            TimelinePinchSurfaceCoordinator.settleDeadlineSeconds,
+            0.277 * 2,
+            "the deadline cannot fire on a healthy release"
+        )
+        XCTAssertLessThanOrEqual(
+            TimelinePinchSurfaceCoordinator.settleDeadlineSeconds,
+            1.0,
+            "a frozen timeline may never last a full second"
+        )
+        let source = try sourceText(
+            "Taption/UI/Release/TimelineTrackHostView.swift"
+        )
+        XCTAssertTrue(source.contains("scheduleSettleDeadlineIfNeeded()"))
+        XCTAssertTrue(
+            source.contains("completionReason: \"settle_deadline_forced\""),
+            "a forced settle must be visible in the field log"
+        )
+        XCTAssertTrue(
+            source.contains("surface.cancelTimelinePinchPresentation()"),
+            "a page that never materialized still gets its raster back"
+        )
+        XCTAssertTrue(source.contains("settleSessionToken &+= 1"))
+    }
+
+    /// Owner regression (build 656): "at a strange zoom ratio" the subtitle
+    /// segments played a shrink-then-grow animation. `allowsTimelineEditing` is
+    /// a zoom threshold, so crossing it swaps the drawn primitive set on the
+    /// retained page; without an explicit transaction Core Animation animates
+    /// that swap.
+    func testRetainedPageRematerializationDisablesImplicitAnimation() throws {
+        let source = try sourceText(
+            "Taption/UI/Release/TimelineTrackHostView.swift"
+        )
+        let update = try XCTUnwrap(
+            source.range(of: "func updateUIViewController(")
+        )
+        let dismantle = try XCTUnwrap(
+            source.range(
+                of: "static func dismantleUIViewController(",
+                range: update.upperBound ..< source.endIndex
+            )
+        )
+        let body = String(source[update.upperBound ..< dismantle.lowerBound])
+        XCTAssertTrue(body.contains("CATransaction.setDisableActions(true)"))
+        let begin = try XCTUnwrap(body.range(of: "CATransaction.begin()"))
+        let rootView = try XCTUnwrap(body.range(of: "controller.updateRootView("))
+        XCTAssertLessThan(
+            begin.lowerBound,
+            rootView.lowerBound,
+            "the root-view swap happens inside the disabled-actions transaction"
+        )
+        XCTAssertEqual(
+            body.components(separatedBy: "CATransaction.begin()").count - 1,
+            1,
+            "exactly one transaction wraps the materialization"
+        )
+        XCTAssertEqual(
+            body.components(separatedBy: "CATransaction.commit()").count - 1,
+            2,
+            "both the pinch-commit early return and the ordinary path commit"
+        )
+    }
+
+    /// Drag/pan had no per-lane frame check at all, which is why a lane could
+    /// leave the shared tick for a whole release without a failing record.
+    func testDragLaneFrameSyncPolicyRequiresOneSharedProjectFrame() {
+        let synchronized = [
+            TimelineRetainedLaneFrameSample(
+                role: "waveform_panel",
+                projectFrame: 13_440,
+                contentOffsetX: -38_179.5
+            ),
+            TimelineRetainedLaneFrameSample(
+                role: "waveform_clip_overlay",
+                projectFrame: 13_440,
+                contentOffsetX: -38_179.5
+            ),
+            TimelineRetainedLaneFrameSample(
+                role: "subtitle_frame_track",
+                projectFrame: 13_440,
+                contentOffsetX: -38_179.3
+            )
+        ]
+        XCTAssertTrue(
+            TimelineRetainedLaneFrameSyncPolicy.isSynchronized(synchronized)
+        )
+        XCTAssertEqual(
+            TimelineRetainedLaneFrameSyncPolicy.frameSpan(synchronized),
+            0
+        )
+        XCTAssertEqual(
+            TimelineRetainedLaneFrameSyncPolicy.laneFieldValue(synchronized),
+            "subtitle_frame_track=13440;waveform_clip_overlay=13440;"
+                + "waveform_panel=13440"
+        )
+
+        // One lane a single frame behind is the exact failure the owner saw.
+        let laggingFrame = [
+            synchronized[0],
+            TimelineRetainedLaneFrameSample(
+                role: "waveform_clip_overlay",
+                projectFrame: 13_439,
+                contentOffsetX: -38_179.5
+            )
+        ]
+        XCTAssertFalse(
+            TimelineRetainedLaneFrameSyncPolicy.isSynchronized(laggingFrame)
+        )
+        XCTAssertEqual(
+            TimelineRetainedLaneFrameSyncPolicy.frameSpan(laggingFrame),
+            1
+        )
+
+        // A stalled lane keeps the frame but not the translation.
+        let laggingOffset = [
+            synchronized[0],
+            TimelineRetainedLaneFrameSample(
+                role: "waveform_clip_overlay",
+                projectFrame: 13_440,
+                contentOffsetX: -38_100
+            )
+        ]
+        XCTAssertFalse(
+            TimelineRetainedLaneFrameSyncPolicy.isSynchronized(laggingOffset)
+        )
+
+        XCTAssertTrue(
+            TimelineRetainedLaneFrameSyncPolicy.isSynchronized(
+                [synchronized[0]]
+            ),
+            "a single registered lane cannot disagree with anything"
+        )
+        XCTAssertTrue(TimelineRetainedLaneFrameSyncPolicy.isSynchronized([]))
+        XCTAssertEqual(
+            TimelineRetainedLaneFrameSyncPolicy.allowedFrameSpan,
+            0,
+            "the contract is one exact shared project frame"
+        )
+    }
+
+    @MainActor
+    func testDragLaneLedgerReportsTheLaneThatLeftTheSharedTick() {
+        let ledger = TimelineRetainedLaneFrameSyncLedger.shared
+        ledger.reset()
+        defer { ledger.reset() }
+        ledger.record(
+            role: "waveform_panel",
+            projectFrame: 13_440,
+            contentOffsetX: -38_179.5,
+            isPlaying: false
+        )
+        ledger.record(
+            role: "waveform_clip_overlay",
+            projectFrame: 13_440,
+            contentOffsetX: -38_179.5,
+            isPlaying: false
+        )
+        ledger.record(
+            role: "",
+            projectFrame: 99,
+            contentOffsetX: 0,
+            isPlaying: false
+        )
+        #if DEBUG
+        XCTAssertEqual(
+            ledger.laneSamplesForTesting.count,
+            2,
+            "an unnamed surface cannot register as a lane"
+        )
+        XCTAssertTrue(
+            TimelineRetainedLaneFrameSyncPolicy.isSynchronized(
+                ledger.laneSamplesForTesting
+            )
+        )
+        ledger.record(
+            role: "waveform_clip_overlay",
+            projectFrame: 13_400,
+            contentOffsetX: -38_000,
+            isPlaying: false
+        )
+        XCTAssertFalse(
+            TimelineRetainedLaneFrameSyncPolicy.isSynchronized(
+                ledger.laneSamplesForTesting
+            ),
+            "the frozen clip lane is now provable without a pinch"
+        )
+        ledger.evaluateForTesting()
+        #endif
+    }
+
+    /// Two canvases own two free-running display-link clocks during playback,
+    /// so adjacent sample times may quantize to different frames. Reporting
+    /// that as a failure would bury the paused drag signal in expected noise.
+    func testDragLaneLedgerExcludesPlaybackFromTheExactMatchContract() throws {
+        let source = try sourceText(
+            "Taption/UI/Release/TimelineTrackHostView.swift"
+        )
+        let ledger = try XCTUnwrap(
+            source.range(of: "final class TimelineRetainedLaneFrameSyncLedger")
+        )
+        let body = String(source[ledger.lowerBound ..< source.endIndex])
+        XCTAssertTrue(
+            body.contains("guard !isPlaying, !isEvaluationScheduled else { return }"),
+            "a playing tick never schedules the comparison"
+        )
+        XCTAssertTrue(
+            body.contains("guard !isPlaying, samples.count > 1 else { return }"),
+            "a comparison that was already scheduled still fails closed"
+        )
+        XCTAssertTrue(body.contains("\"is_playing\": .bool(isPlaying)"))
+    }
+
+    /// The record call must stay on the live translation path; moving it into
+    /// a settle-only path would restore the release-only reporting hole.
+    func testEveryRetainedLaneRecordsItsPresentedFrameOnTheLivePath() throws {
+        let source = try sourceText(
+            "Taption/UI/Release/TimelineTrackHostView.swift"
+        )
+        let applyLive = try XCTUnwrap(source.range(of: "    func applyLive("))
+        let didMaterialize = try XCTUnwrap(
+            source.range(
+                of: "    func didMaterialize(",
+                range: applyLive.upperBound ..< source.endIndex
+            )
+        )
+        let body = String(source[applyLive.upperBound ..< didMaterialize.lowerBound])
+        XCTAssertTrue(
+            body.contains("TimelineRetainedLaneFrameSyncLedger.shared.record("),
+            "the drag-path lane check reads the same input the lane applied"
+        )
+        XCTAssertTrue(body.contains("role: surfaceRole"))
+        XCTAssertTrue(body.contains("projectFrame: frameInput.playheadFrame"))
+    }
+
     func testRetainedContentUsesLayerOnlyForLiveTranslation() {
         XCTAssertEqual(
             TimelineLiveSurfacePresentationPolicy.transformRoute(
@@ -1323,6 +1677,17 @@ final class TimelineRenderSpineTests: XCTestCase {
                 isGPUSceneReady: true,
                 cacheIsEmpty: true
             )
+        )
+    }
+
+    private func sourceText(_ path: String) throws -> String {
+        let iosRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        return try String(
+            contentsOf: iosRoot.appendingPathComponent(path),
+            encoding: .utf8
         )
     }
 }

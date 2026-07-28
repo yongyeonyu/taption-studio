@@ -188,6 +188,8 @@ final class TimelinePinchSurfaceCoordinator {
     private var coordinatorOverheadMaximumApplyMilliseconds = 0.0
     private var finishUptime: TimeInterval?
     private var coordinatedLayerTransactionDepth = 0
+    /// Invalidates a scheduled settle deadline whenever the session changes.
+    private var settleSessionToken: UInt64 = 0
 
     var currentScaleX: CGFloat {
         activeSourceRole == nil ? 1 : activeScaleX
@@ -262,6 +264,10 @@ final class TimelinePinchSurfaceCoordinator {
         let handsOffPendingCommit =
             activeSourceRole != nil && finishUptime != nil
         guard activeSourceRole == nil || handsOffPendingCommit else { return }
+        // A deadline scheduled for the gesture being superseded must not fire
+        // against this one; it was scheduled from an earlier wall clock and
+        // would force-settle a release that has barely started.
+        settleSessionToken &+= 1
         if handsOffPendingCommit {
             let settleUptime = max(
                 0,
@@ -430,6 +436,7 @@ final class TimelinePinchSurfaceCoordinator {
             }
         }
         settleFinishedPinchIfPossible()
+        scheduleSettleDeadlineIfNeeded()
     }
 
     func cancel(sourceRole: String) {
@@ -811,6 +818,70 @@ final class TimelinePinchSurfaceCoordinator {
         interactionBaseScaleX = 1
         pendingCommittedSurfaceIDs.removeAll(keepingCapacity: true)
         finishUptime = nil
+        settleSessionToken &+= 1
+    }
+
+    // MARK: - Fail-closed settle deadline
+
+    /// IMPORTANT!! `settleFinishedPinchIfPossible` only releases the gesture
+    /// once EVERY registered page has re-materialized. Until then the retained
+    /// pages that use a vector replacement stay at `opacity = 0` and
+    /// `applyLive` is refused, so one page that never reports back freezes the
+    /// whole timeline until the next pinch rescues it. The barrier now has more
+    /// participants than it did when it was written (the clip page rejoins the
+    /// retained path here), so the stall must be bounded rather than trusted.
+    ///
+    /// The field distribution of `settle_materialization_ms` in build 656 was
+    /// p50 81.8 / p95 156.9 / max 276.9 over 47 pinches, so this deadline is
+    /// more than twice the worst measured settle and cannot fire on a healthy
+    /// release.
+    static let settleDeadlineSeconds: TimeInterval = 0.6
+
+    private func scheduleSettleDeadlineIfNeeded() {
+        guard activeSourceRole != nil,
+              finishUptime != nil,
+              !pendingCommittedSurfaceIDs.isEmpty else {
+            return
+        }
+        let token = settleSessionToken
+        DispatchQueue.main.asyncAfter(
+            deadline: .now() + Self.settleDeadlineSeconds
+        ) { [weak self] in
+            self?.forceSettleFinishedPinch(token: token)
+        }
+    }
+
+    private func forceSettleFinishedPinch(token: UInt64) {
+        guard token == settleSessionToken,
+              activeSourceRole != nil,
+              let finishUptime,
+              !pendingCommittedSurfaceIDs.isEmpty else {
+            return
+        }
+        logFinishedPinch(
+            settleUptime: ProcessInfo.processInfo.systemUptime - finishUptime,
+            completionReason: "settle_deadline_forced"
+        )
+        // Fail closed: a page that never materialized is returned to its own
+        // committed geometry with its raster visible again. That can cost one
+        // visible scale correction, which is strictly better than leaving a
+        // hidden page and a frozen timeline.
+        performCoordinatedLayerTransaction {
+            for surface in liveSurfaces() {
+                if surface.timelinePinchIsCommitMaterializationReady {
+                    surface.commitTimelinePinchMaterializedPresentation()
+                } else {
+                    surface.cancelTimelinePinchPresentation()
+                }
+            }
+            for overlay in liveOverlays() {
+                overlay.resetTimelinePinchOverlay()
+            }
+            for surface in liveGeometrySurfaces() {
+                surface.resetTimelinePinchGeometry()
+            }
+        }
+        resetSession()
     }
 }
 
@@ -1166,6 +1237,19 @@ private struct TimelineRetainedContentTranslationHost<Content: View>: UIViewCont
             return
         }
         let residentWindow = retainedLayerWindow
+        // IMPORTANT!! Re-materialization replaces the hosted root view and can
+        // change the drawn primitive set: `allowsTimelineEditing` is a ZOOM
+        // THRESHOLD (`totalDuration / detailWindowDuration`, 211.577 in the
+        // build 656 field session), and crossing it swaps segment chrome and
+        // turns `SegmentTimelineReadOnlyVisualGroupingPolicy` on or off, which
+        // coalesces or un-coalesces adjacent blocks. Outside an explicit
+        // transaction Core Animation attaches its default 0.25 s implicit
+        // animation to that swap, which is the shrink-then-grow the owner saw
+        // "at a strange zoom ratio". All six `reason=render_quality` rebuilds in
+        // that session landed 60-460 ms after their pinch had already
+        // committed, so the swap has to be instantaneous, not merely early.
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
         controller.updateRootView(
             hostedRoot(residentWindow: residentWindow)
         )
@@ -1180,9 +1264,11 @@ private struct TimelineRetainedContentTranslationHost<Content: View>: UIViewCont
             // transform-only gesture. Anchor the newly crisp page to the exact
             // same frame before removing the transient scale.
             controller.completeTimelinePinchCommitMaterialization()
+            CATransaction.commit()
             renderClock.requestSettlingTick()
             return
         }
+        CATransaction.commit()
         // IMPORTANT!! Never overwrite a physical drag's live CALayer offset
         // with the release-persisted SwiftUI viewport. Build 634 device input
         // logs showed target 48100/48213 while both visible lanes were reset to
@@ -1449,6 +1535,15 @@ private final class TimelineRetainedContentHostingController<Content: View>:
         apply(
             contentOffsetX: frameInput.contentOffsetX,
             route: .liveCALayer
+        )
+        // One dictionary store on the hot path. The comparison itself is
+        // deferred out of the tick so it can never enter the input budget it
+        // measures.
+        TimelineRetainedLaneFrameSyncLedger.shared.record(
+            role: surfaceRole,
+            projectFrame: frameInput.playheadFrame,
+            contentOffsetX: frameInput.contentOffsetX,
+            isPlaying: frameInput.isPlaying
         )
     }
 
@@ -1784,6 +1879,139 @@ extension TimelineRetainedContentHostingController: TimelineRetainedContentPrese
     }
 }
 #endif
+
+/// Release-safe drag/pan evidence that every retained lane presented the same
+/// project frame.
+///
+/// The evaluation is deliberately deferred with `DispatchQueue.main.async`: a
+/// render-clock tick fans the same `TimelineFrameInput` to its lanes one after
+/// another, so comparing inside a lane's own callback would read the lanes that
+/// have not run yet at the previous frame and report a mismatch on a healthy
+/// tick. By the time the deferred block runs, the tick has completed.
+@MainActor
+final class TimelineRetainedLaneFrameSyncLedger {
+    static let shared = TimelineRetainedLaneFrameSyncLedger()
+
+    /// Threshold logging only. A passing sample is emitted at most this often
+    /// so the field log carries proof of health without per-frame writes.
+    static let passSampleInterval: TimeInterval = 5
+    static let mismatchLogInterval: TimeInterval = 0.25
+
+    private var lanes: [String: TimelineRetainedLaneFrameSample] = [:]
+    private var isEvaluationScheduled = false
+    private var isPlaying = false
+    private var lastPassLogUptime: TimeInterval = 0
+    private var lastMismatchLogUptime: TimeInterval = 0
+    private var mismatchCount = 0
+    private var suppressedMismatchCount = 0
+    private var sampleCount: UInt64 = 0
+
+    init() {}
+
+    /// Hot path: one dictionary store plus one scheduling flag check.
+    ///
+    /// IMPORTANT!! Playback is excluded on purpose, not for convenience. Each
+    /// `TimelineViewportCanvas` owns its own `TimelineRenderClock`, and during
+    /// playback those clocks free-run on separate `CADisplayLink` callbacks, so
+    /// two lanes can legitimately quantize adjacent sample times to different
+    /// frames near a boundary. While paused — which is every drag, pan and
+    /// scrub — both clocks are driven synchronously from the same model update,
+    /// so an exact match is the contract and any difference is a real defect.
+    /// Reporting playback here would bury the drag signal in expected noise.
+    func record(
+        role: String,
+        projectFrame: Int,
+        contentOffsetX: CGFloat,
+        isPlaying: Bool
+    ) {
+        guard !role.isEmpty else { return }
+        lanes[role] = TimelineRetainedLaneFrameSample(
+            role: role,
+            projectFrame: projectFrame,
+            contentOffsetX: contentOffsetX
+        )
+        self.isPlaying = isPlaying
+        sampleCount &+= 1
+        guard !isPlaying, !isEvaluationScheduled else { return }
+        isEvaluationScheduled = true
+        DispatchQueue.main.async { [weak self] in
+            self?.evaluate()
+        }
+    }
+
+    func reset() {
+        lanes.removeAll(keepingCapacity: true)
+        isEvaluationScheduled = false
+        isPlaying = false
+        lastPassLogUptime = 0
+        lastMismatchLogUptime = 0
+        mismatchCount = 0
+        suppressedMismatchCount = 0
+        sampleCount = 0
+    }
+
+    #if DEBUG
+    var laneSamplesForTesting: [TimelineRetainedLaneFrameSample] {
+        Array(lanes.values)
+    }
+
+    func evaluateForTesting() {
+        evaluate()
+    }
+    #endif
+
+    private func evaluate() {
+        isEvaluationScheduled = false
+        let samples = Array(lanes.values)
+        guard !isPlaying, samples.count > 1 else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        let isSynchronized =
+            TimelineRetainedLaneFrameSyncPolicy.isSynchronized(samples)
+        if isSynchronized {
+            guard now - lastPassLogUptime >= Self.passSampleInterval else {
+                return
+            }
+            lastPassLogUptime = now
+        } else {
+            mismatchCount += 1
+            guard now - lastMismatchLogUptime >= Self.mismatchLogInterval else {
+                suppressedMismatchCount += 1
+                return
+            }
+            lastMismatchLogUptime = now
+        }
+        let frames = samples.map(\.projectFrame)
+        AutomationLogger.shared.log(
+            "timeline_drag_surface_frame_sync",
+            fields: [
+                "lane_count": .int(samples.count),
+                "lane_frames": .string(
+                    TimelineRetainedLaneFrameSyncPolicy.laneFieldValue(samples)
+                ),
+                "lane_frame_min": .int(frames.min() ?? -1),
+                "lane_frame_max": .int(frames.max() ?? -1),
+                "lane_frame_span": .int(
+                    TimelineRetainedLaneFrameSyncPolicy.frameSpan(samples)
+                ),
+                "lane_content_offset_span": .double(
+                    Double(
+                        TimelineRetainedLaneFrameSyncPolicy
+                            .contentOffsetSpan(samples)
+                    )
+                ),
+                "surface_frame_match": .bool(isSynchronized),
+                "is_playing": .bool(isPlaying),
+                "mismatch_count": .int(mismatchCount),
+                "suppressed_mismatch_count": .int(suppressedMismatchCount),
+                "sample_count": .int(Int(clamping: sampleCount)),
+                "is_interaction_active": .bool(
+                    BackgroundAnalysisInteractionGate.shared.isInteractionActive
+                ),
+                "status": .string(isSynchronized ? "pass" : "fail")
+            ]
+        )
+    }
+}
 
 /// UIKit-hosted retained-layer surface for engine-backed timeline rendering.
 /// It owns exactly one playhead-line node, moved from one render clock without

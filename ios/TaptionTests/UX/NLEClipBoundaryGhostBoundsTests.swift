@@ -251,8 +251,22 @@ struct NLEClipBoundaryGhostBoundsTests {
         // opacity/line-width; `nleClipTrimGhostOverlay` now draws the same red
         // dashed boundary that segment movement uses, spanning the full waveform
         // band. Pinned here so the redesign cannot silently regress.
-        #expect(source.contains("editorInterfaceSettings.palette.destructiveAccent.opacity(0.98)"))
-        #expect(source.contains("dash: [5, 4]"))
+        //
+        // 01.06.23 moved the colour/width/dash literals into
+        // `TimelineDestinationGuideVisual` so the clip guide and the subtitle
+        // boundary guide cannot desync; 1616651bd repointed the two assertions
+        // in NLEClipStripTimelineLayoutTests and missed this one, which has
+        // been failing at HEAD ever since. The literal values stay pinned by
+        // `TimelineSurfaceSwapParityTests.destinationGuideIsOnePointRedDash()`.
+        #expect(
+            source.contains(
+                "editorInterfaceSettings.palette.destructiveAccent\n                    .opacity(TimelineDestinationGuideVisual.strokeOpacity)"
+            )
+        )
+        #expect(source.contains("lineWidth: TimelineDestinationGuideVisual.lineWidth"))
+        #expect(source.contains("dash: TimelineDestinationGuideVisual.dash"))
+        #expect(!source.contains("editorInterfaceSettings.palette.destructiveAccent.opacity(0.98)"))
+        #expect(!source.contains("dash: [5, 4]"))
         #expect(source.contains("NLEClipStripVisualStyle.selectedClipBoxStroke"))
     }
 

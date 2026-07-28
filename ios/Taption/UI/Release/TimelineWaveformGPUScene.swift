@@ -34,13 +34,16 @@ nonisolated enum TimelineWaveformGPUScenePolicy {
 ///
 /// - `transaction` (mode A): `presentsWithTransaction = true` with the
 ///   Apple-documented order `commit()` -> `waitUntilScheduled()` ->
-///   `drawable.present()`. Metal content lands in the same Core Animation
-///   transaction as the ruler/clip/subtitle layers, which is what the
-///   all-surface single-frame contract requires.
-/// - `immediate` (mode B): `presentsWithTransaction = false` with
+///   `drawable.present()`. Metal content is meant to land in the same Core
+///   Animation transaction as the ruler/clip/subtitle layers. Measured on
+///   device this cost 5.9-14.8 ms of MAIN-THREAD `nextDrawable()` wait per
+///   submission and still presented up to 689 ms late, so it is no longer the
+///   default. Selectable with `AISS_METAL_PRESENT_MODE=a` for re-measurement.
+/// - `immediate` (mode B, default): `presentsWithTransaction = false` with
 ///   `MTLCommandBuffer.present(_:)`. Presentation is asynchronous to the Core
 ///   Animation transaction, so the waveform may land a display frame apart from
-///   the other lanes. Kept only as a measurable A/B arm.
+///   the other lanes; `presented_latency_ms` and the packet `generation` stay
+///   instrumented so that divergence is observable instead of assumed away.
 nonisolated enum TimelineWaveformGPUScenePresentMode: String, CaseIterable, Sendable {
     case transaction
     case immediate
@@ -51,12 +54,34 @@ nonisolated enum TimelineWaveformGPUScenePresentMode: String, CaseIterable, Send
 }
 
 nonisolated enum TimelineWaveformGPUScenePresentModePolicy {
-    /// Mode A is the default because the shipped code mixed
-    /// `presentsWithTransaction = true` with `MTLCommandBuffer.present(_:)`,
-    /// which Apple documents as bypassing the transaction handshake, and
-    /// because only mode A keeps the waveform inside the same Core Animation
-    /// transaction as every other timeline lane.
-    static let defaultMode: TimelineWaveformGPUScenePresentMode = .transaction
+    /// Mode B is the default because mode A failed its own published gate on
+    /// device.
+    ///
+    /// Mode A shipped in build 656 and was measured over 177
+    /// `timeline_gpu_waveform_drawable_stall` records in one session:
+    /// `drawable_wait_ms` p50 5.94 / p95 11.42 / max 14.78 against the
+    /// `interactionBudgetMilliseconds` ceiling of 4.167, with
+    /// `schedule_wait_ms` at 0, `drawable_nil_count` at 0 and
+    /// `in_flight_frames` at 0 for every record. The pool was never exhausted
+    /// and the queue was never behind; `nextDrawable()` itself blocks the MAIN
+    /// THREAD because `presentsWithTransaction = true` holds each drawable
+    /// until the Core Animation transaction commits. That wait runs at the head
+    /// of `TimelineRenderClock.tickOnce()`, ahead of the playhead, clip-vector
+    /// and retained-page consumers, so it delays every other lane in the same
+    /// tick. `presented_latency_ms` still reached p95 309.8 / max 689.4 ms, so
+    /// the transaction coupling did not buy same-frame delivery either.
+    ///
+    /// The published fallback criterion for this A/B was
+    /// `drawable_wait_max_ms < 4.167`; mode A missed it by 1.4x at p50 and 3.5x
+    /// at max, so mode B is now the default. Mode A remains selectable with
+    /// `AISS_METAL_PRESENT_MODE=a` for re-measurement.
+    ///
+    /// Mode B's risk is that the waveform can present a display frame apart
+    /// from the CA lanes. That is not assumed away: `presented_latency_ms` and
+    /// the packet `generation` stay instrumented on the same threshold record,
+    /// so a latency above one 120 Hz frame or a generation mismatch is visible
+    /// in the field log rather than silent.
+    static let defaultMode: TimelineWaveformGPUScenePresentMode = .immediate
 
     /// Pure parse so the A/B switch is provable without a device.
     static func mode(
