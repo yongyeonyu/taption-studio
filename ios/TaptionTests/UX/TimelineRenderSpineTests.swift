@@ -872,6 +872,115 @@ final class TimelineRenderSpineTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(clock.maxTickGapMs, 250)
     }
 
+    // MARK: - TimelineRenderClockHealthGatePolicy
+
+    func testHealthGatePolicyReportsOkBelowTheStallThreshold() {
+        XCTAssertEqual(
+            TimelineRenderClockHealthGatePolicy.status(
+                maxTickGapMs: 12.5,
+                hadBackgroundTransition: false
+            ),
+            "ok"
+        )
+        XCTAssertEqual(
+            TimelineRenderClockHealthGatePolicy.status(
+                maxTickGapMs: TimelineRenderClockHealthGatePolicy.stallGapThresholdMs - 0.1,
+                hadBackgroundTransition: false
+            ),
+            "ok"
+        )
+    }
+
+    func testHealthGatePolicyFailsTheExactBuild654RegressionGap() {
+        // Known-stall reverse-verification: this exact max_tick_gap_ms
+        // (1292x the 120Hz 8.333ms expected interval) was logged as "ok"
+        // 995/995 times before this gate existed.
+        XCTAssertEqual(
+            TimelineRenderClockHealthGatePolicy.status(
+                maxTickGapMs: 10_765.3,
+                hadBackgroundTransition: false
+            ),
+            "stall_gap_exceeded"
+        )
+        XCTAssertEqual(
+            TimelineRenderClockHealthGatePolicy.status(
+                maxTickGapMs: TimelineRenderClockHealthGatePolicy.stallGapThresholdMs + 0.1,
+                hadBackgroundTransition: false
+            ),
+            "stall_gap_exceeded"
+        )
+    }
+
+    func testHealthGatePolicyClassifiesBackgroundTransitionsSeparately() {
+        // A background/foreground cycle is reported distinctly, not
+        // silently folded into "ok".
+        XCTAssertEqual(
+            TimelineRenderClockHealthGatePolicy.status(
+                maxTickGapMs: 5,
+                hadBackgroundTransition: true
+            ),
+            "backgrounded"
+        )
+        // A genuine stall still wins over the background label if it somehow
+        // survives the exclusion below — never silently swallowed.
+        XCTAssertEqual(
+            TimelineRenderClockHealthGatePolicy.status(
+                maxTickGapMs: 10_765.3,
+                hadBackgroundTransition: true
+            ),
+            "stall_gap_exceeded"
+        )
+    }
+
+    func testBackgroundTransitionExcludesGapFromStallCountersButCountsSeparately() {
+        let clock = TimelineRenderClock()
+        var now: TimeInterval = 10
+        clock.setUptimeProviderForTesting { now }
+        clock.setConsumer { _, _ in }
+        clock.updateSnapshot(
+            TimelineSnapshot(documentVersion: 1, totalFrames: 300, fps: 30, segments: [], clips: [])
+        )
+
+        clock.updateViewport(
+            contentOffsetX: 0,
+            contentWidth: 900,
+            viewportWidth: 400,
+            fallbackTime: 1.0,
+            isPlaying: true
+        )
+        clock.tickForTesting()
+
+        // Simulate the OS suspending CADisplayLink across a real background/
+        // foreground cycle: a large wall-clock jump with no app pause() in
+        // between (backgrounding stops the display link on its own, without
+        // this clock ever hearing about it except through the notification).
+        clock.simulateBackgroundTransitionForTesting()
+        now += 12.0
+        clock.tickForTesting()
+
+        XCTAssertEqual(clock.backgroundTransitionCount, 1)
+        XCTAssertEqual(clock.lateTickCount, 0, "the background gap must not be misreported as a late tick")
+        XCTAssertEqual(
+            clock.maxTickGapMs,
+            0,
+            "the background gap must be excluded from the stall gate, not merely tolerated by its threshold"
+        )
+
+        // A subsequent genuine foreground stall (no further backgrounding)
+        // must still be caught by the same counters.
+        now += 0.15
+        clock.tickForTesting()
+
+        XCTAssertGreaterThan(clock.maxTickGapMs, TimelineRenderClockHealthGatePolicy.stallGapThresholdMs)
+        XCTAssertEqual(
+            TimelineRenderClockHealthGatePolicy.status(
+                maxTickGapMs: clock.maxTickGapMs,
+                hadBackgroundTransition: false
+            ),
+            "stall_gap_exceeded"
+        )
+    }
+
     func testClockHealthLogPolicyAllowsIdleCadenceTicks() {
         XCTAssertTrue(
             TimelineRenderClockHealthLogPolicy.shouldLog(

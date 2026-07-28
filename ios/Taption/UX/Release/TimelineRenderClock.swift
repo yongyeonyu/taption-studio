@@ -28,6 +28,50 @@ nonisolated enum TimelineRenderClockHealthLogPolicy {
     }
 }
 
+/// Gap-based health gate for `timeline_render_clock_health`. Before this
+/// existed, `status` was unconditionally `"ok"` — build 654 field data
+/// logged 995/995 events as `ok` even though one session's
+/// `max_tick_gap_ms` reached `10765.3` (1292x the 120Hz `8.333ms` expected
+/// interval), so the metric could never catch a real regression.
+///
+/// Threshold derivation:
+/// - Reference cadences: 120Hz expected tick interval `8.333ms`; 240Hz
+///   synchronous-work budget `4.167ms`; display-presentation p95 target
+///   `8.333ms` (`AGENTS.md` product contract / `ACTION_ITEMS.md` measured
+///   gate).
+/// - The existing per-tick "late" bar (`expectedTickIntervalMs * 1.5` ≈
+///   `12.5ms`) already flags ordinary scheduling jitter; the measured
+///   `late_tick` ratio (0.26%, 23972/9390614) sits just past that
+///   fine-grained bar and is expected noise, not itself a `status` failure.
+/// - `stallGapThresholdMs` gates on a coarser, session-level signal instead:
+///   ~12 consecutively-missed 120Hz frames (~24 missed 240Hz sync windows,
+///   ~8x the per-tick late bar) is unambiguously a user-visible freeze, yet
+///   two orders of magnitude below the multi-second gaps a background/
+///   foreground cycle produces (measured p95/max `10765.3ms`, 916 sessions
+///   over 1000ms). 100ms also matches the classic HCI "perceptible delay"
+///   threshold, independent of this codebase.
+/// - Background/foreground transitions are excluded structurally (see
+///   `TimelineRenderClock.noteBackgroundTransition()`), not guessed from
+///   gap magnitude, so this threshold only has to answer "is this a real
+///   foreground stall" — it does not also have to distinguish backgrounding
+///   by duration.
+nonisolated enum TimelineRenderClockHealthGatePolicy {
+    static let stallGapThresholdMs: Double = 100
+
+    static func status(
+        maxTickGapMs: Double,
+        hadBackgroundTransition: Bool
+    ) -> String {
+        if maxTickGapMs > stallGapThresholdMs {
+            return "stall_gap_exceeded"
+        }
+        if hadBackgroundTransition {
+            return "backgrounded"
+        }
+        return "ok"
+    }
+}
+
 @MainActor
 final class TimelineRenderClock {
     /// Consumer callback; must be allocation-free and cheap (layer transform
@@ -71,6 +115,15 @@ final class TimelineRenderClock {
     private var lastTickUptime: TimeInterval = 0
     private(set) var lateTickCount: UInt64 = 0
     private(set) var maxTickGapMs: Double = 0
+    // The OS suspends CADisplayLink firing while backgrounded without ever
+    // calling this clock's own pause(), so without tracking this the first
+    // tick after returning to foreground would compute its gap against a
+    // stale pre-background `lastTickUptime` — exactly the 10-second-order
+    // gaps the field data shows. `noteBackgroundTransition()` excludes that
+    // tick the same way the manual pause/resume path already does.
+    private(set) var backgroundTransitionCount: UInt64 = 0
+    private var backgroundTransitionSinceLastLog = false
+    private var backgroundTransitionObserver: NSObjectProtocol?
 
     private var expectedTickIntervalMs: Double {
         1_000.0 / Double(max(1, displayFPS))
@@ -86,10 +139,29 @@ final class TimelineRenderClock {
     func tickForTesting() {
         tickOnce()
     }
+
+    /// Exercises the exact path `didEnterBackgroundNotification` drives, so
+    /// tests can reproduce a background/foreground cycle deterministically.
+    func simulateBackgroundTransitionForTesting() {
+        noteBackgroundTransition()
+    }
 #endif
+
+    init() {
+        backgroundTransitionObserver = NotificationCenter.default.addObserver(
+            forName: UIApplication.didEnterBackgroundNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            self?.noteBackgroundTransition()
+        }
+    }
 
     deinit {
         displayLink?.invalidate()
+        if let backgroundTransitionObserver {
+            NotificationCenter.default.removeObserver(backgroundTransitionObserver)
+        }
     }
 
     // MARK: - Wiring
@@ -337,6 +409,18 @@ final class TimelineRenderClock {
         }
     }
 
+    /// Mirrors the "fresh anchor" comment in `start()`: zeroing
+    /// `lastTickUptime` makes `recordTickHealth()`'s `guard lastTickUptime >
+    /// 0` skip computing a gap for the next tick, so the background/
+    /// foreground span itself never inflates `maxTickGapMs` or
+    /// `lateTickCount`. Counted and surfaced separately via
+    /// `background_transition_count` instead of being silently dropped.
+    private func noteBackgroundTransition() {
+        lastTickUptime = 0
+        backgroundTransitionCount &+= 1
+        backgroundTransitionSinceLastLog = true
+    }
+
     private func logClockHealthIfNeeded() {
         guard TimelineRenderClockHealthLogPolicy.shouldLog(
             tickCount: tickCount,
@@ -345,6 +429,10 @@ final class TimelineRenderClock {
         ) else {
             return
         }
+        let status = TimelineRenderClockHealthGatePolicy.status(
+            maxTickGapMs: maxTickGapMs,
+            hadBackgroundTransition: backgroundTransitionSinceLastLog
+        )
         AutomationLogger.shared.log(
             "timeline_render_clock_health",
             fields: [
@@ -354,9 +442,11 @@ final class TimelineRenderClock {
                 "expected_tick_interval_ms": .double(expectedTickIntervalMs),
                 "is_playing": .bool(isPlaying),
                 "display_fps": .int(displayFPS),
-                "status": .string("ok")
+                "background_transition_count": .int(Self.clampedInt(backgroundTransitionCount)),
+                "status": .string(status)
             ]
         )
+        backgroundTransitionSinceLastLog = false
     }
 
     private static func clampedInt(_ value: UInt64) -> Int {

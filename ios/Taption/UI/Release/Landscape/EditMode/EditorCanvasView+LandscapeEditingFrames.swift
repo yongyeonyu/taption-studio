@@ -7,6 +7,35 @@ nonisolated enum EditorPlaybackBoundaryJumpDirection {
     case forward
 }
 
+/// Pure geometry checks backing `landscape_main_playback_frame`, split out
+/// so the interval-overlap math can be proven directly instead of only
+/// through a live SwiftUI `GeometryReader` pass.
+///
+/// `overlapsVideo` needs both inner edges of the two side-by-side rects —
+/// the transport must start before the video ends AND end after the video
+/// starts. The original implementation compared only the outer pair
+/// (transport's right edge vs. video's left edge), which reads true
+/// whenever the transport sits anywhere right of a near-zero video `minX`,
+/// i.e. almost unconditionally — exactly why every logged sample showed
+/// `transport_overlaps_video=true` even though `.videoPlayer` and
+/// `.mainPlayback` never actually touch (see
+/// `EditorFrameLayout.landscapeEditingMainPlaybackHalfWidth`'s "never
+/// overlaps" comment in `EditorFrameLayout+LandscapeEditing.swift`).
+nonisolated enum LandscapeEditingMainPlaybackFrameHealthPolicy {
+    static func overflowsSlot(transportReservedWidth: CGFloat, slotWidth: CGFloat) -> Bool {
+        transportReservedWidth > slotWidth + 0.5
+    }
+
+    static func overlapsVideo(
+        transportMinX: CGFloat,
+        transportMaxX: CGFloat,
+        videoMinX: CGFloat,
+        videoMaxX: CGFloat
+    ) -> Bool {
+        transportMinX < videoMaxX - 0.5 && transportMaxX > videoMinX + 0.5
+    }
+}
+
 extension EditorCanvasView {
     func syncPadLandscapePreferenceFromLandscapeEditingVideoStartX(
         _ videoStartX: CGFloat?,
@@ -450,10 +479,18 @@ extension EditorCanvasView {
         let videoFrame = layout.slot(for: .videoPlayer)?.frame ?? .zero
         let slotWidth = max(1, proxySize.width)
         let resolvedTransportWidth = min(transportReservedWidth, slotWidth)
-        let overflowsSlot = transportReservedWidth > slotWidth + 0.5
+        let overflowsSlot = LandscapeEditingMainPlaybackFrameHealthPolicy.overflowsSlot(
+            transportReservedWidth: transportReservedWidth,
+            slotWidth: slotWidth
+        )
         let transportMinX = playbackSlot.frame.midX - resolvedTransportWidth / 2
         let transportMaxX = playbackSlot.frame.midX + resolvedTransportWidth / 2
-        let overlapsVideo = transportMaxX > videoFrame.minX + 0.5
+        let overlapsVideo = LandscapeEditingMainPlaybackFrameHealthPolicy.overlapsVideo(
+            transportMinX: transportMinX,
+            transportMaxX: transportMaxX,
+            videoMinX: videoFrame.minX,
+            videoMaxX: videoFrame.maxX
+        )
         AutomationLogger.shared.log(
             "landscape_main_playback_frame",
             fields: [

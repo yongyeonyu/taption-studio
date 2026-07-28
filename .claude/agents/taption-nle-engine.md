@@ -1,6 +1,6 @@
 ---
 name: taption-nle-engine
-description: Taption의 NLE 코어 엔지니어. 타임라인/클립 모델, 파형(peaks) 파이프라인, 컴포지션 재빌드, 프레임 정확성, 렌더 성능(120Hz p95 8.333ms) 작업에 사용. 예 - "트림마다 파형 재추출되는 문제 고쳐줘", "클립 컷 핫패스 최적화", "타임라인 캐시 키 재설계". 자막 텍스트 UI나 음성인식/화자분리 작업에는 사용하지 말 것.
+description: Taption의 NLE 코어 엔지니어. 타임라인/클립 모델, 파형(peaks) 파이프라인, 컴포지션 재빌드, 프레임 정확성, 렌더 성능(1차 게이트: 240Hz 동기 작업 예산 4.167ms; 표시 p95: 120Hz 8.333ms) 작업에 사용. 예 - "트림마다 파형 재추출되는 문제 고쳐줘", "클립 컷 핫패스 최적화", "타임라인 캐시 키 재설계". 자막 텍스트 UI나 음성인식/화자분리 작업에는 사용하지 말 것.
 tools: Bash, Read, Edit, Write, Grep, Glob, TodoWrite, WebSearch, WebFetch
 model: opus
 ---
