@@ -305,6 +305,7 @@ OWNER_RULES = [
             "ios/Taption/UI/Release/ContentViewModel+NLEWaveform.swift",
             "ios/Taption/UI/Release/ContentViewModel+Waveform.swift",
             "ios/Taption/UI/Release/ContentViewModel+WaveformLoadSession.swift",
+            "ios/Taption/UI/Release/ContentViewModel+WaveformProjectOpenScheduling.swift",
             "ios/Taption/UI/Release/ContentViewModel+WaveformResultApplication.swift",
             "ios/Taption/UI/Release/ContentViewModel+WaveformSpeechRegionCombinedLoad.swift",
             "ios/Taption/UI/Release/ContentViewModel+WaveformSpeechRegionNormalization.swift",
