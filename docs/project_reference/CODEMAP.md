@@ -134,8 +134,11 @@
   - NLE multisource waveform placeholder, player-ready deferred reload,
     derived timeline assembly and extraction fallback orchestration
 - `ios/Taption/UI/Release/ContentViewModel+WaveformSpeechRegions.swift`
-  - VAD speech-region request dispatch, deferred execution, display progress
-    and frame-exact range normalization
+  - VAD speech-region request dispatch, deferred execution and frame-exact
+    range normalization
+- `ios/Taption/UI/Release/ContentViewModel+WaveformSpeechRegionProgress.swift`
+  - active VAD load progress admission plus synthetic display-progress begin,
+    completion and reset lifecycle
 - `ios/Taption/UI/Release/ContentViewModel+WaveformSpeechRegionResultApplication.swift`
   - single and combined waveform/VAD result admission, state publication,
     coverage diagnostics and completion logging

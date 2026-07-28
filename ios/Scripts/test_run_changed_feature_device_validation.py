@@ -233,6 +233,23 @@ class ChangedFeatureDeviceValidationTests(unittest.TestCase):
         groups = [group["group"] for group in payload["matched_groups"]]
         self.assertIn("media_waveform_vad", groups)
 
+    def test_waveform_speech_region_progress_change_selects_waveform_vad_plans(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            manifest = Path(temp) / "manifest.json"
+            result = self.run_script(
+                "--dry-run",
+                "--manifest-path",
+                str(manifest),
+                "--changed-file",
+                "ios/Taption/UI/Release/ContentViewModel+WaveformSpeechRegionProgress.swift",
+            )
+            self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+            payload = json.loads(manifest.read_text(encoding="utf-8"))
+        self.assertEqual(payload["selected_plans"], ["basic_features", "speech_recognition"])
+        self.assertEqual(payload["unmapped_files"], [])
+        groups = [group["group"] for group in payload["matched_groups"]]
+        self.assertIn("media_waveform_vad", groups)
+
     def test_playback_change_selects_nle_and_basic_in_stable_order(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             manifest = Path(temp) / "manifest.json"
