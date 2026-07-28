@@ -19,3 +19,4 @@ docs/validation_evidence/software_codec_release_approval_packet.json
 **/*.xcuserstate
 build_data/
 **/build_data/
+handoff/
