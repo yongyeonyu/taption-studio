@@ -1834,9 +1834,15 @@ extension ContentViewModel {
             "runtime_decode_window_sequence": .int(metrics.decodeWindowSequence),
             "runtime_prompt_context_char_count": .int(metrics.promptContextCharacterCount),
             "runtime_prompt_token_count": .int(metrics.promptTokenCount),
-            "runtime_decoded_segment_count": .int(metrics.decodedSegmentCount),
-            "runtime_empty_decoded_segment_count": .int(metrics.emptyDecodedSegmentCount),
-            "runtime_discarded_overlap_cue_count": .int(metrics.discardedOverlapCueCount),
+            // Running totals for the decode window this snapshot belongs to, so
+            // the same values repeat across its publish windows. Summing them
+            // over records double counts — that is what turned 65 decoded
+            // segments into an apparent 682 while reading the 660 log. The
+            // authoritative per-decode-window copy is
+            // `whisper_aggregated_decode_window_completed`.
+            "runtime_decoded_segment_count_cumulative": .int(metrics.decodedSegmentCount),
+            "runtime_empty_decoded_segment_count_cumulative": .int(metrics.emptyDecodedSegmentCount),
+            "runtime_discarded_overlap_cue_count_cumulative": .int(metrics.discardedOverlapCueCount),
             "resource_governor_policy": .string(metrics.resourceGovernorPolicyID),
             "resource_governor_throttled": .bool(metrics.resourceGovernorThrottled),
             "resource_governor_worker_count": .int(metrics.resourceGovernorWorkerCount),
@@ -1874,6 +1880,15 @@ extension ContentViewModel {
         }
         if let seconds = metrics.whisperInputAudioSeconds, seconds.isFinite {
             fields["whisper_input_audio_sec"] = .double(seconds)
+        }
+        // The one-field verdict: three decoder forward passes per 30s acoustic
+        // window is the prefill-abort signature, a real decode needs tens.
+        if let loops = metrics.whisperDecodingLoopCount,
+           let encoderRuns = metrics.whisperEncodingRunCount,
+           encoderRuns > 0 {
+            fields["decoder_loops_per_encoder_window"] = .double(
+                Double(loops) / Double(encoderRuns)
+            )
         }
         if let realTimeFactor = metrics.whisperRealTimeFactor,
            realTimeFactor.isFinite {

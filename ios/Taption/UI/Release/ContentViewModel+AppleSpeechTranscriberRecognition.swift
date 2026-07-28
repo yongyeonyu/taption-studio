@@ -191,12 +191,15 @@ extension ContentViewModel {
             )
             try Task.checkCancellation()
 
-            let segments = SpeechAutoCaptionSegmentMapper.subtitleSegments(
+            let segments = SpeechAutoCaptionSegmentMapper.refinedSubtitleSegments(
                 from: output.chunks,
                 minimumDuration: max(
                     0.1,
                     1 / max(1, videoState.normalizedFPS)
-                )
+                ),
+                // A-1: no 30fps substitution — an unknown rate skips quantization.
+                framesPerSecond: nleTimelinePrimaryFPS > 0 ? nleTimelinePrimaryFPS : nil,
+                jobID: probeJobID
             )
             let packet = Self.appleSpeechTranscriberFinalPacket(
                 segments: segments,

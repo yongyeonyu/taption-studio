@@ -314,6 +314,8 @@ actor WhisperKitRecognitionRuntime {
         performanceProfile: WhisperRecognitionPerformanceProfile = .balancedFirstProof
     ) async throws -> WhisperRecognitionTranscriptionOutput {
         let whisperKit = try await whisperKit(for: modelFolder).kit
+        // Cached instance: no prompt here, so no replacement logits filter.
+        Self.clearTimestampRulesFilter(on: whisperKit)
         let languageCode = localeIdentifier.split(separator: "-").first.map(String.init)
         let options = DecodingOptions(
             task: .transcribe,
@@ -463,6 +465,17 @@ actor WhisperKitRecognitionRuntime {
                         continuation.finish()
                         return
                     }
+
+                    // R1 glossary prompts hit the same self-disabling
+                    // timestamp-rules filter the aggregated path does: one
+                    // prompt token is enough to push `<|transcribe|>` out of
+                    // `tokens.prefix(3)`. The glossary is constant for the whole
+                    // job, so the replacement filter is installed once here.
+                    Self.installTimestampRulesFilter(
+                        on: whisperKit,
+                        promptTokenCount: vocabularyPromptTokens?.count ?? 0
+                    )
+                    defer { Self.clearTimestampRulesFilter(on: whisperKit) }
 
                     var windowIndex = 0
                     while windowIndex < plan.windows.count {
@@ -850,11 +863,21 @@ actor WhisperKitRecognitionRuntime {
             audioPreprocessingMetrics: audioPreprocessingMetrics,
             continuation: continuation
         )
+        let specialTokenBegin = whisperKit.tokenizer?.specialTokens.specialTokenBegin
+            ?? Self.defaultSpecialTokenBegin
         whisperKit.segmentDiscoveryCallback = { [weak publisher] segments in
-            publisher?.ingestDiscoveredSegments(segments)
+            publisher?.ingestDiscoveredSegments(
+                Self.decodedSegments(from: segments, specialTokenBegin: specialTokenBegin)
+            )
         }
-        defer { whisperKit.segmentDiscoveryCallback = nil }
+        defer {
+            whisperKit.segmentDiscoveryCallback = nil
+            Self.clearTimestampRulesFilter(on: whisperKit)
+        }
 
+        // `<|startofprev|>` conditioning is its own opt-in: 660 proved the
+        // prompt, not the aggregation, is what empties the decode.
+        let carriesPromptContext = WhisperRecognitionWindowStrategyID.productionCarriesPromptContext
         var carriedContextText: String?
         for (index, decodeWindow) in plan.decodeWindows.enumerated() {
             try Task.checkCancellation()
@@ -906,32 +929,105 @@ actor WhisperKitRecognitionRuntime {
                 promptTokenCount: promptTokens.count
             )
 
-            let options = Self.progressiveDecodingOptions(
+            let filterActive = Self.installTimestampRulesFilter(
+                on: whisperKit,
+                promptTokenCount: promptTokens.count
+            )
+            let transcriptionStartedAt = ProcessInfo.processInfo.systemUptime
+            var decoded = try await Self.decodeOnce(
+                whisperKit: whisperKit,
+                audioPath: audioResult.audioURL.path,
                 languageCode: languageCode,
                 workerCount: governorDecision.profile.transcriptionWorkerCount,
                 promptTokens: promptTokens.isEmpty ? nil : promptTokens,
-                wordTimestamps: usesWordTimestamps
+                wordTimestamps: usesWordTimestamps,
+                specialTokenBegin: specialTokenBegin
             )
-            let transcriptionStartedAt = ProcessInfo.processInfo.systemUptime
-            let results = await whisperKit.transcribeWithResults(
-                audioPaths: [audioResult.audioURL.path],
-                decodeOptions: options
-            )
-            let transcriptionElapsed = ProcessInfo.processInfo.systemUptime - transcriptionStartedAt
             try Task.checkCancellation()
-            let transcriptionResults = try results.flatMap { try $0.get() }
-            publisher.finishDecodeWindow(
-                results: transcriptionResults,
-                transcriptionElapsed: transcriptionElapsed
+
+            // Fail-open: an all-empty prompted decode is the 660 signature, and
+            // the unprompted configuration is the one this same device run
+            // proved decodes correctly. Costs a second decode only when the
+            // window produced nothing usable anyway.
+            var promptRetryUsed = false
+            if WhisperRecognitionAggregatedDecodePolicy.shouldRetryWithoutPrompt(
+                decodedSegmentCount: decoded.segments.count,
+                emptyDecodedSegmentCount: decoded.segments.filter { !$0.hasText }.count,
+                hasPromptTokens: !promptTokens.isEmpty
+            ) {
+                promptRetryUsed = true
+                publisher.rewindDecodeWindowForPromptRetry()
+                Self.clearTimestampRulesFilter(on: whisperKit)
+                decoded = try await Self.decodeOnce(
+                    whisperKit: whisperKit,
+                    audioPath: audioResult.audioURL.path,
+                    languageCode: languageCode,
+                    workerCount: governorDecision.profile.transcriptionWorkerCount,
+                    promptTokens: nil,
+                    wordTimestamps: usesWordTimestamps,
+                    specialTokenBegin: specialTokenBegin
+                )
+                try Task.checkCancellation()
+            }
+
+            let transcriptionElapsed = ProcessInfo.processInfo.systemUptime - transcriptionStartedAt
+            let summary = publisher.finishDecodeWindow(
+                segments: decoded.segments,
+                timings: decoded.timings,
+                transcriptionElapsed: transcriptionElapsed,
+                timestampRulesFilterActive: filterActive && !promptRetryUsed,
+                promptRetryUsed: promptRetryUsed
+            )
+            WhisperAggregatedDecodeWindowProbe.shared.record(
+                jobID: jobID,
+                modelID: modelID.rawValue,
+                windowStrategy: plan.windowStrategyID.rawValue,
+                sample: summary
             )
 
-            carriedContextText = publisher.contextTextForNextDecodeWindow(
-                through: decodeWindow.publishRange.end,
-                language: languageCode,
-                vadSpeechRanges: vadSpeechRanges
-            )
+            carriedContextText = carriesPromptContext
+                ? publisher.contextTextForNextDecodeWindow(
+                    through: decodeWindow.publishRange.end,
+                    language: languageCode,
+                    vadSpeechRanges: vadSpeechRanges
+                )
+                : nil
             try await Self.yieldToPlaybackLaneIfNeeded(governorState)
         }
+    }
+
+    private struct DecodedWindowResult {
+        let segments: [WhisperRecognitionDecodedSegment]
+        let timings: WhisperRecognitionDecodeTimings?
+    }
+
+    private nonisolated static func decodeOnce(
+        whisperKit: WhisperKit,
+        audioPath: String,
+        languageCode: String?,
+        workerCount: Int,
+        promptTokens: [Int]?,
+        wordTimestamps: Bool,
+        specialTokenBegin: Int
+    ) async throws -> DecodedWindowResult {
+        let options = progressiveDecodingOptions(
+            languageCode: languageCode,
+            workerCount: workerCount,
+            promptTokens: promptTokens,
+            wordTimestamps: wordTimestamps
+        )
+        let results = await whisperKit.transcribeWithResults(
+            audioPaths: [audioPath],
+            decodeOptions: options
+        )
+        let transcriptionResults = try results.flatMap { try $0.get() }
+        return DecodedWindowResult(
+            segments: decodedSegments(
+                from: transcriptionResults.flatMap(\.segments),
+                specialTokenBegin: specialTokenBegin
+            ),
+            timings: decodeTimings(from: transcriptionResults.last?.timings)
+        )
     }
 
     /// Runs STT2 only for the bounded ranges selected after STT1 has finished.
@@ -953,6 +1049,10 @@ actor WhisperKitRecognitionRuntime {
         }
         let started = ProcessInfo.processInfo.systemUptime
         let whisperKit = try await whisperKit(for: modelFolder).kit
+        // The WhisperKit instance is cached across jobs; this path runs no
+        // prompt, so any replacement logits filter left by a prompted decode is
+        // cleared before it can apply to unprompted audio.
+        Self.clearTimestampRulesFilter(on: whisperKit)
         let extractor = WhisperRecognitionMediaAudioExtractor()
         let jobID = UUID()
         var prepared: [WhisperRecognitionSTT2PreparedRangeAudio] = []
@@ -1152,15 +1252,82 @@ actor WhisperKitRecognitionRuntime {
         fromSegments segments: [TranscriptionSegment],
         timeOffset: TimeInterval
     ) -> [SubtitleWordTiming] {
+        subtitleWordTimings(
+            fromDecodedSegments: decodedSegments(from: segments),
+            timeOffset: timeOffset
+        )
+    }
+
+    nonisolated static func subtitleWordTimings(
+        fromDecodedSegments segments: [WhisperRecognitionDecodedSegment],
+        timeOffset: TimeInterval
+    ) -> [SubtitleWordTiming] {
         segments.flatMap { segment in
-            (segment.words ?? []).map { word in
+            segment.wordTimings.map { word in
                 SubtitleWordTiming(
-                    start: timeOffset + TimeInterval(word.start),
-                    end: timeOffset + TimeInterval(word.end),
-                    probability: Double(word.probability)
+                    start: timeOffset + word.start,
+                    end: timeOffset + word.end,
+                    probability: word.probability
                 )
             }
         }
+    }
+
+    /// Framework boundary: everything below this line works on
+    /// `WhisperRecognitionDecodedSegment` so the aggregated publisher — where
+    /// the 660 empty-segment defect lives — is reachable from a test target
+    /// that does not link WhisperKit.
+    ///
+    /// `specialTokenBegin` is what separates real text tokens from `<|…|>`
+    /// control tokens. It is read from the loaded tokenizer when available; the
+    /// Whisper vocabulary constant is only a fallback so a missing tokenizer
+    /// degrades the diagnostic rather than the transcript.
+    nonisolated static func decodedSegments(
+        from segments: [TranscriptionSegment],
+        specialTokenBegin: Int = defaultSpecialTokenBegin
+    ) -> [WhisperRecognitionDecodedSegment] {
+        segments.map { segment in
+            WhisperRecognitionDecodedSegment(
+                start: TimeInterval(segment.start),
+                end: TimeInterval(segment.end),
+                text: segment.text,
+                averageLogProbability: Double(segment.avgLogprob),
+                noSpeechProbability: Double(segment.noSpeechProb),
+                wordTimings: (segment.words ?? []).map { word in
+                    SubtitleWordTiming(
+                        start: TimeInterval(word.start),
+                        end: TimeInterval(word.end),
+                        probability: Double(word.probability)
+                    )
+                },
+                wordTokenCount: segment.tokens.filter { $0 < specialTokenBegin }.count
+            )
+        }
+    }
+
+    /// `<|endoftext|>` in the Whisper vocabulary, which is also the first
+    /// special-token id.
+    nonisolated static let defaultSpecialTokenBegin = 50257
+
+    nonisolated static func decodeTimings(
+        from timings: TranscriptionTimings?
+    ) -> WhisperRecognitionDecodeTimings? {
+        guard let timings else { return nil }
+        return WhisperRecognitionDecodeTimings(
+            audioLoadingElapsed: timings.audioLoading,
+            logmelElapsed: timings.logmels,
+            encodingElapsed: timings.encoding,
+            decodingLoopElapsed: timings.decodingLoop,
+            decodingWindowingElapsed: timings.decodingWindowing,
+            wordTimestampsElapsed: timings.decodingWordTimestamps,
+            fullPipelineElapsed: timings.fullPipeline,
+            realTimeFactor: timings.realTimeFactor,
+            encodingRunCount: decodeCounter(timings.totalEncodingRuns),
+            decodingLoopCount: decodeCounter(timings.totalDecodingLoops),
+            decodingFallbackCount: decodeCounter(timings.totalDecodingFallbacks),
+            timestampAlignmentRunCount: decodeCounter(timings.totalTimestampAlignmentRuns),
+            inputAudioSeconds: timings.inputAudioSeconds
+        )
     }
 
     /// `TranscriptionTimings` keeps its run counters as `Double`. Non-finite and
@@ -1168,6 +1335,65 @@ actor WhisperKitRecognitionRuntime {
     nonisolated static func decodeCounter(_ value: Double?) -> Int? {
         guard let value, value.isFinite, value >= 0 else { return nil }
         return Int(value)
+    }
+
+    /// Restores WhisperKit's timestamp rules for a prompted decode.
+    ///
+    /// `TimestampRulesFilter.sampleBegin(for:)` probes only `tokens.prefix(3)`
+    /// for `<|transcribe|>`. A `<|startofprev|>` prompt pushes that token past
+    /// index 2 for any prompt length, the probe returns `nil`, and the built-in
+    /// filter silently returns the logits untouched — so nothing suppresses
+    /// `<|endoftext|>` and nothing forces the leading timestamp. That is the 660
+    /// zero-text defect; see
+    /// `WhisperRecognitionPromptContextPolicy.timestampRulesFilterSelfDisables`.
+    ///
+    /// The replacement is the same framework class configured so the probe
+    /// cannot mislead it: `isModelMultilingual: false` takes the branch that
+    /// returns `sampleBegin` verbatim, and `sampleBegin` is the true prefill
+    /// length — exactly what the built-in computes on an unprompted decode.
+    /// The built-in filter is still appended by `createLogitsFilters` and stays
+    /// inert, so there is no double suppression.
+    ///
+    /// Returns whether a replacement filter is now installed.
+    @discardableResult
+    private nonisolated static func installTimestampRulesFilter(
+        on whisperKit: WhisperKit,
+        promptTokenCount: Int
+    ) -> Bool {
+        // The WhisperKit instance is cached across jobs, so the filter list is
+        // always assigned — never left over from a previous decode.
+        guard promptTokenCount > 0,
+              let tokenizer = whisperKit.tokenizer else {
+            whisperKit.textDecoder.logitsFilters = []
+            return false
+        }
+        let isMultilingual = whisperKit.textDecoder.isModelMultilingual
+        guard WhisperRecognitionPromptContextPolicy.timestampRulesFilterSelfDisables(
+            promptTokenCount: promptTokenCount,
+            isMultilingual: isMultilingual
+        ) else {
+            whisperKit.textDecoder.logitsFilters = []
+            return false
+        }
+        whisperKit.textDecoder.logitsFilters = [
+            TimestampRulesFilter(
+                specialTokens: tokenizer.specialTokens,
+                sampleBegin: WhisperRecognitionPromptContextPolicy.timestampRulesSampleBegin(
+                    promptTokenCount: promptTokenCount,
+                    isMultilingual: isMultilingual
+                ),
+                // `DecodingOptions.maxInitialTimestamp` is nil on every progressive
+                // decode, and the branch that would consume it is commented out
+                // upstream anyway.
+                maxInitialTimestampIndex: nil,
+                isModelMultilingual: false
+            )
+        ]
+        return true
+    }
+
+    private nonisolated static func clearTimestampRulesFilter(on whisperKit: WhisperKit) {
+        whisperKit.textDecoder.logitsFilters = []
     }
 
     /// WhisperKit-free projection of `progressiveDecodingOptions`, read straight
@@ -1328,6 +1554,24 @@ actor WhisperKitRecognitionRuntime {
         isStable: Bool,
         sequenceOffset: Int = 0
     ) -> [RecognitionDraftSubtitlePacket] {
+        draftPackets(
+            fromDecodedSegments: decodedSegments(from: segments),
+            jobID: jobID,
+            windowID: windowID,
+            timeOffset: timeOffset,
+            isStable: isStable,
+            sequenceOffset: sequenceOffset
+        )
+    }
+
+    nonisolated static func draftPackets(
+        fromDecodedSegments segments: [WhisperRecognitionDecodedSegment],
+        jobID: UUID,
+        windowID: UUID,
+        timeOffset: TimeInterval,
+        isStable: Bool,
+        sequenceOffset: Int = 0
+    ) -> [RecognitionDraftSubtitlePacket] {
         segments
             .enumerated()
             .map { offset, segment in
@@ -1335,12 +1579,12 @@ actor WhisperKitRecognitionRuntime {
                     id: UUID(),
                     jobID: jobID,
                     windowID: windowID,
-                    start: timeOffset + TimeInterval(segment.start),
-                    end: timeOffset + TimeInterval(segment.end),
+                    start: timeOffset + segment.start,
+                    end: timeOffset + segment.end,
                     text: segment.text,
                     confidence: segmentConfidence(
-                        averageLogProbability: Double(segment.avgLogprob),
-                        noSpeechProbability: Double(segment.noSpeechProb)
+                        averageLogProbability: segment.averageLogProbability,
+                        noSpeechProbability: segment.noSpeechProbability
                     ),
                     isStable: isStable,
                     sequence: sequenceOffset + offset + 1
@@ -1365,7 +1609,7 @@ actor WhisperKitRecognitionRuntime {
 /// because WhisperKit's `segmentDiscoveryCallback` fires on the decoder's own
 /// thread while the owning task is suspended inside `transcribeWithResults`.
 /// The lock is held only for bookkeeping; `continuation.yield` runs outside it.
-private final class WhisperRecognitionAggregatedDecodePublisher: @unchecked Sendable {
+final class WhisperRecognitionAggregatedDecodePublisher: @unchecked Sendable {
     private struct DecodeWindowContext {
         let decodeWindow: WhisperRecognitionDecodeWindow
         let isFinalDecodeWindow: Bool
@@ -1376,14 +1620,17 @@ private final class WhisperRecognitionAggregatedDecodePublisher: @unchecked Send
         let promptContextCharacterCount: Int
         let promptTokenCount: Int
         var didIngestFromCallback = false
-        /// Per-decode-window ingest accounting, carried on every publish so a
-        /// device log can tell "the decoder returned nothing" apart from
-        /// "everything the decoder returned was thrown away". Both look
-        /// identical in `produced_cue_count`, which is why the 658 aggregated
-        /// run needed source reading to diagnose.
+        /// Per-decode-window ingest accounting. These are **cumulative within
+        /// one decode window** — the same running totals are repeated on every
+        /// publish of that window, so summing them across publishes double
+        /// counts. `whisper_aggregated_decode_window_completed` carries the one
+        /// authoritative copy; the snapshot fields keep the `_cumulative`
+        /// suffix to say so.
         var decodedSegmentCount = 0
         var emptyDecodedSegmentCount = 0
         var discardedOverlapCueCount = 0
+        var firstSegmentWordTokenCount = 0
+        var publishedRowCount = 0
     }
 
     private struct PendingPublish {
@@ -1392,7 +1639,7 @@ private final class WhisperRecognitionAggregatedDecodePublisher: @unchecked Send
         let progress: WhisperRecognitionProgressState
         let transcriptionElapsed: TimeInterval
         let packagingElapsed: TimeInterval
-        let timings: TranscriptionTimings?
+        let timings: WhisperRecognitionDecodeTimings?
         let context: DecodeWindowContext
     }
 
@@ -1468,7 +1715,7 @@ private final class WhisperRecognitionAggregatedDecodePublisher: @unchecked Send
 
     /// Called by WhisperKit once per internal decoder window, on the decoder's
     /// thread. This is what keeps live subtitles flowing inside a long decode.
-    func ingestDiscoveredSegments(_ segments: [TranscriptionSegment]) {
+    func ingestDiscoveredSegments(_ segments: [WhisperRecognitionDecodedSegment]) {
         lock.lock()
         context?.didIngestFromCallback = true
         let publishes = ingestLocked(segments: segments, transcriptionElapsed: nil, timings: nil)
@@ -1476,18 +1723,47 @@ private final class WhisperRecognitionAggregatedDecodePublisher: @unchecked Send
         emit(publishes)
     }
 
-    func finishDecodeWindow(
-        results: [TranscriptionResult],
-        transcriptionElapsed: TimeInterval
-    ) {
+    /// Undoes everything the first pass of a decode window did, so the window
+    /// can be decoded again without a prompt.
+    ///
+    /// Only ever called after `shouldRetryWithoutPrompt`, i.e. when every
+    /// segment the first pass produced had empty text — so no rows were applied
+    /// and nothing visible is being taken back. What has to be undone is the
+    /// bookkeeping the empty segments still advanced: completed publish window
+    /// ids, `decodedThrough` and the callback flag.
+    func rewindDecodeWindowForPromptRetry() {
         lock.lock()
-        let timings = results.last?.timings
+        defer { lock.unlock() }
+        guard var context else { return }
+        for window in context.decodeWindow.publishWindows {
+            completedWindowIDs.remove(window.id)
+            _ = coordinator.startWindow(window, jobID: jobID)
+        }
+        decodedThrough = min(decodedThrough, context.decodeWindow.publishRange.start)
+        context.didIngestFromCallback = false
+        context.decodedSegmentCount = 0
+        context.emptyDecodedSegmentCount = 0
+        context.discardedOverlapCueCount = 0
+        context.firstSegmentWordTokenCount = 0
+        context.publishedRowCount = 0
+        self.context = context
+    }
+
+    @discardableResult
+    func finishDecodeWindow(
+        segments: [WhisperRecognitionDecodedSegment],
+        timings: WhisperRecognitionDecodeTimings?,
+        transcriptionElapsed: TimeInterval,
+        timestampRulesFilterActive: Bool = false,
+        promptRetryUsed: Bool = false
+    ) -> WhisperAggregatedDecodeWindowSample {
+        lock.lock()
         var publishes: [PendingPublish] = []
         // Fail-safe: if the framework ever stops calling the discovery callback,
         // the returned result still carries every segment, so nothing is lost.
         if context?.didIngestFromCallback != true {
             publishes = ingestLocked(
-                segments: results.flatMap(\.segments),
+                segments: segments,
                 transcriptionElapsed: transcriptionElapsed,
                 timings: timings
             )
@@ -1496,8 +1772,61 @@ private final class WhisperRecognitionAggregatedDecodePublisher: @unchecked Send
             transcriptionElapsed: transcriptionElapsed,
             timings: timings
         ))
+        let sample = decodeWindowSampleLocked(
+            timings: timings,
+            transcriptionElapsed: transcriptionElapsed,
+            timestampRulesFilterActive: timestampRulesFilterActive,
+            promptRetryUsed: promptRetryUsed
+        )
         lock.unlock()
         emit(publishes)
+        return sample
+    }
+
+    private func decodeWindowSampleLocked(
+        timings: WhisperRecognitionDecodeTimings?,
+        transcriptionElapsed: TimeInterval,
+        timestampRulesFilterActive: Bool,
+        promptRetryUsed: Bool
+    ) -> WhisperAggregatedDecodeWindowSample {
+        guard let context else {
+            return WhisperAggregatedDecodeWindowSample(
+                decodeWindowSequence: 0,
+                decodeWindowStart: 0,
+                decodeWindowEnd: 0,
+                publishWindowCount: 0,
+                promptTokenCount: 0,
+                promptContextCharacterCount: 0,
+                timestampRulesFilterActive: timestampRulesFilterActive,
+                promptRetryUsed: promptRetryUsed,
+                decodedSegmentCount: 0,
+                emptyDecodedSegmentCount: 0,
+                discardedOverlapCueCount: 0,
+                firstSegmentWordTokenCount: 0,
+                publishedRowCount: 0,
+                transcriptionElapsed: transcriptionElapsed
+            )
+        }
+        return WhisperAggregatedDecodeWindowSample(
+            decodeWindowSequence: context.decodeWindow.sequence,
+            decodeWindowStart: context.decodeWindow.decodeRange.start,
+            decodeWindowEnd: context.decodeWindow.decodeRange.end,
+            publishWindowCount: context.decodeWindow.publishWindows.count,
+            promptTokenCount: context.promptTokenCount,
+            promptContextCharacterCount: context.promptContextCharacterCount,
+            timestampRulesFilterActive: timestampRulesFilterActive,
+            promptRetryUsed: promptRetryUsed,
+            decodedSegmentCount: context.decodedSegmentCount,
+            emptyDecodedSegmentCount: context.emptyDecodedSegmentCount,
+            discardedOverlapCueCount: context.discardedOverlapCueCount,
+            firstSegmentWordTokenCount: context.firstSegmentWordTokenCount,
+            publishedRowCount: context.publishedRowCount,
+            transcriptionElapsed: transcriptionElapsed,
+            whisperEncodingRunCount: timings?.encodingRunCount,
+            whisperDecodingLoopCount: timings?.decodingLoopCount,
+            whisperDecodingFallbackCount: timings?.decodingFallbackCount,
+            whisperInputAudioSeconds: timings?.inputAudioSeconds
+        )
     }
 
     /// The trailing transcript to condition the next decode window on, taken
@@ -1519,9 +1848,9 @@ private final class WhisperRecognitionAggregatedDecodePublisher: @unchecked Send
     }
 
     private func ingestLocked(
-        segments: [TranscriptionSegment],
+        segments: [WhisperRecognitionDecodedSegment],
         transcriptionElapsed: TimeInterval?,
-        timings: TranscriptionTimings?
+        timings: WhisperRecognitionDecodeTimings?
     ) -> [PendingPublish] {
         guard var context, !segments.isEmpty else { return [] }
         let packagingStartedAt = ProcessInfo.processInfo.systemUptime
@@ -1531,7 +1860,7 @@ private final class WhisperRecognitionAggregatedDecodePublisher: @unchecked Send
         // row if a readability extension made it overlap the next batch.
         let batchWindowID = UUID()
         let packets = WhisperKitRecognitionRuntime.draftPackets(
-            fromSegments: segments,
+            fromDecodedSegments: segments,
             jobID: jobID,
             windowID: batchWindowID,
             timeOffset: context.decodeWindow.decodeRange.start,
@@ -1552,13 +1881,11 @@ private final class WhisperRecognitionAggregatedDecodePublisher: @unchecked Send
             )
             .withWordTimings(
                 WhisperKitRecognitionRuntime.subtitleWordTimings(
-                    fromSegments: segments,
+                    fromDecodedSegments: segments,
                     timeOffset: context.decodeWindow.decodeRange.start
                 ),
-                elapsed: timings?.decodingWordTimestamps,
-                alignmentRuns: WhisperKitRecognitionRuntime.decodeCounter(
-                    timings?.totalTimestampAlignmentRuns
-                ),
+                elapsed: timings?.wordTimestampsElapsed,
+                alignmentRuns: timings?.timestampAlignmentRunCount,
                 supported: baseTimingContext.wordTimestampsSupported
             )
         let packagedBatch = WhisperSubtitlePackagingPolicy.packagedDrafts(
@@ -1577,11 +1904,13 @@ private final class WhisperRecognitionAggregatedDecodePublisher: @unchecked Send
             decodedThrough = max(decodedThrough, reached)
         }
         // Diagnostic accounting only — never gates publishing.
+        if context.decodedSegmentCount == 0, let first = segments.first {
+            context.firstSegmentWordTokenCount = first.wordTokenCount
+        }
         context.decodedSegmentCount += segments.count
-        context.emptyDecodedSegmentCount += segments.filter {
-            $0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        }.count
+        context.emptyDecodedSegmentCount += segments.filter { !$0.hasText }.count
         context.discardedOverlapCueCount += ownership.discardedOverlapCueCount
+        context.publishedRowCount += packagedBatch.packets.count
         self.context = context
         let packagingElapsed = ProcessInfo.processInfo.systemUptime - packagingStartedAt
 
@@ -1604,7 +1933,7 @@ private final class WhisperRecognitionAggregatedDecodePublisher: @unchecked Send
 
     private func completeRemainingWindowsLocked(
         transcriptionElapsed: TimeInterval,
-        timings: TranscriptionTimings?
+        timings: WhisperRecognitionDecodeTimings?
     ) -> [PendingPublish] {
         guard let context else { return [] }
         decodedThrough = max(decodedThrough, context.decodeWindow.publishRange.end)
@@ -1623,7 +1952,7 @@ private final class WhisperRecognitionAggregatedDecodePublisher: @unchecked Send
         windows: [WhisperRecognitionProgressiveWindow],
         transcriptionElapsed: TimeInterval,
         packagingElapsed: TimeInterval,
-        timings: TranscriptionTimings?
+        timings: WhisperRecognitionDecodeTimings?
     ) -> [PendingPublish] {
         guard let context, !windows.isEmpty else { return [] }
         var publishes: [PendingPublish] = []
@@ -1680,22 +2009,16 @@ private final class WhisperRecognitionAggregatedDecodePublisher: @unchecked Send
                         packagingElapsed: publish.packagingElapsed,
                         windowElapsed: ProcessInfo.processInfo.systemUptime - context.startedAt,
                         batchWindowCount: context.decodeWindow.publishWindows.count,
-                        whisperAudioLoadingElapsed: publish.timings?.audioLoading,
-                        whisperLogmelElapsed: publish.timings?.logmels,
-                        whisperEncodingElapsed: publish.timings?.encoding,
-                        whisperDecodingLoopElapsed: publish.timings?.decodingLoop,
-                        whisperDecodingWindowingElapsed: publish.timings?.decodingWindowing,
-                        whisperFullPipelineElapsed: publish.timings?.fullPipeline,
+                        whisperAudioLoadingElapsed: publish.timings?.audioLoadingElapsed,
+                        whisperLogmelElapsed: publish.timings?.logmelElapsed,
+                        whisperEncodingElapsed: publish.timings?.encodingElapsed,
+                        whisperDecodingLoopElapsed: publish.timings?.decodingLoopElapsed,
+                        whisperDecodingWindowingElapsed: publish.timings?.decodingWindowingElapsed,
+                        whisperFullPipelineElapsed: publish.timings?.fullPipelineElapsed,
                         whisperRealTimeFactor: publish.timings?.realTimeFactor,
-                        whisperEncodingRunCount: WhisperKitRecognitionRuntime.decodeCounter(
-                            publish.timings?.totalEncodingRuns
-                        ),
-                        whisperDecodingLoopCount: WhisperKitRecognitionRuntime.decodeCounter(
-                            publish.timings?.totalDecodingLoops
-                        ),
-                        whisperDecodingFallbackCount: WhisperKitRecognitionRuntime.decodeCounter(
-                            publish.timings?.totalDecodingFallbacks
-                        ),
+                        whisperEncodingRunCount: publish.timings?.encodingRunCount,
+                        whisperDecodingLoopCount: publish.timings?.decodingLoopCount,
+                        whisperDecodingFallbackCount: publish.timings?.decodingFallbackCount,
                         whisperInputAudioSeconds: publish.timings?.inputAudioSeconds,
                         decodedSegmentCount: context.decodedSegmentCount,
                         emptyDecodedSegmentCount: context.emptyDecodedSegmentCount,

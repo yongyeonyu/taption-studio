@@ -891,6 +891,8 @@ extension ContentViewModel {
             vadElapsed: vadPlan.elapsed,
             cachedClipAudioResult: sharedClipAudioCache.audioResult,
             cachedClipAudioElapsed: sharedClipAudioCache.elapsed,
+            // A-1: no 30fps substitution — an unknown rate skips quantization.
+            timelineFramesPerSecond: nleTimelinePrimaryFPS > 0 ? nleTimelinePrimaryFPS : nil,
             resourceGovernorStateProvider: { [weak self] in
                 self?.whisperRecognitionResourceGovernorState() ?? .idle
             }

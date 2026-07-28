@@ -852,6 +852,38 @@ nonisolated enum WhisperRecognitionWindowStrategyID: String, CaseIterable, Codab
         }
     }
 
+    /// Opt-in switch for `<|startofprev|>` previous-text conditioning inside the
+    /// aggregated decode path.
+    ///
+    /// Aggregation (long acoustic decode windows) and prompt conditioning
+    /// (carrying the previous window's transcript) were landed together in 658
+    /// and are two independent experiments. The 660 device run proved the prompt
+    /// is what breaks decoding — `WhisperRecognitionPromptContextPolicy`
+    /// `.timestampRulesFilterSelfDisables` documents the exact framework
+    /// mechanism — while the unprompted decode window in the same run decoded
+    /// normally. So the acoustic aggregation stays reachable on its own and the
+    /// prompt needs its own explicit opt-in.
+    ///
+    /// Same fail-closed `getenv` shape as `aggregatedDecodeEnvironmentKey`:
+    /// only `AISS_WHISPER_PROMPT_CONTEXT=1` turns it on.
+    static let promptContextEnvironmentKey = "AISS_WHISPER_PROMPT_CONTEXT"
+
+    static let productionCarriesPromptContext: Bool = {
+        guard let raw = getenv(promptContextEnvironmentKey) else { return false }
+        return resolvedCarriesPromptContext(String(cString: raw))
+    }()
+
+    /// Pure resolver behind `productionCarriesPromptContext`.
+    static func resolvedCarriesPromptContext(_ rawValue: String?) -> Bool {
+        guard let rawValue else { return false }
+        switch rawValue.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case "1", "true", "yes", "on":
+            return true
+        default:
+            return false
+        }
+    }
+
     var defaultWindowDuration: TimeInterval {
         switch self {
         case .wholeFile:

@@ -1683,6 +1683,285 @@ nonisolated enum WhisperRecognitionAggregatedDecodePolicy {
             !completedWindowIDs.contains(window.id) && window.timeRange.end <= decodedThrough
         }
     }
+
+    /// Fail-open guard for the 660 zero-text defect.
+    ///
+    /// A prompted decode that returns segments whose text is *entirely* empty is
+    /// the exact signature of WhisperKit's timestamp-rules filter self-disabling
+    /// on a `<|startofprev|>` prefill (see
+    /// `WhisperRecognitionPromptContextPolicy.timestampRulesFilterSelfDisables`).
+    /// The decode window is re-run once with no prompt, which is the
+    /// configuration the same 660 device run proved decodes correctly.
+    ///
+    /// Deliberately narrow, because every condition rules out a legitimate
+    /// outcome that must not pay for a second decode:
+    ///   • no prompt ⇒ the defect cannot apply,
+    ///   • zero segments ⇒ silence or a skipped window, not this defect,
+    ///   • any non-empty text ⇒ the decoder is working.
+    static func shouldRetryWithoutPrompt(
+        decodedSegmentCount: Int,
+        emptyDecodedSegmentCount: Int,
+        hasPromptTokens: Bool
+    ) -> Bool {
+        guard hasPromptTokens else { return false }
+        guard decodedSegmentCount > 0 else { return false }
+        return emptyDecodedSegmentCount >= decodedSegmentCount
+    }
+}
+
+/// A decoded acoustic segment, stripped of every WhisperKit type.
+///
+/// The aggregated publisher used to take `WhisperKit.TranscriptionSegment`
+/// directly, which made it impossible to unit-test: `TaptionTests` does not
+/// link WhisperKit. The 660 defect lived precisely in what the publisher does
+/// with empty-text segments, so this seam exists to make that path reachable
+/// from a focused test. The runtime maps `TranscriptionSegment` into this at
+/// the framework boundary and nothing downstream sees WhisperKit again.
+nonisolated struct WhisperRecognitionDecodedSegment: Equatable, Sendable {
+    /// Seconds relative to the decoded audio slice, not to the media.
+    let start: TimeInterval
+    let end: TimeInterval
+    let text: String
+    let averageLogProbability: Double
+    let noSpeechProbability: Double
+    /// Word timings relative to the same slice, empty when DTW is off.
+    let wordTimings: [SubtitleWordTiming]
+    /// Non-special tokens in the segment. `0` on a segment whose text is empty
+    /// is the 660 signature: the decoder emitted only `<|…|>` control tokens.
+    let wordTokenCount: Int
+
+    init(
+        start: TimeInterval,
+        end: TimeInterval,
+        text: String,
+        averageLogProbability: Double = 0,
+        noSpeechProbability: Double = 0,
+        wordTimings: [SubtitleWordTiming] = [],
+        wordTokenCount: Int = 0
+    ) {
+        let safeStart = start.isFinite ? start : 0
+        self.start = safeStart
+        self.end = end.isFinite ? max(safeStart, end) : safeStart
+        self.text = text
+        self.averageLogProbability = averageLogProbability.isFinite ? averageLogProbability : 0
+        self.noSpeechProbability = noSpeechProbability.isFinite ? noSpeechProbability : 0
+        self.wordTimings = wordTimings
+        self.wordTokenCount = max(0, wordTokenCount)
+    }
+
+    var hasText: Bool {
+        !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+}
+
+/// WhisperKit-free view of `TranscriptionTimings` for one decoder invocation.
+nonisolated struct WhisperRecognitionDecodeTimings: Equatable, Sendable {
+    let audioLoadingElapsed: TimeInterval?
+    let logmelElapsed: TimeInterval?
+    let encodingElapsed: TimeInterval?
+    let decodingLoopElapsed: TimeInterval?
+    let decodingWindowingElapsed: TimeInterval?
+    let wordTimestampsElapsed: TimeInterval?
+    let fullPipelineElapsed: TimeInterval?
+    let realTimeFactor: Double?
+    let encodingRunCount: Int?
+    let decodingLoopCount: Int?
+    let decodingFallbackCount: Int?
+    let timestampAlignmentRunCount: Int?
+    let inputAudioSeconds: TimeInterval?
+
+    init(
+        audioLoadingElapsed: TimeInterval? = nil,
+        logmelElapsed: TimeInterval? = nil,
+        encodingElapsed: TimeInterval? = nil,
+        decodingLoopElapsed: TimeInterval? = nil,
+        decodingWindowingElapsed: TimeInterval? = nil,
+        wordTimestampsElapsed: TimeInterval? = nil,
+        fullPipelineElapsed: TimeInterval? = nil,
+        realTimeFactor: Double? = nil,
+        encodingRunCount: Int? = nil,
+        decodingLoopCount: Int? = nil,
+        decodingFallbackCount: Int? = nil,
+        timestampAlignmentRunCount: Int? = nil,
+        inputAudioSeconds: TimeInterval? = nil
+    ) {
+        self.audioLoadingElapsed = audioLoadingElapsed
+        self.logmelElapsed = logmelElapsed
+        self.encodingElapsed = encodingElapsed
+        self.decodingLoopElapsed = decodingLoopElapsed
+        self.decodingWindowingElapsed = decodingWindowingElapsed
+        self.wordTimestampsElapsed = wordTimestampsElapsed
+        self.fullPipelineElapsed = fullPipelineElapsed
+        self.realTimeFactor = realTimeFactor
+        self.encodingRunCount = encodingRunCount
+        self.decodingLoopCount = decodingLoopCount
+        self.decodingFallbackCount = decodingFallbackCount
+        self.timestampAlignmentRunCount = timestampAlignmentRunCount
+        self.inputAudioSeconds = inputAudioSeconds
+    }
+}
+
+/// One record per aggregated decode window.
+///
+/// The 660 log carried WhisperKit's decode counters on exactly **1 of 209**
+/// published snapshots, because they only exist once `transcribeWithResults`
+/// returns while almost every publish window completes earlier from the
+/// discovery callback. Diagnosing a decode-level defect from publish-level
+/// records is what forced two device cycles, so the decode window gets its own
+/// record with everything needed to judge it.
+nonisolated struct WhisperAggregatedDecodeWindowSample: Equatable, Sendable {
+    let decodeWindowSequence: Int
+    let decodeWindowStart: TimeInterval
+    let decodeWindowEnd: TimeInterval
+    let publishWindowCount: Int
+    let promptTokenCount: Int
+    let promptContextCharacterCount: Int
+    let timestampRulesFilterActive: Bool
+    let promptRetryUsed: Bool
+    let decodedSegmentCount: Int
+    let emptyDecodedSegmentCount: Int
+    let discardedOverlapCueCount: Int
+    let firstSegmentWordTokenCount: Int
+    let publishedRowCount: Int
+    let transcriptionElapsed: TimeInterval
+    let whisperEncodingRunCount: Int?
+    let whisperDecodingLoopCount: Int?
+    let whisperDecodingFallbackCount: Int?
+    let whisperInputAudioSeconds: TimeInterval?
+
+    init(
+        decodeWindowSequence: Int,
+        decodeWindowStart: TimeInterval,
+        decodeWindowEnd: TimeInterval,
+        publishWindowCount: Int,
+        promptTokenCount: Int,
+        promptContextCharacterCount: Int,
+        timestampRulesFilterActive: Bool,
+        promptRetryUsed: Bool,
+        decodedSegmentCount: Int,
+        emptyDecodedSegmentCount: Int,
+        discardedOverlapCueCount: Int,
+        firstSegmentWordTokenCount: Int,
+        publishedRowCount: Int,
+        transcriptionElapsed: TimeInterval,
+        whisperEncodingRunCount: Int? = nil,
+        whisperDecodingLoopCount: Int? = nil,
+        whisperDecodingFallbackCount: Int? = nil,
+        whisperInputAudioSeconds: TimeInterval? = nil
+    ) {
+        self.decodeWindowSequence = max(0, decodeWindowSequence)
+        self.decodeWindowStart = max(0, decodeWindowStart)
+        self.decodeWindowEnd = max(self.decodeWindowStart, decodeWindowEnd)
+        self.publishWindowCount = max(0, publishWindowCount)
+        self.promptTokenCount = max(0, promptTokenCount)
+        self.promptContextCharacterCount = max(0, promptContextCharacterCount)
+        self.timestampRulesFilterActive = timestampRulesFilterActive
+        self.promptRetryUsed = promptRetryUsed
+        self.decodedSegmentCount = max(0, decodedSegmentCount)
+        self.emptyDecodedSegmentCount = max(0, emptyDecodedSegmentCount)
+        self.discardedOverlapCueCount = max(0, discardedOverlapCueCount)
+        self.firstSegmentWordTokenCount = max(0, firstSegmentWordTokenCount)
+        self.publishedRowCount = max(0, publishedRowCount)
+        self.transcriptionElapsed = max(0, transcriptionElapsed)
+        self.whisperEncodingRunCount = whisperEncodingRunCount.map { max(0, $0) }
+        self.whisperDecodingLoopCount = whisperDecodingLoopCount.map { max(0, $0) }
+        self.whisperDecodingFallbackCount = whisperDecodingFallbackCount.map { max(0, $0) }
+        self.whisperInputAudioSeconds = whisperInputAudioSeconds.flatMap {
+            $0.isFinite ? max(0, $0) : nil
+        }
+    }
+
+    var decodeWindowDuration: TimeInterval {
+        decodeWindowEnd - decodeWindowStart
+    }
+
+    var nonEmptyDecodedSegmentCount: Int {
+        max(0, decodedSegmentCount - emptyDecodedSegmentCount)
+    }
+
+    /// The one-field verdict. Three forward passes per acoustic window is the
+    /// prefill-abort signature; a healthy decode needs tens of them.
+    var decoderLoopsPerEncoderWindow: Double? {
+        guard let loops = whisperDecodingLoopCount,
+              let encoderRuns = whisperEncodingRunCount,
+              encoderRuns > 0 else { return nil }
+        return Double(loops) / Double(encoderRuns)
+    }
+
+    var automationFields: [String: AutomationLogValue] {
+        var fields: [String: AutomationLogValue] = [
+            "decode_window_sequence": .int(decodeWindowSequence),
+            "decode_window_start_sec": .double(decodeWindowStart),
+            "decode_window_end_sec": .double(decodeWindowEnd),
+            "decode_window_sec": .double(decodeWindowDuration),
+            "publish_window_count": .int(publishWindowCount),
+            "prompt_token_count": .int(promptTokenCount),
+            "prompt_context_char_count": .int(promptContextCharacterCount),
+            "timestamp_rules_filter_active": .bool(timestampRulesFilterActive),
+            "prompt_retry_used": .bool(promptRetryUsed),
+            "decoded_segment_count": .int(decodedSegmentCount),
+            "empty_decoded_segment_count": .int(emptyDecodedSegmentCount),
+            "nonempty_decoded_segment_count": .int(nonEmptyDecodedSegmentCount),
+            "discarded_overlap_cue_count": .int(discardedOverlapCueCount),
+            "first_segment_word_token_count": .int(firstSegmentWordTokenCount),
+            "published_row_count": .int(publishedRowCount),
+            "transcription_elapsed_sec": .double(transcriptionElapsed),
+            "status": .string("ok")
+        ]
+        if let count = whisperEncodingRunCount {
+            fields["whisper_encoding_run_count"] = .int(count)
+        }
+        if let count = whisperDecodingLoopCount {
+            fields["whisper_decoding_loop_count"] = .int(count)
+        }
+        if let count = whisperDecodingFallbackCount {
+            fields["whisper_decoding_fallback_count"] = .int(count)
+        }
+        if let seconds = whisperInputAudioSeconds {
+            fields["whisper_input_audio_sec"] = .double(seconds)
+            fields["whisper_input_audio_shortfall_sec"] = .double(
+                max(0, decodeWindowDuration - seconds)
+            )
+        }
+        if let ratio = decoderLoopsPerEncoderWindow {
+            fields["decoder_loops_per_encoder_window"] = .double(ratio)
+        }
+        return fields
+    }
+}
+
+/// Emits one `whisper_aggregated_decode_window_completed` record per decode
+/// window. Same shape as `STTWindowAccuracyProbe`: a shared instance whose
+/// `emit` closure is injectable so the record is testable without an
+/// automation log.
+nonisolated final class WhisperAggregatedDecodeWindowProbe: @unchecked Sendable {
+    static let shared = WhisperAggregatedDecodeWindowProbe()
+    static let event = "whisper_aggregated_decode_window_completed"
+
+    private let emit: @Sendable (String, [String: AutomationLogValue]) -> Void
+
+    init(
+        emit: @escaping @Sendable (String, [String: AutomationLogValue]) -> Void = { event, fields in
+            AutomationLogger.shared.log(event, fields: fields)
+        }
+    ) {
+        self.emit = emit
+    }
+
+    @discardableResult
+    func record(
+        jobID: UUID,
+        modelID: String,
+        windowStrategy: String,
+        sample: WhisperAggregatedDecodeWindowSample
+    ) -> WhisperAggregatedDecodeWindowSample {
+        var fields = sample.automationFields
+        fields["job_id"] = .string(jobID.uuidString)
+        fields["model_id"] = .string(modelID)
+        fields["window_strategy"] = .string(windowStrategy)
+        emit(Self.event, fields)
+        return sample
+    }
 }
 
 nonisolated struct WhisperRecognitionDraftTimelineController {

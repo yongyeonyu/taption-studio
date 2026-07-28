@@ -151,6 +151,82 @@ nonisolated enum WhisperRecognitionPromptContextPolicy {
         hasPromptTokens ? nil : whisperKitDefaultFirstTokenLogProbThreshold
     }
 
+    // MARK: - Prefill layout (the 660 zero-text defect)
+
+    /// Tokens `prefillDecoderInputs` appends after `<|startoftranscript|>`.
+    /// Multilingual models get `<|lang|>` and `<|transcribe|>`; every model then
+    /// gets the timestamp token. So the unprompted prefill is
+    /// `[SOT, lang, transcribe, <|0.00|>]` (4) or `[SOT, <|0.00|>]` (2).
+    static func unpromptedPrefillTokenCount(isMultilingual: Bool) -> Int {
+        isMultilingual ? 4 : 2
+    }
+
+    /// Total prefill length once `promptTokens` are prepended.
+    /// `prefillDecoderInputs` builds `[<|startofprev|>] + prompt + prefill`.
+    static func prefillTokenCount(promptTokenCount: Int, isMultilingual: Bool) -> Int {
+        let base = unpromptedPrefillTokenCount(isMultilingual: isMultilingual)
+        guard promptTokenCount > 0 else { return base }
+        return 1 + promptTokenCount + base
+    }
+
+    /// Index of `<|transcribe|>` inside the prefill, or `nil` for a monolingual
+    /// model (which has no task token).
+    static func taskTokenIndex(promptTokenCount: Int, isMultilingual: Bool) -> Int? {
+        guard isMultilingual else { return nil }
+        return promptTokenCount > 0 ? 1 + promptTokenCount + 2 : 2
+    }
+
+    /// **The 660 zero-text defect.**
+    ///
+    /// `TimestampRulesFilter.sampleBegin(for:)` locates the task token with
+    /// `tokens.prefix(3).firstIndex(where:)` and returns `nil` — disabling the
+    /// whole filter — when it is not found. A `<|startofprev|>` prompt pushes
+    /// `<|transcribe|>` to index `1 + promptTokenCount + 2`, which is outside
+    /// `prefix(3)` for **every** prompt length ≥ 1, including a one-token R1
+    /// glossary.
+    ///
+    /// With the filter inert nothing suppresses `<|endoftext|>` and nothing
+    /// forces the leading timestamp, so the decoder samples EOT within the first
+    /// few forced-prefill positions. `TextDecoder.decodeText` evaluates
+    /// `sampleResult.completed` even at those positions, so the loop breaks
+    /// before a single real token is sampled and `SegmentSeeker` emits one
+    /// empty-text lump segment per 30s window.
+    ///
+    /// Device evidence (2026-07-29, build 660, opt-in aggregated run,
+    /// `handoff/01.06.28-660-20260728T181623Z/reports/stt-aggregated-optin-full/automation-latest.jsonl`):
+    /// 65 decoded segments across 15 decode windows — exactly one per 30s
+    /// encoder window — of which 61 had empty text, and all 61 belonged to the
+    /// 14 prompted windows. The single unprompted window decoded 4 segments with
+    /// none empty. `whisper_decoding_loop_count 6 / whisper_encoding_run_count 2`
+    /// is three decoder forward passes per acoustic window against the ~40+ a
+    /// real decode needs, and `whisper_decoding_fallback_count 0` shows the 658
+    /// `firstTokenLogProbThreshold` path was already closed.
+    static func timestampRulesFilterSelfDisables(
+        promptTokenCount: Int,
+        isMultilingual: Bool
+    ) -> Bool {
+        guard isMultilingual else { return false }
+        guard let index = taskTokenIndex(
+            promptTokenCount: promptTokenCount,
+            isMultilingual: isMultilingual
+        ) else { return false }
+        // `prefix(3)` covers indices 0...2 only.
+        return index > 2
+    }
+
+    /// `sampleBegin` a replacement `TimestampRulesFilter` must be built with so
+    /// it behaves exactly as the built-in one does on an unprompted decode.
+    ///
+    /// The built-in computes `max(taskTokenIndex + 1, sampleBegin)`, which for
+    /// the unprompted multilingual prefill is `max(3, 4) == 4 ==` the prefill
+    /// length. Generalizing, the correct value is always the prefill length.
+    static func timestampRulesSampleBegin(
+        promptTokenCount: Int,
+        isMultilingual: Bool
+    ) -> Int {
+        prefillTokenCount(promptTokenCount: promptTokenCount, isMultilingual: isMultilingual)
+    }
+
     /// Per-language character budget for the carried tail, mirroring the
     /// glossary budget's reasoning: CJK packs far more tokens per character.
     ///
