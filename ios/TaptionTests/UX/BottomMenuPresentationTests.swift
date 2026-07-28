@@ -301,4 +301,57 @@ struct BottomMenuPresentationTests {
             hasUpdate: true
         ) == [.update, .delete])
     }
+
+    @Test func appleSpeechModelIsEnabledOnlyWhenIOS26RuntimeIsAvailable() {
+        let state = WhisperRecognitionMenuState(
+            selectedModelID: .appleSpeechTranscriber
+        )
+
+        #expect(
+            !WhisperRecognitionMenuPresentation.isModelSelectable(
+                .appleSpeechTranscriber,
+                appleSpeechStatus: .requiresIOS26
+            )
+        )
+        #expect(
+            !WhisperRecognitionMenuPresentation.canStartRecognition(
+                state,
+                appleSpeechStatus: .requiresIOS26
+            )
+        )
+        #expect(
+            STTRecognitionPopupInteractionPolicy.startTap(
+                state: state,
+                appleSpeechStatus: .requiresIOS26
+            ) == .promptSTT1Download
+        )
+        #expect(
+            WhisperRecognitionMenuPresentation.isModelSelectable(
+                .appleSpeechTranscriber,
+                appleSpeechStatus: .available
+            )
+        )
+        #expect(
+            WhisperRecognitionMenuPresentation.canStartRecognition(
+                state,
+                appleSpeechStatus: .available
+            )
+        )
+        #expect(
+            STTRecognitionPopupInteractionPolicy.startTap(
+                state: state,
+                appleSpeechStatus: .available
+            ) == .startRecognition
+        )
+        #expect(
+            !WhisperRecognitionMenuPresentation.canDownloadModel(
+                .appleSpeechTranscriber
+            )
+        )
+        #expect(
+            !WhisperRecognitionMenuPresentation.canDeleteModel(
+                .appleSpeechTranscriber
+            )
+        )
+    }
 }

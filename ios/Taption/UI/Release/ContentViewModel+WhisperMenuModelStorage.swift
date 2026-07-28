@@ -588,6 +588,8 @@ extension ContentViewModel {
             rawTokens.append(descriptor.displayName)
         }
         switch modelID {
+        case .appleSpeechTranscriber:
+            break
         case .smallMultilingual:
             rawTokens.append("small")
         case .mediumMultilingual:

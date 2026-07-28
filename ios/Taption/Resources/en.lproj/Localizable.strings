@@ -269,6 +269,14 @@
 "Chapters" = "Chapters";
 "youTubeChaptersTitle" = "YouTube Chapters";
 "YouTube Chapters" = "YouTube Chapters";
+"appleSpeechAvailableStatusTemplate" = "{value1} · available";
+"{value1} · available" = "{value1} · available";
+"appleSpeechRequiresIOS26StatusTemplate" = "{value1} · requires iOS 26";
+"{value1} · requires iOS 26" = "{value1} · requires iOS 26";
+"availableTitle" = "Available";
+"Available" = "Available";
+"requiresIOS26Title" = "Requires iOS 26";
+"Requires iOS 26" = "Requires iOS 26";
 
 /* Screen: help */
 "help-clip-cut-editing-slide-1.description" = "Tap a timeline clip to show vertically centered trim arrows. The selected clip gets an emphasized outline, while only the clip under the playhead has a yellow waveform. << and >> visit the nearest subtitle or clip boundary.";
@@ -1976,6 +1984,12 @@
 "Eraser" = "Eraser";
 "waveformFallbackMessage" = "No audio waveform. Edit with ruler and subtitle segments.";
 "No audio waveform. Edit with ruler and subtitle segments." = "No audio waveform. Edit with ruler and subtitle segments.";
+"recognitionModelSectionTitle" = "Recognition Model";
+"Recognition Model" = "Recognition Model";
+"appleSpeechTranscriberModelTitle" = "Apple SpeechTranscriber";
+"Apple SpeechTranscriber" = "Apple SpeechTranscriber";
+"appleSpeechTranscriberModelSubtitle" = "On-device · iOS 26+";
+"On-device · iOS 26+" = "On-device · iOS 26+";
 
 /* Screen: video */
 "closeVideoButtonTitle" = "Close Video";
@@ -2315,6 +2329,24 @@
 "Clears existing cut splits and re-detects from scratch." = "Clears existing cut splits and re-detects from scratch.";
 "vadStartFreshTitle" = "Start Fresh (Full Reset)";
 "Start Fresh (Full Reset)" = "Start Fresh (Full Reset)";
+"appleSpeechTranscriberRequiresIOS26Error" = "Apple SpeechTranscriber requires iOS 26 or later.";
+"Apple SpeechTranscriber requires iOS 26 or later." = "Apple SpeechTranscriber requires iOS 26 or later.";
+"appleSpeechTranscriberUnavailableError" = "Apple SpeechTranscriber is unavailable on this device.";
+"Apple SpeechTranscriber is unavailable on this device." = "Apple SpeechTranscriber is unavailable on this device.";
+"appleSpeechTranscriberPermissionError" = "Speech Recognition permission is required for Apple SpeechTranscriber.";
+"Speech Recognition permission is required for Apple SpeechTranscriber." = "Speech Recognition permission is required for Apple SpeechTranscriber.";
+"appleSpeechTranscriberUnsupportedLocaleError" = "Apple SpeechTranscriber does not support {value1}.";
+"Apple SpeechTranscriber does not support {value1}." = "Apple SpeechTranscriber does not support {value1}.";
+"appleSpeechAssetsUnavailableError" = "Apple Speech assets are unavailable for the selected language.";
+"Apple Speech assets are unavailable for the selected language." = "Apple Speech assets are unavailable for the selected language.";
+"appleSpeechAssetsPreparationError" = "Apple Speech assets could not be prepared.";
+"Apple Speech assets could not be prepared." = "Apple Speech assets could not be prepared.";
+"appleSpeechAssetsInstallationIncompleteError" = "Apple Speech asset installation did not complete ({value1}).";
+"Apple Speech asset installation did not complete ({value1})." = "Apple Speech asset installation did not complete ({value1}).";
+"appleSpeechPreparingAudioStatus" = "Preparing audio";
+"Preparing audio" = "Preparing audio";
+"appleSpeechTranscribingStatus" = "Apple Speech transcribing";
+"Apple Speech transcribing" = "Apple Speech transcribing";
 
 /* Screen: voice */
 "literal_voiceinputpanelcomponents_793_ead93e3d" = "Microphone waveform";

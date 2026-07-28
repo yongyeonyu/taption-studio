@@ -296,6 +296,83 @@ struct SubtitleEditorScrollFollowPolicyTests {
         }
     }
 
+    @Test func retainedScrubTranscriptInvalidatesStaleWarningAndDirtyPresentation() {
+        let segmentID = UUID()
+        let clean = SubtitleEditorScrubTranscriptVisualStateKey(
+            overlappingSubtitleIDs: [],
+            subtitleLintFindings: [:],
+            lowConfidenceSubtitleIDs: [],
+            unsavedSubtitleChanges: .empty,
+            timelineMarkerFrames: [],
+            timelineMarkersFPS: 60,
+            interfaceSettings: EditorInterfaceSettings(),
+            showsSpeakerIcon: true
+        )
+        let warning = SubtitleEditorScrubTranscriptVisualStateKey(
+            overlappingSubtitleIDs: [],
+            subtitleLintFindings: [
+                segmentID: [
+                    SubtitleLintFinding(
+                        kind: .tooLong,
+                        observed: 42,
+                        limit: 36
+                    )
+                ]
+            ],
+            lowConfidenceSubtitleIDs: [],
+            unsavedSubtitleChanges: .empty,
+            timelineMarkerFrames: [],
+            timelineMarkersFPS: 60,
+            interfaceSettings: EditorInterfaceSettings(),
+            showsSpeakerIcon: true
+        )
+        let dirty = SubtitleEditorScrubTranscriptVisualStateKey(
+            overlappingSubtitleIDs: [],
+            subtitleLintFindings: [:],
+            lowConfidenceSubtitleIDs: [],
+            unsavedSubtitleChanges: SubtitleUnsavedChangeSet(
+                timingChangedIDs: [segmentID],
+                timingHighlightedIDs: [segmentID],
+                textChangedIDs: [segmentID],
+                metadataChangedIDs: []
+            ),
+            timelineMarkerFrames: [],
+            timelineMarkersFPS: 60,
+            interfaceSettings: EditorInterfaceSettings(),
+            showsSpeakerIcon: true
+        )
+
+        #expect(clean != warning)
+        #expect(clean != dirty)
+        #expect(warning != dirty)
+    }
+
+    @Test func retainedScrubTranscriptInvalidatesMarkerAndPalettePresentation() {
+        let baseSettings = EditorInterfaceSettings()
+        let base = SubtitleEditorScrubTranscriptVisualStateKey(
+            overlappingSubtitleIDs: [],
+            subtitleLintFindings: [:],
+            lowConfidenceSubtitleIDs: [],
+            unsavedSubtitleChanges: .empty,
+            timelineMarkerFrames: [],
+            timelineMarkersFPS: 60,
+            interfaceSettings: baseSettings,
+            showsSpeakerIcon: false
+        )
+        let changed = SubtitleEditorScrubTranscriptVisualStateKey(
+            overlappingSubtitleIDs: [UUID()],
+            subtitleLintFindings: [:],
+            lowConfidenceSubtitleIDs: [],
+            unsavedSubtitleChanges: .empty,
+            timelineMarkerFrames: [1_200],
+            timelineMarkersFPS: 59.94,
+            interfaceSettings: baseSettings.updatingAccentTheme(.yellow),
+            showsSpeakerIcon: true
+        )
+
+        #expect(base != changed)
+    }
+
     @Test func scrubTranscriptCentersMiddleRowAndClampsDocumentEdges() {
         #expect(
             SubtitleEditorScrubTranscriptFollowPolicy.centeredContentOffset(

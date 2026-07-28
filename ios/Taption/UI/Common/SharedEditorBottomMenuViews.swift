@@ -373,7 +373,7 @@ struct STTRecognitionPopupView: View {
     }
 
     private var canStartRecognition: Bool {
-        state.isSelectedModelInstalled && !state.phase.isBusy
+        WhisperRecognitionMenuPresentation.canStartRecognition(state)
     }
 
     var body: some View {
@@ -384,7 +384,7 @@ struct STTRecognitionPopupView: View {
 
             VStack(alignment: .leading, spacing: 12) {
                 header
-                sectionTitle("Whisper Model")
+                sectionTitle("Recognition Model")
                 modelRows
                 if showsSTT2CandidateControls {
                     sectionTitle("STT2 Turbo Whisper Model")
@@ -464,16 +464,26 @@ struct STTRecognitionPopupView: View {
     private var modelRows: some View {
         VStack(spacing: 6) {
             ForEach(WhisperRecognitionModelCatalog.primaryDescriptors, id: \.id) { descriptor in
+                let isModelReady = WhisperRecognitionMenuPresentation.isModelReady(
+                    descriptor.id,
+                    state: state
+                )
                 STTManagedModelRow(
                     title: descriptor.displayName,
-                    subtitle: descriptor.gate.rawValue,
+                    subtitle: descriptor.id == .appleSpeechTranscriber
+                        ? "On-device · iOS 26+"
+                        : descriptor.gate.rawValue,
                     isSelected: descriptor.id == state.selectedModelID,
                     trailingText: modelRowTrailingText(for: descriptor),
-                    isInstalled: state.installedModelIDs.contains(descriptor.id),
+                    isInstalled: isModelReady,
                     isDownloading: state.phase == .downloading
                         && !isDownloadingSTT2Turbo
                         && descriptor.id == state.selectedModelID,
                     canDownload: WhisperRecognitionMenuPresentation.canDownloadModel(descriptor.id),
+                    canDelete: WhisperRecognitionMenuPresentation.canDeleteModel(descriptor.id),
+                    isSelectionEnabled: WhisperRecognitionMenuPresentation.isModelSelectable(
+                        descriptor.id
+                    ),
                     isBusy: state.phase.isBusy || state.isRecognitionRunning,
                     hasUpdate: state.modelInstallInfosByID[descriptor.id]?.isUpdateAvailable == true,
                     onSelect: { onSelectModel(descriptor.id) },
@@ -505,7 +515,7 @@ struct STTRecognitionPopupView: View {
             STTPopupCommandButton(
                 title: "Start",
                 systemImage: "waveform.badge.mic",
-                isEnabled: !state.phase.isBusy,
+                isEnabled: canStartRecognition,
                 showsDisabledAppearance: !canStartRecognition,
                 action: {
                     switch STTRecognitionPopupInteractionPolicy.startTap(state: state) {
@@ -752,6 +762,8 @@ private struct STTManagedModelRow: View {
     let isInstalled: Bool
     let isDownloading: Bool
     let canDownload: Bool
+    var canDelete = true
+    var isSelectionEnabled = true
     let isBusy: Bool
     let hasUpdate: Bool
     let onSelect: () -> Void
@@ -793,7 +805,7 @@ private struct STTManagedModelRow: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .disabled(isBusy && !isDownloading)
+            .disabled(!isSelectionEnabled || (isBusy && !isDownloading))
 
             rowAction(
                 title: hasUpdate ? "Update" : "Download",
@@ -810,7 +822,7 @@ private struct STTManagedModelRow: View {
             rowAction(
                 title: "Delete",
                 systemImage: "trash",
-                enabled: isInstalled && !isBusy,
+                enabled: canDelete && isInstalled && !isBusy,
                 destructive: true,
                 action: onDelete
             )
@@ -838,6 +850,7 @@ private struct STTManagedModelRow: View {
                     lineWidth: 1
                 )
         )
+        .opacity(isSelectionEnabled ? 1 : 0.58)
     }
 
     private func rowAction(

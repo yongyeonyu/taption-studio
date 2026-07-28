@@ -8457,6 +8457,24 @@ final class TaptionUITests: XCTestCase {
 
         let popup = app.otherElements["popup.stt_recognition"].firstMatch
         XCTAssertTrue(popup.waitForExistence(timeout: 3), "STT should open as editor popup")
+        let appleSpeechModel = popup.buttons
+            .matching(NSPredicate(format: "label CONTAINS %@", "Apple SpeechTranscriber"))
+            .firstMatch
+        XCTAssertTrue(
+            appleSpeechModel.waitForExistence(timeout: 3),
+            "Missing Apple SpeechTranscriber recognition model"
+        )
+        if #available(iOS 26.0, *) {
+            XCTAssertTrue(
+                appleSpeechModel.isEnabled,
+                "Apple SpeechTranscriber should be enabled on iOS 26 or later"
+            )
+        } else {
+            XCTAssertFalse(
+                appleSpeechModel.isEnabled,
+                "Apple SpeechTranscriber should be disabled before iOS 26"
+            )
+        }
         XCTAssertTrue(popup.buttons["Download"].exists, "Missing Download action in STT popup")
         XCTAssertTrue(popup.buttons["Cancel"].exists, "Missing Cancel action in STT popup")
         XCTAssertTrue(popup.buttons["Delete"].exists, "Missing Delete action in STT popup")

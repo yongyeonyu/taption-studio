@@ -1325,7 +1325,7 @@ private struct WhisperRecognitionMenuButton: View {
     }
 
     private var selectedModelCanDelete: Bool {
-        WhisperRecognitionModelCatalog.descriptor(for: state.selectedModelID) != nil
+        WhisperRecognitionMenuPresentation.canDeleteModel(state.selectedModelID)
     }
 
     private var canStartRecognition: Bool {
@@ -1367,7 +1367,7 @@ private struct WhisperRecognitionMenuButton: View {
 
     var body: some View {
         Menu {
-            Section(appUILocalization.text("Whisper Model")) {
+            Section(appUILocalization.text("Recognition Model")) {
                 ForEach(WhisperRecognitionModelCatalog.primaryDescriptors, id: \.id) { descriptor in
                     Button {
                         onSelectModel(descriptor.id)
@@ -1377,6 +1377,9 @@ private struct WhisperRecognitionMenuButton: View {
                             systemImage: descriptor.id == state.selectedModelID ? "checkmark.circle.fill" : "circle"
                         )
                     }
+                    .disabled(
+                        !WhisperRecognitionMenuPresentation.isModelSelectable(descriptor.id)
+                    )
                 }
             }
             Section(appUILocalization.text("Model Files")) {

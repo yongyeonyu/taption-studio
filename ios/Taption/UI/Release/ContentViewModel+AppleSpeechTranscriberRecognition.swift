@@ -1,0 +1,371 @@
+@preconcurrency import AVFoundation
+import Foundation
+
+extension ContentViewModel {
+    func startAppleSpeechTranscriberRecognition() {
+        let modelID = WhisperRecognitionModelID.appleSpeechTranscriber
+        guard whisperMenuModelIsReadyForRecognition(modelID) else {
+            rejectWhisperMenuAction(
+                "start_recognition",
+                modelID: modelID,
+                reason: "model_gate"
+            )
+            return
+        }
+        guard let recognitionSource = currentWhisperMenuRecognitionSource() else {
+            rejectWhisperMenuAction(
+                "start_recognition",
+                modelID: modelID,
+                reason: "missing_video"
+            )
+            return
+        }
+
+        sourceSubtitleRecognitionTask?.cancel()
+        sourceSubtitleRecognitionTask = nil
+        ContinuedAnalysisTaskCoordinator.shared.begin(
+            components: [.autoCaption, .videoCutAnalysis]
+        )
+        let concurrentCutAnalysisActive = startVideoClipAnalysisDetection(
+            prefersMaximumPerformance: true,
+            resetsExistingSplits: false
+        )
+        if !concurrentCutAnalysisActive {
+            ContinuedAnalysisTaskCoordinator.shared.finish(
+                .videoCutAnalysis,
+                success: false
+            )
+        }
+
+        let duration = Self.whisperMenuRecognitionDuration(
+            videoDuration: videoState.duration,
+            proofClipLimit: WhisperRecognitionPerformanceProfile
+                .firstProof(for: DeviceResourceManager.currentProfile())
+                .firstProofClipLimit
+        )
+        let startedUptime = ProcessInfo.processInfo.systemUptime
+        updateWhisperRecognitionMenuState(
+            phase: .recognizing,
+            progressFraction: Self.whisperMenuInitialRecognitionProgress,
+            detailText: "Auto Caption starting",
+            ensembleIndicators: Self.whisperMenuEnsembleIndicators(
+                stt1: .running,
+                stt2: .off,
+                vad: .off
+            )
+        )
+        statusMessage = "Auto Caption starting"
+        pendingWhisperProgressiveSnapshot = nil
+        latestWhisperProgressiveSnapshot = nil
+        whisperProgressiveRecognizingSegmentIDs.removeAll()
+        whisperProgressivePlaceholderSegmentIDs.removeAll()
+        whisperProgressiveRecognitionDuration = duration
+        whisperProgressiveRecognitionStartUptime = startedUptime
+        whisperProgressivePlaceholderInstalledUptime = nil
+        whisperProgressiveLastAppliedSnapshotUptime = nil
+        whisperProgressiveLatestRuntimeMetricFields = [:]
+        whisperProgressiveLatestVADMetricFields = [:]
+        pendingSpeechAutoCaptionReplacement = nil
+        installWhisperProgressivePlaceholderTimeline(
+            duration: duration,
+            reason: "apple_speechtranscriber_recognition_started",
+            startedUptime: startedUptime
+        )
+
+        var fields: [String: AutomationLogValue] = [
+            "model_id": .string(modelID.rawValue),
+            "runtime_variant": .string("apple_speechtranscriber_ios26"),
+            "availability": .string(
+                AppleSpeechTranscriberModelAvailability.currentStatus.rawValue
+            ),
+            "media_filename": .string(recognitionSource.displayName),
+            "recognition_media_source": .string(
+                recognitionSource.recognitionMediaSource
+            ),
+            "duration_sec": .double(duration),
+            "concurrent_cut_analysis_active": .bool(concurrentCutAnalysisActive),
+            "progress_fraction": .double(Self.whisperMenuInitialRecognitionProgress),
+            "status": .string("started")
+        ]
+        fields.merge(
+            whisperMenuModelAvailabilityFields(modelID),
+            uniquingKeysWith: { _, new in new }
+        )
+        logAutomation("apple_speechtranscriber_recognition_started", fields: fields)
+
+        whisperUserRecognitionTask = Task(
+            priority: .userInitiated
+        ) { @MainActor [weak self] in
+            await self?.performAppleSpeechTranscriberRecognition(
+                recognitionSource: recognitionSource,
+                duration: duration
+            )
+        }
+    }
+
+    private func performAppleSpeechTranscriberRecognition(
+        recognitionSource: WhisperMenuRecognitionMediaSource,
+        duration: TimeInterval
+    ) async {
+        defer { whisperUserRecognitionTask = nil }
+        var temporaryAudioURLs: [URL] = []
+        defer {
+            for url in temporaryAudioURLs {
+                try? FileManager.default.removeItem(at: url)
+            }
+        }
+
+        do {
+            guard await SpeechPermissionService.requestSpeechRecognitionPermission() else {
+                throw AppleSpeechTranscriberRecognitionError.permissionDenied
+            }
+            try Task.checkCancellation()
+            updateWhisperRecognitionMenuState(
+                phase: .recognizing,
+                progressFraction: 0.12,
+                detailText: "Preparing audio",
+                ensembleIndicators: Self.whisperMenuEnsembleIndicators(
+                    stt1: .running,
+                    stt2: .off,
+                    vad: .off
+                )
+            )
+            ContinuedAnalysisTaskCoordinator.shared.update(
+                .autoCaption,
+                progress: 0.12
+            )
+
+            let scratchURL = TaptionTemporaryWorkspace
+                .voiceDirectory(fileManager: .default)
+                .appendingPathComponent(
+                    "AppleSpeechTranscriberRecognition",
+                    isDirectory: true
+                )
+            let extractor = WhisperRecognitionMediaAudioExtractor()
+            let extractionResult: WhisperRecognitionAudioExtractionResult
+            if let sourceAsset = recognitionSource.playerAsset {
+                extractionResult = try await extractor.extractAudio(
+                    request: WhisperRecognitionAudioAssetExtractionRequest(
+                        sourceAsset: sourceAsset,
+                        sourceMediaURL: recognitionSource.mediaURL,
+                        outputDirectory: scratchURL,
+                        maximumDuration: duration,
+                        preprocessingMode: .filterOff
+                    )
+                )
+            } else {
+                extractionResult = try await extractor.extractAudio(
+                    request: WhisperRecognitionAudioExtractionRequest(
+                        sourceMediaURL: recognitionSource.mediaURL,
+                        outputDirectory: scratchURL,
+                        maximumDuration: duration,
+                        preprocessingMode: .filterOff
+                    )
+                )
+            }
+            temporaryAudioURLs = extractionResult.temporaryAudioURLs
+            try Task.checkCancellation()
+            updateWhisperRecognitionMenuState(
+                phase: .recognizing,
+                progressFraction: 0.2,
+                detailText: "Apple Speech transcribing"
+            )
+            ContinuedAnalysisTaskCoordinator.shared.update(
+                .autoCaption,
+                progress: 0.2
+            )
+
+            let localeIdentifier = whisperRecognitionResolvedLocaleIdentifier()
+            let output = try await appleSpeechTranscriberRecognitionRuntime.transcribe(
+                audioURL: extractionResult.audioURL,
+                requestedLocaleIdentifier: localeIdentifier
+            )
+            try Task.checkCancellation()
+
+            let segments = SpeechAutoCaptionSegmentMapper.subtitleSegments(
+                from: output.chunks,
+                minimumDuration: max(
+                    0.1,
+                    1 / max(1, videoState.normalizedFPS)
+                )
+            )
+            let packet = Self.appleSpeechTranscriberFinalPacket(
+                segments: segments,
+                duration: duration,
+                resolvedLocaleIdentifier: output.resolvedLocaleIdentifier,
+                audioPreprocessingMetrics: extractionResult.preprocessingMetrics
+            )
+            await applyWhisperProgressiveSnapshotPreparingOffMain(
+                packet,
+                sourceLabel: AppleSpeechAutoCaptionBackend.speechTranscriber.sourceLabel,
+                bypassPlaybackCoalescing: true
+            )
+
+            if SubtitleLearningPreferences.autoApplyWordCorrectionsAfterRecognition {
+                let correctionLanguage = SubtitleLearningRuntime.languageKey(
+                    for: editorInterfaceSettings.voiceInputLocaleIdentifier
+                )
+                _ = await applyWordCorrectionsAsync(language: correctionLanguage)
+            }
+            let timelinePrewarmFields = prewarmWhisperPostRecognitionPlaybackTimelineCache(
+                modelID: .appleSpeechTranscriber,
+                snapshotCount: 1
+            )
+            updateWhisperRecognitionMenuState(
+                phase: .installed,
+                progressFraction: 1,
+                detailText: "Auto Caption complete",
+                ensembleIndicators: Self.whisperMenuEnsembleIndicators(
+                    stt1: .complete,
+                    stt2: .off,
+                    vad: .off
+                )
+            )
+            statusMessage = "Auto Caption complete · \(segments.count) draft rows"
+            refreshSubtitleLintForCurrentDocument(includeSemanticReview: true)
+            var fields: [String: AutomationLogValue] = [
+                "model_id": .string(
+                    WhisperRecognitionModelID.appleSpeechTranscriber.rawValue
+                ),
+                "resolved_locale": .string(output.resolvedLocaleIdentifier),
+                "asset_status_before": .string(
+                    output.assetStatusBeforeRecognition
+                ),
+                "asset_installed_during_recognition": .bool(
+                    output.installedAssetsDuringRecognition
+                ),
+                "recognition_elapsed_sec": .double(output.elapsed),
+                "transcription_chunk_count": .int(output.chunks.count),
+                "subtitle_count": .int(segments.count),
+                "status": .string("ok")
+            ]
+            fields.merge(
+                timelinePrewarmFields,
+                uniquingKeysWith: { _, new in new }
+            )
+            logAutomation(
+                "apple_speechtranscriber_recognition_completed",
+                fields: fields
+            )
+            ContinuedAnalysisTaskCoordinator.shared.finish(
+                .autoCaption,
+                success: true
+            )
+            promoteAutoCaptionResultToSourceSubtitleDomainIfPossible(
+                reason: "apple_speechtranscriber_auto_caption_completed"
+            )
+        } catch is CancellationError {
+            let removedTemporaryRows = cleanupWhisperProgressiveTemporaryRows(
+                reason: "apple_speechtranscriber_cancelled"
+            )
+            updateWhisperRecognitionMenuState(
+                phase: .cancelled,
+                progressFraction: whisperRecognitionMenuState.progressFraction,
+                detailText: "Auto Caption stopped",
+                ensembleIndicators: Self.whisperMenuEnsembleIndicators(
+                    stt1: .off,
+                    stt2: .off,
+                    vad: .off
+                )
+            )
+            logAutomation(
+                "apple_speechtranscriber_recognition_cancelled",
+                fields: [
+                    "removed_temporary_row_count": .int(removedTemporaryRows),
+                    "status": .string("cancelled")
+                ]
+            )
+            ContinuedAnalysisTaskCoordinator.shared.finish(
+                .autoCaption,
+                success: false
+            )
+        } catch {
+            let removedTemporaryRows = cleanupWhisperProgressiveTemporaryRows(
+                reason: "apple_speechtranscriber_failed"
+            )
+            updateWhisperRecognitionMenuState(
+                phase: .failed,
+                progressFraction: whisperRecognitionMenuState.progressFraction,
+                detailText: "Auto Caption failed",
+                ensembleIndicators: Self.whisperMenuEnsembleIndicators(
+                    stt1: .failed,
+                    stt2: .off,
+                    vad: .off
+                )
+            )
+            statusMessage = error.localizedDescription
+            logAutomation(
+                "apple_speechtranscriber_recognition_failed",
+                fields: [
+                    "model_id": .string(
+                        WhisperRecognitionModelID.appleSpeechTranscriber.rawValue
+                    ),
+                    "error": .string(String(describing: error)),
+                    "removed_temporary_row_count": .int(removedTemporaryRows),
+                    "status": .string("failed")
+                ]
+            )
+            ContinuedAnalysisTaskCoordinator.shared.finish(
+                .autoCaption,
+                success: false
+            )
+        }
+    }
+
+    nonisolated static func appleSpeechTranscriberFinalPacket(
+        segments: [SubtitleSegment],
+        duration: TimeInterval,
+        resolvedLocaleIdentifier: String,
+        audioPreprocessingMetrics: WhisperRecognitionAudioProcessingMetrics?
+    ) -> WhisperRecognitionProgressiveSnapshotPacket {
+        let jobID = UUID()
+        let windowID = UUID()
+        let clampedDuration = max(
+            1,
+            max(duration, segments.map(\.end).max() ?? 0)
+        )
+        let rows = segments.map { segment in
+            WhisperRecognitionDraftRow(
+                id: segment.id,
+                start: segment.start,
+                end: segment.end,
+                text: segment.text,
+                speakerID: segment.speaker,
+                confidence: nil,
+                state: .stableDraft,
+                sourceWindowID: windowID
+            )
+        }
+        return WhisperRecognitionProgressiveSnapshotPacket(
+            jobID: jobID,
+            windowID: windowID,
+            windowRange: RecognitionTimeRange(
+                start: 0,
+                end: clampedDuration
+            ),
+            snapshot: WhisperRecognitionDraftTimelineSnapshot(
+                rows: rows,
+                dirtyRanges: [
+                    WhisperRecognitionDirtyRange(
+                        start: 0,
+                        end: clampedDuration
+                    )
+                ],
+                generatedThrough: clampedDuration
+            ),
+            progress: WhisperRecognitionProgressState(
+                stage: .completed,
+                fraction: 1,
+                isComplete: true
+            ),
+            sequence: 1,
+            isFinal: true,
+            windowStrategyID: .defaultStrategy,
+            vadWindowPolicy: .disabled,
+            plannedWindowCount: 1,
+            effectiveWindowDuration: clampedDuration,
+            resolvedLocaleIdentifier: resolvedLocaleIdentifier,
+            audioPreprocessingMetrics: audioPreprocessingMetrics
+        )
+    }
+}

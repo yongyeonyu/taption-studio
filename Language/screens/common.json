@@ -1909,6 +1909,60 @@
       "por": "N/A",
       "hin": "N/A",
       "zho": "N/A"
+    },
+    {
+      "variable": "appleSpeechAvailableStatusTemplate",
+      "source": "{value1} · available",
+      "eng": "{value1} · available",
+      "kor": "{value1} · 사용 가능",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "template": true
+    },
+    {
+      "variable": "appleSpeechRequiresIOS26StatusTemplate",
+      "source": "{value1} · requires iOS 26",
+      "eng": "{value1} · requires iOS 26",
+      "kor": "{value1} · iOS 26 필요",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "template": true
+    },
+    {
+      "variable": "availableTitle",
+      "source": "Available",
+      "eng": "Available",
+      "kor": "사용 가능",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "requiresIOS26Title",
+      "source": "Requires iOS 26",
+      "eng": "Requires iOS 26",
+      "kor": "iOS 26 필요",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
     }
   ]
 }

@@ -3,6 +3,46 @@ import Testing
 @testable import Taption
 
 struct AppleSpeechAutoCaptionPlanTests {
+    @Test func speechTranscriberModelRequiresIOS26AndFrameworkAvailability() {
+        #expect(
+            AppleSpeechTranscriberModelAvailability.status(
+                osMajorVersion: 25,
+                frameworkAvailable: true
+            ) == .requiresIOS26
+        )
+        #expect(
+            AppleSpeechTranscriberModelAvailability.status(
+                osMajorVersion: 26,
+                frameworkAvailable: false
+            ) == .frameworkUnavailable
+        )
+        #expect(
+            AppleSpeechTranscriberModelAvailability.status(
+                osMajorVersion: 26,
+                frameworkAvailable: true
+            ) == .available
+        )
+        #expect(
+            AppleSpeechTranscriberModelAvailability.status(
+                osMajorVersion: 27,
+                frameworkAvailable: true
+            ).isEnabled
+        )
+    }
+
+    @Test func recognitionCatalogExposesAppleSpeechAsSystemManagedModel() {
+        let descriptor = WhisperRecognitionModelCatalog.descriptor(for: .appleSpeechTranscriber)
+
+        #expect(descriptor?.displayName == "Apple SpeechTranscriber")
+        #expect(descriptor?.family == "Apple Speech")
+        #expect(descriptor?.gate == .systemManaged)
+        #expect(descriptor?.isRuntimeDownloadSupported == false)
+        #expect(
+            WhisperRecognitionModelCatalog.primaryDescriptors.first?.id
+                == .appleSpeechTranscriber
+        )
+    }
+
     @Test func plannerPrefersSpeechTranscriberOnIOS26WhenSupported() {
         let plan = AppleSpeechAutoCaptionPlanner.plan(
             for: AppleSpeechAutoCaptionCapabilitySnapshot(
@@ -147,5 +187,63 @@ struct AppleSpeechAutoCaptionPlanTests {
         #expect(segments[0].start == 3.0)
         #expect(abs(segments[0].end - 3.1) < 0.0001)
         #expect(segments[0].text == "short")
+    }
+
+    @Test func runtimeFinalizationSortsAndDeduplicatesFinalChunks() {
+        let duplicate = AppleSpeechTranscriptionChunk(
+            startTime: 2,
+            endTime: 3,
+            text: "Second",
+            backend: .speechTranscriber,
+            localeIdentifier: "en-US"
+        )
+        let chunks = AppleSpeechTranscriberRecognitionRuntime.finalizedChunks([
+            duplicate,
+            AppleSpeechTranscriptionChunk(
+                startTime: 0,
+                endTime: 1,
+                text: "First",
+                backend: .speechTranscriber,
+                localeIdentifier: "en-US"
+            ),
+            duplicate,
+            AppleSpeechTranscriptionChunk(
+                startTime: 4,
+                endTime: 5,
+                text: "volatile",
+                isFinal: false,
+                backend: .speechTranscriber
+            )
+        ])
+
+        #expect(chunks.map(\.text) == ["First", "Second"])
+    }
+
+    @Test func finalPacketCarriesAppleSegmentsIntoExistingSubtitlePublishPipeline() {
+        let segments = SpeechAutoCaptionSegmentMapper.subtitleSegments(
+            from: [
+                AppleSpeechTranscriptionChunk(
+                    startTime: 1,
+                    endTime: 2,
+                    text: "Apple row",
+                    backend: .speechTranscriber,
+                    localeIdentifier: "en-US"
+                )
+            ]
+        )
+        let packet = ContentViewModel.appleSpeechTranscriberFinalPacket(
+            segments: segments,
+            duration: 10,
+            resolvedLocaleIdentifier: "en-US",
+            audioPreprocessingMetrics: nil
+        )
+
+        #expect(packet.isFinal)
+        #expect(packet.progress.isComplete)
+        #expect(packet.progress.fraction == 1)
+        #expect(packet.resolvedLocaleIdentifier == "en-US")
+        #expect(packet.snapshot.rows.map(\.text) == ["Apple row"])
+        #expect(packet.snapshot.rows.allSatisfy { $0.state == .stableDraft })
+        #expect(packet.windowRange == RecognitionTimeRange(start: 0, end: 10))
     }
 }

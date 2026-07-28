@@ -130,6 +130,14 @@
 "Chapters" = "챕터";
 "youTubeChaptersTitle" = "유튜브 챕터";
 "YouTube Chapters" = "유튜브 챕터";
+"appleSpeechAvailableStatusTemplate" = "{value1} · 사용 가능";
+"{value1} · available" = "{value1} · 사용 가능";
+"appleSpeechRequiresIOS26StatusTemplate" = "{value1} · iOS 26 필요";
+"{value1} · requires iOS 26" = "{value1} · iOS 26 필요";
+"availableTitle" = "사용 가능";
+"Available" = "사용 가능";
+"requiresIOS26Title" = "iOS 26 필요";
+"Requires iOS 26" = "iOS 26 필요";
 
 /* Screen: help */
 "help-clip-cut-editing-slide-1.description" = "타임라인의 클립을 탭하면 길이 조절 화살표가 세로 가운데에 표시되고 선택 클립에는 강조 테두리가 생깁니다. 플레이헤드가 놓인 클립의 파형만 노란색으로 표시됩니다. << >> 버튼은 가장 가까운 자막 시작·끝 또는 클립 경계로 이동합니다.";
@@ -1459,6 +1467,12 @@
 "Eraser" = "지우개";
 "waveformFallbackMessage" = "오디오 파형이 없습니다. 눈금자와 자막 세그먼트로 편집하세요.";
 "No audio waveform. Edit with ruler and subtitle segments." = "오디오 파형이 없습니다. 눈금자와 자막 세그먼트로 편집하세요.";
+"recognitionModelSectionTitle" = "음성 인식 모델";
+"Recognition Model" = "음성 인식 모델";
+"appleSpeechTranscriberModelTitle" = "Apple SpeechTranscriber";
+"Apple SpeechTranscriber" = "Apple SpeechTranscriber";
+"appleSpeechTranscriberModelSubtitle" = "기기 내 처리 · iOS 26+";
+"On-device · iOS 26+" = "기기 내 처리 · iOS 26+";
 
 /* Screen: video */
 "closeVideoButtonTitle" = "영상 닫기";
@@ -1692,6 +1706,24 @@
 "Clears existing cut splits and re-detects from scratch." = "기존 컷 분할을 초기화하고 처음부터 다시 검출합니다.";
 "vadStartFreshTitle" = "새로 시작 (전체 초기화)";
 "Start Fresh (Full Reset)" = "새로 시작 (전체 초기화)";
+"appleSpeechTranscriberRequiresIOS26Error" = "Apple SpeechTranscriber는 iOS 26 이상이 필요합니다.";
+"Apple SpeechTranscriber requires iOS 26 or later." = "Apple SpeechTranscriber는 iOS 26 이상이 필요합니다.";
+"appleSpeechTranscriberUnavailableError" = "이 기기에서는 Apple SpeechTranscriber를 사용할 수 없습니다.";
+"Apple SpeechTranscriber is unavailable on this device." = "이 기기에서는 Apple SpeechTranscriber를 사용할 수 없습니다.";
+"appleSpeechTranscriberPermissionError" = "Apple SpeechTranscriber를 사용하려면 음성 인식 권한이 필요합니다.";
+"Speech Recognition permission is required for Apple SpeechTranscriber." = "Apple SpeechTranscriber를 사용하려면 음성 인식 권한이 필요합니다.";
+"appleSpeechTranscriberUnsupportedLocaleError" = "Apple SpeechTranscriber는 {value1} 언어를 지원하지 않습니다.";
+"Apple SpeechTranscriber does not support {value1}." = "Apple SpeechTranscriber는 {value1} 언어를 지원하지 않습니다.";
+"appleSpeechAssetsUnavailableError" = "선택한 언어의 Apple Speech 리소스를 사용할 수 없습니다.";
+"Apple Speech assets are unavailable for the selected language." = "선택한 언어의 Apple Speech 리소스를 사용할 수 없습니다.";
+"appleSpeechAssetsPreparationError" = "Apple Speech 리소스를 준비할 수 없습니다.";
+"Apple Speech assets could not be prepared." = "Apple Speech 리소스를 준비할 수 없습니다.";
+"appleSpeechAssetsInstallationIncompleteError" = "Apple Speech 리소스 설치가 완료되지 않았습니다({value1}).";
+"Apple Speech asset installation did not complete ({value1})." = "Apple Speech 리소스 설치가 완료되지 않았습니다({value1}).";
+"appleSpeechPreparingAudioStatus" = "오디오 준비 중";
+"Preparing audio" = "오디오 준비 중";
+"appleSpeechTranscribingStatus" = "Apple Speech 자막 생성 중";
+"Apple Speech transcribing" = "Apple Speech 자막 생성 중";
 
 /* Screen: voice */
 "voiceInputLiveVADCancelledMessage" = "음성 캡처를 취소했습니다.";

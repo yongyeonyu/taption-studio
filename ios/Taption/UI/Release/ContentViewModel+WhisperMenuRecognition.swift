@@ -45,6 +45,19 @@ nonisolated enum WhisperMenuContinuedPreparationStage: CaseIterable, Sendable {
 extension ContentViewModel {
     func selectWhisperRecognitionModel(_ modelID: WhisperRecognitionModelID) {
         let descriptor = WhisperRecognitionModelCatalog.descriptor(for: modelID)
+        guard WhisperRecognitionMenuPresentation.isModelSelectable(modelID) else {
+            let availability = AppleSpeechTranscriberModelAvailability.currentStatus
+            logAutomation(
+                "whisper_menu_model_selection_rejected",
+                fields: [
+                    "model_id": .string(modelID.rawValue),
+                    "availability": .string(availability.rawValue),
+                    "reason": .string("platform_unavailable"),
+                    "status": .string("rejected")
+                ]
+            )
+            return
+        }
         updateWhisperRecognitionMenuState(
             selectedModelID: modelID,
             phase: whisperRecognitionMenuState.phase.isBusy ? whisperRecognitionMenuState.phase : .idle,
@@ -558,6 +571,14 @@ extension ContentViewModel {
         _ modelID: WhisperRecognitionModelID,
         reason: String
     ) {
+        guard modelID != .appleSpeechTranscriber else {
+            logWhisperMenuModelPrewarmSkipped(
+                modelID: modelID,
+                reason: "system_managed",
+                trigger: reason
+            )
+            return
+        }
         if let prewarmModelID = whisperModelPrewarmModelID,
            prewarmModelID != modelID {
             requestCancelWhisperMenuModelPrewarm(reason: "selected_model_changed")
@@ -1691,7 +1712,7 @@ extension ContentViewModel {
     }
 
     private func whisperMenuModelCanDelete(_ modelID: WhisperRecognitionModelID) -> Bool {
-        WhisperRecognitionModelCatalog.descriptor(for: modelID) != nil
+        WhisperRecognitionMenuPresentation.canDeleteModel(modelID)
     }
 
     private func whisperMenuCurrentLaneStatus(
@@ -1702,6 +1723,9 @@ extension ContentViewModel {
     }
 
     func whisperMenuModelIsReadyForRecognition(_ modelID: WhisperRecognitionModelID) -> Bool {
+        if modelID == .appleSpeechTranscriber {
+            return AppleSpeechTranscriberModelAvailability.isEnabledOnCurrentDevice
+        }
         guard whisperRecognitionMenuState.installedModelIDs.contains(modelID) else {
             return false
         }
@@ -1715,6 +1739,18 @@ extension ContentViewModel {
     func whisperMenuModelAvailabilityFields(
         _ modelID: WhisperRecognitionModelID
     ) -> [String: AutomationLogValue] {
+        if modelID == .appleSpeechTranscriber {
+            let availability = AppleSpeechTranscriberModelAvailability.currentStatus
+            return [
+                "model_gate_reason": .string(availability.rawValue),
+                "model_installed_usable": .bool(availability.isEnabled),
+                "manifest_gate_reason": .string("system_managed"),
+                "manifest_gate_original_reason": .string("system_managed"),
+                "manifest_gate_scope": .string("apple_speech_assets"),
+                "manifest_gate_blocks_current_operation": .bool(!availability.isEnabled),
+                "runtime_download_supported": .bool(false)
+            ]
+        }
         let installedUsable = whisperMenuModelIsReadyForRecognition(modelID)
         let manifestDecision = WhisperRecognitionModelExpansionGate.decision(for: modelID)
         let runtimeDownloadSupported = WhisperRecognitionModelCatalog.runtimeDownloadIsSupported(for: modelID)
@@ -1759,6 +1795,16 @@ extension ContentViewModel {
 
     private func whisperMenuModelGateDetail(_ modelID: WhisperRecognitionModelID) -> String {
         let displayName = whisperMenuModelDisplayName(modelID)
+        if modelID == .appleSpeechTranscriber {
+            switch AppleSpeechTranscriberModelAvailability.currentStatus {
+            case .available:
+                return "\(displayName) is available"
+            case .requiresIOS26:
+                return "\(displayName) requires iOS 26 or later"
+            case .frameworkUnavailable:
+                return "\(displayName) is unavailable on this device"
+            }
+        }
         if whisperRecognitionMenuState.installedModelIDs.contains(modelID),
            !whisperMenuModelIsReadyForRecognition(modelID) {
             return "\(displayName) installed model is incomplete · delete it and install again"
@@ -1778,6 +1824,9 @@ extension ContentViewModel {
     }
 
     private func whisperMenuModelGateReason(_ modelID: WhisperRecognitionModelID) -> String {
+        if modelID == .appleSpeechTranscriber {
+            return AppleSpeechTranscriberModelAvailability.currentStatus.rawValue
+        }
         if whisperMenuModelIsReadyForRecognition(modelID) {
             return "installed_usable"
         }

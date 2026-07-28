@@ -6,6 +6,10 @@ extension ContentViewModel {
     func startWhisperRecognition() {
         guard canRunWhisperMenuModelOperation else { return }
         let modelID = whisperRecognitionMenuState.selectedModelID
+        if modelID == .appleSpeechTranscriber {
+            startAppleSpeechTranscriberRecognition()
+            return
+        }
         guard whisperMenuModelIsReadyForRecognition(modelID) || whisperMenuModelCanDownload(modelID) else {
             rejectWhisperMenuAction("start_recognition", modelID: modelID, reason: "model_gate")
             return
@@ -248,7 +252,7 @@ extension ContentViewModel {
         return status
     }
 
-    private func currentWhisperMenuRecognitionSource() -> WhisperMenuRecognitionMediaSource? {
+    func currentWhisperMenuRecognitionSource() -> WhisperMenuRecognitionMediaSource? {
         if nleTimelineClips.count > 1,
            let runtimeOverrides = loadedMediaRuntimeOverrides,
            runtimeOverrides.prefersPlayerAssetWaveformReload,

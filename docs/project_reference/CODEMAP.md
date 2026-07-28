@@ -140,6 +140,9 @@
   - subtitle-list virtualization and source-aware follow; normal-mode retained
     scrub handoff and edit-mode timeline navigation both keep the shipping list
     on one fixed center anchor through the final frame
+  - retained scrub rows rebuild when warning, unsaved-edit, marker, speaker or
+    palette truth changes and keep the shipping row's colors, source label and
+    warning visibility before and after touch release
 - `ios/Taption/UI/Common/SharedEditorBottomMenuViews.swift`
 - `ios/Taption/UI/Release/Pad/PadBottomMenuBarView.swift`
 - `ios/Taption/UX/Release/BottomMenuPresentation.swift`
@@ -241,6 +244,23 @@
   - `ios/Taption/Core/Codecs/`
   - route-owner scaffold is implemented; current codec routing lives here
 
+### AutoCaptionRecognitionOwner
+- `ios/Taption/Core/Release/Speech/AppleSpeechAutoCaptionPlan.swift`
+  - Apple Speech capability policy and timestamped result-to-subtitle mapping
+- `ios/Taption/Core/Release/Speech/AppleSpeechTranscriberRecognitionRuntime.swift`
+  - iOS 26 SpeechTranscriber locale/assets/analyzer runtime
+- `ios/Taption/Core/Release/Speech/Whisper/WhisperRecognitionModelCatalogStore.swift`
+  - shared Auto Caption model catalog; Apple is system-managed, Whisper models
+    remain app-managed artifacts
+- `ios/Taption/UI/Release/ContentViewModel+AppleSpeechTranscriberRecognition.swift`
+  - Apple model task lifecycle, audio extraction, progress and timeline publish
+- `ios/Taption/UI/Release/ContentViewModel+WhisperRecognitionExecution.swift`
+- `ios/Taption/UI/Release/ContentViewModel+WhisperMenuRecognition.swift`
+  - common Auto Caption command and model-menu routing
+- `ios/Taption/UX/Release/BottomMenuPresentation.swift`
+- `ios/Taption/UI/Common/SharedEditorBottomMenuViews.swift`
+  - iOS-version availability and system-model menu presentation
+
 ### SpeakerRecognitionOwner
 - `ios/Taption/Core/Release/Speech/SpeakerDiarization.swift`
   - data contracts and on-device acoustic window clustering
@@ -294,6 +314,10 @@
 
 ### Speaker Recognition
 - `ios/TaptionTests/Core/Speech/SpeakerDiarizationTests.swift`
+
+### Auto Caption Recognition
+- `ios/TaptionTests/Core/Speech/AppleSpeechAutoCaptionPlanTests.swift`
+- `ios/TaptionTests/UX/BottomMenuPresentationTests.swift`
 
 ## Reference Commands
 ```bash

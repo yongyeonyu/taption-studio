@@ -29,6 +29,48 @@ nonisolated enum AppleSpeechAutoCaptionBackend: String, Codable, Equatable, Send
     }
 }
 
+nonisolated enum AppleSpeechTranscriberModelAvailabilityStatus: String, Equatable, Sendable {
+    case available
+    case requiresIOS26 = "requires_ios_26"
+    case frameworkUnavailable = "framework_unavailable"
+
+    var isEnabled: Bool {
+        self == .available
+    }
+}
+
+nonisolated enum AppleSpeechTranscriberModelAvailability {
+    static func status(
+        osMajorVersion: Int,
+        frameworkAvailable: Bool
+    ) -> AppleSpeechTranscriberModelAvailabilityStatus {
+        guard osMajorVersion >= 26 else {
+            return .requiresIOS26
+        }
+        return frameworkAvailable ? .available : .frameworkUnavailable
+    }
+
+    static var currentStatus: AppleSpeechTranscriberModelAvailabilityStatus {
+        let osMajorVersion = ProcessInfo.processInfo.operatingSystemVersion.majorVersion
+        guard osMajorVersion >= 26 else {
+            return .requiresIOS26
+        }
+        #if canImport(Speech)
+        if #available(iOS 26.0, *) {
+            return status(
+                osMajorVersion: osMajorVersion,
+                frameworkAvailable: SpeechTranscriber.isAvailable
+            )
+        }
+        #endif
+        return .frameworkUnavailable
+    }
+
+    static var isEnabledOnCurrentDevice: Bool {
+        currentStatus.isEnabled
+    }
+}
+
 struct AppleSpeechAutoCaptionCapabilitySnapshot: Equatable, Sendable {
     let osMajorVersion: Int
     let speechTranscriberSupported: Bool

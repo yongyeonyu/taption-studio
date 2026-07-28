@@ -2,6 +2,7 @@ import CryptoKit
 import Foundation
 
 nonisolated enum WhisperRecognitionModelID: String, CaseIterable, Codable, Hashable, Sendable {
+    case appleSpeechTranscriber = "apple_speech_transcriber"
     case smallMultilingual = "small_multilingual"
     case mediumMultilingual = "medium_multilingual"
     case largeMultilingual = "large_multilingual"
@@ -226,6 +227,7 @@ nonisolated struct WhisperRecognitionSTT2Candidate: Equatable, Codable, Sendable
 }
 
 nonisolated enum WhisperRecognitionModelGate: String, Codable, Sendable {
+    case systemManaged = "system_managed"
     case firstProof = "first_proof"
     case blockedUntilSmallProof = "blocked_until_small_proof"
     case blockedUntilManifestProof = "blocked_until_manifest_proof"
@@ -274,6 +276,20 @@ nonisolated struct WhisperRecognitionModelDescriptor: Equatable, Codable, Sendab
 
 nonisolated enum WhisperRecognitionModelCatalog {
     static let descriptors: [WhisperRecognitionModelDescriptor] = [
+        WhisperRecognitionModelDescriptor(
+            id: .appleSpeechTranscriber,
+            displayName: "Apple SpeechTranscriber",
+            family: "Apple Speech",
+            runtimeVariant: "apple_speechtranscriber_ios26",
+            modelRepository: "system",
+            isMultilingual: true,
+            gate: .systemManaged,
+            requiresChecksum: false,
+            checksum: nil,
+            checksumAlgorithm: nil,
+            expectedByteCount: nil,
+            isRuntimeDownloadSupported: false
+        ),
         WhisperRecognitionModelDescriptor(
             id: .smallMultilingual,
             displayName: "Small Multilingual",
@@ -483,6 +499,14 @@ nonisolated enum WhisperRecognitionModelExpansionGate {
         smallProof: WhisperRecognitionSmallPipelineProof? = nil
     ) -> WhisperRecognitionModelExpansionDecision {
         switch modelID {
+        case .appleSpeechTranscriber:
+            return WhisperRecognitionModelExpansionDecision(
+                modelID: modelID,
+                isExpansionEligible: true,
+                isDownloadEnabled: false,
+                reason: "apple_speechtranscriber_system_managed",
+                requiredProofFields: []
+            )
         case .smallMultilingual:
             return WhisperRecognitionModelExpansionDecision(
                 modelID: modelID,
@@ -662,6 +686,8 @@ nonisolated struct WhisperRecognitionPerformanceProfile: Equatable, Sendable {
         tier: DevicePerformanceTier
     ) -> TimeInterval {
         switch modelID {
+        case .appleSpeechTranscriber:
+            return tier == .low ? 8 : 5
         case .smallMultilingual:
             return tier == .low ? 8 : 5
         case .mediumMultilingual:

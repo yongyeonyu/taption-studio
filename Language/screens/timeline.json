@@ -1329,6 +1329,45 @@
       "por": "N/A",
       "hin": "N/A",
       "zho": "N/A"
+    },
+    {
+      "variable": "recognitionModelSectionTitle",
+      "source": "Recognition Model",
+      "eng": "Recognition Model",
+      "kor": "음성 인식 모델",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "appleSpeechTranscriberModelTitle",
+      "source": "Apple SpeechTranscriber",
+      "eng": "Apple SpeechTranscriber",
+      "kor": "Apple SpeechTranscriber",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "appleSpeechTranscriberModelSubtitle",
+      "source": "On-device · iOS 26+",
+      "eng": "On-device · iOS 26+",
+      "kor": "기기 내 처리 · iOS 26+",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
     }
   ]
 }

@@ -253,12 +253,50 @@ enum BottomMenuSavePresentation {
 }
 
 enum WhisperRecognitionMenuPresentation {
+    static func isSystemManagedModel(_ modelID: WhisperRecognitionModelID) -> Bool {
+        modelID == .appleSpeechTranscriber
+    }
+
+    static func isModelSelectable(
+        _ modelID: WhisperRecognitionModelID,
+        appleSpeechStatus: AppleSpeechTranscriberModelAvailabilityStatus =
+            AppleSpeechTranscriberModelAvailability.currentStatus
+    ) -> Bool {
+        guard isSystemManagedModel(modelID) else { return true }
+        return appleSpeechStatus.isEnabled
+    }
+
+    static func isModelReady(
+        _ modelID: WhisperRecognitionModelID,
+        state: WhisperRecognitionMenuState,
+        appleSpeechStatus: AppleSpeechTranscriberModelAvailabilityStatus =
+            AppleSpeechTranscriberModelAvailability.currentStatus
+    ) -> Bool {
+        if isSystemManagedModel(modelID) {
+            return appleSpeechStatus.isEnabled
+        }
+        return state.installedModelIDs.contains(modelID)
+    }
+
     static func canDownloadModel(_ modelID: WhisperRecognitionModelID) -> Bool {
         WhisperRecognitionModelCatalog.runtimeDownloadIsSupported(for: modelID)
     }
 
-    static func canStartRecognition(_ state: WhisperRecognitionMenuState) -> Bool {
-        (state.isSelectedModelInstalled || canDownloadModel(state.selectedModelID))
+    static func canDeleteModel(_ modelID: WhisperRecognitionModelID) -> Bool {
+        !isSystemManagedModel(modelID)
+            && WhisperRecognitionModelCatalog.descriptor(for: modelID) != nil
+    }
+
+    static func canStartRecognition(
+        _ state: WhisperRecognitionMenuState,
+        appleSpeechStatus: AppleSpeechTranscriberModelAvailabilityStatus =
+            AppleSpeechTranscriberModelAvailability.currentStatus
+    ) -> Bool {
+        (isModelReady(
+            state.selectedModelID,
+            state: state,
+            appleSpeechStatus: appleSpeechStatus
+        ) || canDownloadModel(state.selectedModelID))
             && !state.phase.isBusy
     }
 
@@ -267,7 +305,17 @@ enum WhisperRecognitionMenuPresentation {
         descriptor: WhisperRecognitionModelDescriptor?
     ) -> String {
         let name = descriptor?.displayName ?? state.selectedModelID.rawValue
-        if state.isSelectedModelInstalled {
+        if isSystemManagedModel(state.selectedModelID) {
+            switch AppleSpeechTranscriberModelAvailability.currentStatus {
+            case .available:
+                return "\(name) · available"
+            case .requiresIOS26:
+                return "\(name) · requires iOS 26"
+            case .frameworkUnavailable:
+                return "\(name) · unavailable"
+            }
+        }
+        if isModelReady(state.selectedModelID, state: state) {
             return "\(name) · downloaded"
         }
         if state.phase == .downloading {
@@ -283,6 +331,16 @@ enum WhisperRecognitionMenuPresentation {
         for descriptor: WhisperRecognitionModelDescriptor,
         state: WhisperRecognitionMenuState
     ) -> String {
+        if isSystemManagedModel(descriptor.id) {
+            switch AppleSpeechTranscriberModelAvailability.currentStatus {
+            case .available:
+                return "\(descriptor.displayName) · available"
+            case .requiresIOS26:
+                return "\(descriptor.displayName) · requires iOS 26"
+            case .frameworkUnavailable:
+                return "\(descriptor.displayName) · unavailable"
+            }
+        }
         if state.modelInstallInfosByID[descriptor.id]?.isUpdateAvailable == true {
             return "\(descriptor.displayName) · update"
         }
@@ -299,6 +357,16 @@ enum WhisperRecognitionMenuPresentation {
         for descriptor: WhisperRecognitionModelDescriptor,
         state: WhisperRecognitionMenuState
     ) -> String? {
+        if isSystemManagedModel(descriptor.id) {
+            switch AppleSpeechTranscriberModelAvailability.currentStatus {
+            case .available:
+                return "Available"
+            case .requiresIOS26:
+                return "Requires iOS 26"
+            case .frameworkUnavailable:
+                return "Unavailable"
+            }
+        }
         if state.modelInstallInfosByID[descriptor.id]?.isUpdateAvailable == true {
             return "Update"
         }
@@ -327,8 +395,16 @@ enum STTRecognitionPopupModelRowAction: String, Equatable, Sendable {
 }
 
 enum STTRecognitionPopupInteractionPolicy {
-    static func startTap(state: WhisperRecognitionMenuState) -> STTRecognitionPopupTapAction {
-        state.isSelectedModelInstalled ? .startRecognition : .promptSTT1Download
+    static func startTap(
+        state: WhisperRecognitionMenuState,
+        appleSpeechStatus: AppleSpeechTranscriberModelAvailabilityStatus =
+            AppleSpeechTranscriberModelAvailability.currentStatus
+    ) -> STTRecognitionPopupTapAction {
+        WhisperRecognitionMenuPresentation.isModelReady(
+            state.selectedModelID,
+            state: state,
+            appleSpeechStatus: appleSpeechStatus
+        ) ? .startRecognition : .promptSTT1Download
     }
 
     static func stt2Tap(enabled: Bool, state: WhisperRecognitionMenuState) -> STTRecognitionPopupTapAction {

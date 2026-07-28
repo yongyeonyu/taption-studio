@@ -243,6 +243,25 @@ nonisolated enum SubtitleEditorScrollFollowPolicy {
     }
 }
 
+/// Every visual input consumed by the retained normal-mode scrub transcript.
+///
+/// IMPORTANT!! The retained UIKit transcript temporarily covers the shipping
+/// SwiftUI rows during timeline drag. Its cached row presentations must be
+/// rebuilt whenever warning, dirty-state, marker, speaker or palette truth
+/// changes; otherwise drag can reveal an older UI that disappears on release.
+struct SubtitleEditorScrubTranscriptVisualStateKey:
+    Equatable,
+    Sendable {
+    let overlappingSubtitleIDs: Set<UUID>
+    let subtitleLintFindings: [UUID: [SubtitleLintFinding]]
+    let lowConfidenceSubtitleIDs: Set<UUID>
+    let unsavedSubtitleChanges: SubtitleUnsavedChangeSet
+    let timelineMarkerFrames: [Int]
+    let timelineMarkersFPS: Double
+    let interfaceSettings: EditorInterfaceSettings
+    let showsSpeakerIcon: Bool
+}
+
 /// Center-follow geometry for the retained normal-mode scrub transcript.
 /// The collection owns every surrounding row, so changing the active subtitle
 /// translates one continuous transcript instead of replacing a synthetic

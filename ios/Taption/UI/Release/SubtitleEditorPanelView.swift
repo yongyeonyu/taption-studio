@@ -431,7 +431,26 @@ struct SubtitleEditorPanelView: View {
                                                     ),
                                                     textSizeStep:
                                                         editorInterfaceSettings.textSizeStep,
-                                                    hidesTimeTags: hidesTimeTags
+                                                    hidesTimeTags: hidesTimeTags,
+                                                    visualState:
+                                                        SubtitleEditorScrubTranscriptVisualStateKey(
+                                                            overlappingSubtitleIDs:
+                                                                overlappingSubtitleIDs,
+                                                            subtitleLintFindings:
+                                                                subtitleLintFindings,
+                                                            lowConfidenceSubtitleIDs:
+                                                                lowConfidenceSubtitleIDs,
+                                                            unsavedSubtitleChanges:
+                                                                unsavedSubtitleChanges,
+                                                            timelineMarkerFrames:
+                                                                timelineMarkerFrames,
+                                                            timelineMarkersFPS:
+                                                                timelineMarkersFPS,
+                                                            interfaceSettings:
+                                                                editorInterfaceSettings,
+                                                            showsSpeakerIcon:
+                                                                showsSpeakerIcon
+                                                        )
                                                 ),
                                                 panelBackground: UIColor(
                                                     editorInterfaceSettings.palette.panelBackground
@@ -838,12 +857,14 @@ struct SubtitleEditorPanelView: View {
             if segment.isGap {
                 return UIColor(
                     editorInterfaceSettings.palette.panelBackgroundAlt
-                ).withAlphaComponent(0.72)
+                        .opacity(0.72)
+                )
             }
             if isOverlapping {
                 return UIColor(
                     editorInterfaceSettings.palette.destructiveAccent
-                ).withAlphaComponent(0.10)
+                        .opacity(0.10)
+                )
             }
             guard !displayIndex.isMultiple(of: 2) else { return nil }
             return UIColor(editorInterfaceSettings.palette.rowAlternateFill)
@@ -865,6 +886,17 @@ struct SubtitleEditorPanelView: View {
             && !segment.isGap
             && !isOverlapping
             && !hasUnsavedTextChange
+        let editLogText: String? = {
+            guard !segment.isGap,
+                  let sourceText = SubtitleEditLogDisplayPolicy.displayText(
+                    forSource: segment.detail,
+                    hasUnsavedTimingChange: hasUnsavedTimingChange,
+                    hasUnsavedTextChange: hasUnsavedTextChange
+                  ) else {
+                return nil
+            }
+            return appUILocalization.text(sourceText)
+        }()
 
         return SubtitleEditorScrubTranscriptRowPresentation(
             id: segment.id,
@@ -890,11 +922,11 @@ struct SubtitleEditorPanelView: View {
                 segment: segment
             ),
             timeBorderColor: UIColor(
-                editorInterfaceSettings.palette.border
-            ).withAlphaComponent(0.5),
+                editorInterfaceSettings.palette.border.opacity(0.5)
+            ),
             timeDividerColor: UIColor(
-                editorInterfaceSettings.palette.mutedText
-            ).withAlphaComponent(0.5),
+                editorInterfaceSettings.palette.mutedText.opacity(0.5)
+            ),
             textLines: textLayout.displayLines,
             textColor: showsLowConfidence
                 ? (
@@ -903,6 +935,13 @@ struct SubtitleEditorPanelView: View {
                         : UIColor.white.withAlphaComponent(0.45)
                 )
                 : scrubTranscriptUIColor(for: textRole, segment: segment),
+            editLogText: editLogText,
+            editLogColor: UIColor(
+                isOverlapping
+                    ? editorInterfaceSettings.palette.destructiveAccent
+                        .opacity(0.86)
+                    : Color.white.opacity(0.62)
+            ),
             fontSize: fontSize,
             lineHeight: SubtitleEditorSpeakerLaneLayout.subtitleLineHeight(
                 fontSize: fontSize
@@ -914,7 +953,7 @@ struct SubtitleEditorPanelView: View {
                     fontSize: fontSize
                 )
                 : 0,
-            warningColor: warningMessages.isEmpty
+            warningColor: segment.isGap || warningMessages.isEmpty
                 ? nil
                 : UIColor(
                     isOverlapping
@@ -930,8 +969,8 @@ struct SubtitleEditorPanelView: View {
                 forMarkerFrames: markerFrames
             ).map(String.init),
             deleteFillColor: UIColor(
-                editorInterfaceSettings.palette.popupBackground
-            ).withAlphaComponent(0.92),
+                editorInterfaceSettings.palette.popupBackground.opacity(0.92)
+            ),
             deleteBorderColor: UIColor(
                 editorInterfaceSettings.palette.border
             ),
@@ -939,10 +978,10 @@ struct SubtitleEditorPanelView: View {
                 editorInterfaceSettings.palette.secondaryText
             ),
             gapPrimaryActionText: segment.isGap
-                ? appUILocalization.text(AppUIStrings.splitMenuTitle)
+                ? AppUIStrings.splitMenuTitle
                 : nil,
             gapSecondaryActionText: segment.isGap
-                ? appUILocalization.text(AppUIStrings.addRowMenuTitle)
+                ? AppUIStrings.addRowMenuTitle
                 : nil,
             gapActionTextColor: UIColor(
                 editorInterfaceSettings.palette.primaryText
@@ -1449,6 +1488,7 @@ private struct SubtitleEditorScrubTranscriptLayoutKey: Equatable {
     let panelWidthPixels: Int
     let textSizeStep: Int
     let hidesTimeTags: Bool
+    let visualState: SubtitleEditorScrubTranscriptVisualStateKey
 }
 
 private typealias SubtitleEditorScrubTranscriptRowPresentationProvider =
@@ -1482,6 +1522,8 @@ private struct SubtitleEditorScrubTranscriptRowPresentation {
     let timeDividerColor: UIColor
     let textLines: [String]
     let textColor: UIColor
+    let editLogText: String?
+    let editLogColor: UIColor
     let fontSize: CGFloat
     let lineHeight: CGFloat
     let showsLowConfidenceUnderline: Bool
@@ -1707,6 +1749,34 @@ private final class SubtitleEditorScrubTranscriptRowDrawingView: UIView {
                 )
             }
             trailingX -= 8
+        }
+        if let editLogText = presentation.editLogText {
+            let editLogFont = UIFont.systemFont(
+                ofSize: 13,
+                weight: .regular
+            )
+            let measuredWidth = ceil(
+                (editLogText as NSString).size(
+                    withAttributes: [.font: editLogFont]
+                ).width
+            )
+            let editLogWidth = min(
+                120,
+                max(0, min(measuredWidth, trailingX - contentX))
+            )
+            let editLogFrame = CGRect(
+                x: trailingX - editLogWidth,
+                y: 0,
+                width: editLogWidth,
+                height: rect.height
+            )
+            drawLeadingText(
+                editLogText,
+                color: presentation.editLogColor,
+                font: editLogFont,
+                in: editLogFrame
+            )
+            trailingX = editLogFrame.minX - 16
         }
 
         if let primary = presentation.gapPrimaryActionText,
@@ -2031,6 +2101,31 @@ private final class SubtitleEditorScrubTranscriptRowDrawingView: UIView {
     ) {
         let paragraph = NSMutableParagraphStyle()
         paragraph.alignment = .center
+        paragraph.lineBreakMode = .byTruncatingTail
+        let drawFrame = CGRect(
+            x: frame.minX,
+            y: frame.midY - font.lineHeight / 2,
+            width: frame.width,
+            height: font.lineHeight
+        )
+        (text as NSString).draw(
+            in: drawFrame,
+            withAttributes: [
+                .font: font,
+                .foregroundColor: color,
+                .paragraphStyle: paragraph
+            ]
+        )
+    }
+
+    private func drawLeadingText(
+        _ text: String,
+        color: UIColor,
+        font: UIFont,
+        in frame: CGRect
+    ) {
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.alignment = .left
         paragraph.lineBreakMode = .byTruncatingTail
         let drawFrame = CGRect(
             x: frame.minX,

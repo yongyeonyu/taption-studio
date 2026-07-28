@@ -1090,6 +1090,7 @@ final class ContentViewModel: ObservableObject {
     var whisperProgressiveInteractiveEditActiveUntilUptime: TimeInterval?
     let whisperRecognitionRuntime = WhisperKitRecognitionRuntime()
     let whisperSTT2CandidatePrewarmRuntime = WhisperKitRecognitionRuntime()
+    let appleSpeechTranscriberRecognitionRuntime = AppleSpeechTranscriberRecognitionRuntime()
 
     init(
         previewMode: Bool = false,
