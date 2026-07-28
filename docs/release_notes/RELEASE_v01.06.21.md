@@ -1,8 +1,8 @@
-# Taption 01.06.20 (652)
+# Taption 01.06.21 (653)
 
-- Release app version: `01.06.20`
-- Document version: `01.06.20-ios`
-- App build number: `652`
+- Release app version: `01.06.21`
+- Document version: `01.06.21-ios`
+- App build number: `653`
 
 ## Timeline editing hot path
 
@@ -27,7 +27,7 @@
   after frame, width and total-frame identity match, then swap in one atomic
   Core Animation transaction.
 
-## Build 652 physical-log follow-up
+## Build 653 candidate from build 652 physical-log follow-up
 
 - Subtitle/clip vector highlighting uses one half-open project-frame owner, so
   a drag boundary cannot retain the previous highlight beside the live one.
@@ -55,6 +55,6 @@
 - The preceding build 651 physical log measured 23/23 `I` actions inside the
   4.167 ms work budget and 22/22 paused pinch reports with equal retained
   surface frames and scales.
-- That session did not contain a playing sample. Build 652 physical touch,
+- That session did not contain a playing sample. Build 653 physical touch,
   playback, visual and newest-current-session log evidence remain separate
-  owner gates after TestFlight delivery.
+  owner gates after physical-device installation.
