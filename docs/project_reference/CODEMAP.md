@@ -130,10 +130,14 @@
 - `ios/Taption/UI/Release/ContentViewModel+ManualMediaAnalysis.swift`
   - explicit VAD and clip-analysis entry points, primary analysis-source
     resolution, verified cut-candidate application and analysis expiration
+- `ios/Taption/UI/Release/ContentViewModel+NLEWaveform.swift`
+  - NLE multisource waveform placeholder, player-ready deferred reload,
+    derived timeline assembly and extraction fallback orchestration
 - `ios/Taption/UI/Release/ContentViewModel+Waveform.swift`
-  - waveform and speech-region loading, scheduling and progress publication;
-    cache/extraction belongs to MediaSessionOwner, displayed results feed
-    render/document owners, and automation rows belong to DiagnosticsOwner
+  - shared waveform and speech-region loading, scheduling and progress
+    publication; cache/extraction belongs to MediaSessionOwner, displayed
+    results feed render/document owners, and automation rows belong to
+    DiagnosticsOwner
 - `ios/Taption/UI/Release/ContentViewModel+WaveformProjectPersistence.swift`
   - durable project waveform/VAD asset save, fingerprint, recovery and
     fail-closed restore paths; live extraction and progress publication remain
