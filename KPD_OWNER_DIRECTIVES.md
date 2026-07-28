@@ -11,8 +11,9 @@
 > modify speech recognition or broaden UI behavior in this task"* 로 범위를 좁혔다.
 > 그 범위 밖의 오너 지시가 이 문서에 있다. **덱스 프롬프트를 수정하지 말 것.**
 
-- 기준: `main` = `aca17a720` / `AppVersion.current` = `01.06.22` / iPad build `654`
+- 기준: `main` = `67d2abb55` / `AppVersion.current` = `01.06.23` / build `655`
 - 근거 로그: `TaptionLogs-20260728-210754.txt.gz` (세션 8) + `TaptionLogs-20260728-220025.txt.gz` (세션 17, 신규 9)
+- **미완료 작업만 남긴다.** 랜딩된 항목은 릴리스 노트와 Git이 기록한다
 
 ---
 
@@ -191,116 +192,40 @@ let playheadX = viewportRect.minX + viewportRect.width * playheadRelativeFractio
 
 ---
 
-## 3. UI 회귀 3건 — 오너 지시
+## 3. UI 회귀 — 오너 지시
 
-> **최적화 작업과 분리해 별도 커밋으로 남길 것.** 성능 회귀 추적 시 원인 분리를 위해.
-> 이것들은 **기존 동작의 원복**이지 새 UI 변경이 아니므로 "UI·UX 건드리지 말라"와 충돌하지 않는다.
+> **B-1(빨간 점선) · B-2(선택 시 텍스트 팝업) · B-3(스크롤/정지 UI 차이)은 랜딩 완료.**
+> 커밋 `4f1a4824a`, 릴리스 노트 `docs/release_notes/RELEASE_v01.06.23.md`.
+> **잔여는 아래 두 항목뿐이다.**
 
-### B-1. 자막 세그먼트 이동 시 빨간 점선 미리보기 소실
+### B-3-잔여. 스크럽/정지 표면 불일치 — 오너 판단 필요 11항목
 
-**오너 보고:** 자막 세그먼트를 **화살표·다이아몬드를 눌러 이동**할 때 이동될 위치가
-**빨간 점선으로 미리보기**되었는데 사라졌다. 다시 찾아 원복하고 **빨간 점선은 1픽셀**로.
-**클립 늘리기·줄이기**도 마찬가지.
+30개 대조 항목 중 12건을 배송 목록 기준으로 맞췄다. 남은 11건은 **기존 테스트된 계약을
+바꿔야 해서 임의로 처리하지 않았다.**
 
-**조사 결과 — 회귀 확인.** 자막 세그먼트 파일 6개 전수 검사
-(`SubtitleFrameTrackView*`, `SubtitleFrameTrackGestureManager*`, `SegmentTimelineBlockView*`,
-`TimelineSubtitleSegmentVisuals`, `SubtitleSegmentDragPreviewPolicy`, `SubtitleBoundaryDragging`)
-→ **목적지 가이드 0건.** `destructiveAccent` 사용처는 `SegmentTimelineBlockView.swift:522`
-겹침 테두리 하나뿐.
+| 항목 | 차이 | 비고 |
+|---|---|---|
+| gap 행 선택 크롬 | 스크럽에 없음 / 배송에 있음 | **테스트된 계약 변경 필요** |
+| 액티브 강조 개수 | 스크럽 1행 / 배송 최대 2행 | **테스트된 계약 변경 필요** |
+| gap 행 화자 레인 폭 | 스크럽에 죽은 레인 존재 | |
+| 타임태그 테두리 높이·코너 커브 | 불일치 | |
+| 타임태그 구분선 `-2` 캡 | 불일치 | |
+| 소스 라벨 앵커 | 스크럽 우측 / 배송 텍스트 직후 | |
+| 마커 카운트 배지 구성 | 스크럽 첨자 겹침 / 배송 인라인 캡슐 | |
+| gap 액션 버튼 폰트·크기·코너 | 불일치 | |
+| 스크롤 인디케이터 동작 | 크롬은 일치, 동작 불일치 | |
 
-**클립 쪽은 살아 있고, 자막판 존재의 증거를 품고 있다.**
-`UI/Release/WaveformPanelView.swift:1056–1116`
+- [ ] 위 11건 각각 **배송 목록 기준으로 통일할지** 오너 판단
+- [ ] `finalHandoffDelay = 0.05`(`SubtitleEditorScrollFollowPolicy.swift:273`) 유지 여부 —
+      전수 대조가 근본이고 50ms 창은 불일치가 노출되는 통로일 뿐이다
 
-```swift
-/// ... marks the frame-quantized destination with the same red dashed boundary
-/// used by segment movement.              ← ★ 자막판 참조 (지금 없음 = 끊어진 참조)
-```
+### B-1-잔여. 빨간 점선 글로우 제거 확인
 
-```swift
-// :1096  Red dashed destination guide spanning the complete clip/waveform band.
-.stroke(
-    editorInterfaceSettings.palette.destructiveAccent.opacity(0.98),
-    style: StrokeStyle(lineWidth: 2.2, lineCap: .round, dash: [5, 4])   // ← 2.2 → 1
-)
-```
+1pt 선에 `radius 1.5` 글로우가 남으면 1픽셀로 읽히지 않고 클립판에도 없어서 제거했다.
+**오너 명시 지시가 아니므로 실기기 확인 후 판단이 필요하다.**
+되돌릴 지점은 `SubtitleBoundarySnapFeedback.swift` 한 곳.
 
-주변 구성 요소는 남아 있다 — `PlayheadCutBoundaryArrowMetrics.originMarkerOpacity`
-(출발 지점 흰 선), `PlayheadCutBoundaryGhostPin`(목적지 삼각 핀).
-
-**원복 사양**
-
-| 항목 | 값 |
-|---|---|
-| 색 | `editorInterfaceSettings.palette.destructiveAccent` |
-| **선 굵기** | **1pt** — 클립판 현재 `2.2`도 1로 변경 |
-| 점선 패턴 | `dash: [5, 4]` 유지 |
-| 대상 | ① 자막 화살표 ② 자막 다이아몬드 ③ 클립 늘리기·줄이기 |
-| 표시 시점 | 드래그 **매 입력 프레임** (릴리스 전용은 계약 11 위반) |
-| 커밋 | 릴리스 시 1회 (기존 유지) |
-
-- [ ] 3개 대상 전부 원복, 굵기 1pt 통일
-- [ ] `displayScale` 반영해 물리 픽셀 경계 스냅, **줌 무관 화면공간 1pt 유지**
-- [ ] `WaveformPanelView.swift:1059` 끊어진 주석 참조 해소
-
-**탐색:** 최근 14일 `destructiveAccent` 증감 없음 → 제거는 그보다 오래됐거나 다른 심볼.
-
-```bash
-git log --oneline -S'segment movement' -- ios/Taption/UI/Release/
-git log --oneline -S'dash: [5, 4]' -- ios/Taption/UI/Release/
-git log --oneline --diff-filter=D -- ios/Taption/UI/Release/ | head -30
-```
-
-### B-2. 편집모드 선택 시 텍스트가 미묘하게 팝업
-
-**오너 보고:** 편집모드에서 자막 세그먼트가 셀렉션되면 **텍스트가 미묘하게 팝업**된다.
-**아무 변화 없이 테두리 하이라이트 + 편집 커서만** 있게 하고 싶다.
-
-**원인 후보 — 선택 시 텍스트 정렬이 바뀐다.** `UI/Release/SegmentTimelineBlockView.swift`
-
-```swift
-// :569  private var isEditingSessionTarget: Bool { ... }
-// :577  isTextEditing || isEditingSessionTarget
-// :694  isTopAligned: isEditingSessionTarget     // ← ★ 정렬이 선택 여부에 따라 뒤집힌다
-```
-
-세로 정렬이 바뀌면 같은 텍스트가 블록 안에서 위아래로 이동한다.
-CODEMAP도 설계로 기술: *"the active edit target **covers stale retained text** and owns
-**one top-aligned text surface**"*
-
-- [ ] **비선택 표면과 편집 표면의 정렬 일치** — `isTopAligned`를 조건부가 아닌 고정값으로.
-      **기준은 비선택 표면** (선택 시 튀지 않아야 하므로)
-- [ ] 폰트·라인 높이·인셋·클리핑 대조 — 정렬만 맞춰도 남는 차이가 2차 원인
-- [ ] **교체 자체 제거 검토** — 기존 표면 위에 커서·테두리만 얹으면 팝업이 구조적으로 불가능.
-      단 *"covers stale retained text"* 는 **리테인드 잔상을 가리기 위한 조치**일 수 있으므로,
-      없애기 전 그 잔상이 재발하지 않는지 확인
-
-### B-3. 자막 에디터가 스크롤 중과 정지 시 UI가 달라짐
-
-**오너 보고:** 자막 에디터는 **스크롤될 때와 멈췄을 때 UI가 바뀌면 안 된다.**
-
-**원인 후보 — 표면이 둘이고 50ms 전환 구간이 있다.**
-
-| 상황 | 표면 |
-|---|---|
-| 스크롤·스크럽 중 | 리테인드 UIKit — `UI/Release/SubtitleEditorScrubTranscriptSurface.swift` |
-| 정지 시 | SwiftUI 배송 목록 |
-
-```swift
-// UX/Release/SubtitleEditorScrollFollowPolicy.swift:273
-static let finalHandoffDelay: TimeInterval = 0.05      // 50ms 공존 구간
-
-// UI/Release/SubtitleEditorScrubTranscriptSurface.swift:1070
-private func scheduleHideAfterFinalSelectionHandoff() { ... }
-// :926  // handoff cannot flash the pre-scrub scroll position.   ← 과거에 싸운 흔적
-```
-
-CODEMAP에 두 표면 일치 계약이 이미 있다 — *"keep the shipping row's colors, source label
-and warning visibility before and after touch release"*.
-**계약이 있는데 오너가 차이를 목격했다는 건 만족하지 못하는 항목이 남았다는 뜻.**
-
-- [ ] **두 렌더러 출력 전수 대조** — 색·소스 라벨·경고 외에 **폰트, 라인 높이, 행 높이,
-      좌우 인셋, 화자 배지, 타임코드 서식, 선택 하이라이트, 스크롤바**
-- [ ] 50ms 공존 구간 제거 또는 무해화 (전수 대조가 근본, 이건 보조)
+- [ ] 실기기에서 빨간 점선 1pt 육안 확인, 글로우 필요 여부 판단
 
 ### B-4. 편집 상태인데 소프트키보드 미표시
 
@@ -584,45 +509,43 @@ private let sortedOffsetsByID: [UUID: Int]    // ID → O(1)
 
 ## 5. 음성인식 — 오너 지시
 
-**오너 보고:** 자동 자막 **정확도가 떨어지는 부분**이 보이고 특히 **영상이 길어지면 도드라진다.**
-전체 영상을 **10분 또는 7분 단위로 쪼개서 인식**하고 **히스테리시스 구간**을 두어 정확하게
-합치는 알고리즘이 **모든 모델에** 있으면 좋겠다.
+> **계측(`STTWindowAccuracyProbe`)은 랜딩 완료.** 커밋 `278bc2d8f`.
+> Apple·Whisper 양쪽에 윈도우별 정확도 기록이 들어갔다.
+> **청킹 도입은 전제 미충족으로 보류 중이다.**
 
-**🔒 오너 확정: Apple 경로 청킹부터 착수.**
+**🔒 오너 확정: Apple 경로 청킹부터.**
 
-### 조사 결과
+### 차단 사유 — 장문 실음성 픽스처가 없다
 
-**Whisper — 청킹·오버랩 병합이 이미 프로덕션 기본값**
+- `ios/Reports/Fixtures/Performance/taption-perf-30m.mp4`(1805초): 120·600·1500초 지점
+  **모두 mean −21.1 dB / max −18.0 dB로 동일** → 합성 단일 톤. SRT도 반복 문구라 정답 전사가 아님
+- `taption-heydealer-first180s.mp4`: 같은 톤 픽스처의 이름만 다른 사본
+- 543초·460초 첨부 mp4: **오디오 트랙 없음**
 
-`Core/Release/Speech/Whisper/WhisperRecognitionModelCatalogStore.swift`
-```swift
-enum WhisperRecognitionWindowStrategyID {
-    case wholeFile, window180Seconds, window600Seconds, adaptiveWindow
-    static let defaultStrategy: Self = .adaptiveWindow   // 현재 기본 = 180초(3분)
-}
-// window600Seconds = 600초 = 10분 ← 오너가 말한 10분이 이미 존재
-```
+A/B 기준선을 만들 수 없어 수치가 없다. **짧은 합성 미디어로 장문 정확도를 판정하지 않는다.**
 
-`Core/Release/Speech/Whisper/WhisperRecognitionSkeleton.swift`
-```swift
-enum WhisperRecognitionVADWindowPolicyID {
-    case disabled, raw
-    case overlapMerge = "overlap_merge"
-    static let productionDefault: Self = .overlapMerge   // 오버랩 병합 이미 기본값
-}
-```
-윈도우 실행 루프: `WhisperKitRecognitionRuntime.swift:417–450` (배치 처리 포함).
+### 조사로 확정된 제어점 (재조사 불필요)
 
-**Apple — 앱 제어 청킹이 없다 (진짜 공백)**
+`iPhoneOS26.5.sdk` swiftinterface + Apple 공식 문서 기준.
 
-`Core/Release/Speech/AppleSpeechTranscriberRecognitionRuntime.swift:156–174`
-```swift
-for result in ... {
-    let duration = CMTimeGetSeconds(result.range.duration)
-    chunks.append(...)          // 청크가 인식기 자신의 결과 범위에서 나온다
-}
-```
-앱이 윈도우를 잘라 넣는 구조가 아니라 **Apple SpeechTranscriber 자체 장문 처리에 전적 의존.**
+| 제어점 | 가능? | 근거 |
+|---|---|---|
+| 분석기 재시작 단위 윈도우 | **가능** | `start(inputSequence:)`가 이전 시퀀스 분석을 중단. 단 **디코더 컨텍스트 리셋은 analyzer/transcriber 재생성 필요** |
+| 오디오 피딩 분할 + 절대시간 유지 | **가능** | `AnalyzerInput(buffer:bufferStartTime:)` → `result.range`가 프로젝트 타임라인 위에 그대로 옴 |
+| 히스테리시스 확정 경계 지정 | **가능** | `finalize(through:)`, `finalizeAndFinish(through:)`, `cancelAnalysis(before:)` |
+| 결과 범위 후처리 병합 | 가능 | 현재 `finalizedChunks`가 하는 일 |
+| **내부 장문 윈도우 길이 설정 / seam 조회** | **불가** | 해당 API 없음 |
+| 동시 윈도우 병렬 | 제한 | *"can only analyze one input sequence at a time"* |
+| `AnalyzerInputConverter`, `AssetInputSequenceProvider` | **26.5 SDK에 없음** | 버퍼 경로는 `AVAudioConverter`로 직접 변환 필요 — 실제 위험 요소 |
+
+### ⚠️ 조사 중 확정된 사실 — `overlapMerge`는 윈도우 오버랩이 아니다
+
+`WhisperRecognitionProgressivePlanner`의 세 경로(`progressiveWindows` /
+`speechRangeWindows` / `rawSpeechRangeWindows`)가 전부 `start = end`로 **맞닿은 윈도우**를
+만든다. `overlapMerge`가 하는 일은 VAD **speech range**를 1.25초 패딩·2.0초 갭 병합하는 것이다.
+
+**즉 현재 두 엔진 모두 히스테리시스 구간이 없다.**
+`overlap_sec`은 이전 윈도우 end 대비 **실측**하도록 짜여 있어 플래너가 바뀌면 자동으로 드러난다.
 
 ### ⚠️ 방향 주의 — 현재 기본값은 3분. 7~10분은 더 **성긴** 분할이다
 
@@ -632,52 +555,28 @@ for result in ... {
 | 윈도우 경계 절단·중복 | 개선 | **악화** |
 | 언어 핀 이탈 | 악화 | 개선 |
 
-**원인에 따라 정반대다.** 관련 정책이 이미 여럿 존재한다는 것 자체가 단순하지 않음을 보여준다
-(`HallucinationFilterPolicy`, `PartialReRecognitionPolicy`, `LanguagePinPolicy`,
-`VocabularyPromptPolicy`). **윈도우 길이만 바꾸고 재측정하면 한 사이클을 통째로 낭비한다.**
+**원인에 따라 정반대다.** 윈도우 길이만 바꾸고 재측정하면 한 사이클을 통째로 낭비한다.
 
-### 작업 순서
+### 잔여 작업
 
-**0. ★ Apple 경로 청킹 (오너 확정 진입점)**
-- [ ] **현재 Apple 경로의 장문 정확도를 먼저 계측** — 기준선 없이 바꾸지 말 것
-- [ ] SpeechTranscriber는 **스트리밍 분석기**다. 가능한 제어점 조사:
-      분석기 재시작 단위 / 오디오 피딩 분할 / 결과 범위 후처리 병합
-- [ ] 앱 제어 윈도우 + 히스테리시스(오버랩) 병합 도입
-- [ ] **Apple 자체 장문 처리를 우회하는 것이 실제로 나은지 A/B로 증명. 나쁘면 도입하지 않는다**
-- [ ] 값은 Whisper의 기존값(180s / `overlapMerge`)에서 출발해 조정
+- [ ] **오너가 정확도 저하를 관찰한 실제 긴 영상**으로 Apple 1회 + Whisper 1회 인식 실행.
+      이것만으로 기준선이 로그에 남는다 (**차단 해제 조건**)
+- [ ] `stt_window_accuracy_probe` 판독으로 원인 분류
+      - `boundary_cue_count` 대비 `dropped`/`duplicate` 비율 ↑ → **경계 결함, 윈도우 늘려야 함**
+      - `window_index`에 따른 `mean_confidence` 하강 → **드리프트, 줄이거나 리셋해야 함**
+      - `(job_id, window_index)`별 **최대 `probe_revision`**을 취할 것 (R2 환각 필터가 사후 정정)
+- [ ] 분류 결과에 따라 Apple 경로 청킹 도입, **A/B로 우위 증명. 나쁘면 도입하지 않는다**
+- [ ] Whisper 전략 A/B (`wholeFile` / `window180Seconds` / `window600Seconds` / `adaptiveWindow`).
+      오너가 원한 10분은 `window600Seconds`로 **코드 수정 없이 시험 가능**
+- [ ] 7분(420초) 옵션은 위 결과를 보고 판단. 현재 열거형에 없음
+- [ ] `mean_confidence`가 Apple에서 실제로 채워지는지 기기 확인.
+      `confidence_attribute_requested` / `confidence_sample_count=0`으로 판별.
+      미포함이면 프리셋에 속성 추가 여부는 **오너 판단** (인식 설정 변경)
 
-**1. 재현 자료 확보 (0과 병행)**
-- [ ] 오너가 관찰한 **실제 긴 영상**을 고정 픽스처로. 짧은 합성 미디어로 대체 금지
-
-**2. 오차 위치 분류 — 이 단계가 Whisper 쪽 방향을 결정한다**
-- [ ] 오답이 **윈도우 경계(180초 배수)에 몰림** → 오버랩 병합 결함. **윈도우 늘리면 개선**
-- [ ] 오답이 **후반부로 갈수록 누적** → 컨텍스트 드리프트. **줄이거나 컨텍스트 리셋해야 개선**
-
-**3. 기존 전략 A/B (Whisper)**
-- [ ] `wholeFile` / `window180Seconds` / `window600Seconds` / `adaptiveWindow` 동일 픽스처 비교.
-      **오너가 원하는 10분은 `window600Seconds`로 지금 바로 시험 가능**
-
-**4. 7분 옵션** — 3의 결과를 보고 판단. 현재 열거형에 420초는 없다.
-
-**5. 양 경로 정합** — 두 엔진의 윈도우·오버랩 정책을 공통 규칙으로 수렴
-
-### 측정 로그 (신규)
-
-이벤트 `stt_window_accuracy_probe` — 인식 1회당 윈도우별 1건.
-
-`engine` / `model_id` / `window_strategy` / `window_duration_sec` / `vad_window_policy` /
-`window_index` / `window_start_sec` / `window_end_sec` / `overlap_sec` /
-`merged_cue_count` / `dropped_cue_count` / `duplicate_cue_count` / `boundary_cue_count` /
-`hallucination_filtered_count` / `mean_confidence` / `low_confidence_cue_count` /
-**`media_duration_sec`**(길이·정확도 상관에 필수)
-
-**판정:** `boundary_cue_count` 대비 `dropped`/`duplicate` 비율 → **경계 결함**.
-`window_index`에 따른 `mean_confidence` 하강 추세 → **드리프트**.
-
-**담당:** `taption-speech-ai` 영역. 타임라인과 파일이 겹치지 않아 **완전 병렬 가능.**
-유료 클로즈드소스 라이선스 규칙(GPL/AGPL 불가) 적용. 모델 코드·가중치 라이선스 각각 확인.
+**담당:** `taption-speech-ai` 영역. 타임라인과 파일 비중복 → **완전 병렬 가능.**
 
 ---
+
 
 ## 6. 로그 분석 — build 654 신규 세션 포함
 
@@ -791,6 +690,129 @@ GPU 파형 비활성 세션이므로 **리테인드 벡터 표면 경로의 결�
 `nle_clip_trim_main_thread_stall`(`stall_count=0`, `busy_max=1.09ms`, `over_budget=0`),
 `interaction_project_drag_performance_zoom`, `edit_mode_highlight_handoff`,
 `beta_device_test_visual_snapshot`.
+
+---
+
+## 6-B. 외부 NLE 조사 결과 (2026-07-28, 29개 출처 · 25개 주장 적대적 검증)
+
+9개 질문 중 **4개는 검증된 해법을 찾았고, 1개는 경고, 4개는 답이 없습니다.**
+답이 없다는 것 자체가 판단 근거이므로 함께 기록합니다.
+
+### ✅ R-1. 파형 소유권 — OpenTimelineIO 모델 (Apache-2.0, **코드까지 채택 가능**) [3-0]
+
+`MediaReference`가 `target_url` + `available_range`를 소유하고, `Clip`은 그 위의
+`source_range` 창만 가집니다. 구현 확인: `clip.h`의 멤버는 `_media_references`와
+`_active_media_reference_key`뿐이고 **`source_range`는 `Item` 기반 클래스에 있습니다.**
+즉 **트림은 `Item`의 `optional<TimeRange>`에 대한 쓰기 한 번**이고, 미디어 참조는 그대로입니다.
+
+**우리 결함 8(트림 시 재추출)에 직접 대응합니다.** MLT/Kdenlive/Ardour(GPL/LGPL)와 달리
+Apache-2.0이라 **개념뿐 아니라 코드도 유료 클로즈드소스 앱에 쓸 수 있습니다.**
+
+채택 시 반드시 함께 가져갈 주의 4가지:
+- OTIO는 `MediaReference`를 클립 간 중복 제거하지 않습니다 → **peaks 캐시 키는 객체 동일성이
+  아니라 미디어 동일성(`target_url` / 콘텐츠 해시)** 이어야 합니다
+- `available_range`는 옵셔널이고 *파일 0부터*가 아닐 수 있습니다(문서 예: "frames 10-100
+  have been rendered") → **peaks는 `available_range.start_time`에 앵커**해야 합니다
+- OTIO는 포함 관계를 강제하지 않습니다 → `source_range`가 밖을 가리킬 수 있으므로
+  **범위 밖 조회를 처리**해야 합니다
+- 타임 이펙트(`LinearTimeWarp`/`FreezeFrame`)는 선형 `source_range`→샘플 매핑을 깨는데
+  **모델이 이에 침묵합니다**
+
+**범위 정직성:** OTIO에는 파형/peaks 개념이 없고 디코드도 못 합니다. **데이터 모델 선례일 뿐
+peaks 캐싱 구현이 아닙니다.**
+
+### ✅ R-2. peaks 캐시 포맷 — BBC audiowaveform `.dat` [3-0]
+
+고정 20바이트(v1) / 24바이트(v2) 리틀엔디언 헤더 + 평탄한 고정 stride min/max 배열.
+`byte_offset(i)`가 순수 산술이라 **뷰포트 범위 `[i,j)`를 파싱 없이 정확한 오프셋에서
+`pread`/`mmap` 할 수 있습니다.**
+
+⚠️ **파일 하나당 줌 레벨 하나만 인코딩합니다.** 멀티레벨 mipmap 캐시는 **N개의 별도 blob**이어야
+하고, peaks는 **더 성기게만 데시메이트 가능하고 재디코드 없이 더 촘촘하게는 못 만듭니다.**
+→ 우리 메모리에 기록된 "30분≈172,800 peaks가 96k cap에 silently drop" 문제의 구조적 배경입니다.
+
+### ✅ R-3. 초고배율 좌표계 — Ardour canvas [3-0]
+
+**모델 좌표는 full double 정밀도의 광대한 캔버스 공간에 두고, 모든 좌표를 래스터라이저 호출
+직전에 윈도우/뷰포트 공간으로 변환**합니다. 래스터라이저는 스크롤 캔버스 공간 좌표를 절대
+받지 않습니다.
+
+우리 `content_width` 289,014px · scale 100+ 문제(D-2)에 직접 적용됩니다.
+단 Ardour의 **32767px 임계값은 Cairo 잔재라 Metal에는 이전되지 않습니다.**
+
+### ✅ R-4. 다중 표면 동기화 — Chromium cc / RenderingNG (BSD-3-Clause) [3-0 / 2-1]
+
+**소비 경로 밖에서 후보 스냅샷을 만든 뒤 원자적으로 뒤집어 모든 표면이 한 generation을 읽게
+합니다.** cc의 pending/active/recycle 트리 파이프라인(commit → activation)과 RenderingNG의
+Commit 단계가 그것입니다.
+
+> ⚠️ **결정적 단서: 이것은 lock-free가 아닙니다. 블로킹 복사입니다.**
+> 즉 "일관된 스냅샷 발행"에는 답이 되지만 **"lock-free 발행"에는 답이 아닙니다.**
+> 계약 8 글로벌 함수 설계 시 lock-free를 전제하지 마십시오.
+
+BSD-3-Clause라 **코드 차용도 가능**합니다.
+
+### ✅ R-5. 스케일링·컬링 — cc `PictureLayerTiling` + Ardour bbox 컬링 [2-1 / 2-1]
+
+**비용이 전체 콘텐츠 크기가 아니라 가시 영역을 따라가게 하는 검증된 기법**은
+**뷰포트 기준 희소 공간 구조 + 계층적 bbox 컬링**입니다.
+cc는 스케일별 타일링(뷰포트 유래 `live_tiles_rect` 안에서만 타일 materialize, priority band가
+바깥으로 확장)을, Ardour는 damage 영역과 교차하는 자식으로만 내려가는 재귀 `render()`를 씁니다.
+**여러 스케일의 타일링을 동시 유지하는 것이 실제 출하된 LOD 기법입니다.**
+
+⚠️ **다만 두 프로젝트 모두 노드 풀링·GPU instancing을 보여주지 않습니다.**
+우리 D-1(노드 500개 임계점, 생성 비용)의 **풀링/재사용 부분은 선례를 못 찾았습니다.**
+
+### ⚠️ R-6. 프레임 정확성 — 레시피가 아니라 **경고** [2-1]
+
+**업계 표준(OTIO)의 표현은 정확한 정수 유리수가 아닙니다.** `RationalTime`은 IEEE double
+두 개(`_value`, `_rate`)를 들고, 레이트 간 변환은 double 곱하기-나누기 한 번입니다.
+즉 **`30000/1001`이 정수쌍이 아니라 평가된 double `29.97002997...`로 실립니다.**
+
+- value+rate double 모델 자체는 업계 채택된 것이 맞습니다
+- 그러나 **정확성은 표현이 아니라 양자화 단계에서 복구**해야 합니다
+- **OTIO 자체의 양자화 함수는 복사하지 마십시오**
+
+→ 우리 계약 13·14와 `FrameClockSync`/`FrameTimeQuantizer` 설계에 그대로 적용됩니다.
+`FrameTimeQuantizer.rate(for:)`가 29.97/59.94를 정수 유리수(`30000/1001`)로 해석하는
+현재 구조는 **OTIO보다 나은 선택**입니다. 유지하십시오.
+
+### ❌ R-7. UI 프레임워크 경계 비용 — **답 없음** [0-3 전건 기각]
+
+CATransaction 11.4ms / SwiftUI 332ms를 설명하려던 **모든 주장이 3-0으로 기각**됐습니다.
+retained-mode vs immediate-mode 타임라인 렌더링 비교도 검증된 출처가 없습니다.
+
+> **판단:** 이 영역은 **우리 실측이 유일한 증거**입니다. 문헌이 C-5의 안 1 vs 안 2를
+> 대신 결정해 주지 않습니다. **A/B 측정으로만 갈립니다.**
+
+### ❌ R-8. GPU 텍스트 + 접근성 공존 — **답 없음**
+
+글리프 아틀라스·SDF·Vello/Skia/Slug, 그리고 **단일 Metal 서피스와 AX 트리·텍스트 선택·
+소프트키보드 편집 타깃을 공존시키는 방법**에 대해 검증을 통과한 주장이 **하나도 없습니다.**
+
+> **판단: 이것은 C-5 안 2(전 표면 단일 Metal)의 위험도를 낮추는 게 아니라 높입니다.**
+> 선례를 찾지 못했다는 것은 **우리가 처음 하는 일이 된다**는 뜻입니다.
+> 안 2를 택한다면 AX 노출 계획을 **선례 없이 직접 설계**해야 합니다.
+
+### ❌ R-9. 장문 STT — **답 없음**
+
+Whisper 계열 청킹·오버랩 병합·VAD 분할·WhisperX/faster-whisper/whisper.cpp 장문 처리,
+Apple SpeechAnalyzer 장문 처리 어느 것도 검증을 통과하지 못했습니다.
+
+> **판단:** 5절의 "계측 먼저" 결정이 옳았음을 뒷받침합니다.
+> 참고할 검증된 선례가 없으므로 **우리 `stt_window_accuracy_probe` 데이터가 유일한 근거**입니다.
+
+### 조사 결과가 바꾸는 것
+
+| 항목 | 변화 |
+|---|---|
+| 결함 8 (파형 양자화·재추출) | **OTIO 모델로 구조 확정 가능.** Apache-2.0, 코드 채택 가능 |
+| D-2 (초고배율) | **Ardour 규칙 적용.** 모델=double, 래스터라이저 직전 뷰포트 변환 |
+| 계약 8 (글로벌 동기화 함수) | **lock-free 전제 폐기.** Chromium도 블로킹 복사다 |
+| C-5 안 2 (단일 Metal) | **위험도 상향.** AX 공존 선례 없음 |
+| C-5 안 1 vs 안 2 판정 | **문헌 아닌 A/B 측정으로만 결정** |
+| 계약 13·14 (양자화) | 현재 `FrameTimeQuantizer.rate` 정수 유리수 방식 **유지가 정답** |
+| D-1 (노드 생성 풀링) | 선례 못 찾음. 자체 설계 필요 |
 
 ---
 
