@@ -1,5 +1,6 @@
 import SwiftUI
 import Combine
+import QuartzCore
 import UIKit
 
 struct SubtitleEditorViewportWindowResolution {
@@ -9,26 +10,77 @@ struct SubtitleEditorViewportWindowResolution {
     let contentHeight: CGFloat
 }
 
+/// One scheduled exact-index pass plus the clock samples that describe it.
+///
+/// D-4: every duration below is a delta of the same `CACurrentMediaTime()`
+/// clock, sampled at the phase it names. The previous single
+/// `background_build_elapsed_ms` started on the main actor at schedule time and
+/// stopped after the install hop, so it folded the 250 ms debounce sleep, the
+/// detached-task start latency and the main-actor resume latency into a number
+/// labelled "build" — which is why an index over zero subtitles was recorded at
+/// 270.9 ms.
+private struct SubtitleEditorViewportScheduledExactIndexBuild: Sendable {
+    let result: SubtitleEditorViewportIndexBuildResult
+    /// Absolute `CACurrentMediaTime()` sample taken when the pass was
+    /// scheduled, shipped in the log so any elapsed field can be re-derived.
+    let scheduledAt: CFTimeInterval
+    let scheduleLatencyMS: Double
+    let debounceWaitMS: Double
+    let buildElapsedMS: Double
+    let buildFinishedAt: CFTimeInterval
+}
+
 /// Keeps the O(n) prefix-offset/index build behind the document revision and
 /// serves O(log n) viewport windows on scroll/playback ticks.
 final class SubtitleEditorViewportWindowCache: ObservableObject {
     private var lastSignature: SubtitleEditorViewportIndexInvalidationPolicy.Signature?
     private var index = SubtitleEditorViewportIndex(subtitles: [])
+    /// The document the last accepted signature described. Retaining the array
+    /// is an O(1) reference copy (the model already copies on every mutation
+    /// because `subtitles` has a `didSet`), and it is what lets the resolve
+    /// classify an incoming commit as a retime, a bounded edit or a document
+    /// replacement instead of assuming the worst from a revision bump alone.
+    private var lastResolvedSubtitles: [SubtitleSegment] = []
     private var retainedRange: Range<Int>?
     private var lastContentOffsetY: CGFloat?
     private var lastMovementDirection = SubtitleEditorViewportWindowPolicy.MovementDirection.stationary
-    private var exactIndexBuildTask: Task<SubtitleEditorViewportIndexBuildResult, Never>?
+    private var exactIndexBuildTask: Task<SubtitleEditorViewportScheduledExactIndexBuild, Never>?
     private var exactIndexBuildGeneration = 0
     private var lastFocusAnchorDiagnosticAt: TimeInterval?
 
-    /// Bumped every time a width-aware exact index replaces the synchronous
-    /// approximate one. The approximate index counts explicit newlines only,
-    /// so a row that soft-wraps is one line too short until this lands.
+    /// Advances only when a row-height input actually moved (row content or
+    /// build metrics) — never on a bare revision bump. It is the validity token
+    /// for an in-flight background pass: the old guard compared
+    /// `subtitlesRevision`, so a retime commit landing mid-flight discarded a
+    /// still-correct exact index and left the started/completed counts apart.
+    private var rowContentGeneration = 0
+    /// The `rowContentGeneration` the installed `index` describes.
+    private var installedRowContentGeneration = 0
+    /// True while `index` holds width-aware exact offsets (not the synchronous
+    /// approximate ones). Only an exact index may be incrementally spliced.
+    private var installedIndexIsExact = false
+    private var installedExactMetrics: SubtitleEditorViewportIndexBuildMetrics?
+
+    /// Distinguishes concurrently live caches in the log. Two editor panels can
+    /// briefly coexist across a SwiftUI identity change, which is the only way
+    /// two `background_completed` records can share a millisecond timestamp
+    /// while reporting different elapsed values.
+    private let cacheInstanceID: String = String(UUID().uuidString.prefix(8)).lowercased()
+    private var rebuildReasonCounts: [SubtitleEditorViewportIndexRebuildReason: Int] = [:]
+    private var suppressedRebuildTotal = 0
+    private var lastSuppressionSummaryAt: CFTimeInterval?
+    private static let suppressionSummaryInterval: CFTimeInterval = 1.0
+
+    /// Bumped every time width-aware exact row offsets are installed — by the
+    /// background pass replacing the synchronous approximate index, and equally
+    /// by the incremental splice replacing a bounded run of exact rows. The
+    /// approximate index counts explicit newlines only, so a row that
+    /// soft-wraps is one line too short until this lands.
     /// Surfaces that snapshot row heights (the retained scrub transcript) must
     /// fold this into their layout key, otherwise they keep drawing the
     /// approximate heights while the shipping list has already switched to the
     /// exact ones — which reads as the editor changing between scrolling and
-    /// resting.
+    /// resting. Any new install path must advance this counter.
     private(set) var installedIndexGeneration = 0
 
     var contentHeight: CGFloat {
@@ -75,14 +127,86 @@ final class SubtitleEditorViewportWindowCache: ObservableObject {
             displayScale: displayScale,
             metrics: buildMetrics
         )
-        let action = SubtitleEditorViewportIndexInvalidationPolicy.action(
+        // C-4: a signature change no longer implies an all-row rebuild. The
+        // decision below names WHY the signature moved, because only the cause
+        // separates a retime commit (must cost nothing — row heights read no
+        // timing field) from a one-row text edit (must cost one row) from a
+        // panel resize (must cost the document).
+        var classifiedDiff: SubtitleEditorViewportRowContentDiff.Result?
+        let decision = SubtitleEditorViewportIndexRebuildPolicy.decide(
             previous: lastSignature,
             next: signature,
-            installedRowCount: index.rowCount
+            installedRowCount: index.rowCount,
+            installedIndexIsExactForInstalledContent: installedIndexIsExact
+                && installedExactMetrics == buildMetrics
+                && installedRowContentGeneration == rowContentGeneration
+                && lastResolvedSubtitles.count == index.rowCount,
+            rowContentDiff: {
+                let diff = SubtitleEditorViewportRowContentDiff.classify(
+                    before: lastResolvedSubtitles,
+                    after: subtitles,
+                    maximumReplacementWidth: SubtitleEditorViewportIndexRebuildPolicy
+                        .maximumReplacementWidth
+                )
+                classifiedDiff = diff
+                return diff
+            }
         )
-        if action != .keepInstalledIndex {
-            let approximateBuildStarted = ProcessInfo.processInfo.systemUptime
-            if action == .rebuildFromApproximate {
+        if decision.reason != .signatureUnchanged {
+            rebuildReasonCounts[decision.reason, default: 0] += 1
+        }
+
+        var resolvedAction = decision.action
+        if resolvedAction == .incrementalSplice {
+            if let diff = classifiedDiff,
+               case let .boundedReplacement(beforeRange, afterRange) = diff.shape,
+               let spliced = SubtitleEditorViewportIndexBuilder.splice(
+                installedRowOffsets: index.rowOffsets,
+                installedRowIndexByID: index.rowIndexByID,
+                before: lastResolvedSubtitles,
+                after: subtitles,
+                beforeRange: beforeRange,
+                afterRange: afterRange,
+                metrics: buildMetrics
+               ) {
+                installIncrementalSplice(
+                    spliced,
+                    signature: signature,
+                    subtitles: subtitles,
+                    metrics: buildMetrics,
+                    reason: decision.reason,
+                    replacedRowCount: max(beforeRange.count, afterRange.count)
+                )
+                resolvedAction = .keepInstalledIndex
+            } else {
+                // Fail-closed: any splice precondition that cannot be proven
+                // falls back to the pass that rebuilds every row.
+                resolvedAction = index.rowCount == subtitles.count
+                    ? .preserveInstalledIndexAndRebuild
+                    : .rebuildFromApproximate
+            }
+        }
+
+        switch resolvedAction {
+        case .keepInstalledIndex:
+            if decision.reason != .signatureUnchanged, lastSignature != signature {
+                // Row heights cannot have moved, so the installed index — and
+                // any exact pass already in flight for this row content — stay
+                // valid. Adopt the new signature and snapshot only.
+                lastSignature = signature
+                lastResolvedSubtitles = subtitles
+                suppressedRebuildTotal += 1
+                logRebuildSuppressionSummaryIfNeeded(
+                    reason: decision.reason,
+                    signature: signature
+                )
+            }
+        case .incrementalSplice:
+            break
+        case .rebuildFromApproximate, .preserveInstalledIndexAndRebuild:
+            advanceRowContentGeneration()
+            var approximateBuildElapsedMS: Double?
+            if resolvedAction == .rebuildFromApproximate {
                 // Keep the first editor render inside the interaction budget.
                 // Exact width-aware wrapping for every subtitle is independent
                 // of project truth and can be prepared on another core; the
@@ -92,6 +216,7 @@ final class SubtitleEditorViewportWindowCache: ObservableObject {
                 // a SwiftUI body evaluation, so when it fires during an armed
                 // gesture it must be named instead of folding into
                 // `unattributed`.
+                let approximateBuildStarted = CACurrentMediaTime()
                 MainActorStallProbe.shared.beginScope("subtitle_editor_viewport_index_rebuild")
                 index = SubtitleEditorViewportIndex(
                     subtitles: subtitles,
@@ -100,21 +225,31 @@ final class SubtitleEditorViewportWindowCache: ObservableObject {
                 )
                 MainActorStallProbe.shared.endScope("subtitle_editor_viewport_index_rebuild")
                 retainedRange = nil
+                installedIndexIsExact = false
+                installedExactMetrics = nil
+                installedRowContentGeneration = rowContentGeneration
+                // D-4: only measured when the approximate pass actually ran.
+                // The old event emitted this field unconditionally, so the
+                // preserve path reported the cost of two clock reads
+                // (8.3e-05 ms) next to real 5.9 ms builds under one name.
+                approximateBuildElapsedMS = max(
+                    0,
+                    CACurrentMediaTime() - approximateBuildStarted
+                ) * 1_000
             }
             // `.preserveInstalledIndexAndRebuild` intentionally leaves `index`
             // and `retainedRange` untouched: the materialized rows keep their
             // current offsets (zero blank frames) while the background pass
             // rebuilds the exact index for the new inputs.
             lastSignature = signature
+            lastResolvedSubtitles = subtitles
             scheduleExactIndexBuild(
                 signature: signature,
                 subtitles: subtitles,
                 metrics: buildMetrics,
-                rebuildAction: action,
-                approximateBuildElapsedMS: max(
-                    0,
-                    ProcessInfo.processInfo.systemUptime - approximateBuildStarted
-                ) * 1_000
+                rebuildAction: resolvedAction,
+                rebuildReason: decision.reason,
+                approximateBuildElapsedMS: approximateBuildElapsedMS
             )
         }
 
@@ -220,12 +355,115 @@ final class SubtitleEditorViewportWindowCache: ObservableObject {
         )
     }
 
+    private func advanceRowContentGeneration() {
+        rowContentGeneration = rowContentGeneration == Int.max ? 1 : rowContentGeneration + 1
+    }
+
+    private func bumpInstalledIndexGeneration() {
+        installedIndexGeneration = installedIndexGeneration == Int.max
+            ? 0
+            : installedIndexGeneration + 1
+    }
+
+    /// Installs a bounded re-layout produced on the main actor. This counts as
+    /// an exact-index install: `installedIndexGeneration` must advance so the
+    /// retained scrub transcript resnapshots the row heights it mirrors.
+    private func installIncrementalSplice(
+        _ spliced: SubtitleEditorViewportIndexBuildResult,
+        signature: SubtitleEditorViewportIndexInvalidationPolicy.Signature,
+        subtitles: [SubtitleSegment],
+        metrics: SubtitleEditorViewportIndexBuildMetrics,
+        reason: SubtitleEditorViewportIndexRebuildReason,
+        replacedRowCount: Int
+    ) {
+        let startedAt = CACurrentMediaTime()
+        MainActorStallProbe.shared.beginScope("subtitle_editor_viewport_index_incremental_splice")
+        index = SubtitleEditorViewportIndex(
+            rowOffsets: spliced.rowOffsets,
+            rowIndexByID: spliced.rowIndexByID
+        )
+        retainedRange = nil
+        lastSignature = signature
+        lastResolvedSubtitles = subtitles
+        advanceRowContentGeneration()
+        installedRowContentGeneration = rowContentGeneration
+        installedIndexIsExact = true
+        installedExactMetrics = metrics
+        bumpInstalledIndexGeneration()
+        // Any pass still in flight was mapped from superseded row content; its
+        // install guard would reject it anyway.
+        exactIndexBuildTask?.cancel()
+        exactIndexBuildTask = nil
+        MainActorStallProbe.shared.endScope("subtitle_editor_viewport_index_incremental_splice")
+        AutomationLogger.shared.log(
+            "subtitle_editor_viewport_index_incremental_spliced",
+            fields: [
+                "cache_instance": .string(cacheInstanceID),
+                "subtitle_count": .int(subtitles.count),
+                "subtitles_revision": .int(signature.subtitlesRevision),
+                "rebuild_reason": .string(reason.rawValue),
+                "rebuild_action": .string("incremental_splice"),
+                "replaced_row_count": .int(replacedRowCount),
+                "started_at_ms": .double(startedAt * 1_000),
+                "splice_elapsed_ms": .double(max(0, CACurrentMediaTime() - startedAt) * 1_000),
+                "installed_index_generation": .int(installedIndexGeneration),
+                "rebuild_reason_histogram": .string(rebuildReasonHistogram()),
+                "status": .string("installed")
+            ]
+        )
+    }
+
+    /// Rate-limited roll-up of the rebuilds that were skipped outright. Emitting
+    /// one record per suppressed commit would flood a retime drag, and the
+    /// cumulative histogram is what actually answers "what caused the 107".
+    private func logRebuildSuppressionSummaryIfNeeded(
+        reason: SubtitleEditorViewportIndexRebuildReason,
+        signature: SubtitleEditorViewportIndexInvalidationPolicy.Signature
+    ) {
+        let now = CACurrentMediaTime()
+        if let lastSuppressionSummaryAt,
+           now - lastSuppressionSummaryAt < Self.suppressionSummaryInterval {
+            return
+        }
+        lastSuppressionSummaryAt = now
+        AutomationLogger.shared.log(
+            "subtitle_editor_viewport_index_rebuild_suppressed",
+            fields: [
+                "cache_instance": .string(cacheInstanceID),
+                "subtitle_count": .int(signature.subtitleCount),
+                "subtitles_revision": .int(signature.subtitlesRevision),
+                "rebuild_reason": .string(reason.rawValue),
+                "rebuild_action": .string("none"),
+                "suppressed_total": .int(suppressedRebuildTotal),
+                "suppressed_timing_only": .int(
+                    rebuildReasonCounts[.timingOnly] ?? 0
+                ),
+                "suppressed_revision_bump_no_layout_change": .int(
+                    rebuildReasonCounts[.revisionBumpNoLayoutChange] ?? 0
+                ),
+                "started_at_ms": .double(now * 1_000),
+                "rebuild_reason_histogram": .string(rebuildReasonHistogram()),
+                "status": .string("suppressed")
+            ]
+        )
+    }
+
+    /// `reason=count` pairs in a stable order so one log line carries the whole
+    /// trigger distribution for the session.
+    private func rebuildReasonHistogram() -> String {
+        rebuildReasonCounts
+            .map { "\($0.key.rawValue)=\($0.value)" }
+            .sorted()
+            .joined(separator: ";")
+    }
+
     private func scheduleExactIndexBuild(
         signature: SubtitleEditorViewportIndexInvalidationPolicy.Signature,
         subtitles: [SubtitleSegment],
         metrics: SubtitleEditorViewportIndexBuildMetrics,
         rebuildAction: SubtitleEditorViewportIndexInvalidationPolicy.Action,
-        approximateBuildElapsedMS: Double
+        rebuildReason: SubtitleEditorViewportIndexRebuildReason,
+        approximateBuildElapsedMS: Double?
     ) {
         let subtitlesRevision = signature.subtitlesRevision
         exactIndexBuildTask?.cancel()
@@ -233,8 +471,18 @@ final class SubtitleEditorViewportWindowCache: ObservableObject {
             ? 1
             : exactIndexBuildGeneration + 1
         let generation = exactIndexBuildGeneration
-        let started = ProcessInfo.processInfo.systemUptime
+        let contentGeneration = rowContentGeneration
+        let instance = cacheInstanceID
+        let reasonValue = rebuildReason.rawValue
+        let actionValue = rebuildAction == .preserveInstalledIndexAndRebuild
+            ? "preserve_installed_rows"
+            : "approximate_swap"
+        let histogram = rebuildReasonHistogram()
+        // D-4: one clock, sampled per phase. `scheduledAt` also ships as an
+        // absolute value so every elapsed field can be checked after the fact.
+        let scheduledAt = CACurrentMediaTime()
         let task = Task.detached(priority: .userInitiated) {
+            let debounceStartedAt = CACurrentMediaTime()
             // Geometry commonly settles twice while the project shell replaces
             // the browser. Debounce the exact all-row pass so the obsolete
             // width is cancelled before it consumes a core. Do not map the
@@ -242,10 +490,18 @@ final class SubtitleEditorViewportWindowCache: ObservableObject {
             // an ㄴ-handle drag produced 75 schedules for 648 rows while only
             // 16 survived the debounce in the attached iPad log.
             try? await Task.sleep(nanoseconds: 250_000_000)
+            let buildStartedAt = CACurrentMediaTime()
             guard !Task.isCancelled else {
-                return SubtitleEditorViewportIndexBuildResult(
-                    rowOffsets: [],
-                    rowIndexByID: [:]
+                return SubtitleEditorViewportScheduledExactIndexBuild(
+                    result: SubtitleEditorViewportIndexBuildResult(
+                        rowOffsets: [],
+                        rowIndexByID: [:]
+                    ),
+                    scheduledAt: scheduledAt,
+                    scheduleLatencyMS: max(0, debounceStartedAt - scheduledAt) * 1_000,
+                    debounceWaitMS: max(0, buildStartedAt - debounceStartedAt) * 1_000,
+                    buildElapsedMS: 0,
+                    buildFinishedAt: buildStartedAt
                 )
             }
             let items = subtitles.map {
@@ -255,35 +511,83 @@ final class SubtitleEditorViewportWindowCache: ObservableObject {
                     isGap: $0.isGap
                 )
             }
+            var startedFields: [String: AutomationLogValue] = [
+                "cache_instance": .string(instance),
+                "subtitle_count": .int(items.count),
+                "subtitles_revision": .int(subtitlesRevision),
+                "rebuild_reason": .string(reasonValue),
+                "rebuild_action": .string(actionValue),
+                "row_content_generation": .int(contentGeneration),
+                "started_at_ms": .double(scheduledAt * 1_000),
+                "schedule_latency_ms": .double(
+                    max(0, debounceStartedAt - scheduledAt) * 1_000
+                ),
+                "debounce_wait_ms": .double(
+                    max(0, buildStartedAt - debounceStartedAt) * 1_000
+                ),
+                "rebuild_reason_histogram": .string(histogram),
+                "mapping_actor": .string("detached_after_debounce"),
+                "status": .string("started")
+            ]
+            if let approximateBuildElapsedMS {
+                startedFields["approximate_build_elapsed_ms"] = .double(approximateBuildElapsedMS)
+            }
             AutomationLogger.shared.log(
                 "subtitle_editor_viewport_index_background_started",
-                fields: [
-                    "subtitle_count": .int(items.count),
-                    "subtitles_revision": .int(subtitlesRevision),
-                    "approximate_build_elapsed_ms": .double(approximateBuildElapsedMS),
-                    "rebuild_action": .string(
-                        rebuildAction == .preserveInstalledIndexAndRebuild
-                            ? "preserve_installed_rows"
-                            : "approximate_swap"
-                    ),
-                    "mapping_actor": .string("detached_after_debounce"),
-                    "status": .string("started")
-                ]
+                fields: startedFields
             )
-            return SubtitleEditorViewportIndexBuilder.build(
+            let buildRunStartedAt = CACurrentMediaTime()
+            let result = SubtitleEditorViewportIndexBuilder.build(
                 items: items,
                 metrics: metrics
+            )
+            let buildFinishedAt = CACurrentMediaTime()
+            return SubtitleEditorViewportScheduledExactIndexBuild(
+                result: result,
+                scheduledAt: scheduledAt,
+                scheduleLatencyMS: max(0, debounceStartedAt - scheduledAt) * 1_000,
+                debounceWaitMS: max(0, buildStartedAt - debounceStartedAt) * 1_000,
+                buildElapsedMS: max(0, buildFinishedAt - buildRunStartedAt) * 1_000,
+                buildFinishedAt: buildFinishedAt
             )
         }
         exactIndexBuildTask = task
         Task { @MainActor [weak self] in
-            let result = await task.value
-            guard let self,
-                  !task.isCancelled,
-                  self.exactIndexBuildGeneration == generation,
-                  self.lastSignature?.subtitlesRevision == subtitlesRevision,
-                  result.rowOffsets.count == subtitles.count + 1,
-                  result.rowIndexByID.count == subtitles.count else {
+            let scheduled = await task.value
+            guard let self else { return }
+            let dropReason: String?
+            if task.isCancelled {
+                dropReason = "cancelled"
+            } else if self.exactIndexBuildGeneration != generation {
+                dropReason = "superseded_schedule"
+            } else if self.rowContentGeneration != contentGeneration {
+                // Row content moved after this pass was mapped. Retime commits
+                // no longer land here: they leave `rowContentGeneration` alone.
+                dropReason = "superseded_row_content"
+            } else if scheduled.result.rowOffsets.count != subtitles.count + 1
+                || scheduled.result.rowIndexByID.count != subtitles.count {
+                dropReason = "row_count_mismatch"
+            } else {
+                dropReason = nil
+            }
+            guard dropReason == nil else {
+                AutomationLogger.shared.log(
+                    "subtitle_editor_viewport_index_background_dropped",
+                    fields: [
+                        "cache_instance": .string(instance),
+                        "subtitle_count": .int(subtitles.count),
+                        "subtitles_revision": .int(subtitlesRevision),
+                        "rebuild_reason": .string(reasonValue),
+                        "drop_reason": .string(dropReason ?? "unknown"),
+                        "row_content_generation": .int(contentGeneration),
+                        "started_at_ms": .double(scheduled.scheduledAt * 1_000),
+                        "background_build_elapsed_ms": .double(scheduled.buildElapsedMS),
+                        "total_elapsed_ms": .double(
+                            max(0, CACurrentMediaTime() - scheduled.scheduledAt) * 1_000
+                        ),
+                        "status": .string("dropped")
+                    ]
+                )
                 return
             }
             // Probe scope (measurement only): the install itself is O(1) swaps,
@@ -291,23 +595,41 @@ final class SubtitleEditorViewportWindowCache: ObservableObject {
             // the block ties a mid-gesture install to this suspect in the
             // stall row (130 installs were observed in one 538 session).
             MainActorStallProbe.shared.beginScope("subtitle_editor_viewport_index_install")
+            let installedAt = CACurrentMediaTime()
             self.index = SubtitleEditorViewportIndex(
-                rowOffsets: result.rowOffsets,
-                rowIndexByID: result.rowIndexByID
+                rowOffsets: scheduled.result.rowOffsets,
+                rowIndexByID: scheduled.result.rowIndexByID
             )
-            self.installedIndexGeneration = self.installedIndexGeneration == Int.max
-                ? 0
-                : self.installedIndexGeneration + 1
+            self.bumpInstalledIndexGeneration()
             self.retainedRange = nil
             self.exactIndexBuildTask = nil
+            self.installedIndexIsExact = true
+            self.installedExactMetrics = metrics
+            self.installedRowContentGeneration = contentGeneration
             AutomationLogger.shared.log(
                 "subtitle_editor_viewport_index_background_completed",
                 fields: [
+                    "cache_instance": .string(instance),
                     "subtitle_count": .int(subtitles.count),
                     "subtitles_revision": .int(subtitlesRevision),
-                    "background_build_elapsed_ms": .double(
-                        max(0, ProcessInfo.processInfo.systemUptime - started) * 1_000
+                    "rebuild_reason": .string(reasonValue),
+                    "rebuild_action": .string(actionValue),
+                    "row_content_generation": .int(contentGeneration),
+                    // Absolute schedule sample: every duration below is a delta
+                    // of the same clock and can be re-derived from the log.
+                    "started_at_ms": .double(scheduled.scheduledAt * 1_000),
+                    "schedule_latency_ms": .double(scheduled.scheduleLatencyMS),
+                    "debounce_wait_ms": .double(scheduled.debounceWaitMS),
+                    // The row-wrapping pass only. Not the debounce, not the
+                    // queue wait, not the main-actor resume.
+                    "background_build_elapsed_ms": .double(scheduled.buildElapsedMS),
+                    "install_latency_ms": .double(
+                        max(0, installedAt - scheduled.buildFinishedAt) * 1_000
                     ),
+                    "total_elapsed_ms": .double(
+                        max(0, installedAt - scheduled.scheduledAt) * 1_000
+                    ),
+                    "installed_index_generation": .int(self.installedIndexGeneration),
                     "status": .string("installed")
                 ]
             )

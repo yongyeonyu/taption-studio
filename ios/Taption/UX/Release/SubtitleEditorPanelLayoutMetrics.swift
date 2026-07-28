@@ -563,6 +563,11 @@ nonisolated enum SubtitleEditorViewportIndexInvalidationPolicy {
         /// serving the installed index synchronously — the visible rows must
         /// never blank out — while the exact index rebuilds in background.
         case preserveInstalledIndexAndRebuild
+        /// A bounded edit landed on an already-exact index under unchanged
+        /// metrics: re-lay out only the touched rows and re-accumulate the
+        /// untouched suffix, on the main actor, with no background pass.
+        /// `SubtitleEditorViewportIndexRebuildPolicy` is the only producer.
+        case incrementalSplice
     }
 
     static func action(
@@ -586,6 +591,34 @@ nonisolated struct SubtitleEditorViewportIndexBuildResult: Sendable {
 }
 
 nonisolated enum SubtitleEditorViewportIndexBuilder {
+    /// The single source of truth for one exact row height. `build` and
+    /// `splice` must never compute a height any other way: the incremental
+    /// splice is only equivalent to a full rebuild because both call this.
+    static func exactRowHeight(
+        text: String,
+        isGap: Bool,
+        metrics: SubtitleEditorViewportIndexBuildMetrics
+    ) -> CGFloat {
+        guard !isGap else { return metrics.singleLineRowHeight }
+        let maxLineCount = max(1, metrics.maxLineCount)
+        let lineCount = SubtitleEditorLineWrappingPolicy.displayLines(
+            for: text,
+            width: metrics.wrappingWidth,
+            fontSize: metrics.fontSize,
+            maxLines: maxLineCount
+        ).count
+        let resolvedLineCount = max(1, min(lineCount, maxLineCount))
+        guard resolvedLineCount > 1 else { return metrics.singleLineRowHeight }
+        let stackedLineHeight =
+            SubtitleEditorSpeakerLaneLayout.subtitleLineHeight(
+                fontSize: metrics.fontSize
+            )
+            * CGFloat(resolvedLineCount)
+            + metrics.subtitleLineSpacing * CGFloat(resolvedLineCount - 1)
+            + 10
+        return max(metrics.multiLineRowHeight, ceil(stackedLineHeight))
+    }
+
     static func build(
         items: [SubtitleEditorViewportIndexBuildItem],
         metrics: SubtitleEditorViewportIndexBuildMetrics
@@ -597,7 +630,6 @@ nonisolated enum SubtitleEditorViewportIndexBuilder {
         var indices: [UUID: Int] = [:]
         indices.reserveCapacity(items.count)
         var runningHeight: CGFloat = 0
-        let maxLineCount = max(1, metrics.maxLineCount)
         for (index, item) in items.enumerated() {
             if Task.isCancelled {
                 return SubtitleEditorViewportIndexBuildResult(
@@ -606,38 +638,306 @@ nonisolated enum SubtitleEditorViewportIndexBuilder {
                 )
             }
             indices[item.id] = index
-            if item.isGap {
-                runningHeight += metrics.singleLineRowHeight
-            } else {
-                let lineCount = SubtitleEditorLineWrappingPolicy.displayLines(
-                    for: item.text,
-                    width: metrics.wrappingWidth,
-                    fontSize: metrics.fontSize,
-                    maxLines: maxLineCount
-                ).count
-                let resolvedLineCount = max(1, min(lineCount, maxLineCount))
-                if resolvedLineCount == 1 {
-                    runningHeight += metrics.singleLineRowHeight
-                } else {
-                    let stackedLineHeight =
-                        SubtitleEditorSpeakerLaneLayout.subtitleLineHeight(
-                            fontSize: metrics.fontSize
-                        )
-                        * CGFloat(resolvedLineCount)
-                        + metrics.subtitleLineSpacing * CGFloat(resolvedLineCount - 1)
-                        + 10
-                    runningHeight += max(
-                        metrics.multiLineRowHeight,
-                        ceil(stackedLineHeight)
-                    )
-                }
-            }
+            runningHeight += exactRowHeight(
+                text: item.text,
+                isGap: item.isGap,
+                metrics: metrics
+            )
             offsets.append(runningHeight)
         }
         return SubtitleEditorViewportIndexBuildResult(
             rowOffsets: offsets,
             rowIndexByID: indices
         )
+    }
+
+    /// Rebuilds only the rows a bounded edit touched, then re-accumulates the
+    /// untouched suffix from row heights recovered out of the installed prefix
+    /// sums. Every row height in this editor is `ceil`ed (see
+    /// `EditorTextScaleMetrics`), so `offsets[k + 1] - offsets[k]` returns the
+    /// original height bit-exactly and the re-accumulation reproduces the same
+    /// operand sequence a full `build` would use.
+    ///
+    /// Fail-closed: every precondition that would make the result diverge from
+    /// a full rebuild returns nil so the caller falls back to the full pass.
+    /// `installedRowOffsets` MUST come from an exact build under the same
+    /// `metrics` — splicing exact heights into the synchronous approximate
+    /// index would mix two height models.
+    static func splice(
+        installedRowOffsets: [CGFloat],
+        installedRowIndexByID: [UUID: Int],
+        before: [SubtitleSegment],
+        after: [SubtitleSegment],
+        beforeRange: Range<Int>,
+        afterRange: Range<Int>,
+        metrics: SubtitleEditorViewportIndexBuildMetrics
+    ) -> SubtitleEditorViewportIndexBuildResult? {
+        guard installedRowOffsets.count == before.count + 1,
+              installedRowOffsets.first == 0,
+              beforeRange.lowerBound >= 0,
+              beforeRange.upperBound <= before.count,
+              afterRange.lowerBound == beforeRange.lowerBound,
+              afterRange.lowerBound >= 0,
+              afterRange.upperBound <= after.count,
+              // The untouched suffix must line up positionally on both sides,
+              // otherwise the recovered heights belong to different rows.
+              before.count - beforeRange.upperBound == after.count - afterRange.upperBound else {
+            return nil
+        }
+
+        var offsets: [CGFloat] = []
+        offsets.reserveCapacity(after.count + 1)
+        offsets.append(contentsOf: installedRowOffsets[0...beforeRange.lowerBound])
+        var runningHeight = offsets[offsets.count - 1]
+        for position in afterRange {
+            let row = after[position]
+            runningHeight += exactRowHeight(
+                text: row.text,
+                isGap: row.isGap,
+                metrics: metrics
+            )
+            offsets.append(runningHeight)
+        }
+        for position in beforeRange.upperBound..<before.count {
+            runningHeight += installedRowOffsets[position + 1] - installedRowOffsets[position]
+            offsets.append(runningHeight)
+        }
+
+        guard offsets.count == after.count + 1 else { return nil }
+        // Structural fail-closed check: a spliced index that is not monotonic
+        // would break every binary search in `SubtitleEditorViewportIndex`.
+        for position in 1..<offsets.count where offsets[position] < offsets[position - 1] {
+            return nil
+        }
+
+        let idsPreserved = beforeRange.count == afterRange.count
+            && (0..<beforeRange.count).allSatisfy { offset in
+                before[beforeRange.lowerBound + offset].id
+                    == after[afterRange.lowerBound + offset].id
+            }
+        let indices: [UUID: Int]
+        if idsPreserved {
+            // Prefix, replaced region and suffix all keep their ids at their
+            // existing positions, so the installed map already equals the map a
+            // full rebuild would produce.
+            indices = installedRowIndexByID
+        } else {
+            var rebuilt: [UUID: Int] = [:]
+            rebuilt.reserveCapacity(after.count)
+            for (position, row) in after.enumerated() {
+                rebuilt[row.id] = position
+            }
+            indices = rebuilt
+        }
+        return SubtitleEditorViewportIndexBuildResult(
+            rowOffsets: offsets,
+            rowIndexByID: indices
+        )
+    }
+}
+
+/// Row-height-scoped difference between two subtitle snapshots.
+///
+/// A subtitle editor row height derives from `text` (wrapped at the current
+/// width) and `isGap` only — see `SubtitleEditorViewportIndexBuildItem`, which
+/// is the complete input to the exact builder. Timing, speaker and source
+/// fields cannot move a single row offset, yet every one of them advances
+/// `subtitleSourceRevision` and therefore used to schedule an all-row rebuild.
+/// This classifier is what lets the cache tell those apart.
+nonisolated enum SubtitleEditorViewportRowContentDiff {
+    nonisolated enum Shape: Equatable, Sendable {
+        /// Identical ids, texts and gap flags in identical order — no row
+        /// offset can have moved.
+        case rowContentUnchanged
+        /// Equal prefix and suffix around one bounded changed middle.
+        case boundedReplacement(before: Range<Int>, after: Range<Int>)
+        /// The changed middle is wider than the bound, so a full rebuild is
+        /// the cheaper honest answer.
+        case wholeDocument
+    }
+
+    nonisolated struct Result: Equatable, Sendable {
+        let shape: Shape
+        /// Only meaningful with `rowContentUnchanged`: distinguishes a retime
+        /// commit from a revision bump that moved no layout input at all.
+        let hasTimingDifference: Bool
+    }
+
+    static func classify(
+        before: [SubtitleSegment],
+        after: [SubtitleSegment],
+        maximumReplacementWidth: Int
+    ) -> Result {
+        let beforeCount = before.count
+        let afterCount = after.count
+        let sharedLimit = min(beforeCount, afterCount)
+        var prefixCount = 0
+        var hasTimingDifference = false
+        while prefixCount < sharedLimit,
+              rowContentMatches(before[prefixCount], after[prefixCount]) {
+            let previous = before[prefixCount]
+            let current = after[prefixCount]
+            if previous.start != current.start || previous.end != current.end {
+                hasTimingDifference = true
+            }
+            prefixCount += 1
+        }
+        if prefixCount == beforeCount, prefixCount == afterCount {
+            return Result(
+                shape: .rowContentUnchanged,
+                hasTimingDifference: hasTimingDifference
+            )
+        }
+        var suffixCount = 0
+        while suffixCount < sharedLimit - prefixCount,
+              rowContentMatches(
+                before[beforeCount - 1 - suffixCount],
+                after[afterCount - 1 - suffixCount]
+              ) {
+            suffixCount += 1
+        }
+        let beforeMiddle = prefixCount..<(beforeCount - suffixCount)
+        let afterMiddle = prefixCount..<(afterCount - suffixCount)
+        guard max(beforeMiddle.count, afterMiddle.count) <= max(0, maximumReplacementWidth) else {
+            return Result(shape: .wholeDocument, hasTimingDifference: false)
+        }
+        return Result(
+            shape: .boundedReplacement(before: beforeMiddle, after: afterMiddle),
+            hasTimingDifference: false
+        )
+    }
+
+    @inline(__always)
+    private static func rowContentMatches(
+        _ lhs: SubtitleSegment,
+        _ rhs: SubtitleSegment
+    ) -> Bool {
+        lhs.id == rhs.id && lhs.isGap == rhs.isGap && lhs.text == rhs.text
+    }
+}
+
+/// Why the subtitle-editor viewport index was invalidated. `rebuild_action`
+/// records the outcome; this records the cause, which is the only way to tell
+/// a retime drag (must cost nothing) from a text edit (must cost one row) from
+/// a panel resize (must cost the document).
+nonisolated enum SubtitleEditorViewportIndexRebuildReason: String, Sendable {
+    /// Nothing height-relevant moved; the resolve did not reach the planner.
+    case signatureUnchanged = "signature_unchanged"
+    /// No usable index is installed yet (project open, first geometry pass).
+    case firstBuild = "first_build"
+    /// The document holds no rows, so there is nothing to index. This used to
+    /// schedule a debounced background pass over zero subtitles — the source of
+    /// the "0 subtitles took 270.9 ms" record, which was measuring the debounce.
+    case emptyDocument = "empty_document"
+    /// Text scale / row-height metrics changed: every row height changes.
+    case fontChange = "font_change"
+    /// The wrapping width changed: every soft-wrapped row may change.
+    case viewportResize = "viewport_resize"
+    case displayScaleChange = "display_scale_change"
+    /// Same ids/texts/gaps, different segment times. Row offsets cannot move.
+    case timingOnly = "timing_only"
+    /// Same row-height inputs and same timings — a revision bump from a field
+    /// the editor layout does not read (speaker, source, index renumber).
+    case revisionBumpNoLayoutChange = "revision_bump_no_layout_change"
+    /// A bounded region changed with the row count intact.
+    case textEdit = "text_edit"
+    /// A bounded region changed the row count (add/delete/split/merge).
+    case countChange = "count_change"
+    /// The change is wider than the bound, or the installed index no longer
+    /// describes the incoming document.
+    case documentReplaced = "document_replaced"
+}
+
+/// Refines `SubtitleEditorViewportIndexInvalidationPolicy` with the row-content
+/// diff so a signature change no longer implies an all-row rebuild.
+nonisolated enum SubtitleEditorViewportIndexRebuildPolicy {
+    /// Rows re-laid out synchronously on the main actor by the incremental
+    /// splice. One `SubtitleEditorLineWrappingPolicy.displayLines` call per row
+    /// is tens of microseconds; the common edits (text edit, split, merge,
+    /// add/delete row) touch one to three rows. Anything wider takes the
+    /// background pass rather than risk the 240Hz input budget.
+    static let incrementalRowBudget = 8
+
+    /// Bound handed to the diff. Wider changes are reported as
+    /// `document_replaced` instead of pretending to be a local edit.
+    static let maximumReplacementWidth = 64
+
+    nonisolated struct Decision: Equatable, Sendable {
+        let action: SubtitleEditorViewportIndexInvalidationPolicy.Action
+        let reason: SubtitleEditorViewportIndexRebuildReason
+    }
+
+    /// `rowContentDiff` is a closure because the diff is an O(n) walk that must
+    /// not run when the metrics already invalidated every row.
+    static func decide(
+        previous: SubtitleEditorViewportIndexInvalidationPolicy.Signature?,
+        next: SubtitleEditorViewportIndexInvalidationPolicy.Signature,
+        installedRowCount: Int,
+        installedIndexIsExactForInstalledContent: Bool,
+        incrementalRowBudget: Int = SubtitleEditorViewportIndexRebuildPolicy.incrementalRowBudget,
+        rowContentDiff: () -> SubtitleEditorViewportRowContentDiff.Result
+    ) -> Decision {
+        // An empty document's exact index is the empty index the cache already
+        // starts with, so there is never anything to build for it.
+        guard next.subtitleCount > 0 || installedRowCount > 0 else {
+            return Decision(
+                action: .keepInstalledIndex,
+                reason: previous == next ? .signatureUnchanged : .emptyDocument
+            )
+        }
+        guard let previous else {
+            return Decision(action: .rebuildFromApproximate, reason: .firstBuild)
+        }
+        guard previous != next else {
+            return Decision(action: .keepInstalledIndex, reason: .signatureUnchanged)
+        }
+        guard installedRowCount > 0 else {
+            return Decision(action: .rebuildFromApproximate, reason: .firstBuild)
+        }
+
+        // Metrics dominate the document diff: they move every row height, so
+        // no local splice can help and the diff is not worth walking.
+        let fullRebuild: SubtitleEditorViewportIndexInvalidationPolicy.Action =
+            installedRowCount == next.subtitleCount
+                ? .preserveInstalledIndexAndRebuild
+                : .rebuildFromApproximate
+        if previous.metrics.fontSize != next.metrics.fontSize
+            || previous.metrics.singleLineRowHeight != next.metrics.singleLineRowHeight
+            || previous.metrics.multiLineRowHeight != next.metrics.multiLineRowHeight
+            || previous.metrics.subtitleLineSpacing != next.metrics.subtitleLineSpacing
+            || previous.metrics.maxLineCount != next.metrics.maxLineCount {
+            return Decision(action: fullRebuild, reason: .fontChange)
+        }
+        if previous.metrics.wrappingWidth != next.metrics.wrappingWidth {
+            return Decision(action: fullRebuild, reason: .viewportResize)
+        }
+        if previous.displayScale != next.displayScale {
+            return Decision(action: fullRebuild, reason: .displayScaleChange)
+        }
+
+        let diff = rowContentDiff()
+        switch diff.shape {
+        case .rowContentUnchanged:
+            // A stale installed row count can only be recovered by a rebuild,
+            // even though the document itself did not move a row.
+            guard installedRowCount == next.subtitleCount else {
+                return Decision(action: .rebuildFromApproximate, reason: .documentReplaced)
+            }
+            return Decision(
+                action: .keepInstalledIndex,
+                reason: diff.hasTimingDifference ? .timingOnly : .revisionBumpNoLayoutChange
+            )
+        case let .boundedReplacement(beforeRange, afterRange):
+            let reason: SubtitleEditorViewportIndexRebuildReason =
+                beforeRange.count == afterRange.count ? .textEdit : .countChange
+            if installedIndexIsExactForInstalledContent,
+               max(beforeRange.count, afterRange.count) <= max(0, incrementalRowBudget) {
+                return Decision(action: .incrementalSplice, reason: reason)
+            }
+            return Decision(action: fullRebuild, reason: reason)
+        case .wholeDocument:
+            return Decision(action: fullRebuild, reason: .documentReplaced)
+        }
     }
 }
 
