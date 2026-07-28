@@ -1,8 +1,9 @@
 # KPD 오너 지시 트랙
 
-> **이 문서의 범위 — [KPD_DEBUG_PROMPT.md](KPD_DEBUG_PROMPT.md)와 겹치지 않는다.**
-> 덱스 프롬프트는 타임라인 결함 5개를 다루고, 이 문서는 오너가 직접 지시한
-> 계약·구조·UI·음성인식을 다룬다. **덱스 프롬프트를 수정하지 말 것.**
+> 오너 직접 지시(계약·구조·UI·음성인식)의 단일 추적 문서. 과거의
+> `KPD_DEBUG_PROMPT.md`(타임라인 결함 5건)·`KPD_WAVEFORM_FREEZE_PROMPT.md`(654
+> 파형 멈춤)는 전 항목 종결되어 2026-07-29 삭제 — 잔여는 이 문서와
+> `docs/planning_queue/ACTION_ITEMS.md`가 승계.
 
 - 기준: `main` = `d86239900` / `AppVersion.current` = `01.06.31` / iPad build `663`
 - **미완료 작업만 남긴다.** 랜딩된 항목은 릴리스 노트와 Git이 기록한다
