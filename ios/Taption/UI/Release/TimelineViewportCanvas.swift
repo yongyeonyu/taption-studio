@@ -1263,6 +1263,36 @@ struct TimelineViewportCanvas<Content: View>: View {
                 isRetainedTranslationActive: isRetainedTranslationActive
             )
         }
+        .onChange(of: isActuallyPlaying) { _, isPlayingNow in
+            syncSpinePlaybackStop(layout: layout, isPlayingNow: isPlayingNow)
+        }
+    }
+
+    /// Withdraws the clock's playing claim the moment playback stops.
+    ///
+    /// The clock only parks its display link when a caller hands it
+    /// `isPlaying: false`, and the only caller that ever hands it `true` is the
+    /// `playTimePublisher` receive below — which stops emitting at the stop, so
+    /// this canvas's clock kept the last value it saw. Build 658 field data:
+    /// `timeline_render_clock_health` stayed `is_playing=true` with +60
+    /// tick_count per 500ms (120Hz) after
+    /// `video_playback_toggled(is_playing=false)`.
+    ///
+    /// Geometry-only on purpose: `videoState.currentTime` here is the
+    /// *committed* model time, and writing it as the shared anchor is the exact
+    /// rewind 661 removed. The clock's own settle tick presents its live frame,
+    /// then parks the link.
+    private func syncSpinePlaybackStop(
+        layout: TimelineViewportLayout,
+        isPlayingNow: Bool
+    ) {
+        guard TimelineRenderSpinePolicy.isEnabled, !isPlayingNow else { return }
+        spineRenderClock.updateViewportGeometry(
+            contentOffsetX: layout.contentOffsetX,
+            contentWidth: layout.contentWidth,
+            viewportWidth: layout.viewportWidth,
+            isPlaying: false
+        )
     }
 
     /// Slice-2 spine: push the current document + viewport into the engine

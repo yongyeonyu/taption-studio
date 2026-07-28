@@ -2059,6 +2059,426 @@ final class TimelineRenderSpineTests: XCTestCase {
         )
     }
 
+    // MARK: - Stale playback claim (658 idle 120Hz burn)
+
+    /// Contract 1: playback stop turns the clock idle.
+    ///
+    /// 658 device evidence (`handoff/01.06.26-658-*/reports/stt-baseline-full/
+    /// automation-latest.jsonl`): after `video_playback_toggled(is_playing=
+    /// false)` at 17:31:26.939, `timeline_render_clock_health` kept reporting
+    /// `is_playing=true` with `tick_count` +60 every 500ms — a 120Hz display
+    /// link running on an idle editor because nobody ever handed the clock
+    /// `isPlaying: false`.
+    func testStalePlaybackClaimIdlesTheDisplayLinkAfterTheLeaseExpires() {
+        let clock = TimelineRenderClock()
+        var now: TimeInterval = 10
+        clock.setUptimeProviderForTesting { now }
+        var deliveredFrames: [Int] = []
+        var deliveredPlayingFlags: [Bool] = []
+        clock.setConsumer { _, input in
+            deliveredFrames.append(input.playheadFrame)
+            deliveredPlayingFlags.append(input.isPlaying)
+        }
+        clock.updateSnapshot(
+            TimelineSnapshot(
+                documentVersion: 1,
+                totalFrames: 50_760,
+                fps: 30,
+                segments: [],
+                clips: []
+            )
+        )
+
+        // Last live publish before the stop: frame 3000 at 30fps.
+        clock.updateViewport(
+            contentOffsetX: 0,
+            contentWidth: 1_366,
+            viewportWidth: 1_366,
+            fallbackTime: 100,
+            isPlaying: true
+        )
+        XCTAssertTrue(clock.isDisplayLinkActive)
+        XCTAssertEqual(clock.idleState, .playing)
+
+        // A tick inside the lease is ordinary playback and must be untouched.
+        now += 0.1
+        clock.displayLinkTickForTesting()
+        XCTAssertTrue(clock.isDisplayLinkActive)
+        XCTAssertEqual(clock.idleState, .playing)
+        XCTAssertEqual(deliveredFrames.last, 3_003)
+        XCTAssertEqual(deliveredPlayingFlags.last, true)
+
+        // Playback stopped: the publisher stops renewing the claim.
+        let ticksBeforeIdle = clock.tickCount
+        now += 0.6
+        clock.displayLinkTickForTesting()
+
+        XCTAssertFalse(
+            clock.isDisplayLinkActive,
+            "the display link must be parked once the playing claim goes stale"
+        )
+        XCTAssertEqual(clock.idleState, .stalePlaybackAnchor)
+        XCTAssertEqual(
+            clock.tickCount,
+            ticksBeforeIdle + 1,
+            "exactly one settle tick, then idle"
+        )
+        XCTAssertEqual(
+            deliveredPlayingFlags.last,
+            false,
+            "consumers must end on a non-playing frame"
+        )
+        XCTAssertEqual(
+            deliveredFrames.last,
+            3_000,
+            "the settle tick presents the last model anchor, not the wall-clock extrapolation"
+        )
+        XCTAssertNotEqual(
+            deliveredFrames.last,
+            3_021,
+            "a stale playing claim also ran the project frame past the real stop position"
+        )
+    }
+
+    /// Contract 2: resuming playback re-arms the clock on the same turn.
+    func testPlaybackResumeImmediatelyRemountsTheIdledClock() {
+        let clock = TimelineRenderClock()
+        var now: TimeInterval = 10
+        clock.setUptimeProviderForTesting { now }
+        var deliveredFrames: [Int] = []
+        var deliveredPlayingFlags: [Bool] = []
+        clock.setConsumer { _, input in
+            deliveredFrames.append(input.playheadFrame)
+            deliveredPlayingFlags.append(input.isPlaying)
+        }
+        clock.updateSnapshot(
+            TimelineSnapshot(
+                documentVersion: 1,
+                totalFrames: 50_760,
+                fps: 30,
+                segments: [],
+                clips: []
+            )
+        )
+        clock.updateViewport(
+            contentOffsetX: 0,
+            contentWidth: 1_366,
+            viewportWidth: 1_366,
+            fallbackTime: 100,
+            isPlaying: true
+        )
+        now += 0.6
+        clock.displayLinkTickForTesting()
+        XCTAssertFalse(clock.isDisplayLinkActive)
+
+        // Resume.
+        clock.updateViewport(
+            contentOffsetX: 0,
+            contentWidth: 1_366,
+            viewportWidth: 1_366,
+            fallbackTime: 100,
+            isPlaying: true
+        )
+        XCTAssertTrue(
+            clock.isDisplayLinkActive,
+            "resume must remount the link immediately, not after another lease"
+        )
+        XCTAssertEqual(clock.idleState, .playing)
+
+        now += 0.1
+        clock.displayLinkTickForTesting()
+        XCTAssertTrue(clock.isDisplayLinkActive)
+        XCTAssertEqual(deliveredPlayingFlags.last, true)
+        XCTAssertEqual(deliveredFrames.last, 3_003)
+    }
+
+    /// Contract 3: a scrub never claims playback, so the watchdog can never
+    /// gate it — every scrub input still delivers its exact frame while the
+    /// clock is idle, no matter how long the editor sat still first.
+    func testScrubTicksStillReachConsumersWhileTheClockIsIdle() {
+        let clock = TimelineRenderClock()
+        var now: TimeInterval = 10
+        clock.setUptimeProviderForTesting { now }
+        var deliveredFrames: [Int] = []
+        clock.setConsumer { _, input in
+            deliveredFrames.append(input.playheadFrame)
+        }
+        clock.updateSnapshot(
+            TimelineSnapshot(
+                documentVersion: 1,
+                totalFrames: 50_760,
+                fps: 30,
+                segments: [],
+                clips: []
+            )
+        )
+        clock.updateViewport(
+            contentOffsetX: 0,
+            contentWidth: 1_366,
+            viewportWidth: 1_366,
+            fallbackTime: 100,
+            isPlaying: true
+        )
+        now += 0.6
+        clock.displayLinkTickForTesting()
+        XCTAssertEqual(clock.idleState, .stalePlaybackAnchor)
+
+        // Scrub from the idled clock: one exact frame per input, and a long
+        // idle gap between inputs must not suppress any of them.
+        for frame in stride(from: 3_000, through: 3_120, by: 30) {
+            now += 20
+            let ticksBefore = clock.tickCount
+            clock.updateViewport(
+                contentOffsetX: 0,
+                contentWidth: 1_366,
+                viewportWidth: 1_366,
+                fallbackTime: Double(frame) / 30.0,
+                isPlaying: false
+            )
+            XCTAssertEqual(
+                clock.tickCount,
+                ticksBefore + 1,
+                "every scrub input still ticks the clock"
+            )
+            XCTAssertEqual(deliveredFrames.last, frame)
+            XCTAssertFalse(clock.isDisplayLinkActive)
+            XCTAssertEqual(
+                clock.idleState,
+                .settled,
+                "an explicit caller settle owns the idle label"
+            )
+        }
+
+        // The on-demand settling tick a reconfiguring surface asks for is
+        // likewise never gated by the watchdog.
+        let ticksBeforeSettle = clock.tickCount
+        now += 45
+        clock.requestSettlingTick()
+        XCTAssertEqual(clock.tickCount, ticksBeforeSettle + 1)
+        XCTAssertEqual(deliveredFrames.last, 3_120)
+    }
+
+    /// The background exclusion stays intact: the OS suspends the link and the
+    /// position publisher together, so a background/foreground cycle must not
+    /// look like a stale playing claim.
+    func testBackgroundTransitionDoesNotIdleAGenuinelyPlayingClock() {
+        let clock = TimelineRenderClock()
+        var now: TimeInterval = 10
+        clock.setUptimeProviderForTesting { now }
+        clock.setConsumer { _, _ in }
+        clock.updateSnapshot(
+            TimelineSnapshot(
+                documentVersion: 1,
+                totalFrames: 50_760,
+                fps: 30,
+                segments: [],
+                clips: []
+            )
+        )
+        clock.updateViewport(
+            contentOffsetX: 0,
+            contentWidth: 1_366,
+            viewportWidth: 1_366,
+            fallbackTime: 100,
+            isPlaying: true
+        )
+        clock.simulateBackgroundTransitionForTesting()
+        now += 12
+        clock.displayLinkTickForTesting()
+
+        XCTAssertTrue(
+            clock.isDisplayLinkActive,
+            "the background gap must not be charged to the playback lease"
+        )
+        XCTAssertEqual(clock.idleState, .playing)
+        XCTAssertEqual(clock.maxTickGapMs, 0)
+        XCTAssertEqual(clock.lateTickCount, 0)
+
+        // The exclusion is one tick wide, not a permanent bypass: playback
+        // that really did end while backgrounded still idles afterwards.
+        now += 12
+        clock.displayLinkTickForTesting()
+        XCTAssertFalse(clock.isDisplayLinkActive)
+        XCTAssertEqual(clock.idleState, .stalePlaybackAnchor)
+    }
+
+    // MARK: - TimelineRenderClockPlaybackLeasePolicy
+
+    func testPlaybackLeasePolicyKeepsAFreshPlayingClaimRunning() {
+        let lease = TimelineRenderClockPlaybackLeasePolicy.leaseMs(fps: 30)
+        XCTAssertEqual(lease, 500)
+        XCTAssertFalse(
+            TimelineRenderClockPlaybackLeasePolicy.shouldIdleStalePlayback(
+                isPlaying: true,
+                msSincePlaybackAnchor: 33.4,
+                fps: 30
+            ),
+            "one ordinary missed publish is not a stale claim"
+        )
+        XCTAssertFalse(
+            TimelineRenderClockPlaybackLeasePolicy.shouldIdleStalePlayback(
+                isPlaying: true,
+                msSincePlaybackAnchor: lease,
+                fps: 30
+            ),
+            "the lease boundary itself still belongs to playback"
+        )
+        XCTAssertTrue(
+            TimelineRenderClockPlaybackLeasePolicy.shouldIdleStalePlayback(
+                isPlaying: true,
+                msSincePlaybackAnchor: lease + 0.1,
+                fps: 30
+            )
+        )
+    }
+
+    func testPlaybackLeasePolicyNeverIdlesANonPlayingClock() {
+        XCTAssertFalse(
+            TimelineRenderClockPlaybackLeasePolicy.shouldIdleStalePlayback(
+                isPlaying: false,
+                msSincePlaybackAnchor: 10_765.3,
+                fps: 30
+            )
+        )
+    }
+
+    func testPlaybackLeaseExpandsForSlowSourceFPSInsteadOfIdlingPlayback() {
+        // publishLivePlaybackPosition sends once per changed project frame, so
+        // a 1fps source renews the claim once a second; a fixed 500ms lease
+        // would idle a genuinely playing clock.
+        XCTAssertEqual(
+            TimelineRenderClockPlaybackLeasePolicy.leaseMs(fps: 1),
+            8_000
+        )
+        XCTAssertFalse(
+            TimelineRenderClockPlaybackLeasePolicy.shouldIdleStalePlayback(
+                isPlaying: true,
+                msSincePlaybackAnchor: 5_000,
+                fps: 1
+            )
+        )
+        XCTAssertTrue(
+            TimelineRenderClockPlaybackLeasePolicy.shouldIdleStalePlayback(
+                isPlaying: true,
+                msSincePlaybackAnchor: 5_000,
+                fps: 30
+            )
+        )
+    }
+
+    func testPlaybackLeasePolicyFailsClosedOnUnusableMeasurements() {
+        XCTAssertFalse(
+            TimelineRenderClockPlaybackLeasePolicy.shouldIdleStalePlayback(
+                isPlaying: true,
+                msSincePlaybackAnchor: .nan,
+                fps: 30
+            )
+        )
+        XCTAssertFalse(
+            TimelineRenderClockPlaybackLeasePolicy.shouldIdleStalePlayback(
+                isPlaying: true,
+                msSincePlaybackAnchor: -1,
+                fps: 30
+            )
+        )
+        // An unusable snapshot FPS falls back to the 30fps lease rather than
+        // dividing by zero into an instant idle.
+        XCTAssertEqual(
+            TimelineRenderClockPlaybackLeasePolicy.leaseMs(fps: 0),
+            500
+        )
+        XCTAssertEqual(
+            TimelineRenderClockPlaybackLeasePolicy.leaseMs(fps: .nan),
+            500
+        )
+    }
+
+    func testClockHealthLogPolicyForcesTheIdleTransitionRecord() {
+        // Without this the idle transition would only be visible when it
+        // happened to land on the 60-tick cadence, which is exactly what made
+        // 658 unreadable.
+        XCTAssertTrue(
+            TimelineRenderClockHealthLogPolicy.shouldLog(
+                tickCount: 7,
+                isRenderSpineEnabled: true,
+                isInteractionActive: false,
+                isIdleTransition: true
+            )
+        )
+        XCTAssertFalse(
+            TimelineRenderClockHealthLogPolicy.shouldLog(
+                tickCount: 7,
+                isRenderSpineEnabled: true,
+                isInteractionActive: false
+            )
+        )
+        XCTAssertFalse(
+            TimelineRenderClockHealthLogPolicy.shouldLog(
+                tickCount: 7,
+                isRenderSpineEnabled: true,
+                isInteractionActive: true,
+                isIdleTransition: true
+            ),
+            "the interaction gate still outranks the idle record"
+        )
+    }
+
+    func testIdleStateLabelsStayStableForFieldLogReads() {
+        XCTAssertEqual(TimelineRenderClockIdleState.playing.rawValue, "playing")
+        XCTAssertEqual(TimelineRenderClockIdleState.settled.rawValue, "settled")
+        XCTAssertEqual(
+            TimelineRenderClockIdleState.stalePlaybackAnchor.rawValue,
+            "stale_playback_anchor"
+        )
+    }
+
+    /// Instrumentation pin: the next device log has to be able to answer
+    /// "which clock, and did it park its link" from the health record alone.
+    func testClockHealthRecordCarriesIdleStateAndInstanceIdentity() throws {
+        let source = try sourceText(
+            "Taption/UX/Release/TimelineRenderClock.swift"
+        )
+        let log = try XCTUnwrap(
+            source.range(of: "\"timeline_render_clock_health\",")
+        )
+        let end = try XCTUnwrap(
+            source.range(of: "backgroundTransitionSinceLastLog = false", range: log.upperBound ..< source.endIndex)
+        )
+        let fields = String(source[log.upperBound ..< end.lowerBound])
+        XCTAssertTrue(fields.contains("\"idle_state\""))
+        XCTAssertTrue(fields.contains("\"instance_id\""))
+        XCTAssertTrue(fields.contains("\"is_playing\""))
+    }
+
+    /// Structural pin: the canvas withdraws the playing claim on the stop
+    /// edge, and does it without ever writing the committed model time as the
+    /// shared anchor (the 661 rewind).
+    func testCanvasWithdrawsThePlayingClaimOnPlaybackStopWithoutRewinding() throws {
+        let source = try sourceText(
+            "Taption/UI/Release/TimelineViewportCanvas.swift"
+        )
+        XCTAssertTrue(
+            source.contains(".onChange(of: isActuallyPlaying) { _, isPlayingNow in"),
+            "playback stop is the only signal that withdraws the playing claim"
+        )
+        let stop = try XCTUnwrap(
+            source.range(of: "    private func syncSpinePlaybackStop(")
+        )
+        let next = try XCTUnwrap(
+            source.range(
+                of: "    private func syncSpineIdleState(",
+                range: stop.upperBound ..< source.endIndex
+            )
+        )
+        let body = String(source[stop.upperBound ..< next.lowerBound])
+        XCTAssertTrue(body.contains("spineRenderClock.updateViewportGeometry("))
+        XCTAssertTrue(body.contains("isPlaying: false"))
+        XCTAssertFalse(
+            body.contains("fallbackTime:"),
+            "the committed model time must never become the shared live anchor"
+        )
+    }
+
     func testEngineProfileLogPolicyNeverRunsOnActiveInteraction() {
         XCTAssertTrue(
             TimelineEngineProfileLogPolicy.shouldLog(

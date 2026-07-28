@@ -21,10 +21,86 @@ nonisolated enum TimelineRenderClockHealthLogPolicy {
     static func shouldLog(
         tickCount: UInt64,
         isRenderSpineEnabled: Bool,
-        isInteractionActive: Bool
+        isInteractionActive: Bool,
+        isIdleTransition: Bool = false
     ) -> Bool {
         guard isRenderSpineEnabled, !isInteractionActive else { return false }
-        return tickCount == 1 || tickCount.isMultiple(of: 60)
+        return isIdleTransition
+            || tickCount == 1
+            || tickCount.isMultiple(of: 60)
+    }
+}
+
+/// Display-link lifecycle state reported as `idle_state` on
+/// `timeline_render_clock_health`. Build 658 field data could prove a clock
+/// was still ticking at 120Hz with `is_playing=true` long after
+/// `video_playback_toggled(is_playing=false)`, but not whether any clock had
+/// actually parked its link — every record looked the same. These three states
+/// separate "link mounted", "a caller settled it" and "the watchdog had to
+/// withdraw a playing claim nobody withdrew".
+nonisolated enum TimelineRenderClockIdleState: String {
+    /// A display link is mounted and the playback anchor lease is fresh.
+    case playing
+    /// No display link: a caller settled the clock (stop, scrub, geometry).
+    case settled
+    /// No display link: the playback-anchor lease expired and the clock
+    /// withdrew the stale `isPlaying` claim itself.
+    case stalePlaybackAnchor = "stale_playback_anchor"
+}
+
+/// Watchdog for a playing claim that is never withdrawn.
+///
+/// `TimelineRenderClock` only ever parks its `CADisplayLink` when a caller
+/// hands it `isPlaying: false`. The only production callers that ever hand it
+/// `isPlaying: true` sit inside `onReceive(playTimePublisher)`
+/// (`TimelineViewportCanvas`, `TimelinePlayheadOverlayComponents`), and
+/// `publishLivePlaybackPosition` stops sending the moment playback stops — so
+/// a canvas with no `isActuallyPlaying` transition hook keeps the last value it
+/// ever saw (`true`) forever. Build 658 field data: after
+/// `video_playback_toggled(is_playing=false)` at 17:31:26.939, one clock logged
+/// `is_playing=true` with `tick_count` +60 every 500ms (120Hz) until the
+/// session ended, burning main-actor time on an idle editor. Worse, no
+/// production caller ever calls `attach(player:)`, so `currentSampledTime()`
+/// keeps *extrapolating* from `anchorUptime` — a stale playing claim also
+/// advances the project frame it hands consumers.
+///
+/// The playing state is therefore modelled as a lease the model-rate position
+/// publisher must renew. Threshold derivation:
+/// - `publishLivePlaybackPosition` sends once per changed project frame, so a
+///   live playback lease is renewed at source FPS (33.3ms at 30fps).
+/// - `missedPublishTolerance` = 8 consecutive missed publishes, an order of
+///   magnitude past ordinary scheduling jitter and 8x the 100ms
+///   `stallGapThresholdMs` freeze bar, so a real hitch can never idle a
+///   genuinely playing clock.
+/// - `minimumLeaseMs` floors that at 500ms for high-FPS sources, and the
+///   per-FPS term expands it for slow sources (1fps source -> 8s lease) so the
+///   gate stays fail-closed: when the publish cadence cannot be proven stale,
+///   the clock keeps running exactly as before.
+/// - Expiry is not destructive either way: resuming playback re-renews the
+///   lease and remounts the link on the same run-loop turn (`start()`), and a
+///   scrub never claims `isPlaying`, so it can never be gated by this.
+nonisolated enum TimelineRenderClockPlaybackLeasePolicy {
+    static let minimumLeaseMs: Double = 500
+    static let missedPublishTolerance: Double = 8
+
+    static func leaseMs(fps: Double) -> Double {
+        let normalizedFPS = (fps.isFinite && fps > 0) ? fps : 30
+        let publishIntervalMs = 1_000.0 / normalizedFPS
+        return max(minimumLeaseMs, publishIntervalMs * missedPublishTolerance)
+    }
+
+    static func shouldIdleStalePlayback(
+        isPlaying: Bool,
+        msSincePlaybackAnchor: Double,
+        fps: Double
+    ) -> Bool {
+        guard isPlaying else { return false }
+        // Fail closed: an unusable measurement keeps the existing exact path.
+        guard msSincePlaybackAnchor.isFinite,
+              msSincePlaybackAnchor >= 0 else {
+            return false
+        }
+        return msSincePlaybackAnchor > leaseMs(fps: fps)
     }
 }
 
@@ -138,6 +214,22 @@ final class TimelineRenderClock {
     private var backgroundTransitionSinceLastLog = false
     private var backgroundTransitionObserver: NSObjectProtocol?
 
+    /// Uptime of the last renewal of the playing claim (see
+    /// `TimelineRenderClockPlaybackLeasePolicy`). Renewed by `start()`, which
+    /// every `isPlaying: true` entry point funnels through, so no future
+    /// caller can mount the link without also renewing the lease.
+    private var playbackLeaseUptime: TimeInterval = 0
+    private var didIdleStalePlayback = false
+
+    /// Whether a `CADisplayLink` is currently mounted. Read-only introspection
+    /// for telemetry and tests; the lifecycle stays owned by start/pause.
+    var isDisplayLinkActive: Bool { displayLink != nil }
+
+    var idleState: TimelineRenderClockIdleState {
+        if isPlaying, displayLink != nil { return .playing }
+        return didIdleStalePlayback ? .stalePlaybackAnchor : .settled
+    }
+
     private var expectedTickIntervalMs: Double {
         1_000.0 / Double(max(1, displayFPS))
     }
@@ -151,6 +243,12 @@ final class TimelineRenderClock {
 
     func tickForTesting() {
         tickOnce()
+    }
+
+    /// Exercises the exact path `CADisplayLink` drives, so the stale-playback
+    /// watchdog can be reproduced deterministically without a live run loop.
+    func displayLinkTickForTesting() {
+        displayLinkDidTick()
     }
 
     /// Exercises the exact path `didEnterBackgroundNotification` drives, so
@@ -301,6 +399,8 @@ final class TimelineRenderClock {
         if isPlaying {
             start()
         } else {
+            // An explicit caller settle owns the idle label from here on.
+            didIdleStalePlayback = false
             // One final tick so paused UI settles on the exact frame, then idle.
             tickOnce()
             pause()
@@ -342,6 +442,7 @@ final class TimelineRenderClock {
             start()
             return true
         }
+        didIdleStalePlayback = false
         let delivered = tickOnce()
         pause()
         return delivered
@@ -381,6 +482,12 @@ final class TimelineRenderClock {
     // MARK: - Clock
 
     private func start() {
+        // Every `isPlaying: true` entry point reaches the link through here,
+        // so this is the one place the playing claim is renewed. Renewing
+        // before the mounted-link guard keeps a still-running clock's lease
+        // fresh on every model publish.
+        playbackLeaseUptime = currentUptime()
+        didIdleStalePlayback = false
         guard displayLink == nil else { return }
         // Fresh timing anchor so the paused gap does not register as a late
         // tick when playback resumes.
@@ -410,7 +517,55 @@ final class TimelineRenderClock {
     }
 
     fileprivate func displayLinkDidTick() {
+        if isPlaying, playbackLeaseUptime <= 0 {
+            // Background sentinel (see `noteBackgroundTransition`): the OS
+            // suspended this link and the position publisher together, so the
+            // suspended span is re-anchored on the first foreground tick
+            // instead of being charged to the lease. Exactly one tick is
+            // excluded; if the publisher then stays silent past the lease the
+            // claim is genuinely stale.
+            playbackLeaseUptime = currentUptime()
+        }
+        // IMPORTANT!! The watchdog gates only the *display-link* lifecycle. It
+        // never suppresses a tick a caller asked for: `requestSettlingTick()`,
+        // the paused settle tick and every scrub input still reach consumers
+        // through `tickOnce()` untouched, and a scrub never claims `isPlaying`
+        // so it can never be idled by this path.
+        guard !shouldIdleStalePlaybackAnchor() else {
+            idleStalePlaybackAnchor()
+            return
+        }
         tickOnce()
+    }
+
+    private func shouldIdleStalePlaybackAnchor() -> Bool {
+        // Fail closed: an unanchored lease keeps the existing exact path.
+        guard playbackLeaseUptime > 0 else { return false }
+        return TimelineRenderClockPlaybackLeasePolicy.shouldIdleStalePlayback(
+            isPlaying: isPlaying,
+            msSincePlaybackAnchor:
+                (currentUptime() - playbackLeaseUptime) * 1_000.0,
+            fps: snapshot.fps
+        )
+    }
+
+    /// Withdraws a playing claim the position publisher stopped renewing.
+    ///
+    /// The time anchor is deliberately left on the last value the model
+    /// published: `currentSampledTime()` then returns exactly what a normal
+    /// `updateViewport(..., isPlaying: false)` stop would have delivered,
+    /// instead of the wall-clock extrapolation this clock had been running
+    /// past the real stop position. One settle tick presents that frame before
+    /// the link is parked, so consumers end on a non-playing frame rather than
+    /// on whatever the last extrapolated tick showed.
+    private func idleStalePlaybackAnchor() {
+        isPlaying = false
+        didIdleStalePlayback = true
+        // The idle span is not a foreground stall, same exclusion the manual
+        // pause/resume and background paths already use.
+        lastTickUptime = 0
+        tickOnce(isIdleTransition: true)
+        pause()
     }
 
     // IMPORTANT!! 절대 계약: 이 샘플 프레임은 재생/드래그 가시 상태의
@@ -419,7 +574,7 @@ final class TimelineRenderClock {
     // 세그먼트 표면과 자막/클립 translation을 모두 갱신한다. 어느 consumer도
     // 재생 중 정지시키거나 release-only로 지연하는 최적화는 허용하지 않는다.
     @discardableResult
-    private func tickOnce() -> Bool {
+    private func tickOnce(isIdleTransition: Bool = false) -> Bool {
         guard consumer != nil ||
               segmentSurfaceConsumer != nil ||
               !contentTranslationConsumers.isEmpty ||
@@ -464,7 +619,7 @@ final class TimelineRenderClock {
             contentTranslationConsumers.values {
             contentTranslationConsumer(snapshot, frameInput)
         }
-        logClockHealthIfNeeded()
+        logClockHealthIfNeeded(isIdleTransition: isIdleTransition)
         return true
     }
 
@@ -513,15 +668,23 @@ final class TimelineRenderClock {
     /// `background_transition_count` instead of being silently dropped.
     private func noteBackgroundTransition() {
         lastTickUptime = 0
+        // The OS suspends the link while backgrounded, so the position
+        // publisher cannot renew the lease across that span either. Zeroing
+        // the anchor makes the first foreground tick re-anchor it (same
+        // sentinel idiom as `lastTickUptime` above) instead of charging the
+        // suspended span to the lease and idling a clock whose playback
+        // genuinely continued.
+        playbackLeaseUptime = 0
         backgroundTransitionCount &+= 1
         backgroundTransitionSinceLastLog = true
     }
 
-    private func logClockHealthIfNeeded() {
+    private func logClockHealthIfNeeded(isIdleTransition: Bool = false) {
         guard TimelineRenderClockHealthLogPolicy.shouldLog(
             tickCount: tickCount,
             isRenderSpineEnabled: TimelineRenderSpinePolicy.isEnabled,
-            isInteractionActive: BackgroundAnalysisInteractionGate.shared.isInteractionActive
+            isInteractionActive: BackgroundAnalysisInteractionGate.shared.isInteractionActive,
+            isIdleTransition: isIdleTransition
         ) else {
             return
         }
@@ -537,6 +700,11 @@ final class TimelineRenderClock {
                 "max_tick_gap_ms": .double(maxTickGapMs),
                 "expected_tick_interval_ms": .double(expectedTickIntervalMs),
                 "is_playing": .bool(isPlaying),
+                // 658 could see "a clock is still running" but not which one
+                // or whether any clock had parked its link. These two fields
+                // answer both from the next device log alone.
+                "instance_id": .int(Self.clampedInt(instanceID)),
+                "idle_state": .string(idleState.rawValue),
                 "display_fps": .int(displayFPS),
                 "background_transition_count": .int(Self.clampedInt(backgroundTransitionCount)),
                 "status": .string(status)
