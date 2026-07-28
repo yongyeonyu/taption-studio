@@ -173,8 +173,11 @@
   - canonical media and NLE waveform fingerprint resolution plus save-time
     reconstruction from resident source-domain peaks
 - `ios/Taption/UI/Release/ContentViewModel+WaveformProjectRestore.swift`
-  - synchronous project-bundle identity validation and fail-closed restore,
-    plus large-bundle preparation away from MainActor; live extraction remains in
+  - synchronous project-bundle identity validation, fail-closed restore and
+    result application
+- `ios/Taption/UI/Release/ContentViewModel+WaveformProjectRestorePreparation.swift`
+  - project-bundle reading, hashing, decoding and result construction away from
+    MainActor; live extraction remains in
     `ContentViewModel+Waveform.swift`, single VAD execution remains in
     `ContentViewModel+WaveformSpeechRegions.swift`, combined execution remains
     in `ContentViewModel+WaveformSpeechRegionCombinedLoad.swift`, scheduling
