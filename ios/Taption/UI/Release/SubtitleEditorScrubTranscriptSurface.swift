@@ -882,6 +882,21 @@ final class SubtitleEditorScrubTranscriptHostView:
         isOpaque = true
         isUserInteractionEnabled = false
         alpha = 0
+        // 661 regression (device XCUI keyboard lanes): this surface is VISUAL
+        // ONLY. Promotion parks an opaque full-panel collection view over the
+        // shipping SwiftUI list in both modes, and on physical iPads the AX
+        // server intermittently pruned the covered list content
+        // (`row.subtitle_segment.*` / `field.subtitle_segment_text.*`) from
+        // the XCUI query tree — "focused subtitle text input 부재". The surface
+        // must therefore be completely transparent to the accessibility tree:
+        // it is not an element itself and vends no descendants (the collection
+        // view and its cells never enter the AX hierarchy). Note the edit-mode
+        // even-odd exposure mask is a Core Animation mask — it has NO effect
+        // on accessibility, so AX transparency must not be conditioned on it.
+        isAccessibilityElement = false
+        accessibilityElementsHidden = true
+        collectionView.isAccessibilityElement = false
+        collectionView.accessibilityElementsHidden = true
         collectionView.dataSource = self
         collectionView.delegate = self
         collectionView.showsVerticalScrollIndicator = false
@@ -1214,7 +1229,6 @@ final class SubtitleEditorScrubTranscriptHostView:
             if alpha == 0 {
                 alpha = 1
             }
-            accessibilityValue = ""
             return
         }
         guard let nextIndex = indexByID[nextID] else {
@@ -1228,9 +1242,6 @@ final class SubtitleEditorScrubTranscriptHostView:
                 alpha = 1
                 logPresentationGeometry(focusedIndex: nextIndex)
             }
-            accessibilityIdentifier =
-                "overlay.subtitle_editor.timeline_scrub_transcript"
-            accessibilityValue = transaction.activeSubtitleText
             return
         }
 
@@ -1255,8 +1266,14 @@ final class SubtitleEditorScrubTranscriptHostView:
             alpha = 1
             logPresentationGeometry(focusedIndex: nextIndex)
         }
-        accessibilityIdentifier = "overlay.subtitle_editor.timeline_scrub_transcript"
-        accessibilityValue = transaction.activeSubtitleText
+        // The legacy overlay anchor
+        // ("overlay.subtitle_editor.timeline_scrub_transcript" + the live
+        // subtitle text as accessibilityValue) is intentionally NOT stamped
+        // here any more. No XCUI test or log-analysis script ever consumed it,
+        // and on the promoted always-on surface the stamp was permanent after
+        // the first scrub — an identified, valued, opaque full-panel node
+        // sitting over the shipping list, the exact shape that intermittently
+        // evicts covered elements from the physical-iPad AX query tree.
     }
 
     private func logPresentationGeometry(focusedIndex: Int) {

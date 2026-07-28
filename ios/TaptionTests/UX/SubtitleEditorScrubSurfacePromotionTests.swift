@@ -220,6 +220,165 @@ struct SubtitleEditorScrubSurfacePromotionTests {
         #expect(fixture.host.packetRebuildCount == 1)
         #expect(fixture.builtPacketCount == 5)
     }
+
+    // MARK: - Accessibility transparency (661 keyboard-lane occlusion)
+
+    /// 661 device regression: the promoted surface — an opaque full-panel
+    /// UICollectionView floating over the shipping SwiftUI list in BOTH modes
+    /// — intermittently evicted the covered list content
+    /// (`row.subtitle_segment.*` / `field.subtitle_segment_text.*`) from the
+    /// physical-iPad XCUI query tree ("focused subtitle text input 부재").
+    /// The surface is visual-only, so it must contribute ZERO accessibility
+    /// nodes: not an element itself, all descendants hidden, no identifier.
+    @MainActor
+    @Test func PromotedSurfaceContributesNoAccessibilityNodes() {
+        let fixture = HostFixture(subtitleCount: 6)
+        fixture.host.frame = CGRect(x: 0, y: 0, width: 320, height: 480)
+        fixture.configure(revision: 1)
+        fixture.configurePromotion(editMode: false)
+        fixture.host.layoutIfNeeded()
+
+        #expect(!fixture.host.isAccessibilityElement)
+        #expect(fixture.host.accessibilityElementsHidden)
+        #expect(fixture.host.accessibilityIdentifier == nil)
+        #expect(collectAccessibilityNodes(under: fixture.host).isEmpty)
+    }
+
+    /// A live scrub drive used to stamp the legacy overlay anchor
+    /// (`overlay.subtitle_editor.timeline_scrub_transcript` plus the active
+    /// subtitle text as `accessibilityValue`) onto the host. On the always-on
+    /// promoted surface that stamp was permanent after the first scrub. The
+    /// consume path must now leave the surface accessibility-anonymous. The
+    /// legacy (kill-switched) host proves bus delivery happened: it rests at
+    /// alpha 0 and only a consumed transaction makes it visible.
+    @MainActor
+    @Test func ScrubDriveLeavesTheSurfaceAccessibilityAnonymous() async {
+        let sourceName = "fixture-source-ax-scrub"
+        let fixture = HostFixture(subtitleCount: 6)
+        fixture.host.frame = CGRect(x: 0, y: 0, width: 320, height: 480)
+        fixture.configure(revision: 1, sourceName: sourceName)
+        fixture.configurePromotion(editMode: false, isPromoted: false)
+        fixture.host.layoutIfNeeded()
+        #expect(!fixture.host.restsVisibleForTesting)
+
+        PlaybackActiveSubtitleVisualTransactionBus.publish(
+            PlaybackActiveSubtitleVisualTransaction(
+                currentFrame: 30,
+                sourceName: sourceName,
+                presentationSource: .timelineTrackpad,
+                isFinal: false,
+                previousSubtitleID: nil,
+                activeSubtitleID: fixture.segments[1].id,
+                activeSubtitleText: fixture.segments[1].text,
+                activeSubtitleSegment: fixture.segments[1],
+                isBoundaryTransaction: true
+            )
+        )
+        // The bus hops through `receive(on: DispatchQueue.main)`. The main
+        // queue is serial, so the sink cannot run while this test body holds
+        // it — suspend (bounded) until the hop lands.
+        for _ in 0..<100 where !fixture.host.restsVisibleForTesting {
+            try? await Task.sleep(nanoseconds: 20_000_000)
+        }
+        #expect(fixture.host.restsVisibleForTesting)
+
+        #expect(fixture.host.accessibilityIdentifier == nil)
+        #expect((fixture.host.accessibilityValue ?? "").isEmpty)
+        #expect(collectAccessibilityNodes(under: fixture.host).isEmpty)
+    }
+
+    /// Edit-mode AX contract: the even-odd exposure mask is a Core Animation
+    /// mask — visual only, it must never decide accessibility. With the
+    /// promoted surface mounted ABOVE a shipping-style text input (the exact
+    /// stacking the panel uses at zIndex 40), the text input must remain
+    /// reachable through an accessibility walk and the surface subtree must
+    /// contribute nothing, mask or no mask.
+    @MainActor
+    @Test func EditModeShippingTextInputStaysReachableUnderThePromotedSurface() {
+        let canvas = UIView(frame: CGRect(x: 0, y: 0, width: 320, height: 480))
+
+        // Stand-in for the shipping SwiftUI list: the real focused-row text
+        // input class with the identifier shape the XCUI keyboard lanes query.
+        let listHost = UIView(frame: canvas.bounds)
+        let textInput = SubtitleMultilineUITextView(
+            frame: CGRect(x: 8, y: 120, width: 300, height: 44),
+            textContainer: nil
+        )
+        textInput.text = "row 2"
+        textInput.accessibilityIdentifier = "field.subtitle_segment_text.2"
+        listHost.addSubview(textInput)
+        canvas.addSubview(listHost)
+
+        let fixture = HostFixture(subtitleCount: 6)
+        fixture.host.frame = canvas.bounds
+        canvas.addSubview(fixture.host)
+        fixture.configure(revision: 1, editMode: true)
+        fixture.configurePromotion(
+            editMode: true,
+            exposedRowID: fixture.segments[2].id,
+            exposedRowExtensionHeight: 12
+        )
+        fixture.host.layoutIfNeeded()
+        #expect(fixture.host.hasExposureMaskForTesting)
+
+        let nodes = collectAccessibilityNodes(under: canvas)
+        #expect(
+            nodes.contains {
+                ($0 as? UIView)?.accessibilityIdentifier
+                    == "field.subtitle_segment_text.2"
+            }
+        )
+        #expect(
+            !nodes.contains { node in
+                guard let view = node as? UIView else { return false }
+                return view === fixture.host || view.isDescendant(of: fixture.host)
+            }
+        )
+
+        // Clearing the mask must change nothing about accessibility.
+        fixture.configurePromotion(editMode: true, exposedRowID: nil)
+        #expect(!fixture.host.hasExposureMaskForTesting)
+        #expect(collectAccessibilityNodes(under: fixture.host).isEmpty)
+    }
+}
+
+/// Mirrors the resolution the accessibility system (and XCUI's snapshotter)
+/// applies to a UIKit hierarchy: hidden / fully transparent views are pruned,
+/// `accessibilityElementsHidden` prunes a node's DESCENDANTS (not the node),
+/// an explicit `accessibilityElements` array overrides subview traversal, and
+/// a node surfaces when it is an accessibility element or carries a non-empty
+/// accessibility identifier (XCUI exposes identified plain views too).
+@MainActor
+private func collectAccessibilityNodes(under node: NSObject) -> [NSObject] {
+    if let view = node as? UIView, view.isHidden || view.alpha < 0.01 {
+        return []
+    }
+    var nodes: [NSObject] = []
+    // Read the identifier through the concrete UIView property — a runtime
+    // conditional cast to the `UIAccessibilityIdentification` existential
+    // returns nil here even for views whose identifier is set.
+    let identifier = (node as? UIView)?.accessibilityIdentifier ?? ""
+    if node.isAccessibilityElement || !identifier.isEmpty {
+        nodes.append(node)
+    }
+    guard !node.accessibilityElementsHidden else { return nodes }
+    // An explicit non-empty container array overrides subview traversal; an
+    // empty/nil one falls through to the view hierarchy (UIKit synthesizes an
+    // empty array on plain views).
+    if let elements = node.accessibilityElements, !elements.isEmpty {
+        for element in elements {
+            if let object = element as? NSObject {
+                nodes += collectAccessibilityNodes(under: object)
+            }
+        }
+        return nodes
+    }
+    if let view = node as? UIView {
+        for subview in view.subviews {
+            nodes += collectAccessibilityNodes(under: subview)
+        }
+    }
+    return nodes
 }
 
 // MARK: - Fixture
@@ -241,9 +400,13 @@ private final class HostFixture {
         }
     }
 
-    func configure(revision: Int, editMode: Bool = false) {
+    func configure(
+        revision: Int,
+        editMode: Bool = false,
+        sourceName: String = "fixture-source"
+    ) {
         host.configure(
-            sourceName: "fixture-source",
+            sourceName: sourceName,
             subtitles: segments,
             layoutKey: SubtitleEditorScrubTranscriptLayoutKey(
                 subtitlesRevision: revision,

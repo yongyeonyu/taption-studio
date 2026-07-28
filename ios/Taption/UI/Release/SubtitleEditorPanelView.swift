@@ -493,6 +493,17 @@ struct SubtitleEditorPanelView: View {
                                             )
                                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                                             .allowsHitTesting(false)
+                                            // 661: the promoted surface is
+                                            // visual-only. Hiding the SwiftUI
+                                            // hosting wrapper keeps the whole
+                                            // retained transcript out of the
+                                            // accessibility tree so the list
+                                            // rows and text inputs underneath
+                                            // stay queryable by XCUI (the
+                                            // UIKit host also hides its own
+                                            // descendants — this covers the
+                                            // representable wrapper node).
+                                            .accessibilityHidden(true)
                                             .zIndex(40)
                                         }
 
