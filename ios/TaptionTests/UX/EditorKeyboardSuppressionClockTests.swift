@@ -245,6 +245,187 @@ struct EditorKeyboardSuppressionClockTests {
         #expect(controller.contains(#""explicit_keyboard_hide_latch_age_ms""#))
     }
 
+    // MARK: - B-5: the explicit hide BUTTON must keep working
+
+    /// Build 656 field regression (log 20260729-001210, session BAB05BBD,
+    /// 01.06.24): four hide-key presses in a row produced only
+    /// `resign_first_responder_blocked` and zero
+    /// `resign_first_responder_user_keyboard_hide_requested`. The controller
+    /// state at that moment had `focus_acquisition_shield_id` pointing at a
+    /// segment that was NOT `active_segment_id`, with
+    /// `blocking_focus_acquisition_for_keyboard_hide = true`.
+    ///
+    /// That is the fifth member of the B-4 family: a suppression whose only
+    /// release sits behind a guard the suppression itself makes unreachable.
+    /// `completeSubtitleEditorTransferIfNeeded` only schedules the shield
+    /// release when the shield names the segment that just acquired focus, so a
+    /// shield left on the OUTGOING row is never released — and
+    /// `shouldClassifyBlockedResignAsUserKeyboardDismiss` stays false forever,
+    /// silently swallowing the hide button.
+    @MainActor
+    @Test func staleFocusAcquisitionShieldGetsAClearerSoTheHideButtonSurvives() async {
+        let controller = EditorTextInputNavigationController()
+        let outgoing = UUID()
+        let incoming = UUID()
+
+        // Exact field shape: a late dismantle of the outgoing row re-arms the
+        // shield for that outgoing segment, then the editing entry for the
+        // incoming row clears the pending transfer but leaves the shield.
+        controller.prepareSubtitleEditorTransfer(to: outgoing, preserveKeyboard: false)
+        controller.syncNavigationTargetForEditingEntry(to: incoming, isGap: false)
+        #expect(controller.focusAcquisitionShieldSegmentID == outgoing)
+        #expect(controller.pendingSubtitleEditorTransferTargetID == nil)
+        #expect(!controller.hasPendingFocusAcquisitionShieldRelease)
+
+        // The incoming row wins first responder. Before the fix this returned
+        // through the match guard and the shield kept blocking forever.
+        controller.completeSubtitleEditorTransferIfNeeded(focusedSegmentID: incoming)
+        #expect(controller.hasPendingFocusAcquisitionShieldRelease)
+
+        try? await Task.sleep(
+            nanoseconds: EditorTextInputNavigationController
+                .focusAcquisitionShieldReleaseDelayNanoseconds + 400_000_000
+        )
+
+        #expect(controller.focusAcquisitionShieldSegmentID == nil)
+        #expect(!controller.isBlockingFocusAcquisitionForKeyboardHide)
+    }
+
+    @MainActor
+    @Test func focusAcquisitionShieldCarriesAClock() {
+        let controller = EditorTextInputNavigationController()
+        #expect(controller.focusAcquisitionShieldSegmentID == nil)
+        #expect(controller.focusAcquisitionShieldAge == 0)
+        #expect(!controller.isFocusAcquisitionShieldExpired)
+
+        let segmentID = UUID()
+        controller.prepareFastNavigationFocusAcquisition(to: segmentID)
+        #expect(controller.focusAcquisitionShieldSegmentID == segmentID)
+        #expect(controller.focusAcquisitionShieldArmedUptime > 0)
+        #expect(!controller.isFocusAcquisitionShieldExpired)
+        #expect(controller.effectiveFocusAcquisitionShieldSegmentID == segmentID)
+
+        // The clock must outlast a legitimate acquisition (the shield's own
+        // scheduled release) and still be finite.
+        let maximumAge = EditorTextInputNavigationController.focusAcquisitionShieldMaximumAge
+        let scheduledRelease = TimeInterval(
+            EditorTextInputNavigationController.focusAcquisitionShieldReleaseDelayNanoseconds
+        ) / 1_000_000_000
+        #expect(maximumAge.isFinite)
+        #expect(maximumAge > scheduledRelease)
+    }
+
+    @Test func keyboardHideClassifierReadsTheExpiryAwareShield() throws {
+        // If either predicate goes back to the raw stored shield, an immortal
+        // shield disables the hide button again with no test failing.
+        let source = try sourceFile("Taption/UX/Release/EditorTextInputNavigationController.swift")
+
+        let settled = try sourceSlice(
+            source,
+            from: "var isSettledFocusedSegmentForKeyboardHide: Bool {",
+            to: "var isBlockingFocusAcquisitionForKeyboardHide: Bool {"
+        )
+        #expect(settled.contains("effectiveFocusAcquisitionShieldSegmentID"))
+
+        let blocking = try sourceSlice(
+            source,
+            from: "var isBlockingFocusAcquisitionForKeyboardHide: Bool {",
+            to: "private var isLoneFocusAcquisitionShieldSettledOnRetentionResponderForKeyboardHide"
+        )
+        #expect(blocking.contains("guard effectiveFocusAcquisitionShieldSegmentID != nil else {"))
+
+        let effective = try sourceSlice(
+            source,
+            from: "var effectiveFocusAcquisitionShieldSegmentID: UUID? {",
+            to: "var hasPendingFocusAcquisitionShieldRelease: Bool {"
+        )
+        #expect(effective.contains("isFocusAcquisitionShieldExpired"))
+
+        // ORDER: the stale-shield release must precede the match guard it is
+        // there to survive.
+        let completion = try sourceSlice(
+            source,
+            from: "func completeSubtitleEditorTransferIfNeeded(",
+            to: "func cancelPendingSubtitleEditorTransfer("
+        )
+        try expect(
+            "retireStaleFocusAcquisitionShieldIfNeeded(",
+            before: "guard pendingSubtitleEditorTransferTargetID == focusedSegmentID",
+            in: completion
+        )
+    }
+
+    /// The hide button has exactly one wire. Every link is pinned here, because
+    /// breaking any of them fails silently — the key still animates, the
+    /// keyboard just never leaves.
+    @Test func explicitHideButtonPathStaysWired() throws {
+        let textView = try sourceFile("Taption/UI/Release/SubtitleMultilineUITextView.swift")
+        let resign = try sourceSlice(
+            textView,
+            from: "override func resignFirstResponder() -> Bool {",
+            to: "func resignFirstResponderForFocusStateUpdate()"
+        )
+        #expect(resign.contains("shouldTreatBlockedResignAsUserKeyboardDismiss?() == true"))
+        #expect(resign.contains("onUserRequestedKeyboardDismiss()"))
+
+        let representable = try sourceFile("Taption/UI/Release/SubtitleMultilineTextInputView.swift")
+        #expect(representable.contains(".requestSoftwareKeyboardDismissFromResponder("))
+        #expect(representable.contains(".shouldClassifyBlockedResignAsUserKeyboardDismiss"))
+
+        let controller = try sourceFile("Taption/UX/Release/EditorTextInputNavigationController.swift")
+        let classifier = try sourceSlice(
+            controller,
+            from: "var shouldClassifyBlockedResignAsUserKeyboardDismiss: Bool {",
+            to: "func hasActiveTextInputRegistration("
+        )
+        #expect(classifier.contains("!isBlockingFocusAcquisitionForKeyboardHide"))
+
+        let editor = try sourceFile("Taption/UI/Release/EditorCanvasView+Keyboard.swift")
+        let handler = try sourceSlice(
+            editor,
+            from: "func handleSoftwareKeyboardDismissRequestedFromResponder(",
+            to: "func handleKeyboardEscapePressed()"
+        )
+        #expect(handler.contains("beginExplicitKeyboardHideRequest(for: targetID)"))
+        #expect(handler.contains("dismissActiveSubtitleEditor()"))
+    }
+
+    /// Owner contract: the hide button is terminal. Nothing the hide itself
+    /// arms may leave a route that puts the keyboard back up, and the latch
+    /// clock may only relax *entry blocking* — never re-raise the keyboard.
+    @MainActor
+    @Test func explicitKeyboardHideLeavesNoRouteBackToTheKeyboard() {
+        let controller = EditorTextInputNavigationController()
+        let segmentID = UUID()
+        let otherID = UUID()
+
+        controller.prepareSubtitleEditorTransfer(to: segmentID)
+        #expect(controller.isKeyboardRetentionActive)
+
+        controller.beginExplicitKeyboardHideRequest(for: segmentID)
+
+        #expect(controller.isExplicitKeyboardHideSuppressionActive)
+        #expect(!controller.isKeyboardRetentionActive)
+        #expect(controller.pendingSubtitleEditorTransferTargetID == nil)
+        #expect(controller.focusAcquisitionShieldSegmentID == nil)
+        #expect(controller.keyboardNavigationResignShieldSegmentID == nil)
+        #expect(controller.keyboardRetentionInputSegmentID == nil)
+        // The next hide press must still be classifiable as a user hide.
+        #expect(!controller.isBlockingFocusAcquisitionForKeyboardHide)
+        #expect(controller.shouldClassifyBlockedResignAsUserKeyboardDismiss)
+
+        // Every re-entry route is refused while the hide holds, for the hidden
+        // segment and for any other one.
+        #expect(controller.shouldSuppressRefocusAfterExplicitHide(for: segmentID))
+        #expect(controller.shouldSuppressRefocusAfterExplicitHide(for: otherID))
+        controller.prepareFastNavigationFocusAcquisition(to: otherID)
+        #expect(controller.focusAcquisitionShieldSegmentID == nil)
+        controller.beginFastVerticalNavigation(to: otherID)
+        #expect(controller.focusAcquisitionShieldSegmentID == nil)
+        #expect(!controller.beginEditExitKeyboardRetentionHold())
+        #expect(!controller.isKeyboardRetentionActive)
+    }
+
     // MARK: - Helpers
 
     private func sourceFile(_ relativePath: String) throws -> String {

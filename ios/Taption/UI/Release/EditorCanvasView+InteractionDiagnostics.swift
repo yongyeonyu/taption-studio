@@ -197,6 +197,17 @@ extension EditorCanvasView {
             "keyboard_resign_shield_id": .string(textInputNavigationController.keyboardNavigationResignShieldSegmentID?.uuidString ?? ""),
             "keyboard_retention_input_id": .string(textInputNavigationController.keyboardRetentionInputSegmentID?.uuidString ?? ""),
             "keyboard_focus_acquisition_pending": .bool(textInputNavigationController.hasPendingSubtitleEditorFocusAcquisition),
+            // B-5: the focus-acquisition shield is the suppression that
+            // disabled the explicit hide button on build 656.
+            "keyboard_focus_acquisition_shield_id": .string(
+                textInputNavigationController.focusAcquisitionShieldSegmentID?.uuidString ?? ""
+            ),
+            "keyboard_focus_acquisition_shield_age_ms": .int(
+                Int((textInputNavigationController.focusAcquisitionShieldAge * 1000).rounded())
+            ),
+            "keyboard_focus_acquisition_shield_expired": .bool(
+                textInputNavigationController.isFocusAcquisitionShieldExpired
+            ),
             "keyboard_has_active_registration": .bool(textInputNavigationController.hasAnyActiveTextInputRegistration),
             "keyboard_has_focused_registration": .bool(textInputNavigationController.hasFocusedTextInputRegistration),
             "keyboard_current_navigation_id": .string(currentNavigationID?.uuidString ?? ""),

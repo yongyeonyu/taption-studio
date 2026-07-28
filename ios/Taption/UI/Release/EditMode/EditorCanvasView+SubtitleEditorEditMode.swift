@@ -413,6 +413,23 @@ extension EditorCanvasView {
                     flush: true
                 )
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.30) {
+                    // Owner contract: an explicit hide is terminal. The zoom
+                    // preparation re-runs this toggle 300ms later, and that
+                    // re-run enters `.enterEditing` — which clears the latch
+                    // before any gate. A hide taken inside that window would be
+                    // undone by a press the user already spent. The deferred
+                    // retry is not a new press, so it yields to the hide.
+                    guard !textInputNavigationController
+                        .isExplicitKeyboardHideSuppressionActive else {
+                        logEditorInteractionTrace(
+                            action: "edit_mode_toggle",
+                            phase: "zoom_retry_yielded_to_explicit_keyboard_hide",
+                            source: source,
+                            fields: ["input_scene": .string(editorInputScene.rawValue)],
+                            flush: true
+                        )
+                        return
+                    }
                     guard allowsSubtitleTimelineEditingAtCurrentZoom else {
                         logEditorInteractionTrace(
                             action: "edit_mode_toggle",
