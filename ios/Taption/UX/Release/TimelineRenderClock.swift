@@ -77,6 +77,14 @@ final class TimelineRenderClock {
     /// Consumer callback; must be allocation-free and cheap (layer transform
     /// mutation class of work only).
     typealias FrameConsumer = (TimelineSnapshot, TimelineFrameInput) -> Void
+    /// Stable per-session identity so a lane record can name the clock that
+    /// produced its project frame. Build 660 field records could prove that
+    /// `waveform_panel`/`waveform_clip_overlay` were frozen but not that they
+    /// were driven by a *different* clock instance from `subtitle_frame_track`;
+    /// every canvas owns its own `TimelineRenderClock`, so that distinction is
+    /// the first thing a lane divergence has to answer.
+    private static var nextInstanceID: UInt64 = 0
+    let instanceID: UInt64
     typealias SceneConsumer = (
         TimelineSceneSnapshot,
         TimelinePresentationPacket
@@ -91,6 +99,11 @@ final class TimelineRenderClock {
     private var viewportWidth: CGFloat = 0
     private var isPlaying = false
     private var fallbackTime: TimeInterval = 0
+    /// Whether any caller has installed a paused/live playhead time on this
+    /// clock yet. Attach-time seeding is allowed exactly once; after that the
+    /// time anchor belongs to the live position publisher and a reconfiguring
+    /// surface must not rewind it (see `seedViewport`).
+    private(set) var hasTimeAnchor = false
     private var anchorUptime: TimeInterval = 0
     private var consumer: FrameConsumer?
     private var consumerOwnerID: ObjectIdentifier?
@@ -148,6 +161,8 @@ final class TimelineRenderClock {
 #endif
 
     init() {
+        Self.nextInstanceID &+= 1
+        instanceID = Self.nextInstanceID
         backgroundTransitionObserver = NotificationCenter.default.addObserver(
             forName: UIApplication.didEnterBackgroundNotification,
             object: nil,
@@ -262,6 +277,13 @@ final class TimelineRenderClock {
 
     /// Viewport transform + fallback (paused) playhead time from the model;
     /// called at model rate, not per vsync.
+    ///
+    /// IMPORTANT!! `fallbackTime` is this clock's ONLY paused time source (see
+    /// `currentSampledTime()`), so every caller is declaring "this is the live
+    /// project time now". A surface that only knows the last *committed* model
+    /// time must call `updateViewportGeometry` instead; writing a committed
+    /// time here during a preview-only drag rewinds every lane this clock
+    /// drives back to the pre-drag frame until release.
     func updateViewport(
         contentOffsetX: CGFloat,
         contentWidth: CGFloat,
@@ -273,6 +295,7 @@ final class TimelineRenderClock {
         self.contentWidth = contentWidth
         self.viewportWidth = viewportWidth
         self.fallbackTime = fallbackTime
+        self.hasTimeAnchor = true
         self.anchorUptime = currentUptime()
         self.isPlaying = isPlaying
         if isPlaying {
@@ -282,6 +305,77 @@ final class TimelineRenderClock {
             tickOnce()
             pause()
         }
+    }
+
+    /// Zoom/layout geometry only, with the live time anchor left untouched.
+    ///
+    /// IMPORTANT!! Retained surfaces reconfigure (zoom width, resident window,
+    /// style/waveform revision) inside the same SwiftUI update pass that a live
+    /// drag publish just ran. Those reconfigurations know the geometry but only
+    /// the *committed* playhead time, because a preview-only gesture
+    /// deliberately does not commit the model per input. This entry point lets
+    /// them refresh geometry and re-present without ever moving the shared
+    /// project frame, then ticks once so the surface repaints at the clock's
+    /// current (live) frame rather than at a stale seeded one.
+    ///
+    /// `isPlaying` is deliberately still accepted: the display-link lifecycle
+    /// belongs to the clock, not to the time anchor, and the callers that used
+    /// to reach `updateViewport` here also owned that start/pause. Keeping it
+    /// makes the only behavioral difference from the old path the one this fix
+    /// is about — the time.
+    ///
+    /// Returns whether the tick reached at least one consumer, so a caller that
+    /// relies on this tick to repaint can fail closed to its own seeding path
+    /// when this clock has no consumers attached.
+    @discardableResult
+    func updateViewportGeometry(
+        contentOffsetX: CGFloat,
+        contentWidth: CGFloat,
+        viewportWidth: CGFloat,
+        isPlaying: Bool
+    ) -> Bool {
+        self.contentOffsetX = contentOffsetX
+        self.contentWidth = contentWidth
+        self.viewportWidth = viewportWidth
+        self.isPlaying = isPlaying
+        guard !isPlaying else {
+            start()
+            return true
+        }
+        let delivered = tickOnce()
+        pause()
+        return delivered
+    }
+
+    /// Attach-time seed. A brand-new clock has no time at all, so the first
+    /// surface to mount may install one; once an anchor exists this degrades to
+    /// a geometry-only update so a surface remounting mid-gesture cannot rewind
+    /// the lanes it shares the clock with. Returns whether the time was seeded.
+    @discardableResult
+    func seedViewport(
+        contentOffsetX: CGFloat,
+        contentWidth: CGFloat,
+        viewportWidth: CGFloat,
+        fallbackTime: TimeInterval,
+        isPlaying: Bool
+    ) -> Bool {
+        guard !hasTimeAnchor else {
+            updateViewportGeometry(
+                contentOffsetX: contentOffsetX,
+                contentWidth: contentWidth,
+                viewportWidth: viewportWidth,
+                isPlaying: isPlaying
+            )
+            return false
+        }
+        updateViewport(
+            contentOffsetX: contentOffsetX,
+            contentWidth: contentWidth,
+            viewportWidth: viewportWidth,
+            fallbackTime: fallbackTime,
+            isPlaying: isPlaying
+        )
+        return true
     }
 
     // MARK: - Clock
@@ -324,12 +418,13 @@ final class TimelineRenderClock {
     // 중앙 플레이헤드는 고정한 채 동일 frameInput으로 타임라인 콘텐츠,
     // 세그먼트 표면과 자막/클립 translation을 모두 갱신한다. 어느 consumer도
     // 재생 중 정지시키거나 release-only로 지연하는 최적화는 허용하지 않는다.
-    private func tickOnce() {
+    @discardableResult
+    private func tickOnce() -> Bool {
         guard consumer != nil ||
               segmentSurfaceConsumer != nil ||
               !contentTranslationConsumers.isEmpty ||
               !sceneConsumers.isEmpty else {
-            return
+            return false
         }
         let time = currentSampledTime()
         let frame = FrameClockSync.clampedFrame(
@@ -370,6 +465,7 @@ final class TimelineRenderClock {
             contentTranslationConsumer(snapshot, frameInput)
         }
         logClockHealthIfNeeded()
+        return true
     }
 
     private func contentOffsetXForSampledTime(_ time: TimeInterval) -> CGFloat {

@@ -610,7 +610,10 @@ struct TimelineWaveformGPUSceneHostView: UIViewRepresentable {
             renderClock.removeSceneConsumer(owner: view)
         }
         renderClock.updateSceneSnapshot(initialScene)
-        renderClock.updateViewport(
+        // A brand-new canvas clock has no time at all, so the first mounting
+        // surface may install one. If an anchor already exists this degrades to
+        // geometry only — see `updateUIView`.
+        renderClock.seedViewport(
             contentOffsetX: initialFrameInput.contentOffsetX,
             contentWidth: initialFrameInput.contentWidth,
             viewportWidth: initialFrameInput.viewportWidth,
@@ -627,19 +630,37 @@ struct TimelineWaveformGPUSceneHostView: UIViewRepresentable {
     ) {
         view.onReadinessChanged = onReadinessChanged
         view.configure(configuration)
-        view.seed(
-            scene: initialScene,
-            frameInput: initialFrameInput
-        )
         renderClock.updateSceneSnapshot(initialScene)
-        renderClock.updateViewport(
+        // IMPORTANT!! `initialFrameInput.playheadTime` is the canvas's
+        // *committed* model time (`videoState.currentTime`), which by design
+        // does not advance during a preview-only drag. This representable is
+        // mounted only on the waveform canvas, so writing that time back into
+        // the shared canvas clock rewound `waveform_panel`,
+        // `waveform_clip_overlay`, this Metal surface and the clip vector
+        // surface to the pre-drag frame after every live publish — build 660
+        // field records show both waveform lanes pinned to 47983 and then to 0
+        // for two whole drags while `subtitle_frame_track` and `video_preview`
+        // tracked the gesture, re-synchronizing only at release. Geometry is
+        // the only thing this surface owns; the time anchor belongs to the live
+        // position publisher. The geometry update ticks the clock once, so the
+        // Metal surface repaints at the clock's current live frame instead of
+        // being seeded with the stale committed one.
+        let presentedFromClock = renderClock.updateViewportGeometry(
             contentOffsetX: initialFrameInput.contentOffsetX,
             contentWidth: initialFrameInput.contentWidth,
             viewportWidth: initialFrameInput.viewportWidth,
-            fallbackTime: initialFrameInput.playheadTime,
             isPlaying: initialFrameInput.isPlaying
         )
-        renderClock.requestSettlingTick()
+        // Fail closed: if this clock has no consumers attached (nothing can
+        // repaint the surface from the live frame), fall back to the previous
+        // exact behavior and seed the committed frame rather than leaving the
+        // Metal layer on older contents.
+        if !presentedFromClock {
+            view.seed(
+                scene: initialScene,
+                frameInput: initialFrameInput
+            )
+        }
     }
 
     static func dismantleUIView(

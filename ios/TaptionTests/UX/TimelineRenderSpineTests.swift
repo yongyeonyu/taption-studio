@@ -1112,6 +1112,469 @@ final class TimelineRenderSpineTests: XCTestCase {
         XCTAssertTrue(body.contains("projectFrame: frameInput.playheadFrame"))
     }
 
+    // MARK: - 660: waveform lanes frozen for a whole drag
+
+    /// Build 660 root cause. The waveform canvas is the only canvas that mounts
+    /// `TimelineWaveformGPUSceneHostView`, and that representable wrote the
+    /// canvas clock's paused time anchor from `initialFrameInput.playheadTime`
+    /// — which is `videoState.currentTime`, the *committed* model time. A
+    /// preview-only drag deliberately does not commit per input, so every
+    /// SwiftUI update during the gesture rewound that clock to the pre-drag
+    /// frame while `subtitle_frame_track`/`video_preview` (driven by the live
+    /// `playTimePublisher`) advanced. This proves the reconfiguration path can
+    /// no longer move the shared project frame.
+    func testGeometryOnlyReconfigurationCannotRewindTheLiveDragAnchor() {
+        let clock = TimelineRenderClock()
+        var waveformPanelFrames: [Int] = []
+        var clipOverlayFrames: [Int] = []
+        let panelOwner = NSObject()
+        let overlayOwner = NSObject()
+        clock.setContentTranslationConsumer(owner: panelOwner) { _, input in
+            waveformPanelFrames.append(input.playheadFrame)
+        }
+        clock.setContentTranslationConsumer(owner: overlayOwner) { _, input in
+            clipOverlayFrames.append(input.playheadFrame)
+        }
+        clock.updateSnapshot(
+            TimelineSnapshot(
+                documentVersion: 1,
+                totalFrames: 101_419,
+                fps: 30,
+                segments: [],
+                clips: []
+            )
+        )
+
+        // Pre-drag committed position: the frozen value in the 660 records.
+        let committedTime = 47_983.0 / 30.0
+        clock.updateViewport(
+            contentOffsetX: 0,
+            contentWidth: 1_366,
+            viewportWidth: 1_366,
+            fallbackTime: committedTime,
+            isPlaying: false
+        )
+        XCTAssertTrue(clock.hasTimeAnchor)
+        XCTAssertEqual(waveformPanelFrames.last, 47_983)
+
+        // One live drag publish, then the waveform surface reconfigures inside
+        // the same update pass with only the committed geometry available.
+        let liveTime = 29_449.0 / 30.0
+        clock.updateViewport(
+            contentOffsetX: 0,
+            contentWidth: 1_366,
+            viewportWidth: 1_366,
+            fallbackTime: liveTime,
+            isPlaying: false
+        )
+        XCTAssertTrue(
+            clock.updateViewportGeometry(
+                contentOffsetX: 0,
+                contentWidth: 2_048,
+                viewportWidth: 1_366,
+                isPlaying: false
+            ),
+            "the geometry update must still deliver a tick to both lanes"
+        )
+
+        XCTAssertEqual(
+            waveformPanelFrames.last,
+            29_449,
+            "a geometry-only reconfiguration must not rewind the live frame"
+        )
+        XCTAssertEqual(clipOverlayFrames.last, 29_449)
+        XCTAssertNotEqual(
+            waveformPanelFrames.last,
+            47_983,
+            "660 froze both waveform lanes on the pre-drag committed frame"
+        )
+
+        // The lanes stay exactly synchronized with a subtitle lane that only
+        // ever saw the live publish.
+        let lanes = [
+            TimelineRetainedLaneFrameSample(
+                role: "waveform_panel",
+                projectFrame: waveformPanelFrames.last ?? -1,
+                contentOffsetX: 0,
+                clockInstanceID: clock.instanceID
+            ),
+            TimelineRetainedLaneFrameSample(
+                role: "waveform_clip_overlay",
+                projectFrame: clipOverlayFrames.last ?? -1,
+                contentOffsetX: 0,
+                clockInstanceID: clock.instanceID
+            ),
+            TimelineRetainedLaneFrameSample(
+                role: "subtitle_frame_track",
+                projectFrame: 29_449,
+                contentOffsetX: 0,
+                clockInstanceID: clock.instanceID &+ 1
+            )
+        ]
+        XCTAssertEqual(
+            TimelineRetainedLaneFrameSyncPolicy.frameSpan(lanes),
+            0
+        )
+        XCTAssertTrue(
+            TimelineRetainedLaneFrameSyncPolicy.isSynchronized(lanes)
+        )
+    }
+
+    /// The 0-reset half of 660: after the first drag committed to frame 0, the
+    /// waveform lanes sat on 0 for the whole *next* drag. Both halves are the
+    /// same mechanism — the lane presenting the committed frame — so the pin
+    /// walks a second gesture that starts from a committed 0.
+    func testCommittedZeroCannotPinTheWaveformLanesThroughTheNextDrag() {
+        let clock = TimelineRenderClock()
+        var presentedFrames: [Int] = []
+        let owner = NSObject()
+        clock.setContentTranslationConsumer(owner: owner) { _, input in
+            presentedFrames.append(input.playheadFrame)
+        }
+        clock.updateSnapshot(
+            TimelineSnapshot(
+                documentVersion: 1,
+                totalFrames: 101_419,
+                fps: 30,
+                segments: [],
+                clips: []
+            )
+        )
+        // Release of the previous drag committed frame 0.
+        clock.updateViewport(
+            contentOffsetX: 0,
+            contentWidth: 1_366,
+            viewportWidth: 1_366,
+            fallbackTime: 0,
+            isPlaying: false
+        )
+        XCTAssertEqual(presentedFrames.last, 0)
+
+        // Second gesture: 639 -> 57731, each input followed by the surface
+        // reconfiguration that used to rewind the clock.
+        var lastLiveFrame = 0
+        for frame in stride(from: 639, through: 57_731, by: 5_326) {
+            clock.updateViewport(
+                contentOffsetX: 0,
+                contentWidth: 1_366,
+                viewportWidth: 1_366,
+                fallbackTime: Double(frame) / 30.0,
+                isPlaying: false
+            )
+            clock.updateViewportGeometry(
+                contentOffsetX: 0,
+                contentWidth: 1_366,
+                viewportWidth: 1_366,
+                isPlaying: false
+            )
+            lastLiveFrame = frame
+            XCTAssertEqual(
+                presentedFrames.last,
+                frame,
+                "every input frame must reach the waveform lane"
+            )
+            XCTAssertNotEqual(
+                presentedFrames.last,
+                0,
+                "a lane pinned to the committed 0 is the 660 regression"
+            )
+        }
+        XCTAssertEqual(presentedFrames.last, lastLiveFrame)
+    }
+
+    /// Structural pin: the waveform GPU surface may own geometry, never the
+    /// shared time anchor. If this assertion is ever relaxed the lanes go
+    /// release-only again with no failing unit test.
+    func testWaveformGPUSceneHostNeverWritesTheSharedTimeAnchorOnUpdate() throws {
+        let source = try sourceText(
+            "Taption/UI/Release/TimelineWaveformGPUScene.swift"
+        )
+        let updateUIView = try XCTUnwrap(
+            source.range(of: "    func updateUIView(\n        _ view: TimelineWaveformGPUSceneUIView,")
+        )
+        let dismantle = try XCTUnwrap(
+            source.range(
+                of: "    static func dismantleUIView(",
+                range: updateUIView.upperBound ..< source.endIndex
+            )
+        )
+        let body = String(source[updateUIView.upperBound ..< dismantle.lowerBound])
+        XCTAssertTrue(
+            body.contains("renderClock.updateViewportGeometry("),
+            "reconfiguration updates geometry only"
+        )
+        XCTAssertFalse(
+            body.contains("fallbackTime:"),
+            "the committed model time must never become the shared live anchor"
+        )
+        XCTAssertFalse(
+            body.contains("renderClock.updateViewport(\n"),
+            "only the live position publisher owns the time anchor"
+        )
+
+        // Attach-time seeding stays allowed, but only for a clock that has no
+        // anchor at all, so a mid-gesture remount cannot rewind its siblings.
+        let makeUIView = try XCTUnwrap(source.range(of: "    func makeUIView(context: Context)"))
+        let makeBody = String(source[makeUIView.upperBound ..< updateUIView.lowerBound])
+        XCTAssertTrue(makeBody.contains("renderClock.seedViewport("))
+        XCTAssertFalse(makeBody.contains("renderClock.updateViewport("))
+    }
+
+    /// The idle re-sync on the ruler/subtitle canvases carries the same
+    /// committed time, so it takes the same geometry-only path while a physical
+    /// gesture is in flight.
+    func testIdleSpineSyncKeepsGeometryButNotTheCommittedTimeDuringAGesture() throws {
+        let source = try sourceText(
+            "Taption/UI/Release/TimelineViewportCanvas.swift"
+        )
+        let sync = try XCTUnwrap(
+            source.range(of: "    private func syncSpineIdleState(")
+        )
+        let body = try XCTUnwrap(
+            source.range(
+                of: "    var body: some View {",
+                range: sync.upperBound ..< source.endIndex
+            )
+        )
+        let syncBody = String(source[sync.upperBound ..< body.lowerBound])
+        XCTAssertTrue(
+            syncBody.contains(
+                "guard !BackgroundAnalysisInteractionGate.shared.isInteractionActive else {"
+            )
+        )
+        XCTAssertTrue(
+            syncBody.contains("spineRenderClock.updateViewportGeometry(")
+        )
+        XCTAssertTrue(
+            syncBody.contains("fallbackTime: currentTime"),
+            "outside a gesture the committed time is still the correct anchor"
+        )
+    }
+
+    /// A clock keeps its own anchor once installed; the second surface to
+    /// mount seeds geometry only.
+    func testSeedViewportInstallsTheTimeAnchorExactlyOnce() {
+        let clock = TimelineRenderClock()
+        var frames: [Int] = []
+        let owner = NSObject()
+        clock.setContentTranslationConsumer(owner: owner) { _, input in
+            frames.append(input.playheadFrame)
+        }
+        clock.updateSnapshot(
+            TimelineSnapshot(
+                documentVersion: 1,
+                totalFrames: 3_000,
+                fps: 30,
+                segments: [],
+                clips: []
+            )
+        )
+        XCTAssertFalse(clock.hasTimeAnchor)
+        XCTAssertTrue(
+            clock.seedViewport(
+                contentOffsetX: 0,
+                contentWidth: 900,
+                viewportWidth: 300,
+                fallbackTime: 10,
+                isPlaying: false
+            ),
+            "a clock with no time at all accepts the first seed"
+        )
+        XCTAssertTrue(clock.hasTimeAnchor)
+        XCTAssertEqual(frames.last, 300)
+
+        clock.updateViewport(
+            contentOffsetX: 0,
+            contentWidth: 900,
+            viewportWidth: 300,
+            fallbackTime: 20,
+            isPlaying: false
+        )
+        XCTAssertEqual(frames.last, 600)
+
+        XCTAssertFalse(
+            clock.seedViewport(
+                contentOffsetX: 0,
+                contentWidth: 900,
+                viewportWidth: 300,
+                fallbackTime: 10,
+                isPlaying: false
+            ),
+            "a remount must not reinstall an older anchor"
+        )
+        XCTAssertEqual(
+            frames.last,
+            600,
+            "the remount refreshed geometry and kept the live frame"
+        )
+    }
+
+    /// Lane forensics only: naming the clock behind each lane must not change
+    /// what counts as synchronized.
+    func testLaneRecordsCarryTheirRenderClockIdentityWithoutRelaxingTheCheck() {
+        let clockA = TimelineRenderClock()
+        let clockB = TimelineRenderClock()
+        XCTAssertNotEqual(
+            clockA.instanceID,
+            clockB.instanceID,
+            "each canvas clock needs its own identity for the field log"
+        )
+
+        let samples = [
+            TimelineRetainedLaneFrameSample(
+                role: "waveform_panel",
+                projectFrame: 13_440,
+                contentOffsetX: -38_179.5,
+                clockInstanceID: clockB.instanceID
+            ),
+            TimelineRetainedLaneFrameSample(
+                role: "waveform_clip_overlay",
+                projectFrame: 13_440,
+                contentOffsetX: -38_179.5,
+                clockInstanceID: clockB.instanceID
+            ),
+            TimelineRetainedLaneFrameSample(
+                role: "subtitle_frame_track",
+                projectFrame: 13_440,
+                contentOffsetX: -38_179.5,
+                clockInstanceID: clockA.instanceID
+            )
+        ]
+        XCTAssertEqual(
+            TimelineRetainedLaneFrameSyncPolicy.clockFieldValue(samples),
+            "subtitle_frame_track=\(clockA.instanceID);"
+                + "waveform_clip_overlay=\(clockB.instanceID);"
+                + "waveform_panel=\(clockB.instanceID)"
+        )
+        XCTAssertTrue(
+            TimelineRetainedLaneFrameSyncPolicy.isSynchronized(samples),
+            "two clocks presenting one frame is still synchronized"
+        )
+
+        // The verifier stays exactly as strict: one frame of divergence fails
+        // even when every lane shares a clock.
+        let diverged = [
+            samples[0],
+            TimelineRetainedLaneFrameSample(
+                role: "subtitle_frame_track",
+                projectFrame: 13_441,
+                contentOffsetX: -38_179.5,
+                clockInstanceID: clockB.instanceID
+            )
+        ]
+        XCTAssertFalse(
+            TimelineRetainedLaneFrameSyncPolicy.isSynchronized(diverged)
+        )
+        XCTAssertEqual(
+            TimelineRetainedLaneFrameSyncPolicy.allowedFrameSpan,
+            0
+        )
+        XCTAssertEqual(
+            TimelineRetainedLaneFrameSyncPolicy.allowedPlaybackFrameSpan,
+            1
+        )
+    }
+
+    /// End-to-end through the ledger: the real 660 topology is two clocks —
+    /// one for the subtitle canvas, one for the waveform canvas that also
+    /// reconfigures its Metal surface every update.
+    @MainActor
+    func testDragTickKeepsBothWaveformLanesOnTheSubtitleLaneFrame() {
+        let ledger = TimelineRetainedLaneFrameSyncLedger.shared
+        ledger.reset()
+        defer { ledger.reset() }
+
+        let subtitleClock = TimelineRenderClock()
+        let waveformClock = TimelineRenderClock()
+        let snapshot = TimelineSnapshot(
+            documentVersion: 1,
+            totalFrames: 101_419,
+            fps: 30,
+            segments: [],
+            clips: []
+        )
+        subtitleClock.updateSnapshot(snapshot)
+        waveformClock.updateSnapshot(snapshot)
+
+        let subtitleOwner = NSObject()
+        let panelOwner = NSObject()
+        let overlayOwner = NSObject()
+        let subtitleClockID = subtitleClock.instanceID
+        let waveformClockID = waveformClock.instanceID
+        subtitleClock.setContentTranslationConsumer(owner: subtitleOwner) { _, input in
+            ledger.record(
+                role: "subtitle_frame_track",
+                projectFrame: input.playheadFrame,
+                contentOffsetX: input.contentOffsetX,
+                isPlaying: input.isPlaying,
+                clockInstanceID: subtitleClockID
+            )
+        }
+        waveformClock.setContentTranslationConsumer(owner: panelOwner) { _, input in
+            ledger.record(
+                role: "waveform_panel",
+                projectFrame: input.playheadFrame,
+                contentOffsetX: input.contentOffsetX,
+                isPlaying: input.isPlaying,
+                clockInstanceID: waveformClockID
+            )
+        }
+        waveformClock.setContentTranslationConsumer(owner: overlayOwner) { _, input in
+            ledger.record(
+                role: "waveform_clip_overlay",
+                projectFrame: input.playheadFrame,
+                contentOffsetX: input.contentOffsetX,
+                isPlaying: input.isPlaying,
+                clockInstanceID: waveformClockID
+            )
+        }
+        ledger.registerMountedLane(role: "subtitle_frame_track")
+        ledger.registerMountedLane(role: "waveform_panel")
+        ledger.registerMountedLane(role: "waveform_clip_overlay")
+
+        for frame in stride(from: 47_983, through: 193, by: -5_226) {
+            let time = Double(frame) / 30.0
+            // One live publish reaches every canvas.
+            for clock in [subtitleClock, waveformClock] {
+                clock.updateViewport(
+                    contentOffsetX: 0,
+                    contentWidth: 1_366,
+                    viewportWidth: 1_366,
+                    fallbackTime: time,
+                    isPlaying: false
+                )
+            }
+            // The waveform canvas then reconfigures its Metal surface inside
+            // the same update pass, exactly where 660 lost the frame.
+            waveformClock.updateViewportGeometry(
+                contentOffsetX: 0,
+                contentWidth: 1_366,
+                viewportWidth: 1_366,
+                isPlaying: false
+            )
+
+            #if DEBUG
+            let samples = ledger.laneSamplesForTesting
+            XCTAssertEqual(samples.count, 3)
+            XCTAssertEqual(
+                TimelineRetainedLaneFrameSyncPolicy.frameSpan(samples),
+                0,
+                "lane frames diverged at input frame \(frame)"
+            )
+            XCTAssertTrue(
+                TimelineRetainedLaneFrameSyncPolicy.isSynchronized(samples)
+            )
+            XCTAssertEqual(
+                Set(samples.map(\.projectFrame)),
+                [frame]
+            )
+            #endif
+        }
+        #if DEBUG
+        ledger.evaluateForTesting()
+        #endif
+    }
+
     func testRetainedContentUsesLayerOnlyForLiveTranslation() {
         XCTAssertEqual(
             TimelineLiveSurfacePresentationPolicy.transformRoute(

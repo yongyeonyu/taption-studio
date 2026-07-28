@@ -1550,7 +1550,8 @@ private final class TimelineRetainedContentHostingController<Content: View>:
             role: surfaceRole,
             projectFrame: frameInput.playheadFrame,
             contentOffsetX: frameInput.contentOffsetX,
-            isPlaying: frameInput.isPlaying
+            isPlaying: frameInput.isPlaying,
+            clockInstanceID: renderClock?.instanceID ?? 0
         )
     }
 
@@ -2020,6 +2021,7 @@ final class TimelineRetainedLaneFrameSyncLedger {
         projectFrame: Int,
         contentOffsetX: CGFloat,
         isPlaying: Bool,
+        clockInstanceID: UInt64 = 0,
         participatesInTranslationComparison: Bool = true
     ) {
         guard !role.isEmpty else { return }
@@ -2028,6 +2030,7 @@ final class TimelineRetainedLaneFrameSyncLedger {
             role: role,
             projectFrame: projectFrame,
             contentOffsetX: contentOffsetX,
+            clockInstanceID: clockInstanceID,
             participatesInTranslationComparison:
                 participatesInTranslationComparison
         )
@@ -2152,6 +2155,15 @@ final class TimelineRetainedLaneFrameSyncLedger {
                 //   missing_lane_roles — mounted but silent = the real defect
                 "lane_roles": .string(
                     TimelineRetainedLaneFrameSyncPolicy.roleFieldValue(samples)
+                ),
+                // Every canvas owns its own `TimelineRenderClock`. 660's
+                // frozen waveform lanes and its live subtitle lane were on two
+                // different instances, and no field record could say so. This
+                // names the clock behind each lane's frame; `0` is a lane with
+                // no clock (the event-driven video preview). Reporting only —
+                // it never enters `surface_frame_match`.
+                "lane_clock_ids": .string(
+                    TimelineRetainedLaneFrameSyncPolicy.clockFieldValue(samples)
                 ),
                 "mounted_lane_roles": .string(
                     mountedLaneRoles.sorted().joined(separator: ",")

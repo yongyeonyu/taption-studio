@@ -155,6 +155,18 @@ nonisolated struct TimelineRetainedLaneFrameSample: Equatable, Sendable {
     let role: String
     let projectFrame: Int
     let contentOffsetX: CGFloat
+    /// Which `TimelineRenderClock` produced this lane's frame. Every
+    /// `TimelineViewportCanvas` owns its own clock, so lanes on different
+    /// canvases are driven by different instances and a divergence has to say
+    /// which instance stalled. Build 660's records could show `waveform_panel`
+    /// and `waveform_clip_overlay` frozen together while `subtitle_frame_track`
+    /// advanced, but not that the first two shared one clock and the third
+    /// another — which is exactly the shape of the defect. `0` means the lane
+    /// has no render clock at all (the event-driven video-preview lane).
+    ///
+    /// REPORTING ONLY. It must never enter `isSynchronized`: the contract is
+    /// one project frame across lanes regardless of how many clocks exist.
+    let clockInstanceID: UInt64
     /// The video preview has no horizontal timeline translation at all — it
     /// only has a frame. Comparing its (absent) `contentOffsetX` against the
     /// timeline lanes would report a permanent false mismatch, so it opts out
@@ -166,11 +178,13 @@ nonisolated struct TimelineRetainedLaneFrameSample: Equatable, Sendable {
         role: String,
         projectFrame: Int,
         contentOffsetX: CGFloat,
+        clockInstanceID: UInt64 = 0,
         participatesInTranslationComparison: Bool = true
     ) {
         self.role = role
         self.projectFrame = projectFrame
         self.contentOffsetX = contentOffsetX.isFinite ? contentOffsetX : 0
+        self.clockInstanceID = clockInstanceID
         self.participatesInTranslationComparison =
             participatesInTranslationComparison
     }
@@ -259,6 +273,19 @@ nonisolated enum TimelineRetainedLaneFrameSyncPolicy {
             .map(\.role)
             .sorted()
             .joined(separator: ",")
+    }
+
+    /// `subtitle_frame_track=1;waveform_clip_overlay=2;waveform_panel=2` — the
+    /// render-clock instance behind each lane's frame. Reporting only; it never
+    /// participates in `isSynchronized`, which stays exactly as strict as
+    /// before.
+    static func clockFieldValue(
+        _ samples: [TimelineRetainedLaneFrameSample]
+    ) -> String {
+        samples
+            .sorted { $0.role < $1.role }
+            .map { "\($0.role)=\($0.clockInstanceID)" }
+            .joined(separator: ";")
     }
 }
 

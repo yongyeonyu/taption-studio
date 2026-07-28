@@ -1279,6 +1279,22 @@ struct TimelineViewportCanvas<Content: View>: View {
         spineRenderClock.updateSceneSnapshot(
             makeSpineSceneSnapshot()
         )
+        // IMPORTANT!! `currentTime` here is the *committed* model time. While a
+        // physical gesture is in flight the model is deliberately preview-only,
+        // so that value is the pre-drag frame; writing it back would rewind
+        // every lane this clock drives and leave them release-only. Geometry
+        // still has to follow the gesture (zoom width, resident window), so the
+        // interaction path updates geometry alone and lets the live position
+        // publisher keep owning the time anchor.
+        guard !BackgroundAnalysisInteractionGate.shared.isInteractionActive else {
+            spineRenderClock.updateViewportGeometry(
+                contentOffsetX: layout.contentOffsetX,
+                contentWidth: layout.contentWidth,
+                viewportWidth: layout.viewportWidth,
+                isPlaying: false
+            )
+            return
+        }
         spineRenderClock.updateViewport(
             contentOffsetX: layout.contentOffsetX,
             contentWidth: layout.contentWidth,
