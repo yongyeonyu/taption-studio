@@ -1211,15 +1211,13 @@ struct SubtitleFrameTrackView: View, Equatable {
     private final class StaticRenderSurfaceDiagnosticsRecorder {
         var lastSignature: SegmentTimelineStaticRenderSignature?
         var rebuildCount = 0
-        /// Block-collection revision at the last classified signature — the
-        /// content authority that distinguishes an edit from a viewport scroll.
-        var lastContentRevision: UInt64?
-        /// Content-width (milli-points) at the last classified signature — the
-        /// zoom authority for the same distinction.
-        var lastContentWidthMillis: Int64?
-        /// Viewport-window-only signature changes coalesced since the last
-        /// emitted record (flushed into the next record's diagnostics).
-        var coalescedViewportGeometryCount = 0
+        /// Explicit rebuild/placement authorities at the last classified tick.
+        /// Replaces the old block-rect comparison, which folded zoom, pan and
+        /// window scroll into one `reason = "geometry"` bucket.
+        var lastRebuildKey: SegmentTimelineStaticSurfaceRebuildKey?
+        /// Placement-only updates (zoom scale / pan offset) coalesced since the
+        /// last emitted record. These never rebuild the static surface.
+        var coalescedPlacementUpdateCount = 0
     }
     @State private var staticRenderSurfaceDiagnostics = StaticRenderSurfaceDiagnosticsRecorder()
     @State private var lastRenderPacketSampleUptime: TimeInterval = 0
@@ -2144,6 +2142,25 @@ struct SubtitleFrameTrackView: View, Equatable {
             let resolvedTextLayoutPass = textLayoutPassCacheResolution.textLayoutPass
             let textLayoutDiagnostics = resolvedTextLayoutPass.diagnostics
             let staticRenderSignature = staticRenderPreparation.payload.staticRenderSignature
+            // Static-surface rebuild authorities, geometry-free by construction.
+            // The old `.onChange(of: staticRenderSignature)` gate compared an
+            // array of up to 575 rect-carrying blocks on every body evaluation
+            // and reported every zoom/pan step as `reason = "geometry"`. This
+            // key is all scalars, so the gate is O(1), and zoom/pan land in
+            // dedicated placement members that never rebuild anything.
+            let staticSurfaceRebuildKey = SegmentTimelineStaticSurfaceRebuildKey.make(
+                signature: staticRenderSignature,
+                contentRevision: blockCollectionResolution.generation,
+                paletteIdentity: editorInterfaceSettings.accentTheme.rawValue,
+                fontSize: timelineFontSize,
+                viewportWidth: layout.viewportWidth,
+                viewportHeight: size.height,
+                segmentBlockHeight: segmentBlockHeight,
+                displayScale: displayScale,
+                allowsTimelineEditing: allowsTimelineEditing,
+                lodCoalescingMultiplier: lodCoalescingMultiplier,
+                contentWidth: layout.contentWidth
+            )
             let localizedPlaybackVisualPrimitives: [SubtitleFrameTrackLocalizedPlaybackVisualPrimitive] = visibleBlockLayouts.compactMap { blockLayout in
                 let rect = SegmentTimelineDynamicFillOverlayPolicy.pixelAlignedOverlayRect(
                     x: blockLayout.block.segment.isGap ? blockLayout.startX : blockLayout.visualX,
@@ -3406,8 +3423,10 @@ struct SubtitleFrameTrackView: View, Equatable {
             .onAppear {
                 recordStaticRenderSurfaceRebuildIfNeeded(
                     signature: staticRenderSignature,
-                    contentRevision: blockCollectionResolution.generation,
+                    rebuildKey: staticSurfaceRebuildKey,
                     contentWidth: layout.contentWidth,
+                    contentOffsetX: layout.contentOffsetX,
+                    viewportWidth: layout.viewportWidth,
                     isPlaying: context.isPlaying,
                     retainedPlaybackWindow: retainedRenderWindow.isRetained
                 )
@@ -3468,11 +3487,16 @@ struct SubtitleFrameTrackView: View, Equatable {
             .onChange(of: allowsTimelineEditing) { _, isEditingAllowed in
                 enforceTimelineEditingAvailability(isEditingAllowed)
             }
-            .onChange(of: staticRenderSignature) { _, newSignature in
+            // O(1) gate. Keying this on `staticRenderSignature` compared every
+            // visible block rect (p50 52, max 575) on every body evaluation,
+            // including every pinch/pan/playback input frame.
+            .onChange(of: staticSurfaceRebuildKey) { _, newRebuildKey in
                 recordStaticRenderSurfaceRebuildIfNeeded(
-                    signature: newSignature,
-                    contentRevision: blockCollectionResolution.generation,
+                    signature: staticRenderSignature,
+                    rebuildKey: newRebuildKey,
                     contentWidth: layout.contentWidth,
+                    contentOffsetX: layout.contentOffsetX,
+                    viewportWidth: layout.viewportWidth,
                     isPlaying: context.isPlaying,
                     retainedPlaybackWindow: retainedRenderWindow.isRetained
                 )
@@ -3789,18 +3813,22 @@ struct SubtitleFrameTrackView: View, Equatable {
         }
     }
 
-    /// Bound on how many consecutive viewport-window-only signature changes are
-    /// coalesced before one summary record is emitted, so a scrub/drag that
-    /// scrolls the visible subset over unchanged content produces at most one
-    /// synchronous diagnostics write per this many movement ticks instead of
-    /// one per tick (the `reason=geometry` hot-path storm), while the coalesced
-    /// churn stays visible in a captured log.
-    private static let viewportGeometryCoalesceLogInterval = 120
+    private static let staticSurfaceRole = "subtitle_frame_track"
 
+    /// Records one static-surface input change.
+    ///
+    /// The classification authority is `SegmentTimelineStaticSurfaceRebuildKey`,
+    /// not the block-rect array. Zoom scale and pan offset are placement
+    /// authorities (contract 7/11: position and bounds width only) and can never
+    /// produce a rebuild, so `reason = "geometry"` no longer exists. Every
+    /// allowed rebuild trigger is an explicit member of the key, so a needed
+    /// rebuild is never silently skipped.
     private func recordStaticRenderSurfaceRebuildIfNeeded(
         signature: SegmentTimelineStaticRenderSignature,
-        contentRevision: UInt64,
+        rebuildKey: SegmentTimelineStaticSurfaceRebuildKey,
         contentWidth: CGFloat,
+        contentOffsetX: CGFloat,
+        viewportWidth: CGFloat,
         isPlaying: Bool,
         retainedPlaybackWindow: Bool
     ) {
@@ -3811,49 +3839,54 @@ struct SubtitleFrameTrackView: View, Equatable {
               ) else {
             return
         }
-        let contentWidthMillis = SegmentTimelineStaticRenderCachePolicy.contentWidthMillis(contentWidth)
-        let emission = SegmentTimelineStaticRenderCachePolicy.rebuildEmission(
-            previous: staticRenderSurfaceDiagnostics.lastSignature,
-            current: signature,
-            previousContentRevision: staticRenderSurfaceDiagnostics.lastContentRevision,
-            currentContentRevision: contentRevision,
-            previousContentWidthMillis: staticRenderSurfaceDiagnostics.lastContentWidthMillis,
-            currentContentWidthMillis: contentWidthMillis
+        if staticRenderSurfaceDiagnostics.lastRebuildKey == nil {
+            SegmentTimelineStaticSurfaceRebuildLedger.shared
+                .registerSurface(role: Self.staticSurfaceRole)
+        }
+        let outcome = SegmentTimelineStaticSurfaceRebuildPolicy.classify(
+            previous: staticRenderSurfaceDiagnostics.lastRebuildKey,
+            current: rebuildKey,
+            previousSignature: staticRenderSurfaceDiagnostics.lastSignature,
+            currentSignature: signature
         )
         // Advance the comparison baseline for every classified change (including
-        // .none / coalesced) so the next tick compares against the true latest
+        // .none / placement) so the next tick compares against the true latest
         // surface inputs.
         staticRenderSurfaceDiagnostics.lastSignature = signature
-        staticRenderSurfaceDiagnostics.lastContentRevision = contentRevision
-        staticRenderSurfaceDiagnostics.lastContentWidthMillis = contentWidthMillis
+        staticRenderSurfaceDiagnostics.lastRebuildKey = rebuildKey
 
-        switch emission {
+        switch outcome {
         case .none:
             return
-        case .coalesceViewportGeometry:
-            // The visible block window scrolled while the drawn content is
-            // byte-identical (same block collection revision, same zoom): stay
-            // off the interaction hot path. No raster is skipped — the retained
-            // surface caches resolve the visible crop independently of this
-            // diagnostic — so no black-band/freeze contract is touched.
-            staticRenderSurfaceDiagnostics.coalescedViewportGeometryCount += 1
-            guard staticRenderSurfaceDiagnostics.coalescedViewportGeometryCount
-                >= Self.viewportGeometryCoalesceLogInterval else {
+        case .placementUpdate(let reason):
+            // Zoom/pan reproject the retained surface; nothing is rasterized
+            // again and no raster is skipped, so no black-band/freeze contract
+            // is touched. Records are written at rebuild time only: count this
+            // and let the next rebuild record carry the churn. The bounded
+            // fail-safe below exists so a long move-only session still reports
+            // once instead of never.
+            staticRenderSurfaceDiagnostics.coalescedPlacementUpdateCount += 1
+            guard staticRenderSurfaceDiagnostics.coalescedPlacementUpdateCount
+                >= SegmentTimelineStaticSurfaceRebuildDiagnostics.placementUpdateSafetyFlushInterval else {
                 return
             }
-            emitStaticRenderSurfaceRebuild(
-                reason: .viewportGeometryCoalesced,
-                signature: signature,
-                contentWidth: contentWidth,
-                isPlaying: isPlaying,
-                retainedPlaybackWindow: retainedPlaybackWindow,
-                incrementsRebuildCount: false
-            )
-        case .emit(let reason):
             emitStaticRenderSurfaceRebuild(
                 reason: reason,
                 signature: signature,
                 contentWidth: contentWidth,
+                contentOffsetX: contentOffsetX,
+                viewportWidth: viewportWidth,
+                isPlaying: isPlaying,
+                retainedPlaybackWindow: retainedPlaybackWindow,
+                incrementsRebuildCount: false
+            )
+        case .rebuild(let reason):
+            emitStaticRenderSurfaceRebuild(
+                reason: reason,
+                signature: signature,
+                contentWidth: contentWidth,
+                contentOffsetX: contentOffsetX,
+                viewportWidth: viewportWidth,
                 isPlaying: isPlaying,
                 retainedPlaybackWindow: retainedPlaybackWindow,
                 incrementsRebuildCount: true
@@ -3862,29 +3895,37 @@ struct SubtitleFrameTrackView: View, Equatable {
     }
 
     private func emitStaticRenderSurfaceRebuild(
-        reason: SegmentTimelineStaticRenderCacheRebuildReason,
+        reason: SegmentTimelineStaticSurfaceRebuildReason,
         signature: SegmentTimelineStaticRenderSignature,
         contentWidth: CGFloat,
+        contentOffsetX: CGFloat,
+        viewportWidth: CGFloat,
         isPlaying: Bool,
         retainedPlaybackWindow: Bool,
         incrementsRebuildCount: Bool
     ) {
+        let ledger = SegmentTimelineStaticSurfaceRebuildLedger.shared
         if incrementsRebuildCount {
             staticRenderSurfaceDiagnostics.rebuildCount += 1
+            ledger.recordRebuild(role: Self.staticSurfaceRole)
         }
-        let coalesced = staticRenderSurfaceDiagnostics.coalescedViewportGeometryCount
-        staticRenderSurfaceDiagnostics.coalescedViewportGeometryCount = 0
+        let coalesced = staticRenderSurfaceDiagnostics.coalescedPlacementUpdateCount
+        staticRenderSurfaceDiagnostics.coalescedPlacementUpdateCount = 0
         AutomationLogger.shared.log(
             "subtitle_static_render_surface_rebuilt",
-            fields: SegmentTimelineStaticRenderDiagnostics.fields(
+            fields: SegmentTimelineStaticSurfaceRebuildDiagnostics.fields(
                 reason: reason,
                 rebuildCount: staticRenderSurfaceDiagnostics.rebuildCount,
                 signature: signature,
                 contentWidth: contentWidth,
+                contentOffsetX: contentOffsetX,
+                viewportWidth: viewportWidth,
                 isPlaying: isPlaying,
                 retainedPlaybackWindow: retainedPlaybackWindow,
-                coalescedViewportGeometryCount: coalesced,
-                surfaceRole: "subtitle_frame_track"
+                coalescedPlacementUpdateCount: coalesced,
+                surfaceRole: Self.staticSurfaceRole,
+                staticRebuildCountByRole: ledger.fieldValue,
+                uninstrumentedSurfaceCount: ledger.uninstrumentedSurfaceCount
             )
         )
     }

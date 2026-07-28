@@ -114,6 +114,16 @@ nonisolated struct SegmentTimelineStaticRenderSignature: Equatable {
     }
 }
 
+/// Legacy signature-diff vocabulary.
+///
+/// IMPORTANT!! This is no longer the logging authority. Its `.geometry` bucket
+/// folded zoom, pan and window scroll into one reason and produced 77% of the
+/// measured `subtitle_static_render_surface_rebuilt` records. The subtitle
+/// track now classifies with `SegmentTimelineStaticSurfaceRebuildPolicy`, which
+/// has no `geometry` case at all and treats zoom/pan as placement updates.
+/// What remains here is the movement-retention diff used by
+/// `SegmentTimelineStaticRenderCoalescingPolicy` and the fill-surface transform
+/// reuse; do not reintroduce it as a rebuild-log reason.
 nonisolated enum SegmentTimelineStaticRenderCacheRebuildReason: String, Equatable {
     case firstRender = "first_render"
     case geometry = "geometry"
