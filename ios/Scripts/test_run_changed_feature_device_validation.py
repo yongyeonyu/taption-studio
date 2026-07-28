@@ -759,11 +759,11 @@ class ChangedFeatureDeviceValidationTests(unittest.TestCase):
                 "--manifest-path",
                 str(manifest),
                 "--changed-file",
-                "ios/Taption/UX/Release/SubtitleBoundarySnapping.swift",
+                "ios/Taption/Core/Engine/Policy/SubtitleBoundarySnapping.swift",
                 "--changed-file",
-                "ios/Taption/UX/Release/FrameClockSync.swift",
+                "ios/Taption/Core/Engine/Frame/FrameClockSync.swift",
                 "--changed-file",
-                "ios/Taption/UX/Common/PlaybackSync/PlaybackSubtitleSync.swift",
+                "ios/Taption/Core/Engine/Sync/PlaybackSubtitleSync.swift",
             )
             self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
             payload = json.loads(manifest.read_text(encoding="utf-8"))

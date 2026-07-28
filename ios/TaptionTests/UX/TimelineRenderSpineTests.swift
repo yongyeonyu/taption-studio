@@ -611,7 +611,7 @@ final class TimelineRenderSpineTests: XCTestCase {
     /// variable must keep the fixed behavior rather than silently reverting it.
     func testClipLaneEscapeHatchOnlyOptsOutOnAnExplicitOffValue() throws {
         let source = try sourceText(
-            "Taption/UX/Release/TimelineLiveSurfacePresentationPolicy.swift"
+            "Taption/Core/Engine/Presentation/TimelineLiveSurfacePresentationPolicy.swift"
         )
         XCTAssertTrue(source.contains("AISS_NLE_CLIP_RETAINED_LANE"))
         let flag = try XCTUnwrap(

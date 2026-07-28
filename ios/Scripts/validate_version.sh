@@ -4,8 +4,10 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PROJECT_FILE="$ROOT_DIR/taption.xcodeproj/project.pbxproj"
 APP_VERSION_FILE="$ROOT_DIR/Taption/Core/Common/AppVersion.swift"
+ENGINE_VERSION_FILE="$ROOT_DIR/Taption/Core/Engine/EngineVersion.swift"
 
 APP_VERSION="$(sed -n 's/.*static let current = "\(.*\)".*/\1/p' "$APP_VERSION_FILE" | head -n 1)"
+ENGINE_VERSION="$(sed -n 's/.*static let current = "\(.*\)".*/\1/p' "$ENGINE_VERSION_FILE" | head -n 1)"
 MARKETING_VERSIONS="$(sed -n 's/.*MARKETING_VERSION = \(.*\);/\1/p' "$PROJECT_FILE" | sort -u)"
 BUILD_VERSIONS="$(sed -n 's/.*CURRENT_PROJECT_VERSION = \(.*\);/\1/p' "$PROJECT_FILE" | sort -u)"
 RELEASE_DOC="$ROOT_DIR/../docs/release_notes/RELEASE_v${APP_VERSION}.md"
@@ -63,4 +65,44 @@ if ! grep -Fq "App build number: \`$BUILD_VERSIONS\`" "$RELEASE_DOC" &&
   exit 1
 fi
 
+# Engine contract version (C-1). Independent of the shipped app version, but
+# still a single source of truth: the literal must live only in
+# Taption/Core/Engine/EngineVersion.swift so no surface can drift from it.
+if [[ ! -f "$ENGINE_VERSION_FILE" ]]; then
+  echo "Missing EngineVersion.swift: $ENGINE_VERSION_FILE" >&2
+  exit 1
+fi
+
+if [[ -z "$ENGINE_VERSION" ]]; then
+  echo "EngineVersion.current not found" >&2
+  exit 1
+fi
+
+if [[ ! "$ENGINE_VERSION" =~ ^[0-9]{2}\.[0-9]{2}\.[0-9]{2}$ ]]; then
+  echo "Invalid engine contract version: $ENGINE_VERSION" >&2
+  exit 1
+fi
+
+ENGINE_VERSION_LITERAL_COUNT="$(grep -rF "\"$ENGINE_VERSION\"" "$ROOT_DIR/Taption" --include='*.swift' | wc -l | tr -d ' ')"
+if [[ "$ENGINE_VERSION_LITERAL_COUNT" != "1" ]]; then
+  echo "EngineVersion literal must appear exactly once under Taption/ (found $ENGINE_VERSION_LITERAL_COUNT)" >&2
+  grep -rnF "\"$ENGINE_VERSION\"" "$ROOT_DIR/Taption" --include='*.swift' >&2
+  exit 1
+fi
+
+for ENGINE_LAYER in Frame Presentation Policy Waveform Sync; do
+  if [[ ! -d "$ROOT_DIR/Taption/Core/Engine/$ENGINE_LAYER" ]]; then
+    echo "Missing engine layer: Taption/Core/Engine/$ENGINE_LAYER" >&2
+    exit 1
+  fi
+done
+
+ENGINE_UI_IMPORTS="$(grep -rlE '^[[:space:]]*import (UIKit|SwiftUI|AppKit)' "$ROOT_DIR/Taption/Core/Engine" --include='*.swift' || true)"
+if [[ -n "$ENGINE_UI_IMPORTS" ]]; then
+  echo "Engine must not import UIKit/SwiftUI/AppKit:" >&2
+  echo "$ENGINE_UI_IMPORTS" >&2
+  exit 1
+fi
+
 echo "Version OK: $APP_VERSION"
+echo "Engine contract OK: $ENGINE_VERSION"

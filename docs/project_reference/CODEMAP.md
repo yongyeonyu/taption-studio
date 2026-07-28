@@ -19,6 +19,37 @@
 - `ios/Taption/Core/Common/Utilities/AppUILocalization.swift`
   - view-facing static and automatic translation resolution
 
+## Taption Engine (UI-free core)
+
+`ios/Taption/Core/Engine/` is the UI-free timeline core. No file under it may
+import UIKit/SwiftUI/AppKit; `TaptionEngineImportBoundaryTests` and
+`Scripts/validate_version.sh` enforce that mechanically.
+
+- `ios/Taption/Core/Engine/EngineVersion.swift`
+  - engine contract version, independent of `AppVersion.current`
+- `ios/Taption/Core/Engine/Frame/`
+  - frame arithmetic and clocks: `FrameClockSync`, `FrameTimeQuantizer`,
+    `PlaybackRefreshClock`, `TimelineIntervalIndex`, `SubtitleCueFrameSchedule`,
+    `AudioVideoAbsoluteFrameMapper`
+- `ios/Taption/Core/Engine/Presentation/`
+  - presentation packets/plans and static-surface rebuild rules:
+    `TimelineScenePresentation` (`TimelinePresentationPacket`),
+    `TimelineSegmentSurfacePlan`, `TimelineSnapshot`, `TimelineViewportState`,
+    `TimelineZoomState`, `SegmentTimelineStaticSurfaceRebuildPolicy`
+- `ios/Taption/Core/Engine/Policy/`
+  - pure playback/clip/subtitle-boundary editing policy
+- `ios/Taption/Core/Engine/Waveform/`
+  - source-domain peaks (`WaveformPeaks`, `NLEWaveformSourcePeakStore`) and
+    pure render-window/column layout
+- `ios/Taption/Core/Engine/Sync/`
+  - playback/timeline/subtitle synchronization policy
+
+Platform seams stay in the UI layer:
+
+- `ios/Taption/UX/Release/PlaybackRefreshClock+PlatformDisplay.swift`
+  - the only reader of `UIScreen.main.maximumFramesPerSecond`, published to the
+    engine through `PlaybackDisplayRefreshRateSource`
+
 ## NLE Owner Map
 
 ### MediaSessionOwner
@@ -73,7 +104,7 @@
     diagnostics feeding NLE timeline surfaces
 
 ### PlaybackClockOwner
-- `ios/Taption/UX/Release/PlaybackRefreshClock.swift`
+- `ios/Taption/Core/Engine/Frame/PlaybackRefreshClock.swift`
   - AVPlayer observer cadence policy; must follow source FPS
 - `ios/Taption/UX/Release/VideoPlaybackUXController.swift`
   - AVPlayer periodic observer install/reinstall and playback diagnostics
@@ -83,10 +114,10 @@
 - `ios/Taption/UX/Release/PlaybackPerformanceMonitor.swift`
 
 ### TimelineRenderSurfaceOwner
-- `ios/Taption/UX/Release/TimelineLiveSurfacePresentationPolicy.swift`
+- `ios/Taption/Core/Engine/Presentation/TimelineLiveSurfacePresentationPolicy.swift`
   - single owner for GPU-resident base-surface eligibility, live CALayer
     translation, materialization refresh and physical-touch live-state policy
-- `ios/Taption/UX/Release/TimelineScenePresentation.swift`
+- `ios/Taption/Core/Engine/Presentation/TimelineScenePresentation.swift`
   - immutable document/style scene snapshot plus one generation-stamped
     project-frame presentation packet shared by retained timeline surfaces
 - `ios/Taption/UI/Release/TimelineViewportCanvas.swift`
@@ -119,7 +150,7 @@
   - a presented Metal drawable stays visible while a replacement waveform
     revision prepares; the new resident-buffer frame replaces it only after
     successful GPU completion
-- `ios/Taption/UX/Release/TimelineSegmentSurfacePlan.swift`
+- `ios/Taption/Core/Engine/Presentation/TimelineSegmentSurfacePlan.swift`
   - per-input frame-domain subtitle/clip projection and deterministic 64-bit
     clip presentation identity; computes one viewport transform and updates
     visible retained segment positions/bounds without bitmap scaling; a
@@ -133,7 +164,7 @@
     UI
 - `ios/Taption/UI/Release/DetailedWaveformView.swift`
   - shared retained ruler, waveform and default/selected clip-border surfaces
-- `ios/Taption/UX/Release/WaveformRetainedRenderWindowPolicy.swift`
+- `ios/Taption/Core/Engine/Waveform/WaveformRetainedRenderWindowPolicy.swift`
   - four-viewport resident pixel window, reuse threshold and frame/time mapping
 - `ios/Taption/UI/Release/VideoTimelinePanels.swift`
   - subtitle panel composition and recognition-menu presentation
@@ -252,9 +283,9 @@
 - `ios/Taption/UI/Release/SubtitleFrameTrackGestureManager+Drag.swift`
 - `ios/Taption/UI/Release/SubtitleFrameTrackGestureManager+Move.swift`
 - `ios/Taption/UI/Release/SubtitleFrameTrackGestureManager+Merge.swift`
-- `ios/Taption/UX/Release/SubtitleBoundaryDragging.swift`
+- `ios/Taption/Core/Engine/Policy/SubtitleBoundaryDragging.swift`
   - preview ranges vs semantic row mutation contracts
-- `ios/Taption/UX/Release/NLEClipTrimStagedInteractionPolicy.swift`
+- `ios/Taption/Core/Engine/Policy/NLEClipTrimStagedInteractionPolicy.swift`
   - clip-edge selection, staged trim direction and commit policy
 
 ### TimelineDocumentOwner / EditorCommandOwner
@@ -293,8 +324,8 @@
 - `ios/Taption/UI/Release/ContentViewModel+SubtitleMerge.swift`
 - `ios/Taption/UI/Release/ContentViewModel+SubtitleSegmentEdit.swift`
 - `ios/Taption/UI/Release/ContentViewModel+Autosave.swift`
-- `ios/Taption/UX/Release/FrameClockSync.swift`
-- `ios/Taption/UX/Common/PlaybackSync/PlaybackSubtitleSync.swift`
+- `ios/Taption/Core/Engine/Frame/FrameClockSync.swift`
+- `ios/Taption/Core/Engine/Sync/PlaybackSubtitleSync.swift`
 
 ### TextFocusOwner
 - `ios/Taption/UI/Release/EditorCanvasView.swift`

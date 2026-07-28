@@ -37,6 +37,14 @@ PRODUCT_SOURCE_CACHE_PREFIXES = (
     "ios/Taption/Core/Release/Speech/",
     "ios/Taption/Core/Common/Help/",
 )
+# The C-1 engine split moved the frozen timeline/waveform presentation lane out
+# of `UX/Release` into `Core/Engine`. Keep the freeze scanning the same owners at
+# their new paths instead of letting coverage silently shrink to zero.
+TIMELINE_VISUAL_SOURCE_PREFIXES = (
+    "ios/Taption/UI/Release/",
+    "ios/Taption/UX/Release/",
+    "ios/Taption/Core/Engine/",
+)
 CACHE_TOKENS = ("cache", "memoizer", "signature")
 
 TYPE_DECLARATION_RE = re.compile(
@@ -126,24 +134,24 @@ BASELINE_SOURCE_OWNER_COUNTS = {
     "ios/Taption/UX/Release/SubtitleGlobalCanvasSnapshot.swift|type|class|SubtitleGlobalCanvasSnapshotGeometryCacheOwner": 1,
     "ios/Taption/UX/Release/SubtitleGlobalCanvasSnapshot.swift|type|struct|ClipSignature": 1,
     "ios/Taption/UX/Release/SubtitleGlobalCanvasSnapshot.swift|type|struct|SubtitleGlobalCanvasGeometrySignature": 1,
-    "ios/Taption/UX/Release/TimelineRulerRenderDataCache.swift|type|class|TimelineRulerRenderDataCache": 1,
-    "ios/Taption/UX/Release/TimelineRulerRenderDataCache.swift|type|struct|TimelineRulerRenderSignature": 1,
-    "ios/Taption/UX/Release/TimelineRulerRenderDataCache.swift|type|struct|TimelineRulerRetainedRenderSignature": 1,
-    "ios/Taption/UX/Release/TimelineRulerTickPolicy.swift|type|class|TimelineRulerFrameTickCache": 1,
-    "ios/Taption/UX/Release/TimelineRulerTickPolicy.swift|type|class|TimelineRulerSecondMarkCache": 1,
-    "ios/Taption/UX/Release/TimelineRulerTickPolicy.swift|type|struct|FrameTickCacheKey": 1,
-    "ios/Taption/UX/Release/TimelineRulerTickPolicy.swift|type|struct|SecondMarkCacheKey": 1,
-    "ios/Taption/UX/Release/TimelineRulerTickPolicy.swift|type|struct|TimelineRulerTickCacheEntry": 1,
-    "ios/Taption/UX/Release/TimelineSubtitleSegmentTouchSelectionPolicy.swift|type|struct|ResolutionInvalidationSignature": 1,
+    "ios/Taption/Core/Engine/Presentation/TimelineRulerRenderDataCache.swift|type|class|TimelineRulerRenderDataCache": 1,
+    "ios/Taption/Core/Engine/Presentation/TimelineRulerRenderDataCache.swift|type|struct|TimelineRulerRenderSignature": 1,
+    "ios/Taption/Core/Engine/Presentation/TimelineRulerRenderDataCache.swift|type|struct|TimelineRulerRetainedRenderSignature": 1,
+    "ios/Taption/Core/Engine/Presentation/TimelineRulerTickPolicy.swift|type|class|TimelineRulerFrameTickCache": 1,
+    "ios/Taption/Core/Engine/Presentation/TimelineRulerTickPolicy.swift|type|class|TimelineRulerSecondMarkCache": 1,
+    "ios/Taption/Core/Engine/Presentation/TimelineRulerTickPolicy.swift|type|struct|FrameTickCacheKey": 1,
+    "ios/Taption/Core/Engine/Presentation/TimelineRulerTickPolicy.swift|type|struct|SecondMarkCacheKey": 1,
+    "ios/Taption/Core/Engine/Presentation/TimelineRulerTickPolicy.swift|type|struct|TimelineRulerTickCacheEntry": 1,
+    "ios/Taption/Core/Engine/Policy/TimelineSubtitleSegmentTouchSelectionPolicy.swift|type|struct|ResolutionInvalidationSignature": 1,
     "ios/Taption/UX/Release/TimelineTrackpadDotPattern.swift|type|class|DotPatternCache": 1,
     "ios/Taption/UX/Release/TimelineTrackpadDotPattern.swift|type|struct|DotPatternCacheEntry": 1,
     "ios/Taption/UX/Release/TimelineTrackpadDotPattern.swift|type|struct|DotPatternCacheKey": 1,
-    "ios/Taption/UX/Release/WaveformColumnRenderCache.swift|type|class|WaveformColumnRenderCache": 1,
-    "ios/Taption/UX/Release/WaveformColumnRenderCache.swift|type|struct|LevelSignature": 1,
-    "ios/Taption/UX/Release/WaveformColumnRenderCache.swift|type|struct|WaveformColumnRenderSignature": 1,
-    "ios/Taption/UX/Release/WaveformSpeechOverlayMergeCache.swift|type|class|WaveformSpeechOverlayMergeCache": 1,
-    "ios/Taption/UX/Release/WaveformSpeechOverlayMergeCache.swift|type|struct|RangeSignature": 1,
-    "ios/Taption/UX/Release/WaveformSpeechOverlayMergeCache.swift|type|struct|WaveformSpeechOverlayMergeSignature": 1,
+    "ios/Taption/Core/Engine/Waveform/WaveformColumnRenderCache.swift|type|class|WaveformColumnRenderCache": 1,
+    "ios/Taption/Core/Engine/Waveform/WaveformColumnRenderCache.swift|type|struct|LevelSignature": 1,
+    "ios/Taption/Core/Engine/Waveform/WaveformColumnRenderCache.swift|type|struct|WaveformColumnRenderSignature": 1,
+    "ios/Taption/Core/Engine/Waveform/WaveformSpeechOverlayMergeCache.swift|type|class|WaveformSpeechOverlayMergeCache": 1,
+    "ios/Taption/Core/Engine/Waveform/WaveformSpeechOverlayMergeCache.swift|type|struct|RangeSignature": 1,
+    "ios/Taption/Core/Engine/Waveform/WaveformSpeechOverlayMergeCache.swift|type|struct|WaveformSpeechOverlayMergeSignature": 1,
 }
 
 BASELINE_CACHE_TEST_FILES = {
@@ -208,7 +216,7 @@ def contains_cache_token(value: str) -> bool:
 def is_timeline_visual_source_path(path: str) -> bool:
     if path in EXPLICIT_SOURCE_FILES:
         return True
-    if not (path.startswith("ios/Taption/UI/Release/") or path.startswith("ios/Taption/UX/Release/")):
+    if not any(path.startswith(prefix) for prefix in TIMELINE_VISUAL_SOURCE_PREFIXES):
         return False
     return any(keyword in path for keyword in TARGET_SOURCE_KEYWORDS)
 
@@ -355,7 +363,7 @@ def audit(repo_root: Path) -> dict[str, Any]:
                 record.to_json() for record in product_source_records[:12]
             ],
             "scan_scope": {
-                "source_roots": ["ios/Taption/UI/Release", "ios/Taption/UX/Release"],
+                "source_roots": [prefix.rstrip("/") for prefix in TIMELINE_VISUAL_SOURCE_PREFIXES],
                 "explicit_source_files": sorted(EXPLICIT_SOURCE_FILES),
                 "product_source_cache_prefixes_excluded": list(PRODUCT_SOURCE_CACHE_PREFIXES),
                 "test_root": "ios/TaptionTests",

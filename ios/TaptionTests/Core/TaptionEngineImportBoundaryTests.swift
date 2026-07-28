@@ -1,0 +1,172 @@
+import Foundation
+import Testing
+@testable import Taption
+
+/// Mechanical enforcement of the C-1 engine boundary.
+///
+/// `Taption/Core/Engine` is the UI-free timeline core. A UIKit/SwiftUI import
+/// anywhere inside it means presentation state leaked back into the engine, so
+/// this suite scans the sources directly instead of trusting review.
+struct TaptionEngineImportBoundaryTests {
+    private static let forbiddenImportTokens = [
+        "import UIKit",
+        "import SwiftUI",
+        "import AppKit",
+        "canImport(UIKit)",
+        "canImport(SwiftUI)",
+        "canImport(AppKit)"
+    ]
+
+    @Test func engineLayersExistAndAreNonEmpty() throws {
+        for layer in EngineVersion.layers {
+            let files = try Self.engineSwiftFiles(inLayer: layer)
+            #expect(!files.isEmpty, "Engine layer is missing or empty: \(layer)")
+        }
+    }
+
+    @Test func engineSourcesNeverImportUIKitOrSwiftUI() throws {
+        var scannedFileCount = 0
+        var violations: [String] = []
+
+        for url in try Self.allEngineSwiftFiles() {
+            scannedFileCount += 1
+            let source = try String(contentsOf: url, encoding: .utf8)
+            for token in Self.forbiddenImportTokens where source.contains(token) {
+                violations.append("\(url.lastPathComponent): \(token)")
+            }
+        }
+
+        #expect(scannedFileCount > 0, "Engine scan found no Swift files")
+        #expect(violations.isEmpty, "Engine imports a UI framework: \(violations.joined(separator: ", "))")
+    }
+
+    @Test func engineFolderIsTheOnlyDeclarationSiteForItsAnchorTypes() throws {
+        let anchors: [String: [String]] = [
+            "Frame": [
+                "FrameClockSync.swift",
+                "FrameTimeQuantizer.swift",
+                "PlaybackRefreshClock.swift",
+                "AudioVideoAbsoluteFrameMapper.swift"
+            ],
+            "Presentation": [
+                "TimelineScenePresentation.swift",
+                "TimelineSegmentSurfacePlan.swift",
+                "TimelineLiveSurfacePresentationPolicy.swift",
+                "SegmentTimelineStaticSurfaceRebuildPolicy.swift"
+            ],
+            "Policy": [
+                "FixedCenterPlayheadScrollPolicy.swift",
+                "SubtitleBoundarySnapping.swift",
+                "TimelineScrubPlayheadRoutePolicy.swift"
+            ],
+            "Waveform": [
+                "WaveformPeaks.swift",
+                "NLEWaveformSourcePeakStore.swift",
+                "WaveformVisibleRegionLayout.swift"
+            ],
+            "Sync": [
+                "PlaybackSubtitleSync.swift",
+                "TimelinePlayerSync.swift",
+                "PlaybackSelectionSyncFramePolicy.swift"
+            ]
+        ]
+
+        for (layer, expectedFiles) in anchors {
+            let names = Set(try Self.engineSwiftFiles(inLayer: layer).map(\.lastPathComponent))
+            for expected in expectedFiles {
+                #expect(names.contains(expected), "Engine layer \(layer) lost anchor file \(expected)")
+            }
+        }
+    }
+
+    @Test func platformDisplaySeamKeepsUIKitOutsideTheEngine() throws {
+        let engineSource = try Self.sourceFile(
+            "Taption/Core/Engine/Frame/PlaybackRefreshClock.swift"
+        )
+        let platformSource = try Self.sourceFile(
+            "Taption/UX/Release/PlaybackRefreshClock+PlatformDisplay.swift"
+        )
+
+        #expect(engineSource.contains("protocol PlaybackDisplayRefreshRateSource"))
+        // The engine may name `UIScreen` in prose, but must never read it.
+        #expect(!engineSource.contains("UIScreen.main"))
+        for token in Self.forbiddenImportTokens {
+            #expect(!engineSource.contains(token))
+        }
+        #expect(platformSource.contains("UIScreen.main.maximumFramesPerSecond"))
+        #expect(platformSource.contains(": PlaybackDisplayRefreshRateSource"))
+    }
+
+    @Test func platformSeamKeepsTheExactPreSplitNormalization() {
+        // The seam only supplies the raw device maximum; normalization stays in
+        // the engine, so a source value is clamped exactly as the pre-split
+        // `displayFPSForDeviceMaximum(UIScreen.main.maximumFramesPerSecond)` was.
+        let source = FixedDisplayRefreshRateSource(framesPerSecond: 120)
+        #expect(
+            PlaybackRefreshClock.displayFPSForDeviceMaximum(source.deviceMaximumFramesPerSecond()) == 120
+        )
+        #expect(
+            PlaybackRefreshClock.displayFPSForDeviceMaximum(
+                FixedDisplayRefreshRateSource(framesPerSecond: 0).deviceMaximumFramesPerSecond()
+            ) == PlaybackRefreshClock.fallbackDisplayFPS
+        )
+        #expect(
+            PlaybackRefreshClock.supportedDisplayFPS()
+                == PlaybackRefreshClock.displayFPSForDeviceMaximum(
+                    PlaybackRefreshClock.deviceMaximumFramesPerSecond()
+                )
+        )
+    }
+
+    @Test func engineContractVersionIsASingleDesktopStyleConstant() {
+        #expect(EngineVersion.current.range(of: #"^\d{2}\.\d{2}\.\d{2}$"#, options: .regularExpression) != nil)
+        #expect(EngineVersion.contractTag == "engine-v\(EngineVersion.current)")
+        #expect(EngineVersion.layers == ["Frame", "Presentation", "Policy", "Waveform", "Sync"])
+    }
+
+    // MARK: - Helpers
+
+    private struct FixedDisplayRefreshRateSource: PlaybackDisplayRefreshRateSource {
+        let framesPerSecond: Int
+
+        func deviceMaximumFramesPerSecond() -> Int {
+            framesPerSecond
+        }
+    }
+
+    private static var engineRootURL: URL {
+        iosRootURL.appendingPathComponent("Taption/Core/Engine")
+    }
+
+    private static var iosRootURL: URL {
+        URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+    }
+
+    private static func sourceFile(_ relativePath: String) throws -> String {
+        try String(contentsOf: iosRootURL.appendingPathComponent(relativePath), encoding: .utf8)
+    }
+
+    private static func engineSwiftFiles(inLayer layer: String) throws -> [URL] {
+        try swiftFiles(under: engineRootURL.appendingPathComponent(layer))
+    }
+
+    private static func allEngineSwiftFiles() throws -> [URL] {
+        try swiftFiles(under: engineRootURL)
+    }
+
+    private static func swiftFiles(under root: URL) throws -> [URL] {
+        guard let enumerator = FileManager.default.enumerator(
+            at: root,
+            includingPropertiesForKeys: [.isRegularFileKey]
+        ) else {
+            return []
+        }
+        return enumerator
+            .compactMap { $0 as? URL }
+            .filter { $0.pathExtension == "swift" }
+            .sorted { $0.path < $1.path }
+    }
+}
