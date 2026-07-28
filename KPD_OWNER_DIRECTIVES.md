@@ -220,6 +220,27 @@ SwiftUI/UIKit 미의존). `Core/Engine/{Frame,Presentation,Policy,Waveform,Sync}
 | S3-L3 개인화 | 오너의 수동 분할·병합 편집을 학습 신호로 (기존 `SubtitleLearning` 게이트 패턴) | 후속 — S2·S3 결과 후 |
 | S4 LoRA | 인식률 도메인 적응. 파이프라인: 오너 교정 자막+오디오 쌍 → LoRA 훈련 → 병합 → `whisperkittools` CoreML 변환 → 앱 모델 카탈로그 배포. Whisper·WhisperKit MIT — 유료 앱 OK | 후속 — **🔒 훈련 환경 = Mac 로컬 MLX 확정** (비용 0, 데이터 기기 밖 유출 없음). ⚠️ 분할·합침은 LoRA 대상 아님(S3가 담당), LoRA는 인식률 전용 |
 
+## 5-C. 🔴 658 실기기 A/B 판정 — aggregated 기본 경로 제품 FAIL (2026-07-29)
+
+동일 28분 실음성 프록시(1,692s)·large 모델·VAD 동일(799.5s/1,323 ranges) 조건:
+
+| | aggregated (658 컴파일 기본) | legacy (`AISS_WHISPER_AGGREGATED_DECODE=0`) |
+|---|---|---|
+| 인식 자막 | **3개** (208/209 창 무산출) | **730개** |
+| RTF | 0.036 (182s 창이 ~1.6s에 종료) | 0.158 |
+| 60초 절단 | 3개 | 25개 |
+
+두 aggregated 실행이 **정확히 같은 3개 큐**(최소 11s 창만 산출, 55/182s 대형 창 전멸).
+dropped/duplicate 0 → 필터가 아니라 디코드 무산출. 시뮬 179/179는 플랜 구조만 검증.
+근거: `handoff/01.06.26-658-*/reports/stt-ab-comparison.json`.
+
+- [x] 대응 1: **660에서 컴파일 기본 legacy 롤백** (aggregated는 `=1` opt-in으로 반전) — 진행 중
+- [ ] 대응 2: 대형 창 무산출 근본원인 (가설: 슬라이스 조립 / seek 단위 불일치 / VAD 상대좌표) — 진행 중
+- [ ] 658 부수 FAIL: legacy 장영상 인식 **완료 후** 재생 하트비트 p95 103ms·max 178ms (합격선 50/120)
+      — 730자막 로드 후 메인스레드 정체, 인식과 별개 성능 결함
+- [ ] 하네스: `missing_whisper_vad_shared_clip_audio_cache_record` (레코드 발화 소실 여부 확인 중)
+- Apple confidence·iCloud export는 전제미충족 (하네스에 Apple 실인식 lane·인앱 Export 동작 없음)
+
 ## 5. 음성인식 — 픽스처 대기
 
 계측(`stt_window_accuracy_probe`)은 랜딩(`278bc2d8f`). Apple 제어점 조사 완료
