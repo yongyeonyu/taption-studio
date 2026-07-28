@@ -136,11 +136,14 @@
 - `ios/Taption/UI/Release/ContentViewModel+WaveformSpeechRegions.swift`
   - VAD speech-region loading, combined waveform/VAD result application,
     deferred execution, display progress and frame-exact range normalization
+- `ios/Taption/UI/Release/ContentViewModel+WaveformLoadSession.swift`
+  - media-load request lifecycle, waveform/VAD cancellation, file and asset
+    scheduling, player-ready gating and deferred waveform starts
 - `ios/Taption/UI/Release/ContentViewModel+Waveform.swift`
-  - shared waveform peak loading, cached preview, media-session cancellation
-    and player-ready scheduling; cache/extraction belongs to MediaSessionOwner,
-    displayed results feed render/document owners, and automation rows belong
-    to DiagnosticsOwner
+  - shared waveform peak request dispatch, result/progress application and
+    cached preview; cache/extraction belongs to MediaSessionOwner, displayed
+    results feed render/document owners, and automation rows belong to
+    DiagnosticsOwner
 - `ios/Taption/UI/Release/ContentViewModel+WaveformProjectPersistence.swift`
   - durable project waveform/VAD asset save, fingerprint, recovery and
     fail-closed restore paths; live waveform extraction remains in
