@@ -273,4 +273,28 @@ nonisolated struct WhisperRecognitionDecodingOptionAudit: Equatable, Sendable {
     let noSpeechThreshold: Float?
     let concurrentWorkerCount: Int
     let withoutTimestamps: Bool
+    /// S2 ① — whether DTW word timestamps were requested for this decode.
+    let wordTimestamps: Bool
+
+    init(
+        usePrefillPrompt: Bool,
+        promptTokenCount: Int,
+        firstTokenLogProbThreshold: Float?,
+        logProbThreshold: Float?,
+        compressionRatioThreshold: Float?,
+        noSpeechThreshold: Float?,
+        concurrentWorkerCount: Int,
+        withoutTimestamps: Bool,
+        wordTimestamps: Bool = false
+    ) {
+        self.usePrefillPrompt = usePrefillPrompt
+        self.promptTokenCount = promptTokenCount
+        self.firstTokenLogProbThreshold = firstTokenLogProbThreshold
+        self.logProbThreshold = logProbThreshold
+        self.compressionRatioThreshold = compressionRatioThreshold
+        self.noSpeechThreshold = noSpeechThreshold
+        self.concurrentWorkerCount = concurrentWorkerCount
+        self.withoutTimestamps = withoutTimestamps
+        self.wordTimestamps = wordTimestamps
+    }
 }

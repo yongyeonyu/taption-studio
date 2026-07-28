@@ -314,6 +314,9 @@ enum SpeechPermissionService {
 }
 
 enum SpeechAutoCaptionSegmentMapper {
+    /// Raw mapping only: Apple chunk -> `SubtitleSegment`, no S2/S3 stage.
+    /// Kept as its own entry point so the mapping itself stays provable
+    /// independently of the post-processing policy.
     static func subtitleSegments(
         from chunks: [AppleSpeechTranscriptionChunk],
         minimumDuration: TimeInterval = 0.1,
@@ -355,6 +358,121 @@ enum SpeechAutoCaptionSegmentMapper {
                 source: chunk.source
             )
         }
+    }
+
+    /// The engine-common publish path for the Apple engine.
+    ///
+    /// Runs exactly the same S3 (split / merge / CPS / duration) and S2
+    /// (word-boundary, VAD-edge, frame quantization) stage the Whisper engine
+    /// runs, by routing Apple chunks through the one implementation in
+    /// `WhisperSubtitlePackagingPolicy` instead of re-deriving those rules here.
+    /// Chunks are grouped by their `source` label so a merge can never join two
+    /// different backends or locales, and the label is restored afterwards.
+    ///
+    /// Inputs Apple does not provide are simply absent, and the stage degrades
+    /// cleanly: no decoder word timings (segment edges are used as-is), no VAD
+    /// ranges unless the caller supplies them, and no frame quantization unless
+    /// the caller supplies the timeline FPS.
+    static func refinedSubtitleSegments(
+        from chunks: [AppleSpeechTranscriptionChunk],
+        minimumDuration: TimeInterval = 0.1,
+        finalResultsOnly: Bool = true,
+        policy: SubtitleTimingPolicy = SubtitleTimingPolicyGate.production,
+        speechRanges: [RecognitionTimeRange] = [],
+        framesPerSecond: Double? = nil,
+        jobID: UUID = UUID(),
+        recordsProbe: Bool = true
+    ) -> [SubtitleSegment] {
+        let mapped = subtitleSegments(
+            from: chunks,
+            minimumDuration: minimumDuration,
+            finalResultsOnly: finalResultsOnly
+        )
+        guard policy.isActive, !mapped.isEmpty else { return mapped }
+
+        var windowIDsBySource: [String: UUID] = [:]
+        var sourcesByWindowID: [UUID: String] = [:]
+        var packets: [RecognitionDraftSubtitlePacket] = []
+        packets.reserveCapacity(mapped.count)
+        for (offset, segment) in mapped.enumerated() {
+            let sourceKey = segment.source ?? ""
+            let windowID = windowIDsBySource[sourceKey] ?? {
+                let fresh = UUID()
+                windowIDsBySource[sourceKey] = fresh
+                sourcesByWindowID[fresh] = sourceKey
+                return fresh
+            }()
+            packets.append(
+                RecognitionDraftSubtitlePacket(
+                    id: segment.id,
+                    jobID: jobID,
+                    windowID: windowID,
+                    start: segment.start,
+                    end: segment.end,
+                    text: segment.text,
+                    speakerID: segment.speaker,
+                    confidence: nil,
+                    isStable: true,
+                    sequence: offset + 1
+                )
+            )
+        }
+
+        let languageTag = dominantLocaleIdentifier(in: chunks)
+        let timing = SubtitleTimingRefinementContext(
+            policy: policy,
+            languageTag: languageTag,
+            speechEdges: SubtitleSpeechEdgeTable(speechRanges: speechRanges),
+            framesPerSecond: framesPerSecond,
+            jobID: jobID,
+            windowRange: RecognitionTimeRange(
+                start: mapped.first?.start ?? 0,
+                end: mapped.map(\.end).max() ?? 0
+            ),
+            wordTimestampsSupported: false
+        )
+        let packaged = WhisperSubtitlePackagingPolicy.packagedDrafts(
+            from: packets,
+            profile: .forLanguageTag(languageTag),
+            extendsForReadability: false,
+            timing: timing
+        )
+        if recordsProbe {
+            SubtitleTimingPolicyProbe.record(metrics: packaged.metrics, context: timing)
+        }
+        return packaged.packets.enumerated().map { offset, packet in
+            SubtitleSegment(
+                id: packet.id,
+                index: offset + 1,
+                start: packet.start,
+                end: packet.end,
+                text: packet.text,
+                speaker: packet.speakerID,
+                isGap: false,
+                source: packet.windowID.flatMap { sourcesByWindowID[$0] }
+            )
+        }
+    }
+
+    /// The locale that produced most of the transcript, used to pick the
+    /// packaging profile and the NaturalLanguage language. Ties resolve on the
+    /// identifier so the choice is deterministic.
+    static func dominantLocaleIdentifier(
+        in chunks: [AppleSpeechTranscriptionChunk]
+    ) -> String? {
+        var counts: [String: Int] = [:]
+        for chunk in chunks {
+            guard let identifier = chunk.localeIdentifier?
+                .trimmingCharacters(in: .whitespacesAndNewlines),
+                !identifier.isEmpty else { continue }
+            counts[identifier, default: 0] += 1
+        }
+        return counts
+            .sorted { lhs, rhs in
+                lhs.value == rhs.value ? lhs.key < rhs.key : lhs.value > rhs.value
+            }
+            .first?
+            .key
     }
 
     static func sourceLabel(for chunk: AppleSpeechTranscriptionChunk) -> String {

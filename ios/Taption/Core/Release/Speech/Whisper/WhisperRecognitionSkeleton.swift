@@ -2151,14 +2151,41 @@ nonisolated enum WhisperSubtitlePackagingPolicy {
         from packets: [RecognitionDraftSubtitlePacket],
         profile: WhisperSubtitlePackagingProfile = .koreanInitial,
         extendsForReadability: Bool = true,
-        exactCutTimes: [TimeInterval] = []
+        exactCutTimes: [TimeInterval] = [],
+        timing: SubtitleTimingRefinementContext = .inactive
     ) -> [RecognitionDraftSubtitlePacket] {
+        packagedDrafts(
+            from: packets,
+            profile: profile,
+            extendsForReadability: extendsForReadability,
+            exactCutTimes: exactCutTimes,
+            timing: timing
+        ).packets
+    }
+
+    /// The same packaging pass, but returning the S2/S3 before-after accounting
+    /// alongside the cues.
+    ///
+    /// `timing` defaults to `.inactive`, which reproduces the pre-S2 pipeline
+    /// exactly: no linguistic split points, no snapping, no frame quantization
+    /// and an all-zero metrics record. Callers opt in by handing over a context
+    /// built from `SubtitleTimingPolicyGate.production`.
+    static func packagedDrafts(
+        from packets: [RecognitionDraftSubtitlePacket],
+        profile: WhisperSubtitlePackagingProfile = .koreanInitial,
+        extendsForReadability: Bool = true,
+        exactCutTimes: [TimeInterval] = [],
+        timing: SubtitleTimingRefinementContext = .inactive
+    ) -> SubtitleTimingRefinementResult {
         let orderedPackets = packets.sorted { lhs, rhs in
             if lhs.start == rhs.start {
                 return lhs.sequence < rhs.sequence
             }
             return lhs.start < rhs.start
         }
+
+        var metrics = SubtitleTimingRefinementMetrics()
+        metrics.inputCueCount = orderedPackets.count
 
         let mergedPackets = mergeLearnedShortPackets(
             orderedPackets,
@@ -2169,6 +2196,7 @@ nonisolated enum WhisperSubtitlePackagingPolicy {
             ),
             exactCutTimes: exactCutTimes
         )
+        metrics.mergedAwayCueCount = max(0, orderedPackets.count - mergedPackets.count)
         var packaged: [RecognitionDraftSubtitlePacket] = []
         var previousEnd: TimeInterval = 0
 
@@ -2176,8 +2204,24 @@ nonisolated enum WhisperSubtitlePackagingPolicy {
             let normalizedText = normalizedDisplayText(packet.text)
             guard !normalizedText.isEmpty else { continue }
 
-            let textChunks = subtitleTextChunks(from: normalizedText, profile: profile)
-            guard !textChunks.isEmpty else { continue }
+            // S3-L2: sentence/clause boundaries for this caption, in the same
+            // word-index space the splitter walks. `.empty` when the policy has
+            // L2 off, which restores the pure L1 character-budget split.
+            let boundaries = SubtitleLinguisticBoundaryAnalyzer.boundaries(
+                inNormalizedText: normalizedText,
+                languageTag: timing.languageTag,
+                policy: timing.policy
+            )
+            let chunking = subtitleTextChunks(
+                from: normalizedText,
+                profile: profile,
+                policy: timing.policy,
+                boundaries: boundaries
+            )
+            guard !chunking.chunks.isEmpty else { continue }
+            let textChunks = chunking.chunks
+            metrics.splitCueCount += max(0, textChunks.count - 1)
+            metrics.linguisticSplitCount += chunking.linguisticBreakCount
 
             var nextStart = max(max(0, packet.start), previousEnd)
             let rawDuration = max(packet.end - max(0, packet.start), profile.minDurationSec * Double(textChunks.count))
@@ -2208,10 +2252,16 @@ nonisolated enum WhisperSubtitlePackagingPolicy {
             }
         }
 
-        return WhisperSubtitleGapBridgePolicy.bridgedDrafts(
+        let bridged = WhisperSubtitleGapBridgePolicy.bridgedDrafts(
             packaged,
             exactCutTimes: exactCutTimes,
             profile: profile
+        )
+        return SubtitleTimingRefinementPipeline.refined(
+            bridged,
+            profile: profile,
+            context: timing,
+            metrics: metrics
         )
     }
 
@@ -2350,10 +2400,19 @@ nonisolated enum WhisperSubtitlePackagingPolicy {
         text.filter { !$0.isWhitespace }.count
     }
 
+    /// Chunks plus how many of the breaks were chosen by S3-L2 rather than by
+    /// the L1 character budget, so the probe can report the L2 contribution.
+    struct SubtitleTextChunking: Equatable {
+        let chunks: [String]
+        let linguisticBreakCount: Int
+    }
+
     private static func subtitleTextChunks(
         from text: String,
-        profile: WhisperSubtitlePackagingProfile
-    ) -> [String] {
+        profile: WhisperSubtitlePackagingProfile,
+        policy: SubtitleTimingPolicy = .disabled,
+        boundaries: SubtitleLinguisticBoundarySet = .empty
+    ) -> SubtitleTextChunking {
         let lineMultiplier = max(1, profile.maxDisplayLines)
         return splitText(
             text,
@@ -2361,7 +2420,9 @@ nonisolated enum WhisperSubtitlePackagingPolicy {
                 profile.targetCompactChars.upperBound * lineMultiplier
             ),
             hardMaximumCharacters: profile.hardMaxCompactChars * lineMultiplier,
-            profile: profile
+            profile: profile,
+            policy: policy,
+            boundaries: boundaries
         )
     }
 
@@ -2411,14 +2472,27 @@ nonisolated enum WhisperSubtitlePackagingPolicy {
     /// Learned packaging split: prefer the target range but allow the current
     /// row to grow to the p90 hard ceiling when breaking early would create a
     /// short orphan. This remains deterministic and runs fully on-device.
+    ///
+    /// S3-L2 adds one more break reason, evaluated *after* the existing learned
+    /// suffix rule and *before* the character budget: a sentence or clause
+    /// boundary reported by `SubtitleLinguisticBoundaryAnalyzer`. It can only
+    /// choose an earlier break point among positions the L1 rules already allow
+    /// (no character is moved, no word order changes, the hard maximum still
+    /// wins), so the pinned policy contract "preserve_source_text" /
+    /// "preserve_source_order" is untouched. With `boundaries == .empty` this
+    /// function is byte-identical to its pre-S3 form.
     private static func splitText(
         _ text: String,
         targetRange: ClosedRange<Int>,
         hardMaximumCharacters: Int,
-        profile: WhisperSubtitlePackagingProfile
-    ) -> [String] {
+        profile: WhisperSubtitlePackagingProfile,
+        policy: SubtitleTimingPolicy = .disabled,
+        boundaries: SubtitleLinguisticBoundarySet = .empty
+    ) -> SubtitleTextChunking {
         let normalized = normalizedWhitespace(text)
-        guard !normalized.isEmpty else { return [] }
+        guard !normalized.isEmpty else {
+            return SubtitleTextChunking(chunks: [], linguisticBreakCount: 0)
+        }
         let hardMaximum = max(1, hardMaximumCharacters)
         let preferredMaximum = min(hardMaximum, max(1, targetRange.upperBound))
         let preferredMinimum = min(preferredMaximum, max(1, targetRange.lowerBound))
@@ -2426,6 +2500,7 @@ nonisolated enum WhisperSubtitlePackagingPolicy {
         let words = normalized.split(separator: " ").map(String.init)
         var chunks: [String] = []
         var current = ""
+        var linguisticBreakCount = 0
         for (index, word) in words.enumerated() {
             let wordCharacters = compactCharacterCount(word)
             if wordCharacters > hardMaximum {
@@ -2449,6 +2524,18 @@ nonisolated enum WhisperSubtitlePackagingPolicy {
                 current = word
                 continue
             }
+            if policy.usesLinguisticBoundaries,
+               remainingCharacters >= policy.linguisticMinimumTailCompactChars,
+               let kind = boundaries.kind(afterWordIndex: index - 1),
+               compactCharacterCount(current) >= linguisticMinimumLeadCharacters(
+                   for: kind,
+                   policy: policy
+               ) {
+                chunks.append(current)
+                current = word
+                linguisticBreakCount += 1
+                continue
+            }
             let candidate = current + " " + word
             let candidateCharacters = compactCharacterCount(candidate)
             if candidateCharacters <= preferredMaximum
@@ -2462,7 +2549,22 @@ nonisolated enum WhisperSubtitlePackagingPolicy {
         if !current.isEmpty {
             chunks.append(current)
         }
-        return chunks
+        return SubtitleTextChunking(
+            chunks: chunks,
+            linguisticBreakCount: linguisticBreakCount
+        )
+    }
+
+    private static func linguisticMinimumLeadCharacters(
+        for kind: SubtitleLinguisticBoundarySet.Kind,
+        policy: SubtitleTimingPolicy
+    ) -> Int {
+        switch kind {
+        case .sentence:
+            return policy.sentenceBoundaryMinimumCompactChars
+        case .clause:
+            return policy.clauseBoundaryMinimumCompactChars
+        }
     }
 
     private static func hasNaturalBreakSuffix(
