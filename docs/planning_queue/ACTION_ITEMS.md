@@ -134,16 +134,14 @@ proof and logs in Git or `ios/Reports/`.
 
 ### Build 653 measured follow-up
 
-- On the retained `How-to-Filter...` project, preserve the five passing drag
-  lanes while closing the remaining gaps: one
-  `subtitle_segment_vector_geometry` sample reached `4.3345 ms` for 490 visible
-  nodes, and the 0% release seek completed after `5292.835 ms` even though the
-  exact release frame committed immediately. The vector surface now writes only
-  `rootLayer.position` while the timeline translates at a fixed zoom and skips
-  an input whose pixel-aligned geometry is already presented; the simulator
-  node-count curve (10/50/200/500/1000 nodes, both arms in one run) is the
-  local evidence, so the remaining work is a physical re-measurement of the
-  same 490-node projection against the `4.167 ms` budget.
+- The 653 gaps are closed on device: the 490-node
+  `subtitle_segment_vector_geometry` projection passed the `4.167 ms` budget on
+  build 662 after the per-node write reduction, and the `5292.835 ms` 0%
+  release wait decomposed into a 7.4 ms decoder settle plus a main-actor
+  delivery gap (metric split landed in 660). What remains is the *new-issue*
+  terminal decode cost itself, `209-242 ms` against the separate `100 ms`
+  gate on 662 — a release-seek priming path is in progress behind
+  `AISS_RELEASE_SEEK_PRIMING`.
 - Keep waveform work unchanged unless a distinguishing measurement contradicts
   the current result: its build 653 Metal encode-submit maximum was
   `0.1525 ms` in the representative-project session.
@@ -166,15 +164,12 @@ proof and logs in Git or `ios/Reports/`.
   `presented_generation_lag_max` waveform fields, and decide between "the
   playing clock never reached the surface", "it reached the surface with a
   constant sampled offset" and "only SwiftUI settle work moved it".
-- Separate the dense 1000-subtitle stress lane from product acceptance until
-  its staged 30-minute media and 12-second launch override agree. Do not treat
-  its 1999-row materialization or vector-budget failures as representative
-  project behavior before that fixture is corrected.
-- Repair the five physical XCUITest preconditions before using their result as
-  product evidence: rewind before playback assertions, use the current
-  playhead identifier, branch on edit-mode controls, establish a visible
-  software keyboard before hiding it, and validate clip-handle orientation and
-  hit routing before the gesture.
+- The five original XCUITest precondition repairs landed (660/661) and the
+  suite executes 9/9. Remaining harness preconditions are narrower: the trim
+  and retime handles report stale resident-page frames during physical
+  gestures (log lane materialization identity plus content offset at query
+  time to decide), and the keyboard lanes were blocked by the promoted scrub
+  surface swallowing accessibility — hidden in 663, physical re-run decides.
 
 ### Performance
 

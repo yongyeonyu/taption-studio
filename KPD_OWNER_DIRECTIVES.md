@@ -1,58 +1,13 @@
 # KPD 오너 지시 트랙
 
 > **이 문서의 범위 — [KPD_DEBUG_PROMPT.md](KPD_DEBUG_PROMPT.md)와 겹치지 않는다.**
-> 덱스 프롬프트는 타임라인 결함 5개(표시 증명·Metal 계약·벡터 스파이크·0% 종료 지연·테스트
-> 하네스)를 다루고, 이 문서는 오너가 직접 지시한 계약·구조·UI·음성인식을 다룬다.
-> **덱스 프롬프트를 수정하지 말 것.**
+> 덱스 프롬프트는 타임라인 결함 5개를 다루고, 이 문서는 오너가 직접 지시한
+> 계약·구조·UI·음성인식을 다룬다. **덱스 프롬프트를 수정하지 말 것.**
 
-- 기준: `main` = `9d2ac76cd` / `AppVersion.current` = `01.06.24` / iPad build `656`
-- **미완료 작업만 남긴다.** 랜딩된 항목은 릴리스 노트(`RELEASE_v01.06.23.md`,
-  `RELEASE_v01.06.24.md`)와 Git이 기록한다
-- 근거 로그: `TaptionLogs-20260729-001210.txt.gz` 세션 `BAB05BBD` (build 656 실기기)
-
----
-
-## ⚡ 현재 진행 중 — build 656 회귀 수정 (2트랙 병렬)
-
-656 실기기에서 오너가 확인한 것: **멈춤 해소 ✅ / 자막 에디터 수정 ✅ / 미니맵 프레임 정렬 ✅**
-(`global_playhead_delta` 전건 0). 그러나 656 배치가 만든 회귀 4건이 발견됐다.
-
-### 트랙 1 — 타임라인 동기화 (진행 중)
-
-| # | 증상 | 확정/유력 원인 |
-|---|---|---|
-| 1·4 | **클립 세그먼트가 드래그 중 아예 안 움직임** (오너 정정: "늦게"가 아니라 "정지") | 투영 콜백은 240샘플 배치로 정상 발화 — **계산과 레이어 적용 사이 단절.** 클립 박스가 리테인드 번역에 실리지 않고 릴리스-커밋 SwiftUI 상태를 기다리는 구조 추정 |
-| 2 | "이상한 줌 배율에서" 세그먼트 애니메이션 | **LOD(`render_quality`) 재빌드가 핀치 중 임계값에서 발화** + 암시적 애니메이션. 656 로그: 재빌드 10건 중 render_quality 6건, 전부 핀치 구간 |
-| 3 | 줌 후 드래그해야 정상, **하이라이트 2군데** | 줌 릴리스 시 정적 표면·하이라이트가 옛 지오메트리 잔존. 이전엔 geometry 재빌드가 우연히 청소 |
-| — | 모드 A drawable 대기 | `drawable_wait_ms` p50 5.94 / max **14.78ms** (177 stall 기록). 공표 합격선(<4.167) 미달 → **기본값 모드 B 전환 진행** |
-
-핵심 계측 공백(수정과 함께 봉합 중): **`surface_frame_match`가 핀치에만 있고 드래그에 없어서**
-클립 정지가 계측을 통과했다. 드래그 경로에 per-lane presented-frame 검증 추가.
-
-### 트랙 2 — 키보드 숨김 버튼 (진행 중)
-
-| # | 증상 | 유력 원인 |
-|---|---|---|
-| 7 | 편집모드 키보드 **숨김 버튼 안 됨** | `7e77d4d95`가 `resumeTextEditingAfterExplicitKeyboardHide()`를 줌 게이트 위로 올린 것이 **숨김 직후 경로에서도 발화**해 명시적 숨김을 즉시 무효화 추정. 또는 5초 래치 만료의 의미 오구현 |
-
-원칙: **명시적 숨김은 다음 명시적 편집 행위까지 유지.** 시간 만료로 키보드가 저절로
-복귀하면 안 된다. ORDER/CLOCK 불변식 테스트는 유지.
-
-**완료 후:** 소스 슬라이스 포함 전 영향 스위트 → 리뷰 → `01.06.25 (657)` 범프 →
-커밋·푸시 → iPad 설치.
-
----
-
-## 0. 오너 확정 사항
-
-| 결정 | 내용 | 상태 |
-|---|---|---|
-| GPU 정지 | 킬스위치 A/B 측정 먼저 | ✅ 656 실기기 데이터 확보. 모드 A 불합격 → **B 전환 중** |
-| 음성인식 | Apple 경로 청킹부터 | 계측 랜딩, 픽스처 대기 (5절) |
-| 작업 배분 | 독립 그룹만 병렬 | 유효 |
-
-> ⚠️ 병렬 실행 시 빌드 직렬화 락 필수 (`/tmp/.taption-build.lock` mkdir 스핀).
-> 동시 다중 xcodebuild가 디스크를 채워 전 셸을 교착시킨 전력.
+- 기준: `main` = `d86239900` / `AppVersion.current` = `01.06.31` / iPad build `663`
+- **미완료 작업만 남긴다.** 랜딩된 항목은 릴리스 노트와 Git이 기록한다
+  (657~663 = `RELEASE_v01.06.25.md` ~ `RELEASE_v01.06.31.md`)
+- 최근 판정 근거: `handoff/01.06.29-661-*`, `handoff/01.06.30-662-*` summary
 
 ---
 
@@ -84,10 +39,10 @@
 13. **웨이브폼 길이 = 동영상 길이** 항상 일치
 14. **프레임→시간 양자화 함수**로 웨이브폼도 프레임 단위 정렬
 
-### 표면 확장 (15~16) — ✅ 구현 랜딩, 실기기 확인 완료
+### 표면 확장 (15~16)
 
-15. 글로벌 세그먼트(화면박스·빨간 줄)도 싱크 대상 → `ca8a53234` 랜딩, 656 로그 delta 전건 0
-16. 자막 에디터 중앙 고정 포커싱 (시작=맨 위, 중간=중앙, 끝=맨 하단) → 랜딩, 오너 확인 ✅
+15. 글로벌 세그먼트(화면박스·빨간 줄)도 싱크 대상
+16. 자막 에디터 중앙 고정 포커싱 (시작=맨 위, 중간=중앙, 끝=맨 하단)
 
 **동기화 대상 표면은 6개다.** 프레임 기준: 동영상 프레임, 혼합 소스는 **최대 fps**.
 시간↔프레임 변환은 기존 API(`FrameClockSync.*`, `FrameTimeQuantizer.rate(for:)`)만 사용.
@@ -95,80 +50,62 @@
 > ⚠️ `FrameTimeQuantizer.seconds(from:)`는 양자화 함수가 아니다 — `CMTimeGetSeconds` +
 > 가드뿐, fps를 받지 않는다. (A-1 참조)
 
+**현재 상태:** 드래그 경로는 661에서 4레인 일치 실기기 PASS. 재생·시크 경로 미검증(A-2).
+
 ---
 
 ## 2. 계약 대비 공백 — 잔여
 
-### A-1. 웨이브폼 길이가 프레임 양자화를 거치지 않음 (계약 13·14 위반)
+### A-1. `seconds(from:)` 오용 감사
 
-`Core/Release/Media/AudioWaveformExtractor.swift:163` —
-`duration = FrameTimeQuantizer.seconds(from: asset.duration)`은 양자화되지 않은 실수 초.
-타임라인 `totalFrames`는 프레임 반올림. GPU 셰이더가 둘을 비율 매핑하므로
-**웨이브폼 오른쪽 끝이 마지막 프레임에 착지하지 않는다** (30fps·180.017s에서 ≈0.49프레임).
+웨이브폼 duration 양자화 자체는 랜딩됨(`SourceDurationQuantization`, fps 없으면 fail-closed).
 
-- [ ] `duration`을 프레임 경계로 스냅 (`FrameClockSync.frameCount` → `.time`)
-- [ ] `framesPerSecondHint` 필수 승격 또는 nil 시 fail-closed. **기본값 30fps 대체 금지**
-- [ ] `FrameTimeQuantizer.seconds(from:)` 오용처 전수 조사
-- 참고: 외부 조사 R-1(OTIO 소유권 모델, Apache-2.0 코드 채택 가능)이 구조적 해법.
-  peaks는 소스 도메인 소유 + 클립은 source_range 창 (6-B절)
+- [ ] `FrameTimeQuantizer.seconds(from:)` 사용처 **21개 파일 전수 감사** — 양자화가 필요한
+      자리에 쓰였는지, 단순 초 변환인지 분류
 
-### A-2. 검증에서 빠진 표면 (계약 3·4)
+### A-2. 검증에서 빠진 경로 (계약 3·4)
 
-- [ ] **비디오 미리보기** 동기화 검증 편입 (계약 3) — 여전히 미계측
-- [ ] 드래그·재생·시크의 per-lane 검증 → **트랙 1이 드래그 경로 작업 중**, 재생·시크 잔여
+- [ ] **재생·시크** per-lane 프레임 검증 (드래그는 661 PASS)
+- [ ] 비디오 레인 +2 프레임 선행 — 662 `lane_frame_span=2` FAIL. **진행 중**
 
 ### A-5. 단일 변수 승격 (계약 8)
 
-- [ ] `TimelinePresentationPacket`(`TimelineScenePresentation.swift:41`)을 단일 진실로 승격,
-      6표면 전부 글로벌 함수 하나로 결선. **새 자료구조 금지**
+- [ ] `TimelinePresentationPacket`을 단일 진실로 승격, 6표면 전부 글로벌 함수 하나로 결선.
+      **새 자료구조 금지** (C-1로 `Core/Engine/Presentation/`에 이동됨)
 - [ ] `nleTimelinePrimaryFPS`가 혼합 소스에서 **최대 fps**로 해석되는지 확인
 - ⚠️ 외부 조사 R-4: Chromium도 **lock-free가 아니라 블로킹 스냅샷 복사**다. lock-free 전제 금지
 
 ---
 
-## 3. UI 회귀 — 잔여 (오너 판단 대기)
+## 3. UI — 오너 판단 대기
 
-### B-1-잔여. 빨간 점선 글로우 제거 확인
-
-1pt 지시에 맞춰 글로우(radius 1.5)를 제거했다 — **오너 명시 지시가 아니었으므로 실기기
-확인 필요.** 되돌릴 지점: `SubtitleBoundarySnapFeedback.swift` 한 곳.
-
-- [ ] 실기기에서 빨간 점선 1pt 육안 확인, 글로우 필요 여부 판단
-
-### B-3-잔여. 스크럽/정지 표면 불일치 — 오너 판단 필요 9항목
-
-30개 대조 중 12건 정렬 완료(`4f1a4824a`), 잔여는 **기존 테스트된 계약 변경이 필요**해
-임의 처리하지 않았다: gap 행 선택 크롬 / 액티브 강조 개수(1행 vs 2행) / gap 행 화자 레인 /
-타임태그 테두리·구분선 / 소스 라벨 앵커 / 마커 카운트 배지 / gap 액션 버튼 /
-스크롤 인디케이터 동작.
-
-- [ ] 각 항목 배송 목록 기준 통일 여부 오너 판단
+- [ ] **빨간 점선 글로우**: 1pt 코어 + radius 1.5 글로우로 복원된 상태. 실기기 육안 확인
+- [ ] **B-3 스크럽/정지 표면 불일치 9항목**: 오너가 "전부 배송 목록 기준 통일" 확정했고
+      661 표면 승격으로 대부분 흡수됨. **승격 후 실제로 남은 불일치가 있는지 재대조 필요**
+- [ ] **화이트모드·편집기 시각 변경분** 실기기 육안 (대비 교정 196건 랜딩, 수치는 통과)
 
 ---
 
 ## 4. 구조 개편 — 잔여
 
-### C-1. Taption Engine 분리 및 버전 계약
+### C-1-잔여. 엔진 이관 마무리
 
-**미착수.** 이동·명명·버전 부여 작업 (재작성 아님 — `UX/Release/` 121개 중 113개가 이미
-SwiftUI/UIKit 미의존). `Core/Engine/{Frame,Presentation,Policy,Waveform,Sync}` + 
-`EngineVersion.swift` 단일 상수(**리터럴 복제 금지**, `validate_version.sh` 검증 추가).
-경계는 import 테스트로 기계 강제. `PlaybackRefreshClock`만 UIKit 프로토콜 분리 필요.
+61파일 이동은 661 완료(`Core/Engine/{Frame,Presentation,Policy,Waveform,Sync}`,
+`EngineVersion` 01.00.00 + `validate_version.sh` 게이트 + import 경계 테스트).
 
-> 실행 조건: **다른 코드 작업이 없을 때** (파일 100+ 이동, 병합 충돌 방지).
-> 이번 배치로 생긴 신규 정책 파일들(`SegmentTimelineStaticSurfaceRebuildPolicy`,
-> `TimelineDestinationGuideVisual`, `HardwareKeyboardPresumptionPolicy`,
-> `SubtitleEditorBoundaryFocusPolicy`)도 이관 대상이다.
+- [ ] 당시 다른 트랙이 점유 중이라 빠진 정책 파일 이관:
+      `HardwareKeyboardPresumptionPolicy`, `KeyboardHideContextClassifier`,
+      `KeyboardNavigationOverlayPolicy`, `EditorInputScenePolicy`, `SubtitleEditor*Policy`,
+      663 신규 `SubtitleEditorScrubSurfacePromotionPolicy`
 
 ### C-2-잔여. 고정부/변동부 분리 — 다른 표면 확대
 
-자막 트랙은 완료(`8eb62ee91`, 줌·팬 재빌드 0건 + 회귀 수정 트랙 1 진행 중).
-**나머지 표면에는 분리가 없다:** `ruler` / `waveform` / `clip_strip` / `video_preview` /
-`subtitle_editor` / `chrome`.
+자막 트랙 완료. **나머지 표면에는 분리가 없다:** `ruler` / `waveform` / `clip_strip` /
+`video_preview` / `subtitle_editor` / `chrome`.
 
 - [ ] 각 표면에 `SegmentTimelineStaticSurfaceRebuildLedger.registerSurface(role:)` +
       `recordRebuild(role:)` 결선 (2줄씩 — role 상수는 이미 존재)
-- [ ] 미착수 1건: `SubtitleTimelineStaticTextRasterCache.CacheKey`가 `pixelWidth` 포함으로
+- [ ] `SubtitleTimelineStaticTextRasterCache.CacheKey`가 `pixelWidth` 포함이라
       **줌 스텝마다 글리프 타일 재래스터.** 폭을 빼면 말줄임이 잘림으로 바뀌는 회귀 발생 —
       별도 설계 필요(내재 폭 래스터 + 컴포지트 클립 + 말줄임 재현)
 
@@ -181,8 +118,8 @@ SwiftUI/UIKit 미의존). `Core/Engine/{Frame,Presentation,Policy,Waveform,Sync}
 
 ### C-4. 자막 인덱스 재구축 억제
 
-자료구조(`FrameClockSegmentIndex`)는 오너 지시 그대로 이미 구현·목표 달성(조회 0.0435ms).
-**문제는 재구축**: 한 세션 107회 / 미완료 17회.
+자료구조(`FrameClockSegmentIndex`)는 구현·목표 달성(조회 0.0435ms). **문제는 재구축**:
+한 세션 107회 / 미완료 17회.
 
 - [ ] 증분 갱신 — 자막 1개 편집에 646개 통째 재구축 금지. timing-only 보존 경로가
       실제로 타는지 계측
@@ -196,8 +133,8 @@ SwiftUI/UIKit 미의존). `Core/Engine/{Frame,Presentation,Policy,Waveform,Sync}
 | 안 | 내용 | 판정 재료 |
 |---|---|---|
 | 0 | 현행+수정 (베이스라인) | **먼저 측정** |
-| 1 | 핫패스 SwiftUI 제거 | `settle_materialization_ms` max 332ms 겨냥. B-3 구조 소멸 부가 이득 |
-| 2 | 전 표면 단일 Metal | 오너 의견 부합. ⚠️ 외부 조사 R-8: **GPU 텍스트+AX 공존 선례 없음** — 위험 상향 |
+| 1 | 핫패스 SwiftUI 제거 | `settle_materialization_ms` max 332ms 겨냥 |
+| 2 | 전 표면 단일 Metal | 오너 의견 부합. ⚠️ R-8: **GPU 텍스트+AX 공존 선례 없음** — 위험 상향 |
 | 3 | native 코어 | 단독 효과 8% 미만 — 안 1·2 결합 시만 |
 | 4 | 디스플레이링크 단일 라이터 | 안 1·2와 조합 |
 
@@ -208,105 +145,76 @@ SwiftUI/UIKit 미의존). `Core/Engine/{Frame,Presentation,Policy,Waveform,Sync}
 
 ---
 
-## 5-B. 🔒 스피치 로드맵 — 오너 확정 (2026-07-29)
+## 5. 음성인식 — 잔여
 
-**목표: Whisper 인식률·타이밍 정확도 향상 + DL 기반 자막 분할·합침 규칙.**
+### 5-A. 성능 결함 (기기 FAIL, 미해결)
+
+- [ ] **인식 완료 후 재생 하트비트**: p95 94ms / max 181ms (합격선 50 / 120).
+      662 계측이 범인 지목 = `subtitle_segment_vector_render` + 미귀속 178ms.
+      전체 재빌드 0·잔여 인식 작업 0으로 무혐의 확정. **저줌 노드 밀도 정책이 오너 결정 사항(D-1)**
+
+### 5-B. 스피치 로드맵 — 오너 확정 (2026-07-29)
+
+S1(디코드 컨텍스트)·S2(단어 타임스탬프·VAD 에지 스냅·프레임 양자화)·S3-L1/L2(결정론 규칙 +
+Apple NaturalLanguage 경계)는 661 랜딩, 기기 게이트 PASS.
 
 | 단계 | 내용 | 상태 |
 |---|---|---|
-| S1 인식률 | 8초 컨텍스트 기아 수정 (60~180s 디코드 윈도우 + 히스테리시스 + `<|startofprev|>` 문맥 프롬프트) | 트랙 5 진행 중 |
-| **S2 타이밍** | ① WhisperKit **단어 타임스탬프(DTW)** 활성화 → 자막 경계를 단어 경계에 ② **VAD 스피치 에지 스냅** (30fps 폴백 버그는 트랙 3이 수정 완료, `NLECutBoundarySubtitleAlignment` 인프라 재사용) ③ 프레임 양자화 통과 | **🔒 오너 확정 — 트랙 5 완료 직후 착수** |
-| **S3 분할·합침 L1·L2** | L1 결정론: CPS·최대 줄길이·최소/최대 지속·짧은 갭 병합 (기존 `TaptionSubtitlePolicy`·short-caption merge 감사 후 확장) / L2 언어학: **Apple NaturalLanguage**(온디바이스 DL, 한국어 지원, 라이선스·다운로드 無)로 문장·절 경계에 분할점 | **🔒 오너 확정 — S2와 동일 트랙** |
-| S3-L3 개인화 | 오너의 수동 분할·병합 편집을 학습 신호로 (기존 `SubtitleLearning` 게이트 패턴) | 후속 — S2·S3 결과 후 |
-| S4 LoRA | 인식률 도메인 적응. 파이프라인: 오너 교정 자막+오디오 쌍 → LoRA 훈련 → 병합 → `whisperkittools` CoreML 변환 → 앱 모델 카탈로그 배포. Whisper·WhisperKit MIT — 유료 앱 OK | 후속 — **🔒 훈련 환경 = Mac 로컬 MLX 확정** (비용 0, 데이터 기기 밖 유출 없음). ⚠️ 분할·합침은 LoRA 대상 아님(S3가 담당), LoRA는 인식률 전용 |
+| S3-L3 개인화 | 오너의 수동 분할·병합 편집을 학습 신호로 (기존 `SubtitleLearning` 게이트 패턴) | 후속 — 미착수 |
+| S4 LoRA | 인식률 도메인 적응. 오너 교정 자막+오디오 → LoRA → `whisperkittools` CoreML 변환 → 모델 카탈로그. Whisper·WhisperKit MIT — 유료 앱 OK | 후속 — **🔒 훈련 = Mac 로컬 MLX 확정**. ⚠️ 분할·합침은 LoRA 대상 아님(S3 담당) |
 
-## 5-C. 🔴 658 실기기 A/B 판정 — aggregated 기본 경로 제품 FAIL (2026-07-29)
+### 5-C. 프로브 판독 — 픽스처 확보됨, 판독 미실행
 
-동일 28분 실음성 프록시(1,692s)·large 모델·VAD 동일(799.5s/1,323 ranges) 조건:
+28분 실음성 프록시로 A/B 인프라는 갖춰졌다(덱스가 4~5개 레인 동시 실행 가능).
 
-| | aggregated (658 컴파일 기본) | legacy (`AISS_WHISPER_AGGREGATED_DECODE=0`) |
-|---|---|---|
-| 인식 자막 | **3개** (208/209 창 무산출) | **730개** |
-| RTF | 0.036 (182s 창이 ~1.6s에 종료) | 0.158 |
-| 60초 절단 | 3개 | 25개 |
-
-두 aggregated 실행이 **정확히 같은 3개 큐**(최소 11s 창만 산출, 55/182s 대형 창 전멸).
-dropped/duplicate 0 → 필터가 아니라 디코드 무산출. 시뮬 179/179는 플랜 구조만 검증.
-근거: `handoff/01.06.26-658-*/reports/stt-ab-comparison.json`.
-
-- [x] 대응 1: 660에서 컴파일 기본 legacy 롤백 (aggregated는 `=1` opt-in) — **랜딩·기기 확인**
-- [x] 대응 2: 근본원인 2층 확정·수정 랜딩(661) — ① WhisperKit first-token 검사가 prefill 위치에서 실행(658 수정,
-      660 기기에서 폴백 0 확인) ② `TimestampRulesFilter`가 `prefix(3)` 프로브 탓에 프롬프트 창에서 자기 비활성
-      → EOT 무억제 → 창당 빈 lump 세그먼트(660 옵트인 런 61/61 프롬프트 창 전멸, 무프롬프트 창은 정상).
-      661 수정: 프롬프트 조건화 별도 옵트인(`AISS_WHISPER_PROMPT_CONTEXT`, 기본 off) + 필터 재주입(legacy/R1
-      단어장 경로 포함) + 전멸 시 무프롬프트 재디코드 페일오픈. **판정 필드 `decoder_loops_per_encoder_window`
-      (3=결함/20+=정상), 다음 옵트인 기기 런이 게이트**
-- [ ] 658 부수 FAIL: legacy 장영상 인식 **완료 후** 재생 하트비트 p95 103ms·max 178ms (합격선 50/120)
-      — 730자막 로드 후 메인스레드 정체, 인식과 별개 성능 결함 (미착수)
-- [x] 하네스 `missing_whisper_vad_shared_clip_audio_cache_record`: 앱 발화 정상, 게이트가 cold-cache 전제라
-      구조적 실패 — 하네스 기대가 낡음(덱스 쪽 수정 사항으로 통보 필요)
-- Apple confidence·iCloud export는 전제미충족 (하네스에 Apple 실인식 lane·인앱 Export 동작 없음)
-
-### 660 사이클 판정 (2026-07-29)
-- XCUI 0→9건 실행 (하네스 수리 입증). 0/50/100% 드래그·멀티터치 핀치·핀치/팬 2종 PASS.
-- **파형 레인 동결 근본원인 확정·수정(661)**: 파형 전용 GPU 씬 호스트 `updateUIView`가 SwiftUI 패스마다
-  `fallbackTime`을 커밋 시간으로 되감음 → 라이브 드래그 중 커밋 프레임(0 포함)에 동결, release에서만 재동기.
-  656 retained 리팩터에서 도입. 661 = 지오메트리 전용 경로 + 뮤테이션 검증 핀 7종 + `lane_clock_ids`.
-- **6.41초 "첫 드래그 블록" 재분류**: 지배 요인은 XCUITest 언스코프 전체 앱 AX 스냅샷(~720ms×6)+1초 폴링.
-  실제 앱은 터치 후 85ms 응답. 잔여 제품 신호 = 드래그 중 미귀속 메인스레드 440ms(661에서 명명 스코프 계측)
-  + 스크럽 커밋 핸드오프의 view-update 중 상태수정 경고(바이섹트 후보 2곳, 기기 A/B 필요).
-  제품 게이트는 신규 `project_open_to_first_pan_callback_ms`.
-- 키보드 2건 = 하네스(조기 반환 가드 과잉·행 탐색) — 661 수리 포함. 연필 진입·키보드 유지 130초는 제품 정상 확인.
-
-## 5. 음성인식 — 픽스처 대기
-
-계측(`stt_window_accuracy_probe`)은 랜딩(`278bc2d8f`). Apple 제어점 조사 완료
-(재시작·버퍼 분할·`finalize(through:)` 가능, 내부 seam 조회 불가).
-**확정 사실: 현재 두 엔진 모두 히스테리시스 구간이 없다** (`overlapMerge`는 VAD 패딩이지
-윈도우 오버랩이 아님. 전 플래너가 맞닿은 윈도우 생성).
-
-- [ ] **차단 해제 조건: 오너가 정확도 저하를 관찰한 실제 긴 영상으로 Apple 1회 + Whisper 1회
-      인식 실행** (저장소 픽스처는 전부 합성 톤/무음)
 - [ ] 프로브 판독: 경계 결함(dropped/duplicate 몰림 → 윈도우 늘림) vs
       드리프트(confidence 하강 → 줄임/리셋). `(job_id, window_index)`별 최대 `probe_revision`
-- [ ] 분류 후 Apple 청킹 도입, A/B로 우위 증명 (나쁘면 도입 안 함)
-- [ ] Whisper 전략 A/B — 10분은 `window600Seconds`로 코드 수정 없이 시험 가능
-- [ ] Apple `mean_confidence` 실기기 확인 (`confidence_sample_count=0`이면 프리셋 속성
-      추가 여부는 오너 판단)
+- [ ] Apple 청킹 도입 여부 판단, A/B로 우위 증명 (나쁘면 도입 안 함)
+- [ ] Apple `mean_confidence` 실기기 확인 — **하네스에 Apple 실인식 lane이 없음**(선행 필요)
+- [ ] 인앱 iCloud 로그 Export 동작 — **하네스에 없음**(선행 필요)
 
 ---
 
 ## 6. 열린 관찰 항목
 
-### D-1. 벡터 노드 500개 임계점
+### D-1. 저줌 벡터 노드 밀도 — 🔴 오너 결정 필요
 
-654 로그: 노드 1~50에서 `max_ms` p50 0.122 → 501+에서 4.987 (113/128 실패).
-**fixture 결함(30분 미디어 vs 12초 오버라이드)과 무관한 대표 프로젝트 490노드 1건(4.335ms)이
-곡선 위에 있다** — fixture를 고쳐도 비례 관계는 남는다. 덱스 프롬프트 3항과 공유.
-`mean_ms`는 예산 안(스파이크이지 상시 비용 아님).
+490노드급은 662 실기기 PASS(4.167ms 내). 662가 노드당 CA 쓰기 12개 → 이동 시 위치 1개로
+축소(시뮬 p95 −32~42%). 컬링은 원래 존재(이진 윈도우 + bbox).
 
-- [ ] 트랙 1 수정 후 1,000자막 재측정: **벡터 예산 검사 전건 통과 목표**
+- [ ] **저줌에서 636~658노드를 그리는 상시 비용**(패스당 2.6~2.9ms)이 재생 하트비트 FAIL의
+      지목 범인. **저줌에서 자막 블록을 몇 개까지 그릴지는 화면 밀도 결정 = 오너 확정 사항**
 - 외부 조사 R-5: 뷰포트 앵커 희소 구조+bbox 컬링이 선례. **노드 풀링은 선례 못 찾음** — 자체 설계
 
-### D-4-잔여. 계측 신뢰성
+### D-2. 스크럽 커밋 view-update 경고
 
-헬스 게이트(100ms) 랜딩. 잔여:
+스크럽 커밋 핸드오프 직후 SwiftUI "Modifying state during view update" 발생(660 xcresult
+타임스탬프로 위치 확정, 파형 적용 경로는 무혐의). 바이섹트 후보 2곳. **진행 중**
+
+### D-3. 트림·리타임 핸들 stale resident page
+
+XCUI가 보고한 핸들 frame `{-5481.5, ...}`. AX 변환 계산 자체는 무결 증명됨(663 테스트).
+남은 가설 = 물리 제스처 중 재머티리얼라이즈 게이트로 resident page가 라이브 오프셋보다 뒤처짐.
+
+- [ ] 쿼리 시점의 lane materialization identity + contentOffset 동시 로깅으로 판별
+
+### D-4. 계측 신뢰성
 
 - [ ] `background_build_elapsed_ms` 시간 기준 검증 (자막 0개 인덱스가 270.9ms로 기록)
 - [ ] 전 계측 시간 기준 단일 `CACurrentMediaTime()` 델타 통일 + 시작 시각 동봉
 
 ---
 
-## 6-B. 외부 NLE 조사 결과 (요약 — 근거는 `9d2ac76cd` 이전 판 참조)
+## 6-B. 외부 NLE 조사 결과 (참조 — 근거는 `9d2ac76cd` 이전 판)
 
 | # | 결론 | 적용 |
 |---|---|---|
-| R-1 ✅ | OTIO 소유권 분리 (Apache-2.0, **코드 채택 가능**): MediaReference가 available_range 소유, 트림=source_range 쓰기 1회 | A-1 구조 해법. peaks 캐시 키는 미디어 동일성, available_range.start 앵커, 범위 밖 조회 처리 |
-| R-2 ✅ | BBC `.dat`: 고정 헤더+평탄 배열, 뷰포트 pread 가능. **파일당 1줌레벨**, 성기게만 데시메이트 가능 | peaks 디스크 캐시 포맷 |
+| R-1 ✅ | OTIO 소유권 분리 (Apache-2.0, **코드 채택 가능**): MediaReference가 available_range 소유, 트림=source_range 쓰기 1회 | peaks 소스 도메인 소유 구조 |
+| R-2 ✅ | BBC `.dat`: 고정 헤더+평탄 배열, 뷰포트 pread 가능. **파일당 1줌레벨** | peaks 디스크 캐시 포맷 |
 | R-3 ✅ | Ardour: 모델=full double, **래스터라이저 직전 뷰포트 변환**. 32767px 임계는 Cairo 잔재 | `content_width` 문제 (C-5) |
 | R-4 ✅ | Chromium cc/RenderingNG 스냅샷 발행 (BSD-3). **lock-free 아님 — 블로킹 복사** | 계약 8 설계 (A-5) |
 | R-5 ✅ | cc PictureLayerTiling + Ardour bbox 컬링. 멀티스케일 타일링=출하된 LOD | D-1. 풀링 선례는 없음 |
-| R-6 ⚠️ | OTIO RationalTime은 double 쌍 — 정수 유리수 아님. **정확성은 양자화 단계에서 복구** | 현행 `FrameTimeQuantizer.rate` 정수 유리수 방식 **유지가 정답** |
+| R-6 ⚠️ | OTIO RationalTime은 double 쌍 — 정수 유리수 아님 | 현행 `FrameTimeQuantizer.rate` 정수 유리수 방식 **유지가 정답** |
 | R-7 ❌ | UI 경계 비용: 전 주장 기각 — **우리 실측이 유일한 증거.** 안 1 vs 2는 A/B로만 | C-5 |
 | R-8 ❌ | GPU 텍스트+AX 공존: 검증 통과 0건 — **선례 없음 = 안 2 위험 상향** | C-5 |
 | R-9 ❌ | 장문 STT: 검증 통과 0건 — 우리 프로브 데이터가 유일한 근거 | 5절 |
@@ -325,43 +233,31 @@ dropped/duplicate 0 → 필터가 아니라 디코드 무산출. 시뮬 179/179�
 
 ---
 
-## 7-B. 🔒 야간 오너 확정 로그 (2026-07-29 01:40~02:00)
+## 8. 🔴 오너 결정 대기 (전부 여기 모음)
 
-객관식 확정:
+| # | 항목 | 배경 |
+|---|---|---|
+| 1 | **Whisper aggregated 기본 재승격 여부** | 658에 "오늘 밤 바로 기본" 확정 → 기기 A/B FAIL(3 대 730)로 660에서 legacy 롤백. 661에서 근본원인 2층 수정, 옵트인 런 627개 회복. 재승격은 오너 판단 |
+| 2 | **저줌 자막 블록 표시 개수** | D-1. 재생 하트비트 FAIL의 범인. 밀도 = 화면 디자인 결정 |
+| 3 | 실기기 육안 4건 | 화이트모드 색상 / 빨간 점선 글로우 / 편집기 시각 변경분 / 승격된 스크럽 표면 |
+| 4 | B-3 잔여 불일치 재대조 | "전부 배송 목록 기준 통일" 확정됨. 승격 후 실제 잔여 확인 필요 |
+| 5 | 출시 클로즈아웃 | 라이선스 패킷 승인 · 지원/개인정보 페이지 게시(원고 준비됨) · 스크린샷 12장 · Connect 입력 |
+| 6 | 외부 앱 호환 확인 | LumaFusion 열기 · Final Cut 왕복 |
+| 7 | `AGENTS.md:19` Sol-only 문구 | 서브에이전트 운용과 충돌. "타임라인 코어는 단독 진행"으로 완화 정리 여부 |
 
-| 항목 | 확정 |
-|---|---|
-| B-3 잔여 불일치 | **전부 배송 목록 기준 통일** |
-| 에디터 표면 구조 | **드래그 뷰(리테인드 스크럽 표면)를 상시 표면으로 승격** — 표면 교체 소멸, 정지 시에도 동일 표면. 스타일은 배송 목록 기준. 편집 진입 시에만 편집용 목록 |
-| Whisper 새 디코드 | **오늘 밤 바로 기본** (구경로 플래그 복귀 가능) |
-| KPD_DEBUG_PROMPT 잔여 | **KPD가 오늘 밤 흡수** — 0% 줌 릴리즈 디코더 5.29s, 벡터 스파이크 격리 잔여 |
-| 빨간 점선 | **1pt + radius 1.5 은은한 글로우 복원** (웨이브B 진행) |
-| 화이트모드 보색 | **같은 계열 어두운 변형** |
-| C-1 엔진 분리 | **오늘 밤 단독 슬롯 진행** |
-
-신규 보고·지시 (진행 배정):
-
-- 자막 세그먼트 리사이즈 잔상 제거 → 웨이브B
-- 키보드 숨김 즉시 반응 / 하이라이트 시 캐럿 표시 / 스페셜 "←→" 한 칸 이동 미동작 → 키보드 트랙
-- "파형 불러오는 중" 텍스트 줌 스케일 고정 → 웨이브B
-- 에디터: 타임태그 시작만·인플레이스 전문 팝업·소스라벨 우측 일렬(자막 폭 최대화)·마커 팝업(챕터/메모 2줄, 다중은 아래 스택, 에디터 프레임 1px 밀착)·상단 파일명(비디오 파일명 스타일)·"자막:xx개" +2pt·프로젝트 목록 양쪽 여백 → 에디터 트랙
-- 편집모드 줌 위젯 가로폭 = 스페셜 위젯 폭 → **미배정 큐** (Q1 존 해제 후)
-- 에디터 표면 승격 → **미배정 큐** (에디터 트랙 랜딩 후 전용 트랙)
-
-## 8. 실행 순서
+## 9. 실행 순서
 
 ```
-[지금] 트랙 1 (타임라인 동기화) + 트랙 2 (키보드 숨김) → 657 → 실기기 확인
-[다음] A-1 (웨이브폼 양자화 — 덱스 파형 작업과 조율) · A-2 잔여 · C-4
-[단독] C-1 (엔진 분리 — 다른 작업 없을 때)
-[이후] C-2 확대 · C-3 · A-5
-[마지막] C-5 (구조안 평가 — 결함 0 + 계측 신뢰 확보 후)
-[병렬 상시] 5절 (음성인식 — 오너 픽스처 제공 시)
+[진행 중] 화살표 겹침 · 비디오 레인 +2 · 릴리스 시크 단축 · D-2 경고 → 664
+[다음]   A-2 재생·시크 검증 · C-4 인덱스 증분 · D-3 판별 로깅
+[이후]   A-5 단일 변수 승격 · C-1 잔여 이관 · C-2 확대 · C-3
+[대기]   5-A 하트비트 (오너 결정 2 필요) · 5-C 프로브 판독 (Apple lane 선행)
+[마지막] C-5 구조 재검토 (결함 0 + 계측 신뢰 확보 후)
 ```
 
 ## 부록 — 잔여 위생
 
-- [ ] `AGENTS.md:19` `Sol-only workflow`("다른 에이전트 위임 금지")와 서브에이전트 운용 충돌 —
-      오너 확정("독립 그룹만 병렬")에 맞춰 "타임라인 코어는 단독 진행"으로 완화 정리 (오너 결정)
 - [ ] `run_beta_device_test.sh:538` `ENV_JSON`에 `AISS_METAL_PRESENT_MODE` 키 추가
       (B 암 자동화용 — 현재 수동 launch만 가능)
+- [ ] 하네스 게이트 `missing_whisper_vad_shared_clip_audio_cache_record`가 cold-cache
+      전제라 구조적 실패 — 덱스 쪽 기대값 갱신 필요 (앱 발화는 정상 확인됨)
