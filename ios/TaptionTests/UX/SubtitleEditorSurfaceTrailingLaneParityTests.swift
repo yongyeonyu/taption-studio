@@ -155,10 +155,11 @@ struct SubtitleEditorSurfaceTrailingLaneParityTests {
         #expect(overlay.contains("allowsHitTesting(false)"))
     }
 
-    /// 1-B: normal mode never arms the overlay, and the scrub surface — the
-    /// normal-mode transcript — still resolves its time cells through the
-    /// shared policy with the edit-mode override explicitly off.
-    @Test func ScrubSurfacePresentationKeepsNormalModeTimeTags() throws {
+    /// Promotion (owner 07-29): the scrub surface renders in edit mode too, so
+    /// its time cells forward the panel's own mode flag through the shared
+    /// policy — never a hardcoded normal-mode override. Both surfaces resolve
+    /// the same cells (start-only in edit mode per 1-A) from one call.
+    @Test func ScrubSurfacePresentationForwardsThePanelTimeTagMode() throws {
         let panelSource = try sourceText("Taption/UI/Release/SubtitleEditorPanelView.swift")
         let presentation = try sourceSlice(
             in: panelSource,
@@ -166,7 +167,12 @@ struct SubtitleEditorSurfaceTrailingLaneParityTests {
             to: "let visibleTimeCellCount"
         )
 
-        #expect(presentation.contains("usesEditModeRowPresentation: false"))
+        #expect(
+            presentation.contains(
+                "usesEditModeRowPresentation: usesEditModeRowPresentation"
+            )
+        )
+        #expect(!presentation.contains("usesEditModeRowPresentation: false"))
         #expect(presentation.contains("settingsShowsStart:"))
         #expect(presentation.contains("settingsShowsEnd:"))
     }

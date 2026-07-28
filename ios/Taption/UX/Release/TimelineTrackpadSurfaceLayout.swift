@@ -98,6 +98,40 @@ nonisolated struct TimelineTrackpadSurfaceLayout: Equatable {
     }
 }
 
+/// Owner (07-29): "편집 모드 들어갔을 때 줌 위젯이 스페셜 위젯의 가로폭만큼 키워줘.
+/// 지금은 작네."
+///
+/// In edit mode the zoom toolbar and the special (trackpad) widget share one
+/// column: both landscape-editing frame slots span `controlMinX…50`
+/// (`EditorFrameLayout.landscapeEditingPercentRects`), so their SLOT widths
+/// are already a single shared token (`landscapeEditingControlRailWidth`).
+/// The rendered zoom row, however, used to cap its buttons at 24pt and center
+/// the leftover — visibly narrower than the special widget below it. This
+/// policy sizes the four buttons from the slot itself so the rendered row
+/// fills the special widget's full width; change the shared rail width and
+/// both widgets move together.
+nonisolated enum LandscapeEditingZoomWidgetMetrics {
+    static let horizontalPadding: CGFloat = 2
+    static let buttonSpacing: CGFloat = 3
+    static let minimumButtonSize: CGFloat = 14
+    static let verticalInset: CGFloat = 2
+
+    /// Square button side that makes `toolButtonCount` buttons plus spacing
+    /// span the full slot width, clamped by the slot height. When the height
+    /// clamp wins, the buttons stay square and the row still distributes them
+    /// across the full width (flexible cells in the view).
+    static func buttonSize(slotSize: CGSize) -> CGFloat {
+        let buttonCount = CGFloat(TimelineTrackpadSurfaceLayout.toolButtonCount)
+        let widthDriven = (
+            slotSize.width
+                - horizontalPadding * 2
+                - buttonSpacing * (buttonCount - 1)
+        ) / buttonCount
+        let heightDriven = slotSize.height - verticalInset * 2
+        return max(minimumButtonSize, min(widthDriven, heightDriven))
+    }
+}
+
 nonisolated enum TimelineSpecialControlColumnExtensionPolicy {
     static func bottomExtensionToKeyboardTop(
         isPortraitIntegratedEditMode: Bool,

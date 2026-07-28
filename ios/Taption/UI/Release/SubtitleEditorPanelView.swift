@@ -421,7 +421,12 @@ struct SubtitleEditorPanelView: View {
                                             scrollToVisibleTarget(animated: false)
                                         }
 
-                                        if !hidesTopActions {
+                                        if SubtitleEditorScrubSurfacePromotionPolicy
+                                            .mountsRetainedTranscript(
+                                                isPromoted: Self.usesPromotedScrubSurface,
+                                                usesEditModeRowPresentation:
+                                                    usesEditModeRowPresentation
+                                            ) {
                                             SubtitleEditorScrubTranscriptView(
                                                 sourceName: sourceName,
                                                 subtitlesRevision: subtitlesRevision,
@@ -437,6 +442,8 @@ struct SubtitleEditorPanelView: View {
                                                     textSizeStep:
                                                         editorInterfaceSettings.textSizeStep,
                                                     hidesTimeTags: hidesTimeTags,
+                                                    usesEditModeRowPresentation:
+                                                        usesEditModeRowPresentation,
                                                     viewportIndexGeneration:
                                                         viewportWindowCache.installedIndexGeneration,
                                                     visualState:
@@ -462,6 +469,9 @@ struct SubtitleEditorPanelView: View {
                                                 panelBackground: UIColor(
                                                     editorInterfaceSettings.palette.panelBackground
                                                 ),
+                                                promotionState:
+                                                    scrubTranscriptPromotionState,
+                                                scrollDriver: scrollDriver,
                                                 rowPresentation: { segment in
                                                     scrubTranscriptRowPresentation(
                                                         for: segment,
@@ -771,15 +781,15 @@ struct SubtitleEditorPanelView: View {
         let hidesCentiseconds = editorInterfaceSettings.textSizeStep >= 3
         // B-3 parity: the scrub surface and the shipping row resolve their
         // time cells through the same policy call, so the edit-mode start-only
-        // rule (owner 07-29 1-A) cannot apply to one surface only. This
-        // surface is normal-mode-only, so it always passes
-        // `usesEditModeRowPresentation: false`.
+        // rule (owner 07-29 1-A) cannot apply to one surface only. Promotion
+        // mounts this surface in edit mode too, so it forwards the panel's own
+        // mode flag — the two surfaces always agree on the rendered cells.
         let timeDisplay = SubtitleRowTimeLabelPolicy.display(
             startSeconds: segment.start,
             endSeconds: segment.end,
             fps: timelineMarkersFPS,
             rendersTimeTags: !hidesTimeTags,
-            usesEditModeRowPresentation: false,
+            usesEditModeRowPresentation: usesEditModeRowPresentation,
             settingsShowsStart: editorInterfaceSettings.showsSubtitleStartTime,
             settingsShowsEnd: editorInterfaceSettings.showsSubtitleEndTime,
             format: editorInterfaceSettings.subtitleTimeDisplayFormat,
@@ -1232,6 +1242,73 @@ struct SubtitleEditorPanelView: View {
         guard let activeID = effectiveActiveSubtitleID else { return nil }
         guard activeID != activeEditingSubtitleEditorID else { return nil }
         return activeID
+    }
+
+    /// Owner (07-29): the retained scrub transcript is the always-on surface.
+    /// Resolved once per process; `AISS_EDITOR_SCRUB_SURFACE_ALWAYS=0`
+    /// restores the legacy transient (normal-mode-only) surface.
+    static let usesPromotedScrubSurface =
+        SubtitleEditorScrubSurfacePromotionPolicy.isPromotedInProcess
+
+    /// Edit mode exposes the live shipping row through the promoted surface:
+    /// the caret, the 1-B in-place overlay and keyboard text editing all
+    /// render there. The editing row wins over the playhead highlight.
+    private var scrubSurfaceExposedRowID: UUID? {
+        guard SubtitleEditorScrubSurfacePromotionPolicy.exposesLiveFocusRow(
+            isPromoted: Self.usesPromotedScrubSurface,
+            usesEditModeRowPresentation: usesEditModeRowPresentation
+        ) else { return nil }
+        return activeEditingSubtitleEditorID ?? effectiveActiveSubtitleID
+    }
+
+    private var scrubTranscriptPromotionState:
+        SubtitleEditorScrubTranscriptPromotionState {
+        let exposedRowID = scrubSurfaceExposedRowID
+        return SubtitleEditorScrubTranscriptPromotionState(
+            isPromoted: Self.usesPromotedScrubSurface,
+            usesEditModeRowPresentation: usesEditModeRowPresentation,
+            mirroredActiveSubtitleID: renderedActiveSubtitleID
+                ?? renderedSelectedSubtitleID,
+            exposedRowID: exposedRowID,
+            exposedRowExtensionHeight: exposedRowID.map(
+                scrubSurfaceExposedRowExtensionHeight(for:)
+            ) ?? 0
+        )
+    }
+
+    /// 1-B: the exposed window must include the in-place overlay's downward
+    /// growth past the windowed row band, or the promoted surface would clip
+    /// the overlay's tail on long subtitles.
+    private func scrubSurfaceExposedRowExtensionHeight(
+        for exposedRowID: UUID
+    ) -> CGFloat {
+        guard exposedRowID == highlightFullTextOverlaySubtitleID,
+              let segment = subtitles.first(where: { $0.id == exposedRowID }),
+              !segment.isGap else {
+            return 0
+        }
+        let fontSize = EditorTextScaleMetrics.editorFontSize(
+            for: editorInterfaceSettings
+        )
+        let windowedRowHeight: CGFloat
+        if let range = viewportWindowCache.verticalRange(for: exposedRowID) {
+            windowedRowHeight = max(1, range.maxY - range.minY)
+        } else {
+            windowedRowHeight =
+                SubtitleEditorPanelLayoutMetrics.singleLineRowHeight
+        }
+        return SubtitleEditorScrubSurfacePromotionPolicy.exposedRowExtensionHeight(
+            fullTextLineCount: SubtitleLineDisplayPolicy.displayLines(
+                for: segment.text,
+                maxLines: Int.max
+            ).count,
+            windowedRowHeight: windowedRowHeight,
+            lineHeight: SubtitleEditorSpeakerLaneLayout.subtitleLineHeight(
+                fontSize: fontSize
+            ),
+            lineSpacing: SubtitleEditorPanelLayoutMetrics.subtitleLineSpacing,
+            overlayVerticalPadding: 2
+        )
     }
 
     @ViewBuilder

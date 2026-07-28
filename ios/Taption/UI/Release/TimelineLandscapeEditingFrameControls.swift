@@ -102,77 +102,100 @@ struct TimelineLandscapeEditingZoomWidgetFrameView: View {
 
     var body: some View {
         GeometryReader { proxy in
-            let horizontalPadding: CGFloat = 2
-            let buttonSpacing: CGFloat = 3
-            let buttonSize = min(
-                24,
-                max(14, min((proxy.size.width - (horizontalPadding * 2) - (buttonSpacing * 3)) / 4, proxy.size.height - 4))
+            // Owner (07-29): the zoom row fills the special widget's width.
+            // Button sizing and the shared slot width both come from
+            // `LandscapeEditingZoomWidgetMetrics` /
+            // `landscapeEditingControlRailWidth`, so resizing the special
+            // column resizes this row with it. The old local 24pt button cap
+            // centered a ~109pt strip inside the wider slot.
+            let buttonSize = LandscapeEditingZoomWidgetMetrics.buttonSize(
+                slotSize: proxy.size
             )
             let defaultIconSize = buttonSize * (15.0 / 28.0)
-            HStack(spacing: buttonSpacing) {
-                SegmentToolButton(
-                    systemName: "plus",
-                    accessibilityID: "button.trackpad.zoom_in",
-                    accessibilityLabel: "Zoom subtitle segments in",
-                    size: buttonSize,
-                    iconSizeOverride: defaultIconSize
-                ) {
-                    updateZoom(viewportWidth: proxy.size.width, tool: "zoom_in") {
-                        context.zoomState.wrappedValue.zoomIn()
+            HStack(spacing: LandscapeEditingZoomWidgetMetrics.buttonSpacing) {
+                zoomButtonCell {
+                    SegmentToolButton(
+                        systemName: "plus",
+                        accessibilityID: "button.trackpad.zoom_in",
+                        accessibilityLabel: "Zoom subtitle segments in",
+                        size: buttonSize,
+                        iconSizeOverride: defaultIconSize
+                    ) {
+                        updateZoom(viewportWidth: proxy.size.width, tool: "zoom_in") {
+                            context.zoomState.wrappedValue.zoomIn()
+                        }
                     }
                 }
-                SegmentToolButton(
-                    systemName: "minus",
-                    accessibilityID: "button.trackpad.zoom_out",
-                    accessibilityLabel: "Zoom subtitle segments out",
-                    size: buttonSize,
-                    iconSizeOverride: defaultIconSize
-                ) {
-                    updateZoom(viewportWidth: proxy.size.width, tool: "zoom_out") {
-                        context.zoomState.wrappedValue.zoomOut()
+                zoomButtonCell {
+                    SegmentToolButton(
+                        systemName: "minus",
+                        accessibilityID: "button.trackpad.zoom_out",
+                        accessibilityLabel: "Zoom subtitle segments out",
+                        size: buttonSize,
+                        iconSizeOverride: defaultIconSize
+                    ) {
+                        updateZoom(viewportWidth: proxy.size.width, tool: "zoom_out") {
+                            context.zoomState.wrappedValue.zoomOut()
+                        }
                     }
                 }
-                SegmentToolButton(
-                    systemName: "triangle",
-                    accessibilityID: "button.trackpad.one_frame_scale",
-                    accessibilityLabel: "Show \(Int(editorInterfaceSettings.zoomWindowDurationSeconds.rounded())) seconds zoom scale",
-                    iconAccentColor: editorInterfaceSettings.palette.accentAlert,
-                    borderAccentColor: editorInterfaceSettings.palette.accentAlert,
-                    size: buttonSize,
-                    iconSizeOverride: defaultIconSize
-                ) {
-                    updateZoom(viewportWidth: proxy.size.width, tool: "one_frame_scale", forceCenterPlayhead: true) {
-                        let totalDuration = context.videoState.duration > 0
-                            ? context.videoState.duration
-                            : Double(context.timelineTotalFrames) / context.videoState.normalizedFPS
-                        context.zoomState.wrappedValue.setVisibleDuration(
-                            seconds: editorInterfaceSettings.zoomWindowDurationSeconds,
-                            totalDuration: totalDuration,
-                        probeSource: "landscape_editing_frame_controls.one_frame_scale"
-                        )
+                zoomButtonCell {
+                    SegmentToolButton(
+                        systemName: "triangle",
+                        accessibilityID: "button.trackpad.one_frame_scale",
+                        accessibilityLabel: "Show \(Int(editorInterfaceSettings.zoomWindowDurationSeconds.rounded())) seconds zoom scale",
+                        iconAccentColor: editorInterfaceSettings.palette.accentAlert,
+                        borderAccentColor: editorInterfaceSettings.palette.accentAlert,
+                        size: buttonSize,
+                        iconSizeOverride: defaultIconSize
+                    ) {
+                        updateZoom(viewportWidth: proxy.size.width, tool: "one_frame_scale", forceCenterPlayhead: true) {
+                            let totalDuration = context.videoState.duration > 0
+                                ? context.videoState.duration
+                                : Double(context.timelineTotalFrames) / context.videoState.normalizedFPS
+                            context.zoomState.wrappedValue.setVisibleDuration(
+                                seconds: editorInterfaceSettings.zoomWindowDurationSeconds,
+                                totalDuration: totalDuration,
+                            probeSource: "landscape_editing_frame_controls.one_frame_scale"
+                            )
+                        }
                     }
                 }
-                SegmentTextToolButton(
-                    title: "\(zoomPercent)%",
-                    accessibilityID: "button.trackpad.fit_timeline",
-                    accessibilityLabel: "Fit timeline",
-                    accentColor: editorInterfaceSettings.palette.infoAccentColor,
-                    borderColor: editorInterfaceSettings.palette.infoAccentColor,
-                    size: buttonSize,
-                    fontSize: max(6, buttonSize * 0.28)
-                ) {
-                    beginZoomToolInteractionIfNeeded()
-                    context.zoomState.wrappedValue.fitToView(probeSource: "landscape_editing_frame_controls.fit_button")
-                    context.viewportState.wrappedValue.resetToFit()
-                    logTrackpadToolInteraction("fit_timeline")
+                zoomButtonCell {
+                    SegmentTextToolButton(
+                        title: "\(zoomPercent)%",
+                        accessibilityID: "button.trackpad.fit_timeline",
+                        accessibilityLabel: "Fit timeline",
+                        accentColor: editorInterfaceSettings.palette.infoAccentColor,
+                        borderColor: editorInterfaceSettings.palette.infoAccentColor,
+                        size: buttonSize,
+                        fontSize: max(6, buttonSize * 0.28)
+                    ) {
+                        beginZoomToolInteractionIfNeeded()
+                        context.zoomState.wrappedValue.fitToView(probeSource: "landscape_editing_frame_controls.fit_button")
+                        context.viewportState.wrappedValue.resetToFit()
+                        logTrackpadToolInteraction("fit_timeline")
+                    }
                 }
             }
-            .padding(.horizontal, horizontalPadding)
+            .padding(
+                .horizontal,
+                LandscapeEditingZoomWidgetMetrics.horizontalPadding
+            )
             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .center)
             .background(editorInterfaceSettings.palette.toolbarBackground)
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("toolbar.trackpad.zoom")
         }
+    }
+
+    /// Flexible cell: even when the slot height clamps the square button size,
+    /// the four cells still distribute across the special widget's full width.
+    private func zoomButtonCell(
+        @ViewBuilder content: () -> some View
+    ) -> some View {
+        content()
+            .frame(maxWidth: .infinity)
     }
 
     private var zoomPercent: Int {

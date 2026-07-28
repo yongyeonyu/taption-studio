@@ -1,4 +1,5 @@
 import CoreGraphics
+import Foundation
 import Testing
 @testable import Taption
 
@@ -386,5 +387,71 @@ struct TimelineTrackpadSurfaceLayoutTests {
                 hasSubtitleSplitDraft: false
             ) == .none
         )
+    }
+
+    // MARK: - Owner (07-29): edit-mode zoom widget width == special widget width
+
+    /// The edit-mode zoom toolbar and the special widget occupy one shared
+    /// column: both landscape-editing slots span the same horizontal band, so
+    /// changing `landscapeEditingControlRailWidth` moves both together.
+    @Test func editModeZoomWidgetSlotSpansTheSpecialWidgetWidth() throws {
+        let rects = EditorFrameLayout.landscapeEditingPercentRects
+        let zoom = try #require(rects[.zoomWidget])
+        let special = try #require(rects[.specialButtons])
+
+        #expect(zoom.minX == special.minX)
+        #expect(zoom.maxX == special.maxX)
+        #expect(
+            zoom.maxX - zoom.minX
+                == EditorFrameLayout.landscapeEditingControlRailWidth
+        )
+    }
+
+    /// The rendered zoom row fills the slot: when the slot height allows, the
+    /// four buttons plus spacing consume the full slot width — the old
+    /// `min(24, …)` cap that centered a narrower strip is rejected.
+    @Test func editModeZoomButtonsFillTheSharedSlotWidth() {
+        let slot = CGSize(width: 136, height: 50)
+        let buttonSize = LandscapeEditingZoomWidgetMetrics.buttonSize(slotSize: slot)
+        let rowWidth = CGFloat(TimelineTrackpadSurfaceLayout.toolButtonCount) * buttonSize
+            + CGFloat(TimelineTrackpadSurfaceLayout.toolButtonCount - 1)
+                * LandscapeEditingZoomWidgetMetrics.buttonSpacing
+            + LandscapeEditingZoomWidgetMetrics.horizontalPadding * 2
+
+        #expect(buttonSize > 24)
+        #expect(abs(rowWidth - slot.width) < 0.001)
+
+        // Height clamp keeps buttons square without shrinking below the floor.
+        let shortSlot = CGSize(width: 136, height: 20)
+        let clamped = LandscapeEditingZoomWidgetMetrics.buttonSize(slotSize: shortSlot)
+        #expect(
+            clamped == shortSlot.height
+                - LandscapeEditingZoomWidgetMetrics.verticalInset * 2
+        )
+        let tinySlot = CGSize(width: 40, height: 12)
+        #expect(
+            LandscapeEditingZoomWidgetMetrics.buttonSize(slotSize: tinySlot)
+                == LandscapeEditingZoomWidgetMetrics.minimumButtonSize
+        )
+    }
+
+    /// Source pin: the edit-mode zoom view derives its sizing from the shared
+    /// metrics and distributes flexible cells across the full width; the local
+    /// 24pt cap must not come back. Normal mode is untouched.
+    @Test func editModeZoomViewUsesTheSharedWidthMetrics() throws {
+        let source = try String(
+            contentsOf: URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .appendingPathComponent(
+                    "Taption/UI/Release/TimelineLandscapeEditingFrameControls.swift"
+                ),
+            encoding: .utf8
+        )
+        #expect(source.contains("LandscapeEditingZoomWidgetMetrics.buttonSize"))
+        #expect(source.contains(".frame(maxWidth: .infinity)"))
+        #expect(!source.contains("min(\n                24,"))
+        #expect(!source.contains("min(24,"))
     }
 }

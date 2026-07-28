@@ -7,6 +7,10 @@ struct SubtitleEditorScrubTranscriptLayoutKey: Equatable {
     let panelWidthPixels: Int
     let textSizeStep: Int
     let hidesTimeTags: Bool
+    /// Owner (07-29) promotion: the surface renders in edit mode too, where
+    /// the row packets pin the start-only time tag (1-A). A mode flip moves
+    /// this key so stale normal-mode packets cannot survive into edit mode.
+    let usesEditModeRowPresentation: Bool
     /// Identifies which viewport index produced the row heights this surface
     /// snapshotted. Without it the surface kept the synchronous approximate
     /// heights forever, because the width-aware exact index installs
@@ -14,6 +18,23 @@ struct SubtitleEditorScrubTranscriptLayoutKey: Equatable {
     /// resting disagreed on row height.
     let viewportIndexGeneration: Int
     let visualState: SubtitleEditorScrubTranscriptVisualStateKey
+}
+
+/// Owner (07-29) promotion inputs resolved by the panel and pushed into the
+/// retained host on every update. Everything here is equality-guarded inside
+/// the host, so a resting re-render costs comparisons only.
+struct SubtitleEditorScrubTranscriptPromotionState {
+    let isPromoted: Bool
+    let usesEditModeRowPresentation: Bool
+    /// The row whose selection chrome the surface paints while no scrub drive
+    /// is live (at rest the shipping list owns selection truth).
+    let mirroredActiveSubtitleID: UUID?
+    /// Edit mode: the live shipping row (caret / 1-B overlay / text editing)
+    /// exposed through a transparent mask window.
+    let exposedRowID: UUID?
+    /// Extra window height below the exposed row band for the 1-B overlay's
+    /// downward growth.
+    let exposedRowExtensionHeight: CGFloat
 }
 
 typealias SubtitleEditorScrubTranscriptRowPresentationProvider =
@@ -77,6 +98,10 @@ struct SubtitleEditorScrubTranscriptView: UIViewRepresentable {
     let subtitles: [SubtitleSegment]
     let layoutKey: SubtitleEditorScrubTranscriptLayoutKey
     let panelBackground: UIColor
+    let promotionState: SubtitleEditorScrubTranscriptPromotionState
+    /// Mirror source: the shipping list's scroll driver. Promoted surfaces
+    /// register on it so at-rest scrolling moves both surfaces in one turn.
+    let scrollDriver: SubtitleEditorScrollDriver?
     let rowPresentation:
         SubtitleEditorScrubTranscriptRowPresentationProvider
 
@@ -89,6 +114,7 @@ struct SubtitleEditorScrubTranscriptView: UIViewRepresentable {
             panelBackground: panelBackground,
             rowPresentation: rowPresentation
         )
+        view.configurePromotion(promotionState, scrollDriver: scrollDriver)
         return view
     }
 
@@ -103,6 +129,7 @@ struct SubtitleEditorScrubTranscriptView: UIViewRepresentable {
             panelBackground: panelBackground,
             rowPresentation: rowPresentation
         )
+        view.configurePromotion(promotionState, scrollDriver: scrollDriver)
     }
 }
 
@@ -815,6 +842,32 @@ final class SubtitleEditorScrubTranscriptHostView:
     private var activeSubtitleID: UUID?
     private var lastLaidOutSize: CGSize = .zero
     private var pendingHandoffHide: DispatchWorkItem?
+    // Owner (07-29) promotion state. Defaults describe the legacy transient
+    // surface so a kill-switched session behaves exactly as before.
+    private var isPromoted = false
+    private var usesEditModeRowPresentation = false
+    private var exposedRowID: UUID?
+    private var exposedRowExtensionHeight: CGFloat = 0
+    private weak var mirrorScrollDriver: SubtitleEditorScrollDriver?
+    /// True between the first intermediate scrub transaction and the release
+    /// frame: the bus owns the offset and at-rest mirroring stands aside.
+    private var isScrubDriveActive = false
+    private let exposureMaskLayer = CAShapeLayer()
+    /// 240Hz budget proof (promotion tests): counts full row-packet rebuilds.
+    /// A resting reconfigure with an unchanged layout key must not move it.
+    private(set) var packetRebuildCount = 0
+
+    var presentedRowCount: Int {
+        presentations.count
+    }
+
+    var restsVisibleForTesting: Bool {
+        alpha == 1
+    }
+
+    var hasExposureMaskForTesting: Bool {
+        layer.mask != nil
+    }
 
     override init(frame: CGRect) {
         let layout = UICollectionViewFlowLayout()
@@ -875,6 +928,7 @@ final class SubtitleEditorScrubTranscriptHostView:
             pendingHandoffHide?.cancel()
             pendingHandoffHide = nil
             self.layoutKey = layoutKey
+            packetRebuildCount += 1
             presentations = subtitles.map(rowPresentation)
             rowHeights = presentations.map { max(1, $0.rowHeight) }
             var accumulatedHeight: CGFloat = 0
@@ -890,10 +944,133 @@ final class SubtitleEditorScrubTranscriptHostView:
                 }
             )
             activeSubtitleID = nil
-            alpha = 0
+            // Promotion: the surface rests visible — a layout rebuild must not
+            // flash it out. Legacy keeps the transient alpha lifecycle.
+            alpha = SubtitleEditorScrubSurfacePromotionPolicy
+                .surfaceRestsVisible(isPromoted: isPromoted) ? 1 : 0
             collectionView.reloadData()
             flowLayout.invalidateLayout()
             setNeedsLayout()
+        }
+    }
+
+    /// Equality-guarded promotion update: at rest this is comparisons only.
+    func configurePromotion(
+        _ state: SubtitleEditorScrubTranscriptPromotionState,
+        scrollDriver: SubtitleEditorScrollDriver?
+    ) {
+        isPromoted = state.isPromoted
+        usesEditModeRowPresentation = state.usesEditModeRowPresentation
+        guard isPromoted else {
+            if layer.mask != nil { layer.mask = nil }
+            return
+        }
+        if alpha != 1 {
+            alpha = 1
+        }
+        if SubtitleEditorScrubSurfacePromotionPolicy.mirrorsShippingScroll(
+            isPromoted: isPromoted
+        ), mirrorScrollDriver !== scrollDriver {
+            mirrorScrollDriver = scrollDriver
+            scrollDriver?.onScrollOffsetChangedForScrubMirror = { [weak self] offsetY in
+                self?.applyMirroredContentOffset(offsetY)
+            }
+            if let offsetY = scrollDriver?.currentContentOffsetY {
+                applyMirroredContentOffset(offsetY)
+            }
+        }
+        if !isScrubDriveActive, activeSubtitleID != state.mirroredActiveSubtitleID {
+            applyMirroredSelection(state.mirroredActiveSubtitleID)
+        }
+        let exposureChanged = exposedRowID != state.exposedRowID
+            || abs(exposedRowExtensionHeight - state.exposedRowExtensionHeight) > 0.5
+        exposedRowID = state.exposedRowID
+        exposedRowExtensionHeight = state.exposedRowExtensionHeight
+        if exposureChanged {
+            updateExposureMask()
+        }
+    }
+
+    /// At rest the shipping list is the scroll authority; the retained
+    /// transcript translates to the identical offset inside the same KVO turn.
+    private func applyMirroredContentOffset(_ offsetY: CGFloat) {
+        guard isPromoted, !isScrubDriveActive else { return }
+        let contentHeight = flowLayout.sectionInset.top
+            + rowHeightSum
+            + flowLayout.sectionInset.bottom
+        let maximumOffsetY = max(0, contentHeight - collectionView.bounds.height)
+        let targetY = min(max(0, offsetY), maximumOffsetY)
+        if abs(collectionView.contentOffset.y - targetY) > 0.01 {
+            UIView.performWithoutAnimation {
+                collectionView.setContentOffset(
+                    CGPoint(x: 0, y: targetY),
+                    animated: false
+                )
+            }
+        }
+        updateExposureMask()
+    }
+
+    /// Selection chrome mirror for the resting surface. Positioning stays with
+    /// the shipping list — only the painted focus row moves here.
+    private func applyMirroredSelection(_ nextID: UUID?) {
+        let previousIndex = activeSubtitleID.flatMap { indexByID[$0] }
+        activeSubtitleID = nextID
+        if let previousIndex,
+           presentations.indices.contains(previousIndex),
+           previousIndex != nextID.flatMap({ indexByID[$0] }) {
+            collectionView.deselectItem(
+                at: IndexPath(item: previousIndex, section: 0),
+                animated: false
+            )
+        }
+        if let nextID, let nextIndex = indexByID[nextID] {
+            collectionView.selectItem(
+                at: IndexPath(item: nextIndex, section: 0),
+                animated: false,
+                scrollPosition: []
+            )
+        }
+        updateExposureMask()
+    }
+
+    /// Even-odd mask that windows the live shipping focus row (edit mode).
+    /// O(1): two rects from the precomputed row offsets.
+    private func updateExposureMask() {
+        guard SubtitleEditorScrubSurfacePromotionPolicy.exposesLiveFocusRow(
+            isPromoted: isPromoted,
+            usesEditModeRowPresentation: usesEditModeRowPresentation
+        ),
+        let exposedRowID,
+        let index = indexByID[exposedRowID],
+        rowHeights.indices.contains(index),
+        bounds.width > 0,
+        bounds.height > 0 else {
+            if layer.mask != nil {
+                layer.mask = nil
+            }
+            return
+        }
+        let rowMinY = flowLayout.sectionInset.top
+            + rowMidpointOffsets[index]
+            - rowHeights[index] / 2
+            - collectionView.contentOffset.y
+        let windowRect = CGRect(
+            x: 0,
+            y: rowMinY,
+            width: bounds.width,
+            height: rowHeights[index] + max(0, exposedRowExtensionHeight)
+        )
+        let path = UIBezierPath(rect: bounds)
+        path.append(UIBezierPath(rect: windowRect))
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        exposureMaskLayer.frame = bounds
+        exposureMaskLayer.fillRule = .evenOdd
+        exposureMaskLayer.path = path.cgPath
+        CATransaction.commit()
+        if layer.mask !== exposureMaskLayer {
+            layer.mask = exposureMaskLayer
         }
     }
 
@@ -921,9 +1098,17 @@ final class SubtitleEditorScrubTranscriptHostView:
         // input-to-display path.
         collectionView.layoutIfNeeded()
         if let activeSubtitleID,
-           let index = indexByID[activeSubtitleID] {
+           let index = indexByID[activeSubtitleID],
+           isScrubDriveActive || !isPromoted {
+            // Legacy (and a live scrub drive) re-centers on geometry change.
+            // A promoted resting surface keeps the shipping list's mirrored
+            // offset instead of yanking the viewport back to the focus row.
             centerRow(at: index)
+        } else if isPromoted,
+                  let offsetY = mirrorScrollDriver?.currentContentOffsetY {
+            applyMirroredContentOffset(offsetY)
         }
+        updateExposureMask()
     }
 
     func collectionView(
@@ -972,6 +1157,14 @@ final class SubtitleEditorScrubTranscriptHostView:
               transaction.presentationSource.isTimelineScrub else {
             return
         }
+        // Promotion: the edit-mode transcript is mirror-driven — the shipping
+        // list center-follows every boundary and its scroll KVO moves this
+        // surface in the same turn. Consuming the bus here too would race it.
+        guard SubtitleEditorScrubSurfacePromotionPolicy.consumesScrubTransactions(
+            usesEditModeRowPresentation: usesEditModeRowPresentation
+        ) || !isPromoted else {
+            return
+        }
         #if DEBUG
         guard !ActiveSubtitleVisualTransactionDebugPolicy.skips(
             .subtitleEditor,
@@ -979,15 +1172,22 @@ final class SubtitleEditorScrubTranscriptHostView:
         ) else { return }
         #endif
         if transaction.isFinal {
+            isScrubDriveActive = false
             collectionView.layer.removeAllAnimations()
             applyFocusedRow(from: transaction)
-            // The final root selection is published immediately before this
-            // leaf event, but SwiftUI positions the shipping list on the next
-            // update turn. Retain the identical transcript briefly so the
-            // handoff cannot flash the pre-scrub scroll position.
-            scheduleHideAfterFinalSelectionHandoff()
+            if SubtitleEditorScrubSurfacePromotionPolicy.hidesAfterFinalScrubHandoff(
+                isPromoted: isPromoted
+            ) {
+                // Legacy transition: the final root selection is published
+                // immediately before this leaf event, but SwiftUI positions the
+                // shipping list on the next update turn. Retain the identical
+                // transcript briefly so the handoff cannot flash the pre-scrub
+                // scroll position, then stand down.
+                scheduleHideAfterFinalSelectionHandoff()
+            }
             return
         }
+        isScrubDriveActive = true
         pendingHandoffHide?.cancel()
         pendingHandoffHide = nil
         applyFocusedRow(from: transaction)
@@ -1178,5 +1378,6 @@ final class SubtitleEditorScrubTranscriptHostView:
         UIView.performWithoutAnimation {
             collectionView.setContentOffset(target, animated: false)
         }
+        updateExposureMask()
     }
 }

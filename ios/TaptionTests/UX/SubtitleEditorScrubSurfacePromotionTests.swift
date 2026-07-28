@@ -1,0 +1,333 @@
+import Foundation
+import Testing
+import UIKit
+@testable import Taption
+
+/// Owner (07-29): the retained scrub transcript is promoted to the subtitle
+/// editor's always-on surface ("자막에디터는 스크롤 될 때랑 멈췄을 때 ui가 바뀌면
+/// 안된다"). These tests pin the promotion policy truth table, the kill
+/// switch (`AISS_EDITOR_SCRUB_SURFACE_ALWAYS=0` restores the legacy transient
+/// surface) and the 240Hz resting budget: a resting reconfigure must reuse the
+/// row-presentation packets instead of rebuilding them per frame.
+struct SubtitleEditorScrubSurfacePromotionTests {
+    @Test func KillSwitchDefaultsToPromotedAndZeroDisables() {
+        #expect(SubtitleEditorScrubSurfacePromotionPolicy.isPromoted(environment: [:]))
+        #expect(
+            SubtitleEditorScrubSurfacePromotionPolicy.isPromoted(
+                environment: ["AISS_EDITOR_SCRUB_SURFACE_ALWAYS": "1"]
+            )
+        )
+        #expect(
+            !SubtitleEditorScrubSurfacePromotionPolicy.isPromoted(
+                environment: ["AISS_EDITOR_SCRUB_SURFACE_ALWAYS": "0"]
+            )
+        )
+        #expect(
+            SubtitleEditorScrubSurfacePromotionPolicy.killSwitchKey
+                == "AISS_EDITOR_SCRUB_SURFACE_ALWAYS"
+        )
+    }
+
+    @Test func PromotedSurfaceMountsInBothModesLegacyOnlyInNormalMode() {
+        #expect(
+            SubtitleEditorScrubSurfacePromotionPolicy.mountsRetainedTranscript(
+                isPromoted: true,
+                usesEditModeRowPresentation: false
+            )
+        )
+        #expect(
+            SubtitleEditorScrubSurfacePromotionPolicy.mountsRetainedTranscript(
+                isPromoted: true,
+                usesEditModeRowPresentation: true
+            )
+        )
+        #expect(
+            SubtitleEditorScrubSurfacePromotionPolicy.mountsRetainedTranscript(
+                isPromoted: false,
+                usesEditModeRowPresentation: false
+            )
+        )
+        #expect(
+            !SubtitleEditorScrubSurfacePromotionPolicy.mountsRetainedTranscript(
+                isPromoted: false,
+                usesEditModeRowPresentation: true
+            )
+        )
+    }
+
+    /// The stopped ↔ scrubbing contract: promoted surfaces rest visible and
+    /// never stand down after the release frame; legacy keeps the transient
+    /// show/hide lifecycle.
+    @Test func PromotedSurfaceRestsVisibleAndSkipsTheFinalHandoffHide() {
+        #expect(SubtitleEditorScrubSurfacePromotionPolicy.surfaceRestsVisible(isPromoted: true))
+        #expect(!SubtitleEditorScrubSurfacePromotionPolicy.surfaceRestsVisible(isPromoted: false))
+        #expect(
+            !SubtitleEditorScrubSurfacePromotionPolicy.hidesAfterFinalScrubHandoff(
+                isPromoted: true
+            )
+        )
+        #expect(
+            SubtitleEditorScrubSurfacePromotionPolicy.hidesAfterFinalScrubHandoff(
+                isPromoted: false
+            )
+        )
+        #expect(SubtitleEditorScrubSurfacePromotionPolicy.mirrorsShippingScroll(isPromoted: true))
+        #expect(!SubtitleEditorScrubSurfacePromotionPolicy.mirrorsShippingScroll(isPromoted: false))
+    }
+
+    /// Scrub ownership split: normal mode keeps the bus-driven retained flow;
+    /// edit mode is mirror-driven (the shipping list center-follows and owns
+    /// the live caret/overlay row), so the transcript must not consume the bus
+    /// a second time there.
+    @Test func EditModeIsMirrorDrivenNormalModeConsumesTheBus() {
+        #expect(
+            SubtitleEditorScrubSurfacePromotionPolicy.consumesScrubTransactions(
+                usesEditModeRowPresentation: false
+            )
+        )
+        #expect(
+            !SubtitleEditorScrubSurfacePromotionPolicy.consumesScrubTransactions(
+                usesEditModeRowPresentation: true
+            )
+        )
+    }
+
+    /// Edit-mode contracts (caret, 1-B in-place overlay, keyboard editing) all
+    /// render in the live shipping row, so only the promoted edit-mode surface
+    /// windows that row through its mask.
+    @Test func OnlyThePromotedEditModeSurfaceExposesTheLiveFocusRow() {
+        #expect(
+            SubtitleEditorScrubSurfacePromotionPolicy.exposesLiveFocusRow(
+                isPromoted: true,
+                usesEditModeRowPresentation: true
+            )
+        )
+        #expect(
+            !SubtitleEditorScrubSurfacePromotionPolicy.exposesLiveFocusRow(
+                isPromoted: true,
+                usesEditModeRowPresentation: false
+            )
+        )
+        #expect(
+            !SubtitleEditorScrubSurfacePromotionPolicy.exposesLiveFocusRow(
+                isPromoted: false,
+                usesEditModeRowPresentation: true
+            )
+        )
+    }
+
+    /// 1-B overlay growth: the exposed window extends past the windowed row
+    /// band by exactly the overlay's extra height, and never goes negative
+    /// when the full text already fits.
+    @Test func ExposedRowExtensionCoversTheOverlayTail() {
+        let extended = SubtitleEditorScrubSurfacePromotionPolicy.exposedRowExtensionHeight(
+            fullTextLineCount: 4,
+            windowedRowHeight: 44,
+            lineHeight: 20,
+            lineSpacing: 2,
+            overlayVerticalPadding: 2
+        )
+        // 4 * 20 + 3 * 2 + 2 * 2 = 90 → 90 − 44 = 46
+        #expect(abs(extended - 46) < 0.001)
+
+        let fits = SubtitleEditorScrubSurfacePromotionPolicy.exposedRowExtensionHeight(
+            fullTextLineCount: 1,
+            windowedRowHeight: 44,
+            lineHeight: 20,
+            lineSpacing: 2,
+            overlayVerticalPadding: 2
+        )
+        #expect(fits == 0)
+    }
+
+    // MARK: - Retained host: resting budget + visibility
+
+    /// 240Hz budget: a resting reconfigure (identical layout key) must be a
+    /// cache hit — zero row-presentation packets rebuilt, and the promoted
+    /// surface stays visible through it.
+    @MainActor
+    @Test func RestingReconfigureReusesRowPacketsAndStaysVisible() {
+        let fixture = HostFixture(subtitleCount: 12)
+        fixture.configure(revision: 1)
+        fixture.configurePromotion(editMode: false)
+        #expect(fixture.host.packetRebuildCount == 1)
+        #expect(fixture.builtPacketCount == 12)
+        #expect(fixture.host.restsVisibleForTesting)
+
+        // Resting re-renders: unchanged key → packet reuse, still visible.
+        fixture.configure(revision: 1)
+        fixture.configurePromotion(editMode: false)
+        fixture.configure(revision: 1)
+        fixture.configurePromotion(editMode: false)
+        #expect(fixture.host.packetRebuildCount == 1)
+        #expect(fixture.builtPacketCount == 12)
+        #expect(fixture.host.restsVisibleForTesting)
+
+        // A real document change rebuilds exactly once more.
+        fixture.configure(revision: 2)
+        #expect(fixture.host.packetRebuildCount == 2)
+        #expect(fixture.builtPacketCount == 24)
+        #expect(fixture.host.restsVisibleForTesting)
+    }
+
+    /// Kill switch off: the legacy surface keeps its transient lifecycle —
+    /// alpha 0 at rest, exactly as before the promotion.
+    @MainActor
+    @Test func LegacySurfaceStillRestsHidden() {
+        let fixture = HostFixture(subtitleCount: 3)
+        fixture.configure(revision: 1)
+        fixture.configurePromotion(editMode: false, isPromoted: false)
+        #expect(!fixture.host.restsVisibleForTesting)
+        #expect(!fixture.host.hasExposureMaskForTesting)
+    }
+
+    /// Edit-mode promotion masks a transparent window over the live focus row;
+    /// normal mode never masks.
+    @MainActor
+    @Test func EditModeExposureMasksTheLiveRowAndNormalModeDoesNot() {
+        let fixture = HostFixture(subtitleCount: 6)
+        fixture.host.frame = CGRect(x: 0, y: 0, width: 320, height: 480)
+        fixture.host.layoutIfNeeded()
+        fixture.configure(revision: 1, editMode: true)
+        fixture.configurePromotion(
+            editMode: true,
+            exposedRowID: fixture.segments[2].id,
+            exposedRowExtensionHeight: 12
+        )
+        #expect(fixture.host.hasExposureMaskForTesting)
+
+        // Clearing the exposed row removes the window.
+        fixture.configurePromotion(editMode: true, exposedRowID: nil)
+        #expect(!fixture.host.hasExposureMaskForTesting)
+
+        // Normal mode: no window even when a row id is offered.
+        fixture.configurePromotion(
+            editMode: false,
+            exposedRowID: fixture.segments[2].id
+        )
+        #expect(!fixture.host.hasExposureMaskForTesting)
+    }
+
+    /// Promotion inputs are equality-guarded: repeating the identical
+    /// promotion state at rest must not rebuild packets.
+    @MainActor
+    @Test func RepeatedPromotionUpdatesDoNotRebuildPackets() {
+        let fixture = HostFixture(subtitleCount: 5)
+        fixture.configure(revision: 1)
+        for _ in 0..<8 {
+            fixture.configurePromotion(editMode: false)
+        }
+        #expect(fixture.host.packetRebuildCount == 1)
+        #expect(fixture.builtPacketCount == 5)
+    }
+}
+
+// MARK: - Fixture
+
+@MainActor
+private final class HostFixture {
+    let host = SubtitleEditorScrubTranscriptHostView()
+    let segments: [SubtitleSegment]
+    private(set) var builtPacketCount = 0
+
+    init(subtitleCount: Int) {
+        segments = (0..<subtitleCount).map { index in
+            SubtitleSegment(
+                index: index,
+                start: Double(index),
+                end: Double(index) + 1,
+                text: "row \(index)"
+            )
+        }
+    }
+
+    func configure(revision: Int, editMode: Bool = false) {
+        host.configure(
+            sourceName: "fixture-source",
+            subtitles: segments,
+            layoutKey: SubtitleEditorScrubTranscriptLayoutKey(
+                subtitlesRevision: revision,
+                panelWidthPixels: 640,
+                textSizeStep: 0,
+                hidesTimeTags: false,
+                usesEditModeRowPresentation: editMode,
+                viewportIndexGeneration: 0,
+                visualState: SubtitleEditorScrubTranscriptVisualStateKey(
+                    overlappingSubtitleIDs: [],
+                    subtitleLintFindings: [:],
+                    lowConfidenceSubtitleIDs: [],
+                    unsavedSubtitleChanges: .empty,
+                    timelineMarkerFrames: [],
+                    timelineMarkersFPS: 30,
+                    interfaceSettings: EditorInterfaceSettings(),
+                    showsSpeakerIcon: false
+                )
+            ),
+            panelBackground: .black,
+            rowPresentation: { [weak self] segment in
+                self?.builtPacketCount += 1
+                return Self.packet(for: segment)
+            }
+        )
+    }
+
+    func configurePromotion(
+        editMode: Bool,
+        isPromoted: Bool = true,
+        exposedRowID: UUID? = nil,
+        exposedRowExtensionHeight: CGFloat = 0
+    ) {
+        host.configurePromotion(
+            SubtitleEditorScrubTranscriptPromotionState(
+                isPromoted: isPromoted,
+                usesEditModeRowPresentation: editMode,
+                mirroredActiveSubtitleID: segments.first?.id,
+                exposedRowID: exposedRowID,
+                exposedRowExtensionHeight: exposedRowExtensionHeight
+            ),
+            scrollDriver: nil
+        )
+    }
+
+    private static func packet(
+        for segment: SubtitleSegment
+    ) -> SubtitleEditorScrubTranscriptRowPresentation {
+        SubtitleEditorScrubTranscriptRowPresentation(
+            id: segment.id,
+            rowHeight: 44,
+            drawsSelectionChrome: true,
+            panelBackgroundColor: .black,
+            rowOverlayColor: nil,
+            selectionAppearance: SubtitleEditorScrubTranscriptSelectionAppearance(
+                fillColor: nil,
+                strokeColor: .white
+            ),
+            unselectedOverlapStrokeColor: nil,
+            startTimeText: "00:00",
+            endTimeText: nil,
+            showsTimeDivider: false,
+            timeColumnWidth: 60,
+            timeTextColor: .white,
+            timeBorderColor: .gray,
+            timeDividerColor: .gray,
+            textLines: [segment.text],
+            textColor: .white,
+            editLogText: nil,
+            editLogColor: .gray,
+            fontSize: 15,
+            lineHeight: 20,
+            showsLowConfidenceUnderline: false,
+            speakerBadges: [],
+            speakerLaneWidth: 0,
+            warningColor: nil,
+            markerColor: nil,
+            markerBadgeText: nil,
+            deleteFillColor: .darkGray,
+            deleteBorderColor: .gray,
+            deleteSymbolColor: .white,
+            gapPrimaryActionText: nil,
+            gapSecondaryActionText: nil,
+            gapActionTextColor: .white
+        )
+    }
+}

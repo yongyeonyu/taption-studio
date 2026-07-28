@@ -867,7 +867,17 @@ final class SubtitleEditorScrollDriver {
     private var movementSettleTimer: Timer?
     private var isMovementSettled = true
     var onScrollOffsetChangedForScrollbar: ((CGFloat) -> Void)?
+    /// Promoted retained scrub transcript mirror (owner 07-29). Fired from the
+    /// same KVO turn that moves the shipping list's pixels, so the transcript
+    /// can never present a different scroll position than the list beneath it.
+    var onScrollOffsetChangedForScrubMirror: ((CGFloat) -> Void)?
     var isScrollbarDragging: Bool = false
+
+    /// Live offset for late mirror registration; the KVO stream only reports
+    /// changes after the observer exists.
+    var currentContentOffsetY: CGFloat? {
+        scrollView.map { max(0, $0.contentOffset.y) }
+    }
 
     var isManualScrollActive: Bool {
         if isScrollbarDragging { return true }
@@ -967,6 +977,7 @@ final class SubtitleEditorScrollDriver {
         }
         onScrollOffsetChanged?(offsetY)
         onScrollOffsetChangedForScrollbar?(offsetY)
+        onScrollOffsetChangedForScrubMirror?(offsetY)
     }
 
     private func setMovementSettled(_ settled: Bool) {
