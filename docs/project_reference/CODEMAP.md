@@ -139,11 +139,13 @@
 - `ios/Taption/UI/Release/ContentViewModel+WaveformLoadSession.swift`
   - media-load request lifecycle, waveform/VAD cancellation, file and asset
     scheduling, player-ready gating and deferred waveform starts
+- `ios/Taption/UI/Release/ContentViewModel+WaveformResultApplication.swift`
+  - completed waveform result publication, partial-progress admission and
+    diagnostics, cached preview presentation and fallback-state reporting
 - `ios/Taption/UI/Release/ContentViewModel+Waveform.swift`
-  - shared waveform peak request dispatch, result/progress application and
-    cached preview; cache/extraction belongs to MediaSessionOwner, displayed
-    results feed render/document owners, and automation rows belong to
-    DiagnosticsOwner
+  - shared waveform peak request dispatch and priority-window resolution;
+    cache/extraction belongs to MediaSessionOwner, displayed results feed
+    render/document owners, and automation rows belong to DiagnosticsOwner
 - `ios/Taption/UI/Release/ContentViewModel+WaveformProjectPersistence.swift`
   - durable project waveform/VAD asset save, fingerprint, recovery and
     fail-closed restore paths; live waveform extraction remains in
