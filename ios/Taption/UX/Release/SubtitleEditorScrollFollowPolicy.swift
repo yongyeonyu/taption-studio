@@ -262,16 +262,146 @@ struct SubtitleEditorScrubTranscriptVisualStateKey:
     let showsSpeakerIcon: Bool
 }
 
+/// Contract 16 — the subtitle editor is centre-locked with different behaviour
+/// at the two document boundaries.
+///
+/// | 구간 | 포커싱 |
+/// |---|---|
+/// | 자막 시작 | 맨 위 |
+/// | 진행 | 아래로 내려와 중앙 고정 |
+/// | 중간 전 구간 | 중앙 고정 (행이 아니라 목록이 움직인다) |
+/// | 자막 끝 | 맨 하단 |
+///
+/// `SubtitleEditorScrubTranscriptFollowPolicy.centeredContentOffset` already
+/// produces exactly this: `max(0, …)` holds the head zone at the very top until
+/// the focused row has travelled half a viewport, and `min(…, contentHeight −
+/// viewportHeight)` holds the tail zone at the very bottom.
+///
+/// IMPORTANT!! That is only true when the scrollable content has **no head or
+/// tail padding**. A half-viewport section inset (`(viewportHeight −
+/// rowHeight) / 2` at top and bottom) is the standard trick for centring the
+/// first and last rows, and it inverts this contract: with it, row 0 renders at
+/// the viewport centre above empty space instead of at the very top, and the
+/// last row renders at the centre above empty space instead of at the bottom.
+/// Any surface that adopts this policy must publish
+/// `headContentInset`/`tailContentInset` as its own insets.
+nonisolated enum SubtitleEditorBoundaryFocusPolicy {
+    /// Owner contract 16: the first subtitle starts at the very top, so there is
+    /// no head padding to push it down to the centre.
+    nonisolated static let headContentInset: CGFloat = 0
+    /// Owner contract 16: the last subtitle lands at the very bottom, so there
+    /// is no tail padding to hold it at the centre.
+    nonisolated static let tailContentInset: CGFloat = 0
+    /// A focused row is considered centre-locked while its presented centre is
+    /// within half a row of the viewport centre.
+    nonisolated static let centerToleranceRatio: Double = 0.02
+
+    nonisolated enum AnchorZone: String, Equatable, Sendable {
+        /// Document head: centring would need a negative offset, so the list
+        /// stays pinned at 0 and the focused row rides down from the top.
+        case head
+        /// Centre-locked: the row is fixed at the viewport centre and the list
+        /// translates underneath it.
+        case centerLocked = "center_locked"
+        /// Document tail: centring would need an offset past the end, so the
+        /// list stays pinned at its maximum and the row rides down to the
+        /// bottom.
+        case tail
+    }
+
+    /// Resolved scroll offset. Delegates to the single existing implementation
+    /// so the retained transcript and the shipping list cannot diverge.
+    nonisolated static func contentOffset(
+        rowCenterY: CGFloat,
+        contentHeight: CGFloat,
+        viewportHeight: CGFloat
+    ) -> CGFloat {
+        SubtitleEditorScrubTranscriptFollowPolicy.centeredContentOffset(
+            rowCenterY: rowCenterY,
+            contentHeight: contentHeight,
+            viewportHeight: viewportHeight
+        )
+    }
+
+    nonisolated static func anchorZone(
+        rowCenterY: CGFloat,
+        contentHeight: CGFloat,
+        viewportHeight: CGFloat
+    ) -> AnchorZone {
+        let resolvedViewportHeight = max(0, viewportHeight)
+        let maximumOffset = max(0, contentHeight - resolvedViewportHeight)
+        let unclamped = rowCenterY - resolvedViewportHeight / 2
+        if unclamped <= 0 {
+            return .head
+        }
+        if unclamped >= maximumOffset {
+            return .tail
+        }
+        return .centerLocked
+    }
+
+    /// 0 = viewport top, 0.5 = centre, 1 = viewport bottom.
+    nonisolated static func focusYRatio(
+        rowCenterY: CGFloat,
+        contentOffsetY: CGFloat,
+        viewportHeight: CGFloat
+    ) -> Double {
+        let resolvedViewportHeight = max(0, viewportHeight)
+        guard resolvedViewportHeight > 0 else { return 0 }
+        let presentedCenterY = rowCenterY - contentOffsetY
+        return min(1, max(0, Double(presentedCenterY / resolvedViewportHeight)))
+    }
+
+    /// `editor_center_violation` — the focused row left the centre while the
+    /// document was long enough to hold it there. Target 0.
+    nonisolated static func isCenterViolation(
+        zone: AnchorZone,
+        focusYRatio: Double,
+        tolerance: Double = centerToleranceRatio
+    ) -> Bool {
+        guard zone == .centerLocked else { return false }
+        return abs(focusYRatio - 0.5) > max(0, tolerance)
+    }
+}
+
+/// Sampling gate for the contract-16 diagnostic. The editor resolves its
+/// viewport window on every scroll and playback tick, so only violations are
+/// reported promptly; the healthy path is rate limited instead of logging per
+/// frame.
+nonisolated enum SubtitleEditorFocusAnchorDiagnosticPolicy {
+    static let healthySampleInterval: TimeInterval = 1.0
+    static let violationSampleInterval: TimeInterval = 0.25
+
+    static func shouldLog(
+        isViolation: Bool,
+        now: TimeInterval,
+        lastLoggedAt: TimeInterval?
+    ) -> Bool {
+        guard let lastLoggedAt else { return true }
+        let interval = isViolation
+            ? violationSampleInterval
+            : healthySampleInterval
+        return now - lastLoggedAt >= interval
+    }
+}
+
 /// Center-follow geometry for the retained normal-mode scrub transcript.
 /// The collection owns every surrounding row, so changing the active subtitle
 /// translates one continuous transcript instead of replacing a synthetic
-/// center row. First/last-row section insets make the same calculation valid at
-/// both document boundaries.
+/// center row. Head/tail behaviour is owned by
+/// `SubtitleEditorBoundaryFocusPolicy` (contract 16): the clamps below give the
+/// first row the top of the viewport and the last row the bottom, provided the
+/// hosting surface adds no head/tail content inset.
 nonisolated enum SubtitleEditorScrubTranscriptFollowPolicy {
     /// Allows the root SwiftUI list one update turn to install its final
     /// centered offset before the retained scrub transcript stands down.
     static let finalHandoffDelay: TimeInterval = 0.05
 
+    /// Contract 16 in one expression: `max(0, …)` is the head clamp (the first
+    /// rows stay at the very top and travel down to the centre) and
+    /// `min(…, contentHeight − viewportHeight)` is the tail clamp (the last rows
+    /// travel from the centre down to the very bottom). Between them the row is
+    /// centre-locked and the list translates underneath it.
     static func centeredContentOffset(
         rowCenterY: CGFloat,
         contentHeight: CGFloat,

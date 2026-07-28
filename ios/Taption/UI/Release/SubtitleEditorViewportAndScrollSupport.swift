@@ -19,6 +19,7 @@ final class SubtitleEditorViewportWindowCache: ObservableObject {
     private var lastMovementDirection = SubtitleEditorViewportWindowPolicy.MovementDirection.stationary
     private var exactIndexBuildTask: Task<SubtitleEditorViewportIndexBuildResult, Never>?
     private var exactIndexBuildGeneration = 0
+    private var lastFocusAnchorDiagnosticAt: TimeInterval?
 
     /// Bumped every time a width-aware exact index replaces the synchronous
     /// approximate one. The approximate index counts explicit newlines only,
@@ -137,11 +138,85 @@ final class SubtitleEditorViewportWindowCache: ObservableObject {
             requiredRowID: requiredRowID
         )
         retainedRange = range
+        logFocusAnchorDiagnosticIfNeeded(
+            requiredRowID: requiredRowID,
+            contentOffsetY: contentOffsetY,
+            viewportHeight: viewportHeight
+        )
         return SubtitleEditorViewportWindowResolution(
             range: range,
             topSpacerHeight: index.topSpacerHeight(for: range),
             bottomSpacerHeight: index.bottomSpacerHeight(for: range),
             contentHeight: index.contentHeight
+        )
+    }
+
+    /// Contract 16 verification for the shipping subtitle list, which owns the
+    /// focused row in both normal and edit mode.
+    ///
+    /// `editor_anchor_zone` names which of the three owner-specified regions the
+    /// focused row is in (`head` = 맨 위에서 시작, `center_locked` = 중앙 고정,
+    /// `tail` = 맨 하단). `editor_center_violation` is the only failure signal:
+    /// it fires when the document is long enough to hold the row at the centre
+    /// but the row drifted away from it. Head/tail offsets are contract, not
+    /// drift, so they never raise it.
+    ///
+    /// Everything here is O(1) — one dictionary lookup plus arithmetic — and the
+    /// emit itself is rate limited, because this runs inside a SwiftUI body
+    /// evaluation on every scroll and playback tick.
+    private func logFocusAnchorDiagnosticIfNeeded(
+        requiredRowID: UUID?,
+        contentOffsetY: CGFloat,
+        viewportHeight: CGFloat
+    ) {
+        guard let requiredRowID,
+              viewportHeight > 0,
+              let rowRange = index.verticalRange(for: requiredRowID) else {
+            return
+        }
+        let rowCenterY = (rowRange.minY + rowRange.maxY) / 2
+        let contentHeight = index.contentHeight
+        let zone = SubtitleEditorBoundaryFocusPolicy.anchorZone(
+            rowCenterY: rowCenterY,
+            contentHeight: contentHeight,
+            viewportHeight: viewportHeight
+        )
+        let focusYRatio = SubtitleEditorBoundaryFocusPolicy.focusYRatio(
+            rowCenterY: rowCenterY,
+            contentOffsetY: contentOffsetY,
+            viewportHeight: viewportHeight
+        )
+        let isViolation = SubtitleEditorBoundaryFocusPolicy.isCenterViolation(
+            zone: zone,
+            focusYRatio: focusYRatio
+        )
+        let now = ProcessInfo.processInfo.systemUptime
+        guard SubtitleEditorFocusAnchorDiagnosticPolicy.shouldLog(
+            isViolation: isViolation,
+            now: now,
+            lastLoggedAt: lastFocusAnchorDiagnosticAt
+        ) else {
+            return
+        }
+        lastFocusAnchorDiagnosticAt = now
+        AutomationLogger.shared.log(
+            "subtitle_editor_focus_anchor",
+            fields: [
+                "surface_role": .string("subtitle_editor_shipping_list"),
+                "editor_focus_row_index": .int(
+                    index.rowIndexByID[requiredRowID] ?? -1
+                ),
+                "editor_focus_y_ratio": .double(focusYRatio),
+                "editor_anchor_zone": .string(zone.rawValue),
+                "editor_center_violation": .bool(isViolation),
+                "row_count": .int(index.rowCount),
+                "content_height": .double(Double(contentHeight)),
+                "viewport_height": .double(Double(viewportHeight)),
+                "content_offset_y": .double(Double(contentOffsetY)),
+                "status": .string(
+                    isViolation ? "contract_16_violation" : "ok"
+                )
+            ]
         )
     }
 

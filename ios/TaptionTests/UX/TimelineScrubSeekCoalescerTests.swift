@@ -75,6 +75,42 @@ struct TimelineScrubSeekCoalescerTests {
         #expect(frameDelta == 1)
     }
 
+    /// Contract 15 regression guard. The global overview is a synchronized
+    /// surface, so its preview cadence must never fall below the maximum
+    /// display rate — a lower constant would defer the mini-map's box and
+    /// playhead behind the other surfaces even while their geometry is exact.
+    @Test func globalCanvasOverviewCadenceNeverDropsBelowMaximumDisplayRate() {
+        #expect(
+            TimelineScrubSeekPerformancePolicy.globalCanvasOverviewPreviewFPS
+                == Double(PlaybackRefreshClock.maximumDisplayFPS)
+        )
+        #expect(
+            TimelineScrubSeekPerformancePolicy
+                .globalCanvasOverviewLongVideoPreviewFPS
+                == Double(PlaybackRefreshClock.maximumDisplayFPS)
+        )
+        // Media length must not throttle the overview: the long-video constant
+        // is the one that historically regressed to 30 Hz.
+        #expect(
+            TimelineScrubSeekPerformancePolicy
+                .globalCanvasOverviewLongVideoPreviewFPS
+                >= TimelineScrubSeekPerformancePolicy
+                .globalCanvasOverviewPreviewFPS
+        )
+        for displayFPS in [60, 120, 240] {
+            for duration in [30.0, 15 * 60.0, 90 * 60.0] {
+                #expect(
+                    TimelineScrubSeekPerformancePolicy.previewFPS(
+                        videoDuration: duration,
+                        isTimelineExpanded: true,
+                        isGlobalCanvasOverview: true,
+                        displayFPS: displayFPS
+                    ) == Double(displayFPS)
+                )
+            }
+        }
+    }
+
     @Test func shortExpandedVideosKeepDefaultPreviewCadence() {
         let fps = TimelineScrubSeekPerformancePolicy.previewFPS(
             videoDuration: 5 * 60,

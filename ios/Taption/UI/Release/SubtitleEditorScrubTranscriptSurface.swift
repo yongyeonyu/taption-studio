@@ -899,12 +899,16 @@ final class SubtitleEditorScrubTranscriptHostView:
         collectionView.frame = bounds
         guard bounds.size != lastLaidOutSize else { return }
         lastLaidOutSize = bounds.size
-        let firstHeight = rowHeights.first ?? 0
-        let lastHeight = rowHeights.last ?? 0
+        // Contract 16: the first subtitle starts at the very top and the last one
+        // lands at the very bottom. Half-viewport head/tail insets would centre
+        // both edges instead, which is the opposite behaviour and also diverges
+        // from the shipping list, so both insets stay zero and the boundary
+        // clamp in `centeredContentOffset` owns the edge behaviour for both
+        // surfaces.
         flowLayout.sectionInset = UIEdgeInsets(
-            top: max(0, (bounds.height - firstHeight) / 2),
+            top: SubtitleEditorBoundaryFocusPolicy.headContentInset,
             left: 0,
-            bottom: max(0, (bounds.height - lastHeight) / 2),
+            bottom: SubtitleEditorBoundaryFocusPolicy.tailContentInset,
             right: 0
         )
         flowLayout.invalidateLayout()

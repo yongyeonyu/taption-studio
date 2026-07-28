@@ -48,6 +48,12 @@ struct SubtitleGlobalCanvasSnapshot: Equatable, Sendable {
     let totalFrames: Int
     let playheadFrame: Int
     let playheadFraction: Double
+    /// Contract 15-1: the visible-window box is published as a project-frame
+    /// range, not only as a normalized fraction. The retained overview overlay
+    /// paints from these frames so the mini-map box and the detailed timeline
+    /// answer "which frames are on screen" with the same integer.
+    let viewportStartFrame: Int
+    let viewportEndFrame: Int
     let viewportStartFraction: Double
     let viewportEndFraction: Double
     let silenceSegments: [SubtitleGlobalCanvasSegment]
@@ -141,7 +147,7 @@ struct SubtitleGlobalCanvasSnapshot: Equatable, Sendable {
     ) -> SubtitleGlobalCanvasSnapshot {
         let totalFrames = geometry.totalFrames
         let playheadFrame = FrameClockSync.clampedFrame(currentFrame, totalFrames: totalFrames)
-        let viewportFractions = visibleViewportFractions(
+        let viewportWindow = visibleViewportWindow(
             currentFrame: playheadFrame,
             totalFrames: totalFrames,
             zoomState: zoomState,
@@ -161,8 +167,10 @@ struct SubtitleGlobalCanvasSnapshot: Equatable, Sendable {
             totalFrames: totalFrames,
             playheadFrame: playheadFrame,
             playheadFraction: fraction(for: playheadFrame, totalFrames: totalFrames),
-            viewportStartFraction: viewportFractions.start,
-            viewportEndFraction: viewportFractions.end,
+            viewportStartFrame: viewportWindow.startFrame,
+            viewportEndFrame: viewportWindow.endFrame,
+            viewportStartFraction: viewportWindow.start,
+            viewportEndFraction: viewportWindow.end,
             silenceSegments: geometry.silenceSegments,
             subtitleSegments: geometry.subtitleSegments,
             overlapCount: geometry.overlapCount,
@@ -179,18 +187,18 @@ struct SubtitleGlobalCanvasSnapshot: Equatable, Sendable {
         )
     }
 
-    private static func visibleViewportFractions(
+    private static func visibleViewportWindow(
         currentFrame: Int,
         totalFrames: Int,
         zoomState: TimelineZoomState,
         viewportState: TimelineViewportState,
         viewportWidth: CGFloat,
         followsPlaybackCentered: Bool
-    ) -> (start: Double, end: Double) {
+    ) -> (startFrame: Int, endFrame: Int, start: Double, end: Double) {
         let safeViewportWidth = max(1, viewportWidth)
         let contentWidth = zoomState.contentWidth(fitting: safeViewportWidth)
         guard !zoomState.isFitToView, contentWidth > safeViewportWidth else {
-            return (0, 1)
+            return (startFrame: 0, endFrame: max(1, totalFrames), start: 0, end: 1)
         }
 
         let playheadContentX = TimelineFrameXTransform(
@@ -216,7 +224,20 @@ struct SubtitleGlobalCanvasSnapshot: Equatable, Sendable {
 
         let left = max(0, min(contentWidth, -offset))
         let right = max(left, min(contentWidth, left + safeViewportWidth))
+        // Contract 8/15-1: both window edges are resolved once, here, through
+        // the shared frame transform. Paint sites consume the frames; they must
+        // not re-derive a frame from a fraction, and no new quantization API is
+        // introduced (`TimelineFrameXTransform.contentFrame(atContentX:)` is the
+        // same transform the detailed lanes use).
+        let transform = TimelineFrameXTransform(
+            contentWidth: contentWidth,
+            totalFrames: totalFrames
+        )
+        let startFrame = transform.contentFrame(atContentX: left)
+        let endFrame = max(startFrame, transform.contentFrame(atContentX: right))
         return (
+            startFrame: startFrame,
+            endFrame: endFrame,
             start: max(0, min(1, Double(left / contentWidth))),
             end: max(0, min(1, Double(right / contentWidth)))
         )
@@ -359,6 +380,218 @@ struct SubtitleGlobalCanvasSnapshot: Equatable, Sendable {
             contentWidth: 1,
             totalFrames: totalFrames
         ).normalizedPosition(forFrame: frame)
+    }
+}
+
+/// Contract 15 — the global overview's viewport box (15-1) and playhead line
+/// (15-2) live in the same project-frame domain as every other synchronized
+/// surface.
+///
+/// IMPORTANT!! Every X here is produced by `TimelineFrameXTransform`, the same
+/// frame→content transform the ruler, waveform, clip and subtitle lanes use. No
+/// paint site may recover a position by multiplying a normalized `Double`
+/// fraction, and no new quantization helper is introduced.
+///
+/// Cosmetic stroke geometry is applied *after* these positions and never feeds
+/// back into them. That feedback was the measured defect: the shipped path
+/// evaluated the playhead's relative position against the already-inset stroke
+/// rect, so the red line was displaced by up to one point wherever the playhead
+/// was not exactly at the box centre — 17.6 frames on 10 min @ 30 fps,
+/// 52.7 frames on 30 min @ 30 fps and 210.9 frames on 60 min @ 60 fps at a
+/// 1024 pt mini-map. Centred playback hid it because the inset is symmetric.
+nonisolated enum SubtitleGlobalCanvasFrameGeometry {
+    /// Viewport-box stroke width. The stroke is centred on its path, so the
+    /// path is inset by half of it and the painted band's *outer* edge lands on
+    /// the frame-exact edge.
+    static let viewportBoxLineWidth: CGFloat = 2
+    static let playheadLineWidth: CGFloat = 1.5
+    /// Visibility floor only: past roughly 100x zoom the true window is
+    /// sub-pixel wide on the mini-map. Never consumed by the playhead.
+    static let minimumViewportBoxWidth: CGFloat = 2
+
+    struct ViewportBox: Equatable, Sendable {
+        /// Stroke path rect (inset inward by half the stroke where it fits).
+        let pathRect: CGRect
+        /// Outer edges of the painted band — what the owner actually sees.
+        let paintedMinX: CGFloat
+        let paintedMaxX: CGFloat
+        /// Frame-exact edges before any cosmetic clamp.
+        let baseMinX: CGFloat
+        let baseMaxX: CGFloat
+        let isMinimumWidthClamped: Bool
+    }
+
+    static func x(
+        forFrame frame: Int,
+        canvasWidth: CGFloat,
+        totalFrames: Int
+    ) -> CGFloat {
+        transform(canvasWidth: canvasWidth, totalFrames: totalFrames)
+            .contentX(forFrame: frame)
+    }
+
+    static func frame(
+        atCanvasX x: CGFloat,
+        canvasWidth: CGFloat,
+        totalFrames: Int
+    ) -> Int {
+        transform(canvasWidth: canvasWidth, totalFrames: totalFrames)
+            .contentFrame(atContentX: x)
+    }
+
+    /// Unit-width position of a frame. Used only to hand a live pinch scale to
+    /// `TimelinePinchGlobalViewportProjectionPolicy`, which is defined on unit
+    /// ranges; the projected range is converted straight back to frames.
+    static func unitPosition(forFrame frame: Int, totalFrames: Int) -> Double {
+        transform(canvasWidth: 1, totalFrames: totalFrames)
+            .normalizedPosition(forFrame: frame)
+    }
+
+    static func frame(atUnitPosition position: Double, totalFrames: Int) -> Int {
+        transform(canvasWidth: 1, totalFrames: totalFrames)
+            .contentFrame(atContentX: CGFloat(position))
+    }
+
+    /// Playhead X for contract 15-2. Depends on the playhead frame alone, so a
+    /// minimum-width clamp or stroke inset on the box cannot move the red line.
+    static func playheadX(
+        playheadFrame: Int,
+        canvasBounds: CGRect,
+        totalFrames: Int
+    ) -> CGFloat {
+        canvasBounds.minX + x(
+            forFrame: playheadFrame,
+            canvasWidth: canvasBounds.width,
+            totalFrames: totalFrames
+        )
+    }
+
+    static func viewportBox(
+        startFrame: Int,
+        endFrame: Int,
+        canvasBounds: CGRect,
+        totalFrames: Int
+    ) -> ViewportBox {
+        let baseMinX = canvasBounds.minX + x(
+            forFrame: startFrame,
+            canvasWidth: canvasBounds.width,
+            totalFrames: totalFrames
+        )
+        let baseMaxX = max(
+            baseMinX,
+            canvasBounds.minX + x(
+                forFrame: endFrame,
+                canvasWidth: canvasBounds.width,
+                totalFrames: totalFrames
+            )
+        )
+        let baseWidth = baseMaxX - baseMinX
+        let clampedWidth = max(minimumViewportBoxWidth, baseWidth)
+        var rect = CGRect(
+            x: baseMinX,
+            y: canvasBounds.minY + 2,
+            width: clampedWidth,
+            height: max(1, canvasBounds.height - 5)
+        )
+        let strokeInset = viewportBoxLineWidth / 2
+        let insetsStroke = rect.width > viewportBoxLineWidth * 2
+        if insetsStroke {
+            rect = rect.insetBy(dx: strokeInset, dy: 0).intersection(canvasBounds)
+        }
+        let appliedInset = insetsStroke ? strokeInset : 0
+        return ViewportBox(
+            pathRect: rect,
+            paintedMinX: rect.minX - appliedInset,
+            paintedMaxX: rect.maxX + appliedInset,
+            baseMinX: baseMinX,
+            baseMaxX: baseMaxX,
+            isMinimumWidthClamped: clampedWidth > baseWidth
+        )
+    }
+
+    /// `global_playhead_delta` — the drawn red line round-tripped back into the
+    /// frame domain minus the frame the surface was asked to present. Target 0.
+    static func playheadDeltaFrames(
+        drawnX: CGFloat,
+        playheadFrame: Int,
+        canvasBounds: CGRect,
+        totalFrames: Int
+    ) -> Int {
+        let recovered = frame(
+            atCanvasX: drawnX - canvasBounds.minX,
+            canvasWidth: canvasBounds.width,
+            totalFrames: totalFrames
+        )
+        return recovered - FrameClockSync.clampedFrame(
+            playheadFrame,
+            totalFrames: max(1, totalFrames)
+        )
+    }
+
+    /// `global_viewport_box_delta` — the painted band's outer edges round-tripped
+    /// back into the frame domain minus the published window. Target 0; it can
+    /// only be non-zero while `isMinimumWidthClamped` is true, which is the
+    /// deliberate sub-pixel visibility floor rather than a domain error.
+    static func viewportBoxDeltaFrames(
+        box: ViewportBox,
+        startFrame: Int,
+        endFrame: Int,
+        canvasBounds: CGRect,
+        totalFrames: Int
+    ) -> Int {
+        let recoveredStart = frame(
+            atCanvasX: box.paintedMinX - canvasBounds.minX,
+            canvasWidth: canvasBounds.width,
+            totalFrames: totalFrames
+        )
+        let recoveredEnd = frame(
+            atCanvasX: box.paintedMaxX - canvasBounds.minX,
+            canvasWidth: canvasBounds.width,
+            totalFrames: totalFrames
+        )
+        let clamped = FrameClockSync.clampedFrame(
+            startFrame,
+            totalFrames: max(1, totalFrames)
+        )
+        let clampedEnd = FrameClockSync.clampedFrame(
+            endFrame,
+            totalFrames: max(1, totalFrames)
+        )
+        return max(
+            abs(recoveredStart - clamped),
+            abs(recoveredEnd - clampedEnd)
+        )
+    }
+
+    private static func transform(
+        canvasWidth: CGFloat,
+        totalFrames: Int
+    ) -> TimelineFrameXTransform {
+        TimelineFrameXTransform(
+            contentWidth: max(0, canvasWidth),
+            totalFrames: max(1, totalFrames)
+        )
+    }
+}
+
+/// Sampling gate for the contract-15 diagnostic. A violation must be visible
+/// immediately, but a healthy overview repaints on every playback tick and
+/// every pinch input frame, so the healthy path is rate limited instead of
+/// logging per frame.
+nonisolated enum SubtitleGlobalCanvasFrameSyncDiagnosticPolicy {
+    static let healthySampleInterval: Double = 1.0
+    static let violationSampleInterval: Double = 0.25
+
+    static func shouldLog(
+        isViolation: Bool,
+        now: Double,
+        lastLoggedAt: Double?
+    ) -> Bool {
+        guard let lastLoggedAt else { return true }
+        let interval = isViolation
+            ? violationSampleInterval
+            : healthySampleInterval
+        return now - lastLoggedAt >= interval
     }
 }
 

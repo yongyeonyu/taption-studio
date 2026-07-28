@@ -54,6 +54,206 @@ struct SubtitleGlobalCanvasSnapshotTests {
 
         #expect(snapshot.viewportStartFraction == 0.125)
         #expect(snapshot.viewportEndFraction == 0.375)
+        // Contract 15-1: the same window is published as project frames.
+        #expect(snapshot.viewportStartFrame == 23)
+        #expect(snapshot.viewportEndFrame == 68)
+    }
+
+    // MARK: - Contract 15: frame-domain global overview
+
+    @Test func fitToViewPublishesWholeTimelineAsFrameWindow() {
+        let snapshot = SubtitleGlobalCanvasSnapshot.make(
+            subtitles: [],
+            currentFrame: 45,
+            totalFrames: 180,
+            fps: 30,
+            overlappingSubtitleIDs: [],
+            zoomState: TimelineZoomState(),
+            viewportState: TimelineViewportState(),
+            viewportWidth: 900,
+            followsPlaybackCentered: false
+        )
+
+        #expect(snapshot.viewportStartFrame == 0)
+        #expect(snapshot.viewportEndFrame == 180)
+    }
+
+    @Test func globalPlayheadXIsResolvedFromFrameAloneAtBothDocumentEdges() {
+        let bounds = CGRect(x: 0, y: 0, width: 1_024, height: 28)
+        let totalFrames = 54_000
+
+        for frame in [0, 1, 27_000, 53_999, totalFrames] {
+            let x = SubtitleGlobalCanvasFrameGeometry.playheadX(
+                playheadFrame: frame,
+                canvasBounds: bounds,
+                totalFrames: totalFrames
+            )
+            let delta = SubtitleGlobalCanvasFrameGeometry.playheadDeltaFrames(
+                drawnX: x,
+                playheadFrame: frame,
+                canvasBounds: bounds,
+                totalFrames: totalFrames
+            )
+            #expect(delta == 0)
+        }
+    }
+
+    /// Regression guard for the measured defect: the shipped fraction path
+    /// multiplied the playhead's relative position by the already-inset stroke
+    /// rect, displacing the red line by one point at the box edges. On a
+    /// 1024 pt mini-map that is 52.7 frames for 30 min @ 30 fps.
+    @Test func globalPlayheadNoLongerInheritsViewportBoxStrokeInset() {
+        let bounds = CGRect(x: 0, y: 0, width: 1_024, height: 28)
+        let totalFrames = 54_000
+        let box = SubtitleGlobalCanvasFrameGeometry.viewportBox(
+            startFrame: 0,
+            endFrame: totalFrames,
+            canvasBounds: bounds,
+            totalFrames: totalFrames
+        )
+
+        // The stroke path is inset so the painted band stays inside the canvas.
+        #expect(box.pathRect.minX == 1)
+        #expect(box.pathRect.maxX == 1_023)
+        // The painted band's outer edges remain frame-exact.
+        #expect(box.paintedMinX == 0)
+        #expect(box.paintedMaxX == 1_024)
+
+        let headX = SubtitleGlobalCanvasFrameGeometry.playheadX(
+            playheadFrame: 0,
+            canvasBounds: bounds,
+            totalFrames: totalFrames
+        )
+        let tailX = SubtitleGlobalCanvasFrameGeometry.playheadX(
+            playheadFrame: totalFrames,
+            canvasBounds: bounds,
+            totalFrames: totalFrames
+        )
+        #expect(headX == 0)
+        #expect(tailX == 1_024)
+        // The pre-fix formula landed on the inset rect instead.
+        #expect(headX != box.pathRect.minX)
+        #expect(tailX != box.pathRect.maxX)
+
+        let legacyHeadDelta = SubtitleGlobalCanvasFrameGeometry.playheadDeltaFrames(
+            drawnX: box.pathRect.minX,
+            playheadFrame: 0,
+            canvasBounds: bounds,
+            totalFrames: totalFrames
+        )
+        #expect(legacyHeadDelta == 53)
+    }
+
+    @Test func globalViewportBoxRoundTripsToPublishedFrameWindow() {
+        let bounds = CGRect(x: 0, y: 0, width: 1_024, height: 28)
+        let totalFrames = 54_000
+        let startFrame = 12_000
+        let endFrame = 21_000
+        let box = SubtitleGlobalCanvasFrameGeometry.viewportBox(
+            startFrame: startFrame,
+            endFrame: endFrame,
+            canvasBounds: bounds,
+            totalFrames: totalFrames
+        )
+
+        #expect(!box.isMinimumWidthClamped)
+        #expect(
+            SubtitleGlobalCanvasFrameGeometry.viewportBoxDeltaFrames(
+                box: box,
+                startFrame: startFrame,
+                endFrame: endFrame,
+                canvasBounds: bounds,
+                totalFrames: totalFrames
+            ) == 0
+        )
+    }
+
+    @Test func subPixelViewportBoxKeepsVisibilityFloorWithoutMovingPlayhead() {
+        let bounds = CGRect(x: 0, y: 0, width: 1_024, height: 28)
+        let totalFrames = 54_000
+        let startFrame = 27_000
+        let endFrame = 27_010
+        let box = SubtitleGlobalCanvasFrameGeometry.viewportBox(
+            startFrame: startFrame,
+            endFrame: endFrame,
+            canvasBounds: bounds,
+            totalFrames: totalFrames
+        )
+
+        #expect(box.isMinimumWidthClamped)
+        #expect(
+            box.pathRect.width
+                == SubtitleGlobalCanvasFrameGeometry.minimumViewportBoxWidth
+        )
+        // The clamp is a visibility floor for the box only: the playhead keeps
+        // its frame-exact X and a zero delta.
+        #expect(
+            SubtitleGlobalCanvasFrameGeometry.playheadDeltaFrames(
+                drawnX: SubtitleGlobalCanvasFrameGeometry.playheadX(
+                    playheadFrame: 27_005,
+                    canvasBounds: bounds,
+                    totalFrames: totalFrames
+                ),
+                playheadFrame: 27_005,
+                canvasBounds: bounds,
+                totalFrames: totalFrames
+            ) == 0
+        )
+    }
+
+    @Test func unitPositionRoundTripKeepsPinchProjectionInFrameDomain() {
+        let totalFrames = 216_000
+
+        for frame in [0, 1, 108_000, 215_999, totalFrames] {
+            let position = SubtitleGlobalCanvasFrameGeometry.unitPosition(
+                forFrame: frame,
+                totalFrames: totalFrames
+            )
+            #expect(
+                SubtitleGlobalCanvasFrameGeometry.frame(
+                    atUnitPosition: position,
+                    totalFrames: totalFrames
+                ) == frame
+            )
+        }
+    }
+
+    @Test func frameSyncDiagnosticSamplesHealthyPathAndSurfacesViolationsSooner() {
+        #expect(
+            SubtitleGlobalCanvasFrameSyncDiagnosticPolicy.shouldLog(
+                isViolation: false,
+                now: 100,
+                lastLoggedAt: nil
+            )
+        )
+        #expect(
+            !SubtitleGlobalCanvasFrameSyncDiagnosticPolicy.shouldLog(
+                isViolation: false,
+                now: 100.5,
+                lastLoggedAt: 100
+            )
+        )
+        #expect(
+            SubtitleGlobalCanvasFrameSyncDiagnosticPolicy.shouldLog(
+                isViolation: false,
+                now: 101,
+                lastLoggedAt: 100
+            )
+        )
+        #expect(
+            SubtitleGlobalCanvasFrameSyncDiagnosticPolicy.shouldLog(
+                isViolation: true,
+                now: 100.25,
+                lastLoggedAt: 100
+            )
+        )
+        #expect(
+            !SubtitleGlobalCanvasFrameSyncDiagnosticPolicy.shouldLog(
+                isViolation: true,
+                now: 100.1,
+                lastLoggedAt: 100
+            )
+        )
     }
 
     @Test func playbackPreviewFrameIgnoresStaleNavigationFocus() {

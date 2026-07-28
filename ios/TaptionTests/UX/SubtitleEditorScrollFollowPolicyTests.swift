@@ -397,6 +397,191 @@ struct SubtitleEditorScrollFollowPolicyTests {
         )
     }
 
+    // MARK: - Contract 16: centre-locked editor with boundary behaviour
+
+    @Test func editorHeadZoneStartsAtTopAndTailZoneLandsAtBottom() {
+        let viewportHeight: CGFloat = 360
+        let contentHeight: CGFloat = 2_000
+        let rowHeight: CGFloat = 40
+
+        // 자막 시작: the first row's top edge sits at the viewport top.
+        let firstRowCenterY = rowHeight / 2
+        let firstOffset = SubtitleEditorBoundaryFocusPolicy.contentOffset(
+            rowCenterY: firstRowCenterY,
+            contentHeight: contentHeight,
+            viewportHeight: viewportHeight
+        )
+        #expect(firstOffset == 0)
+        #expect(firstRowCenterY - rowHeight / 2 - firstOffset == 0)
+        #expect(
+            SubtitleEditorBoundaryFocusPolicy.anchorZone(
+                rowCenterY: firstRowCenterY,
+                contentHeight: contentHeight,
+                viewportHeight: viewportHeight
+            ) == .head
+        )
+
+        // 자막 끝: the last row's bottom edge sits at the viewport bottom.
+        let lastRowCenterY = contentHeight - rowHeight / 2
+        let lastOffset = SubtitleEditorBoundaryFocusPolicy.contentOffset(
+            rowCenterY: lastRowCenterY,
+            contentHeight: contentHeight,
+            viewportHeight: viewportHeight
+        )
+        #expect(lastOffset == contentHeight - viewportHeight)
+        #expect(lastRowCenterY + rowHeight / 2 - lastOffset == viewportHeight)
+        #expect(
+            SubtitleEditorBoundaryFocusPolicy.anchorZone(
+                rowCenterY: lastRowCenterY,
+                contentHeight: contentHeight,
+                viewportHeight: viewportHeight
+            ) == .tail
+        )
+    }
+
+    @Test func editorMiddleRangeStaysCentreLockedWhileListTranslates() {
+        let viewportHeight: CGFloat = 360
+        let contentHeight: CGFloat = 2_000
+
+        for rowCenterY in stride(from: CGFloat(200), through: 1_800, by: 100) {
+            let offset = SubtitleEditorBoundaryFocusPolicy.contentOffset(
+                rowCenterY: rowCenterY,
+                contentHeight: contentHeight,
+                viewportHeight: viewportHeight
+            )
+            let zone = SubtitleEditorBoundaryFocusPolicy.anchorZone(
+                rowCenterY: rowCenterY,
+                contentHeight: contentHeight,
+                viewportHeight: viewportHeight
+            )
+            let ratio = SubtitleEditorBoundaryFocusPolicy.focusYRatio(
+                rowCenterY: rowCenterY,
+                contentOffsetY: offset,
+                viewportHeight: viewportHeight
+            )
+            guard zone == .centerLocked else { continue }
+            #expect(abs(ratio - 0.5) < 0.000_1)
+            #expect(
+                !SubtitleEditorBoundaryFocusPolicy.isCenterViolation(
+                    zone: zone,
+                    focusYRatio: ratio
+                )
+            )
+        }
+    }
+
+    @Test func editorCentreViolationOnlyFiresInsideTheCentreLockedZone() {
+        #expect(
+            SubtitleEditorBoundaryFocusPolicy.isCenterViolation(
+                zone: .centerLocked,
+                focusYRatio: 0.7
+            )
+        )
+        #expect(
+            !SubtitleEditorBoundaryFocusPolicy.isCenterViolation(
+                zone: .head,
+                focusYRatio: 0.1
+            )
+        )
+        #expect(
+            !SubtitleEditorBoundaryFocusPolicy.isCenterViolation(
+                zone: .tail,
+                focusYRatio: 0.9
+            )
+        )
+    }
+
+    /// Contract 16 forbids the half-viewport head/tail section inset that would
+    /// centre the first and last rows above empty space.
+    @Test func editorBoundaryPolicyForbidsHeadAndTailContentInset() {
+        #expect(SubtitleEditorBoundaryFocusPolicy.headContentInset == 0)
+        #expect(SubtitleEditorBoundaryFocusPolicy.tailContentInset == 0)
+    }
+
+    /// Contract 5: edit mode and normal mode share one anchor implementation, so
+    /// their boundary behaviour cannot diverge.
+    @Test func editAndNormalModeShareOneBoundaryAwareCentreImplementation() {
+        for rowCenterY in stride(from: CGFloat(0), through: 2_000, by: 137) {
+            #expect(
+                SubtitleEditorBoundaryFocusPolicy.contentOffset(
+                    rowCenterY: rowCenterY,
+                    contentHeight: 2_000,
+                    viewportHeight: 360
+                )
+                    == SubtitleEditorScrubTranscriptFollowPolicy
+                    .centeredContentOffset(
+                        rowCenterY: rowCenterY,
+                        contentHeight: 2_000,
+                        viewportHeight: 360
+                    )
+            )
+        }
+        #expect(
+            SubtitleEditorScrollFollowPolicy.selectionFollowBehavior(
+                source: .globalCanvas,
+                targetReason: .editingSubtitleEditor
+            )
+                == SubtitleEditorScrollFollowPolicy.selectionFollowBehavior(
+                    source: .globalCanvas,
+                    targetReason: .playback
+                )
+        )
+    }
+
+    @Test func editorFocusDiagnosticSamplesHealthyPathAndSurfacesViolationsSooner() {
+        #expect(
+            SubtitleEditorFocusAnchorDiagnosticPolicy.shouldLog(
+                isViolation: false,
+                now: 100,
+                lastLoggedAt: nil
+            )
+        )
+        #expect(
+            !SubtitleEditorFocusAnchorDiagnosticPolicy.shouldLog(
+                isViolation: false,
+                now: 100.5,
+                lastLoggedAt: 100
+            )
+        )
+        #expect(
+            SubtitleEditorFocusAnchorDiagnosticPolicy.shouldLog(
+                isViolation: false,
+                now: 101,
+                lastLoggedAt: 100
+            )
+        )
+        #expect(
+            SubtitleEditorFocusAnchorDiagnosticPolicy.shouldLog(
+                isViolation: true,
+                now: 100.25,
+                lastLoggedAt: 100
+            )
+        )
+        #expect(
+            !SubtitleEditorFocusAnchorDiagnosticPolicy.shouldLog(
+                isViolation: true,
+                now: 100.1,
+                lastLoggedAt: 100
+            )
+        )
+    }
+
+    @Test func editorShorterThanViewportNeverScrollsAwayFromTheTop() {
+        let zone = SubtitleEditorBoundaryFocusPolicy.anchorZone(
+            rowCenterY: 20,
+            contentHeight: 120,
+            viewportHeight: 360
+        )
+        #expect(zone == .head)
+        #expect(
+            SubtitleEditorBoundaryFocusPolicy.contentOffset(
+                rowCenterY: 20,
+                contentHeight: 120,
+                viewportHeight: 360
+            ) == 0
+        )
+    }
+
     @Test func scrubTranscriptFinalHandoffRecentersUnchangedShippingSelection() {
         let activeID = UUID()
 

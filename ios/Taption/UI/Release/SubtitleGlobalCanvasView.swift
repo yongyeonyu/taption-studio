@@ -1,4 +1,5 @@
 import Combine
+import QuartzCore
 import SwiftUI
 import UIKit
 
@@ -157,10 +158,14 @@ struct SubtitleGlobalCanvasView: View, Equatable {
                 // retained CAShapeLayer overlay updated by the shared pinch
                 // callback, while the hundreds of static mini-map segments
                 // remain untouched.
+                // Contract 15: the overlay is handed project frames, never
+                // normalized fractions. It is the only surface that paints the
+                // visible-window box (15-1) and the playhead line (15-2).
                 SubtitleGlobalCanvasViewportOverlay(
-                    viewportStartFraction: snapshot.viewportStartFraction,
-                    viewportEndFraction: snapshot.viewportEndFraction,
-                    playheadFraction: snapshot.playheadFraction,
+                    totalFrames: snapshot.totalFrames,
+                    viewportStartFrame: snapshot.viewportStartFrame,
+                    viewportEndFrame: snapshot.viewportEndFrame,
+                    playheadFrame: snapshot.playheadFrame,
                     showsPlayhead: showsPlayheadIndicator,
                     isPinchInteractionActive: zoomState.isPinchInteractionActive,
                     viewportColor: UIColor(
@@ -562,29 +567,32 @@ struct SubtitleGlobalCanvasView: View, Equatable {
         }
     }
 
+    /// Vector fallback for the viewport box (contract 15-1) and playhead line
+    /// (15-2). The retained `SubtitleGlobalCanvasViewportOverlay` owns the live
+    /// chrome so a pinch never republishes this `Canvas`; both paths resolve the
+    /// identical geometry through `SubtitleGlobalCanvasFrameGeometry`, so they
+    /// can never disagree about which frame the red line sits on.
     private func drawViewport(
         snapshot: SubtitleGlobalCanvasSnapshot,
         in rect: CGRect,
         context: GraphicsContext
     ) {
-        let startX = rect.minX + rect.width * CGFloat(snapshot.viewportStartFraction)
-        let endX = rect.minX + rect.width * CGFloat(snapshot.viewportEndFraction)
-        let rawViewportRect = CGRect(
-            x: startX,
-            y: rect.minY + 2,
-            width: max(2, endX - startX),
-            height: max(1, rect.height - 5)
+        let box = SubtitleGlobalCanvasFrameGeometry.viewportBox(
+            startFrame: snapshot.viewportStartFrame,
+            endFrame: snapshot.viewportEndFrame,
+            canvasBounds: rect,
+            totalFrames: snapshot.totalFrames
         )
-        let viewportRect = insetViewportRect(rawViewportRect, in: rect)
         context.stroke(
-            Path(viewportRect),
+            Path(box.pathRect),
             with: .color(editorInterfaceSettings.palette.accentPrimaryStroke),
-            lineWidth: 2
+            lineWidth: SubtitleGlobalCanvasFrameGeometry.viewportBoxLineWidth
         )
         if showsPlayheadIndicator {
             drawPlayheadIndicator(
                 snapshot: snapshot,
-                viewportRect: viewportRect,
+                canvasRect: rect,
+                viewportRect: box.pathRect,
                 context: context
             )
         }
@@ -619,21 +627,22 @@ struct SubtitleGlobalCanvasView: View, Equatable {
         .opacity(0.98)
     }
 
-    private func insetViewportRect(_ rect: CGRect, in bounds: CGRect) -> CGRect {
-        guard rect.width > 4 else {
-            return rect
-        }
-        let insetRect = rect.insetBy(dx: 1, dy: 0)
-        return insetRect.intersection(bounds)
-    }
-
     private func drawPlayheadIndicator(
         snapshot: SubtitleGlobalCanvasSnapshot,
+        canvasRect: CGRect,
         viewportRect: CGRect,
         context: GraphicsContext
     ) {
         guard viewportRect.width > 0, viewportRect.height > 0 else { return }
-        let playheadX = viewportRect.minX + viewportRect.width * playheadRelativeFraction(in: snapshot)
+        // Contract 15-2: X comes from the playhead frame alone. Multiplying a
+        // relative fraction by the already-inset box rect displaced the line by
+        // up to one point wherever the playhead was not exactly at the box
+        // centre (52.7 frames on 30 min @ 30 fps at a 1024 pt mini-map).
+        let playheadX = SubtitleGlobalCanvasFrameGeometry.playheadX(
+            playheadFrame: snapshot.playheadFrame,
+            canvasBounds: canvasRect,
+            totalFrames: snapshot.totalFrames
+        )
         var path = Path()
         path.move(to: CGPoint(x: playheadX, y: viewportRect.minY))
         path.addLine(to: CGPoint(x: playheadX, y: viewportRect.maxY))
@@ -645,24 +654,16 @@ struct SubtitleGlobalCanvasView: View, Equatable {
                     : editorInterfaceSettings.palette.destructiveAccent)
                 .opacity(0.96)
             ),
-            lineWidth: 1.5
+            lineWidth: SubtitleGlobalCanvasFrameGeometry.playheadLineWidth
         )
-    }
-
-    private func playheadRelativeFraction(in snapshot: SubtitleGlobalCanvasSnapshot) -> CGFloat {
-        let viewportSpan = max(
-            0.000_1,
-            snapshot.viewportEndFraction - snapshot.viewportStartFraction
-        )
-        let relative = (snapshot.playheadFraction - snapshot.viewportStartFraction) / viewportSpan
-        return max(0, min(1, CGFloat(relative)))
     }
 }
 
 private struct SubtitleGlobalCanvasViewportOverlay: UIViewRepresentable {
-    let viewportStartFraction: Double
-    let viewportEndFraction: Double
-    let playheadFraction: Double
+    let totalFrames: Int
+    let viewportStartFrame: Int
+    let viewportEndFrame: Int
+    let playheadFrame: Int
     let showsPlayhead: Bool
     let isPinchInteractionActive: Bool
     let viewportColor: UIColor
@@ -679,9 +680,10 @@ private struct SubtitleGlobalCanvasViewportOverlay: UIViewRepresentable {
         context: Context
     ) {
         view.update(
-            viewportStartFraction: viewportStartFraction,
-            viewportEndFraction: viewportEndFraction,
-            playheadFraction: playheadFraction,
+            totalFrames: totalFrames,
+            viewportStartFrame: viewportStartFrame,
+            viewportEndFrame: viewportEndFrame,
+            playheadFrame: playheadFrame,
             showsPlayhead: showsPlayhead,
             isPinchInteractionActive: isPinchInteractionActive,
             viewportColor: viewportColor,
@@ -702,12 +704,14 @@ private final class SubtitleGlobalCanvasViewportOverlayView: UIView,
     TimelinePinchDynamicOverlayParticipant {
     private let viewportLayer = CAShapeLayer()
     private let playheadLayer = CAShapeLayer()
-    private var viewportStartFraction = 0.0
-    private var viewportEndFraction = 1.0
-    private var playheadFraction = 0.0
+    private var totalFrames = 1
+    private var viewportStartFrame = 0
+    private var viewportEndFrame = 1
+    private var playheadFrame = 0
     private var showsPlayhead = false
     private var isPinchInteractionActive = false
     private var appliedPinchScaleX: CGFloat = 1
+    private var lastFrameSyncDiagnosticAt: Double?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -715,9 +719,11 @@ private final class SubtitleGlobalCanvasViewportOverlayView: UIView,
         isOpaque = false
         isUserInteractionEnabled = false
         viewportLayer.fillColor = nil
-        viewportLayer.lineWidth = 2
+        viewportLayer.lineWidth =
+            SubtitleGlobalCanvasFrameGeometry.viewportBoxLineWidth
         playheadLayer.fillColor = nil
-        playheadLayer.lineWidth = 1.5
+        playheadLayer.lineWidth =
+            SubtitleGlobalCanvasFrameGeometry.playheadLineWidth
         for shapeLayer in [viewportLayer, playheadLayer] {
             shapeLayer.actions = [
                 "path": NSNull(),
@@ -741,21 +747,33 @@ private final class SubtitleGlobalCanvasViewportOverlayView: UIView,
     }
 
     func update(
-        viewportStartFraction: Double,
-        viewportEndFraction: Double,
-        playheadFraction: Double,
+        totalFrames: Int,
+        viewportStartFrame: Int,
+        viewportEndFrame: Int,
+        playheadFrame: Int,
         showsPlayhead: Bool,
         isPinchInteractionActive: Bool,
         viewportColor: UIColor,
         playheadColor: UIColor
     ) {
         if !TimelinePinchSurfaceCoordinator.shared.isAcceptingPinchInput {
-            self.viewportStartFraction = min(1, max(0, viewportStartFraction))
-            self.viewportEndFraction = min(
-                1,
-                max(self.viewportStartFraction, viewportEndFraction)
+            let resolvedTotalFrames = max(1, totalFrames)
+            self.totalFrames = resolvedTotalFrames
+            self.viewportStartFrame = FrameClockSync.clampedFrame(
+                viewportStartFrame,
+                totalFrames: resolvedTotalFrames
             )
-            self.playheadFraction = min(1, max(0, playheadFraction))
+            self.viewportEndFrame = max(
+                self.viewportStartFrame,
+                FrameClockSync.clampedFrame(
+                    viewportEndFrame,
+                    totalFrames: resolvedTotalFrames
+                )
+            )
+            self.playheadFrame = FrameClockSync.clampedFrame(
+                playheadFrame,
+                totalFrames: resolvedTotalFrames
+            )
             self.showsPlayhead = showsPlayhead
             self.isPinchInteractionActive = isPinchInteractionActive
             if !isPinchInteractionActive {
@@ -786,29 +804,46 @@ private final class SubtitleGlobalCanvasViewportOverlayView: UIView,
 
     private func updatePaths() {
         guard bounds.width > 0, bounds.height > 0 else { return }
+        // A live pinch previews a scale before the model commits it. The
+        // projection policy is defined on unit ranges, so the published frames
+        // are converted out and straight back through the shared transform; at
+        // scale 1 this is an exact identity, so a resting overview never leaves
+        // the frame domain.
         let scaleX = isPinchInteractionActive ? appliedPinchScaleX : 1
         let projectedRange =
             TimelinePinchGlobalViewportProjectionPolicy.projectedRange(
-                baseStart: viewportStartFraction,
-                baseEnd: viewportEndFraction,
-                anchor: playheadFraction,
+                baseStart: SubtitleGlobalCanvasFrameGeometry.unitPosition(
+                    forFrame: viewportStartFrame,
+                    totalFrames: totalFrames
+                ),
+                baseEnd: SubtitleGlobalCanvasFrameGeometry.unitPosition(
+                    forFrame: viewportEndFrame,
+                    totalFrames: totalFrames
+                ),
+                anchor: SubtitleGlobalCanvasFrameGeometry.unitPosition(
+                    forFrame: playheadFrame,
+                    totalFrames: totalFrames
+                ),
                 scaleX: scaleX
             )
-        let startFraction = projectedRange.start
-        let endFraction = projectedRange.end
-        let startX = bounds.minX + bounds.width * CGFloat(startFraction)
-        let endX = bounds.minX + bounds.width * CGFloat(endFraction)
-        var viewportRect = CGRect(
-            x: startX,
-            y: bounds.minY + 2,
-            width: max(2, endX - startX),
-            height: max(1, bounds.height - 5)
+        let projectedStartFrame = SubtitleGlobalCanvasFrameGeometry.frame(
+            atUnitPosition: projectedRange.start,
+            totalFrames: totalFrames
         )
-        if viewportRect.width > 4 {
-            viewportRect = viewportRect
-                .insetBy(dx: 1, dy: 0)
-                .intersection(bounds)
-        }
+        let projectedEndFrame = max(
+            projectedStartFrame,
+            SubtitleGlobalCanvasFrameGeometry.frame(
+                atUnitPosition: projectedRange.end,
+                totalFrames: totalFrames
+            )
+        )
+        let box = SubtitleGlobalCanvasFrameGeometry.viewportBox(
+            startFrame: projectedStartFrame,
+            endFrame: projectedEndFrame,
+            canvasBounds: bounds,
+            totalFrames: totalFrames
+        )
+        let viewportRect = box.pathRect
         let ownsTransaction = !TimelinePinchSurfaceCoordinator.shared
             .isApplyingCoordinatedLayerTransaction
         if ownsTransaction {
@@ -819,14 +854,17 @@ private final class SubtitleGlobalCanvasViewportOverlayView: UIView,
         viewportLayer.path = UIBezierPath(rect: viewportRect).cgPath
         playheadLayer.frame = bounds
         playheadLayer.isHidden = !showsPlayhead
+        var drawnPlayheadX: CGFloat?
         if showsPlayhead, viewportRect.width > 0, viewportRect.height > 0 {
-            let span = max(0.000_1, endFraction - startFraction)
-            let relative = max(
-                0,
-                min(1, (playheadFraction - startFraction) / span)
+            // Contract 15-2: the red line is positioned by the playhead frame
+            // alone. It must not inherit the box's minimum-width clamp or its
+            // inward stroke alignment.
+            let playheadX = SubtitleGlobalCanvasFrameGeometry.playheadX(
+                playheadFrame: playheadFrame,
+                canvasBounds: bounds,
+                totalFrames: totalFrames
             )
-            let playheadX = viewportRect.minX
-                + viewportRect.width * CGFloat(relative)
+            drawnPlayheadX = playheadX
             let path = UIBezierPath()
             path.move(to: CGPoint(x: playheadX, y: viewportRect.minY))
             path.addLine(to: CGPoint(x: playheadX, y: viewportRect.maxY))
@@ -837,6 +875,92 @@ private final class SubtitleGlobalCanvasViewportOverlayView: UIView,
         if ownsTransaction {
             CATransaction.commit()
         }
+        logFrameSyncDiagnosticIfNeeded(
+            box: box,
+            projectedStartFrame: projectedStartFrame,
+            projectedEndFrame: projectedEndFrame,
+            drawnPlayheadX: drawnPlayheadX
+        )
+    }
+
+    /// Contract 15 verification. Both painted surfaces are round-tripped back
+    /// into the frame domain and compared with the frames the snapshot
+    /// published, so a future regression that reintroduces fraction arithmetic
+    /// shows up as a non-zero delta instead of an invisible sub-second slip.
+    private func logFrameSyncDiagnosticIfNeeded(
+        box: SubtitleGlobalCanvasFrameGeometry.ViewportBox,
+        projectedStartFrame: Int,
+        projectedEndFrame: Int,
+        drawnPlayheadX: CGFloat?
+    ) {
+        let playheadDelta = drawnPlayheadX.map {
+            SubtitleGlobalCanvasFrameGeometry.playheadDeltaFrames(
+                drawnX: $0,
+                playheadFrame: playheadFrame,
+                canvasBounds: bounds,
+                totalFrames: totalFrames
+            )
+        } ?? 0
+        let boxDelta = SubtitleGlobalCanvasFrameGeometry.viewportBoxDeltaFrames(
+            box: box,
+            startFrame: projectedStartFrame,
+            endFrame: projectedEndFrame,
+            canvasBounds: bounds,
+            totalFrames: totalFrames
+        )
+        // The sub-pixel visibility floor is the one sanctioned source of a
+        // non-zero box delta; it is reported but never counted as a violation.
+        let isViolation = playheadDelta != 0
+            || (boxDelta != 0 && !box.isMinimumWidthClamped)
+        let now = CACurrentMediaTime()
+        guard SubtitleGlobalCanvasFrameSyncDiagnosticPolicy.shouldLog(
+            isViolation: isViolation,
+            now: now,
+            lastLoggedAt: lastFrameSyncDiagnosticAt
+        ) else {
+            return
+        }
+        lastFrameSyncDiagnosticAt = now
+        AutomationLogger.shared.log(
+            "global_canvas_frame_sync",
+            fields: [
+                "surface_role": .string("global_canvas_viewport"),
+                "total_frames": .int(totalFrames),
+                "truth_frame": .int(playheadFrame),
+                "global_playhead_frame": .int(
+                    drawnPlayheadX.map {
+                        SubtitleGlobalCanvasFrameGeometry.frame(
+                            atCanvasX: $0 - bounds.minX,
+                            canvasWidth: bounds.width,
+                            totalFrames: totalFrames
+                        )
+                    } ?? playheadFrame
+                ),
+                "global_playhead_delta": .int(playheadDelta),
+                "global_viewport_box_start_frame": .int(
+                    SubtitleGlobalCanvasFrameGeometry.frame(
+                        atCanvasX: box.paintedMinX - bounds.minX,
+                        canvasWidth: bounds.width,
+                        totalFrames: totalFrames
+                    )
+                ),
+                "global_viewport_box_end_frame": .int(
+                    SubtitleGlobalCanvasFrameGeometry.frame(
+                        atCanvasX: box.paintedMaxX - bounds.minX,
+                        canvasWidth: bounds.width,
+                        totalFrames: totalFrames
+                    )
+                ),
+                "viewport_window_start_frame": .int(projectedStartFrame),
+                "viewport_window_end_frame": .int(projectedEndFrame),
+                "global_viewport_box_delta": .int(boxDelta),
+                "box_min_width_clamped": .bool(box.isMinimumWidthClamped),
+                "playhead_visible": .bool(drawnPlayheadX != nil),
+                "pinch_active": .bool(isPinchInteractionActive),
+                "canvas_width": .double(Double(bounds.width)),
+                "status": .string(isViolation ? "contract_15_violation" : "ok")
+            ]
+        )
     }
 }
 
