@@ -133,15 +133,19 @@
 - `ios/Taption/UI/Release/ContentViewModel+NLEWaveform.swift`
   - NLE multisource waveform placeholder, player-ready deferred reload,
     derived timeline assembly and extraction fallback orchestration
+- `ios/Taption/UI/Release/ContentViewModel+WaveformSpeechRegions.swift`
+  - VAD speech-region loading, combined waveform/VAD result application,
+    deferred execution, display progress and frame-exact range normalization
 - `ios/Taption/UI/Release/ContentViewModel+Waveform.swift`
-  - shared waveform and speech-region loading, scheduling and progress
-    publication; cache/extraction belongs to MediaSessionOwner, displayed
-    results feed render/document owners, and automation rows belong to
-    DiagnosticsOwner
+  - shared waveform peak loading, cached preview, media-session cancellation
+    and player-ready scheduling; cache/extraction belongs to MediaSessionOwner,
+    displayed results feed render/document owners, and automation rows belong
+    to DiagnosticsOwner
 - `ios/Taption/UI/Release/ContentViewModel+WaveformProjectPersistence.swift`
   - durable project waveform/VAD asset save, fingerprint, recovery and
-    fail-closed restore paths; live extraction and progress publication remain
-    in `ContentViewModel+Waveform.swift`
+    fail-closed restore paths; live waveform extraction remains in
+    `ContentViewModel+Waveform.swift` and VAD execution/progress remains in
+    `ContentViewModel+WaveformSpeechRegions.swift`
 - `ios/Taption/UI/Release/SegmentTimelineBlockView.swift`
   - subtitle segment block fallback surface and hit/label composition; the
     active edit target covers stale retained text and owns one top-aligned text
