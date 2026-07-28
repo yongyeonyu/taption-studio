@@ -8,7 +8,13 @@ extension ContentViewModel {
             let applySignpost = PerfSignpost.waveformSignposter.beginAnimationInterval(
                 PerfSignpost.WaveformPhase.loadApply.signpostName
             )
+            // 660 attribution: `input_touch_trackpad_drag_summary` reported
+            // 440.63 ms of the worst busy pass as `unattributed`. The waveform
+            // apply is one of the few main-actor paths that can land inside a
+            // gesture, so it now carries a name the probe can charge.
+            MainActorStallProbe.shared.beginScope("waveform_load_apply")
             defer {
+                MainActorStallProbe.shared.endScope("waveform_load_apply")
                 PerfSignpost.waveformSignposter.endInterval(
                     PerfSignpost.WaveformPhase.loadApply.signpostName,
                     applySignpost
@@ -51,11 +57,18 @@ extension ContentViewModel {
                     peakCount: resolvedWaveformPeaks.count,
                     cacheLevelCount: resolvedWaveformCache.levels.count
                 )
-            waveformPresentationStore.replace(
-                peaks: resolvedWaveformPeaks,
-                cache: resolvedWaveformCache,
-                loadState: resolvedWaveformLoadState
-            )
+            // The publish itself is the expensive half: one `replace` rebuilds
+            // the whole waveform panel body (clip strip blocks, GPU scene
+            // configuration, retained page, accessibility sentinel). Name it
+            // separately from the rest of the apply so the device log can tell
+            // "state assembly" from "SwiftUI invalidation" without a guess.
+            MainActorStallProbe.measure("waveform_presentation_publish") {
+                waveformPresentationStore.replace(
+                    peaks: resolvedWaveformPeaks,
+                    cache: resolvedWaveformCache,
+                    loadState: resolvedWaveformLoadState
+                )
+            }
             resumePendingCutBoundaryWaveformReadinessWaiter()
             let mainActorApplyElapsedMS = max(
                 0,
@@ -90,7 +103,12 @@ extension ContentViewModel {
             )
             // Promote the timeline waveform into source ("producer") domain so
             // the next trim re-slices instead of re-decoding.
-            promoteWaveformPeaksToSourceDomainIfPossible(result: result, filename: filename)
+            MainActorStallProbe.measure("waveform_source_peak_promote") {
+                promoteWaveformPeaksToSourceDomainIfPossible(
+                    result: result,
+                    filename: filename
+                )
+            }
             if !resolvedWaveformPeaks.isEmpty,
                result.cacheSource != "project_bundle" {
                 scheduleProjectBundledWaveformPeakSaveAfterLoad(

@@ -660,6 +660,10 @@ final class TimelineTrackpadUIView: UIView {
         logTouchMode("pan")
         onPanBegan(lastPanLocation)
         logFirstPreviewLatencyIfNeeded(kind: "pan_initial")
+        // Closes the "project open -> first real pan callback" window at the
+        // exact moment the product is about to move the timeline, not when the
+        // touch arrived and not when the harness returns.
+        ProjectOpenFirstInputLatencyProbe.shared.recordFirstPanCallback()
         let trace = TimelineDragPerformanceTrace.begin("touch_surface_pan_initial_callback")
         onPanChanged(lastPanTranslationX, lastPanLocation)
         TimelineDragPerformanceTrace.end(trace)
@@ -1340,6 +1344,7 @@ final class TimelineTrackpadUIView: UIView {
         // this gesture so the summary carries a measured attribution instead of
         // a suspicion.
         MainActorStallProbe.shared.begin(now: beganUptime)
+        ProjectOpenFirstInputLatencyProbe.shared.recordTouchDown(now: beganUptime)
     }
 
     private func finishTouchLatencySequence(phase: String) {
@@ -1431,6 +1436,12 @@ final class TimelineTrackpadUIView: UIView {
             snapLookupSource: snapLookups.summarySource
         )
         appendMainActorStallFields(to: &fields)
+        // One-shot project-open responsiveness contract. Emitted on the first
+        // drag that follows a project open and `-1 / already_reported`
+        // afterwards, so a later drag can never restate a stale window.
+        for (key, value) in ProjectOpenFirstInputLatencyProbe.shared.summaryFields() {
+            fields[key] = value
+        }
         markPhysicalUITouchSource(&fields)
         InteractionDiagnosticsLogger.shared.log(
             "input_touch_trackpad_drag_summary",

@@ -257,6 +257,11 @@ extension ContentViewModel {
         }
         trace.didLogOpenComplete = true
         projectOpenTimingTrace = trace
+        // Arms the "project open -> first real pan callback" contract window.
+        // The next drag summary carries the measured milliseconds exactly once,
+        // so the device log owns that number instead of inferring it from the
+        // XCUI drag action (which also contains harness accessibility queries).
+        ProjectOpenFirstInputLatencyProbe.shared.markProjectOpenComplete()
         logProjectOpenTimingEvent(
             "project_open_complete",
             fields: [

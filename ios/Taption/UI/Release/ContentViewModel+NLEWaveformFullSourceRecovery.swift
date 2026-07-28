@@ -530,7 +530,13 @@ extension ContentViewModel {
             }
             switch outcome {
             case .restored(let domain):
-                let promotion = nleWaveformSourcePeakStore.promote(domain, for: key)
+                // Project-open hydration lands here while the owner may already
+                // be dragging; name the main-actor half for the 660 stall probe.
+                let promotion = MainActorStallProbe.measure(
+                    "waveform_source_asset_restore_promote"
+                ) {
+                    nleWaveformSourcePeakStore.promote(domain, for: key)
+                }
                 nleWaveformSourcePeakStore.markFullCoverageAssetPersisted(
                     projectPath: projectPath,
                     sourceKey: key

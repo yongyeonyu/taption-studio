@@ -3,6 +3,14 @@ import Foundation
 extension ContentViewModel {
 
         func applyWaveformSpeechRegionLoadResult(_ result: WaveformSpeechRegionLoadResult, filename: String) {
+            // Same 660 attribution reason as the waveform apply: this path
+            // writes a ROOT `@Published` (`waveformSpeechRanges`), so when it
+            // lands inside a gesture it invalidates the editor root, not a
+            // leaf. It must never come back as `unattributed` again.
+            MainActorStallProbe.shared.beginScope("waveform_speech_region_apply")
+            defer {
+                MainActorStallProbe.shared.endScope("waveform_speech_region_apply")
+            }
             guard waveformSpeechRegionSession.finishRequest(result.requestID) else {
                 return
             }

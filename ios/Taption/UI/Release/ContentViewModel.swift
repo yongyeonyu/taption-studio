@@ -73,6 +73,10 @@ private nonisolated struct TimelineCacheBuildProfiler {
 @MainActor
 final class WaveformPresentationStore: ObservableObject {
     @Published private(set) var state: WaveformPresentationState
+    /// Publish accounting (660): one `replace` is one full rebuild of the
+    /// timeline panel subtree, so the store must be able to prove how many it
+    /// actually performed.
+    private(set) var publishLedger = WaveformPresentationPublishLedger()
 
     init(state: WaveformPresentationState) {
         self.state = state
@@ -83,11 +87,31 @@ final class WaveformPresentationStore: ObservableObject {
         cache: WaveformLowResolutionCache,
         loadState: WaveformLoadState
     ) {
+        // A restatement of the resident presentation is not a change; letting
+        // it through re-evaluated the whole waveform panel body for nothing.
+        // Fail-closed: only a provably identical write is dropped.
+        if WaveformPresentationRepublishPolicy.isProvablyIdentical(
+            currentPeaks: state.peaks,
+            currentCache: state.cache,
+            currentLoadState: state.loadState,
+            nextPeaks: peaks,
+            nextCache: cache,
+            nextLoadState: loadState
+        ) {
+            publishLedger.recordSuppressedRepublish()
+            return
+        }
+        publishLedger.recordPublish()
         state = WaveformPresentationState(
             peaks: peaks,
             cache: cache,
             loadState: loadState
         )
+    }
+
+    /// Test seam so a focused test can pin publish counts per scenario.
+    func resetPublishLedgerForTesting() {
+        publishLedger.reset()
     }
 }
 

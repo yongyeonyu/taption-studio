@@ -354,12 +354,16 @@ extension ContentViewModel {
         let startedAt = ProcessInfo.processInfo.systemUptime
         let clips = nleTimelineClips
         let timelineFPS = nleTimelinePrimaryFPS
-        let outcome = NLEWaveformDerivedAssembly.assemble(
-            clips: clips,
-            timelineFPS: timelineFPS,
-            sourceKeyByClipID: nleWaveformSourceKeyByClipID(for: clips),
-            domains: nleWaveformSourcePeakStore.domains
-        )
+        // Trim commits run this on the main actor at gesture release, so the
+        // 660 stall probe must be able to charge it by name.
+        let outcome = MainActorStallProbe.measure("waveform_derived_assembly") {
+            NLEWaveformDerivedAssembly.assemble(
+                clips: clips,
+                timelineFPS: timelineFPS,
+                sourceKeyByClipID: nleWaveformSourceKeyByClipID(for: clips),
+                domains: nleWaveformSourcePeakStore.domains
+            )
+        }
         guard case .assembled(let waveform, let sourceKeys, let runCount) = outcome else {
             if case .unavailable(let unavailableReason) = outcome {
                 logAutomation(
