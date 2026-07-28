@@ -151,8 +151,10 @@
   - single and combined waveform/VAD result admission, state publication,
     coverage diagnostics and completion logging
 - `ios/Taption/UI/Release/ContentViewModel+WaveformLoadSession.swift`
-  - media-load request lifecycle, waveform/VAD cancellation, direct file and
-    asset scheduling, and deferred waveform starts
+  - media-load request lifecycle, waveform/VAD cancellation and next-request
+    context initialization
+- `ios/Taption/UI/Release/ContentViewModel+WaveformLoadScheduling.swift`
+  - direct file and asset readiness marking plus deferred waveform starts
 - `ios/Taption/UI/Release/ContentViewModel+WaveformProjectOpenScheduling.swift`
   - project-open player readiness, bounded timeout and interaction-idle gates
     before background waveform extraction starts
