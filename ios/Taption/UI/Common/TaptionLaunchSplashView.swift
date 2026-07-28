@@ -27,10 +27,6 @@ struct TaptionLaunchSplashView: View {
     private static let warmPrimaryText = Color(
         red: 236.0 / 255.0, green: 234.0 / 255.0, blue: 227.0 / 255.0
     )
-    private static let warmSecondaryText = Color(
-        red: 184.0 / 255.0, green: 180.0 / 255.0, blue: 172.0 / 255.0
-    )
-
     private struct LogoBar: Identifiable {
         let id: Int
         let gradientColors: [Color]

@@ -90,10 +90,6 @@ nonisolated struct RecentProjectEntry: Identifiable, Codable, Equatable, Sendabl
         return Self.temporarySaveTimestamp(lastTemporarySaveAt)
     }
 
-    var lastEditedDisplayText: String {
-        Self.lastEditedTimestamp(lastOpenedAt)
-    }
-
     /// Project-browser entries use the project's modification time for
     /// `lastOpenedAt`, so this is the durable save date rather than the time the
     /// browser happened to be presented.

@@ -1660,34 +1660,34 @@ private extension URL {
 /// the deterministic tiebreak. Node types spell their range with different
 /// property names, so they map onto this protocol instead of each repeating the
 /// same three-level comparison.
-private protocol NLEFrameRangeOrdered {
+private nonisolated protocol NLEFrameRangeOrdered {
     var id: String { get }
     var frameRangeStart: Int { get }
     var frameRangeEnd: Int { get }
 }
 
-extension NLEProjectGraphSnapshot.ClipNode: NLEFrameRangeOrdered {
-    fileprivate var frameRangeStart: Int { timelineStartFrame }
-    fileprivate var frameRangeEnd: Int { timelineEndFrame }
+nonisolated extension NLEProjectGraphSnapshot.ClipNode: NLEFrameRangeOrdered {
+    fileprivate nonisolated var frameRangeStart: Int { timelineStartFrame }
+    fileprivate nonisolated var frameRangeEnd: Int { timelineEndFrame }
 }
 
-extension NLEProjectGraphSnapshot.TimelineGapNode: NLEFrameRangeOrdered {
-    fileprivate var frameRangeStart: Int { startFrame }
-    fileprivate var frameRangeEnd: Int { endFrame }
+nonisolated extension NLEProjectGraphSnapshot.TimelineGapNode: NLEFrameRangeOrdered {
+    fileprivate nonisolated var frameRangeStart: Int { startFrame }
+    fileprivate nonisolated var frameRangeEnd: Int { endFrame }
 }
 
-extension NLEProjectGraphSnapshot.SpeechArtifactNode: NLEFrameRangeOrdered {
-    fileprivate var frameRangeStart: Int { startFrame }
-    fileprivate var frameRangeEnd: Int { endFrame }
+nonisolated extension NLEProjectGraphSnapshot.SpeechArtifactNode: NLEFrameRangeOrdered {
+    fileprivate nonisolated var frameRangeStart: Int { startFrame }
+    fileprivate nonisolated var frameRangeEnd: Int { endFrame }
 }
 
-extension NLEProjectGraphSnapshot.SpeechArtifactClipSpanNode: NLEFrameRangeOrdered {
-    fileprivate var frameRangeStart: Int { startFrame }
-    fileprivate var frameRangeEnd: Int { endFrame }
+nonisolated extension NLEProjectGraphSnapshot.SpeechArtifactClipSpanNode: NLEFrameRangeOrdered {
+    fileprivate nonisolated var frameRangeStart: Int { startFrame }
+    fileprivate nonisolated var frameRangeEnd: Int { endFrame }
 }
 
-extension Array where Element: NLEFrameRangeOrdered {
-    fileprivate func sortedByFrameRange() -> [Element] {
+nonisolated extension Array where Element: NLEFrameRangeOrdered {
+    fileprivate nonisolated func sortedByFrameRange() -> [Element] {
         sorted { lhs, rhs in
             if lhs.frameRangeStart == rhs.frameRangeStart {
                 if lhs.frameRangeEnd == rhs.frameRangeEnd {

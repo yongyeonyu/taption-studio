@@ -350,13 +350,6 @@ nonisolated enum ProjectBrowserVideoPathResolver {
         }
     }
 
-    static func resolveVideoPath(forProjectAt projectPath: String, modifiedAt: Date) -> String? {
-        resolveMediaDescriptor(
-            forProjectAt: projectPath,
-            modifiedAt: modifiedAt
-        ).videoPath
-    }
-
     static func resolveMediaDescriptor(
         forProjectAt projectPath: String,
         modifiedAt: Date

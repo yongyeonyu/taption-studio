@@ -87,17 +87,6 @@ public nonisolated enum LanguagePolicyResolver {
         return .generic
     }
 
-    /// Convenience resolving both kinds for a language.
-    public static func resolveAll(
-        availability: LanguagePolicyAvailability
-    ) -> [SubtitlePolicyKind: ResolvedPolicySource] {
-        var result: [SubtitlePolicyKind: ResolvedPolicySource] = [:]
-        for kind in SubtitlePolicyKind.allCases {
-            result[kind] = resolve(kind, availability: availability)
-        }
-        return result
-    }
-
     /// Resolved policy-id string matching the registry's `extension_contract`
     /// (`custom_<lang>_<kind>` / `<lang>_<kind>` / `generic_policy`).
     public static func resolvedPolicyID(

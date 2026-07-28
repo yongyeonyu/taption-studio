@@ -18,27 +18,6 @@ nonisolated struct SubtitleSegmentIndexSnapshot: Equatable, Sendable {
         displayOffsetByID = offsets
     }
 
-    private nonisolated init(displayOffsetByID: [UUID: Int]) {
-        self.displayOffsetByID = displayOffsetByID
-    }
-
-    /// Re-keys display rows whose stable IDs changed at an unchanged offset —
-    /// the timing-splice case where frame-derived silence-row IDs move with the
-    /// retimed boundary while row topology stays fixed.
-    nonisolated func replacingDisplayRowIDs(
-        _ replacements: [(oldID: UUID, newID: UUID)]
-    ) -> SubtitleSegmentIndexSnapshot? {
-        guard !replacements.isEmpty else { return self }
-        var offsets = displayOffsetByID
-        for replacement in replacements where replacement.oldID != replacement.newID {
-            guard let offset = offsets.removeValue(forKey: replacement.oldID),
-                  offsets[replacement.newID] == nil else {
-                return nil
-            }
-            offsets[replacement.newID] = offset
-        }
-        return SubtitleSegmentIndexSnapshot(displayOffsetByID: offsets)
-    }
 }
 
 nonisolated enum SubtitleSegmentIndexing {

@@ -132,7 +132,7 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
     static let zoomWindowDurationStepSeconds: Double = 1
     static let minimumMagnetSnappingStrengthStep = minimumDisplayedMagnetSnappingStrengthStep - displayedMagnetSnappingStrengthBaselineOffset
     static let maximumMagnetSnappingStrengthStep = 5
-    static let defaultMagnetSnappingStrengthStep = 0
+    nonisolated static let defaultMagnetSnappingStrengthStep = 0
     nonisolated static let minimumVoiceInputMicrophoneGainDecibels: Double = -12
     nonisolated static let maximumVoiceInputMicrophoneGainDecibels: Double = 12
     static let voiceInputMicrophoneGainStepDecibels: Double = 1
@@ -447,12 +447,6 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         return copy.normalized
     }
 
-    func steppingTextSize(_ delta: Int) -> EditorInterfaceSettings {
-        var copy = self
-        copy.textSizeStep += delta
-        return copy.normalized
-    }
-
     func steppingDisplayedTextSize(_ delta: Int) -> EditorInterfaceSettings {
         updatingDisplayedTextSizeStep(displayedTextSizeStep + delta)
     }
@@ -563,12 +557,6 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         return copy.normalized
     }
 
-    func updatingShowsTimeFrameWidget(_ show: Bool) -> EditorInterfaceSettings {
-        var copy = self
-        copy.showsTimeFrameWidget = show
-        return copy.normalized
-    }
-
     func updatingTimeFrameWidgetLocation(
         _ location: TimeFrameWidgetLocation
     ) -> EditorInterfaceSettings {
@@ -611,12 +599,6 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
     func updatingEnableMagnetSnapping(_ enable: Bool) -> EditorInterfaceSettings {
         var copy = self
         copy.enableMagnetSnapping = enable
-        return copy.normalized
-    }
-
-    func updatingMagnetSnappingStrengthStep(_ step: Int) -> EditorInterfaceSettings {
-        var copy = self
-        copy.magnetSnappingStrengthStep = step
         return copy.normalized
     }
 

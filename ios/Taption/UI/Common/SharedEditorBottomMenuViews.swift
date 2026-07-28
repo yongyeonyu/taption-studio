@@ -272,10 +272,6 @@ struct STTRecognitionMenuButton: View {
         WhisperRecognitionModelCatalog.descriptor(for: state.selectedModelID)
     }
 
-    private var isDownloadingSelectedModel: Bool {
-        state.phase == .downloading
-    }
-
     private var isRecognizing: Bool {
         state.phase == .recognizing
     }

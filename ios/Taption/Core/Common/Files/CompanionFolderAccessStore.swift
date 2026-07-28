@@ -65,13 +65,6 @@ struct CompanionFolderAccessStore {
         return updated
     }
 
-    @discardableResult
-    func removeFolder(id: String) -> [CompanionFolderAccessEntry] {
-        let updated = load().filter { $0.id != id }
-        save(updated)
-        return updated
-    }
-
     func resolvedAccesses() -> [ResolvedCompanionFolderAccess] {
         load().map { entry in
             let bookmarkResolution = resolveBookmark(for: entry)

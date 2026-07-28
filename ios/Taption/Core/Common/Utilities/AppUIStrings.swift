@@ -996,13 +996,6 @@ enum AppUIStrings {
         exitMenuTitle
     ]
 
-    static func subtitleImportRepairDetail(overlapCount: Int) -> String {
-        applyingReplacements(
-            ["{count}": "\(overlapCount)"],
-            to: subtitleImportRepairDetailTemplate
-        )
-    }
-
     static func subtitleStyleSpeakerPrefixPlaceholder(_ speakerIndex: Int) -> String {
         "e.g. [S\(speakerIndex)] or Name:"
     }

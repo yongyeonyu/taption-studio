@@ -86,7 +86,7 @@ nonisolated enum FinalCutProjectBundleExport {
             try fileManager.createDirectory(at: mediaDir, withIntermediateDirectories: true)
 
             var copiedCount = 0
-            var missing: [String] = []
+            let missing: [String] = []
             var seen = Set<String>()
             for file in media {
                 // Dedup identical bundle filenames (the same source referenced by
