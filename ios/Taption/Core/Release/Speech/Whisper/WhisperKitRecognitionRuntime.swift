@@ -561,6 +561,16 @@ actor WhisperKitRecognitionRuntime {
                                         whisperDecodingWindowingElapsed: transcriptionResults.last?.timings.decodingWindowing,
                                         whisperFullPipelineElapsed: transcriptionResults.last?.timings.fullPipeline,
                                         whisperRealTimeFactor: transcriptionResults.last?.timings.realTimeFactor,
+                                        whisperEncodingRunCount: Self.decodeCounter(
+                                            transcriptionResults.last?.timings.totalEncodingRuns
+                                        ),
+                                        whisperDecodingLoopCount: Self.decodeCounter(
+                                            transcriptionResults.last?.timings.totalDecodingLoops
+                                        ),
+                                        whisperDecodingFallbackCount: Self.decodeCounter(
+                                            transcriptionResults.last?.timings.totalDecodingFallbacks
+                                        ),
+                                        whisperInputAudioSeconds: transcriptionResults.last?.timings.inputAudioSeconds,
                                         decodeWindowDuration: item.window.timeRange.duration,
                                         decodeOverlapDuration: plan.decodeOverlapDuration,
                                         decodeWindowSequence: item.window.sequence,
@@ -675,6 +685,16 @@ actor WhisperKitRecognitionRuntime {
                                 whisperDecodingWindowingElapsed: transcriptionResults.last?.timings.decodingWindowing,
                                 whisperFullPipelineElapsed: transcriptionResults.last?.timings.fullPipeline,
                                 whisperRealTimeFactor: transcriptionResults.last?.timings.realTimeFactor,
+                                whisperEncodingRunCount: Self.decodeCounter(
+                                    transcriptionResults.last?.timings.totalEncodingRuns
+                                ),
+                                whisperDecodingLoopCount: Self.decodeCounter(
+                                    transcriptionResults.last?.timings.totalDecodingLoops
+                                ),
+                                whisperDecodingFallbackCount: Self.decodeCounter(
+                                    transcriptionResults.last?.timings.totalDecodingFallbacks
+                                ),
+                                whisperInputAudioSeconds: transcriptionResults.last?.timings.inputAudioSeconds,
                                 decodeWindowDuration: window.timeRange.duration,
                                 decodeOverlapDuration: plan.decodeOverlapDuration,
                                 decodeWindowSequence: window.sequence,
@@ -977,7 +997,12 @@ actor WhisperKitRecognitionRuntime {
         workerCount: Int,
         promptTokens: [Int]? = nil
     ) -> DecodingOptions {
-        DecodingOptions(
+        // A `<|startofprev|>` prompt must not be allowed to trip WhisperKit's
+        // first-token stop condition; see
+        // `WhisperRecognitionPromptContextPolicy.firstTokenLogProbThreshold`
+        // for the 658 device evidence behind this.
+        let hasPromptTokens = !(promptTokens ?? []).isEmpty
+        return DecodingOptions(
             task: .transcribe,
             language: languageCode,
             usePrefillPrompt: true,
@@ -985,7 +1010,41 @@ actor WhisperKitRecognitionRuntime {
             withoutTimestamps: false,
             wordTimestamps: false,
             promptTokens: promptTokens,
+            firstTokenLogProbThreshold: WhisperRecognitionPromptContextPolicy
+                .firstTokenLogProbThreshold(hasPromptTokens: hasPromptTokens),
             concurrentWorkerCount: max(1, workerCount)
+        )
+    }
+
+    /// `TranscriptionTimings` keeps its run counters as `Double`. Non-finite and
+    /// negative values are dropped rather than logged raw.
+    nonisolated static func decodeCounter(_ value: Double?) -> Int? {
+        guard let value, value.isFinite, value >= 0 else { return nil }
+        return Int(value)
+    }
+
+    /// WhisperKit-free projection of `progressiveDecodingOptions`, read straight
+    /// off the real options object so a focused test can pin the decoder wiring
+    /// without linking WhisperKit into the test target.
+    nonisolated static func progressiveDecodingOptionAudit(
+        languageCode: String?,
+        workerCount: Int,
+        promptTokens: [Int]? = nil
+    ) -> WhisperRecognitionDecodingOptionAudit {
+        let options = progressiveDecodingOptions(
+            languageCode: languageCode,
+            workerCount: workerCount,
+            promptTokens: promptTokens
+        )
+        return WhisperRecognitionDecodingOptionAudit(
+            usePrefillPrompt: options.usePrefillPrompt,
+            promptTokenCount: options.promptTokens?.count ?? 0,
+            firstTokenLogProbThreshold: options.firstTokenLogProbThreshold,
+            logProbThreshold: options.logProbThreshold,
+            compressionRatioThreshold: options.compressionRatioThreshold,
+            noSpeechThreshold: options.noSpeechThreshold,
+            concurrentWorkerCount: options.concurrentWorkerCount,
+            withoutTimestamps: options.withoutTimestamps
         )
     }
 
@@ -1167,6 +1226,14 @@ private final class WhisperRecognitionAggregatedDecodePublisher: @unchecked Send
         let promptContextCharacterCount: Int
         let promptTokenCount: Int
         var didIngestFromCallback = false
+        /// Per-decode-window ingest accounting, carried on every publish so a
+        /// device log can tell "the decoder returned nothing" apart from
+        /// "everything the decoder returned was thrown away". Both look
+        /// identical in `produced_cue_count`, which is why the 658 aggregated
+        /// run needed source reading to diagnose.
+        var decodedSegmentCount = 0
+        var emptyDecodedSegmentCount = 0
+        var discardedOverlapCueCount = 0
     }
 
     private struct PendingPublish {
@@ -1303,7 +1370,7 @@ private final class WhisperRecognitionAggregatedDecodePublisher: @unchecked Send
         transcriptionElapsed: TimeInterval?,
         timings: TranscriptionTimings?
     ) -> [PendingPublish] {
-        guard let context, !segments.isEmpty else { return [] }
+        guard var context, !segments.isEmpty else { return [] }
         let packagingStartedAt = ProcessInfo.processInfo.systemUptime
         // A fresh window id per ingested batch. `applyDraftPacket` replaces rows
         // that share a source window id and overlap in time, which is the right
@@ -1333,6 +1400,13 @@ private final class WhisperRecognitionAggregatedDecodePublisher: @unchecked Send
         if let reached = ownership.decodedThrough {
             decodedThrough = max(decodedThrough, reached)
         }
+        // Diagnostic accounting only — never gates publishing.
+        context.decodedSegmentCount += segments.count
+        context.emptyDecodedSegmentCount += segments.filter {
+            $0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }.count
+        context.discardedOverlapCueCount += ownership.discardedOverlapCueCount
+        self.context = context
         let packagingElapsed = ProcessInfo.processInfo.systemUptime - packagingStartedAt
 
         // Only publish windows the decoder has demonstrably passed may be
@@ -1437,6 +1511,19 @@ private final class WhisperRecognitionAggregatedDecodePublisher: @unchecked Send
                         whisperDecodingWindowingElapsed: publish.timings?.decodingWindowing,
                         whisperFullPipelineElapsed: publish.timings?.fullPipeline,
                         whisperRealTimeFactor: publish.timings?.realTimeFactor,
+                        whisperEncodingRunCount: WhisperKitRecognitionRuntime.decodeCounter(
+                            publish.timings?.totalEncodingRuns
+                        ),
+                        whisperDecodingLoopCount: WhisperKitRecognitionRuntime.decodeCounter(
+                            publish.timings?.totalDecodingLoops
+                        ),
+                        whisperDecodingFallbackCount: WhisperKitRecognitionRuntime.decodeCounter(
+                            publish.timings?.totalDecodingFallbacks
+                        ),
+                        whisperInputAudioSeconds: publish.timings?.inputAudioSeconds,
+                        decodedSegmentCount: context.decodedSegmentCount,
+                        emptyDecodedSegmentCount: context.emptyDecodedSegmentCount,
+                        discardedOverlapCueCount: context.discardedOverlapCueCount,
                         decodeWindowDuration: context.decodeWindow.decodeRange.duration,
                         decodeOverlapDuration: plan.decodeOverlapDuration,
                         decodeWindowSequence: context.decodeWindow.sequence,

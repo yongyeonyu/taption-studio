@@ -893,6 +893,33 @@ nonisolated struct WhisperRecognitionProgressiveRuntimeMetrics: Equatable, Senda
     let whisperDecodingWindowingElapsed: TimeInterval?
     let whisperFullPipelineElapsed: TimeInterval?
     let whisperRealTimeFactor: Double?
+    /// WhisperKit decode-loop counters for the decoder invocation behind this
+    /// snapshot, so a device log can separate "the decoder never ran" from "the
+    /// decoder ran and found nothing".
+    ///
+    /// `whisperEncodingRunCount` is one per 30s acoustic window actually fed to
+    /// the encoder, which is the cheapest proof that the audio slice reached the
+    /// decoder at full length. `whisperDecodingLoopCount` counts decoder forward
+    /// passes: when it collapses to roughly
+    /// `whisperEncodingRunCount × (temperature fallbacks + 1)` every window
+    /// aborted at its first token, which is the 658 zero-cue signature.
+    let whisperEncodingRunCount: Int?
+    let whisperDecodingLoopCount: Int?
+    let whisperDecodingFallbackCount: Int?
+    /// Acoustic seconds WhisperKit reported receiving. Compare against
+    /// `decodeWindowDuration`: a large gap means the slice handed to the decoder
+    /// was truncated or empty.
+    let whisperInputAudioSeconds: TimeInterval?
+    /// Aggregated decode path only. Segments the decoder returned for this
+    /// decode window, how many carried no text once trimmed, and how many cues
+    /// the publish-range ownership rule rejected.
+    ///
+    /// These three travel on every publish, including the ones published from
+    /// WhisperKit's discovery callback where no `TranscriptionTimings` exist
+    /// yet — the exact records the 658 log had nothing in.
+    let decodedSegmentCount: Int
+    let emptyDecodedSegmentCount: Int
+    let discardedOverlapCueCount: Int
     /// Acoustic seconds handed to the decoder for the window that produced this
     /// snapshot, including the hysteresis bands. Equal to the publish window
     /// length on every non-aggregating strategy; the gap between this and
@@ -929,6 +956,13 @@ nonisolated struct WhisperRecognitionProgressiveRuntimeMetrics: Equatable, Senda
         whisperDecodingWindowingElapsed: TimeInterval? = nil,
         whisperFullPipelineElapsed: TimeInterval? = nil,
         whisperRealTimeFactor: Double? = nil,
+        whisperEncodingRunCount: Int? = nil,
+        whisperDecodingLoopCount: Int? = nil,
+        whisperDecodingFallbackCount: Int? = nil,
+        whisperInputAudioSeconds: TimeInterval? = nil,
+        decodedSegmentCount: Int = 0,
+        emptyDecodedSegmentCount: Int = 0,
+        discardedOverlapCueCount: Int = 0,
         decodeWindowDuration: TimeInterval = 0,
         decodeOverlapDuration: TimeInterval = 0,
         decodeWindowSequence: Int = 0,
@@ -957,6 +991,13 @@ nonisolated struct WhisperRecognitionProgressiveRuntimeMetrics: Equatable, Senda
         self.whisperDecodingWindowingElapsed = whisperDecodingWindowingElapsed
         self.whisperFullPipelineElapsed = whisperFullPipelineElapsed
         self.whisperRealTimeFactor = whisperRealTimeFactor
+        self.whisperEncodingRunCount = whisperEncodingRunCount.map { max(0, $0) }
+        self.whisperDecodingLoopCount = whisperDecodingLoopCount.map { max(0, $0) }
+        self.whisperDecodingFallbackCount = whisperDecodingFallbackCount.map { max(0, $0) }
+        self.whisperInputAudioSeconds = whisperInputAudioSeconds.map { max(0, $0) }
+        self.decodedSegmentCount = max(0, decodedSegmentCount)
+        self.emptyDecodedSegmentCount = max(0, emptyDecodedSegmentCount)
+        self.discardedOverlapCueCount = max(0, discardedOverlapCueCount)
         self.decodeWindowDuration = max(0, decodeWindowDuration)
         self.decodeOverlapDuration = max(0, decodeOverlapDuration)
         self.decodeWindowSequence = max(0, decodeWindowSequence)

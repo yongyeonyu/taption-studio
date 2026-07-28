@@ -798,20 +798,34 @@ nonisolated enum WhisperRecognitionWindowStrategyID: String, CaseIterable, Codab
     /// conditioning. See `WhisperRecognitionProgressivePlanner`.
     case aggregatedContextWindow = "aggregated_context_window"
 
-    static let defaultStrategy: WhisperRecognitionWindowStrategyID = .aggregatedContextWindow
+    /// The compiled-in default.
+    ///
+    /// 2026-07-28, build 658, physical iPad A/B on the same 28-minute media
+    /// (`handoff/01.06.26-658-20260728T170723Z/reports/stt-ab-comparison.json`):
+    /// `adaptiveWindow` produced **730** cues, `aggregatedContextWindow`
+    /// produced **3** — 208 of 209 window probes recorded
+    /// `produced_cue_count: 0`. Aggregation therefore ships **off** and stays
+    /// off until a device run proves the long-window path again.
+    static let defaultStrategy: WhisperRecognitionWindowStrategyID = perPublishWindowDecodeStrategy
 
     /// The pre-aggregation path: one decoder invocation per publish window.
     /// This is exactly the behaviour the 2026-07-28 device probe measured
     /// (8s abutting slices, `overlap_sec: 0`, no carried context).
     static let perPublishWindowDecodeStrategy: WhisperRecognitionWindowStrategyID = .adaptiveWindow
 
-    /// Rollback switch for the aggregated decode path.
+    /// The opt-in long-context path guarded by `aggregatedDecodeEnvironmentKey`.
+    static let aggregatedDecodeStrategy: WhisperRecognitionWindowStrategyID = .aggregatedContextWindow
+
+    /// Opt-in switch for the aggregated decode path.
     ///
-    /// Aggregation changes recognized text, so the previous path stays one
-    /// environment variable away: `AISS_WHISPER_AGGREGATED_DECODE=0` restores
-    /// `perPublishWindowDecodeStrategy` with no rebuild. Default on. Same
-    /// `getenv` kill-switch shape as `AISS_WAVEFORM_PARALLEL_DECODE` and
-    /// `AISS_NLE_WIDGET_HOST_FENCE`.
+    /// Aggregation changes recognized text and regressed it to near zero on the
+    /// 658 device A/B, so it is now **opt-in**: only
+    /// `AISS_WHISPER_AGGREGATED_DECODE=1` selects
+    /// `aggregatedDecodeStrategy`. Unset, `0` and every other value keep
+    /// `perPublishWindowDecodeStrategy`, with no rebuild either way. Same
+    /// `getenv` shape as `AISS_WAVEFORM_PARALLEL_DECODE` and
+    /// `AISS_NLE_WIDGET_HOST_FENCE`, only with the polarity that makes the
+    /// proven path the default.
     ///
     /// Both lanes emit `stt_window_accuracy_probe` with the same schema
     /// (`decode_window_sec` / `publish_window_sec` / `decode_overlap_sec` /
@@ -825,12 +839,14 @@ nonisolated enum WhisperRecognitionWindowStrategyID: String, CaseIterable, Codab
     }()
 
     /// Pure resolver behind `productionStrategy`, so the switch itself is
-    /// testable without touching the process environment.
+    /// testable without touching the process environment. Fail-closed: anything
+    /// that is not an explicit opt-in stays on the proven per-publish-window
+    /// path.
     static func resolvedProductionStrategy(_ rawValue: String?) -> WhisperRecognitionWindowStrategyID {
         guard let rawValue else { return defaultStrategy }
         switch rawValue.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
-        case "0", "false", "no", "off", perPublishWindowDecodeStrategy.rawValue:
-            return perPublishWindowDecodeStrategy
+        case "1", "true", "yes", "on", aggregatedDecodeStrategy.rawValue:
+            return aggregatedDecodeStrategy
         default:
             return defaultStrategy
         }

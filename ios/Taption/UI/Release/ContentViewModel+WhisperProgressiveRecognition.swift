@@ -1834,6 +1834,9 @@ extension ContentViewModel {
             "runtime_decode_window_sequence": .int(metrics.decodeWindowSequence),
             "runtime_prompt_context_char_count": .int(metrics.promptContextCharacterCount),
             "runtime_prompt_token_count": .int(metrics.promptTokenCount),
+            "runtime_decoded_segment_count": .int(metrics.decodedSegmentCount),
+            "runtime_empty_decoded_segment_count": .int(metrics.emptyDecodedSegmentCount),
+            "runtime_discarded_overlap_cue_count": .int(metrics.discardedOverlapCueCount),
             "resource_governor_policy": .string(metrics.resourceGovernorPolicyID),
             "resource_governor_throttled": .bool(metrics.resourceGovernorThrottled),
             "resource_governor_worker_count": .int(metrics.resourceGovernorWorkerCount),
@@ -1859,6 +1862,18 @@ extension ContentViewModel {
         }
         if let elapsed = metrics.whisperFullPipelineElapsed {
             fields["whisper_full_pipeline_elapsed_sec"] = .double(elapsed)
+        }
+        if let count = metrics.whisperEncodingRunCount {
+            fields["whisper_encoding_run_count"] = .int(count)
+        }
+        if let count = metrics.whisperDecodingLoopCount {
+            fields["whisper_decoding_loop_count"] = .int(count)
+        }
+        if let count = metrics.whisperDecodingFallbackCount {
+            fields["whisper_decoding_fallback_count"] = .int(count)
+        }
+        if let seconds = metrics.whisperInputAudioSeconds, seconds.isFinite {
+            fields["whisper_input_audio_sec"] = .double(seconds)
         }
         if let realTimeFactor = metrics.whisperRealTimeFactor,
            realTimeFactor.isFinite {

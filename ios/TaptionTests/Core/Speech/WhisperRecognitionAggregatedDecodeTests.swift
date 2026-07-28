@@ -199,8 +199,11 @@ struct WhisperRecognitionAggregatedDecodeTests {
     }
 
     @Test func strategyIdentifierRoundTripsAndKeepsTheLegacyPathSelectable() {
-        #expect(WhisperRecognitionWindowStrategyID.defaultStrategy == .aggregatedContextWindow)
+        // 658 device A/B: aggregation produced 3 cues against legacy's 730 on
+        // the same media, so the compiled default is the per-publish-window path.
+        #expect(WhisperRecognitionWindowStrategyID.defaultStrategy == .adaptiveWindow)
         #expect(WhisperRecognitionWindowStrategyID.perPublishWindowDecodeStrategy == .adaptiveWindow)
+        #expect(WhisperRecognitionWindowStrategyID.aggregatedDecodeStrategy == .aggregatedContextWindow)
         #expect(
             WhisperRecognitionWindowStrategyID.normalized("aggregated-context-window")
                 == .aggregatedContextWindow
@@ -217,17 +220,146 @@ struct WhisperRecognitionAggregatedDecodeTests {
         typealias Strategy = WhisperRecognitionWindowStrategyID
         #expect(Strategy.aggregatedDecodeEnvironmentKey == "AISS_WHISPER_AGGREGATED_DECODE")
 
-        // Default (unset) ships the aggregated decode path.
-        #expect(Strategy.resolvedProductionStrategy(nil) == .aggregatedContextWindow)
-        #expect(Strategy.resolvedProductionStrategy("1") == .aggregatedContextWindow)
-        #expect(Strategy.resolvedProductionStrategy("") == .aggregatedContextWindow)
-
         // Every kill-switch spelling used elsewhere in the app returns the
-        // exact pre-aggregation behaviour.
-        for off in ["0", "false", "no", "off", "OFF", " 0 ", "adaptive_window"] {
+        // exact pre-aggregation behaviour, and so does anything unrecognized:
+        // the flag is fail-closed onto the proven path.
+        for off in ["0", "false", "no", "off", "OFF", " 0 ", "adaptive_window", "", "maybe"] {
             #expect(Strategy.resolvedProductionStrategy(off) == .adaptiveWindow)
             #expect(Strategy.resolvedProductionStrategy(off).aggregatesDecodeContext == false)
         }
+    }
+
+    /// The 2026-07-28 (658) device A/B contract: shipping builds decode one
+    /// publish window at a time, and the long-context path only runs when the
+    /// operator asks for it by name.
+    @Test func aggregatedDecodeIsOptInSoAnUnsetEnvironmentShipsThePerPublishWindowPath() {
+        typealias Strategy = WhisperRecognitionWindowStrategyID
+
+        // Unset ⇒ legacy.
+        #expect(Strategy.resolvedProductionStrategy(nil) == .adaptiveWindow)
+        #expect(Strategy.resolvedProductionStrategy(nil).aggregatesDecodeContext == false)
+        #expect(Strategy.resolvedProductionStrategy(nil) == Strategy.defaultStrategy)
+
+        // `=1` (and its aliases) ⇒ aggregated, so the A/B lane stays reachable
+        // without a rebuild.
+        for on in ["1", "true", "yes", "on", "ON", " 1 ", "aggregated_context_window"] {
+            #expect(Strategy.resolvedProductionStrategy(on) == .aggregatedContextWindow)
+            #expect(Strategy.resolvedProductionStrategy(on).aggregatesDecodeContext)
+        }
+
+        // The planner the compiled default reaches is the unaggregated one.
+        let plan = Self.plan(strategy: Strategy.defaultStrategy)
+        #expect(plan.usesAggregatedDecodeContext == false)
+        #expect(plan.decodeWindows.count == plan.windows.count)
+        #expect(plan.decodeOverlapDuration == 0)
+    }
+
+    // MARK: - Prompted decode must not abort at the first token
+
+    /// The 658 zero-cue defect, pinned at the option that caused it.
+    ///
+    /// WhisperKit evaluates `firstTokenLogProbThreshold` at
+    /// `tokenIndex == prefilledIndex`. With `promptTokens` set, that index holds
+    /// the forced `<|startofprev|>` token, so the value tested is the model's
+    /// guess at the first word of the carried transcript — routinely under the
+    /// `-1.5` default. The decoder then breaks out after one forward pass, burns
+    /// every temperature fallback the same way, and returns one empty segment
+    /// per 30s window. On the owner's iPad that turned 730 cues into 3.
+    @Test func promptedDecodeWindowsDisableTheFirstTokenStopThatSilencedThem() {
+        typealias Policy = WhisperRecognitionPromptContextPolicy
+
+        #expect(Policy.whisperKitDefaultFirstTokenLogProbThreshold == -1.5)
+        #expect(Policy.firstTokenLogProbThreshold(hasPromptTokens: true) == nil)
+        #expect(
+            Policy.firstTokenLogProbThreshold(hasPromptTokens: false)
+                == Policy.whisperKitDefaultFirstTokenLogProbThreshold
+        )
+
+        // The options the progressive runtime actually hands to the decoder.
+        let prompted = WhisperKitRecognitionRuntime.progressiveDecodingOptionAudit(
+            languageCode: "ko",
+            workerCount: 4,
+            promptTokens: [11, 22, 33]
+        )
+        #expect(prompted.promptTokenCount == 3)
+        #expect(prompted.usePrefillPrompt)
+        #expect(prompted.firstTokenLogProbThreshold == nil)
+
+        // Unprompted windows keep WhisperKit's shipped guard: the first decode
+        // window of the 658 run was the one window that still produced cues.
+        let unprompted = WhisperKitRecognitionRuntime.progressiveDecodingOptionAudit(
+            languageCode: "ko",
+            workerCount: 4,
+            promptTokens: nil
+        )
+        #expect(unprompted.promptTokenCount == 0)
+        #expect(unprompted.firstTokenLogProbThreshold == -1.5)
+
+        // An empty glossary/context is not a prompt.
+        let empty = WhisperKitRecognitionRuntime.progressiveDecodingOptionAudit(
+            languageCode: "en",
+            workerCount: 2,
+            promptTokens: []
+        )
+        #expect(empty.promptTokenCount == 0)
+        #expect(empty.firstTokenLogProbThreshold == -1.5)
+
+        // Only that one guard moves. Every other quality gate — and the
+        // timestamp emission the segment seeker depends on — is untouched, so
+        // hallucination filtering is not being traded away for cues.
+        for audit in [prompted, unprompted, empty] {
+            #expect(audit.logProbThreshold == -1.0)
+            #expect(audit.compressionRatioThreshold == 2.4)
+            #expect(audit.noSpeechThreshold == 0.6)
+            #expect(audit.withoutTimestamps == false)
+            #expect(audit.concurrentWorkerCount >= 1)
+        }
+    }
+
+    /// The diagnostic fields the next device cycle needs to confirm the fix
+    /// without reading framework source again.
+    @Test func decodeWindowDiagnosticsSeparateAnEmptyDecoderFromDiscardedCues() {
+        let starved = WhisperRecognitionProgressiveRuntimeMetrics(
+            audioExtractionElapsed: 0.45,
+            transcriptionElapsed: 1.2,
+            packagingElapsed: 0,
+            windowElapsed: 1.2,
+            whisperEncodingRunCount: 7,
+            whisperDecodingLoopCount: 42,
+            whisperDecodingFallbackCount: 5,
+            whisperInputAudioSeconds: 182,
+            decodedSegmentCount: 7,
+            emptyDecodedSegmentCount: 7,
+            discardedOverlapCueCount: 0,
+            decodeWindowDuration: 182
+        )
+        // Seven encoder runs over 182 delivered seconds proves the slice
+        // reached the decoder at full length; six decoder passes per encoder run
+        // with every fallback burned is the abort signature.
+        #expect(starved.whisperEncodingRunCount == 7)
+        #expect(starved.whisperInputAudioSeconds == 182)
+        #expect(starved.whisperDecodingFallbackCount == 5)
+        #expect(starved.emptyDecodedSegmentCount == starved.decodedSegmentCount)
+        #expect(starved.discardedOverlapCueCount == 0)
+
+        // Non-finite and negative framework counters are dropped, never logged raw.
+        #expect(WhisperKitRecognitionRuntime.decodeCounter(nil) == nil)
+        #expect(WhisperKitRecognitionRuntime.decodeCounter(.nan) == nil)
+        #expect(WhisperKitRecognitionRuntime.decodeCounter(-3) == nil)
+        #expect(WhisperKitRecognitionRuntime.decodeCounter(6) == 6)
+
+        let defaults = WhisperRecognitionProgressiveRuntimeMetrics(
+            audioExtractionElapsed: 0.04,
+            transcriptionElapsed: 1.3,
+            packagingElapsed: 0,
+            windowElapsed: 1.4
+        )
+        #expect(defaults.whisperEncodingRunCount == nil)
+        #expect(defaults.whisperDecodingLoopCount == nil)
+        #expect(defaults.whisperInputAudioSeconds == nil)
+        #expect(defaults.decodedSegmentCount == 0)
+        #expect(defaults.emptyDecodedSegmentCount == 0)
+        #expect(defaults.discardedOverlapCueCount == 0)
     }
 
     // MARK: - Overlap merge equivalence

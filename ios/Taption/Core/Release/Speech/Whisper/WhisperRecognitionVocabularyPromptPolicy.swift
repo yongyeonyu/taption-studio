@@ -118,6 +118,39 @@ nonisolated enum WhisperRecognitionPromptContextPolicy {
     /// is fitted into what the glossary leaves, capped at this fraction.
     static let maximumContextTokenFraction = 0.6
 
+    /// WhisperKit's own `DecodingOptions.firstTokenLogProbThreshold` default.
+    static let whisperKitDefaultFirstTokenLogProbThreshold: Float = -1.5
+
+    /// The `firstTokenLogProbThreshold` a decode window must run with.
+    ///
+    /// **This is the 658 zero-cue defect.** WhisperKit documents the option as
+    /// "the log probability over the *first sampled* token", but
+    /// `TextDecoder.decodeText` evaluates it at `tokenIndex == prefilledIndex`,
+    /// which is the first *forced prefill* position. With `promptTokens` set,
+    /// `prefillDecoderInputs` puts `<|startofprev|>` there, so the value being
+    /// tested is the model's guess at the first word of the carried transcript —
+    /// an inherently low-probability prediction. Below `-1.5` (p < 0.223) the
+    /// decoder marks the window failed and breaks out of the loop after a single
+    /// forward pass, then burns all `temperatureFallbackCount + 1` retries the
+    /// same way and returns one empty segment per 30s window.
+    ///
+    /// Device evidence (2026-07-28, build 658, `large_multilingual`,
+    /// `handoff/01.06.26-658-20260728T170723Z/device-logs/TaptionAutomation-aggregated-full.jsonl`):
+    /// the only decode window with `prompt_token_count == 0` produced cues (3);
+    /// all 14 windows carrying a 37-token prompt produced 0, at every length
+    /// from 12.6s to 182s. On the one prompted window that logged WhisperKit
+    /// timings, `whisper_encoding_elapsed_sec` was 1.3975s for a 41.8s slice —
+    /// exactly two full 30s encoder passes at the same 0.699s/window cost the
+    /// legacy lane measured, proving the audio slice and the seek loop were
+    /// correct — while decoder time collapsed to 0.09s for those two windows
+    /// against the legacy lane's 0.65s per window.
+    ///
+    /// So the guard is disabled whenever a prompt is present, and left exactly
+    /// as WhisperKit ships it when there is none.
+    static func firstTokenLogProbThreshold(hasPromptTokens: Bool) -> Float? {
+        hasPromptTokens ? nil : whisperKitDefaultFirstTokenLogProbThreshold
+    }
+
     /// Per-language character budget for the carried tail, mirroring the
     /// glossary budget's reasoning: CJK packs far more tokens per character.
     ///
@@ -222,4 +255,22 @@ nonisolated enum WhisperRecognitionPromptContextPolicy {
         guard contextBudget > 0 else { return vocabulary }
         return Array(contextTokens.suffix(contextBudget)) + vocabulary
     }
+}
+
+/// A WhisperKit-free projection of the `DecodingOptions` the progressive
+/// recognition path builds.
+///
+/// `WhisperKitRecognitionRuntime` fills this in *from the real options object*
+/// it hands to the decoder, so a test can pin the decoder wiring — above all
+/// the `firstTokenLogProbThreshold` guard that silenced every prompted decode
+/// window on build 658 — without linking WhisperKit into the test target.
+nonisolated struct WhisperRecognitionDecodingOptionAudit: Equatable, Sendable {
+    let usePrefillPrompt: Bool
+    let promptTokenCount: Int
+    let firstTokenLogProbThreshold: Float?
+    let logProbThreshold: Float?
+    let compressionRatioThreshold: Float?
+    let noSpeechThreshold: Float?
+    let concurrentWorkerCount: Int
+    let withoutTimestamps: Bool
 }
