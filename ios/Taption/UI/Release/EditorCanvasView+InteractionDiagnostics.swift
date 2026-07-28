@@ -23,9 +23,10 @@ extension EditorCanvasView {
         if action == "timeline_scrub", !isFinal {
             return
         }
-        if action == "timeline_visible_follow_sample" {
+        if action == "timeline_visible_follow_sample"
+            || action == "timeline_scrub_edit_cursor_sync" {
             guard InteractionDiagnosticsLogger.shared.shouldEmitHotPathSample(
-                key: "timeline_visible_follow_sample:\(source)",
+                key: "\(action):\(source)",
                 force: isFinal
             ) else {
                 return

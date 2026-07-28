@@ -16,7 +16,7 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
 
     @Test func subtitleViewportExactIndexMapsRowsOnlyAfterBackgroundDebounce() throws {
         let source = try sourceFile(
-            "Taption/UI/Release/SubtitleEditorPanelView.swift"
+            "Taption/UI/Release/SubtitleEditorViewportAndScrollSupport.swift"
         )
         let owner = try sourceSlice(
             source,
@@ -239,6 +239,11 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
             from: "func synchronizeTimelineEditingTargetAfterPlayheadScrub(",
             to: "func handlePlaybackStateChangedForTimelineTextFocus"
         )
+        let liveScrubTargetSyncBody = try sourceSlice(
+            keyboardSource,
+            from: "func synchronizeTimelineEditingTargetDuringPlayheadNavigation(",
+            to: "func synchronizeTimelineEditingTargetAfterPlayheadScrub("
+        )
 
         #expect(playToggleBody.contains("suspendSubtitleEditingCursorForPlayback"))
         #expect(!playToggleBody.contains(#"commitAndExitSubtitleEditing(source: "play_button")"#))
@@ -284,6 +289,10 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
         #expect(scrubCaretSyncBody.contains("beginSubtitleEditorTextEditing("))
         #expect(scrubCaretSyncBody.contains("beginTimelineSubtitleTextEditing("))
         #expect(!scrubCaretSyncBody.contains("selectedSubtitleID ?? activeSubtitleID"))
+        #expect(liveScrubTargetSyncBody.contains("let synchronizedMode = editorMode"))
+        #expect(liveScrubTargetSyncBody.contains("guard synchronizedMode != editorMode else"))
+        #expect(liveScrubTargetSyncBody.contains("logEditorInteractionSample("))
+        #expect(liveScrubTargetSyncBody.contains(#""state_publish_elided": .bool(true)"#))
     }
 
     @Test func activeSubtitleEditorSessionLetsRowAndTextTapsReacquireEditing() throws {

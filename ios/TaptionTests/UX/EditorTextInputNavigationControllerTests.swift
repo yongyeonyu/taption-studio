@@ -109,6 +109,23 @@ struct EditorTextInputNavigationControllerTests {
     }
 
     @MainActor
+    @Test func repeatedKeyboardRetentionKeepDoesNotRepublishUnchangedState() {
+        let controller = EditorTextInputNavigationController()
+        var publishCount = 0
+        let token = controller.objectWillChange.sink { _ in
+            publishCount += 1
+        }
+
+        controller.keepKeyboardRetentionActive()
+        controller.keepKeyboardRetentionActive()
+        controller.keepKeyboardRetentionActive()
+
+        #expect(controller.isKeyboardRetentionActive)
+        #expect(publishCount == 1)
+        withExtendedLifetime(token) {}
+    }
+
+    @MainActor
     @Test func boundaryJumpViewReplacementCannotMasqueradeAsUserKeyboardDismiss() {
         let controller = EditorTextInputNavigationController()
         let sourceID = UUID()

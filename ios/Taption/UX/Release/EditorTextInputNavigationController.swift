@@ -915,7 +915,13 @@ final class EditorTextInputNavigationController: ObservableObject {
 
     func keepKeyboardRetentionActive() {
         let _ = logKeyboardLifecycleFunction()
+        let wasActive = isKeyboardRetentionActive
+        let hadPendingRelease = pendingKeyboardRetentionReleaseTask != nil
+        let wasEditExitHold = isEditExitKeyboardRetentionHoldActive
         activateKeyboardRetention()
+        guard !wasActive || hadPendingRelease || wasEditExitHold else {
+            return
+        }
         logLifecycle(phase: "keyboard_retention_kept_active")
     }
 
@@ -1484,7 +1490,12 @@ final class EditorTextInputNavigationController: ObservableObject {
         guard !isExplicitKeyboardHideSuppressionActive else { return }
         let wasActive = isKeyboardRetentionActive
         cancelPendingKeyboardRetentionRelease()
-        isKeyboardRetentionActive = true
+        // IMPORTANT!! Timeline navigation calls this on every input frame.
+        // Re-publishing the same `true` value invalidates the entire observed
+        // editor even though keyboard ownership did not change.
+        if !wasActive {
+            isKeyboardRetentionActive = true
+        }
         // A session-driven transfer owns retention again — the post-exit hold
         // semantics end here.
         isEditExitKeyboardRetentionHoldActive = false

@@ -41,11 +41,13 @@ proof and logs in Git or `ios/Reports/`.
 
 - Use the exact long-video project from the latest owner device log as the
   repeatable fixture; do not substitute short synthetic media.
-- Re-run main-menu `I` timing alignment on build 651 with the same representative
-  project. Build 647 fired all 19 measured actions before touch-up, but passed
-  the 4.167 ms work budget 0/19 times; lookup averaged 0.256 ms and model commit
-  averaged 7.373 ms. Require the new publish/splice/history timing fields, exact
-  one/two-row timing changes and synchronized visible surfaces in the same run.
+- Re-run main-menu `I` timing alignment on build 652 with the same representative
+  project. The build 651 physical log fired all 23 measured actions before
+  touch-up and passed the 4.167 ms work budget 23/23 times. Its publish, history,
+  did-set and splice maxima were respectively 0.723, 0.142, 0.286 and 0.253 ms,
+  with `timeline_splice_installed=true` 23/23. Build 652 must preserve those
+  timings while direct screen evidence confirms exact one/two-row timing changes
+  and synchronized visible surfaces in the same run.
 - Preserve the bounded four-viewport retained ruler, waveform, clip-border and
   subtitle surfaces now on `main`. Any follow-up optimization must keep clip
   borders, subtitle text, selection highlights and fixed-center movement
@@ -71,12 +73,18 @@ proof and logs in Git or `ios/Reports/`.
 
 ## P1 — release gates
 
-### Owner-run physical checklist — `01.06.19 (651)`
+### Owner-run physical checklist — `01.06.20 (652)`
 
 - Before each run, confirm the installed version/build, use the retained
   `How-to-Filter...` long project, and record iPad model, iPadOS and session
   start time. Save a screen recording and upload the newest current-session
   iCloud log; an older log or simulator run cannot close these gates.
+- Use one consolidated owner session for the jointly verifiable iPad gates:
+  `I` alignment, normal/software-keyboard/external-keyboard drag, playback
+  boundary crossing, paused/playing pinch from every timeline surface,
+  first/last trim arrows, first/middle/last editor focus, 0/50/100% round trips
+  and actual `AVPlayerLayer` video pixels. Keep each metric and visible result
+  separate even when they share the same recording and log package.
 - Run the main-menu `I` alignment action 10–20 times across early, middle and
   late subtitles. The exact one/two-row boundary change, one active highlight
   and every synchronized surface must update before touch release. From

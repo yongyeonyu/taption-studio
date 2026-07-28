@@ -131,6 +131,34 @@ class ChangedFeatureDeviceValidationTests(unittest.TestCase):
         groups = [group["group"] for group in payload["matched_groups"]]
         self.assertIn("editor_workflow", groups)
 
+    def test_keyboard_navigation_hot_path_changes_select_editor_workflow(self) -> None:
+        changed_files = (
+            "ios/Taption/UI/Release/EditorCanvasView+InteractionDiagnostics.swift",
+            "ios/Taption/UI/Release/EditorCanvasView+Keyboard.swift",
+            "ios/Taption/UX/Release/EditorTextInputNavigationController.swift",
+            "ios/TaptionTests/UX/EditorCanvasPopupKeyboardCleanupSourceTests.swift",
+            "ios/TaptionTests/UX/EditorTextInputNavigationControllerTests.swift",
+        )
+        with tempfile.TemporaryDirectory() as temp:
+            manifest = Path(temp) / "manifest.json"
+            arguments = [
+                argument
+                for changed_file in changed_files
+                for argument in ("--changed-file", changed_file)
+            ]
+            result = self.run_script(
+                "--dry-run",
+                "--manifest-path",
+                str(manifest),
+                *arguments,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+            payload = json.loads(manifest.read_text(encoding="utf-8"))
+        self.assertEqual(payload["unmapped_files"], [])
+        self.assertEqual(payload["selected_plans"], ["editor_workflow", "device_regression"])
+        groups = [group["group"] for group in payload["matched_groups"]]
+        self.assertIn("editor_workflow", groups)
+
     def test_manual_media_analysis_change_selects_waveform_vad_plans(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             manifest = Path(temp) / "manifest.json"
@@ -293,6 +321,23 @@ class ChangedFeatureDeviceValidationTests(unittest.TestCase):
                 str(manifest),
                 "--changed-file",
                 "ios/Taption/UI/Release/ContentViewModel+WaveformIncrementalPresentation.swift",
+            )
+            self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+            payload = json.loads(manifest.read_text(encoding="utf-8"))
+        self.assertEqual(payload["selected_plans"], ["basic_features", "speech_recognition"])
+        self.assertEqual(payload["unmapped_files"], [])
+        groups = [group["group"] for group in payload["matched_groups"]]
+        self.assertIn("media_waveform_vad", groups)
+
+    def test_waveform_cached_preview_presentation_change_selects_waveform_vad_plans(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            manifest = Path(temp) / "manifest.json"
+            result = self.run_script(
+                "--dry-run",
+                "--manifest-path",
+                str(manifest),
+                "--changed-file",
+                "ios/Taption/UI/Release/ContentViewModel+WaveformCachedPreviewPresentation.swift",
             )
             self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
             payload = json.loads(manifest.read_text(encoding="utf-8"))
@@ -769,7 +814,7 @@ class ChangedFeatureDeviceValidationTests(unittest.TestCase):
         self.assertEqual(payload["unmapped_files"], [])
         self.assertEqual(payload["selected_plans"], ["basic_features", "nle_playback"])
 
-    def test_info_plist_runtime_config_maps_to_basic_features(self) -> None:
+    def test_app_runtime_config_maps_to_basic_features(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             manifest = Path(temp) / "manifest.json"
             result = self.run_script(
@@ -778,6 +823,8 @@ class ChangedFeatureDeviceValidationTests(unittest.TestCase):
                 str(manifest),
                 "--changed-file",
                 "ios/Taption/Info.plist",
+                "--changed-file",
+                "ios/Taption/Core/Common/AppVersion.swift",
             )
             self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
             payload = json.loads(manifest.read_text(encoding="utf-8"))

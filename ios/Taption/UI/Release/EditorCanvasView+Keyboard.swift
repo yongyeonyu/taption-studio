@@ -293,21 +293,39 @@ extension EditorCanvasView {
         }
 
         let previousEditingID = editingTimelineSubtitleID ?? editingSubtitleEditorID
-        editorMode = editorMode
+        let synchronizedMode = editorMode
             .updatingSelectedSubtitleID(targetID)
             .updatingEditingTarget(targetID, focusState: .keyboardRetained)
             .updatingKeyboardNavigation(active: textInputNavigationController.isKeyboardNavigationInteractionActive)
+        // IMPORTANT!! Keep the active editor synchronized on every input frame,
+        // but do not publish the identical edit session again. The retained
+        // timeline already presents the current project frame; an equal state
+        // assignment only schedules unrelated SwiftUI work behind that frame.
+        guard synchronizedMode != editorMode else {
+            logEditorInteractionSample(
+                action: "timeline_scrub_edit_cursor_sync",
+                phase: "navigation_target_already_synced",
+                source: source,
+                fields: [
+                    "target_segment_id": .string(targetID.uuidString),
+                    "timeline_navigation_focus_frame": .int(timelineNavigationFocusFrame ?? -1),
+                    "suppressed_text_transfer": .bool(true),
+                    "state_publish_elided": .bool(true)
+                ]
+            )
+            return true
+        }
+        editorMode = synchronizedMode
         logEditorInteractionTrace(
             action: "timeline_scrub_edit_cursor_sync",
-            phase: previousEditingID == targetID
-                ? "navigation_target_already_synced"
-                : "navigation_target_synced_without_focus_transfer",
+            phase: "navigation_target_synced_without_focus_transfer",
             source: source,
             fields: [
                 "target_segment_id": .string(targetID.uuidString),
                 "previous_editing_id": .string(previousEditingID?.uuidString ?? ""),
                 "timeline_navigation_focus_frame": .int(timelineNavigationFocusFrame ?? -1),
-                "suppressed_text_transfer": .bool(true)
+                "suppressed_text_transfer": .bool(true),
+                "state_publish_elided": .bool(false)
             ],
             flush: true
         )

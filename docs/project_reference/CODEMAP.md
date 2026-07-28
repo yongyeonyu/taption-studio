@@ -159,8 +159,9 @@
   - project-open player readiness, bounded timeout and interaction-idle gates
     before background waveform extraction starts
 - `ios/Taption/UI/Release/ContentViewModel+WaveformIncrementalPresentation.swift`
-  - partial waveform progress admission, bounded progress diagnostics and
-    completed-cache preview presentation during a background refresh
+  - partial waveform progress admission and bounded progress diagnostics
+- `ios/Taption/UI/Release/ContentViewModel+WaveformCachedPreviewPresentation.swift`
+  - completed-cache preview publication during a background refresh
 - `ios/Taption/UI/Release/ContentViewModel+WaveformResultApplication.swift`
   - completed waveform result publication, coverage diagnostics, project
     persistence scheduling and fallback-state reporting
@@ -280,6 +281,9 @@
 ### TextFocusOwner
 - `ios/Taption/UI/Release/EditorCanvasView.swift`
 - `ios/Taption/UI/Release/EditorCanvasView+Keyboard.swift`
+- `ios/Taption/UX/Release/EditorTextInputNavigationController.swift`
+  - per-input timeline navigation keeps the keyboard and exact editing target
+    live without republishing an unchanged retention or edit-session value
 - `ios/Taption/UI/Release/EditorCanvasView+KeyboardShortcuts.swift`
   - hardware shortcut composition, subtitle/clip command routing and special-button dispatch
 - `ios/Taption/UI/Release/EditMode/EditorCanvasView+SubtitleEditorEditMode.swift`
@@ -296,7 +300,8 @@
 - `ios/Taption/UX/Release/PlaybackPerformanceMonitor.swift`
 - `ios/Taption/UI/Release/ContentViewModel+Playback.swift`
 - `ios/Taption/UI/Release/EditorCanvasView+InteractionDiagnostics.swift`
-  - editor input trace schema and correlated keyboard/playback/timeline state
+  - editor input trace schema and correlated keyboard/playback/timeline state;
+    unchanged per-frame edit-target proof uses the compact sampled path
 - `ios/Taption/test/EditingLatencyTierBProbe.swift`
 - `ios/Taption/test/BetaDeviceTestRunner+InteractionPerformance.swift`
   - input-to-next-presentation samples, raw display cadence, exact release
