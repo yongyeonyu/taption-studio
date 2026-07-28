@@ -3,8 +3,8 @@ import Foundation
 /// Project-bound waveform and VAD persistence writes.
 ///
 /// Live waveform extraction, progress publication and speech-region analysis
-/// remain in `ContentViewModel+Waveform.swift`; this owner handles durable
-/// project-asset saves, fingerprints and save-time recovery.
+/// remain in `ContentViewModel+Waveform.swift`; this owner performs only
+/// durable project-asset writes and background persistence scheduling.
 extension ContentViewModel {
     /// Exports the current combined waveform+VAD analysis into the project's
     /// assets directory (`AISSProjectVADAssetStore`) so reopening the project
@@ -24,45 +24,6 @@ extension ContentViewModel {
                 "cache_key_length": .int(key.count),
                 "status": .string(saved ? "ok" : "no_cache_entry")
             ]
-        )
-    }
-
-    /// The canonical original-media identity used to fingerprint the
-    /// project-bundled waveform. It is the file identity only (path + size +
-    /// mtime), never the NLE cut list, so a pure split/reorder/trim of the one
-    /// source keeps the same fingerprint. File sources only for now — the owner's
-    /// reported latency is on file projects; photo-library sources fall through to
-    /// a fresh extraction.
-    func canonicalMediaWaveformFingerprint() -> String? {
-        guard let url = selectedVideoURL else { return nil }
-        return WaveformAsyncLoader.canonicalMediaCacheKey(for: url)
-    }
-
-    /// The fingerprint must describe the peaks currently presented. A restored
-    /// NLE composition uses the exact clip/source/timeline cache key, while a
-    /// direct single-source project keeps the canonical file identity.
-    func currentProjectWaveformFingerprint() -> String? {
-        if loadedMediaRuntimeOverrides?.waveformSourceID == "nle_multisource_composition",
-           let cacheKey = loadedMediaRuntimeOverrides?.waveformCacheKey,
-           !cacheKey.isEmpty {
-            return cacheKey
-        }
-        if let canonicalFingerprint = canonicalMediaWaveformFingerprint() {
-            return canonicalFingerprint
-        }
-        guard nleTimelineClips.contains(where: {
-            $0.kind == .video && $0.timelineEndFrame > $0.timelineStartFrame
-        }) else {
-            return nil
-        }
-        // Photos-backed projects have no selectedVideoURL. During project
-        // teardown the runtime override can already be cleared even though the
-        // resident peaks still describe the exact NLE timeline. Persist them
-        // with the same cut-list key project-open will request, rather than
-        // dropping a valid 160k+ peak surface and forcing another full decode.
-        return Self.nleMultisourceWaveformCacheKey(
-            clips: nleTimelineClips,
-            timelineFPS: nleTimelinePrimaryFPS
         )
     }
 
@@ -136,57 +97,6 @@ extension ContentViewModel {
                 "fingerprint_length": .int(fingerprint.count),
                 "status": .string(saved ? "ok" : "encode_or_write_failed")
             ]
-        )
-    }
-
-    enum ProjectBundleWaveformSaveRecovery {
-        case recovered(waveform: WaveformPeakResult, fingerprint: String, source: String)
-        case unavailable(reason: String)
-    }
-
-    /// Rebuilds the peaks a save needs when the presentation surface is empty.
-    /// Fingerprints the recovered waveform against the CURRENT clip list rather
-    /// than the possibly-stale runtime override, so the saved asset always
-    /// matches what a reopen will look up. Fails closed with a logged reason.
-    func recoveredProjectBundleWaveformForSaveWhenSurfaceEmpty()
-        -> ProjectBundleWaveformSaveRecovery {
-        if loadedMediaRuntimeOverrides?.waveformSourceID == "nle_multisource_composition" {
-            let clips = nleTimelineClips
-            let timelineFPS = nleTimelinePrimaryFPS
-            switch NLEWaveformDerivedAssembly.assemble(
-                clips: clips,
-                timelineFPS: timelineFPS,
-                sourceKeyByClipID: nleWaveformSourceKeyByClipID(for: clips),
-                domains: nleWaveformSourcePeakStore.domains
-            ) {
-            case .assembled(let waveform, _, _):
-                return .recovered(
-                    waveform: waveform,
-                    fingerprint: Self.nleMultisourceWaveformCacheKey(
-                        clips: clips,
-                        timelineFPS: timelineFPS
-                    ),
-                    source: "derived_assembly"
-                )
-            case .unavailable(let reason):
-                return .unavailable(reason: reason)
-            }
-        }
-        guard let fingerprint = canonicalMediaWaveformFingerprint(),
-              !fingerprint.isEmpty else {
-            return .unavailable(reason: "no_canonical_source")
-        }
-        guard let domain = nleWaveformSourcePeakStore.domain(for: fingerprint),
-              domain.isFullyCovered else {
-            return .unavailable(reason: "no_resident_source_peaks")
-        }
-        return .recovered(
-            waveform: WaveformPeakResult(
-                waveform: domain.peaks,
-                duration: domain.duration
-            ),
-            fingerprint: fingerprint,
-            source: "source_domain"
         )
     }
 
