@@ -956,6 +956,11 @@ extension ContentViewModel {
         force: Bool = false,
         reason _: String = "playback_live_position"
     ) {
+        // Every synchronized surface consumes this narrow publisher, so a slow
+        // subscriber charges the playback tick. Name the send so a stalled tick
+        // separates "publish fan-out" from "root SwiftUI evaluation".
+        MainActorStallProbe.shared.beginScope("playback_live_position_publish")
+        defer { MainActorStallProbe.shared.endScope("playback_live_position_publish") }
         let frame = max(0, state.currentFrame)
         _ = syncSelectedNLEClipWithPlayhead(frame)
         guard force || lastLivePlaybackPositionPublishFrame != frame else {
@@ -1296,6 +1301,13 @@ extension ContentViewModel {
     }
 
     func setPlaybackActive(_ playing: Bool) {
+        // The play/pause transition writes root state that every surface
+        // observes. 658 measured 178 ms of main-actor busy time in the first
+        // pass after a 730-subtitle recognition; this scope names that pass
+        // instead of leaving it `unattributed`. Free while the probe is
+        // disarmed.
+        MainActorStallProbe.shared.beginScope("playback_state_transition")
+        defer { MainActorStallProbe.shared.endScope("playback_state_transition") }
         playbackController.syncPlaybackActive(playing)
         guard isPlaying != playing else { return }
         if playing {

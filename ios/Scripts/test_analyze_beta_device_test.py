@@ -2094,6 +2094,53 @@ class AnalyzeBetaDeviceTestTests(unittest.TestCase):
         payload = json.loads(result.stdout)
         self.assertIn("missing_adaptive_resource_budget_stage_critical", payload["failures"])
 
+    def test_post_stt_playback_probe_surfaces_main_thread_attribution(self) -> None:
+        # 658 failed the post-STT playback heartbeat gate (p95 103.37 /
+        # max 178.55 ms on 730 subtitles) with nothing logged inside the
+        # failing window. The probe now carries the main-run-loop pass
+        # attribution; the report must surface it so the next device run
+        # names the owning scope instead of leaving the stall unexplained.
+        result = self.run_analyzer(
+            [
+                {
+                    "assertion": "stt_large_post_completion_playback_responsive",
+                    "event": "beta_device_test_assertion",
+                    "main_actor_heartbeat_max_ms": 178.55,
+                    "main_actor_heartbeat_p95_ms": 103.37,
+                    "playback_active_after_start": True,
+                    "playback_follow_active_subtitle_id": "segment-1",
+                    "playback_follow_selected_subtitle_id": "segment-1",
+                    "playback_follow_segment_id": "segment-1",
+                    "playback_main_thread_busy_attribution": "timeline_cache_full_rebuild",
+                    "playback_main_thread_busy_max_ms": 162.5,
+                    "playback_main_thread_busy_unattributed_ms": 4.25,
+                    "playback_subtitle_editor_follow_active": True,
+                    "playback_start_latency_ms": 7.54,
+                    "playback_timeline_full_rebuild_count": 3,
+                    "post_stt_residual_recognition_task_active": True,
+                    "status": "ok",
+                },
+                {"event": "beta_device_test_completed", "status": "ok"},
+            ],
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertEqual(
+            payload["stt_large_playback_main_thread_busy_attributions"],
+            ["timeline_cache_full_rebuild"],
+        )
+        self.assertEqual(payload["stt_large_playback_main_thread_busy_max_ms_max"], 162.5)
+        self.assertEqual(
+            payload["stt_large_playback_main_thread_busy_unattributed_ms_max"],
+            4.25,
+        )
+        self.assertEqual(payload["stt_large_playback_timeline_full_rebuild_count_max"], 3)
+        self.assertEqual(
+            payload["stt_large_playback_residual_recognition_task_active_count"],
+            1,
+        )
+
 
 class SnapshotArtifactIntegrityTests(unittest.TestCase):
     """KPD-144 objective artifact gates: duplicated or missing snapshot

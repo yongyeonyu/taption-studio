@@ -148,6 +148,12 @@ extension ContentViewModel {
 
     @discardableResult
     func syncPlaybackActiveSubtitleIfNeeded(currentFrame: Int) -> Bool {
+        // The per-tick active-subtitle resolution must stay O(log n) through the
+        // boundary snapshot. Name it so a device stall can prove whether the
+        // tick itself, or something else in the same run-loop pass, held the
+        // main actor. Free while the stall probe is disarmed.
+        MainActorStallProbe.shared.beginScope("playback_active_subtitle_sync")
+        defer { MainActorStallProbe.shared.endScope("playback_active_subtitle_sync") }
         announcePlaybackMarkersIfCrossed(currentFrame: currentFrame)
         let previousProjection = lastPlaybackActiveSubtitleProjection
         if let projection = previousProjection,

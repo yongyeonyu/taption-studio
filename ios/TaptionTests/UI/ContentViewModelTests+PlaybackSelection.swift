@@ -1314,4 +1314,74 @@ extension ContentViewModelTests {
 
         #expect(model.selectedNLEClipID == first.id)
     }
+
+    /// 658 device evidence: with 730 legacy-recognized subtitles the post-STT
+    /// playback heartbeat failed at p95 103.37 ms / max 178.55 ms, while the
+    /// same media/model with 3 subtitles passed at p95 17.82 ms. The steady
+    /// per-tick path must therefore stay independent of the subtitle count:
+    /// one snapshot is built when playback arms, and every following tick
+    /// resolves the active row through the boundary snapshot instead of
+    /// rebuilding the O(n) timeline cache.
+    @Test func densePlaybackTicksNeverRebuildTheFullTimelineCache() {
+        let model = ContentViewModel(previewMode: false)
+        let subtitleCount = 760
+        let fps = 30.0
+        var segments: [SubtitleSegment] = []
+        segments.reserveCapacity(subtitleCount)
+        for index in 0..<subtitleCount {
+            let start = Double(index) * 2.0
+            segments.append(
+                SubtitleSegment(
+                    index: index + 1,
+                    start: start,
+                    end: start + 1.5,
+                    text: "dense row \(index + 1)"
+                )
+            )
+        }
+        let duration = Double(subtitleCount) * 2.0 + 2.0
+        let totalFrames = Int((duration * fps).rounded())
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: duration,
+            currentFrame: 0,
+            totalFrames: totalFrames,
+            fps: fps,
+            resolution: .zero,
+            sourceName: "dense-post-stt-playback.mp4"
+        )
+        model.silentVideoState = model.videoState
+        model.subtitles = segments
+        model.setPlaybackActive(true)
+        // The post-STT prewarm installs exactly one playback snapshot before
+        // the first tick; everything after it must reuse that snapshot.
+        _ = model.playbackTimelineStateForActiveSubtitleSync()
+        model.betaDeviceTimelineFullRebuildCount = 0
+        model.playbackBoundarySnapshotHitCount = 0
+        model.playbackBoundarySnapshotMissCount = 0
+        model.playbackBoundarySnapshotLookupMSMax = 0
+
+        var tickCount = 0
+        for frame in stride(from: 0, to: totalFrames, by: 11) {
+            _ = model.syncPlaybackActiveSubtitleIfNeeded(currentFrame: frame)
+            tickCount += 1
+        }
+
+        #expect(tickCount > 1_000)
+        #expect(model.betaDeviceTimelineFullRebuildCount == 0)
+        #expect(model.playbackTimelineCacheSnapshot != nil)
+        #expect(model.playbackBoundarySnapshotMissCount == 0)
+        #expect(model.playbackBoundarySnapshotHitCount > 0)
+        // Per-tick active-row resolution is a binary search over the boundary
+        // snapshot: microseconds on 760 rows. The ceiling is deliberately
+        // generous so it fails only on a return to an O(n) scan.
+        #expect(model.playbackBoundarySnapshotLookupMSMax < 5.0)
+
+        // Mutation guard: the rebuild counter above is only meaningful because
+        // a genuinely invalidated snapshot still costs one full rebuild.
+        model.playbackTimelineCacheSnapshot = nil
+        model.timelineCache = nil
+        _ = model.playbackTimelineStateForActiveSubtitleSync()
+        #expect(model.betaDeviceTimelineFullRebuildCount == 1)
+    }
 }

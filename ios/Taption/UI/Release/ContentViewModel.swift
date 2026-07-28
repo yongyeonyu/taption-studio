@@ -1634,14 +1634,20 @@ final class ContentViewModel: ObservableObject {
 #else
         let profileRecorder: ((TimelineCacheBuildProfile) -> Void)? = nil
 #endif
-        let cache = Self.buildTimelineCache(
-            sourceSubtitles: sourceSubtitles,
-            signature: signature,
-            normalizedFPS: normalizedFPS,
-            rawCanvasTotalFrames: canvasVideoState.totalFrames,
-            quantizationCorrectionFPS: quantizationCorrectionFPS,
-            profileRecorder: profileRecorder
-        )
+        // A full rebuild is O(subtitle count). It must never land inside a
+        // playback tick; when it does, this is the scope that names it in
+        // `main_thread_busy_attribution` instead of leaving the pass
+        // `unattributed`. Free while the stall probe is disarmed.
+        let cache = MainActorStallProbe.measure("timeline_cache_full_rebuild") {
+            Self.buildTimelineCache(
+                sourceSubtitles: sourceSubtitles,
+                signature: signature,
+                normalizedFPS: normalizedFPS,
+                rawCanvasTotalFrames: canvasVideoState.totalFrames,
+                quantizationCorrectionFPS: quantizationCorrectionFPS,
+                profileRecorder: profileRecorder
+            )
+        }
 
         timelineCache = cache
         return cache

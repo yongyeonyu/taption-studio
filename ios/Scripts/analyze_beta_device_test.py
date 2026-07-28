@@ -760,6 +760,50 @@ def main() -> int:
         max(stt_large_playback_heartbeat_max_values)
         if stt_large_playback_heartbeat_max_values else None
     )
+    # 658: the heartbeat gate failed at p95 103.37 / max 178.55 ms with 730
+    # subtitles while nothing inside the failing window was logged. These carry
+    # the main-run-loop pass attribution so a repeat run names the owning scope
+    # instead of leaving the stall unexplained.
+    stt_large_playback_main_thread_busy_values = [
+        value
+        for record in measured_stt_large_playback_records
+        for value in (numeric_float(record, "playback_main_thread_busy_max_ms"),)
+        if value is not None
+    ]
+    stt_large_playback_main_thread_busy_max = (
+        max(stt_large_playback_main_thread_busy_values)
+        if stt_large_playback_main_thread_busy_values else None
+    )
+    stt_large_playback_main_thread_busy_attributions = sorted({
+        str(field(record, "playback_main_thread_busy_attribution"))
+        for record in measured_stt_large_playback_records
+        if field(record, "playback_main_thread_busy_attribution") not in (None, "")
+    })
+    stt_large_playback_main_thread_unattributed_values = [
+        value
+        for record in measured_stt_large_playback_records
+        for value in (numeric_float(record, "playback_main_thread_busy_unattributed_ms"),)
+        if value is not None
+    ]
+    stt_large_playback_main_thread_unattributed_max = (
+        max(stt_large_playback_main_thread_unattributed_values)
+        if stt_large_playback_main_thread_unattributed_values else None
+    )
+    stt_large_playback_timeline_full_rebuild_values = [
+        value
+        for record in measured_stt_large_playback_records
+        for value in (numeric_float(record, "playback_timeline_full_rebuild_count"),)
+        if value is not None
+    ]
+    stt_large_playback_timeline_full_rebuild_max = (
+        max(stt_large_playback_timeline_full_rebuild_values)
+        if stt_large_playback_timeline_full_rebuild_values else None
+    )
+    stt_large_playback_residual_recognition_task_active_count = len([
+        record
+        for record in measured_stt_large_playback_records
+        if field(record, "post_stt_residual_recognition_task_active") is True
+    ])
     model_lifecycle_relaunch_completed = [
         record
         for _, record in records
@@ -1412,6 +1456,21 @@ def main() -> int:
         "stt_large_playback_heartbeat_max_ms_max": stt_large_playback_heartbeat_max_max,
         "stt_large_playback_heartbeat_max_ms_required_max": (
             args.max_stt_large_playback_heartbeat_max_ms
+        ),
+        "stt_large_playback_main_thread_busy_max_ms_max": (
+            stt_large_playback_main_thread_busy_max
+        ),
+        "stt_large_playback_main_thread_busy_attributions": (
+            stt_large_playback_main_thread_busy_attributions
+        ),
+        "stt_large_playback_main_thread_busy_unattributed_ms_max": (
+            stt_large_playback_main_thread_unattributed_max
+        ),
+        "stt_large_playback_timeline_full_rebuild_count_max": (
+            stt_large_playback_timeline_full_rebuild_max
+        ),
+        "stt_large_playback_residual_recognition_task_active_count": (
+            stt_large_playback_residual_recognition_task_active_count
         ),
         "required_blank_state_assertions": required_blank_state_assertions,
         "blank_state_required_passed": blank_state_required_passed,

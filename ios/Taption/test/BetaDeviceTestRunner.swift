@@ -1109,11 +1109,43 @@ extension ContentViewModel {
         let focusFrame = focusSegment.map { betaDeviceTestPlaybackFollowFrame(for: $0) } ?? 0
         seek(toFrame: focusFrame, exact: true, clearsSelection: false)
         try? await Task.sleep(nanoseconds: 250_000_000)
+        // 658 (28-minute media, 730 legacy subtitles) failed this gate with
+        // p95 103.37 ms / max 178.55 ms while the aggregated arm (3 subtitles,
+        // same media/model/VAD) passed at p95 17.82 ms. The heartbeat series
+        // showed the cost is NOT a steady per-tick charge — it is a burst in the
+        // first ~370 ms of playback (178.5, 60.2, 17.1, 111.0, then a flat
+        // 16.6 ms). Nothing logged inside that window because the post-STT
+        // prewarm suppresses static-render diagnostics for 2.5 s and the probe
+        // runs inside it. Arm the main-run-loop pass observer so the next device
+        // run names the owning scope instead of guessing.
+        let stallProbeArmed = !MainActorStallProbe.shared.isArmed
+        if stallProbeArmed {
+            MainActorStallProbe.shared.begin()
+        }
+        let residualRecognitionTaskActive = whisperUserRecognitionTask != nil
+            || whisperProgressiveProofTask != nil
+        let residualPendingProgressiveSnapshot = pendingWhisperProgressiveSnapshot != nil
+        let residualLatestProgressiveSnapshot = latestWhisperProgressiveSnapshot != nil
+        let residualCutBoundaryTaskActive = cutBoundaryDetectionTask != nil
+        let residualAutosaveTaskActive = subtitleAutosaveTask != nil
+        let residualDeferredTimelineCacheInvalidation = playbackHasDeferredTimelineCacheInvalidation
+        let staticRenderDiagnosticsSuppressedAtStart =
+            !TimelineRenderPerformanceTuning.usesSubtitleStaticRenderDiagnosticsLogging
+        // This whole file is DEBUG-only, so the rebuild counter is always
+        // compiled in for any build that can run the probe.
+        let timelineFullRebuildCountBefore = betaDeviceTimelineFullRebuildCount
         let start = ProcessInfo.processInfo.systemUptime
         togglePlayback(preservingSelectionForEditing: true)
         let playbackStartLatencyMs = max(0, ProcessInfo.processInfo.systemUptime - start) * 1_000
         let playbackActiveAfterStart = isPlaying
         let heartbeat = await measureBetaDeviceTestMainActorHeartbeat(sampleCount: 24)
+        let stallSnapshot = stallProbeArmed
+            ? MainActorStallProbe.shared.end()
+            : MainActorStallSnapshot()
+        let timelineFullRebuildCount = max(
+            0,
+            betaDeviceTimelineFullRebuildCount - timelineFullRebuildCountBefore
+        )
         if focusSegment != nil {
             syncPlaybackActiveSubtitleIfNeeded(currentFrame: focusFrame)
         }
@@ -1147,6 +1179,47 @@ extension ContentViewModel {
                 .joined(separator: ",")
         )
         fields["subtitle_count"] = .int(subtitles.count)
+        // Which instrumented main-actor scope owned the worst run-loop pass of
+        // the heartbeat window. `unattributed` means the pass was spent outside
+        // every named scope (SwiftUI evaluation, layout or the Core Animation
+        // commit), which is itself the answer the next run needs.
+        fields["playback_main_thread_busy_observed"] = .bool(stallSnapshot.hasObservation)
+        fields["playback_main_thread_busy_source"] = .string(
+            stallProbeArmed ? "main_run_loop_pass_observer" : "not_armed_other_owner"
+        )
+        fields["playback_main_thread_busy_pass_count"] = .int(stallSnapshot.passCount)
+        fields["playback_main_thread_busy_max_ms"] = .double(
+            (stallSnapshot.busyMaxMilliseconds * 100).rounded() / 100
+        )
+        fields["playback_main_thread_busy_total_ms"] = .double(
+            (stallSnapshot.busyTotalMilliseconds * 100).rounded() / 100
+        )
+        fields["playback_main_thread_busy_over_budget_count"] = .int(stallSnapshot.overBudgetPassCount)
+        fields["playback_main_thread_stall_count"] = .int(stallSnapshot.stallPassCount)
+        fields["playback_main_thread_busy_attribution"] = .string(stallSnapshot.worstAttribution)
+        fields["playback_main_thread_busy_attributed_ms"] = .double(
+            (stallSnapshot.worstScopeMilliseconds * 100).rounded() / 100
+        )
+        fields["playback_main_thread_busy_unattributed_ms"] = .double(
+            (stallSnapshot.worstUnattributedMilliseconds * 100).rounded() / 100
+        )
+        fields["playback_interaction_frame_budget_ms"] = .double(
+            InteractionFrameBudgetPolicy.budgetMilliseconds()
+        )
+        // Residual post-recognition work that could overlap playback, captured
+        // at the instant playback started.
+        fields["post_stt_residual_recognition_task_active"] = .bool(residualRecognitionTaskActive)
+        fields["post_stt_residual_pending_progressive_snapshot"] = .bool(residualPendingProgressiveSnapshot)
+        fields["post_stt_residual_latest_progressive_snapshot"] = .bool(residualLatestProgressiveSnapshot)
+        fields["post_stt_residual_cut_boundary_task_active"] = .bool(residualCutBoundaryTaskActive)
+        fields["post_stt_residual_autosave_task_active"] = .bool(residualAutosaveTaskActive)
+        fields["post_stt_residual_deferred_timeline_cache_invalidation"] =
+            .bool(residualDeferredTimelineCacheInvalidation)
+        fields["post_stt_static_render_diagnostics_suppressed_at_playback_start"] =
+            .bool(staticRenderDiagnosticsSuppressedAtStart)
+        // > 0 proves a full O(subtitle count) timeline-cache rebuild landed
+        // inside the measured playback window.
+        fields["playback_timeline_full_rebuild_count"] = .int(timelineFullRebuildCount)
         fields["status"] = .string(
             playbackStartLatencyMs <= 250
                 && playbackActiveAfterStart
