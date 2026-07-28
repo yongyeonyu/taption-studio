@@ -134,8 +134,10 @@
   - NLE multisource waveform placeholder, player-ready deferred reload,
     derived timeline assembly and extraction fallback orchestration
 - `ios/Taption/UI/Release/ContentViewModel+WaveformSpeechRegions.swift`
-  - VAD speech-region request dispatch, deferred execution and frame-exact
-    range normalization
+  - VAD speech-region request dispatch and deferred execution
+- `ios/Taption/UI/Release/ContentViewModel+WaveformSpeechRegionNormalization.swift`
+  - frame-exact speech-range snapping, overlap merging and in-place FPS
+    renormalization
 - `ios/Taption/UI/Release/ContentViewModel+WaveformSpeechRegionProgress.swift`
   - active VAD load progress admission plus synthetic display-progress begin,
     completion and reset lifecycle
@@ -155,8 +157,9 @@
 - `ios/Taption/UI/Release/ContentViewModel+WaveformProjectPersistence.swift`
   - durable project waveform/VAD asset save, fingerprint, recovery and
     fail-closed restore paths; live waveform extraction remains in
-    `ContentViewModel+Waveform.swift` and VAD execution/progress remains in
-    `ContentViewModel+WaveformSpeechRegions.swift`
+    `ContentViewModel+Waveform.swift`, VAD execution remains in
+    `ContentViewModel+WaveformSpeechRegions.swift`, and progress remains in
+    `ContentViewModel+WaveformSpeechRegionProgress.swift`
 - `ios/Taption/UI/Release/SegmentTimelineBlockView.swift`
   - subtitle segment block fallback surface and hit/label composition; the
     active edit target covers stale retained text and owns one top-aligned text
