@@ -756,8 +756,19 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(waveformSource.contains("geometry.startX + layout.contentOffsetX"))
         #expect(waveformSource.contains("geometry.endX + layout.contentOffsetX"))
         #expect(waveformSource.contains("for clip in nleTimelineClips where clip.id == selectedNLEClipID"))
-        #expect(waveformSource.contains("editorInterfaceSettings.palette.destructiveAccent.opacity(0.98)"))
-        #expect(waveformSource.contains("dash: [5, 4]"))
+        // Owner directive 2026-07-28: the clip trim guide and the subtitle
+        // boundary guide must read one shared red/1pt/dash definition so a
+        // style change cannot desync one surface from the other. The literal
+        // values themselves are pinned by
+        // `TimelineSurfaceSwapParityTests.destinationGuideIsOnePointRedDash()`.
+        #expect(
+            waveformSource.contains(
+                "editorInterfaceSettings.palette.destructiveAccent\n                    .opacity(TimelineDestinationGuideVisual.strokeOpacity)"
+            )
+        )
+        #expect(waveformSource.contains("lineWidth: TimelineDestinationGuideVisual.lineWidth"))
+        #expect(waveformSource.contains("dash: TimelineDestinationGuideVisual.dash"))
+        #expect(!waveformSource.contains("lineWidth: 2.2"))
         #expect(waveformSource.contains("onMoveClip: { clipID, targetIndex in"))
         #expect(waveformSource.contains("return onMoveNLEClip(clipID, targetIndex)"))
         #expect(!timelineSource.contains("private func nleClipStrip(viewportWidth: CGFloat)"))
@@ -1461,8 +1472,14 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(source.contains("editorInterfaceSettings.palette.panelBackground"))
         #expect(textBody.contains("textAlignment: .left"))
         #expect(textBody.contains(".padding(.top, 3)"))
-        #expect(textBody.contains("alignment: coversRetainedTextForEditingSession"))
-        #expect(textBody.contains("? .topLeading"))
+        // Owner directive 2026-07-28: selecting a segment must change only the
+        // border highlight and the edit caret. The alignment used to flip with
+        // the editing session, which moved the text up by 3pt the moment a
+        // segment was merely selected, so it is now fixed.
+        #expect(textBody.contains("alignment: .topLeading"))
+        #expect(!textBody.contains("alignment: coversRetainedTextForEditingSession"))
+        // No ternary may reintroduce a selection-dependent alignment here.
+        #expect(!textBody.contains("? .topLeading"))
     }
 
     @Test func markerFlagTapOutranksRowSelectionAndRemountsEachMarkerPopup() throws {
