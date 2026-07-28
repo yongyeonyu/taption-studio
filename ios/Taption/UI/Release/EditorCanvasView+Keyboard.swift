@@ -1764,6 +1764,11 @@ extension EditorCanvasView {
 
     func handleSoftwareKeyboardDismissRequestedFromResponder(source: String) {
         let _ = logKeyboardLifecycleFunction()
+        // B-6: keeps the earliest stamp of this press, so
+        // `explicit_hide_request_to_resign_ms` still measures press → resign
+        // when the request arrives through a path that skipped the responder
+        // stamp.
+        textInputNavigationController.markExplicitKeyboardHideRequestOrigin(source: source)
         guard editorMode.isEditing
                 || editingTimelineSubtitleID != nil
                 || editingSubtitleEditorID != nil else {
@@ -1799,6 +1804,11 @@ extension EditorCanvasView {
     func handleKeyboardEscapePressed() {
         let _ = logKeyboardLifecycleFunction()
         recordHardwareKeyboardActivity(source: "keyboard_escape")
+        // B-6: escape is the hardware twin of the hide key and reaches
+        // `beginExplicitKeyboardHideRequest` without a responder stamp.
+        textInputNavigationController.markExplicitKeyboardHideRequestOrigin(
+            source: "keyboard_escape"
+        )
         keyboardHideSuppressedByEscapeUntil = 0
         logEditorInteractionTrace(
             action: "keyboard_escape",

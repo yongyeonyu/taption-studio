@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import UIKit
 @testable import Taption
 
 /// B-4 regression suite: "the code that clears a suppression must not sit
@@ -262,33 +263,79 @@ struct EditorKeyboardSuppressionClockTests {
     /// shield left on the OUTGOING row is never released — and
     /// `shouldClassifyBlockedResignAsUserKeyboardDismiss` stays false forever,
     /// silently swallowing the hide button.
+    ///
+    /// B-6 tightens the fix: the stale shield is now retired the instant a
+    /// different row is proven to be editing, at BOTH gates. The B-5 version
+    /// only scheduled a 1.15s release from the focus-arrival gate, which the
+    /// field sequence never reaches — the incoming row had already begun
+    /// editing before the late dismantle re-armed the shield.
     @MainActor
-    @Test func staleFocusAcquisitionShieldGetsAClearerSoTheHideButtonSurvives() async {
+    @Test func staleFocusAcquisitionShieldIsRetiredImmediatelyAtTheEditingEntryGate() {
         let controller = EditorTextInputNavigationController()
         let outgoing = UUID()
         let incoming = UUID()
 
         // Exact field shape: a late dismantle of the outgoing row re-arms the
         // shield for that outgoing segment, then the editing entry for the
-        // incoming row clears the pending transfer but leaves the shield.
+        // incoming row clears the pending transfer.
         controller.prepareSubtitleEditorTransfer(to: outgoing, preserveKeyboard: false)
-        controller.syncNavigationTargetForEditingEntry(to: incoming, isGap: false)
         #expect(controller.focusAcquisitionShieldSegmentID == outgoing)
+
+        controller.syncNavigationTargetForEditingEntry(to: incoming, isGap: false)
+
+        // No clock, no scheduled release: the shield is gone on the spot.
+        #expect(controller.focusAcquisitionShieldSegmentID == nil)
         #expect(controller.pendingSubtitleEditorTransferTargetID == nil)
         #expect(!controller.hasPendingFocusAcquisitionShieldRelease)
+        #expect(!controller.isBlockingFocusAcquisitionForKeyboardHide)
+        #expect(!controller.isBlockingFocusAcquisitionForUserKeyboardHideClassification)
+        #expect(controller.shouldClassifyBlockedResignAsUserKeyboardDismiss)
+    }
 
-        // The incoming row wins first responder. Before the fix this returned
-        // through the match guard and the shield kept blocking forever.
+    /// The focus-arrival gate retires the same way — immediately, not on the
+    /// 1.15s flicker clock. That clock protects the segment that JUST acquired
+    /// focus; a shield naming a different segment has nothing to protect.
+    @MainActor
+    @Test func staleFocusAcquisitionShieldIsRetiredImmediatelyAtTheFocusArrivalGate() {
+        let controller = EditorTextInputNavigationController()
+        let outgoing = UUID()
+        let incoming = UUID()
+
+        controller.prepareSubtitleEditorTransfer(to: outgoing, preserveKeyboard: false)
+        // Reach the focus-arrival gate with the transfer already cleared but
+        // the shield still armed — the same-segment editing entry clears the
+        // transfer without retiring the shield it still belongs to.
+        controller.syncNavigationTargetForEditingEntry(to: outgoing, isGap: false)
+        #expect(controller.focusAcquisitionShieldSegmentID == outgoing)
+        #expect(controller.pendingSubtitleEditorTransferTargetID == nil)
+
         controller.completeSubtitleEditorTransferIfNeeded(focusedSegmentID: incoming)
-        #expect(controller.hasPendingFocusAcquisitionShieldRelease)
-
-        try? await Task.sleep(
-            nanoseconds: EditorTextInputNavigationController
-                .focusAcquisitionShieldReleaseDelayNanoseconds + 400_000_000
-        )
 
         #expect(controller.focusAcquisitionShieldSegmentID == nil)
+        #expect(!controller.hasPendingFocusAcquisitionShieldRelease)
         #expect(!controller.isBlockingFocusAcquisitionForKeyboardHide)
+    }
+
+    /// The retire must not fire on a LIVE acquisition. A shield whose driver
+    /// still points at it survives both gates.
+    @MainActor
+    @Test func liveFocusAcquisitionShieldSurvivesTheStaleRetire() {
+        let controller = EditorTextInputNavigationController()
+        let target = UUID()
+        let other = UUID()
+
+        // Driver 1: a pending transfer naming the shielded row.
+        controller.prepareSubtitleEditorTransfer(to: target)
+        controller.completeSubtitleEditorTransferIfNeeded(focusedSegmentID: other)
+        #expect(controller.focusAcquisitionShieldSegmentID == target)
+        #expect(controller.pendingSubtitleEditorTransferTargetID == target)
+
+        // Driver 2: a live keyboard-navigation interaction naming it.
+        let navigationController = EditorTextInputNavigationController()
+        navigationController.beginFastVerticalNavigation(to: target)
+        #expect(navigationController.focusAcquisitionShieldSegmentID == target)
+        navigationController.syncNavigationTargetForEditingEntry(to: other, isGap: false)
+        #expect(navigationController.focusAcquisitionShieldSegmentID == target)
     }
 
     @MainActor
@@ -378,7 +425,12 @@ struct EditorKeyboardSuppressionClockTests {
             from: "var shouldClassifyBlockedResignAsUserKeyboardDismiss: Bool {",
             to: "func hasActiveTextInputRegistration("
         )
-        #expect(classifier.contains("!isBlockingFocusAcquisitionForKeyboardHide"))
+        // B-6: the classifier reads the SHORT-clock shield. Reverting it to the
+        // long-clock `isBlockingFocusAcquisitionForKeyboardHide` reintroduces
+        // the up-to-2-second swallowed hide press with no other test failing.
+        #expect(
+            classifier.contains("!isBlockingFocusAcquisitionForUserKeyboardHideClassification")
+        )
 
         let editor = try sourceFile("Taption/UI/Release/EditorCanvasView+Keyboard.swift")
         let handler = try sourceSlice(
@@ -424,6 +476,202 @@ struct EditorKeyboardSuppressionClockTests {
         #expect(controller.focusAcquisitionShieldSegmentID == nil)
         #expect(!controller.beginEditExitKeyboardRetentionHold())
         #expect(!controller.isKeyboardRetentionActive)
+    }
+
+    // MARK: - B-6: the hide press may not wait for a clock
+
+    /// Owner: "누르면 바로 숨어야 한다." The B-5 fix made the hide button work
+    /// again but left the wait: a stale shield still swallowed presses until
+    /// its 2-second expiry. The classifier now reads the shield through a
+    /// short user-hide clock, so a settled row's hide press is recognised at
+    /// once while every keyboard-PRESERVATION consumer keeps the long clock.
+    @MainActor
+    @Test func settledShieldStopsBlockingTheHidePressWithoutWaitingForTheLongClock() {
+        let controller = EditorTextInputNavigationController()
+        let shielded = UUID()
+
+        controller.prepareFastNavigationFocusAcquisition(to: shielded)
+        #expect(controller.focusAcquisitionShieldSegmentID == shielded)
+        // Fresh: a real acquisition could still be in flight, so the shield
+        // holds for the classifier exactly as it does for everyone else.
+        #expect(controller.userKeyboardHideClassificationShieldSegmentID == shielded)
+        #expect(controller.effectiveFocusAcquisitionShieldSegmentID == shielded)
+
+        // The user-hide clock must be far shorter than the general one, and
+        // must match the two existing shields that answer the same question.
+        let userHideAge = EditorTextInputNavigationController
+            .focusAcquisitionShieldUserHideShieldMaximumAge
+        #expect(userHideAge < EditorTextInputNavigationController.focusAcquisitionShieldMaximumAge)
+        #expect(
+            userHideAge == EditorTextInputNavigationController.boundaryJumpUserHideShieldMaximumAge
+        )
+        #expect(
+            userHideAge
+                == EditorTextInputNavigationController.preservingTouchUserHideShieldMaximumAge
+        )
+        // ...and still longer than the deferred focus hop a real acquisition
+        // spends before the target row begins editing.
+        let deferredFocusDelay = TimeInterval(
+            SubtitleEditModeCoordinator.deferredFocusDelayNanoseconds
+        ) / 1_000_000_000
+        #expect(userHideAge > deferredFocusDelay)
+    }
+
+    /// The short clock may only relax the CLASSIFIER. A shield that a driver
+    /// still points at survives past the short clock, and the long-clock
+    /// preservation predicates are untouched either way.
+    @MainActor
+    @Test func userHideShieldKeepsALiveDriverAndLeavesPreservationAlone() {
+        let controller = EditorTextInputNavigationController()
+        let target = UUID()
+
+        controller.prepareSubtitleEditorTransfer(to: target)
+        #expect(controller.userKeyboardHideClassificationShieldSegmentID == target)
+        #expect(controller.effectiveFocusAcquisitionShieldSegmentID == target)
+        // The pending transfer blocks the classifier on its own term too, so a
+        // live acquisition can never be read as a user hide.
+        #expect(!controller.shouldClassifyBlockedResignAsUserKeyboardDismiss)
+        #expect(controller.isBlockingFocusAcquisitionForKeyboardHide)
+        #expect(controller.isBlockingFocusAcquisitionForUserKeyboardHideClassification)
+    }
+
+    /// A boundary drag still shields the hide press: a drag is a live gesture,
+    /// not a settled row, and its resigns are the app's, not the user's.
+    @MainActor
+    @Test func boundaryDragStillShieldsTheHidePress() {
+        let controller = EditorTextInputNavigationController()
+        let segmentID = UUID()
+
+        controller.beginBoundaryDragKeyboardPreservation(
+            segmentID: segmentID,
+            edge: "start",
+            behavior: "singleEdge"
+        )
+
+        #expect(controller.isBlockingFocusAcquisitionForUserKeyboardHideClassification)
+        #expect(!controller.shouldClassifyBlockedResignAsUserKeyboardDismiss)
+    }
+
+    /// The measurement the owner's next device log needs: press → resign, in
+    /// milliseconds, on the same record as the resign result.
+    @MainActor
+    @Test func explicitHideRequestToResignLatencyIsMeasuredFromThePress() {
+        let controller = EditorTextInputNavigationController()
+        let segmentID = UUID()
+
+        // No press attributed yet.
+        #expect(controller.explicitKeyboardHideRequestAgeMilliseconds == -1)
+
+        controller.markExplicitKeyboardHideRequestOrigin(source: "subtitle_text_view")
+        #expect(controller.explicitKeyboardHideRequestOriginSource == "subtitle_text_view")
+        #expect(controller.explicitKeyboardHideRequestAgeMilliseconds >= 0)
+
+        // A second mark inside the same hide keeps the ORIGINAL press time, so
+        // the field measures the press and not the last hop before the resign.
+        controller.markExplicitKeyboardHideRequestOrigin(source: "later_hop")
+        #expect(controller.explicitKeyboardHideRequestOriginSource == "subtitle_text_view")
+
+        // The hide consumes the stamp, so an unrelated later hide reports -1
+        // instead of inheriting this press.
+        controller.beginExplicitKeyboardHideRequest(for: segmentID)
+        #expect(controller.explicitKeyboardHideRequestAgeMilliseconds == -1)
+        #expect(controller.explicitKeyboardHideRequestOriginSource == nil)
+    }
+
+    /// The measurement is worthless if the field or the stamp falls out of the
+    /// wire, and both fail silently.
+    @Test func explicitHideLatencyMeasurementStaysWired() throws {
+        let controller = try sourceFile(
+            "Taption/UX/Release/EditorTextInputNavigationController.swift"
+        )
+        let responderRequest = try sourceSlice(
+            controller,
+            from: "func requestSoftwareKeyboardDismissFromResponder(",
+            to: "private func clearActiveRegistration()"
+        )
+        #expect(responderRequest.contains("markExplicitKeyboardHideRequestOrigin(source: source)"))
+
+        let hide = try sourceSlice(
+            controller,
+            from: "func beginExplicitKeyboardHideRequest(",
+            to: "func shouldSuppressRefocusAfterExplicitHide("
+        )
+        #expect(hide.contains(#""explicit_hide_request_to_resign_ms""#))
+        // The stamp must be READ before the resign it measures.
+        try expect(
+            "explicitKeyboardHideRequestAgeMilliseconds",
+            before: "activeTextViewBeforeHide?.resignFirstResponder()",
+            in: hide
+        )
+
+        let editor = try sourceFile("Taption/UI/Release/EditorCanvasView+Keyboard.swift")
+        let escape = try sourceSlice(
+            editor,
+            from: "func handleKeyboardEscapePressed()",
+            to: "func suppressKeyboardHideForEscapeIfNeeded("
+        )
+        #expect(escape.contains("markExplicitKeyboardHideRequestOrigin("))
+    }
+
+    /// Owner report: the special widget's `←` / `→` caret buttons do nothing.
+    /// The controller half of that wire must move the caret AND publish the new
+    /// selection — an unpublished move is reverted by the next representable
+    /// update, which looks exactly like "the button does nothing".
+    @MainActor
+    @Test func specialCursorMoveButtonsMoveAndPublishTheCaret() {
+        let controller = EditorTextInputNavigationController()
+        let segmentID = UUID()
+        let textView = SubtitleMultilineUITextView()
+
+        // No registration: the move is a no-op, and that is now a logged fact
+        // rather than a silent false.
+        #expect(!controller.moveCursorLeft())
+        #expect(!controller.moveCursorRight())
+
+        controller.register(textView: textView, mode: .subtitleEditor, segmentID: segmentID)
+        textView.text = "abc"
+        textView.selectedRange = NSRange(location: 3, length: 0)
+
+        #expect(controller.moveCursorLeft())
+        #expect(textView.selectedRange.location == 2)
+        #expect(controller.synchronizedTextState?.segmentID == segmentID)
+        #expect(controller.synchronizedTextState?.selectedRange.location == 2)
+
+        #expect(controller.moveCursorRight())
+        #expect(textView.selectedRange.location == 3)
+        #expect(controller.synchronizedTextState?.selectedRange.location == 3)
+
+        // At the document edges the move reports false without publishing a
+        // bogus selection.
+        #expect(!controller.moveCursorRight())
+        #expect(controller.synchronizedTextState?.selectedRange.location == 3)
+    }
+
+    /// The caret buttons must share the touch-DOWN lifecycle of the `<<` / `>>`
+    /// buttons that work. Reverting them to the deferred `DragGesture.onEnded`
+    /// path is the failure the owner reported, and it is silent — the button
+    /// still highlights.
+    @Test func specialCaretButtonsFireOnTouchDownLikeTheWorkingArrows() throws {
+        let source = try sourceFile("Taption/UI/Release/TrackpadSpecialTouchAreaView.swift")
+        let firesOnTouchDown = try sourceSlice(
+            source,
+            from: "let firesActionOnTouchDown: Bool = {",
+            to: "return SpecialTouchAreaKeyboardPreservingButton("
+        )
+        try expect(
+            "case .previous, .next, .cursorLeft, .cursorRight:",
+            before: "return false",
+            in: firesOnTouchDown
+        )
+        #expect(source.contains("firesActionOnTouchDown: firesActionOnTouchDown,"))
+
+        // The touch-down branch must run the action, not just the press start.
+        let immediate = try sourceSlice(
+            source,
+            from: "private func fireTouchDownActionIfNeeded() {",
+            to: "private func beginKeyboardPreservingPressIfNeeded()"
+        )
+        #expect(immediate.contains("action()"))
     }
 
     // MARK: - Helpers

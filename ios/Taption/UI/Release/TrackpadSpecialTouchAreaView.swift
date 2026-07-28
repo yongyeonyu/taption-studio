@@ -24,12 +24,12 @@ struct SegmentToolButtonStyle: ButtonStyle {
                 RoundedRectangle(cornerRadius: 6)
                     .stroke(
                         isPressed
-                            ? Color.white
+                            ? editorInterfaceSettings.palette.accentPrimaryStroke
                             : resolvedBorderColor,
                         lineWidth: isPressed ? 1.5 : 1
                     )
             )
-            .shadow(color: isPressed ? Color.white.opacity(0.8) : Color.clear, radius: isPressed ? 3 : 0)
+            .shadow(color: isPressed ? editorInterfaceSettings.palette.accentPrimaryStroke.opacity(0.8) : Color.clear, radius: isPressed ? 3 : 0)
             .contentShape(RoundedRectangle(cornerRadius: 6))
     }
 }
@@ -691,12 +691,40 @@ private extension TrackpadSpecialTouchAreaView {
                 return false
             }
         }()
+        // Owner report: the `←` / `→` one-character caret buttons do nothing,
+        // while `<<` / `>>` on the same widget work.
+        //
+        // That split is the whole diagnosis. `<<` / `>>` are the only special
+        // buttons that fire on touch-DOWN (`DragGesture.onChanged`); every
+        // other one, the caret pair included, fires only from
+        // `DragGesture.onEnded`. A competing gesture in this region — the
+        // special column deliberately raises its zIndex over the subtitle
+        // track's boundary handles for exactly that reason — can win the touch
+        // after `onChanged`, and then `onEnded` never arrives: the press
+        // highlights, the action never runs, and no
+        // `input_touch_special_button` record is written either.
+        //
+        // The caret pair moves to the same touch-down lifecycle as the arrows
+        // it sits next to. `endsPreservationOnTouchUp` is unchanged, so the
+        // keyboard-preserving press still ends on lift, in the order
+        // `moveKeyboardNavigationLeft`'s comment already assumes ("the floating
+        // button's touch lifecycle owns the matching end call"). Backspace and
+        // space keep the deferred lifecycle: they were not reported, and a
+        // destructive key firing on touch-down is a different decision.
+        let firesActionOnTouchDown: Bool = {
+            switch descriptor.action {
+            case .previous, .next, .cursorLeft, .cursorRight:
+                return true
+            case .backspace, .space, .playback, .repeatPlayback, .tabTiming, .restart, .recordToggle:
+                return false
+            }
+        }()
 
         return SpecialTouchAreaKeyboardPreservingButton(
             enabled: isInteractionEnabled,
             preservesKeyboardOnTouch: shouldPreserveEditingKeyboardOnPress,
             endsPreservationOnTouchUp: !isVerticalKeyboardTransfer,
-            firesActionOnTouchDown: isVerticalKeyboardTransfer,
+            firesActionOnTouchDown: firesActionOnTouchDown,
             editorInterfaceSettings: editorInterfaceSettings,
             accentColor: accentColor,
             iconColorOverride: buttonIconColor,

@@ -49,6 +49,35 @@ final class EditorTextInputNavigationController: ObservableObject {
     /// (1.15s), the window a legitimate acquisition already occupies, so a live
     /// transfer never expires mid-flight.
     static let focusAcquisitionShieldMaximumAge: TimeInterval = 2.0
+    /// Upper bound on the focus-acquisition shield AS THE EXPLICIT-HIDE
+    /// CLASSIFIER sees it (B-6, owner: "누르면 바로 숨어야 한다").
+    ///
+    /// `focusAcquisitionShieldMaximumAge` (2.0s) is the shield's general safety
+    /// net, sized for its OTHER job: absorbing late keyboard notifications for
+    /// the row it names. Leaving the hide classifier on that clock means a
+    /// stale shield can swallow the hide key for up to two seconds — the
+    /// residual delay left by the B-5 fix, and the owner's "느리다".
+    ///
+    /// The classifier asks a narrower question: "is the app moving focus away
+    /// from the row the user is looking at RIGHT NOW?" That move always
+    /// completes within a runloop turn or two of the arm — device log
+    /// 20260729-001210 shows `fast_focus_acquisition_prepared` at 30.448 and
+    /// `navigation_target_synced_for_editing_entry` at 30.459, 11 ms later, and
+    /// the deferred focus path adds only
+    /// `SubtitleEditModeCoordinator.deferredFocusDelayNanoseconds` (70 ms).
+    ///
+    /// Sized to match `boundaryJumpUserHideShieldMaximumAge` and
+    /// `preservingTouchUserHideShieldMaximumAge` (0.4s) — the two existing
+    /// shields that answer this same "is this hide the user's?" question — and
+    /// backed by the driver guard in
+    /// `userKeyboardHideClassificationShieldSegmentID`, so a genuinely slow
+    /// handoff that still has a driver keeps its shield past this age.
+    static let focusAcquisitionShieldUserHideShieldMaximumAge: TimeInterval = 0.4
+    /// How long a stamped explicit-hide press stays the origin for
+    /// `explicit_hide_request_to_resign_ms`. Long enough to cover the whole
+    /// press → resign wire, short enough that an abandoned press never
+    /// attributes its age to the next, unrelated hide.
+    static let explicitKeyboardHideRequestOriginLifetime: TimeInterval = 1.0
     static let explicitKeyboardHideIntentLifetime: TimeInterval = 2.0
     /// Upper bound on the explicit-hide LATCH (the request half already expires
     /// after `explicitKeyboardHideIntentLifetime`). Chosen well above every
@@ -118,6 +147,13 @@ final class EditorTextInputNavigationController: ObservableObject {
     private(set) var keyboardNavigationInteractionArmedUptime: TimeInterval = 0
     private(set) var pendingExplicitKeyboardHideSegmentID: UUID?
     private(set) var pendingExplicitKeyboardHideUptime: TimeInterval = 0
+    /// B-6 measurement: when the user's hide press first reached the app, so
+    /// `explicit_hide_request_to_resign_ms` in the device log is a measured
+    /// latency instead of an inference. Stamped by
+    /// `markExplicitKeyboardHideRequestOrigin`, consumed by
+    /// `beginExplicitKeyboardHideRequest`.
+    private(set) var explicitKeyboardHideRequestOriginUptime: TimeInterval = 0
+    private(set) var explicitKeyboardHideRequestOriginSource: String?
     // B-4 (clock-less blocker): the latch used to have no expiry, and its only
     // production clearer (`resumeTextEditingAfterExplicitKeyboardHide`) is
     // reached from the deliberate pencil/F2 entry path — i.e. downstream of a
@@ -156,6 +192,64 @@ final class EditorTextInputNavigationController: ObservableObject {
     /// shield with this false is the B-5 stuck state.
     var hasPendingFocusAcquisitionShieldRelease: Bool {
         pendingFocusAcquisitionShieldReleaseTask != nil
+    }
+    /// B-6: the shield as the EXPLICIT-HIDE CLASSIFIER must see it.
+    ///
+    /// Owner contract: a press on the hide key is the strongest evidence of
+    /// user intent in the editor, so it may not wait for a suppression clock.
+    /// The shield keeps its long general clock for every keyboard-PRESERVATION
+    /// consumer (will-hide policy, retention, boundary drag); only the
+    /// classifier reads it through the short user-hide clock, and only while
+    /// nothing is still demonstrably steering focus at the shielded row.
+    ///
+    /// Narrowing this predicate can never drop the keyboard on its own — it
+    /// only decides whether a resign UIKit ALREADY delivered is attributed to
+    /// the user. The app's own focus-state resigns are excluded upstream by
+    /// `SubtitleMultilineUITextView.resignFirstResponderForFocusStateUpdate`.
+    var userKeyboardHideClassificationShieldSegmentID: UUID? {
+        guard let focusAcquisitionShieldSegmentID,
+              !isFocusAcquisitionShieldExpired else {
+            return nil
+        }
+        if focusAcquisitionShieldAge <= Self.focusAcquisitionShieldUserHideShieldMaximumAge {
+            return focusAcquisitionShieldSegmentID
+        }
+        // Older than any measured handoff, but a driver is still pointing at
+        // the shielded row, so the acquisition may genuinely be slow.
+        guard pendingSubtitleEditorTransferTargetID == focusAcquisitionShieldSegmentID
+            || activeKeyboardNavigationInteractionSourceID() == focusAcquisitionShieldSegmentID else {
+            return nil
+        }
+        return focusAcquisitionShieldSegmentID
+    }
+    /// `isSettledFocusedSegmentForKeyboardHide` read through the classifier's
+    /// shield. Same shape, so the two can never drift apart in structure.
+    var isSettledFocusedSegmentForUserKeyboardHideClassification: Bool {
+        guard hasFocusedTextInputRegistration,
+              let activeSegmentID else {
+            return false
+        }
+        if let shieldSegmentID = userKeyboardHideClassificationShieldSegmentID {
+            return shieldSegmentID == activeSegmentID
+        }
+        return true
+    }
+    /// `isBlockingFocusAcquisitionForKeyboardHide` read through the classifier's
+    /// shield. Every other consumer keeps the long-clock original.
+    var isBlockingFocusAcquisitionForUserKeyboardHideClassification: Bool {
+        if isBoundaryDragKeyboardPreservationActive {
+            return true
+        }
+        guard !isSettledFocusedSegmentForUserKeyboardHideClassification else {
+            return false
+        }
+        if pendingSubtitleEditorTransferTargetID != nil {
+            return true
+        }
+        guard userKeyboardHideClassificationShieldSegmentID != nil else {
+            return false
+        }
+        return !isLoneFocusAcquisitionShieldSettledOnRetentionResponderForKeyboardHide
     }
     @Published private(set) var isKeyboardRetentionActive = false
     let textSynchronizationStore = EditorTextSynchronizationStore()
@@ -520,12 +614,50 @@ final class EditorTextInputNavigationController: ObservableObject {
 
     func requestSoftwareKeyboardDismissFromResponder(source: String) {
         let _ = logKeyboardLifecycleFunction()
+        markExplicitKeyboardHideRequestOrigin(source: source)
         logLifecycle(
             phase: "software_keyboard_dismiss_requested_from_responder",
             fields: ["source": .string(source)],
             flush: true
         )
         onSoftwareKeyboardDismissRequested?(source)
+    }
+
+    /// B-6 measurement. Stamp the moment the user's hide press reached the app
+    /// so `beginExplicitKeyboardHideRequest` can report
+    /// `explicit_hide_request_to_resign_ms` — press → `resignFirstResponder` —
+    /// in the next device log.
+    ///
+    /// The EARLIEST stamp inside one hide wins: the responder path marks the
+    /// press, and the view-side handlers mark again a runloop turn later. Two
+    /// stamps for one press must measure the press, not the second mark.
+    func markExplicitKeyboardHideRequestOrigin(source: String) {
+        let now = ProcessInfo.processInfo.systemUptime
+        if explicitKeyboardHideRequestOriginUptime > 0,
+           now - explicitKeyboardHideRequestOriginUptime
+            <= Self.explicitKeyboardHideRequestOriginLifetime {
+            return
+        }
+        explicitKeyboardHideRequestOriginUptime = now
+        explicitKeyboardHideRequestOriginSource = source
+    }
+
+    /// Milliseconds since the stamped press, or -1 when no fresh press is
+    /// attributable (a programmatic or notification-driven hide).
+    var explicitKeyboardHideRequestAgeMilliseconds: Int {
+        guard explicitKeyboardHideRequestOriginUptime > 0 else { return -1 }
+        let elapsed = ProcessInfo.processInfo.systemUptime
+            - explicitKeyboardHideRequestOriginUptime
+        guard elapsed >= 0,
+              elapsed <= Self.explicitKeyboardHideRequestOriginLifetime else {
+            return -1
+        }
+        return Int((elapsed * 1000).rounded())
+    }
+
+    private func clearExplicitKeyboardHideRequestOrigin() {
+        explicitKeyboardHideRequestOriginUptime = 0
+        explicitKeyboardHideRequestOriginSource = nil
     }
 
     private func clearActiveRegistration() {
@@ -924,7 +1056,10 @@ final class EditorTextInputNavigationController: ObservableObject {
         // B-5: run BEFORE the match guard. A shield left pointing at the
         // outgoing row is exactly the case this guard rejects, so releasing it
         // below the guard would leave it with no clearer at all.
-        retireStaleFocusAcquisitionShieldIfNeeded(focusedSegmentID: focusedSegmentID)
+        retireStaleFocusAcquisitionShieldIfNeeded(
+            focusedSegmentID: focusedSegmentID,
+            reason: "focus_transfer_completed"
+        )
         guard pendingSubtitleEditorTransferTargetID == focusedSegmentID
             || focusAcquisitionShieldSegmentID == focusedSegmentID else {
             return
@@ -1049,6 +1184,17 @@ final class EditorTextInputNavigationController: ObservableObject {
     func syncNavigationTargetForEditingEntry(to segmentID: UUID, isGap: Bool) {
         let _ = logKeyboardLifecycleFunction()
         pendingSubtitleEditorTransferTargetID = nil
+        // B-6: the second gate where "a different row is now editing" is proven.
+        // This is the exact step that stranded the shield in the field
+        // sequence (log 20260729-001210): a late dismantle re-armed the shield
+        // for the OUTGOING row, then this entry cleared the pending transfer
+        // and left the shield with no clearer but its 2s expiry.
+        // `completeSubtitleEditorTransferIfNeeded` cannot help there — the
+        // incoming row had already begun editing before the shield was armed.
+        retireStaleFocusAcquisitionShieldIfNeeded(
+            focusedSegmentID: segmentID,
+            reason: "editing_entry_synced"
+        )
         markRecentKeyboardPreservingTarget(segmentID)
         if isGap {
             keyboardRetentionInputSegmentID = segmentID
@@ -1107,10 +1253,15 @@ final class EditorTextInputNavigationController: ObservableObject {
     /// row-to-row navigation/focus handoff has settled. UIKit also asks the
     /// outgoing subtitle view to resign while `<<` / `>>` replaces that row;
     /// classifying that internal handoff as user intent exits edit mode.
+    ///
+    /// B-6: the focus-acquisition term is read through
+    /// `isBlockingFocusAcquisitionForUserKeyboardHideClassification`, so a
+    /// settled shield cannot make the user wait out a two-second clock before
+    /// the hide key is even recognised. The other two terms are unchanged.
     var shouldClassifyBlockedResignAsUserKeyboardDismiss: Bool {
         !isKeyboardNavigationInteractionActive
             && pendingSubtitleEditorTransferTargetID == nil
-            && !isBlockingFocusAcquisitionForKeyboardHide
+            && !isBlockingFocusAcquisitionForUserKeyboardHideClassification
     }
 
     func hasActiveTextInputRegistration(
@@ -1269,6 +1420,12 @@ final class EditorTextInputNavigationController: ObservableObject {
             activeTextViewBeforeHide?.isFirstResponder == true
         let wasBlockingFocusAcquisition = isBlockingFocusAcquisitionForKeyboardHide
         let wasSettledFocusedSegment = isSettledFocusedSegmentForKeyboardHide
+        let wasBlockingUserHideClassification =
+            isBlockingFocusAcquisitionForUserKeyboardHideClassification
+        let hideRequestSource = explicitKeyboardHideRequestOriginSource ?? ""
+        let hideRequestToResignMilliseconds = explicitKeyboardHideRequestAgeMilliseconds
+        let focusAcquisitionShieldAgeAtHideMilliseconds =
+            Int((focusAcquisitionShieldAge * 1000).rounded())
         cancelPendingKeyboardRetentionRelease()
         cancelPendingBoundaryDragKeyboardPreservationRelease()
         cancelPendingFocusAcquisitionShieldRelease()
@@ -1299,6 +1456,16 @@ final class EditorTextInputNavigationController: ObservableObject {
                 "segment_id": .string(pendingExplicitKeyboardHideSegmentID?.uuidString ?? ""),
                 "blocking_focus_acquisition_for_keyboard_hide": .bool(wasBlockingFocusAcquisition),
                 "settled_focus_segment_for_keyboard_hide": .bool(wasSettledFocusedSegment),
+                // B-6: the owner-visible latency. Press → the resign above.
+                // -1 means no user press was attributable to this hide.
+                "explicit_hide_request_to_resign_ms": .int(hideRequestToResignMilliseconds),
+                "explicit_hide_request_source": .string(hideRequestSource),
+                "blocking_focus_acquisition_for_user_hide_classification": .bool(
+                    wasBlockingUserHideClassification
+                ),
+                "focus_acquisition_shield_age_at_hide_ms": .int(
+                    focusAcquisitionShieldAgeAtHideMilliseconds
+                ),
                 "active_text_view_was_first_responder": .bool(activeTextViewWasFirstResponder),
                 "active_text_view_resign_result": .bool(activeTextViewResignResult),
                 "active_text_view_is_first_responder_after_resign": .bool(
@@ -1307,6 +1474,7 @@ final class EditorTextInputNavigationController: ObservableObject {
             ],
             flush: true
         )
+        clearExplicitKeyboardHideRequestOrigin()
     }
 
     func shouldSuppressRefocusAfterExplicitHide(for segmentID: UUID) -> Bool {
@@ -1533,12 +1701,66 @@ final class EditorTextInputNavigationController: ObservableObject {
 
     @discardableResult
     func moveCursorLeft() -> Bool {
-        activeTextView?.moveCursorLeft() ?? false
+        applySpecialCursorMove(direction: "left") { $0.moveCursorLeft() }
     }
 
     @discardableResult
     func moveCursorRight() -> Bool {
-        activeTextView?.moveCursorRight() ?? false
+        applySpecialCursorMove(direction: "right") { $0.moveCursorRight() }
+    }
+
+    /// Owner report: the special widget's `←` / `→` (one-character caret move)
+    /// buttons do nothing. The wire from the button to here is intact
+    /// (`TrackpadSpecialTouchAreaView` → `onCursorLeft` →
+    /// `EditorCanvasView.moveKeyboardNavigationLeft` → this), so the two
+    /// remaining candidates are (a) no registered text view to move the caret
+    /// in and (b) a move that lands but is not published, leaving the caret to
+    /// snap back on the next representable update.
+    ///
+    /// (b) is closed here: `moveCursorLeft` / `moveCursorRight` on the text
+    /// view were the only caret movers in this file that did not publish the
+    /// new selection — `moveCursorToDocumentStart` / `moveCursorToDocumentEnd`
+    /// and the hardware selection commands all do. Publishing keeps
+    /// `textSynchronizationStore` (and therefore `mirroredCaretRange` and the
+    /// non-first-responder render) in step with the caret.
+    ///
+    /// (a) is made readable in the next device log instead of guessed at.
+    private func applySpecialCursorMove(
+        direction: String,
+        _ move: (SubtitleMultilineUITextView) -> Bool
+    ) -> Bool {
+        let _ = logKeyboardLifecycleFunction()
+        guard let activeTextView else {
+            logLifecycle(
+                phase: "special_cursor_move_without_active_text_view",
+                fields: [
+                    "cursor_direction": .string(direction),
+                    "has_active_registration": .bool(hasAnyActiveTextInputRegistration),
+                    "active_segment_id": .string(activeSegmentID?.uuidString ?? "")
+                ],
+                flush: true
+            )
+            return false
+        }
+        let moved = move(activeTextView)
+        if moved, let activeSegmentID {
+            synchronizeTextState(
+                segmentID: activeSegmentID,
+                text: activeTextView.text ?? "",
+                selectedRange: activeTextView.selectedRange
+            )
+        }
+        logLifecycle(
+            phase: "special_cursor_move_applied",
+            fields: [
+                "cursor_direction": .string(direction),
+                "cursor_moved": .bool(moved),
+                "cursor_selection_location": .int(activeTextView.selectedRange.location),
+                "text_view_is_first_responder": .bool(activeTextView.isFirstResponder)
+            ],
+            flush: !moved
+        )
+        return moved
     }
 
     @discardableResult
@@ -1787,32 +2009,48 @@ final class EditorTextInputNavigationController: ObservableObject {
         focusAcquisitionShieldArmedUptime = 0
     }
 
-    /// B-5 unconditional upstream release.
+    /// B-5 unconditional upstream release, made IMMEDIATE by B-6.
     ///
     /// The shield guards ONE in-flight acquisition. Once a *different* segment
-    /// has actually reached `textViewDidBeginEditing`, that acquisition is over
-    /// and the shield names a segment nothing is waiting for. The matching-case
-    /// release is used verbatim (same 1.15s delay), so the flicker window the
-    /// shield exists for is unchanged — only its immortality is removed.
-    private func retireStaleFocusAcquisitionShieldIfNeeded(focusedSegmentID: UUID) {
+    /// has actually begun editing, that acquisition is over and the shield
+    /// names a segment nothing is waiting for.
+    ///
+    /// B-5 scheduled the matching-case 1.15s release here, which left the
+    /// hide key swallowed for that whole window. That delay bought nothing:
+    /// the 1.15s exists to absorb late keyboard notifications for the segment
+    /// that JUST acquired focus, and this shield names a different segment
+    /// which is not acquiring anything. Clearing it on the spot removes the
+    /// wait without touching the flicker window the shield exists for.
+    ///
+    /// The driver guards keep a genuinely live acquisition: if a pending
+    /// transfer or a live navigation interaction still points at the shielded
+    /// row, the shield stays.
+    private func retireStaleFocusAcquisitionShieldIfNeeded(
+        focusedSegmentID: UUID,
+        reason: String
+    ) {
         let _ = logKeyboardLifecycleFunction()
         guard let shieldSegmentID = focusAcquisitionShieldSegmentID,
               shieldSegmentID != focusedSegmentID,
-              pendingSubtitleEditorTransferTargetID != shieldSegmentID else {
+              pendingSubtitleEditorTransferTargetID != shieldSegmentID,
+              activeKeyboardNavigationInteractionSourceID() != shieldSegmentID else {
             return
         }
+        let shieldAge = focusAcquisitionShieldAge
+        cancelPendingFocusAcquisitionShieldRelease()
+        clearFocusAcquisitionShield()
         logLifecycle(
-            phase: "focus_acquisition_shield_stale_release_scheduled",
+            phase: "focus_acquisition_shield_stale_retired_immediately",
             fields: [
                 "focus_acquisition_shield_id": .string(shieldSegmentID.uuidString),
                 "focused_segment_id": .string(focusedSegmentID.uuidString),
+                "focus_acquisition_shield_retire_reason": .string(reason),
                 "focus_acquisition_shield_age_ms": .int(
-                    Int((focusAcquisitionShieldAge * 1000).rounded())
+                    Int((shieldAge * 1000).rounded())
                 )
             ],
             flush: true
         )
-        scheduleFocusAcquisitionShieldReleaseIfNeeded(for: shieldSegmentID)
     }
 
     private func cancelPendingFocusAcquisitionShieldRelease() {
@@ -1896,6 +2134,18 @@ final class EditorTextInputNavigationController: ObservableObject {
                 Int((focusAcquisitionShieldAge * 1000).rounded())
             ),
             "focus_acquisition_shield_expired": .bool(isFocusAcquisitionShieldExpired),
+            // B-6: the shield as the hide classifier sees it. When these two
+            // disagree with the raw shield above, the hide key is live while a
+            // preservation shield is still standing — the intended state.
+            "user_hide_classification_shield_id": .string(
+                userKeyboardHideClassificationShieldSegmentID?.uuidString ?? ""
+            ),
+            "blocking_focus_acquisition_for_user_hide_classification": .bool(
+                isBlockingFocusAcquisitionForUserKeyboardHideClassification
+            ),
+            "should_classify_blocked_resign_as_user_keyboard_dismiss": .bool(
+                shouldClassifyBlockedResignAsUserKeyboardDismiss
+            ),
             "boundary_drag_keyboard_preservation_id": .string(boundaryDragKeyboardPreservationSegmentID?.uuidString ?? ""),
             "boundary_drag_keyboard_preservation_edge": .string(boundaryDragKeyboardPreservationEdge ?? ""),
             "boundary_drag_keyboard_preservation_behavior": .string(boundaryDragKeyboardPreservationBehavior ?? ""),
