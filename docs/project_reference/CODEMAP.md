@@ -175,9 +175,11 @@
     project writes
 - `ios/Taption/UI/Release/ContentViewModel+WaveformVADProjectPersistence.swift`
   - combined waveform/VAD cache asset writes into the project bundle
+- `ios/Taption/UI/Release/ContentViewModel+WaveformProjectIdentity.swift`
+  - canonical media and NLE timeline fingerprint resolution for resident and
+    project-bundled peaks
 - `ios/Taption/UI/Release/ContentViewModel+WaveformProjectSavePreparation.swift`
-  - canonical media and NLE waveform fingerprint resolution plus save-time
-    reconstruction from resident source-domain peaks
+  - save-time waveform reconstruction from resident source-domain peaks
 - `ios/Taption/UI/Release/ContentViewModel+WaveformProjectRestore.swift`
   - synchronous project-bundle identity validation, fail-closed restore and
     result application
