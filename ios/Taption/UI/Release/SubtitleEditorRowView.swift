@@ -65,6 +65,12 @@ struct SubtitleEditorRowView: View, Equatable {
     let isPremiumActive: Bool
     let showsSpeakerIcon: Bool
     let showsTimeTags: Bool
+    /// Owner (07-29) 1-A: edit mode pins the time tag to the start time alone,
+    /// independent of the interface settings.
+    let usesEditModeRowPresentation: Bool
+    /// Owner (07-29) 1-B: this row currently holds the playhead subtitle in
+    /// edit mode, so it paints the in-place untruncated text overlay.
+    let showsHighlightFullTextOverlay: Bool
     let onSelectRow: (UUID) -> Void
     let onAssignNextSpeaker: (UUID, Int?, Int?) -> Void
     let onEditText: (UUID, String) -> Void
@@ -130,6 +136,8 @@ struct SubtitleEditorRowView: View, Equatable {
         isPremiumActive: Bool,
         showsSpeakerIcon: Bool,
         showsTimeTags: Bool = true,
+        usesEditModeRowPresentation: Bool = false,
+        showsHighlightFullTextOverlay: Bool = false,
         onSelectRow: @escaping (UUID) -> Void,
         onAssignNextSpeaker: @escaping (UUID, Int?, Int?) -> Void,
         onEditText: @escaping (UUID, String) -> Void,
@@ -173,6 +181,8 @@ struct SubtitleEditorRowView: View, Equatable {
         self.isPremiumActive = isPremiumActive
         self.showsSpeakerIcon = showsSpeakerIcon
         self.showsTimeTags = showsTimeTags
+        self.usesEditModeRowPresentation = usesEditModeRowPresentation
+        self.showsHighlightFullTextOverlay = showsHighlightFullTextOverlay
         self.onSelectRow = onSelectRow
         self.onAssignNextSpeaker = onAssignNextSpeaker
         self.onEditText = onEditText
@@ -224,6 +234,8 @@ struct SubtitleEditorRowView: View, Equatable {
             lhs.isPremiumActive == rhs.isPremiumActive &&
             lhs.showsSpeakerIcon == rhs.showsSpeakerIcon &&
             lhs.showsTimeTags == rhs.showsTimeTags &&
+            lhs.usesEditModeRowPresentation == rhs.usesEditModeRowPresentation &&
+            lhs.showsHighlightFullTextOverlay == rhs.showsHighlightFullTextOverlay &&
             lhs.activeEditingSubtitleEditorID == rhs.activeEditingSubtitleEditorID &&
             lhs.forceTextFocus == rhs.forceTextFocus &&
             lhs.suppressTextFocus == rhs.suppressTextFocus &&
@@ -305,6 +317,15 @@ struct SubtitleEditorRowView: View, Equatable {
                     .padding(.leading, -SubtitleEditorPanelLayoutMetrics.selectionChromeLeadingOverflow)
                     .padding(.horizontal, SubtitleEditorPanelLayoutMetrics.selectionSafeHorizontalInset)
                     .padding(.vertical, SubtitleEditorPanelLayoutMetrics.selectionSafeVerticalInset)
+            }
+        }
+        // Owner (07-29) 1-B: the in-place full-text overlay. It is attached
+        // after the row's own chrome so it paints over the truncated lines,
+        // and it never takes touches — row tap, scroll and keyboard behaviour
+        // are unchanged.
+        .overlay(alignment: .center) {
+            if rendersHighlightFullTextOverlay {
+                subtitleHighlightFullTextOverlay
             }
         }
         .padding(.leading, SubtitleEditorPanelLayoutMetrics.rowContentLeadingPadding)

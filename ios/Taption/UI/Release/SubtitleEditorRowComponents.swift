@@ -102,7 +102,13 @@ struct SubtitleEditorTextTapRecognizerOverlay: UIViewRepresentable {
 
 extension SubtitleEditorRowView {
     var subtitleRow: some View {
-        HStack(alignment: .center, spacing: 16) {
+        // The lane spacing is the same constant the text-wrap budget is
+        // derived from, so the wrapped display lines and the lane that renders
+        // them cannot drift apart.
+        HStack(
+            alignment: .center,
+            spacing: SubtitleEditorPanelLayoutMetrics.rowLaneSpacing
+        ) {
             if showsTimeTags {
                 subtitleTimeTagButton
                     .frame(width: timeTagColumnWidth, alignment: .leading)
@@ -199,64 +205,20 @@ extension SubtitleEditorRowView {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
-            if let editLogText = SubtitleEditLogDisplayPolicy.displayText(
-                forSource: segment.detail,
-                hasUnsavedTimingChange: hasUnsavedTimingChange,
-                hasUnsavedTextChange: hasUnsavedTextChange
-            ) {
-                Text(appUILocalization.text(editLogText))
-                    .font(.system(size: 13, weight: .regular, design: .default))
-                    .foregroundStyle(isTimingOverlapping ? overlapAccent.opacity(0.86) : Color.white.opacity(0.62))
-                    .lineLimit(1)
-                    .frame(maxWidth: 120, alignment: .leading)
-                    .accessibilityIdentifier("label.subtitle_segment_edit_log.\(displayIndex)")
-            }
-
             Spacer(minLength: 8)
 
+            // Owner (07-29) 1-C — B-3 mismatch #9b resolved in favour of the
+            // trailing anchor: marker flag, then the warning triangle, then the
+            // source label, then Del. The label used to sit immediately after
+            // the subtitle text here (leading anchor) while the scrub surface
+            // drew it in this lane, so releasing a drag jumped it left.
+            // `SubtitleEditorRowTrailingLanePolicy.order` is the single source
+            // of truth both surfaces follow.
             markerFlagBadge
 
-            if !segment.isGap && !warningMessages.isEmpty {
-                Button {
-                    isWarningPopoverPresented = true
-                    DispatchQueue.main.async {
-                        onShowWarnings(segment.id, displayIndex, warningMessages)
-                    }
-                } label: {
-                    Image(systemName: "exclamationmark.triangle.fill")
-                        .font(.system(
-                            size: SubtitleEditorRowWarningPresentation.iconPointSize,
-                            weight: .bold
-                        ))
-                        .foregroundStyle(
-                            SubtitleEditorRowWarningPresentation.severity(
-                                isTimingOverlapping: isTimingOverlapping
-                            ) == .critical
-                                ? overlapAccent
-                                : editorInterfaceSettings.palette.clipEmphasisAccent
-                        )
-                        .frame(width: SubtitleEditorRowWarningPresentation.reservedWidth)
-                }
-                .buttonStyle(.plain)
-                .popover(
-                    isPresented: $isWarningPopoverPresented,
-                    attachmentAnchor: .rect(.bounds),
-                    arrowEdge: .trailing
-                ) {
-                    SubtitleEditorRowWarningPopover(
-                        warningMessages: warningMessages,
-                        severity: SubtitleEditorRowWarningPresentation.severity(
-                            isTimingOverlapping: isTimingOverlapping
-                        )
-                    )
-                    .presentationCompactAdaptation(.popover)
-                }
-                .accessibilityLabel(
-                    appUILocalization.text(AppUIStrings.showSubtitleWarningsAccessibilityTitle)
-                )
-                .accessibilityValue(warningMessages.joined(separator: " "))
-                .accessibilityIdentifier("warning.subtitle_segment.\(displayIndex)")
-            }
+            subtitleWarningTriangleButton
+
+            subtitleSourceLabelView
 
             SubtitleEditorCircularDeleteButton(
                 isEnabled: selectionChromeRole == .selected || selectionChromeRole == .overlapSelected,
@@ -330,6 +292,196 @@ extension SubtitleEditorRowView {
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(appUILocalization.text(AppUIStrings.subtitleRowMarkerFlagTitle))
             .accessibilityIdentifier("button.subtitle_segment_marker_flag.\(displayIndex)")
+        }
+    }
+
+    /// Owner (07-29) 1-C: the warning triangle now sits directly ahead of the
+    /// source label instead of between the marker flag and Del. Its slot stays
+    /// reserved even when the row has no warning so the label column cannot
+    /// shift between a warned and an unwarned row.
+    @ViewBuilder
+    var subtitleWarningTriangleButton: some View {
+        if !segment.isGap && !warningMessages.isEmpty {
+            Button {
+                isWarningPopoverPresented = true
+                DispatchQueue.main.async {
+                    onShowWarnings(segment.id, displayIndex, warningMessages)
+                }
+            } label: {
+                subtitleWarningTriangleIcon
+            }
+            .buttonStyle(.plain)
+            .popover(
+                isPresented: $isWarningPopoverPresented,
+                attachmentAnchor: .rect(.bounds),
+                arrowEdge: .trailing
+            ) {
+                SubtitleEditorRowWarningPopover(
+                    warningMessages: warningMessages,
+                    severity: SubtitleEditorRowWarningPresentation.severity(
+                        isTimingOverlapping: isTimingOverlapping
+                    )
+                )
+                .presentationCompactAdaptation(.popover)
+            }
+            .accessibilityLabel(
+                appUILocalization.text(AppUIStrings.showSubtitleWarningsAccessibilityTitle)
+            )
+            .accessibilityValue(warningMessages.joined(separator: " "))
+            .accessibilityIdentifier("warning.subtitle_segment.\(displayIndex)")
+        } else {
+            Color.clear
+                .frame(
+                    width: SubtitleEditorRowWarningPresentation.reservedWidth,
+                    height: 1
+                )
+                .accessibilityHidden(true)
+        }
+    }
+
+    var subtitleWarningTriangleIcon: some View {
+        Image(systemName: "exclamationmark.triangle.fill")
+            .font(.system(
+                size: SubtitleEditorRowWarningPresentation.iconPointSize,
+                weight: .bold
+            ))
+            .foregroundStyle(subtitleWarningTriangleColor)
+            .frame(width: SubtitleEditorRowWarningPresentation.reservedWidth)
+    }
+
+    var subtitleWarningTriangleColor: Color {
+        SubtitleEditorRowWarningPresentation.severity(
+            isTimingOverlapping: isTimingOverlapping
+        ) == .critical
+            ? overlapAccent
+            : editorInterfaceSettings.palette.clipEmphasisAccent
+    }
+
+    var subtitleSourceLabelText: String? {
+        SubtitleEditLogDisplayPolicy.displayText(
+            forSource: segment.detail,
+            hasUnsavedTimingChange: hasUnsavedTimingChange,
+            hasUnsavedTextChange: hasUnsavedTextChange
+        )
+    }
+
+    var subtitleSourceLabelColor: Color {
+        isTimingOverlapping
+            ? overlapAccent.opacity(0.86)
+            : Color.white.opacity(0.62)
+    }
+
+    /// Owner (07-29) 1-C: fixed-width trailing column. Every row's label is
+    /// right-aligned on the same line, and the subtitle text keeps the whole
+    /// remaining width instead of losing an unpredictable slice to an inline
+    /// label. The column stays reserved on rows without a label so the column
+    /// line never moves.
+    var subtitleSourceLabelView: some View {
+        Text(subtitleSourceLabelText.map { appUILocalization.text($0) } ?? "")
+            .font(.system(size: 11, weight: .regular, design: .default))
+            .foregroundStyle(subtitleSourceLabelColor)
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+            .truncationMode(.tail)
+            .frame(
+                width: SubtitleEditorPanelLayoutMetrics.subtitleSourceLabelColumnWidth,
+                alignment: .trailing
+            )
+            .accessibilityIdentifier("label.subtitle_segment_edit_log.\(displayIndex)")
+    }
+
+    var rendersHighlightFullTextOverlay: Bool {
+        SubtitleEditorHighlightFullTextOverlayPolicy.showsOverlay(
+            usesEditModeRowPresentation: usesEditModeRowPresentation,
+            isHighlightedSubtitle: showsHighlightFullTextOverlay,
+            isEditingThisRowText: isEditingText,
+            isGap: segment.isGap,
+            hasText: !draftText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        )
+    }
+
+    /// Owner (07-29) 1-B: the in-place full-text overlay for the playhead row
+    /// in edit mode.
+    ///
+    /// Chosen shape: the overlay reuses the row's own geometry — same leading
+    /// edge as the text lane, same font, same line spacing, same background —
+    /// and simply drops the per-line `lineLimit(1)/truncationMode(.tail)` the
+    /// row applies. Short rows therefore render pixel-identical to the row
+    /// underneath (zero visual movement, "이질감 없음"); only text that genuinely
+    /// does not fit grows downward over the neighbouring rows. A separate
+    /// floating card was rejected because it would move the reading position,
+    /// and pure horizontal overflow was rejected because the panel's scroll
+    /// view clips it, so the tail would still be unreadable.
+    var subtitleHighlightFullTextOverlay: some View {
+        HStack(alignment: .center, spacing: SubtitleEditorPanelLayoutMetrics.rowLaneSpacing) {
+            if showsTimeTags {
+                Color.clear.frame(width: timeTagColumnWidth, height: 1)
+            }
+            VStack(
+                alignment: .leading,
+                spacing: SubtitleEditorPanelLayoutMetrics.subtitleLineSpacing
+            ) {
+                ForEach(
+                    Array(SubtitleLineDisplayPolicy.displayLines(
+                        for: draftText,
+                        maxLines: Int.max
+                    ).enumerated()),
+                    id: \.offset
+                ) { _, line in
+                    Text(line.isEmpty ? " " : line)
+                        .foregroundStyle(subtitleTextColor)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(
+                            maxWidth: .infinity,
+                            minHeight: subtitleDisplayLineHeight,
+                            alignment: .leading
+                        )
+                }
+            }
+            .font(
+                .system(
+                    size: EditorTextScaleMetrics.editorFontSize(for: editorInterfaceSettings),
+                    weight: .regular,
+                    design: .default
+                )
+            )
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            // Owner (07-29) 1-C(5): the overlay repeats the row's trailing
+            // group in the same order and the same columns, so the popup and
+            // the row cannot read as two different layouts.
+            subtitleWarningTriangleIcon
+                .opacity(warningMessages.isEmpty || segment.isGap ? 0 : 1)
+            Text(subtitleSourceLabelText.map { appUILocalization.text($0) } ?? "")
+                .font(.system(size: 11, weight: .regular, design: .default))
+                .foregroundStyle(subtitleSourceLabelColor)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .truncationMode(.tail)
+                .frame(
+                    width: SubtitleEditorPanelLayoutMetrics.subtitleSourceLabelColumnWidth,
+                    alignment: .trailing
+                )
+            Color.clear
+                .frame(
+                    width: SubtitleEditorDeleteControlVisualContract.hitTargetSize + 2,
+                    height: 1
+                )
+        }
+        .padding(.vertical, 2)
+        .background(subtitleHighlightFullTextOverlayBackground)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+        .accessibilityIdentifier("overlay.subtitle_highlight_full_text.\(displayIndex)")
+    }
+
+    var subtitleHighlightFullTextOverlayBackground: some View {
+        ZStack {
+            editorInterfaceSettings.palette.panelBackground
+            rowBackground
+            if selectionChromeRole == .selected {
+                editorInterfaceSettings.palette.rowSelectionFill
+            }
         }
     }
 
@@ -739,13 +891,16 @@ extension SubtitleEditorRowView {
 
     // Owner B2: resolves which start/end cells to show and whether each reads
     // as a clock or a frame number, driven by the interface settings.
+    // Owner (07-29) 1-A: edit mode overrides the settings with start-only.
     var timeLabelDisplay: SubtitleRowTimeLabelPolicy.Display {
         SubtitleRowTimeLabelPolicy.display(
             startSeconds: segment.start,
             endSeconds: segment.end,
             fps: fps,
-            showsStart: showsTimeTags && editorInterfaceSettings.showsSubtitleStartTime,
-            showsEnd: showsTimeTags && editorInterfaceSettings.showsSubtitleEndTime,
+            rendersTimeTags: showsTimeTags,
+            usesEditModeRowPresentation: usesEditModeRowPresentation,
+            settingsShowsStart: editorInterfaceSettings.showsSubtitleStartTime,
+            settingsShowsEnd: editorInterfaceSettings.showsSubtitleEndTime,
             format: editorInterfaceSettings.subtitleTimeDisplayFormat,
             includesCentiseconds: !shouldHideTimeTagCentiseconds
         )

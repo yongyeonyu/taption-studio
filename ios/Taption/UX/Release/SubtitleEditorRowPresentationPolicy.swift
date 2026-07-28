@@ -1,0 +1,182 @@
+import CoreGraphics
+import Foundation
+
+/// Owner (07-29) — edit-mode subtitle editor presentation, plus the trailing
+/// lane contract shared by the shipping SwiftUI row and the retained scrub
+/// transcript surface.
+///
+/// Everything here is pure policy so the two surfaces cannot drift: both read
+/// the same ordering and the same visibility rules instead of hard-coding a
+/// layout decision inside a view body.
+nonisolated enum SubtitleEditorRowTrailingLaneElement: String, Equatable, Sendable, CaseIterable {
+    case markerFlag
+    case warningIcon
+    case sourceLabel
+    case deleteControl
+}
+
+/// Owner (07-29) resolution of B-3 surface mismatch #9b — "source label
+/// anchor: scrub surface trailing / shipping row directly after the text".
+/// The trailing anchor wins, and the warning triangle moves to sit directly
+/// ahead of that label so both surfaces read as one `[▲][Whisper STT]` group
+/// pinned to the row's trailing edge.
+///
+/// Before this change the shipping row laid the label out immediately after
+/// the subtitle text (leading anchor) while the scrub surface drew it in the
+/// trailing lane, so lifting a finger off a timeline drag visibly jumped the
+/// label from right to left.
+nonisolated enum SubtitleEditorRowTrailingLanePolicy {
+    /// Leading-to-trailing order of the row's trailing lane. Both surfaces
+    /// render exactly this order; a surface that omits an element (no marker,
+    /// no warning, no source) simply closes the gap without reordering.
+    static let order: [SubtitleEditorRowTrailingLaneElement] = [
+        .markerFlag,
+        .warningIcon,
+        .sourceLabel,
+        .deleteControl
+    ]
+
+    /// Gap between trailing-lane elements. The shipping row lays its trailing
+    /// controls out in an `HStack(spacing: 16)`; the scrub surface draws with
+    /// the same gap so nothing shifts sideways at handoff.
+    static let elementSpacing: CGFloat = 16
+
+    /// Assumption recorded for the owner: a subtitle with no source label
+    /// keeps the warning triangle in this same trailing anchor (it simply
+    /// becomes the last element before the delete control) rather than moving
+    /// it somewhere else. Consistency beats a special case.
+    static func elements(
+        hasMarker: Bool,
+        hasWarning: Bool,
+        hasSourceLabel: Bool
+    ) -> [SubtitleEditorRowTrailingLaneElement] {
+        order.filter { element in
+            switch element {
+            case .markerFlag:
+                return hasMarker
+            case .warningIcon:
+                return hasWarning
+            case .sourceLabel:
+                return hasSourceLabel
+            case .deleteControl:
+                return true
+            }
+        }
+    }
+}
+
+/// Owner (07-29) 1-A: in edit mode the subtitle row shows the START time only,
+/// independent of the interface settings. Normal mode keeps honoring the
+/// user's start/end switches exactly as before.
+nonisolated enum SubtitleEditorTimeTagVisibilityPolicy {
+    nonisolated struct Visibility: Equatable, Sendable {
+        var showsStart: Bool
+        var showsEnd: Bool
+    }
+
+    static func visibility(
+        usesEditModeRowPresentation: Bool,
+        settingsShowsStart: Bool,
+        settingsShowsEnd: Bool
+    ) -> Visibility {
+        guard usesEditModeRowPresentation else {
+            return Visibility(
+                showsStart: settingsShowsStart,
+                showsEnd: settingsShowsEnd
+            )
+        }
+        return Visibility(showsStart: true, showsEnd: false)
+    }
+}
+
+/// Owner (07-29) 1-B: while editing, the row holding the playhead subtitle
+/// paints an in-place overlay that shows its text without the per-line tail
+/// truncation the row applies. It is presentation only — no hit testing, no
+/// layout change, no effect on the fixed-center focus contract.
+nonisolated enum SubtitleEditorHighlightFullTextOverlayPolicy {
+    /// Extra horizontal breathing room the overlay reclaims relative to the
+    /// row's flexible text lane. The overlay spans the row content width, so
+    /// the delete/marker lanes come back to the text.
+    static let horizontalInset: CGFloat = 0
+
+    static func showsOverlay(
+        usesEditModeRowPresentation: Bool,
+        isHighlightedSubtitle: Bool,
+        isEditingThisRowText: Bool,
+        isGap: Bool,
+        hasText: Bool
+    ) -> Bool {
+        guard usesEditModeRowPresentation else { return false }
+        guard isHighlightedSubtitle else { return false }
+        // Absolute exception: never cover the row that currently owns the
+        // caret. The input field must stay visible and untouched.
+        guard !isEditingThisRowText else { return false }
+        guard !isGap, hasText else { return false }
+        return true
+    }
+}
+
+/// Owner (07-29) 1-E: in NORMAL mode, a playhead resting inside a subtitle
+/// segment that carries markers shows a preview popup pinned just outside the
+/// subtitle editor frame, vertically aligned with the highlighted row.
+nonisolated enum SubtitleEditorMarkerPreviewPopupPolicy {
+    /// Owner: "1픽셀 마진으로 딱 붙여". The popup's inner edge sits exactly one
+    /// point outside the editor panel's outer edge.
+    static let outerMargin: CGFloat = 1
+    static let popupWidth: CGFloat = 208
+    static let popupCornerRadius: CGFloat = 6
+    static let popupSpacing: CGFloat = 4
+    /// Multiple markers in one segment stack downward, one two-line card each.
+    /// Four cards is the stack limit: beyond that the stack would routinely
+    /// run past the editor frame on the shortest supported layout, and a
+    /// scrollable stack would have to intercept touches (forbidden here).
+    static let maximumStackedPopupCount = 4
+
+    static func showsPopup(
+        usesEditModeRowPresentation: Bool,
+        hasHighlightedSubtitle: Bool,
+        markerCount: Int
+    ) -> Bool {
+        guard !usesEditModeRowPresentation else { return false }
+        guard hasHighlightedSubtitle else { return false }
+        return markerCount > 0
+    }
+
+    static func stackedMarkerCount(_ markerCount: Int) -> Int {
+        min(max(0, markerCount), maximumStackedPopupCount)
+    }
+
+    /// Owner-fixed two-line template. The label is always rendered, even when
+    /// the marker's field is empty:
+    /// ```
+    /// * Chapter :
+    /// * Memo    :
+    /// ```
+    /// The decorations are assembled here, outside the view, so the localized
+    /// label stays the only user-visible string on the line.
+    static func fieldLabel(_ localizedTitle: String) -> String {
+        "* " + localizedTitle + " :"
+    }
+
+    static let fieldLabelColumnWidth: CGFloat = 68
+}
+
+/// Owner (07-29) 1-F(2): the subtitle-count readout beside the search glass
+/// grows by two points.
+///
+/// 1-F(1): the subtitle editor's filename label reuses the exact typography of
+/// the video player's `label.video.filename` instead of re-declaring the
+/// numbers. The video-side view lives in a file owned by another track this
+/// session, so the token records the shared values here and a focused test
+/// pins the video overlay to the same numbers.
+nonisolated enum EditorSourceTitleTypography {
+    /// `label.video.filename` and `label.subtitle_editor.filename`.
+    static let filenameFontSize: CGFloat = 10
+    static let filenameMinimumScaleFactor: CGFloat = 0.68
+    static let filenamePrimaryTextOpacity: CGFloat = 0.94
+    /// Rendered line box of the filename label, used to bottom-attach it to
+    /// the subtitle editor's top rail so it sits directly above row one.
+    static let filenameLineHeight: CGFloat = 13
+    /// `label.subtitle_editor.count` — owner 1-F(2): base 9 + 2.
+    static let subtitleCountFontSize: CGFloat = 11
+}

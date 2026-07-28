@@ -124,7 +124,8 @@ private final class SubtitleEditorScrubTranscriptRowDrawingView: UIView {
     /// Gap between the trailing-lane controls. The shipping SwiftUI row lays
     /// its trailing controls out in an `HStack(spacing: 16)`; this surface
     /// must use the same gap or the icons shift sideways at handoff.
-    private static let trailingLaneSpacing: CGFloat = 16
+    private static let trailingLaneSpacing: CGFloat =
+        SubtitleEditorRowTrailingLanePolicy.elementSpacing
 
     private static let warningImage = UIImage(
         systemName: "exclamationmark.triangle.fill",
@@ -262,9 +263,36 @@ private final class SubtitleEditorScrubTranscriptRowDrawingView: UIView {
             enabled: showsFocusChrome && presentation.drawsSelectionChrome
         )
 
+        // Owner (07-29) 1-C — unified trailing lane, leading to trailing:
+        // marker flag, warning triangle, source label, Del
+        // (`SubtitleEditorRowTrailingLanePolicy.order`). The source label and
+        // the warning slot are FIXED-width columns reserved on every row, so
+        // the label starts on the same vertical line in every row and the
+        // subtitle text keeps the whole remaining width. Before this change
+        // this surface drew label → marker → warning → Del while the shipping
+        // row drew the label inline right after the text, so a drag release
+        // visibly jumped the label from right to left (B-3 mismatch #9b).
         var trailingX = deleteFrame.minX - Self.trailingLaneSpacing
+        trailingX -= SubtitleEditorPanelLayoutMetrics.subtitleSourceLabelColumnWidth
+        if let editLogText = presentation.editLogText {
+            drawTrailingText(
+                editLogText,
+                color: presentation.editLogColor,
+                font: UIFont.systemFont(ofSize: 11, weight: .regular),
+                in: CGRect(
+                    x: trailingX,
+                    y: 0,
+                    width: SubtitleEditorPanelLayoutMetrics
+                        .subtitleSourceLabelColumnWidth,
+                    height: rect.height
+                )
+            )
+        }
+        trailingX -= Self.trailingLaneSpacing
+        // The warning slot stays reserved even without a warning so the label
+        // column cannot shift between a warned and an unwarned row.
+        trailingX -= SubtitleEditorRowWarningPresentation.reservedWidth
         if let warningColor = presentation.warningColor {
-            trailingX -= SubtitleEditorRowWarningPresentation.reservedWidth
             drawSymbol(
                 Self.warningImage,
                 color: warningColor,
@@ -275,8 +303,8 @@ private final class SubtitleEditorScrubTranscriptRowDrawingView: UIView {
                     height: 14
                 )
             )
-            trailingX -= Self.trailingLaneSpacing
         }
+        trailingX -= Self.trailingLaneSpacing
         if let markerColor = presentation.markerColor {
             trailingX -= SubtitleEditorRowWarningPresentation.reservedWidth
             drawSymbol(
@@ -297,34 +325,6 @@ private final class SubtitleEditorScrubTranscriptRowDrawingView: UIView {
                 )
             }
             trailingX -= Self.trailingLaneSpacing
-        }
-        if let editLogText = presentation.editLogText {
-            let editLogFont = UIFont.systemFont(
-                ofSize: 13,
-                weight: .regular
-            )
-            let measuredWidth = ceil(
-                (editLogText as NSString).size(
-                    withAttributes: [.font: editLogFont]
-                ).width
-            )
-            let editLogWidth = min(
-                120,
-                max(0, min(measuredWidth, trailingX - contentX))
-            )
-            let editLogFrame = CGRect(
-                x: trailingX - editLogWidth,
-                y: 0,
-                width: editLogWidth,
-                height: rect.height
-            )
-            drawLeadingText(
-                editLogText,
-                color: presentation.editLogColor,
-                font: editLogFont,
-                in: editLogFrame
-            )
-            trailingX = editLogFrame.minX - 16
         }
 
         if let primary = presentation.gapPrimaryActionText,
@@ -680,14 +680,16 @@ private final class SubtitleEditorScrubTranscriptRowDrawingView: UIView {
         )
     }
 
-    private func drawLeadingText(
+    /// Owner (07-29) 1-C: the source label is right-aligned inside its fixed
+    /// trailing column on both surfaces.
+    private func drawTrailingText(
         _ text: String,
         color: UIColor,
         font: UIFont,
         in frame: CGRect
     ) {
         let paragraph = NSMutableParagraphStyle()
-        paragraph.alignment = .left
+        paragraph.alignment = .right
         paragraph.lineBreakMode = .byTruncatingTail
         let drawFrame = CGRect(
             x: frame.minX,
@@ -704,6 +706,7 @@ private final class SubtitleEditorScrubTranscriptRowDrawingView: UIView {
             ]
         )
     }
+
 
     /// Draws `image` at its natural symbol size, centered inside the reserved
     /// column. `frame` is the column, not the glyph box: stretching the glyph

@@ -114,6 +114,13 @@ struct SubtitleEditorPanelView: View {
     let allowsEditing: Bool
     var hidesTopActions = false
     var hidesTimeTags = false
+    /// Owner (07-29) 1-A/1-B/1-E: edit mode pins the row time tag to the start
+    /// time, arms the in-place full-text overlay on the playhead row, and
+    /// suppresses the normal-mode marker preview popup.
+    var usesEditModeRowPresentation = false
+    /// Owner (07-29) 1-E: full marker list, used to build the normal-mode
+    /// preview popup for the highlighted subtitle.
+    var timelineMarkers: [TimelineMarker] = []
     let onSelectSubtitle: (UUID) -> Void
     let onAssignNextSpeaker: (UUID, Int?, Int?) -> Void
     let onEditText: (UUID, String) -> Void
@@ -528,6 +535,13 @@ struct SubtitleEditorPanelView: View {
                     .zIndex(55)
             }
         }
+        // Owner (07-29) 1-E: normal-mode marker preview, pinned one point
+        // OUTSIDE the panel's trailing edge (the side that faces the video
+        // player / timeline in the pad landscape layout) and vertically
+        // aligned with the highlighted row.
+        .overlay(alignment: .topTrailing) {
+            markerPreviewPopupStack
+        }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("panel.subtitle_editor")
         .accessibilityValue(allowsEditing ? "Editing enabled" : "Read only. Zoom to the triangle scale to edit")
@@ -755,16 +769,19 @@ struct SubtitleEditorPanelView: View {
         }
 
         let hidesCentiseconds = editorInterfaceSettings.textSizeStep >= 3
+        // B-3 parity: the scrub surface and the shipping row resolve their
+        // time cells through the same policy call, so the edit-mode start-only
+        // rule (owner 07-29 1-A) cannot apply to one surface only. This
+        // surface is normal-mode-only, so it always passes
+        // `usesEditModeRowPresentation: false`.
         let timeDisplay = SubtitleRowTimeLabelPolicy.display(
             startSeconds: segment.start,
             endSeconds: segment.end,
             fps: timelineMarkersFPS,
-            showsStart:
-                !hidesTimeTags
-                && editorInterfaceSettings.showsSubtitleStartTime,
-            showsEnd:
-                !hidesTimeTags
-                && editorInterfaceSettings.showsSubtitleEndTime,
+            rendersTimeTags: !hidesTimeTags,
+            usesEditModeRowPresentation: false,
+            settingsShowsStart: editorInterfaceSettings.showsSubtitleStartTime,
+            settingsShowsEnd: editorInterfaceSettings.showsSubtitleEndTime,
             format: editorInterfaceSettings.subtitleTimeDisplayFormat,
             includesCentiseconds: !hidesCentiseconds
         )
@@ -1066,6 +1083,9 @@ struct SubtitleEditorPanelView: View {
                 isPremiumActive: isPremiumActive,
                 showsSpeakerIcon: showsSpeakerIcon,
                 showsTimeTags: !hidesTimeTags,
+                usesEditModeRowPresentation: usesEditModeRowPresentation,
+                showsHighlightFullTextOverlay:
+                    segment.id == highlightFullTextOverlaySubtitleID,
                 onSelectRow: onSelectSubtitle,
                 onAssignNextSpeaker: onAssignNextSpeaker,
                 onEditText: onEditText,
@@ -1118,14 +1138,108 @@ struct SubtitleEditorPanelView: View {
             segmentID: segment.id,
             onReorder: onReorderRow
         ))
+        // Owner (07-29) 1-B: rows are siblings in a VStack, so a later row
+        // would paint over an overlay that grew downward. Lift only the row
+        // that currently owns the overlay.
+        .zIndex(segment.id == highlightFullTextOverlaySubtitleID ? 1 : 0)
         .id(segment.id)
+    }
+
+    /// Owner (07-29) 1-E: the highlighted subtitle's markers, capped by
+    /// `SubtitleEditorMarkerPreviewPopupPolicy`. Recomputed only when the
+    /// highlighted subtitle or the marker list changes.
+    private var markerPreviewPopupMarkers: [TimelineMarker] {
+        guard !usesEditModeRowPresentation,
+              !timelineMarkers.isEmpty,
+              let activeID = effectiveActiveSubtitleID,
+              let segment = subtitles.first(where: { $0.id == activeID }) else {
+            return []
+        }
+        let framesInSegment = Set(
+            SubtitleRowMarkerPresentationPolicy.markerFrames(
+                inSegment: segment,
+                allMarkerFrames: timelineMarkers.map(\.frame),
+                fps: timelineMarkersFPS
+            )
+        )
+        guard !framesInSegment.isEmpty else { return [] }
+        let matching = timelineMarkers.filter { framesInSegment.contains($0.frame) }
+        return Array(
+            matching.prefix(
+                SubtitleEditorMarkerPreviewPopupPolicy.stackedMarkerCount(matching.count)
+            )
+        )
+    }
+
+    /// Vertical anchor for the 1-E popup.
+    ///
+    /// Basis: the shipping list's own geometry — `viewportWindowCache` row
+    /// ranges minus the shipping list's `scrollOffsetY`. The retained scrub
+    /// transcript is built from that same row-height index (the B-3 row-height
+    /// alignment), and both surfaces center the highlighted row, so the anchor
+    /// does not jump when a drag releases and the shipping list takes over.
+    private var markerPreviewPopupTopOffset: CGFloat? {
+        guard let activeID = effectiveActiveSubtitleID,
+              let range = viewportWindowCache.verticalRange(for: activeID) else {
+            return nil
+        }
+        let railHeight = hidesTopActions
+            ? 0
+            : SubtitleEditorPanelLayoutMetrics.topActionRailReservation(
+                topMenuRailLift: topMenuRailLift
+            )
+        return railHeight + range.minY - scrollOffsetY
+    }
+
+    @ViewBuilder
+    private var markerPreviewPopupStack: some View {
+        let markers = markerPreviewPopupMarkers
+        if SubtitleEditorMarkerPreviewPopupPolicy.showsPopup(
+            usesEditModeRowPresentation: usesEditModeRowPresentation,
+            hasHighlightedSubtitle: effectiveActiveSubtitleID != nil,
+            markerCount: markers.count
+        ), let topOffset = markerPreviewPopupTopOffset {
+            VStack(
+                alignment: .leading,
+                spacing: SubtitleEditorMarkerPreviewPopupPolicy.popupSpacing
+            ) {
+                ForEach(Array(markers.enumerated()), id: \.element.id) { index, marker in
+                    SubtitleEditorMarkerPreviewPopupView(marker: marker, index: index)
+                }
+            }
+            .offset(
+                x: SubtitleEditorMarkerPreviewPopupPolicy.popupWidth
+                    + SubtitleEditorMarkerPreviewPopupPolicy.outerMargin,
+                y: max(0, topOffset)
+            )
+            .allowsHitTesting(false)
+            .zIndex(58)
+        }
+    }
+
+    /// Owner (07-29) 1-B: the playhead subtitle in edit mode, excluding the
+    /// row that currently owns the caret. Derived from the playhead-tracking
+    /// `effectiveActiveSubtitleID` (not the chrome-gated rendered id) so the
+    /// overlay follows the highlight during playback and drag as the owner
+    /// specified, and it changes only when the highlight changes — no
+    /// per-frame rebuild.
+    private var highlightFullTextOverlaySubtitleID: UUID? {
+        guard usesEditModeRowPresentation else { return nil }
+        guard let activeID = effectiveActiveSubtitleID else { return nil }
+        guard activeID != activeEditingSubtitleEditorID else { return nil }
+        return activeID
     }
 
     @ViewBuilder
     private var subtitleEditorTopActions: some View {
         HStack(spacing: 4) {
+            // Owner (07-29) 1-F(2): +2pt over the previous 9pt readout.
             Text(appUILocalization.text(AppUIStrings.subtitleEditorCount(subtitles.count)))
-                .font(.system(size: 9, weight: .medium, design: .monospaced))
+                .font(.system(
+                    size: EditorSourceTitleTypography.subtitleCountFontSize,
+                    weight: .medium,
+                    design: .monospaced
+                ))
                 .foregroundStyle(editorInterfaceSettings.palette.mutedText)
                 .lineLimit(1)
                 .accessibilityIdentifier("label.subtitle_editor.count")
@@ -1152,20 +1266,33 @@ struct SubtitleEditorPanelView: View {
         .zIndex(60)
     }
 
+    /// Owner (07-29) 1-F(1): same typography as the video player's
+    /// `label.video.filename`, taken from the shared
+    /// `EditorSourceTitleTypography` token instead of a second hard-coded
+    /// copy, and bottom-attached to the reserved top rail so it sits directly
+    /// above the first subtitle row. Before: `padding(.top, 2)` plus the
+    /// menu-rail lift, which floated it up into the reserved status strip.
     private var subtitleEditorMetadata: some View {
         Text(appUILocalization.text(subtitleSourceFilename))
-            .font(.system(size: 10, weight: .bold, design: .default))
-            .foregroundStyle(editorInterfaceSettings.palette.primaryText.opacity(0.94))
+            .font(.system(
+                size: EditorSourceTitleTypography.filenameFontSize,
+                weight: .bold,
+                design: .default
+            ))
+            .foregroundStyle(
+                editorInterfaceSettings.palette.primaryText
+                    .opacity(EditorSourceTitleTypography.filenamePrimaryTextOpacity)
+            )
             .lineLimit(1)
-            .minimumScaleFactor(0.68)
+            .minimumScaleFactor(EditorSourceTitleTypography.filenameMinimumScaleFactor)
             .accessibilityIdentifier("label.subtitle_editor.filename")
         .multilineTextAlignment(.leading)
         .frame(maxWidth: 220, alignment: .leading)
         .padding(.leading, 10)
-        .padding(.top, SubtitleEditorPanelLayoutMetrics.topActionRailTopPadding)
-        .offset(
-            y: EditorTopChromePresentation.menuRailVerticalOffset(
-                topReservedHeight: topMenuRailLift
+        .padding(
+            .top,
+            SubtitleEditorPanelLayoutMetrics.subtitleFilenameTopPadding(
+                topMenuRailLift: topMenuRailLift
             )
         )
         .allowsHitTesting(false)

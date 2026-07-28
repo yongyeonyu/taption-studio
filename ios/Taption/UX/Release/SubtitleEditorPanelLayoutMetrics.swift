@@ -22,6 +22,16 @@ nonisolated enum SubtitleEditorEditingChromePolicy {
     ) -> Bool {
         editorUIMode?.isEditing == true && keyboardHeight > 80
     }
+
+    /// Owner (07-29): edit mode switches the subtitle rows to their edit-mode
+    /// presentation — start-time-only time tags (1-A) and the in-place
+    /// full-text overlay on the playhead row (1-B). Unlike
+    /// `hidesAuxiliaryChrome` this is NOT gated on the software keyboard: the
+    /// owner's rule is "설정과 무관하게 편집 모드에서는 시작시간만", which has to
+    /// hold whether or not the keyboard is currently raised.
+    static func usesEditModeRowPresentation(editorUIMode: EditorUIMode?) -> Bool {
+        editorUIMode?.isEditing == true
+    }
 }
 
 nonisolated struct SubtitleEditorRowTextLayout: Equatable {
@@ -229,6 +239,19 @@ enum SubtitleEditorPanelLayoutMetrics {
         max(0, EditorTopChromePresentation.topMenuBarHeight - max(0, topMenuRailLift))
     }
 
+    /// Owner (07-29) 1-F(1): the subtitle filename is bottom-attached to the
+    /// reserved top rail so it sits directly above the first subtitle row
+    /// instead of floating up into the lifted status strip. Reserving only the
+    /// label's own line box keeps the rail height — and therefore the editor
+    /// viewport height and its fixed-center clamp — completely unchanged.
+    static func subtitleFilenameTopPadding(topMenuRailLift: CGFloat) -> CGFloat {
+        max(
+            topActionRailTopPadding,
+            topActionRailReservation(topMenuRailLift: topMenuRailLift)
+                - EditorSourceTitleTypography.filenameLineHeight
+        )
+    }
+
     static let systemScrollbarWidth: CGFloat = 4
     static let alwaysVisibleScrollbarWidth: CGFloat = systemScrollbarWidth * 2
     // Expand the touch target by the old editor/video split-handle thickness.
@@ -244,11 +267,37 @@ enum SubtitleEditorPanelLayoutMetrics {
     static let rowContentLeadingPadding: CGFloat = 10
     static let rowContentTrailingPadding: CGFloat = 1
     static let timeTagColumnWidth: CGFloat = 110
+    /// Gap between the subtitle row's top-level lanes (`HStack(spacing:)`).
+    static let rowLaneSpacing: CGFloat = 16
+    /// Owner (07-29) 1-C: the recognition-source label ("Apple STT", "Whisper
+    /// STT", "Text edit"…) owns a FIXED trailing column so every row's label
+    /// starts on the same vertical line. It used to sit inline right after the
+    /// subtitle text, so its x moved with each row's text length and it ate an
+    /// unpredictable slice of the flexible text lane.
+    static let subtitleSourceLabelColumnWidth: CGFloat = 68
     /// Fixed lanes surrounding the flexible subtitle text: time tags, row
-    /// spacings, warning/marker lane, Del button and scrollbar clearance.
-    /// Keeping this in the shared metrics file makes viewport row-height
-    /// indexing and the actual row use the same wrap width.
-    static let subtitleTextFixedLaneBudget: CGFloat = 104
+    /// spacings, warning lane, source-label column, Del button and scrollbar
+    /// clearance. Keeping this in the shared metrics file makes viewport
+    /// row-height indexing and the actual row use the same wrap width.
+    ///
+    /// Owner (07-29) 1-C: this used to be a flat 104, which did not account
+    /// for the source label at all — so display lines were wrapped wider than
+    /// the lane that actually rendered them and every line tail-truncated to
+    /// "…". Deriving it from the real lane widths is what makes the subtitle
+    /// text show in full.
+    static let subtitleTextFixedLaneBudget: CGFloat =
+        // time column → content
+        rowLaneSpacing
+        // content → Spacer(minLength: 8) → trailing lane
+        + rowLaneSpacing + 8 + rowLaneSpacing
+        // reserved warning slot (kept reserved so the label column cannot
+        // shift between a warned and an unwarned row)
+        + SubtitleEditorRowWarningPresentation.reservedWidth
+        + rowLaneSpacing
+        + subtitleSourceLabelColumnWidth
+        + rowLaneSpacing
+        + SubtitleEditorDeleteControlVisualContract.hitTargetSize
+        + 2
     /// Symmetric breathing room inside the start/end time-pair border.
     static let timeTagPairHorizontalInset: CGFloat = 7
     /// The selected-row stroke is centered on its path. Keep one visible pixel

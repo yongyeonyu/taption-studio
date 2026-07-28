@@ -18,6 +18,37 @@ nonisolated enum SubtitleRowTimeLabelPolicy {
         var showsDivider: Bool { startText != nil && endText != nil }
     }
 
+    /// Owner (07-29) 1-A: edit mode pins the row to the start time alone,
+    /// settings-independent. Both editor surfaces route their settings through
+    /// `SubtitleEditorTimeTagVisibilityPolicy` here so the branch lives in one
+    /// policy instead of two view bodies.
+    nonisolated static func display(
+        startSeconds: TimeInterval,
+        endSeconds: TimeInterval,
+        fps: Double,
+        rendersTimeTags: Bool,
+        usesEditModeRowPresentation: Bool,
+        settingsShowsStart: Bool,
+        settingsShowsEnd: Bool,
+        format: EditorInterfaceSettings.SubtitleTimeDisplayFormat,
+        includesCentiseconds: Bool
+    ) -> Display {
+        let visibility = SubtitleEditorTimeTagVisibilityPolicy.visibility(
+            usesEditModeRowPresentation: usesEditModeRowPresentation,
+            settingsShowsStart: settingsShowsStart,
+            settingsShowsEnd: settingsShowsEnd
+        )
+        return display(
+            startSeconds: startSeconds,
+            endSeconds: endSeconds,
+            fps: fps,
+            showsStart: rendersTimeTags && visibility.showsStart,
+            showsEnd: rendersTimeTags && visibility.showsEnd,
+            format: format,
+            includesCentiseconds: includesCentiseconds
+        )
+    }
+
     nonisolated static func display(
         startSeconds: TimeInterval,
         endSeconds: TimeInterval,

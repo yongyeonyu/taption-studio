@@ -11,11 +11,6 @@ extension EditorCanvasView {
             SubtitleEditorEditingChromePolicy.hidesTopMenu(
                 editorUIMode: editorUIMode
             )
-        let hidesSoftwareKeyboardEditingChrome =
-            SubtitleEditorEditingChromePolicy.hidesAuxiliaryChrome(
-                editorUIMode: editorUIMode,
-                keyboardHeight: layoutKeyboardHeight
-            )
         let suppressSubtitleEditorRowTextFocus =
             KeyboardNavigationOverlayPolicy.shouldSuppressSubtitleEditorRowTextFocus(
                 hasActiveTimelineEditingSession: editingTimelineSubtitleID != nil,
@@ -77,7 +72,16 @@ extension EditorCanvasView {
             showsSpeakerIcon: featureAccessSnapshot.speakerSettings.isVisible,
             allowsEditing: timelineEditingGateOverride ?? allowsSubtitleTimelineEditingAtCurrentZoom,
             hidesTopActions: hidesSubtitleEditorTopMenu,
-            hidesTimeTags: hidesSoftwareKeyboardEditingChrome,
+            // Owner (07-29) 1-A: edit mode no longer removes the time column.
+            // It keeps it and pins it to the START time alone, settings-
+            // independent, so `hidesSoftwareKeyboardEditingChrome` stops
+            // driving `hidesTimeTags`. The auxiliary-chrome hide still owns the
+            // search/close rail and the video close control.
+            usesEditModeRowPresentation:
+                SubtitleEditorEditingChromePolicy.usesEditModeRowPresentation(
+                    editorUIMode: editorUIMode
+                ),
+            timelineMarkers: timelineMarkers,
             onSelectSubtitle: { segmentID in
                 if !handlePlaybackSuspendedSubtitleRowTap(
                     segmentID,

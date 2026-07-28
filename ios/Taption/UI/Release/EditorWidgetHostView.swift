@@ -32,7 +32,14 @@ struct EditorWidgetHostView<Content: View>: View {
             50
         case .bottomMenu:
             40
-        case .subtitleEditor, .videoPlayer:
+        // Owner (07-29) 1-E: the subtitle editor's normal-mode marker preview
+        // is pinned one point OUTSIDE the editor frame, so it lands over the
+        // neighbouring video player widget. The two widget frames are adjacent
+        // and never overlap, so lifting the editor by one step only decides
+        // which side wins on that seam.
+        case .subtitleEditor:
+            31
+        case .videoPlayer:
             30
         case .waveform:
             20
