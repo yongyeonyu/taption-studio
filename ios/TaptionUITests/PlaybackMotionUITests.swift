@@ -439,6 +439,19 @@ final class PlaybackMotionUITests: XCTestCase {
             "handle.nle_clip.\(clipID).trailing.trim"
         ].firstMatch
         XCTAssertTrue(trailingHandle.waitForExistence(timeout: 8), "Missing trailing clip trim handle")
+        // The full-length clip's trailing handle sits at the far end of the
+        // strip and can resolve entirely off screen (660: "Failed to determine
+        // hittability … Activation point invalid"). Seek the playhead toward
+        // that edge FIRST so the playhead-following viewport carries the
+        // handle on screen; zoom is untouched, keeping the X comparisons
+        // below valid. Runs before `originalX` is captured on purpose — the
+        // restore drag must never re-align, because that would shift the
+        // viewport and break the `approaching: originalX` comparison.
+        trailingHandle = alignTimelineTrimHandleIntoViewport(
+            in: app,
+            handleIdentifier: "handle.nle_clip.\(clipID).trailing.trim",
+            step: "how-to-filter-trailing-trim-shorten"
+        )
         // Validate orientation, frame and hittability BEFORE dragging. A stale
         // or offscreen handle resolves to a `{-1, -1}` hit point, and XCTest
         // then sends the gesture nowhere — which reads as a product trim
@@ -1026,6 +1039,115 @@ final class PlaybackMotionUITests: XCTestCase {
             RunLoop.current.run(until: Date().addingTimeInterval(0.05))
         }
         return nil
+    }
+
+    /// Brings an edge-of-timeline trim handle INSIDE the viewport before any
+    /// drag. A full-length clip publishes its trailing trim handle at the far
+    /// end of the strip, where XCTest cannot form a valid activation point and
+    /// records "Failed to determine hittability … Activation point invalid"
+    /// (660). Seeking the product's own global canvas toward the handle's side
+    /// moves the playhead — and the playhead-following strip viewport — WITHOUT
+    /// changing zoom, so later handle-X comparisons stay valid.
+    ///
+    /// Fails with the element frame plus the app/window rects when no seek
+    /// brings the handle on screen, so a PRODUCT accessibility-placement
+    /// defect is decidable straight from the failure text.
+    private func alignTimelineTrimHandleIntoViewport(
+        in app: XCUIApplication,
+        handleIdentifier: String,
+        step: String
+    ) -> XCUIElement {
+        func freshHandle() -> XCUIElement {
+            app.descendants(matching: .any)[handleIdentifier].firstMatch
+        }
+
+        var handle = freshHandle()
+        if elementCenterIsInsideViewport(handle, app: app) { return handle }
+
+        var attempts: [String] = [
+            "before_alignment="
+                + (handle.exists ? NSCoder.string(for: handle.frame) : "missing")
+        ]
+        let globalCanvas = app.descendants(matching: .any)["panel.global_canvas"].firstMatch
+        let seekForward = !handle.exists
+            || handle.frame.midX >= app.frame.midX
+        let seekFractions: [CGFloat] = seekForward
+            ? [0.92, 0.97, 0.995]
+            : [0.08, 0.03, 0.005]
+        for (index, fraction) in seekFractions.enumerated() {
+            guard globalCanvas.exists else {
+                attempts.append("seek[\(index)]: global_canvas_missing")
+                break
+            }
+            let seekStart = globalCanvas.coordinate(
+                withNormalizedOffset: CGVector(
+                    dx: max(0.005, min(0.995, fraction + (seekForward ? -0.02 : 0.02))),
+                    dy: 0.5
+                )
+            )
+            let seekEnd = globalCanvas.coordinate(
+                withNormalizedOffset: CGVector(dx: fraction, dy: 0.5)
+            )
+            seekStart.press(forDuration: 0.05, thenDragTo: seekEnd)
+            RunLoop.current.run(until: Date().addingTimeInterval(0.6))
+            handle = freshHandle()
+            attempts.append(
+                "seek[\(index)] canvas_dx=\(fraction) handle_frame="
+                    + (handle.exists ? NSCoder.string(for: handle.frame) : "missing")
+            )
+            if elementCenterIsInsideViewport(handle, app: app) {
+                let attachment = XCTAttachment(string: attempts.joined(separator: "\n"))
+                attachment.name = "\(step)-handle-viewport-alignment"
+                attachment.lifetime = .keepAlways
+                add(attachment)
+                return handle
+            }
+        }
+
+        // Exact refinement: the cut-jump transport lands the playhead ON the
+        // nearest clip boundary — for the full-length clip that IS the trim
+        // boundary — so the playhead-following strip centers it regardless of
+        // the restored zoom level, which the coarse canvas seeks above cannot
+        // guarantee.
+        let cutJump = app.buttons[seekForward ? "button.video.nextCut" : "button.video.prevCut"]
+            .firstMatch
+        for jump in 1...2 where !elementCenterIsInsideViewport(handle, app: app) {
+            guard cutJump.exists, cutJump.isEnabled else {
+                attempts.append("cut_jump[\(jump)]: transport_unavailable")
+                break
+            }
+            if cutJump.isHittable {
+                cutJump.tap()
+            } else {
+                cutJump.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.6))
+            handle = freshHandle()
+            attempts.append(
+                "cut_jump[\(jump)] handle_frame="
+                    + (handle.exists ? NSCoder.string(for: handle.frame) : "missing")
+            )
+            if elementCenterIsInsideViewport(handle, app: app) {
+                let attachment = XCTAttachment(string: attempts.joined(separator: "\n"))
+                attachment.name = "\(step)-handle-viewport-alignment"
+                attachment.lifetime = .keepAlways
+                add(attachment)
+                return handle
+            }
+        }
+
+        let window = app.windows.firstMatch
+        XCTFail(
+            "\(step): trim handle never entered the viewport, so no valid "
+                + "activation point exists; if the frame below is inside the "
+                + "app rect this is a PRODUCT accessibility-placement defect. "
+                + "handle=\(handleIdentifier) "
+                + "frame=" + (handle.exists ? NSCoder.string(for: handle.frame) : "missing") + " "
+                + "appFrame=\(NSCoder.string(for: app.frame)) "
+                + "windowFrame=\(NSCoder.string(for: window.exists ? window.frame : app.frame)) "
+                + "attempts: " + attempts.joined(separator: " | ")
+        )
+        return handle
     }
 
     private func waitForFrameChange(

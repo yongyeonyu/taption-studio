@@ -202,6 +202,24 @@ struct TaptionGesturePrecondition {
 }
 
 extension XCTestCase {
+    /// TRUE when the element publishes a finite, non-degenerate frame whose
+    /// center — XCTest's activation-point candidate — lies inside the app
+    /// viewport with a small margin, i.e. a drag can actually start on it.
+    /// Never touches `isHittable`, so it is safe to poll on elements that are
+    /// currently off screen.
+    func elementCenterIsInsideViewport(
+        _ element: XCUIElement,
+        app: XCUIApplication
+    ) -> Bool {
+        guard element.exists else { return false }
+        let frame = element.frame
+        guard frame.origin.x.isFinite, frame.origin.y.isFinite,
+              frame.width > 1, frame.height > 1 else { return false }
+        return app.frame.insetBy(dx: 8, dy: 8).contains(
+            CGPoint(x: frame.midX, y: frame.midY)
+        )
+    }
+
     func validateDragPrecondition(
         _ element: XCUIElement,
         in app: XCUIApplication,
@@ -216,25 +234,42 @@ extension XCTestCase {
         }
         let frame = element.frame
         let appFrame = app.frame
+        let window = app.windows.firstMatch
+        let windowFrame = window.exists ? window.frame : appFrame
         let hasFiniteFrame = frame.origin.x.isFinite
             && frame.origin.y.isFinite
             && frame.size.width.isFinite
             && frame.size.height.isFinite
         let hasArea = frame.width > 1 && frame.height > 1
         let isOnScreen = hasFiniteFrame && appFrame.intersects(frame)
-        let isHittable = element.isHittable
+        // XCTest derives the hit point from the activation point (normally the
+        // frame center). Asking `isHittable` while that point cannot resolve
+        // records the opaque runtime error "Failed to determine hittability:
+        // ... Activation point invalid and no suggested hit points based on
+        // element frame" (660) instead of the geometry the reader needs. Only
+        // query hittability when a valid on-screen hit point can exist; the
+        // summary below carries the element frame and the app/window rects so
+        // a PRODUCT accessibility-placement defect stays decidable.
+        let activationCandidate = CGPoint(x: frame.midX, y: frame.midY)
+        let activationPointOnScreen = hasFiniteFrame && hasArea
+            && appFrame.contains(activationCandidate)
+        let isHittable = activationPointOnScreen ? element.isHittable : false
         let summary = [
             "\(step): identifier=\(element.identifier)",
             "orientation=\(orientation)",
             "frame=\(NSCoder.string(for: frame))",
             "appFrame=\(NSCoder.string(for: appFrame))",
+            "windowFrame=\(NSCoder.string(for: windowFrame))",
             "finite=\(hasFiniteFrame)",
             "hasArea=\(hasArea)",
             "onScreen=\(isOnScreen)",
-            "hittable=\(isHittable)"
+            "activationPoint=(\(Int(activationCandidate.x)),\(Int(activationCandidate.y)))",
+            "activationPointOnScreen=\(activationPointOnScreen)",
+            "hittable=\(activationPointOnScreen ? String(isHittable) : "skipped_invalid_activation_point")"
         ].joined(separator: " ")
         return TaptionGesturePrecondition(
-            isDraggable: hasFiniteFrame && hasArea && isOnScreen && isHittable,
+            isDraggable: hasFiniteFrame && hasArea && isOnScreen
+                && activationPointOnScreen && isHittable,
             summary: summary
         )
     }

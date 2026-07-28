@@ -1411,6 +1411,28 @@ final class TaptionUITests: XCTestCase {
         ].joined(separator: " ")
     }
 
+    /// TRUE only when a subtitle edit session actually owns the keyboard: the
+    /// product publishes a subtitle text input (`field.subtitle_timeline_text.*`
+    /// / `field.subtitle_segment_text.*`) or keyboard focus sits on a text
+    /// view. A keyboard that merely EXISTS (e.g. transiently while a staged
+    /// fixture restores) proves neither.
+    private func subtitleEditingTextInputExists(_ app: XCUIApplication) -> Bool {
+        let subtitleTextInput = app.textViews
+            .matching(
+                NSPredicate(
+                    format: "identifier BEGINSWITH %@ OR identifier BEGINSWITH %@",
+                    "field.subtitle_timeline_text.",
+                    "field.subtitle_segment_text."
+                )
+            )
+            .firstMatch
+        if subtitleTextInput.exists { return true }
+        return app.textViews
+            .matching(NSPredicate(format: "hasKeyboardFocus == true"))
+            .firstMatch
+            .exists
+    }
+
     /// Establishes and PROVES a visible software keyboard before any test uses
     /// it as a precondition.
     ///
@@ -1430,8 +1452,44 @@ final class TaptionUITests: XCTestCase {
         file: StaticString = #filePath,
         line: UInt = #line
     ) -> Bool {
+        // The edit-chrome summary must survive EVERY exit of this function —
+        // 660 failed with zero attachments because an early return skipped the
+        // one attachment call that used to live at the very end.
+        func attachSoftwareKeyboardEntrySummary(
+            entryActions: [String],
+            waitedSeconds: Double,
+            keyboardVisible: Bool
+        ) {
+            let attachment = XCTAttachment(
+                string: [
+                    "step=\(step)",
+                    "entry_actions=\(entryActions.joined(separator: ">"))",
+                    "waited_seconds=" + String(format: "%.2f", waitedSeconds),
+                    "keyboard_visible=\(keyboardVisible)",
+                    editChromeVisibilitySummary(app)
+                ].joined(separator: "\n")
+            )
+            attachment.name = "\(step)-software-keyboard-entry"
+            attachment.lifetime = .keepAlways
+            add(attachment)
+        }
+
+        // 660 regression: a keyboard that existed TRANSIENTLY before the
+        // pencil tap satisfied a bare `keyboard.exists` guard, so the entire
+        // entry sequence was skipped (no pencil_tap in the activity trace) and
+        // the later "keyboard stays up" assertions ran against a keyboard the
+        // edit session never owned. Only an ESTABLISHED subtitle edit session
+        // — keyboard plus a subtitle text input or focused text view — may
+        // skip explicit entry.
         let keyboard = app.keyboards.firstMatch
-        if keyboard.exists { return true }
+        if keyboard.exists, subtitleEditingTextInputExists(app) {
+            attachSoftwareKeyboardEntrySummary(
+                entryActions: ["already_established"],
+                waitedSeconds: 0,
+                keyboardVisible: true
+            )
+            return true
+        }
 
         // The editor must exist before any edit-entry control can be tapped.
         let editorReady = app.descendants(matching: .any)["panel.global_canvas"].firstMatch
@@ -1439,15 +1497,22 @@ final class TaptionUITests: XCTestCase {
             editorReady.exists
                 || app.descendants(matching: .any)["panel.subtitle_editor"].firstMatch.exists
         }
-        XCTAssertTrue(
-            editorOutcome.satisfied,
-            "\(step): editor never became queryable after "
-                + String(format: "%.2f", editorOutcome.waitedSeconds)
-                + "s, so software-keyboard entry could not even be attempted; "
-                + editChromeVisibilitySummary(app),
-            file: file,
-            line: line
-        )
+        if !editorOutcome.satisfied {
+            attachSoftwareKeyboardEntrySummary(
+                entryActions: ["editor_unqueryable"],
+                waitedSeconds: editorOutcome.waitedSeconds,
+                keyboardVisible: app.keyboards.firstMatch.exists
+            )
+            XCTFail(
+                "\(step): editor never became queryable after "
+                    + String(format: "%.2f", editorOutcome.waitedSeconds)
+                    + "s, so software-keyboard entry could not even be attempted; "
+                    + editChromeVisibilitySummary(app),
+                file: file,
+                line: line
+            )
+            return false
+        }
 
         var entryActions: [String] = []
         let started = ProcessInfo.processInfo.systemUptime
@@ -1510,18 +1575,11 @@ final class TaptionUITests: XCTestCase {
         let outcome = waitForHarnessCondition(timeout: remaining) { keyboardIsUp() }
         let waited = ProcessInfo.processInfo.systemUptime - started
 
-        let attachment = XCTAttachment(
-            string: [
-                "step=\(step)",
-                "entry_actions=\(entryActions.joined(separator: ">"))",
-                "waited_seconds=" + String(format: "%.2f", waited),
-                "keyboard_visible=\(outcome.satisfied)",
-                editChromeVisibilitySummary(app)
-            ].joined(separator: "\n")
+        attachSoftwareKeyboardEntrySummary(
+            entryActions: entryActions,
+            waitedSeconds: waited,
+            keyboardVisible: outcome.satisfied
         )
-        attachment.name = "\(step)-software-keyboard-entry"
-        attachment.lifetime = .keepAlways
-        add(attachment)
 
         XCTAssertTrue(
             outcome.satisfied,
@@ -8211,26 +8269,109 @@ final class TaptionUITests: XCTestCase {
         // accessibility while its text remains visible. Scope candidate text
         // by the subtitle-editor panel frame so the identically worded video
         // subtitle overlay can never win `firstMatch`.
+        //
+        // 660: one scrollbar drag materialized only TWO "Beta" rows and both
+        // were excluded (one WAS the editing text, one sat outside the panel
+        // frame), and the bare XCTUnwrap said nothing about why. Search across
+        // additional scroll passes in both directions and keep a per-candidate
+        // exclusion audit so a repeat failure is decidable from the log.
         let subtitleEditorPanel = app.descendants(matching: .any)["panel.subtitle_editor"].firstMatch
         XCTAssertTrue(subtitleEditorPanel.waitForExistence(timeout: 5), "Missing subtitle-editor panel")
-        let currentTextValue = (app.textViews[beforeScrollTextInputID].value as? String) ?? ""
-        let betaLabels = app.staticTexts
-            .matching(NSPredicate(format: "label CONTAINS[c] %@", "Beta"))
-            .allElementsBoundByIndex
-        let stagedFixtureRow = try XCTUnwrap(
-            betaLabels.first(where: { candidate in
-                guard candidate.exists,
-                      candidate.frame.width > 1,
-                      candidate.frame.height > 1,
-                      candidate.label.caseInsensitiveCompare(currentTextValue) != .orderedSame
-                else {
-                    return false
+
+        func visibleNonEditingSubtitleRow() -> (row: XCUIElement?, audit: String) {
+            let editingField = app.textViews[beforeScrollTextInputID]
+            let currentTextValue = editingField.exists
+                ? ((editingField.value as? String) ?? "")
+                : ""
+            let panelFrame = subtitleEditorPanel.frame
+            let candidates = app.staticTexts
+                .matching(NSPredicate(format: "label CONTAINS[c] %@", "Beta"))
+                .allElementsBoundByIndex
+            var audit: [String] = [
+                "editing_text=\"\(currentTextValue)\"",
+                "candidate_count=\(candidates.count)",
+                "panel_frame=\(NSCoder.string(for: panelFrame))"
+            ]
+            for (index, candidate) in candidates.enumerated() {
+                guard candidate.exists else {
+                    audit.append("candidate[\(index)]: excluded=vanished")
+                    continue
                 }
-                return subtitleEditorPanel.frame.contains(
-                    CGPoint(x: candidate.frame.midX, y: candidate.frame.midY)
+                let frame = candidate.frame
+                let label = candidate.label
+                if frame.width <= 1 || frame.height <= 1 {
+                    audit.append(
+                        "candidate[\(index)] \"\(label)\": excluded=degenerate_frame "
+                            + NSCoder.string(for: frame)
+                    )
+                    continue
+                }
+                if label.caseInsensitiveCompare(currentTextValue) == .orderedSame {
+                    audit.append(
+                        "candidate[\(index)] \"\(label)\": excluded=equals_editing_text"
+                    )
+                    continue
+                }
+                let center = CGPoint(x: frame.midX, y: frame.midY)
+                guard panelFrame.contains(center) else {
+                    audit.append(
+                        "candidate[\(index)] \"\(label)\": excluded=center_outside_panel "
+                            + "frame=" + NSCoder.string(for: frame)
+                    )
+                    continue
+                }
+                audit.append(
+                    "candidate[\(index)] \"\(label)\": accepted frame="
+                        + NSCoder.string(for: frame)
                 )
-            }),
-            "Expected a visible non-editing subtitle-editor row after scrolling"
+                return (candidate, audit.joined(separator: "\n"))
+            }
+            return (nil, audit.joined(separator: "\n"))
+        }
+
+        var rowSearch = visibleNonEditingSubtitleRow()
+        var rowSearchAudits: [String] = ["pass=initial\n\(rowSearch.audit)"]
+        // Longer drags in BOTH directions expose virtualized rows the first
+        // pass never rendered.
+        let extraScrollPasses: [(from: CGFloat, to: CGFloat)] = [
+            (0.25, 0.95),
+            (0.9, 0.08),
+            (0.12, 0.99)
+        ]
+        for (passIndex, pass) in extraScrollPasses.enumerated() where rowSearch.row == nil {
+            let scrollbar = app.descendants(matching: .any)["scrollbar.subtitle_editor"].firstMatch
+            guard scrollbar.exists else {
+                rowSearchAudits.append("pass=extra\(passIndex + 1) scrollbar_missing")
+                break
+            }
+            scrollbar.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: pass.from)).press(
+                forDuration: 0.08,
+                thenDragTo: scrollbar.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: pass.to)),
+                withVelocity: .slow,
+                thenHoldForDuration: 0.1
+            )
+            RunLoop.current.run(until: Date().addingTimeInterval(0.35))
+            assertKeyboardRemainsVisibleWithoutHideEvent(
+                app,
+                initialHideCount: initialHideCount,
+                step: "physical-keyboard-contract-after-subtitle-editor-scroll-pass-\(passIndex + 1)"
+            )
+            rowSearch = visibleNonEditingSubtitleRow()
+            rowSearchAudits.append("pass=extra\(passIndex + 1)\n\(rowSearch.audit)")
+        }
+
+        let rowSearchAttachment = XCTAttachment(
+            string: rowSearchAudits.joined(separator: "\n---\n")
+        )
+        rowSearchAttachment.name = "physical-keyboard-contract-non-editing-row-search"
+        rowSearchAttachment.lifetime = .keepAlways
+        add(rowSearchAttachment)
+
+        let stagedFixtureRow = try XCTUnwrap(
+            rowSearch.row,
+            "Expected a visible non-editing subtitle-editor row after "
+                + "\(rowSearchAudits.count) scroll passes; per-candidate exclusions: "
+                + rowSearchAudits.joined(separator: " | ")
         )
         stagedFixtureRow.coordinate(
             withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)

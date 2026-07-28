@@ -273,25 +273,50 @@ final class ProjectOpenVideoLoadUITests: XCTestCase {
         row.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         let projectTapReturned = ProcessInfo.processInfo.systemUptime
 
-        // Do not query the post-open accessibility hierarchy before this
-        // gesture. A large project's hierarchy snapshot can itself take
-        // seconds and previously made a late drag look like an immediate one.
-        // This coordinate is inside the main timeline trackpad at every
-        // supported landscape iPad layout.
+        // 660 precision read: an APPLICATION-element coordinate press makes
+        // XCTest snapshot the ENTIRE app accessibility hierarchy for every
+        // event leg — six unscoped snapshots at ~720 ms each accounted for
+        // ~6.0 s of the 6.41 s "blocked" reading, while the product accepted
+        // the pan 85 ms after the touch actually arrived. Resolve the SCOPED
+        // timeline trackpad instead (the same pattern the passing 0/50/100
+        // drag lane uses); a scoped identifier find measures 13–18 ms on the
+        // same device, so this no longer distorts the immediacy signal.
+        let immediateTrackpad = app.descendants(matching: .any).matching(
+            NSPredicate(
+                format: "identifier == %@ OR label == %@",
+                "trackpad.timeline",
+                "Timeline Trackpad"
+            )
+        ).firstMatch
+        let trackpadResolveStarted = ProcessInfo.processInfo.systemUptime
+        XCTAssertTrue(
+            immediateTrackpad.waitForExistence(timeout: 10),
+            "Timeline trackpad did not resolve for the immediate first drag"
+        )
+        let trackpadResolveSeconds =
+            ProcessInfo.processInfo.systemUptime - trackpadResolveStarted
         let immediateDragStarted = ProcessInfo.processInfo.systemUptime
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.55, dy: 0.82))
+        immediateTrackpad.coordinate(withNormalizedOffset: CGVector(dx: 0.62, dy: 0.5))
             .press(
                 forDuration: 0.05,
-                thenDragTo: app.coordinate(
-                    withNormalizedOffset: CGVector(dx: 0.40, dy: 0.82)
+                thenDragTo: immediateTrackpad.coordinate(
+                    withNormalizedOffset: CGVector(dx: 0.38, dy: 0.5)
                 )
             )
         let immediateDragFinished = ProcessInfo.processInfo.systemUptime
         let immediateDragActionSeconds = immediateDragFinished - immediateDragStarted
+        // This bound is a HARNESS sanity tripwire over XCUI gesture synthesis
+        // (scoped resolution + press/drag legs), not a product verdict: the
+        // product's open-to-first-pan latency is judged from the device-log
+        // `project_open_to_first_pan_callback_ms` field on the FIRST
+        // `input_touch_trackpad_drag_summary` row of the run.
         XCTAssertLessThan(
             immediateDragActionSeconds,
-            4,
-            "Project-open first drag was blocked for \(Int(immediateDragActionSeconds * 1_000))ms"
+            2.5,
+            "Immediate first-drag XCUI synthesis took "
+                + "\(Int(immediateDragActionSeconds * 1_000))ms; PRODUCT verdict "
+                + "comes from project_open_to_first_pan_callback_ms in the "
+                + "device log, not from this bound"
         )
 
         let editorReady = app.descendants(matching: .any)["panel.global_canvas"].firstMatch
@@ -343,7 +368,15 @@ final class ProjectOpenVideoLoadUITests: XCTestCase {
                 "tap_to_editor_ms=\(Int((ProcessInfo.processInfo.systemUptime - tapStarted) * 1_000))",
                 "project_tap_action_ms=\(Int((projectTapReturned - tapStarted) * 1_000))",
                 "tap_return_to_immediate_drag_ms=\(Int((immediateDragStarted - projectTapReturned) * 1_000))",
+                "trackpad_resolve_ms=\(Int(trackpadResolveSeconds * 1_000))",
                 "immediate_drag_action_ms=\(Int((immediateDragFinished - immediateDragStarted) * 1_000))",
+                // The ms values above measure XCUI-side synthesis only. The
+                // PRODUCT open-to-first-pan verdict is the device-log field
+                // project_open_to_first_pan_callback_ms on the first
+                // input_touch_trackpad_drag_summary row (reported once, first
+                // drag after project open).
+                "product_verdict=project_open_to_first_pan_callback_ms"
+                    + " (input_touch_trackpad_drag_summary, first drag only)",
                 "expected_initial_frame=\(expectedInitialFrame)",
                 "frame_after_immediate_drag=\(beforeFrame)",
                 "drag_elapsed_ms=\(Int((ProcessInfo.processInfo.systemUptime - dragStarted) * 1_000))",
@@ -562,26 +595,108 @@ final class ProjectOpenVideoLoadUITests: XCTestCase {
                 + "value=\(String(describing: timelinePanel.value))"
         )
 
-        // A boundary handle only exists while a subtitle is selected. Select the
-        // subtitle under the restored playhead through the product's own tile
-        // touch when the fixture restores without a selection.
+        // A boundary handle only exists while a subtitle is selected — and a
+        // selection RESTORED with the project can publish its handle far
+        // outside the viewport (660: handle existed, hittable=false, drag
+        // aborted). Select through the product's own tile touch, preferring a
+        // tile that lies FULLY inside the viewport so its end handle owns a
+        // valid on-screen activation point, then nudge the playhead-following
+        // strip when the handle still resolves off screen.
         var handle = subtitleBoundaryEndHandle(in: app)
-        if !handle.waitForExistence(timeout: 6) {
-            let tile = app.descendants(matching: .any)
+        _ = handle.waitForExistence(timeout: 6)
+        var alignmentAudit: [String] = [
+            "restored_handle="
+                + (handle.exists ? NSCoder.string(for: handle.frame) : "missing")
+        ]
+        if !elementCenterIsInsideViewport(handle, app: app) {
+            let viewport = app.frame.insetBy(dx: 8, dy: 8)
+            let tiles = app.descendants(matching: .any)
                 .matching(NSPredicate(format: "identifier BEGINSWITH %@", "tile.subtitle_segment."))
                 .allElementsBoundByIndex
-                .first { $0.exists && $0.frame.width > 8 && $0.frame.height > 4 }
-            if let tile {
+            let fullyVisibleTiles = tiles.filter { tile in
+                guard tile.exists else { return false }
+                let frame = tile.frame
+                // 24 pt of right margin keeps the END handle itself inside the
+                // viewport, not just the tile body.
+                return frame.width > 8 && frame.height > 4
+                    && viewport.contains(CGPoint(x: frame.minX, y: frame.midY))
+                    && viewport.contains(CGPoint(x: frame.maxX + 24, y: frame.midY))
+            }
+            alignmentAudit.append(
+                "fully_visible_tiles=\(fullyVisibleTiles.count) of=\(tiles.count)"
+            )
+            for (index, tile) in fullyVisibleTiles.prefix(4).enumerated() {
                 tile.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
                 RunLoop.current.run(until: Date().addingTimeInterval(0.4))
+                handle = subtitleBoundaryEndHandle(in: app)
+                alignmentAudit.append(
+                    "tile_tap[\(index)] tile=\(NSCoder.string(for: tile.frame)) handle="
+                        + (handle.exists ? NSCoder.string(for: handle.frame) : "missing")
+                )
+                if elementCenterIsInsideViewport(handle, app: app) { break }
             }
-            handle = subtitleBoundaryEndHandle(in: app)
         }
+        // Scroll alignment: the strip viewport follows the playhead, so a
+        // bounded global-canvas seek toward the handle's side pulls an
+        // off-screen handle into view without touching zoom.
+        if handle.exists, !elementCenterIsInsideViewport(handle, app: app) {
+            for nudge in 1...3 {
+                guard let liveState = parseTimelineFrameState(
+                    String(describing: editorReady.value)
+                ), liveState.total > 0 else {
+                    alignmentAudit.append("nudge[\(nudge)]: frame_state_unreadable")
+                    break
+                }
+                let fraction = Double(liveState.current) / Double(liveState.total)
+                let direction: Double = handle.frame.midX >= app.frame.midX ? 1 : -1
+                let target = CGFloat(
+                    min(0.99, max(0.01, fraction + direction * 0.05 * Double(nudge)))
+                )
+                let seekStart = editorReady.coordinate(
+                    withNormalizedOffset: CGVector(
+                        dx: max(0.005, min(0.995, target - CGFloat(direction) * 0.02)),
+                        dy: 0.5
+                    )
+                )
+                let seekEnd = editorReady.coordinate(
+                    withNormalizedOffset: CGVector(dx: target, dy: 0.5)
+                )
+                seekStart.press(forDuration: 0.05, thenDragTo: seekEnd)
+                RunLoop.current.run(until: Date().addingTimeInterval(0.6))
+                handle = subtitleBoundaryEndHandle(in: app)
+                alignmentAudit.append(
+                    "nudge[\(nudge)] canvas_dx=\(target) handle="
+                        + (handle.exists ? NSCoder.string(for: handle.frame) : "missing")
+                )
+                if elementCenterIsInsideViewport(handle, app: app) { break }
+            }
+        }
+        let alignmentAttachment = XCTAttachment(
+            string: alignmentAudit.joined(separator: "\n")
+        )
+        alignmentAttachment.name = "how-to-retime-handle-viewport-alignment"
+        alignmentAttachment.lifetime = .keepAlways
+        add(alignmentAttachment)
+
         XCTAssertTrue(
             handle.waitForExistence(timeout: 8),
             "No subtitle boundary handle became available for the retime drag "
-                + "(handle.diamond.end / handle.subtitle_arrow.end)"
+                + "(handle.diamond.end / handle.subtitle_arrow.end); "
+                + alignmentAudit.joined(separator: " | ")
         )
+        if !elementCenterIsInsideViewport(handle, app: app) {
+            let window = app.windows.firstMatch
+            XCTFail(
+                "how-to-retime-boundary-handle: handle never entered the "
+                    + "viewport, so no valid activation point exists; if the "
+                    + "frame below is inside the app rect this is a PRODUCT "
+                    + "accessibility-placement defect. "
+                    + "frame=" + (handle.exists ? NSCoder.string(for: handle.frame) : "missing") + " "
+                    + "appFrame=\(NSCoder.string(for: app.frame)) "
+                    + "windowFrame=\(NSCoder.string(for: window.exists ? window.frame : app.frame)) "
+                    + alignmentAudit.joined(separator: " | ")
+            )
+        }
         assertDragPrecondition(handle, in: app, step: "how-to-retime-boundary-handle")
 
         let beforeHandleFrame = handle.frame
