@@ -51,6 +51,7 @@ PAGE_SOURCE = """\
     <p>Taption bundles permissively licensed open-source components and the complete matching license files in the app.</p>
     <p>Video and audio codec components include dav1d under BSD 2-Clause terms, plus libwebm, libvpx, and Opus under BSD 3-Clause terms.</p>
     <p>Voice activity detection uses libfvad under BSD 3-Clause terms, including its WebRTC-derived attribution and patent notice.</p>
+    <p>Noise reduction uses WebRTC audio processing. The bundled notices also cover Abseil, RNNoise, and applicable patent notices.</p>
     <p>WhisperKit from Argmax OSS 1.0.0 runs speech recognition under the MIT License. Its notices cover Apache 2.0 swift-transformers-derived code. Downloaded OpenAI Whisper model code and weights are MIT-licensed.</p>
     <p>Speaker diarization uses Taption first-party code and does not bundle an external diarization model.</p>
   </main>

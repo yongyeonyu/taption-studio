@@ -66,7 +66,23 @@ REQUIRED_REVIEW_NOTE_TOKENS = [
     "does not upload user media",
 ]
 
-REQUIRED_SCREENSHOT_DIMENSIONS = (2732, 2048)
+MAX_SCREENSHOTS_PER_FAMILY = 10
+ACCEPTED_SCREENSHOT_DIMENSIONS = {
+    "ipad": {
+        (2752, 2064),
+        (2064, 2752),
+        (2732, 2048),
+        (2048, 2732),
+    },
+    "iphone": {
+        (2736, 1260),
+        (1260, 2736),
+        (2796, 1290),
+        (1290, 2796),
+        (2868, 1320),
+        (1320, 2868),
+    },
+}
 
 
 def read_text(path: Path) -> str:
@@ -136,6 +152,60 @@ def parse_string_array(text: str, name: str) -> list[str]:
     return values
 
 
+def png_metadata(path: Path) -> tuple[int | None, int | None, bool | None]:
+    payload = path.read_bytes()
+    if len(payload) < 26 or payload[:8] != b"\x89PNG\r\n\x1a\n":
+        return None, None, None
+    width, height = struct.unpack(">II", payload[16:24])
+    color_type = payload[25]
+    has_alpha = color_type in {4, 6}
+    offset = 8
+    while offset + 12 <= len(payload):
+        chunk_length = struct.unpack(">I", payload[offset:offset + 4])[0]
+        chunk_type = payload[offset + 4:offset + 8]
+        if chunk_type == b"tRNS":
+            has_alpha = True
+        offset += 12 + chunk_length
+        if chunk_type == b"IEND":
+            break
+    return width, height, has_alpha
+
+
+def jpeg_dimensions(path: Path) -> tuple[int | None, int | None]:
+    payload = path.read_bytes()
+    if len(payload) < 4 or payload[:2] != b"\xff\xd8":
+        return None, None
+    start_of_frame_markers = {
+        0xC0, 0xC1, 0xC2, 0xC3,
+        0xC5, 0xC6, 0xC7,
+        0xC9, 0xCA, 0xCB,
+        0xCD, 0xCE, 0xCF,
+    }
+    offset = 2
+    while offset + 4 <= len(payload):
+        if payload[offset] != 0xFF:
+            offset += 1
+            continue
+        while offset < len(payload) and payload[offset] == 0xFF:
+            offset += 1
+        if offset >= len(payload):
+            break
+        marker = payload[offset]
+        offset += 1
+        if marker in {0x01, *range(0xD0, 0xD9)}:
+            continue
+        if offset + 2 > len(payload):
+            break
+        segment_length = struct.unpack(">H", payload[offset:offset + 2])[0]
+        if segment_length < 2 or offset + segment_length > len(payload):
+            break
+        if marker in start_of_frame_markers and segment_length >= 7:
+            height, width = struct.unpack(">HH", payload[offset + 3:offset + 7])
+            return width, height
+        offset += segment_length
+    return None, None
+
+
 def screenshot_entries(screenshot_dir: Path) -> list[dict[str, Any]]:
     if not screenshot_dir.exists():
         return []
@@ -143,26 +213,66 @@ def screenshot_entries(screenshot_dir: Path) -> list[dict[str, Any]]:
     for path in sorted(screenshot_dir.iterdir()):
         if path.suffix.lower() not in {".png", ".jpg", ".jpeg"}:
             continue
-        width: int | None = None
-        height: int | None = None
+        width: int | None
+        height: int | None
+        has_alpha: bool | None
         if path.suffix.lower() == ".png":
-            header = path.read_bytes()[:24]
-            if len(header) == 24 and header[:8] == b"\x89PNG\r\n\x1a\n":
-                width, height = struct.unpack(">II", header[16:24])
+            width, height, has_alpha = png_metadata(path)
+            image_format = "png"
+        else:
+            width, height = jpeg_dimensions(path)
+            has_alpha = False if width is not None and height is not None else None
+            image_format = "jpeg"
         entries.append({
             "path": str(path),
             "byte_count": path.stat().st_size,
             "sha256": sha256(path),
             "pixel_width": width,
             "pixel_height": height,
+            "format": image_format,
+            "has_alpha": has_alpha,
         })
     return entries
+
+
+def screenshot_family_packet(
+    family: str,
+    screenshot_dir: Path,
+    required_count: int,
+) -> dict[str, Any]:
+    entries = screenshot_entries(screenshot_dir)
+    accepted_dimensions = ACCEPTED_SCREENSHOT_DIMENSIONS[family]
+    count_valid = required_count <= len(entries) <= MAX_SCREENSHOTS_PER_FAMILY
+    dimensions_valid = bool(entries) and all(
+        (entry.get("pixel_width"), entry.get("pixel_height")) in accepted_dimensions
+        for entry in entries
+    )
+    alpha_absent = bool(entries) and all(
+        entry.get("has_alpha") is False
+        for entry in entries
+    )
+    return {
+        "directory": str(screenshot_dir),
+        "screenshot_count": len(entries),
+        "required_count": required_count,
+        "maximum_count": MAX_SCREENSHOTS_PER_FAMILY,
+        "accepted_dimensions": [
+            list(dimensions)
+            for dimensions in sorted(accepted_dimensions)
+        ],
+        "files": entries,
+        "count_valid": count_valid,
+        "dimensions_valid": dimensions_valid,
+        "alpha_absent": alpha_absent,
+        "ready": count_valid and dimensions_valid and alpha_absent,
+    }
 
 
 def make_packet(
     repo_root: Path,
     account_probe_path: Path,
-    screenshot_dir: Path,
+    ipad_screenshot_dir: Path,
+    iphone_screenshot_dir: Path,
     target_version: str | None = None,
     target_build: str | None = None,
 ) -> dict[str, Any]:
@@ -186,7 +296,18 @@ def make_packet(
     description = parse_triple_string(source_text, "description")
     review_notes = parse_string_array(source_text, "reviewNotes")
     screenshot_captions = parse_string_array(source_text, "screenshotCaptions")
-    screenshots = screenshot_entries(screenshot_dir)
+    screenshot_families = {
+        "ipad": screenshot_family_packet(
+            "ipad",
+            ipad_screenshot_dir,
+            len(screenshot_captions),
+        ),
+        "iphone": screenshot_family_packet(
+            "iphone",
+            iphone_screenshot_dir,
+            len(screenshot_captions),
+        ),
+    }
 
     field_lengths = {
         "app_name": len(strings["appName"]),
@@ -212,11 +333,17 @@ def make_packet(
         token for token in ["Remove Ads", "ad-supported"]
         if token in description or token in review_text
     ]
-    screenshot_files_present = len(screenshots) >= len(screenshot_captions)
-    screenshot_dimensions_valid = screenshot_files_present and all(
-        (entry.get("pixel_width"), entry.get("pixel_height"))
-        == REQUIRED_SCREENSHOT_DIMENSIONS
-        for entry in screenshots
+    screenshot_files_present = all(
+        family["count_valid"]
+        for family in screenshot_families.values()
+    )
+    screenshot_dimensions_valid = all(
+        family["dimensions_valid"]
+        for family in screenshot_families.values()
+    )
+    screenshot_alpha_absent = all(
+        family["alpha_absent"]
+        for family in screenshot_families.values()
     )
     ready_for_text_entry = (
         not budget_violations
@@ -228,6 +355,7 @@ def make_packet(
         ready_for_text_entry
         and screenshot_files_present
         and screenshot_dimensions_valid
+        and screenshot_alpha_absent
     )
 
     probe_version = str(account_probe.get("version") or "")
@@ -256,7 +384,7 @@ def make_packet(
         account_side_fields = {}
 
     return {
-        "schema": "taption.app_store_text_submission_packet.v1",
+        "schema": "taption.app_store_text_submission_packet.v2",
         "generated_by": "ios/Scripts/write_app_store_text_submission_packet.py",
         "source_path": str(COPY_SOURCE),
         "source_sha256": sha256(source_path),
@@ -298,11 +426,9 @@ def make_packet(
         },
         "review_notes": review_notes,
         "screenshots": {
-            "directory": str(screenshot_dir),
             "caption_count": len(screenshot_captions),
             "captions": screenshot_captions,
-            "screenshot_count": len(screenshots),
-            "files": screenshots,
+            "families": screenshot_families,
         },
         "limits": limits,
         "field_lengths": field_lengths,
@@ -311,7 +437,7 @@ def make_packet(
             "Paste app name, subtitle, promotional text, keywords, description, URLs, category, and age rating from this packet.",
             "Set pricing to paid upfront and verify no first-release in-app purchase.",
             "Set privacy answers to Data Not Collected only if the account UI matches the documented no-upload behavior.",
-            "Upload and visually verify screenshots before marking screenshots_verified true.",
+            "Upload and visually verify both iPad and iPhone screenshot families before marking screenshots_verified true.",
             "Paste review notes and verify reviewer-facing Auto Caption/privacy/ad-surface wording.",
         ],
         "account_side_fields_from_probe": account_side_fields,
@@ -323,7 +449,12 @@ def make_packet(
             "forbidden_public_claims": forbidden_public_claims,
             "screenshot_files_present": screenshot_files_present,
             "screenshot_dimensions_valid": screenshot_dimensions_valid,
-            "required_screenshot_dimensions": list(REQUIRED_SCREENSHOT_DIMENSIONS),
+            "screenshot_alpha_absent": screenshot_alpha_absent,
+            "required_screenshot_families": sorted(screenshot_families),
+            "accepted_screenshot_dimensions": {
+                family: packet["accepted_dimensions"]
+                for family, packet in screenshot_families.items()
+            },
             "ready_for_text_entry": ready_for_text_entry,
             "ready_for_account_entry": ready_for_account_entry,
             "account_side_closeout_ready": False,
@@ -341,7 +472,12 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo-root", default=".", help="Taption repository root")
     parser.add_argument("--account-probe", default=str(DEFAULT_ACCOUNT_PROBE))
-    parser.add_argument("--screenshot-dir")
+    parser.add_argument(
+        "--screenshot-dir",
+        help="Root containing ipad/ and iphone/ screenshot directories",
+    )
+    parser.add_argument("--ipad-screenshot-dir")
+    parser.add_argument("--iphone-screenshot-dir")
     parser.add_argument("--output", default=str(DEFAULT_OUTPUT))
     parser.add_argument("--target-version")
     parser.add_argument("--target-build")
@@ -357,21 +493,29 @@ def main() -> int:
     account_probe_path = Path(args.account_probe)
     if not account_probe_path.is_absolute():
         account_probe_path = repo_root / account_probe_path
-    if args.screenshot_dir:
-        screenshot_dir = Path(args.screenshot_dir)
-        if not screenshot_dir.is_absolute():
-            screenshot_dir = repo_root / screenshot_dir
-    else:
-        project_version, _ = current_project_target(repo_root)
-        account_probe = load_json(account_probe_path)
-        resolved_version = (
-            args.target_version
-            or project_version
-            or str(account_probe.get("version") or "unknown")
-        )
-        screenshot_dir = (
-            repo_root / DEFAULT_SCREENSHOT_ROOT / f"app_store_submission_v{resolved_version}"
-        )
+    project_version, _ = current_project_target(repo_root)
+    account_probe = load_json(account_probe_path)
+    resolved_version = (
+        args.target_version
+        or project_version
+        or str(account_probe.get("version") or "unknown")
+    )
+    screenshot_root = (
+        Path(args.screenshot_dir)
+        if args.screenshot_dir
+        else DEFAULT_SCREENSHOT_ROOT / f"app_store_submission_v{resolved_version}"
+    )
+    if not screenshot_root.is_absolute():
+        screenshot_root = repo_root / screenshot_root
+
+    def resolved_family_dir(explicit_value: str | None, family: str) -> Path:
+        if explicit_value:
+            path = Path(explicit_value)
+            return path if path.is_absolute() else repo_root / path
+        return screenshot_root / family
+
+    ipad_screenshot_dir = resolved_family_dir(args.ipad_screenshot_dir, "ipad")
+    iphone_screenshot_dir = resolved_family_dir(args.iphone_screenshot_dir, "iphone")
     output = Path(args.output)
     if not output.is_absolute():
         output = repo_root / output
@@ -379,7 +523,8 @@ def main() -> int:
     packet = make_packet(
         repo_root,
         account_probe_path,
-        screenshot_dir,
+        ipad_screenshot_dir,
+        iphone_screenshot_dir,
         target_version=args.target_version,
         target_build=args.target_build,
     )

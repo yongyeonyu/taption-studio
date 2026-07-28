@@ -19,7 +19,8 @@ def valid_page_source() -> str:
     required_copy = (
         "Taption Help Support Auto Caption Privacy Data Not Collected paid upfront "
         "iPad iPhone SRT on-device not uploaded Open Source Notices libfvad dav1d libwebm "
-        "libvpx Opus BSD 2-Clause BSD 3-Clause WhisperKit Argmax OSS OpenAI Whisper "
+        "libvpx Opus BSD 2-Clause BSD 3-Clause WebRTC audio processing Abseil RNNoise "
+        "patent notices WhisperKit Argmax OSS OpenAI Whisper first-party code "
         "does not show advertising "
     )
     return textwrap.dedent(

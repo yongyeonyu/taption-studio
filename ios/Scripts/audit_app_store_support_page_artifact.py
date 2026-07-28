@@ -36,9 +36,14 @@ REQUIRED_TOKENS = [
     "Opus",
     "BSD 2-Clause",
     "BSD 3-Clause",
+    "WebRTC audio processing",
+    "Abseil",
+    "RNNoise",
+    "patent notices",
     "WhisperKit",
     "Argmax OSS",
     "OpenAI Whisper",
+    "first-party code",
 ]
 
 FORBIDDEN_TOKENS = [

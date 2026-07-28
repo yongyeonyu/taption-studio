@@ -152,8 +152,29 @@ proof and logs in Git or `ios/Reports/`.
   notice index, app Help disclosure and no-VLC/FFmpeg gate pass. Owner/legal
   license approval, binary-size approval, App Store dependency-risk approval,
   current-device AV1 proof and final release-ready intent remain open.
-- Complete iPad+iPhone release-quality checks, privacy/support URLs, screenshots
-  and paid-upfront App Store metadata.
+- Complete the build 651 App Store release-quality closeout. The local text
+  packet at
+  `ios/Reports/ValidationEvidence/app_store_text_submission_packet_651.json`
+  passes copy limits but stays fail-closed for account entry until both device
+  screenshot families and the live URLs pass.
+  - Publish
+    `ios/Reports/ValidationEvidence/taption_help_support_page_candidate_651.html`
+    to the marketing/support destination. The current rendered proof at
+    `ios/Reports/ValidationEvidence/app_store_url_render_proof_651.json` still
+    exposes removed SwiftVLC/libVLC copy and omits current iPhone, codec and
+    audio-processing notices.
+  - Replace the public privacy page's free-version, Remove Ads and Google Ads
+    wording with the paid-upfront, no-IAP, no-ad and Data Not Collected contract,
+    then rerun the rendered URL audit.
+  - Capture six clean build 651 screenshots from the representative subtitle
+    project for both iPad and iPhone under
+    `ios/Reports/AppStoreScreenshots/app_store_submission_v01.06.19/{ipad,iphone}`.
+    Verify the accepted top-tier dimensions, no alpha channel, device layout,
+    readable captions, synchronized video/timeline/subtitle state and absence
+    of debug, touch or unintended warning overlays.
+  - Rerun the submission packet with `--require-ready`, then verify in App Store
+    Connect that the saved screenshots, review notes, paid-upfront price, no
+    first-release IAP and Data Not Collected answers match the packet.
 
 ## P2 — retained feature work
 
