@@ -283,6 +283,10 @@ struct WaveformSpeechRegionLoadRequest: Equatable, Sendable {
     let url: URL
     let sourceID: String
     let durationHint: TimeInterval?
+    /// Source frame rate for the frame-grid contract (13/14). Optional and
+    /// fail-closed: `nil` keeps the exact unquantized analysis instead of
+    /// substituting a default rate that would misalign 60 fps / NTSC sources.
+    let fps: Double?
     let sensitivitySettings: WaveformVADSensitivitySettings
     let noiseSuppressionEnabled: Bool
 
@@ -291,6 +295,7 @@ struct WaveformSpeechRegionLoadRequest: Equatable, Sendable {
         url: URL,
         sourceID: String,
         durationHint: TimeInterval? = nil,
+        fps: Double? = nil,
         sensitivitySettings: WaveformVADSensitivitySettings = .default,
         noiseSuppressionEnabled: Bool = false
     ) {
@@ -298,6 +303,7 @@ struct WaveformSpeechRegionLoadRequest: Equatable, Sendable {
         self.url = url
         self.sourceID = sourceID
         self.durationHint = durationHint
+        self.fps = fps
         self.sensitivitySettings = sensitivitySettings.normalized
         self.noiseSuppressionEnabled = noiseSuppressionEnabled
     }
@@ -309,6 +315,8 @@ struct WaveformSpeechRegionAssetLoadRequest: @unchecked Sendable {
     let sourceID: String
     let cacheKey: String?
     let durationHint: TimeInterval?
+    /// See `WaveformSpeechRegionLoadRequest.fps` — optional, fail-closed.
+    let fps: Double?
     let sensitivitySettings: WaveformVADSensitivitySettings
     let noiseSuppressionEnabled: Bool
 
@@ -318,6 +326,7 @@ struct WaveformSpeechRegionAssetLoadRequest: @unchecked Sendable {
         sourceID: String,
         cacheKey: String? = nil,
         durationHint: TimeInterval? = nil,
+        fps: Double? = nil,
         sensitivitySettings: WaveformVADSensitivitySettings = .default,
         noiseSuppressionEnabled: Bool = false
     ) {
@@ -326,6 +335,7 @@ struct WaveformSpeechRegionAssetLoadRequest: @unchecked Sendable {
         self.sourceID = sourceID
         self.cacheKey = cacheKey
         self.durationHint = durationHint
+        self.fps = fps
         self.sensitivitySettings = sensitivitySettings.normalized
         self.noiseSuppressionEnabled = noiseSuppressionEnabled
     }
@@ -368,6 +378,7 @@ enum WaveformSpeechRegionAsyncLoader {
         load(request: request, extractor: { url in
             await AudioSpeechRegionExtractor.load(
                 from: url,
+                framesPerSecondHint: request.fps,
                 sensitivitySettings: request.sensitivitySettings,
                 noiseSuppressionEnabled: request.noiseSuppressionEnabled,
                 onProgress: { progress in
@@ -411,6 +422,7 @@ enum WaveformSpeechRegionAsyncLoader {
             guard let cacheKey = resolvedCacheKey(for: request) else {
                 let extraction = await AudioSpeechRegionExtractor.load(
                     from: request.asset,
+                    framesPerSecondHint: request.fps,
                     sensitivitySettings: request.sensitivitySettings,
                     noiseSuppressionEnabled: request.noiseSuppressionEnabled,
                     onProgress: { progress in
@@ -442,6 +454,7 @@ enum WaveformSpeechRegionAsyncLoader {
             let sharedTask = await WaveformAsyncSpeechRegionMemoizer.shared.extractionTask(for: cacheKey) {
                 await AudioSpeechRegionExtractor.load(
                     from: request.asset,
+                    framesPerSecondHint: request.fps,
                     sensitivitySettings: request.sensitivitySettings,
                     noiseSuppressionEnabled: request.noiseSuppressionEnabled,
                     onProgress: { progress in

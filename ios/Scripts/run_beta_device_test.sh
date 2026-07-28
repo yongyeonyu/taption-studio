@@ -287,6 +287,20 @@ for _render_surface_flag in AISS_SUBTITLE_SEGMENT_DRAWING_GROUP AISS_WAVEFORM_RE
   RENDER_SURFACE_FLAGS_JSON+=",\"${_render_surface_flag}\":\"${_render_surface_value}\""
 done
 
+# Metal present-mode A/B (mode A = transaction, mode B = immediate/default).
+# Not a 0/1 flag, so it is forwarded verbatim after the same parse the app uses;
+# omitted means the app's compiled default.
+if [[ -n "${AISS_METAL_PRESENT_MODE+x}" ]]; then
+  case "$(printf '%s' "${AISS_METAL_PRESENT_MODE}" | tr '[:upper:]' '[:lower:]')" in
+    a|transaction|ca|sync|b|immediate|async|commandbuffer|command_buffer) ;;
+    *)
+      echo "AISS_METAL_PRESENT_MODE must be a|transaction|ca|sync or b|immediate|async|commandbuffer|command_buffer." >&2
+      exit 2
+      ;;
+  esac
+  RENDER_SURFACE_FLAGS_JSON+=",\"AISS_METAL_PRESENT_MODE\":\"${AISS_METAL_PRESENT_MODE}\""
+fi
+
 # Testable seam: print the resolved NLE flags (render spine ↔ reactive-body
 # label/trace ↔ perf-overhaul consistency; LOD flags show "unset" when omitted)
 # and exit before any device work.

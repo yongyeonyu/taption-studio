@@ -23,6 +23,11 @@ nonisolated struct WaveformTimelineCoverageDiagnostics: Equatable, Sendable {
     let descriptorEndFrame: Int
     let peakCoverageEndFrame: Int
     let endpointDeltaFrames: Int
+    /// Contract 13 acceptance metric: the presented waveform length in frames
+    /// minus the timeline length in frames. Must be 0. `endpointDeltaFrames`
+    /// measures the decoded peak grid against the timeline; this measures the
+    /// descriptor the renderer actually ratio-maps against.
+    let waveformLengthDeltaFrames: Int
     let peakCount: Int
     let sourcePointsPerSecond: Double
     let lastNonzeroPeakIndex: Int?
@@ -80,6 +85,7 @@ nonisolated struct WaveformTimelineCoverageDiagnostics: Equatable, Sendable {
             mode: .nearest
         )
         let endpointDeltaFrames = peakCoverageEndFrame - resolvedTotalFrames
+        let waveformLengthDeltaFrames = descriptorEndFrame - resolvedTotalFrames
 
         var lastNonzeroPeakIndex: Int?
         var lastAudiblePeakIndex: Int?
@@ -155,6 +161,7 @@ nonisolated struct WaveformTimelineCoverageDiagnostics: Equatable, Sendable {
             descriptorEndFrame: descriptorEndFrame,
             peakCoverageEndFrame: peakCoverageEndFrame,
             endpointDeltaFrames: endpointDeltaFrames,
+            waveformLengthDeltaFrames: waveformLengthDeltaFrames,
             peakCount: peaks.count,
             sourcePointsPerSecond: resolvedPointsPerSecond,
             lastNonzeroPeakIndex: lastNonzeroPeakIndex,
@@ -205,6 +212,9 @@ nonisolated struct WaveformTimelineCoverageDiagnostics: Equatable, Sendable {
                 "descriptor_end_frame": .int(result.descriptorEndFrame),
                 "peak_coverage_end_frame": .int(result.peakCoverageEndFrame),
                 "endpoint_delta_frames": .int(result.endpointDeltaFrames),
+                "waveform_length_delta_frames": .int(
+                    result.waveformLengthDeltaFrames
+                ),
                 "peak_count": .int(result.peakCount),
                 "source_points_per_second": .double(result.sourcePointsPerSecond),
                 "last_nonzero_peak_index": .int(result.lastNonzeroPeakIndex ?? -1),
@@ -225,7 +235,7 @@ nonisolated struct WaveformTimelineCoverageDiagnostics: Equatable, Sendable {
             ]
         )
         logger.info(
-            "reason=\(reason, privacy: .public) total_frames=\(result.totalFrames) descriptor_end_frame=\(result.descriptorEndFrame) peak_end_frame=\(result.peakCoverageEndFrame) delta_frames=\(result.endpointDeltaFrames) last_audible_frame=\(result.lastAudibleFrame) trailing_silent_frames=\(result.trailingSilentFrames) last_vad_frame=\(result.lastSpeechEndFrame) status=\(status, privacy: .public)"
+            "reason=\(reason, privacy: .public) total_frames=\(result.totalFrames) descriptor_end_frame=\(result.descriptorEndFrame) peak_end_frame=\(result.peakCoverageEndFrame) delta_frames=\(result.endpointDeltaFrames) length_delta_frames=\(result.waveformLengthDeltaFrames) last_audible_frame=\(result.lastAudibleFrame) trailing_silent_frames=\(result.trailingSilentFrames) last_vad_frame=\(result.lastSpeechEndFrame) status=\(status, privacy: .public)"
         )
     }
 }

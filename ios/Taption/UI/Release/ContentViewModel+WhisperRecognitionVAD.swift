@@ -73,6 +73,9 @@ extension ContentViewModel {
             url: vadURL,
             sourceID: mediaURL.lastPathComponent,
             durationHint: duration > 0 ? duration : nil,
+            // `vadURL` can be an extracted audio-only file with no video track;
+            // without this hint the mapper silently falls back to 30 fps.
+            fps: videoState.fps,
             sensitivitySettings: editorInterfaceSettings.effectiveWaveformVADSettings,
             noiseSuppressionEnabled: editorInterfaceSettings.waveformVADNoiseSuppressionEnabled
         )

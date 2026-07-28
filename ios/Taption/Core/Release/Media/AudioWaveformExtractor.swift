@@ -67,6 +67,101 @@ nonisolated enum WaveformParallelDecodeResponsivenessPolicy {
     }
 }
 
+/// Contract 13/14: the extracted waveform must be exactly as long as the video,
+/// on the same integer frame grid the timeline uses for `totalFrames`.
+///
+/// `FrameTimeQuantizer.seconds(from:)` is a *validated CMTime extraction*, not a
+/// quantizer — it is `CMTimeGetSeconds` plus finiteness guards and takes no FPS —
+/// so an asset duration read through it is a real-valued second count. Snapping
+/// it to the frame grid here makes the peak grid, the parallel chunk boundaries
+/// and the returned duration all describe exactly `frameCount` frames, which in
+/// turn turns `AudioVideoAbsoluteFrameMapper.normalizing` into an identity
+/// instead of a trailing truncate/zero-pad.
+///
+/// Fail-closed on a missing rate: with no source FPS there is no frame grid to
+/// land on, so the exact unquantized duration is preserved and the skip is
+/// recorded. Substituting a default rate (30) would silently misalign 60 fps and
+/// NTSC sources, which is worse than staying unquantized.
+nonisolated enum SourceDurationQuantization {
+    struct Resolution: Equatable, Sendable {
+        let duration: TimeInterval
+        let rawDuration: TimeInterval
+        let frameCount: Int
+        let isFrameAligned: Bool
+
+        var deltaSeconds: TimeInterval {
+            duration - rawDuration
+        }
+    }
+
+    /// Pure resolution, no logging — the unit under test.
+    static func frameAlignedDuration(
+        rawDuration: TimeInterval,
+        framesPerSecondHint: Double?
+    ) -> Resolution {
+        let normalizedRawDuration = rawDuration.isFinite ? max(0, rawDuration) : 0
+        guard let fps = framesPerSecondHint,
+              fps.isFinite,
+              fps > 0,
+              normalizedRawDuration > 0 else {
+            return Resolution(
+                duration: normalizedRawDuration,
+                rawDuration: normalizedRawDuration,
+                frameCount: 0,
+                isFrameAligned: false
+            )
+        }
+        // Same rounding the timeline uses for `videoState.totalFrames`
+        // (`FrameClockSync.frameCount` == nearest), so the snapped length and
+        // `totalFrames` can never disagree by a frame.
+        let frameCount = FrameClockSync.frameCount(
+            duration: normalizedRawDuration,
+            fps: fps
+        )
+        let snapped = FrameClockSync.time(for: frameCount, fps: fps)
+        guard frameCount > 0, snapped.isFinite, snapped > 0 else {
+            return Resolution(
+                duration: normalizedRawDuration,
+                rawDuration: normalizedRawDuration,
+                frameCount: max(0, frameCount),
+                isFrameAligned: false
+            )
+        }
+        return Resolution(
+            duration: snapped,
+            rawDuration: normalizedRawDuration,
+            frameCount: frameCount,
+            isFrameAligned: true
+        )
+    }
+
+    /// Resolution plus the one-per-extraction diagnostic. Only the fail-closed
+    /// (unquantized) outcome is logged, so a healthy load adds no log traffic.
+    static func resolve(
+        rawDuration: TimeInterval,
+        framesPerSecondHint: Double?,
+        reason: String
+    ) -> Resolution {
+        let resolution = frameAlignedDuration(
+            rawDuration: rawDuration,
+            framesPerSecondHint: framesPerSecondHint
+        )
+        if !resolution.isFrameAligned, resolution.rawDuration > 0 {
+            AutomationLogger.shared.log(
+                "waveform_duration_quantization_skipped",
+                fields: [
+                    "reason": .string(reason),
+                    "raw_duration": .double(resolution.rawDuration),
+                    "fps_hint": .double(framesPerSecondHint ?? 0),
+                    "has_fps_hint": .bool(framesPerSecondHint != nil),
+                    "status": .string("fail_closed_unquantized")
+                ]
+            )
+        }
+        return resolution
+    }
+}
+
 enum AudioWaveformExtractor {
     struct ExtractionPolicy: Equatable, Sendable {
         let pointsPerSecond: Int
@@ -160,10 +255,14 @@ enum AudioWaveformExtractor {
     ) async -> WaveformPeakResult {
         do {
             let extractionPolicy = extractionPolicyOverride ?? currentExtractionPolicy()
-            let duration = max(
-                FrameTimeQuantizer.seconds(from: try await asset.load(.duration)),
-                0
+            let quantization = SourceDurationQuantization.resolve(
+                rawDuration: FrameTimeQuantizer.seconds(
+                    from: try await asset.load(.duration)
+                ),
+                framesPerSecondHint: framesPerSecondHint,
+                reason: "waveform"
             )
+            let duration = quantization.duration
             let audioTracks = try await asset.loadTracks(withMediaType: .audio)
             guard let track = audioTracks.first, duration > 0 else {
                 return WaveformPeakResult(waveform: [], duration: duration)
@@ -1272,10 +1371,13 @@ enum AudioWaveformSpeechExtractor {
         )
 
         do {
-            let duration = max(
-                FrameTimeQuantizer.seconds(from: try await asset.load(.duration)),
-                0
-            )
+            let duration = SourceDurationQuantization.resolve(
+                rawDuration: FrameTimeQuantizer.seconds(
+                    from: try await asset.load(.duration)
+                ),
+                framesPerSecondHint: framesPerSecondHint,
+                reason: "waveform_speech_combined"
+            ).duration
             let tracks = try await asset.loadTracks(withMediaType: .audio)
             guard let track = tracks.first, duration > 0 else {
                 return AudioWaveformSpeechExtractionResult(

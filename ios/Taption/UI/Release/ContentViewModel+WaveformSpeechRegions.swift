@@ -10,6 +10,7 @@ extension ContentViewModel {
                 url: url,
                 sourceID: url.lastPathComponent,
                 durationHint: videoState.duration > 0 ? videoState.duration : nil,
+                fps: videoState.fps,
                 sensitivitySettings: editorInterfaceSettings.effectiveWaveformVADSettings,
                 noiseSuppressionEnabled: editorInterfaceSettings.waveformVADNoiseSuppressionEnabled
             )
@@ -41,6 +42,7 @@ extension ContentViewModel {
                 sourceID: sourceID,
                 cacheKey: cacheKey,
                 durationHint: videoState.duration > 0 ? videoState.duration : nil,
+                fps: videoState.fps,
                 sensitivitySettings: editorInterfaceSettings.effectiveWaveformVADSettings,
                 noiseSuppressionEnabled: editorInterfaceSettings.waveformVADNoiseSuppressionEnabled
             )
