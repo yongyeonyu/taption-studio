@@ -36,6 +36,7 @@ proof and logs in Git or `ios/Reports/`.
 - Before waveform loading completes, ruler ticks, empty waveform grid, clip
   blocks, subtitle blocks and playhead must already use the same frame-to-X
   transform.
+
 ### Large-project benchmark
 
 - Use the exact long-video project from the latest owner device log as the
@@ -70,37 +71,55 @@ proof and logs in Git or `ios/Reports/`.
 
 ## P1 — release gates
 
-### Physical interaction
+### Owner-run physical checklist — `01.06.19 (651)`
 
-- Verify clip shorten/extend, cut deletion after reopen, global-canvas
-  pan/pinch, playback and subtitle synchronization with current-session
-  connected-iPad evidence.
-- On build 645, repeat two-finger zoom while paused and while
-  playing across ruler, waveform, clip, subtitle and global-canvas start
-  surfaces. Require `timeline_pinch_gpu_transform_budget` status `pass`, zero
-  over-4.166ms callbacks, equal retained-surface frames/scales, live mini-map
-  viewport motion and no trailing/ghost clip cut-delete `×`. A release-only
-  update or playback pause is a functional failure regardless of timing.
-- On build 645, confirm the first leading and final trailing clip-trim arrows
-  are fully visible and accept direct touch across the supported zoom range.
-- On build 645, confirm repeated short drags that remain inside one subtitle
-  keep the selected subtitle-editor row at one exact vertical center before,
-  during and after every retained-surface handoff.
-- On build 645, confirm subtitle- and clip-boundary destination previews remain
-  visible and frame-synchronized on every trim input, with one model/undo/save
-  commit only when the gesture ends.
-- Verify actual video pixels in the preview on the connected iPad. App-internal
-  `drawHierarchy` screenshots omit `AVPlayerLayer` content and cannot establish
-  either success or failure. Build 626 system-compositor UI capture attempts
-  failed before app launch while enabling automation mode, so visible preview
-  output remains unproved.
-- On the retained `How-to-Filter...` project, verify fixed-center playhead
-  geometry and synchronized content movement at every zoom step in normal,
-  software-keyboard and real external-keyboard edit modes. Repeat layout and
-  interaction correctness on iPhone; do not infer it from the shared build.
-- Verify software and hardware keyboard editing behavior on iPad and iPhone.
-- Verify long analysis through Home/lock and report OS expiration separately
-  from app correctness.
+- Before each run, confirm the installed version/build, use the retained
+  `How-to-Filter...` long project, and record iPad model, iPadOS and session
+  start time. Save a screen recording and upload the newest current-session
+  iCloud log; an older log or simulator run cannot close these gates.
+- Run the main-menu `I` alignment action 10–20 times across early, middle and
+  late subtitles. The exact one/two-row boundary change, one active highlight
+  and every synchronized surface must update before touch release. From
+  `subtitle_tab_timing_budget` and `subtitle_boundary_adjusted`, report p50,
+  p95, max and over-4.167ms count for `subtitle_publish_ms`,
+  `history_dirty_commit_ms`, `subtitle_did_set_ms` and `timeline_splice_ms`;
+  require `timeline_splice_installed=true`.
+- At every zoom step, drag both directions in normal, software-keyboard and
+  real external-keyboard edit modes. The complete center playhead stays fixed,
+  and video, ruler, waveform, clip/subtitle lanes, active editor, selection and
+  highlights present the same exact frame before release. No blank subtitle
+  text/block, duplicate highlight, missing border or release-only update passes.
+- Play continuously across several subtitle and clip boundaries. Require no
+  boundary stutter, textless subtitle segment or frame disagreement between
+  video, playhead, waveform, clips, subtitles and the active editor.
+- Repeat two-finger zoom while paused and playing, beginning on ruler,
+  waveform, clip, subtitle and global-canvas surfaces. Require
+  `timeline_pinch_gpu_transform_budget` status `pass`, zero over-4.167ms
+  callbacks, equal retained-surface frames/scales, live mini-map motion and no
+  trailing/ghost cut-delete `×`; playback must not pause.
+- Trim the first and last clip edges and representative subtitle/clip
+  boundaries at several zoom levels. Leading/trailing arrows must remain fully
+  visible and directly touchable, every destination preview and arrow change
+  must appear on the current input frame, and release must create exactly one
+  model/undo/save commit. Reopen the project and confirm saved cut boundaries
+  restore their delete control.
+- Repeat short drags inside one subtitle and across the first/last subtitles.
+  The selected editor row must use the edit-mode focus mechanism before,
+  during and after handoff: first row moves from top to center, middle rows stay
+  centered, and the final row moves from center toward the bottom. Base editor
+  UI must not change during drag; warnings remain visible and software-keyboard
+  segment text remains one top-aligned line.
+- At 0%, repeated 50% and 100% positions in both directions, capture exact
+  model-frame commit, input-to-next-presentation, raw display interval stalls,
+  first intermediate exact seek and release decoder settle separately. Require
+  synchronous work within 4.167 ms, visible presentation p95 within 8.333 ms on
+  the 120 Hz iPad and decoder settle below 100 ms without delaying UI truth.
+- Verify actual `AVPlayerLayer` video pixels in the preview with a system screen
+  recording or screenshot. App-internal `drawHierarchy` output is not video
+  proof.
+- Repeat shared layout, touch and software/hardware-keyboard behavior on iPhone
+  rather than inferring it from iPad. Also verify long analysis through
+  Home/lock and report OS expiration separately from app correctness.
 
 ### Performance
 
@@ -116,8 +135,17 @@ proof and logs in Git or `ios/Reports/`.
 
 ### Compatibility and release
 
-- Validate Taption project, FCPXML/FCP bundle and LumaFusion interchange using
-  real exported fixtures.
+- Open
+  `ios/Reports/ValidationEvidence/NLECompatibility-01.06.19-651/taption-perf-30m.lfpackage`
+  in LumaFusion. Verify its packaged 1,805-second video, 1,000 editable title
+  clips, linked media and first/middle/last text and timing; local production
+  writer/importer proof is in
+  `ios/Reports/NLECompatibilityFocused_01.06.19_651_20260728.xcresult`.
+- Export a Taption project and FCPXML/FCP bundle from build 651, then reopen the
+  Taption project and open the Final Cut outputs in Final Cut Pro. Verify media
+  relink, single-track clip order/in-out points and first/middle/last editable
+  caption text/timing. Do not claim external-app compatibility from local
+  schema tests alone.
 - Approve the bundled permissive notice set for codecs, Whisper/VAD and the
   first-party diarization disclosure in release evidence.
 - Complete iPad+iPhone release-quality checks, privacy/support URLs, screenshots
