@@ -474,6 +474,169 @@ struct SegmentTimelineStaticSurfaceRebuildPolicyTests {
         ])
     }
 
+    // MARK: - 4b. C-2 remaining: ruler / waveform / clip strip wiring
+
+    /// Placement (`contentOffsetX`) is not a member of the lane key, so pan and
+    /// the live drag translation can never be counted as a rebuild — the same
+    /// rule the subtitle track already enforces through its rebuild policy.
+    @Test func laneRebuildKeyIgnoresPlacementAndTracksRasterInputs() {
+        let base = TimelineLaneStaticRebuildKey(
+            totalFrames: 54_000,
+            fps: 30,
+            contentWidth: 96_000,
+            viewportWidth: 1_366,
+            residentWindow: WaveformRetainedPixelWindow(startX: 4_000, width: 5_464),
+            contentRevision: 42
+        )
+        let jittered = TimelineLaneStaticRebuildKey(
+            totalFrames: 54_000,
+            fps: 30,
+            contentWidth: 96_000.000_2,
+            viewportWidth: 1_366.000_1,
+            residentWindow: WaveformRetainedPixelWindow(startX: 4_000, width: 5_464),
+            contentRevision: 42
+        )
+        let zoomed = TimelineLaneStaticRebuildKey(
+            totalFrames: 54_000,
+            fps: 30,
+            contentWidth: 192_000,
+            viewportWidth: 1_366,
+            residentWindow: WaveformRetainedPixelWindow(startX: 4_000, width: 5_464),
+            contentRevision: 42
+        )
+        let slid = TimelineLaneStaticRebuildKey(
+            totalFrames: 54_000,
+            fps: 30,
+            contentWidth: 96_000,
+            viewportWidth: 1_366,
+            residentWindow: WaveformRetainedPixelWindow(startX: 9_000, width: 5_464),
+            contentRevision: 42
+        )
+        let recontented = TimelineLaneStaticRebuildKey(
+            totalFrames: 54_000,
+            fps: 30,
+            contentWidth: 96_000,
+            viewportWidth: 1_366,
+            residentWindow: WaveformRetainedPixelWindow(startX: 4_000, width: 5_464),
+            contentRevision: 43
+        )
+
+        #expect(base == jittered)
+        #expect(base != zoomed)
+        #expect(base != slid)
+        #expect(base != recontented)
+    }
+
+    @Test func laneRebuildTrackerCountsOnlyChangedRasterInputs() {
+        let ledger = SegmentTimelineStaticSurfaceRebuildLedger()
+        let tracker = TimelineStaticSurfaceRebuildKeyTracker(
+            role: "ruler",
+            ledger: ledger
+        )
+
+        // Registration alone turns `n/a` into a real measurement.
+        #expect(ledger.rebuildCount(role: "ruler") == 0)
+        #expect(ledger.fieldValue.contains("ruler=0"))
+        #expect(ledger.uninstrumentedSurfaceCount == 6)
+
+        let first = TimelineLaneStaticRebuildKey(
+            totalFrames: 1_000,
+            fps: 30,
+            contentWidth: 4_000,
+            viewportWidth: 1_000,
+            residentWindow: nil,
+            contentRevision: 0
+        )
+        #expect(tracker.recordRebuildIfKeyChanged(first))
+        #expect(tracker.rebuildCount == 1)
+        #expect(!tracker.recordRebuildIfKeyChanged(first))
+        #expect(tracker.rebuildCount == 1)
+
+        let zoomed = TimelineLaneStaticRebuildKey(
+            totalFrames: 1_000,
+            fps: 30,
+            contentWidth: 8_000,
+            viewportWidth: 1_000,
+            residentWindow: nil,
+            contentRevision: 0
+        )
+        #expect(tracker.recordRebuildIfKeyChanged(zoomed))
+        #expect(ledger.fieldValue.contains("ruler=2"))
+        // Sibling roles stay honestly uninstrumented in this ledger instance.
+        #expect(ledger.fieldValue.contains("waveform=n/a"))
+        #expect(ledger.fieldValue.contains("clip_strip=n/a"))
+    }
+
+    /// C-2 remaining: `ruler`, `waveform` and `clip_strip` are wired at their
+    /// real rebuild points. `video_preview`, `subtitle_editor` and `chrome` are
+    /// deliberately left at `n/a` — see the report note; they have no
+    /// static/dynamic raster split to measure.
+    @Test func rulerWaveformAndClipStripAreWiredIntoTheRebuildLedger() throws {
+        let source = try sourceText("Taption/UI/Release/WaveformPanelView.swift")
+
+        #expect(source.contains("TimelineStaticSurfaceRebuildKeyTracker(role: \"ruler\")"))
+        #expect(source.contains("TimelineStaticSurfaceRebuildKeyTracker(role: \"waveform\")"))
+        #expect(source.contains("rulerStaticRebuildTracker.recordRebuildIfKeyChanged("))
+        #expect(source.contains("waveformStaticRebuildTracker.recordRebuildIfKeyChanged("))
+        #expect(source.contains("staticSurfaceLedger.registerSurface(role: \"clip_strip\")"))
+        #expect(source.contains("staticSurfaceLedger.recordRebuild(role: \"clip_strip\")"))
+        // The clip strip records at its cache miss, never at a cache hit.
+        let clipCache = try sourceSlice(
+            in: source,
+            from: "final class NLEClipStripBlockCacheOwner",
+            to: "    func reset() {"
+        )
+        #expect(
+            sourceOrder(
+                in: String(clipCache),
+                first: "hitCount &+= 1",
+                second: "staticSurfaceLedger.recordRebuild(role: \"clip_strip\")"
+            )
+        )
+        #expect(
+            sourceOrder(
+                in: String(clipCache),
+                first: "rebuildCount &+= 1",
+                second: "staticSurfaceLedger.recordRebuild(role: \"clip_strip\")"
+            ),
+            "the ledger increment must sit on the cache-miss path only"
+        )
+    }
+
+    private func sourceText(_ path: String) throws -> String {
+        let iosRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        return try String(
+            contentsOf: iosRoot.appendingPathComponent(path),
+            encoding: .utf8
+        )
+    }
+
+    private func sourceSlice(
+        in source: String,
+        from startNeedle: String,
+        to endNeedle: String
+    ) throws -> Substring {
+        let start = try #require(source.range(of: startNeedle))
+        let end = try #require(
+            source.range(of: endNeedle, range: start.upperBound..<source.endIndex)
+        )
+        return source[start.lowerBound..<end.lowerBound]
+    }
+
+    private func sourceOrder(in source: String, first: String, second: String) -> Bool {
+        guard let firstRange = source.range(of: first),
+              let secondRange = source.range(
+                of: second,
+                range: firstRange.upperBound..<source.endIndex
+              ) else {
+            return false
+        }
+        return firstRange.lowerBound < secondRange.lowerBound
+    }
+
     // MARK: - 5. Quantization
 
     @Test func subMilliPointJitterDoesNotChangeTheRebuildKey() {

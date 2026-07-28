@@ -1,4 +1,5 @@
 import CoreGraphics
+import Foundation
 import Testing
 @testable import Taption
 
@@ -12,9 +13,49 @@ struct TimelineSurfaceSwapParityTests {
 
     // MARK: - B-1: red dashed destination guide (subtitle + clip)
 
+    /// Owner decision 2026-07-29: the contract is 1pt core **plus** a subtle
+    /// glow, on both the subtitle boundary guide and the clip trim guide.
     @Test func destinationGuideIsOnePointWideDashedChrome() {
         #expect(TimelineDestinationGuideVisual.lineWidth == 1)
         #expect(TimelineDestinationGuideVisual.dash == [5, 4])
+        #expect(TimelineDestinationGuideVisual.glowRadius == 1.5)
+        #expect(TimelineDestinationGuideVisual.glowOpacity < TimelineDestinationGuideVisual.strokeOpacity)
+        // The glow may never dim the core stroke.
+        #expect(TimelineDestinationGuideVisual.strokeOpacity == 0.98)
+    }
+
+    /// Both guides must draw the glow, and both must read it from the shared
+    /// constants — a literal on either side is how the two surfaces forked the
+    /// first time.
+    @Test func bothDestinationGuidesDrawTheSharedGlow() throws {
+        let subtitleSource = try guideSourceText(
+            "Taption/UI/Release/SubtitleBoundarySnapFeedback.swift"
+        )
+        let clipSource = try guideSourceText(
+            "Taption/UI/Release/WaveformPanelView.swift"
+        )
+        for source in [subtitleSource, clipSource] {
+            #expect(source.contains("radius: TimelineDestinationGuideVisual.glowRadius"))
+            #expect(
+                source.contains(
+                    ".opacity(TimelineDestinationGuideVisual.glowOpacity)"
+                )
+            )
+            #expect(source.contains("lineWidth: TimelineDestinationGuideVisual.lineWidth")
+                || source.contains("let lineWidth = TimelineDestinationGuideVisual.lineWidth"))
+            #expect(source.contains("TimelineDestinationGuideVisual.pixelAlignedX("))
+        }
+    }
+
+    private func guideSourceText(_ path: String) throws -> String {
+        let iosRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        return try String(
+            contentsOf: iosRoot.appendingPathComponent(path),
+            encoding: .utf8
+        )
     }
 
     @Test func destinationGuideCenterLandsOnAPhysicalPixelBoundary() {

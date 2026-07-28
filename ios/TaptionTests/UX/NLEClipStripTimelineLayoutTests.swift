@@ -960,6 +960,73 @@ struct NLEClipStripTimelineLayoutTests {
         )
     }
 
+    /// Owner report (2026-07-29): the "Loading waveform…" glyphs stretched and
+    /// shrank while pinching. The label was viewport-pinned at layout time but
+    /// lived inside the retained page, which carries the live pinch `scaleX`
+    /// as a CALayer transform that no layout offset can cancel (contract 11).
+    /// The grid must keep scaling — it is time-domain timeline content — while
+    /// only the glyphs move to the canvas's unscaled direct foreground.
+    @Test func waveformStatusLabelIsFixedInScreenSpaceWhileTheGridStillScales() throws {
+        #expect(
+            WaveformTimelineStatusMessagePlacement
+                .screenSpaceForeground.inheritsRetainedPinchTransform == false
+        )
+        #expect(
+            WaveformTimelineStatusMessagePlacement
+                .screenSpaceForeground.rendersInlineMessage == false
+        )
+        #expect(
+            WaveformTimelineStatusMessagePlacement
+                .inlineTimelineContent.inheritsRetainedPinchTransform
+        )
+
+        let fallbackSource = try sourceText(
+            "Taption/UI/Release/WaveformFallbackTimelineView.swift"
+        )
+        // The grid is drawn unconditionally; only the label is gated.
+        #expect(fallbackSource.contains("if messagePlacement.rendersInlineMessage {"))
+        #expect(fallbackSource.contains("drawFallbackGrid(in: rect, context: context)"))
+        // The accessibility element (and therefore the host's
+        // `accessibilityValue(loadState…)`) survives the glyph move.
+        #expect(fallbackSource.contains(".accessibilityElement(children: .ignore)"))
+        #expect(fallbackSource.contains(".accessibilityLabel(message)"))
+
+        let waveformSource = try sourceText("Taption/UI/Release/WaveformPanelView.swift")
+        #expect(waveformSource.contains("messagePlacement: .screenSpaceForeground"))
+        // Both placeholder sentences resolve from one owner, so the retained
+        // accessibility element and the foreground glyphs can never disagree.
+        #expect(waveformSource.contains("private func waveformStatusMessage() -> WaveformStatusMessage?"))
+        #expect(waveformSource.contains("AppUIStrings.loadingWaveformProgressMessage"))
+        // The retained page must no longer draw either sentence itself.
+        let retainedWaveformLayer = try sourceSlice(
+            in: waveformSource,
+            from: "private func waveformLayer(",
+            to: "// Waveform geometry is video-timeline geometry."
+        )
+        #expect(!retainedWaveformLayer.contains("Text("))
+        #expect(retainedWaveformLayer.contains("Color.clear"))
+
+        // The label is rendered from the unscaled direct-foreground slot, the
+        // same one the clip trim ghost uses.
+        let foregroundSlot = try sourceSlice(
+            in: waveformSource,
+            from: "foregroundContent: {",
+            to: "playTimePublisher: playTimePublisher,"
+        )
+        #expect(foregroundSlot.contains("nleClipTrimGhostForeground("))
+        #expect(foregroundSlot.contains("waveformStatusMessageForeground("))
+
+        let foregroundBuilder = try sourceSlice(
+            in: waveformSource,
+            from: "private func waveformStatusMessageForeground(",
+            to: "@ViewBuilder\n    private func rulerLayer("
+        )
+        #expect(foregroundBuilder.contains("fallbackViewportPinnedOffsetX("))
+        #expect(foregroundBuilder.contains(".allowsHitTesting(false)"))
+        #expect(foregroundBuilder.contains(".accessibilityHidden(true)"))
+        #expect(!foregroundBuilder.contains(".scaleEffect("))
+    }
+
     @Test func mediaOpenCutBoundaryPrescanMergesWithoutReplacingExactCandidates() throws {
         let source = try sourceText("Taption/UI/Release/ContentViewModel+MediaCutBoundaryPrescan.swift")
         let body = try sourceSlice(
@@ -1270,7 +1337,9 @@ struct NLEClipStripTimelineLayoutTests {
 
         #expect(canvasSource.contains("drawClipOverlays("))
         #expect(canvasSource.contains("guard clipOverlay.isSelected else { continue }"))
-        #expect(canvasSource.contains("Color.white.opacity(0.24)"))
+        // Same 0.24 dimming weight, now routed through the palette so the band
+        // is ink-side (visible) on the light recessed canvas in white mode.
+        #expect(clipOverlaySource.contains("palette.chromeWash(0.24)"))
         #expect(!clipOverlaySource.contains("Color.gray.opacity"))
         let canvasBackground = try #require(drawSource.range(of: "context.fill(Path(rect), with: .color(canvasBgColor))"))
         let clipOverlay = try #require(drawSource.range(of: "drawClipOverlays("))
@@ -1500,7 +1569,13 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(markerPopupSource.contains("height: availableRect.height"))
     }
 
-    @Test func softwareKeyboardEditingHidesSearchCloseAndTimeTagsButKeepsDelete() throws {
+    /// Owner (07-29) 1-A re-aimed this contract: software-keyboard editing
+    /// still hides the search/close rail and the video close control, but the
+    /// time tag column is no longer removed — edit mode keeps it and pins it
+    /// to the start time alone. The old wiring
+    /// (`hidesTimeTags: hidesSoftwareKeyboardEditingChrome`) must not come
+    /// back.
+    @Test func softwareKeyboardEditingHidesSearchCloseButKeepsStartTimeTagAndDelete() throws {
         let widgetSource = try sourceText(
             "Taption/UI/Release/EditorCanvasView+PrimaryPanelWidgets.swift"
         )
@@ -1508,7 +1583,8 @@ struct NLEClipStripTimelineLayoutTests {
         let rowSource = try sourceText("Taption/UI/Release/SubtitleEditorRowComponents.swift")
 
         #expect(widgetSource.contains("hidesTopActions: hidesSubtitleEditorTopMenu"))
-        #expect(widgetSource.contains("hidesTimeTags: hidesSoftwareKeyboardEditingChrome"))
+        #expect(!widgetSource.contains("hidesTimeTags: hidesSoftwareKeyboardEditingChrome"))
+        #expect(widgetSource.contains("usesEditModeRowPresentation:"))
         #expect(widgetSource.contains(
             "allowsVideoClose: allowsVideoPlayerClose && !hidesSoftwareKeyboardEditingChrome"
         ))

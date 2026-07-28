@@ -24,6 +24,19 @@ nonisolated enum TimelineDestinationGuideVisual {
     /// Opacity applied to `palette.destructiveAccent`.
     static let strokeOpacity: Double = 0.98
 
+    /// Owner decision 2026-07-29 (multiple choice, confirmed): keep the 1pt
+    /// core line AND restore a subtle glow around it.
+    ///
+    /// The glow is a `.shadow` in the same accent, so it only adds light
+    /// *around* the stroke — the pixel-aligned 1pt core keeps its full opacity
+    /// and stays exactly one device pixel wide. Both the subtitle boundary
+    /// guide and the clip trim guide read these constants, so the two surfaces
+    /// cannot drift apart again.
+    static let glowRadius: CGFloat = 1.5
+
+    /// Glow opacity applied to the same `palette.destructiveAccent`.
+    static let glowOpacity: Double = 0.55
+
     /// Snaps the guide's center X onto a physical pixel boundary so a 1pt line
     /// resolves to one crisp device pixel instead of a two-pixel blur.
     ///

@@ -27,6 +27,12 @@ nonisolated enum TimelineLiveSurfacePresentationPolicy {
 
     static let clipLaneRole = "waveform_clip_overlay"
 
+    /// Contract 3 lane (A-2). Honest naming: AVPlayer does not expose the frame
+    /// its layer is currently displaying, so this lane carries the frame that
+    /// was last *requested* of the player's seek queue, not a displayed frame.
+    /// Never rename it to something that claims otherwise.
+    static let videoPreviewLaneRole = "video_preview"
+
     /// Every timeline page that must translate with the shared project frame.
     ///
     /// IMPORTANT!! Membership here is the whole difference between a lane that
@@ -149,11 +155,24 @@ nonisolated struct TimelineRetainedLaneFrameSample: Equatable, Sendable {
     let role: String
     let projectFrame: Int
     let contentOffsetX: CGFloat
+    /// The video preview has no horizontal timeline translation at all — it
+    /// only has a frame. Comparing its (absent) `contentOffsetX` against the
+    /// timeline lanes would report a permanent false mismatch, so it opts out
+    /// of the translation half of the contract and stays in the frame half,
+    /// which is the half contract 3 is about.
+    let participatesInTranslationComparison: Bool
 
-    init(role: String, projectFrame: Int, contentOffsetX: CGFloat) {
+    init(
+        role: String,
+        projectFrame: Int,
+        contentOffsetX: CGFloat,
+        participatesInTranslationComparison: Bool = true
+    ) {
         self.role = role
         self.projectFrame = projectFrame
         self.contentOffsetX = contentOffsetX.isFinite ? contentOffsetX : 0
+        self.participatesInTranslationComparison =
+            participatesInTranslationComparison
     }
 }
 
@@ -172,6 +191,20 @@ nonisolated enum TimelineRetainedLaneFrameSyncPolicy {
     static let contentOffsetTolerance: CGFloat = 0.5
     /// The contract is exact: every lane shows the same project frame.
     static let allowedFrameSpan = 0
+    /// Playback tolerance, and the only reason it is not 0.
+    ///
+    /// IMPORTANT!! Each `TimelineViewportCanvas` owns its own render clock and
+    /// during playback those clocks free-run on separate `CADisplayLink`
+    /// callbacks, so two lanes can legitimately quantize adjacent sample times
+    /// to adjacent frames. One frame is that quantization, nothing else — a
+    /// frozen or release-only lane diverges without bound and still fails.
+    /// Playback results are counted and reported separately so they can never
+    /// dilute the exact paused drag signal.
+    static let allowedPlaybackFrameSpan = 1
+
+    static func allowedFrameSpan(isPlaying: Bool) -> Int {
+        isPlaying ? allowedPlaybackFrameSpan : allowedFrameSpan
+    }
 
     static func frameSpan(_ samples: [TimelineRetainedLaneFrameSample]) -> Int {
         let frames = samples.map(\.projectFrame).filter { $0 >= 0 }
@@ -184,7 +217,10 @@ nonisolated enum TimelineRetainedLaneFrameSyncPolicy {
     static func contentOffsetSpan(
         _ samples: [TimelineRetainedLaneFrameSample]
     ) -> CGFloat {
-        let offsets = samples.map(\.contentOffsetX).filter(\.isFinite)
+        let offsets = samples
+            .filter(\.participatesInTranslationComparison)
+            .map(\.contentOffsetX)
+            .filter(\.isFinite)
         guard let minimum = offsets.min(), let maximum = offsets.max() else {
             return 0
         }
@@ -194,10 +230,11 @@ nonisolated enum TimelineRetainedLaneFrameSyncPolicy {
     /// A single lane is trivially synchronized; two or more must agree exactly
     /// on the frame and within one device pixel on the translation.
     static func isSynchronized(
-        _ samples: [TimelineRetainedLaneFrameSample]
+        _ samples: [TimelineRetainedLaneFrameSample],
+        isPlaying: Bool = false
     ) -> Bool {
         guard samples.count > 1 else { return true }
-        return frameSpan(samples) <= allowedFrameSpan
+        return frameSpan(samples) <= allowedFrameSpan(isPlaying: isPlaying)
             && contentOffsetSpan(samples) <= contentOffsetTolerance
     }
 
@@ -210,6 +247,18 @@ nonisolated enum TimelineRetainedLaneFrameSyncPolicy {
             .sorted { $0.role < $1.role }
             .map { "\($0.role)=\($0.projectFrame)" }
             .joined(separator: ";")
+    }
+
+    /// `subtitle_frame_track,video_preview,waveform_panel` — the lane identity
+    /// on its own, so a field log can be filtered by role without parsing the
+    /// frame pairs.
+    static func roleFieldValue(
+        _ samples: [TimelineRetainedLaneFrameSample]
+    ) -> String {
+        samples
+            .map(\.role)
+            .sorted()
+            .joined(separator: ",")
     }
 }
 

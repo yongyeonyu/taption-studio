@@ -399,6 +399,104 @@ nonisolated final class SegmentTimelineStaticSurfaceRebuildLedger: @unchecked Se
     }
 }
 
+/// Rasterization inputs of a non-subtitle timeline lane (ruler, waveform).
+///
+/// IMPORTANT!! `contentOffsetX` is intentionally not a member. Pan and the live
+/// drag translation move the retained page without rasterizing anything, so
+/// including the offset would report every input frame as a rebuild and repeat
+/// the `reason=geometry` flood the subtitle track already retired.
+nonisolated struct TimelineLaneStaticRebuildKey: Hashable, Sendable {
+    private let totalFrames: Int
+    private let fpsMilliframe: Int
+    private let contentWidthMillis: Int64
+    private let viewportWidthMillis: Int64
+    private let residentWindowStartMillis: Int64?
+    private let residentWindowWidthMillis: Int64?
+    private let contentRevision: UInt64
+
+    init(
+        totalFrames: Int,
+        fps: Double,
+        contentWidth: CGFloat,
+        viewportWidth: CGFloat,
+        residentWindow: WaveformRetainedPixelWindow?,
+        contentRevision: UInt64
+    ) {
+        self.totalFrames = max(0, totalFrames)
+        self.fpsMilliframe = fps.isFinite ? Int((fps * 1_000).rounded()) : 0
+        self.contentWidthMillis = Self.quantized(contentWidth)
+        self.viewportWidthMillis = Self.quantized(viewportWidth)
+        self.residentWindowStartMillis = residentWindow.map {
+            Self.quantized($0.startX)
+        }
+        self.residentWindowWidthMillis = residentWindow.map {
+            Self.quantized($0.width)
+        }
+        self.contentRevision = contentRevision
+    }
+
+    private static func quantized(_ value: CGFloat) -> Int64 {
+        guard value.isFinite else { return 0 }
+        return Int64((value * 1_000).rounded())
+    }
+}
+
+/// Owner C-2 (remaining): the ruler, waveform and clip-strip surfaces had no
+/// static/dynamic split at all, so `static_rebuild_count_by_role` reported
+/// `n/a` for them and "not instrumented" was indistinguishable from "no waste".
+///
+/// Those surfaces do not own a `SegmentTimelineStaticRenderSignature`; their
+/// static content is fully described by the inputs that select what is
+/// rasterized (total frames, zoomed content width, resident window range,
+/// content revision). Placement — `contentOffsetX` — is deliberately absent:
+/// pan/zoom translation reprojects a retained page and must never be counted
+/// as a rebuild, which is the same rule `SegmentTimelineStaticSurfaceRebuildPolicy`
+/// applies to the subtitle track.
+///
+/// This is instrumentation only. It allocates nothing per input frame and takes
+/// one uncontended lock per evaluation of the surface it watches.
+nonisolated final class TimelineStaticSurfaceRebuildKeyTracker: @unchecked Sendable {
+    let role: String
+    private let ledger: SegmentTimelineStaticSurfaceRebuildLedger
+    private let lock = NSLock()
+    private var lastKey: AnyHashable?
+
+    init(
+        role: String,
+        ledger: SegmentTimelineStaticSurfaceRebuildLedger = .shared
+    ) {
+        self.role = role
+        self.ledger = ledger
+        ledger.registerSurface(role: role)
+    }
+
+    /// `true` when this evaluation rebuilt the surface, i.e. the rasterized
+    /// inputs changed. Repeat evaluations with the same key are placement or
+    /// no-op passes and are not counted.
+    @discardableResult
+    func recordRebuildIfKeyChanged(_ key: AnyHashable) -> Bool {
+        lock.lock()
+        if let lastKey, lastKey == key {
+            lock.unlock()
+            return false
+        }
+        lastKey = key
+        lock.unlock()
+        ledger.recordRebuild(role: role)
+        return true
+    }
+
+    var rebuildCount: Int {
+        ledger.rebuildCount(role: role) ?? 0
+    }
+
+    func reset() {
+        lock.lock()
+        lastKey = nil
+        lock.unlock()
+    }
+}
+
 nonisolated enum SegmentTimelineStaticSurfaceRebuildDiagnostics {
     /// Records are written at rebuild time. Placement-only updates (zoom/pan)
     /// never rebuild anything, so they are accumulated and flushed into the

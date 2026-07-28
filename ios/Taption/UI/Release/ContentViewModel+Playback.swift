@@ -1183,6 +1183,14 @@ extension ContentViewModel {
             // position bus here: doing so moved every timeline CALayer twice
             // for one finger sample and consumed the 240 Hz input budget.
             playbackController.scrubSeek(to: cmTime, tolerance: tolerance)
+            // Contract 3 (A-2): the video preview joins the per-lane frame
+            // comparison here, where the drag's exact target frame reaches the
+            // player. One dictionary store; the comparison is deferred.
+            TimelineRetainedLaneFrameSyncLedger.shared
+                .recordVideoPreviewSeekRequest(
+                    frame: targetState.currentFrame,
+                    isPlaying: playbackController.isPlaying
+                )
             completionHandler?(false)
             if isPlaying != playbackController.isPlaying {
                 setPlaybackActive(playbackController.isPlaying)
@@ -1198,11 +1206,31 @@ extension ContentViewModel {
             }
             return
         }
+        TimelineRetainedLaneFrameSyncLedger.shared
+            .recordVideoPreviewSeekRequest(
+                frame: targetState.currentFrame,
+                isPlaying: playbackController.isPlaying
+            )
         if finishesScrubCoalescing {
+            // This arm already forces a non-nil handler, so instrumenting it
+            // cannot change which AVPlayer seek overload runs. The plain-seek
+            // arm below is deliberately left alone for that reason: passing a
+            // handler where the caller passed none would switch overloads.
+            let releaseCompletion = completionHandler ?? { _ in }
+            let requestedFrame = targetState.currentFrame
             playbackController.finishScrubSeek(
                 to: cmTime,
                 tolerance: tolerance,
-                completionHandler: completionHandler ?? { _ in }
+                completionHandler: { completed in
+                    releaseCompletion(completed)
+                    Task { @MainActor in
+                        TimelineRetainedLaneFrameSyncLedger.shared
+                            .noteVideoPreviewSeekCompleted(
+                                frame: requestedFrame,
+                                completed: completed
+                            )
+                    }
+                }
             )
         } else {
             playbackController.seek(

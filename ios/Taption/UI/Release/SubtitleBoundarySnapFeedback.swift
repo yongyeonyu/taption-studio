@@ -351,6 +351,13 @@ struct SubtitleBoundarySnapFeedbackView: View {
                 dash: TimelineDestinationGuideVisual.dash
             )
         )
+        // Owner 2026-07-29: subtle glow restored around the 1pt core. The
+        // shadow never widens or softens the core stroke itself.
+        .shadow(
+            color: editorInterfaceSettings.palette.destructiveAccent
+                .opacity(TimelineDestinationGuideVisual.glowOpacity),
+            radius: TimelineDestinationGuideVisual.glowRadius
+        )
         .frame(width: lineWidth, height: height)
         .position(
             x: TimelineDestinationGuideVisual.pixelAlignedX(

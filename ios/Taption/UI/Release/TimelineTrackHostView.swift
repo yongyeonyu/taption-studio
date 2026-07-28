@@ -1173,6 +1173,11 @@ private struct TimelineRetainedContentTranslationHost<Content: View>: UIViewCont
         controller.renderClock = renderClock
         controller.surfaceRole = surfaceRole
         TimelinePinchSurfaceCoordinator.shared.registerSurface(controller)
+        // A-2 readout: a mounted lane that never records is the defect. A lane
+        // that is simply not mounted (single-clip projects never mount the clip
+        // overlay page) must not read as one.
+        TimelineRetainedLaneFrameSyncLedger.shared
+            .registerMountedLane(role: surfaceRole)
         #if DEBUG
         controller.diagnosticSurfaceRole = surfaceRole
         TimelineRetainedContentPresentationProbe.shared.register(
@@ -1286,6 +1291,8 @@ private struct TimelineRetainedContentTranslationHost<Content: View>: UIViewCont
         coordinator: ()
     ) {
         TimelinePinchSurfaceCoordinator.shared.unregisterSurface(controller)
+        TimelineRetainedLaneFrameSyncLedger.shared
+            .unregisterMountedLane(role: controller.surfaceRole)
         #if DEBUG
         TimelineRetainedContentPresentationProbe.shared.unregister(
             surfaceRole: controller.diagnosticSurfaceRole,
@@ -1896,44 +1903,149 @@ final class TimelineRetainedLaneFrameSyncLedger {
     /// so the field log carries proof of health without per-frame writes.
     static let passSampleInterval: TimeInterval = 5
     static let mismatchLogInterval: TimeInterval = 0.25
+    /// A-2: playback is now evaluated too, but at a hard-throttled cadence.
+    /// Paused input keeps its per-tick scheduling (one coalesced async block);
+    /// playback schedules at most four comparisons per second so the check can
+    /// never enter the vsync budget it exists to protect.
+    static let playbackEvaluationInterval: TimeInterval = 0.25
+    /// The video-preview lane is event-driven (one sample per issued seek), not
+    /// tick-driven. Outside this window its last requested frame no longer
+    /// describes the current interaction, so it is reported but not compared.
+    static let videoPreviewLaneFreshnessWindow: TimeInterval = 0.25
 
     private var lanes: [String: TimelineRetainedLaneFrameSample] = [:]
+    /// Per-lane record identity. Build 657's heavy-drag records showed
+    /// `subtitle_frame_track` advancing 48106 -> 48242 while `waveform_panel`
+    /// and `waveform_clip_overlay` held **exactly** 48106 across 0.78 s and 67
+    /// samples. A plain sampling lag cannot stay constant while the leader
+    /// advances, so the two answers left are:
+    ///   1. that canvas's render clock stopped ticking (its lane record count
+    ///      stops rising too), or
+    ///   2. it keeps ticking from a frozen `fallbackTime` (its record count
+    ///      keeps rising while its frame does not).
+    /// These two counters make the next device log answer that in one read,
+    /// instead of another round of inference.
+    private var laneRecordCounts: [String: UInt64] = [:]
+    private var laneUptimes: [String: TimeInterval] = [:]
+    private var evaluationScheduleUptime: TimeInterval = 0
+    private var maxEvaluationLatencyMs: Double = 0
+    private var evaluationCount: UInt64 = 0
+    /// Lanes whose retained host is currently mounted. `mounted - recorded` is
+    /// the only reading that separates "this lane fell off the shared tick"
+    /// from "this project has no such lane" — build 657's field records showed
+    /// `lane_count = 2` with no way to tell those apart.
+    private var mountedLaneRoles: Set<String> = []
     private var isEvaluationScheduled = false
     private var isPlaying = false
     private var lastPassLogUptime: TimeInterval = 0
     private var lastMismatchLogUptime: TimeInterval = 0
+    private var lastPlaybackScheduleUptime: TimeInterval = 0
     private var mismatchCount = 0
+    private var playbackMismatchCount = 0
     private var suppressedMismatchCount = 0
     private var sampleCount: UInt64 = 0
+    private var videoPreviewRequestCount: UInt64 = 0
+    private var videoPreviewSampleUptime: TimeInterval = 0
+    private var videoPreviewRequestedFrame = -1
+    private var videoPreviewCompletedFrame = -1
+    private var videoPreviewCompletionCount: UInt64 = 0
+    private var videoPreviewCancelledCompletionCount: UInt64 = 0
 
     init() {}
 
+    func registerMountedLane(role: String) {
+        guard !role.isEmpty else { return }
+        mountedLaneRoles.insert(role)
+    }
+
+    func unregisterMountedLane(role: String) {
+        guard !role.isEmpty else { return }
+        mountedLaneRoles.remove(role)
+        lanes[role] = nil
+        laneUptimes[role] = nil
+    }
+
+    /// Contract 3 (A-2). The video preview joins the per-lane comparison as a
+    /// fourth lane.
+    ///
+    /// HONESTY BOUND: `frame` is the frame handed to AVPlayer's seek queue in
+    /// this same input callback, NOT the frame the player's layer is currently
+    /// displaying — AVFoundation exposes no such read. The lane therefore
+    /// proves "the video preview was asked for the same project frame as the
+    /// timeline lanes in the same tick"; it does not prove the pixels landed.
+    /// The paired `video_preview_completed_frame` is the strongest available
+    /// display evidence and only exists for seeks that carry a completion.
+    func recordVideoPreviewSeekRequest(frame: Int, isPlaying: Bool) {
+        videoPreviewRequestCount &+= 1
+        videoPreviewRequestedFrame = frame
+        videoPreviewSampleUptime = ProcessInfo.processInfo.systemUptime
+        registerMountedLane(
+            role: TimelineLiveSurfacePresentationPolicy.videoPreviewLaneRole
+        )
+        record(
+            role: TimelineLiveSurfacePresentationPolicy.videoPreviewLaneRole,
+            projectFrame: frame,
+            contentOffsetX: 0,
+            isPlaying: isPlaying,
+            participatesInTranslationComparison: false
+        )
+    }
+
+    /// AVPlayer reports `false` when a later seek superseded this one, which is
+    /// normal during a drag. Recorded for readout only; it never changes the
+    /// lane comparison.
+    func noteVideoPreviewSeekCompleted(frame: Int, completed: Bool) {
+        if completed {
+            videoPreviewCompletionCount &+= 1
+            videoPreviewCompletedFrame = frame
+        } else {
+            videoPreviewCancelledCompletionCount &+= 1
+        }
+    }
+
     /// Hot path: one dictionary store plus one scheduling flag check.
     ///
-    /// IMPORTANT!! Playback is excluded on purpose, not for convenience. Each
-    /// `TimelineViewportCanvas` owns its own `TimelineRenderClock`, and during
-    /// playback those clocks free-run on separate `CADisplayLink` callbacks, so
-    /// two lanes can legitimately quantize adjacent sample times to different
-    /// frames near a boundary. While paused — which is every drag, pan and
-    /// scrub — both clocks are driven synchronously from the same model update,
-    /// so an exact match is the contract and any difference is a real defect.
-    /// Reporting playback here would bury the drag signal in expected noise.
+    /// IMPORTANT!! Playback keeps a separate tolerance and separate counters,
+    /// not because it is exempt but because each `TimelineViewportCanvas` owns
+    /// its own `TimelineRenderClock` and during playback those clocks free-run
+    /// on separate `CADisplayLink` callbacks, so two lanes can legitimately
+    /// quantize adjacent sample times to adjacent frames near a boundary. While
+    /// paused — which is every drag, pan, scrub and seek — both clocks are
+    /// driven synchronously from the same model update, so an exact match is
+    /// the contract and any difference is a real defect. Folding playback into
+    /// the exact arm would bury the drag signal in expected noise, so A-2's
+    /// playback coverage is reported as its own evaluation mode instead.
     func record(
         role: String,
         projectFrame: Int,
         contentOffsetX: CGFloat,
-        isPlaying: Bool
+        isPlaying: Bool,
+        participatesInTranslationComparison: Bool = true
     ) {
         guard !role.isEmpty else { return }
+        let now = ProcessInfo.processInfo.systemUptime
         lanes[role] = TimelineRetainedLaneFrameSample(
             role: role,
             projectFrame: projectFrame,
-            contentOffsetX: contentOffsetX
+            contentOffsetX: contentOffsetX,
+            participatesInTranslationComparison:
+                participatesInTranslationComparison
         )
+        laneRecordCounts[role] = (laneRecordCounts[role] ?? 0) &+ 1
+        laneUptimes[role] = now
         self.isPlaying = isPlaying
         sampleCount &+= 1
-        guard !isPlaying, !isEvaluationScheduled else { return }
+        guard !isEvaluationScheduled else { return }
+        if isPlaying {
+            // Hard-throttled: playback must never pay a per-vsync dispatch.
+            guard now - lastPlaybackScheduleUptime
+                >= Self.playbackEvaluationInterval else {
+                return
+            }
+            lastPlaybackScheduleUptime = now
+        }
         isEvaluationScheduled = true
+        evaluationScheduleUptime = now
         DispatchQueue.main.async { [weak self] in
             self?.evaluate()
         }
@@ -1941,13 +2053,27 @@ final class TimelineRetainedLaneFrameSyncLedger {
 
     func reset() {
         lanes.removeAll(keepingCapacity: true)
+        laneRecordCounts.removeAll(keepingCapacity: true)
+        laneUptimes.removeAll(keepingCapacity: true)
+        mountedLaneRoles.removeAll(keepingCapacity: true)
+        evaluationScheduleUptime = 0
+        maxEvaluationLatencyMs = 0
+        evaluationCount = 0
         isEvaluationScheduled = false
         isPlaying = false
         lastPassLogUptime = 0
         lastMismatchLogUptime = 0
+        lastPlaybackScheduleUptime = 0
         mismatchCount = 0
+        playbackMismatchCount = 0
         suppressedMismatchCount = 0
         sampleCount = 0
+        videoPreviewRequestCount = 0
+        videoPreviewSampleUptime = 0
+        videoPreviewRequestedFrame = -1
+        videoPreviewCompletedFrame = -1
+        videoPreviewCompletionCount = 0
+        videoPreviewCancelledCompletionCount = 0
     }
 
     #if DEBUG
@@ -1962,18 +2088,51 @@ final class TimelineRetainedLaneFrameSyncLedger {
 
     private func evaluate() {
         isEvaluationScheduled = false
-        let samples = Array(lanes.values)
-        guard !isPlaying, samples.count > 1 else { return }
+        let isPlaying = self.isPlaying
         let now = ProcessInfo.processInfo.systemUptime
-        let isSynchronized =
-            TimelineRetainedLaneFrameSyncPolicy.isSynchronized(samples)
+        evaluationCount &+= 1
+        if evaluationScheduleUptime > 0 {
+            // Main-queue starvation inflates apparent lane skew: 657's heavy
+            // drag produced 67 records but only ~5 evaluations in 0.78 s.
+            // Report the schedule-to-run latency so a skew explanation can be
+            // confirmed or ruled out from the log instead of inferred.
+            maxEvaluationLatencyMs = max(
+                maxEvaluationLatencyMs,
+                (now - evaluationScheduleUptime) * 1_000
+            )
+        }
+        // IMPORTANT!! The retained lanes are tick-driven: they re-record their
+        // presented frame on every tick, so a stale value there is a real
+        // defect and must stay in the comparison. The video preview is
+        // event-driven — it only records when a seek is issued — so it is
+        // included ONLY while its sample belongs to the current interaction.
+        // During playback the preview follows the AVPlayer timebase and no
+        // seeks are issued at all, so its last requested frame is stale by
+        // construction and must not manufacture a failure.
+        let videoPreviewIsFresh =
+            !isPlaying
+            && videoPreviewSampleUptime > 0
+            && now - videoPreviewSampleUptime <= Self.videoPreviewLaneFreshnessWindow
+        let samples = Array(lanes.values).filter { sample in
+            sample.role != TimelineLiveSurfacePresentationPolicy.videoPreviewLaneRole
+                || videoPreviewIsFresh
+        }
+        guard samples.count > 1 else { return }
+        let isSynchronized = TimelineRetainedLaneFrameSyncPolicy.isSynchronized(
+            samples,
+            isPlaying: isPlaying
+        )
         if isSynchronized {
             guard now - lastPassLogUptime >= Self.passSampleInterval else {
                 return
             }
             lastPassLogUptime = now
         } else {
-            mismatchCount += 1
+            if isPlaying {
+                playbackMismatchCount += 1
+            } else {
+                mismatchCount += 1
+            }
             guard now - lastMismatchLogUptime >= Self.mismatchLogInterval else {
                 suppressedMismatchCount += 1
                 return
@@ -1985,6 +2144,48 @@ final class TimelineRetainedLaneFrameSyncLedger {
             "timeline_drag_surface_frame_sync",
             fields: [
                 "lane_count": .int(samples.count),
+                // Build 657 field records reported only `lane_count = 2` with
+                // no way to name the absent lane. These three fields make the
+                // next device log answer it directly:
+                //   lane_roles      — actually compared this evaluation
+                //   mounted_lane_roles — retained hosts currently on screen
+                //   missing_lane_roles — mounted but silent = the real defect
+                "lane_roles": .string(
+                    TimelineRetainedLaneFrameSyncPolicy.roleFieldValue(samples)
+                ),
+                "mounted_lane_roles": .string(
+                    mountedLaneRoles.sorted().joined(separator: ",")
+                ),
+                "mounted_lane_count": .int(mountedLaneRoles.count),
+                "missing_lane_roles": .string(
+                    mountedLaneRoles
+                        .subtracting(lanes.keys)
+                        .sorted()
+                        .joined(separator: ",")
+                ),
+                // `waveform_panel=418;subtitle_frame_track=421` — a lane whose
+                // count is frozen stopped being ticked at all; a lane whose
+                // count rises while `lane_frames` does not is being ticked from
+                // a stale time source. Those are the only two explanations for
+                // 657's constant-follower record, and this field picks one.
+                "lane_record_counts": .string(
+                    laneRecordCounts
+                        .sorted { $0.key < $1.key }
+                        .map { "\($0.key)=\($0.value)" }
+                        .joined(separator: ";")
+                ),
+                "lane_ages_ms": .string(
+                    laneUptimes
+                        .sorted { $0.key < $1.key }
+                        .map {
+                            "\($0.key)=\(round2((now - $0.value) * 1_000))"
+                        }
+                        .joined(separator: ";")
+                ),
+                "evaluation_count": .int(Int(clamping: evaluationCount)),
+                "evaluation_latency_max_ms": .double(
+                    round2(maxEvaluationLatencyMs)
+                ),
                 "lane_frames": .string(
                     TimelineRetainedLaneFrameSyncPolicy.laneFieldValue(samples)
                 ),
@@ -2001,15 +2202,50 @@ final class TimelineRetainedLaneFrameSyncLedger {
                 ),
                 "surface_frame_match": .bool(isSynchronized),
                 "is_playing": .bool(isPlaying),
+                // A-2: drag/pan/scrub/seek are the exact arm; playback is the
+                // tolerant arm. The two never share a counter.
+                "evaluation_mode": .string(
+                    isPlaying ? "playback_tolerant" : "paused_exact"
+                ),
+                "allowed_frame_span": .int(
+                    TimelineRetainedLaneFrameSyncPolicy
+                        .allowedFrameSpan(isPlaying: isPlaying)
+                ),
                 "mismatch_count": .int(mismatchCount),
+                "playback_mismatch_count": .int(playbackMismatchCount),
                 "suppressed_mismatch_count": .int(suppressedMismatchCount),
                 "sample_count": .int(Int(clamping: sampleCount)),
+                // Contract 3 lane. `requested` is the literal truth: it is the
+                // frame handed to AVPlayer's seek queue, not the frame the
+                // player layer is displaying (AVFoundation exposes no such
+                // read). `completed` is the last seek AVPlayer reported as
+                // finished, which is the closest available display evidence.
+                "video_preview_lane_compared": .bool(videoPreviewIsFresh),
+                "video_preview_requested_frame": .int(videoPreviewRequestedFrame),
+                "video_preview_completed_frame": .int(videoPreviewCompletedFrame),
+                "video_preview_frame_semantics": .string(
+                    "seek_request_issued_not_displayed_frame"
+                ),
+                "video_preview_request_count": .int(
+                    Int(clamping: videoPreviewRequestCount)
+                ),
+                "video_preview_completion_count": .int(
+                    Int(clamping: videoPreviewCompletionCount)
+                ),
+                "video_preview_superseded_completion_count": .int(
+                    Int(clamping: videoPreviewCancelledCompletionCount)
+                ),
                 "is_interaction_active": .bool(
                     BackgroundAnalysisInteractionGate.shared.isInteractionActive
                 ),
                 "status": .string(isSynchronized ? "pass" : "fail")
             ]
         )
+    }
+
+    private func round2(_ value: Double) -> Double {
+        guard value.isFinite else { return 0 }
+        return (value * 100).rounded() / 100
     }
 }
 

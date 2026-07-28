@@ -1,10 +1,43 @@
 import SwiftUI
 
+/// Where the waveform status label ("Loading waveform… NN%", "No audio
+/// waveform…") is rendered relative to the retained timeline page.
+///
+/// IMPORTANT!! The fallback grid is time-domain timeline content: its ticks
+/// MUST scale with a pinch. The status label is chrome. Owner contract 11
+/// requires glyph, stroke and hit-target sizes to stay fixed in screen space
+/// during zoom, and the retained page carries a live CALayer `scaleX` plus a
+/// live translation during pinch/drag, so a label drawn inside that page is
+/// stretched horizontally while the gesture runs and snaps back on the commit
+/// re-layout. That is exactly the "글자가 늘었다 줄었다" the owner reported on
+/// build 657. `.screenSpaceForeground` moves only the glyphs into the canvas's
+/// direct foreground slot — the same slot the clip trim ghost already uses —
+/// which never receives the retained transform.
+nonisolated enum WaveformTimelineStatusMessagePlacement: Equatable, Sendable {
+    /// Legacy/simple hosts with no retained pinch surface: the label is drawn
+    /// inside this view.
+    case inlineTimelineContent
+    /// The retained timeline page: this view draws the grid only and the host
+    /// renders the label in its unscaled direct foreground.
+    case screenSpaceForeground
+
+    /// True when the label inherits the retained page's pinch scale and live
+    /// translation, i.e. when it is NOT fixed in screen space.
+    var inheritsRetainedPinchTransform: Bool {
+        self == .inlineTimelineContent
+    }
+
+    var rendersInlineMessage: Bool {
+        self == .inlineTimelineContent
+    }
+}
+
 struct WaveformFallbackTimelineView: View {
     let totalFrames: Int
     let fps: Double
     let layout: TimelineViewportLayout?
     let message: String
+    let messagePlacement: WaveformTimelineStatusMessagePlacement
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.displayScale) private var displayScale
 
@@ -12,12 +45,14 @@ struct WaveformFallbackTimelineView: View {
         totalFrames: Int,
         fps: Double,
         layout: TimelineViewportLayout? = nil,
-        message: String = AppUIStrings.waveformFallbackMessage
+        message: String = AppUIStrings.waveformFallbackMessage,
+        messagePlacement: WaveformTimelineStatusMessagePlacement = .inlineTimelineContent
     ) {
         self.totalFrames = totalFrames
         self.fps = fps
         self.layout = layout
         self.message = message
+        self.messagePlacement = messagePlacement
     }
 
     var body: some View {
@@ -30,14 +65,20 @@ struct WaveformFallbackTimelineView: View {
                 drawFallbackGrid(in: rect, context: context)
             }
 
-            Text(message)
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(editorInterfaceSettings.palette.faintText)
-                .lineLimit(2)
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 16)
-                .allowsHitTesting(false)
+            if messagePlacement.rendersInlineMessage {
+                Text(message)
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(editorInterfaceSettings.palette.faintText)
+                    .lineLimit(2)
+                    .multilineTextAlignment(.center)
+                    .padding(.horizontal, 16)
+                    .allowsHitTesting(false)
+            }
         }
+        // The host still attaches `accessibilityValue(loadState...)` here, so
+        // this surface must remain one accessibility element even when the
+        // visible glyphs moved to the foreground.
+        .accessibilityElement(children: .ignore)
         .accessibilityLabel(message)
     }
 

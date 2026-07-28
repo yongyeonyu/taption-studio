@@ -861,7 +861,25 @@ final class TimelineRenderSpineTests: XCTestCase {
     /// Two canvases own two free-running display-link clocks during playback,
     /// so adjacent sample times may quantize to different frames. Reporting
     /// that as a failure would bury the paused drag signal in expected noise.
+    @MainActor
     func testDragLaneLedgerExcludesPlaybackFromTheExactMatchContract() throws {
+        // A-2: playback is now measured, but on its own tolerant arm with its
+        // own counter, so it can never dilute the exact paused drag signal.
+        XCTAssertEqual(
+            TimelineRetainedLaneFrameSyncPolicy.allowedFrameSpan(isPlaying: false),
+            0,
+            "drag, pan, scrub and seek remain one exact shared project frame"
+        )
+        XCTAssertEqual(
+            TimelineRetainedLaneFrameSyncPolicy.allowedFrameSpan(isPlaying: true),
+            1,
+            "free-running per-canvas display links quantize to adjacent frames"
+        )
+        XCTAssertEqual(
+            TimelineRetainedLaneFrameSyncPolicy.allowedPlaybackFrameSpan,
+            1
+        )
+
         let source = try sourceText(
             "Taption/UI/Release/TimelineTrackHostView.swift"
         )
@@ -870,14 +888,206 @@ final class TimelineRenderSpineTests: XCTestCase {
         )
         let body = String(source[ledger.lowerBound ..< source.endIndex])
         XCTAssertTrue(
-            body.contains("guard !isPlaying, !isEvaluationScheduled else { return }"),
-            "a playing tick never schedules the comparison"
+            body.contains(">= Self.playbackEvaluationInterval else {"),
+            "a playing tick must never pay a per-vsync dispatch"
         )
-        XCTAssertTrue(
-            body.contains("guard !isPlaying, samples.count > 1 else { return }"),
-            "a comparison that was already scheduled still fails closed"
+        XCTAssertTrue(body.contains("lastPlaybackScheduleUptime = now"))
+        XCTAssertEqual(
+            TimelineRetainedLaneFrameSyncLedger.playbackEvaluationInterval,
+            0.25,
+            accuracy: 0.000_1
         )
         XCTAssertTrue(body.contains("\"is_playing\": .bool(isPlaying)"))
+        XCTAssertTrue(
+            body.contains("\"evaluation_mode\": .string("),
+            "the two arms must be separable in the field log"
+        )
+        XCTAssertTrue(
+            body.contains("isPlaying ? \"playback_tolerant\" : \"paused_exact\"")
+        )
+        XCTAssertTrue(body.contains("\"playback_mismatch_count\": .int(playbackMismatchCount)"))
+    }
+
+    /// Build 657 heavy-drag field records reported only `lane_count` and a
+    /// frame span, so "which lane stopped" and "was the comparison starved"
+    /// were both unanswerable. Every one of these fields exists to make the
+    /// next device log answer that in one read.
+    func testDragLaneLedgerNamesTheLaneThatStoppedAndTheEvaluationLatency() throws {
+        let source = try sourceText(
+            "Taption/UI/Release/TimelineTrackHostView.swift"
+        )
+        let ledger = try XCTUnwrap(
+            source.range(of: "final class TimelineRetainedLaneFrameSyncLedger")
+        )
+        let body = String(source[ledger.lowerBound ..< source.endIndex])
+        for field in [
+            "\"lane_roles\"",
+            "\"mounted_lane_roles\"",
+            "\"mounted_lane_count\"",
+            "\"missing_lane_roles\"",
+            "\"lane_record_counts\"",
+            "\"lane_ages_ms\"",
+            "\"evaluation_count\"",
+            "\"evaluation_latency_max_ms\""
+        ] {
+            XCTAssertTrue(body.contains(field), "missing field \(field)")
+        }
+        // Mount tracking must come from the retained host's own lifecycle, not
+        // from a guess, or "not mounted" and "mounted but silent" stay fused.
+        XCTAssertTrue(source.contains("registerMountedLane(role: surfaceRole)"))
+        XCTAssertTrue(
+            source.contains("unregisterMountedLane(role: controller.surfaceRole)")
+        )
+    }
+
+    @MainActor
+    func testMountedButSilentLaneIsReportedSeparatelyFromAnAbsentLane() {
+        let ledger = TimelineRetainedLaneFrameSyncLedger.shared
+        ledger.reset()
+        defer { ledger.reset() }
+        ledger.registerMountedLane(role: "waveform_panel")
+        ledger.registerMountedLane(role: "waveform_clip_overlay")
+        ledger.registerMountedLane(role: "subtitle_frame_track")
+        ledger.record(
+            role: "subtitle_frame_track",
+            projectFrame: 48_242,
+            contentOffsetX: -137_297,
+            isPlaying: false
+        )
+        #if DEBUG
+        XCTAssertEqual(
+            ledger.laneSamplesForTesting.count,
+            1,
+            "two mounted lanes that never recorded must not fabricate samples"
+        )
+        #endif
+        // An unmounted lane is dropped from the comparison entirely, so a
+        // single-clip project can never read as a frozen clip lane.
+        ledger.unregisterMountedLane(role: "waveform_clip_overlay")
+        ledger.record(
+            role: "waveform_panel",
+            projectFrame: 48_242,
+            contentOffsetX: -137_297,
+            isPlaying: false
+        )
+        #if DEBUG
+        XCTAssertTrue(
+            TimelineRetainedLaneFrameSyncPolicy.isSynchronized(
+                ledger.laneSamplesForTesting
+            )
+        )
+        ledger.evaluateForTesting()
+        #endif
+    }
+
+    /// Contract 3 (A-2). The video preview is the fourth lane. It has no
+    /// timeline translation, so it opts out of the translation half of the
+    /// comparison and stays in the frame half.
+    func testVideoPreviewLaneJoinsTheFrameComparisonWithoutATranslation() {
+        let timelineLanes = [
+            TimelineRetainedLaneFrameSample(
+                role: "waveform_panel",
+                projectFrame: 13_440,
+                contentOffsetX: -38_179.5
+            ),
+            TimelineRetainedLaneFrameSample(
+                role: "subtitle_frame_track",
+                projectFrame: 13_440,
+                contentOffsetX: -38_179.5
+            )
+        ]
+        let videoPreview = TimelineRetainedLaneFrameSample(
+            role: TimelineLiveSurfacePresentationPolicy.videoPreviewLaneRole,
+            projectFrame: 13_440,
+            contentOffsetX: 0,
+            participatesInTranslationComparison: false
+        )
+        XCTAssertFalse(videoPreview.participatesInTranslationComparison)
+        XCTAssertEqual(
+            TimelineRetainedLaneFrameSyncPolicy.contentOffsetSpan(
+                timelineLanes + [videoPreview]
+            ),
+            0,
+            accuracy: 0.000_1,
+            "a lane with no translation cannot widen the translation span"
+        )
+        XCTAssertTrue(
+            TimelineRetainedLaneFrameSyncPolicy.isSynchronized(
+                timelineLanes + [videoPreview]
+            )
+        )
+
+        let laggingPreview = TimelineRetainedLaneFrameSample(
+            role: TimelineLiveSurfacePresentationPolicy.videoPreviewLaneRole,
+            projectFrame: 13_400,
+            contentOffsetX: 0,
+            participatesInTranslationComparison: false
+        )
+        XCTAssertFalse(
+            TimelineRetainedLaneFrameSyncPolicy.isSynchronized(
+                timelineLanes + [laggingPreview]
+            ),
+            "a video preview left behind by the drag is a contract 3 failure"
+        )
+    }
+
+    /// The lane name and its log fields must never claim a displayed frame.
+    /// AVFoundation exposes no read for the frame the player layer is showing;
+    /// what we have is the frame handed to its seek queue.
+    func testVideoPreviewLaneNamingStaysHonestAboutRequestedFrames() throws {
+        XCTAssertEqual(
+            TimelineLiveSurfacePresentationPolicy.videoPreviewLaneRole,
+            "video_preview"
+        )
+        let hostSource = try sourceText(
+            "Taption/UI/Release/TimelineTrackHostView.swift"
+        )
+        XCTAssertTrue(
+            hostSource.contains("\"video_preview_requested_frame\": .int(videoPreviewRequestedFrame)")
+        )
+        XCTAssertTrue(
+            hostSource.contains("\"video_preview_completed_frame\": .int(videoPreviewCompletedFrame)")
+        )
+        XCTAssertTrue(
+            hostSource.contains("\"seek_request_issued_not_displayed_frame\"")
+        )
+        XCTAssertFalse(
+            hostSource.contains("\"video_preview_displayed_frame\""),
+            "we cannot read the displayed frame, so we must not claim one"
+        )
+        // The event-driven lane is only compared while its sample belongs to
+        // the current interaction; otherwise it is reported, not compared.
+        XCTAssertTrue(
+            hostSource.contains("videoPreviewLaneFreshnessWindow")
+        )
+        XCTAssertTrue(
+            hostSource.contains("\"video_preview_lane_compared\": .bool(videoPreviewIsFresh)")
+        )
+
+        // The record sits where the drag/seek target actually reaches AVPlayer.
+        let playbackSource = try sourceText(
+            "Taption/UI/Release/ContentViewModel+Playback.swift"
+        )
+        XCTAssertEqual(
+            playbackSource.components(
+                separatedBy: "recordVideoPreviewSeekRequest("
+            ).count - 1,
+            2,
+            "both the coalesced scrub arm and the exact seek arm report"
+        )
+        XCTAssertTrue(
+            playbackSource.contains("noteVideoPreviewSeekCompleted(")
+        )
+        XCTAssertTrue(
+            playbackSource.contains("let releaseCompletion = completionHandler ?? { _ in }"),
+            "instrumentation must not change which AVPlayer seek overload runs"
+        )
+        XCTAssertTrue(
+            playbackSource.contains(
+                "cancelsPendingSeeks: true,\n                completionHandler: completionHandler\n"
+            ),
+            "the nil-handler arm keeps passing the caller's handler unchanged"
+        )
     }
 
     /// The record call must stay on the live translation path; moving it into

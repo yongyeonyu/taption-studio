@@ -79,6 +79,14 @@ struct WaveformPanelView: View {
     @StateObject private var nleClipStripBlockCache = NLEClipStripBlockCacheOwner()
     @StateObject private var nleClipAvailabilityCache = NLEClipAvailabilityCacheOwner()
     @State private var retainedRenderWindowCache = WaveformRetainedRenderWindowCache()
+    /// Owner C-2 (remaining): the ruler and waveform now report real
+    /// `static_rebuild_count_by_role` numbers instead of `n/a`. The key omits
+    /// `contentOffsetX` on purpose — translating the retained page is a
+    /// placement update, never a rebuild.
+    @State private var rulerStaticRebuildTracker =
+        TimelineStaticSurfaceRebuildKeyTracker(role: "ruler")
+    @State private var waveformStaticRebuildTracker =
+        TimelineStaticSurfaceRebuildKeyTracker(role: "waveform")
     // Owner 2026-07-11 ("클립 경계 그림자 프리뷰"): the selected-clip trim drag's
     // frame-quantized ghost destination (edge + boundary frame), or nil while
     // idle. Rendered as a KPD-147-style shadow; the real clip box never moves.
@@ -354,14 +362,28 @@ struct WaveformPanelView: View {
                     },
                     foregroundContent: {
                         foregroundLayout, foregroundSize in
-                        nleClipTrimGhostForeground(
-                            blocks: displayNLEClipBlocks,
-                            layout: foregroundLayout,
-                            totalFrames: totalFrames,
-                            waveformTopY:
-                                rulerHeight + rulerDividerHeight,
-                            waveformHeight: waveformPanelHeight,
-                            canvasSize: foregroundSize
+                        // Unscaled, untranslated screen-space slot. Only
+                        // chrome belongs here: the trim ghost and the waveform
+                        // status label. Anything time-domain must stay in the
+                        // retained page so it keeps scaling with zoom.
+                        AnyView(
+                            ZStack(alignment: .topLeading) {
+                                nleClipTrimGhostForeground(
+                                    blocks: displayNLEClipBlocks,
+                                    layout: foregroundLayout,
+                                    totalFrames: totalFrames,
+                                    waveformTopY:
+                                        rulerHeight + rulerDividerHeight,
+                                    waveformHeight: waveformPanelHeight,
+                                    canvasSize: foregroundSize
+                                )
+                                waveformStatusMessageForeground(
+                                    layout: foregroundLayout,
+                                    waveformTopY:
+                                        rulerHeight + rulerDividerHeight,
+                                    waveformHeight: waveformPanelHeight
+                                )
+                            }
                         )
                     },
                     playTimePublisher: playTimePublisher,
@@ -387,6 +409,30 @@ struct WaveformPanelView: View {
                         viewportWidth: layout.viewportWidth,
                         contentWidth: layout.contentWidth,
                         isEnabled: WaveformRetainedRenderWindowPolicy.isEnabled
+                    )
+                    // C-2 instrumentation. This closure IS the retained page's
+                    // rebuild, so a key change here is exactly one rebuild of
+                    // the ruler / waveform surface.
+                    let _ = rulerStaticRebuildTracker.recordRebuildIfKeyChanged(
+                        TimelineLaneStaticRebuildKey(
+                            totalFrames: totalFrames,
+                            fps: videoState.fps,
+                            contentWidth: layout.contentWidth,
+                            viewportWidth: layout.viewportWidth,
+                            residentWindow: retainedPixelWindow,
+                            contentRevision: 0
+                        )
+                    )
+                    let _ = waveformStaticRebuildTracker.recordRebuildIfKeyChanged(
+                        TimelineLaneStaticRebuildKey(
+                            totalFrames: totalFrames,
+                            fps: videoState.fps,
+                            contentWidth: layout.contentWidth,
+                            viewportWidth: layout.viewportWidth,
+                            residentWindow: retainedPixelWindow,
+                            contentRevision:
+                                waveformRenderIdentity.contentFingerprint
+                        )
                     )
                     VStack(alignment: .leading, spacing: 0) {
                         // EditorPanelBoundaryLayer is the single owner of
@@ -500,6 +546,90 @@ struct WaveformPanelView: View {
         )
     }
 
+    /// Legacy Canvas waveform vs the persistent Metal scene. Hoisted out of the
+    /// retained content closure so the unscaled foreground resolves the same
+    /// placeholder state the retained page does.
+    private var usesLegacyWaveformSurface: Bool {
+        TimelineWaveformGPUScenePlan.shouldUseLegacyWaveform(
+            isGPUSceneEnabled: TimelineWaveformGPUScenePolicy.isEnabled,
+            isGPUSceneReady: gpuWaveformReady,
+            cacheIsEmpty: cache.isEmpty
+        )
+    }
+
+    private struct WaveformStatusMessage: Equatable {
+        let text: String
+        let fontSize: CGFloat
+    }
+
+    /// The single owner of "which placeholder sentence is on screen".
+    /// `waveformLayer` uses it for the accessibility element inside the
+    /// retained page; the foreground uses it for the visible glyphs. Both must
+    /// agree, so neither branch may re-derive the condition locally.
+    private func waveformStatusMessage() -> WaveformStatusMessage? {
+        guard usesLegacyWaveformSurface,
+              loadState.isResolvedForPresentation || loadState.isLoading,
+              cache.isEmpty else {
+            return nil
+        }
+        if loadState.isLoading {
+            return WaveformStatusMessage(
+                text: loadingWaveformMessage(for: loadState),
+                fontSize: 13
+            )
+        }
+        if loadState.usesFallbackTimeline {
+            return WaveformStatusMessage(
+                text: appUILocalization.text(AppUIStrings.waveformFallbackMessage),
+                fontSize: 13
+            )
+        }
+        return WaveformStatusMessage(
+            text: appUILocalization.text(AppUIStrings.emptyWaveformMessage),
+            fontSize: 16
+        )
+    }
+
+    /// Owner report (2026-07-29): the "Loading waveform…" glyphs stretched and
+    /// shrank while pinching. The label was laid out viewport-pinned, but it
+    /// lived inside the retained page, and that page carries the live pinch
+    /// `scaleX` (and the live drag translation) as a CALayer transform which no
+    /// layout-time offset can cancel.
+    ///
+    /// This foreground slot is the canvas's direct foreground — the same one
+    /// the clip trim ghost uses. It is a sibling of the retained host, so it
+    /// never receives that transform: the glyphs keep a fixed screen-space size
+    /// and a fixed viewport position, while the fallback grid underneath keeps
+    /// scaling because it IS timeline content. The `{percent}` text still
+    /// refreshes through the normal placeholder state updates.
+    @ViewBuilder
+    private func waveformStatusMessageForeground(
+        layout: TimelineViewportLayout,
+        waveformTopY: CGFloat,
+        waveformHeight: CGFloat
+    ) -> some View {
+        if let status = waveformStatusMessage() {
+            Text(status.text)
+                .font(.system(size: status.fontSize, weight: .medium))
+                .foregroundStyle(editorInterfaceSettings.palette.faintText)
+                .lineLimit(2)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 16)
+                .frame(width: layout.viewportWidth, height: waveformHeight)
+                .offset(
+                    x: Self.fallbackViewportPinnedOffsetX(
+                        contentOffsetX: layout.contentOffsetX
+                    ),
+                    y: waveformTopY
+                )
+                .allowsHitTesting(false)
+                // The accessibility element (label + load-state value) stays on
+                // the retained placeholder surface; duplicating it here would
+                // announce the same sentence twice.
+                .accessibilityHidden(true)
+        }
+    }
+
     @ViewBuilder
     private func rulerLayer(
         layout: TimelineViewportLayout,
@@ -594,13 +724,17 @@ struct WaveformPanelView: View {
                     .accessibilityValue(loadState.accessibilityValue)
             } else if cache.isEmpty {
                 if loadState.isLoading || loadState.usesFallbackTimeline {
+                    // Grid only. The sentence itself is rendered by
+                    // `waveformStatusMessageForeground` outside this retained
+                    // page so the pinch scaleX can never stretch its glyphs.
                     WaveformFallbackTimelineView(
                         totalFrames: totalFrames,
                         fps: videoState.fps,
                         layout: layout,
                         message: loadState.isLoading
                             ? loadingWaveformMessage(for: loadState)
-                            : AppUIStrings.waveformFallbackMessage
+                            : appUILocalization.text(AppUIStrings.waveformFallbackMessage),
+                        messagePlacement: .screenSpaceForeground
                     )
                     .frame(width: layout.viewportWidth, height: waveformHeight)
                     .offset(
@@ -610,11 +744,15 @@ struct WaveformPanelView: View {
                     )
                     .accessibilityValue(loadState.accessibilityValue)
                 } else {
-                    Text(appUILocalization.text(AppUIStrings.emptyWaveformMessage))
-                        .font(.system(size: 16, weight: .medium))
-                        .foregroundStyle(editorInterfaceSettings.palette.faintText)
+                    // Same split: the placeholder keeps the accessibility
+                    // element, the visible glyphs live in the foreground.
+                    Color.clear
                         .frame(width: layout.viewportWidth, height: waveformHeight)
                         .offset(x: -layout.contentOffsetX)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(
+                            appUILocalization.text(AppUIStrings.emptyWaveformMessage)
+                        )
                 }
             } else {
                 // Waveform geometry is video-timeline geometry. The exact
@@ -1116,6 +1254,14 @@ struct WaveformPanelView: View {
                     dash: TimelineDestinationGuideVisual.dash
                 )
             )
+            // Owner 2026-07-29: same subtle glow as the subtitle boundary
+            // guide, from the same constants. The 1pt pixel-aligned core is
+            // unchanged.
+            .shadow(
+                color: editorInterfaceSettings.palette.destructiveAccent
+                    .opacity(TimelineDestinationGuideVisual.glowOpacity),
+                radius: TimelineDestinationGuideVisual.glowRadius
+            )
             .allowsHitTesting(false)
             .accessibilityHidden(true)
         // Ghost echo of the ruler triangle pin at the destination.
@@ -1326,6 +1472,15 @@ final class NLEClipStripBlockCacheOwner: ObservableObject {
     private var cachedBlocks: [NLEMulticlipTimelinePlanner.ClipStripBlock] = []
     private(set) var hitCount = 0
     private(set) var rebuildCount = 0
+    /// Owner C-2 (remaining): this cache miss IS the clip strip's static
+    /// rebuild — the block geometry the retained clip page rasterizes. Zoom and
+    /// pan never reach here (the signature has no viewport term), so the
+    /// reported count is rebuilds only.
+    private let staticSurfaceLedger = SegmentTimelineStaticSurfaceRebuildLedger.shared
+
+    init() {
+        staticSurfaceLedger.registerSurface(role: "clip_strip")
+    }
 
     func blocks(
         for clips: [AISSProjectMappedClip],
@@ -1352,6 +1507,7 @@ final class NLEClipStripBlockCacheOwner: ObservableObject {
         cachedSignature = signature
         cachedBlocks = blocks
         rebuildCount &+= 1
+        staticSurfaceLedger.recordRebuild(role: "clip_strip")
         return blocks
     }
 
