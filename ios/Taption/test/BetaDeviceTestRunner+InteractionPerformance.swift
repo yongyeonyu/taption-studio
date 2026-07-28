@@ -2617,15 +2617,58 @@ extension ContentViewModel {
         let playbackCommitFrameError = abs(
             playbackCommittedFrameAfterStop - playbackLiveFrameAfterStop
         )
-        let playbackPresentationPassed =
-            playbackStarted
-            && playbackFrameDelta >= max(1, Int(videoState.normalizedFPS.rounded()))
-            && playbackCommitFrameError <= 1
-            && playbackPresentationSampleDelta
-                >= UInt64(max(30, UIScreen.main.maximumFramesPerSecond))
-            && playbackPresentationOffsetDelta >= 25
-            && playbackPresentationReverseDelta == 0
-            && playbackPresentationMismatchDelta == 0
+        // Build 653 reported this whole conjunction as one `false`, so the
+        // report could not say WHICH half failed. Each term is now named and
+        // the failing ones are listed in the record.
+        let playbackRequiredTransformCount = UInt64(
+            max(30, UIScreen.main.maximumFramesPerSecond)
+        )
+        let playbackRequiredFrameDelta = max(
+            1,
+            Int(videoState.normalizedFPS.rounded())
+        )
+        var playbackFailedGateTerms: [String] = []
+        if !playbackStarted { playbackFailedGateTerms.append("playback_started") }
+        if playbackFrameDelta < playbackRequiredFrameDelta {
+            playbackFailedGateTerms.append("playback_frame_delta")
+        }
+        if playbackCommitFrameError > 1 {
+            playbackFailedGateTerms.append("playback_commit_frame_error")
+        }
+        if playbackPresentationSampleDelta < playbackRequiredTransformCount {
+            playbackFailedGateTerms.append("retained_transform_count")
+        }
+        if playbackPresentationOffsetDelta < 25 {
+            playbackFailedGateTerms.append("retained_transform_offset_delta")
+        }
+        if playbackPresentationReverseDelta != 0 {
+            playbackFailedGateTerms.append("retained_transform_reverse")
+        }
+        if playbackPresentationMismatchDelta != 0 {
+            playbackFailedGateTerms.append("retained_transform_layer_mismatch")
+        }
+        let playbackPresentationPassed = playbackFailedGateTerms.isEmpty
+        // Which link actually moved the surface during playback. A live tick
+        // count near the display rate with a live transform count near zero
+        // means the clock ticked with an unchanged sampled offset; a live tick
+        // count near zero means the playing clock never reached this host.
+        let playbackLiveTickDelta = Self.interactionPerformanceCounterDelta(
+            after: playbackPresentationAfter.liveTickCallCount,
+            before: playbackPresentationBefore.liveTickCallCount
+        )
+        let playbackLiveTransformDelta = Self.interactionPerformanceCounterDelta(
+            after: playbackPresentationAfter.liveTransformCount,
+            before: playbackPresentationBefore.liveTransformCount
+        )
+        let playbackSettleTransformDelta = Self.interactionPerformanceCounterDelta(
+            after: playbackPresentationAfter.settleTransformCount,
+            before: playbackPresentationBefore.settleTransformCount
+        )
+        let playbackUnchangedOffsetSkipDelta =
+            Self.interactionPerformanceCounterDelta(
+                after: playbackPresentationAfter.unchangedOffsetSkipCount,
+                before: playbackPresentationBefore.unchangedOffsetSkipCount
+            )
         let playbackFields: [String: AutomationLogValue] = [
             "project_filename": .string(projectURL.lastPathComponent),
             "zoom_percent": .int(50),
@@ -2641,7 +2684,33 @@ extension ContentViewModel {
             "content_translation_acknowledged": .bool(
                 playbackPresentationPassed
             ),
+            // HONESTY BOUND: this field is a literal, not a measurement. No
+            // code path in the app sets it true, because this lane drives the
+            // shipped view-model route and reads the retained host's applied
+            // transform counters; it never injects UIKit touches and never
+            // reads a CALayer/CAMetalLayer presentation acknowledgement. Read
+            // it as "not instrumented", never as "the surface failed to
+            // present".
             "calayer_presentation_acknowledged": .bool(false),
+            "calayer_presentation_ack_instrumented": .bool(false),
+            "playback_presentation_failed_gate_terms": .string(
+                playbackFailedGateTerms.joined(separator: ",")
+            ),
+            "playback_required_transform_count": .int(
+                Int(min(playbackRequiredTransformCount, UInt64(Int.max)))
+            ),
+            "retained_subtitle_live_tick_call_count": .int(
+                Int(min(playbackLiveTickDelta, UInt64(Int.max)))
+            ),
+            "retained_subtitle_live_transform_count": .int(
+                Int(min(playbackLiveTransformDelta, UInt64(Int.max)))
+            ),
+            "retained_subtitle_settle_transform_count": .int(
+                Int(min(playbackSettleTransformDelta, UInt64(Int.max)))
+            ),
+            "retained_subtitle_unchanged_offset_skip_count": .int(
+                Int(min(playbackUnchangedOffsetSkipDelta, UInt64(Int.max)))
+            ),
             "retained_subtitle_transform_applied_count": .int(
                 Int(min(playbackPresentationSampleDelta, UInt64(Int.max)))
             ),
@@ -3876,6 +3945,16 @@ extension ContentViewModel {
 
     private static func interactionPerformanceElapsedMS(since start: TimeInterval) -> Double {
         max(0, (ProcessInfo.processInfo.systemUptime - start) * 1_000)
+    }
+
+    /// Monotonic counter delta. A surface that remounted mid-measurement
+    /// restarts its counters, so a decreasing pair reports `0` instead of an
+    /// impossible wrapped value.
+    private static func interactionPerformanceCounterDelta(
+        after: UInt64,
+        before: UInt64
+    ) -> UInt64 {
+        after >= before ? after - before : 0
     }
 
     private static func interactionPerformancePercentile(

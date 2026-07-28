@@ -21,6 +21,45 @@ struct TimelineRetainedContentPresentationSnapshot: Equatable {
     let layerOffsetX: CGFloat
     let reverseDirectionCount: UInt64
     let layerMismatchCount: UInt64
+    /// Render-clock callbacks that reached this surface, whether or not they
+    /// changed the presented translation. `sampleCount` counts applied layer
+    /// transforms; these three separate "the clock never called us" from "the
+    /// clock called us with an unchanged offset" from "only SwiftUI settle work
+    /// moved the surface". Build 653's playback lane could not distinguish
+    /// them.
+    let liveTickCallCount: UInt64
+    let liveTransformCount: UInt64
+    let settleTransformCount: UInt64
+    let unchangedOffsetSkipCount: UInt64
+    let pinchSuppressedTickCount: UInt64
+
+    init(
+        sampleCount: UInt64,
+        appliedFrame: Int,
+        appliedOffsetX: CGFloat,
+        requestedOffsetX: CGFloat,
+        layerOffsetX: CGFloat,
+        reverseDirectionCount: UInt64,
+        layerMismatchCount: UInt64,
+        liveTickCallCount: UInt64 = 0,
+        liveTransformCount: UInt64 = 0,
+        settleTransformCount: UInt64 = 0,
+        unchangedOffsetSkipCount: UInt64 = 0,
+        pinchSuppressedTickCount: UInt64 = 0
+    ) {
+        self.sampleCount = sampleCount
+        self.appliedFrame = appliedFrame
+        self.appliedOffsetX = appliedOffsetX
+        self.requestedOffsetX = requestedOffsetX
+        self.layerOffsetX = layerOffsetX
+        self.reverseDirectionCount = reverseDirectionCount
+        self.layerMismatchCount = layerMismatchCount
+        self.liveTickCallCount = liveTickCallCount
+        self.liveTransformCount = liveTransformCount
+        self.settleTransformCount = settleTransformCount
+        self.unchangedOffsetSkipCount = unchangedOffsetSkipCount
+        self.pinchSuppressedTickCount = pinchSuppressedTickCount
+    }
 }
 
 @MainActor
@@ -908,6 +947,11 @@ final class TimelineContentTranslationDriver: ObservableObject {
     private var diagnosticAppliedFrame: Int = -1
     private var diagnosticRequestedOffsetX: CGFloat = 0
     private var diagnosticReverseDirectionCount: UInt64 = 0
+    private var diagnosticLiveTickCallCount: UInt64 = 0
+    private var diagnosticLiveTransformCount: UInt64 = 0
+    private var diagnosticSettleTransformCount: UInt64 = 0
+    private var diagnosticUnchangedOffsetSkipCount: UInt64 = 0
+    private var diagnosticIsApplyingLiveTick = false
     #endif
 
     init(contentOffsetX: CGFloat) {
@@ -917,8 +961,11 @@ final class TimelineContentTranslationDriver: ObservableObject {
     func apply(_ frameInput: TimelineFrameInput) {
         guard frameInput.contentOffsetX.isFinite else { return }
         #if DEBUG
+        diagnosticLiveTickCallCount &+= 1
         diagnosticAppliedFrame = frameInput.playheadFrame
         diagnosticRequestedOffsetX = frameInput.contentOffsetX
+        diagnosticIsApplyingLiveTick = true
+        defer { diagnosticIsApplyingLiveTick = false }
         #endif
         setContentOffsetX(frameInput.contentOffsetX)
     }
@@ -930,6 +977,9 @@ final class TimelineContentTranslationDriver: ObservableObject {
     private func setContentOffsetX(_ contentOffsetX: CGFloat) {
         guard contentOffsetX.isFinite,
               abs(contentOffsetX - self.contentOffsetX) > 0.000_1 else {
+            #if DEBUG
+            diagnosticUnchangedOffsetSkipCount &+= 1
+            #endif
             return
         }
         #if DEBUG
@@ -937,6 +987,11 @@ final class TimelineContentTranslationDriver: ObservableObject {
             diagnosticReverseDirectionCount &+= 1
         }
         diagnosticSampleCount &+= 1
+        if diagnosticIsApplyingLiveTick {
+            diagnosticLiveTransformCount &+= 1
+        } else {
+            diagnosticSettleTransformCount &+= 1
+        }
         #endif
         self.contentOffsetX = contentOffsetX
     }
@@ -952,7 +1007,11 @@ extension TimelineContentTranslationDriver: TimelineRetainedContentPresentationS
             requestedOffsetX: diagnosticRequestedOffsetX,
             layerOffsetX: contentOffsetX,
             reverseDirectionCount: diagnosticReverseDirectionCount,
-            layerMismatchCount: 0
+            layerMismatchCount: 0,
+            liveTickCallCount: diagnosticLiveTickCallCount,
+            liveTransformCount: diagnosticLiveTransformCount,
+            settleTransformCount: diagnosticSettleTransformCount,
+            unchangedOffsetSkipCount: diagnosticUnchangedOffsetSkipCount
         )
     }
 }
@@ -1404,6 +1463,22 @@ private final class TimelineRetainedContentHostingController<Content: View>:
     private var diagnosticReverseDirectionCount: UInt64 = 0
     private var diagnosticLayerMismatchCount: UInt64 = 0
     private var diagnosticLayerOffsetX: CGFloat = 0
+    /// Build 653 playback measurement left one number unexplained: this lane
+    /// applied 16 transforms in a 2.17 s playback window while the render
+    /// clock's own health record reported 120 Hz ticking. `sampleCount` alone
+    /// cannot say which link broke, so the three questions are separated:
+    ///   - `liveTickCallCount`   — did the render clock reach this host at all?
+    ///   - `liveTransformCount`  — did a tick change the presented translation?
+    ///   - `settleTransformCount`— was the movement only SwiftUI settle work?
+    /// A tick count near the display rate with a live transform count near zero
+    /// means the sampled offset was constant (geometry/anchor defect); a tick
+    /// count near the settle count means this host never received the playing
+    /// clock at all.
+    private var diagnosticLiveTickCallCount: UInt64 = 0
+    private var diagnosticLiveTickPinchSuppressedCount: UInt64 = 0
+    private var diagnosticLiveTransformCount: UInt64 = 0
+    private var diagnosticSettleTransformCount: UInt64 = 0
+    private var diagnosticUnchangedOffsetSkipCount: UInt64 = 0
     #endif
 
     init(rootView: TimelineRetainedContentRoot<Content>) {
@@ -1526,12 +1601,18 @@ private final class TimelineRetainedContentHostingController<Content: View>:
         frameInput: TimelineFrameInput
     ) {
         lastPresentedTotalFrames = max(1, snapshot.totalFrames)
+        #if DEBUG
+        diagnosticLiveTickCallCount &+= 1
+        #endif
         // IMPORTANT!! While pinch is active the segment-surface consumer is
         // the canonical callback and fans one exact project frame to every
         // registered lane. Independently timed waveform/subtitle callbacks
         // must not overwrite that frame afterward.
         guard !TimelinePinchSurfaceCoordinator.shared
             .isPinchPresentationActive else {
+            #if DEBUG
+            diagnosticLiveTickPinchSuppressedCount &+= 1
+            #endif
             return
         }
         lastPresentedProjectFrame = frameInput.playheadFrame
@@ -1605,12 +1686,21 @@ private final class TimelineRetainedContentHostingController<Content: View>:
               !appliedContentOffsetX.isFinite
                 || abs(contentOffsetX - appliedContentOffsetX) > 0.000_1
                 || route != transformRoute else {
+            #if DEBUG
+            diagnosticUnchangedOffsetSkipCount &+= 1
+            #endif
             return
         }
         #if DEBUG
         if appliedContentOffsetX.isFinite,
            contentOffsetX > appliedContentOffsetX + 0.5 {
             diagnosticReverseDirectionCount &+= 1
+        }
+        switch route {
+        case .liveCALayer:
+            diagnosticLiveTransformCount &+= 1
+        case .settledUIView:
+            diagnosticSettleTransformCount &+= 1
         }
         #endif
         appliedContentOffsetX = contentOffsetX
@@ -1882,7 +1972,12 @@ extension TimelineRetainedContentHostingController: TimelineRetainedContentPrese
             requestedOffsetX: diagnosticRequestedOffsetX,
             layerOffsetX: diagnosticLayerOffsetX,
             reverseDirectionCount: diagnosticReverseDirectionCount,
-            layerMismatchCount: diagnosticLayerMismatchCount
+            layerMismatchCount: diagnosticLayerMismatchCount,
+            liveTickCallCount: diagnosticLiveTickCallCount,
+            liveTransformCount: diagnosticLiveTransformCount,
+            settleTransformCount: diagnosticSettleTransformCount,
+            unchangedOffsetSkipCount: diagnosticUnchangedOffsetSkipCount,
+            pinchSuppressedTickCount: diagnosticLiveTickPinchSuppressedCount
         )
     }
 }
@@ -2084,6 +2179,11 @@ final class TimelineRetainedLaneFrameSyncLedger {
         Array(lanes.values)
     }
 
+    /// Last emitted record's reading mode: `true` compared two or more lanes,
+    /// `false` reported a single lane without a verdict, `nil` means nothing
+    /// was emitted yet.
+    private(set) var lastEmittedComparisonPerformedForTesting: Bool?
+
     func evaluateForTesting() {
         evaluate()
     }
@@ -2120,12 +2220,29 @@ final class TimelineRetainedLaneFrameSyncLedger {
             sample.role != TimelineLiveSurfacePresentationPolicy.videoPreviewLaneRole
                 || videoPreviewIsFresh
         }
-        guard samples.count > 1 else { return }
-        let isSynchronized = TimelineRetainedLaneFrameSyncPolicy.isSynchronized(
-            samples,
-            isPlaying: isPlaying
-        )
-        if isSynchronized {
+        // IMPORTANT!! A cross-lane comparison needs two lanes, but the report
+        // itself must not disappear when a device configuration leaves only one
+        // recording lane. Build 653's whole physical session emitted ZERO
+        // `timeline_drag_surface_frame_sync` records — the Metal waveform scene
+        // does not record here, so `subtitle_frame_track` was alone and this
+        // guard silenced the only per-lane record-count/clock evidence exactly
+        // when the playback acknowledgement question needed it. A single lane is
+        // now reported and explicitly marked as not compared; it can never be
+        // read as a passing comparison.
+        guard !samples.isEmpty else { return }
+        let isComparable = samples.count > 1
+        let isSynchronized = isComparable
+            ? TimelineRetainedLaneFrameSyncPolicy.isSynchronized(
+                samples,
+                isPlaying: isPlaying
+            )
+            : false
+        if !isComparable {
+            guard now - lastPassLogUptime >= Self.passSampleInterval else {
+                return
+            }
+            lastPassLogUptime = now
+        } else if isSynchronized {
             guard now - lastPassLogUptime >= Self.passSampleInterval else {
                 return
             }
@@ -2143,6 +2260,9 @@ final class TimelineRetainedLaneFrameSyncLedger {
             lastMismatchLogUptime = now
         }
         let frames = samples.map(\.projectFrame)
+        #if DEBUG
+        lastEmittedComparisonPerformedForTesting = isComparable
+        #endif
         AutomationLogger.shared.log(
             "timeline_drag_surface_frame_sync",
             fields: [
@@ -2213,6 +2333,11 @@ final class TimelineRetainedLaneFrameSyncLedger {
                     )
                 ),
                 "surface_frame_match": .bool(isSynchronized),
+                // Fail-closed reading aid: `surface_frame_match` is only a
+                // verdict when two or more lanes were compared. A single-lane
+                // record reports the lane's own record count, clock and frame
+                // and nothing else.
+                "lane_comparison_performed": .bool(isComparable),
                 "is_playing": .bool(isPlaying),
                 // A-2: drag/pan/scrub/seek are the exact arm; playback is the
                 // tolerant arm. The two never share a counter.
@@ -2250,7 +2375,11 @@ final class TimelineRetainedLaneFrameSyncLedger {
                 "is_interaction_active": .bool(
                     BackgroundAnalysisInteractionGate.shared.isInteractionActive
                 ),
-                "status": .string(isSynchronized ? "pass" : "fail")
+                "status": .string(
+                    isComparable
+                        ? (isSynchronized ? "pass" : "fail")
+                        : "single_lane_report"
+                )
             ]
         )
     }
@@ -2455,6 +2584,19 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         private var isGap = false
         private var hasText = false
         private var isHighlighted = false
+        /// Last geometry actually written to Core Animation, in the exact
+        /// pixel-aligned form `apply` computes. `nil` means "this node's layer
+        /// geometry is unknown" (fresh, recycled or reconfigured), which forces
+        /// the full write set.
+        ///
+        /// D-1: the visible cost of this surface is proportional to the number
+        /// of on-screen nodes because every node rewrote up to twelve CA
+        /// properties per input. Only `rootLayer.position` actually changes
+        /// while the timeline translates at a fixed zoom; bounds, arrow and
+        /// text geometry are functions of the segment's *size*, which changes
+        /// only on zoom, configuration or content changes. Skipping a write
+        /// whose value is already current cannot change presented pixels.
+        private var appliedRect: CGRect?
         var visibilityGeneration = -1
 
         init(parentLayer: CALayer) {
@@ -2506,6 +2648,42 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                 && startArrowLayer.affineTransform().isIdentity
                 && endArrowLayer.affineTransform().isIdentity
         }
+
+        /// Core Animation write accounting for the D-1 node-count cost curve.
+        /// Debug-only: the shipped path must never pay for its own telemetry.
+        nonisolated(unsafe) static var positionWriteCount: UInt64 = 0
+        nonisolated(unsafe) static var resizeWriteCount: UInt64 = 0
+        nonisolated(unsafe) static var skippedApplyCount: UInt64 = 0
+        /// Restores the pre-D-1 behaviour (every visible node rewrites its full
+        /// property set on every input) so the cost curve has a baseline arm.
+        nonisolated(unsafe) static var forcesFullWriteSetForTesting = false
+
+        static func resetWriteCountsForTesting() {
+            positionWriteCount = 0
+            resizeWriteCount = 0
+            skippedApplyCount = 0
+        }
+
+        /// Exact presented geometry of this node and its fixed chrome. Any
+        /// write-skipping optimization must leave this digest identical to the
+        /// digest a freshly materialized node produces for the same projection.
+        var geometryDigestForTesting: String {
+            func format(_ value: CGFloat) -> String {
+                String(format: "%.4f", Double(value))
+            }
+            func layerDigest(_ layer: CALayer) -> String {
+                "\(layer.isHidden ? 1 : 0)"
+                    + ":\(format(layer.position.x))"
+                    + ",\(format(layer.position.y))"
+                    + ":\(format(layer.bounds.width))"
+                    + ",\(format(layer.bounds.height))"
+            }
+            return "root=\(layerDigest(rootLayer))"
+                + "|border=\(format(rootLayer.borderWidth))"
+                + "|text=\(layerDigest(textLayer))"
+                + "|start=\(layerDigest(startArrowLayer))"
+                + "|end=\(layerDigest(endArrowLayer))"
+        }
         #endif
 
         func configureIfNeeded(
@@ -2514,10 +2692,15 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             config: TimelineSegmentSurfaceLayerConfig,
             configurationGeneration: Int
         ) {
-            guard presentedSegment != segment
-                    || segmentID != segment.id
+            // IMPORTANT!! Cheap identity first. `presentedSegment != segment`
+            // compares the whole value including its text, and it runs for
+            // every visible node on every input; `||` short-circuits, so the
+            // scalar identity checks in front of it keep the common unchanged
+            // case out of that comparison. Same predicate, same result.
+            guard segmentID != segment.id
                     || self.documentVersion != documentVersion
-                    || self.configurationGeneration != configurationGeneration else {
+                    || self.configurationGeneration != configurationGeneration
+                    || presentedSegment != segment else {
                 return
             }
             segmentID = segment.id
@@ -2571,6 +2754,10 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                 width: config.arrowWidth,
                 height: config.arrowHeight
             )
+            // Text presence, font metrics and arrow sizes just changed, so the
+            // size-derived child geometry is no longer valid for the currently
+            // applied rect. The next `apply` must write the full set.
+            appliedRect = nil
         }
 
         func apply(
@@ -2589,8 +2776,44 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                 screenRect,
                 displayScale: scale
             )
-            rootLayer.isHidden = false
+            let wasHidden = rootLayer.isHidden
+            // A hidden node's children may have been left at another node's
+            // geometry by an earlier document change, so re-entry always takes
+            // the full write set.
+            #if DEBUG
+            // A/B seam: the pre-optimization write set is reproducible in the
+            // same process, so the node-count cost curve is measured before and
+            // after in one run instead of across two builds.
+            let previousRect =
+                (wasHidden || Self.forcesFullWriteSetForTesting)
+                ? nil
+                : appliedRect
+            #else
+            let previousRect = wasHidden ? nil : appliedRect
+            #endif
+            if let previousRect, previousRect == rect {
+                #if DEBUG
+                Self.skippedApplyCount &+= 1
+                #endif
+                return
+            }
+            let resizes = previousRect?.size != rect.size
+            appliedRect = rect
+            if wasHidden {
+                rootLayer.isHidden = false
+            }
             rootLayer.position = rect.origin
+            #if DEBUG
+            Self.positionWriteCount &+= 1
+            #endif
+            guard resizes else {
+                // Translation-only input: every remaining property below is a
+                // pure function of `rect.size` and `config`, both unchanged.
+                return
+            }
+            #if DEBUG
+            Self.resizeWriteCount &+= 1
+            #endif
             rootLayer.bounds = CGRect(
                 origin: .zero,
                 size: rect.size
@@ -2773,6 +2996,36 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             $0.fixedChromeUsesIdentityTransformsForTesting
         }
     }
+
+    /// Presented geometry of every visible node, in presentation order. Two
+    /// hosts showing the same projection must produce the same digest no
+    /// matter how they arrived there.
+    var visibleNodeGeometryDigestForTesting: String {
+        visibleNodes
+            .map(\.geometryDigestForTesting)
+            .joined(separator: ";")
+    }
+
+    /// D-1 write accounting: `position` is the translation-only fast path,
+    /// `resize` is the full size-derived write set, `skipped` is an input whose
+    /// pixel-aligned geometry was already presented.
+    var vectorSurfaceWriteCountsForTesting:
+        (position: UInt64, resize: UInt64, skipped: UInt64) {
+        (
+            SegmentNode.positionWriteCount,
+            SegmentNode.resizeWriteCount,
+            SegmentNode.skippedApplyCount
+        )
+    }
+
+    func resetVectorSurfaceWriteCountsForTesting() {
+        SegmentNode.resetWriteCountsForTesting()
+    }
+
+    static var forcesFullVectorWriteSetForTesting: Bool {
+        get { SegmentNode.forcesFullWriteSetForTesting }
+        set { SegmentNode.forcesFullWriteSetForTesting = newValue }
+    }
     #endif
 
     override init(frame: CGRect) {
@@ -2946,6 +3199,12 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         projectFrame: Int
     ) {
         let beginUptime = CACurrentMediaTime()
+        // 658 measured 636 visible subtitle nodes at 2.59–2.95 ms per pass on a
+        // 730-subtitle document. `timeline_vector_surface_budget` already tracks
+        // the per-pass cost; this scope lets the main-run-loop pass attribute a
+        // stall to the projection instead of `unattributed`.
+        MainActorStallProbe.shared.beginScope("subtitle_segment_vector_render")
+        defer { MainActorStallProbe.shared.endScope("subtitle_segment_vector_render") }
         guard let config,
               snapshot.totalFrames > 0,
               !snapshot.segments.isEmpty else {
@@ -3059,6 +3318,13 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         // IMPORTANT!! Layer allocation, text assignment and arrow-path
         // construction happen once while idle. Input callbacks only mutate
         // retained node position/bounds and never create subtitle UI.
+        //
+        // This loop is O(document segment count) — 835 rows after a 28-minute
+        // recognition. It is named so a post-recognition playback stall can
+        // prove whether a document change dragged the whole materialization
+        // into a playback pass. Free while the stall probe is disarmed.
+        MainActorStallProbe.shared.beginScope("subtitle_segment_vector_prepare")
+        defer { MainActorStallProbe.shared.endScope("subtitle_segment_vector_prepare") }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         for segment in visibilityOrderedSegments {

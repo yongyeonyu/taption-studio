@@ -138,7 +138,12 @@ proof and logs in Git or `ios/Reports/`.
   lanes while closing the remaining gaps: one
   `subtitle_segment_vector_geometry` sample reached `4.3345 ms` for 490 visible
   nodes, and the 0% release seek completed after `5292.835 ms` even though the
-  exact release frame committed immediately.
+  exact release frame committed immediately. The vector surface now writes only
+  `rootLayer.position` while the timeline translates at a fixed zoom and skips
+  an input whose pixel-aligned geometry is already presented; the simulator
+  node-count curve (10/50/200/500/1000 nodes, both arms in one run) is the
+  local evidence, so the remaining work is a physical re-measurement of the
+  same 490-node projection against the `4.167 ms` budget.
 - Keep waveform work unchanged unless a distinguishing measurement contradicts
   the current result: its build 653 Metal encode-submit maximum was
   `0.1525 ms` in the representative-project session.
@@ -146,7 +151,21 @@ proof and logs in Git or `ios/Reports/`.
   project frame 50778 to 51042, retained every subtitle text and applied 16
   matching transforms, but both presentation acknowledgements remained false.
   A passing gate requires the visible retained surface, not only the model
-  frame, to acknowledge the same presentation packet.
+  frame, to acknowledge the same presentation packet. Two facts are now
+  settled and must not be re-derived: `calayer_presentation_acknowledged` is a
+  hard-coded literal at every emit site and no code path can set it true, and
+  the playback gate's only failing term was the retained-transform count
+  (`16` against the required `120`) while frame delta, commit error, offset
+  delta, reverse and layer-mismatch all passed. The next physical run must
+  read `retained_subtitle_live_tick_call_count`,
+  `retained_subtitle_live_transform_count`,
+  `retained_subtitle_settle_transform_count` and
+  `retained_subtitle_unchanged_offset_skip_count` from the playback record,
+  plus the now-unsilenced single-lane `timeline_drag_surface_frame_sync`
+  record and the packet-stamped `presented_generation`/
+  `presented_generation_lag_max` waveform fields, and decide between "the
+  playing clock never reached the surface", "it reached the surface with a
+  constant sampled offset" and "only SwiftUI settle work moved it".
 - Separate the dense 1000-subtitle stress lane from product acceptance until
   its staged 30-minute media and 12-second launch override agree. Do not treat
   its 1999-row materialization or vector-budget failures as representative

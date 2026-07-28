@@ -262,6 +262,14 @@ nonisolated final class TimelineWaveformGPUSceneRenderTelemetry: @unchecked
         var lastScheduledLatencyMilliseconds: Double = 0
         var lastCompletedLatencyMilliseconds: Double = 0
         var lastPresentedLatencyMilliseconds: Double = 0
+        /// Packet generation last handed to the queue, and the newest packet
+        /// generation the display server acknowledged. Their difference is the
+        /// only honest "is the visible surface on the model's packet" reading
+        /// this scene can produce; `lastPresentedGeneration` stays 0 in
+        /// simulator runs because the presented handler is device-only.
+        var lastSubmittedGeneration: UInt64 = 0
+        var lastPresentedGeneration: UInt64 = 0
+        var maximumPresentedGenerationLag: Int64 = 0
         var exitCounts: [Int] = Array(
             repeating: 0,
             count: TimelineWaveformGPUSceneRenderExitReason.allCases.count
@@ -345,10 +353,13 @@ nonisolated final class TimelineWaveformGPUSceneRenderTelemetry: @unchecked
         )
     }
 
-    func recordSubmission() -> Int {
+    func recordSubmission(generation: UInt64 = 0) -> Int {
         lock.lock()
         defer { lock.unlock() }
         state.submittedFrameCount &+= 1
+        if generation > 0 {
+            state.lastSubmittedGeneration = generation
+        }
         state.inFlightFrameCount += 1
         state.maximumObservedInFlightFrameCount = max(
             state.maximumObservedInFlightFrameCount,
@@ -372,11 +383,27 @@ nonisolated final class TimelineWaveformGPUSceneRenderTelemetry: @unchecked
         state.drawablePresentRequestedCount &+= 1
     }
 
-    func recordPresented(latencyMilliseconds: Double) {
+    /// `generation` is the `TimelinePresentationPacket` generation this
+    /// drawable carried. Without it the acknowledgement proved only that *a*
+    /// frame reached the screen, never that the frame the model published was
+    /// the frame the screen showed — which is exactly the build 653 playback
+    /// gate's question.
+    func recordPresented(
+        latencyMilliseconds: Double,
+        generation: UInt64 = 0
+    ) {
         lock.lock()
         defer { lock.unlock() }
         state.drawablePresentAcknowledgedCount &+= 1
         state.lastPresentedLatencyMilliseconds = latencyMilliseconds
+        state.lastPresentedGeneration = generation
+        let lag = state.submittedFrameCount > 0
+            ? Int64(state.lastSubmittedGeneration) - Int64(generation)
+            : 0
+        state.maximumPresentedGenerationLag = max(
+            state.maximumPresentedGenerationLag,
+            max(0, lag)
+        )
     }
 
     /// Returns `true` when a backpressured input frame still owes the screen a
@@ -1360,10 +1387,12 @@ final class TimelineWaveformGPUSceneUIView: UIView,
         #if !targetEnvironment(simulator)
         // The iOS Simulator SDK does not declare this MTLDrawable member, so
         // presentation acknowledgement is a physical-device measurement.
+        let presentedGeneration = packet.generation
         drawable.addPresentedHandler { [telemetry] _ in
             telemetry.recordPresented(
                 latencyMilliseconds:
-                    (CACurrentMediaTime() - encodeEndedAt) * 1_000
+                    (CACurrentMediaTime() - encodeEndedAt) * 1_000,
+                generation: presentedGeneration
             )
         }
         #endif
@@ -1398,7 +1427,9 @@ final class TimelineWaveformGPUSceneUIView: UIView,
                 }
             }
         }
-        let inFlightFrameCount = telemetry.recordSubmission()
+        let inFlightFrameCount = telemetry.recordSubmission(
+            generation: packet.generation
+        )
         var scheduleWaitMilliseconds = 0.0
         switch presentMode {
         case .transaction:
@@ -1584,6 +1615,19 @@ final class TimelineWaveformGPUSceneUIView: UIView,
             ),
             "presented_latency_ms": .double(
                 snapshot.lastPresentedLatencyMilliseconds
+            ),
+            // The visible-surface acknowledgement, packet-stamped. Device-only:
+            // `presented_generation` stays 0 on the simulator. A lag above 1
+            // means the screen is showing an older presentation packet than the
+            // one the model just published.
+            "submitted_generation": .int(
+                Int(clamping: snapshot.lastSubmittedGeneration)
+            ),
+            "presented_generation": .int(
+                Int(clamping: snapshot.lastPresentedGeneration)
+            ),
+            "presented_generation_lag_max": .int(
+                Int(clamping: snapshot.maximumPresentedGenerationLag)
             ),
             "suppressed_sample_count": .int(
                 Int(clamping: suppressedThresholdSampleCount)
