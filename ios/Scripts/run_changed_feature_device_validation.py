@@ -315,6 +315,7 @@ OWNER_RULES = [
             "ios/Taption/UI/Release/ContentViewModel+WaveformProjectRestore.swift",
             "ios/Taption/UI/Release/ContentViewModel+WaveformProjectRestoreResultApplication.swift",
             "ios/Taption/UI/Release/ContentViewModel+WaveformProjectRestorePreparation.swift",
+            "ios/Taption/UI/Release/ContentViewModel+WaveformProjectRestorePreparationWork.swift",
             "ios/Taption/UI/Release/ContentViewModel+WaveformProjectSavePreparation.swift",
             "ios/Taption/UI/Release/ContentViewModel+WaveformResultApplication.swift",
             "ios/Taption/UI/Release/ContentViewModel+WaveformSpeechRegionCombinedLoad.swift",

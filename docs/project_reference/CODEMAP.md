@@ -189,8 +189,11 @@
 - `ios/Taption/UI/Release/ContentViewModel+WaveformProjectRestoreResultApplication.swift`
   - restored waveform publication plus restored/fallback diagnostics
 - `ios/Taption/UI/Release/ContentViewModel+WaveformProjectRestorePreparation.swift`
-  - project-bundle reading, hashing, decoding and result construction away from
-    MainActor; live extraction remains in
+  - detached project-bundle preparation scheduling and caller cancellation
+    bridging away from MainActor
+- `ios/Taption/UI/Release/ContentViewModel+WaveformProjectRestorePreparationWork.swift`
+  - project-bundle reading, hashing, decoding, timing and result construction;
+    live extraction remains in
     `ContentViewModel+Waveform.swift`, single VAD execution remains in
     `ContentViewModel+WaveformSpeechRegions.swift`, combined execution remains
     in `ContentViewModel+WaveformSpeechRegionCombinedLoad.swift`, scheduling
