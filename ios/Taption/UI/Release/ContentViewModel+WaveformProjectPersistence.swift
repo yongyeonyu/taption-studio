@@ -1,32 +1,11 @@
 import Foundation
 
-/// Project-bound waveform and VAD persistence writes.
+/// Project-bound waveform peak persistence writes.
 ///
 /// Live waveform extraction, progress publication and speech-region analysis
 /// remain in `ContentViewModel+Waveform.swift`; this owner performs only
-/// durable project-asset writes and background persistence scheduling.
+/// durable bundled-peak writes and background persistence scheduling.
 extension ContentViewModel {
-    /// Exports the current combined waveform+VAD analysis into the project's
-    /// assets directory (`AISSProjectVADAssetStore`) so reopening the project
-    /// skips re-analysis. No-op when no analysis has run for this source or the
-    /// cache entry is missing/invalid.
-    func saveWaveformVADProjectAssetIfPossible(projectURL: URL) {
-        guard let key = waveformVADProjectAssetResolvedCacheKey else { return }
-        let saved = AISSProjectVADAssetStore.saveAsset(
-            resolvedCacheKey: key,
-            projectURL: projectURL
-        )
-        logAutomation(
-            "project_vad_asset_saved",
-            fields: [
-                "saved": .bool(saved),
-                "project": .string(projectURL.lastPathComponent),
-                "cache_key_length": .int(key.count),
-                "status": .string(saved ? "ok" : "no_cache_entry")
-            ]
-        )
-    }
-
     /// Exports the resident canonical source waveform peaks into the project
     /// assets (rev430 atomic D) so a reopen restores the waveform without
     /// re-decoding. No-op when there are no resident peaks or no canonical single

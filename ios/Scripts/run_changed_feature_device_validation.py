@@ -319,6 +319,7 @@ OWNER_RULES = [
             "ios/Taption/UI/Release/ContentViewModel+WaveformSpeechRegionResultApplication.swift",
             "ios/Taption/UI/Release/ContentViewModel+WaveformSpeechRegionScheduling.swift",
             "ios/Taption/UI/Release/ContentViewModel+WaveformSpeechRegions.swift",
+            "ios/Taption/UI/Release/ContentViewModel+WaveformVADProjectPersistence.swift",
             "ios/TaptionTests/UI/ContentViewModelTests+VoiceInput.swift",
         ),
         plans=("basic_features", "speech_recognition"),
