@@ -1,0 +1,597 @@
+import Foundation
+import XCTest
+@testable import Taption
+
+/// Presentation contract, drawable-lifetime accounting and diagnostics gating
+/// for the retained Metal waveform scene.
+///
+/// Physical evidence (build 655, session 3576A885) showed one and only one
+/// `timeline_gpu_waveform_budget` record per session while the app froze for
+/// 1-3 s at a time right after the legacy -> GPU surface swap. That combination
+/// can only happen when submissions stop, which is what `nextDrawable()` does on
+/// the main actor once the drawable pool stops recycling.
+final class TimelineWaveformGPUScenePresentationTests: XCTestCase {
+    // MARK: - Present mode A/B switch
+
+    func testPresentModeDefaultsToTransactionContract() {
+        XCTAssertEqual(
+            TimelineWaveformGPUScenePresentModePolicy.defaultMode,
+            .transaction
+        )
+        XCTAssertEqual(
+            TimelineWaveformGPUScenePresentModePolicy.mode(forRawValue: nil),
+            .transaction,
+            "an unset AISS_METAL_PRESENT_MODE keeps the documented contract"
+        )
+        XCTAssertEqual(
+            TimelineWaveformGPUScenePresentModePolicy.mode(
+                forRawValue: "unrecognized"
+            ),
+            .transaction,
+            "an unparseable override must not silently pick the A/B arm"
+        )
+    }
+
+    func testPresentModeParsesBothArmsCaseAndWhitespaceInsensitively() {
+        for rawValue in ["a", "A", " transaction ", "CA", "sync"] {
+            XCTAssertEqual(
+                TimelineWaveformGPUScenePresentModePolicy.mode(
+                    forRawValue: rawValue
+                ),
+                .transaction,
+                "\(rawValue) selects mode A"
+            )
+        }
+        for rawValue in ["b", "B", " immediate", "async", "command_buffer"] {
+            XCTAssertEqual(
+                TimelineWaveformGPUScenePresentModePolicy.mode(
+                    forRawValue: rawValue
+                ),
+                .immediate,
+                "\(rawValue) selects mode B"
+            )
+        }
+    }
+
+    func testPresentModeBindsLayerFlagToPresentCallSite() {
+        // The layer flag and the present call site are one decision; mixing them
+        // is what Apple documents as bypassing the transaction handshake.
+        XCTAssertTrue(
+            TimelineWaveformGPUScenePresentMode.transaction
+                .presentsWithTransaction
+        )
+        XCTAssertFalse(
+            TimelineWaveformGPUScenePresentMode.immediate
+                .presentsWithTransaction
+        )
+    }
+
+    // MARK: - Non-blocking drawable backpressure
+
+    func testSubmissionPolicyKeepsOneDrawableFreeSoMainActorNeverWaits() {
+        XCTAssertEqual(
+            TimelineWaveformGPUSceneSubmissionPolicy.maximumInFlightFrameCount,
+            TimelineWaveformGPUSceneSubmissionPolicy.maximumDrawableCount - 1,
+            "one drawable stays free so nextDrawable() has no reason to block"
+        )
+        XCTAssertTrue(
+            TimelineWaveformGPUSceneSubmissionPolicy.admitsSubmission(
+                inFlightFrameCount: 0
+            )
+        )
+        XCTAssertTrue(
+            TimelineWaveformGPUSceneSubmissionPolicy.admitsSubmission(
+                inFlightFrameCount: 1
+            )
+        )
+        XCTAssertFalse(
+            TimelineWaveformGPUSceneSubmissionPolicy.admitsSubmission(
+                inFlightFrameCount: 2
+            )
+        )
+        XCTAssertFalse(
+            TimelineWaveformGPUSceneSubmissionPolicy.admitsSubmission(
+                inFlightFrameCount: 3
+            )
+        )
+    }
+
+    // MARK: - Drawable lifetime accounting
+
+    func testTelemetryBalancesAcquiredPresentedAndDiscardedDrawables() {
+        let telemetry = TimelineWaveformGPUSceneRenderTelemetry()
+
+        telemetry.recordDrawableWait(milliseconds: 0.2, acquired: true)
+        _ = telemetry.recordSubmission()
+        telemetry.recordScheduled(latencyMilliseconds: 0.3)
+        telemetry.recordPresentRequested()
+        telemetry.recordPresented(latencyMilliseconds: 1.1)
+        _ = telemetry.recordCompleted(
+            latencyMilliseconds: 2.4,
+            didComplete: true
+        )
+
+        var snapshot = telemetry.snapshot()
+        XCTAssertEqual(snapshot.drawableAcquiredCount, 1)
+        XCTAssertEqual(snapshot.drawablePresentRequestedCount, 1)
+        XCTAssertEqual(snapshot.drawablePresentAcknowledgedCount, 1)
+        XCTAssertEqual(snapshot.inFlightFrameCount, 0)
+        XCTAssertEqual(
+            snapshot.unreturnedDrawableCount,
+            0,
+            "a fully presented frame leaves nothing checked out of the pool"
+        )
+
+        // Encoder-creation failure path: the drawable is discarded explicitly,
+        // so it still balances instead of counting as a permanent pool loss.
+        telemetry.recordDrawableWait(milliseconds: 0.1, acquired: true)
+        telemetry.recordDrawableDiscarded()
+        telemetry.recordExit(.encoderUnavailable)
+
+        snapshot = telemetry.snapshot()
+        XCTAssertEqual(snapshot.drawableAcquiredCount, 2)
+        XCTAssertEqual(snapshot.drawableDiscardedCount, 1)
+        XCTAssertEqual(snapshot.unreturnedDrawableCount, 0)
+        XCTAssertEqual(snapshot.exitCount(.encoderUnavailable), 1)
+
+        // The failure the old code could not see: a drawable acquired and then
+        // dropped without a present or an explicit discard permanently shrinks
+        // the pool, and three of those exhaust it.
+        telemetry.recordDrawableWait(milliseconds: 0.1, acquired: true)
+        snapshot = telemetry.snapshot()
+        XCTAssertEqual(
+            snapshot.unreturnedDrawableCount,
+            1,
+            "a stranded drawable is now countable instead of invisible"
+        )
+    }
+
+    func testTelemetryCountsNilDrawablesAndSeparatesEntriesFromSubmissions() {
+        let telemetry = TimelineWaveformGPUSceneRenderTelemetry()
+
+        for _ in 0..<3 {
+            _ = telemetry.beginRender()
+            telemetry.recordDrawableWait(
+                milliseconds: 1_004.0,
+                acquired: false
+            )
+            telemetry.recordExit(.drawableUnavailable)
+        }
+
+        let snapshot = telemetry.snapshot()
+        XCTAssertEqual(snapshot.renderEntryCount, 3)
+        XCTAssertEqual(
+            snapshot.submittedFrameCount,
+            0,
+            "render entries and submissions must be separately visible; the "
+                + "shipped scene only counted submissions, so a blocked "
+                + "renderer looked identical to an idle one"
+        )
+        XCTAssertEqual(snapshot.drawableNilCount, 3)
+        XCTAssertEqual(snapshot.exitCount(.drawableUnavailable), 3)
+        XCTAssertGreaterThan(snapshot.drawableWaitMaximumMilliseconds, 1_000)
+    }
+
+    func testTelemetryReplaysExactlyOneCoalescedFrameAfterBackpressure() {
+        let telemetry = TimelineWaveformGPUSceneRenderTelemetry()
+
+        _ = telemetry.recordSubmission()
+        _ = telemetry.recordSubmission()
+        XCTAssertFalse(
+            telemetry.admitsSubmission(),
+            "the pool limit denies a third in-flight frame"
+        )
+        telemetry.recordExit(.inFlightBackpressure)
+
+        XCTAssertTrue(
+            telemetry.recordCompleted(
+                latencyMilliseconds: 1.0,
+                didComplete: true
+            ),
+            "a denied input frame is replayed as soon as a slot frees"
+        )
+        XCTAssertFalse(
+            telemetry.recordCompleted(
+                latencyMilliseconds: 1.0,
+                didComplete: true
+            ),
+            "the replay is requested once, so completions cannot loop"
+        )
+
+        let snapshot = telemetry.snapshot()
+        XCTAssertEqual(snapshot.inFlightFrameCount, 0)
+        XCTAssertEqual(snapshot.maximumObservedInFlightFrameCount, 2)
+        XCTAssertEqual(snapshot.coalescedRenderRequestCount, 1)
+        XCTAssertEqual(snapshot.exitCount(.inFlightBackpressure), 1)
+    }
+
+    func testTelemetryCountsFailedCompletionsSeparately() {
+        let telemetry = TimelineWaveformGPUSceneRenderTelemetry()
+        _ = telemetry.recordSubmission()
+        _ = telemetry.recordCompleted(
+            latencyMilliseconds: 3.0,
+            didComplete: false
+        )
+
+        let snapshot = telemetry.snapshot()
+        XCTAssertEqual(snapshot.completedCount, 1)
+        XCTAssertEqual(snapshot.failedCompletionCount, 1)
+        XCTAssertEqual(snapshot.inFlightFrameCount, 0)
+    }
+
+    // MARK: - Threshold-gated diagnostics
+
+    func testRenderSamplingKeepsPeriodicCadenceAndStaysSilentOnNormalFrames() {
+        XCTAssertTrue(
+            TimelineWaveformGPUSceneRenderSampling.isPeriodicSample(
+                submittedFrameCount: 1
+            )
+        )
+        XCTAssertTrue(
+            TimelineWaveformGPUSceneRenderSampling.isPeriodicSample(
+                submittedFrameCount: 240
+            )
+        )
+        XCTAssertTrue(
+            TimelineWaveformGPUSceneRenderSampling.isPeriodicSample(
+                submittedFrameCount: 480
+            )
+        )
+        XCTAssertFalse(
+            TimelineWaveformGPUSceneRenderSampling.isPeriodicSample(
+                submittedFrameCount: 0
+            )
+        )
+        XCTAssertFalse(
+            TimelineWaveformGPUSceneRenderSampling.isPeriodicSample(
+                submittedFrameCount: 2
+            ),
+            "normal frames never write a diagnostics record"
+        )
+    }
+
+    func testRenderSamplingFlagsOnlyOverBudgetStages() {
+        XCTAssertEqual(
+            TimelineWaveformGPUSceneRenderSampling
+                .interactionBudgetMilliseconds,
+            1_000.0 / 240.0,
+            accuracy: 0.000_1
+        )
+        XCTAssertEqual(
+            TimelineWaveformGPUSceneRenderSampling
+                .presentationBudgetMilliseconds,
+            1_000.0 / 120.0,
+            accuracy: 0.000_1
+        )
+        XCTAssertFalse(
+            TimelineWaveformGPUSceneRenderSampling.exceedsBudget(
+                drawableWaitMilliseconds: 0.2,
+                scheduleWaitMilliseconds: 0.4,
+                renderTotalMilliseconds: 1.1
+            )
+        )
+        XCTAssertTrue(
+            TimelineWaveformGPUSceneRenderSampling.exceedsBudget(
+                drawableWaitMilliseconds: 1_004,
+                scheduleWaitMilliseconds: 0,
+                renderTotalMilliseconds: 1_004.5
+            ),
+            "a blocked nextDrawable() is always recorded"
+        )
+        XCTAssertTrue(
+            TimelineWaveformGPUSceneRenderSampling.exceedsBudget(
+                drawableWaitMilliseconds: 0.1,
+                scheduleWaitMilliseconds: 6.2,
+                renderTotalMilliseconds: 6.6
+            ),
+            "mode A's waitUntilScheduled() is measured against 4.167 ms"
+        )
+    }
+
+    func testThresholdLoggingIsRateLimitedSoDiagnosticsCannotFlood() {
+        XCTAssertTrue(
+            TimelineWaveformGPUSceneRenderSampling.allowsThresholdLog(
+                now: 12.0,
+                lastThresholdLogTime: 0
+            ),
+            "the first over-budget frame is always recorded"
+        )
+        XCTAssertFalse(
+            TimelineWaveformGPUSceneRenderSampling.allowsThresholdLog(
+                now: 12.1,
+                lastThresholdLogTime: 12.0
+            )
+        )
+        XCTAssertTrue(
+            TimelineWaveformGPUSceneRenderSampling.allowsThresholdLog(
+                now: 12.25,
+                lastThresholdLogTime: 12.0
+            )
+        )
+    }
+
+    // MARK: - Duplicate submission identity
+
+    func testSubmissionKeyDropsOnlyPixelIdenticalResubmissions() {
+        let plan = TimelineWaveformGPUSceneDrawPlan(
+            levelIndex: 2,
+            firstPeakIndex: 128,
+            peakCount: 582,
+            decimation: 1
+        )
+        let base = TimelineWaveformGPUSceneSubmissionKey(
+            configurationGeneration: 7,
+            waveformRevision: 0xdead_beef_dead_beef,
+            documentVersion: 11,
+            projectFrame: 588,
+            totalFrames: 101_557,
+            contentOffsetX: -1_024.5,
+            contentWidth: 289_014.3,
+            viewportWidth: 1_024,
+            drawableWidth: 2_048,
+            drawableHeight: 240,
+            drawPlan: plan
+        )
+
+        XCTAssertEqual(base, base, "an unchanged frame is dropped, not redrawn")
+
+        let variants: [TimelineWaveformGPUSceneSubmissionKey] = [
+            TimelineWaveformGPUSceneSubmissionKey(
+                configurationGeneration: 8,
+                waveformRevision: base.waveformRevision,
+                documentVersion: base.documentVersion,
+                projectFrame: base.projectFrame,
+                totalFrames: base.totalFrames,
+                contentOffsetX: base.contentOffsetX,
+                contentWidth: base.contentWidth,
+                viewportWidth: base.viewportWidth,
+                drawableWidth: base.drawableWidth,
+                drawableHeight: base.drawableHeight,
+                drawPlan: base.drawPlan
+            ),
+            TimelineWaveformGPUSceneSubmissionKey(
+                configurationGeneration: base.configurationGeneration,
+                waveformRevision: 1,
+                documentVersion: base.documentVersion,
+                projectFrame: base.projectFrame,
+                totalFrames: base.totalFrames,
+                contentOffsetX: base.contentOffsetX,
+                contentWidth: base.contentWidth,
+                viewportWidth: base.viewportWidth,
+                drawableWidth: base.drawableWidth,
+                drawableHeight: base.drawableHeight,
+                drawPlan: base.drawPlan
+            ),
+            TimelineWaveformGPUSceneSubmissionKey(
+                configurationGeneration: base.configurationGeneration,
+                waveformRevision: base.waveformRevision,
+                documentVersion: 12,
+                projectFrame: base.projectFrame,
+                totalFrames: base.totalFrames,
+                contentOffsetX: base.contentOffsetX,
+                contentWidth: base.contentWidth,
+                viewportWidth: base.viewportWidth,
+                drawableWidth: base.drawableWidth,
+                drawableHeight: base.drawableHeight,
+                drawPlan: base.drawPlan
+            ),
+            TimelineWaveformGPUSceneSubmissionKey(
+                configurationGeneration: base.configurationGeneration,
+                waveformRevision: base.waveformRevision,
+                documentVersion: base.documentVersion,
+                projectFrame: 589,
+                totalFrames: base.totalFrames,
+                contentOffsetX: base.contentOffsetX,
+                contentWidth: base.contentWidth,
+                viewportWidth: base.viewportWidth,
+                drawableWidth: base.drawableWidth,
+                drawableHeight: base.drawableHeight,
+                drawPlan: base.drawPlan
+            ),
+            TimelineWaveformGPUSceneSubmissionKey(
+                configurationGeneration: base.configurationGeneration,
+                waveformRevision: base.waveformRevision,
+                documentVersion: base.documentVersion,
+                projectFrame: base.projectFrame,
+                totalFrames: 101_558,
+                contentOffsetX: base.contentOffsetX,
+                contentWidth: base.contentWidth,
+                viewportWidth: base.viewportWidth,
+                drawableWidth: base.drawableWidth,
+                drawableHeight: base.drawableHeight,
+                drawPlan: base.drawPlan
+            ),
+            TimelineWaveformGPUSceneSubmissionKey(
+                configurationGeneration: base.configurationGeneration,
+                waveformRevision: base.waveformRevision,
+                documentVersion: base.documentVersion,
+                projectFrame: base.projectFrame,
+                totalFrames: base.totalFrames,
+                contentOffsetX: -1_024.6,
+                contentWidth: base.contentWidth,
+                viewportWidth: base.viewportWidth,
+                drawableWidth: base.drawableWidth,
+                drawableHeight: base.drawableHeight,
+                drawPlan: base.drawPlan
+            ),
+            TimelineWaveformGPUSceneSubmissionKey(
+                configurationGeneration: base.configurationGeneration,
+                waveformRevision: base.waveformRevision,
+                documentVersion: base.documentVersion,
+                projectFrame: base.projectFrame,
+                totalFrames: base.totalFrames,
+                contentOffsetX: base.contentOffsetX,
+                contentWidth: 289_015,
+                viewportWidth: base.viewportWidth,
+                drawableWidth: base.drawableWidth,
+                drawableHeight: base.drawableHeight,
+                drawPlan: base.drawPlan
+            ),
+            TimelineWaveformGPUSceneSubmissionKey(
+                configurationGeneration: base.configurationGeneration,
+                waveformRevision: base.waveformRevision,
+                documentVersion: base.documentVersion,
+                projectFrame: base.projectFrame,
+                totalFrames: base.totalFrames,
+                contentOffsetX: base.contentOffsetX,
+                contentWidth: base.contentWidth,
+                viewportWidth: 1_025,
+                drawableWidth: base.drawableWidth,
+                drawableHeight: base.drawableHeight,
+                drawPlan: base.drawPlan
+            ),
+            TimelineWaveformGPUSceneSubmissionKey(
+                configurationGeneration: base.configurationGeneration,
+                waveformRevision: base.waveformRevision,
+                documentVersion: base.documentVersion,
+                projectFrame: base.projectFrame,
+                totalFrames: base.totalFrames,
+                contentOffsetX: base.contentOffsetX,
+                contentWidth: base.contentWidth,
+                viewportWidth: base.viewportWidth,
+                drawableWidth: 2_049,
+                drawableHeight: base.drawableHeight,
+                drawPlan: base.drawPlan
+            ),
+            TimelineWaveformGPUSceneSubmissionKey(
+                configurationGeneration: base.configurationGeneration,
+                waveformRevision: base.waveformRevision,
+                documentVersion: base.documentVersion,
+                projectFrame: base.projectFrame,
+                totalFrames: base.totalFrames,
+                contentOffsetX: base.contentOffsetX,
+                contentWidth: base.contentWidth,
+                viewportWidth: base.viewportWidth,
+                drawableWidth: base.drawableWidth,
+                drawableHeight: 241,
+                drawPlan: base.drawPlan
+            ),
+            TimelineWaveformGPUSceneSubmissionKey(
+                configurationGeneration: base.configurationGeneration,
+                waveformRevision: base.waveformRevision,
+                documentVersion: base.documentVersion,
+                projectFrame: base.projectFrame,
+                totalFrames: base.totalFrames,
+                contentOffsetX: base.contentOffsetX,
+                contentWidth: base.contentWidth,
+                viewportWidth: base.viewportWidth,
+                drawableWidth: base.drawableWidth,
+                drawableHeight: base.drawableHeight,
+                drawPlan: TimelineWaveformGPUSceneDrawPlan(
+                    levelIndex: 2,
+                    firstPeakIndex: 129,
+                    peakCount: 582,
+                    decimation: 1
+                )
+            )
+        ]
+
+        for (index, variant) in variants.enumerated() {
+            XCTAssertNotEqual(
+                base,
+                variant,
+                "variant \(index) changes visible output and must redraw"
+            )
+        }
+    }
+
+    // MARK: - Waveform revision log identity
+
+    func testRevisionTokenKeepsIdentityThatIntClampingDestroyed() {
+        // Physical log evidence: presented_waveform_revision was
+        // 9223372036854775807 = Int64.max. The waveform revision is a 64-bit
+        // FNV-1a fingerprint, so roughly half of all revisions saturated to the
+        // same value under Int(clamping:). It was never a sentinel.
+        let firstRevision = UInt64.max
+        let secondRevision = UInt64.max - 1
+
+        XCTAssertEqual(Int(clamping: firstRevision), Int.max)
+        XCTAssertEqual(
+            Int(clamping: secondRevision),
+            Int.max,
+            "two different revisions collapsed onto the same logged value"
+        )
+        XCTAssertNotEqual(
+            TimelineWaveformGPUSceneRevisionToken.text(firstRevision),
+            TimelineWaveformGPUSceneRevisionToken.text(secondRevision),
+            "hex keeps all 64 bits so surface swaps stay distinguishable"
+        )
+        XCTAssertEqual(
+            TimelineWaveformGPUSceneRevisionToken.text(0),
+            "0000000000000000"
+        )
+        XCTAssertEqual(
+            TimelineWaveformGPUSceneRevisionToken.text(nil),
+            "none",
+            "an absent previous revision is distinct from revision 0"
+        )
+    }
+
+    // MARK: - Structural invariants of the render path
+
+    func testDrawableIsAcquiredAfterEveryFailablePrecondition() throws {
+        let source = try sourceText(
+            "Taption/UI/Release/TimelineWaveformGPUScene.swift"
+        )
+        let nextDrawable = try XCTUnwrap(
+            source.range(of: "metalLayer.nextDrawable()")
+        )
+        for earlierNeedle in [
+            "telemetry.recordExit(.drawPlanUnavailable)",
+            "telemetry.recordExit(.duplicateSubmission)",
+            "telemetry.recordExit(.inFlightBackpressure)",
+            "telemetry.recordExit(.commandBufferUnavailable)"
+        ] {
+            let earlier = try XCTUnwrap(
+                source.range(of: earlierNeedle),
+                "\(earlierNeedle) must exist"
+            )
+            XCTAssertLessThan(
+                earlier.lowerBound,
+                nextDrawable.lowerBound,
+                "\(earlierNeedle) must be decided before a drawable is taken"
+            )
+        }
+    }
+
+    func testEveryPostAcquisitionExitReturnsTheDrawableAndTimesTheWait() throws
+    {
+        let source = try sourceText(
+            "Taption/UI/Release/TimelineWaveformGPUScene.swift"
+        )
+        XCTAssertTrue(
+            source.contains("let drawableWaitBeganAt = CACurrentMediaTime()"),
+            "the nextDrawable() wait is the measurement this work exists for"
+        )
+        XCTAssertTrue(source.contains("telemetry.recordDrawableWait("))
+        XCTAssertTrue(source.contains("telemetry.recordDrawableDiscarded()"))
+        XCTAssertTrue(
+            source.contains("commandBuffer.waitUntilScheduled()"),
+            "mode A follows commit -> waitUntilScheduled -> drawable.present()"
+        )
+        XCTAssertTrue(source.contains("drawable.present()"))
+        XCTAssertTrue(source.contains("commandBuffer.present(drawable)"))
+        XCTAssertTrue(
+            source.contains(
+                "metalLayer.presentsWithTransaction = presentMode"
+                    + ".presentsWithTransaction"
+            ),
+            "the layer flag can never disagree with the present call site"
+        )
+        XCTAssertFalse(
+            source.contains("metalLayer.presentsWithTransaction = true"),
+            "the presentation contract is mode-driven, not hard-coded"
+        )
+    }
+
+    private func sourceText(_ path: String) throws -> String {
+        let iosRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        return try String(
+            contentsOf: iosRoot.appendingPathComponent(path),
+            encoding: .utf8
+        )
+    }
+}

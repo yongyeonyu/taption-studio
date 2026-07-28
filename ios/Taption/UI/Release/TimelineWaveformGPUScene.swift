@@ -1,3 +1,4 @@
+import Foundation
 import Metal
 import QuartzCore
 import SwiftUI
@@ -24,6 +25,365 @@ nonisolated enum TimelineWaveformGPUScenePolicy {
             return defaultIsEnabled && MTLCreateSystemDefaultDevice() != nil
         }
     }()
+}
+
+/// Presentation contract for the retained Metal waveform layer.
+///
+/// `AISS_METAL_PRESENT_MODE` selects the contract at launch so both candidates
+/// can be A/B measured on one physical device without a rebuild.
+///
+/// - `transaction` (mode A): `presentsWithTransaction = true` with the
+///   Apple-documented order `commit()` -> `waitUntilScheduled()` ->
+///   `drawable.present()`. Metal content lands in the same Core Animation
+///   transaction as the ruler/clip/subtitle layers, which is what the
+///   all-surface single-frame contract requires.
+/// - `immediate` (mode B): `presentsWithTransaction = false` with
+///   `MTLCommandBuffer.present(_:)`. Presentation is asynchronous to the Core
+///   Animation transaction, so the waveform may land a display frame apart from
+///   the other lanes. Kept only as a measurable A/B arm.
+nonisolated enum TimelineWaveformGPUScenePresentMode: String, CaseIterable, Sendable {
+    case transaction
+    case immediate
+
+    var presentsWithTransaction: Bool {
+        self == .transaction
+    }
+}
+
+nonisolated enum TimelineWaveformGPUScenePresentModePolicy {
+    /// Mode A is the default because the shipped code mixed
+    /// `presentsWithTransaction = true` with `MTLCommandBuffer.present(_:)`,
+    /// which Apple documents as bypassing the transaction handshake, and
+    /// because only mode A keeps the waveform inside the same Core Animation
+    /// transaction as every other timeline lane.
+    static let defaultMode: TimelineWaveformGPUScenePresentMode = .transaction
+
+    /// Pure parse so the A/B switch is provable without a device.
+    static func mode(
+        forRawValue rawValue: String?
+    ) -> TimelineWaveformGPUScenePresentMode {
+        guard let rawValue else { return defaultMode }
+        switch rawValue
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased() {
+        case "a", "transaction", "ca", "sync":
+            return .transaction
+        case "b", "immediate", "async", "commandbuffer", "command_buffer":
+            return .immediate
+        default:
+            return defaultMode
+        }
+    }
+
+    static let resolved: TimelineWaveformGPUScenePresentMode = {
+        guard let rawValue = getenv("AISS_METAL_PRESENT_MODE") else {
+            return defaultMode
+        }
+        return mode(forRawValue: String(cString: rawValue))
+    }()
+}
+
+/// Non-blocking backpressure for the drawable pool.
+///
+/// `CAMetalLayer.nextDrawable()` blocks its caller once every drawable in the
+/// pool is checked out. This scene renders on the main actor, so that block is a
+/// whole-app freeze bounded only by `allowsNextDrawableTimeout` (~1 s).
+/// Submissions are therefore capped one below the pool size and a denied input
+/// frame is coalesced into the next completion instead of waiting.
+nonisolated enum TimelineWaveformGPUSceneSubmissionPolicy {
+    static let maximumDrawableCount = 3
+
+    static var maximumInFlightFrameCount: Int {
+        max(1, maximumDrawableCount - 1)
+    }
+
+    static func admitsSubmission(inFlightFrameCount: Int) -> Bool {
+        inFlightFrameCount < maximumInFlightFrameCount
+    }
+}
+
+/// Threshold-gated diagnostics selection. Normal frames stay silent so the
+/// instrumentation can never consume the synchronous input budget it measures.
+nonisolated enum TimelineWaveformGPUSceneRenderSampling {
+    /// One synchronous input step at the 240 Hz work target.
+    static let interactionBudgetMilliseconds = 1_000.0 / 240.0
+    /// One 120 Hz display frame: the input-to-visible ceiling.
+    static let presentationBudgetMilliseconds = 1_000.0 / 120.0
+    static let periodicSampleInterval: UInt64 = 240
+    static let minimumThresholdLogIntervalSeconds = 0.25
+
+    static func isPeriodicSample(submittedFrameCount: UInt64) -> Bool {
+        submittedFrameCount == 1
+            || (submittedFrameCount > 0
+                && submittedFrameCount.isMultiple(of: periodicSampleInterval))
+    }
+
+    static func exceedsBudget(
+        drawableWaitMilliseconds: Double,
+        scheduleWaitMilliseconds: Double,
+        renderTotalMilliseconds: Double
+    ) -> Bool {
+        drawableWaitMilliseconds > interactionBudgetMilliseconds
+            || scheduleWaitMilliseconds > interactionBudgetMilliseconds
+            || renderTotalMilliseconds > presentationBudgetMilliseconds
+    }
+
+    static func allowsThresholdLog(
+        now: CFTimeInterval,
+        lastThresholdLogTime: CFTimeInterval
+    ) -> Bool {
+        lastThresholdLogTime <= 0
+            || now - lastThresholdLogTime >= minimumThresholdLogIntervalSeconds
+    }
+}
+
+/// Every way `render(scene:packet:)` can return without submitting. Counting
+/// them separately is what makes the difference between "the renderer is idle"
+/// and "the renderer is blocked" visible in the log.
+nonisolated enum TimelineWaveformGPUSceneRenderExitReason: Int, CaseIterable,
+    Sendable {
+    case notConfigured
+    case pipelineUnavailable
+    case waveformNotResident
+    case residentLevelsEmpty
+    case zeroBounds
+    case drawPlanUnavailable
+    case residentLevelOutOfRange
+    case duplicateSubmission
+    case inFlightBackpressure
+    case commandBufferUnavailable
+    case drawableUnavailable
+    case encoderUnavailable
+
+    var logName: String {
+        switch self {
+        case .notConfigured: return "not_configured"
+        case .pipelineUnavailable: return "pipeline_unavailable"
+        case .waveformNotResident: return "waveform_not_resident"
+        case .residentLevelsEmpty: return "resident_levels_empty"
+        case .zeroBounds: return "zero_bounds"
+        case .drawPlanUnavailable: return "draw_plan_unavailable"
+        case .residentLevelOutOfRange: return "resident_level_out_of_range"
+        case .duplicateSubmission: return "duplicate_submission"
+        case .inFlightBackpressure: return "in_flight_backpressure"
+        case .commandBufferUnavailable: return "command_buffer_unavailable"
+        case .drawableUnavailable: return "drawable_unavailable"
+        case .encoderUnavailable: return "encoder_unavailable"
+        }
+    }
+}
+
+/// Lossless log identity for the 64-bit waveform fingerprint.
+///
+/// `AutomationLogValue.int` carries an `Int`, so `Int(clamping:)` saturated
+/// every fingerprint above `Int64.max` to `9223372036854775807`. That value was
+/// never a sentinel — it was a destroyed identity that made two different
+/// waveform revisions look identical in the log.
+nonisolated enum TimelineWaveformGPUSceneRevisionToken {
+    static let absentToken = "none"
+
+    static func text(_ revision: UInt64?) -> String {
+        guard let revision else { return absentToken }
+        return String(format: "%016llx", revision)
+    }
+}
+
+/// Identity of one submitted Metal frame. Two renders with the same key produce
+/// the identical image, so the later one is dropped instead of consuming a
+/// drawable. `configurationGeneration` increases on every accepted
+/// configuration change, which keeps the dedup fail-closed against style,
+/// color, layout and cache edits that are not otherwise part of the key.
+nonisolated struct TimelineWaveformGPUSceneSubmissionKey: Equatable, Sendable {
+    let configurationGeneration: UInt64
+    let waveformRevision: UInt64
+    let documentVersion: UInt64
+    let projectFrame: Int
+    let totalFrames: Int
+    let contentOffsetX: CGFloat
+    let contentWidth: CGFloat
+    let viewportWidth: CGFloat
+    let drawableWidth: Int
+    let drawableHeight: Int
+    let drawPlan: TimelineWaveformGPUSceneDrawPlan
+}
+
+/// Lock-guarded render-lifetime counters shared between the main actor and the
+/// Metal scheduled/completed/presented callbacks.
+///
+/// The shipped scene only counted successful submissions, so a renderer blocked
+/// inside `nextDrawable()` looked identical to an idle renderer. Every stage of
+/// the drawable lifetime is counted here instead.
+nonisolated final class TimelineWaveformGPUSceneRenderTelemetry: @unchecked
+    Sendable {
+    struct Snapshot: Sendable {
+        var renderEntryCount: UInt64 = 0
+        var submittedFrameCount: UInt64 = 0
+        var drawableAcquiredCount: UInt64 = 0
+        var drawableNilCount: UInt64 = 0
+        var drawableDiscardedCount: UInt64 = 0
+        var drawablePresentRequestedCount: UInt64 = 0
+        /// Device-only: the iOS Simulator SDK does not declare
+        /// `MTLDrawable.addPresentedHandler`, so acknowledgement is proved on
+        /// physical hardware and stays 0 in simulator runs.
+        var drawablePresentAcknowledgedCount: UInt64 = 0
+        var scheduledCount: UInt64 = 0
+        var completedCount: UInt64 = 0
+        var failedCompletionCount: UInt64 = 0
+        var inFlightFrameCount: Int = 0
+        var maximumObservedInFlightFrameCount: Int = 0
+        var coalescedRenderRequestCount: UInt64 = 0
+        var drawableWaitMaximumMilliseconds: Double = 0
+        var scheduleWaitMaximumMilliseconds: Double = 0
+        var lastScheduledLatencyMilliseconds: Double = 0
+        var lastCompletedLatencyMilliseconds: Double = 0
+        var lastPresentedLatencyMilliseconds: Double = 0
+        var exitCounts: [Int] = Array(
+            repeating: 0,
+            count: TimelineWaveformGPUSceneRenderExitReason.allCases.count
+        )
+
+        /// Drawables taken from the pool that were never handed to a
+        /// presentation path and never explicitly discarded. Anything above 0
+        /// is a stranded drawable, which permanently shrinks the pool.
+        var unreturnedDrawableCount: Int {
+            Int(
+                clamping: Int64(drawableAcquiredCount)
+                    - Int64(drawablePresentRequestedCount)
+                    - Int64(drawableDiscardedCount)
+            )
+        }
+
+        func exitCount(
+            _ reason: TimelineWaveformGPUSceneRenderExitReason
+        ) -> Int {
+            guard exitCounts.indices.contains(reason.rawValue) else { return 0 }
+            return exitCounts[reason.rawValue]
+        }
+    }
+
+    private let lock = NSLock()
+    private var state = Snapshot()
+    private var hasPendingCoalescedPresentation = false
+
+    func beginRender() -> UInt64 {
+        lock.lock()
+        defer { lock.unlock() }
+        state.renderEntryCount &+= 1
+        return state.renderEntryCount
+    }
+
+    func recordExit(_ reason: TimelineWaveformGPUSceneRenderExitReason) {
+        lock.lock()
+        defer { lock.unlock() }
+        if state.exitCounts.indices.contains(reason.rawValue) {
+            state.exitCounts[reason.rawValue] += 1
+        }
+        if reason == .inFlightBackpressure {
+            hasPendingCoalescedPresentation = true
+        }
+    }
+
+    func admitsSubmission() -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return TimelineWaveformGPUSceneSubmissionPolicy.admitsSubmission(
+            inFlightFrameCount: state.inFlightFrameCount
+        )
+    }
+
+    func recordDrawableWait(milliseconds: Double, acquired: Bool) {
+        lock.lock()
+        defer { lock.unlock() }
+        state.drawableWaitMaximumMilliseconds = max(
+            state.drawableWaitMaximumMilliseconds,
+            milliseconds
+        )
+        if acquired {
+            state.drawableAcquiredCount &+= 1
+        } else {
+            state.drawableNilCount &+= 1
+        }
+    }
+
+    func recordDrawableDiscarded() {
+        lock.lock()
+        defer { lock.unlock() }
+        state.drawableDiscardedCount &+= 1
+    }
+
+    func recordScheduleWait(milliseconds: Double) {
+        lock.lock()
+        defer { lock.unlock() }
+        state.scheduleWaitMaximumMilliseconds = max(
+            state.scheduleWaitMaximumMilliseconds,
+            milliseconds
+        )
+    }
+
+    func recordSubmission() -> Int {
+        lock.lock()
+        defer { lock.unlock() }
+        state.submittedFrameCount &+= 1
+        state.inFlightFrameCount += 1
+        state.maximumObservedInFlightFrameCount = max(
+            state.maximumObservedInFlightFrameCount,
+            state.inFlightFrameCount
+        )
+        return state.inFlightFrameCount
+    }
+
+    func recordScheduled(latencyMilliseconds: Double) {
+        lock.lock()
+        defer { lock.unlock() }
+        state.scheduledCount &+= 1
+        state.lastScheduledLatencyMilliseconds = latencyMilliseconds
+    }
+
+    /// Main-actor call site: the drawable has been handed to a presentation
+    /// path, so it is no longer stranded outside the pool.
+    func recordPresentRequested() {
+        lock.lock()
+        defer { lock.unlock() }
+        state.drawablePresentRequestedCount &+= 1
+    }
+
+    func recordPresented(latencyMilliseconds: Double) {
+        lock.lock()
+        defer { lock.unlock() }
+        state.drawablePresentAcknowledgedCount &+= 1
+        state.lastPresentedLatencyMilliseconds = latencyMilliseconds
+    }
+
+    /// Returns `true` when a backpressured input frame still owes the screen a
+    /// presentation, so the caller replays the newest retained packet.
+    func recordCompleted(
+        latencyMilliseconds: Double,
+        didComplete: Bool
+    ) -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        state.completedCount &+= 1
+        if !didComplete {
+            state.failedCompletionCount &+= 1
+        }
+        state.lastCompletedLatencyMilliseconds = latencyMilliseconds
+        state.inFlightFrameCount = max(0, state.inFlightFrameCount - 1)
+        guard hasPendingCoalescedPresentation,
+              TimelineWaveformGPUSceneSubmissionPolicy.admitsSubmission(
+                inFlightFrameCount: state.inFlightFrameCount
+              ) else {
+            return false
+        }
+        hasPendingCoalescedPresentation = false
+        state.coalescedRenderRequestCount &+= 1
+        return true
+    }
+
+    func snapshot() -> Snapshot {
+        lock.lock()
+        defer { lock.unlock() }
+        return state
+    }
 }
 
 /// Content and style input prepared at model/UI cadence. Peak buffers are
@@ -331,6 +691,13 @@ final class TimelineWaveformGPUSceneUIView: UIView,
     private var isReadinessSubmissionPending = false
     private var submittedFrameCount: UInt64 = 0
     private var lastSubmittedGeneration: UInt64 = 0
+    private let presentMode = TimelineWaveformGPUScenePresentModePolicy.resolved
+    private let telemetry = TimelineWaveformGPUSceneRenderTelemetry()
+    private var configurationGeneration: UInt64 = 0
+    private var lastSubmittedKey: TimelineWaveformGPUSceneSubmissionKey?
+    private var lastThresholdLogTime: CFTimeInterval = 0
+    private var suppressedThresholdSampleCount: UInt64 = 0
+    private var metalLayerVisibleSince: CFTimeInterval = 0
     private var isPinchActive = false
     private var pinchBaseContentWidth: CGFloat?
     private var activeScaleX: CGFloat = 1
@@ -382,9 +749,18 @@ final class TimelineWaveformGPUSceneUIView: UIView,
         metalLayer.device = resolvedDevice
         metalLayer.pixelFormat = .bgra8Unorm
         metalLayer.framebufferOnly = true
-        metalLayer.maximumDrawableCount = 3
+        metalLayer.maximumDrawableCount =
+            TimelineWaveformGPUSceneSubmissionPolicy.maximumDrawableCount
+        // Fail-closed: a starved pool must return nil to an instrumented caller
+        // instead of blocking the main actor forever.
         metalLayer.allowsNextDrawableTimeout = true
-        metalLayer.presentsWithTransaction = true
+        // IMPORTANT!! The presentation contract and the present call site are
+        // one decision. `presentsWithTransaction` is therefore driven by the
+        // same mode that selects `drawable.present()` vs
+        // `MTLCommandBuffer.present(_:)` in `render(scene:packet:)`; the two
+        // must never be mixed (Apple: the command-buffer convenience method
+        // bypasses the Core Animation transaction handshake).
+        metalLayer.presentsWithTransaction = presentMode.presentsWithTransaction
         metalLayer.isOpaque = true
         metalLayer.isHidden = true
         metalLayer.actions = [
@@ -419,6 +795,14 @@ final class TimelineWaveformGPUSceneUIView: UIView,
         renderLastPresentation()
     }
 
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        // A window/scene change can invalidate the presented drawable contents,
+        // so the next render must redraw even when every packet value matches.
+        lastSubmittedKey = nil
+        renderLastPresentation()
+    }
+
     func configure(
         _ configuration: TimelineWaveformGPUSceneConfiguration
     ) {
@@ -426,6 +810,11 @@ final class TimelineWaveformGPUSceneUIView: UIView,
             preparedWaveformRevision != configuration.waveformRevision
         let visualChanged = self.configuration != configuration
         self.configuration = configuration
+        if visualChanged || waveformChanged {
+            // Any accepted configuration change invalidates the duplicate
+            // submission key, so dedup can never hold a stale surface.
+            configurationGeneration &+= 1
+        }
         guard waveformPipeline != nil,
               solidPipeline != nil,
               speechPipeline != nil,
@@ -629,6 +1018,9 @@ final class TimelineWaveformGPUSceneUIView: UIView,
                 self.speechRangeCount = speechFractions.count
                 self.preparedWaveformRevision = revision
                 self.preparingWaveformRevision = nil
+                // New resident buffers always redraw, even when every packet
+                // value is unchanged.
+                self.lastSubmittedKey = nil
                 self.renderLastPresentation()
             }
         }
@@ -652,26 +1044,97 @@ final class TimelineWaveformGPUSceneUIView: UIView,
         scene: TimelineSceneSnapshot,
         packet: TimelinePresentationPacket
     ) {
-        guard let configuration,
-              let commandQueue,
+        let renderBeganAt = CACurrentMediaTime()
+        _ = telemetry.beginRender()
+        guard let configuration else {
+            telemetry.recordExit(.notConfigured)
+            return
+        }
+        guard let commandQueue,
               let waveformPipeline,
               let solidPipeline,
-              let speechPipeline,
-              preparedWaveformRevision
-                == configuration.waveformRevision,
-              !residentLevels.isEmpty,
-              bounds.width > 0,
-              bounds.height > 0,
-              let drawPlan = TimelineWaveformGPUScenePlan.drawPlan(
-                cache: configuration.cache,
-                contentOffsetX: packet.contentOffsetX,
-                contentWidth: packet.contentWidth,
-                viewportWidth: packet.viewportWidth,
-                displayScale: configuration.displayScale
-              ),
-              residentLevels.indices.contains(drawPlan.levelIndex),
-              let drawable = metalLayer.nextDrawable(),
-              let commandBuffer = commandQueue.makeCommandBuffer() else {
+              let speechPipeline else {
+            telemetry.recordExit(.pipelineUnavailable)
+            return
+        }
+        guard preparedWaveformRevision == configuration.waveformRevision else {
+            telemetry.recordExit(.waveformNotResident)
+            return
+        }
+        guard !residentLevels.isEmpty else {
+            telemetry.recordExit(.residentLevelsEmpty)
+            return
+        }
+        guard bounds.width > 0, bounds.height > 0 else {
+            telemetry.recordExit(.zeroBounds)
+            return
+        }
+        guard let drawPlan = TimelineWaveformGPUScenePlan.drawPlan(
+            cache: configuration.cache,
+            contentOffsetX: packet.contentOffsetX,
+            contentWidth: packet.contentWidth,
+            viewportWidth: packet.viewportWidth,
+            displayScale: configuration.displayScale
+        ) else {
+            telemetry.recordExit(.drawPlanUnavailable)
+            return
+        }
+        guard residentLevels.indices.contains(drawPlan.levelIndex) else {
+            telemetry.recordExit(.residentLevelOutOfRange)
+            return
+        }
+        let drawableSize = metalLayer.drawableSize
+        let submissionKey = TimelineWaveformGPUSceneSubmissionKey(
+            configurationGeneration: configurationGeneration,
+            waveformRevision: configuration.waveformRevision,
+            documentVersion: packet.documentVersion,
+            projectFrame: packet.projectFrame,
+            totalFrames: packet.totalFrames,
+            contentOffsetX: packet.contentOffsetX,
+            contentWidth: packet.contentWidth,
+            viewportWidth: packet.viewportWidth,
+            drawableWidth: Self.pixelExtent(drawableSize.width),
+            drawableHeight: Self.pixelExtent(drawableSize.height),
+            drawPlan: drawPlan
+        )
+        guard submissionKey != lastSubmittedKey else {
+            // Identical pixels: layout, configuration and resident-buffer
+            // callbacks re-enter this path many times per input frame.
+            telemetry.recordExit(.duplicateSubmission)
+            return
+        }
+        guard telemetry.admitsSubmission() else {
+            // IMPORTANT!! Never wait on the drawable pool from a main-actor
+            // input callback. The newest packet is replayed from the next
+            // completion instead, so the surface still converges without a
+            // release-only update.
+            telemetry.recordExit(.inFlightBackpressure)
+            return
+        }
+        guard let commandBuffer = commandQueue.makeCommandBuffer() else {
+            telemetry.recordExit(.commandBufferUnavailable)
+            return
+        }
+        // IMPORTANT!! The drawable is acquired last, after every failable
+        // precondition has already passed. Only the render-encoder creation can
+        // fail afterwards, and that path explicitly discards the drawable, so
+        // no exit can strand a drawable outside the layer pool.
+        let drawableWaitBeganAt = CACurrentMediaTime()
+        let acquiredDrawable = metalLayer.nextDrawable()
+        let drawableWaitMilliseconds =
+            (CACurrentMediaTime() - drawableWaitBeganAt) * 1_000
+        telemetry.recordDrawableWait(
+            milliseconds: drawableWaitMilliseconds,
+            acquired: acquiredDrawable != nil
+        )
+        emitDrawableStallIfNeeded(
+            drawableWaitMilliseconds: drawableWaitMilliseconds,
+            didAcquireDrawable: acquiredDrawable != nil,
+            packet: packet
+        )
+        guard let drawable = acquiredDrawable else {
+            commandBuffer.commit()
+            telemetry.recordExit(.drawableUnavailable)
             return
         }
         let begin = CACurrentMediaTime()
@@ -685,6 +1148,12 @@ final class TimelineWaveformGPUSceneUIView: UIView,
         guard let encoder = commandBuffer.makeRenderCommandEncoder(
             descriptor: descriptor
         ) else {
+            // Return the acquired drawable to the pool on this exit too: the
+            // command buffer is committed empty and the last strong reference
+            // is dropped as the frame unwinds.
+            commandBuffer.commit()
+            telemetry.recordDrawableDiscarded()
+            telemetry.recordExit(.encoderUnavailable)
             return
         }
         encoder.label = "Timeline waveform persistent scene"
@@ -831,6 +1300,7 @@ final class TimelineWaveformGPUSceneUIView: UIView,
             instanceCount: drawPlan.peakCount
         )
         encoder.endEncoding()
+        let encodeEndedAt = CACurrentMediaTime()
         let readinessRevision = configuration.waveformRevision
         let needsPresentedRevisionCommit =
             presentedWaveformRevision != readinessRevision
@@ -838,82 +1308,352 @@ final class TimelineWaveformGPUSceneUIView: UIView,
         if needsPresentedRevisionCommit {
             pendingPresentedWaveformRevision = readinessRevision
             isReadinessSubmissionPending = true
-            commandBuffer.addCompletedHandler { [weak self] completed in
-                let didComplete = completed.status == .completed
-                DispatchQueue.main.async { [weak self] in
-                    guard let self else { return }
-                    self.isReadinessSubmissionPending = false
-                    if self.pendingPresentedWaveformRevision
-                        == readinessRevision {
-                        self.pendingPresentedWaveformRevision = nil
-                    }
-                    guard didComplete,
-                          self.configuration?.waveformRevision
-                            == readinessRevision,
-                          self.preparedWaveformRevision
-                            == readinessRevision else {
-                        return
-                    }
-                    let replacedRevision =
-                        self.presentedWaveformRevision
-                    self.presentedWaveformRevision = readinessRevision
-                    self.metalLayer.isHidden = false
-                    self.notifyReadiness(true)
-                    AutomationLogger.shared.log(
-                        "timeline_gpu_waveform_surface_swap",
-                        fields: [
-                            "previous_waveform_revision": .int(
-                                Int(clamping: replacedRevision ?? 0)
-                            ),
-                            "presented_waveform_revision": .int(
-                                Int(clamping: readinessRevision)
-                            ),
-                            "project_frame":
-                                .int(packet.projectFrame),
-                            "total_frames":
-                                .int(packet.totalFrames),
-                            "content_width": .double(
-                                Double(packet.contentWidth)
-                            ),
-                            "swap_mode": .string(
-                                replacedRevision == nil
-                                    ? "legacy_to_gpu"
-                                    : "gpu_to_gpu_atomic"
-                            ),
-                            "status": .string("presented")
-                        ]
+        }
+        let readinessCommitRevision: UInt64? =
+            needsPresentedRevisionCommit ? readinessRevision : nil
+        #if !targetEnvironment(simulator)
+        // The iOS Simulator SDK does not declare this MTLDrawable member, so
+        // presentation acknowledgement is a physical-device measurement.
+        drawable.addPresentedHandler { [telemetry] _ in
+            telemetry.recordPresented(
+                latencyMilliseconds:
+                    (CACurrentMediaTime() - encodeEndedAt) * 1_000
+            )
+        }
+        #endif
+        commandBuffer.addScheduledHandler { [telemetry] _ in
+            telemetry.recordScheduled(
+                latencyMilliseconds:
+                    (CACurrentMediaTime() - encodeEndedAt) * 1_000
+            )
+        }
+        commandBuffer.addCompletedHandler { [telemetry, weak self] completed in
+            let didComplete = completed.status == .completed
+            let needsCoalescedPresentation = telemetry.recordCompleted(
+                latencyMilliseconds:
+                    (CACurrentMediaTime() - encodeEndedAt) * 1_000,
+                didComplete: didComplete
+            )
+            guard needsCoalescedPresentation
+                || readinessCommitRevision != nil else {
+                return
+            }
+            DispatchQueue.main.async { [weak self] in
+                guard let self else { return }
+                if let readinessCommitRevision {
+                    self.finishReadinessCommit(
+                        revision: readinessCommitRevision,
+                        didComplete: didComplete,
+                        packet: packet
                     )
+                }
+                if needsCoalescedPresentation {
+                    self.renderLastPresentation()
                 }
             }
         }
-        commandBuffer.present(drawable)
-        commandBuffer.commit()
+        let inFlightFrameCount = telemetry.recordSubmission()
+        var scheduleWaitMilliseconds = 0.0
+        switch presentMode {
+        case .transaction:
+            // Apple-documented order for `presentsWithTransaction = true`:
+            // commit, wait until the queue schedules the buffer, then present
+            // the drawable inside the current Core Animation transaction so the
+            // waveform lands in the same frame as every other timeline lane.
+            commandBuffer.commit()
+            let scheduleWaitBeganAt = CACurrentMediaTime()
+            commandBuffer.waitUntilScheduled()
+            scheduleWaitMilliseconds =
+                (CACurrentMediaTime() - scheduleWaitBeganAt) * 1_000
+            telemetry.recordScheduleWait(
+                milliseconds: scheduleWaitMilliseconds
+            )
+            drawable.present()
+            telemetry.recordPresentRequested()
+        case .immediate:
+            // A/B arm only. Presentation is asynchronous to the Core Animation
+            // transaction, so `presented_latency_ms` must be compared against
+            // the packet generation to prove same-frame delivery.
+            commandBuffer.present(drawable)
+            commandBuffer.commit()
+            telemetry.recordPresentRequested()
+        }
 
         lastSubmittedGeneration = packet.generation
+        lastSubmittedKey = submissionKey
         lastVisiblePeakCount = drawPlan.peakCount
         submittedFrameCount &+= 1
-        if submittedFrameCount == 1
-            || submittedFrameCount.isMultiple(of: 240) {
-            AutomationLogger.shared.log(
-                "timeline_gpu_waveform_budget",
-                fields: [
-                    "generation": .int(
-                        Int(clamping: packet.generation)
-                    ),
-                    "project_frame": .int(packet.projectFrame),
-                    "visible_peak_count": .int(drawPlan.peakCount),
-                    "decimation": .int(drawPlan.decimation),
-                    "encode_submit_ms": .double(
-                        (CACurrentMediaTime() - begin) * 1_000
-                    ),
-                    "frame_budget_ms": .double(
-                        TimelinePinchLayerTransformPolicy
-                            .frameBudgetMilliseconds
-                    ),
-                    "status": .string("submitted")
-                ]
-            )
+        emitRenderSampleIfNeeded(
+            packet: packet,
+            drawPlan: drawPlan,
+            waveformRevision: readinessRevision,
+            drawableWaitMilliseconds: drawableWaitMilliseconds,
+            scheduleWaitMilliseconds: scheduleWaitMilliseconds,
+            encodeSubmitMilliseconds:
+                (CACurrentMediaTime() - begin) * 1_000,
+            renderTotalMilliseconds:
+                (CACurrentMediaTime() - renderBeganAt) * 1_000,
+            inFlightFrameCount: inFlightFrameCount,
+            drawableSize: drawableSize
+        )
+    }
+
+    /// Main-actor tail of the atomic legacy -> GPU (and GPU -> GPU) swap.
+    private func finishReadinessCommit(
+        revision: UInt64,
+        didComplete: Bool,
+        packet: TimelinePresentationPacket
+    ) {
+        isReadinessSubmissionPending = false
+        if pendingPresentedWaveformRevision == revision {
+            pendingPresentedWaveformRevision = nil
         }
+        guard didComplete,
+              configuration?.waveformRevision == revision,
+              preparedWaveformRevision == revision else {
+            return
+        }
+        let replacedRevision = presentedWaveformRevision
+        presentedWaveformRevision = revision
+        let wasHidden = metalLayer.isHidden
+        metalLayer.isHidden = false
+        let now = CACurrentMediaTime()
+        if wasHidden {
+            metalLayerVisibleSince = now
+        }
+        notifyReadiness(true)
+        AutomationLogger.shared.log(
+            "timeline_gpu_waveform_surface_swap",
+            fields: [
+                // `waveformRevision` is a 64-bit FNV-1a fingerprint, so the
+                // previous `Int(clamping:)` saturated roughly half of all
+                // revisions to Int64.max (9223372036854775807). That value was
+                // never a sentinel; it was lost identity. Hex keeps all 64 bits.
+                "previous_waveform_revision": .string(
+                    Self.revisionToken(replacedRevision)
+                ),
+                "presented_waveform_revision": .string(
+                    Self.revisionToken(revision)
+                ),
+                "project_frame": .int(packet.projectFrame),
+                "total_frames": .int(packet.totalFrames),
+                "content_width": .double(Double(packet.contentWidth)),
+                "swap_mode": .string(
+                    replacedRevision == nil
+                        ? "legacy_to_gpu"
+                        : "gpu_to_gpu_atomic"
+                ),
+                "metal_layer_was_hidden": .bool(wasHidden),
+                "monotonic_time_s": .double(now),
+                "present_mode": .string(presentMode.rawValue),
+                "status": .string("presented")
+            ]
+        )
+        guard wasHidden else { return }
+        var fields = renderTelemetryFields()
+        fields["metal_layer_hidden"] = .bool(false)
+        fields["monotonic_time_s"] = .double(now)
+        fields["presented_waveform_revision"] = .string(
+            Self.revisionToken(revision)
+        )
+        AutomationLogger.shared.log(
+            "timeline_gpu_waveform_layer_visibility",
+            fields: fields
+        )
+    }
+
+    /// Full 64-bit revision identity. `AutomationLogValue.int` is `Int`, which
+    /// silently saturates UInt64 fingerprints, so revisions are logged as hex.
+    private static func revisionToken(_ revision: UInt64?) -> String {
+        TimelineWaveformGPUSceneRevisionToken.text(revision)
+    }
+
+    /// Non-trapping pixel extent for drawable sizes used in identity and logs.
+    private static func pixelExtent(_ value: CGFloat) -> Int {
+        guard value.isFinite else { return 0 }
+        return Int(max(0, min(value.rounded(), 1_000_000)))
+    }
+
+    /// Shared drawable-lifetime counters. Emitted only on sampled, threshold or
+    /// one-shot events so the diagnostics never enter the per-frame budget.
+    private func renderTelemetryFields()
+        -> [String: AutomationLogValue] {
+        let snapshot = telemetry.snapshot()
+        var fields: [String: AutomationLogValue] = [
+            "present_mode": .string(presentMode.rawValue),
+            "presents_with_transaction": .bool(
+                presentMode.presentsWithTransaction
+            ),
+            "render_entry_count": .int(
+                Int(clamping: snapshot.renderEntryCount)
+            ),
+            "submitted_frame_count": .int(
+                Int(clamping: snapshot.submittedFrameCount)
+            ),
+            "drawable_acquired_count": .int(
+                Int(clamping: snapshot.drawableAcquiredCount)
+            ),
+            "drawable_nil_count": .int(
+                Int(clamping: snapshot.drawableNilCount)
+            ),
+            "drawable_discarded_count": .int(
+                Int(clamping: snapshot.drawableDiscardedCount)
+            ),
+            "drawable_present_requested_count": .int(
+                Int(clamping: snapshot.drawablePresentRequestedCount)
+            ),
+            "drawable_present_acknowledged_count": .int(
+                Int(clamping: snapshot.drawablePresentAcknowledgedCount)
+            ),
+            "unreturned_drawable_count": .int(
+                snapshot.unreturnedDrawableCount
+            ),
+            "scheduled_count": .int(Int(clamping: snapshot.scheduledCount)),
+            "completed_count": .int(Int(clamping: snapshot.completedCount)),
+            "failed_completion_count": .int(
+                Int(clamping: snapshot.failedCompletionCount)
+            ),
+            "in_flight_frames": .int(snapshot.inFlightFrameCount),
+            "in_flight_frames_max": .int(
+                snapshot.maximumObservedInFlightFrameCount
+            ),
+            "in_flight_frames_limit": .int(
+                TimelineWaveformGPUSceneSubmissionPolicy
+                    .maximumInFlightFrameCount
+            ),
+            "coalesced_render_request_count": .int(
+                Int(clamping: snapshot.coalescedRenderRequestCount)
+            ),
+            "drawable_wait_max_ms": .double(
+                snapshot.drawableWaitMaximumMilliseconds
+            ),
+            "schedule_wait_max_ms": .double(
+                snapshot.scheduleWaitMaximumMilliseconds
+            ),
+            "scheduled_latency_ms": .double(
+                snapshot.lastScheduledLatencyMilliseconds
+            ),
+            "completed_latency_ms": .double(
+                snapshot.lastCompletedLatencyMilliseconds
+            ),
+            "presented_latency_ms": .double(
+                snapshot.lastPresentedLatencyMilliseconds
+            ),
+            "suppressed_sample_count": .int(
+                Int(clamping: suppressedThresholdSampleCount)
+            ),
+            "seconds_since_layer_visible": .double(
+                metalLayerVisibleSince > 0
+                    ? CACurrentMediaTime() - metalLayerVisibleSince
+                    : -1
+            )
+        ]
+        for reason in TimelineWaveformGPUSceneRenderExitReason.allCases {
+            let count = snapshot.exitCount(reason)
+            guard count > 0 else { continue }
+            fields["exit_\(reason.logName)_count"] = .int(count)
+        }
+        return fields
+    }
+
+    private func emitDrawableStallIfNeeded(
+        drawableWaitMilliseconds: Double,
+        didAcquireDrawable: Bool,
+        packet: TimelinePresentationPacket
+    ) {
+        let isStall = !didAcquireDrawable
+            || drawableWaitMilliseconds
+                > TimelineWaveformGPUSceneRenderSampling
+                    .interactionBudgetMilliseconds
+        guard isStall else { return }
+        let now = CACurrentMediaTime()
+        guard TimelineWaveformGPUSceneRenderSampling.allowsThresholdLog(
+            now: now,
+            lastThresholdLogTime: lastThresholdLogTime
+        ) else {
+            suppressedThresholdSampleCount &+= 1
+            return
+        }
+        lastThresholdLogTime = now
+        var fields = renderTelemetryFields()
+        fields["drawable_wait_ms"] = .double(drawableWaitMilliseconds)
+        fields["did_acquire_drawable"] = .bool(didAcquireDrawable)
+        fields["project_frame"] = .int(packet.projectFrame)
+        fields["generation"] = .int(Int(clamping: packet.generation))
+        fields["frame_budget_ms"] = .double(
+            TimelinePinchLayerTransformPolicy.frameBudgetMilliseconds
+        )
+        fields["status"] = .string(
+            didAcquireDrawable ? "slow_drawable" : "drawable_unavailable"
+        )
+        AutomationLogger.shared.log(
+            "timeline_gpu_waveform_drawable_stall",
+            fields: fields
+        )
+    }
+
+    private func emitRenderSampleIfNeeded(
+        packet: TimelinePresentationPacket,
+        drawPlan: TimelineWaveformGPUSceneDrawPlan,
+        waveformRevision: UInt64,
+        drawableWaitMilliseconds: Double,
+        scheduleWaitMilliseconds: Double,
+        encodeSubmitMilliseconds: Double,
+        renderTotalMilliseconds: Double,
+        inFlightFrameCount: Int,
+        drawableSize: CGSize
+    ) {
+        let isPeriodicSample = TimelineWaveformGPUSceneRenderSampling
+            .isPeriodicSample(submittedFrameCount: submittedFrameCount)
+        let exceedsBudget = TimelineWaveformGPUSceneRenderSampling
+            .exceedsBudget(
+                drawableWaitMilliseconds: drawableWaitMilliseconds,
+                scheduleWaitMilliseconds: scheduleWaitMilliseconds,
+                renderTotalMilliseconds: renderTotalMilliseconds
+            )
+        let now = CACurrentMediaTime()
+        var isThresholdSample = false
+        if !isPeriodicSample, exceedsBudget {
+            guard TimelineWaveformGPUSceneRenderSampling.allowsThresholdLog(
+                now: now,
+                lastThresholdLogTime: lastThresholdLogTime
+            ) else {
+                suppressedThresholdSampleCount &+= 1
+                return
+            }
+            isThresholdSample = true
+        }
+        guard isPeriodicSample || isThresholdSample else { return }
+        if isThresholdSample {
+            lastThresholdLogTime = now
+        }
+        var fields = renderTelemetryFields()
+        fields["generation"] = .int(Int(clamping: packet.generation))
+        fields["project_frame"] = .int(packet.projectFrame)
+        fields["visible_peak_count"] = .int(drawPlan.peakCount)
+        fields["decimation"] = .int(drawPlan.decimation)
+        fields["waveform_revision"] = .string(
+            Self.revisionToken(waveformRevision)
+        )
+        fields["drawable_wait_ms"] = .double(drawableWaitMilliseconds)
+        fields["schedule_wait_ms"] = .double(scheduleWaitMilliseconds)
+        fields["encode_submit_ms"] = .double(encodeSubmitMilliseconds)
+        fields["render_total_ms"] = .double(renderTotalMilliseconds)
+        fields["in_flight_frames_at_submit"] = .int(inFlightFrameCount)
+        fields["content_width"] = .double(Double(packet.contentWidth))
+        fields["drawable_width"] = .int(Self.pixelExtent(drawableSize.width))
+        fields["drawable_height"] = .int(Self.pixelExtent(drawableSize.height))
+        fields["frame_budget_ms"] = .double(
+            TimelinePinchLayerTransformPolicy.frameBudgetMilliseconds
+        )
+        fields["sample_reason"] = .string(
+            isThresholdSample ? "over_budget" : "periodic"
+        )
+        fields["status"] = .string("submitted")
+        AutomationLogger.shared.log(
+            "timeline_gpu_waveform_budget",
+            fields: fields
+        )
     }
 
     private static func makePipeline(
