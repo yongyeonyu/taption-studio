@@ -928,15 +928,31 @@ extension ContentViewModel {
                 let correctedPacket = Self.whisperPacket(finalPacket, replacingRows: filtered.keptRows)
                 lastPacket = correctedPacket
                 await applyWhisperProgressiveSnapshotPreparingOffMain(correctedPacket)
+                // Attribute the removed phantom rows back to the windows that
+                // produced them, so `stt_window_accuracy_probe` reports the
+                // final truth per window instead of the pre-filter counts.
+                let amended = STTWindowAccuracyProbe.shared.noteHallucinationFiltered(
+                    jobID: finalPacket.jobID,
+                    droppedCues: filtered.droppedRows.map {
+                        STTWindowAccuracyProbeCue(
+                            start: $0.start,
+                            end: $0.end,
+                            text: $0.text,
+                            confidence: $0.confidence
+                        )
+                    }
+                )
                 logAutomation(
                     "whisper_r2_hallucination_filter",
                     fields: [
                         "dropped_row_count": .int(filtered.droppedRows.count),
                         "kept_row_count": .int(filtered.keptRows.count),
-                        "vad_speech_range_count": .int(vadPlan.speechRanges.count)
+                        "vad_speech_range_count": .int(vadPlan.speechRanges.count),
+                        "window_accuracy_probe_amended_window_count": .int(amended.count)
                     ]
                 )
             }
+            STTWindowAccuracyProbe.shared.finish(jobID: finalPacket.jobID)
         }
         return WhisperMenuSTT1ProgressiveResult(
             snapshotCount: snapshotCount,

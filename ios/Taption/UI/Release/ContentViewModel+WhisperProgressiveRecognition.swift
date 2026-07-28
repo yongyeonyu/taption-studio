@@ -717,11 +717,89 @@ extension ContentViewModel {
             fields.merge(runtimeFields, uniquingKeysWith: { _, new in new })
         }
         logAutomation("whisper_progressive_review_snapshot", fields: fields)
+        recordWhisperWindowAccuracyProbe(packet: packet, merged: plan.merged)
         refreshPlaybackProjectionAfterWhisperProgressivePublishIfNeeded(
             publishPatch: publishPatch,
             playheadFrame: playheadFrameAtApply
         )
         whisperProgressiveLastAppliedSnapshotUptime = now
+    }
+
+    /// Emits the per-window `stt_window_accuracy_probe` record for the Whisper
+    /// path. One record per published window, never per frame — the counting is
+    /// linear in this window's cue count and the record itself is encoded and
+    /// written off this thread by `AutomationLogger`.
+    ///
+    /// `producedCues` are the rows the recognizer generated for this window;
+    /// `mergedCues` are the rows that actually reached the canonical timeline.
+    /// The difference is what the publish stage discarded, which is the number
+    /// the boundary-defect diagnosis needs.
+    private func recordWhisperWindowAccuracyProbe(
+        packet: WhisperRecognitionProgressiveSnapshotPacket,
+        merged: [SubtitleSegment]
+    ) {
+        let windowIndex = max(0, packet.sequence - 1)
+        let probe = STTWindowAccuracyProbe.shared
+        // Measured, not assumed: `WhisperRecognitionProgressivePlanner` emits
+        // abutting windows today (each window starts where the previous ended),
+        // so this normally reports 0. If the planner ever gains a real overlap
+        // band the probe reports it without another code change.
+        let previousWindowEnd = probe.previousWindowEnd(
+            jobID: packet.jobID,
+            before: windowIndex
+        )
+        let overlapSeconds = previousWindowEnd.map {
+            max(0, $0 - packet.windowRange.start)
+        } ?? 0
+        let window = STTWindowAccuracyProbeWindow(
+            index: windowIndex,
+            start: packet.windowRange.start,
+            end: packet.windowRange.end,
+            overlapSeconds: overlapSeconds
+        )
+        var producedCues: [STTWindowAccuracyProbeCue] = []
+        var confidenceByRowID: [UUID: Double] = [:]
+        for row in packet.snapshot.rows {
+            if let confidence = row.confidence {
+                confidenceByRowID[row.id] = confidence
+            }
+            guard row.start < window.end, window.start < row.end else { continue }
+            producedCues.append(
+                STTWindowAccuracyProbeCue(
+                    start: row.start,
+                    end: row.end,
+                    text: row.text,
+                    confidence: row.confidence
+                )
+            )
+        }
+        let mergedCues = merged
+            .filter { !$0.isGap && $0.start < window.end && window.start < $0.end }
+            .map { segment in
+                STTWindowAccuracyProbeCue(
+                    start: segment.start,
+                    end: segment.end,
+                    text: segment.text,
+                    confidence: confidenceByRowID[segment.id]
+                )
+            }
+        probe.record(
+            jobID: packet.jobID,
+            engine: .whisper,
+            modelID: whisperRecognitionMenuState.selectedModelID.rawValue,
+            windowStrategy: packet.windowStrategyID.rawValue,
+            windowSource: .engineWindow,
+            windowDurationSeconds: packet.effectiveWindowDuration,
+            vadWindowPolicy: packet.vadWindowPolicy.rawValue,
+            plannedWindowCount: packet.plannedWindowCount,
+            window: window,
+            producedCues: producedCues,
+            mergedCues: mergedCues,
+            mediaDurationSeconds: whisperProgressiveRecognitionDuration ?? videoState.duration
+        )
+        // Retained window state is released by the recognition executor, not
+        // here: the R2 silence-hallucination post-pass runs after the final
+        // packet and needs those windows to amend its records.
     }
 
     nonisolated private static func whisperProgressiveSnapshotSelectionResolution(

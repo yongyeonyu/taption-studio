@@ -114,6 +114,13 @@ extension ContentViewModel {
                 try? FileManager.default.removeItem(at: url)
             }
         }
+        // One probe job per recognition run. The runtime emits the
+        // `stt_window_accuracy_probe` records for this id so the Apple baseline
+        // can be compared against Whisper before any windowing change is
+        // attempted. Released on every exit so a cancelled or failed run cannot
+        // leave retained window state behind.
+        let probeJobID = UUID()
+        defer { STTWindowAccuracyProbe.shared.finish(jobID: probeJobID) }
 
         do {
             guard await SpeechPermissionService.requestSpeechRecognitionPermission() else {
@@ -178,7 +185,9 @@ extension ContentViewModel {
             let localeIdentifier = whisperRecognitionResolvedLocaleIdentifier()
             let output = try await appleSpeechTranscriberRecognitionRuntime.transcribe(
                 audioURL: extractionResult.audioURL,
-                requestedLocaleIdentifier: localeIdentifier
+                requestedLocaleIdentifier: localeIdentifier,
+                jobID: probeJobID,
+                mediaDurationSeconds: duration
             )
             try Task.checkCancellation()
 
@@ -236,6 +245,15 @@ extension ContentViewModel {
                 ),
                 "recognition_elapsed_sec": .double(output.elapsed),
                 "transcription_chunk_count": .int(output.chunks.count),
+                "produced_chunk_count": .int(output.producedChunkCount),
+                "analyzed_duration_sec": .double(output.analyzedDurationSeconds),
+                "confidence_attribute_requested": .bool(
+                    output.confidenceAttributeRequested
+                ),
+                "window_strategy": .string(
+                    AppleSpeechTranscriberRecognitionRuntime.windowStrategyLabel
+                ),
+                "probe_job_id": .string(probeJobID.uuidString),
                 "subtitle_count": .int(segments.count),
                 "status": .string("ok")
             ]

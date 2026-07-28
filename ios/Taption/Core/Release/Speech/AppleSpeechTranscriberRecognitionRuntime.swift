@@ -11,6 +11,36 @@ nonisolated struct AppleSpeechTranscriberRecognitionOutput: Equatable, Sendable 
     let assetStatusBeforeRecognition: String
     let installedAssetsDuringRecognition: Bool
     let elapsed: TimeInterval
+    /// Final results the analyzer published, before `finalizedChunks` sorting and
+    /// de-duplication. The gap between this and `chunks.count` is what the app
+    /// discarded, and it feeds `stt_window_accuracy_probe`.
+    let producedChunkCount: Int
+    /// Media seconds the analyzer was given, measured from the audio file itself.
+    let analyzedDurationSeconds: TimeInterval
+    /// Whether the transcriber preset asked for per-token confidence. When this
+    /// is false, `mean_confidence` in the probe has no samples and the drift
+    /// indicator is unavailable for this engine.
+    let confidenceAttributeRequested: Bool
+
+    init(
+        chunks: [AppleSpeechTranscriptionChunk],
+        resolvedLocaleIdentifier: String,
+        assetStatusBeforeRecognition: String,
+        installedAssetsDuringRecognition: Bool,
+        elapsed: TimeInterval,
+        producedChunkCount: Int = 0,
+        analyzedDurationSeconds: TimeInterval = 0,
+        confidenceAttributeRequested: Bool = false
+    ) {
+        self.chunks = chunks
+        self.resolvedLocaleIdentifier = resolvedLocaleIdentifier
+        self.assetStatusBeforeRecognition = assetStatusBeforeRecognition
+        self.installedAssetsDuringRecognition = installedAssetsDuringRecognition
+        self.elapsed = elapsed
+        self.producedChunkCount = producedChunkCount
+        self.analyzedDurationSeconds = analyzedDurationSeconds
+        self.confidenceAttributeRequested = confidenceAttributeRequested
+    }
 }
 
 nonisolated enum AppleSpeechTranscriberRecognitionError: Error, Equatable, Sendable {
@@ -44,10 +74,68 @@ extension AppleSpeechTranscriberRecognitionError: LocalizedError {
     }
 }
 
+/// Apple `SpeechAnalyzer` + `SpeechTranscriber` runtime for 자동 자막.
+///
+/// ## Long-form windowing — what this API actually allows (iOS 26.5 SDK)
+///
+/// Verified against
+/// `iPhoneOS26.5.sdk/System/Library/Frameworks/Speech.framework/Modules/Speech.swiftmodule/arm64e-apple-ios.swiftinterface`
+/// and https://developer.apple.com/documentation/speech/speechanalyzer .
+///
+/// Today this runtime hands Apple the whole file and Apple does all long-form
+/// segmentation internally; `result.range` is the only window information the
+/// app ever sees. These are the control points that exist if that is ever
+/// changed, and the ones that do not:
+///
+/// 1. **Restarting the analyzer per window — available.**
+///    `start(inputSequence:)` / `start(inputAudioFile:finishAfterFile:)` may be
+///    called again: "This method stops the autonomous analysis of the previous
+///    input sequence." and "To end the analysis of that input only and start
+///    analysis of different input, call one of the `start` methods again."
+///    A *fresh* `SpeechAnalyzer` + `SpeechTranscriber` per window is what resets
+///    decoder context; reusing one analyzer across `start` calls does not.
+///
+/// 2. **Splitting the audio feed — available, and it is the only way to keep
+///    absolute media time.** `AnalyzerInput(buffer:bufferStartTime:)` carries an
+///    explicit time-code: "When you resume analysis with a later
+///    `AVAudioPCMBuffer` buffer, you may need to supply the correct time-code to
+///    account for skipped audio. To do this, pass the time-code of the later
+///    buffer as the `bufferStartTime` parameter." Feeding a window through
+///    `start(inputSequence:)` with stamped buffers therefore yields
+///    `result.range` values already on the project timeline.
+///    Caveat: buffers must already be in a module-compatible format
+///    (`SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith:)`); the
+///    `AnalyzerInputConverter` helper in Apple's current docs is **not** in the
+///    26.5 SDK, so any buffer path must convert with `AVAudioConverter` itself.
+///
+/// 3. **Choosing the finalization boundary — available.** `finalize(through:)`
+///    forces results up to an exact time-code ("Finalizes up to and including the
+///    given time-code"), `finalizeAndFinish(through:)` ends the session there,
+///    and `cancelAnalysis(before:)` discards earlier work. That is precisely the
+///    hysteresis lever: feed window + overlap, finalize at the window edge.
+///
+/// 4. **Post-processing `result.range` — always available**, and it is what this
+///    file does now (`finalizedChunks`).
+///
+/// 5. **Not available:** there is no API to set Apple's internal long-form window
+///    length, no way to read where Apple placed its own seams, and no
+///    per-analyzer context reset short of building a new analyzer. The analyzer
+///    also "can only analyze one input sequence at a time", so windows must run
+///    sequentially unless separate analyzers are created (bounded by the system
+///    concurrent-analysis limit; `Options.ignoresResourceLimits` does not exist
+///    in the 26.5 SDK).
+///
+/// App-controlled windowing is therefore implementable, but it is not adopted
+/// here: replacing Apple's own long-form handling has to be proven better on a
+/// long real-speech fixture first, and no such fixture exists in this workspace.
+/// Until then this runtime measures the current path instead of changing it —
+/// see `STTWindowAccuracyProbe`.
 actor AppleSpeechTranscriberRecognitionRuntime {
     func transcribe(
         audioURL: URL,
-        requestedLocaleIdentifier: String
+        requestedLocaleIdentifier: String,
+        jobID: UUID = UUID(),
+        mediaDurationSeconds: TimeInterval = 0
     ) async throws -> AppleSpeechTranscriberRecognitionOutput {
         guard AppleSpeechTranscriberModelAvailability.currentStatus != .requiresIOS26 else {
             throw AppleSpeechTranscriberRecognitionError.requiresIOS26
@@ -56,7 +144,9 @@ actor AppleSpeechTranscriberRecognitionRuntime {
         if #available(iOS 26.0, *) {
             return try await transcribeOnIOS26(
                 audioURL: audioURL,
-                requestedLocaleIdentifier: requestedLocaleIdentifier
+                requestedLocaleIdentifier: requestedLocaleIdentifier,
+                jobID: jobID,
+                requestedMediaDurationSeconds: mediaDurationSeconds
             )
         }
         #endif
@@ -67,7 +157,9 @@ actor AppleSpeechTranscriberRecognitionRuntime {
     @available(iOS 26.0, *)
     private func transcribeOnIOS26(
         audioURL: URL,
-        requestedLocaleIdentifier: String
+        requestedLocaleIdentifier: String,
+        jobID: UUID,
+        requestedMediaDurationSeconds: TimeInterval
     ) async throws -> AppleSpeechTranscriberRecognitionOutput {
         guard SpeechTranscriber.isAvailable else {
             throw AppleSpeechTranscriberRecognitionError.frameworkUnavailable
@@ -120,7 +212,9 @@ actor AppleSpeechTranscriberRecognitionRuntime {
                 resolvedLocaleIdentifier: supportedLocale.identifier,
                 assetStatusBeforeRecognition: Self.assetStatusLabel(initialAssetStatus),
                 installedAssetsDuringRecognition: installedAssetsDuringRecognition,
-                started: started
+                started: started,
+                jobID: jobID,
+                requestedMediaDurationSeconds: requestedMediaDurationSeconds
             )
             if reservedLocale {
                 _ = await AssetInventory.release(reservedLocale: supportedLocale)
@@ -142,7 +236,9 @@ actor AppleSpeechTranscriberRecognitionRuntime {
         resolvedLocaleIdentifier: String,
         assetStatusBeforeRecognition: String,
         installedAssetsDuringRecognition: Bool,
-        started: TimeInterval
+        started: TimeInterval,
+        jobID: UUID,
+        requestedMediaDurationSeconds: TimeInterval
     ) async throws -> AppleSpeechTranscriberRecognitionOutput {
         let analyzer = SpeechAnalyzer(
             modules: modules,
@@ -152,6 +248,7 @@ actor AppleSpeechTranscriberRecognitionRuntime {
             )
         )
         let audioFile = try AVAudioFile(forReading: audioURL)
+        let analyzedDuration = Self.duration(of: audioFile)
         let resultsTask = Task {
             var chunks: [AppleSpeechTranscriptionChunk] = []
             for try await result in transcriber.results {
@@ -166,6 +263,7 @@ actor AppleSpeechTranscriberRecognitionRuntime {
                         endTime: start + max(0, duration),
                         text: text,
                         isFinal: true,
+                        confidence: Self.meanConfidence(of: result.text),
                         backend: .speechTranscriber,
                         localeIdentifier: resolvedLocaleIdentifier
                     )
@@ -197,13 +295,62 @@ actor AppleSpeechTranscriberRecognitionRuntime {
         }
 
         let finalizedChunks = Self.finalizedChunks(chunks)
+        Self.recordWindowAccuracyProbe(
+            jobID: jobID,
+            producedChunks: chunks,
+            finalizedChunks: finalizedChunks,
+            mediaDurationSeconds: max(requestedMediaDurationSeconds, analyzedDuration)
+        )
         return AppleSpeechTranscriberRecognitionOutput(
             chunks: finalizedChunks,
             resolvedLocaleIdentifier: resolvedLocaleIdentifier,
             assetStatusBeforeRecognition: assetStatusBeforeRecognition,
             installedAssetsDuringRecognition: installedAssetsDuringRecognition,
-            elapsed: max(0, ProcessInfo.processInfo.systemUptime - started)
+            elapsed: max(0, ProcessInfo.processInfo.systemUptime - started),
+            producedChunkCount: chunks.count,
+            analyzedDurationSeconds: analyzedDuration,
+            confidenceAttributeRequested: Self.presetRequestsConfidence
         )
+    }
+
+    @available(iOS 26.0, *)
+    private nonisolated static var presetRequestsConfidence: Bool {
+        SpeechTranscriber.Preset.timeIndexedTranscriptionWithAlternatives
+            .attributeOptions
+            .contains(.transcriptionConfidence)
+    }
+
+    /// Length-weighted mean of the per-run confidence attribute.
+    ///
+    /// Read defensively: the attribute is only present when the active preset
+    /// asked for `.transcriptionConfidence`, and reading a missing
+    /// `AttributedStringKey` simply yields `nil`. Nothing about the recognition
+    /// configuration is changed to obtain it, so this cannot alter transcription
+    /// output; when the attribute is absent the probe reports zero confidence
+    /// samples instead of inventing a number.
+    @available(iOS 26.0, *)
+    private nonisolated static func meanConfidence(
+        of text: AttributedString
+    ) -> Double? {
+        var weightedSum: Double = 0
+        var totalWeight: Double = 0
+        for run in text.runs {
+            guard let confidence = run[
+                AttributeScopes.SpeechAttributes.ConfidenceAttribute.self
+            ], confidence.isFinite else { continue }
+            let weight = Double(text[run.range].characters.count)
+            guard weight > 0 else { continue }
+            weightedSum += confidence * weight
+            totalWeight += weight
+        }
+        guard totalWeight > 0 else { return nil }
+        return weightedSum / totalWeight
+    }
+
+    private nonisolated static func duration(of audioFile: AVAudioFile) -> TimeInterval {
+        let sampleRate = audioFile.processingFormat.sampleRate
+        guard sampleRate > 0 else { return 0 }
+        return max(0, Double(audioFile.length) / sampleRate)
     }
 
     @available(iOS 26.0, *)
@@ -254,5 +401,71 @@ actor AppleSpeechTranscriberRecognitionRuntime {
                 ].joined(separator: "|")
                 return seen.insert(key).inserted
             }
+    }
+
+    /// The 자동 자막 window strategy label for this engine. Apple owns the
+    /// segmentation; the app supplies none.
+    nonisolated static let windowStrategyLabel = "apple_internal_long_form"
+
+    nonisolated static func probeCue(
+        _ chunk: AppleSpeechTranscriptionChunk
+    ) -> STTWindowAccuracyProbeCue {
+        STTWindowAccuracyProbeCue(
+            start: chunk.startTime,
+            end: chunk.endTime,
+            text: chunk.text,
+            confidence: chunk.confidence
+        )
+    }
+
+    /// Baseline measurement for the Apple path.
+    ///
+    /// `SpeechTranscriber` never reports where it placed its own long-form
+    /// boundaries, so there are no engine windows to report. The transcript is
+    /// instead bucketed onto a fixed analysis grid the same length as the
+    /// Whisper window, and every record is tagged `window_source =
+    /// measurement_grid` so no reader mistakes a bucket edge for a decode edge.
+    /// What the grid does measure honestly is *where along a long media file*
+    /// duplicates, drops and low confidence concentrate — which is the owner's
+    /// actual report ("accuracy falls off as the video gets longer").
+    nonisolated static func recordWindowAccuracyProbe(
+        jobID: UUID,
+        producedChunks: [AppleSpeechTranscriptionChunk],
+        finalizedChunks: [AppleSpeechTranscriptionChunk],
+        mediaDurationSeconds: TimeInterval,
+        probe: STTWindowAccuracyProbe = .shared
+    ) {
+        let producedCues = producedChunks.map(probeCue)
+        let mergedCues = finalizedChunks.map(probeCue)
+        let measuredDuration = max(
+            mediaDurationSeconds,
+            mergedCues.map(\.end).max() ?? 0
+        )
+        let grid = STTWindowAccuracyProbeStatistics.measurementGrid(
+            mediaDuration: measuredDuration
+        )
+        for window in grid {
+            probe.record(
+                jobID: jobID,
+                engine: .apple,
+                modelID: WhisperRecognitionModelID.appleSpeechTranscriber.rawValue,
+                windowStrategy: windowStrategyLabel,
+                windowSource: .measurementGrid,
+                windowDurationSeconds: window.duration,
+                vadWindowPolicy: "engine_internal",
+                plannedWindowCount: grid.count,
+                window: window,
+                producedCues: STTWindowAccuracyProbeStatistics.cues(
+                    producedCues,
+                    intersecting: window
+                ),
+                mergedCues: STTWindowAccuracyProbeStatistics.cues(
+                    mergedCues,
+                    intersecting: window
+                ),
+                mediaDurationSeconds: measuredDuration
+            )
+        }
+        probe.finish(jobID: jobID)
     }
 }
