@@ -40,7 +40,9 @@ struct EditorAccentCyanSweepSourceTests {
         let zoomBadge = try fileText(appSource("UI/Release/VideoTimelinePanels.swift"))
         #expect(zoomBadge.contains("editorInterfaceSettings.palette.infoAccentColor"))
 
-        let scrollbar = try fileText(appSource("UI/Release/SubtitleEditorPanelView.swift"))
+        let scrollbar = try fileText(
+            appSource("UI/Release/SubtitleEditorViewportAndScrollSupport.swift")
+        )
         #expect(scrollbar.contains("uiView.thumbColor = UIColor(editorInterfaceSettings.palette.infoAccentColor)"))
 
         let splitPopup = try fileText(appSource("UI/Release/TouchWidgetPopupViews.swift"))

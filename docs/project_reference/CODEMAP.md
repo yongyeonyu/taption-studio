@@ -140,6 +140,9 @@
     active edit target covers stale retained text and owns one top-aligned text
     surface
 - `ios/Taption/UI/Release/SubtitleEditorPanelView.swift`
+- `ios/Taption/UI/Release/SubtitleEditorViewportAndScrollSupport.swift`
+  - subtitle editor viewport index cache, materialized-window resolution,
+    always-visible scrollbar and UIKit scroll-view attachment
 - `ios/Taption/UI/Release/SubtitleEditorScrubTranscriptSurface.swift`
   - retained UIKit subtitle transcript used during normal-mode timeline
     navigation; precomputed row presentations, lightweight drawing cells and
