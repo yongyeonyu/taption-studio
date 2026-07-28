@@ -146,8 +146,12 @@ proof and logs in Git or `ios/Reports/`.
   relink, single-track clip order/in-out points and first/middle/last editable
   caption text/timing. Do not claim external-app compatibility from local
   schema tests alone.
-- Approve the bundled permissive notice set for codecs, Whisper/VAD and the
-  first-party diarization disclosure in release evidence.
+- Review and approve the build 651 codec/Whisper/VAD notice packet at
+  `ios/Reports/ValidationEvidence/software_codec_release_approval_packet.json`.
+  The pinned source/framework hashes, all 17 source and bundled notice files,
+  notice index, app Help disclosure and no-VLC/FFmpeg gate pass. Owner/legal
+  license approval, binary-size approval, App Store dependency-risk approval,
+  current-device AV1 proof and final release-ready intent remain open.
 - Complete iPad+iPhone release-quality checks, privacy/support URLs, screenshots
   and paid-upfront App Store metadata.
 

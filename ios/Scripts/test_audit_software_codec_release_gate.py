@@ -92,8 +92,20 @@ class SoftwareCodecReleaseGateAuditTests(unittest.TestCase):
         self.assertTrue(result["gates"]["source_hashes_match"])
         self.assertTrue(result["gates"]["framework_hashes_match"])
         self.assertTrue(result["gates"]["framework_bundle_metadata_present"])
+        self.assertTrue(result["gates"]["notice_manifest_covers_source_directory"])
+        self.assertTrue(result["gates"]["notice_index_complete"])
         self.assertTrue(result["gates"]["no_vlc_or_ffmpeg_runtime"])
         self.assertEqual(result["facts"]["forbidden_graph_tokens"], [])
+        for notice_name in [
+            "WebRTCAPM-LICENSE.txt",
+            "WebRTCAPM-PATENTS.txt",
+            "WebRTCAPM-Abseil-LICENSE.txt",
+            "WebRTCAPM-RNNoise-LICENSE.txt",
+        ]:
+            self.assertIn(
+                f"ios/Taption/Resources/ThirdPartyNotices/{notice_name}",
+                result["facts"]["notice_files"],
+            )
 
     def test_require_release_ready_stays_open_until_new_runtime_approvals_and_device_proof(self) -> None:
         completed = run_audit("--require-release-ready")
@@ -121,6 +133,8 @@ class SoftwareCodecReleaseGateAuditTests(unittest.TestCase):
             "framework_hashes_match",
             "framework_bundle_metadata_present",
             "notice_files_present",
+            "notice_manifest_covers_source_directory",
+            "notice_index_complete",
             "no_vlc_or_ffmpeg_runtime",
             "license_notice_approved",
             "binary_size_review_approved",
@@ -142,7 +156,7 @@ class SoftwareCodecReleaseGateAuditTests(unittest.TestCase):
             complete_result = json.loads(complete.stdout)
             self.assertTrue(complete_result["gates"]["artifact_notice_files_present"])
 
-            missing_name = "Argmax-OSS-NOTICES.txt"
+            missing_name = "WebRTCAPM-RNNoise-LICENSE.txt"
             (artifact_root / missing_name).unlink()
             incomplete = run_audit("--artifact-root", str(artifact_root))
             incomplete_result = json.loads(incomplete.stdout)
@@ -151,6 +165,33 @@ class SoftwareCodecReleaseGateAuditTests(unittest.TestCase):
         self.assertIn(
             missing_name,
             incomplete_result["gate_details"]["artifact_notice_files_present"]["missing_files"],
+        )
+
+    def test_notice_index_must_disclose_first_party_diarization_boundary(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.write_fixture_repo(root, include_codec_surface=True)
+            index_path = (
+                root
+                / "ios/Taption/Resources/ThirdPartyNotices/"
+                "Taption-Third-Party-Notice-Index.txt"
+            )
+            index_text = index_path.read_text(encoding="utf-8")
+            index_path.write_text(
+                index_text.replace(
+                    "or download diarization weights",
+                    "uses only local resources",
+                ),
+                encoding="utf-8",
+            )
+
+            completed = run_audit_for_repo(root)
+
+        result = json.loads(completed.stdout)
+        self.assertFalse(result["gates"]["notice_index_complete"])
+        self.assertIn(
+            "does not link a third-party diarization library or download diarization weights",
+            result["gate_details"]["notice_index_complete"]["missing_tokens"],
         )
 
     def test_ignores_approval_marker_strings_without_structured_evidence(self) -> None:

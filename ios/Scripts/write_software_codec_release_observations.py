@@ -44,10 +44,13 @@ def human_size(byte_count: int | None) -> str | None:
     return f"{byte_count}B"
 
 
-def run_codec_audit(repo_root: Path) -> dict[str, Any]:
+def run_codec_audit(repo_root: Path, artifact_root: Path | None) -> dict[str, Any]:
     script = Path(__file__).with_name("audit_software_codec_release_gate.py")
+    command = [sys.executable, str(script), "--repo-root", str(repo_root)]
+    if artifact_root is not None:
+        command += ["--artifact-root", str(artifact_root)]
     completed = subprocess.run(
-        [sys.executable, str(script), "--repo-root", str(repo_root)],
+        command,
         check=False,
         text=True,
         capture_output=True,
@@ -67,8 +70,9 @@ def write_observations(repo_root: Path, artifact_root: Path | None, output: Path
     repo_root = repo_root.resolve()
     resolved_artifact_root = artifact_root.expanduser().resolve() if artifact_root else None
     artifact_size = directory_size(resolved_artifact_root)
-    audit = run_codec_audit(repo_root)
+    audit = run_codec_audit(repo_root, resolved_artifact_root)
     facts = audit.get("facts", {}) if isinstance(audit.get("facts"), dict) else {}
+    gates = audit.get("gates", {}) if isinstance(audit.get("gates"), dict) else {}
     payload: dict[str, Any] = {
         "schema_version": 2,
         "generated_by": "ios/Scripts/write_software_codec_release_observations.py",
@@ -85,6 +89,12 @@ def write_observations(repo_root: Path, artifact_root: Path | None, output: Path
         "source_archives": facts.get("source_archives", {}),
         "framework_binaries": facts.get("framework_binaries", {}),
         "notice_files": facts.get("notice_files", {}),
+        "notice_manifest_covers_source_directory": gates.get(
+            "notice_manifest_covers_source_directory"
+        ),
+        "notice_index_complete": gates.get("notice_index_complete"),
+        "artifact_notice_files": facts.get("artifact_notice_files"),
+        "artifact_notice_files_present": gates.get("artifact_notice_files_present"),
         "forbidden_graph_tokens": facts.get("forbidden_graph_tokens", []),
         "forbidden_source_refs": facts.get("forbidden_source_refs", {}),
         "artifact_root": str(resolved_artifact_root) if resolved_artifact_root else None,

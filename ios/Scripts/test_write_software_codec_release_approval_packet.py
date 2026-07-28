@@ -29,7 +29,9 @@ class SoftwareCodecReleaseApprovalPacketTests(unittest.TestCase):
         help_dir.mkdir(parents=True, exist_ok=True)
         (help_dir / "HelpContent.swift").write_text(
             "Open Source Notices dav1d 1.5.2 libwebm 1.0.0.32 libvpx 1.15.2 "
-            "Opus 1.5.2 BSD 2-Clause BSD 3-Clause AOM Patent License\n",
+            "Opus 1.5.2 BSD 2-Clause BSD 3-Clause AOM Patent License "
+            "WhisperKit Argmax OSS 1.0.0 OpenAI Whisper libfvad first-party code "
+            "no third-party diarization library\n",
             encoding="utf-8",
         )
         codec_dir = root / "ios/Taption/Core/Release/Media"

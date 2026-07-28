@@ -81,6 +81,10 @@ NOTICE_FILES = [
     "ios/Taption/Resources/ThirdPartyNotices/OpenAI-Whisper-MIT.txt",
     "ios/Taption/Resources/ThirdPartyNotices/libfvad-BSD-3-Clause.txt",
     "ios/Taption/Resources/ThirdPartyNotices/libfvad-PATENTS.txt",
+    "ios/Taption/Resources/ThirdPartyNotices/WebRTCAPM-LICENSE.txt",
+    "ios/Taption/Resources/ThirdPartyNotices/WebRTCAPM-PATENTS.txt",
+    "ios/Taption/Resources/ThirdPartyNotices/WebRTCAPM-Abseil-LICENSE.txt",
+    "ios/Taption/Resources/ThirdPartyNotices/WebRTCAPM-RNNoise-LICENSE.txt",
     "ios/Taption/Resources/ThirdPartyNotices/dav1d-BSD-2-Clause.txt",
     "ios/Taption/Resources/ThirdPartyNotices/AOM-Patent-License-1.0.txt",
     "ios/Taption/Resources/ThirdPartyNotices/libvpx-BSD-3-Clause.txt",
@@ -290,6 +294,34 @@ def audit(repo_root: Path, artifact_root: Path | None, evidence_file: Path | Non
         relative_path: (repo_root / relative_path).is_file()
         for relative_path in NOTICE_FILES
     }
+    notice_directory = repo_root / "ios/Taption/Resources/ThirdPartyNotices"
+    if notice_directory.is_dir():
+        discovered_notice_files = sorted(
+            str(path.relative_to(repo_root))
+            for path in notice_directory.iterdir()
+            if path.is_file() and not path.name.startswith(".")
+        )
+    else:
+        discovered_notice_files = []
+    untracked_notice_files = sorted(set(discovered_notice_files) - set(NOTICE_FILES))
+    notice_index_path = (
+        repo_root
+        / "ios/Taption/Resources/ThirdPartyNotices/Taption-Third-Party-Notice-Index.txt"
+    )
+    notice_index_text = read_text(notice_index_path)
+    normalized_notice_index_text = " ".join(notice_index_text.split())
+    required_notice_index_tokens = [
+        Path(relative_path).name
+        for relative_path in NOTICE_FILES
+        if Path(relative_path).name != notice_index_path.name
+    ] + [
+        "first-party code",
+        "does not link a third-party diarization library or download diarization weights",
+    ]
+    missing_notice_index_tokens = [
+        token for token in required_notice_index_tokens
+        if token not in normalized_notice_index_text
+    ]
     artifact_notices = (
         {
             Path(relative_path).name: (artifact_root / Path(relative_path).name).is_file()
@@ -344,6 +376,9 @@ def audit(repo_root: Path, artifact_root: Path | None, evidence_file: Path | Non
         "framework_binaries": framework_binaries,
         "framework_bundle_metadata": framework_metadata,
         "notice_files": notices,
+        "discovered_notice_files": discovered_notice_files,
+        "untracked_notice_files": untracked_notice_files,
+        "missing_notice_index_tokens": missing_notice_index_tokens,
         "artifact_notice_files": artifact_notices,
         "package_graph_present": package_graph_present,
         "imports_present": imports_present,
@@ -366,6 +401,11 @@ def audit(repo_root: Path, artifact_root: Path | None, evidence_file: Path | Non
         "framework_hashes_match": binary_integrity,
         "framework_bundle_metadata_present": framework_metadata_present,
         "notice_files_present": notices_present,
+        "notice_manifest_covers_source_directory": (
+            not untracked_notice_files
+            and set(discovered_notice_files) == set(NOTICE_FILES)
+        ),
+        "notice_index_complete": not missing_notice_index_tokens,
         "package_graph_present": package_graph_present,
         "codec_imports_present": imports_present,
         "no_vlc_or_ffmpeg_runtime": no_forbidden_runtime,
@@ -381,6 +421,14 @@ def audit(repo_root: Path, artifact_root: Path | None, evidence_file: Path | Non
             "actual": evidence.get("codec_runtime"),
         },
         "app_help_notice_present": {"missing_tokens": missing_help_tokens},
+        "notice_manifest_covers_source_directory": {
+            "untracked_notice_files": untracked_notice_files,
+            "declared_notice_files": NOTICE_FILES,
+            "discovered_notice_files": discovered_notice_files,
+        },
+        "notice_index_complete": {
+            "missing_tokens": missing_notice_index_tokens,
+        },
         "artifact_notice_files_present": {
             "missing_files": (
                 sorted(name for name, present in artifact_notices.items() if not present)
