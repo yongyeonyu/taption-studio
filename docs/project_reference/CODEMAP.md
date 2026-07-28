@@ -169,8 +169,10 @@
     cache/extraction belongs to MediaSessionOwner, displayed results feed
     render/document owners, and automation rows belong to DiagnosticsOwner
 - `ios/Taption/UI/Release/ContentViewModel+WaveformProjectPersistence.swift`
-  - durable project waveform-peak asset writes and background persistence
-    scheduling
+  - durable project waveform-peak asset writes during explicit persistence
+- `ios/Taption/UI/Release/ContentViewModel+WaveformProjectPersistenceScheduling.swift`
+  - immutable post-load peak capture plus detached encoding, hashing and atomic
+    project writes
 - `ios/Taption/UI/Release/ContentViewModel+WaveformVADProjectPersistence.swift`
   - combined waveform/VAD cache asset writes into the project bundle
 - `ios/Taption/UI/Release/ContentViewModel+WaveformProjectSavePreparation.swift`
