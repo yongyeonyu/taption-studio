@@ -245,7 +245,9 @@ struct MediaAttachAutoAnalysisTests {
     }
 
     @Test func explicitVADRunStillHonorsAutoCutBoundaryToggle() throws {
-        let source = try Self.sourceText("Taption/UI/Release/ContentViewModel+Waveform.swift")
+        let source = try Self.sourceText(
+            "Taption/UI/Release/ContentViewModel+ManualMediaAnalysis.swift"
+        )
         let body = try Self.sourceSlice(
             in: source,
             from: "func startManualVADCutBoundaryDetectionIfPossible(",

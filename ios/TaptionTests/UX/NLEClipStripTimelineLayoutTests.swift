@@ -952,7 +952,9 @@ struct NLEClipStripTimelineLayoutTests {
     }
 
     @Test func manualVADCutBoundaryScanVerifiesCandidatesBeforeMerge() throws {
-        let source = try sourceText("Taption/UI/Release/ContentViewModel+Waveform.swift")
+        let source = try sourceText(
+            "Taption/UI/Release/ContentViewModel+ManualMediaAnalysis.swift"
+        )
         let body = try sourceSlice(
             in: source,
             from: "let previousExactCount = self.timelineCutBoundaryCandidates.exactCount",
@@ -974,7 +976,9 @@ struct NLEClipStripTimelineLayoutTests {
     }
 
     @Test func clipAnalysisDisplaysEachResolvedCutBeforeFinalReconciliation() throws {
-        let source = try sourceText("Taption/UI/Release/ContentViewModel+Waveform.swift")
+        let source = try sourceText(
+            "Taption/UI/Release/ContentViewModel+ManualMediaAnalysis.swift"
+        )
         let detectorCall = try sourceSlice(
             in: source,
             from: "let result = await VideoCutBoundaryBackgroundDetector.detectPreciseClipCuts(",

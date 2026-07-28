@@ -301,6 +301,7 @@ OWNER_RULES = [
             "ios/Taption/Core/Release/Media/WaveformAsyncLoader.swift",
             "ios/Taption/Core/Release/Media/WaveformSpeechRegionAsyncLoader.swift",
             "ios/Taption/Core/Release/Media/AudioSpeechRegionExtractor.swift",
+            "ios/Taption/UI/Release/ContentViewModel+ManualMediaAnalysis.swift",
             "ios/Taption/UI/Release/ContentViewModel+Waveform.swift",
             "ios/TaptionTests/UI/ContentViewModelTests+VoiceInput.swift",
         ),
