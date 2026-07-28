@@ -306,6 +306,7 @@ class ChangedFeatureDeviceValidationTests(unittest.TestCase):
             "ios/Taption/UI/Release/ContentViewModel+WaveformProjectPersistence.swift",
             "ios/Taption/UI/Release/ContentViewModel+WaveformProjectFileRestore.swift",
             "ios/Taption/UI/Release/ContentViewModel+WaveformProjectRestore.swift",
+            "ios/Taption/UI/Release/ContentViewModel+WaveformProjectRestoreResultApplication.swift",
         )
         for changed_file in changed_files:
             with self.subTest(changed_file=changed_file), tempfile.TemporaryDirectory() as temp:

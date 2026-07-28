@@ -185,7 +185,9 @@
     bundle restoration
 - `ios/Taption/UI/Release/ContentViewModel+WaveformProjectRestore.swift`
   - synchronous exact-fingerprint project-bundle validation, fail-closed
-    restore and result application
+    asset loading and restore orchestration
+- `ios/Taption/UI/Release/ContentViewModel+WaveformProjectRestoreResultApplication.swift`
+  - restored waveform publication plus restored/fallback diagnostics
 - `ios/Taption/UI/Release/ContentViewModel+WaveformProjectRestorePreparation.swift`
   - project-bundle reading, hashing, decoding and result construction away from
     MainActor; live extraction remains in
