@@ -8,7 +8,6 @@ private struct SegmentTimelineStaticTextBody: View, Equatable {
     let hasRecognizedVoiceInputText: Bool
     let edgeInset: CGFloat
     let editorInterfaceSettings: EditorInterfaceSettings
-    var isTopAligned = false
 
     var body: some View {
         TimelineSubtitleSegmentTextContentView(
@@ -17,7 +16,12 @@ private struct SegmentTimelineStaticTextBody: View, Equatable {
             hasUnsavedTextChange: hasUnsavedTextChange,
             hasRecognizedVoiceInputText: hasRecognizedVoiceInputText,
             edgeInset: edgeInset,
-            isTopAligned: isTopAligned
+            // Fixed, never selection-dependent. This surface is painted over
+            // the retained raster, which is always top-aligned at
+            // `SegmentTimelineStaticTextGeometry.topInset`; deriving either
+            // value from the edit session made the text pop on selection.
+            isTopAligned: true,
+            topInset: SegmentTimelineStaticTextGeometry.topInset
         )
         .environment(\.editorInterfaceSettings, editorInterfaceSettings)
     }
@@ -690,18 +694,19 @@ struct SegmentTimelineBlockView: View, Equatable {
                         hasUnsavedTextChange: hasUnsavedTextChange,
                         hasRecognizedVoiceInputText: hasRecognizedVoiceInputText,
                         edgeInset: edgeInset,
-                        editorInterfaceSettings: editorInterfaceSettings,
-                        isTopAligned: isEditingSessionTarget
+                        editorInterfaceSettings: editorInterfaceSettings
                     )
                     .equatable()
                 }
             }
+            // Fixed alignment. The static text surface already expands to the
+            // full block, so this only positions the text input, which is
+            // top-anchored in every state. Flipping it with the edit session
+            // moved the text when a segment was merely selected.
             .frame(
                 maxWidth: .infinity,
                 maxHeight: .infinity,
-                alignment: coversRetainedTextForEditingSession
-                    ? .topLeading
-                    : .leading
+                alignment: .topLeading
             )
         }
     }

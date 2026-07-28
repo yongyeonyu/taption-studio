@@ -1056,8 +1056,11 @@ struct WaveformPanelView: View {
     // MARK: - Clip-boundary trim ghost (owner 2026-07-11)
 
     /// The selected-clip trim preview keeps the real clip box fixed and marks
-    /// the frame-quantized destination with the same red dashed boundary used
-    /// by segment movement. The model commits only on release.
+    /// the frame-quantized destination with the same red dashed boundary the
+    /// subtitle arrow/diamond moves draw through
+    /// `SubtitleBoundarySnapFeedbackView`; both read their color, width and
+    /// dash from `TimelineDestinationGuideVisual`. The model commits only on
+    /// release, but the guide itself moves on every drag input frame.
     @ViewBuilder
     private func nleClipTrimGhostOverlay(
         ghost: NLEClipTrimGhostPreview,
@@ -1068,11 +1071,14 @@ struct WaveformPanelView: View {
         waveformHeight: CGFloat
     ) -> some View {
         let resolvedTotalFrames = max(totalFrames, blocks.map(\.timelineEndFrame).max() ?? 1)
-        let ghostX = NLEClipStripTimelineLayout.contentX(
-            forFrame: ghost.boundaryFrame,
-            totalFrames: resolvedTotalFrames,
-            contentWidth: layout.contentWidth,
-            viewportWidth: layout.viewportWidth
+        let ghostX = TimelineDestinationGuideVisual.pixelAlignedX(
+            NLEClipStripTimelineLayout.contentX(
+                forFrame: ghost.boundaryFrame,
+                totalFrames: resolvedTotalFrames,
+                contentWidth: layout.contentWidth,
+                viewportWidth: layout.viewportWidth
+            ),
+            displayScale: displayScale
         )
         let centerY = waveformTopY + waveformHeight / 2
 
@@ -1080,11 +1086,14 @@ struct WaveformPanelView: View {
         // white while the ghost shows the destination, so the drag reads
         // from → to — identical to the KPD-147 arrow ghost.
         if let originFrame = clipTrimGhostOriginFrame(ghost: ghost, blocks: blocks) {
-            let originX = NLEClipStripTimelineLayout.contentX(
-                forFrame: originFrame,
-                totalFrames: resolvedTotalFrames,
-                contentWidth: layout.contentWidth,
-                viewportWidth: layout.viewportWidth
+            let originX = TimelineDestinationGuideVisual.pixelAlignedX(
+                NLEClipStripTimelineLayout.contentX(
+                    forFrame: originFrame,
+                    totalFrames: resolvedTotalFrames,
+                    contentWidth: layout.contentWidth,
+                    viewportWidth: layout.viewportWidth
+                ),
+                displayScale: displayScale
             )
             Rectangle()
                 .fill(Color.white.opacity(PlayheadCutBoundaryArrowMetrics.originMarkerOpacity))
@@ -1099,11 +1108,12 @@ struct WaveformPanelView: View {
             path.addLine(to: CGPoint(x: ghostX, y: waveformTopY + waveformHeight))
         }
             .stroke(
-                editorInterfaceSettings.palette.destructiveAccent.opacity(0.98),
+                editorInterfaceSettings.palette.destructiveAccent
+                    .opacity(TimelineDestinationGuideVisual.strokeOpacity),
                 style: StrokeStyle(
-                    lineWidth: 2.2,
+                    lineWidth: TimelineDestinationGuideVisual.lineWidth,
                     lineCap: .round,
-                    dash: [5, 4]
+                    dash: TimelineDestinationGuideVisual.dash
                 )
             )
             .allowsHitTesting(false)

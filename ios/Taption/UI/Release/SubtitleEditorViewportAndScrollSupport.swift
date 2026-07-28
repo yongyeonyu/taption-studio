@@ -20,6 +20,16 @@ final class SubtitleEditorViewportWindowCache: ObservableObject {
     private var exactIndexBuildTask: Task<SubtitleEditorViewportIndexBuildResult, Never>?
     private var exactIndexBuildGeneration = 0
 
+    /// Bumped every time a width-aware exact index replaces the synchronous
+    /// approximate one. The approximate index counts explicit newlines only,
+    /// so a row that soft-wraps is one line too short until this lands.
+    /// Surfaces that snapshot row heights (the retained scrub transcript) must
+    /// fold this into their layout key, otherwise they keep drawing the
+    /// approximate heights while the shipping list has already switched to the
+    /// exact ones — which reads as the editor changing between scrolling and
+    /// resting.
+    private(set) var installedIndexGeneration = 0
+
     var contentHeight: CGFloat {
         index.contentHeight
     }
@@ -210,6 +220,9 @@ final class SubtitleEditorViewportWindowCache: ObservableObject {
                 rowOffsets: result.rowOffsets,
                 rowIndexByID: result.rowIndexByID
             )
+            self.installedIndexGeneration = self.installedIndexGeneration == Int.max
+                ? 0
+                : self.installedIndexGeneration + 1
             self.retainedRange = nil
             self.exactIndexBuildTask = nil
             AutomationLogger.shared.log(

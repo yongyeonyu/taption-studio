@@ -321,33 +321,43 @@ struct SubtitleBoundarySnapFeedback: Equatable, Sendable {
     }
 }
 
+/// Red dashed destination guide for subtitle boundary moves — both the arrow
+/// handles and the diamond handles. Owner directive 2026-07-28 restored this
+/// to the destructive (red) accent at a one-point screen-space width; it had
+/// drifted onto the `accentAlert` family, which most palettes render orange.
+/// Style constants are shared with the clip trim ghost in `WaveformPanelView`
+/// through `TimelineDestinationGuideVisual` so the two cannot desync again.
 struct SubtitleBoundarySnapFeedbackView: View {
     let xPosition: CGFloat
     let topY: CGFloat
     let bottomY: CGFloat
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    @Environment(\.displayScale) private var displayScale
 
     var body: some View {
-        let quality = AdaptiveResourceGovernor.shared.currentBudget.editorPresentationQuality
         let height = max(1, bottomY - topY)
-        let accent = editorInterfaceSettings.palette.accentAlert.opacity(0.94)
+        let lineWidth = TimelineDestinationGuideVisual.lineWidth
+        let accent = editorInterfaceSettings.palette.destructiveAccent
+            .opacity(TimelineDestinationGuideVisual.strokeOpacity)
         Path { path in
-            path.move(to: CGPoint(x: 0.4, y: 0))
-            path.addLine(to: CGPoint(x: 0.4, y: height))
+            path.move(to: CGPoint(x: lineWidth / 2, y: 0))
+            path.addLine(to: CGPoint(x: lineWidth / 2, y: height))
         }
         .stroke(
             accent,
-            style: StrokeStyle(lineWidth: 2.2, lineCap: .round, dash: [5, 4])
+            style: StrokeStyle(
+                lineWidth: lineWidth,
+                lineCap: .round,
+                dash: TimelineDestinationGuideVisual.dash
+            )
         )
-        .frame(width: 2, height: height)
-        .position(x: xPosition, y: topY + height / 2)
-        .shadow(
-            color: quality.decorativeOverlayEffectsEnabled
-                ? accent.opacity(0.45 * quality.shadowOpacityMultiplier)
-                : .clear,
-            radius: quality.decorativeOverlayEffectsEnabled ? 1.5 : 0,
-            x: 0,
-            y: 0
+        .frame(width: lineWidth, height: height)
+        .position(
+            x: TimelineDestinationGuideVisual.pixelAlignedX(
+                xPosition,
+                displayScale: displayScale
+            ),
+            y: topY + height / 2
         )
         .allowsHitTesting(false)
         .accessibilityHidden(true)

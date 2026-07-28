@@ -231,12 +231,19 @@ final class SubtitleTimelineStaticTextRasterCache: ObservableObject {
                 .foregroundColor: textColor,
                 .paragraphStyle: paragraphStyle
             ]
-            let topInset: CGFloat = 6
-            let lineAdvance = fontSize + 3
+            // Shared with the SwiftUI surface that covers this raster while a
+            // segment owns the edit session. If these drift, selecting a
+            // segment makes its text jump.
+            let topInset = SegmentTimelineStaticTextGeometry.topInset
+            let lineAdvance = SegmentTimelineStaticTextGeometry
+                .lineAdvance(fontSize: fontSize)
             let maxTextWidth = max(1, size.width - primitive.edgeInset * 2)
             let maxY = size.height - topInset
             for (index, line) in primitive.displayLines.enumerated() {
-                let y = topInset + CGFloat(index) * lineAdvance
+                let y = SegmentTimelineStaticTextGeometry.lineTopY(
+                    index: index,
+                    fontSize: fontSize
+                )
                 guard y <= maxY else { break }
                 let rect = CGRect(
                     x: primitive.edgeInset,

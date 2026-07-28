@@ -7,6 +7,12 @@ struct SubtitleEditorScrubTranscriptLayoutKey: Equatable {
     let panelWidthPixels: Int
     let textSizeStep: Int
     let hidesTimeTags: Bool
+    /// Identifies which viewport index produced the row heights this surface
+    /// snapshotted. Without it the surface kept the synchronous approximate
+    /// heights forever, because the width-aware exact index installs
+    /// asynchronously and moves no other field in this key — so scrolling and
+    /// resting disagreed on row height.
+    let viewportIndexGeneration: Int
     let visualState: SubtitleEditorScrubTranscriptVisualStateKey
 }
 
@@ -115,6 +121,11 @@ private final class SubtitleEditorScrubTranscriptRowDrawingView: UIView {
         }
     }
 
+    /// Gap between the trailing-lane controls. The shipping SwiftUI row lays
+    /// its trailing controls out in an `HStack(spacing: 16)`; this surface
+    /// must use the same gap or the icons shift sideways at handoff.
+    private static let trailingLaneSpacing: CGFloat = 16
+
     private static let warningImage = UIImage(
         systemName: "exclamationmark.triangle.fill",
         withConfiguration: UIImage.SymbolConfiguration(
@@ -157,7 +168,22 @@ private final class SubtitleEditorScrubTranscriptRowDrawingView: UIView {
         context.fill(rect)
         if let rowOverlayColor = presentation.rowOverlayColor {
             rowOverlayColor.setFill()
-            context.fill(rect)
+            // The shipping row's background stops short of the trailing
+            // padding; filling the whole cell left a one-point band of
+            // alternating fill that appeared only while scrubbing.
+            context.fill(
+                CGRect(
+                    x: rect.minX,
+                    y: rect.minY,
+                    width: max(
+                        0,
+                        rect.width
+                            - SubtitleEditorPanelLayoutMetrics
+                                .rowContentTrailingPadding
+                    ),
+                    height: rect.height
+                )
+            )
         }
 
         let chromeFrame = SubtitleEditorScrubTranscriptFollowPolicy
@@ -218,10 +244,13 @@ private final class SubtitleEditorScrubTranscriptRowDrawingView: UIView {
         }
 
         let deleteSize = SubtitleEditorDeleteControlVisualContract.hitTargetSize
+        // Trailing lane geometry mirrors the shipping SwiftUI row: the delete
+        // control's right edge sits at `W - rowContentTrailingPadding - 2`,
+        // and every gap in the lane is the row HStack's 16pt spacing.
         let deleteFrame = CGRect(
             x: rect.maxX
                 - SubtitleEditorPanelLayoutMetrics.rowContentTrailingPadding
-                - 4
+                - 2
                 - deleteSize,
             y: (rect.height - deleteSize) / 2,
             width: deleteSize,
@@ -233,7 +262,7 @@ private final class SubtitleEditorScrubTranscriptRowDrawingView: UIView {
             enabled: showsFocusChrome && presentation.drawsSelectionChrome
         )
 
-        var trailingX = deleteFrame.minX - 12
+        var trailingX = deleteFrame.minX - Self.trailingLaneSpacing
         if let warningColor = presentation.warningColor {
             trailingX -= SubtitleEditorRowWarningPresentation.reservedWidth
             drawSymbol(
@@ -246,7 +275,7 @@ private final class SubtitleEditorScrubTranscriptRowDrawingView: UIView {
                     height: 14
                 )
             )
-            trailingX -= 8
+            trailingX -= Self.trailingLaneSpacing
         }
         if let markerColor = presentation.markerColor {
             trailingX -= SubtitleEditorRowWarningPresentation.reservedWidth
@@ -267,7 +296,7 @@ private final class SubtitleEditorScrubTranscriptRowDrawingView: UIView {
                     origin: CGPoint(x: trailingX + 8, y: rect.midY - 11)
                 )
             }
-            trailingX -= 8
+            trailingX -= Self.trailingLaneSpacing
         }
         if let editLogText = presentation.editLogText {
             let editLogFont = UIFont.systemFont(
@@ -439,12 +468,19 @@ private final class SubtitleEditorScrubTranscriptRowDrawingView: UIView {
                 roundedRect: badgeFrame,
                 cornerRadius: 3
             )
+            // Fill: alpha replaced, matching the shipping row, which fills an
+            // unassigned badge with plain white at this opacity rather than
+            // with the badge tint.
             badge.color.withAlphaComponent(
                 showsFocusChrome ? 0.18 : 0.10
             ).setFill()
             path.fill()
+            // Multiplied, not replaced. The shipping row applies these as
+            // SwiftUI `.opacity(_:)` on top of the badge color's own alpha, so
+            // replacing it made unassigned badges (white at 0.46) draw far
+            // brighter on this surface than on the shipping row.
             badge.color.withAlphaComponent(
-                showsFocusChrome ? 0.92 : 0.54
+                badge.color.cgColor.alpha * (showsFocusChrome ? 0.92 : 0.54)
             ).setStroke()
             path.lineWidth = showsFocusChrome ? 1.25 : 1
             if badge.isAssigned {
@@ -522,7 +558,12 @@ private final class SubtitleEditorScrubTranscriptRowDrawingView: UIView {
                 in: frame
             )
         let circle = UIBezierPath(ovalIn: visualFrame)
-        presentation.deleteFillColor.withAlphaComponent(alpha).setFill()
+        // The shipping row applies the disabled alpha *on top of* the fill's
+        // own opacity. Replacing the component instead made the enabled
+        // control fully opaque here and translucent there.
+        presentation.deleteFillColor
+            .withAlphaComponent(presentation.deleteFillColor.cgColor.alpha * alpha)
+            .setFill()
         circle.fill()
         if SubtitleEditorDeleteControlVisualContract.drawsBorder(
             isSelected: enabled
@@ -534,7 +575,9 @@ private final class SubtitleEditorScrubTranscriptRowDrawingView: UIView {
         let symbolSize = SubtitleEditorDeleteControlVisualContract.symbolSize
         drawSymbol(
             Self.deleteImage,
-            color: presentation.deleteSymbolColor.withAlphaComponent(alpha),
+            color: presentation.deleteSymbolColor.withAlphaComponent(
+                presentation.deleteSymbolColor.cgColor.alpha * alpha
+            ),
             in: CGRect(
                 x: visualFrame.midX - symbolSize / 2,
                 y: visualFrame.midY - symbolSize / 2,
@@ -662,15 +705,28 @@ private final class SubtitleEditorScrubTranscriptRowDrawingView: UIView {
         )
     }
 
+    /// Draws `image` at its natural symbol size, centered inside the reserved
+    /// column. `frame` is the column, not the glyph box: stretching the glyph
+    /// to fill it made the scrub surface render warning/marker/delete symbols
+    /// visibly larger and non-uniformly scaled compared with the shipping
+    /// SwiftUI row, which draws each symbol at its intrinsic size.
     private func drawSymbol(
         _ image: UIImage?,
         color: UIColor,
         in frame: CGRect
     ) {
-        image?.withTintColor(
+        guard let image else { return }
+        let size = image.size
+        let glyphFrame = CGRect(
+            x: frame.midX - size.width / 2,
+            y: frame.midY - size.height / 2,
+            width: size.width,
+            height: size.height
+        )
+        image.withTintColor(
             color,
             renderingMode: .alwaysOriginal
-        ).draw(in: frame)
+        ).draw(in: glyphFrame)
     }
 
     private func stroke(
@@ -679,12 +735,10 @@ private final class SubtitleEditorScrubTranscriptRowDrawingView: UIView {
         lineWidth: CGFloat
     ) {
         color.setStroke()
-        let path = UIBezierPath(
-            rect: frame.insetBy(
-                dx: lineWidth / 2,
-                dy: lineWidth / 2
-            )
-        )
+        // Centered on the path, matching SwiftUI's `Shape.stroke`. Insetting
+        // by half the line width kept the stroke fully inside the frame and
+        // left the shipping row's border one point further out.
+        let path = UIBezierPath(rect: frame)
         path.lineWidth = lineWidth
         path.stroke()
     }

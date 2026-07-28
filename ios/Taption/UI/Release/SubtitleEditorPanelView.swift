@@ -430,6 +430,8 @@ struct SubtitleEditorPanelView: View {
                                                     textSizeStep:
                                                         editorInterfaceSettings.textSizeStep,
                                                     hidesTimeTags: hidesTimeTags,
+                                                    viewportIndexGeneration:
+                                                        viewportWindowCache.installedIndexGeneration,
                                                     visualState:
                                                         SubtitleEditorScrubTranscriptVisualStateKey(
                                                             overlappingSubtitleIDs:

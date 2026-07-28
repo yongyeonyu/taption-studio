@@ -888,9 +888,16 @@ struct SubtitleRowSpeakerBadgeButton: View {
                 .minimumScaleFactor(0.72)
                 .foregroundStyle(slot == nil ? Color.white.opacity(0.58) : accentColor)
                 .frame(width: iconWidth, height: max(16, lineHeight - 3), alignment: .center)
-                .background((slot == nil ? Color.white : accentColor).opacity(isActive ? 0.18 : 0.10))
+                // Rounded fill with a circular corner curve. A square-cornered
+                // background with rounded, continuous-curve stroke did not
+                // match the scrub transcript surface, which fills and strokes
+                // one `UIBezierPath(roundedRect:cornerRadius: 3)`.
+                .background(
+                    RoundedRectangle(cornerRadius: 3, style: .circular)
+                        .fill((slot == nil ? Color.white : accentColor).opacity(isActive ? 0.18 : 0.10))
+                )
                 .overlay {
-                    RoundedRectangle(cornerRadius: 3, style: .continuous)
+                    RoundedRectangle(cornerRadius: 3, style: .circular)
                         .stroke(
                             accentColor.opacity(isActive ? 0.92 : 0.54),
                             style: StrokeStyle(lineWidth: isActive ? 1.25 : 1, dash: slot == nil ? [3, 2] : [])

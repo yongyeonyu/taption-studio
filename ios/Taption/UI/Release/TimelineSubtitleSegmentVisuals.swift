@@ -1,5 +1,35 @@
 import SwiftUI
 
+/// Vertical geometry shared by the two surfaces that can draw the same
+/// subtitle segment text:
+///
+/// 1. the retained rasterized surface (`SubtitleTimelineStaticTextRasterCache`),
+///    which every resting segment shows, and
+/// 2. the SwiftUI text surface that covers it while a segment owns the edit
+///    session (`SegmentTimelineStaticTextBody`).
+///
+/// The edit target's surface is drawn *on top of* the retained raster rather
+/// than replacing it, so any disagreement here is visible as the text jumping
+/// the instant a segment is selected. Owner directive 2026-07-28: selection
+/// must add a border highlight and an edit caret and change nothing else.
+/// Keep both surfaces reading these constants.
+nonisolated enum SegmentTimelineStaticTextGeometry {
+    /// Distance from the block's top edge to the top of the first line.
+    static let topInset: CGFloat = 6
+
+    /// Line-to-line advance used by both surfaces.
+    static func lineAdvance(fontSize: CGFloat) -> CGFloat {
+        fontSize + 3
+    }
+
+    /// Top edge of line `index` measured from the block's top edge. Line 0
+    /// resolves to `topInset`, which is the same value the SwiftUI covering
+    /// surface applies as its top padding.
+    static func lineTopY(index: Int, fontSize: CGFloat) -> CGFloat {
+        topInset + CGFloat(index) * lineAdvance(fontSize: fontSize)
+    }
+}
+
 nonisolated enum TimelineSubtitleSegmentTextPresentationPolicy {
     static func isEditingSessionTarget(
         activeEditingSegmentID: UUID?,
@@ -35,7 +65,10 @@ nonisolated enum TimelineSubtitleSegmentTextPresentationPolicy {
         fontSize: CGFloat
     ) -> Int {
         let usableHeight = max(1, blockHeight - 12)
-        let lineAdvance = max(1, fontSize + 3)
+        let lineAdvance = max(
+            1,
+            SegmentTimelineStaticTextGeometry.lineAdvance(fontSize: fontSize)
+        )
         return max(1, Int(floor(usableHeight / lineAdvance)))
     }
 }
@@ -49,6 +82,11 @@ struct TimelineSubtitleSegmentTextContentView: View {
     var softWrapLineLimit: Int? = nil
     var textColorOverride: Color? = nil
     var isTopAligned = false
+    /// Distance from this view's top edge to the first line. Surfaces that
+    /// overlay the retained raster must pass
+    /// `SegmentTimelineStaticTextGeometry.topInset`; the default only serves
+    /// standalone tiles that have no retained surface underneath them.
+    var topInset: CGFloat = 3
 
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
@@ -68,7 +106,7 @@ struct TimelineSubtitleSegmentTextContentView: View {
         .multilineTextAlignment(.leading)
         .padding(.leading, edgeInset)
         .padding(.trailing, edgeInset)
-        .padding(.top, 3)
+        .padding(.top, topInset)
         .frame(
             maxWidth: .infinity,
             maxHeight: .infinity,
