@@ -1244,6 +1244,13 @@ private final class TimelineRetainedContentHostingController<Content: View>:
         fatalError("init(coder:) is not supported")
     }
 
+    // Xcode 26.6 crashes in EarlyPerfInliner while synthesizing this generic
+    // @MainActor controller's deallocating destructor. Keep only this cold
+    // teardown function out of SIL performance passes; retained-surface
+    // presentation and every live timeline interaction remain optimized.
+    @_optimize(none)
+    deinit {}
+
     override func viewDidLoad() {
         super.viewDidLoad()
         view.backgroundColor = .clear
