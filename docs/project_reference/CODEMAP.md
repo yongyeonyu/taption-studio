@@ -156,9 +156,12 @@
 - `ios/Taption/UI/Release/ContentViewModel+WaveformProjectOpenScheduling.swift`
   - project-open player readiness, bounded timeout and interaction-idle gates
     before background waveform extraction starts
+- `ios/Taption/UI/Release/ContentViewModel+WaveformIncrementalPresentation.swift`
+  - partial waveform progress admission, bounded progress diagnostics and
+    completed-cache preview presentation during a background refresh
 - `ios/Taption/UI/Release/ContentViewModel+WaveformResultApplication.swift`
-  - completed waveform result publication, partial-progress admission and
-    diagnostics, cached preview presentation and fallback-state reporting
+  - completed waveform result publication, coverage diagnostics, project
+    persistence scheduling and fallback-state reporting
 - `ios/Taption/UI/Release/ContentViewModel+Waveform.swift`
   - shared waveform peak request dispatch and priority-window resolution;
     cache/extraction belongs to MediaSessionOwner, displayed results feed
