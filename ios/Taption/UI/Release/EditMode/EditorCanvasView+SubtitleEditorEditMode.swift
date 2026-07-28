@@ -333,6 +333,10 @@ extension EditorCanvasView {
     /// commits and exits with the scene's exit style.
     func handleEditModeTogglePressed(source: String) {
         let _ = logKeyboardLifecycleFunction()
+        // B-4: a deliberate pencil/F2 press is upstream of every gate this
+        // toggle can hit, so the notification-only hardware-keyboard
+        // presumption is examined here rather than inside one branch.
+        reconcileHardwareKeyboardPresumptionIfExpired(source: source)
         // During row virtualization/focus transfer the canonical session can
         // be nil for one SwiftUI turn while a live text view or retention
         // route still renders the editing UI. Resolving from `editorMode`
@@ -375,6 +379,17 @@ extension EditorCanvasView {
                 keepsSoftwareKeyboardOverride: false
             )
         case .enterEditing:
+            // A new, deliberate pencil/F2 entry is the only point allowed to
+            // clear the terminal-hide latch. Stale representable callbacks are
+            // blocked in beginSubtitleTextEditingCommon and cannot do this.
+            //
+            // B-4 (clock-less blocker): this clear used to sit BELOW the zoom
+            // gate. A press taken at a zoom below the editable window returned
+            // through `blocked_zoom_gate_after_preparation` with the latch still
+            // armed, so the intent that was supposed to release the latch was
+            // consumed by a gate instead. The user's press is the evidence, not
+            // the zoom level — release first, then gate.
+            textInputNavigationController.resumeTextEditingAfterExplicitKeyboardHide()
             // Owner 2026-07-25: the pencil and F2 enter edit mode at every
             // zoom level. A zoom below the editable window first zooms to the
             // editable detail window (the device-probe preparation) and then
@@ -412,10 +427,6 @@ extension EditorCanvasView {
                 }
                 return
             }
-            // A new, deliberate pencil/F2 entry is the only point allowed to
-            // clear the terminal-hide latch. Stale representable callbacks are
-            // blocked in beginSubtitleTextEditingCommon and cannot do this.
-            textInputNavigationController.resumeTextEditingAfterExplicitKeyboardHide()
             if isPlaying {
                 // 재생 중 연필 = 일시정지 후 진입 (커서는 재생과 공존 금지).
                 onTogglePlayback()

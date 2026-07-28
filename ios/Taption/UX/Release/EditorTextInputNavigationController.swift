@@ -32,6 +32,13 @@ final class EditorTextInputNavigationController: ObservableObject {
     static let boundaryDragKeyboardPreservationReleaseDelayNanoseconds: UInt64 = 650_000_000
     static let focusAcquisitionShieldReleaseDelayNanoseconds: UInt64 = 1_150_000_000
     static let explicitKeyboardHideIntentLifetime: TimeInterval = 2.0
+    /// Upper bound on the explicit-hide LATCH (the request half already expires
+    /// after `explicitKeyboardHideIntentLifetime`). Chosen well above every
+    /// stale-callback shield in this file — retention release 1.35s, focus
+    /// acquisition shield 1.15s, boundary drag 0.65s — so the latch still
+    /// rejects the delayed refocus callbacks it was introduced for, while never
+    /// blocking a deliberate edit request indefinitely.
+    static let explicitKeyboardHideLatchLifetime: TimeInterval = 5.0
 
     /// Maximum age of a keyboard-navigation interaction latch — the twin of
     /// `boundaryJumpUserHideShieldMaximumAge`.
@@ -92,7 +99,23 @@ final class EditorTextInputNavigationController: ObservableObject {
     private(set) var keyboardNavigationInteractionArmedUptime: TimeInterval = 0
     private(set) var pendingExplicitKeyboardHideSegmentID: UUID?
     private(set) var pendingExplicitKeyboardHideUptime: TimeInterval = 0
-    private(set) var isExplicitKeyboardHideLatched = false
+    // B-4 (clock-less blocker): the latch used to have no expiry, and its only
+    // production clearer (`resumeTextEditingAfterExplicitKeyboardHide`) is
+    // reached from the deliberate pencil/F2 entry path — i.e. downstream of a
+    // gate the latch itself closes. A latch that outlives every stale
+    // refocus callback it exists to reject has no remaining purpose, so it now
+    // expires on a clock. Expiry never SHOWS the keyboard; it only stops the
+    // latch from rejecting the user's next deliberate edit request forever.
+    private var isExplicitKeyboardHideLatchArmed = false
+    private(set) var explicitKeyboardHideLatchUptime: TimeInterval = 0
+    var isExplicitKeyboardHideLatched: Bool {
+        guard isExplicitKeyboardHideLatchArmed else { return false }
+        return explicitKeyboardHideLatchAge <= Self.explicitKeyboardHideLatchLifetime
+    }
+    var explicitKeyboardHideLatchAge: TimeInterval {
+        guard isExplicitKeyboardHideLatchArmed else { return 0 }
+        return max(0, ProcessInfo.processInfo.systemUptime - explicitKeyboardHideLatchUptime)
+    }
     @Published private(set) var isKeyboardRetentionActive = false
     let textSynchronizationStore = EditorTextSynchronizationStore()
     var synchronizedTextState: EditorSynchronizedTextState? {
@@ -304,7 +327,7 @@ final class EditorTextInputNavigationController: ObservableObject {
         clearBoundaryDragKeyboardPreservation()
         if !preservingExplicitKeyboardHide {
             clearExplicitKeyboardHideRequest()
-            isExplicitKeyboardHideLatched = false
+            disarmExplicitKeyboardHideLatch()
         }
         // Owner (07-18): an internal-keyboard edit exit keeps the soft
         // keyboard via the retention hold — the session state above is torn
@@ -1190,7 +1213,7 @@ final class EditorTextInputNavigationController: ObservableObject {
 
     func beginExplicitKeyboardHideRequest(for segmentID: UUID?) {
         let _ = logKeyboardLifecycleFunction()
-        isExplicitKeyboardHideLatched = true
+        armExplicitKeyboardHideLatch()
         pendingExplicitKeyboardHideSegmentID = segmentID ?? activeSegmentID
         pendingExplicitKeyboardHideUptime = ProcessInfo.processInfo.systemUptime
         let activeTextViewBeforeHide = activeTextView
@@ -1283,13 +1306,25 @@ final class EditorTextInputNavigationController: ObservableObject {
 
     func resumeTextEditingAfterExplicitKeyboardHide() {
         let _ = logKeyboardLifecycleFunction()
-        guard isExplicitKeyboardHideLatched else { return }
-        isExplicitKeyboardHideLatched = false
+        guard isExplicitKeyboardHideLatchArmed else { return }
+        let age = explicitKeyboardHideLatchAge
+        disarmExplicitKeyboardHideLatch()
         clearExplicitKeyboardHideRequest()
         logLifecycle(
             phase: "explicit_keyboard_hide_latch_cleared_for_direct_edit",
+            fields: ["explicit_keyboard_hide_latch_age_ms": .int(Int((age * 1000).rounded()))],
             flush: true
         )
+    }
+
+    private func armExplicitKeyboardHideLatch() {
+        isExplicitKeyboardHideLatchArmed = true
+        explicitKeyboardHideLatchUptime = ProcessInfo.processInfo.systemUptime
+    }
+
+    private func disarmExplicitKeyboardHideLatch() {
+        isExplicitKeyboardHideLatchArmed = false
+        explicitKeyboardHideLatchUptime = 0
     }
 
     /// A physical keyboard reconnect starts a new responder lifetime. Explicit
@@ -1298,7 +1333,7 @@ final class EditorTextInputNavigationController: ObservableObject {
     func recoverFromHardwareKeyboardReconnect() {
         let _ = logKeyboardLifecycleFunction()
         let hadExplicitKeyboardHide = isExplicitKeyboardHideSuppressionActive
-        isExplicitKeyboardHideLatched = false
+        disarmExplicitKeyboardHideLatch()
         clearExplicitKeyboardHideRequest()
         if hadExplicitKeyboardHide {
             logLifecycle(
@@ -1779,6 +1814,14 @@ final class EditorTextInputNavigationController: ObservableObject {
             ),
             "pending_explicit_keyboard_hide_id": .string(pendingExplicitKeyboardHideSegmentID?.uuidString ?? ""),
             "has_pending_explicit_keyboard_hide": .bool(hasPendingExplicitKeyboardHide),
+            // B-4 diagnostics: the latch half was previously invisible in device
+            // logs, so a stuck latch could not be distinguished from a stuck
+            // suspension. Both the armed flag and its age are now emitted.
+            "explicit_keyboard_hide_latched": .bool(isExplicitKeyboardHideLatched),
+            "explicit_keyboard_hide_latch_armed": .bool(isExplicitKeyboardHideLatchArmed),
+            "explicit_keyboard_hide_latch_age_ms": .int(
+                Int((explicitKeyboardHideLatchAge * 1000).rounded())
+            ),
             "blocking_focus_acquisition_for_keyboard_hide": .bool(isBlockingFocusAcquisitionForKeyboardHide),
             "settled_focus_segment_for_keyboard_hide": .bool(isSettledFocusedSegmentForKeyboardHide),
             "is_keyboard_retention_active": .bool(isKeyboardRetentionActive),

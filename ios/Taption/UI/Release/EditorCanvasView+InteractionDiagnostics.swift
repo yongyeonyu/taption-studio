@@ -162,6 +162,23 @@ extension EditorCanvasView {
             "playback_caret_restore_suppressed_for_gap": .bool(
                 playbackCaretRestoreExplicitlySuppressesCaret
             ),
+            // B-4: the remaining clock-less suppression states were invisible in
+            // device logs — a stuck one could not be told apart from a slow one.
+            "suppress_timeline_inline_text_focus": .bool(
+                suppressTimelineInlineTextFocusDuringUserNavigation
+            ),
+            "keyboard_explicit_hide_latched": .bool(
+                textInputNavigationController.isExplicitKeyboardHideLatched
+            ),
+            "keyboard_explicit_hide_latch_age_ms": .int(
+                Int((textInputNavigationController.explicitKeyboardHideLatchAge * 1000).rounded())
+            ),
+            "hardware_keyboard_presumption_source": .string(
+                hardwareKeyboardPresumptionSource.rawValue
+            ),
+            "hardware_keyboard_presumption_age_ms": .int(
+                Int((hardwareKeyboardPresumptionAge * 1000).rounded())
+            ),
             "keyboard_pending_document_end_focus_id": .string(
                 textInputNavigationController.pendingDocumentEndFocusSegmentID?.uuidString ?? ""
             ),

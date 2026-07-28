@@ -581,10 +581,30 @@ extension EditorCanvasView {
             )
         let targetID = editableTimelineTextTargetID(requestedTargetID)
         guard let targetID else {
-            // A gap-row tap suppresses exactly this restore attempt. Once the
-            // stopped playhead later enters a real segment, the next scrub
-            // completion may acquire its caret.
+            // A gap-row tap suppresses exactly this restore attempt. Owner
+            // contract: stopping inside a gap places NO caret, and the keyboard
+            // stays up (only an explicit hide takes it down).
+            //
+            // B-4 (clock-less blocker): this branch used to `return` with the
+            // whole suspension still armed. A live `playbackEditingSuspensionID`
+            // makes `shouldSuppressSubtitleEditorRowTextFocus` true, which turns
+            // every editor row's `allowsFocusAcquisition` off — so the editing
+            // chrome stayed lit while no row could ever become first responder
+            // and the software keyboard could not appear. Nothing in the branch
+            // held a clock, and the tap that would clear it is itself routed
+            // through `handlePlaybackSuspendedSubtitleRowTap`, which re-arms the
+            // caret-restore override instead. Retire the suspension here: the
+            // editing session and the keyboard retention are untouched (contract
+            // ① and the gap-keyboard hold both hold), only the row-focus
+            // suppression is released.
             playbackCaretRestoreExplicitlySuppressesCaret = false
+            let hadSuppressedInlineFocus = suppressTimelineInlineTextFocusDuringUserNavigation
+            playbackEditingSuspensionID = nil
+            playbackSuspendedEditingSurface = nil
+            playbackCaretRestoreOverrideID = nil
+            playbackCaretRestoreSurfaceOverride = nil
+            programmaticCaretRestoreSelection = nil
+            suppressTimelineInlineTextFocusDuringUserNavigation = false
             logEditorInteractionTrace(
                 action: "playback_text_focus",
                 phase: "caret_suspended_in_gap_keyboard_retained",
@@ -594,6 +614,8 @@ extension EditorCanvasView {
                     "playhead_frame": .int(videoState.currentFrame),
                     "requested_target_segment_id": .string(requestedTargetID?.uuidString ?? ""),
                     "editing_session_preserved": .bool(true),
+                    "released_row_text_focus_suppression": .bool(true),
+                    "cleared_suppressed_inline_focus": .bool(hadSuppressedInlineFocus),
                     "keyboard_retention_active": .bool(
                         textInputNavigationController.isKeyboardRetentionActive
                     )
@@ -1609,6 +1631,18 @@ extension EditorCanvasView {
         }
         let wasHardwareKeyboardConnected = isHardwareKeyboardConnected
         let shouldLogTransition = !wasHardwareKeyboardConnected || keyboardHeight > 0
+        // B-4 (clock-less blocker): record HOW we came to believe a hardware
+        // keyboard is attached. Return/Escape/undo/redo publish this
+        // notification from the software keyboard's own key commands too, so a
+        // bare notification is a presumption with a clock, not a fact. Only
+        // `GCKeyboard.coalesced` is hard evidence, and only that class of
+        // evidence is allowed to latch indefinitely.
+        let coalescedHardwareKeyboardPresent = GCKeyboard.coalesced != nil
+        hardwareKeyboardPresumptionSource =
+            HardwareKeyboardPresumptionPolicy.presumptionSource(
+                coalescedHardwareKeyboardPresent: coalescedHardwareKeyboardPresent
+            )
+        hardwareKeyboardPresumptionUptime = ProcessInfo.processInfo.systemUptime
         isHardwareKeyboardConnected = true
         keyboardHeight = 0
         if !wasHardwareKeyboardConnected {
@@ -1629,8 +1663,47 @@ extension EditorCanvasView {
             source: source,
             fields: [
                 "hardware_keyboard_present": .bool(true),
+                "hardware_keyboard_presumption_source": .string(
+                    hardwareKeyboardPresumptionSource.rawValue
+                ),
                 "keyboard_height_after_activity": .double(0),
                 "ui_layout_policy": .string("normal_mode_editing")
+            ],
+            flush: true
+        )
+    }
+
+    /// Unconditional upstream release for the hardware-keyboard presumption.
+    ///
+    /// B-4 invariant: a suppression state may not depend on a clearer that sits
+    /// downstream of the gate it closes. `recordHardwareKeyboardDisconnect` is
+    /// driven by `GCKeyboardDidDisconnect`, which never arrives when no hardware
+    /// keyboard was ever connected — so a notification-only latch had no
+    /// clearer at all. This runs before every text-editing entry and before the
+    /// edit-mode toggle, ahead of every gate either path can hit.
+    func reconcileHardwareKeyboardPresumptionIfExpired(source: String) {
+        let _ = logKeyboardLifecycleFunction()
+        let coalescedHardwareKeyboardPresent = GCKeyboard.coalesced != nil
+        let age = hardwareKeyboardPresumptionAge
+        guard HardwareKeyboardPresumptionPolicy.shouldRetireHardwareKeyboardPresumption(
+            isHardwareKeyboardConnected: isHardwareKeyboardConnected,
+            presumptionSource: hardwareKeyboardPresumptionSource,
+            presumptionAge: age,
+            coalescedHardwareKeyboardPresent: coalescedHardwareKeyboardPresent
+        ) else {
+            return
+        }
+        isHardwareKeyboardConnected = false
+        hardwareKeyboardPresumptionSource = .none
+        hardwareKeyboardPresumptionUptime = 0
+        logEditorInteractionTrace(
+            action: "hardware_keyboard_activity",
+            phase: "notification_presumption_expired",
+            source: source,
+            fields: [
+                "hardware_keyboard_present": .bool(false),
+                "hardware_keyboard_presumption_age_ms": .int(Int((age * 1000).rounded())),
+                "coalesced_hardware_keyboard_present": .bool(coalescedHardwareKeyboardPresent)
             ],
             flush: true
         )
@@ -1671,6 +1744,8 @@ extension EditorCanvasView {
             editorMode = .normal(selectedID: selectedSubtitleID)
         }
         isHardwareKeyboardConnected = false
+        hardwareKeyboardPresumptionSource = .none
+        hardwareKeyboardPresumptionUptime = 0
         keyboardHeight = 0
         logEditorInteractionTrace(
             action: "hardware_keyboard_activity",

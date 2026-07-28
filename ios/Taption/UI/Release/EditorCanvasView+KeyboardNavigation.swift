@@ -22,6 +22,15 @@ extension EditorCanvasView {
         onPrepare: () -> Void
     ) {
         let _ = logKeyboardLifecycleFunction()
+        // B-4 (clock-less blocker): this clear used to live below BOTH early
+        // returns under it, so the two gates that reject a text-editing entry
+        // also preserved the navigation suppression that helps keep the entry
+        // rejected. A deliberate text-editing request is upstream of every gate
+        // it may hit, so the suppression is retired here, unconditionally.
+        suppressTimelineInlineTextFocusDuringUserNavigation = false
+        // Same reason for the hardware-keyboard presumption: a notification-only
+        // latch must not survive into an edit entry unexamined.
+        reconcileHardwareKeyboardPresumptionIfExpired(source: focusTokenPrefix)
         if let preferredSurface = mode.activeEditingSession?.surface,
            handlePlaybackSuspendedSubtitleRowTap(
                segmentID,
@@ -43,7 +52,6 @@ extension EditorCanvasView {
         let subtitles = timelineSubtitles.isEmpty ? editorSubtitles : timelineSubtitles
         let isGap = subtitles.first(where: { $0.id == segmentID })?.isGap == true
         let previousEditorMode = editorMode.activeEditingSession.map { "\($0.surface)" } ?? "normal"
-        suppressTimelineInlineTextFocusDuringUserNavigation = false
         logEditorInteractionTrace(
             action: "text_editing",
             phase: "begin_requested",

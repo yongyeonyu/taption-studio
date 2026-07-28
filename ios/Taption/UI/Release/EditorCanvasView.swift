@@ -287,6 +287,15 @@ struct EditorCanvasView: View {
         forcesSoftwareKeyboardConnectionContract:
             EditorCanvasDebugOverrides.current.forceSoftwareKeyboardConnectionContract
     )
+    /// B-4: how `isHardwareKeyboardConnected` came to be true, plus the stamp
+    /// that gives a notification-only presumption its clock.
+    @State var hardwareKeyboardPresumptionSource: HardwareKeyboardPresumptionSource =
+        GCKeyboard.coalesced != nil ? .hardwareDevicePresent : .none
+    @State var hardwareKeyboardPresumptionUptime: TimeInterval = 0
+    var hardwareKeyboardPresumptionAge: TimeInterval {
+        guard hardwareKeyboardPresumptionUptime > 0 else { return 0 }
+        return max(0, ProcessInfo.processInfo.systemUptime - hardwareKeyboardPresumptionUptime)
+    }
     var isHardwareKeyboardActiveForInputRouting: Bool {
         EditorCanvasDebugOverrides.resolvedHardwareKeyboardConnection(
             coalescedHardwareKeyboardPresent:
