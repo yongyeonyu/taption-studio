@@ -294,14 +294,41 @@ extension ContentViewModel.TimelineCache {
             return nil
         }
 
-        // Overlap membership can change globally relative to the edited span,
-        // so recompute it — an O(n) sweep without the expensive index builds.
-        let overlappingIDs = SubtitleTimelineRows.overlappingSegmentIDs(
-            for: displayed,
-            fps: normalizedFPS,
-            alreadyCorrectedForQuantization: true,
-            assumeSortedByStartTime: true
-        )
+        let overlappingIDs: Set<UUID>
+        if overlappingSubtitleIDs.isEmpty {
+            // IMPORTANT!! A previously clean, ordered document cannot acquire
+            // a remote overlap from a one/two-row timing edit. Inspect the
+            // changed rows, their immediate predecessor, and the forward
+            // overlap chain only; this keeps `I` inside the input-frame budget
+            // without weakening overlap warnings.
+            let overlapLower = max(0, windowLower - 1)
+            var overlapUpper = min(
+                displayed.count,
+                max(spanUpper + 1, overlapLower + 1) + 1
+            )
+            var activeEnd = displayed[overlapLower..<overlapUpper]
+                .map(\.end)
+                .max() ?? 0
+            while overlapUpper < displayed.count,
+                  displayed[overlapUpper].start < activeEnd {
+                activeEnd = max(activeEnd, displayed[overlapUpper].end)
+                overlapUpper += 1
+            }
+            overlappingIDs = SubtitleTimelineRows.overlappingSegmentIDs(
+                for: Array(displayed[overlapLower..<overlapUpper]),
+                fps: normalizedFPS,
+                alreadyCorrectedForQuantization: true,
+                assumeSortedByStartTime: true
+            )
+        } else {
+            // Existing remote conflicts must remain exact.
+            overlappingIDs = SubtitleTimelineRows.overlappingSegmentIDs(
+                for: displayed,
+                fps: normalizedFPS,
+                alreadyCorrectedForQuantization: true,
+                assumeSortedByStartTime: true
+            )
+        }
 
         return ContentViewModel.TimelineCache(
             signature: ContentViewModel.TimelineCacheSignature(
@@ -733,21 +760,23 @@ extension ContentViewModel {
     /// from the `subtitles` didSet for every mutation site; self-detecting and
     /// fail-open — unsupported edit shapes or any splice precondition failure
     /// simply leave the cache invalidated for the legacy full rebuild.
+    @discardableResult
     func installTimelineTimingSpliceAfterCommit(
         before: [SubtitleSegment],
         previousTimelineCache: TimelineCache?,
         editScript: TimelineSpliceEditScript
-    ) {
-        guard let previousTimelineCache else { return }
-        guard !playbackHasDeferredTimelineCacheInvalidation else { return }
+    ) -> Bool {
+        guard let previousTimelineCache else { return false }
+        guard !playbackHasDeferredTimelineCacheInvalidation else { return false }
         let after = subtitles
-        guard !after.isEmpty else { return }
+        guard !after.isEmpty else { return false }
 
         switch editScript {
         case .unchanged:
             // Identical content — only the source revision advanced (e.g. a
             // drag released without change). Reinstall under the new revision.
             timelineCache = previousTimelineCache.updatingSourceFingerprint(subtitleSourceRevision)
+            return true
         case .timingOnly(let span):
             if let spliced = previousTimelineCache.replacingTimings(
                 changedSpan: span,
@@ -758,7 +787,9 @@ extension ContentViewModel {
                 sourceFingerprint: subtitleSourceRevision
             ) {
                 timelineCache = spliced
+                return true
             }
+            return false
         case .replacement(let beforeRange):
             if let spliced = previousTimelineCache.replacingSegments(
                 beforeRange: beforeRange,
@@ -769,9 +800,11 @@ extension ContentViewModel {
                 sourceFingerprint: subtitleSourceRevision
             ) {
                 timelineCache = spliced
+                return true
             }
+            return false
         case .unsupported:
-            break
+            return false
         }
     }
 }

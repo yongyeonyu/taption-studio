@@ -19,6 +19,22 @@ struct PlaybackSubtitleSyncTests {
         )
     }
 
+    @Test func frameIndexIDLookupKeepsSortedOffsetsForUnorderedInput() {
+        let late = SubtitleSegment(index: 3, start: 4, end: 5, text: "Late")
+        let early = SubtitleSegment(index: 1, start: 0, end: 1, text: "Early")
+        let middle = SubtitleSegment(index: 2, start: 2, end: 3, text: "Middle")
+        let index = FrameClockSegmentIndex(
+            subtitles: [late, early, middle],
+            fps: 30
+        )
+
+        #expect(index.sortedOffset(id: early.id) == 0)
+        #expect(index.sortedOffset(id: middle.id) == 1)
+        #expect(index.sortedOffset(id: late.id) == 2)
+        #expect(index.segment(id: middle.id) == middle)
+        #expect(index.contains(id: late.id))
+    }
+
     @Test func findsActiveSubtitleByFrameIncludingSilenceRows() {
         let gap = SubtitleSegment(index: 0, start: 0, end: 1, text: "", isGap: true)
         let first = SubtitleSegment(index: 1, start: 1, end: 2, text: "First")

@@ -40,6 +40,11 @@ proof and logs in Git or `ios/Reports/`.
 
 - Use the exact long-video project from the latest owner device log as the
   repeatable fixture; do not substitute short synthetic media.
+- Re-run main-menu `I` timing alignment on build 650 with the same representative
+  project. Build 647 fired all 19 measured actions before touch-up, but passed
+  the 4.167 ms work budget 0/19 times; lookup averaged 0.256 ms and model commit
+  averaged 7.373 ms. Require the new publish/splice/history timing fields, exact
+  one/two-row timing changes and synchronized visible surfaces in the same run.
 - Preserve the bounded four-viewport retained ruler, waveform, clip-border and
   subtitle surfaces now on `main`. Any follow-up optimization must keep clip
   borders, subtitle text, selection highlights and fixed-center movement

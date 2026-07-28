@@ -1012,11 +1012,18 @@ extension ContentViewModelTests {
 
     @Test func tabTimingLargeProjectLookupStaysInsideInteractionBudget() {
         var budgetFields: [String: AutomationLogValue] = [:]
+        var adjustmentFields: [String: AutomationLogValue] = [:]
         let model = ContentViewModel(
             previewMode: false,
             automationLogger: { event, fields in
-                guard event == "subtitle_tab_timing_budget" else { return }
-                budgetFields = fields
+                switch event {
+                case "subtitle_tab_timing_budget":
+                    budgetFields = fields
+                case "subtitle_boundary_adjusted":
+                    adjustmentFields = fields
+                default:
+                    break
+                }
             }
         )
         model.subtitles = (0..<648).map { offset in
@@ -1053,6 +1060,13 @@ extension ContentViewModelTests {
         #expect(
             budgetFields["action_over_240hz_budget"] == .bool(false),
             "budget fields: \(budgetFields)"
+        )
+        #expect(adjustmentFields["timeline_splice_installed"] == .bool(true))
+        #expect(
+            adjustmentFields["subtitle_did_set_ms"] != nil
+                && adjustmentFields["timeline_splice_ms"] != nil
+                && adjustmentFields["subtitle_publish_ms"] != nil
+                && adjustmentFields["history_dirty_commit_ms"] != nil
         )
         let changedRange = FrameClockSync.segmentFrameRange(
             for: model.subtitles[targetOffset],

@@ -686,6 +686,7 @@ extension ContentViewModel {
         }
         let rowsReadyAt = ProcessInfo.processInfo.systemUptime
         guard rows != before else { return }
+        let subtitlesPublishedAt: TimeInterval
         if let directAdjustment {
             // IMPORTANT!! `I` changes a known one/two-row timing span. Hand
             // that exact span to cache/history/dirty-state owners instead of
@@ -694,6 +695,7 @@ extension ContentViewModel {
                 span: directAdjustment.changedSpan
             )
             subtitles = directAdjustment.rows
+            subtitlesPublishedAt = ProcessInfo.processInfo.systemUptime
             pendingSubtitleTimelineEditScript = nil
             subtitleIndexByIDCache = SubtitleIndexByIDCache(
                 signature: subtitleSourceRevision,
@@ -717,6 +719,7 @@ extension ContentViewModel {
             subtitles = context == nil
                 ? preservingSubtitlePersistentIndices(rows, basedOn: before)
                 : rows
+            subtitlesPublishedAt = ProcessInfo.processInfo.systemUptime
             registerSubtitleEdit(before: before)
         }
         let modelCommitReadyAt = ProcessInfo.processInfo.systemUptime
@@ -733,6 +736,9 @@ extension ContentViewModel {
             resultSegment = rows[directOffset]
         } else {
             resultSegment = rows.first(where: { $0.id == segmentID })
+        }
+        let timingCommitProfile = latestSubtitleTimingCommitProfile.flatMap { profile in
+            profile.revision == subtitleSourceRevision ? profile : nil
         }
         let resultFrameRange = resultSegment.map {
                 FrameClockSync.segmentFrameRange(
@@ -759,6 +765,21 @@ extension ContentViewModel {
                 ),
                 "model_commit_ms": .double(
                     max(0, modelCommitReadyAt - rowsReadyAt) * 1_000
+                ),
+                "subtitle_publish_ms": .double(
+                    max(0, subtitlesPublishedAt - rowsReadyAt) * 1_000
+                ),
+                "history_dirty_commit_ms": .double(
+                    max(0, modelCommitReadyAt - subtitlesPublishedAt) * 1_000
+                ),
+                "subtitle_did_set_ms": .double(
+                    timingCommitProfile?.didSetMilliseconds ?? -1
+                ),
+                "timeline_splice_ms": .double(
+                    timingCommitProfile?.timelineSpliceMilliseconds ?? -1
+                ),
+                "timeline_splice_installed": .bool(
+                    timingCommitProfile?.timelineSpliceInstalled ?? false
                 ),
                 "presentation_state_ms": .double(
                     max(0, presentationStateReadyAt - modelCommitReadyAt)

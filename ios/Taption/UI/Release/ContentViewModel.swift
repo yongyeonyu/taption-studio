@@ -25,6 +25,13 @@ nonisolated struct TimelineCacheBuildProfile: Equatable, Sendable {
     var cacheAssemblyMilliseconds = 0.0
 }
 
+nonisolated struct SubtitleTimingCommitProfile: Equatable, Sendable {
+    let revision: Int
+    let didSetMilliseconds: Double
+    let timelineSpliceMilliseconds: Double
+    let timelineSpliceInstalled: Bool
+}
+
 private nonisolated struct TimelineCacheBuildProfiler {
     private let enabled: Bool
     private let startedUptime: TimeInterval
@@ -323,6 +330,15 @@ final class ContentViewModel: ObservableObject {
             let timelineEditScript = pendingSubtitleTimelineEditScript
                 ?? Self.timelineSpliceEditScript(before: oldValue, after: subtitles)
             pendingSubtitleTimelineEditScript = nil
+            let profilesTimingCommit: Bool
+            if case .timingOnly = timelineEditScript {
+                profilesTimingCommit = true
+            } else {
+                profilesTimingCommit = false
+            }
+            let didSetStartedAt = profilesTimingCommit
+                ? ProcessInfo.processInfo.systemUptime
+                : 0
             // D1: hold the cache being invalidated so the commit-side splice
             // can keep it warm when the edit is local (timing span, bounded
             // replacement) or content-identical. Covers every mutation site —
@@ -330,11 +346,17 @@ final class ContentViewModel: ObservableObject {
             // seam; installTimelineTimingSpliceAfterCommit is fail-open.
             let previousTimelineCache = timelineCache
             invalidateSubtitleCaches()
-            installTimelineTimingSpliceAfterCommit(
+            let timelineSpliceStartedAt = profilesTimingCommit
+                ? ProcessInfo.processInfo.systemUptime
+                : 0
+            let timelineSpliceInstalled = installTimelineTimingSpliceAfterCommit(
                 before: oldValue,
                 previousTimelineCache: previousTimelineCache,
                 editScript: timelineEditScript
             )
+            let timelineSpliceFinishedAt = profilesTimingCommit
+                ? ProcessInfo.processInfo.systemUptime
+                : 0
             recordCorrectionSuggestionsFromLocalEdit(
                 before: oldValue,
                 after: subtitles,
@@ -347,6 +369,22 @@ final class ContentViewModel: ObservableObject {
             )
             invalidatePreparedBilingualTrackIfNeeded()
             publishCommittedSubtitlePresentation(revision: subtitleSourceRevision)
+            if profilesTimingCommit {
+                latestSubtitleTimingCommitProfile = SubtitleTimingCommitProfile(
+                    revision: subtitleSourceRevision,
+                    didSetMilliseconds: max(
+                        0,
+                        (ProcessInfo.processInfo.systemUptime - didSetStartedAt) * 1_000
+                    ),
+                    timelineSpliceMilliseconds: max(
+                        0,
+                        (timelineSpliceFinishedAt - timelineSpliceStartedAt) * 1_000
+                    ),
+                    timelineSpliceInstalled: timelineSpliceInstalled
+                )
+            } else {
+                latestSubtitleTimingCommitProfile = nil
+            }
         }
     }
     @Published var isImportPickerPresented = false
@@ -1022,6 +1060,7 @@ final class ContentViewModel: ObservableObject {
     var selectedSubtitleLoopTimeRange: ClosedRange<TimeInterval>?
     var subtitleSourceRevision = 0
     var timelineCache: TimelineCache?
+    var latestSubtitleTimingCommitProfile: SubtitleTimingCommitProfile?
     /// One-shot classification supplied by bounded structural edit owners.
     /// `subtitles` remains the single side-effect seam; this hint only avoids
     /// comparing all canonical rows to rediscover an already-known splice.

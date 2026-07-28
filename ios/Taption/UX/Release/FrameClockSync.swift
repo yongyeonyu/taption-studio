@@ -45,20 +45,18 @@ nonisolated struct FrameClockSegmentIndex: Equatable, Sendable {
     private let prefixMaxUpperBound: [Int]
     private let firstEntry: Entry?
     private let lastEntry: Entry?
-    private let entriesByID: [UUID: Entry]
+    /// Exact sorted offsets keep ID lookups O(1) without duplicating every
+    /// `Entry` (including subtitle text) in a second dictionary. Timing-only
+    /// splices preserve IDs and offsets, so they can retain this map unchanged.
+    private let sortedOffsetsByID: [UUID: Int]
 
     static func == (lhs: FrameClockSegmentIndex, rhs: FrameClockSegmentIndex) -> Bool {
         guard lhs.entriesByLowerBound == rhs.entriesByLowerBound,
               lhs.prefixMaxUpperBound == rhs.prefixMaxUpperBound,
               lhs.firstEntry == rhs.firstEntry,
               lhs.lastEntry == rhs.lastEntry,
-              lhs.entriesByID.count == rhs.entriesByID.count else {
+              lhs.sortedOffsetsByID == rhs.sortedOffsetsByID else {
             return false
-        }
-        for (id, left) in lhs.entriesByID {
-            guard rhs.entriesByID[id] != nil, left.id == id else {
-                return false
-            }
         }
         return true
     }
@@ -86,8 +84,6 @@ nonisolated struct FrameClockSegmentIndex: Equatable, Sendable {
         )
         var entries: [Entry] = []
         entries.reserveCapacity(subtitles.count)
-        var idMap: [UUID: Entry] = [:]
-        idMap.reserveCapacity(subtitles.count)
         var alreadyOrdered = true
         var previousEntry: Entry?
         var latestEntry: Entry?
@@ -103,7 +99,6 @@ nonisolated struct FrameClockSegmentIndex: Equatable, Sendable {
                 segment: segment
             )
             entries.append(entry)
-            idMap[segment.id] = entry
             if let previousEntry,
                Self.entryOrder(entry, previousEntry) {
                 alreadyOrdered = false
@@ -118,6 +113,13 @@ nonisolated struct FrameClockSegmentIndex: Equatable, Sendable {
             }
         }
         entriesByLowerBound = alreadyOrdered ? entries : entries.sorted(by: Self.entryOrder)
+        var offsetMap: [UUID: Int] = [:]
+        offsetMap.reserveCapacity(entriesByLowerBound.count)
+        for (offset, entry) in entriesByLowerBound.enumerated() {
+            if offsetMap[entry.id] == nil {
+                offsetMap[entry.id] = offset
+            }
+        }
 
         var prefix: [Int] = []
         prefix.reserveCapacity(entriesByLowerBound.count)
@@ -132,7 +134,7 @@ nonisolated struct FrameClockSegmentIndex: Equatable, Sendable {
 
         lastEntry = latestEntry
 
-        entriesByID = idMap
+        sortedOffsetsByID = offsetMap
     }
 
     /// Sorted-array order: (lowerBound, segmentIndex, sourceOrder). Extracted so
@@ -223,28 +225,59 @@ nonisolated struct FrameClockSegmentIndex: Equatable, Sendable {
         }
 
         var sortedEntries = entriesByLowerBound
-        var idEntries = entriesByID
-        for position in range {
-            idEntries.removeValue(forKey: sortedEntries[position].id)
+        let preservesIDsAndOffsets = zip(
+            sortedEntries[range],
+            replacements
+        ).allSatisfy { previous, replacement in
+            previous.id == replacement.id
         }
         for (offsetIndex, replacement) in replacements.enumerated() {
-            sortedEntries[range.lowerBound + offsetIndex] = replacement
-            idEntries[replacement.id] = replacement
+            let position = range.lowerBound + offsetIndex
+            sortedEntries[position] = replacement
+        }
+        var offsetMap = sortedOffsetsByID
+        if !preservesIDsAndOffsets {
+            offsetMap.removeAll(keepingCapacity: true)
+            for (offset, entry) in sortedEntries.enumerated() {
+                if offsetMap[entry.id] == nil {
+                    offsetMap[entry.id] = offset
+                }
+            }
         }
 
         var prefix = prefixMaxUpperBound
         var maxUpper = range.lowerBound > 0 ? prefix[range.lowerBound - 1] : Int.min
         for position in range.lowerBound..<sortedEntries.count {
             maxUpper = max(maxUpper, sortedEntries[position].upperBound)
+            let previousPrefix = prefixMaxUpperBound[position]
             prefix[position] = maxUpper
+            // IMPORTANT!! Entries after the replacement are unchanged. Once
+            // their running maximum rejoins the old prefix, every later prefix
+            // value is identical too; do not walk the remaining 643 captions
+            // on the `I` touch-down frame.
+            if position >= range.upperBound,
+               maxUpper == previousPrefix {
+                break
+            }
+        }
+
+        let resolvedLastEntry: Entry?
+        if let lastEntry,
+           let lastOffset = sortedOffsetsByID[lastEntry.id],
+           !range.contains(lastOffset) {
+            resolvedLastEntry = replacements.reduce(lastEntry) { current, candidate in
+                Self.latestEndOrder(current, candidate) ? candidate : current
+            }
+        } else {
+            resolvedLastEntry = sortedEntries.max(by: Self.latestEndOrder)
         }
 
         return FrameClockSegmentIndex(
             entriesByLowerBound: sortedEntries,
             prefixMaxUpperBound: prefix,
             firstEntry: sortedEntries.first,
-            lastEntry: sortedEntries.max(by: Self.latestEndOrder),
-            entriesByID: idEntries
+            lastEntry: resolvedLastEntry,
+            sortedOffsetsByID: offsetMap
         )
     }
 
@@ -271,10 +304,6 @@ nonisolated struct FrameClockSegmentIndex: Equatable, Sendable {
         let prefixCount = replacingOffsets.lowerBound
         var entries = Array(entriesByLowerBound[0..<prefixCount])
         entries.reserveCapacity(prefixCount + newSegments.count + suffixSegments.count)
-        var idEntries = entriesByID
-        for position in replacingOffsets {
-            idEntries.removeValue(forKey: entriesByLowerBound[position].id)
-        }
         for segment in newSegments {
             let range = FrameClockSync.segmentFrameRange(for: segment, fps: normalizedFPS)
             let entry = Entry(
@@ -286,7 +315,6 @@ nonisolated struct FrameClockSegmentIndex: Equatable, Sendable {
                 segment: segment
             )
             entries.append(entry)
-            idEntries[segment.id] = entry
         }
         let previousSuffix = entriesByLowerBound[replacingOffsets.upperBound...]
         for (segment, previous) in zip(suffixSegments, previousSuffix) {
@@ -328,12 +356,19 @@ nonisolated struct FrameClockSegmentIndex: Equatable, Sendable {
             maxUpper = max(maxUpper, entries[position].upperBound)
             prefix.append(maxUpper)
         }
+        var offsetMap: [UUID: Int] = [:]
+        offsetMap.reserveCapacity(entries.count)
+        for (offset, entry) in entries.enumerated() {
+            if offsetMap[entry.id] == nil {
+                offsetMap[entry.id] = offset
+            }
+        }
         return FrameClockSegmentIndex(
             entriesByLowerBound: entries,
             prefixMaxUpperBound: prefix,
             firstEntry: entries.first,
             lastEntry: entries.max(by: Self.latestEndOrder),
-            entriesByID: idEntries
+            sortedOffsetsByID: offsetMap
         )
     }
 
@@ -342,17 +377,18 @@ nonisolated struct FrameClockSegmentIndex: Equatable, Sendable {
         prefixMaxUpperBound: [Int],
         firstEntry: Entry?,
         lastEntry: Entry?,
-        entriesByID: [UUID: Entry]
+        sortedOffsetsByID: [UUID: Int]
     ) {
         self.entriesByLowerBound = entriesByLowerBound
         self.prefixMaxUpperBound = prefixMaxUpperBound
         self.firstEntry = firstEntry
         self.lastEntry = lastEntry
-        self.entriesByID = entriesByID
+        self.sortedOffsetsByID = sortedOffsetsByID
     }
 
     func replacingText(segmentID: UUID, with text: String) -> FrameClockSegmentIndex? {
-        guard let sortedOffset = entriesByLowerBound.firstIndex(where: { $0.id == segmentID }) else {
+        guard let sortedOffset = sortedOffsetsByID[segmentID],
+              entriesByLowerBound.indices.contains(sortedOffset) else {
             return nil
         }
         let previous = entriesByLowerBound[sortedOffset]
@@ -367,14 +403,12 @@ nonisolated struct FrameClockSegmentIndex: Equatable, Sendable {
         )
         var sortedEntries = entriesByLowerBound
         sortedEntries[sortedOffset] = replacement
-        var idEntries = entriesByID
-        idEntries[segmentID] = replacement
         return FrameClockSegmentIndex(
             entriesByLowerBound: sortedEntries,
             prefixMaxUpperBound: prefixMaxUpperBound,
             firstEntry: firstEntry?.id == segmentID ? replacement : firstEntry,
             lastEntry: lastEntry?.id == segmentID ? replacement : lastEntry,
-            entriesByID: idEntries
+            sortedOffsetsByID: sortedOffsetsByID
         )
     }
 
@@ -395,22 +429,20 @@ nonisolated struct FrameClockSegmentIndex: Equatable, Sendable {
     }
 
     func segment(id: UUID) -> SubtitleSegment? {
-        guard entriesByID[id] != nil,
-              let offset = sortedOffset(id: id) else {
+        guard let offset = sortedOffsetsByID[id],
+              entriesByLowerBound.indices.contains(offset) else {
             return nil
         }
         return entriesByLowerBound[offset].segment
     }
 
     func contains(id: UUID) -> Bool {
-        entriesByID[id] != nil
+        sortedOffsetsByID[id] != nil
     }
 
-    /// Positional lookup is intentionally derived from the ordered storage.
-    /// Count-changing splices keep unchanged suffix ID-map entries reusable,
-    /// so their cached `sourceOrder` is not an offset contract.
+    /// Exact positional lookup in the ordered storage.
     func sortedOffset(id: UUID) -> Int? {
-        entriesByLowerBound.firstIndex { $0.id == id }
+        sortedOffsetsByID[id]
     }
 
     private func activeEntry(currentFrame: Int) -> Entry? {
