@@ -193,9 +193,12 @@ extension EditorCanvasView {
         )
         if editorMode.isEditing,
            let targetID = editableSubtitleID(at: frame) {
+            // This surface is only ever reached from a live drag callback, and
+            // its release commit below owns the single caret acquisition.
             _ = synchronizeTimelineEditingTargetDuringPlayheadNavigation(
                 to: targetID,
-                source: "global_canvas_drag"
+                source: "global_canvas_drag",
+                caretOwnership: .scrubGestureCommit
             )
         }
         logTimelineVisibleFollowSample(
@@ -299,9 +302,12 @@ extension EditorCanvasView {
         // preserves the software keyboard without focus flicker.
         if editorMode.isEditing,
            let targetID = editableSubtitleID(at: frame) {
+            // Same as the global canvas: a widget drag callback, whose release
+            // commit below owns the single caret acquisition.
             _ = synchronizeTimelineEditingTargetDuringPlayheadNavigation(
                 to: targetID,
-                source: "timeline_trackpad_drag"
+                source: "timeline_trackpad_drag",
+                caretOwnership: .scrubGestureCommit
             )
         }
         logTimelineVisibleFollowSample(

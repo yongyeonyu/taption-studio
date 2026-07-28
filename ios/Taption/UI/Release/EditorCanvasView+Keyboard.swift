@@ -1,7 +1,93 @@
 import GameController
 import SwiftUI
 
+/// Who is responsible for placing the caret behind a playhead-driven highlight
+/// change in edit mode.
+///
+/// 659 diagnosis: the live navigation sync moved the editing target to
+/// `.keyboardRetained` and suppressed the text transfer for EVERY caller. That
+/// suppression is only legitimate while a timeline gesture is in flight, because
+/// the gesture's release commit places the caret exactly once. A highlight
+/// change that never reaches that release callback moved the chrome with no
+/// caret behind it — the owner-reported "edit-mode highlight, no caret".
+enum PlayheadHighlightCaretOwnership: Equatable {
+    /// A live timeline gesture drives the highlight. Its release commit
+    /// (`…AfterPlayheadScrub`) owns the single caret acquisition, so this call
+    /// must not arm a second one mid-gesture.
+    case scrubGestureCommit
+    /// No gesture is in flight, so this highlight change is the only event that
+    /// will ever reach the caret. It must request the caret itself.
+    case settledHighlightChange
+}
+
+/// Owner contract (편집모드 캐럿): stopping places the caret at the very END of
+/// the subtitle under the playhead; a gap places none; playback hides it; a live
+/// drag defers to its release commit.
+enum PlayheadHighlightCaretRequestPolicy {
+    enum Decision: Equatable {
+        case requestDocumentEndCaret
+        case suppressed(reason: String)
+
+        nonisolated var requestsCaret: Bool { self == .requestDocumentEndCaret }
+
+        nonisolated var suppressionReason: String {
+            switch self {
+            case .requestDocumentEndCaret:
+                return ""
+            case .suppressed(let reason):
+                return reason
+            }
+        }
+    }
+
+    nonisolated static let playbackSuppressionReason = "playing"
+    nonisolated static let liveDragSuppressionReason = "live_drag"
+    nonisolated static let gapSuppressionReason = "gap"
+
+    nonisolated static func decision(
+        ownership: PlayheadHighlightCaretOwnership,
+        isPlaying: Bool,
+        hasEditableTarget: Bool
+    ) -> Decision {
+        // Owner contract ②: playback hides the cursor outright, whatever the
+        // highlight does.
+        guard !isPlaying else {
+            return .suppressed(reason: playbackSuppressionReason)
+        }
+        switch ownership {
+        case .scrubGestureCommit:
+            // Owner contract ④: the drag release path is unchanged — it already
+            // acquires the caret once, from the committed frame.
+            return .suppressed(reason: liveDragSuppressionReason)
+        case .settledHighlightChange:
+            // Owner contract: a gap under the playhead places NO caret.
+            guard hasEditableTarget else {
+                return .suppressed(reason: gapSuppressionReason)
+            }
+            return .requestDocumentEndCaret
+        }
+    }
+}
+
 extension EditorCanvasView {
+    /// Whether a live timeline gesture owns the caret for the highlight change
+    /// being applied right now.
+    ///
+    /// Reuses the gesture flags that already exist instead of introducing new
+    /// global state: every playhead scrub surface publishes
+    /// `isPlayheadMovementVisualActive`, the slice drag publishes
+    /// `isPlayheadSliceDragActive`, timeline navigation publishes
+    /// `suppressTimelineInlineTextFocusDuringUserNavigation` for the duration of
+    /// the gesture, and a boundary drag publishes its own preservation flag.
+    var playheadHighlightCaretOwnership: PlayheadHighlightCaretOwnership {
+        let hasLiveTimelineGesture =
+            isPlayheadMovementVisualActive
+            || isPlayheadSliceDragActive
+            || suppressTimelineInlineTextFocusDuringUserNavigation
+            || textInputNavigationController.isBoundaryDragKeyboardPreservationActive
+        return hasLiveTimelineGesture ? .scrubGestureCommit : .settledHighlightChange
+    }
+
     var effectiveKeyboardNavigationMode: KeyboardNavigationOverlayMode? {
         guard !textInputNavigationController.isExplicitKeyboardHideLatched else {
             return nil
@@ -139,9 +225,14 @@ extension EditorCanvasView {
                 )
                 return
             }
+            // 659: this observer is the ONLY sync caller that is not itself a
+            // gesture callback, so it cannot know statically whether a finger is
+            // down. Resolve it from the existing gesture flags.
+            let caretOwnership = playheadHighlightCaretOwnership
             let syncedEditingTarget = synchronizeTimelineEditingTargetDuringPlayheadNavigation(
                 to: id,
-                source: "model"
+                source: "model",
+                caretOwnership: caretOwnership
             )
             if !syncedEditingTarget {
                 editorMode = editorMode.updatingSelectedSubtitleID(id)
@@ -157,7 +248,8 @@ extension EditorCanvasView {
                     "suppressed_text_transfer": .bool(true),
                     "synced_editing_target": .bool(syncedEditingTarget),
                     "suppression_source": .string(String(describing: subtitleEditorScrollFollowSource)),
-                    "timeline_navigation_focus_frame": .int(timelineNavigationFocusFrame ?? -1)
+                    "timeline_navigation_focus_frame": .int(timelineNavigationFocusFrame ?? -1),
+                    "caret_ownership": .string("\(caretOwnership)")
                 ],
                 flush: true
             )
@@ -263,7 +355,8 @@ extension EditorCanvasView {
     @discardableResult
     func synchronizeTimelineEditingTargetDuringPlayheadNavigation(
         to targetID: UUID,
-        source: String
+        source: String,
+        caretOwnership: PlayheadHighlightCaretOwnership
     ) -> Bool {
         let _ = logKeyboardLifecycleFunction()
         guard editorMode.isEditing else { return false }
@@ -272,6 +365,11 @@ extension EditorCanvasView {
         guard targetSegment != nil,
               targetSegment?.isGap == false else {
             let currentEditingID = editingTimelineSubtitleID ?? editingSubtitleEditorID
+            let gapDecision = PlayheadHighlightCaretRequestPolicy.decision(
+                ownership: caretOwnership,
+                isPlaying: isPlaying,
+                hasEditableTarget: false
+            )
             logEditorInteractionTrace(
                 action: "timeline_scrub_edit_cursor_sync",
                 phase: targetSegment?.isGap == true
@@ -285,7 +383,10 @@ extension EditorCanvasView {
                     "target_segment_present": .bool(targetSegment != nil),
                     "target_is_gap": .bool(targetSegment?.isGap == true),
                     "preserved_existing_editing_target": .bool(currentEditingID != nil),
-                    "current_editing_id": .string(currentEditingID?.uuidString ?? "")
+                    "current_editing_id": .string(currentEditingID?.uuidString ?? ""),
+                    "caret_ownership": .string("\(caretOwnership)"),
+                    "caret_requested_on_highlight": .bool(false),
+                    "caret_request_suppressed_reason": .string(gapDecision.suppressionReason)
                 ],
                 flush: true
             )
@@ -313,6 +414,14 @@ extension EditorCanvasView {
                     "state_publish_elided": .bool(true)
                 ]
             )
+            // 659: an elided state publish is exactly the case the owner sees —
+            // the chrome is ALREADY on the right row and only the caret is
+            // missing. The caret request must therefore survive this elision.
+            requestDocumentEndCaretForSettledHighlightIfNeeded(
+                targetID: targetID,
+                source: source,
+                caretOwnership: caretOwnership
+            )
             return true
         }
         editorMode = synchronizedMode
@@ -325,7 +434,128 @@ extension EditorCanvasView {
                 "previous_editing_id": .string(previousEditingID?.uuidString ?? ""),
                 "timeline_navigation_focus_frame": .int(timelineNavigationFocusFrame ?? -1),
                 "suppressed_text_transfer": .bool(true),
-                "state_publish_elided": .bool(false)
+                "state_publish_elided": .bool(false),
+                "caret_ownership": .string("\(caretOwnership)")
+            ],
+            flush: true
+        )
+        // The editing target is published first so the caret acquisition below
+        // lands on the row this navigation just highlighted.
+        requestDocumentEndCaretForSettledHighlightIfNeeded(
+            targetID: targetID,
+            source: source,
+            caretOwnership: caretOwnership
+        )
+        return true
+    }
+
+    /// Places the caret at the END of the subtitle under the playhead for a
+    /// highlight change that no scrub-release commit will ever reach.
+    ///
+    /// This is the settled-state twin of the scrub commit and deliberately
+    /// mirrors its proven acquisition sequence (committed-frame carrier →
+    /// document-end request → fast-navigation acquisition → surface re-entry).
+    /// Every suppression is a named, logged reason so the next device log can be
+    /// read per route.
+    @discardableResult
+    func requestDocumentEndCaretForSettledHighlightIfNeeded(
+        targetID: UUID?,
+        source: String,
+        caretOwnership: PlayheadHighlightCaretOwnership
+    ) -> Bool {
+        let _ = logKeyboardLifecycleFunction()
+        guard let editingSurface = editorMode.activeEditingSession?.surface else {
+            return false
+        }
+        let editableTargetID = editableTimelineTextTargetID(targetID)
+        let decision = PlayheadHighlightCaretRequestPolicy.decision(
+            ownership: caretOwnership,
+            isPlaying: isPlaying,
+            hasEditableTarget: editableTargetID != nil
+        )
+        guard decision.requestsCaret, let editableTargetID else {
+            logEditorInteractionTrace(
+                action: "timeline_highlight_caret_sync",
+                phase: "caret_request_suppressed",
+                source: source,
+                fields: [
+                    "target_segment_id": .string(targetID?.uuidString ?? ""),
+                    "caret_ownership": .string("\(caretOwnership)"),
+                    "caret_requested_on_highlight": .bool(false),
+                    "caret_request_suppressed_reason": .string(decision.suppressionReason),
+                    "editing_surface": .string("\(editingSurface)")
+                ],
+                flush: true
+            )
+            return false
+        }
+        // Same reacquisition guard as the scrub commit: a target that already
+        // holds the focused registration already owns a live caret, so re-arming
+        // would only churn first responder.
+        let currentEditingID = editingTimelineSubtitleID ?? editingSubtitleEditorID
+        let registrationMode: KeyboardNavigationOverlayMode =
+            editingSurface == .subtitleEditor ? .subtitleEditor : .timeline
+        let targetHasFocusedRegistration =
+            textInputNavigationController.hasActiveTextInputRegistration(
+                mode: registrationMode,
+                segmentID: editableTargetID
+            )
+            && textInputNavigationController.hasFocusedTextInputRegistration
+        guard currentEditingID != editableTargetID || !targetHasFocusedRegistration else {
+            logEditorInteractionTrace(
+                action: "timeline_highlight_caret_sync",
+                phase: "caret_already_focused_on_target",
+                source: source,
+                fields: [
+                    "target_segment_id": .string(editableTargetID.uuidString),
+                    "caret_ownership": .string("\(caretOwnership)"),
+                    "caret_requested_on_highlight": .bool(false),
+                    "caret_request_suppressed_reason": .string("already_focused"),
+                    "editing_surface": .string("\(editingSurface)")
+                ],
+                flush: true
+            )
+            return false
+        }
+        // Carry the committed playhead frame through the focus callback so the
+        // acquired caret cannot seek the playhead back to the segment start.
+        programmaticCaretRestoreSelection = ProgrammaticCaretRestoreSelection(
+            segmentID: editableTargetID,
+            committedFrame: videoState.currentFrame
+        )
+        textInputNavigationController.requestDocumentEndCaretOnNextFocus(
+            for: editableTargetID
+        )
+        textInputNavigationController.prepareFastNavigationFocusAcquisition(
+            to: editableTargetID
+        )
+        switch editingSurface {
+        case .subtitleEditor:
+            beginSubtitleEditorTextEditing(
+                editableTargetID,
+                syncPlayback: false,
+                recenterSelection: false
+            )
+        case .timeline:
+            beginTimelineSubtitleTextEditing(
+                editableTargetID,
+                syncPlayback: false,
+                recenterSelection: false
+            )
+        }
+        logEditorInteractionTrace(
+            action: "timeline_highlight_caret_sync",
+            phase: "caret_requested_on_settled_highlight",
+            source: source,
+            fields: [
+                "target_segment_id": .string(editableTargetID.uuidString),
+                "previous_editing_id": .string(currentEditingID?.uuidString ?? ""),
+                "committed_frame": .int(videoState.currentFrame),
+                "editing_surface": .string("\(editingSurface)"),
+                "caret_ownership": .string("\(caretOwnership)"),
+                "caret_requested_on_highlight": .bool(true),
+                "caret_request_suppressed_reason": .string(""),
+                "caret_destination": .string("document_end")
             ],
             flush: true
         )
@@ -479,9 +709,21 @@ extension EditorCanvasView {
             ],
             flush: true
         )
-        guard !playing,
-              playbackEditingSuspensionID != nil,
+        guard !playing else { return }
+        guard playbackEditingSuspensionID != nil,
               playbackSuspendedEditingSurface != nil else {
+            // 654 evidence: `caret_restore_requested_after_playback` never
+            // appeared because the suspension is armed ONLY by the edit-mode
+            // play button. A stop reached from any other route (space, normal
+            // transport, end of media) therefore left a live editing session
+            // with a moved highlight and no caret. Route it through the same
+            // settled-highlight mechanism: document end, gap places none, and a
+            // live gesture still defers to its own release commit.
+            requestDocumentEndCaretForSettledHighlightIfNeeded(
+                targetID: editableSubtitleID(at: videoState.currentFrame),
+                source: "playback_stopped_without_suspension",
+                caretOwnership: playheadHighlightCaretOwnership
+            )
             return
         }
         let committedFrame = videoState.currentFrame

@@ -734,12 +734,26 @@ extension EditorCanvasView {
                 segmentID: targetID
             )
             && textInputNavigationController.hasFocusedTextInputRegistration
+        // 659 (owner caret contract): a `<<` / `>>` settle is a STOPPED highlight
+        // change, so the acquired caret belongs at the end of the new segment,
+        // not wherever the outgoing row left it. The decision still runs through
+        // the shared policy so playback and a live drag keep suppressing it.
+        let caretDecision = PlayheadHighlightCaretRequestPolicy.decision(
+            ownership: playheadHighlightCaretOwnership,
+            isPlaying: isPlaying,
+            hasEditableTarget: editableTimelineTextTargetID(targetID) != nil
+        )
         if targetHasFocusedRegistration {
             editorMode = editorMode.updatingEditingTarget(
                 targetID,
                 focusState: .keyboardRetained
             )
         } else {
+            if caretDecision.requestsCaret {
+                textInputNavigationController.requestDocumentEndCaretOnNextFocus(
+                    for: targetID
+                )
+            }
             textInputNavigationController.prepareFastNavigationFocusAcquisition(to: targetID)
             scheduleDeferredSubtitleEditTextFocus(to: targetID)
             editorMode = editorMode
@@ -757,7 +771,12 @@ extension EditorCanvasView {
             fields: [
                 "target_segment_id": .string(targetID.uuidString),
                 "settle_frame": .int(frame),
-                "target_has_focused_registration": .bool(targetHasFocusedRegistration)
+                "target_has_focused_registration": .bool(targetHasFocusedRegistration),
+                "caret_ownership": .string("\(playheadHighlightCaretOwnership)"),
+                "caret_requested_on_highlight": .bool(
+                    caretDecision.requestsCaret && !targetHasFocusedRegistration
+                ),
+                "caret_request_suppressed_reason": .string(caretDecision.suppressionReason)
             ],
             flush: true
         )
