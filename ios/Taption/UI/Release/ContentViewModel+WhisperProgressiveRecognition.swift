@@ -783,19 +783,35 @@ extension ContentViewModel {
                     confidence: confidenceByRowID[segment.id]
                 )
             }
+        // The Apple SpeechTranscriber run publishes through this same
+        // progressive path as one whole-file window, so the engine label cannot
+        // be hard-coded. It was, which is why the 2026-07-28 device log contains
+        // an `engine: whisper` record for `model_id: apple_speech_transcriber`
+        // (job B1F54FC4). Apple also does its own internal long-form
+        // segmentation, so that single window is an analysis bucket, never a
+        // decode boundary.
+        let selectedModelID = whisperRecognitionMenuState.selectedModelID
+        let isAppleEngine = selectedModelID == .appleSpeechTranscriber
         probe.record(
             jobID: packet.jobID,
-            engine: .whisper,
-            modelID: whisperRecognitionMenuState.selectedModelID.rawValue,
+            engine: isAppleEngine ? .apple : .whisper,
+            modelID: selectedModelID.rawValue,
             windowStrategy: packet.windowStrategyID.rawValue,
-            windowSource: .engineWindow,
+            windowSource: isAppleEngine ? .measurementGrid : .engineWindow,
             windowDurationSeconds: packet.effectiveWindowDuration,
             vadWindowPolicy: packet.vadWindowPolicy.rawValue,
             plannedWindowCount: packet.plannedWindowCount,
             window: window,
             producedCues: producedCues,
             mergedCues: mergedCues,
-            mediaDurationSeconds: whisperProgressiveRecognitionDuration ?? videoState.duration
+            mediaDurationSeconds: whisperProgressiveRecognitionDuration ?? videoState.duration,
+            decodeContext: STTWindowAccuracyProbeDecodeContext(
+                decodeWindowSeconds: packet.runtimeMetrics?.decodeWindowDuration ?? 0,
+                decodeOverlapSeconds: packet.runtimeMetrics?.decodeOverlapDuration ?? 0,
+                decodeWindowIndex: max(0, (packet.runtimeMetrics?.decodeWindowSequence ?? 0) - 1),
+                promptContextCharacterCount: packet.runtimeMetrics?.promptContextCharacterCount ?? 0,
+                promptTokenCount: packet.runtimeMetrics?.promptTokenCount ?? 0
+            )
         )
         // Retained window state is released by the recognition executor, not
         // here: the R2 silence-hallucination post-pass runs after the final
@@ -1813,6 +1829,11 @@ extension ContentViewModel {
             "runtime_packaging_elapsed_sec": .double(metrics.packagingElapsed),
             "runtime_window_elapsed_sec": .double(metrics.windowElapsed),
             "runtime_batch_window_count": .int(metrics.batchWindowCount),
+            "runtime_decode_window_sec": .double(metrics.decodeWindowDuration),
+            "runtime_decode_overlap_sec": .double(metrics.decodeOverlapDuration),
+            "runtime_decode_window_sequence": .int(metrics.decodeWindowSequence),
+            "runtime_prompt_context_char_count": .int(metrics.promptContextCharacterCount),
+            "runtime_prompt_token_count": .int(metrics.promptTokenCount),
             "resource_governor_policy": .string(metrics.resourceGovernorPolicyID),
             "resource_governor_throttled": .bool(metrics.resourceGovernorThrottled),
             "resource_governor_worker_count": .int(metrics.resourceGovernorWorkerCount),

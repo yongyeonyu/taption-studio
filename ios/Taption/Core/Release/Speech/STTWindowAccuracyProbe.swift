@@ -277,6 +277,34 @@ nonisolated enum STTWindowAccuracyProbeStatistics {
     }
 }
 
+/// The decode-side facts for one probe record. Defaults describe the pre-
+/// aggregation behaviour (decode == publish, no overlap, no carried context),
+/// so an engine that has not adopted the aggregated path reports the truth
+/// without needing to know about it.
+nonisolated struct STTWindowAccuracyProbeDecodeContext: Equatable, Sendable {
+    let decodeWindowSeconds: TimeInterval
+    let decodeOverlapSeconds: TimeInterval
+    let decodeWindowIndex: Int
+    let promptContextCharacterCount: Int
+    let promptTokenCount: Int
+
+    static let unaggregated = STTWindowAccuracyProbeDecodeContext()
+
+    init(
+        decodeWindowSeconds: TimeInterval = 0,
+        decodeOverlapSeconds: TimeInterval = 0,
+        decodeWindowIndex: Int = 0,
+        promptContextCharacterCount: Int = 0,
+        promptTokenCount: Int = 0
+    ) {
+        self.decodeWindowSeconds = decodeWindowSeconds.isFinite ? max(0, decodeWindowSeconds) : 0
+        self.decodeOverlapSeconds = decodeOverlapSeconds.isFinite ? max(0, decodeOverlapSeconds) : 0
+        self.decodeWindowIndex = max(0, decodeWindowIndex)
+        self.promptContextCharacterCount = max(0, promptContextCharacterCount)
+        self.promptTokenCount = max(0, promptTokenCount)
+    }
+}
+
 /// One `stt_window_accuracy_probe` record.
 nonisolated struct STTWindowAccuracyProbeSample: Equatable, Sendable {
     let engine: STTWindowAccuracyProbeEngine
@@ -290,6 +318,15 @@ nonisolated struct STTWindowAccuracyProbeSample: Equatable, Sendable {
     let counts: STTWindowAccuracyProbeCounts
     let mediaDurationSeconds: TimeInterval
     let lowConfidenceThreshold: Double
+    /// Decode context vs publish cadence, recorded separately.
+    ///
+    /// The 2026-07-28 device probe could not tell these apart: every record
+    /// showed an 8s window and there was no field saying whether 8s was the
+    /// decoder's receptive input or merely how often subtitles were published.
+    /// `decode_window_sec` is the acoustic length actually fed to the decoder
+    /// (hysteresis bands included), `publish_window_sec` is this window's own
+    /// length, and a run where they differ is the aggregated path working.
+    let decodeContext: STTWindowAccuracyProbeDecodeContext
     /// `0` for the record emitted when the window is published. A post-pass that
     /// removes cues from an already-published window re-emits the same window
     /// with the next revision, so analysis takes the highest revision per
@@ -310,6 +347,12 @@ nonisolated struct STTWindowAccuracyProbeSample: Equatable, Sendable {
             "window_start_sec": .double(window.start),
             "window_end_sec": .double(window.end),
             "overlap_sec": .double(window.overlapSeconds),
+            "publish_window_sec": .double(window.duration),
+            "decode_window_sec": .double(decodeContext.decodeWindowSeconds),
+            "decode_overlap_sec": .double(decodeContext.decodeOverlapSeconds),
+            "decode_window_index": .int(decodeContext.decodeWindowIndex),
+            "prompt_context_char_count": .int(decodeContext.promptContextCharacterCount),
+            "prompt_token_count": .int(decodeContext.promptTokenCount),
             "produced_cue_count": .int(counts.producedCueCount),
             "merged_cue_count": .int(counts.mergedCueCount),
             "dropped_cue_count": .int(counts.droppedCueCount),
@@ -384,7 +427,8 @@ nonisolated final class STTWindowAccuracyProbe: @unchecked Sendable {
         mergedCues: [STTWindowAccuracyProbeCue],
         hallucinationFilteredCount: Int = 0,
         mediaDurationSeconds: TimeInterval,
-        lowConfidenceThreshold: Double = SubtitleConfidenceHighlightPolicy.lowConfidenceThreshold
+        lowConfidenceThreshold: Double = SubtitleConfidenceHighlightPolicy.lowConfidenceThreshold,
+        decodeContext: STTWindowAccuracyProbeDecodeContext = .unaggregated
     ) -> STTWindowAccuracyProbeSample {
         let counts = STTWindowAccuracyProbeStatistics.counts(
             window: window,
@@ -409,6 +453,7 @@ nonisolated final class STTWindowAccuracyProbe: @unchecked Sendable {
             counts: counts,
             mediaDurationSeconds: max(0, mediaDurationSeconds),
             lowConfidenceThreshold: lowConfidenceThreshold,
+            decodeContext: decodeContext,
             revision: revision,
             reason: revision == 0 ? "window_publish" : "window_republish"
         )
@@ -482,7 +527,8 @@ nonisolated final class STTWindowAccuracyProbe: @unchecked Sendable {
                     hallucinationFilteredCount: retained.sample.counts.hallucinationFilteredCount
                         + dropsInWindow.count,
                     mediaDurationSeconds: retained.sample.mediaDurationSeconds,
-                    lowConfidenceThreshold: retained.sample.lowConfidenceThreshold
+                    lowConfidenceThreshold: retained.sample.lowConfidenceThreshold,
+                    decodeContext: retained.sample.decodeContext
                 )
             )
         }

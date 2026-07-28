@@ -175,9 +175,12 @@ actor AppleSpeechTranscriberRecognitionRuntime {
         }
 
         let started = ProcessInfo.processInfo.systemUptime
+        let preset = Self.recognitionPreset
         let transcriber = SpeechTranscriber(
             locale: supportedLocale,
-            preset: .timeIndexedTranscriptionWithAlternatives
+            transcriptionOptions: preset.transcriptionOptions,
+            reportingOptions: preset.reportingOptions,
+            attributeOptions: preset.attributeOptions
         )
         let modules: [any SpeechModule] = [transcriber]
         let initialAssetStatus = await AssetInventory.status(forModules: modules)
@@ -313,11 +316,43 @@ actor AppleSpeechTranscriberRecognitionRuntime {
         )
     }
 
+    /// `.timeIndexedTranscriptionWithAlternatives` plus the confidence
+    /// attribute.
+    ///
+    /// The 2026-07-28 device run proved the stock preset does not populate
+    /// confidence: every `stt_window_accuracy_probe` record for
+    /// `apple_speech_transcriber` carried `confidence_sample_count: 0`, which
+    /// left the drift half of the diagnosis blind for this engine.
+    ///
+    /// Why this is safe to add. `SpeechTranscriber` splits its configuration
+    /// into three disjoint sets, and Apple documents them separately:
+    ///   • `transcriptionOptions` — "options relating to the text of the
+    ///     transcription",
+    ///   • `reportingOptions` — "options relating to the transcriber's result
+    ///     delivery",
+    ///   • `attributeOptions` — "options relating to the attributes of the
+    ///     transcription", where `.transcriptionConfidence` "Includes confidence
+    ///     attributes in a transcription's attributed string."
+    /// https://developer.apple.com/documentation/speech/speechtranscriber/resultattributeoption
+    /// https://developer.apple.com/documentation/speech/speechtranscriber/init(locale:transcriptionoptions:reportingoptions:attributeoptions:)
+    ///
+    /// Only the attribute set is changed here, and it is derived from the same
+    /// preset — the text-affecting and delivery-affecting sets are copied
+    /// verbatim — so the recognized text cannot move even if the documentation
+    /// were read too generously.
+    @available(iOS 26.0, *)
+    nonisolated static var recognitionPreset: SpeechTranscriber.Preset {
+        let base = SpeechTranscriber.Preset.timeIndexedTranscriptionWithAlternatives
+        return SpeechTranscriber.Preset(
+            transcriptionOptions: base.transcriptionOptions,
+            reportingOptions: base.reportingOptions,
+            attributeOptions: base.attributeOptions.union([.transcriptionConfidence])
+        )
+    }
+
     @available(iOS 26.0, *)
     private nonisolated static var presetRequestsConfidence: Bool {
-        SpeechTranscriber.Preset.timeIndexedTranscriptionWithAlternatives
-            .attributeOptions
-            .contains(.transcriptionConfidence)
+        recognitionPreset.attributeOptions.contains(.transcriptionConfidence)
     }
 
     /// Length-weighted mean of the per-run confidence attribute.

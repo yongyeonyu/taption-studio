@@ -378,7 +378,11 @@ extension ContentViewModel {
             ),
             sequence: 1,
             isFinal: true,
-            windowStrategyID: .defaultStrategy,
+            // Apple does its own long-form segmentation and this path publishes
+            // the finished transcript as one whole-file window. Labelling it
+            // with the Whisper default strategy made the 2026-07-28 log claim an
+            // 8s/aggregated Whisper plan for an Apple run (job B1F54FC4).
+            windowStrategyID: .wholeFile,
             vadWindowPolicy: .disabled,
             plannedWindowCount: 1,
             effectiveWindowDuration: clampedDuration,

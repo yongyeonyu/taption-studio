@@ -414,6 +414,32 @@ actor WhisperKitRecognitionRuntime {
                         }
                     }
 
+                    if plan.usesAggregatedDecodeContext {
+                        try await self.streamAggregatedDecodeWindows(
+                            plan: plan,
+                            whisperKit: whisperKit,
+                            extractor: extractor,
+                            recognitionAudioURL: recognitionAudioURL,
+                            scratchDirectory: scratchDirectory,
+                            duration: duration,
+                            jobID: jobID,
+                            languageCode: languageCode,
+                            localeIdentifier: localeIdentifier,
+                            packagingProfile: packagingProfile,
+                            vocabularyPromptTokens: vocabularyPromptTokens,
+                            vadSpeechRanges: vadSpeechRanges,
+                            modelID: modelID,
+                            performanceProfile: performanceProfile,
+                            clipAudioCacheElapsed: clipAudioCacheElapsed,
+                            vadElapsed: vadElapsed,
+                            audioPreprocessingMetrics: recognitionAudioPreprocessingMetrics,
+                            resourceGovernorStateProvider: resourceGovernorStateProvider,
+                            continuation: continuation
+                        )
+                        continuation.finish()
+                        return
+                    }
+
                     var windowIndex = 0
                     while windowIndex < plan.windows.count {
                         try Task.checkCancellation()
@@ -535,6 +561,11 @@ actor WhisperKitRecognitionRuntime {
                                         whisperDecodingWindowingElapsed: transcriptionResults.last?.timings.decodingWindowing,
                                         whisperFullPipelineElapsed: transcriptionResults.last?.timings.fullPipeline,
                                         whisperRealTimeFactor: transcriptionResults.last?.timings.realTimeFactor,
+                                        decodeWindowDuration: item.window.timeRange.duration,
+                                        decodeOverlapDuration: plan.decodeOverlapDuration,
+                                        decodeWindowSequence: item.window.sequence,
+                                        promptContextCharacterCount: 0,
+                                        promptTokenCount: vocabularyPromptTokens?.count ?? 0,
                                         resourceGovernorPolicyID: governorDecision.policyID,
                                         resourceGovernorThrottled: governorDecision.isThrottled,
                                         resourceGovernorWorkerCount: governorDecision.profile.transcriptionWorkerCount,
@@ -644,6 +675,11 @@ actor WhisperKitRecognitionRuntime {
                                 whisperDecodingWindowingElapsed: transcriptionResults.last?.timings.decodingWindowing,
                                 whisperFullPipelineElapsed: transcriptionResults.last?.timings.fullPipeline,
                                 whisperRealTimeFactor: transcriptionResults.last?.timings.realTimeFactor,
+                                decodeWindowDuration: window.timeRange.duration,
+                                decodeOverlapDuration: plan.decodeOverlapDuration,
+                                decodeWindowSequence: window.sequence,
+                                promptContextCharacterCount: 0,
+                                promptTokenCount: vocabularyPromptTokens?.count ?? 0,
                                 resourceGovernorPolicyID: governorDecision.policyID,
                                 resourceGovernorThrottled: governorDecision.isThrottled,
                                 resourceGovernorWorkerCount: governorDecision.profile.transcriptionWorkerCount,
@@ -664,6 +700,141 @@ actor WhisperKitRecognitionRuntime {
             continuation.onTermination = { _ in
                 task.cancel()
             }
+        }
+    }
+
+    /// Aggregated decode path — the fix for long-form context starvation.
+    ///
+    /// The publish cadence is unchanged: the same publish windows the adaptive
+    /// planner produces are still completed and yielded one at a time, so live
+    /// subtitles keep appearing while recognition runs. What changes is that a
+    /// run of consecutive publish windows is handed to the decoder as **one**
+    /// acoustic window (`decodeRange`), widened by a hysteresis band, instead of
+    /// one short slice per publish window.
+    ///
+    /// Why that matters: WhisperKit slides its own 30s receptive field across
+    /// whatever audio it is given and advances its seek point to the end of the
+    /// last complete segment (`TranscribeTask.run`). Handing it an 8s slice made
+    /// every sentence boundary a hard cut into silence-padded audio with no
+    /// continuation; handing it 180s restores six full receptive fields and lets
+    /// its own segment seeking place the internal boundaries.
+    ///
+    /// Partial results still stream out inside a long decode:
+    /// `WhisperKit.segmentDiscoveryCallback` fires once per internal decoder
+    /// window, which is how a publish window can complete long before the whole
+    /// decode window returns.
+    private func streamAggregatedDecodeWindows(
+        plan: WhisperRecognitionProgressivePlan,
+        whisperKit: WhisperKit,
+        extractor: WhisperRecognitionMediaAudioExtractor,
+        recognitionAudioURL: URL,
+        scratchDirectory: URL,
+        duration: TimeInterval,
+        jobID: UUID,
+        languageCode: String?,
+        localeIdentifier: String,
+        packagingProfile: WhisperSubtitlePackagingProfile,
+        vocabularyPromptTokens: [Int]?,
+        vadSpeechRanges: [RecognitionTimeRange],
+        modelID: WhisperRecognitionModelID,
+        performanceProfile: WhisperRecognitionPerformanceProfile,
+        clipAudioCacheElapsed: TimeInterval,
+        vadElapsed: TimeInterval,
+        audioPreprocessingMetrics: WhisperRecognitionAudioProcessingMetrics?,
+        resourceGovernorStateProvider: (@MainActor @Sendable () -> WhisperRecognitionResourceGovernorState)?,
+        continuation: AsyncThrowingStream<WhisperRecognitionProgressiveSnapshotPacket, Error>.Continuation
+    ) async throws {
+        let publisher = WhisperRecognitionAggregatedDecodePublisher(
+            jobID: jobID,
+            plan: plan,
+            packagingProfile: packagingProfile,
+            localeIdentifier: localeIdentifier,
+            mediaDuration: duration,
+            clipAudioCacheElapsed: clipAudioCacheElapsed,
+            vadElapsed: vadElapsed,
+            audioPreprocessingMetrics: audioPreprocessingMetrics,
+            continuation: continuation
+        )
+        whisperKit.segmentDiscoveryCallback = { [weak publisher] segments in
+            publisher?.ingestDiscoveredSegments(segments)
+        }
+        defer { whisperKit.segmentDiscoveryCallback = nil }
+
+        var carriedContextText: String?
+        for (index, decodeWindow) in plan.decodeWindows.enumerated() {
+            try Task.checkCancellation()
+            let isFinalDecodeWindow = index == plan.decodeWindows.count - 1
+            // The resource governor is sampled once per decode window instead of
+            // once per publish window. Worker count is inert here (a single
+            // audio path never batches), so the observable difference is only
+            // how often the playback lane yield below runs.
+            let governorState = await resourceGovernorStateProvider?() ?? .idle
+            let governorDecision = WhisperRecognitionResourceGovernor.governedProfile(
+                baseProfile: performanceProfile,
+                modelID: modelID,
+                playbackActive: governorState.playbackActive,
+                editActive: governorState.editActive,
+                memoryPressureStage: governorState.memoryPressureStage,
+                prefersMaximumPerformance: governorState.prefersMaximumPerformance
+            )
+
+            let windowStartedAt = ProcessInfo.processInfo.systemUptime
+            let extractionStartedAt = ProcessInfo.processInfo.systemUptime
+            let audioResult = try await extractor.extractAudio(
+                request: WhisperRecognitionAudioExtractionRequest(
+                    sourceMediaURL: recognitionAudioURL,
+                    outputDirectory: scratchDirectory,
+                    maximumDuration: decodeWindow.decodeRange.duration,
+                    startTime: decodeWindow.decodeRange.start,
+                    preprocessingMode: .filterOff
+                )
+            )
+            let extractionElapsed = ProcessInfo.processInfo.systemUptime - extractionStartedAt
+            defer { removeTemporaryRecognitionAudio(audioResult) }
+
+            let contextTokens = Self.promptTokens(
+                from: carriedContextText,
+                tokenizer: whisperKit.tokenizer
+            ) ?? []
+            let promptTokens = WhisperRecognitionPromptContextPolicy.combinedPromptTokens(
+                contextTokens: contextTokens,
+                vocabularyTokens: vocabularyPromptTokens ?? []
+            )
+            publisher.beginDecodeWindow(
+                decodeWindow,
+                isFinalDecodeWindow: isFinalDecodeWindow,
+                startedAt: windowStartedAt,
+                extractionElapsed: extractionElapsed,
+                governorState: governorState,
+                governorDecision: governorDecision,
+                promptContextCharacterCount: carriedContextText?.count ?? 0,
+                promptTokenCount: promptTokens.count
+            )
+
+            let options = Self.progressiveDecodingOptions(
+                languageCode: languageCode,
+                workerCount: governorDecision.profile.transcriptionWorkerCount,
+                promptTokens: promptTokens.isEmpty ? nil : promptTokens
+            )
+            let transcriptionStartedAt = ProcessInfo.processInfo.systemUptime
+            let results = await whisperKit.transcribeWithResults(
+                audioPaths: [audioResult.audioURL.path],
+                decodeOptions: options
+            )
+            let transcriptionElapsed = ProcessInfo.processInfo.systemUptime - transcriptionStartedAt
+            try Task.checkCancellation()
+            let transcriptionResults = try results.flatMap { try $0.get() }
+            publisher.finishDecodeWindow(
+                results: transcriptionResults,
+                transcriptionElapsed: transcriptionElapsed
+            )
+
+            carriedContextText = publisher.contextTextForNextDecodeWindow(
+                through: decodeWindow.publishRange.end,
+                language: languageCode,
+                vadSpeechRanges: vadSpeechRanges
+            )
+            try await Self.yieldToPlaybackLaneIfNeeded(governorState)
         }
     }
 
@@ -826,6 +997,15 @@ actor WhisperKitRecognitionRuntime {
         from prompt: String?,
         tokenizer: WhisperTokenizer?
     ) -> [Int]? {
+        promptTokens(from: prompt, tokenizer: tokenizer)
+    }
+
+    /// Shared tokenization for everything that enters the `<|startofprev|>`
+    /// slot: the R1 glossary and the carried previous-window transcript.
+    private nonisolated static func promptTokens(
+        from prompt: String?,
+        tokenizer: WhisperTokenizer?
+    ) -> [Int]? {
         guard let tokenizer,
               let prompt,
               !prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
@@ -922,8 +1102,24 @@ actor WhisperKitRecognitionRuntime {
         timeOffset: TimeInterval = 0,
         isStable: Bool = true
     ) -> [RecognitionDraftSubtitlePacket] {
-        return results
-            .flatMap(\.segments)
+        Self.draftPackets(
+            fromSegments: results.flatMap(\.segments),
+            jobID: jobID,
+            windowID: windowID,
+            timeOffset: timeOffset,
+            isStable: isStable
+        )
+    }
+
+    nonisolated static func draftPackets(
+        fromSegments segments: [TranscriptionSegment],
+        jobID: UUID,
+        windowID: UUID,
+        timeOffset: TimeInterval,
+        isStable: Bool,
+        sequenceOffset: Int = 0
+    ) -> [RecognitionDraftSubtitlePacket] {
+        segments
             .enumerated()
             .map { offset, segment in
                 RecognitionDraftSubtitlePacket(
@@ -933,12 +1129,12 @@ actor WhisperKitRecognitionRuntime {
                     start: timeOffset + TimeInterval(segment.start),
                     end: timeOffset + TimeInterval(segment.end),
                     text: segment.text,
-                    confidence: Self.segmentConfidence(
+                    confidence: segmentConfidence(
                         averageLogProbability: Double(segment.avgLogprob),
                         noSpeechProbability: Double(segment.noSpeechProb)
                     ),
                     isStable: isStable,
-                    sequence: offset + 1
+                    sequence: sequenceOffset + offset + 1
                 )
             }
     }
@@ -950,6 +1146,313 @@ actor WhisperKitRecognitionRuntime {
         let tokenConfidence = exp(min(0, averageLogProbability))
         let speechConfidence = 1 - min(1, max(0, noSpeechProbability))
         return min(1, max(0, tokenConfidence * speechConfidence))
+    }
+}
+
+/// Turns one long decode window into the same stream of per-publish-window
+/// snapshots the short-slice path emitted.
+///
+/// Everything that mutates the draft timeline happens here under one lock,
+/// because WhisperKit's `segmentDiscoveryCallback` fires on the decoder's own
+/// thread while the owning task is suspended inside `transcribeWithResults`.
+/// The lock is held only for bookkeeping; `continuation.yield` runs outside it.
+private final class WhisperRecognitionAggregatedDecodePublisher: @unchecked Sendable {
+    private struct DecodeWindowContext {
+        let decodeWindow: WhisperRecognitionDecodeWindow
+        let isFinalDecodeWindow: Bool
+        let startedAt: TimeInterval
+        let extractionElapsed: TimeInterval
+        let governorState: WhisperRecognitionResourceGovernorState
+        let governorDecision: WhisperRecognitionResourceGovernorDecision
+        let promptContextCharacterCount: Int
+        let promptTokenCount: Int
+        var didIngestFromCallback = false
+    }
+
+    private struct PendingPublish {
+        let window: WhisperRecognitionProgressiveWindow
+        let snapshot: WhisperRecognitionDraftTimelineSnapshot
+        let progress: WhisperRecognitionProgressState
+        let transcriptionElapsed: TimeInterval
+        let packagingElapsed: TimeInterval
+        let timings: TranscriptionTimings?
+        let context: DecodeWindowContext
+    }
+
+    private let lock = NSLock()
+    private let jobID: UUID
+    private let plan: WhisperRecognitionProgressivePlan
+    private let packagingProfile: WhisperSubtitlePackagingProfile
+    private let localeIdentifier: String
+    private let mediaDuration: TimeInterval
+    private let clipAudioCacheElapsed: TimeInterval
+    private let vadElapsed: TimeInterval
+    private let audioPreprocessingMetrics: WhisperRecognitionAudioProcessingMetrics?
+    private let continuation: AsyncThrowingStream<WhisperRecognitionProgressiveSnapshotPacket, Error>.Continuation
+
+    private var coordinator = WhisperRecognitionProgressiveDraftCoordinator()
+    private var progressController = WhisperRecognitionProgressController()
+    private var completedWindowIDs: Set<UUID> = []
+    private var context: DecodeWindowContext?
+    private var sequenceOffset = 0
+    private var decodedThrough: TimeInterval = 0
+
+    init(
+        jobID: UUID,
+        plan: WhisperRecognitionProgressivePlan,
+        packagingProfile: WhisperSubtitlePackagingProfile,
+        localeIdentifier: String,
+        mediaDuration: TimeInterval,
+        clipAudioCacheElapsed: TimeInterval,
+        vadElapsed: TimeInterval,
+        audioPreprocessingMetrics: WhisperRecognitionAudioProcessingMetrics?,
+        continuation: AsyncThrowingStream<WhisperRecognitionProgressiveSnapshotPacket, Error>.Continuation
+    ) {
+        self.jobID = jobID
+        self.plan = plan
+        self.packagingProfile = packagingProfile
+        self.localeIdentifier = localeIdentifier
+        self.mediaDuration = mediaDuration
+        self.clipAudioCacheElapsed = clipAudioCacheElapsed
+        self.vadElapsed = vadElapsed
+        self.audioPreprocessingMetrics = audioPreprocessingMetrics
+        self.continuation = continuation
+    }
+
+    func beginDecodeWindow(
+        _ decodeWindow: WhisperRecognitionDecodeWindow,
+        isFinalDecodeWindow: Bool,
+        startedAt: TimeInterval,
+        extractionElapsed: TimeInterval,
+        governorState: WhisperRecognitionResourceGovernorState,
+        governorDecision: WhisperRecognitionResourceGovernorDecision,
+        promptContextCharacterCount: Int,
+        promptTokenCount: Int
+    ) {
+        lock.lock()
+        context = DecodeWindowContext(
+            decodeWindow: decodeWindow,
+            isFinalDecodeWindow: isFinalDecodeWindow,
+            startedAt: startedAt,
+            extractionElapsed: extractionElapsed,
+            governorState: governorState,
+            governorDecision: governorDecision,
+            promptContextCharacterCount: promptContextCharacterCount,
+            promptTokenCount: promptTokenCount
+        )
+        for window in decodeWindow.publishWindows {
+            _ = coordinator.startWindow(window, jobID: jobID)
+        }
+        lock.unlock()
+    }
+
+    /// Called by WhisperKit once per internal decoder window, on the decoder's
+    /// thread. This is what keeps live subtitles flowing inside a long decode.
+    func ingestDiscoveredSegments(_ segments: [TranscriptionSegment]) {
+        lock.lock()
+        context?.didIngestFromCallback = true
+        let publishes = ingestLocked(segments: segments, transcriptionElapsed: nil, timings: nil)
+        lock.unlock()
+        emit(publishes)
+    }
+
+    func finishDecodeWindow(
+        results: [TranscriptionResult],
+        transcriptionElapsed: TimeInterval
+    ) {
+        lock.lock()
+        let timings = results.last?.timings
+        var publishes: [PendingPublish] = []
+        // Fail-safe: if the framework ever stops calling the discovery callback,
+        // the returned result still carries every segment, so nothing is lost.
+        if context?.didIngestFromCallback != true {
+            publishes = ingestLocked(
+                segments: results.flatMap(\.segments),
+                transcriptionElapsed: transcriptionElapsed,
+                timings: timings
+            )
+        }
+        publishes.append(contentsOf: completeRemainingWindowsLocked(
+            transcriptionElapsed: transcriptionElapsed,
+            timings: timings
+        ))
+        lock.unlock()
+        emit(publishes)
+    }
+
+    /// The trailing transcript to condition the next decode window on, taken
+    /// only from rows this publisher has already accepted.
+    func contextTextForNextDecodeWindow(
+        through: TimeInterval,
+        language: String?,
+        vadSpeechRanges: [RecognitionTimeRange]
+    ) -> String? {
+        lock.lock()
+        let rows = coordinator.timeline.rows
+        lock.unlock()
+        return WhisperRecognitionPromptContextPolicy.contextText(
+            rows: rows,
+            through: through,
+            language: language,
+            vadSpeechRanges: vadSpeechRanges
+        )
+    }
+
+    private func ingestLocked(
+        segments: [TranscriptionSegment],
+        transcriptionElapsed: TimeInterval?,
+        timings: TranscriptionTimings?
+    ) -> [PendingPublish] {
+        guard let context, !segments.isEmpty else { return [] }
+        let packagingStartedAt = ProcessInfo.processInfo.systemUptime
+        // A fresh window id per ingested batch. `applyDraftPacket` replaces rows
+        // that share a source window id and overlap in time, which is the right
+        // rule for re-decoding a window but would delete an earlier batch's last
+        // row if a readability extension made it overlap the next batch.
+        let batchWindowID = UUID()
+        let packets = WhisperKitRecognitionRuntime.draftPackets(
+            fromSegments: segments,
+            jobID: jobID,
+            windowID: batchWindowID,
+            timeOffset: context.decodeWindow.decodeRange.start,
+            isStable: false,
+            sequenceOffset: sequenceOffset
+        )
+        sequenceOffset += packets.count
+        let ownership = WhisperRecognitionAggregatedDecodePolicy.ownership(
+            of: packets,
+            decodeWindow: context.decodeWindow,
+            isFinalDecodeWindow: context.isFinalDecodeWindow
+        )
+        for packet in WhisperSubtitlePackagingPolicy.sanitizedDrafts(
+            from: ownership.owned,
+            profile: packagingProfile
+        ) {
+            _ = coordinator.applyDraftPacket(packet)
+        }
+        if let reached = ownership.decodedThrough {
+            decodedThrough = max(decodedThrough, reached)
+        }
+        let packagingElapsed = ProcessInfo.processInfo.systemUptime - packagingStartedAt
+
+        // Only publish windows the decoder has demonstrably passed may be
+        // completed: completing one stabilizes its rows and advances
+        // `generatedThrough`, which drops any still-recognizing row behind it.
+        let completable = WhisperRecognitionAggregatedDecodePolicy.completablePublishWindows(
+            in: context.decodeWindow,
+            decodedThrough: min(decodedThrough, context.decodeWindow.publishRange.end),
+            completedWindowIDs: completedWindowIDs
+        )
+        return completeLocked(
+            windows: completable,
+            transcriptionElapsed: transcriptionElapsed
+                ?? (ProcessInfo.processInfo.systemUptime - context.startedAt),
+            packagingElapsed: packagingElapsed,
+            timings: timings
+        )
+    }
+
+    private func completeRemainingWindowsLocked(
+        transcriptionElapsed: TimeInterval,
+        timings: TranscriptionTimings?
+    ) -> [PendingPublish] {
+        guard let context else { return [] }
+        decodedThrough = max(decodedThrough, context.decodeWindow.publishRange.end)
+        let remaining = context.decodeWindow.publishWindows.filter {
+            !completedWindowIDs.contains($0.id)
+        }
+        return completeLocked(
+            windows: remaining,
+            transcriptionElapsed: transcriptionElapsed,
+            packagingElapsed: 0,
+            timings: timings
+        )
+    }
+
+    private func completeLocked(
+        windows: [WhisperRecognitionProgressiveWindow],
+        transcriptionElapsed: TimeInterval,
+        packagingElapsed: TimeInterval,
+        timings: TranscriptionTimings?
+    ) -> [PendingPublish] {
+        guard let context, !windows.isEmpty else { return [] }
+        var publishes: [PendingPublish] = []
+        publishes.reserveCapacity(windows.count)
+        for window in windows {
+            completedWindowIDs.insert(window.id)
+            let snapshot = coordinator.completeWindow(window, jobID: jobID)
+            let isFinal = window.sequence == plan.windows.count
+            let progress = progressController.update(
+                stage: isFinal ? .packaging : .recognizing,
+                completedDuration: window.timeRange.end,
+                totalDuration: mediaDuration,
+                assemblySucceeded: isFinal
+            )
+            publishes.append(
+                PendingPublish(
+                    window: window,
+                    snapshot: snapshot,
+                    progress: progress,
+                    transcriptionElapsed: transcriptionElapsed,
+                    packagingElapsed: packagingElapsed,
+                    timings: timings,
+                    context: context
+                )
+            )
+        }
+        return publishes
+    }
+
+    private func emit(_ publishes: [PendingPublish]) {
+        for publish in publishes {
+            let context = publish.context
+            continuation.yield(
+                WhisperRecognitionProgressiveSnapshotPacket(
+                    jobID: jobID,
+                    windowID: publish.window.id,
+                    windowRange: publish.window.timeRange,
+                    snapshot: publish.snapshot,
+                    progress: publish.progress,
+                    sequence: publish.window.sequence,
+                    isFinal: publish.window.sequence == plan.windows.count,
+                    windowStrategyID: plan.windowStrategyID,
+                    vadWindowPolicy: plan.vadWindowPolicy,
+                    plannedWindowCount: plan.windows.count,
+                    effectiveWindowDuration: plan.effectiveWindowDuration,
+                    resolvedLocaleIdentifier: localeIdentifier,
+                    audioPreprocessingMetrics: audioPreprocessingMetrics,
+                    runtimeMetrics: WhisperRecognitionProgressiveRuntimeMetrics(
+                        audioExtractionElapsed: context.extractionElapsed,
+                        clipAudioCacheElapsed: clipAudioCacheElapsed,
+                        usesClipAudioCache: true,
+                        vadElapsed: vadElapsed,
+                        transcriptionElapsed: publish.transcriptionElapsed,
+                        packagingElapsed: publish.packagingElapsed,
+                        windowElapsed: ProcessInfo.processInfo.systemUptime - context.startedAt,
+                        batchWindowCount: context.decodeWindow.publishWindows.count,
+                        whisperAudioLoadingElapsed: publish.timings?.audioLoading,
+                        whisperLogmelElapsed: publish.timings?.logmels,
+                        whisperEncodingElapsed: publish.timings?.encoding,
+                        whisperDecodingLoopElapsed: publish.timings?.decodingLoop,
+                        whisperDecodingWindowingElapsed: publish.timings?.decodingWindowing,
+                        whisperFullPipelineElapsed: publish.timings?.fullPipeline,
+                        whisperRealTimeFactor: publish.timings?.realTimeFactor,
+                        decodeWindowDuration: context.decodeWindow.decodeRange.duration,
+                        decodeOverlapDuration: plan.decodeOverlapDuration,
+                        decodeWindowSequence: context.decodeWindow.sequence,
+                        promptContextCharacterCount: context.promptContextCharacterCount,
+                        promptTokenCount: context.promptTokenCount,
+                        resourceGovernorPolicyID: context.governorDecision.policyID,
+                        resourceGovernorThrottled: context.governorDecision.isThrottled,
+                        resourceGovernorWorkerCount: context.governorDecision.profile.transcriptionWorkerCount,
+                        resourceGovernorPublishMinimumInterval: context.governorDecision.profile.stagePublishMinimumInterval,
+                        resourceGovernorPlaybackActive: context.governorState.playbackActive,
+                        resourceGovernorEditActive: context.governorState.editActive,
+                        resourceGovernorMemoryPressureStage: context.governorState.memoryPressureStage
+                    )
+                )
+            )
+        }
     }
 }
 

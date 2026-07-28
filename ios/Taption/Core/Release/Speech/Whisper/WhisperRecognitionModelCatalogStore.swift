@@ -792,18 +792,71 @@ nonisolated enum WhisperRecognitionWindowStrategyID: String, CaseIterable, Codab
     case window180Seconds = "window_180s"
     case window600Seconds = "window_600s"
     case adaptiveWindow = "adaptive_window"
+    /// Publish cadence stays exactly where `adaptiveWindow` puts it, but
+    /// consecutive publish windows are decoded together inside one long
+    /// acoustic window with a hysteresis overlap and previous-text prompt
+    /// conditioning. See `WhisperRecognitionProgressivePlanner`.
+    case aggregatedContextWindow = "aggregated_context_window"
 
-    static let defaultStrategy: WhisperRecognitionWindowStrategyID = .adaptiveWindow
+    static let defaultStrategy: WhisperRecognitionWindowStrategyID = .aggregatedContextWindow
+
+    /// The pre-aggregation path: one decoder invocation per publish window.
+    /// This is exactly the behaviour the 2026-07-28 device probe measured
+    /// (8s abutting slices, `overlap_sec: 0`, no carried context).
+    static let perPublishWindowDecodeStrategy: WhisperRecognitionWindowStrategyID = .adaptiveWindow
+
+    /// Rollback switch for the aggregated decode path.
+    ///
+    /// Aggregation changes recognized text, so the previous path stays one
+    /// environment variable away: `AISS_WHISPER_AGGREGATED_DECODE=0` restores
+    /// `perPublishWindowDecodeStrategy` with no rebuild. Default on. Same
+    /// `getenv` kill-switch shape as `AISS_WAVEFORM_PARALLEL_DECODE` and
+    /// `AISS_NLE_WIDGET_HOST_FENCE`.
+    ///
+    /// Both lanes emit `stt_window_accuracy_probe` with the same schema
+    /// (`decode_window_sec` / `publish_window_sec` / `decode_overlap_sec` /
+    /// `prompt_context_char_count`), so one recognition run on each lane is a
+    /// complete A/B.
+    static let aggregatedDecodeEnvironmentKey = "AISS_WHISPER_AGGREGATED_DECODE"
+
+    static let productionStrategy: WhisperRecognitionWindowStrategyID = {
+        guard let raw = getenv(aggregatedDecodeEnvironmentKey) else { return defaultStrategy }
+        return resolvedProductionStrategy(String(cString: raw))
+    }()
+
+    /// Pure resolver behind `productionStrategy`, so the switch itself is
+    /// testable without touching the process environment.
+    static func resolvedProductionStrategy(_ rawValue: String?) -> WhisperRecognitionWindowStrategyID {
+        guard let rawValue else { return defaultStrategy }
+        switch rawValue.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case "0", "false", "no", "off", perPublishWindowDecodeStrategy.rawValue:
+            return perPublishWindowDecodeStrategy
+        default:
+            return defaultStrategy
+        }
+    }
 
     var defaultWindowDuration: TimeInterval {
         switch self {
         case .wholeFile:
             return 0
-        case .window180Seconds, .adaptiveWindow:
+        case .window180Seconds, .adaptiveWindow, .aggregatedContextWindow:
             return 180
         case .window600Seconds:
             return 600
         }
+    }
+
+    /// Whether publish windows are grouped into longer decode windows.
+    var aggregatesDecodeContext: Bool {
+        self == .aggregatedContextWindow
+    }
+
+    /// The publish-window planner this strategy reuses. The aggregated strategy
+    /// is deliberately identical to `adaptiveWindow` at the publish level, so
+    /// the UI cadence and every probe `window_index` stay comparable.
+    var publishWindowPlanningStrategy: WhisperRecognitionWindowStrategyID {
+        self == .aggregatedContextWindow ? .adaptiveWindow : self
     }
 
     static func normalized(_ rawValue: String?) -> WhisperRecognitionWindowStrategyID? {

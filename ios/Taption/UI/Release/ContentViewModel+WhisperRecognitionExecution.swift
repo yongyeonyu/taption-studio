@@ -880,7 +880,12 @@ extension ContentViewModel {
             modelID: modelID,
             sourceLabel: Self.whisperProgressiveRecognitionSourceLabel,
             performanceProfile: performanceProfile,
-            windowStrategy: .defaultStrategy,
+            // `windowDuration` above is the *publish* cadence. It used to be the
+            // decode window too, which is what starved long-form recognition of
+            // context; the strategy now decides how many publish windows share
+            // one decoder invocation. `AISS_WHISPER_AGGREGATED_DECODE=0` returns
+            // to one decode per publish window.
+            windowStrategy: .productionStrategy,
             vadSpeechRanges: vadPlan.speechRanges,
             vadWindowPolicy: vadPlan.vadWindowPolicy,
             vadElapsed: vadPlan.elapsed,
@@ -1136,7 +1141,10 @@ extension ContentViewModel {
                     modelID: candidate.runtimeModelID,
                     sourceLabel: "STT2 Turbo Full Comparison",
                     performanceProfile: performanceProfile,
-                    windowStrategy: .defaultStrategy,
+                    // STT2's full comparison pass must decode on the same terms
+                    // as STT1, or the comparison measures windowing rather than
+                    // the models.
+                    windowStrategy: .productionStrategy,
                     vadSpeechRanges: vadPlan.speechRanges,
                     vadWindowPolicy: vadPlan.vadWindowPolicy,
                     vadElapsed: vadPlan.elapsed,

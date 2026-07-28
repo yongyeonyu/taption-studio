@@ -1,0 +1,623 @@
+import Foundation
+import Testing
+@testable import Taption
+
+#if canImport(Speech)
+import Speech
+#endif
+
+/// Long-form context starvation fix.
+///
+/// The 2026-07-28 device probe on the owner's 1735s media recorded 213 windows,
+/// 208 of them exactly 8.0s, abutting, `overlap_sec: 0`, and 386 of ~927 kept
+/// cues touching a window boundary. That 8s came from the *publish* cadence
+/// (`performanceProfile.firstStableWindowDuration`) being handed to the planner
+/// as the decode window length, so Whisper decoded 8s slices of a 30s-receptive
+/// field model with no context on either side.
+///
+/// These tests pin the separation of the two concepts.
+struct WhisperRecognitionAggregatedDecodeTests {
+    /// The exact device configuration: high tier, `large_multilingual`'s
+    /// accuracy-first live window of 8s, 1735s of media.
+    private static func deviceProfile() -> WhisperRecognitionPerformanceProfile {
+        WhisperRecognitionPerformanceProfile(
+            deviceTier: .high,
+            transcriptionWorkerCount: 4,
+            stagePublishMinimumInterval: 0.25,
+            firstProofClipLimit: 60,
+            firstStableWindowDuration: 8,
+            keepsPlaybackLaneIndependent: true,
+            batchesDraftSubtitlePublishes: false
+        )
+    }
+
+    private static func plan(
+        strategy: WhisperRecognitionWindowStrategyID,
+        duration: TimeInterval = 1_735,
+        windowDuration: TimeInterval = 8,
+        profile: WhisperRecognitionPerformanceProfile? = nil
+    ) -> WhisperRecognitionProgressivePlan {
+        WhisperRecognitionProgressivePlanner.plan(
+            duration: duration,
+            windowDuration: windowDuration,
+            performanceProfile: profile ?? deviceProfile(),
+            windowStrategy: strategy,
+            vadWindowPolicy: .disabled
+        )
+    }
+
+    // MARK: - Decode window vs publish window
+
+    @Test func eightSecondPublishSlicesBecomeOneHundredEightySecondDecodeWindows() {
+        let aggregated = Self.plan(strategy: .aggregatedContextWindow)
+        let legacy = Self.plan(strategy: .adaptiveWindow)
+
+        // The regression the owner reported: the legacy path decodes exactly the
+        // publish slice, so the decoder never sees more than 8 seconds.
+        #expect(legacy.effectiveWindowDuration == 8)
+        #expect(legacy.decodeWindowDuration == 8)
+        #expect(legacy.decodeOverlapDuration == 0)
+        #expect(legacy.usesAggregatedDecodeContext == false)
+        #expect(legacy.decodeWindows.count == legacy.windows.count)
+        #expect(legacy.decodeWindows.allSatisfy { $0.decodeRange == $0.publishRange })
+
+        // The fix: identical publish cadence, 180s of decode context.
+        #expect(aggregated.effectiveWindowDuration == 8)
+        #expect(aggregated.decodeWindowDuration == 180)
+        #expect(aggregated.decodeOverlapDuration == 3)
+        #expect(aggregated.usesAggregatedDecodeContext)
+        #expect(aggregated.decodeWindows.count < aggregated.windows.count)
+    }
+
+    @Test func aggregationLeavesThePublishCadenceBitIdentical() {
+        let aggregated = Self.plan(strategy: .aggregatedContextWindow)
+        let legacy = Self.plan(strategy: .adaptiveWindow)
+
+        // Same number of publish windows over the same ranges: live subtitles
+        // still appear on exactly the old schedule.
+        #expect(aggregated.windows.map(\.timeRange) == legacy.windows.map(\.timeRange))
+        #expect(aggregated.windows.map(\.sequence) == legacy.windows.map(\.sequence))
+        #expect(aggregated.firstStableWindowDuration == legacy.firstStableWindowDuration)
+        #expect(aggregated.publishMinimumInterval == legacy.publishMinimumInterval)
+    }
+
+    @Test func decodeWindowsOwnEveryPublishWindowExactlyOnce() {
+        let plan = Self.plan(strategy: .aggregatedContextWindow)
+
+        let ownedWindowIDs = plan.decodeWindows.flatMap { $0.publishWindows.map(\.id) }
+        #expect(ownedWindowIDs == plan.windows.map(\.id))
+        #expect(Set(ownedWindowIDs).count == plan.windows.count)
+
+        // Publish ranges abut with no gap and no overlap, which is what makes
+        // duplicate-free merging structural rather than a heuristic.
+        var expectedStart: TimeInterval = 0
+        for decodeWindow in plan.decodeWindows {
+            #expect(decodeWindow.publishRange.start == expectedStart)
+            expectedStart = decodeWindow.publishRange.end
+        }
+        #expect(expectedStart == plan.windows.last?.timeRange.end)
+    }
+
+    @Test func decodeWindowsCarryHysteresisOverlapOnBothSidesExceptTheEdges() {
+        let plan = Self.plan(strategy: .aggregatedContextWindow)
+        let overlap = plan.decodeOverlapDuration
+
+        for (index, decodeWindow) in plan.decodeWindows.enumerated() {
+            #expect(decodeWindow.decodeRange.start <= decodeWindow.publishRange.start)
+            #expect(decodeWindow.decodeRange.end >= decodeWindow.publishRange.end)
+            #expect(decodeWindow.publishRange.duration <= plan.decodeWindowDuration)
+            if index == 0 {
+                // Fast-first-paint window: decodes exactly what it publishes.
+                #expect(decodeWindow.publishWindows.count == 1)
+                #expect(decodeWindow.leadingOverlap == 0)
+            } else {
+                #expect(decodeWindow.leadingOverlap == overlap)
+            }
+        }
+        // The trailing band must exceed WhisperKit's `windowClipTime` (1.0s),
+        // which stops its internal seek loop that far short of the clip end.
+        #expect(overlap > 1.0)
+        #expect(plan.decodeWindows.dropLast().allSatisfy { $0.trailingOverlap == overlap })
+        #expect(plan.decodeWindows.last?.trailingOverlap == 0)
+    }
+
+    @Test func decodeWindowTargetFollowsDeviceTierAndNeverShrinksBelowPublishWindow() {
+        for (tier, expected) in [
+            (DevicePerformanceTier.high, 180.0),
+            (DevicePerformanceTier.medium, 120.0),
+            (DevicePerformanceTier.low, 60.0)
+        ] {
+            let profile = WhisperRecognitionPerformanceProfile(
+                deviceTier: tier,
+                transcriptionWorkerCount: 2,
+                stagePublishMinimumInterval: 0.35,
+                firstProofClipLimit: 60,
+                firstStableWindowDuration: 8,
+                keepsPlaybackLaneIndependent: true,
+                batchesDraftSubtitlePublishes: false
+            )
+            let plan = Self.plan(
+                strategy: .aggregatedContextWindow,
+                profile: profile
+            )
+            #expect(plan.decodeWindowDuration == expected)
+            #expect(plan.decodeWindowDuration >= plan.effectiveWindowDuration)
+        }
+    }
+
+    @Test func shortMediaNeverAggregatesBeyondItsOwnDuration() {
+        let plan = Self.plan(strategy: .aggregatedContextWindow, duration: 20)
+        #expect(plan.decodeWindowDuration == 20)
+        #expect(plan.decodeWindows.allSatisfy { $0.decodeRange.end <= 20 })
+        #expect(plan.decodeWindows.allSatisfy { $0.decodeRange.start >= 0 })
+    }
+
+    @Test func vadSilenceGapsBreakDecodeWindowsInsteadOfBeingDecoded() {
+        let profile = Self.deviceProfile()
+        let plan = WhisperRecognitionProgressivePlanner.plan(
+            duration: 600,
+            windowDuration: 8,
+            performanceProfile: profile,
+            windowStrategy: .aggregatedContextWindow,
+            vadSpeechRanges: [
+                RecognitionTimeRange(start: 0, end: 40),
+                // Five minutes of silence: grouping across it would hand the
+                // decoder minutes of VAD-rejected audio.
+                RecognitionTimeRange(start: 340, end: 380)
+            ],
+            vadWindowPolicy: .overlapMerge
+        )
+
+        #expect(plan.decodeWindows.count >= 2)
+        for decodeWindow in plan.decodeWindows {
+            // No decode window may span the silence.
+            #expect(decodeWindow.decodeRange.duration <= plan.decodeWindowDuration + 2 * plan.decodeOverlapDuration)
+        }
+        let spansSilence = plan.decodeWindows.contains {
+            $0.publishRange.start < 100 && $0.publishRange.end > 300
+        }
+        #expect(spansSilence == false)
+    }
+
+    @Test func nonAggregatingStrategiesKeepTheOneDecodePerPublishWindowPlan() {
+        for strategy in [
+            WhisperRecognitionWindowStrategyID.wholeFile,
+            .window180Seconds,
+            .window600Seconds,
+            .adaptiveWindow
+        ] {
+            let plan = Self.plan(strategy: strategy, windowDuration: strategy.defaultWindowDuration)
+            #expect(plan.usesAggregatedDecodeContext == false)
+            #expect(plan.decodeOverlapDuration == 0)
+            #expect(plan.decodeWindows.count == plan.windows.count)
+            for (decodeWindow, publishWindow) in zip(plan.decodeWindows, plan.windows) {
+                #expect(decodeWindow.decodeRange == publishWindow.timeRange)
+                #expect(decodeWindow.publishRange == publishWindow.timeRange)
+                #expect(decodeWindow.publishWindows == [publishWindow])
+            }
+        }
+    }
+
+    @Test func strategyIdentifierRoundTripsAndKeepsTheLegacyPathSelectable() {
+        #expect(WhisperRecognitionWindowStrategyID.defaultStrategy == .aggregatedContextWindow)
+        #expect(WhisperRecognitionWindowStrategyID.perPublishWindowDecodeStrategy == .adaptiveWindow)
+        #expect(
+            WhisperRecognitionWindowStrategyID.normalized("aggregated-context-window")
+                == .aggregatedContextWindow
+        )
+        #expect(WhisperRecognitionWindowStrategyID.normalized("adaptive_window") == .adaptiveWindow)
+        #expect(WhisperRecognitionWindowStrategyID.aggregatedContextWindow.aggregatesDecodeContext)
+        #expect(WhisperRecognitionWindowStrategyID.adaptiveWindow.aggregatesDecodeContext == false)
+        // The Apple measurement grid buckets on the default strategy's window
+        // length; aggregation must not move it.
+        #expect(WhisperRecognitionWindowStrategyID.defaultStrategy.defaultWindowDuration == 180)
+    }
+
+    @Test func rollbackFlagRestoresThePerPublishWindowDecodePathWithoutARebuild() {
+        typealias Strategy = WhisperRecognitionWindowStrategyID
+        #expect(Strategy.aggregatedDecodeEnvironmentKey == "AISS_WHISPER_AGGREGATED_DECODE")
+
+        // Default (unset) ships the aggregated decode path.
+        #expect(Strategy.resolvedProductionStrategy(nil) == .aggregatedContextWindow)
+        #expect(Strategy.resolvedProductionStrategy("1") == .aggregatedContextWindow)
+        #expect(Strategy.resolvedProductionStrategy("") == .aggregatedContextWindow)
+
+        // Every kill-switch spelling used elsewhere in the app returns the
+        // exact pre-aggregation behaviour.
+        for off in ["0", "false", "no", "off", "OFF", " 0 ", "adaptive_window"] {
+            #expect(Strategy.resolvedProductionStrategy(off) == .adaptiveWindow)
+            #expect(Strategy.resolvedProductionStrategy(off).aggregatesDecodeContext == false)
+        }
+    }
+
+    // MARK: - Overlap merge equivalence
+
+    private static func packet(
+        start: TimeInterval,
+        end: TimeInterval,
+        text: String
+    ) -> RecognitionDraftSubtitlePacket {
+        RecognitionDraftSubtitlePacket(
+            id: UUID(),
+            jobID: UUID(),
+            windowID: UUID(),
+            start: start,
+            end: end,
+            text: text,
+            isStable: false,
+            sequence: 1
+        )
+    }
+
+    private static func decodeWindow(
+        publish: ClosedRange<TimeInterval>,
+        overlap: TimeInterval,
+        publishWindowLength: TimeInterval = 8
+    ) -> WhisperRecognitionDecodeWindow {
+        var windows: [WhisperRecognitionProgressiveWindow] = []
+        var start = publish.lowerBound
+        var sequence = 1
+        while start < publish.upperBound {
+            let end = min(publish.upperBound, start + publishWindowLength)
+            windows.append(
+                WhisperRecognitionProgressiveWindow(
+                    id: UUID(),
+                    timeRange: RecognitionTimeRange(start: start, end: end),
+                    sequence: sequence
+                )
+            )
+            sequence += 1
+            start = end
+        }
+        return WhisperRecognitionDecodeWindow(
+            id: UUID(),
+            sequence: 1,
+            decodeRange: RecognitionTimeRange(
+                start: max(0, publish.lowerBound - overlap),
+                end: publish.upperBound + overlap
+            ),
+            publishRange: RecognitionTimeRange(
+                start: publish.lowerBound,
+                end: publish.upperBound
+            ),
+            publishWindows: windows
+        )
+    }
+
+    @Test func overlapCuesAreDiscardedSoNeighbouringDecodeWindowsCannotDuplicate() {
+        let overlap: TimeInterval = 3
+        let first = Self.decodeWindow(publish: 0...180, overlap: overlap)
+        let second = Self.decodeWindow(publish: 180...360, overlap: overlap)
+
+        // The same sentence sits on the seam and is decoded by both windows.
+        let seamCue = (start: 178.0, end: 181.0, text: "sentence across the seam")
+        let firstOwnership = WhisperRecognitionAggregatedDecodePolicy.ownership(
+            of: [
+                Self.packet(start: 100, end: 104, text: "inside first"),
+                Self.packet(start: seamCue.start, end: seamCue.end, text: seamCue.text),
+                Self.packet(start: 181.5, end: 182.5, text: "lead-out only")
+            ],
+            decodeWindow: first,
+            isFinalDecodeWindow: false
+        )
+        let secondOwnership = WhisperRecognitionAggregatedDecodePolicy.ownership(
+            of: [
+                Self.packet(start: 177.5, end: 178.5, text: "lead-in only"),
+                Self.packet(start: seamCue.start, end: seamCue.end, text: seamCue.text),
+                Self.packet(start: 200, end: 204, text: "inside second")
+            ],
+            decodeWindow: second,
+            isFinalDecodeWindow: true
+        )
+
+        // The seam cue's midpoint (179.5) is inside the first window, so exactly
+        // one of the two windows keeps it.
+        #expect(firstOwnership.owned.map(\.text) == ["inside first", seamCue.text])
+        #expect(secondOwnership.owned.map(\.text) == ["inside second"])
+        #expect(firstOwnership.discardedOverlapCueCount == 1)
+        #expect(secondOwnership.discardedOverlapCueCount == 2)
+
+        let allOwned = firstOwnership.owned.map(\.text) + secondOwnership.owned.map(\.text)
+        #expect(Set(allOwned).count == allOwned.count)
+    }
+
+    @Test func theFinalDecodeWindowKeepsACueEndingExactlyOnItsClosingEdge() {
+        let window = Self.decodeWindow(publish: 0...16, overlap: 3)
+        let closing = Self.packet(start: 14, end: 18, text: "last words")
+
+        let interior = WhisperRecognitionAggregatedDecodePolicy.ownership(
+            of: [closing],
+            decodeWindow: window,
+            isFinalDecodeWindow: false
+        )
+        let final = WhisperRecognitionAggregatedDecodePolicy.ownership(
+            of: [closing],
+            decodeWindow: window,
+            isFinalDecodeWindow: true
+        )
+        #expect(interior.owned.isEmpty)
+        #expect(final.owned.count == 1)
+        #expect(final.decodedThrough == 18)
+    }
+
+    @Test func publishWindowsCompleteOnlyOnceTheDecoderHasPassedThem() {
+        let window = Self.decodeWindow(publish: 0...24, overlap: 3)
+        let ids = window.publishWindows.map(\.id)
+        #expect(window.publishWindows.count == 3)
+
+        let none = WhisperRecognitionAggregatedDecodePolicy.completablePublishWindows(
+            in: window,
+            decodedThrough: 5,
+            completedWindowIDs: []
+        )
+        #expect(none.isEmpty)
+
+        let two = WhisperRecognitionAggregatedDecodePolicy.completablePublishWindows(
+            in: window,
+            decodedThrough: 17,
+            completedWindowIDs: []
+        )
+        #expect(two.map(\.id) == [ids[0], ids[1]])
+
+        let remaining = WhisperRecognitionAggregatedDecodePolicy.completablePublishWindows(
+            in: window,
+            decodedThrough: 24,
+            completedWindowIDs: [ids[0], ids[1]]
+        )
+        #expect(remaining.map(\.id) == [ids[2]])
+    }
+
+    // MARK: - Previous-window prompt conditioning
+
+    private static func row(
+        start: TimeInterval,
+        end: TimeInterval,
+        text: String,
+        confidence: Double? = 0.9,
+        state: WhisperRecognitionDraftState = .stableDraft
+    ) -> WhisperRecognitionDraftRow {
+        WhisperRecognitionDraftRow(
+            id: UUID(),
+            start: start,
+            end: end,
+            text: text,
+            confidence: confidence,
+            state: state,
+            sourceWindowID: nil
+        )
+    }
+
+    @Test func promptContextCarriesOnlyTheTailAndStaysInsideTheLanguageBudget() {
+        let rows = [
+            Self.row(start: 0, end: 4, text: "opening sentence that is old news"),
+            Self.row(start: 4, end: 8, text: "middle sentence"),
+            Self.row(start: 8, end: 12, text: "final sentence before the seam")
+        ]
+        let context = WhisperRecognitionPromptContextPolicy.contextText(
+            rows: rows,
+            through: 12,
+            language: "en",
+            vadSpeechRanges: [RecognitionTimeRange(start: 0, end: 12)]
+        )
+        #expect(context?.hasSuffix("final sentence before the seam") == true)
+        let budget = WhisperRecognitionPromptContextPolicy.contextCharacterBudget(forLanguage: "en")
+        #expect((context?.count ?? 0) <= budget)
+        // The runtime derives the language from the resolved locale identifier,
+        // so a two-letter CJK code must hit the tighter budget — `ko-KR` reaching
+        // the Latin budget would silently double the Korean prompt cost.
+        #expect(WhisperRecognitionPromptContextPolicy.contextCharacterBudget(forLanguage: "ko-KR") < budget)
+        #expect(WhisperRecognitionPromptContextPolicy.contextCharacterBudget(forLanguage: "ko") < budget)
+        #expect(WhisperRecognitionPromptContextPolicy.contextCharacterBudget(forLanguage: "kor") < budget)
+        #expect(WhisperRecognitionPromptContextPolicy.contextCharacterBudget(forLanguage: "ja") < budget)
+    }
+
+    @Test func promptContextNeverIncludesTextTheNextWindowWillDecodeItself() {
+        let rows = [
+            Self.row(start: 0, end: 4, text: "owned by this window"),
+            Self.row(start: 178, end: 182, text: "straddles the seam")
+        ]
+        let context = WhisperRecognitionPromptContextPolicy.contextText(
+            rows: rows,
+            through: 180,
+            language: "en",
+            vadSpeechRanges: [RecognitionTimeRange(start: 0, end: 200)]
+        )
+        #expect(context == "owned by this window")
+    }
+
+    @Test func promptContextRejectsHallucinatedAndLowConfidenceTails() {
+        let speech = [RecognitionTimeRange(start: 0, end: 10)]
+
+        // R2: a row over silence never becomes model input.
+        let hallucinated = WhisperRecognitionPromptContextPolicy.contextText(
+            rows: [Self.row(start: 40, end: 44, text: "Thanks for watching.")],
+            through: 60,
+            language: "en",
+            vadSpeechRanges: speech
+        )
+        #expect(hallucinated == nil)
+
+        // R5 threshold: an unreliable tail is not worth conditioning on.
+        let unsure = WhisperRecognitionPromptContextPolicy.contextText(
+            rows: [Self.row(start: 0, end: 4, text: "maybe this", confidence: 0.2)],
+            through: 10,
+            language: "en",
+            vadSpeechRanges: speech
+        )
+        #expect(unsure == nil)
+
+        // A repetition loop would teach the next window to keep looping.
+        let looping = WhisperRecognitionPromptContextPolicy.contextText(
+            rows: [
+                Self.row(start: 0, end: 2, text: "네 네 네 네"),
+                Self.row(start: 2, end: 4, text: "네 네 네 네")
+            ],
+            through: 10,
+            language: "ko",
+            vadSpeechRanges: speech
+        )
+        #expect(looping == nil)
+        #expect(WhisperRecognitionPromptContextPolicy.isDegenerateRepetition("a a a a a"))
+        #expect(WhisperRecognitionPromptContextPolicy.isDegenerateRepetition("one two three four") == false)
+    }
+
+    @Test func promptContextFailsClosedWithoutSpeechEvidenceButKeepsConfidentRows() {
+        // The R2 filter is fail-open with no VAD evidence, so the confidence
+        // gate is the only thing left and it must still apply.
+        let confident = WhisperRecognitionPromptContextPolicy.contextText(
+            rows: [Self.row(start: 0, end: 4, text: "clear speech", confidence: 0.95)],
+            through: 10,
+            language: "en",
+            vadSpeechRanges: []
+        )
+        #expect(confident == "clear speech")
+
+        let empty = WhisperRecognitionPromptContextPolicy.contextText(
+            rows: [],
+            through: 10,
+            language: "en",
+            vadSpeechRanges: []
+        )
+        #expect(empty == nil)
+    }
+
+    @Test func combinedPromptStaysInsideWhisperKitsTokenBudgetAndKeepsTheGlossary() {
+        // WhisperKit trims with `promptTokens.suffix((maxTokenContext / 2) - 1)`
+        // where `maxTokenContext == 448 / 2`, so anything longer is silently cut.
+        #expect(WhisperRecognitionPromptContextPolicy.maximumPromptTokenCount == 111)
+
+        let glossary = Array(1...30)
+        let context = Array(100...400)
+        let combined = WhisperRecognitionPromptContextPolicy.combinedPromptTokens(
+            contextTokens: context,
+            vocabularyTokens: glossary
+        )
+        #expect(combined.count <= WhisperRecognitionPromptContextPolicy.maximumPromptTokenCount)
+        // The glossary is the user's explicit instruction: it survives intact and
+        // sits at the end, where WhisperKit's suffix trim cannot reach it.
+        #expect(combined.suffix(glossary.count) == ArraySlice(glossary))
+        // The context keeps its own tail (the words closest to the seam).
+        #expect(combined.first != context.first)
+        #expect(combined.dropLast(glossary.count).last == context.last)
+
+        // A glossary alone behaves exactly as it did before this change.
+        #expect(
+            WhisperRecognitionPromptContextPolicy.combinedPromptTokens(
+                contextTokens: [],
+                vocabularyTokens: glossary
+            ) == glossary
+        )
+        // An over-long glossary never lets context crowd it out.
+        let hugeGlossary = Array(1...500)
+        let crowded = WhisperRecognitionPromptContextPolicy.combinedPromptTokens(
+            contextTokens: context,
+            vocabularyTokens: hugeGlossary
+        )
+        #expect(crowded.count == WhisperRecognitionPromptContextPolicy.maximumPromptTokenCount)
+        #expect(crowded == Array(hugeGlossary.suffix(WhisperRecognitionPromptContextPolicy.maximumPromptTokenCount)))
+    }
+
+    // MARK: - Probe separation
+
+    @Test func probeRecordsDecodeAndPublishWindowLengthsSeparately() {
+        let probe = STTWindowAccuracyProbe(emit: { _, _ in })
+        let sample = probe.record(
+            jobID: UUID(),
+            engine: .whisper,
+            modelID: "large_multilingual",
+            windowStrategy: WhisperRecognitionWindowStrategyID.aggregatedContextWindow.rawValue,
+            windowSource: .engineWindow,
+            windowDurationSeconds: 8,
+            vadWindowPolicy: "overlap_merge",
+            plannedWindowCount: 217,
+            window: STTWindowAccuracyProbeWindow(index: 3, start: 24, end: 32, overlapSeconds: 0),
+            producedCues: [],
+            mergedCues: [],
+            mediaDurationSeconds: 1_735,
+            decodeContext: STTWindowAccuracyProbeDecodeContext(
+                decodeWindowSeconds: 186,
+                decodeOverlapSeconds: 3,
+                decodeWindowIndex: 1,
+                promptContextCharacterCount: 96,
+                promptTokenCount: 74
+            )
+        )
+
+        let fields = sample.automationFields
+        #expect(fields["publish_window_sec"] == .double(8))
+        #expect(fields["decode_window_sec"] == .double(186))
+        #expect(fields["decode_overlap_sec"] == .double(3))
+        #expect(fields["decode_window_index"] == .int(1))
+        #expect(fields["prompt_context_char_count"] == .int(96))
+        #expect(fields["prompt_token_count"] == .int(74))
+    }
+
+    @Test func probeDecodeContextDefaultsDescribeTheUnaggregatedPath() {
+        let context = STTWindowAccuracyProbeDecodeContext.unaggregated
+        #expect(context.decodeWindowSeconds == 0)
+        #expect(context.decodeOverlapSeconds == 0)
+        #expect(context.promptContextCharacterCount == 0)
+        // Negative and non-finite inputs are clamped, never logged raw.
+        let clamped = STTWindowAccuracyProbeDecodeContext(
+            decodeWindowSeconds: -5,
+            decodeOverlapSeconds: .nan,
+            decodeWindowIndex: -2,
+            promptContextCharacterCount: -1,
+            promptTokenCount: -1
+        )
+        #expect(clamped.decodeWindowSeconds == 0)
+        #expect(clamped.decodeOverlapSeconds == 0)
+        #expect(clamped.decodeWindowIndex == 0)
+        #expect(clamped.promptContextCharacterCount == 0)
+        #expect(clamped.promptTokenCount == 0)
+    }
+
+    @Test func runtimeMetricsExposeDecodeContextForTheAutomationLog() {
+        let metrics = WhisperRecognitionProgressiveRuntimeMetrics(
+            audioExtractionElapsed: 0.05,
+            transcriptionElapsed: 34,
+            packagingElapsed: 0.01,
+            windowElapsed: 34.1,
+            batchWindowCount: 22,
+            decodeWindowDuration: 186,
+            decodeOverlapDuration: 3,
+            decodeWindowSequence: 2,
+            promptContextCharacterCount: 96,
+            promptTokenCount: 74
+        )
+        #expect(metrics.decodeWindowDuration == 186)
+        #expect(metrics.decodeOverlapDuration == 3)
+        #expect(metrics.decodeWindowSequence == 2)
+        #expect(metrics.promptContextCharacterCount == 96)
+        #expect(metrics.promptTokenCount == 74)
+
+        // Defaults keep every existing call site describing the 1:1 path.
+        let legacy = WhisperRecognitionProgressiveRuntimeMetrics(
+            audioExtractionElapsed: 0.05,
+            transcriptionElapsed: 1.5,
+            packagingElapsed: 0.01,
+            windowElapsed: 1.8
+        )
+        #expect(legacy.decodeWindowDuration == 0)
+        #expect(legacy.promptContextCharacterCount == 0)
+    }
+
+    // MARK: - Apple confidence attribute
+
+    #if canImport(Speech)
+    @available(iOS 26.0, *)
+    @Test func appleTranscriberRequestsConfidenceWithoutChangingTranscriptionOptions() throws {
+        let base = SpeechTranscriber.Preset.timeIndexedTranscriptionWithAlternatives
+        let resolved = AppleSpeechTranscriberRecognitionRuntime.recognitionPreset
+
+        // Only the attribute set moves. `transcriptionOptions` ("options
+        // relating to the text of the transcription") and `reportingOptions`
+        // ("...the transcriber's result delivery") are copied verbatim, so the
+        // recognized text cannot change.
+        #expect(resolved.transcriptionOptions == base.transcriptionOptions)
+        #expect(resolved.reportingOptions == base.reportingOptions)
+        #expect(resolved.attributeOptions.contains(.transcriptionConfidence))
+        #expect(resolved.attributeOptions.isSuperset(of: base.attributeOptions))
+    }
+    #endif
+}

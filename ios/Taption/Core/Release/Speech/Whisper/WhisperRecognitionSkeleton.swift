@@ -749,6 +749,52 @@ nonisolated struct WhisperRecognitionProgressiveWindow: Identifiable, Equatable,
     let sequence: Int
 }
 
+/// One decoder invocation.
+///
+/// Publish cadence and decode context are different problems and this type is
+/// where they are separated. `publishRange` is the stretch of media this decode
+/// window *owns* — it abuts its neighbours exactly, so every recognized cue has
+/// exactly one owner and the merge can never duplicate or lose one.
+/// `decodeRange` is the audio actually handed to the decoder: `publishRange`
+/// widened by the hysteresis overlap on both sides, so a sentence sitting on a
+/// publish boundary is decoded once with the audio on both sides of it present.
+///
+/// Cues recognized inside the overlap bands but outside `publishRange` are
+/// discarded by the owner rule above; they exist only to give the decoder
+/// context. The trailing band additionally covers WhisperKit's own
+/// `DecodingOptions.windowClipTime` (1.0s by default), which stops its internal
+/// seek loop short of the clip end to suppress end-of-clip hallucinations.
+nonisolated struct WhisperRecognitionDecodeWindow: Identifiable, Equatable, Sendable {
+    let id: UUID
+    let sequence: Int
+    let decodeRange: RecognitionTimeRange
+    let publishRange: RecognitionTimeRange
+    /// Publish windows fully inside `publishRange`, in order.
+    let publishWindows: [WhisperRecognitionProgressiveWindow]
+
+    var leadingOverlap: TimeInterval {
+        max(0, publishRange.start - decodeRange.start)
+    }
+
+    var trailingOverlap: TimeInterval {
+        max(0, decodeRange.end - publishRange.end)
+    }
+
+    /// True when this decode window covers more than one publish window, i.e.
+    /// the decoder is seeing context the publish cadence alone would not give it.
+    var aggregatesPublishWindows: Bool {
+        publishWindows.count > 1
+    }
+
+    /// Whether a cue recognized at `time` belongs to this window. Half-open so
+    /// abutting owners never both claim the same instant; the final window keeps
+    /// its closing edge.
+    func owns(midpoint: TimeInterval, isFinal: Bool) -> Bool {
+        guard midpoint >= publishRange.start else { return false }
+        return isFinal ? midpoint <= publishRange.end : midpoint < publishRange.end
+    }
+}
+
 nonisolated enum WhisperRecognitionVADWindowPolicyID: String, CaseIterable, Codable, Sendable {
     case disabled
     case raw
@@ -786,6 +832,49 @@ nonisolated struct WhisperRecognitionProgressivePlan: Equatable, Sendable {
     let publishMinimumInterval: TimeInterval
     let allowsInteractivePlaybackDuringRecognition: Bool
     let protectsUserEditedRows: Bool
+    /// One entry per decoder invocation. Always covers exactly the same media as
+    /// `windows`; for every non-aggregating strategy it is 1:1 with `windows`
+    /// and carries no overlap, so those paths are unchanged by construction.
+    let decodeWindows: [WhisperRecognitionDecodeWindow]
+    /// Target acoustic length of one decode window, before the overlap bands.
+    let decodeWindowDuration: TimeInterval
+    /// Hysteresis band added to each side of a decode window.
+    let decodeOverlapDuration: TimeInterval
+
+    /// True when at least one decoder invocation covers several publish windows.
+    var usesAggregatedDecodeContext: Bool {
+        windowStrategyID.aggregatesDecodeContext
+            && decodeWindows.contains { $0.aggregatesPublishWindows }
+    }
+
+    init(
+        jobID: UUID,
+        windowStrategyID: WhisperRecognitionWindowStrategyID,
+        vadWindowPolicy: WhisperRecognitionVADWindowPolicyID,
+        effectiveWindowDuration: TimeInterval,
+        firstStableWindowDuration: TimeInterval?,
+        windows: [WhisperRecognitionProgressiveWindow],
+        publishMinimumInterval: TimeInterval,
+        allowsInteractivePlaybackDuringRecognition: Bool,
+        protectsUserEditedRows: Bool,
+        decodeWindows: [WhisperRecognitionDecodeWindow]? = nil,
+        decodeWindowDuration: TimeInterval? = nil,
+        decodeOverlapDuration: TimeInterval = 0
+    ) {
+        self.jobID = jobID
+        self.windowStrategyID = windowStrategyID
+        self.vadWindowPolicy = vadWindowPolicy
+        self.effectiveWindowDuration = effectiveWindowDuration
+        self.firstStableWindowDuration = firstStableWindowDuration
+        self.windows = windows
+        self.publishMinimumInterval = publishMinimumInterval
+        self.allowsInteractivePlaybackDuringRecognition = allowsInteractivePlaybackDuringRecognition
+        self.protectsUserEditedRows = protectsUserEditedRows
+        self.decodeWindows = decodeWindows
+            ?? WhisperRecognitionProgressivePlanner.oneDecodeWindowPerPublishWindow(windows)
+        self.decodeWindowDuration = decodeWindowDuration ?? effectiveWindowDuration
+        self.decodeOverlapDuration = max(0, decodeOverlapDuration)
+    }
 }
 
 nonisolated struct WhisperRecognitionProgressiveRuntimeMetrics: Equatable, Sendable {
@@ -804,6 +893,18 @@ nonisolated struct WhisperRecognitionProgressiveRuntimeMetrics: Equatable, Senda
     let whisperDecodingWindowingElapsed: TimeInterval?
     let whisperFullPipelineElapsed: TimeInterval?
     let whisperRealTimeFactor: Double?
+    /// Acoustic seconds handed to the decoder for the window that produced this
+    /// snapshot, including the hysteresis bands. Equal to the publish window
+    /// length on every non-aggregating strategy; the gap between this and
+    /// `windowRange.duration` is exactly the decode/publish separation.
+    let decodeWindowDuration: TimeInterval
+    let decodeOverlapDuration: TimeInterval
+    let decodeWindowSequence: Int
+    /// Characters of previous-window transcript carried into this decode
+    /// window's `<|startofprev|>` prompt. `0` means no context was carried.
+    let promptContextCharacterCount: Int
+    /// Total prompt tokens (context + R1 glossary) after the shared budget.
+    let promptTokenCount: Int
     let resourceGovernorPolicyID: String
     let resourceGovernorThrottled: Bool
     let resourceGovernorWorkerCount: Int
@@ -828,6 +929,11 @@ nonisolated struct WhisperRecognitionProgressiveRuntimeMetrics: Equatable, Senda
         whisperDecodingWindowingElapsed: TimeInterval? = nil,
         whisperFullPipelineElapsed: TimeInterval? = nil,
         whisperRealTimeFactor: Double? = nil,
+        decodeWindowDuration: TimeInterval = 0,
+        decodeOverlapDuration: TimeInterval = 0,
+        decodeWindowSequence: Int = 0,
+        promptContextCharacterCount: Int = 0,
+        promptTokenCount: Int = 0,
         resourceGovernorPolicyID: String = "standard",
         resourceGovernorThrottled: Bool = false,
         resourceGovernorWorkerCount: Int = 0,
@@ -851,6 +957,11 @@ nonisolated struct WhisperRecognitionProgressiveRuntimeMetrics: Equatable, Senda
         self.whisperDecodingWindowingElapsed = whisperDecodingWindowingElapsed
         self.whisperFullPipelineElapsed = whisperFullPipelineElapsed
         self.whisperRealTimeFactor = whisperRealTimeFactor
+        self.decodeWindowDuration = max(0, decodeWindowDuration)
+        self.decodeOverlapDuration = max(0, decodeOverlapDuration)
+        self.decodeWindowSequence = max(0, decodeWindowSequence)
+        self.promptContextCharacterCount = max(0, promptContextCharacterCount)
+        self.promptTokenCount = max(0, promptTokenCount)
         self.resourceGovernorPolicyID = resourceGovernorPolicyID
         self.resourceGovernorThrottled = resourceGovernorThrottled
         self.resourceGovernorWorkerCount = max(0, resourceGovernorWorkerCount)
@@ -924,15 +1035,19 @@ nonisolated enum WhisperRecognitionProgressivePlanner {
         vadWindowPolicy: WhisperRecognitionVADWindowPolicyID = .productionDefault
     ) -> WhisperRecognitionProgressivePlan {
         let clampedDuration = max(0, duration)
-        let clampedWindowDuration = max(1, windowDuration > 0 ? windowDuration : windowStrategy.defaultWindowDuration)
+        let publishPlanningStrategy = windowStrategy.publishWindowPlanningStrategy
+        let clampedWindowDuration = max(
+            1,
+            windowDuration > 0 ? windowDuration : publishPlanningStrategy.defaultWindowDuration
+        )
         let effectiveWindowDuration = effectiveWindowDuration(
-            strategy: windowStrategy,
+            strategy: publishPlanningStrategy,
             duration: clampedDuration,
             requestedWindowDuration: clampedWindowDuration,
             performanceProfile: performanceProfile
         )
         let firstWindowDuration = firstStableWindowDuration(
-            strategy: windowStrategy,
+            strategy: publishPlanningStrategy,
             duration: clampedDuration,
             effectiveWindowDuration: effectiveWindowDuration,
             performanceProfile: performanceProfile
@@ -944,6 +1059,23 @@ nonisolated enum WhisperRecognitionProgressivePlanner {
             vadSpeechRanges: vadSpeechRanges,
             vadWindowPolicy: vadWindowPolicy
         )
+        let decodeWindowDuration = decodeWindowDuration(
+            strategy: windowStrategy,
+            duration: clampedDuration,
+            effectiveWindowDuration: effectiveWindowDuration,
+            performanceProfile: performanceProfile
+        )
+        let decodeOverlap = decodeOverlapDuration(
+            strategy: windowStrategy,
+            decodeWindowDuration: decodeWindowDuration
+        )
+        let decodeWindows = decodeWindows(
+            strategy: windowStrategy,
+            publishWindows: windows,
+            duration: clampedDuration,
+            decodeWindowDuration: decodeWindowDuration,
+            overlap: decodeOverlap
+        )
 
         return WhisperRecognitionProgressivePlan(
             jobID: jobID,
@@ -954,8 +1086,140 @@ nonisolated enum WhisperRecognitionProgressivePlanner {
             windows: windows,
             publishMinimumInterval: performanceProfile.stagePublishMinimumInterval,
             allowsInteractivePlaybackDuringRecognition: performanceProfile.keepsPlaybackLaneIndependent,
-            protectsUserEditedRows: true
+            protectsUserEditedRows: true,
+            decodeWindows: decodeWindows,
+            decodeWindowDuration: decodeWindowDuration,
+            decodeOverlapDuration: decodeOverlap
         )
+    }
+
+    /// Target decode length. `nil`-safe for every strategy: only the aggregating
+    /// strategy departs from "one decode per publish window", so every other
+    /// strategy reports its publish length and keeps a 1:1 decode plan.
+    ///
+    /// 180s on high-tier hardware is deliberate and staged, not arbitrary:
+    ///   • Whisper's receptive field is 30s, and WhisperKit slides that 30s
+    ///     window internally (`TranscribeTask.run`), so 180s restores six full
+    ///     receptive fields of sentence context per decoder invocation where the
+    ///     8s publish slice previously gave the model 8s of audio padded to 30s
+    ///     with silence.
+    ///   • It is the first step of the owner's staged instruction (180s now,
+    ///     wider only after the probe A/B), and it keeps one decode window's
+    ///     16 kHz mono float buffer near 11.5 MB.
+    private static func decodeWindowDuration(
+        strategy: WhisperRecognitionWindowStrategyID,
+        duration: TimeInterval,
+        effectiveWindowDuration: TimeInterval,
+        performanceProfile: WhisperRecognitionPerformanceProfile
+    ) -> TimeInterval {
+        guard strategy.aggregatesDecodeContext, duration > 0 else {
+            return effectiveWindowDuration
+        }
+        let target = adaptiveLongFormWindowDuration(for: performanceProfile.deviceTier)
+        return min(duration, max(effectiveWindowDuration, target))
+    }
+
+    /// Hysteresis band on each side of a decode window.
+    ///
+    /// Must stay above WhisperKit's `DecodingOptions.windowClipTime` (1.0s),
+    /// which stops its internal seek loop that far short of the clip end; below
+    /// that the trailing second of every decode window would simply be lost.
+    /// 3s also covers a spoken clause on either side of a publish boundary,
+    /// which is what the decoder needs to finish the sentence it is cut on.
+    static let decodeHysteresisOverlapSeconds: TimeInterval = 3
+
+    private static func decodeOverlapDuration(
+        strategy: WhisperRecognitionWindowStrategyID,
+        decodeWindowDuration: TimeInterval
+    ) -> TimeInterval {
+        guard strategy.aggregatesDecodeContext, decodeWindowDuration > 0 else { return 0 }
+        return max(0, min(decodeHysteresisOverlapSeconds, decodeWindowDuration / 4))
+    }
+
+    /// 1:1 decode plan — one decoder invocation per publish window, no overlap.
+    /// This is exactly what every strategy did before aggregation existed.
+    static func oneDecodeWindowPerPublishWindow(
+        _ publishWindows: [WhisperRecognitionProgressiveWindow]
+    ) -> [WhisperRecognitionDecodeWindow] {
+        publishWindows.enumerated().map { offset, window in
+            WhisperRecognitionDecodeWindow(
+                id: window.id,
+                sequence: offset + 1,
+                decodeRange: window.timeRange,
+                publishRange: window.timeRange,
+                publishWindows: [window]
+            )
+        }
+    }
+
+    /// Largest silence a decode window may swallow while grouping. Above this,
+    /// grouping would feed the decoder minutes of VAD-rejected silence, which
+    /// costs encoder time and invites silence hallucinations. Matches the
+    /// `speechRangeWindows` merge tolerance.
+    private static let decodeGroupMaximumInternalGap: TimeInterval = 2.0
+
+    private static func decodeWindows(
+        strategy: WhisperRecognitionWindowStrategyID,
+        publishWindows: [WhisperRecognitionProgressiveWindow],
+        duration: TimeInterval,
+        decodeWindowDuration: TimeInterval,
+        overlap: TimeInterval
+    ) -> [WhisperRecognitionDecodeWindow] {
+        guard strategy.aggregatesDecodeContext,
+              decodeWindowDuration > 0,
+              publishWindows.count > 1 else {
+            return oneDecodeWindowPerPublishWindow(publishWindows)
+        }
+
+        var groups: [[WhisperRecognitionProgressiveWindow]] = []
+        var current: [WhisperRecognitionProgressiveWindow] = []
+
+        for window in publishWindows {
+            // The first publish window is the fast-first-paint window; it always
+            // decodes alone so the time to the first visible subtitle is
+            // unchanged by aggregation.
+            if window.sequence == 1 {
+                groups.append([window])
+                continue
+            }
+            guard let first = current.first, let last = current.last else {
+                current = [window]
+                continue
+            }
+            let wouldExceedTarget = window.timeRange.end - first.timeRange.start > decodeWindowDuration
+            let gap = window.timeRange.start - last.timeRange.end
+            if wouldExceedTarget || gap > decodeGroupMaximumInternalGap {
+                groups.append(current)
+                current = [window]
+            } else {
+                current.append(window)
+            }
+        }
+        if !current.isEmpty {
+            groups.append(current)
+        }
+
+        return groups.enumerated().compactMap { offset, group in
+            guard let first = group.first, let last = group.last else { return nil }
+            let publishRange = RecognitionTimeRange(
+                start: first.timeRange.start,
+                end: last.timeRange.end
+            )
+            // The first group keeps its exact publish range so the first paint
+            // decodes precisely the audio it publishes.
+            let leading = offset == 0 ? 0 : overlap
+            let decodeRange = RecognitionTimeRange(
+                start: max(0, publishRange.start - leading),
+                end: min(max(duration, publishRange.end), publishRange.end + overlap)
+            )
+            return WhisperRecognitionDecodeWindow(
+                id: UUID(),
+                sequence: offset + 1,
+                decodeRange: decodeRange,
+                publishRange: publishRange,
+                publishWindows: group
+            )
+        }
     }
 
     private static func progressiveWindows(
@@ -1265,7 +1529,10 @@ nonisolated enum WhisperRecognitionProgressivePlanner {
             return min(duration, 180)
         case .window600Seconds:
             return min(duration, 600)
-        case .adaptiveWindow:
+        // The aggregating strategy plans publish windows exactly like
+        // `adaptiveWindow` (callers pass `publishWindowPlanningStrategy`, so
+        // this arm is only reached if a caller asks directly).
+        case .adaptiveWindow, .aggregatedContextWindow:
             let requested = min(duration, max(1, requestedWindowDuration))
             if duration > requested {
                 return min(requested, adaptiveLongFormWindowDuration(for: performanceProfile.deviceTier))
@@ -1312,6 +1579,68 @@ nonisolated enum WhisperRecognitionProgressivePlanner {
         let firstStable = max(1, performanceProfile.firstStableWindowDuration)
         guard firstStable < effectiveWindowDuration else { return nil }
         return min(duration, firstStable)
+    }
+}
+
+/// Pure merge rules for the aggregated decode path.
+///
+/// A decode window is wider than what it publishes, so two things have to be
+/// decided without any I/O in the loop: which recognized cues this window owns,
+/// and which publish windows are finished once the decoder has reached a given
+/// media time. Both are here so they can be proved by unit test instead of
+/// inspected in a device log.
+nonisolated enum WhisperRecognitionAggregatedDecodePolicy {
+    nonisolated struct OwnershipResult: Equatable, Sendable {
+        let owned: [RecognitionDraftSubtitlePacket]
+        /// Cues recognized only to give the decoder context — they belong to a
+        /// neighbouring window and are dropped here. This is what keeps the
+        /// hysteresis band from producing duplicates.
+        let discardedOverlapCueCount: Int
+        /// Latest media time the decoder demonstrably reached.
+        let decodedThrough: TimeInterval?
+    }
+
+    static func ownership(
+        of packets: [RecognitionDraftSubtitlePacket],
+        decodeWindow: WhisperRecognitionDecodeWindow,
+        isFinalDecodeWindow: Bool
+    ) -> OwnershipResult {
+        var owned: [RecognitionDraftSubtitlePacket] = []
+        owned.reserveCapacity(packets.count)
+        var discarded = 0
+        var decodedThrough: TimeInterval?
+        for packet in packets {
+            let end = max(packet.start, packet.end)
+            decodedThrough = max(decodedThrough ?? end, end)
+            let midpoint = packet.start + (end - packet.start) / 2
+            if decodeWindow.owns(midpoint: midpoint, isFinal: isFinalDecodeWindow) {
+                owned.append(packet)
+            } else {
+                discarded += 1
+            }
+        }
+        return OwnershipResult(
+            owned: owned,
+            discardedOverlapCueCount: discarded,
+            decodedThrough: decodedThrough
+        )
+    }
+
+    /// Publish windows inside `decodeWindow` whose media is fully decoded at
+    /// `decodedThrough` and that have not been completed yet, in order.
+    ///
+    /// Completing a publish window stabilizes its rows and advances the draft
+    /// timeline's `generatedThrough`, which deletes still-`recognizing` rows
+    /// behind it — so a window may only be completed after every cue for it has
+    /// been ingested.
+    static func completablePublishWindows(
+        in decodeWindow: WhisperRecognitionDecodeWindow,
+        decodedThrough: TimeInterval,
+        completedWindowIDs: Set<UUID>
+    ) -> [WhisperRecognitionProgressiveWindow] {
+        decodeWindow.publishWindows.filter { window in
+            !completedWindowIDs.contains(window.id) && window.timeRange.end <= decodedThrough
+        }
     }
 }
 
