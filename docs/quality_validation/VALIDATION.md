@@ -158,7 +158,7 @@ continues after repeated materialization-window refreshes.
 Prefer the newest iCloud Taption log:
 
 ```bash
-find "$HOME/Library/Mobile Documents" -path '*TaptionLogs/TaptionLogs-*.txt' \
+find "$HOME/Library/Mobile Documents" -path '*TaptionLogs/TaptionLogs-*.txt*' \
   -type f -print0 2>/dev/null | xargs -0 ls -t | head -1
 ```
 

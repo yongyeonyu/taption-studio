@@ -73,7 +73,7 @@ proof and logs in Git or `ios/Reports/`.
 
 ## P1 — release gates
 
-### Owner-run physical checklist — `01.06.20 (652)`
+### Owner-run physical checklist — current device candidate
 
 - Before each run, confirm the installed version/build, use the retained
   `How-to-Filter...` long project, and record iPad model, iPadOS and session
@@ -131,6 +131,31 @@ proof and logs in Git or `ios/Reports/`.
 - Repeat shared layout, touch and software/hardware-keyboard behavior on iPhone
   rather than inferring it from iPad. Also verify long analysis through
   Home/lock and report OS expiration separately from app correctness.
+
+### Build 653 measured follow-up
+
+- On the retained `How-to-Filter...` project, preserve the five passing drag
+  lanes while closing the remaining gaps: one
+  `subtitle_segment_vector_geometry` sample reached `4.3345 ms` for 490 visible
+  nodes, and the 0% release seek completed after `5292.835 ms` even though the
+  exact release frame committed immediately.
+- Keep waveform work unchanged unless a distinguishing measurement contradicts
+  the current result: its build 653 Metal encode-submit maximum was
+  `0.1525 ms` in the representative-project session.
+- Repair playback proof for the retained-layer route. Build 653 advanced from
+  project frame 50778 to 51042, retained every subtitle text and applied 16
+  matching transforms, but both presentation acknowledgements remained false.
+  A passing gate requires the visible retained surface, not only the model
+  frame, to acknowledge the same presentation packet.
+- Separate the dense 1000-subtitle stress lane from product acceptance until
+  its staged 30-minute media and 12-second launch override agree. Do not treat
+  its 1999-row materialization or vector-budget failures as representative
+  project behavior before that fixture is corrected.
+- Repair the five physical XCUITest preconditions before using their result as
+  product evidence: rewind before playback assertions, use the current
+  playhead identifier, branch on edit-mode controls, establish a visible
+  software keyboard before hiding it, and validate clip-handle orientation and
+  hit routing before the gesture.
 
 ### Performance
 

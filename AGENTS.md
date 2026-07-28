@@ -192,7 +192,7 @@ technical inputs, not default reading. Old history is available through Git.
 When the user asks for current device logs, first locate the newest iCloud log:
 
 ```bash
-find "$HOME/Library/Mobile Documents" -path '*TaptionLogs/TaptionLogs-*.txt' \
+find "$HOME/Library/Mobile Documents" -path '*TaptionLogs/TaptionLogs-*.txt*' \
   -type f -print0 2>/dev/null | xargs -0 ls -t | head -1
 ```
 
