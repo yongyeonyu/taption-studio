@@ -234,12 +234,29 @@ SwiftUI/UIKit 미의존). `Core/Engine/{Frame,Presentation,Policy,Waveform,Sync}
 dropped/duplicate 0 → 필터가 아니라 디코드 무산출. 시뮬 179/179는 플랜 구조만 검증.
 근거: `handoff/01.06.26-658-*/reports/stt-ab-comparison.json`.
 
-- [x] 대응 1: **660에서 컴파일 기본 legacy 롤백** (aggregated는 `=1` opt-in으로 반전) — 진행 중
-- [ ] 대응 2: 대형 창 무산출 근본원인 (가설: 슬라이스 조립 / seek 단위 불일치 / VAD 상대좌표) — 진행 중
+- [x] 대응 1: 660에서 컴파일 기본 legacy 롤백 (aggregated는 `=1` opt-in) — **랜딩·기기 확인**
+- [x] 대응 2: 근본원인 2층 확정·수정 랜딩(661) — ① WhisperKit first-token 검사가 prefill 위치에서 실행(658 수정,
+      660 기기에서 폴백 0 확인) ② `TimestampRulesFilter`가 `prefix(3)` 프로브 탓에 프롬프트 창에서 자기 비활성
+      → EOT 무억제 → 창당 빈 lump 세그먼트(660 옵트인 런 61/61 프롬프트 창 전멸, 무프롬프트 창은 정상).
+      661 수정: 프롬프트 조건화 별도 옵트인(`AISS_WHISPER_PROMPT_CONTEXT`, 기본 off) + 필터 재주입(legacy/R1
+      단어장 경로 포함) + 전멸 시 무프롬프트 재디코드 페일오픈. **판정 필드 `decoder_loops_per_encoder_window`
+      (3=결함/20+=정상), 다음 옵트인 기기 런이 게이트**
 - [ ] 658 부수 FAIL: legacy 장영상 인식 **완료 후** 재생 하트비트 p95 103ms·max 178ms (합격선 50/120)
-      — 730자막 로드 후 메인스레드 정체, 인식과 별개 성능 결함
-- [ ] 하네스: `missing_whisper_vad_shared_clip_audio_cache_record` (레코드 발화 소실 여부 확인 중)
+      — 730자막 로드 후 메인스레드 정체, 인식과 별개 성능 결함 (미착수)
+- [x] 하네스 `missing_whisper_vad_shared_clip_audio_cache_record`: 앱 발화 정상, 게이트가 cold-cache 전제라
+      구조적 실패 — 하네스 기대가 낡음(덱스 쪽 수정 사항으로 통보 필요)
 - Apple confidence·iCloud export는 전제미충족 (하네스에 Apple 실인식 lane·인앱 Export 동작 없음)
+
+### 660 사이클 판정 (2026-07-29)
+- XCUI 0→9건 실행 (하네스 수리 입증). 0/50/100% 드래그·멀티터치 핀치·핀치/팬 2종 PASS.
+- **파형 레인 동결 근본원인 확정·수정(661)**: 파형 전용 GPU 씬 호스트 `updateUIView`가 SwiftUI 패스마다
+  `fallbackTime`을 커밋 시간으로 되감음 → 라이브 드래그 중 커밋 프레임(0 포함)에 동결, release에서만 재동기.
+  656 retained 리팩터에서 도입. 661 = 지오메트리 전용 경로 + 뮤테이션 검증 핀 7종 + `lane_clock_ids`.
+- **6.41초 "첫 드래그 블록" 재분류**: 지배 요인은 XCUITest 언스코프 전체 앱 AX 스냅샷(~720ms×6)+1초 폴링.
+  실제 앱은 터치 후 85ms 응답. 잔여 제품 신호 = 드래그 중 미귀속 메인스레드 440ms(661에서 명명 스코프 계측)
+  + 스크럽 커밋 핸드오프의 view-update 중 상태수정 경고(바이섹트 후보 2곳, 기기 A/B 필요).
+  제품 게이트는 신규 `project_open_to_first_pan_callback_ms`.
+- 키보드 2건 = 하네스(조기 반환 가드 과잉·행 탐색) — 661 수리 포함. 연필 진입·키보드 유지 130초는 제품 정상 확인.
 
 ## 5. 음성인식 — 픽스처 대기
 
