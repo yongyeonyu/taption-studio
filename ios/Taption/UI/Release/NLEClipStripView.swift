@@ -441,10 +441,11 @@ struct NLEClipStripView: View {
             .zIndex(0)
 
             if showsTrimHandles {
-                // Selection owns both the visual arrows and trim input.
-                // Adjacent clips share the same seam coordinate, so exposing an
-                // inactive sibling arrow creates an ambiguous target that can
-                // never legally trim that sibling.
+                // Selection owns both trim inputs. With the retained vector
+                // base enabled these are clear 52pt touch targets and the
+                // project-frame scene paints the matching arrows immediately.
+                // Adjacent clips still expose only the selected pair so one
+                // shared seam never becomes an ambiguous trim target.
                 clipTrimDragHandles(
                     blockID: block.id,
                     totalFrames: max(totalFrames, block.timelineEndFrame),
@@ -552,7 +553,12 @@ struct NLEClipStripView: View {
         return NLEClipTrimArrowHandleView(
             edge: edge,
             phase: trimPhase,
-            arrowVisualOffsetX: arrowVisualOffsetX
+            arrowVisualOffsetX: arrowVisualOffsetX,
+            // IMPORTANT!! The retained vector scene owns the visible arrow
+            // whenever it is enabled, so it can transfer selection on the
+            // current project-frame callback. This clear SwiftUI surface keeps
+            // the full 52pt trim hit target without painting a stale duplicate.
+            showsVisual: !usesRetainedVectorBase
         )
             .contentShape(Rectangle())
             // The UIKit scrub overlay yields this selected edge's complete
@@ -2020,6 +2026,7 @@ private struct NLEClipTrimArrowHandleView: View {
     let edge: NLEMulticlipTimelinePlanner.ClipAdjustmentEdge
     let phase: NLEClipTrimArrowHandlePhase
     let arrowVisualOffsetX: CGFloat
+    let showsVisual: Bool
 
     var body: some View {
         let subtitleEdge: SubtitleBoundaryEdge = edge == .leading ? .start : .end
@@ -2036,17 +2043,26 @@ private struct NLEClipTrimArrowHandleView: View {
         return ZStack {
             Rectangle()
                 .fill(Color.clear)
-            SubtitleBoundaryArrowShape(edge: subtitleEdge)
-                .fill(fill)
-                .overlay(
-                    SubtitleBoundaryArrowShape(edge: subtitleEdge)
-                        .stroke(Color.black.opacity(0.94), lineWidth: phase == .inactive ? 1 : 1.4)
-                )
-                .frame(
-                    width: BoundaryHandleInteractionTuning.arrowVisibleWidth,
-                    height: BoundaryHandleInteractionTuning.arrowVisibleHeight
-                )
-                .offset(x: arrowVisualOffsetX)
+            if showsVisual {
+                SubtitleBoundaryArrowShape(edge: subtitleEdge)
+                    .fill(fill)
+                    .overlay(
+                        SubtitleBoundaryArrowShape(edge: subtitleEdge)
+                            .stroke(
+                                Color.black.opacity(0.94),
+                                lineWidth: phase == .inactive ? 1 : 1.4
+                            )
+                    )
+                    .frame(
+                        width:
+                            BoundaryHandleInteractionTuning
+                                .arrowVisibleWidth,
+                        height:
+                            BoundaryHandleInteractionTuning
+                                .arrowVisibleHeight
+                    )
+                    .offset(x: arrowVisualOffsetX)
+            }
         }
         .frame(
             width: BoundaryHandleInteractionTuning.touchTargetSize,

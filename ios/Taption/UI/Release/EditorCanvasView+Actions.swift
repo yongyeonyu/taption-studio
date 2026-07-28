@@ -162,14 +162,20 @@ extension EditorCanvasView {
                 )
             ]
         )
+        // IMPORTANT!! Once a concrete inline edit session is identified,
+        // every timeline gesture keeps its focus handoff suppressed until the
+        // gesture's committed frame is synchronized. This must not depend on
+        // whether the caller also cancels a pending transfer: edit-mode drags
+        // deliberately pass `false` and previously fell through to a transient
+        // row remount that could switch the editor back to normal mode.
+        if shouldPreserveTimelineInlineEditing {
+            suppressTimelineInlineTextFocusDuringUserNavigation = true
+        }
         if textInputNavigationController.isBoundaryDragKeyboardPreservationActive {
             timelineSelectionFocusToken = nil
             timelineSelectionFollowBehavior = .center
             timelineNavigationFocusFrame = nil
             subtitleEditorScrollFollowSource = .none
-            if shouldPreserveTimelineInlineEditing {
-                suppressTimelineInlineTextFocusDuringUserNavigation = true
-            }
             logEditorInteractionTrace(
                 action: "timeline_user_navigation",
                 phase: "timeline_user_navigation_boundary_guard",
@@ -199,9 +205,7 @@ extension EditorCanvasView {
         if cancelsPendingTextEditingTransfer {
             suppressTextEditingTransferForTimelineNavigationUntil = ProcessInfo.processInfo.systemUptime + 0.9
             cancelDeferredSubtitleEditTextFocus()
-            if shouldPreserveTimelineInlineEditing {
-                suppressTimelineInlineTextFocusDuringUserNavigation = true
-            } else {
+            if !shouldPreserveTimelineInlineEditing {
                 releaseTransientEditingStateForNormalTimelineNavigationIfNeeded(
                     reason: "timeline_user_navigation_started",
                     source: "timeline"

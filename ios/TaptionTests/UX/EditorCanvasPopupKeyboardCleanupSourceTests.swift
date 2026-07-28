@@ -282,6 +282,11 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
             #expect(scrubBody.contains("synchronizeTimelineEditingTargetDuringPlayheadNavigation("))
             #expect(scrubBody.contains("committedFrame: frame"))
             #expect(!scrubBody.contains("commitAndExitSubtitleEditing("))
+            #expect(
+                !scrubBody.contains(
+                    "releaseStaleTextEditingStateForNonTextInteractionIfNeeded("
+                )
+            )
         }
         #expect(scrubCaretSyncBody.contains("editableSubtitleID(at: committedFrame)"))
         #expect(scrubCaretSyncBody.contains("ProgrammaticCaretRestoreSelection("))
@@ -293,6 +298,35 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
         #expect(liveScrubTargetSyncBody.contains("guard synchronizedMode != editorMode else"))
         #expect(liveScrubTargetSyncBody.contains("logEditorInteractionSample("))
         #expect(liveScrubTargetSyncBody.contains(#""state_publish_elided": .bool(true)"#))
+    }
+
+    @Test func timelineNavigationPreservesInlineEditingBeforeCallerSpecificCancellation() throws {
+        let source = try sourceFile(
+            "Taption/UI/Release/EditorCanvasView+Actions.swift"
+        )
+        let body = try sourceSlice(
+            source,
+            from:
+                "func handleTimelineUserNavigationStarted(cancelsPendingTextEditingTransfer: Bool)",
+            to: "func beginSubtitleBoundaryDragFromTimeline"
+        )
+
+        #expect(
+            body.contains(
+                "if shouldPreserveTimelineInlineEditing {\n            suppressTimelineInlineTextFocusDuringUserNavigation = true"
+            )
+        )
+        try expect(
+            "suppressTimelineInlineTextFocusDuringUserNavigation = true",
+            before:
+                "if textInputNavigationController.isBoundaryDragKeyboardPreservationActive",
+            in: body
+        )
+        try expect(
+            "suppressTimelineInlineTextFocusDuringUserNavigation = true",
+            before: "if cancelsPendingTextEditingTransfer",
+            in: body
+        )
     }
 
     @Test func activeSubtitleEditorSessionLetsRowAndTextTapsReacquireEditing() throws {

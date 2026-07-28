@@ -20,6 +20,24 @@
 
 - Completed-cache preview presentation now has a dedicated owner while partial
   waveform progress admission remains unchanged.
+- A visible Metal waveform remains on screen until its replacement revision is
+  fully prepared and rendered; zoom settle no longer blanks or falls back to a
+  stale legacy waveform.
+- Ruler, waveform, clip and subtitle retained pages now cross zoom release only
+  after frame, width and total-frame identity match, then swap in one atomic
+  Core Animation transaction.
+
+## Build 652 physical-log follow-up
+
+- Subtitle/clip vector highlighting uses one half-open project-frame owner, so
+  a drag boundary cannot retain the previous highlight beside the live one.
+- Clip fill and trim-arrow visuals follow the shared project frame before
+  release while their fixed touch targets remain in the interaction overlay.
+- Timeline drag release no longer treats a temporarily remounting text row as
+  an edit-exit command.
+- Playback stop force-publishes its final committed frame to every retained
+  leaf surface, preventing video/clip/subtitle state from ending on different
+  frames.
 
 ## Physical iPad validation bundle
 

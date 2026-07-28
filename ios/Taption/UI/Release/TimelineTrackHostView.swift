@@ -76,9 +76,13 @@ protocol TimelinePinchRetainedSurfaceParticipant: AnyObject {
     var timelinePinchSurfaceRole: String { get }
     var timelinePinchPresentedProjectFrame: Int { get }
     var timelinePinchAppliedScaleX: CGFloat { get }
+    var timelinePinchPreparedContentWidth: CGFloat { get }
+    var timelinePinchPreparedTotalFrames: Int { get }
+    var timelinePinchIsCommitMaterializationReady: Bool { get }
     func beginTimelinePinchPresentation()
     func applyTimelinePinchPresentation(scaleX: CGFloat, projectFrame: Int)
     func finishTimelinePinchPresentation(scaleX: CGFloat, projectFrame: Int)
+    func commitTimelinePinchMaterializedPresentation()
     func cancelTimelinePinchPresentation()
 }
 
@@ -447,6 +451,30 @@ final class TimelinePinchSurfaceCoordinator {
     func retainedSurfaceDidMaterialize(
         _ surface: any TimelinePinchRetainedSurfaceParticipant
     ) {
+        guard surface.timelinePinchIsCommitMaterializationReady,
+              surface.timelinePinchPresentedProjectFrame
+                == latestProjectFrame,
+              surface.timelinePinchPreparedContentWidth.isFinite,
+              surface.timelinePinchPreparedContentWidth > 0,
+              surface.timelinePinchPreparedTotalFrames > 0 else {
+            AutomationLogger.shared.log(
+                "timeline_pinch_atomic_surface_rejected",
+                fields: [
+                    "surface_role":
+                        .string(surface.timelinePinchSurfaceRole),
+                    "prepared_project_frame":
+                        .int(surface.timelinePinchPresentedProjectFrame),
+                    "expected_project_frame": .int(latestProjectFrame),
+                    "prepared_content_width": .double(
+                        Double(surface.timelinePinchPreparedContentWidth)
+                    ),
+                    "prepared_total_frames":
+                        .int(surface.timelinePinchPreparedTotalFrames),
+                    "status": .string("not_ready")
+                ]
+            )
+            return
+        }
         pendingCommittedSurfaceIDs.remove(ObjectIdentifier(surface))
         settleFinishedPinchIfPossible()
     }
@@ -457,15 +485,65 @@ final class TimelinePinchSurfaceCoordinator {
               pendingCommittedSurfaceIDs.isEmpty else {
             return
         }
+        let live = liveSurfaces()
+        let preparedWidths = live.map(\.timelinePinchPreparedContentWidth)
+        let preparedFrames = live.map(\.timelinePinchPresentedProjectFrame)
+        let preparedTotalFrames = live.map(\.timelinePinchPreparedTotalFrames)
+        let minimumWidth = preparedWidths.min() ?? 0
+        let maximumWidth = preparedWidths.max() ?? 0
+        let allSurfacesReady = live.allSatisfy(
+            \.timelinePinchIsCommitMaterializationReady
+        )
+        let sharedFrame =
+            preparedFrames.allSatisfy { $0 == latestProjectFrame }
+        let sharedWidth =
+            minimumWidth.isFinite
+            && maximumWidth.isFinite
+            && abs(maximumWidth - minimumWidth) <= 0.5
+        let sharedTotalFrames =
+            Set(preparedTotalFrames).count <= 1
+            && preparedTotalFrames.allSatisfy { $0 > 0 }
+        guard allSurfacesReady,
+              sharedFrame,
+              sharedWidth,
+              sharedTotalFrames else {
+            AutomationLogger.shared.log(
+                "timeline_pinch_atomic_surface_barrier",
+                fields: [
+                    "prepared_surface_count": .int(live.count),
+                    "prepared_frame_min":
+                        .int(preparedFrames.min() ?? -1),
+                    "prepared_frame_max":
+                        .int(preparedFrames.max() ?? -1),
+                    "expected_project_frame": .int(latestProjectFrame),
+                    "prepared_width_min":
+                        .double(Double(minimumWidth)),
+                    "prepared_width_max":
+                        .double(Double(maximumWidth)),
+                    "prepared_total_frame_variant_count":
+                        .int(Set(preparedTotalFrames).count),
+                    "status": .string("waiting")
+                ]
+            )
+            return
+        }
         // Capture proof while the final vector geometry and inverse-scaled
         // overlays still expose the exact frame/scale/counts used for the
         // gesture. Resetting first would erase those measurements and turn a
         // correct pinch into a false synchronization failure.
         logFinishedPinch(
             settleUptime: ProcessInfo.processInfo.systemUptime - finishUptime,
-            completionReason: "materialized"
+            completionReason: "atomic_materialized"
         )
+        // IMPORTANT!! No retained page may remove its live pinch transform on
+        // its own. Ruler, waveform, clip/subtitle pages, vector replacements
+        // and lightweight overlays cross the release boundary together in this
+        // one disabled-actions transaction after every page has the same frame,
+        // width and total-frame identity ready.
         performCoordinatedLayerTransaction {
+            for surface in live {
+                surface.commitTimelinePinchMaterializedPresentation()
+            }
             for overlay in liveOverlays() {
                 overlay.resetTimelinePinchOverlay()
             }
@@ -1218,6 +1296,7 @@ private final class TimelineRetainedContentHostingController<Content: View>:
     private var timelinePinchLastAppliedScaleX: CGFloat = 1
     private var timelinePinchExpectedCommittedContentWidth: CGFloat?
     private var timelinePinchCommittedProjectFrame: Int?
+    private var timelinePinchCommitMaterializationReady = false
     private var lastPresentedProjectFrame = -1
     private var lastPresentedTotalFrames = 1
     private var transformRoute:
@@ -1410,23 +1489,8 @@ private final class TimelineRetainedContentHostingController<Content: View>:
             max(0, committedProjectFrame),
             max(1, lastPresentedTotalFrames)
         )
-        let frameTransform = TimelineFrameXTransform(
-            contentWidth: max(1, contentWidth),
-            totalFrames: max(1, lastPresentedTotalFrames)
-        )
-        timelinePinchScaleX = 1
-        timelinePinchRequestedScaleX = 1
-        timelinePinchBaseContentWidth = nil
-        timelinePinchExpectedCommittedContentWidth = nil
-        appliedContentOffsetX =
-            FixedCenterPlayheadScrollPolicy.playheadX(
-                viewportWidth: max(1, viewportWidth)
-            )
-            - frameTransform.contentX(forFrame: resolvedProjectFrame)
         lastPresentedProjectFrame = resolvedProjectFrame
-        applyLayerTranslation(route: transformRoute)
-        restoreVectorReplacementPageVisibility()
-        timelinePinchCommittedProjectFrame = nil
+        timelinePinchCommitMaterializationReady = true
         TimelinePinchSurfaceCoordinator.shared.retainedSurfaceDidMaterialize(self)
     }
 
@@ -1547,6 +1611,18 @@ extension TimelineRetainedContentHostingController:
         timelinePinchLastAppliedScaleX
     }
 
+    var timelinePinchPreparedContentWidth: CGFloat {
+        contentWidth
+    }
+
+    var timelinePinchPreparedTotalFrames: Int {
+        lastPresentedTotalFrames
+    }
+
+    var timelinePinchIsCommitMaterializationReady: Bool {
+        timelinePinchCommitMaterializationReady
+    }
+
     func beginTimelinePinchPresentation() {
         if timelinePinchBaseContentWidth == nil {
             timelinePinchBaseContentWidth = contentWidth
@@ -1562,6 +1638,7 @@ extension TimelineRetainedContentHostingController:
         }
         timelinePinchExpectedCommittedContentWidth = nil
         timelinePinchCommittedProjectFrame = nil
+        timelinePinchCommitMaterializationReady = false
         // IMPORTANT!! Subtitle and clip-chrome pages contain rasterized
         // SwiftUI glyphs and boundary controls. Scaling either page stretches
         // text/arrows and leaves the cut-delete control behind. Hide only the
@@ -1626,6 +1703,38 @@ extension TimelineRetainedContentHostingController:
                 scaleX: timelinePinchRequestedScaleX
             )
         timelinePinchCommittedProjectFrame = max(0, projectFrame)
+        timelinePinchCommitMaterializationReady = false
+    }
+
+    func commitTimelinePinchMaterializedPresentation() {
+        guard timelinePinchCommitMaterializationReady,
+              let committedProjectFrame =
+                  timelinePinchCommittedProjectFrame else {
+            return
+        }
+        let resolvedProjectFrame = min(
+            max(0, committedProjectFrame),
+            max(1, lastPresentedTotalFrames)
+        )
+        let frameTransform = TimelineFrameXTransform(
+            contentWidth: max(1, contentWidth),
+            totalFrames: max(1, lastPresentedTotalFrames)
+        )
+        timelinePinchScaleX = 1
+        timelinePinchRequestedScaleX = 1
+        timelinePinchLastAppliedScaleX = 1
+        timelinePinchBaseContentWidth = nil
+        timelinePinchExpectedCommittedContentWidth = nil
+        appliedContentOffsetX =
+            FixedCenterPlayheadScrollPolicy.playheadX(
+                viewportWidth: max(1, viewportWidth)
+            )
+            - frameTransform.contentX(forFrame: resolvedProjectFrame)
+        lastPresentedProjectFrame = resolvedProjectFrame
+        applyLayerTranslation(route: transformRoute)
+        restoreVectorReplacementPageVisibility()
+        timelinePinchCommittedProjectFrame = nil
+        timelinePinchCommitMaterializationReady = false
     }
 
     func cancelTimelinePinchPresentation() {
@@ -1635,6 +1744,7 @@ extension TimelineRetainedContentHostingController:
         timelinePinchBaseContentWidth = nil
         timelinePinchExpectedCommittedContentWidth = nil
         timelinePinchCommittedProjectFrame = nil
+        timelinePinchCommitMaterializationReady = false
         restoreVectorReplacementPageVisibility()
         applyLayerTranslation(route: transformRoute)
     }
@@ -1696,9 +1806,6 @@ struct TimelineSegmentSurfaceLayerConfig: Equatable {
     let recognizedVoiceTextColor: UIColor
     let arrowFillColor: UIColor
     let arrowStrokeColor: UIColor
-    let activeSegmentID: UUID?
-    let selectedSegmentID: UUID?
-    let editingSegmentID: UUID?
     let fontSize: CGFloat
     let arrowWidth: CGFloat
     let arrowHeight: CGFloat
@@ -1779,6 +1886,32 @@ private final class TimelineVectorSurfaceBudgetAccumulator {
     }
 }
 
+/// One exact frame-domain owner for live subtitle/clip highlighting. Adjacent
+/// ranges use a half-open boundary so a shared edge can never light both
+/// surfaces; only the final project frame includes the final range end.
+nonisolated enum TimelineVectorSurfaceHighlightPolicy {
+    static func contains(
+        projectFrame: Int,
+        startFrame: Int,
+        endFrame: Int,
+        totalFrames: Int
+    ) -> Bool {
+        let resolvedTotalFrames = max(1, totalFrames)
+        let resolvedProjectFrame = min(
+            max(0, projectFrame),
+            resolvedTotalFrames
+        )
+        return startFrame <= resolvedProjectFrame
+            && (
+                resolvedProjectFrame < endFrame
+                || (
+                    resolvedProjectFrame == resolvedTotalFrames
+                    && endFrame >= resolvedTotalFrames
+                )
+            )
+    }
+}
+
 /// UIKit host for the persistent vector subtitle surface. Interactive SwiftUI
 /// controls remain above it, while base fills/text/arrows stay in retained
 /// Core Animation nodes during drag, playback and pinch.
@@ -1842,8 +1975,10 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         private var presentedSegment:
             TimelineSnapshot.Segment?
         private var configurationGeneration = -1
+        private var highlightConfigurationGeneration = -1
         private var isGap = false
         private var hasText = false
+        private var isHighlighted = false
         var visibilityGeneration = -1
 
         init(parentLayer: CALayer) {
@@ -1914,23 +2049,11 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             self.documentVersion = documentVersion
             self.configurationGeneration = configurationGeneration
             isGap = segment.isGap
-            let isSelected =
-                segment.id == config.selectedSegmentID
-                || segment.id == config.activeSegmentID
-                || segment.id == config.editingSegmentID
-            rootLayer.backgroundColor = (
-                segment.isGap
-                    ? config.gapFillColor
-                    : (isSelected
-                        ? config.selectedFillColor
-                        : config.subtitleFillColor)
-            ).cgColor
-            rootLayer.borderColor = (
-                isSelected
-                    ? config.selectedStrokeColor
-                    : config.inactiveStrokeColor
-            ).cgColor
-            rootLayer.borderWidth = isSelected ? 2 : 1
+            applyHighlight(
+                false,
+                config: config,
+                configurationGeneration: configurationGeneration
+            )
 
             let resolvedText = segment.isGap ? "+" : segment.text
             hasText = !resolvedText.isEmpty
@@ -1976,8 +2099,15 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
 
         func apply(
             screenRect: CGRect,
-            config: TimelineSegmentSurfaceLayerConfig
+            config: TimelineSegmentSurfaceLayerConfig,
+            isHighlighted: Bool,
+            configurationGeneration: Int
         ) {
+            applyHighlight(
+                isHighlighted,
+                config: config,
+                configurationGeneration: configurationGeneration
+            )
             let scale = max(1, config.displayScale)
             let rect = SegmentTimelineStaticFillRectPolicy.pixelAlignedRect(
                 screenRect,
@@ -2042,6 +2172,33 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             // IMPORTANT!! Root bounds change with the new time projection.
             // Text and arrows remain identity-transform children: their glyph,
             // stroke and physical size never inherit the zoom ratio.
+        }
+
+        private func applyHighlight(
+            _ highlighted: Bool,
+            config: TimelineSegmentSurfaceLayerConfig,
+            configurationGeneration: Int
+        ) {
+            guard highlighted != isHighlighted
+                    || highlightConfigurationGeneration
+                        != configurationGeneration else {
+                return
+            }
+            isHighlighted = highlighted
+            highlightConfigurationGeneration = configurationGeneration
+            rootLayer.backgroundColor = (
+                isGap
+                    ? config.gapFillColor
+                    : (highlighted
+                        ? config.selectedFillColor
+                        : config.subtitleFillColor)
+            ).cgColor
+            rootLayer.borderColor = (
+                highlighted
+                    ? config.selectedStrokeColor
+                    : config.inactiveStrokeColor
+            ).cgColor
+            rootLayer.borderWidth = highlighted ? 2 : 1
         }
 
         func hide() {
@@ -2365,7 +2522,22 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                 )
                 node.apply(
                     screenRect: geometry.screenRect,
-                    config: config
+                    config: config,
+                    // IMPORTANT!! The settled SwiftUI dynamic overlay is the
+                    // sole normal-mode highlight owner. While that page is
+                    // hidden for pinch, the vector surface derives exactly one
+                    // highlight from the shared project frame. It never keeps
+                    // the pre-drag selection painted beside the live target.
+                    isHighlighted:
+                        isPinchActive
+                        && !segment.isGap
+                        && TimelineVectorSurfaceHighlightPolicy.contains(
+                            projectFrame: projectFrame,
+                            startFrame: segment.startFrame,
+                            endFrame: segment.endFrame,
+                            totalFrames: snapshot.totalFrames
+                        ),
+                    configurationGeneration: configurationGeneration
                 )
                 node.visibilityGeneration = visibilityGeneration
                 visibleTextCount += node.fixedTextNodeCount
@@ -2465,9 +2637,9 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
 
 /// Persistent GPU-composited vector presentation for clip blocks. Clip bounds
 /// and filename glyphs are reprojected from exact project frames for ordinary
-/// drag/playback as well as pinch. Interactive arrows and delete controls stay
-/// in the overlay while idle; this surface supplies their fixed-size visual
-/// replacement only while pinch temporarily hides that overlay.
+/// drag/playback as well as pinch. Fixed-size trim arrows stay in this scene so
+/// their containing-frame selection changes before release; only their touch
+/// targets and the idle delete control remain in the interactive overlay.
 struct TimelineClipSurfaceLayerConfig: Equatable {
     let topY: CGFloat
     let height: CGFloat
@@ -2548,7 +2720,9 @@ final class TimelineClipSurfaceHostUIView: UIView,
         private let deleteXLayer = CAShapeLayer()
         private var clipID = ""
         private var documentVersion: UInt64?
+        private var presentedClip: TimelineSnapshot.Clip?
         private var configurationGeneration = -1
+        private var selectionConfigurationGeneration = -1
         private var isSelected = false
         private var deletesTrailingBoundary = false
         var visibilityGeneration = -1
@@ -2619,6 +2793,10 @@ final class TimelineClipSurfaceHostUIView: UIView,
                 && deleteCircleLayer.affineTransform().isIdentity
                 && deleteXLayer.affineTransform().isIdentity
         }
+
+        var selectedClipIDForTesting: String? {
+            isSelected ? clipID : nil
+        }
         #endif
 
         func configureIfNeeded(
@@ -2627,29 +2805,23 @@ final class TimelineClipSurfaceHostUIView: UIView,
             config: TimelineClipSurfaceLayerConfig,
             configurationGeneration: Int
         ) {
-            guard clipID != clip.id
+            guard presentedClip != clip
+                    || clipID != clip.id
                     || self.documentVersion != documentVersion
                     || self.configurationGeneration
                         != configurationGeneration else {
                 return
             }
             clipID = clip.id
+            presentedClip = clip
             self.documentVersion = documentVersion
             self.configurationGeneration = configurationGeneration
-            isSelected = clip.isSelected
             deletesTrailingBoundary = clip.deletesTrailingBoundary
-
-            rootLayer.backgroundColor = (
-                clip.isSelected
-                    ? config.selectedFillColor
-                    : config.regularFillColor
-            ).cgColor
-            rootLayer.borderColor = (
-                clip.isSelected
-                    ? config.selectedStrokeColor
-                    : config.regularStrokeColor
-            ).cgColor
-            rootLayer.borderWidth = clip.isSelected ? 1.5 : 1
+            applySelection(
+                false,
+                config: config,
+                configurationGeneration: configurationGeneration
+            )
 
             titleLayer.string = clip.title
             let baseFont = UIFont.systemFont(
@@ -2722,8 +2894,16 @@ final class TimelineClipSurfaceHostUIView: UIView,
         func apply(
             screenRect: CGRect,
             config: TimelineClipSurfaceLayerConfig,
-            showsInteractiveChrome: Bool
+            isSelected: Bool,
+            showsTrimArrows: Bool,
+            showsDeleteControl: Bool,
+            configurationGeneration: Int
         ) {
+            applySelection(
+                isSelected,
+                config: config,
+                configurationGeneration: configurationGeneration
+            )
             let rect = SegmentTimelineStaticFillRectPolicy.pixelAlignedRect(
                 screenRect,
                 displayScale: max(1, config.displayScale)
@@ -2733,9 +2913,8 @@ final class TimelineClipSurfaceHostUIView: UIView,
             rootLayer.bounds = CGRect(origin: .zero, size: rect.size)
 
             let showsArrows =
-                showsInteractiveChrome
+                showsTrimArrows
                 && isSelected
-                && !config.isPlaying
             leadingArrowLayer.isHidden = !showsArrows
             trailingArrowLayer.isHidden = !showsArrows
             if showsArrows {
@@ -2770,7 +2949,7 @@ final class TimelineClipSurfaceHostUIView: UIView,
             )
 
             let showsDelete =
-                showsInteractiveChrome
+                showsDeleteControl
                 && deletesTrailingBoundary
                 && rect.maxX >= -8
             deleteCircleLayer.isHidden = !showsDelete
@@ -2783,6 +2962,31 @@ final class TimelineClipSurfaceHostUIView: UIView,
             // IMPORTANT!! Only the root bounds encode clip duration. Every
             // glyph, arrow and delete mark remains an identity-transform child
             // at a fixed screen-space size.
+        }
+
+        private func applySelection(
+            _ selected: Bool,
+            config: TimelineClipSurfaceLayerConfig,
+            configurationGeneration: Int
+        ) {
+            guard selected != isSelected
+                    || selectionConfigurationGeneration
+                        != configurationGeneration else {
+                return
+            }
+            isSelected = selected
+            selectionConfigurationGeneration = configurationGeneration
+            rootLayer.backgroundColor = (
+                selected
+                    ? config.selectedFillColor
+                    : config.regularFillColor
+            ).cgColor
+            rootLayer.borderColor = (
+                selected
+                    ? config.selectedStrokeColor
+                    : config.regularStrokeColor
+            ).cgColor
+            rootLayer.borderWidth = selected ? 1.5 : 1
         }
 
         func hide() {
@@ -2880,6 +3084,10 @@ final class TimelineClipSurfaceHostUIView: UIView,
         visibleNodes.allSatisfy {
             $0.fixedChromeUsesIdentityTransformsForTesting
         }
+    }
+
+    var selectedVisibleClipIDForTesting: String? {
+        visibleNodes.compactMap(\.selectedClipIDForTesting).first
     }
     #endif
 
@@ -3103,7 +3311,25 @@ final class TimelineClipSurfaceHostUIView: UIView,
                 node.apply(
                     screenRect: geometry.screenRect,
                     config: config,
-                    showsInteractiveChrome: isPinchActive
+                    // IMPORTANT!! The clip containing the one shared project
+                    // frame owns the fill and arrows on this same callback.
+                    // Snapshot selection may intentionally be deferred for
+                    // persistence, but visual truth may never wait for release.
+                    isSelected:
+                        TimelineVectorSurfaceHighlightPolicy.contains(
+                            projectFrame: projectFrame,
+                            startFrame: clip.startFrame,
+                            endFrame: clip.endFrame,
+                            totalFrames: snapshot.totalFrames
+                        ),
+                    showsTrimArrows:
+                        NLEClipTrimHandlesVisualPolicy.isEnabled
+                        && !frameInput.isPlaying,
+                    // The interactive SwiftUI delete layer remains the normal
+                    // owner. It is hidden with the retained page during pinch,
+                    // so only then does this fixed-size vector replacement draw.
+                    showsDeleteControl: isPinchActive,
+                    configurationGeneration: configurationGeneration
                 )
                 node.visibilityGeneration = visibilityGeneration
                 visibleTextCount += node.fixedTextNodeCount

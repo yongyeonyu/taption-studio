@@ -1311,6 +1311,16 @@ extension ContentViewModel {
                 videoState.currentFrame,
                 reason: "playback_stopped"
             )
+            // IMPORTANT!! Playback stop has one final frame truth. The ruler,
+            // waveform, clip/subtitle vector scenes and editor leaf clocks
+            // subscribe to this narrow publisher instead of root model churn,
+            // so force the committed silent-player frame through before any
+            // following touch can observe a half-stopped presentation.
+            publishLivePlaybackPosition(
+                videoState,
+                force: true,
+                reason: "playback_stopped"
+            )
             playbackEditingSessionSelectionFollowActive = false
             let flushedTimelineCache = flushDeferredPlaybackTimelineCacheInvalidationIfNeeded(reason: "playback_stopped")
             flushDeferredPlayheadSnapCandidateRefreshIfNeeded(reason: "playback_stopped")

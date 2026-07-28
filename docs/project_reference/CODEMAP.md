@@ -99,6 +99,13 @@
     frame-projects persistent subtitle/clip vector nodes during drag, playback
     and pinch while text, arrows and cut-delete chrome remain fixed-size
     children; one disabled-actions transaction covers each presentation
+  - pinch release keeps the live presentation until every retained page has
+    the same committed frame, content width and total-frame identity, then
+    resets retained pages, vector replacements and overlays in one atomic
+    disabled-actions transaction
+  - half-open frame containment gives each subtitle/clip boundary exactly one
+    live highlight owner; clip fills and trim arrows follow the shared project
+    frame even while model selection persistence is deferred to release
   - rapid back-to-back pinch begins synchronously inherit the still-visible GPU
     scale/frame while the preceding SwiftUI commit materializes; playback frame
     updates and the mini-map viewport use that same coordinator callback
@@ -109,6 +116,9 @@
   - persistent CAMetalLayer waveform scene; document cadence prepares resident
     peak/VAD buffers, while drag/playback/pinch only submits the current
     viewport/project-frame uniforms and a bounded visible peak range
+  - a presented Metal drawable stays visible while a replacement waveform
+    revision prepares; the new resident-buffer frame replaces it only after
+    successful GPU completion
 - `ios/Taption/UX/Release/TimelineSegmentSurfacePlan.swift`
   - per-input frame-domain subtitle/clip projection and deterministic 64-bit
     clip presentation identity; computes one viewport transform and updates

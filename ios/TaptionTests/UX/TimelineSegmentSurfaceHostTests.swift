@@ -12,13 +12,22 @@ struct TimelineSegmentSurfaceHostTests {
     @MainActor
     private final class RetainedSurfaceProbe:
         TimelinePinchRetainedSurfaceParticipant {
-        let timelinePinchSurfaceRole = "probe_retained"
+        let timelinePinchSurfaceRole: String
         private(set) var timelinePinchPresentedProjectFrame = -1
         private(set) var timelinePinchAppliedScaleX: CGFloat = 1
+        private(set) var timelinePinchPreparedContentWidth: CGFloat = 1_000
+        private(set) var timelinePinchPreparedTotalFrames = 1_000
+        private(set) var timelinePinchIsCommitMaterializationReady = false
         private(set) var beginCount = 0
+        private(set) var commitCount = 0
+
+        init(role: String = "probe_retained") {
+            timelinePinchSurfaceRole = role
+        }
 
         func beginTimelinePinchPresentation() {
             beginCount += 1
+            timelinePinchIsCommitMaterializationReady = false
         }
 
         func applyTimelinePinchPresentation(
@@ -37,9 +46,29 @@ struct TimelineSegmentSurfaceHostTests {
                 scaleX: scaleX,
                 projectFrame: projectFrame
             )
+            timelinePinchIsCommitMaterializationReady = false
         }
 
-        func cancelTimelinePinchPresentation() {}
+        func materialize(
+            projectFrame: Int,
+            contentWidth: CGFloat,
+            totalFrames: Int
+        ) {
+            timelinePinchPresentedProjectFrame = projectFrame
+            timelinePinchPreparedContentWidth = contentWidth
+            timelinePinchPreparedTotalFrames = totalFrames
+            timelinePinchIsCommitMaterializationReady = true
+        }
+
+        func commitTimelinePinchMaterializedPresentation() {
+            commitCount += 1
+            timelinePinchAppliedScaleX = 1
+            timelinePinchIsCommitMaterializationReady = false
+        }
+
+        func cancelTimelinePinchPresentation() {
+            timelinePinchIsCommitMaterializationReady = false
+        }
     }
 
     @MainActor
@@ -52,6 +81,7 @@ struct TimelineSegmentSurfaceHostTests {
         private(set) var timelinePinchGeometryProjectFrame = -1
         private(set) var timelinePinchGeometryScaleX: CGFloat = 1
         private(set) var beginScales: [CGFloat] = []
+        private(set) var resetCount = 0
 
         func beginTimelinePinchGeometry(
             scaleX: CGFloat,
@@ -82,7 +112,10 @@ struct TimelineSegmentSurfaceHostTests {
             )
         }
 
-        func resetTimelinePinchGeometry() {}
+        func resetTimelinePinchGeometry() {
+            resetCount += 1
+            timelinePinchGeometryScaleX = 1
+        }
     }
 
     private func config(subtitleFill: UIColor) -> TimelineSegmentSurfaceLayerConfig {
@@ -99,9 +132,6 @@ struct TimelineSegmentSurfaceHostTests {
             recognizedVoiceTextColor: .systemGreen,
             arrowFillColor: UIColor.white.withAlphaComponent(0.56),
             arrowStrokeColor: UIColor.black.withAlphaComponent(0.92),
-            activeSegmentID: nil,
-            selectedSegmentID: nil,
-            editingSegmentID: nil,
             fontSize: 15,
             arrowWidth: 36,
             arrowHeight: 24,
@@ -239,12 +269,12 @@ struct TimelineSegmentSurfaceHostTests {
             snapshot: clipSnapshot,
             frameInput: pausedFrameInput
         )
-        // The clip base is persistent during ordinary drag/playback. Dynamic
-        // arrows and delete chrome remain in the interactive overlay until
-        // pinch temporarily hides that page.
+        // The retained scene owns visible arrows in ordinary paused state so
+        // frame-to-frame selection never waits for a SwiftUI rematerialization.
+        // Delete chrome remains interactive-overlay owned until pinch hides it.
         #expect(host.visibleNodeCount == 1)
         #expect(host.fixedTextNodeCount == 1)
-        #expect(host.fixedArrowNodeCount == 0)
+        #expect(host.fixedArrowNodeCount == 2)
         #expect(host.fixedDeleteNodeCount == 0)
 
         host.beginTimelinePinchGeometry(
@@ -273,8 +303,65 @@ struct TimelineSegmentSurfaceHostTests {
         host.resetTimelinePinchGeometry()
         #expect(host.visibleNodeCount == 1)
         #expect(host.fixedTextNodeCount == 1)
-        #expect(host.fixedArrowNodeCount == 0)
+        #expect(host.fixedArrowNodeCount == 2)
         #expect(host.fixedDeleteNodeCount == 0)
+    }
+
+    @Test func clipArrowsTransferOnLiveFrameBeforeSnapshotSelectionCommits() {
+        let first = TimelineSnapshot.Clip(
+            id: "clip-1",
+            startFrame: 0,
+            endFrame: 600,
+            title: "First",
+            isSelected: true,
+            deletesTrailingBoundary: true
+        )
+        let second = TimelineSnapshot.Clip(
+            id: "clip-2",
+            startFrame: 600,
+            endFrame: 1_000,
+            title: "Second",
+            isSelected: false,
+            deletesTrailingBoundary: false
+        )
+        let staleSelectionSnapshot = TimelineSnapshot(
+            documentVersion: 10,
+            totalFrames: 1_000,
+            fps: 30,
+            segments: [],
+            clips: [first, second]
+        )
+        let host = TimelineClipSurfaceHostUIView(
+            frame: CGRect(x: 0, y: 0, width: 400, height: 100)
+        )
+        host.configure(clipConfig)
+        host.applyFrame(
+            snapshot: staleSelectionSnapshot,
+            frameInput: TimelineFrameInput(
+                playheadTime: 15,
+                playheadFrame: 500,
+                contentOffsetX: -300,
+                contentWidth: 1_000,
+                viewportWidth: 400,
+                isPlaying: false
+            )
+        )
+        #expect(host.selectedVisibleClipIDForTesting == "clip-1")
+        #expect(host.fixedArrowNodeCount == 2)
+
+        host.applyFrame(
+            snapshot: staleSelectionSnapshot,
+            frameInput: TimelineFrameInput(
+                playheadTime: 22,
+                playheadFrame: 700,
+                contentOffsetX: -500,
+                contentWidth: 1_000,
+                viewportWidth: 400,
+                isPlaying: false
+            )
+        )
+        #expect(host.selectedVisibleClipIDForTesting == "clip-2")
+        #expect(host.fixedArrowNodeCount == 2)
     }
 
     @Test func clipSnapshotVersionChangesOnlyWithPresentationTruth() {
@@ -511,5 +598,89 @@ struct TimelineSegmentSurfaceHostTests {
         #expect(geometry.timelinePinchGeometryProjectFrame == 503)
 
         coordinator.cancel(sourceRole: "timeline_trackpad")
+    }
+
+    @Test func pinchCommitWaitsForMatchingFrameWidthAndTotalFrameIdentity() {
+        let coordinator = TimelinePinchSurfaceCoordinator()
+        let ruler = RetainedSurfaceProbe(role: "probe_ruler")
+        let waveform = RetainedSurfaceProbe(role: "probe_waveform")
+        let geometry = GeometrySurfaceProbe()
+        coordinator.registerSurface(ruler)
+        coordinator.registerSurface(waveform)
+        coordinator.registerGeometrySurface(geometry)
+
+        coordinator.begin(
+            sourceRole: "timeline_trackpad",
+            isPlaying: false,
+            projectFrame: 500,
+            baseScale: 100
+        )
+        coordinator.finish(
+            sourceRole: "timeline_trackpad",
+            scaleX: 2,
+            projectFrame: 500,
+            targetScale: 200
+        )
+
+        ruler.materialize(
+            projectFrame: 500,
+            contentWidth: 2_000,
+            totalFrames: 1_000
+        )
+        coordinator.retainedSurfaceDidMaterialize(ruler)
+        #expect(ruler.commitCount == 0)
+        #expect(waveform.commitCount == 0)
+        #expect(geometry.resetCount == 0)
+
+        waveform.materialize(
+            projectFrame: 500,
+            contentWidth: 2_000,
+            totalFrames: 999
+        )
+        coordinator.retainedSurfaceDidMaterialize(waveform)
+        #expect(ruler.commitCount == 0)
+        #expect(waveform.commitCount == 0)
+        #expect(geometry.resetCount == 0)
+
+        // The corrected materialization rechecks the complete barrier even
+        // though every participant had already reported once.
+        waveform.materialize(
+            projectFrame: 500,
+            contentWidth: 2_000,
+            totalFrames: 1_000
+        )
+        coordinator.retainedSurfaceDidMaterialize(waveform)
+        #expect(ruler.commitCount == 1)
+        #expect(waveform.commitCount == 1)
+        #expect(geometry.resetCount == 1)
+        #expect(ruler.timelinePinchAppliedScaleX == 1)
+        #expect(waveform.timelinePinchAppliedScaleX == 1)
+    }
+
+    @Test func adjacentVectorHighlightsHaveExactlyOneFrameOwner() {
+        let firstContainsBoundary =
+            TimelineVectorSurfaceHighlightPolicy.contains(
+                projectFrame: 100,
+                startFrame: 0,
+                endFrame: 100,
+                totalFrames: 200
+            )
+        let secondContainsBoundary =
+            TimelineVectorSurfaceHighlightPolicy.contains(
+                projectFrame: 100,
+                startFrame: 100,
+                endFrame: 200,
+                totalFrames: 200
+            )
+        #expect(firstContainsBoundary == false)
+        #expect(secondContainsBoundary == true)
+        #expect(
+            TimelineVectorSurfaceHighlightPolicy.contains(
+                projectFrame: 200,
+                startFrame: 100,
+                endFrame: 200,
+                totalFrames: 200
+            )
+        )
     }
 }

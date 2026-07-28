@@ -322,6 +322,8 @@ final class TimelineWaveformGPUSceneUIView: UIView,
     private var speechRangeCount = 0
     private var preparedWaveformRevision: UInt64?
     private var preparingWaveformRevision: UInt64?
+    private var presentedWaveformRevision: UInt64?
+    private var pendingPresentedWaveformRevision: UInt64?
     private var pendingBufferGeneration: UInt64 = 0
     private var lastScene: TimelineSceneSnapshot?
     private var lastPacket: TimelinePresentationPacket?
@@ -435,11 +437,11 @@ final class TimelineWaveformGPUSceneUIView: UIView,
         if waveformChanged {
             if preparingWaveformRevision
                 != configuration.waveformRevision {
-                // IMPORTANT!! Never expose the previous revision as if it
-                // belonged to the new scene. Keep the proven Canvas visible
-                // until the replacement Metal frame has completed.
-                metalLayer.isHidden = true
-                notifyReadiness(false)
+                // IMPORTANT!! Keep the previously presented Metal drawable on
+                // screen while the replacement resident buffers are prepared.
+                // Only the first-ever GPU frame uses the legacy Canvas. A
+                // waveform/content revision must never blank or demote the
+                // already-proven GPU surface before its successor completes.
                 prepareResidentBuffers(configuration)
             }
         } else if visualChanged {
@@ -655,6 +657,8 @@ final class TimelineWaveformGPUSceneUIView: UIView,
               let waveformPipeline,
               let solidPipeline,
               let speechPipeline,
+              preparedWaveformRevision
+                == configuration.waveformRevision,
               !residentLevels.isEmpty,
               bounds.width > 0,
               bounds.height > 0,
@@ -828,13 +832,21 @@ final class TimelineWaveformGPUSceneUIView: UIView,
         )
         encoder.endEncoding()
         let readinessRevision = configuration.waveformRevision
-        if !isReady, !isReadinessSubmissionPending {
+        let needsPresentedRevisionCommit =
+            presentedWaveformRevision != readinessRevision
+            && pendingPresentedWaveformRevision != readinessRevision
+        if needsPresentedRevisionCommit {
+            pendingPresentedWaveformRevision = readinessRevision
             isReadinessSubmissionPending = true
             commandBuffer.addCompletedHandler { [weak self] completed in
                 let didComplete = completed.status == .completed
                 DispatchQueue.main.async { [weak self] in
                     guard let self else { return }
                     self.isReadinessSubmissionPending = false
+                    if self.pendingPresentedWaveformRevision
+                        == readinessRevision {
+                        self.pendingPresentedWaveformRevision = nil
+                    }
                     guard didComplete,
                           self.configuration?.waveformRevision
                             == readinessRevision,
@@ -842,8 +854,35 @@ final class TimelineWaveformGPUSceneUIView: UIView,
                             == readinessRevision else {
                         return
                     }
+                    let replacedRevision =
+                        self.presentedWaveformRevision
+                    self.presentedWaveformRevision = readinessRevision
                     self.metalLayer.isHidden = false
                     self.notifyReadiness(true)
+                    AutomationLogger.shared.log(
+                        "timeline_gpu_waveform_surface_swap",
+                        fields: [
+                            "previous_waveform_revision": .int(
+                                Int(clamping: replacedRevision ?? 0)
+                            ),
+                            "presented_waveform_revision": .int(
+                                Int(clamping: readinessRevision)
+                            ),
+                            "project_frame":
+                                .int(packet.projectFrame),
+                            "total_frames":
+                                .int(packet.totalFrames),
+                            "content_width": .double(
+                                Double(packet.contentWidth)
+                            ),
+                            "swap_mode": .string(
+                                replacedRevision == nil
+                                    ? "legacy_to_gpu"
+                                    : "gpu_to_gpu_atomic"
+                            ),
+                            "status": .string("presented")
+                        ]
+                    )
                 }
             }
         }

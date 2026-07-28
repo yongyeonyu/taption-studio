@@ -220,12 +220,10 @@ extension EditorCanvasView {
                     )
                 }
                 self.suppressTimelineInlineTextFocusDuringUserNavigation = false
-                guard !self.releaseStaleTextEditingStateForNonTextInteractionIfNeeded(
-                    reason: "global_canvas_scrub_finished",
-                    source: "global_canvas"
-                ) else {
-                    return
-                }
+                // IMPORTANT!! A retained text row may be between UIKit
+                // registrations during this release callback. Timeline drag is
+                // never an implicit edit-exit command, so do not reinterpret
+                // that transient window as a request to enter normal mode.
                 self.synchronizeTimelineEditingTargetAfterPlayheadScrub(
                     committedFrame: frame,
                     source: "global_canvas"
@@ -322,12 +320,9 @@ extension EditorCanvasView {
             suppressTextEditingTransferForTimelineNavigationUntil = 0
             DispatchQueue.main.async {
                 self.suppressTimelineInlineTextFocusDuringUserNavigation = false
-                guard !self.releaseStaleTextEditingStateForNonTextInteractionIfNeeded(
-                    reason: "trackpad_playhead_scrub_finished",
-                    source: "timeline_trackpad"
-                ) else {
-                    return
-                }
+                // IMPORTANT!! Preserve edit mode across the final retained-row
+                // handoff. A physical drag release is not a keyboard-hide or
+                // editing-exit action even if the text view is remounting.
                 self.synchronizeTimelineEditingTargetAfterPlayheadScrub(
                     committedFrame: frame,
                     source: "timeline_trackpad"

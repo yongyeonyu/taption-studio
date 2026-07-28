@@ -592,14 +592,20 @@ extension ContentViewModelTests {
             sourceName: "playback-touch-anchor.mp4"
         )
         model.isPlaying = true
+        var publishedFrames: [Int] = []
+        let cancellable = model.playTimePublisher
+            .sink { publishedFrames.append($0.currentFrame) }
 
         #expect(model.timelineInteractionAnchorFrame() == 75)
 
         model.pausePlaybackForTimelineInteraction()
 
-        #expect(model.isPlaying == false)
-        #expect(model.videoState.currentFrame == 75)
-        #expect(model.timelineInteractionAnchorFrame() == 75)
+        withExtendedLifetime(cancellable) {
+            #expect(model.isPlaying == false)
+            #expect(model.videoState.currentFrame == 75)
+            #expect(model.timelineInteractionAnchorFrame() == 75)
+            #expect(publishedFrames.last == 75)
+        }
     }
 
     @Test func playbackSelectionFollowsActiveSubtitleDuringSTTDeferral() {

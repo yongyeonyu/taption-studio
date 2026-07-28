@@ -436,6 +436,8 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(source.contains("x: trailingPlacement.touchTargetCenterX"))
         #expect(source.contains("arrowVisualOffsetX: leadingPlacement.arrowVisualOffsetX"))
         #expect(source.contains("arrowVisualOffsetX: trailingPlacement.arrowVisualOffsetX"))
+        #expect(source.contains("showsVisual: !usesRetainedVectorBase"))
+        #expect(source.contains("if showsVisual {"))
         #expect(source.contains("SubtitleBoundaryArrowShape(edge: subtitleEdge)"))
         #expect(source.contains(".accessibilityValue(trimPhase.accessibilityValue)"))
         #expect(source.contains("LongPressGesture("))
@@ -1035,6 +1037,9 @@ struct NLEClipStripTimelineLayoutTests {
         let panelSource = try sourceText("Taption/UI/Release/VideoPlayerPanelView.swift")
         let overlaySource = try sourceText("Taption/UI/Release/VideoPlayerPanelOverlays.swift")
         let waveformSource = try sourceText("Taption/UI/Release/ContentViewModel+Waveform.swift")
+        let waveformIncrementalSource = try sourceText(
+            "Taption/UI/Release/ContentViewModel+WaveformIncrementalPresentation.swift"
+        )
         let primaryPanelSource = try sourceText(
             "Taption/UI/Release/EditorCanvasView+PrimaryPanelWidgets.swift"
         )
@@ -1130,7 +1135,7 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(panelSource.contains("isCanvasControlsPresented = false"))
         #expect(panelSource.contains("isCanvasAdjustModeActive = false"))
         #expect(panelSource.contains(".zIndex(isPhone ? 20_000 : (isCanvasControlsPresented ? 10_000 : 140))"))
-        #expect(waveformSource.contains("\"waveform_partial_loaded\""))
+        #expect(waveformIncrementalSource.contains("\"waveform_partial_loaded\""))
         #expect(waveformSource.contains("\"filename\": .string(sourceID)"))
         #expect(overlaySource.contains("\"video_canvas_settings_updated\""))
         #expect(overlaySource.contains("\"video_canvas_settings_presented\""))
@@ -1554,25 +1559,29 @@ struct NLEClipStripTimelineLayoutTests {
             from: "private func nleClipSegmentBoxes(",
             to: "@MainActor"
         )
+        let retainedOverlaySource = try sourceSlice(
+            in: waveformSource,
+            from: "private func nleClipRetainedOverlay(",
+            to: "private func nleClipTrimGhostForeground("
+        )
 
         #expect(waveformSource.contains("with: .color(NLEClipStripVisualStyle.inactiveClipWaveformSurface)"))
         #expect(waveformSource.contains("with: .color(NLEClipStripVisualStyle.selectedClipWaveformSurface)"))
         // Owner 2026-07-25 ("클립 화살표가 하이라이트 보다 위에"): the highlight
         // boxes canvas must sit inside the waveform layer BELOW the clip strip
         // overlay, so selection never covers the trim arrows or the seam ✕.
-        #expect(waveformSource.contains(
-            """
-            nleClipWidgetSegmentBoxes(
-                blocks: blocks,
-                layout: layout,
-                totalFrames: totalFrames,
-                widgetHeight: waveformHeight,
-                retainedPixelWindow: retainedPixelWindow
+        #expect(
+            sourceOrder(
+                in: String(retainedOverlaySource),
+                first: "nleClipWidgetSegmentBoxes(",
+                second: "nleClipOverlay("
             )
-            .allowsHitTesting(false)
-            nleClipOverlay(
-"""
-        ))
+        )
+        #expect(
+            retainedOverlaySource.contains(
+                "usesRetainedVectorBase:\n                    TimelineClipSurfaceLayerPolicy.isEnabled"
+            )
+        )
         #expect(waveformSource.contains("NLEClipSegmentBoxesLayout.fullHeightRect("))
         #expect(!waveformSource.contains("clipSegmentHeight = max(1, widgetHeight - 2)"))
         #expect(waveformSource.contains("regularFillPath.addRect(fillRect)"))

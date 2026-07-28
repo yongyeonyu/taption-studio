@@ -1431,17 +1431,6 @@ struct SubtitleFrameTrackView: View, Equatable {
         let spineSegmentSurfaceConfig: TimelineSegmentSurfaceLayerConfig? = {
             guard TimelineSegmentSurfaceLayerPolicy.isEnabled else { return nil }
             let traitCollection = UITraitCollection.current
-            let resolvedActiveSubtitleID =
-                context.isPlaying ? nil : context.activeSubtitleID
-            let resolvedSelectedSubtitleID =
-                context.isPlaying ? nil : context.selectedSubtitleID
-            let resolvedEditingSubtitleID =
-                SubtitleTimelineEditingHighlightPolicy.paintedEditingHighlightID(
-                    editingSubtitleID: context.editingSubtitleID,
-                    isPlaying: context.isPlaying,
-                    isSelectedSubtitleLoopPlaybackActive:
-                        context.isSelectedSubtitleLoopPlaybackActive
-                )
             return TimelineSegmentSurfaceLayerConfig(
                 topY: segmentTopY,
                 height: segmentBlockHeight,
@@ -1472,9 +1461,6 @@ struct SubtitleFrameTrackView: View, Equatable {
                 ).resolvedColor(with: traitCollection),
                 arrowFillColor: UIColor.white.withAlphaComponent(0.56),
                 arrowStrokeColor: UIColor.black.withAlphaComponent(0.92),
-                activeSegmentID: resolvedActiveSubtitleID,
-                selectedSegmentID: resolvedSelectedSubtitleID,
-                editingSegmentID: resolvedEditingSubtitleID,
                 fontSize: EditorTextScaleMetrics.timelineFontSize(
                     for: editorInterfaceSettings
                 ),
