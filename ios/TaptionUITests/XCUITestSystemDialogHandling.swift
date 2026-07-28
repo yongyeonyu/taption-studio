@@ -52,3 +52,212 @@ extension XCUIApplication {
         launchArguments.append(contentsOf: ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"])
     }
 }
+
+// MARK: - Live playhead time/frame seam
+
+/// The product renders ONE time/frame widget, and its location is a user
+/// setting (`EditorInterfaceSettings.timeFrameWidgetLocation`). The current
+/// default is `.playhead`, which publishes `widget.playhead.time_frame`
+/// (`TimelinePlayheadView.PlayheadTimeFrameWidget`); the video-panel badge
+/// `label.video.time` (`VideoPlayerPanelOverlays.PlaybackPositionBadgeView`)
+/// only exists while the setting is `.videoWidget`.
+///
+/// A harness that hard-codes `label.video.time` therefore reports "Missing
+/// video time label" on a default-configured device even though the product is
+/// correct. Every lane must resolve whichever seam the live configuration
+/// publishes.
+enum TaptionPlayheadTimeSeam {
+    static let playheadWidgetIdentifier = "widget.playhead.time_frame"
+    static let videoBadgeIdentifier = "label.video.time"
+
+    static func element(in app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any).matching(
+            NSPredicate(
+                format: "identifier == %@ OR identifier == %@",
+                playheadWidgetIdentifier,
+                videoBadgeIdentifier
+            )
+        ).firstMatch
+    }
+
+    /// Which seam actually resolved, for failure text and attachments.
+    static func resolvedSeamDescription(in app: XCUIApplication) -> String {
+        let playhead = app.descendants(matching: .any)[playheadWidgetIdentifier].firstMatch
+        let badge = app.descendants(matching: .any)[videoBadgeIdentifier].firstMatch
+        return "playhead_widget=\(playhead.exists) video_badge=\(badge.exists)"
+    }
+}
+
+extension XCTestCase {
+    /// Bounded wait that reports the MEASURED wait back to the caller so a
+    /// failure message can separate "never happened" from "happened later than
+    /// the harness budget". Never unwraps optimistically.
+    @discardableResult
+    func waitForHarnessCondition(
+        timeout: TimeInterval,
+        pollInterval: TimeInterval = 0.05,
+        _ condition: () -> Bool
+    ) -> (satisfied: Bool, waitedSeconds: Double) {
+        let started = ProcessInfo.processInfo.systemUptime
+        let deadline = Date().addingTimeInterval(timeout)
+        while Date() < deadline {
+            if condition() {
+                return (true, ProcessInfo.processInfo.systemUptime - started)
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(pollInterval))
+        }
+        let satisfied = condition()
+        return (satisfied, ProcessInfo.processInfo.systemUptime - started)
+    }
+
+    /// Waits for the live playhead time/frame seam and fails as a HARNESS
+    /// precondition (naming both candidate identifiers) instead of asserting a
+    /// stale one.
+    @discardableResult
+    func waitForPlayheadTimeLabel(
+        _ app: XCUIApplication,
+        timeout: TimeInterval = 30,
+        step: String,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) -> XCUIElement {
+        let element = TaptionPlayheadTimeSeam.element(in: app)
+        let outcome = waitForHarnessCondition(timeout: timeout) { element.exists }
+        XCTAssertTrue(
+            outcome.satisfied,
+            "\(step): missing live playhead time seam after "
+                + String(format: "%.2f", outcome.waitedSeconds)
+                + "s; expected \(TaptionPlayheadTimeSeam.playheadWidgetIdentifier) "
+                + "(default) or \(TaptionPlayheadTimeSeam.videoBadgeIdentifier) "
+                + "(videoWidget setting); \(TaptionPlayheadTimeSeam.resolvedSeamDescription(in: app))",
+            file: file,
+            line: line
+        )
+        return element
+    }
+}
+
+// MARK: - Trackpad special control set
+
+/// The trackpad special grid publishes DIFFERENT controls per mode
+/// (`TrackpadSpecialTouchAreaView.scriptKeyRows`):
+///   * normal            -> previous / next / playback / repeat
+///   * text-routed edit  -> backspace / space / cursor_left / cursor_right
+///
+/// Requiring `button.trackpad.special.next` unconditionally therefore fails the
+/// moment a lane forces the timeline navigation overlay or enters editing.
+enum TaptionTrackpadSpecialControlSet: String {
+    case normal
+    case editing
+    case missing
+}
+
+extension XCTestCase {
+    func trackpadSpecialControlSet(
+        in app: XCUIApplication
+    ) -> TaptionTrackpadSpecialControlSet {
+        let next = app.descendants(matching: .any)["button.trackpad.special.next"].firstMatch
+        if next.exists { return .normal }
+        let cursorRight = app.descendants(matching: .any)["button.trackpad.special.cursor_right"].firstMatch
+        if cursorRight.exists { return .editing }
+        return .missing
+    }
+
+    /// Waits until EITHER control set is live and returns which one. Fails as a
+    /// harness precondition naming both sets when neither appears.
+    @discardableResult
+    func waitForTrackpadSpecialControlSet(
+        in app: XCUIApplication,
+        timeout: TimeInterval = 30,
+        step: String,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) -> TaptionTrackpadSpecialControlSet {
+        var resolved: TaptionTrackpadSpecialControlSet = .missing
+        let outcome = waitForHarnessCondition(timeout: timeout) {
+            resolved = trackpadSpecialControlSet(in: app)
+            return resolved != .missing
+        }
+        XCTAssertTrue(
+            outcome.satisfied,
+            "\(step): no trackpad special control set became live after "
+                + String(format: "%.2f", outcome.waitedSeconds)
+                + "s; expected normal (button.trackpad.special.next) or "
+                + "edit (button.trackpad.special.cursor_right)",
+            file: file,
+            line: line
+        )
+        return resolved
+    }
+}
+
+// MARK: - Gesture preconditions
+
+/// Result of validating that an element can actually receive a drag. XCTest
+/// resolves a stale/offscreen element to a `{-1, -1}` hit point and silently
+/// sends the gesture nowhere, which then reads as a product failure.
+struct TaptionGesturePrecondition {
+    let isDraggable: Bool
+    let summary: String
+}
+
+extension XCTestCase {
+    func validateDragPrecondition(
+        _ element: XCUIElement,
+        in app: XCUIApplication,
+        step: String
+    ) -> TaptionGesturePrecondition {
+        let orientation = XCUIDevice.shared.orientation.rawValue
+        guard element.exists else {
+            return TaptionGesturePrecondition(
+                isDraggable: false,
+                summary: "\(step): element does not exist; orientation=\(orientation)"
+            )
+        }
+        let frame = element.frame
+        let appFrame = app.frame
+        let hasFiniteFrame = frame.origin.x.isFinite
+            && frame.origin.y.isFinite
+            && frame.size.width.isFinite
+            && frame.size.height.isFinite
+        let hasArea = frame.width > 1 && frame.height > 1
+        let isOnScreen = hasFiniteFrame && appFrame.intersects(frame)
+        let isHittable = element.isHittable
+        let summary = [
+            "\(step): identifier=\(element.identifier)",
+            "orientation=\(orientation)",
+            "frame=\(NSCoder.string(for: frame))",
+            "appFrame=\(NSCoder.string(for: appFrame))",
+            "finite=\(hasFiniteFrame)",
+            "hasArea=\(hasArea)",
+            "onScreen=\(isOnScreen)",
+            "hittable=\(isHittable)"
+        ].joined(separator: " ")
+        return TaptionGesturePrecondition(
+            isDraggable: hasFiniteFrame && hasArea && isOnScreen && isHittable,
+            summary: summary
+        )
+    }
+
+    /// Fails the run as a HARNESS precondition rather than dragging from an
+    /// invalid hit point.
+    func assertDragPrecondition(
+        _ element: XCUIElement,
+        in app: XCUIApplication,
+        step: String,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
+        let precondition = validateDragPrecondition(element, in: app, step: step)
+        let attachment = XCTAttachment(string: precondition.summary)
+        attachment.name = "\(step)-drag-precondition"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        XCTAssertTrue(
+            precondition.isDraggable,
+            "Harness precondition unmet before drag — \(precondition.summary)",
+            file: file,
+            line: line
+        )
+    }
+}

@@ -16,6 +16,11 @@ BUILD_SETTINGS_LOG_PATH="${DEVICE_BUILD_SETTINGS_LOG_PATH:-$LOG_DIR/device-build
 
 mkdir -p "$LOG_DIR"
 
+# This script and everything it sources must stay free of a `status` variable.
+# `status` is read-only in zsh, so a zsh driver that sources this install path
+# fails its post-processing with `zsh: read-only variable: status` even though
+# the build, install and launch below already succeeded — which then pollutes
+# the cycle log with a false install error. Use `exit_status` / `<tool>_status`.
 # shellcheck disable=SC1091
 source "$ROOT_DIR/Scripts/lib/xcode_logging.sh"
 

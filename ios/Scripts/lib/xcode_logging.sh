@@ -2,6 +2,13 @@
 
 set -euo pipefail
 
+# NOTE: never introduce a shell variable named `status` in this file or in any
+# script that sources it. `status` is a READ-ONLY special variable in zsh, so a
+# zsh wrapper that sources the install/build path aborts with
+# `zsh: read-only variable: status` AFTER the build/install/launch already
+# succeeded — exactly the post-processing warning seen in the 657 install log.
+# The locals below are named `exit_status` / `xcodebuild_status` for that reason.
+
 xcode_log_tail_lines() {
   printf '%s\n' "${XCODE_LOG_TAIL_LINES:-80}"
 }
@@ -14,7 +21,7 @@ write_xcodebuild_run_manifest() {
 
   local manifest_path="$1"
   local log_path="$2"
-  local status="$3"
+  local exit_status="$3"
   local start_epoch="$4"
   local end_epoch="$5"
   local git_sha="$6"
@@ -22,7 +29,7 @@ write_xcodebuild_run_manifest() {
 
   mkdir -p "$(dirname "$manifest_path")"
 
-  python3 - "$manifest_path" "$log_path" "$status" "$start_epoch" "$end_epoch" "$git_sha" "$@" <<'PY'
+  python3 - "$manifest_path" "$log_path" "$exit_status" "$start_epoch" "$end_epoch" "$git_sha" "$@" <<'PY'
 import json
 import pathlib
 import sys
@@ -92,7 +99,7 @@ run_xcodebuild_quiet() {
     xcodebuild_args=(-packageAuthorizationProvider "$provider" "${xcodebuild_args[@]}")
   fi
 
-  local start_epoch end_epoch status git_sha manifest_path logging_dir repo_root
+  local start_epoch end_epoch xcodebuild_status git_sha manifest_path logging_dir repo_root
   start_epoch="$(date -u '+%s')"
   logging_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
   repo_root="$(cd "$logging_dir/../../.." && pwd)"
@@ -100,12 +107,12 @@ run_xcodebuild_quiet() {
   manifest_path="${log_path}.json"
 
   if xcodebuild "${xcodebuild_args[@]}" -quiet >"$log_path" 2>&1; then
-    status=0
+    xcodebuild_status=0
     end_epoch="$(date -u '+%s')"
     write_xcodebuild_run_manifest \
       "$manifest_path" \
       "$log_path" \
-      "$status" \
+      "$xcodebuild_status" \
       "$start_epoch" \
       "$end_epoch" \
       "$git_sha" \
@@ -113,12 +120,12 @@ run_xcodebuild_quiet() {
     echo "xcodebuild succeeded: $log_path"
     return 0
   else
-    status=$?
+    xcodebuild_status=$?
     end_epoch="$(date -u '+%s')"
     write_xcodebuild_run_manifest \
       "$manifest_path" \
       "$log_path" \
-      "$status" \
+      "$xcodebuild_status" \
       "$start_epoch" \
       "$end_epoch" \
       "$git_sha" \

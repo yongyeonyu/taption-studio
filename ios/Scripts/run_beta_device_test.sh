@@ -486,9 +486,29 @@ if [[ "$SKIP_MEDIA_COPY" != "1" && "$STAGE_PAIRED_SUBTITLE" == "1" ]]; then
     fi
     cp "$SUBTITLE_PATH" "$STAGING_DIR/test/$SUBTITLE_FILENAME"
   elif [[ "$STAGE_DENSE_SUBTITLE" == "1" ]]; then
-    python3 - "$STAGING_DIR/test/$SUBTITLE_FILENAME" "$DENSE_SUBTITLE_COUNT" <<'PY'
+    # The dense fixture must be INTERNALLY CONSISTENT. The app declares the
+    # timeline duration from TAPTION_BETA_DEVICE_TEST_DURATION
+    # (BetaDeviceTestRunner.prepareBetaDeviceTestMedia sets videoState.duration
+    # and totalFrames straight from it) while loading this SRT unchanged. The
+    # previous generator used a fixed 0.45 s stride regardless of duration, so
+    # DENSE_SUBTITLE_COUNT=1000 produced 450 s of subtitles over a 12 s declared
+    # timeline: every subtitle past the media end still materialized a row
+    # (1000 subtitles + 999 gaps = 1999 rows), and the resulting vector-surface
+    # numbers described a document the product can never contain.
+    #
+    # Keep the dense 0.45 s clustering when it fits the declared duration (so
+    # the existing 48/320-subtitle probes are unchanged), compress it only when
+    # it would overflow, and fail closed when even the minimum stride cannot fit.
+    python3 - "$STAGING_DIR/test/$SUBTITLE_FILENAME" "$DENSE_SUBTITLE_COUNT" "$DURATION_SECONDS" <<'PY'
 from pathlib import Path
 import sys
+
+# The dense clustering this fixture exists to produce.
+DENSE_STRIDE_SECONDS = 0.45
+DENSE_SPAN_SECONDS = 0.32
+# Below this a subtitle spans fewer than ~3 frames at 30 fps, so the fixture
+# stops describing anything the editor can actually show.
+MINIMUM_STRIDE_SECONDS = 0.10
 
 def timestamp(seconds: float) -> str:
     millis = int(round(seconds * 1000))
@@ -499,10 +519,40 @@ def timestamp(seconds: float) -> str:
 
 path = Path(sys.argv[1])
 count = max(1, int(sys.argv[2]))
+duration = float(sys.argv[3])
+
+if duration <= 0:
+    sys.exit(
+        "dense fixture duration must be positive; got DURATION_SECONDS="
+        f"{sys.argv[3]}"
+    )
+
+required = count * DENSE_STRIDE_SECONDS
+if required <= duration:
+    stride = DENSE_STRIDE_SECONDS
+    span = DENSE_SPAN_SECONDS
+else:
+    stride = duration / count
+    if stride < MINIMUM_STRIDE_SECONDS:
+        maximum = int(duration / MINIMUM_STRIDE_SECONDS)
+        sys.exit(
+            "dense fixture is internally inconsistent: "
+            f"DENSE_SUBTITLE_COUNT={count} needs {required:g}s but "
+            f"DURATION_SECONDS={duration:g} (stride {stride:.4f}s < "
+            f"{MINIMUM_STRIDE_SECONDS}s). Use DENSE_SUBTITLE_COUNT<={maximum} "
+            "or a longer DURATION_SECONDS."
+        )
+    span = min(stride * 0.72, DENSE_SPAN_SECONDS)
+    sys.stderr.write(
+        f"dense fixture compressed to fit the declared timeline: count={count} "
+        f"duration={duration:g}s stride={stride:.4f}s (was "
+        f"{DENSE_STRIDE_SECONDS}s)\n"
+    )
+
 rows = []
 for index in range(count):
-    start = index * 0.45
-    end = start + 0.32
+    start = index * stride
+    end = min(start + span, duration)
     rows.append(
         f"{index + 1}\n"
         f"{timestamp(start)} --> {timestamp(end)}\n"

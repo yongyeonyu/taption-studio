@@ -439,6 +439,15 @@ final class PlaybackMotionUITests: XCTestCase {
             "handle.nle_clip.\(clipID).trailing.trim"
         ].firstMatch
         XCTAssertTrue(trailingHandle.waitForExistence(timeout: 8), "Missing trailing clip trim handle")
+        // Validate orientation, frame and hittability BEFORE dragging. A stale
+        // or offscreen handle resolves to a `{-1, -1}` hit point, and XCTest
+        // then sends the gesture nowhere — which reads as a product trim
+        // failure instead of the harness precondition it actually is.
+        assertDragPrecondition(
+            trailingHandle,
+            in: app,
+            step: "how-to-filter-trailing-trim-shorten"
+        )
         let originalX = trailingHandle.frame.midX
         attach(XCUIScreen.main.screenshot(), named: "how-to-filter-trim-before")
 
@@ -468,6 +477,15 @@ final class PlaybackMotionUITests: XCTestCase {
         trailingHandle = app.descendants(matching: .any)[
             "handle.nle_clip.\(clipID).trailing.trim"
         ].firstMatch
+        XCTAssertTrue(
+            trailingHandle.waitForExistence(timeout: 8),
+            "Trailing clip trim handle disappeared before the restore drag"
+        )
+        assertDragPrecondition(
+            trailingHandle,
+            in: app,
+            step: "how-to-filter-trailing-trim-restore"
+        )
         let restoreStart = trailingHandle.coordinate(
             withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)
         )
@@ -825,6 +843,24 @@ final class PlaybackMotionUITests: XCTestCase {
 
     private func openHowToFilterProject(in app: XCUIApplication) throws {
         let filename = app.descendants(matching: .any)["label.video.filename"].firstMatch
+        let browser = app.descendants(matching: .any)["sheet.project_browser"].firstMatch
+
+        // This lane launches with AISS_FORCE_PROJECT_BROWSER_PRESENT_ONLY=1, so
+        // the browser sheet owns the screen. Tapping `button.recent_project.`
+        // or the Project menu underneath a presented sheet delivers nothing and
+        // then reads as "project did not finish opening" 30s later. Decide the
+        // route from what is actually presented.
+        if browser.waitForExistence(timeout: 8) {
+            let managedCandidate = scrollToHowToFilterBrowserRow(in: app, browser: browser)
+            XCTAssertTrue(
+                managedCandidate?.exists == true,
+                "Physical How-to-Filter project is absent from the presented project browser"
+            )
+            managedCandidate?.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            try waitForHowToFilterProjectOpen(in: app, step: "browser-row-open")
+            return
+        }
+
         if filename.waitForExistence(timeout: 8),
            normalized(filename.label).contains("how to filter") {
             return
@@ -846,23 +882,107 @@ final class PlaybackMotionUITests: XCTestCase {
             let projectMenu = app.descendants(matching: .any)["button.project_menu"].firstMatch
             XCTAssertTrue(projectMenu.waitForExistence(timeout: 8), "Missing Project menu")
             projectMenu.tap()
-            let browser = app.descendants(matching: .any)["sheet.project_browser"].firstMatch
             XCTAssertTrue(browser.waitForExistence(timeout: 8), "Project browser did not open")
-            let managedCandidate = matchingHowToFilterButton(
+            let managedCandidate = scrollToHowToFilterBrowserRow(in: app, browser: browser)
+            XCTAssertTrue(
+                managedCandidate?.exists == true,
+                "Physical How-to-Filter project is absent from the project browser"
+            )
+            managedCandidate?.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        }
+
+        try waitForHowToFilterProjectOpen(in: app, step: "recent-or-menu-open")
+    }
+
+    /// The managed browser is lazy: the owner's preserved project can sit
+    /// outside the instantiated viewport, so a single `waitForExistence` on a
+    /// never-instantiated row reports "absent" for a project that is present.
+    private func scrollToHowToFilterBrowserRow(
+        in app: XCUIApplication,
+        browser: XCUIElement
+    ) -> XCUIElement? {
+        for scrollAttempt in 0...10 {
+            let candidate = matchingHowToFilterButton(
                 in: app,
                 identifierPrefix: "button.project_browser."
             )
-            XCTAssertTrue(
-                managedCandidate.waitForExistence(timeout: 8),
-                "Physical How-to-Filter project is absent from the project browser"
-            )
-            managedCandidate.tap()
+            if candidate.exists { return candidate }
+            guard scrollAttempt < 10 else { break }
+            browser.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.82))
+                .press(
+                    forDuration: 0.05,
+                    thenDragTo: browser.coordinate(
+                        withNormalizedOffset: CGVector(dx: 0.5, dy: 0.28)
+                    ),
+                    withVelocity: .fast,
+                    thenHoldForDuration: 0
+                )
+            RunLoop.current.run(until: Date().addingTimeInterval(0.15))
+        }
+        return nil
+    }
+
+    /// "Finished opening" for a 28-minute project is not one seam. Accept the
+    /// editor becoming live on ANY of the loaded-project seams inside a bounded
+    /// budget, and on timeout report the measured wait plus which seams did and
+    /// did not resolve so the failure is diagnosable without a rerun.
+    private func waitForHowToFilterProjectOpen(
+        in app: XCUIApplication,
+        step: String,
+        timeout: TimeInterval = 45,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) throws {
+        let filename = app.descendants(matching: .any)["label.video.filename"].firstMatch
+        let globalCanvas = app.descendants(matching: .any)["panel.global_canvas"].firstMatch
+        let clipStrip = app.descendants(matching: .any)["strip.nle_clips"].firstMatch
+        let browser = app.descendants(matching: .any)["sheet.project_browser"].firstMatch
+
+        func namedFilenameIsLive() -> Bool {
+            filename.exists && normalized(filename.label).contains("how to filter")
+        }
+        func frameStateIsLive() -> Bool {
+            guard globalCanvas.exists else { return false }
+            let value = String(describing: globalCanvas.value)
+            guard let range = value.range(of: #"frame\s+[0-9]+\s*/\s*([0-9]+)"#, options: .regularExpression),
+                  let total = Int(value[range].components(separatedBy: "/").last?.filter(\.isNumber) ?? "") else {
+                return false
+            }
+            return total > 1
         }
 
+        let outcome = waitForHarnessCondition(timeout: timeout, pollInterval: 0.1) {
+            namedFilenameIsLive() && frameStateIsLive()
+        }
+        let summary = [
+            "step=\(step)",
+            "waited_seconds=" + String(format: "%.3f", outcome.waitedSeconds),
+            "budget_seconds=" + String(format: "%.3f", timeout),
+            "browser_still_presented=\(browser.exists)",
+            "filename_exists=\(filename.exists)",
+            "filename_label=\(filename.exists ? filename.label : "none")",
+            "global_canvas_exists=\(globalCanvas.exists)",
+            "global_canvas_value=\(globalCanvas.exists ? String(describing: globalCanvas.value) : "none")",
+            "clip_strip_exists=\(clipStrip.exists)"
+        ].joined(separator: " ")
+        let attachment = XCTAttachment(string: summary)
+        attachment.name = "\(step)-project-open"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+
         XCTAssertTrue(
-            filename.waitForExistence(timeout: 30),
-            "Physical How-to-Filter project did not finish opening"
+            outcome.satisfied,
+            "Physical How-to-Filter project did not finish opening — \(summary)",
+            file: file,
+            line: line
         )
+        guard outcome.satisfied else {
+            throw NSError(
+                domain: "TaptionUITests.Harness",
+                code: 2,
+                userInfo: [NSLocalizedDescriptionKey: "project open precondition unmet: \(summary)"]
+            )
+        }
     }
 
     private func matchingHowToFilterButton(

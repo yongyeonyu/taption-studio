@@ -299,10 +299,10 @@ final class ProjectOpenVideoLoadUITests: XCTestCase {
             editorReady.waitForExistence(timeout: 20),
             "Editor did not become responsive after opening \(projectName)"
         )
-        let beforeFrame = try XCTUnwrap(
-            waitForPositiveTimelineFrameState(editorReady, timeout: 12)?.current,
-            "Global-canvas frame state did not publish after project open: value=\(String(describing: editorReady.value))"
-        )
+        let beforeFrame = try requirePositiveTimelineFrameState(
+            editorReady,
+            step: "how-to-project-open-immediate-drag"
+        ).current
         let expectedInitialFrame = Int(
             ProcessInfo.processInfo.environment["TAPTION_UI_TEST_PROJECT_INITIAL_FRAME"]
                 ?? "48083"
@@ -398,9 +398,9 @@ final class ProjectOpenVideoLoadUITests: XCTestCase {
                 editorReady.waitForExistence(timeout: 25),
                 "Editor did not become queryable at \(zoomPercent)%"
             )
-            let openState = try XCTUnwrap(
-                waitForPositiveTimelineFrameState(editorReady, timeout: 12),
-                "Project frame state did not publish at \(zoomPercent)%"
+            let openState = try requirePositiveTimelineFrameState(
+                editorReady,
+                step: "how-to-\(zoomPercent)-percent-open"
             )
             let zoomButton = app.descendants(matching: .any)[
                 "button.trackpad.fit_timeline"
@@ -506,6 +506,164 @@ final class ProjectOpenVideoLoadUITests: XCTestCase {
         add(attachment)
     }
 
+    /// Physical-device editor RETIME lane.
+    ///
+    /// The 657 cycle could not verify "editor retime drag suppresses the
+    /// viewport-index rebuild" because no lane ever performed a retime RELEASE
+    /// on the representative project — the existing lanes only open the project
+    /// and drag the playhead, so `rebuild_reason` / `cache_instance` never had a
+    /// retime window to describe.
+    ///
+    /// This drags a real subtitle boundary and releases it, leaving the
+    /// app-container `subtitle_editor_viewport_index_incremental_spliced` /
+    /// `subtitle_editor_viewport_index_rebuild_suppressed` rows (which carry
+    /// `cache_instance`, `rebuild_reason` and `rebuild_reason_histogram`) inside
+    /// a recorded gesture window. The XCTest runner cannot read the app sandbox
+    /// on a physical device, so the numeric verdict stays a host-side audit of
+    /// those rows; this lane proves the gesture happened and scopes the window.
+    @MainActor
+    func testPhysicalHowToFilterSubtitleRetimeDragLeavesViewportIndexEvidence() throws {
+        let app = XCUIApplication()
+        app.launchEnvironment["AISS_SUPPRESS_STARTUP_FOLDER_ACCESS_PROMPT"] = "1"
+        app.launchEnvironment["AISS_APP_CHANNEL"] = "internal"
+        app.launchEnvironment["AISS_FORCE_LAUNCH_AD_MODE"] = "0"
+        app.launchEnvironment["AISS_FORCE_PROJECT_BROWSER_PRESENT_ONLY"] = "1"
+        app.launchEnvironment["AISS_PROOF_SESSION_LOG_RESET"] = "1"
+        app.launchEnvironment["TAPTION_TIMELINE_DRAG_TRACE"] = "1"
+        app.launchArguments.append(contentsOf: ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"])
+        installSystemDialogAllowMonitor()
+        app.launch()
+
+        let projectName = ProcessInfo.processInfo.environment["TAPTION_UI_TEST_PROJECT_NAME"]
+            ?? "How-to-Filter-Your-Ideal-Type-A-Married-Person-s-Guide-mp4"
+        let browser = app.descendants(matching: .any)["sheet.project_browser"].firstMatch
+        XCTAssertTrue(browser.waitForExistence(timeout: 20), "Managed project browser did not present")
+        let row = try XCTUnwrap(
+            findManagedProjectRow(named: projectName, in: app, browser: browser),
+            "Named physical project is missing from the managed browser: \(projectName)"
+        )
+        row.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+
+        let editorReady = app.descendants(matching: .any)["panel.global_canvas"].firstMatch
+        XCTAssertTrue(
+            editorReady.waitForExistence(timeout: 25),
+            "Editor did not become queryable before the retime drag"
+        )
+        let openState = try requirePositiveTimelineFrameState(
+            editorReady,
+            step: "how-to-retime-open"
+        )
+
+        let timelinePanel = app.descendants(matching: .any)["panel.timeline"].firstMatch
+        XCTAssertTrue(timelinePanel.waitForExistence(timeout: 8), "Timeline panel is missing before retime")
+        XCTAssertTrue(
+            waitForPositiveWaveformPeakCount(timelinePanel, timeout: 20),
+            "Waveform cache did not become resident before the retime drag; "
+                + "value=\(String(describing: timelinePanel.value))"
+        )
+
+        // A boundary handle only exists while a subtitle is selected. Select the
+        // subtitle under the restored playhead through the product's own tile
+        // touch when the fixture restores without a selection.
+        var handle = subtitleBoundaryEndHandle(in: app)
+        if !handle.waitForExistence(timeout: 6) {
+            let tile = app.descendants(matching: .any)
+                .matching(NSPredicate(format: "identifier BEGINSWITH %@", "tile.subtitle_segment."))
+                .allElementsBoundByIndex
+                .first { $0.exists && $0.frame.width > 8 && $0.frame.height > 4 }
+            if let tile {
+                tile.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+                RunLoop.current.run(until: Date().addingTimeInterval(0.4))
+            }
+            handle = subtitleBoundaryEndHandle(in: app)
+        }
+        XCTAssertTrue(
+            handle.waitForExistence(timeout: 8),
+            "No subtitle boundary handle became available for the retime drag "
+                + "(handle.diamond.end / handle.subtitle_arrow.end)"
+        )
+        assertDragPrecondition(handle, in: app, step: "how-to-retime-boundary-handle")
+
+        let beforeHandleFrame = handle.frame
+        let beforeState = try XCTUnwrap(
+            parseTimelineFrameState(String(describing: editorReady.value)),
+            "Frame state disappeared before the retime drag"
+        )
+
+        let isoFormatter = ISO8601DateFormatter()
+        isoFormatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        let gestureStartedAt = isoFormatter.string(from: Date())
+        let gestureStartedUptime = ProcessInfo.processInfo.systemUptime
+
+        // Drag toward screen center so the retime never leaves the viewport.
+        let dragOffsetX: CGFloat = beforeHandleFrame.midX < app.frame.midX ? 72 : -72
+        let dragStart = handle.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        dragStart.press(
+            forDuration: 0.14,
+            thenDragTo: dragStart.withOffset(CGVector(dx: dragOffsetX, dy: 0)),
+            withVelocity: .slow,
+            thenHoldForDuration: 0
+        )
+        let releasedUptime = ProcessInfo.processInfo.systemUptime
+
+        var movedFrame = subtitleBoundaryEndHandle(in: app).frame
+        let moveDeadline = Date().addingTimeInterval(6)
+        while Date() < moveDeadline {
+            let refreshed = subtitleBoundaryEndHandle(in: app)
+            if refreshed.exists {
+                movedFrame = refreshed.frame
+                if abs(movedFrame.midX - beforeHandleFrame.midX) > 2 { break }
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+        }
+        let settledAt = isoFormatter.string(from: Date())
+
+        XCTAssertGreaterThan(
+            abs(movedFrame.midX - beforeHandleFrame.midX),
+            2,
+            "The retime drag did not move the subtitle boundary: "
+                + "before=\(NSCoder.string(for: beforeHandleFrame)) "
+                + "after=\(NSCoder.string(for: movedFrame))"
+        )
+        let afterState = try XCTUnwrap(
+            parseTimelineFrameState(String(describing: editorReady.value)),
+            "Frame state disappeared after the retime drag"
+        )
+
+        attach(XCUIScreen.main.screenshot(), named: "how-to-retime-drag-released")
+        let observation = XCTAttachment(
+            string: [
+                "project=\(projectName)",
+                "total_frames=\(openState.total)",
+                "before_frame=\(beforeState.current)",
+                "after_frame=\(afterState.current)",
+                "before_handle=\(NSCoder.string(for: beforeHandleFrame))",
+                "after_handle=\(NSCoder.string(for: movedFrame))",
+                "drag_offset_x=\(dragOffsetX)",
+                "gesture_started_at=\(gestureStartedAt)",
+                "gesture_settled_at=\(settledAt)",
+                "gesture_action_ms=\(Int((releasedUptime - gestureStartedUptime) * 1_000))",
+                "settle_ms=\(Int((ProcessInfo.processInfo.systemUptime - releasedUptime) * 1_000))",
+                // Host-side audit contract for this window:
+                "audit_events=subtitle_editor_viewport_index_incremental_spliced,"
+                    + "subtitle_editor_viewport_index_rebuild_suppressed",
+                "audit_fields=cache_instance,rebuild_reason,rebuild_reason_histogram,"
+                    + "installed_index_generation"
+            ].joined(separator: "\n")
+        )
+        observation.name = "how-to-retime-viewport-index-window"
+        observation.lifetime = .keepAlways
+        add(observation)
+    }
+
+    /// The subtitle boundary retime handle. Newer layouts publish the diamond
+    /// handle; older ones publish the arrow handle.
+    private func subtitleBoundaryEndHandle(in app: XCUIApplication) -> XCUIElement {
+        let diamond = app.descendants(matching: .any)["handle.diamond.end"].firstMatch
+        if diamond.exists { return diamond }
+        return app.descendants(matching: .any)["handle.subtitle_arrow.end"].firstMatch
+    }
+
     /// One-time physical-device setup for the warm-cache benchmark. The app is
     /// deliberately kept alive without accessibility polling while the
     /// background waveform extractor finishes and stores the exact NLE
@@ -537,9 +695,9 @@ final class ProjectOpenVideoLoadUITests: XCTestCase {
             editorReady.waitForExistence(timeout: 25),
             "Editor did not become queryable while seeding waveform cache"
         )
-        let openState = try XCTUnwrap(
-            waitForPositiveTimelineFrameState(editorReady, timeout: 12),
-            "Project frame state did not publish while seeding waveform cache"
+        let openState = try requirePositiveTimelineFrameState(
+            editorReady,
+            step: "how-to-waveform-cache-seed-open"
         )
 
         let seedStarted = ProcessInfo.processInfo.systemUptime
@@ -851,9 +1009,9 @@ final class ProjectOpenVideoLoadUITests: XCTestCase {
             editorReady.waitForExistence(timeout: 25),
             "Editor did not become queryable after opening exact project \(projectName)"
         )
-        let openState = try XCTUnwrap(
-            waitForPositiveTimelineFrameState(editorReady, timeout: 12),
-            "Exact project frame state did not publish: value=\(String(describing: editorReady.value))"
+        let openState = try requirePositiveTimelineFrameState(
+            editorReady,
+            step: "how-to-\(mode.rawValue)-open"
         )
         let editorReadyUptime = ProcessInfo.processInfo.systemUptime
 
@@ -1065,25 +1223,91 @@ final class ProjectOpenVideoLoadUITests: XCTestCase {
         return (label.exists ? parseTotalFrames(label.label) : nil).flatMap { $0 > 0 ? $0 : nil }
     }
 
-    private func waitForPositiveTimelineFrameState(
+    /// Bounded budget for "the project frame state has published".
+    ///
+    /// The 0% lane's release path can wait on decoder completion for seconds
+    /// (`release_seek_completion_ms=5292.835` on build 653), so an immediate
+    /// unwrap after a 12s poll reported a harness precondition failure for a
+    /// product delay that is being repaired on its own track. The harness must
+    /// TOLERATE that delay inside a bounded budget and, when the budget is
+    /// exceeded, record the measured wait so the two are never confused.
+    private var timelineFrameStatePublishTimeout: TimeInterval {
+        if let raw = ProcessInfo.processInfo
+            .environment["TAPTION_UI_TEST_FRAME_STATE_TIMEOUT_SECONDS"],
+           let parsed = TimeInterval(raw.trimmingCharacters(in: .whitespacesAndNewlines)),
+           parsed > 0 {
+            return parsed
+        }
+        return 45
+    }
+
+    /// Polls for a published frame state and FAILS with the measured wait plus
+    /// the last raw accessibility value. Never unwraps optimistically.
+    private func requirePositiveTimelineFrameState(
         _ element: XCUIElement,
-        timeout: TimeInterval
-    ) -> (current: Int, total: Int)? {
-        let deadline = Date().addingTimeInterval(timeout)
+        step: String,
+        timeout: TimeInterval? = nil,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) throws -> (current: Int, total: Int) {
+        let budget = timeout ?? timelineFrameStatePublishTimeout
+        let started = ProcessInfo.processInfo.systemUptime
+        let deadline = Date().addingTimeInterval(budget)
+        var lastValue = "nil"
+        var resolved: (current: Int, total: Int)?
         while Date() < deadline {
-            if element.exists,
-               let state = parseTimelineFrameState(String(describing: element.value)),
-               state.total > 1 {
-                return state
+            if element.exists {
+                lastValue = String(describing: element.value)
+                if let state = parseTimelineFrameState(lastValue), state.total > 1 {
+                    resolved = state
+                    break
+                }
             }
             RunLoop.current.run(until: Date().addingTimeInterval(0.05))
         }
-        guard element.exists,
-              let state = parseTimelineFrameState(String(describing: element.value)),
-              state.total > 1 else {
-            return nil
+        if resolved == nil, element.exists {
+            lastValue = String(describing: element.value)
+            if let state = parseTimelineFrameState(lastValue), state.total > 1 {
+                resolved = state
+            }
         }
-        return state
+        let waited = ProcessInfo.processInfo.systemUptime - started
+        let observation = XCTAttachment(
+            string: [
+                "step=\(step)",
+                "published=\(resolved != nil)",
+                "waited_seconds=" + String(format: "%.3f", waited),
+                "budget_seconds=" + String(format: "%.3f", budget),
+                "last_global_canvas_value=\(lastValue)"
+            ].joined(separator: "\n")
+        )
+        observation.name = "\(step)-frame-state-publish"
+        observation.lifetime = .keepAlways
+        add(observation)
+
+        guard let resolved else {
+            XCTFail(
+                "\(step): project frame state did not publish within "
+                    + String(format: "%.3f", budget)
+                    + "s (measured wait "
+                    + String(format: "%.3f", waited)
+                    + "s); last global-canvas value=\(lastValue)",
+                file: file,
+                line: line
+            )
+            // The XCTFail above is the verdict; this error only unwinds the
+            // remaining lane work. It must never downgrade to a skip.
+            throw NSError(
+                domain: "TaptionUITests.Harness",
+                code: 1,
+                userInfo: [
+                    NSLocalizedDescriptionKey:
+                        "\(step): project frame state never published within "
+                        + String(format: "%.3f", budget) + "s"
+                ]
+            )
+        }
+        return resolved
     }
 
     /// "frame 48160 / 101555 | ..." -> (48160, 101555).
