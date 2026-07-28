@@ -16,10 +16,13 @@
 - Ask only blocking questions. When choices are required, use concise
   multiple-choice options.
 
-## Sol-only workflow
+## Workflow
 
-- Work directly in this repository. Do not delegate coding work to other
-  agents or create recurring coordination machinery.
+- Work directly in this repository. Parallel tracks are allowed only for
+  independent work with disjoint file ownership (owner decision 2026-07-29);
+  timeline-core surgery stays single-track. Builds must serialize through
+  the `/tmp/.taption-build.lock` mkdir spin lock. Do not create recurring
+  coordination machinery.
 - Do not read historical Git content unless the current task cannot be solved
   from current code, current logs and the core documents below.
 
