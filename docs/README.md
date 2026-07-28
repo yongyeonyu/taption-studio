@@ -27,8 +27,9 @@ Dated run evidence and generated snapshots do not belong in `docs/`.
 
 ## History
 
-Old release notes, handoffs, completed queues, agent packets and documentation
-snapshots are intentionally absent. Use Git history only when a current issue
-requires historical investigation.
+Handoffs, completed queues, agent packets and documentation snapshots are
+intentionally absent. Past release notes remain under `release_notes/` as the
+landing record. Use Git history only when a current issue requires historical
+investigation.
 
 There is no delegation or handoff automation in the repository.

@@ -258,9 +258,15 @@ Platform seams stay in the UI layer:
   - subtitle editor viewport index cache, materialized-window resolution,
     always-visible scrollbar and UIKit scroll-view attachment
 - `ios/Taption/UI/Release/SubtitleEditorScrubTranscriptSurface.swift`
-  - retained UIKit subtitle transcript used during normal-mode timeline
-    navigation; precomputed row presentations, lightweight drawing cells and
-    fixed-center release handoff stay off the SwiftUI boundary-frame path
+  - retained UIKit subtitle transcript, promoted (663) to the subtitle editor's
+    always-on presentation surface in normal and edit mode; precomputed row
+    presentations, lightweight drawing cells and fixed-center release handoff
+    stay off the SwiftUI boundary-frame path
+- `ios/Taption/UX/Release/SubtitleEditorScrubSurfacePromotionPolicy.swift`
+  - single owner of the promoted always-on transcript topology: rest-visible
+    mounting in both modes, edit-mode mirror-follow of the shipping list, and
+    the `AISS_EDITOR_SCRUB_SURFACE_ALWAYS=0` kill switch back to the pre-660
+    scrub-only transient surface
 - `ios/Taption/UX/Release/SubtitleEditorScrollFollowPolicy.swift`
   - subtitle-list virtualization and source-aware follow; normal-mode retained
     scrub handoff and edit-mode timeline navigation both keep the shipping list

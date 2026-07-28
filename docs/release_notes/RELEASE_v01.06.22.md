@@ -25,7 +25,9 @@
 
 ## KPD execution boundary
 
-- `KPD_DEBUG_PROMPT.md` contains the measured, ordered debugging task.
+- `KPD_DEBUG_PROMPT.md` contained the measured, ordered debugging task
+  (retired 2026-07-29 after completion; succeeded by `KPD_OWNER_DIRECTIVES.md`
+  and `docs/planning_queue/ACTION_ITEMS.md`).
 - Speculative engine moves, broad rendering rewrites and unrelated speech/UI
   work are excluded until the listed physical measurements distinguish a
   cause.

@@ -20,7 +20,7 @@
 
 #### 파일 매핑(구현 오너)
 - 제스처/우선순위: `TimelineTrackpadGesturePolicy`, `TimelineSubtitleSegmentTouchSelectionPolicy`, `EditorMultiFingerUndoRedoGesturePolicy`
-- 이동/Trim 동작 및 미리보기: `VideoTimelinePanels`, `SubtitleBoundaryDragging`, `SubtitleBoundarySnapping`, `SubtitleDragFrameSmoothing`
+- 이동/Trim 동작 및 미리보기: `VideoTimelinePanels`, `SubtitleBoundaryDragging`, `SubtitleBoundarySnapping`
 - 멀티선택 메뉴: `SubtitleSegmentSelectionActionState`, `TouchWidgetPopupViews`, `TouchWidgetPopupRouting`
 - 붙이기/메뉴 규칙: `SubtitleSegmentMergeProposal`, `TouchWidgetPopupViews`
 - 렌더 성능: `TimelineRulerTickPolicy`, `VideoTimelinePanels`, `TimelineRulerView`, `WaveformFallbackTimelineView`, `SubtitleSegmentRenderWindow`
@@ -144,7 +144,7 @@
 
 ### 실사용 체크리스트(비 v1.1 우선)
 - **선택 신뢰도**: 세그먼트 위 탭은 먼저 선택만 수행하고, 바로 뒤이어 이어지는 드래그는 이동/trim 모드로 오인되지 않아야 한다.
-- **모드 고정**: `Arrow`는 길이 조절 전용, `Long-press(0.5초)`는 이동 전용, `Double Tap` 텍스트 편집 진입은 Drag/Move/Popup 상태에서 차단한다.
+- **모드 고정**: `Arrow`는 길이 조절 전용, `Long-press(0.5초)`는 이동 전용. 더블탭 텍스트 편집 진입은 폐지됐다(행 탭=선택만, 진입은 연필/F2 — `KEYBOARD_INPUT_SCENES.md` 기준).
 - **붙기/합치기**: 떨어진 구간이든 붙어있는 구간이든 오버라이트 후보 계산은 동일 규칙으로 처리한다.
 - **메뉴 단순화**: 멀티/단일 제안 모두 1줄 메뉴(`Merge | Overwrite | Delete`)로 통일, 불가능한 액션은 비노출 대신 비활성 처리.
 - **삭제 보장**: `Delete`는 선택 대상 세그먼트만 삭제하고 현재 드래그 대상/anchor는 즉시 유지한다.
@@ -245,7 +245,9 @@
 12. 자막 에디터 스크롤바는 `세로 스크롤 + 가로 리사이즈`를 하나로 처리하되, 가로 이동이 세로 대비 우세할 때만 resize 모드로 잠금 전환해 스크롤 오작동을 막는다.
 
 ### 7.2) 코드 리팩토링 원칙
-- 정책 로직(입력 판단/선택 해석/색상 규칙)은 `ios/Taption/UX/Release/*Policy.swift`로 분리하고 UI 파일에서는 조합만 수행한다.
+- 정책 로직(입력 판단/선택 해석/색상 규칙)은 UI 파일에서 분리하고 UI 파일에서는 조합만 수행한다.
+  UI-free 순수 정책은 C-1 이관 이후 `ios/Taption/Core/Engine/Policy/`가 소유하고,
+  UI 결합 표시 정책만 `ios/Taption/UX/Release/*Policy.swift`에 남긴다.
 - 타임라인 렌더 파일(`VideoTimelinePanels.swift`)은 `hit-test`, `preview 계산`, `visual 조합`을 함수로 분리해 state write를 최소화한다.
 - 테스트는 정책 함수 단위로 먼저 고정하고, UI 회귀는 최소 smoke 세트로 유지한다.
 
