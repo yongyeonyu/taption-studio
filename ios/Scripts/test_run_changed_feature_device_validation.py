@@ -284,6 +284,28 @@ class ChangedFeatureDeviceValidationTests(unittest.TestCase):
         groups = [group["group"] for group in payload["matched_groups"]]
         self.assertIn("media_waveform_vad", groups)
 
+    def test_waveform_project_persistence_and_restore_changes_select_waveform_vad_plans(self) -> None:
+        changed_files = (
+            "ios/Taption/UI/Release/ContentViewModel+WaveformProjectPersistence.swift",
+            "ios/Taption/UI/Release/ContentViewModel+WaveformProjectRestore.swift",
+        )
+        for changed_file in changed_files:
+            with self.subTest(changed_file=changed_file), tempfile.TemporaryDirectory() as temp:
+                manifest = Path(temp) / "manifest.json"
+                result = self.run_script(
+                    "--dry-run",
+                    "--manifest-path",
+                    str(manifest),
+                    "--changed-file",
+                    changed_file,
+                )
+                self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+                payload = json.loads(manifest.read_text(encoding="utf-8"))
+            self.assertEqual(payload["selected_plans"], ["basic_features", "speech_recognition"])
+            self.assertEqual(payload["unmapped_files"], [])
+            groups = [group["group"] for group in payload["matched_groups"]]
+            self.assertIn("media_waveform_vad", groups)
+
     def test_waveform_result_application_change_selects_waveform_vad_plans(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             manifest = Path(temp) / "manifest.json"
