@@ -75,11 +75,35 @@
 - [ ] 잔여 1건: 재생 시작·정지 경계에서 자막 레인이 파형보다 3~15프레임 뒤지고
       `lane_playback_state_mixed=true`인 기록 3건. 범인 미확정
 
-### A-5. 단일 변수 승격 (계약 8)
+### A-5. 단일 변수 승격 (계약 8) — **배선은 이미 존재했다. 잔여 1건** (`a93966a4c`)
 
-- [ ] `TimelinePresentationPacket`을 단일 진실로 승격, 6표면 전부 글로벌 함수 하나로 결선.
-      **새 자료구조 금지** (C-1로 `Core/Engine/Presentation/`에 이동됨)
-- [ ] `nleTimelinePrimaryFPS`가 혼합 소스에서 **최대 fps**로 해석되는지 확인
+`rg` 전수 결과 6표면이 이미 한 funnel(`applyPlaybackTickState` → `playTimePublisher` →
+`tickOnce()`)을 지난다. 공백은 배선이 아니라 **판독 불가**였다: 레인이 어느 발행값을 소비했는지
+이름댈 수 없었고, 시간 위젯은 프레임을 기록조차 안 했다. 둘 다 추가했다.
+
+`nleTimelinePrimaryFPS` 최대 fps 해석은 **이미 테스트로 핀되어 있었다**(4/4 PASS).
+
+**🔴 잔여 — 재생 중 수평 투영 이중 발행 (계약 8 실위반)**
+
+`tickOnce()`가 같은 샘플 시각에서 오프셋을 **둘** 만든다:
+
+| 소비자 | 오프셋 계산 | 성격 |
+|---|---|---|
+| 리테인드 4레인 | `centerX − contentWidth·time/duration` | 연속 |
+| Metal 파형 | `centerX − contentWidth·frame/totalFrames` | 양자화 |
+
+정지 중에는 앵커 정책이 양자화해 일치한다. **재생 중에는 최대 `0.5 × pointsPerFrame` 벌어진다**
+— 유닛 확증 4pt로, 레인 허용치 `contentOffsetTolerance` 0.5pt의 **8배**다. 고배율은 수십 pt급.
+
+- [ ] 통합하려면 패킷이 **샘플된 오프셋을 채택**해야 하고, 그 전에
+      `TimelineWaveformGPUScene.applyTimelinePinchGeometry`가 생성자의 프레임 기반 재계산에
+      의존하는 것을 끊어야 한다. 그 파일이 타 트랙 점유라 미착수. 트립와이어 테스트로 고정해 둠
+- ⚠️ **반대 방향(4레인을 양자화) 금지** — 재생 스크롤이 프레임 단위 계단이 되는 가시 변경이다
+- [ ] Metal 씬이 레인 원장에 기록하지 않는 문제(같은 파일 점유)
+- [ ] 시간 위젯·에디터를 레인 **비교**에 넣을지 = 오너/덱스 결정. 둘 다 퍼블리시 주도라
+      외삽 중 클록보다 구조적으로 늦어 지금 넣으면 **가짜 실패**가 된다
+- [ ] 혼합 fps **재투영** = 오너 결정. 승격은 되지만 기존 클립 프레임을 재투영하지 않아
+      150프레임이 30fps 도메인인 채 60fps로 읽힌다(테스트로 핀됨). 프레임 산술·영속성 변경이라 임의 변경 금지
 - ⚠️ 외부 조사 R-4: Chromium도 **lock-free가 아니라 블로킹 스냅샷 복사**다. lock-free 전제 금지
 
 ---
