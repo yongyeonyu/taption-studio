@@ -9120,17 +9120,30 @@ final class TaptionUITests: XCTestCase {
         XCTAssertTrue(popup.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Small Multilingual")).firstMatch.exists)
         XCTAssertTrue(popup.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Medium Multilingual")).firstMatch.exists)
         XCTAssertTrue(popup.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Large Multilingual")).firstMatch.exists)
-        XCTAssertTrue(
+        // Owner 2026-07-29: one unified model list, slots decided by selection
+        // order. The "Use STT2" switch and the separate "STT2 Turbo Whisper
+        // Model" group are intentionally gone; full comparison stays.
+        XCTAssertFalse(
             popup.descendants(matching: .any)
                 .matching(NSPredicate(format: "label == %@", "Use STT2"))
                 .firstMatch.exists,
-            "Missing internal-only Use STT2 control"
+            "Use STT2 switch should be removed"
+        )
+        XCTAssertFalse(
+            popup.descendants(matching: .any)
+                .matching(NSPredicate(format: "label CONTAINS[c] %@", "STT2 Turbo Whisper"))
+                .firstMatch.exists,
+            "STT2 Turbo Whisper Model section should be removed"
         )
         XCTAssertTrue(
             popup.descendants(matching: .any)
-                .matching(NSPredicate(format: "label CONTAINS[c] %@", "STT2 Turbo Whisper Model"))
+                .matching(NSPredicate(format: "label == %@", "Full STT2 Comparison"))
                 .firstMatch.exists,
-            "Missing STT2 Turbo Whisper Model section"
+            "Full STT2 Comparison must stay available"
+        )
+        XCTAssertTrue(
+            popup.buttons["row.stt_model.large_v3_turbo_stt2"].exists,
+            "Turbo model must appear in the single unified model list"
         )
         XCTAssertGreaterThanOrEqual(popup.buttons.matching(NSPredicate(format: "label == %@", "Download")).count, 4)
         XCTAssertGreaterThanOrEqual(popup.buttons.matching(NSPredicate(format: "label == %@", "Cancel")).count, 4)

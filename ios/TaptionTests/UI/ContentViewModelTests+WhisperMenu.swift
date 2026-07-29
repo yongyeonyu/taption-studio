@@ -112,28 +112,48 @@ extension ContentViewModelTests {
         ) == 0.42)
     }
 
-    @Test func whisperMenuSelectsThreeModelsAndStartRequiresVideo() throws {
+    /// Owner 2026-07-29: one unified model list; the tap order decides the lane.
+    @Test func whisperMenuAssignsSTT1AndSTT2BySelectionOrderAndStartRequiresVideo() throws {
         var events: [String] = []
         let model = ContentViewModel(previewMode: false, automationLogger: { event, _ in
             events.append(event)
         })
 
+        // Launch default already owns STT1.
+        #expect(model.whisperRecognitionMenuState.selectedModelID == .smallMultilingual)
+        #expect(model.whisperRecognitionMenuState.stt2ModelID == nil)
+        #expect(!model.whisperRecognitionMenuState.usesSTT2Candidate)
+
+        // Second pick fills STT2, it does NOT replace STT1.
         model.selectWhisperRecognitionModel(.mediumMultilingual)
 
-        #expect(model.whisperRecognitionMenuState.selectedModelID == .mediumMultilingual)
+        #expect(model.whisperRecognitionMenuState.selectedModelID == .smallMultilingual)
+        #expect(model.whisperRecognitionMenuState.stt2ModelID == .mediumMultilingual)
+        #expect(model.whisperRecognitionMenuState.usesSTT2Candidate)
+        #expect(model.whisperRecognitionMenuState.slot(for: .smallMultilingual) == .stt1)
+        #expect(model.whisperRecognitionMenuState.slot(for: .mediumMultilingual) == .stt2)
         #expect(model.whisperRecognitionMenuState.phase == .idle)
-        #expect(model.whisperRecognitionMenuState.detailText == "Medium Multilingual selected")
+        #expect(model.whisperRecognitionMenuState.detailText == "Medium Multilingual · STT2")
         #expect(events.contains("whisper_menu_model_selected"))
 
+        // Both lanes are taken, so a third pick is refused instead of silently
+        // displacing a slot.
         model.selectWhisperRecognitionModel(.largeMultilingual)
 
-        #expect(model.whisperRecognitionMenuState.selectedModelID == .largeMultilingual)
-        #expect(model.whisperRecognitionMenuState.detailText == "Large Multilingual selected")
+        #expect(model.whisperRecognitionMenuState.selectedModelID == .smallMultilingual)
+        #expect(model.whisperRecognitionMenuState.stt2ModelID == .mediumMultilingual)
+        #expect(model.whisperRecognitionMenuState.slot(for: .largeMultilingual) == nil)
+        #expect(events.contains("whisper_menu_model_selection_rejected"))
 
+        // Releasing STT1 promotes the STT2 pick into STT1.
         model.selectWhisperRecognitionModel(.smallMultilingual)
+
+        #expect(model.whisperRecognitionMenuState.selectedModelID == .mediumMultilingual)
+        #expect(model.whisperRecognitionMenuState.stt2ModelID == nil)
+        #expect(model.whisperRecognitionMenuState.detailText == "Small Multilingual cleared")
+
         model.startWhisperRecognition()
 
-        #expect(model.whisperRecognitionMenuState.selectedModelID == .smallMultilingual)
         #expect(model.whisperRecognitionMenuState.phase == .failed)
         #expect(model.whisperRecognitionMenuState.detailText == "Open a video before Auto Caption")
         #expect(events.contains("whisper_menu_action_rejected"))

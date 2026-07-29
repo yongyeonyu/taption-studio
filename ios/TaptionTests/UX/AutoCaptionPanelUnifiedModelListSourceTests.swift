@@ -1,0 +1,131 @@
+import Foundation
+import Testing
+@testable import Taption
+
+/// Owner 2026-07-29 for the Auto Caption (자동 자막) panel:
+///
+/// 1. "모델을 전부 하나로 모으고" — ONE model list instead of a primary group
+///    plus a separate STT2 Turbo group.
+/// 2. "선택한 순서로 STT1 / STT2" — the slot follows selection order.
+/// 3. Delete the trailing "STT2 Turbo Whisper..." section text, the duplicated
+///    "자동 자막" (Auto Caption) section title, and the "Use STT2" switch.
+/// 4. "전체 STT2 비교" (Full STT2 Comparison) stays.
+///
+/// The slot arithmetic is pinned by `WhisperRecognitionModelSlotOrderPolicyTests`.
+/// This file pins the panel itself, because the deletions and the single-list
+/// wiring live in the view body — a correct policy with the old body would still
+/// show both groups and both switches.
+struct AutoCaptionPanelUnifiedModelListSourceTests {
+    private static let panelPath = "Taption/UI/Common/SharedEditorBottomMenuViews.swift"
+
+    @Test func autoCaptionPanelRendersExactlyOneModelListCoveringEveryModel() throws {
+        let body = try popupBody()
+
+        // Exactly one list, and it is the unified catalog.
+        #expect(body.contains("WhisperRecognitionModelCatalog.unifiedDescriptors"))
+        #expect(!body.contains("WhisperRecognitionModelCatalog.primaryDescriptors"))
+        #expect(countOccurrences(of: "ForEach(WhisperRecognitionModelCatalog", in: body) == 1)
+
+        // The separate hard-coded Turbo row is gone.
+        #expect(!body.contains("stt2ModelRow"))
+        #expect(!body.contains("\"Large V3 Turbo\""))
+
+        // Rows are keyed to their model so XCUI can judge slot assignment.
+        #expect(body.contains("\"row.stt_model.\\(descriptor.id.rawValue)\""))
+        #expect(body.contains("slotBadge: state.slot(for: descriptor.id)?.rawValue"))
+        #expect(body.contains("isSelected: state.slot(for: descriptor.id) != nil"))
+    }
+
+    @Test func autoCaptionPanelDropsTheThreeOwnerRemovedStringsAndKeepsFullComparison() throws {
+        let body = try popupBody()
+
+        // 1) trailing "STT2 Turbo Whisper.." section text
+        #expect(!body.contains("STT2 Turbo Whisper"))
+        // 2) duplicated Auto Caption section title inside the panel body
+        #expect(!body.contains("sectionTitle(appUILocalization.text(key: \"menu.stt\""))
+        // 3) "Use STT2" switch
+        #expect(!body.contains("\"Use STT2\""))
+        #expect(!body.contains("toggle.stt_popup.use_stt2"))
+
+        // 4) "전체 STT2 비교" stays, and stays identifiable for XCUI.
+        #expect(body.contains("\"Full STT2 Comparison\""))
+        #expect(body.contains("toggle.stt_popup.full_stt2_comparison"))
+
+        // The panel still names itself once, in its header.
+        #expect(body.contains("Text(appUILocalization.text(key: \"menu.stt\""))
+    }
+
+    /// The removed key stays in the shared catalog: other screens may use it,
+    /// and deleting a localization key breaks every consumer at once.
+    @Test func removedPanelTextKeepsItsSharedLocalizationEntries() throws {
+        let autoCaptionTitle = AppUIStrings.sttMenuTitle
+        #expect(autoCaptionTitle == "Auto Caption")
+
+        let phoneMenu = try sourceFile("Taption/UI/Release/Phone/PhoneBottomMenuBarView.swift")
+        #expect(phoneMenu.contains("menu.stt"))
+    }
+
+    @Test func recognitionLaneReadsTheSTT2SlotInsteadOfTheFixedTurboCandidate() throws {
+        let execution = try sourceFile(
+            "Taption/UI/Release/ContentViewModel+WhisperRecognitionExecution.swift"
+        )
+        #expect(
+            execution.contains(
+                "let stt2ModelID = whisperRecognitionMenuState.stt2ModelID ?? candidate.runtimeModelID"
+            )
+        )
+        #expect(execution.contains("candidateModelID: stt2ModelID"))
+        #expect(execution.contains("guard stt2ModelID != primaryModelID else {"))
+        #expect(execution.contains("modelID: stt2ModelID,"))
+        // No new model or repository is introduced by the slot change.
+        #expect(!execution.contains("modelRepository:"))
+    }
+
+    // MARK: - Helpers
+
+    /// Code only. Comments naming a removed string must not satisfy — or
+    /// falsify — an assertion about what the panel renders.
+    private func popupBody() throws -> String {
+        let source = try sourceFile(Self.panelPath)
+        let slice = try sourceSlice(
+            source,
+            from: "struct STTRecognitionPopupView: View {",
+            to: "private struct STTPopupGuidance"
+        )
+        return slice
+            .split(separator: "\n", omittingEmptySubsequences: false)
+            .filter { !$0.trimmingCharacters(in: .whitespaces).hasPrefix("//") }
+            .joined(separator: "\n")
+    }
+
+    private func countOccurrences(of needle: String, in haystack: String) -> Int {
+        guard !needle.isEmpty else { return 0 }
+        var count = 0
+        var searchRange = haystack.startIndex..<haystack.endIndex
+        while let found = haystack.range(of: needle, range: searchRange) {
+            count += 1
+            searchRange = found.upperBound..<haystack.endIndex
+        }
+        return count
+    }
+
+    private func sourceFile(_ relativePath: String) throws -> String {
+        let testFileURL = URL(fileURLWithPath: #filePath)
+        let iosRoot = testFileURL
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let sourceURL = iosRoot.appendingPathComponent(relativePath)
+        return try String(contentsOf: sourceURL, encoding: .utf8)
+    }
+
+    private func sourceSlice(
+        _ source: String,
+        from startToken: String,
+        to endToken: String
+    ) throws -> String {
+        let start = try #require(source.range(of: startToken)?.lowerBound)
+        let end = try #require(source[start...].range(of: endToken)?.lowerBound)
+        return String(source[start..<end])
+    }
+}

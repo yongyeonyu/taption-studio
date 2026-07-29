@@ -94,6 +94,11 @@ struct EditorCanvasView: View {
     let onDeleteWhisperRecognitionModel: () -> Void
     let onDownloadWhisperRecognitionSTT2TurboModel: () -> Void
     let onDeleteWhisperRecognitionSTT2TurboModel: () -> Void
+    /// Per-model file actions for the unified Auto Caption model list. Defaulted
+    /// so existing construction sites stay source-compatible.
+    var onDownloadWhisperRecognitionModelID: ((WhisperRecognitionModelID) -> Void)?
+    var onUpdateWhisperRecognitionModelID: ((WhisperRecognitionModelID) -> Void)?
+    var onDeleteWhisperRecognitionModelID: ((WhisperRecognitionModelID) -> Void)?
     let onToggleWhisperRecognitionSTT2Candidate: (Bool) -> Void
     let onToggleWhisperRecognitionSTT2FullComparison: (Bool) -> Void
     let onPrewarmWhisperRecognitionModel: () -> Void
@@ -794,6 +799,34 @@ struct EditorCanvasView: View {
                 layoutPreference: effectiveEditorLayoutPreference,
                 sourceAspectRatio: videoSourceAspectRatio
             )
+            // Owner 2026-07-29 spec 7: the edit-mode ruler / clip / subtitle
+            // segment / global-canvas heights are resolved from the SAME normal
+            // mode layout this canvas already built, so they are provably the
+            // same values rather than a separate percentage that drifted.
+            let landscapeEditingTimelineStackHeights = editorUIMode == .landscapeEditing
+                ? padLandscapeLayout.map { normalLayout in
+                    LandscapeEditingTimelineStackHeightPolicy.heights(
+                        normalModeWaveformHeight: normalLayout.waveformHeight,
+                        normalModeSegmentsPanelHeight: normalLayout.segmentsHeight,
+                        segmentBlockHeight: EditorTextScaleMetrics.timelineSegmentBlockHeight(
+                            for: editorInterfaceSettings
+                        ),
+                        availableFrameHeight: max(
+                            1,
+                            proxy.size.height
+                                - topReservedHeight
+                                - EditorFrameLayout.landscapeEditingVisibleKeyboardHeight(
+                                    from: layoutKeyboardHeight
+                                )
+                                - EditorFrameLayout.landscapeEditingKeyboardSafetyInset
+                        )
+                    )
+                }
+                : nil
+            let landscapeEditingControlColumnOnLeading = TimelineTrackpadControlColumnPolicy
+                .showsControlColumnOnLeft(
+                    toolColumnSide: editorInterfaceSettings.trackpadToolColumnSide
+                )
             let landscapeEditingFrameLayout = editorUIMode == .landscapeEditing
                 ? EditorFrameLayout.landscapeEditing(
                     containerSize: proxy.size,
@@ -802,8 +835,10 @@ struct EditorCanvasView: View {
                         from: layoutKeyboardHeight
                     ),
                     videoStartX: activeLandscapeEditingVideoStartX,
-                    videoBottomY: activeLandscapeEditingVideoBottomY,
-                    sourceAspectRatio: videoSourceAspectRatio
+                    timelineStackBottomY: activeLandscapeEditingVideoBottomY,
+                    sourceAspectRatio: videoSourceAspectRatio,
+                    timelineStackHeights: landscapeEditingTimelineStackHeights,
+                    controlColumnOnLeading: landscapeEditingControlColumnOnLeading
                 )
                 : nil
             let activeSubtitleSegmentsWidgetFrame = landscapeEditingFrameLayout?
@@ -821,7 +856,8 @@ struct EditorCanvasView: View {
                         landscapeEditingFrameSurface(
                             layout: landscapeEditingFrameLayout,
                             specs: specs,
-                            containerHeight: proxy.size.height
+                            containerHeight: proxy.size.height,
+                            timelineStackHeights: landscapeEditingTimelineStackHeights
                         )
                     }
                 } else {

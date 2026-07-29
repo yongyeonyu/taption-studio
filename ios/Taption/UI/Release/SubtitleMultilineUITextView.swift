@@ -149,100 +149,53 @@ final class SubtitleMultilineUITextView: UITextView {
         setupDefaultAttributes()
     }
 
+    /// Binding id → the `@objc` handler on this text view.
+    ///
+    /// Chords are declared once in `KeyboardShortcutCatalog`; this table only
+    /// routes them. `SubtitleTextInputCatalogWiringTests` asserts these keys equal
+    /// `KeyboardShortcutCatalog.bindingIDs(host: .subtitleTextInput)`.
+    static func selector(forBindingID id: String) -> Selector? {
+        switch id {
+        case "text.escape": return #selector(handleEscapeKeyCommand)
+        case "text.return_key": return #selector(handleReturnKeyCommand)
+        case "text.shift_return": return #selector(handleShiftReturnKeyCommand)
+        case "text.undo": return #selector(handleUndoSubtitleKeyCommand)
+        case "text.redo": return #selector(handleRedoSubtitleKeyCommand)
+        case "text.redo_alias": return #selector(handleRedoSubtitleKeyCommand)
+        case "text.split_clip": return #selector(handleSplitNLEClipKeyCommand)
+        case "text.trim_clip_leading": return #selector(handleTrimNLEClipLeadingKeyCommand)
+        case "text.trim_clip_trailing": return #selector(handleTrimNLEClipTrailingKeyCommand)
+        case "text.move_clip_previous": return #selector(handleMoveNLEClipPreviousKeyCommand)
+        case "text.move_clip_next": return #selector(handleMoveNLEClipNextKeyCommand)
+        case "text.shift_left": return #selector(handleShiftLeftSelectionKeyCommand)
+        case "text.shift_right": return #selector(handleShiftRightSelectionKeyCommand)
+        case "text.shift_up": return #selector(handleShiftUpSelectionKeyCommand)
+        case "text.shift_down": return #selector(handleShiftDownSelectionKeyCommand)
+        default: return nil
+        }
+    }
+
+    /// Language for the ⌘-HUD `discoverabilityTitle`s.
+    var shortcutLocalization: AppUILocalization = .english
+
     override var keyCommands: [UIKeyCommand]? {
-        let escapeCommand = UIKeyCommand(
-            input: UIKeyCommand.inputEscape,
-            modifierFlags: [],
-            action: #selector(handleEscapeKeyCommand)
-        )
-        let returnCommand = UIKeyCommand(
-            input: "\r",
-            modifierFlags: [],
-            action: #selector(handleReturnKeyCommand)
-        )
-        let shiftReturnCommand = UIKeyCommand(
-            input: "\r",
-            modifierFlags: [.shift],
-            action: #selector(handleShiftReturnKeyCommand)
-        )
-        let undoCommand = UIKeyCommand(
-            input: "z",
-            modifierFlags: [.command],
-            action: #selector(handleUndoSubtitleKeyCommand)
-        )
-        let standardRedoCommand = UIKeyCommand(
-            input: "z",
-            modifierFlags: [.command, .shift],
-            action: #selector(handleRedoSubtitleKeyCommand)
-        )
-        let redoAliasCommand = UIKeyCommand(
-            input: "y",
-            modifierFlags: [.command],
-            action: #selector(handleRedoSubtitleKeyCommand)
-        )
-        let splitNLEClipCommand = UIKeyCommand(
-            input: "b",
-            modifierFlags: [.command],
-            action: #selector(handleSplitNLEClipKeyCommand)
-        )
-        let trimNLEClipLeadingCommand = UIKeyCommand(
-            input: "[",
-            modifierFlags: [.alternate],
-            action: #selector(handleTrimNLEClipLeadingKeyCommand)
-        )
-        let trimNLEClipTrailingCommand = UIKeyCommand(
-            input: "]",
-            modifierFlags: [.alternate],
-            action: #selector(handleTrimNLEClipTrailingKeyCommand)
-        )
-        let moveNLEClipPreviousCommand = UIKeyCommand(
-            input: UIKeyCommand.inputLeftArrow,
-            modifierFlags: [.command, .alternate],
-            action: #selector(handleMoveNLEClipPreviousKeyCommand)
-        )
-        let moveNLEClipNextCommand = UIKeyCommand(
-            input: UIKeyCommand.inputRightArrow,
-            modifierFlags: [.command, .alternate],
-            action: #selector(handleMoveNLEClipNextKeyCommand)
-        )
-        let shiftLeftSelectionCommand = UIKeyCommand(
-            input: UIKeyCommand.inputLeftArrow,
-            modifierFlags: [.shift],
-            action: #selector(handleShiftLeftSelectionKeyCommand)
-        )
-        let shiftRightSelectionCommand = UIKeyCommand(
-            input: UIKeyCommand.inputRightArrow,
-            modifierFlags: [.shift],
-            action: #selector(handleShiftRightSelectionKeyCommand)
-        )
-        let shiftUpSelectionCommand = UIKeyCommand(
-            input: UIKeyCommand.inputUpArrow,
-            modifierFlags: [.shift],
-            action: #selector(handleShiftUpSelectionKeyCommand)
-        )
-        let shiftDownSelectionCommand = UIKeyCommand(
-            input: UIKeyCommand.inputDownArrow,
-            modifierFlags: [.shift],
-            action: #selector(handleShiftDownSelectionKeyCommand)
-        )
         // A connected iPad keyboard can route Return to the system completion
         // candidate bar before `pressesBegan`. The editor contract is stronger:
         // unmodified Return confirms the current subtitle, while Shift+Return
-        // inserts a soft line break inside the current subtitle text.
-        returnCommand.wantsPriorityOverSystemBehavior = true
-        shiftReturnCommand.wantsPriorityOverSystemBehavior = true
-        undoCommand.wantsPriorityOverSystemBehavior = true
-        standardRedoCommand.wantsPriorityOverSystemBehavior = true
-        redoAliasCommand.wantsPriorityOverSystemBehavior = true
-        splitNLEClipCommand.wantsPriorityOverSystemBehavior = true
-        trimNLEClipLeadingCommand.wantsPriorityOverSystemBehavior = true
-        trimNLEClipTrailingCommand.wantsPriorityOverSystemBehavior = true
-        moveNLEClipPreviousCommand.wantsPriorityOverSystemBehavior = true
-        moveNLEClipNextCommand.wantsPriorityOverSystemBehavior = true
-        shiftLeftSelectionCommand.wantsPriorityOverSystemBehavior = true
-        shiftRightSelectionCommand.wantsPriorityOverSystemBehavior = true
-        shiftUpSelectionCommand.wantsPriorityOverSystemBehavior = true
-        shiftDownSelectionCommand.wantsPriorityOverSystemBehavior = true
+        // inserts a soft line break inside the current subtitle text. That is
+        // `wantsPriorityOverSystemBehavior` on the catalog binding, not here.
+        let catalogCommands = KeyboardShortcutCatalog
+            .keyCommandSpecs(host: .subtitleTextInput, availability: .always)
+            .compactMap { spec -> UIKeyCommand? in
+                guard let action = Self.selector(forBindingID: spec.id) else { return nil }
+                return KeyboardShortcutCommandFactory.makeCommand(
+                    spec: spec,
+                    action: action,
+                    localization: shortcutLocalization
+                )
+            }
+        // UITextView's inherited Shift+arrow selection commands would win over the
+        // catalog's subtitle-aware ones, so drop exactly those from `super`.
         let shiftArrowInputs: Set<String> = [
             UIKeyCommand.inputLeftArrow,
             UIKeyCommand.inputRightArrow,
@@ -253,23 +206,7 @@ final class SubtitleMultilineUITextView: UITextView {
             guard let input = $0.input else { return true }
             return !shiftArrowInputs.contains(input) || $0.modifierFlags != [.shift]
         }
-        return inheritedCommands + [
-            escapeCommand,
-            returnCommand,
-            shiftReturnCommand,
-            undoCommand,
-            standardRedoCommand,
-            redoAliasCommand,
-            splitNLEClipCommand,
-            trimNLEClipLeadingCommand,
-            trimNLEClipTrailingCommand,
-            moveNLEClipPreviousCommand,
-            moveNLEClipNextCommand,
-            shiftLeftSelectionCommand,
-            shiftRightSelectionCommand,
-            shiftUpSelectionCommand,
-            shiftDownSelectionCommand
-        ]
+        return inheritedCommands + catalogCommands
     }
 
     @objc private func handleSplitNLEClipKeyCommand() {

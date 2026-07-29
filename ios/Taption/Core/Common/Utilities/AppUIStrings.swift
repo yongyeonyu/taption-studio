@@ -22,6 +22,48 @@ enum AppUIStrings {
     static let subtitleWarningTimingOverlap =
         "Subtitle timing overlaps another caption."
     static let showSubtitleWarningsAccessibilityTitle = "Show subtitle warnings"
+    // Owner (07-29) 2: the warning popup has to say WHY the caption was
+    // flagged, with the measured value next to the limit it broke. `{observed}`
+    // is the measurement, `{limit}` the active packaging-policy threshold and
+    // `{excess}` how far over the line the caption is. The values are supplied
+    // by `SubtitleWarningDetailFactory`, never baked into the sentence, so the
+    // template stays a catalog-resolvable source string.
+    static let subtitleWarningDetailTooLongTemplate =
+        "Too long — {observed} characters, {limit} allowed. Cut about {excess} characters or split the caption. Spaces and line breaks are not counted."
+    static let subtitleWarningDetailTooFastTemplate =
+        "Reads too fast — {observed} characters per second, {limit} allowed. Hold the caption on screen longer, or shorten the text so a viewer can finish it."
+    static let subtitleWarningDetailTooShortDurationTemplate =
+        "On screen too briefly — {observed} seconds, {limit} is the minimum. Extend the end time by about {excess} seconds, or merge this caption with the one next to it."
+    static let subtitleWarningDetailTooManyLinesTemplate =
+        "Too many lines — the text has {observed} lines, {limit} allowed. Remove {excess} line break(s)."
+    static let subtitleWarningDetailWrapsOnCanvasTemplate =
+        "Wraps on the video — at the current subtitle font size and video width this caption renders on {observed} lines. Shorten the text or reduce the font size to keep it on one line."
+    static let subtitleWarningDetailRepeatedPhraseTemplate =
+        "Repeated phrase — the same run of words (3 or more) or characters (8 or more) appears twice in a row inside this caption. That is normally a recognition stutter; delete the repeat."
+    static let subtitleWarningDetailAdjacentDuplicateTemplate =
+        "Duplicates the caption next to it — ignoring case, punctuation and spacing the two captions are identical. Delete one of them or re-recognize that stretch of audio."
+    static let subtitleWarningDetailBracketUsageTemplate =
+        "Contains a bracket — this caption includes a round, square or curly bracket. Recognition often writes sound tags such as (laughs) that are not meant to be burned in; remove it unless the bracket is intentional."
+    static let subtitleWarningDetailSpeakerDashFormatTemplate =
+        "Speaker dash formatting — one line carries two or more standalone dashes, or only some lines of this caption start with a dash. Use exactly one leading dash per speaker line."
+    static let subtitleWarningDetailLowConfidenceTemplate =
+        "Low recognition confidence — the recognizer scored this caption below {limit}. Listen back and correct the wording before export."
+    static let subtitleWarningDetailPossibleMisspellingTemplate =
+        "Possible misspelling — the spell checker flagged {count} word(s) in this low-confidence caption."
+    static let subtitleWarningDetailPossibleMisspellingWordsTemplate =
+        "Possible misspelling — the spell checker flagged {count} word(s) in this low-confidence caption: {detail}."
+    static let subtitleWarningDetailPossibleRecognitionErrorTemplate =
+        "Possible recognition error — the on-device language model flagged this low-confidence caption. Compare it against the audio."
+    static let subtitleWarningDetailPossibleRecognitionErrorReasonTemplate =
+        "Possible recognition error — the on-device language model reviewed this low-confidence caption and reported: {detail}"
+    static let subtitleWarningDetailTimingOverlapTemplate =
+        "Timing overlap — this caption's time range runs into another caption, so both would be on screen at once. Move a start or end time; most subtitle formats reject overlapping cues."
+    static let subtitleWarningDetailTextChangedTemplate =
+        "Text edited — the text no longer matches the recognized or imported source and has not been saved yet. Save the project to keep the edit."
+    static let subtitleWarningDetailTimingChangedTemplate =
+        "Timing edited — the start/end times no longer match the recognized or imported source and have not been saved yet. Save the project to keep the edit."
+    static let subtitleWarningDetailTextAndTimingChangedTemplate =
+        "Text and timing edited — both the text and the start/end times no longer match the recognized or imported source and have not been saved yet. Save the project to keep the edits."
     static let settingsMenuTitle = "Settings"
     static let personalizationMenuTitle = "Personalization"
     static let speakerMenuTitle = "Speaker"
@@ -83,17 +125,15 @@ enum AppUIStrings {
     static let settingsAccentThemeSageStudioTitle = "Sage Studio"
     static let settingsAccentThemeWarmSandTitle = "Warm Sand"
     static let settingsAccentThemeAuroraContrastTitle = "Aurora Contrast"
+    // Owner: this light theme is the neutral one, so warming it is a pure
+    // temperature change with no hue to fight; its ramp is now a warm white.
     static let settingsAccentThemeMonoContrastTitle = "Mono Contrast"
-    static let settingsTrackpadToolColumnSideTitle = "Trackpad Widget Side"
-    static let settingsTrackpadToolColumnSideDetail = "Place the zoom widget and special button column on the left or right side of the touch widget."
-    static let settingsTrackpadToolColumnSideLeftTitle = "Left"
-    static let settingsTrackpadToolColumnSideRightTitle = "Right"
+    // Low-blue (eye strain) pair. English-only until the localisation JSON
+    // picks these keys up.
+    static let settingsAccentThemeAmberShieldLightTitle = "Amber Shield Light (Low Blue)"
+    static let settingsAccentThemeAmberShieldDarkTitle = "Amber Shield Dark (Low Blue)"
     static let settingsZoomWindowDurationTitle = "Zoom Window Duration"
     static let settingsZoomWindowDurationDetail = "Choose how many seconds are visible when the triangle zoom button opens a zoomed timeline window."
-    static let settingsPlaybackWidgetPositionTitle = "Main Playback Widget Position"
-    static let settingsPlaybackWidgetPositionDetail = "Move the main playback widget in the touchpad control strip to the top or bottom position."
-    static let settingsPlaybackWidgetPositionBottomTitle = "Bottom"
-    static let settingsPlaybackWidgetPositionTopTitle = "Top"
     static let settingsPortraitKeyboardPositionTitle = "Portrait Keyboard Position"
     static let settingsPortraitKeyboardPositionDetail = "Swap the portrait edit touchpad between the area above or below the keyboard."
     static let settingsPortraitKeyboardBottomTitle = "Keyboard Bottom"
@@ -136,7 +176,7 @@ enum AppUIStrings {
     static let videoAnalysisCutTabTitle = "Cut Analysis"
     static let videoAnalysisSpeakerTabTitle = "Speaker Recognition"
     static let speakerRecognitionSectionTitle = "On-Device Speaker Recognition"
-    static let speakerRecognitionSectionDetail = "Groups voices as Speaker 1, Speaker 2, and Speaker 3. Subtitle timing, text and row count never change; only the speaker attribution is added."
+    static let speakerRecognitionSectionDetail = "Groups voices into up to four speakers, Speaker 1 to Speaker 4. Subtitle timing, text and row count never change; only the speaker attribution is added."
     static let speakerRecognitionPrivacyDetail = "Runs locally without a downloaded speaker model or cloud upload. It separates voices but does not identify real people."
     static let speakerRecognitionNeedsSubtitlesDetail = "Create or load subtitles first."
     static let settingsSpeakerRecognitionTitle = "Speaker Recognition"
@@ -197,10 +237,6 @@ enum AppUIStrings {
     static let settingsWaveformVADPresetTitle = "Preset"
     static let settingsWaveformVADPresetDetail = "0 is conservative and 20 is sensitive."
     static let settingsWaveformVADApplyAndStartTitle = "Apply & Start"
-    static let settingsPlayheadSliceActionTitle = "Scissors Button Action"
-    static let settingsPlayheadSliceActionDetail = "Choose what the transport scissors button cuts at the playhead: split the video clip, or slice the subtitle segment."
-    static let settingsPlayheadSliceActionClipTitle = "Clip Cut"
-    static let settingsPlayheadSliceActionSubtitleTitle = "Subtitle Slice"
     static let settingsVoiceInputLanguageTitle = "Language"
     static let settingsVoiceInputLanguageDetail = "Choose a major language for speech recognition in Voice Input, Script, and Live VAD. Automatic uses the system default."
     static let settingsVoiceInputLanguageDevicePrefix = "Device Language"
@@ -340,6 +376,9 @@ enum AppUIStrings {
     static let editorLayoutHorizontalResizeHandleTitle = "Resize subtitle and video"
     static let editorLayoutHorizontalResizeHandleHint = "Drag the subtitle editor scrollbar sideways to resize the subtitle editor and video player"
     static let editorLayoutVerticalResizeHandleTitle = "Resize subtitle and timeline"
+    /// Owner 2026-07-29 spec 1: view-only three-line subtitle overlay that
+    /// replaced the edit-mode subtitle editor panel.
+    static let editModeSubtitleOverlayTitle = "Subtitle overlay"
     static let editorLayoutVerticalResizeHandleHint = "Drag the horizontal gray handle under the video player to resize the subtitle editor and timeline"
     static let silenceSegmentPlaceholder = "Silence"
     static let silenceSegmentDeleteTitle = "Del"
@@ -510,7 +549,7 @@ enum AppUIStrings {
     static let subtitleStyleExportTabTitle = "Export"
     static let subtitleStyleSpeakerTabTitle = "Speaker"
     static let subtitleStyleSpeakerCustomizationTitle = "Premium Speaker Customization"
-    static let subtitleStyleSpeakerCustomizationDetail = "Attach custom prefixes or avatar icons to S1, S2, and S3 speakers."
+    static let subtitleStyleSpeakerCustomizationDetail = "Attach custom prefixes or avatar icons to the S1 through S4 speakers."
     static let subtitleStyleSpeakerPrefixTitle = "Prefix"
     static let subtitleStyleSpeakerAvatarTitle = "Avatar"
     static let subtitleStyleSpeakerAvatarNoneTitle = "None"
@@ -538,6 +577,13 @@ enum AppUIStrings {
     static let subtitleStyleSpeakerAvatarUnfavoriteTitle = "Unfavorite"
     static let subtitleStyleSpeakerColorMappingTitle = "SRT Color Mapping"
     static let subtitleStyleSpeakerColorMappingDetail = "Import and save speaker-tagged SRT by matching these speaker colors."
+    static let subtitleStyleSpeakerColorMappingDuplicateDetail = "Two speakers share one color, so a plain SRT cannot tell them apart. On reopen the lower speaker number wins. Give each speaker its own color, or keep the metadata file next to the SRT."
+    static let subtitleStyleSpeakerLearningTitle = "Speaker Voice Learning"
+    static let subtitleStyleSpeakerLearningDetail = "Remember each speaker's voice on this device so the same person keeps the same speaker number in later analyses. Nothing is uploaded."
+    static let subtitleStyleSpeakerLearningOnTitle = "On"
+    static let subtitleStyleSpeakerLearningOffTitle = "Off"
+    static let subtitleStyleSpeakerLearningForgetTitle = "Forget Voices"
+    static let subtitleStyleSpeakerLearningRequiresRecognitionDetail = "Speaker Recognition is off, so no voice is remembered. Turn it on in Settings."
     static let subtitleStyleFontTitle = "Font"
     static let subtitleStyleFontAddTitle = "Add"
     static let subtitleStyleFontSizeTitle = "Text Size"

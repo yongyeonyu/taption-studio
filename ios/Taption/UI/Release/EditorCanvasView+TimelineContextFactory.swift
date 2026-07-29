@@ -265,7 +265,12 @@ extension EditorCanvasView {
             onStopVoiceInputSpeechSession: onStopVoiceInputSpeechSession,
             onConfirmVoiceInputSpeechSession: onConfirmVoiceInputSpeechSession,
             onCancelVoiceInputPanels: cancelVoiceInputPanels,
-            onPlayheadSnapChanged: onPlayheadSnapChanged
+            onPlayheadSnapChanged: onPlayheadSnapChanged,
+            onCommitTrackpadToolColumnSide: { side in
+                onApplyEditorInterfaceSettings(
+                    editorInterfaceSettings.updatingTrackpadToolColumnSide(side)
+                )
+            }
         )
     }
 }

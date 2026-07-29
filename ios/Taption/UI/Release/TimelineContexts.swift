@@ -428,6 +428,10 @@ struct TimelineInteractionCallbacks {
     let onConfirmVoiceInputSpeechSession: () -> Void
     let onCancelVoiceInputPanels: () -> Void
     let onPlayheadSnapChanged: (Bool) -> Void
+    /// Owner 07-29: commits the control column (zoom widget + special buttons)
+    /// to the swiped side. Defaulted so existing construction sites — including
+    /// the landscape editing controls — compile and stay opted out.
+    var onCommitTrackpadToolColumnSide: (EditorInterfaceSettings.TrackpadToolColumnSide) -> Void = { _ in }
 
     func togglePlayback(for mode: TimelineInteractionMode) {
         switch mode {

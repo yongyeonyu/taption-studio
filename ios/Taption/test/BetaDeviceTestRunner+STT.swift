@@ -152,7 +152,7 @@ extension ContentViewModel {
 
         selectedVideoURL = nil
         let firstModelID = descriptors.first?.id ?? .smallMultilingual
-        selectWhisperRecognitionModel(firstModelID)
+        setWhisperRecognitionSTT1Model(firstModelID)
         startWhisperRecognition()
         let missingVideoRejected = whisperRecognitionMenuState.phase == .failed
             && whisperRecognitionMenuState.detailText.localizedCaseInsensitiveContains("video")
@@ -200,7 +200,9 @@ extension ContentViewModel {
         var selectedModelCount = 0
         for descriptor in descriptors {
             selectWhisperRecognitionModel(descriptor.id)
-            let selectedPassed = whisperRecognitionMenuState.selectedModelID == descriptor.id
+            // Selection order owns the lane now: a row tap must place the model
+            // in STT1 or STT2, not necessarily in STT1.
+            let selectedPassed = whisperRecognitionMenuState.slot(for: descriptor.id) != nil
             if selectedPassed {
                 selectedModelCount += 1
             }
@@ -265,8 +267,8 @@ extension ContentViewModel {
             )
             whisperMenuModelURLsByID[descriptor.id] = nil
 
-            selectWhisperRecognitionModel(descriptor.id)
-            downloadSelectedWhisperRecognitionModel()
+            setWhisperRecognitionSTT1Model(descriptor.id)
+            downloadWhisperRecognitionModel(descriptor.id)
             let downloadStarted = whisperRecognitionMenuState.phase == .downloading
                 && whisperModelDownloadTask != nil
             let progressVisible = whisperRecognitionMenuState.phase == .downloading
@@ -805,7 +807,7 @@ extension ContentViewModel {
                     progressFraction: 0,
                     detailText: "\(modelDisplayName) selected"
                 )
-                downloadSelectedWhisperRecognitionModel()
+                downloadWhisperRecognitionModel(modelID)
                 let installCompleted = await waitForBetaDeviceTestWhisperModelInstall(
                     modelID: modelID,
                     modelURL: modelURL,
@@ -815,8 +817,8 @@ extension ContentViewModel {
                     cancelWhisperRecognitionModelDownload()
                 }
             } else {
-                selectWhisperRecognitionModel(modelID)
-                downloadSelectedWhisperRecognitionModel()
+                setWhisperRecognitionSTT1Model(modelID)
+                downloadWhisperRecognitionModel(modelID)
                 let rejectedByGate = whisperRecognitionMenuState.phase == .failed
                     && whisperModelDownloadTask == nil
                 recordAssertion(
@@ -1056,7 +1058,7 @@ extension ContentViewModel {
                     fileManager: fileManager
                 )
                 hydrateWhisperMenuInstalledModelsFromDisk(reason: "\(workflow)_stt2_preflight")
-                selectWhisperRecognitionModel(modelID)
+                setWhisperRecognitionSTT1Model(modelID)
                 let turboInstalled = betaDeviceTestWhisperMenuModelIsUsable(
                     modelID: turboID,
                     fallbackURL: turboURL,
@@ -2212,7 +2214,7 @@ extension ContentViewModel {
         // Auto Caption menu enforces, so asserting it here asserts the shipping
         // gate, exactly as the Apple lane asserts the SpeechAnalyzer gate.
         hydrateWhisperMenuInstalledModelsFromDisk(reason: "\(workflow)_preflight")
-        selectWhisperRecognitionModel(modelID)
+        setWhisperRecognitionSTT1Model(modelID)
         let modelDirectoryURL = Self.betaDeviceTestWhisperMenuModelDirectoryURL(
             for: modelID,
             fileManager: fileManager

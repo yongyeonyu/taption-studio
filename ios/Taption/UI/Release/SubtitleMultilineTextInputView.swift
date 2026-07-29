@@ -33,6 +33,8 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
     private var suppressesSoftwareKeyboard
     @Environment(\.locksSoftwareKeyboardForPersistentEditing)
     private var locksSoftwareKeyboardForPersistentEditing
+    /// Feeds the ⌘-HUD `discoverabilityTitle`s the text view's key commands carry.
+    @Environment(\.appUILocalization) private var appUILocalization
 
     let font: UIFont
     let textColor: Color
@@ -161,6 +163,7 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
         uiView.textColor = UIColor(textColor)
         uiView.textAlignment = textAlignment
         uiView.accessibilityIdentifier = accessibilityIdentifier
+        uiView.shortcutLocalization = appUILocalization
         uiView.suppressesSoftwareKeyboard = suppressesSoftwareKeyboard
         context.coordinator.installDiagnostics(on: uiView)
         uiView.onReturnWithoutShift = {

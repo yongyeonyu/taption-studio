@@ -7,8 +7,13 @@ import Testing
 struct HelpScreenshotScenarioRegistryTests {
 
     /// All non-legal Help slide imageNames (the ones the spec must illustrate).
+    ///
+    /// Scoped to the Help SCREEN's topics: the trackpad / ruler `?` badge topics
+    /// carry imageNames too, but the owner captures those two screenshots by hand
+    /// (2026-07-29: "스크린샷하고 그림 그려서 설명을 추가할 거야"), so they are
+    /// deliberately outside the automated capture registry.
     private var helpImageNames: [String] {
-        HelpContent.topics
+        ContextHelpTopicPolicy.mainScreenTopics(HelpContent.topics)
             .flatMap(\.slides)
             .compactMap(\.imageName)
     }

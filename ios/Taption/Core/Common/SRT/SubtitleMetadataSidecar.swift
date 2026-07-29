@@ -184,12 +184,9 @@ nonisolated struct SubtitleMetadataSidecar: Codable, Equatable, Sendable {
         styleSettings: SubtitleStyleSettings,
         segments: [StoredSegmentMetadata]
     ) -> Bool {
-        if !styleSettings.speakerS1Prefix.isEmpty ||
-            !styleSettings.speakerS2Prefix.isEmpty ||
-            !styleSettings.speakerS3Prefix.isEmpty ||
-            !styleSettings.speakerS1Image.isEmpty ||
-            !styleSettings.speakerS2Image.isEmpty ||
-            !styleSettings.speakerS3Image.isEmpty {
+        // Every presentation slot counts, S4 included: a prefix or avatar set only
+        // on S4 is still metadata the sidecar has to carry.
+        if styleSettings.hasSpeakerAppearanceCustomization {
             return true
         }
 

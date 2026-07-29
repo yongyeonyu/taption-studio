@@ -338,7 +338,7 @@ nonisolated enum KeyboardShortcutCatalog {
                     wantsPriorityOverSystemBehavior: false
                 ),
                 Binding(
-                    id: "text.return",
+                    id: "text.return_key",
                     host: .subtitleTextInput,
                     input: .returnKey
                 )

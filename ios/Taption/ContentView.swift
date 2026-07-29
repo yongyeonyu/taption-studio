@@ -808,6 +808,15 @@ struct ContentView: View {
             onDeleteWhisperRecognitionSTT2TurboModel: {
                 model.deleteWhisperRecognitionSTT2TurboModel()
             },
+            onDownloadWhisperRecognitionModelID: { modelID in
+                model.downloadWhisperRecognitionModel(modelID)
+            },
+            onUpdateWhisperRecognitionModelID: { modelID in
+                model.updateWhisperRecognitionModel(modelID)
+            },
+            onDeleteWhisperRecognitionModelID: { modelID in
+                model.deleteWhisperRecognitionModel(modelID)
+            },
             onToggleWhisperRecognitionSTT2Candidate: { enabled in
                 model.setWhisperRecognitionSTT2CandidateEnabled(enabled)
             },

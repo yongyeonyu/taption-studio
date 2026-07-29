@@ -8,6 +8,15 @@ struct HelpContentTests {
         "help-open-source-licenses"
     ]
 
+    /// The topics the Help SCREEN lists. The trackpad / ruler `?` badge topics
+    /// (`ContextHelpTopicPolicy.contextOnlyTopicIDs`) are real help topics with
+    /// real slides — every all-topic guard below still covers them — but they are
+    /// reachable only from their badge, so the pinned "8 topics / 36 illustrated
+    /// slides" shape of the Help screen is stated over this list.
+    private var mainScreenTopics: [HelpTopic] {
+        ContextHelpTopicPolicy.mainScreenTopics(HelpContent.topics)
+    }
+
     // The 16 granular feature topics (+2 legal = 18) were consolidated into
     // 6 merged categories (+2 legal = 8) so the topic list displays compactly.
     @Test func helpTopicsStayUniqueAndOrdered() async throws {
@@ -22,7 +31,7 @@ struct HelpContentTests {
             "Open Source Licenses"
         ]
 
-        #expect(HelpContent.topicTitles == expectedTopics)
+        #expect(mainScreenTopics.map(\.title) == expectedTopics)
         #expect(Set(HelpContent.topicTitles).count == HelpContent.topicTitles.count)
     }
 
@@ -30,10 +39,10 @@ struct HelpContentTests {
     // smaller than the previous 18-topic layout.
     @Test func helpTopicsAreConsolidatedIntoFewerCategories() async throws {
         let previousTopicCount = 18
-        #expect(HelpContent.topics.count == 8)
-        #expect(HelpContent.topics.count < previousTopicCount)
+        #expect(mainScreenTopics.count == 8)
+        #expect(mainScreenTopics.count < previousTopicCount)
 
-        let featureTopicCount = HelpContent.topics
+        let featureTopicCount = mainScreenTopics
             .filter { !legalTopicIDs.contains($0.id) }
             .count
         #expect(featureTopicCount == 6)
@@ -80,8 +89,11 @@ struct HelpContentTests {
             .compactMap(\.imageName)
 
         #expect(Set(names).count == names.count)
-        // 6 + 6 + 8 + 5 + 6 + 5 illustrated feature slides.
-        #expect(names.count == 36)
+        // 6 + 6 + 8 + 5 + 6 + 5 illustrated feature slides on the Help screen.
+        let mainScreenNames = mainScreenTopics
+            .flatMap(\.slides)
+            .compactMap(\.imageName)
+        #expect(mainScreenNames.count == 36)
     }
 
     // Names are lowercase_snake and prefixed by their topic so the asset catalog
@@ -93,7 +105,11 @@ struct HelpContentTests {
             "help-subtitle-editing": "help_subtitle_",
             "help-clip-cut-editing": "help_clip_",
             "help-speech-analysis": "help_speech_",
-            "help-style-export": "help_style_"
+            "help-style-export": "help_style_",
+            // Badge-only context topics (owner captures these screenshots by
+            // hand, so they are outside the automated capture registry).
+            "help-touch-widget": "help_touch_widget_",
+            "help-timeline-segments": "help_timeline_segments_"
         ]
 
         for topic in HelpContent.topics where !legalTopicIDs.contains(topic.id) {

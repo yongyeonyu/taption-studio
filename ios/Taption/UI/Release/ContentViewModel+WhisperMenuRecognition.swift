@@ -119,6 +119,24 @@ extension ContentViewModel {
         }
     }
 
+    /// Pin `modelID` to the STT1 lane, keeping any STT2 pick that is still
+    /// distinct. Panel taps go through `selectWhisperRecognitionModel`, which is
+    /// order-based; automation and recovery paths that need one specific STT1
+    /// model use this instead.
+    func setWhisperRecognitionSTT1Model(_ modelID: WhisperRecognitionModelID) {
+        updateWhisperRecognitionMenuState(
+            selectedModelID: modelID,
+            phase: whisperRecognitionMenuState.phase.isBusy ? whisperRecognitionMenuState.phase : .idle,
+            progressFraction: whisperRecognitionMenuState.progressFraction,
+            detailText: Self.whisperMenuSlotSelectionDetailText(
+                modelName: WhisperRecognitionModelCatalog.descriptor(for: modelID)?.displayName
+                    ?? modelID.rawValue,
+                slot: .stt1
+            )
+        )
+        prewarmWhisperMenuModelIfAvailable(modelID, reason: "model_pinned_stt1")
+    }
+
     static func whisperMenuSlotSelectionDetailText(
         modelName: String,
         slot: WhisperRecognitionModelSlot?
