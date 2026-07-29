@@ -146,6 +146,13 @@ struct SubtitleSegmentsPanelView: View {
     let onStopWhisperRecognition: () -> Void
 
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    @Environment(\.displayScale) private var displayScale
+    /// Owner 07-29 control column reposition (zoom toolbar + special buttons).
+    @ObservedObject private var repositionController = EditorWidgetRepositionController.shared
+
+    private var isControlColumnRepositionActive: Bool {
+        repositionController.isActive(.controlColumn)
+    }
 
     init(
         context: TimelinePresentationContext,
@@ -756,6 +763,10 @@ struct SubtitleSegmentsPanelView: View {
                         dismissPortraitEditingForTouchpadInput()
                         callbacks.onToggleVoiceScriptRecording()
                         logTrackpadSpecialAction("script_record_toggle")
+                    },
+                    // Owner 07-29: 1s hold on the special area's play button.
+                    onEnterControlColumnReposition: {
+                        repositionController.activate(.controlColumn)
                     }
                 )
             }
@@ -774,6 +785,16 @@ struct SubtitleSegmentsPanelView: View {
         .padding(.trailing, TimelineTrackpadSurfaceLayout.controlColumnTrailingInset)
         .frame(width: specialColumnLayout.controlColumnFrame.width, height: specialColumnHeight, alignment: .top)
         .background(editorInterfaceSettings.palette.panelBackground)
+        // Owner 07-29: the activated border wraps the WHOLE column — zoom widget
+        // included ("줌위젯까지 하이라이트"), which is already one
+        // `controlColumnFrame` with the special buttons.
+        .overlay {
+            if isControlColumnRepositionActive {
+                Rectangle()
+                    .stroke(editorInterfaceSettings.palette.accentPrimary, lineWidth: 2)
+                    .allowsHitTesting(false)
+            }
+        }
         .contentShape(Rectangle())
         // Portrait integrated edit mode extends this control column over the
         // subtitle track edge. Keep it above boundary handles so `<<` / `>>`
@@ -859,6 +880,36 @@ struct SubtitleSegmentsPanelView: View {
 
         }
         .frame(height: touchWidgetVisibleHeight, alignment: .top)
+        .overlay {
+            if isControlColumnRepositionActive, showsControlColumn {
+                let columnWidth = specialColumnLayout.controlColumnFrame.width
+                let destinationCenterX = showsControlColumnOnLeft
+                    ? totalWidth - columnWidth / 2
+                    : columnWidth / 2
+                WidgetRepositionDestinationGuide(
+                    axis: .horizontal,
+                    offset: destinationCenterX - totalWidth / 2,
+                    isSnapped: repositionController.snapState == .snapped,
+                    displayScale: displayScale
+                )
+            }
+        }
+        .modifier(
+            WidgetRepositionDragModifier(
+                isActive: isControlColumnRepositionActive && showsControlColumn,
+                translation: { $0.width },
+                plan: WidgetRepositionDragPlan(
+                    destinationOffset: (showsControlColumnOnLeft ? 1 : -1)
+                        * max(1, totalWidth - specialColumnLayout.controlColumnFrame.width),
+                    commit: {
+                        callbacks.onCommitTrackpadToolColumnSide(
+                            showsControlColumnOnLeft ? .right : .left
+                        )
+                    }
+                ),
+                controller: repositionController
+            )
+        )
         .overlay(alignment: .topLeading) {
             if !shouldHideLandscapeEditingBoundary {
                 Rectangle()

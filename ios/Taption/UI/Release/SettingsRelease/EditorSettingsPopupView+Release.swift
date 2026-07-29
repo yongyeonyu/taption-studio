@@ -63,28 +63,6 @@ extension EditorSettingsPopupView {
         )
     }
 
-    var trackpadToolColumnSideRow: some View {
-        segmentedSettingRow(
-            title: uiText(AppUIStrings.settingsTrackpadToolColumnSideTitle),
-            detail: uiText(AppUIStrings.settingsTrackpadToolColumnSideDetail),
-            selection: Binding(
-                get: { settings.trackpadToolColumnSide },
-                set: { onChange(settings.updatingTrackpadToolColumnSide($0)) }
-            ),
-            options: [
-                SettingsSegmentedOption(
-                    value: .left,
-                    title: uiText(AppUIStrings.settingsTrackpadToolColumnSideLeftTitle)
-                ),
-                SettingsSegmentedOption(
-                    value: .right,
-                    title: uiText(AppUIStrings.settingsTrackpadToolColumnSideRightTitle)
-                )
-            ],
-            accessibilityID: "picker.settings.trackpad_tool_column_side",
-            maxControlWidth: 210
-        )
-    }
 
     var accentThemeRow: AnyView {
         AnyView(
@@ -192,6 +170,8 @@ extension EditorSettingsPopupView {
         case .warmSand: return AppUIStrings.settingsAccentThemeWarmSandTitle
         case .auroraContrast: return AppUIStrings.settingsAccentThemeAuroraContrastTitle
         case .monoContrast: return AppUIStrings.settingsAccentThemeMonoContrastTitle
+        case .amberShieldLight: return AppUIStrings.settingsAccentThemeAmberShieldLightTitle
+        case .amberShieldDark: return AppUIStrings.settingsAccentThemeAmberShieldDarkTitle
         }
     }
 
@@ -213,28 +193,6 @@ extension EditorSettingsPopupView {
         )
     }
 
-    var playbackWidgetPositionRow: some View {
-        segmentedSettingRow(
-            title: uiText(AppUIStrings.settingsPlaybackWidgetPositionTitle),
-            detail: uiText(AppUIStrings.settingsPlaybackWidgetPositionDetail),
-            selection: Binding(
-                get: { settings.playbackWidgetPosition },
-                set: { onChange(settings.updatingPlaybackWidgetPosition($0)) }
-            ),
-            options: [
-                SettingsSegmentedOption(
-                    value: .bottomOfTouchpad,
-                    title: uiText(AppUIStrings.settingsPlaybackWidgetPositionBottomTitle)
-                ),
-                SettingsSegmentedOption(
-                    value: .topOfTouchpad,
-                    title: uiText(AppUIStrings.settingsPlaybackWidgetPositionTopTitle)
-                )
-            ],
-            accessibilityID: "picker.settings.playback_widget_position",
-            maxControlWidth: 210
-        )
-    }
 
     var portraitKeyboardPositionRow: some View {
         segmentedSettingRow(
@@ -366,28 +324,6 @@ extension EditorSettingsPopupView {
         )
     }
 
-    var playheadSliceActionRow: some View {
-        segmentedSettingRow(
-            title: uiText(AppUIStrings.settingsPlayheadSliceActionTitle),
-            detail: uiText(AppUIStrings.settingsPlayheadSliceActionDetail),
-            selection: Binding(
-                get: { settings.playheadSliceAction },
-                set: { onChange(settings.updatingPlayheadSliceAction($0)) }
-            ),
-            options: [
-                SettingsSegmentedOption(
-                    value: .clip,
-                    title: uiText(AppUIStrings.settingsPlayheadSliceActionClipTitle)
-                ),
-                SettingsSegmentedOption(
-                    value: .subtitle,
-                    title: uiText(AppUIStrings.settingsPlayheadSliceActionSubtitleTitle)
-                )
-            ],
-            accessibilityID: "picker.settings.playhead_slice_action",
-            maxControlWidth: 210
-        )
-    }
 
     var temporaryStorageRow: some View {
         settingCard {
@@ -681,9 +617,7 @@ extension EditorSettingsPopupView {
             magnetSnappingToggle
             magnetSnappingStrengthRow
             trackpadHorizontalSensitivityRow
-            trackpadToolColumnSideRow
             zoomWindowDurationRow
-            playheadSliceActionRow
         }
     }
 
@@ -702,7 +636,6 @@ extension EditorSettingsPopupView {
     private var displayAppearanceSection: some View {
         VStack(alignment: .leading, spacing: Metrics.rowSpacing) {
             accentThemeRow
-            playbackWidgetPositionRow
             portraitKeyboardPositionRow
             timeFrameWidgetToggle
             subtitlePreviewWidgetToggle

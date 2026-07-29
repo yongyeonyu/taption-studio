@@ -166,6 +166,8 @@ struct PhoneBottomMenuBarView: View {
     let onStyle: () -> Void
     let isPremiumActive: Bool
     let transportLiftAdjustment: CGFloat
+    var prospectiveTopTransportLiftAdjustment: CGFloat = 0
+    var onCommitPlaybackWidgetPosition: ((EditorInterfaceSettings.PlaybackWidgetPosition) -> Void)? = nil
     let locksPlaybackTransportToKeyboardEdge: Bool
     var selectedMenuID: BottomMenuItemID?
     let onHelp: () -> Void
@@ -230,6 +232,31 @@ struct PhoneBottomMenuBarView: View {
             let transportVerticalLift = baseTransportLift
                 + placementTransportLift
                 + safeAreaTransportLift
+            // Owner 07-29 reposition: rebuild BOTH lane lifts with the same
+            // formula above so the dashed destination rule is exact from either
+            // side. The transport is offset by `-lift`, so a larger lift is a
+            // smaller (higher) y.
+            let topLaneLift = max(
+                0,
+                prospectiveTopTransportLiftAdjustment
+                    - TimelineTrackpadSurfaceLayout.topPlaybackTransportLiftExtension
+            )
+            let bottomLaneLift = (compact ? compactTransportVerticalLift : expandedTransportVerticalLift)
+                + max(0, safeBottomInset - 2)
+            let repositionPlan: WidgetRepositionDragPlan? = {
+                guard !locksPlaybackTransportToKeyboardEdge,
+                      let onCommitPlaybackWidgetPosition,
+                      abs(topLaneLift - bottomLaneLift) > 1 else {
+                    return nil
+                }
+                let destination: EditorInterfaceSettings.PlaybackWidgetPosition =
+                    usesTopPlaybackLane ? .bottomOfTouchpad : .topOfTouchpad
+                let destinationLift = usesTopPlaybackLane ? bottomLaneLift : topLaneLift
+                return WidgetRepositionDragPlan(
+                    destinationOffset: transportVerticalLift - destinationLift,
+                    commit: { onCommitPlaybackWidgetPosition(destination) }
+                )
+            }()
             let chromeStyle = editorInterfaceSettings.palette
 
             ZStack {
@@ -273,7 +300,8 @@ struct PhoneBottomMenuBarView: View {
                             isEraseClipActionEnabled: isEraseClipActionEnabled,
                             isEraseSubtitleActionEnabled: isEraseSubtitleActionEnabled,
                             onEraseClipSegment: onEraseClipSegment,
-                            onEraseSubtitleSegment: onEraseSubtitleSegment
+                            onEraseSubtitleSegment: onEraseSubtitleSegment,
+                            repositionPlan: repositionPlan
                         )
                         .frame(width: transportReservedWidth, alignment: .center)
                         .offset(y: -transportVerticalLift)
@@ -315,7 +343,8 @@ struct PhoneBottomMenuBarView: View {
                             isEraseClipActionEnabled: isEraseClipActionEnabled,
                             isEraseSubtitleActionEnabled: isEraseSubtitleActionEnabled,
                             onEraseClipSegment: onEraseClipSegment,
-                            onEraseSubtitleSegment: onEraseSubtitleSegment
+                            onEraseSubtitleSegment: onEraseSubtitleSegment,
+                            repositionPlan: repositionPlan
                         )
                         .frame(width: transportReservedWidth, alignment: .center)
                         .offset(y: -transportVerticalLift)

@@ -132,6 +132,12 @@ struct BottomMenuBarView: View {
     let onStyle: () -> Void
     let isPremiumActive: Bool
     let transportLiftAdjustment: CGFloat
+    /// Owner 07-29 reposition guide: the lift the TOP lane would use regardless
+    /// of the current setting, so the dashed destination rule can be drawn while
+    /// the transport still sits in the bottom lane.
+    var prospectiveTopTransportLiftAdjustment: CGFloat = 0
+    /// `nil` disables reposition mode entirely for this bar.
+    var onCommitPlaybackWidgetPosition: ((EditorInterfaceSettings.PlaybackWidgetPosition) -> Void)? = nil
     let locksPlaybackTransportToKeyboardEdge: Bool
     var selectedMenuID: BottomMenuItemID?
     let onHelp: () -> Void
@@ -195,6 +201,8 @@ struct BottomMenuBarView: View {
                     onStyle: onStyle,
                     isPremiumActive: isPremiumActive,
                     transportLiftAdjustment: transportLiftAdjustment,
+                    prospectiveTopTransportLiftAdjustment: prospectiveTopTransportLiftAdjustment,
+                    onCommitPlaybackWidgetPosition: onCommitPlaybackWidgetPosition,
                     locksPlaybackTransportToKeyboardEdge: locksPlaybackTransportToKeyboardEdge,
                     selectedMenuID: selectedMenuID,
                     onHelp: onHelp,
@@ -250,6 +258,8 @@ struct BottomMenuBarView: View {
                     onStyle: onStyle,
                     isPremiumActive: isPremiumActive,
                     transportLiftAdjustment: transportLiftAdjustment,
+                    prospectiveTopTransportLiftAdjustment: prospectiveTopTransportLiftAdjustment,
+                    onCommitPlaybackWidgetPosition: onCommitPlaybackWidgetPosition,
                     locksPlaybackTransportToKeyboardEdge: locksPlaybackTransportToKeyboardEdge,
                     selectedMenuID: selectedMenuID,
                     onHelp: onHelp,
@@ -352,8 +362,12 @@ struct STTRecognitionPopupView: View {
     let onUpdateModel: () -> Void
     let onCancelDownload: () -> Void
     let onDeleteModel: () -> Void
-    var onDownloadSTT2TurboModel: () -> Void = {}
-    var onDeleteSTT2TurboModel: () -> Void = {}
+    /// Per-row file actions for the unified model list. The row that owns a
+    /// download/update/delete is no longer implied by the STT1 pick, so these
+    /// carry the model explicitly; `nil` keeps the legacy select-then-act path.
+    var onDownloadModelID: ((WhisperRecognitionModelID) -> Void)?
+    var onUpdateModelID: ((WhisperRecognitionModelID) -> Void)?
+    var onDeleteModelID: ((WhisperRecognitionModelID) -> Void)?
     let onToggleSTT2Candidate: (Bool) -> Void
     var onToggleSTT2FullComparison: (Bool) -> Void = { _ in }
     var canAlignCutsAndGaps = false
@@ -383,13 +397,12 @@ struct STTRecognitionPopupView: View {
 
             VStack(alignment: .leading, spacing: 12) {
                 header
+                // Owner 2026-07-29: ONE model list. The tap order assigns the
+                // lanes (first pick = STT1, second pick = STT2), so the separate
+                // "STT2 Turbo Whisper Model" group and the duplicated Auto
+                // Caption section title are gone.
                 sectionTitle("Recognition Model")
                 modelRows
-                if showsSTT2CandidateControls {
-                    sectionTitle("STT2 Turbo Whisper Model")
-                    stt2ModelRow
-                }
-                sectionTitle(appUILocalization.text(key: "menu.stt", source: AppUIStrings.sttMenuTitle))
                 if showsSTT2CandidateControls {
                     stt2Controls
                 }
@@ -421,8 +434,8 @@ struct STTRecognitionPopupView: View {
                     switch guidance.action {
                     case .downloadSTT1:
                         onDownloadModel()
-                    case .downloadSTT2:
-                        onDownloadSTT2TurboModel()
+                    case .downloadModel(let modelID):
+                        downloadModel(modelID)
                     case .acknowledge:
                         break
                     }
@@ -462,48 +475,34 @@ struct STTRecognitionPopupView: View {
 
     private var modelRows: some View {
         VStack(spacing: 6) {
-            ForEach(WhisperRecognitionModelCatalog.primaryDescriptors, id: \.id) { descriptor in
+            ForEach(WhisperRecognitionModelCatalog.unifiedDescriptors, id: \.id) { descriptor in
                 let isModelReady = WhisperRecognitionMenuPresentation.isModelReady(
                     descriptor.id,
                     state: state
                 )
+                let isRowDownloading = isDownloading(descriptor.id)
                 STTManagedModelRow(
                     title: descriptor.displayName,
-                    subtitle: descriptor.id == .appleSpeechTranscriber
-                        ? "On-device · iOS 26+"
-                        : descriptor.gate.rawValue,
-                    isSelected: descriptor.id == state.selectedModelID,
+                    subtitle: modelRowSubtitle(for: descriptor),
+                    isSelected: state.slot(for: descriptor.id) != nil,
+                    slotBadge: state.slot(for: descriptor.id)?.rawValue,
                     trailingText: modelRowTrailingText(for: descriptor),
                     isInstalled: isModelReady,
-                    isDownloading: state.phase == .downloading
-                        && !isDownloadingSTT2Turbo
-                        && descriptor.id == state.selectedModelID,
+                    isDownloading: isRowDownloading,
                     canDownload: WhisperRecognitionMenuPresentation.canDownloadModel(descriptor.id),
                     canDelete: WhisperRecognitionMenuPresentation.canDeleteModel(descriptor.id),
                     isSelectionEnabled: WhisperRecognitionMenuPresentation.isModelSelectable(
                         descriptor.id
                     ),
+                    accessibilityID: "row.stt_model.\(descriptor.id.rawValue)",
                     isBusy: state.phase.isBusy || state.isRecognitionRunning,
                     hasUpdate: state.modelInstallInfosByID[descriptor.id]?.isUpdateAvailable == true,
                     onSelect: { onSelectModel(descriptor.id) },
-                    onDownload: {
-                        onSelectModel(descriptor.id)
-                        onDownloadModel()
-                    },
-                    onUpdate: {
-                        onSelectModel(descriptor.id)
-                        onUpdateModel()
-                    },
+                    onDownload: { downloadModel(descriptor.id) },
+                    onUpdate: { updateModel(descriptor.id) },
                     onCancel: onCancelDownload,
-                    onDelete: {
-                        onSelectModel(descriptor.id)
-                        onDeleteModel()
-                    },
-                    downloadProgress: state.phase == .downloading
-                        && !isDownloadingSTT2Turbo
-                        && descriptor.id == state.selectedModelID
-                        ? state.progressFraction
-                        : nil
+                    onDelete: { deleteModel(descriptor.id) },
+                    downloadProgress: isRowDownloading ? state.progressFraction : nil
                 )
             }
         }
@@ -550,55 +549,17 @@ struct STTRecognitionPopupView: View {
         .accessibilityIdentifier("button.stt_popup.align_cuts_and_gaps")
     }
 
-    private var stt2ModelRow: some View {
-        STTManagedModelRow(
-            title: "Large V3 Turbo",
-            subtitle: "STT2 · 632 MB",
-            isSelected: false,
-            trailingText: state.isSTT2TurboInstalled
-                ? appUILocalization.text("Downloaded")
-                : nil,
-            isInstalled: state.isSTT2TurboInstalled,
-            isDownloading: isDownloadingSTT2Turbo,
-            canDownload: true,
-            isBusy: state.phase.isBusy || state.isRecognitionRunning,
-            hasUpdate: false,
-            onSelect: {},
-            onDownload: onDownloadSTT2TurboModel,
-            onUpdate: {},
-            onCancel: onCancelDownload,
-            onDelete: onDeleteSTT2TurboModel,
-            downloadProgress: isDownloadingSTT2Turbo ? state.progressFraction : nil
-        )
-    }
-
+    // Owner 2026-07-29: the "Use STT2" switch is gone — picking a second model
+    // in the unified list IS enabling STT2. Full comparison stays.
     private var stt2Controls: some View {
         VStack(alignment: .leading, spacing: 7) {
-            Toggle(
-                appUILocalization.text("Use STT2"),
-                isOn: Binding(
-                    get: { state.usesSTT2Candidate },
-                    set: { enabled in
-                        switch STTRecognitionPopupInteractionPolicy.stt2Tap(enabled: enabled, state: state) {
-                        case .promptSTT2Download:
-                            guidance = .missingSTT2
-                        case .setSTT2(let resolvedEnabled):
-                            onToggleSTT2Candidate(resolvedEnabled)
-                        case .startRecognition, .promptSTT1Download:
-                            break
-                        }
-                    }
-                )
-            )
-            .accessibilityIdentifier("toggle.stt_popup.use_stt2")
-
             Toggle(
                 appUILocalization.text("Full STT2 Comparison"),
                 isOn: Binding(
                     get: { state.usesFullSTT2Comparison },
                     set: { enabled in
-                        if enabled && !state.isSTT2TurboInstalled {
-                            guidance = .missingSTT2
+                        if enabled, let missingSTT2Guidance {
+                            guidance = missingSTT2Guidance
                         } else if enabled, let reason = fullSTT2UnavailableReason {
                             guidance = .fullSTT2Unavailable(reason: reason)
                         } else {
@@ -613,6 +574,20 @@ struct STTRecognitionPopupView: View {
         .font(.system(size: 12, weight: .bold))
         .foregroundStyle(editorInterfaceSettings.palette.primaryText)
         .disabled(state.phase.isBusy)
+    }
+
+    /// `nil` when the STT2 slot holds a ready model; otherwise the guidance to
+    /// show instead of arming full comparison.
+    private var missingSTT2Guidance: STTPopupGuidance? {
+        guard let stt2ModelID = state.stt2ModelID else {
+            return .missingSTT2Selection
+        }
+        guard !state.isSTT2SlotModelInstalled else { return nil }
+        return .missingSTT2Model(
+            name: WhisperRecognitionModelCatalog.descriptor(for: stt2ModelID)?.displayName
+                ?? stt2ModelID.rawValue,
+            modelID: stt2ModelID
+        )
     }
 
     private var fullSTT2UnavailableReason: String? {
@@ -632,11 +607,6 @@ struct STTRecognitionPopupView: View {
         @unknown default:
             return "Connect the iPad to power before enabling full comparison."
         }
-    }
-
-    private var isDownloadingSTT2Turbo: Bool {
-        state.phase == .downloading
-            && state.detailText.localizedCaseInsensitiveContains("turbo")
     }
 
     private var statusPanel: some View {
@@ -710,6 +680,49 @@ struct STTRecognitionPopupView: View {
         WhisperRecognitionMenuPresentation.rowTrailingText(for: descriptor, state: state)
     }
 
+    private func modelRowSubtitle(for descriptor: WhisperRecognitionModelDescriptor) -> String {
+        switch descriptor.id {
+        case .appleSpeechTranscriber:
+            return "On-device · iOS 26+"
+        case .largeV3TurboSTT2:
+            return "632 MB · \(descriptor.gate.rawValue)"
+        case .smallMultilingual, .mediumMultilingual, .largeMultilingual:
+            return descriptor.gate.rawValue
+        }
+    }
+
+    private func isDownloading(_ modelID: WhisperRecognitionModelID) -> Bool {
+        state.phase == .downloading
+            && (state.downloadingModelID ?? state.selectedModelID) == modelID
+    }
+
+    private func downloadModel(_ modelID: WhisperRecognitionModelID) {
+        if let onDownloadModelID {
+            onDownloadModelID(modelID)
+        } else {
+            onSelectModel(modelID)
+            onDownloadModel()
+        }
+    }
+
+    private func updateModel(_ modelID: WhisperRecognitionModelID) {
+        if let onUpdateModelID {
+            onUpdateModelID(modelID)
+        } else {
+            onSelectModel(modelID)
+            onUpdateModel()
+        }
+    }
+
+    private func deleteModel(_ modelID: WhisperRecognitionModelID) {
+        if let onDeleteModelID {
+            onDeleteModelID(modelID)
+        } else {
+            onSelectModel(modelID)
+            onDeleteModel()
+        }
+    }
+
     private var popupWidth: CGFloat {
         horizontalSizeClass == .compact ? 336 : 420
     }
@@ -718,7 +731,7 @@ struct STTRecognitionPopupView: View {
 private struct STTPopupGuidance: Identifiable {
     enum Action: Equatable {
         case downloadSTT1
-        case downloadSTT2
+        case downloadModel(WhisperRecognitionModelID)
         case acknowledge
     }
 
@@ -736,12 +749,25 @@ private struct STTPopupGuidance: Identifiable {
         )
     }
 
-    static let missingSTT2 = Self(
-        id: "missing_stt2",
+    /// No second model picked yet, so there is no STT2 lane to compare against.
+    static let missingSTT2Selection = Self(
+        id: "missing_stt2_selection",
         title: "STT2 Model Required",
-        message: "Download the STT2 Turbo Whisper model before enabling STT2.",
-        action: .downloadSTT2
+        message: "Select a second recognition model to fill the STT2 slot.",
+        action: .acknowledge
     )
+
+    static func missingSTT2Model(
+        name: String,
+        modelID: WhisperRecognitionModelID
+    ) -> Self {
+        Self(
+            id: "missing_stt2_model",
+            title: "STT2 Model Required",
+            message: "Download \(name) before enabling STT2.",
+            action: .downloadModel(modelID)
+        )
+    }
 
     static func fullSTT2Unavailable(reason: String) -> Self {
         Self(
@@ -757,12 +783,15 @@ private struct STTManagedModelRow: View {
     let title: String
     let subtitle: String
     let isSelected: Bool
+    /// "STT1"/"STT2" once the model holds a lane. Selection order decides this.
+    var slotBadge: String? = nil
     let trailingText: String?
     let isInstalled: Bool
     let isDownloading: Bool
     let canDownload: Bool
     var canDelete = true
     var isSelectionEnabled = true
+    var accessibilityID: String? = nil
     let isBusy: Bool
     let hasUpdate: Bool
     let onSelect: () -> Void
@@ -793,6 +822,21 @@ private struct STTManagedModelRow: View {
                             .font(.system(size: 9, weight: .medium))
                             .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
                     }
+                    if let slotBadge {
+                        Text(slotBadge)
+                            .font(.system(size: 9, weight: .heavy, design: .monospaced))
+                            .foregroundStyle(editorInterfaceSettings.palette.accentPrimary)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 2)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 0)
+                                    .stroke(
+                                        editorInterfaceSettings.palette.accentPrimary.opacity(0.85),
+                                        lineWidth: 1
+                                    )
+                            )
+                            .accessibilityIdentifier("badge.stt_model_slot")
+                    }
                     Spacer(minLength: 2)
                     if let trailingText {
                         Text(appUILocalization.text(trailingText))
@@ -805,6 +849,8 @@ private struct STTManagedModelRow: View {
             }
             .buttonStyle(.plain)
             .disabled(!isSelectionEnabled || (isBusy && !isDownloading))
+            .accessibilityValue(slotBadge ?? "unassigned")
+            .accessibilityIdentifier(accessibilityID ?? "row.stt_model")
 
             rowAction(
                 title: hasUpdate ? "Update" : "Download",
@@ -1005,7 +1051,18 @@ struct FooterVideoTransportControlsView: View {
     var isEraseSubtitleActionEnabled: Bool = false
     var onEraseClipSegment: (() -> Void)? = nil
     var onEraseSubtitleSegment: (() -> Void)? = nil
+    /// Owner 07-29 reposition mode. `nil` disables the whole feature for this
+    /// instance — the landscape edit-mode transport passes nothing, so edit mode
+    /// keeps its keyboard-edge placement untouched.
+    var repositionPlan: WidgetRepositionDragPlan? = nil
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    @Environment(\.displayScale) private var displayScale
+    @ObservedObject private var repositionController = EditorWidgetRepositionController.shared
+    @State private var repositionTranslation: CGFloat = 0
+
+    private var isRepositionActive: Bool {
+        repositionPlan != nil && repositionController.isActive(.playbackWidget)
+    }
 
     var body: some View {
         HStack(spacing: buttonSpacing) {
@@ -1076,6 +1133,11 @@ struct FooterVideoTransportControlsView: View {
                 size: size ?? (compact ? 30 : 32),
                 iconFontSize: iconFontSize,
                 iconScale: 0.70,
+                // Owner 07-29: the play button is the ONLY reposition entry.
+                repositionLongPressAction: repositionPlan == nil ? nil : {
+                    repositionTranslation = 0
+                    repositionController.activate(.playbackWidget)
+                },
                 action: onTogglePlayback
             )
             VideoTransportButton(
@@ -1141,13 +1203,43 @@ struct FooterVideoTransportControlsView: View {
                 .fill(editorInterfaceSettings.palette.toolbarBackground)
                 .overlay(
                     RoundedRectangle(cornerRadius: 8)
-                        .stroke(editorInterfaceSettings.palette.accentPrimaryOutline, lineWidth: 1)
+                        .stroke(
+                            isRepositionActive
+                                // The activated border is the mode indicator, so
+                                // it uses the full-strength theme accent rather
+                                // than the 0.18/0.38-alpha resting outline.
+                                ? editorInterfaceSettings.palette.accentPrimary
+                                : editorInterfaceSettings.palette.accentPrimaryOutline,
+                            lineWidth: isRepositionActive ? 2 : 1
+                        )
                 )
+        )
+        .overlay {
+            if isRepositionActive, let plan = repositionPlan {
+                WidgetRepositionDestinationGuide(
+                    axis: .vertical,
+                    offset: plan.destinationOffset,
+                    isSnapped: repositionController.snapState == .snapped,
+                    displayScale: displayScale
+                )
+            }
+        }
+        .modifier(
+            WidgetRepositionDragModifier(
+                isActive: isRepositionActive,
+                translation: { $0.height },
+                plan: repositionPlan,
+                controller: repositionController,
+                onTranslationChanged: { repositionTranslation = $0 }
+            )
         )
         .padding(5)
         .contentShape(Rectangle())
         .accessibilityElement(children: .contain)
+        // Keep the shipped container identifier stable for existing XCUI
+        // queries; the mode is published as a separate value instead.
         .accessibilityIdentifier("group.video.transport")
+        .accessibilityValue(isRepositionActive ? "reposition_active" : "idle")
     }
 }
 
@@ -1247,6 +1339,32 @@ nonisolated enum VideoTransportHoldAccelerationPolicy {
     }
 }
 
+/// Attaches the 1s reposition hold ONLY when there is an action to run.
+///
+/// This is deliberately a conditional modifier rather than a
+/// `.simultaneousGesture(..., including:)` mask: a button with no reposition
+/// action must end up with exactly the view tree it had before this feature, so
+/// the existing holds cannot regress. `including: .none` would still insert a
+/// gesture node into the hierarchy.
+struct WidgetRepositionHoldModifier: ViewModifier {
+    let action: (() -> Void)?
+
+    func body(content: Content) -> some View {
+        if let action {
+            content.simultaneousGesture(
+                LongPressGesture(
+                    minimumDuration: WidgetRepositionGesturePolicy.activationHoldSeconds,
+                    maximumDistance: 24
+                )
+                .onEnded { _ in action() },
+                including: .all
+            )
+        } else {
+            content
+        }
+    }
+}
+
 struct VideoTransportButton: View {
     let title: String
     let symbolName: String?
@@ -1265,6 +1383,12 @@ struct VideoTransportButton: View {
     var iconScale: CGFloat = 1
     var longPressAction: (() -> Void)? = nil
     var longPressToggle: (() -> Void)? = nil
+    /// Owner 07-29: a 1s hold on the PLAY BUTTON ONLY arms widget reposition
+    /// mode. Every other transport button is handed `nil` here and therefore
+    /// gets a byte-identical view tree — the 0.32s fast scan (`<`/`>`), the 0.5s
+    /// cut-target toggle (`✂`) and the touch-down timing alignment (`I`) cannot
+    /// be affected by a gesture that is never attached to them.
+    var repositionLongPressAction: (() -> Void)? = nil
     let action: () -> Void
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @State private var repeatTask: Task<Void, Never>?
@@ -1307,6 +1431,20 @@ struct VideoTransportButton: View {
             .accessibilityIdentifier(accessibilityID)
         }
         .buttonStyle(.plain)
+        .modifier(
+            WidgetRepositionHoldModifier(
+                action: repositionLongPressAction.map { activate in
+                    {
+                        // Invariant: the release that ends this hold must NOT
+                        // toggle playback. The existing latch is the same one
+                        // the scissors mode toggle uses, and the Button action
+                        // clears it, so the very next tap works normally.
+                        suppressReleaseTap = true
+                        activate()
+                    }
+                }
+            )
+        )
         // A Button's internal tap recognizer can win over
         // `.onLongPressGesture` on a physical device. Keep Button semantics,
         // but recognize the hold alongside it so the scissors mode toggle

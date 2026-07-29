@@ -61,6 +61,8 @@ struct PadBottomMenuBarView: View {
     let onStyle: () -> Void
     let isPremiumActive: Bool
     let transportLiftAdjustment: CGFloat
+    var prospectiveTopTransportLiftAdjustment: CGFloat = 0
+    var onCommitPlaybackWidgetPosition: ((EditorInterfaceSettings.PlaybackWidgetPosition) -> Void)? = nil
     let locksPlaybackTransportToKeyboardEdge: Bool
     var selectedMenuID: BottomMenuItemID?
     let onHelp: () -> Void
@@ -101,6 +103,26 @@ struct PadBottomMenuBarView: View {
             let transportOffsetY = locksPlaybackTransportToKeyboardEdge
                 ? (transportButtonSize * transportScale) - menuBottomPadding - 2
                 : -transportLift
+            // Owner 07-29 reposition: both lane offsets, so the dashed guide can
+            // mark the destination from either side. Disabled while the
+            // transport is locked to the keyboard edge, where the stored
+            // position is ignored anyway.
+            let bottomLaneOffsetY = -(transportVerticalLift + max(0, safeBottomInset - 2))
+            let topLaneOffsetY = -(prospectiveTopTransportLiftAdjustment - 6)
+            let repositionPlan: WidgetRepositionDragPlan? = {
+                guard !locksPlaybackTransportToKeyboardEdge,
+                      let onCommitPlaybackWidgetPosition,
+                      abs(topLaneOffsetY - bottomLaneOffsetY) > 1 else {
+                    return nil
+                }
+                let destination: EditorInterfaceSettings.PlaybackWidgetPosition =
+                    isAtTop ? .bottomOfTouchpad : .topOfTouchpad
+                let destinationOffsetY = isAtTop ? bottomLaneOffsetY : topLaneOffsetY
+                return WidgetRepositionDragPlan(
+                    destinationOffset: destinationOffsetY - transportOffsetY,
+                    commit: { onCommitPlaybackWidgetPosition(destination) }
+                )
+            }()
             let chromeStyle = editorInterfaceSettings.palette
 
             ZStack {
@@ -148,7 +170,8 @@ struct PadBottomMenuBarView: View {
                     isEraseClipActionEnabled: isEraseClipActionEnabled,
                     isEraseSubtitleActionEnabled: isEraseSubtitleActionEnabled,
                     onEraseClipSegment: onEraseClipSegment,
-                    onEraseSubtitleSegment: onEraseSubtitleSegment
+                    onEraseSubtitleSegment: onEraseSubtitleSegment,
+                    repositionPlan: repositionPlan
                 )
                 .scaleEffect(transportScale)
                 .frame(width: transportReservedWidth * transportScale, alignment: .center)

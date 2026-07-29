@@ -23,12 +23,20 @@ extension EditorCanvasView {
         let locksPlaybackTransportToKeyboardEdge =
             layoutKeyboardHeight > 80
             && editingTimelineSubtitleID != nil
+        let playbackSubtitleSegmentsFrame = widgetFrame(
+            for: .subtitleSegments,
+            from: renderedSpecs,
+            topReservedHeight: topReservedHeight
+        )
         let playbackTransportLiftAdjustment = transportLiftAdjustment(
-            subtitleSegmentsFrame: widgetFrame(
-                for: .subtitleSegments,
-                from: renderedSpecs,
-                topReservedHeight: topReservedHeight
-            ),
+            subtitleSegmentsFrame: playbackSubtitleSegmentsFrame,
+            bottomMenuFrame: bottomMenuCanvasFrame,
+            containerHeight: containerHeight
+        )
+        // Owner 07-29: the reposition guide needs the top lane's lift even while
+        // the transport sits in the bottom lane.
+        let prospectiveTopPlaybackTransportLiftAdjustment = prospectiveTopTransportLiftAdjustment(
+            subtitleSegmentsFrame: playbackSubtitleSegmentsFrame,
             bottomMenuFrame: bottomMenuCanvasFrame,
             containerHeight: containerHeight
         )
@@ -212,6 +220,12 @@ extension EditorCanvasView {
             },
             isPremiumActive: isPremiumActive,
             transportLiftAdjustment: playbackTransportLiftAdjustment,
+            prospectiveTopTransportLiftAdjustment: prospectiveTopPlaybackTransportLiftAdjustment,
+            onCommitPlaybackWidgetPosition: { position in
+                onApplyEditorInterfaceSettings(
+                    editorInterfaceSettings.updatingPlaybackWidgetPosition(position)
+                )
+            },
             locksPlaybackTransportToKeyboardEdge: locksPlaybackTransportToKeyboardEdge,
             selectedMenuID: bottomMenuSelectionID,
             onHelp: {

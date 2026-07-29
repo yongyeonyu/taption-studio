@@ -162,10 +162,36 @@ extension EditorCanvasView {
         ) {
             return 0
         }
-        guard editorInterfaceSettings.playbackWidgetPosition == .topOfTouchpad,
-              let subtitleSegmentsFrame else {
+        guard editorInterfaceSettings.playbackWidgetPosition == .topOfTouchpad else {
             return 0
         }
+        return prospectiveTopTransportLiftAdjustment(
+            subtitleSegmentsFrame: subtitleSegmentsFrame,
+            bottomMenuFrame: bottomMenuFrame,
+            containerHeight: containerHeight
+        )
+    }
+
+    /// The lift the transport WOULD take in the top lane, independent of which
+    /// lane is currently selected.
+    ///
+    /// The reposition guide (owner 07-29: "이동할 부분에 미리 1픽셀 점선을 표시")
+    /// has to draw the destination lane while the widget still sits in the other
+    /// one, and `transportLiftAdjustment` deliberately reports 0 for the bottom
+    /// lane — `PhoneBottomMenuBarView` infers `usesTopPlaybackLane` from exactly
+    /// that zero, so it must keep returning it.
+    func prospectiveTopTransportLiftAdjustment(
+        subtitleSegmentsFrame: CGRect?,
+        bottomMenuFrame: CGRect?,
+        containerHeight: CGFloat
+    ) -> CGFloat {
+        if usesLandscapeKeyboardEditingDensity(
+            bottomMenuFrame: bottomMenuFrame,
+            containerHeight: containerHeight
+        ) {
+            return 0
+        }
+        guard let subtitleSegmentsFrame else { return 0 }
         let trackGeometry = TimelineSubtitleTrackGeometry.resolve(
             subtitleSegmentsFrame: subtitleSegmentsFrame,
             editorInterfaceSettings: editorInterfaceSettings

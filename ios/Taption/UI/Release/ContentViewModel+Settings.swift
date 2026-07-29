@@ -163,6 +163,7 @@ extension ContentViewModel {
                     "speaker_s1_avatar_crop_mode": .string(normalized.speakerS1AvatarCropMode.rawValue),
                     "speaker_s2_avatar_crop_mode": .string(normalized.speakerS2AvatarCropMode.rawValue),
                     "speaker_s3_avatar_crop_mode": .string(normalized.speakerS3AvatarCropMode.rawValue),
+                    "speaker_s4_avatar_crop_mode": .string(normalized.speakerS4AvatarCropMode.rawValue),
                     "status": .string("ok")
                 ]
             )
@@ -189,6 +190,7 @@ extension ContentViewModel {
                         "speaker_s1_color": .string(normalized.speakerS1ColorHex),
                         "speaker_s2_color": .string(normalized.speakerS2ColorHex),
                         "speaker_s3_color": .string(normalized.speakerS3ColorHex),
+                        "speaker_s4_color": .string(normalized.speakerS4ColorHex),
                         "status": .string("ok")
                     ]
                 )

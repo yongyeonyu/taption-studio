@@ -146,6 +146,11 @@ struct TrackpadSpecialTouchAreaView: View {
     let onEditingNavigationTouchEnded: () -> Void
     let onScriptRestart: () -> Void
     let onScriptRecordToggle: () -> Void
+    /// Owner 07-29: a 1s hold on THIS area's play button arms reposition mode for
+    /// the whole control column (zoom toolbar + special buttons, which already
+    /// share one `controlColumnFrame` and already flip sides together). `nil`
+    /// disables the feature for this instance.
+    var onEnterControlColumnReposition: (() -> Void)? = nil
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
     private var accentColor: Color {
@@ -455,10 +460,17 @@ private struct SpecialTouchAreaKeyboardPreservingButton<Label: View>: View {
     let diagnosticsAction: String
     let onPressBegan: () -> Void
     let onPressEnded: () -> Void
+    /// Owner 07-29: a 1s hold on the special area's PLAY button arms control
+    /// column reposition mode. Only that one descriptor is handed an action, so
+    /// every other special key keeps its exact shipped view tree.
+    var repositionLongPressAction: (() -> Void)? = nil
     let action: () -> Void
     @ViewBuilder let label: () -> Label
 
     @State private var isPressActive = false
+    /// Armed by the reposition hold so the touch-up that ends it does NOT also
+    /// toggle playback. Cleared by the very release it swallows.
+    @State private var suppressDeferredAction = false
     @ViewBuilder
     var body: some View {
         if firesActionOnTouchDown {
@@ -494,6 +506,16 @@ private struct SpecialTouchAreaKeyboardPreservingButton<Label: View>: View {
                         fireDeferredActionAndEndPress()
                     }
             )
+            .modifier(
+                WidgetRepositionHoldModifier(
+                    action: repositionLongPressAction.map { activate in
+                        {
+                            suppressDeferredAction = true
+                            activate()
+                        }
+                    }
+                )
+            )
             .onDisappear {
                 cancelKeyboardPreservingPressForDisappear()
             }
@@ -521,6 +543,13 @@ private struct SpecialTouchAreaKeyboardPreservingButton<Label: View>: View {
 
     private func fireDeferredActionAndEndPress() {
         let _ = logKeyboardLifecycleFunction()
+        if suppressDeferredAction {
+            // The reposition hold owns this touch. Clear the latch here so the
+            // NEXT tap on this button behaves completely normally.
+            suppressDeferredAction = false
+            endKeyboardPreservingPressIfNeeded()
+            return
+        }
         guard enabled else {
             endKeyboardPreservingPressIfNeeded()
             return
@@ -734,6 +763,11 @@ private extension TrackpadSpecialTouchAreaView {
             diagnosticsAction: descriptor.id,
             onPressBegan: onEditingNavigationTouchBegan,
             onPressEnded: onEditingNavigationTouchEnded,
+            // Owner 07-29: play button ONLY — every other special key is handed
+            // nil and keeps its shipped gesture tree untouched.
+            repositionLongPressAction: descriptor.action == .playback
+                ? onEnterControlColumnReposition
+                : nil,
             action: {
                 handleScriptAction(descriptor.action)
             }
