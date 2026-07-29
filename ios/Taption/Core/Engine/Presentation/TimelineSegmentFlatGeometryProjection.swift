@@ -1,0 +1,166 @@
+import CoreGraphics
+import Foundation
+
+/// Owner directive (2026-07-29, "계산은 전량, 반영은 차분"): subtitle geometry is
+/// produced by one flat-array pass over the **whole** document, and only the
+/// diff is written to Core Animation by the existing 662 write-skipping path.
+///
+/// ## Why flat arrays
+///
+/// The previous producer walked `[TimelineSnapshot.Segment]`. Every element of
+/// that array carries a `UUID` and a `String`, so a projection pass paid ARC
+/// retain/release traffic and 56-byte struct copies for values it never used —
+/// the projection needs exactly two `Int` frames per segment. A parallel
+/// `Int32` buffer removes the object traversal entirely: the hot loop reads two
+/// contiguous POD arrays and writes two contiguous `CGFloat` arrays.
+///
+/// ## Bit-identity
+///
+/// `TimelineSegmentVectorSurfacePlan.Projection.geometry(startFrame:endFrame:)`
+/// and this bulk pass call the SAME scalar routine, `Projection.edgeX(...)`, in
+/// the same order, so the two paths cannot drift by construction.
+/// `TimelineSegmentFlatGeometryProjectionTests` additionally proves equality
+/// over randomized documents, including inverted, negative and past-the-end
+/// frame pairs.
+///
+/// vDSP is deliberately NOT used: it would require `Float` (or a separate
+/// `Double` staging buffer plus a conversion), and a different arithmetic width
+/// cannot be bit-identical to the shipped `CGFloat` path. Correctness outranks
+/// the vector unit here, and the measured scalar cost is already microseconds
+/// for 1,000 segments.
+///
+/// ## No window limitation
+///
+/// The buffer covers every segment in the document. The visible-range binary
+/// search still decides which retained nodes are *presented*, but nothing about
+/// the geometry computation is windowed, so a pan can never reveal a segment
+/// whose geometry was never computed.
+nonisolated struct TimelineSegmentFlatGeometryBuffer: Sendable {
+    /// Document revision the frame columns were built from.
+    private(set) var documentVersion: UInt64
+    /// Start frame per segment, in `orderedForVisibility` order.
+    private(set) var startFrames: [Int32]
+    /// End frame per segment, in the same order.
+    private(set) var endFrames: [Int32]
+    /// Gap flag per segment, in the same order. Held as a POD column so the
+    /// per-input scan never has to load a `Segment` (and its `String`) just to
+    /// answer "is this a gap".
+    private(set) var isGapFlags: [Bool]
+    /// Projected left edge in viewport coordinates. Valid after `project`.
+    private(set) var minX: [CGFloat]
+    /// Projected right edge in viewport coordinates. Valid after `project`.
+    private(set) var maxX: [CGFloat]
+
+    var count: Int { startFrames.count }
+
+    init() {
+        documentVersion = 0
+        startFrames = []
+        endFrames = []
+        isGapFlags = []
+        minX = []
+        maxX = []
+    }
+
+    /// Rebuilds the frame columns from an ordered snapshot. Document cadence
+    /// only — never called from a drag/playback/pinch input.
+    mutating func rebuild(
+        segments: [TimelineSnapshot.Segment],
+        documentVersion: UInt64
+    ) {
+        self.documentVersion = documentVersion
+        let count = segments.count
+        startFrames.removeAll(keepingCapacity: true)
+        endFrames.removeAll(keepingCapacity: true)
+        isGapFlags.removeAll(keepingCapacity: true)
+        startFrames.reserveCapacity(count)
+        endFrames.reserveCapacity(count)
+        isGapFlags.reserveCapacity(count)
+        for segment in segments {
+            startFrames.append(Self.clampedInt32(segment.startFrame))
+            endFrames.append(Self.clampedInt32(segment.endFrame))
+            isGapFlags.append(segment.isGap)
+        }
+        minX = [CGFloat](repeating: 0, count: count)
+        maxX = [CGFloat](repeating: 0, count: count)
+    }
+
+    /// Whether these columns still describe `segments`.
+    ///
+    /// Fail-closed alignment check for the render path: a buffer that does not
+    /// describe the current ordering must be rebuilt, never consumed. Silently
+    /// projecting a mismatched index would move a subtitle, and silently
+    /// returning "not visible" would erase one — both are functional failures.
+    func describes(segmentCount: Int, documentVersion: UInt64) -> Bool {
+        self.documentVersion == documentVersion
+            && startFrames.count == segmentCount
+            && endFrames.count == segmentCount
+            && isGapFlags.count == segmentCount
+            && minX.count == segmentCount
+            && maxX.count == segmentCount
+    }
+
+    func startFrame(at index: Int) -> Int {
+        guard index >= 0, index < startFrames.count else { return 0 }
+        return Int(startFrames[index])
+    }
+
+    func endFrame(at index: Int) -> Int {
+        guard index >= 0, index < endFrames.count else { return 0 }
+        return Int(endFrames[index])
+    }
+
+    func isGap(at index: Int) -> Bool {
+        guard index >= 0, index < isGapFlags.count else { return false }
+        return isGapFlags[index]
+    }
+
+    /// One whole-document projection pass. Writes `minX`/`maxX` for every
+    /// segment; allocates nothing.
+    mutating func project(
+        using projection: TimelineSegmentVectorSurfacePlan.Projection
+    ) {
+        let count = startFrames.count
+        guard count > 0 else { return }
+        if minX.count != count { minX = [CGFloat](repeating: 0, count: count) }
+        if maxX.count != count { maxX = [CGFloat](repeating: 0, count: count) }
+        startFrames.withUnsafeBufferPointer { starts in
+            endFrames.withUnsafeBufferPointer { ends in
+                minX.withUnsafeMutableBufferPointer { lefts in
+                    maxX.withUnsafeMutableBufferPointer { rights in
+                        for index in 0..<count {
+                            let edges = projection.edgeX(
+                                startFrame: Int(starts[index]),
+                                endFrame: Int(ends[index])
+                            )
+                            lefts[index] = edges.minimumX
+                            rights[index] = edges.maximumX
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// Geometry of one already-projected segment, in the exact shape the
+    /// retained node applies.
+    func geometry(
+        at index: Int,
+        projection: TimelineSegmentVectorSurfacePlan.Projection
+    ) -> TimelineSegmentVectorSurfacePlan.Geometry {
+        guard index >= 0, index < minX.count else {
+            return TimelineSegmentVectorSurfacePlan.Geometry(
+                screenRect: .zero,
+                isVisible: false
+            )
+        }
+        return projection.geometry(
+            minimumX: minX[index],
+            maximumX: maxX[index]
+        )
+    }
+
+    private static func clampedInt32(_ value: Int) -> Int32 {
+        Int32(min(Int(Int32.max), max(Int(Int32.min), value)))
+    }
+}

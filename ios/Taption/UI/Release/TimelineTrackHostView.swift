@@ -4128,7 +4128,16 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         // for the WHOLE document in one flat-array pass — no window limitation —
         // while the candidate range below still bounds what is *written* to Core
         // Animation, which is the diff the 662 write-skipping node already owns.
-        if flatGeometry.documentVersion != snapshot.documentVersion {
+        //
+        // Fail-closed: the columns are consumed by index, so a buffer that does
+        // not describe the current ordering is REBUILT here rather than trusted.
+        // After this line `flatGeometry` and `visibilityOrderedSegments` share
+        // one index space by construction, so the loop below needs no second
+        // path and can never present a mismatched or missing subtitle.
+        if !flatGeometry.describes(
+            segmentCount: visibilityOrderedSegments.count,
+            documentVersion: snapshot.documentVersion
+        ) {
             rebuildDocumentGeometryColumns(snapshot: snapshot)
         }
         flatGeometry.project(using: projection)
@@ -4159,14 +4168,19 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         )
         if let candidateRange {
             for index in candidateRange {
-                let segment = visibilityOrderedSegments[index]
+                // IMPORTANT!! The scan reads the POD columns only. Loading
+                // `visibilityOrderedSegments[index]` here would retain/release a
+                // `UUID` and a `String` for every candidate — 640 of them at the
+                // low-zoom density the strip exists for — to answer two integer
+                // questions. The `Segment` is loaded once, below, and only for a
+                // node that is actually presented.
                 let isHighlighted =
                     isPinchActive
-                    && !segment.isGap
+                    && !flatGeometry.isGap(at: index)
                     && TimelineVectorSurfaceHighlightPolicy.contains(
                         projectFrame: projectFrame,
-                        startFrame: segment.startFrame,
-                        endFrame: segment.endFrame,
+                        startFrame: flatGeometry.startFrame(at: index),
+                        endFrame: flatGeometry.endFrame(at: index),
                         totalFrames: snapshot.totalFrames
                     )
                 // Strip mode still presents the highlighted/selected subtitle as
@@ -4177,6 +4191,7 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                     projection: projection
                 )
                 guard geometry.isVisible else { continue }
+                let segment = visibilityOrderedSegments[index]
                 let node = node(for: segment.id)
                 node.configureIfNeeded(
                     segment: segment,
