@@ -431,6 +431,137 @@ final class TimelineWaveformGPUScenePresentationTests: XCTestCase {
         )
     }
 
+    // MARK: - Display-grid readings
+
+    func testDisplayGridReadingsStayEmptyUntilTwoAcknowledgementsExist() {
+        // One acknowledgement cannot describe a grid. Reporting a step or a
+        // phase from it would invent a refresh period, so the readings stay 0
+        // and the analysis can tell "not measured" from "measured as zero".
+        let telemetry = TimelineWaveformGPUSceneRenderTelemetry()
+        telemetry.recordPresented(
+            latencyMilliseconds: 16.0,
+            generation: 1,
+            presentedHostTime: 1_000.0,
+            encodeEndedHostTime: 999.984
+        )
+
+        let snapshot = telemetry.snapshot()
+        XCTAssertEqual(snapshot.lastPresentedStepMilliseconds, 0)
+        XCTAssertEqual(snapshot.minimumPresentedStepMilliseconds, 0)
+        XCTAssertEqual(snapshot.lastPresentedSubmitPhaseMilliseconds, 0)
+        XCTAssertEqual(snapshot.lastPresentedLatencyMilliseconds, 16.0)
+    }
+
+    func testSubmitPhaseIsMeasuredAgainstThePreviousAcknowledgement() {
+        // The 665 question restated as arithmetic. A 120 Hz grid, one
+        // acknowledgement per refresh, and the only thing that moves between
+        // the two cases below is how deep into the refresh period the encode
+        // finished: 0.1 ms in the settled case, 6.1 ms after a 6 ms
+        // main-thread drawable wait. If the second case's latency is one whole
+        // period longer, the frame missed a deadline it could still have made.
+        let period = 8.338 / 1_000
+        let telemetry = TimelineWaveformGPUSceneRenderTelemetry()
+        var presentedHostTime = 1_000.0
+        telemetry.recordPresented(
+            latencyMilliseconds: 0,
+            generation: 1,
+            presentedHostTime: presentedHostTime,
+            encodeEndedHostTime: 0
+        )
+
+        presentedHostTime += period
+        telemetry.recordPresented(
+            latencyMilliseconds: 16.676,
+            generation: 2,
+            presentedHostTime: presentedHostTime,
+            encodeEndedHostTime: presentedHostTime - period + 0.1 / 1_000
+        )
+        var snapshot = telemetry.snapshot()
+        XCTAssertEqual(snapshot.lastPresentedStepMilliseconds, 8.338, accuracy: 0.001)
+        XCTAssertEqual(snapshot.minimumPresentedStepMilliseconds, 8.338, accuracy: 0.001)
+        XCTAssertEqual(
+            snapshot.lastPresentedSubmitPhaseMilliseconds,
+            0.1,
+            accuracy: 0.001,
+            "phase is the offset from the PREVIOUS acknowledgement, so a "
+                + "settled frame reads near zero rather than near one period"
+        )
+
+        presentedHostTime += period
+        telemetry.recordPresented(
+            latencyMilliseconds: 25.014,
+            generation: 3,
+            presentedHostTime: presentedHostTime,
+            encodeEndedHostTime: presentedHostTime - period + 6.1 / 1_000
+        )
+        snapshot = telemetry.snapshot()
+        XCTAssertEqual(
+            snapshot.lastPresentedSubmitPhaseMilliseconds,
+            6.1,
+            accuracy: 0.001
+        )
+        XCTAssertEqual(
+            snapshot.minimumPresentedStepMilliseconds,
+            8.338,
+            accuracy: 0.001,
+            "the minimum step is the refresh period, so it must not drift "
+                + "with the frame that arrived late"
+        )
+    }
+
+    func testMinimumPresentedStepIgnoresSkippedRefreshes() {
+        // A layer that misses a refresh reports a 2-period step. The refresh
+        // period is the SMALLEST step observed, so a skipped frame must not be
+        // able to double the divisor the analysis uses.
+        let telemetry = TimelineWaveformGPUSceneRenderTelemetry()
+        let period = 8.338 / 1_000
+        var presentedHostTime = 500.0
+        for step in [0.0, 2, 1, 3, 1] {
+            presentedHostTime += period * step
+            telemetry.recordPresented(
+                latencyMilliseconds: 8.338 * step,
+                generation: 1,
+                presentedHostTime: presentedHostTime,
+                encodeEndedHostTime: presentedHostTime - period
+            )
+        }
+
+        let snapshot = telemetry.snapshot()
+        XCTAssertEqual(
+            snapshot.minimumPresentedStepMilliseconds,
+            8.338,
+            accuracy: 0.001
+        )
+        XCTAssertEqual(
+            snapshot.lastPresentedStepMilliseconds,
+            8.338,
+            accuracy: 0.001
+        )
+    }
+
+    func testDisplayGridReadingsAreEmittedOnTheSharedThresholdRecord() throws {
+        let source = try sourceText(
+            "Taption/UI/Release/TimelineWaveformGPUScene.swift"
+        )
+        for field in [
+            "presented_step_ms",
+            "presented_step_min_ms",
+            "presented_submit_phase_ms"
+        ] {
+            XCTAssertTrue(
+                source.contains("\"\(field)\""),
+                "\(field) has to reach the field log next to "
+                    + "presented_latency_ms, or the stall record still cannot "
+                    + "separate a missed deadline from compositor cost"
+            )
+        }
+        XCTAssertTrue(
+            source.contains("presented.presentedTime"),
+            "the display grid is the drawable's own timestamp; the callback "
+                + "wake-up time is not on the grid"
+        )
+    }
+
     func testTelemetryCountsFailedCompletionsSeparately() {
         let telemetry = TimelineWaveformGPUSceneRenderTelemetry()
         _ = telemetry.recordSubmission()

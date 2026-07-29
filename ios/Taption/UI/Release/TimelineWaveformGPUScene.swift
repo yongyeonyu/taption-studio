@@ -307,6 +307,22 @@ nonisolated final class TimelineWaveformGPUSceneRenderTelemetry: @unchecked
         var lastScheduledLatencyMilliseconds: Double = 0
         var lastCompletedLatencyMilliseconds: Double = 0
         var lastPresentedLatencyMilliseconds: Double = 0
+        /// Display-grid readings taken from `MTLDrawable.presentedTime`, which
+        /// shares the `CACurrentMediaTime()` base.
+        ///
+        /// `presented_latency_ms` alone cannot separate "the compositor took
+        /// longer" from "we handed the frame over after the render server's
+        /// deadline, so it waited a whole refresh". These three do:
+        /// `presentedStepMinimum` converges on the true refresh period,
+        /// `presentedStep` says whether this layer presented on consecutive
+        /// refreshes, and `submitPhase` says how far into the period the encode
+        /// finished. A latency that grows by exactly one `presentedStepMinimum`
+        /// while `submitPhase` grows by the same amount is a missed deadline; a
+        /// latency that grows while `submitPhase` does not is compositor cost.
+        var lastPresentedHostTime: Double = 0
+        var lastPresentedStepMilliseconds: Double = 0
+        var minimumPresentedStepMilliseconds: Double = 0
+        var lastPresentedSubmitPhaseMilliseconds: Double = 0
         /// Packet generation last handed to the queue, and the newest packet
         /// generation the display server acknowledged. Their difference is the
         /// only honest "is the visible surface on the model's packet" reading
@@ -489,13 +505,40 @@ nonisolated final class TimelineWaveformGPUSceneRenderTelemetry: @unchecked
     @discardableResult
     func recordPresented(
         latencyMilliseconds: Double,
-        generation: UInt64 = 0
+        generation: UInt64 = 0,
+        presentedHostTime: Double = 0,
+        encodeEndedHostTime: Double = 0
     ) -> Bool {
         lock.lock()
         defer { lock.unlock() }
         state.drawablePresentAcknowledgedCount &+= 1
         state.lastPresentedLatencyMilliseconds = latencyMilliseconds
         state.lastPresentedGeneration = generation
+        // Read the previous acknowledgement before overwriting it: the display
+        // grid is only observable as the difference between two of them.
+        if presentedHostTime.isFinite, presentedHostTime > 0 {
+            let previousPresentedHostTime = state.lastPresentedHostTime
+            if previousPresentedHostTime > 0 {
+                let stepMilliseconds =
+                    (presentedHostTime - previousPresentedHostTime) * 1_000
+                if stepMilliseconds > 0 {
+                    state.lastPresentedStepMilliseconds = stepMilliseconds
+                    state.minimumPresentedStepMilliseconds =
+                        state.minimumPresentedStepMilliseconds > 0
+                        ? min(
+                            state.minimumPresentedStepMilliseconds,
+                            stepMilliseconds
+                        )
+                        : stepMilliseconds
+                }
+                if encodeEndedHostTime.isFinite, encodeEndedHostTime > 0 {
+                    state.lastPresentedSubmitPhaseMilliseconds =
+                        (encodeEndedHostTime - previousPresentedHostTime)
+                        * 1_000
+                }
+            }
+            state.lastPresentedHostTime = presentedHostTime
+        }
         let lag = state.submittedFrameCount > 0
             ? Int64(state.lastSubmittedGeneration) - Int64(generation)
             : 0
@@ -1504,13 +1547,22 @@ final class TimelineWaveformGPUSceneUIView: UIView,
         // The iOS Simulator SDK does not declare this MTLDrawable member, so
         // presentation acknowledgement is a physical-device measurement.
         let presentedGeneration = packet.generation
-        drawable.addPresentedHandler { [telemetry, weak self] _ in
+        drawable.addPresentedHandler { [telemetry, weak self] presented in
             // The pool slot comes back here, not in the completed handler, so
             // this is where a frame denied by drawable backpressure is replayed.
+            //
+            // `presentedTime` is the display's own timestamp on the same base
+            // as `CACurrentMediaTime()`; the callback wake-up is not, so the
+            // grid must be read from the drawable rather than from `now`.
+            let presentedTime = presented.presentedTime
             let needsCoalescedPresentation = telemetry.recordPresented(
                 latencyMilliseconds:
                     (CACurrentMediaTime() - encodeEndedAt) * 1_000,
-                generation: presentedGeneration
+                generation: presentedGeneration,
+                presentedHostTime: presentedTime > 0
+                    ? presentedTime
+                    : CACurrentMediaTime(),
+                encodeEndedHostTime: encodeEndedAt
             )
             guard needsCoalescedPresentation else { return }
             DispatchQueue.main.async { [weak self] in
@@ -1750,6 +1802,20 @@ final class TimelineWaveformGPUSceneUIView: UIView,
             ),
             "presented_latency_ms": .double(
                 snapshot.lastPresentedLatencyMilliseconds
+            ),
+            // Display-grid readings. `presented_step_min_ms` is the observed
+            // refresh period, `presented_step_ms` says whether this layer
+            // reached consecutive refreshes, and `presented_submit_phase_ms`
+            // says how deep into the period the encode finished. Device-only:
+            // all three stay 0 without `addPresentedHandler`.
+            "presented_step_ms": .double(
+                snapshot.lastPresentedStepMilliseconds
+            ),
+            "presented_step_min_ms": .double(
+                snapshot.minimumPresentedStepMilliseconds
+            ),
+            "presented_submit_phase_ms": .double(
+                snapshot.lastPresentedSubmitPhaseMilliseconds
             ),
             // The visible-surface acknowledgement, packet-stamped. Device-only:
             // `presented_generation` stays 0 on the simulator. A lag above 1
