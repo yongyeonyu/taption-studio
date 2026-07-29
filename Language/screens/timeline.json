@@ -16,6 +16,32 @@
       "zho": "N/A"
     },
     {
+      "variable": "appleSpeechTranscriberModelSubtitle",
+      "source": "On-device · iOS 26+",
+      "eng": "On-device · iOS 26+",
+      "kor": "기기 내 처리 · iOS 26+",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "appleSpeechTranscriberModelTitle",
+      "source": "Apple SpeechTranscriber",
+      "eng": "Apple SpeechTranscriber",
+      "kor": "Apple SpeechTranscriber",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
       "variable": "clipBoundaryNotJoinableMessage",
       "source": "This boundary joins separate clips and cannot be deleted.",
       "eng": "This boundary joins separate clips and cannot be deleted.",
@@ -719,6 +745,19 @@
       "zho": "N/A"
     },
     {
+      "variable": "recognitionModelSectionTitle",
+      "source": "Recognition Model",
+      "eng": "Recognition Model",
+      "kor": "음성 인식 모델",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
       "variable": "segmentBoundaryAdjustedMessage",
       "source": "Segment boundary adjusted.",
       "eng": "Segment boundary adjusted.",
@@ -1322,45 +1361,6 @@
       "source": "No audio waveform. Edit with ruler and subtitle segments.",
       "eng": "No audio waveform. Edit with ruler and subtitle segments.",
       "kor": "오디오 파형이 없습니다. 눈금자와 자막 세그먼트로 편집하세요.",
-      "jpn": "N/A",
-      "spa": "N/A",
-      "fra": "N/A",
-      "deu": "N/A",
-      "por": "N/A",
-      "hin": "N/A",
-      "zho": "N/A"
-    },
-    {
-      "variable": "recognitionModelSectionTitle",
-      "source": "Recognition Model",
-      "eng": "Recognition Model",
-      "kor": "음성 인식 모델",
-      "jpn": "N/A",
-      "spa": "N/A",
-      "fra": "N/A",
-      "deu": "N/A",
-      "por": "N/A",
-      "hin": "N/A",
-      "zho": "N/A"
-    },
-    {
-      "variable": "appleSpeechTranscriberModelTitle",
-      "source": "Apple SpeechTranscriber",
-      "eng": "Apple SpeechTranscriber",
-      "kor": "Apple SpeechTranscriber",
-      "jpn": "N/A",
-      "spa": "N/A",
-      "fra": "N/A",
-      "deu": "N/A",
-      "por": "N/A",
-      "hin": "N/A",
-      "zho": "N/A"
-    },
-    {
-      "variable": "appleSpeechTranscriberModelSubtitle",
-      "source": "On-device · iOS 26+",
-      "eng": "On-device · iOS 26+",
-      "kor": "기기 내 처리 · iOS 26+",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",

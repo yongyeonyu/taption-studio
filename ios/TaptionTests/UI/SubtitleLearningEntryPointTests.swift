@@ -1,0 +1,219 @@
+import SwiftUI
+import Testing
+import UIKit
+@testable import Taption
+
+/// Entry-point liveness checks for the owner-enabled translation surface
+/// (`SubtitleLearningFeature.isEnabled == true`, 2026-07-29 release decision).
+///
+/// These are simulator view-instantiation tests: they host the real entry-point
+/// views and assert the gated controls actually materialize. Full end-to-end
+/// translation needs on-device language packs and stays with Dex/owner; the
+/// fail-closed availability path is covered at the model level instead.
+@MainActor
+struct SubtitleLearningEntryPointTests {
+    // MARK: - Hosting helpers
+
+    /// Hosts a SwiftUI view in a key window and pumps the run loop briefly so
+    /// onAppear-driven content settles before the accessibility sweep.
+    private func host<Content: View>(_ content: Content) -> UIWindow {
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 800, height: 700))
+        window.rootViewController = UIHostingController(rootView: content)
+        window.makeKeyAndVisible()
+        window.layoutIfNeeded()
+        RunLoop.current.run(until: Date().addingTimeInterval(0.3))
+        window.layoutIfNeeded()
+        return window
+    }
+
+    /// Recursively reflects over a SwiftUI view *value* tree looking for a
+    /// string (e.g. an `.accessibilityIdentifier` literal). The Subtitle
+    /// Learning gate is a runtime `if SubtitleLearningFeature.isEnabled`
+    /// branch, so the gated row's identifier only exists in the built value
+    /// tree when the gate actually passes — this is a deterministic liveness
+    /// probe that does not depend on the accessibility runtime.
+    private func valueTreeContainsString(
+        _ needle: String,
+        in value: Any,
+        depth: Int = 0,
+        visited: inout Set<ObjectIdentifier>
+    ) -> Bool {
+        guard depth < 64 else { return false }
+        if let string = value as? String, string.contains(needle) {
+            return true
+        }
+        if type(of: value) is AnyClass {
+            let identifier = ObjectIdentifier(value as AnyObject)
+            guard visited.insert(identifier).inserted else { return false }
+        }
+        let mirror = Mirror(reflecting: value)
+        for child in mirror.children {
+            if valueTreeContainsString(
+                needle,
+                in: child.value,
+                depth: depth + 1,
+                visited: &visited
+            ) {
+                return true
+            }
+        }
+        return false
+    }
+
+    private func viewValueTreeContains(_ needle: String, in view: some View) -> Bool {
+        var visited = Set<ObjectIdentifier>()
+        return valueTreeContainsString(needle, in: view, visited: &visited)
+    }
+
+    // MARK: - Entry point 1: Settings > System row
+
+    @Test func settingsSystemCategoryExposesSubtitleLearningRow() {
+        let popup = EditorSettingsPopupView(
+            settings: EditorInterfaceSettings(),
+            isPremiumActive: true,
+            showsVoiceSettings: true,
+            showsSpeakerSettings: true,
+            internalBuildConfiguration: nil,
+            showsDiagnosticsLogExport: false,
+            temporaryWorkspaceUsage: .empty,
+            waveformSpeechRegionLoadState: .idle,
+            initialCategory: .system,
+            onChange: { _ in },
+            onRefreshUserDefault: {},
+            onLoadUserDefault: {},
+            onSaveUserDefault: { _ in },
+            onRequestPremiumFeature: { _ in },
+            onRefreshTemporaryWorkspaceUsage: {},
+            onClearTemporaryWorkspace: {},
+            onPrepareDiagnosticsLogPackage: {},
+            onOpenSubtitleLearning: {},
+            onDismiss: {}
+        )
+        // Hosting smoke: the system category renders without crashing.
+        let window = host(popup.systemCategoryContent)
+        #expect(window.rootViewController?.view != nil)
+        // Gate liveness: the row (carrying its accessibility identifier) is
+        // present in the built view value only because the runtime
+        // `if SubtitleLearningFeature.isEnabled` branch took the enabled path.
+        #expect(
+            viewValueTreeContains(
+                "button.settings.subtitle_learning",
+                in: popup.systemCategoryContent
+            )
+        )
+    }
+
+    @Test func settingsRowOpenActionFiresCallback() {
+        var opened = false
+        let popup = EditorSettingsPopupView(
+            settings: EditorInterfaceSettings(),
+            isPremiumActive: true,
+            showsVoiceSettings: true,
+            showsSpeakerSettings: true,
+            internalBuildConfiguration: nil,
+            showsDiagnosticsLogExport: false,
+            temporaryWorkspaceUsage: .empty,
+            waveformSpeechRegionLoadState: .idle,
+            initialCategory: .system,
+            onChange: { _ in },
+            onRefreshUserDefault: {},
+            onLoadUserDefault: {},
+            onSaveUserDefault: { _ in },
+            onRequestPremiumFeature: { _ in },
+            onRefreshTemporaryWorkspaceUsage: {},
+            onClearTemporaryWorkspace: {},
+            onPrepareDiagnosticsLogPackage: {},
+            onOpenSubtitleLearning: { opened = true },
+            onDismiss: {}
+        )
+        popup.onOpenSubtitleLearning()
+        #expect(opened)
+    }
+
+    // MARK: - Entry point 2/3: presentation sheet + host view
+
+    @Test func subtitleLearningHostViewInstantiatesInWindow() {
+        let captions = [
+            SubtitleSegment(index: 1, start: 0, end: 2, text: "안녕하세요"),
+            SubtitleSegment(index: 2, start: 2, end: 4, text: "반갑습니다")
+        ]
+        let hostView = SubtitleLearningHostView(
+            captions: captions,
+            subtitleSourceRevision: 1,
+            currentLanguageTag: "ko-KR",
+            onApplyWordCorrections: { _ in },
+            onInstallBilingualTrack: { _, _, _ in true },
+            onDismiss: {}
+        )
+        // Instantiation-level check: the sheet content (NavigationStack,
+        // learning view, bilingual-prep bar, translationTask attachment)
+        // builds and hosts without crashing in the simulator. Tapping the
+        // prepare control end-to-end needs on-device language packs and stays
+        // in the Dex device lane (handoff/pending-tests.md).
+        let window = host(hostView)
+        let hostedView = window.rootViewController?.view
+        #expect(hostedView != nil)
+        #expect(hostedView?.subviews.isEmpty == false)
+    }
+
+    // MARK: - Entry point 4: special buttons
+
+    /// The translate / spell-correction special buttons stay in the fixed
+    /// catalog; with the feature enabled their handler guards
+    /// (`guard SubtitleLearningFeature.isEnabled` in
+    /// `EditorCanvasView.specialButtonActionHandlers`) now pass, so a rail tap
+    /// or Q7 shortcut reaches the live actions.
+    @Test func specialButtonCatalogKeepsTranslationActionsLive() {
+        #expect(SubtitleLearningFeature.isEnabled)
+        #expect(SpecialButtonCatalog.catalogOrder.contains(.translateEnglish))
+        #expect(SpecialButtonCatalog.catalogOrder.contains(.spellCorrection))
+        #expect(SpecialButtonCatalog.translateEnglish.textGlyph == "ABC")
+        #expect(SpecialButtonCatalog.spellCorrection.textGlyph == "가")
+    }
+
+    // MARK: - Fail-closed availability path (no language pack / no session)
+
+    /// When translation is unavailable the stage returns identity text; the
+    /// model must install it fail-closed: status reports the fallback and the
+    /// SRT export stays plain (no duplicated bilingual lines).
+    @Test func identityTranslationInstallsFailClosedWithPlainSRT() {
+        let model = ContentViewModel(previewMode: false, automationLogger: { _, _ in })
+        let segment = SubtitleSegment(index: 1, start: 0, end: 2, text: "hello")
+        model.subtitles = [segment]
+        let revision = model.subtitleSourceRevision
+        let installed = model.installPreparedBilingualSubtitleTrack(
+            [
+                BilingualCaption(
+                    id: segment.id,
+                    start: 0,
+                    end: 2,
+                    sourceText: "hello",
+                    translatedText: "hello"
+                )
+            ],
+            sourceRevision: revision,
+            targetLanguage: "en"
+        )
+        #expect(installed)
+        #expect(model.preparedBilingualSRT(for: model.subtitles) == nil)
+        #expect(
+            model.subtitlesApplyingPreparedBilingualTrack(model.subtitles)
+                .map(\.text) == ["hello"]
+        )
+    }
+
+    /// The host-view status strings used by the fail-closed message path are
+    /// present and distinct, so an unavailable language pair always surfaces a
+    /// real message instead of an empty label.
+    @Test func failClosedStatusMessagesAreNonEmptyAndDistinct() {
+        let messages = [
+            AppUIStrings.subtitleLearningNoCaptionsMessage,
+            AppUIStrings.subtitleLearningPreparingTranslationMessage,
+            AppUIStrings.subtitleLearningTranslationUnavailableMessage,
+            AppUIStrings.subtitleLearningOriginalCaptionsMessage,
+            AppUIStrings.subtitleLearningCaptionsChangedMessage
+        ]
+        #expect(messages.allSatisfy { !$0.isEmpty })
+        #expect(Set(messages).count == messages.count)
+    }
+}
