@@ -125,6 +125,48 @@ nonisolated enum TimelineWaveformGPUSceneSubmissionPolicy {
     static func admitsSubmission(inFlightFrameCount: Int) -> Bool {
         inFlightFrameCount < maximumInFlightFrameCount
     }
+
+    /// A drawable returns to the layer's pool when the display server
+    /// *presents* it, not when the GPU finishes drawing into it. The GPU
+    /// in-flight count alone therefore reopens the gate long before the pool
+    /// has actually recovered.
+    ///
+    /// Build 665 field evidence, session `DCAC50D2` /
+    /// `interaction_project_drag_100_waveform_settled`: the six
+    /// `timeline_gpu_waveform_drawable_stall` records inside that drag carry
+    /// `completed_latency_ms` 0.45-1.47 together with `presented_latency_ms`
+    /// 21.6-26.4 and `in_flight_frames` 0 / `in_flight_frames_max` 1. The
+    /// completion gate was wide open while three drawables were still checked
+    /// out, so the next synchronous input frame called `nextDrawable()` on an
+    /// empty pool and blocked the main actor: `drawable_wait_ms` 5.06-6.46 with
+    /// `drawable_wait_max_ms` 14.02-14.13, against a `request_wall_p95_ms` of
+    /// 14.31 / `request_wall_max_ms` 14.61 for the same drag. The identical
+    /// 50 % drags logged no stall at all (`drawable_wait_ms` 0.0084,
+    /// `request_wall_p95_ms` 0.52).
+    ///
+    /// `checkedOutDrawableCount` is acquired-minus-presented-minus-discarded.
+    /// The bound is the pool size itself, not `maximumInFlightFrameCount`: a
+    /// submission is admitted while at least one of the layer's drawables is
+    /// still free, which is precisely the condition under which
+    /// `nextDrawable()` returns without waiting. Denying earlier than that
+    /// would throttle the waveform below the display's own presentation rate
+    /// and desynchronize it from the lanes it must move with.
+    ///
+    /// `isPresentAcknowledgementObserved` fails the gate open: the iOS
+    /// Simulator SDK does not declare `MTLDrawable.addPresentedHandler`, so a
+    /// target that never acknowledges presentation keeps the previous
+    /// completion-gated behavior instead of silently ceasing to submit.
+    static func admitsSubmission(
+        inFlightFrameCount: Int,
+        checkedOutDrawableCount: Int,
+        isPresentAcknowledgementObserved: Bool
+    ) -> Bool {
+        guard admitsSubmission(inFlightFrameCount: inFlightFrameCount) else {
+            return false
+        }
+        guard isPresentAcknowledgementObserved else { return true }
+        return checkedOutDrawableCount < maximumDrawableCount
+    }
 }
 
 /// Threshold-gated diagnostics selection. Normal frames stay silent so the
@@ -176,6 +218,7 @@ nonisolated enum TimelineWaveformGPUSceneRenderExitReason: Int, CaseIterable,
     case residentLevelOutOfRange
     case duplicateSubmission
     case inFlightBackpressure
+    case presentedDrawableBackpressure
     case commandBufferUnavailable
     case drawableUnavailable
     case encoderUnavailable
@@ -191,6 +234,8 @@ nonisolated enum TimelineWaveformGPUSceneRenderExitReason: Int, CaseIterable,
         case .residentLevelOutOfRange: return "resident_level_out_of_range"
         case .duplicateSubmission: return "duplicate_submission"
         case .inFlightBackpressure: return "in_flight_backpressure"
+        case .presentedDrawableBackpressure:
+            return "presented_drawable_backpressure"
         case .commandBufferUnavailable: return "command_buffer_unavailable"
         case .drawableUnavailable: return "drawable_unavailable"
         case .encoderUnavailable: return "encoder_unavailable"
@@ -286,6 +331,28 @@ nonisolated final class TimelineWaveformGPUSceneRenderTelemetry: @unchecked
             )
         }
 
+        /// Drawables taken from the pool whose presentation the display server
+        /// has not acknowledged yet. This — not the GPU in-flight count — is
+        /// what decides whether `nextDrawable()` has a free slot to hand back.
+        var checkedOutDrawableCount: Int {
+            max(
+                0,
+                Int(
+                    clamping: Int64(drawableAcquiredCount)
+                        - Int64(drawablePresentAcknowledgedCount)
+                        - Int64(drawableDiscardedCount)
+                )
+            )
+        }
+
+        /// Whether this target ever delivers `addPresentedHandler`. The
+        /// Simulator SDK does not declare it, so presentation-based
+        /// backpressure must stay disarmed there instead of starving the
+        /// surface.
+        var isPresentAcknowledgementObserved: Bool {
+            drawablePresentAcknowledgedCount > 0
+        }
+
         func exitCount(
             _ reason: TimelineWaveformGPUSceneRenderExitReason
         ) -> Int {
@@ -311,7 +378,8 @@ nonisolated final class TimelineWaveformGPUSceneRenderTelemetry: @unchecked
         if state.exitCounts.indices.contains(reason.rawValue) {
             state.exitCounts[reason.rawValue] += 1
         }
-        if reason == .inFlightBackpressure {
+        if reason == .inFlightBackpressure
+            || reason == .presentedDrawableBackpressure {
             hasPendingCoalescedPresentation = true
         }
     }
@@ -319,8 +387,32 @@ nonisolated final class TimelineWaveformGPUSceneRenderTelemetry: @unchecked
     func admitsSubmission() -> Bool {
         lock.lock()
         defer { lock.unlock() }
-        return TimelineWaveformGPUSceneSubmissionPolicy.admitsSubmission(
+        return Self.admitsSubmission(state)
+    }
+
+    /// The denial reason, so a backpressured frame is distinguishable in the
+    /// field log from a frame the GPU queue itself refused. `nil` means admit.
+    func submissionDenialReason()
+        -> TimelineWaveformGPUSceneRenderExitReason? {
+        lock.lock()
+        defer { lock.unlock() }
+        guard TimelineWaveformGPUSceneSubmissionPolicy.admitsSubmission(
             inFlightFrameCount: state.inFlightFrameCount
+        ) else {
+            return .inFlightBackpressure
+        }
+        guard Self.admitsSubmission(state) else {
+            return .presentedDrawableBackpressure
+        }
+        return nil
+    }
+
+    private static func admitsSubmission(_ state: Snapshot) -> Bool {
+        TimelineWaveformGPUSceneSubmissionPolicy.admitsSubmission(
+            inFlightFrameCount: state.inFlightFrameCount,
+            checkedOutDrawableCount: state.checkedOutDrawableCount,
+            isPresentAcknowledgementObserved:
+                state.isPresentAcknowledgementObserved
         )
     }
 
@@ -388,10 +480,17 @@ nonisolated final class TimelineWaveformGPUSceneRenderTelemetry: @unchecked
     /// frame reached the screen, never that the frame the model published was
     /// the frame the screen showed — which is exactly the build 653 playback
     /// gate's question.
+    ///
+    /// Returns `true` when a backpressured input frame still owes the screen a
+    /// presentation and this acknowledgement is what freed the pool slot, so
+    /// the caller replays the newest retained packet. Without this the drawable
+    /// gate would have no way to reopen: the GPU completion that used to drive
+    /// the replay fires ~20 ms before the drawable comes back.
+    @discardableResult
     func recordPresented(
         latencyMilliseconds: Double,
         generation: UInt64 = 0
-    ) {
+    ) -> Bool {
         lock.lock()
         defer { lock.unlock() }
         state.drawablePresentAcknowledgedCount &+= 1
@@ -404,6 +503,13 @@ nonisolated final class TimelineWaveformGPUSceneRenderTelemetry: @unchecked
             state.maximumPresentedGenerationLag,
             max(0, lag)
         )
+        guard hasPendingCoalescedPresentation,
+              Self.admitsSubmission(state) else {
+            return false
+        }
+        hasPendingCoalescedPresentation = false
+        state.coalescedRenderRequestCount &+= 1
+        return true
     }
 
     /// Returns `true` when a backpressured input frame still owes the screen a
@@ -421,9 +527,7 @@ nonisolated final class TimelineWaveformGPUSceneRenderTelemetry: @unchecked
         state.lastCompletedLatencyMilliseconds = latencyMilliseconds
         state.inFlightFrameCount = max(0, state.inFlightFrameCount - 1)
         guard hasPendingCoalescedPresentation,
-              TimelineWaveformGPUSceneSubmissionPolicy.admitsSubmission(
-                inFlightFrameCount: state.inFlightFrameCount
-              ) else {
+              Self.admitsSubmission(state) else {
             return false
         }
         hasPendingCoalescedPresentation = false
@@ -1179,12 +1283,21 @@ final class TimelineWaveformGPUSceneUIView: UIView,
             telemetry.recordExit(.duplicateSubmission)
             return
         }
-        guard telemetry.admitsSubmission() else {
+        if let denial = telemetry.submissionDenialReason() {
             // IMPORTANT!! Never wait on the drawable pool from a main-actor
             // input callback. The newest packet is replayed from the next
-            // completion instead, so the surface still converges without a
-            // release-only update.
-            telemetry.recordExit(.inFlightBackpressure)
+            // completion (GPU queue) or presentation acknowledgement (drawable
+            // pool) instead, so the surface still converges without a
+            // release-only update. Blocking here would not put the waveform on
+            // screen any earlier — the pool is empty precisely because the
+            // display has not retired a frame yet — it would only hold the main
+            // actor, and with it every other lane of the same input frame.
+            switch denial {
+            case .inFlightBackpressure:
+                telemetry.recordExit(.inFlightBackpressure)
+            default:
+                telemetry.recordExit(.presentedDrawableBackpressure)
+            }
             return
         }
         guard let commandBuffer = commandQueue.makeCommandBuffer() else {
@@ -1391,12 +1504,18 @@ final class TimelineWaveformGPUSceneUIView: UIView,
         // The iOS Simulator SDK does not declare this MTLDrawable member, so
         // presentation acknowledgement is a physical-device measurement.
         let presentedGeneration = packet.generation
-        drawable.addPresentedHandler { [telemetry] _ in
-            telemetry.recordPresented(
+        drawable.addPresentedHandler { [telemetry, weak self] _ in
+            // The pool slot comes back here, not in the completed handler, so
+            // this is where a frame denied by drawable backpressure is replayed.
+            let needsCoalescedPresentation = telemetry.recordPresented(
                 latencyMilliseconds:
                     (CACurrentMediaTime() - encodeEndedAt) * 1_000,
                 generation: presentedGeneration
             )
+            guard needsCoalescedPresentation else { return }
+            DispatchQueue.main.async { [weak self] in
+                self?.renderLastPresentation()
+            }
         }
         #endif
         commandBuffer.addScheduledHandler { [telemetry] _ in
@@ -1587,6 +1706,19 @@ final class TimelineWaveformGPUSceneUIView: UIView,
             ),
             "unreturned_drawable_count": .int(
                 snapshot.unreturnedDrawableCount
+            ),
+            // Drawables still checked out of the pool. This is the quantity
+            // that decides whether `nextDrawable()` blocks; `in_flight_frames`
+            // only reports the GPU queue and reads 0 while the pool is empty.
+            "checked_out_drawable_count": .int(
+                snapshot.checkedOutDrawableCount
+            ),
+            "checked_out_drawable_limit": .int(
+                TimelineWaveformGPUSceneSubmissionPolicy
+                    .maximumDrawableCount
+            ),
+            "present_acknowledgement_observed": .bool(
+                snapshot.isPresentAcknowledgementObserved
             ),
             "scheduled_count": .int(Int(clamping: snapshot.scheduledCount)),
             "completed_count": .int(Int(clamping: snapshot.completedCount)),

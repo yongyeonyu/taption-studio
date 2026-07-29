@@ -221,6 +221,216 @@ final class TimelineWaveformGPUScenePresentationTests: XCTestCase {
         XCTAssertEqual(snapshot.exitCount(.inFlightBackpressure), 1)
     }
 
+    // MARK: - Build 665: drawable-pool backpressure (presentation, not GPU)
+
+    /// One full acquire -> submit -> present-request -> presented -> completed
+    /// cycle, in the order the physical device produces them.
+    private func recordSettledDrawableCycle(
+        _ telemetry: TimelineWaveformGPUSceneRenderTelemetry
+    ) {
+        telemetry.recordDrawableWait(milliseconds: 0.01, acquired: true)
+        _ = telemetry.recordSubmission()
+        telemetry.recordPresentRequested()
+        telemetry.recordPresented(latencyMilliseconds: 16.0)
+        _ = telemetry.recordCompleted(
+            latencyMilliseconds: 1.0,
+            didComplete: true
+        )
+    }
+
+    /// The GPU finishes in ~1 ms and the display acknowledges ~25 ms later, so
+    /// the drawable is still checked out long after the completion handler ran.
+    private func recordCompletedButUnpresentedDrawable(
+        _ telemetry: TimelineWaveformGPUSceneRenderTelemetry
+    ) {
+        telemetry.recordDrawableWait(milliseconds: 0.01, acquired: true)
+        _ = telemetry.recordSubmission()
+        telemetry.recordPresentRequested()
+        _ = telemetry.recordCompleted(
+            latencyMilliseconds: 1.0,
+            didComplete: true
+        )
+    }
+
+    func testSubmissionPolicyCountsDrawablesCheckedOutOfThePool() {
+        // Admitted while the pool still has a free drawable to hand back, so
+        // the waveform is never throttled below the display's own rate.
+        for checkedOut in 0..<TimelineWaveformGPUSceneSubmissionPolicy
+            .maximumDrawableCount {
+            XCTAssertTrue(
+                TimelineWaveformGPUSceneSubmissionPolicy.admitsSubmission(
+                    inFlightFrameCount: 0,
+                    checkedOutDrawableCount: checkedOut,
+                    isPresentAcknowledgementObserved: true
+                ),
+                "\(checkedOut) checked out still leaves a free drawable"
+            )
+        }
+        // Denied: every drawable is checked out, which is exactly the state
+        // where nextDrawable() blocks the main actor.
+        XCTAssertFalse(
+            TimelineWaveformGPUSceneSubmissionPolicy.admitsSubmission(
+                inFlightFrameCount: 0,
+                checkedOutDrawableCount:
+                    TimelineWaveformGPUSceneSubmissionPolicy
+                        .maximumDrawableCount,
+                isPresentAcknowledgementObserved: true
+            )
+        )
+        // The GPU-queue gate still applies on its own.
+        XCTAssertFalse(
+            TimelineWaveformGPUSceneSubmissionPolicy.admitsSubmission(
+                inFlightFrameCount: 2,
+                checkedOutDrawableCount: 0,
+                isPresentAcknowledgementObserved: true
+            )
+        )
+        // Fail open where presentation is never acknowledged (Simulator SDK
+        // has no addPresentedHandler): the surface must keep submitting.
+        XCTAssertTrue(
+            TimelineWaveformGPUSceneSubmissionPolicy.admitsSubmission(
+                inFlightFrameCount: 0,
+                checkedOutDrawableCount: 9,
+                isPresentAcknowledgementObserved: false
+            )
+        )
+    }
+
+    func testTelemetryDeniesSubmissionWhileCompletedFramesStayUnpresented() {
+        let telemetry = TimelineWaveformGPUSceneRenderTelemetry()
+        // Establish that this target acknowledges presentation at all.
+        recordSettledDrawableCycle(telemetry)
+        XCTAssertTrue(telemetry.admitsSubmission())
+        XCTAssertNil(telemetry.submissionDenialReason())
+
+        // Build 665 field shape, session DCAC50D2 /
+        // interaction_project_drag_100_waveform_settled: completed_latency_ms
+        // 0.45-1.47 with presented_latency_ms 21.6-26.4 and in_flight_frames 0
+        // on the same stall records.
+        for _ in 0..<TimelineWaveformGPUSceneSubmissionPolicy
+            .maximumDrawableCount {
+            recordCompletedButUnpresentedDrawable(telemetry)
+        }
+
+        let snapshot = telemetry.snapshot()
+        XCTAssertEqual(
+            snapshot.inFlightFrameCount,
+            0,
+            "the GPU queue is empty, which is why the shipped gate opened"
+        )
+        XCTAssertEqual(
+            snapshot.checkedOutDrawableCount,
+            TimelineWaveformGPUSceneSubmissionPolicy.maximumDrawableCount
+        )
+        XCTAssertTrue(snapshot.isPresentAcknowledgementObserved)
+        // Mutation detector: the shipped completion-only gate admits here, and
+        // that admission is what blocked the main actor for 5.06-6.46 ms
+        // (max 14.13) inside the synchronous drag input frame.
+        XCTAssertTrue(
+            TimelineWaveformGPUSceneSubmissionPolicy.admitsSubmission(
+                inFlightFrameCount: snapshot.inFlightFrameCount
+            ),
+            "the regression this pins is that the GPU-queue gate says yes"
+        )
+        XCTAssertFalse(
+            telemetry.admitsSubmission(),
+            "no drawable is free, so this input frame must not acquire one"
+        )
+        XCTAssertEqual(
+            telemetry.submissionDenialReason(),
+            .presentedDrawableBackpressure,
+            "the denial reason separates a full pool from a busy GPU queue"
+        )
+    }
+
+    func testPresentationAcknowledgementReplaysExactlyOneCoalescedFrame() {
+        let telemetry = TimelineWaveformGPUSceneRenderTelemetry()
+        recordSettledDrawableCycle(telemetry)
+        for _ in 0..<TimelineWaveformGPUSceneSubmissionPolicy
+            .maximumDrawableCount {
+            recordCompletedButUnpresentedDrawable(telemetry)
+        }
+        XCTAssertFalse(telemetry.admitsSubmission())
+        telemetry.recordExit(.presentedDrawableBackpressure)
+
+        // The GPU completion can no longer be what reopens the gate: both
+        // frames already completed. Only the presentation acknowledgement
+        // returns a drawable to the pool, so it owns the replay.
+        XCTAssertTrue(
+            telemetry.recordPresented(latencyMilliseconds: 25.0),
+            "the denied packet is replayed as soon as a drawable comes back"
+        )
+        XCTAssertFalse(
+            telemetry.recordPresented(latencyMilliseconds: 25.0),
+            "the replay is requested once, so acknowledgements cannot loop"
+        )
+
+        let snapshot = telemetry.snapshot()
+        XCTAssertEqual(
+            snapshot.checkedOutDrawableCount,
+            TimelineWaveformGPUSceneSubmissionPolicy.maximumDrawableCount - 2,
+            "two acknowledgements returned two drawables to the pool"
+        )
+        XCTAssertEqual(snapshot.coalescedRenderRequestCount, 1)
+        XCTAssertEqual(
+            snapshot.exitCount(.presentedDrawableBackpressure),
+            1
+        )
+        XCTAssertTrue(telemetry.admitsSubmission())
+    }
+
+    func testDrawableBackpressureStaysDisarmedWithoutPresentedHandler() {
+        // Simulator/unacknowledged target: acquired drawables never come back
+        // through addPresentedHandler. Failing closed here would freeze the
+        // waveform, so the gate must stay on the completion-only behavior.
+        let telemetry = TimelineWaveformGPUSceneRenderTelemetry()
+        for _ in 0..<5 {
+            recordCompletedButUnpresentedDrawable(telemetry)
+        }
+
+        let snapshot = telemetry.snapshot()
+        XCTAssertFalse(snapshot.isPresentAcknowledgementObserved)
+        XCTAssertEqual(snapshot.checkedOutDrawableCount, 5)
+        XCTAssertTrue(
+            telemetry.admitsSubmission(),
+            "an unacknowledged target keeps submitting instead of starving"
+        )
+        XCTAssertNil(telemetry.submissionDenialReason())
+    }
+
+    func testPresentedHandlerOwnsTheDrawablePoolReplay() throws {
+        let source = try sourceText(
+            "Taption/UI/Release/TimelineWaveformGPUScene.swift"
+        )
+        let presentedHandler = try XCTUnwrap(
+            source.range(of: "drawable.addPresentedHandler")
+        )
+        // The scheduled handler is the next statement after the presented
+        // handler closes, so this bounds the search to that closure alone: the
+        // replay inside `addCompletedHandler` further down must not satisfy it.
+        let nextStatement = try XCTUnwrap(
+            source.range(
+                of: "commandBuffer.addScheduledHandler",
+                range: presentedHandler.upperBound..<source.endIndex
+            )
+        )
+        let replay = try XCTUnwrap(
+            source.range(
+                of: "renderLastPresentation()",
+                range: presentedHandler.upperBound..<nextStatement.lowerBound
+            ),
+            "the drawable pool slot returns in the presented handler, so the "
+                + "coalesced replay has to be requested there"
+        )
+        XCTAssertLessThan(presentedHandler.lowerBound, replay.lowerBound)
+        XCTAssertTrue(
+            source.contains(
+                "telemetry.recordExit(.presentedDrawableBackpressure)"
+            ),
+            "a full drawable pool must be a named exit, not a silent wait"
+        )
+    }
+
     func testTelemetryCountsFailedCompletionsSeparately() {
         let telemetry = TimelineWaveformGPUSceneRenderTelemetry()
         _ = telemetry.recordSubmission()
