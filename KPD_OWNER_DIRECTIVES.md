@@ -123,15 +123,26 @@
 "표면 교체" 항목 포함(교체 전후 픽셀 동일성 — `TimelineSurfaceSwapParityTests`가 시작점).
 ⚠️ 매트릭스가 계약 1~16 축소 근거가 되면 안 됨. 각 칸은 측정으로 확정.
 
-### C-4. 자막 인덱스 재구축 억제
+### C-4. 자막 인덱스 재구축 억제 — **3항목 전부 종결** (`5b2471977`)
 
-자료구조(`FrameClockSegmentIndex`)는 구현·목표 달성(조회 0.0435ms). **문제는 재구축**:
-한 세션 107회 / 미완료 17회.
+문서 숫자가 코드보다 뒤처져 있었다. 663~666 실기기 로그 재측정:
 
-- [ ] 증분 갱신 — 자막 1개 편집에 646개 통째 재구축 금지. timing-only 보존 경로가
-      실제로 타는지 계측
-- [ ] `rebuild_reason` 추가 (현재 결과만 기록, 원인 없음)
-- [ ] 미완료 17회 조사
+| | 문서(구 사이클) | 지금 |
+|---|---|---|
+| 전량 재구축 | 107회/세션 | 세션당 최대 **6회** (n=55, p50 0.175ms / max 6.269ms) |
+| 미완료 | 17회 | **0** (60 started → 57 completed + 3 dropped) |
+| `rebuild_reason` | "없음" | **이미 존재** (12종 + 히스토그램 상시 동봉) |
+
+- **예산 위반 아님**: 55건 전부 `is_playing=false`·`is_interaction_active=false`·
+  `is_timeline_drag_active=false`. 최대치 6.269ms는 686자막 인식 스트리밍 publish 1건으로 제스처 밖이다.
+  `suppressed_rows_since_last`가 전부 0이라 레이트리밋이 숨긴 재구축도 없다.
+- **미완료 17회 = 계측 결함이었고 이미 수정됨**. 지금 남은 비대칭은 반대 방향(터미널만 있고
+  `started` 없는 50건)이고 전부 `drop_reason=cancelled`, 즉 250ms 디바운스가 잡아먹은 스케줄이다.
+- **증분 갱신은 이미 구현돼 있었다**(`replacingText` / `replacingContiguousEntries` / `rebuildingTail`).
+  없던 것은 **타이밍 편집 경로의 회귀 핀**이었고 그걸 추가했다(경계 조정·20스텝 드래그 커밋·분할·병합).
+
+- [ ] 잔여 1건: **실기기에서 자막 타이밍 편집 1회**. 663~666 로그에 타이밍 편집이 **0건**이라
+      (하네스가 내비게이션 드래그·인식만 수행) 위 증명은 전부 시뮬레이터 유닛이다
 
 ### C-5. NLE 구조 재검토 — 마지막 단계
 
@@ -148,7 +159,9 @@
 - [ ] 과거 Metal 테스트 범위 확인 (웨이브폼만인지 전체인지 — 전자면 "무효" 판정 미성립)
 - [x] ~~`content_width` 비례 계산 탐색~~ → **반증(665)**. 100% 줌에서 `visible_peak_count`는 오히려 **감소**하고(774 vs 저줌 5,750), 드래그 구간 `timeline_frame_x_cache_rebuild` 0건, 재머티리얼라이즈도 줌 변경당 1건뿐이다. 폭 비례 CPU 순회는 없다.
       진짜 원인은 **드로어블 백프레셔 게이트가 GPU 완료를 세고 표시 확인을 안 센 것**(`1e1de14e1`) — 완료 0.45~1.47ms vs 표시 21.6~26.4ms로 게이트가 ~20ms 일찍 열려 `nextDrawable()`이 메인스레드를 막았다
-- [ ] **남은 질문**: content_width 960,000pt에서 **표시 지연 자체가 25ms**인 컴포지터 측 이유. 1e1de14e1은 그 지연을 입력 스레드에서 떼어낼 뿐 줄이지 않는다
+- [ ] **남은 질문**: 표시 지연 21.6~26.4ms의 이유. **"content_width 960,000pt 때문"이라는 전제부터 틀렸다** — 665 세션 `DCAC50D2-…` 13개 레코드에서 지연은 폭이 아니라 **`drawable_wait_ms`와 1:1로 갈린다**(대기 5.06~6.46 → 지연 21.6~26.4 / 대기 0.005~0.29 → 지연 14.7~16.0, 예외 0건). `completed_latency_ms`는 양쪽 모두 0.45~1.47로 **GPU 비용은 동일**하고, 지연 값은 `first_input_resolved_display_interval_ms=8.338`의 **정수배**(2×=16.68, 3×=25.01)에만 앉는다. 즉 컴포지터가 비싸진 게 아니라 **제출이 리프레시 데드라인을 넘겨 한 리프레시를 통째로 밀린 것**이다. 부수 반증: fit 줌(1,366pt)에서도 CPU 99.2% 구간에 같은 스톨·19.56ms가 났다
+      - 반증된 후보: **드로어블 크기**(`drawable_width/height=2732×144`가 content_width 1,366·94,639·288,616 전부에서 동일 — `drawableSize = bounds×scale`, `TimelineWaveformGPUScene.swift:962`), **960,000pt 레이어**(리테인드 창 = `min(contentWidth, viewportWidth×4)` = 5,464pt, `TimelineTrackHostView.swift:1049`; 유일하게 contentWidth 폭인 밀도 띠 컨테이너는 `presentation=individual_blocks`·`band_count=0`으로 비활성), **줌 전용 오프스크린 합성**(타임라인 레인에 `shouldRasterize=true`·줌 조건부 마스크 없음)
+      - 계측 추가(667 필요): `presented_step_ms`·`presented_step_min_ms`·`presented_submit_phase_ms` — `MTLDrawable.presentedTime` 기반 실제 리프레시 격자. **판정식**: 지연이 `presented_step_min_ms` 정확히 1배 늘 때 `presented_submit_phase_ms`도 같은 폭으로 늘면 데드라인 미스(= `1e1de14e1`로 이미 해소), 위상이 그대로인데 지연만 늘면 컴포지터 비용
 - [ ] CPU 측 `Int32`/`Float` 좁은 타입 전수 조사 (GPU는 대상 아님 — Metal double 미지원)
 - 판정: 성능 수치가 아니라 **계약 1~16 무위반 + 합격 기준 전 항목 0**. 실기기만 인정
 
