@@ -433,8 +433,26 @@ nonisolated enum SubtitleEditorScrubTranscriptFollowPolicy {
         return activeSubtitleID ?? activeSubtitleSegmentID
     }
 
+    /// Owner (2026-07-29): "무음세그먼트도 편집/일반 모드에서 자막에디터 하이라이트
+    /// 되게 해줘".
+    ///
+    /// IMPORTANT!! The retained transcript is the ALWAYS-ON editor surface in
+    /// both normal and edit mode (`SubtitleEditorScrubSurfacePromotionPolicy`),
+    /// so this gate was the one thing suppressing the silence highlight
+    /// everywhere. The gap appearance itself already exists and is distinct
+    /// from a caption's: silence paints `selectedGapFill`/`selectedGapStroke`
+    /// (the same yellow the timeline strip gives an active silence block) while
+    /// a caption paints `rowSelectionFill`/`accentPrimary`. Enabling the chrome
+    /// also lifts the row's gap actions (분할 / 추가 / Del) out of their dimmed
+    /// state, matching the shipping SwiftUI silence row, which keys the very
+    /// same controls off `selectionChromeRole == .selected`.
+    ///
+    /// Highlight only — the gap row's TAP behaviour is unchanged
+    /// (`SubtitleEditorTapGesturePolicy` still resolves `.select` and never
+    /// begins text editing on a gap).
     static func drawsSelectionChrome(isGap: Bool) -> Bool {
-        !isGap
+        _ = isGap
+        return true
     }
 
     @MainActor

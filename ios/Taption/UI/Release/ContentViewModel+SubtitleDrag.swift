@@ -919,8 +919,6 @@ extension ContentViewModel {
         contextReadyAt = ProcessInfo.processInfo.systemUptime
         if applyTabTimingSilenceBridgeIfNeeded(
             source: source,
-            rows: rows,
-            ranges: ranges,
             playheadFrame: playheadFrame,
             fps: fps
         ) {
@@ -1079,41 +1077,113 @@ private extension ContentViewModel {
         let distanceFrames: Int
     }
 
-    struct TabTimingSilenceBridge {
-        let rows: [SubtitleSegment]
-        let leftSegmentID: UUID
-        let rightSegmentID: UUID
-        let removedGapIDs: [UUID]
-    }
-
+    /// Owner (2026-07-29): "[자막][무음][자막] 인 경우 무음세그먼트에서 `I` 아이콘을
+    /// 누르면 양쪽 자막이 현재 플레이해드에 맞춰지게 수정".
+    ///
+    /// IMPORTANT!! Timing alignment changes visible timeline truth, and this
+    /// branch changes TWO captions at once, so it must stay a single commit:
+    /// one `subtitles` assignment plus one `registerSubtitleEdit`, or undo
+    /// would need two presses to restore the pair.
+    ///
+    /// The silence is resolved through `SilenceGapPlayheadPolicy` — the same
+    /// projected rows and gap-inclusive frame projection that publish the
+    /// editor highlight. The previous implementation walked the RAW document
+    /// instead, where ordinary silence between two captions is not a row at
+    /// all, so it only ever fired on documents whose silence had been persisted
+    /// by a split/delete. Highlighted silence and aligned silence are now the
+    /// same row by construction.
+    ///
+    /// One-sided silence (before the first caption / after the last) is
+    /// deliberately NOT bridged: with only one neighbour there is no pair to
+    /// close, so it falls through to the existing nearest-edge alignment.
     func applyTabTimingSilenceBridgeIfNeeded(
         source: String,
-        rows: [SubtitleSegment],
-        ranges: [UUID: SubtitleBoundaryFrameRange],
         playheadFrame: Int,
         fps: Double
     ) -> Bool {
-        guard let bridge = Self.tabTimingSilenceBridge(
-            rows: rows,
-            ranges: ranges,
-            playheadFrame: playheadFrame,
-            fps: fps
+        guard let gap = silenceGapAtPlayhead(
+            using: timelineDerivedState(),
+            playheadFrame: playheadFrame
+        ),
+        gap.bridgesTwoSubtitles,
+        let leftSegmentID = gap.precedingSubtitleID,
+        let rightSegmentID = gap.followingSubtitleID,
+        // Fail closed: only retime when the playhead provably grows BOTH
+        // captions, so this branch can never author a zero-length caption.
+        SilenceGapPlayheadPolicy.alignmentGrowsBothCaptions(
+            leftEndFrame: gap.gapStartFrame,
+            rightStartFrame: gap.gapEndFrame,
+            playheadFrame: playheadFrame
         ) else {
             return false
         }
 
         let before = subtitles
-        guard bridge.rows != before else { return false }
+        guard let leftOffset = before.firstIndex(where: { $0.id == leftSegmentID }),
+              let rightOffset = before.firstIndex(where: { $0.id == rightSegmentID }),
+              leftOffset < rightOffset else {
+            return false
+        }
 
-        subtitles = preservingSubtitlePersistentIndices(bridge.rows, basedOn: before)
-        selectedSubtitleID = bridge.leftSegmentID
+        let normalizedFPS = FrameClockSync.normalizeFPS(fps)
+        // Persisted silence rows inside the pair (a split/delete materialized
+        // them) disappear with the gap they describe. Synthesized silence has
+        // no row to remove — closing the two captions is enough.
+        let removedGapIDs = before[(leftOffset + 1)..<rightOffset]
+            .filter(\.isGap)
+            .map(\.id)
+        let removedGapIDSet = Set(removedGapIDs)
+
+        var adjusted: [SubtitleSegment] = []
+        adjusted.reserveCapacity(before.count - removedGapIDSet.count)
+        for segment in before {
+            if removedGapIDSet.contains(segment.id) {
+                continue
+            }
+            // 계약 8: retime through the FRAME-native seam. The seconds seam's
+            // `+0.1 s` minimum duration is fps-dependent and would push a short
+            // caption's edge off the frame grid — past the playhead the owner
+            // asked both captions to land on.
+            if segment.id == leftSegmentID {
+                adjusted.append(
+                    segment.updatingTiming(
+                        startFrame: FrameClockSync.frame(
+                            for: segment.start,
+                            fps: normalizedFPS
+                        ),
+                        endFrame: playheadFrame,
+                        fps: normalizedFPS
+                    )
+                )
+            } else if segment.id == rightSegmentID {
+                adjusted.append(
+                    segment.updatingTiming(
+                        startFrame: playheadFrame,
+                        endFrame: FrameClockSync.frame(
+                            for: segment.end,
+                            fps: normalizedFPS
+                        ),
+                        fps: normalizedFPS
+                    )
+                )
+            } else {
+                adjusted.append(segment)
+            }
+        }
+        let resolvedRows = removedGapIDs.isEmpty
+            ? adjusted
+            : SubtitleTimelineRows.renumber(adjusted)
+        guard resolvedRows != before else { return false }
+
+        subtitles = preservingSubtitlePersistentIndices(resolvedRows, basedOn: before)
+        selectedSubtitleID = leftSegmentID
         registerSubtitleEdit(before: before)
         statusMessage = AppUIStrings.segmentBoundaryAdjustedMessage
         logAutomation(
             "subtitle_tab_timing_requested",
             fields: [
                 "source": .string(source),
-                "target_segment_id": .string(bridge.leftSegmentID.uuidString),
+                "target_segment_id": .string(leftSegmentID.uuidString),
                 "target_edge": .string(SubtitleBoundaryEdge.end.rawValue),
                 "target_behavior": .string(SubtitleBoundaryDragBehavior.pairedBoundary.rawValue),
                 "target_reason": .string("silence_bridge"),
@@ -1125,65 +1195,20 @@ private extension ContentViewModel {
             "subtitle_tab_timing_silence_bridge_applied",
             fields: [
                 "source": .string(source),
-                "left_segment_id": .string(bridge.leftSegmentID.uuidString),
-                "right_segment_id": .string(bridge.rightSegmentID.uuidString),
-                "removed_gap_ids": .string(AutomationLogger.idList(bridge.removedGapIDs)),
-                "removed_gap_count": .int(bridge.removedGapIDs.count),
+                "left_segment_id": .string(leftSegmentID.uuidString),
+                "right_segment_id": .string(rightSegmentID.uuidString),
+                "gap_segment_id": .string(gap.gapSegmentID.uuidString),
+                "gap_start_frame": .int(gap.gapStartFrame),
+                "gap_end_frame": .int(gap.gapEndFrame),
+                "removed_gap_ids": .string(AutomationLogger.idList(removedGapIDs)),
+                "removed_gap_count": .int(removedGapIDs.count),
                 "playhead_frame": .int(playheadFrame),
                 "before_count": .int(before.count),
-                "after_count": .int(bridge.rows.count),
+                "after_count": .int(resolvedRows.count),
                 "status": .string("ok")
             ]
         )
         return true
-    }
-
-    static func tabTimingSilenceBridge(
-        rows: [SubtitleSegment],
-        ranges: [UUID: SubtitleBoundaryFrameRange],
-        playheadFrame: Int,
-        fps: Double
-    ) -> TabTimingSilenceBridge? {
-        guard rows.contains(where: \.isGap) else { return nil }
-        let normalizedFPS = FrameClockSync.normalizeFPS(fps)
-        var leftIndex: Int?
-
-        for index in rows.indices {
-            if rows[index].isGap { continue }
-
-            if let left = leftIndex {
-                let gapRange = (left + 1)..<index
-                let gapRows = rows[gapRange].filter(\.isGap)
-                if !gapRows.isEmpty,
-                   let leftFrameRange = ranges[rows[left].id],
-                   let rightFrameRange = ranges[rows[index].id],
-                   leftFrameRange.endFrame <= playheadFrame,
-                   playheadFrame <= rightFrameRange.startFrame {
-                    let playheadTime = FrameClockSync.time(for: playheadFrame, fps: normalizedFPS)
-                    let gapIDs = Set(gapRows.map(\.id))
-                    let adjusted = rows.compactMap { segment -> SubtitleSegment? in
-                        if gapIDs.contains(segment.id) {
-                            return nil
-                        }
-                        if segment.id == rows[left].id {
-                            return segment.updatingTiming(start: segment.start, end: playheadTime)
-                        }
-                        if segment.id == rows[index].id {
-                            return segment.updatingTiming(start: playheadTime, end: segment.end)
-                        }
-                        return segment
-                    }
-                    return TabTimingSilenceBridge(
-                        rows: SubtitleTimelineRows.renumber(adjusted),
-                        leftSegmentID: rows[left].id,
-                        rightSegmentID: rows[index].id,
-                        removedGapIDs: gapRows.map(\.id)
-                    )
-                }
-            }
-            leftIndex = index
-        }
-        return nil
     }
 
     static func resolveTabTimingTarget(
