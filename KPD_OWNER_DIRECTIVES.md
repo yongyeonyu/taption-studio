@@ -47,3 +47,52 @@
 - 에이전트 **스테이징 금지** — 스테이징된 것은 다음 커밋에 딸려 들어감
 - 공유 워크트리 커밋 = **격리 워크트리 HEAD 빌드 증명 후 푸시**
 - 범프 시 `versionMatchesCurrentReleaseCheckpoint()` 4리터럴 + 릴리스 노트 헤더 형식
+
+---
+
+# 🔁 덱스 인수인계 (세션 단절 대비 — 매 랜딩마다 갱신, 이 절이 있으면 KPD 세션이 끊겨도 여기서 이어라)
+
+## 현재 좌표 (2026-07-30 02:40)
+
+| 대상 | 상태 |
+|---|---|
+| 아이패드 | **01.06.38 (670)** 설치됨. ⚠️ **더블탭 셔틀 = 크래시** (아래 참조). 나머지는 사용 가능 |
+| `origin/main` | `70830557e` (670 범프) — ⚠️ **이 커밋의 pbxproj는 stale(01.06.36/668)**. 버전 게이트가 막는 게 정상이다. 정정 커밋은 로컬에 있음 |
+| 로컬 `main` | origin +7~8 커밋. **671 대기물 전부 포함** (아래 목록) |
+| 빌드 락 | `/tmp/.taption-build.lock` — `ios/Scripts/build_lock.sh` 사용 (owner.pid 기록, 죽은 주인 자동 회수) |
+
+## 671 컷 절차 (크래시 트랙 수거 후 그대로 실행)
+
+1. **크래시 트랙 수거**: 미커밋 4파일 — `ios/Taption/UI/Release/TimelinePlayheadView.swift`, `ios/Taption/UI/Release/TrackpadShuttleAudioPlayer.swift`, `ios/Taption/UX/Release/PlayheadKnobShapePolicy.swift`, `ios/TaptionTests/UX/TrackpadShuttleAudioAndKnobShapeTests.swift`. 크래시 원인=`setRate(_:time:atHostTime:)` 호출에 `automaticallyWaitsToMinimizeStalling=false` 전제 누락(크래시 리포트 `scratchpad/log670/crashes/*.ips` 3장, 스택: `TrackpadShuttleController.synchronizeAudio` → `TrackpadShuttleAudioPlayer.setShuttleAudio`). 수정 방향: 전제 설정 + 호출 전 3중 검증(currentItem 존재/CMTime 유효/readyToPlay) + **무음 폴백**(오디오 실패해도 셔틀 프레임 이동은 계속). xcresult 실행 개수·뮤테이션 확인 후 커밋.
+2. **격리 검증**: `git worktree add --detach /tmp/kpd-headcheck HEAD` → generic/platform=iOS 빌드 exit 0 확인. **공유 트리 빌드 통과는 증명이 아니다** — 미커밋 파일이 가리는 어긋남이 오늘 5번 나왔다.
+3. **범프**: `AppVersion.swift`(current/initialBuildNumber) + **`ios/taption.xcodeproj/project.pbxproj` ← 반드시 소문자 경로로 add** + `ios/TaptionTests/TaptionTests.swift` 4리터럴 + `docs/release_notes/RELEASE_v01.06.39.md`(헤더: `# Taption 01.06.39 (671)` + `- Release app version:` 3줄 형식 필수). `bash ios/Scripts/validate_version.sh` 통과 확인.
+4. 커밋 → 푸시 → 기기 빌드(`-derivedDataPath /tmp/taption-device-dd` 전용 경로) → `xcrun devicectl device install app --device 4CEC6BE9-...`.
+5. 푸시 후 **KPD 쪽 xcodebuild 전부 정지** → 덱스 사이클 창. 이 문서에서 랜딩분 삭제.
+
+## 671에 이미 커밋된 것 (로컬)
+
+pbxproj 정정 · 저장 버튼 A안(라벨↔동작 계약 테스트 포함) · 하단 로그 중앙 정렬 · 화자 이름·이모지 + S4 동등화 실체화 · `?` 3개 배선 완성 + 파일명 두 줄(레일 32→48) · 추적문서 정리
+
+## 진행 중 트랙 (에이전트, 결과 미수거 시 코드가 워크트리에 남는다)
+
+| 트랙 | 파일 | 상태 |
+|---|---|---|
+| 셔틀 크래시+초록콩 | 위 4파일 | 테스트 실행 재개시킴 — xcresult 수거 대기 |
+| 홈 썸네일 콜드스타트 | 미정(신규) | 착수 직후. 가설: 사진보관함 소스 프로젝트는 완전종료 시 임시작업공간이 비워져 미디어 실파일 부재 → 홈 포스터 조용히 실패. 방향: **저장 시 사이드카에 포스터 JPEG 굽기**(a안) + 계측 추가. `HomeRecentProjectRowMetadata.swift`·`ContentViewModel+FCPXMLSave.swift` 부근 |
+
+## 검증 백로그 (덱스 사이클에서)
+
+- `handoff/pending-tests.md` 100여 행 + 이번 밤 추가분: 셔틀 S1~S12/P1~P6/R1~R2(오디오·촉각은 실기기 전용), 키보드 재현 A/B/C(5초 래치 만료 후 판정), 볼륨 드래그(`uikit_pan_began` 찍히고 scrub 0건), 무음 하이라이트·`I` 양쪽, 텍스트 선명도(유휴 vs 핀치 대조), 파형 present-mode A/B(`AISS_METAL_PRESENT_MODE=a`)
+- 화이트모드 실기기 스틸 0장 문제 — `screenshot-requests.md` 다수 대기
+
+## 오너 아침 결정 6건
+
+위 "⏰ 오너 결정 대기" 절 참조 (셔틀 오디오 컷오프/역방향 무음/반전 제외/정밀 감속/챕터 팝업/홈 미디어세션 썸네일)
+
+## 세션 운영 규칙 (오너 확정)
+
+- 질문은 **객관식, 쉽고 자세한 설명** / 애매하면 안전한 쪽 + 되돌리기 쉬운 상수 + 결정 목록 기록
+- 모델: 기계적=가벼움, 표준=중간, 원인 미상 디버깅만 무거움 (Agent model 파라미터로 지정)
+- 커밋 단위 작게, 로컬↔origin 동기 유지, **랜딩분은 이 문서에서 삭제**
+- 에이전트: 커밋·스테이징 금지 / xcresult 실행 개수 증명(Swift Testing 셀렉터 괄호) / 뮤테이션 검출 / "모니터 대기" 턴 종료 금지(침묵 정지 패턴 — pgrep+mtime으로 확인 후 구체 사실 담아 재개)
+- 실기기: 오너 사용 중 점유 금지, 야간은 덱스 전용. 로그 회수: `xcrun devicectl device copy from ... --source tmp/TaptionTemporaryWorkspace/Diagnostics/Automation/latest.jsonl`, 크래시: `--domain-type systemCrashLogs`
