@@ -39,6 +39,7 @@ nonisolated enum NLEClipKeyboardCommand: String, Equatable, Sendable {
 }
 
 struct GlobalKeyboardShortcutView: UIViewRepresentable {
+    @Environment(\.appUILocalization) private var appUILocalization
     let isEditing: Bool
     let isPlaying: Bool
     let editorModeDescription: String
@@ -90,6 +91,7 @@ struct GlobalKeyboardShortcutView: UIViewRepresentable {
         let _ = logKeyboardLifecycleFunction()
         uiView.isEditingText = isEditing
         uiView.isPlaying = isPlaying
+        uiView.shortcutLocalization = appUILocalization
         uiView.editorModeDescription = editorModeDescription
         uiView.suppressesFocusAcquisitionForKeyboardDismissal =
             suppressesFocusAcquisitionForKeyboardDismissal
@@ -360,6 +362,9 @@ final class GlobalKeyboardShortcutResponder: UIView {
     var onSpecialButtonShortcut: ((_ button: SpecialButtonCatalog) -> Void)?
     var isEditingText = false
     var isPlaying = false
+    /// Language for the ⌘-HUD `discoverabilityTitle`s. Same catalog + same
+    /// localisation keys the help sheet uses.
+    var shortcutLocalization: AppUILocalization = .english
     var editorModeDescription = "unknown"
     var suppressesFocusAcquisitionForKeyboardDismissal = false
     var firstResponderProbe: () -> GlobalKeyboardFirstResponderProbe = {
@@ -392,87 +397,67 @@ final class GlobalKeyboardShortcutResponder: UIView {
         return true
     }
 
-    override var keyCommands: [UIKeyCommand]? {
-        var commands = [
-            UIKeyCommand(input: UIKeyCommand.inputEscape, modifierFlags: [], action: #selector(escapePressed)),
-            UIKeyCommand(input: "z", modifierFlags: [.command], action: #selector(undoSubtitleEditPressed)),
-            UIKeyCommand(input: "z", modifierFlags: [.command, .shift], action: #selector(redoSubtitleEditPressed)),
-            UIKeyCommand(input: "y", modifierFlags: [.command], action: #selector(redoSubtitleEditPressed)),
-            UIKeyCommand(input: "b", modifierFlags: [.command], action: #selector(splitNLEClipPressed)),
-            UIKeyCommand(input: "[", modifierFlags: [.alternate], action: #selector(trimNLEClipLeadingPressed)),
-            UIKeyCommand(input: "]", modifierFlags: [.alternate], action: #selector(trimNLEClipTrailingPressed)),
-            UIKeyCommand(
-                input: UIKeyCommand.inputLeftArrow,
-                modifierFlags: [.command, .alternate],
-                action: #selector(moveNLEClipPreviousPressed)
-            ),
-            UIKeyCommand(
-                input: UIKeyCommand.inputRightArrow,
-                modifierFlags: [.command, .alternate],
-                action: #selector(moveNLEClipNextPressed)
-            )
-        ]
-        for command in commands {
-            command.wantsPriorityOverSystemBehavior = true
+    /// Binding id → the `@objc` handler on this responder.
+    ///
+    /// The chords themselves are NOT here — they live once in
+    /// `KeyboardShortcutCatalog`. This table only says which method a catalog
+    /// binding calls. `GlobalKeyboardShortcutCatalogWiringTests` asserts these
+    /// keys equal `KeyboardShortcutCatalog.bindingIDs(host: .global)` exactly, so
+    /// a binding added to the catalog without a selector — or a selector orphaned
+    /// after a binding is deleted — fails a test instead of silently dying.
+    static func selector(forBindingID id: String) -> Selector? {
+        switch id {
+        case "global.escape": return #selector(escapePressed)
+        case "global.undo": return #selector(undoSubtitleEditPressed)
+        case "global.redo": return #selector(redoSubtitleEditPressed)
+        case "global.redo_alias": return #selector(redoSubtitleEditPressed)
+        case "global.split_clip": return #selector(splitNLEClipPressed)
+        case "global.trim_clip_leading": return #selector(trimNLEClipLeadingPressed)
+        case "global.trim_clip_trailing": return #selector(trimNLEClipTrailingPressed)
+        case "global.move_clip_previous": return #selector(moveNLEClipPreviousPressed)
+        case "global.move_clip_next": return #selector(moveNLEClipNextPressed)
+        case "global.split_popup_left": return #selector(splitPlayheadLeftPressed)
+        case "global.split_popup_right": return #selector(splitPlayheadRightPressed)
+        case "global.split_popup_confirm": return #selector(splitConfirmPressed)
+        case "global.merge_popup_left": return #selector(subtitleMergePopupLeftPressed)
+        case "global.merge_popup_right": return #selector(subtitleMergePopupRightPressed)
+        case "global.merge_popup_up": return #selector(subtitleMergePopupUpPressed)
+        case "global.merge_popup_down": return #selector(subtitleMergePopupDownPressed)
+        case "global.merge_popup_confirm": return #selector(subtitleMergePopupConfirmPressed)
+        case "global.space": return #selector(spacebarPressed)
+        default: return nil
         }
+    }
+
+    private func catalogCommands(
+        availability: KeyboardShortcutCatalog.Availability
+    ) -> [UIKeyCommand] {
+        KeyboardShortcutCatalog
+            .keyCommandSpecs(host: .global, availability: availability)
+            .compactMap { spec in
+                guard let action = Self.selector(forBindingID: spec.id) else { return nil }
+                return KeyboardShortcutCommandFactory.makeCommand(
+                    spec: spec,
+                    action: action,
+                    localization: shortcutLocalization
+                )
+            }
+    }
+
+    override var keyCommands: [UIKeyCommand]? {
+        var commands = catalogCommands(availability: .always)
         guard !isEditingText || isSubtitleSplitPopupPresented || isSubtitleMergePopupPresented else {
             return commands
         }
         if isSubtitleSplitPopupPresented {
-            let left = UIKeyCommand(
-                input: UIKeyCommand.inputLeftArrow,
-                modifierFlags: [],
-                action: #selector(splitPlayheadLeftPressed)
-            )
-            let right = UIKeyCommand(
-                input: UIKeyCommand.inputRightArrow,
-                modifierFlags: [],
-                action: #selector(splitPlayheadRightPressed)
-            )
-            let confirm = UIKeyCommand(
-                input: "\r",
-                modifierFlags: [],
-                action: #selector(splitConfirmPressed)
-            )
-            left.wantsPriorityOverSystemBehavior = true
-            right.wantsPriorityOverSystemBehavior = true
-            confirm.wantsPriorityOverSystemBehavior = true
-            commands.append(contentsOf: [left, right, confirm])
+            commands.append(contentsOf: catalogCommands(availability: .subtitleSplitPopup))
             return commands
         }
         if isSubtitleMergePopupPresented {
-            let left = UIKeyCommand(
-                input: UIKeyCommand.inputLeftArrow,
-                modifierFlags: [],
-                action: #selector(subtitleMergePopupLeftPressed)
-            )
-            let right = UIKeyCommand(
-                input: UIKeyCommand.inputRightArrow,
-                modifierFlags: [],
-                action: #selector(subtitleMergePopupRightPressed)
-            )
-            let up = UIKeyCommand(
-                input: UIKeyCommand.inputUpArrow,
-                modifierFlags: [],
-                action: #selector(subtitleMergePopupUpPressed)
-            )
-            let down = UIKeyCommand(
-                input: UIKeyCommand.inputDownArrow,
-                modifierFlags: [],
-                action: #selector(subtitleMergePopupDownPressed)
-            )
-            let confirm = UIKeyCommand(
-                input: "\r",
-                modifierFlags: [],
-                action: #selector(subtitleMergePopupConfirmPressed)
-            )
-            for command in [left, right, up, down, confirm] {
-                command.wantsPriorityOverSystemBehavior = true
-            }
-            commands.append(contentsOf: [left, right, up, down, confirm])
+            commands.append(contentsOf: catalogCommands(availability: .subtitleMergePopup))
             return commands
         }
-        commands.append(UIKeyCommand(input: " ", modifierFlags: [], action: #selector(spacebarPressed)))
+        commands.append(contentsOf: catalogCommands(availability: .interactiveOnly))
         return commands
     }
 

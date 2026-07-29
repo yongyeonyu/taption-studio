@@ -45,12 +45,13 @@ struct HelpScreenView: View {
         isBetaMode: Bool = true,
         onClose: @escaping () -> Void
     ) {
-        let filteredTopics = topics.filter { topic in
-            if topic.id == "help-voice" {
-                return isBetaMode
+        let filteredTopics = ContextHelpTopicPolicy.mainScreenTopics(topics)
+            .filter { topic in
+                if topic.id == "help-voice" {
+                    return isBetaMode
+                }
+                return true
             }
-            return true
-        }
         self.topics = filteredTopics
         self.versionLabel = versionLabel
         self.language = language
@@ -634,7 +635,11 @@ private struct HelpTranslationEntry {
     }
 }
 
-private struct HelpTopicDetailView: View {
+/// Shared slide renderer: the numbered image+description cards. Internal (not
+/// private) because the trackpad / ruler `?` popups render the very same topic
+/// shape — one renderer means the owner's screenshots land identically in the
+/// Help screen and in the context popups.
+struct HelpTopicDetailView: View {
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     let topic: HelpTopic
 
