@@ -1119,14 +1119,29 @@ struct SubtitleEditorScrollViewResolver: UIViewRepresentable {
     private final class ResolverView: UIView {
         var onResolveScrollView: ((UIScrollView) -> Void)?
 
+        // IMPORTANT!! Observation scope only — the probe pushes a name and pops
+        // it, and nothing in this path reads the phase, so the resolve order is
+        // byte-for-byte what it was. Left unwrapped, these two entry points
+        // reported `none` (= "not in a view update") while being the most
+        // likely violator: SwiftUI installs a representable's view from inside
+        // its own update/layout pass, so a state write reached from here is a
+        // view-update write that the probe was silently classifying as clean.
         override func didMoveToSuperview() {
             super.didMoveToSuperview()
-            resolveIfNeeded()
+            SubtitleEditorScrollNotificationPhaseProbe.withPhase(
+                .scrollResolverDidMoveToSuperview
+            ) {
+                resolveIfNeeded()
+            }
         }
 
         override func didMoveToWindow() {
             super.didMoveToWindow()
-            resolveIfNeeded()
+            SubtitleEditorScrollNotificationPhaseProbe.withPhase(
+                .scrollResolverDidMoveToWindow
+            ) {
+                resolveIfNeeded()
+            }
         }
 
         override func layoutSubviews() {

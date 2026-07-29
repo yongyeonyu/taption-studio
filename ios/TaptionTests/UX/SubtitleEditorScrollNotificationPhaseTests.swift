@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import Testing
 import UIKit
 @testable import Taption
@@ -278,6 +279,343 @@ struct SubtitleEditorScrollNotificationPhaseTests {
             SubtitleEditorScrollNotificationPhaseProbe.lastInViewUpdateSource
                 == .liveScroll
         )
+        SubtitleEditorScrollNotificationPhaseProbe.resetForTesting()
+    }
+
+    // MARK: - Fail-closed attribution (664/665 read PASS off a hardcoded `ok`)
+
+    /// The verdict rule itself: `in_view_update: false` is only a measurement
+    /// when the probe entered at least one named phase in that window.
+    @Test func PolicyReportsUnprovenWhenTheWindowHadNoPhaseCoverage() {
+        #expect(
+            SubtitleEditorScrollNotificationPhasePolicy
+                .handoffWriteAttributionStatus(
+                    isInViewUpdate: false,
+                    phaseEntryCountInWindow: 0
+                ) == .unprovenNoPhaseCoverage
+        )
+        #expect(
+            SubtitleEditorScrollNotificationPhasePolicy
+                .handoffWriteAttributionStatus(
+                    isInViewUpdate: false,
+                    phaseEntryCountInWindow: 1
+                ) == .ok
+        )
+        // A write seen inside a phase proves itself regardless of the counter.
+        #expect(
+            SubtitleEditorScrollNotificationPhasePolicy
+                .handoffWriteAttributionStatus(
+                    isInViewUpdate: true,
+                    phaseEntryCountInWindow: 0
+                ) == .ok
+        )
+        #expect(
+            SubtitleEditorScrollWriteAttributionStatus
+                .unprovenNoPhaseCoverage.rawValue == "unproven_no_phase_coverage"
+        )
+    }
+
+    /// The window summary may not launder an unproven write: coverage that
+    /// arrived after every write of that writer proves nothing about it.
+    @Test func PolicySummaryStaysUnprovenWhenCoverageArrivedAfterEveryWrite() {
+        #expect(
+            SubtitleEditorScrollNotificationPhasePolicy
+                .handoffWindowSummaryStatus(
+                    anyWriteInViewUpdate: false,
+                    writesWithoutPhaseCoverage: 1,
+                    phaseEntryCountInWindow: 9
+                ) == .unprovenNoPhaseCoverage
+        )
+        #expect(
+            SubtitleEditorScrollNotificationPhasePolicy
+                .handoffWindowSummaryStatus(
+                    anyWriteInViewUpdate: false,
+                    writesWithoutPhaseCoverage: 0,
+                    phaseEntryCountInWindow: 0
+                ) == .unprovenNoPhaseCoverage
+        )
+        #expect(
+            SubtitleEditorScrollNotificationPhasePolicy
+                .handoffWindowSummaryStatus(
+                    anyWriteInViewUpdate: false,
+                    writesWithoutPhaseCoverage: 0,
+                    phaseEntryCountInWindow: 1
+                ) == .ok
+        )
+        // A write actually seen inside a phase is evidence by itself.
+        #expect(
+            SubtitleEditorScrollNotificationPhasePolicy
+                .handoffWindowSummaryStatus(
+                    anyWriteInViewUpdate: true,
+                    writesWithoutPhaseCoverage: 3,
+                    phaseEntryCountInWindow: 0
+                ) == .ok
+        )
+    }
+
+    /// The `ResolverView` hierarchy-install entry points must be nameable, and
+    /// every named phase must own a distinct coverage bit.
+    @Test func PolicyNamesResolverHierarchyInstallPhases() {
+        #expect(
+            SubtitleEditorScrollNotificationPhasePolicy.isViewUpdatePhase(
+                .scrollResolverDidMoveToSuperview
+            )
+        )
+        #expect(
+            SubtitleEditorScrollNotificationPhasePolicy.isViewUpdatePhase(
+                .scrollResolverDidMoveToWindow
+            )
+        )
+        #expect(SubtitleEditorScrollNotificationPhase.none.probeCoverageBit == 0)
+        let named: [SubtitleEditorScrollNotificationPhase] = [
+            .scrollResolverUpdateUIView,
+            .scrollResolverLayoutSubviews,
+            .scrollResolverDidMoveToSuperview,
+            .scrollResolverDidMoveToWindow,
+            .scrubTranscriptUpdateUIView
+        ]
+        let bits = named.map(\.probeCoverageBit)
+        #expect(bits.allSatisfy { $0 != 0 })
+        #expect(Set(bits).count == named.count)
+    }
+
+    /// 664's exact shape: a scrub commit armed the window, a writer wrote, and
+    /// no view-update phase was ever entered. The emitted row must say the
+    /// verdict is unproven instead of `ok`.
+    @MainActor
+    @Test func HandoffWriteWithoutPhaseCoverageIsReportedUnproven() {
+        SubtitleEditorScrollNotificationPhaseProbe.resetForTesting()
+        SubtitleEditorScrollNotificationPhaseProbe.armHandoffAttributionWindow(
+            targetSubtitleID: UUID(),
+            projectFrame: 664
+        )
+        #expect(
+            SubtitleEditorScrollNotificationPhaseProbe.noteEditorStateWrite(
+                writer: "scroll_driver_notification",
+                value: 42
+            )
+        )
+        let row = SubtitleEditorScrollNotificationPhaseProbe
+            .lastHandoffAttributionRow
+        #expect(row?["row_kind"] == .string("first_write"))
+        #expect(row?["writer"] == .string("scroll_driver_notification"))
+        #expect(row?["in_view_update"] == .bool(false))
+        #expect(row?["phase_entry_count_in_window"] == .int(0))
+        #expect(row?["status"] == .string("unproven_no_phase_coverage"))
+        #expect(
+            SubtitleEditorScrollNotificationPhaseProbe
+                .handoffWindowPhaseEntryCount == 0
+        )
+        SubtitleEditorScrollNotificationPhaseProbe.resetForTesting()
+    }
+
+    /// With real coverage in the window, `in_view_update: false` becomes a
+    /// measurement and the row may say `ok`.
+    @MainActor
+    @Test func HandoffWriteWithPhaseCoverageIsReportedOk() {
+        SubtitleEditorScrollNotificationPhaseProbe.resetForTesting()
+        SubtitleEditorScrollNotificationPhaseProbe.armHandoffAttributionWindow(
+            targetSubtitleID: UUID(),
+            projectFrame: 700
+        )
+        SubtitleEditorScrollNotificationPhaseProbe.withPhase(
+            .scrollResolverLayoutSubviews
+        ) {}
+        #expect(
+            SubtitleEditorScrollNotificationPhaseProbe
+                .handoffWindowPhaseEntryCount == 1
+        )
+        #expect(SubtitleEditorScrollNotificationPhaseProbe.phaseEntryCount == 1)
+        #expect(
+            SubtitleEditorScrollNotificationPhaseProbe.noteEditorStateWrite(
+                writer: "scroll_offset_preference",
+                value: 7
+            )
+        )
+        let row = SubtitleEditorScrollNotificationPhaseProbe
+            .lastHandoffAttributionRow
+        #expect(row?["in_view_update"] == .bool(false))
+        #expect(row?["phase_entry_count_in_window"] == .int(1))
+        #expect(row?["status"] == .string("ok"))
+        SubtitleEditorScrollNotificationPhaseProbe.resetForTesting()
+    }
+
+    /// Fail-open 3: the first write landed outside the update and the second
+    /// inside, so the "first write only" rule threw the violating one away. The
+    /// window summary must carry both the suppressed count and the late
+    /// in-update write.
+    @MainActor
+    @Test func HandoffSummaryCarriesSuppressedWritesAndLateInViewUpdateWrite() {
+        SubtitleEditorScrollNotificationPhaseProbe.resetForTesting()
+        SubtitleEditorScrollNotificationPhaseProbe.armHandoffAttributionWindow(
+            targetSubtitleID: UUID(),
+            projectFrame: 12
+        )
+        #expect(
+            SubtitleEditorScrollNotificationPhaseProbe.noteEditorStateWrite(
+                writer: "center_follow_command",
+                value: 1
+            )
+        )
+        #expect(
+            SubtitleEditorScrollNotificationPhaseProbe
+                .lastHandoffAttributionRow?["status"]
+                == .string("unproven_no_phase_coverage")
+        )
+        SubtitleEditorScrollNotificationPhaseProbe.withPhase(
+            .scrollResolverDidMoveToWindow
+        ) {
+            // Suppressed by the one-row-per-writer rule, counted all the same.
+            #expect(
+                !SubtitleEditorScrollNotificationPhaseProbe.noteEditorStateWrite(
+                    writer: "center_follow_command",
+                    value: 2
+                )
+            )
+        }
+        #expect(
+            !SubtitleEditorScrollNotificationPhaseProbe.noteEditorStateWrite(
+                writer: "center_follow_command",
+                value: 3
+            )
+        )
+
+        SubtitleEditorScrollNotificationPhaseProbe
+            .closeHandoffAttributionWindowForTesting()
+
+        let summary = SubtitleEditorScrollNotificationPhaseProbe
+            .lastHandoffAttributionRow
+        #expect(summary?["row_kind"] == .string("window_summary"))
+        #expect(summary?["writer"] == .string("center_follow_command"))
+        #expect(summary?["write_count"] == .int(3))
+        #expect(summary?["suppressed_write_count"] == .int(2))
+        #expect(summary?["in_view_update"] == .bool(true))
+        #expect(summary?["in_view_update_write_count"] == .int(1))
+        #expect(
+            summary?["view_update_phase"]
+                == .string("scroll_resolver_did_move_to_window")
+        )
+        #expect(summary?["status"] == .string("ok"))
+        SubtitleEditorScrollNotificationPhaseProbe.resetForTesting()
+    }
+
+    /// End-to-end fail-closed: 664's shape (writes with no phase coverage at
+    /// all) stays unproven in BOTH rows, even after a phase is entered later in
+    /// the same window.
+    @MainActor
+    @Test func HandoffRowsStayUnprovenWhenEveryWriteRanWithoutCoverage() {
+        SubtitleEditorScrollNotificationPhaseProbe.resetForTesting()
+        SubtitleEditorScrollNotificationPhaseProbe.armHandoffAttributionWindow(
+            targetSubtitleID: UUID(),
+            projectFrame: 664
+        )
+        SubtitleEditorScrollNotificationPhaseProbe.noteEditorStateWrite(
+            writer: "scroll_movement_settled",
+            value: 1
+        )
+        SubtitleEditorScrollNotificationPhaseProbe.noteEditorStateWrite(
+            writer: "scroll_movement_settled",
+            value: 0
+        )
+        // Coverage arrives only after both writes.
+        SubtitleEditorScrollNotificationPhaseProbe.withPhase(
+            .scrollResolverUpdateUIView
+        ) {}
+        SubtitleEditorScrollNotificationPhaseProbe
+            .closeHandoffAttributionWindowForTesting()
+
+        let summary = SubtitleEditorScrollNotificationPhaseProbe
+            .lastHandoffAttributionRow
+        #expect(summary?["row_kind"] == .string("window_summary"))
+        #expect(summary?["write_count"] == .int(2))
+        #expect(summary?["suppressed_write_count"] == .int(1))
+        #expect(summary?["writes_without_phase_coverage"] == .int(2))
+        #expect(summary?["phase_entry_count_in_window"] == .int(1))
+        #expect(summary?["in_view_update"] == .bool(false))
+        #expect(summary?["status"] == .string("unproven_no_phase_coverage"))
+        SubtitleEditorScrollNotificationPhaseProbe.resetForTesting()
+    }
+
+    /// Coverage is per window: a new handoff may not inherit the previous
+    /// window's phase entries.
+    @MainActor
+    @Test func HandoffWindowPhaseCoverageResetsPerHandoff() {
+        SubtitleEditorScrollNotificationPhaseProbe.resetForTesting()
+        SubtitleEditorScrollNotificationPhaseProbe.armHandoffAttributionWindow(
+            targetSubtitleID: UUID(),
+            projectFrame: 1
+        )
+        SubtitleEditorScrollNotificationPhaseProbe.withPhase(
+            .scrubTranscriptUpdateUIView
+        ) {}
+        #expect(
+            SubtitleEditorScrollNotificationPhaseProbe
+                .handoffWindowPhaseEntryCount == 1
+        )
+        SubtitleEditorScrollNotificationPhaseProbe.armHandoffAttributionWindow(
+            targetSubtitleID: UUID(),
+            projectFrame: 2
+        )
+        #expect(
+            SubtitleEditorScrollNotificationPhaseProbe
+                .handoffWindowPhaseEntryCount == 0
+        )
+        #expect(SubtitleEditorScrollNotificationPhaseProbe.phaseEntryCount == 1)
+        // Entries outside any window still count as process-level coverage.
+        SubtitleEditorScrollNotificationPhaseProbe.withPhase(
+            .scrollResolverUpdateUIView
+        ) {}
+        #expect(SubtitleEditorScrollNotificationPhaseProbe.phaseEntryCount == 2)
+        SubtitleEditorScrollNotificationPhaseProbe.resetForTesting()
+    }
+
+    /// Installing the representable must enter the probe's hierarchy-install
+    /// phases (unwrapped, both reported `none` = "not in a view update"), and
+    /// the wrap must not change what the resolve actually does: the driver
+    /// still binds the hosted list's scroll view and the stack unwinds empty.
+    @MainActor
+    @Test func ResolverHierarchyInstallEntersProbePhasesAndStillResolves() {
+        SubtitleEditorScrollNotificationPhaseProbe.resetForTesting()
+        let driver = SubtitleEditorScrollDriver()
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 480, height: 640))
+        window.rootViewController = UIHostingController(
+            rootView: ScrollView {
+                VStack(spacing: 0) {
+                    ForEach(0..<40, id: \.self) { index in
+                        Text("row \(index)").frame(height: 40)
+                    }
+                }
+            }
+            .frame(width: 480, height: 640)
+            .background(
+                SubtitleEditorScrollViewResolver(
+                    scrollDriver: driver,
+                    onScrollOffsetChanged: { _ in },
+                    onScrollMovementSettledChanged: { _ in }
+                )
+            )
+        )
+        window.makeKeyAndVisible()
+        window.layoutIfNeeded()
+        RunLoop.current.run(until: Date().addingTimeInterval(0.3))
+        window.layoutIfNeeded()
+
+        #expect(
+            SubtitleEditorScrollNotificationPhaseProbe.hasEnteredPhase(
+                .scrollResolverDidMoveToSuperview
+            )
+        )
+        #expect(
+            SubtitleEditorScrollNotificationPhaseProbe.hasEnteredPhase(
+                .scrollResolverDidMoveToWindow
+            )
+        )
+        #expect(SubtitleEditorScrollNotificationPhaseProbe.phaseEntryCount > 0)
+        #expect(driver.currentContentOffsetY != nil)
+        #expect(
+            SubtitleEditorScrollNotificationPhaseProbe.currentPhase == .none
+        )
+        window.isHidden = true
         SubtitleEditorScrollNotificationPhaseProbe.resetForTesting()
     }
 }
