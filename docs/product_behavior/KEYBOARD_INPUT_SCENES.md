@@ -5,7 +5,7 @@
 > 충돌하면 이 문서가 이긴다.
 >
 > Supersedes: 구 `UX_KEYBOARD_PENCIL_BEHAVIOR.md`(2026-07 통폐합 — 키보드 절은 본문,
-> 펜슬 터치 감도 절은 §8로 흡수 후 파일 삭제), `SUBTITLE_SEGMENT_UX_SCENARIO.md`의 구
+> 펜슬 터치 감도 절은 §6으로 흡수 후 파일 삭제), `SUBTITLE_SEGMENT_UX_SCENARIO.md`의 구
 > 키보드 닫힘 계약(§"키보드는 Enter 또는 바깥 탭에서만 닫힌다"), 아카이브 패킷들의 미완 제안.
 
 ## 1. 모델: 2화면 × 4모드
@@ -13,12 +13,22 @@
 | | 재생모드 (일반) | 편집모드 (연필) |
 |---|---|---|
 | **외부 키보드** (`GCKeyboard.coalesced != nil`) | Space 재생·전 단축키 활성. 소프트KB 금지. 센터링 OFF | 커서만(소프트KB 금지). Enter/ESC=저장+완전 종료. 센터링 ON |
-| **내부 키보드** (하드웨어 미연결) | 행 탭=선택만. 센터링 OFF. 소프트KB는 명시적 숨김 전까지 계속 유지됨 | 커서+소프트KB. 소프트리턴=저장+종료(KB 유지). 센터링 ON |
+| **내부 키보드** (하드웨어 미연결) | 행 탭=선택만. 센터링은 조건부(아래 주석). 소프트KB는 명시적 숨김 전까지 계속 유지됨 | 커서+소프트KB. 소프트리턴=저장+종료(KB 유지 — ⚠️§9 참조). 센터링 ON |
 | **홈화면** | 에디터 모드 없음 — 키보드 무관 | |
 
 - 내부 키보드 모드의 "키보드 떠 있음/내려감"은 모드가 아니라 **서브상태**다.
-- 코드 표현: `EditorInputScenePolicy` (신설, 순수 정책 타입) — `(hardwareKeyboardConnected,
-  hasActiveEditingSession)` → 4씬 + 씬별 규칙(soft KB 허용/Space 재생/센터링/연필 동작).
+- 코드 표현: 파일은 `ios/Taption/Core/Engine/Policy/EditorInputScenePolicy.swift`,
+  실제 타입명은 **`EditorInputScene`**이다(+ 같은 파일 8-27행의
+  `EditorSoftwareKeyboardSessionMode`). `EditorInputScene.resolve(
+  hardwareKeyboardConnected:hasActiveEditingSession:)` → 4케이스
+  `.externalPlayback` / `.externalEditing` / `.internalPlayback` / `.internalEditing`
+  + 씬별 규칙 프로퍼티(`allowsSoftwareKeyboard`, `spacePlaysMedia`,
+  `allowsActiveSubtitleCentering`, `pencilAction`, `exitKeepsSoftwareKeyboard`).
+- **재생모드 센터링 정정(코드 기준):** "재생모드 센터링 OFF"는 무조건이 아니다.
+  `EditorCanvasView.swift:669`의 술어는
+  `editorInputScene.allowsActiveSubtitleCentering || layoutKeyboardHeight <= 80`이라
+  **키보드가 내려간 일반 재생에서는 센터링이 다시 켜진다**(코드 주석: round-2 피드백으로
+  복원). 센터링이 꺼지는 것은 "키보드가 떠 있는 비편집 재생"뿐이다.
 
 ## 2. 전이 규칙 (오너 확정, 전부 이 표가 기준)
 
@@ -57,29 +67,56 @@ HW 연결 시 소프트KB 금지는 **자막 편집 입력(에디터 행·타임
 
 ## 3. 구현 지도 + 진행 트래킹
 
-| # | 항목 | 핵심 지점 | 상태 |
+> 아래 좌표는 **2026-07-29 코드 재대조 기준**이다. 라인 번호는 계속 흐르므로,
+> 불일치하면 심볼 이름으로 다시 찾아라(경로는 절대경로 `ios/…` 기준).
+
+| # | 항목 | 핵심 지점 (2026-07-29 재확인) | 상태 |
 |---|---|---|---|
-| K1 | `EditorInputScenePolicy` 신설 (4씬 규칙 테이블 + 테스트) | `ios/Taption/Core/Engine/Policy/` (C-1 이관, 원 신설은 `UX/Release/`) | ✅ |
-| K2 | Enter=저장+완전 종료 (ESC와 대칭) | `SubtitleEditorRowComponents.swift:104`, `SegmentTimelineBlockView.swift:568` — blur-only를 commit+dismiss 경로로 | ✅ |
-| K3 | 소프트KB 억제 심 (커서-온리) | `SubtitleMultilineUITextView`에 `inputView` override + `reloadInputViews()`; HW 연결이면 빈 뷰 | ✅ |
-| K4 | 합성 키보드높이 320 강제의 HW 게이트 | `EditorCanvasView+Keyboard.swift` 6개 지점(508,548,694,898,953,1477) `simulatedKeyboardHeight` | ✅ |
-| K5 | 연필 버튼 (가위 오른쪽) | `SharedEditorBottomMenuViews.swift:930/931 사이`; `VideoTransportButton` 재사용; F2(`EditorCanvasView.swift:1164`)와 동일 핸들러 | ✅ |
-| K6 | 편집 진입 핸들러 (일시정지·갭 생성 포함) | 신규 `handleEditModeTogglePressed` — 재생 중이면 pause, 갭이면 자막 생성 후 진입 | ✅ |
-| K7 | 트랙패드 더블탭 제거 | `EditorCanvasView+Widgets.swift:825`, `+TimelineContextFactory.swift:182` 클로저 no-op | ✅ |
-| K8 | 행 탭=선택만 (더블탭 진입 축소) | `SubtitleEditorTapGesturePolicy.swift:39-41` `.beginTextEditing`→`.select`; 편집 세션 중 단일탭 전환(31-35)은 유지 | ✅ |
+| K1 | `EditorInputScene` 신설 (4씬 규칙 테이블 + 테스트) | `ios/Taption/Core/Engine/Policy/EditorInputScenePolicy.swift` — `resolve(...)` 46-57, 케이스 38-44, 규칙 59-103. C-1 이관 확인(원 신설 `UX/Release/` → 현 경로로 rename). 테스트 `ios/TaptionTests/UX/EditorInputScenePolicyTests.swift` | ✅ (⚠️§9-1) |
+| K2 | Enter=저장+완전 종료 (ESC와 대칭) | `ios/Taption/UI/Release/SubtitleEditorRowComponents.swift:143-150`, `ios/Taption/UI/Release/SegmentTimelineBlockView.swift:654-658` — `onReturnWithoutShift`가 `flushPendingTextCommit()` + `onKeyboardReturnCommit()`. 후자는 `EditorCanvasView+PrimaryPanelWidgets.swift:139-141` / `EditorCanvasView+TimelineContextFactory.swift:251-253`에서 `commitAndExitSubtitleEditing(...)`으로 결선. blur-only 아님 | ✅ |
+| K3 | 소프트KB 억제 심 (커서-온리) | `ios/Taption/UI/Release/SubtitleMultilineUITextView.swift` — `suppressesSoftwareKeyboard` didSet + `reloadInputViews()` 319-329, `inputView` override 337-346, `inputAccessoryView` override 348-356. 동일 심이 `ios/Taption/UI/Release/KeyboardRetentionResponderView.swift:141-179`에도 중복 존재 | ✅ |
+| K4 | 합성 키보드높이 320 강제의 HW 게이트 | **정정** — `simulatedKeyboardHeight`는 `EditorCanvasView+Keyboard.swift`에 **없다**. 실제 오너는 `ios/Taption/Core/Engine/Policy/KeyboardNavigationOverlayPolicy.swift:56`(`= 320`)과 `:68`(HW 게이트 `isHardwareKeyboardActive ? 0 : max(current, simulatedKeyboardHeight)`), 소비 지점은 `ios/Taption/UI/Release/EditorCanvasView.swift:1533, 1597, 1638` **3곳**(구 문서의 6곳/`+Keyboard.swift` 좌표는 전부 오기) | ✅ |
+| K5 | 연필 버튼 | **정정** — 연필은 가위가 아니라 **재생 버튼 오른쪽**이다(코드 주석 `SharedEditorBottomMenuViews.swift:996-997`). 버튼 선언 `ios/Taption/UI/Common/SharedEditorBottomMenuViews.swift:1081-1093`(`VideoTransportButton` 재사용, `accessibilityID: "button.video.editSubtitle"`). 컨테이너 `FooterVideoTransportControlsView`(:975) 순서: `<<`→`<`→가위→지우개→**재생**→**연필**. F2는 `EditorCanvasView.swift:1164`가 아니라 `ios/Taption/UI/Release/GlobalKeyboardShortcutView.swift:240` + `ios/Taption/UI/Release/EditorCanvasView+KeyboardShortcuts.swift:126-129`. 연필·F2 동일 핸들러는 확인됨(연필 호출부 `EditorCanvasView+MainMenuWidgets.swift:163`) | ✅ |
+| K6 | 편집 진입 핸들러 (일시정지·갭 생성 포함) | `ios/Taption/UI/Release/EditMode/EditorCanvasView+SubtitleEditorEditMode.swift:334` — 재생 중 pause 447-450, 갭이면 `onAddSubtitleFromSilenceSegmentReturningID` 후 진입 483-506. 문서에 없던 동작: 399-446의 줌 게이트가 토글을 최대 300ms 지연시킬 수 있다 | ✅ |
+| K7 | 트랙패드 더블탭 제거 | `ios/Taption/UI/Release/EditorCanvasView+TimelineContextFactory.swift:229` `onTrackpadDoubleTap: { _ in }` (유일한 `TimelineContexts` 생성 지점). 구 문서의 `EditorCanvasView+Widgets.swift:825` 인용은 **삭제** — 그 파일은 269줄이고 더블탭 참조가 없다. 주의: 인식기 자체는 남아 있고(`TimelineTrackpadView.swift:129`), `VideoTimelinePanels.swift:589-592`가 no-op 전에 `dismissPortraitEditingForTouchpadInput()`을 실행하므로 end-to-end 순수 no-op은 아니다 | ✅ |
+| K8 | 행 탭=선택만 (더블탭 진입 축소) | `ios/Taption/Core/Engine/Policy/SubtitleEditorTapGesturePolicy.swift` (C-1 이관 확인). 멀티탭 분기 **45-47**: 세션 없으면 `.select`, 세션 중 비-gap이면 `.beginTextEditing` — 무조건 치환이 아니라 **조건부**다. 세션 중 단일탭 전환은 **36-43**. 실제 enum: `SubtitleEditorTapTarget{rowChrome,timeTag,subtitleText}`, `SubtitleEditorTapIntent{none,select,beginTextEditing}`, `SubtitleEditorAccessoryIntent{requestTimeTagEdit,beginTextEditing}` | ✅ |
 | K9 | 편집 중 드래그=세션·KB 유지 | 스크럽 진입점에서 retention 유지, 종료 시 플레이헤드 자막으로 대상 동기화 | ✅ |
-| K10 | 편집 중 재생=커서만 일시 해제 | `togglePlaybackFromSubtitleEditingTimeline`에서 retention FR 이양, 정지 시 플레이헤드 자막 커서 복원 | ✅ |
-| K11 | 센터링=편집 중에만 | `subtitleListAllowsActiveAutoScroll`(`EditorCanvasView.swift:597-611`) 술어 반전 | ✅ |
-| K12 | 소프트 종료 시 KB 유지 (retention 정식화) | 종료 경로에서 HW=완전 해제 / 소프트=`KeyboardRetentionResponderView`로 FR 이양; responder `focusDecision` 게이트 | ✅ |
-| K13 | 문서 통합·모순 제거 | 본 문서로 통합 완료(구 `UX_KEYBOARD_PENCIL_BEHAVIOR.md` 삭제·§8 흡수) + `SUBTITLE_SEGMENT_UX_SCENARIO.md` 구 계약 교체 | ✅ |
+| K10 | 편집 중 재생=커서만 일시 해제 | `ios/Taption/UI/Release/EditMode/EditorCanvasView+SubtitleEditorEditMode.swift:81` — retention/FR 이양 87-93 → `suspendSubtitleEditingCursorForPlayback`(:159) → `beginEditExitKeyboardRetentionHold()`(:186), `editorMode = .keyboardRetained`(187-188). **커서 복원은 이 토글이 아니라** `ios/Taption/UI/Release/EditorCanvasView+Keyboard.swift:712-729`(정지 전이에서 `playbackEditingSuspensionID` 소비) | ✅ |
+| K11 | 센터링=편집 중에만 | `subtitleListAllowsActiveAutoScroll` — `ios/Taption/UI/Release/EditorCanvasView.swift:669`(구 597-611). ⚠️ 단순 반전이 아니다: `|| layoutKeyboardHeight <= 80`이 붙어 키보드 없는 재생도 센터링한다(§1 주석 참조) | ✅ |
+| K12 | 소프트 종료 시 KB 유지 (retention 정식화) | `ios/Taption/UI/Release/KeyboardRetentionResponderView.swift:4`(백킹 `KeyboardRetentionUITextField`:132), 마운트 `EditorCanvasView.swift:1046`. **정정**: `focusDecision`은 이 responder의 것이 아니라 `GlobalKeyboardShortcutResponder.focusDecision(...)`(`ios/Taption/UI/Release/GlobalKeyboardShortcutView.swift:679-710`, 소비 650-669)다 | ✅ (⚠️§9-1) |
+| K13 | 문서 통합·모순 제거 | 본 문서로 통합 완료(구 `UX_KEYBOARD_PENCIL_BEHAVIOR.md` 삭제·§6 흡수) + `SUBTITLE_SEGMENT_UX_SCENARIO.md` 구 계약 교체 | ✅ |
 
 ## 4. 단축키 표 (구 문서에서 통합, 새 스펙 반영)
 
 **편집모드 (외부 키보드)**: `Shift+Enter` 줄바꿈 · `Enter` **저장+편집 종료** · `ESC`
-**저장+편집 종료** · `↑/↓` 이전/다음 자막 행 이동(꾹=연속) · `←/→` 커서 이동.
+**저장+편집 종료** · `←/→` 커서 이동.
 
-**재생모드 (외부 키보드)**: `F2`/연필 편집 진입 · `Space` 재생/정지 · `Ctrl+Delete` 자막 삭제 ·
+- 오너 계약: `Shift+Enter`/`Enter`/`ESC` 3개는 코드로 확인됨
+  (`ios/Taption/UI/Release/SubtitleMultilineUITextView.swift` — 정책 113-118,
+  키커맨드 163-167, 핸들러 742-756; ESC 전역 커맨드 `GlobalKeyboardShortcutView.swift:397`).
+- ⚠️ **`↑/↓` 자막 행 이동은 편집모드에서 동작하지 않는다(코드 기준).** 편집 중 텍스트뷰가
+  Up/Down을 `moveCursorToDocumentStart()` / `moveCursorToDocumentEnd()`로 소비하고 반환한다
+  (`SubtitleMultilineUITextView.swift:620-628`). `onMoveUp`/`onMoveDown`은 선언·결선만 되어
+  있고(130-131, `SubtitleMultilineTextInputView.swift:131-135,169-173`,
+  `SubtitleEditorRowComponents.swift:151-156`) **호출되지 않는다**. 행 이동은 비편집
+  상태에서만 산다(`GlobalKeyboardShortcutView.swift:282-292`, `guard !isEditing`:230).
+  → 스펙을 되살릴지 문서를 맞출지는 오너 결정 대기(§9-2).
+- `←/→` 커서 이동은 별도 바인딩이 없고 `super.pressesBegan`(`:630`)으로 내려가는
+  UITextView 기본 동작이다 — 동작은 맞지만 인용할 코드가 없다.
+
+**재생모드 (외부 키보드)**: `F2`/연필 편집 진입 · `Space` 재생/정지 · `Delete` 자막 삭제 ·
 `Ctrl/Cmd+←/→` 시작 시간 ±1프레임 · `Option+←/→` 끝 시간 ±1프레임 (07-18: Shift+←/→ 별칭 삭제).
+
+- 좌표: `F2` `GlobalKeyboardShortcutView.swift:240` · `Space` `:475`(핸들러 `:567`) ·
+  시작시간 `:262-264, :272-274` · 끝시간 `:265-266, :275-276`.
+- ⚠️ **삭제는 `Ctrl+Delete` 전용이 아니다.** 게이트는
+  `modifiers.intersection([.shift, .alternate, .command]).isEmpty`
+  (`GlobalKeyboardShortcutView.swift:234-238`)라서 **맨 Delete/Backspace로도 삭제된다**
+  (Ctrl은 요구되지 않음). 소비 경로 `:801-802`.
+- `Shift+←/→` **시간 조정** 별칭 삭제는 확인됨(조정 분기가 `.control`/`.command`/`.alternate`만
+  검사, Shift는 `hasNoRelevantModifiers`:259에서 배제). 다만 `Shift+←/→`가 **비어 있지는 않다**:
+  비편집 상태에서는 자막 오버라이트(`:1166-1182`), 편집 중에는 텍스트 선택
+  (`SubtitleMultilineUITextView.swift:208-217`).
 
 (1프레임 단위는 원본 FPS 기준. 플레이헤드가 타임라인 양끝 밖이면 첫/마지막 자막 자동 선택 유지.)
 
@@ -87,7 +124,11 @@ HW 연결 시 소프트KB 금지는 **자막 편집 입력(에디터 행·타임
 
 - **Enter 후 Space 무반응**: Enter가 blur만 수행(`onReturnWithoutShift: { isTextFocused=false }`)
   — ESC의 `dismissActiveSubtitleEditor` 경로와 비대칭 → `editorMode.isEditing` 잔존 →
-  `GlobalKeyboardShortcutView.swift:276`이 Space 커맨드 미설치 + FR 양보.
+  Space 커맨드 미설치 + FR 양보. **좌표 정정(2026-07-29)**: 미설치 게이트는
+  `GlobalKeyboardShortcutView.swift:276`이 아니라 **`:418-420`**
+  (`guard !isEditingText || isSubtitleSplitPopupPresented || isSubtitleMergePopupPresented`)이며,
+  이 guard가 `:475`의 Space `UIKeyCommand` 추가 앞에서 반환한다. FR 양보 쪽은
+  `focusDecision` `:687-688`(`isEditing`이면 `.resign`/`.skip`) → `:662` `resignFirstResponder()`.
 - **v344 재생 즉시 정지**: 재생 버튼이 세션을 dismiss한 직후 잔여
   `textViewShouldBeginEditing` 콜백이 `beginSubtitleEditorTextEditing`을 다시 호출했고,
   그 진입의 `timeline_user_navigation`이 막 시작된 재생을 일시정지함. 재생 중에는
@@ -101,8 +142,15 @@ HW 연결 시 소프트KB 금지는 **자막 편집 입력(에디터 행·타임
   `input_text_navigation_lifecycle`(`keyboard_lifecycle_id`, retention field 수명주기),
   `input_touch_trackpad*`(`trackpad_surface_lifecycle_id`,
   `preserves_keyboard_at_sequence_begin/now`),
-  `trackpad_double_tap_text_entry`(미방출 확인), `playback_active_subtitle_synced`(센터링 게이트),
+  `playback_active_subtitle_synced`(센터링 게이트),
   `playback_text_focus`(`playback_editing_suspension_id`, suspend/restore).
+  - 2026-07-29 재확인: 위 14개 이벤트/필드 문자열은 전부 코드에 실재한다.
+  - ⚠️ `trackpad_double_tap_text_entry`(구 "미방출 확인" 항목)는 **코드 어디에도 문자열
+    자체가 없다.** 방출될 수 없으므로 이 로그로 한 "미방출 검증"은 공허하다. 회귀
+    감시가 필요하면 K7의 no-op 클로저를 소스 테스트로 고정하는 편이 맞다.
+
+§2 팜 리젝션의 `PencilInputPolicy.armingWindowSeconds`는 2026-07-29 재확인:
+`ios/Taption/UX/Common/PencilInputPolicy.swift:35`에 `= 2`, 사용처 `:44`. 문서와 일치.
 
 ## 6. 애플 펜슬 터치 감도 (구 `UX_KEYBOARD_PENCIL_BEHAVIOR.md`에서 흡수)
 
@@ -113,12 +161,21 @@ HW 연결 시 소프트KB 금지는 **자막 편집 입력(에디터 행·타임
    `HStack`이 재생 버튼(`FooterVideoTransportControlsView`) 위에 레이어링되어 펜슬의
    미세한 터치 좌표를 가로채던 것을, `ZStack` 내부 선언 순서를 바꿔 재생 버튼들이
    최상단(Topmost)에 오도록 수정. 펜슬 터치가 즉시 재생/정지/프레임 이동 버튼에 전달된다.
+   - 2026-07-29 확인: `ios/Taption/UI/Release/Pad/PadBottomMenuBarView.swift`
+     (ZStack 106 → 메뉴 HStack 112-126 → transport 128-152, 즉 transport가 나중=최상단),
+     `ios/Taption/UI/Release/Phone/PhoneBottomMenuBarView.swift`(239→240→253, 283→284→295)
+     둘 다 동일 패턴. `FooterVideoTransportControlsView` 선언은
+     `ios/Taption/UI/Common/SharedEditorBottomMenuViews.swift:975`.
 2. **클릭 영역 확장** — 각 하단 조작 버튼의 투명한 내부 공간 전체가 펜슬 입력을
    인지하도록 `.contentShape(Rectangle())` 적용. 버튼 중앙부를 약간 벗어나도 정확히
    인식된다.
+   - 2026-07-29 확인: `SharedEditorBottomMenuViews.swift:1302`(`VideoTransportButton`
+     내부, `.frame(width:height:)` 직후)이므로 연필을 포함한 모든 하단 transport 버튼이
+     상속한다. 동일 적용 지점 455 / 804 / 1148 / 1535 / 1617.
 
 편집 표면의 팜 리젝션(펜 사용 중 손가락 무시, §2 "팜 리젝션" 참조)은
-`PencilInputPolicy.swift`가 단일 기준.
+`ios/Taption/UX/Common/PencilInputPolicy.swift`가 단일 기준
+(C-1 이관 대상이 아니었다 — `Core/Engine/Policy/`가 아니라 `UX/Common/`이다).
 
 ## 7. 과거 키보드 이력
 
@@ -132,3 +189,37 @@ HW 연결 시 소프트KB 금지는 **자막 편집 입력(에디터 행·타임
   게이트의 비대칭(§5)이 재발하지 않도록, 새 게이트는 전부 `EditorInputScenePolicy` 경유.
 - 기존 `<< / >>` 내비·전송 중 retention, LOCK/연속 편집, boundary-drag preservation은 편집
   세션 내부 동작이므로 유지. 드래그=종료는 **타임라인/트랙패드 스크럽**에만 적용.
+
+## 9. 문서-코드 불일치 (2026-07-29 감사, 미해결 — 오너 판단 필요)
+
+이 문서의 §1/§2 표는 **오너 확정 계약**이므로 감사에서 임의로 고치지 않았다. 아래는
+계약과 현재 코드가 실제로 어긋나 있는 지점이다. **코드는 이 감사에서 수정하지 않았다.**
+
+1. **소프트KB 유지 계약 vs `exitKeepsSoftwareKeyboard`가 항상 `false`.**
+   계약: "Enter·소프트리턴 = 저장 + 편집 종료, 소프트KB **유지**", "사용자 동작에 의한
+   소멸 = 숨기기 버튼 또는 연필 재탭뿐".
+   코드: `ios/Taption/Core/Engine/Policy/EditorInputScenePolicy.swift:100-103`의
+   `exitKeepsSoftwareKeyboard`는 "내부 씬은 KB를 유지한다"는 주석을 달고도 본문이
+   무조건 `return false`다. `ios/TaptionTests/UX/EditorInputScenePolicyTests.swift:50-53`이
+   4씬 모두 `false`로 고정해 놓았고,
+   `EditorCanvasView+SubtitleEditorEditMode.swift:356-380`의 종료 분기도
+   `commitAndExitSubtitleEditing(keepsSoftwareKeyboardOverride: false)`로 호출한다.
+   → 계약이 미구현인지, 계약이 바뀐 건데 문서가 안 따라온 건지 오너 확인 필요.
+   (별도로 §1의 "명시적 숨김 전까지 유지" *메커니즘* 자체는 실재한다:
+   `EditorSoftwareKeyboardSessionMode.locksVisibilityUntilExplicitDismissal`
+   (`EditorInputScenePolicy.swift:24-26`) → 소비 `EditorCanvasView+Keyboard.swift:1856-1860`,
+   명시적 숨김 래치는 `beginExplicitKeyboardHideRequest` /
+   `isExplicitKeyboardHideSuppressionActive` 약 15개 게이트.)
+
+2. **`↑/↓` 자막 행 이동이 편집모드에 없다** (§4 참조). 결선은 있으나 호출되지 않는다.
+
+3. **삭제 단축키가 `Ctrl+Delete`보다 넓다** — 맨 Delete/Backspace로도 삭제된다(§4 참조).
+
+4. **§1 "재생모드 센터링 OFF"가 조건부다** — 키보드가 내려간 재생은 센터링한다(§1 주석 참조).
+
+확정 사실(불일치 아님): "재생 시작 시 편집 커서 절대 등장 금지"는 코드로 강제된다.
+`playbackEditingSuspensionID`(`EditorCanvasView.swift:396`) 무장
+(`EditorCanvasView+SubtitleEditorEditMode.swift:159-188`), 재진입 차단
+(`EditorCanvasView+Keyboard.swift:573,713,786`,
+`EditorCanvasView+PrimaryPanelWidgets.swift:20,56,123`), 정지 전이에서만 소비
+(`EditorCanvasView+Keyboard.swift:712-729`).

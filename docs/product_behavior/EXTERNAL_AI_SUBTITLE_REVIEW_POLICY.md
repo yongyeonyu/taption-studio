@@ -75,3 +75,21 @@ The audit is intentionally narrow:
   literals, and provider SDK imports in the release app source.
 - It requires this policy document to keep the beta-only manual SRT boundary and
   no-source-media-upload contract visible.
+
+### Editing guard for this file
+
+`ios/Scripts/audit_external_ai_subtitle_review_policy.py` hard-codes this file's
+path and greps it (case-insensitively) for four phrases. Rewording any of them
+turns the audit red, so keep these substrings intact:
+
+- `beta-only manual SRT`
+- `must not send source media`
+- `only after explicit user action`
+- `no provider key`
+
+Verified 2026-07-29: the audit runs green — all five gates
+(`policy_document_present`, `manual_srt_policy_documented`,
+`no_default_source_media_upload_contract`, `no_external_ai_provider_sdk_packages`,
+`no_external_ai_runtime_api_surface`) report `true` with zero findings, so no
+provider SDK, API-key literal, or external AI runtime surface exists in the app
+source today.

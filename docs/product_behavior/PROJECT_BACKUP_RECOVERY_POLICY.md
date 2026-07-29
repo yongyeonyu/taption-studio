@@ -1,11 +1,23 @@
 # Project Backup And Recovery Policy
 
+> **Scope note (2026-07-29 audit).** This policy covers **imported desktop
+> `.aissproj` sessions only**. It is not the policy for Taption's own projects:
+> `LocalAISSProjectStore.managedProjectExtensions == ["fcpxml"]`
+> (`ios/Taption/Core/Common/Project/LocalAISSProjectStore.swift:112`), with the
+> code comment "FCPXML is the sole managed project format. Legacy `.aissproj`
+> files are intentionally neither listed nor opened." Native projects are FCPXML /
+> `.taptionproj` bundles written by `TaptionFCPXMLProjectWriter.swift`, and their
+> backup story is **not** documented here.
+>
+> Implementation owner for everything below:
+> `ios/Taption/Core/Common/Project/AISSProjectFinalTrackSaver.swift`.
+
 ## Purpose
 
 This document fixes the minimum backup and recovery policy for mobile
 `.aissproj` editing. The goal is to protect the user's edited `final.srt`
 without pretending the iPad/iPhone app can safely rewrite the whole desktop
-project package in v1.
+project package.
 
 ## Desktop Reference
 
@@ -43,6 +55,19 @@ file is writable:
 ```text
 <project folder>/자막백업/final_YYYYMMDD_HHMMSS.srt
 ```
+
+Verified 2026-07-29 against `AISSProjectFinalTrackSaver`:
+
+- `backupDirectoryName = "자막백업"` (`:35`).
+- The stem is the track filename's stem, not the literal `final`, and the
+  extension is inherited from the track (defaulting to `srt`) — for `final.srt`
+  this yields the name above (`backupURL(...)`, `:69-110`).
+- On a name collision the saver appends a zero-padded `_001`, `_002`… counter
+  rather than overwriting. Pinned by
+  `ios/TaptionTests/Core/AISSProjectReaderTests.swift:267-268`
+  (`final_20260726_020304.srt` → `final_20260726_020304_001.srt`).
+- The project folder is resolved from the `.aissproj` URL, or inferred from a
+  `…​.assets/subtitles/` layout when no project URL is available (`:49-67`).
 
 Rules:
 
@@ -84,24 +109,42 @@ After a mobile project save:
 - Project JSON must remain byte-for-byte unchanged in mobile v1 unless a later
   action item explicitly implements full project JSON save.
 
-## Automation Requirements
+## Automation Coverage
 
-Before implementing the write-side backup code, add tests for:
+The write-side backup code is implemented, and the following are covered by
+tests (verified 2026-07-29):
 
-- backup path generation under `자막백업/`
-- backup creation before overwrite
-- failed write restoring the backup
-- backup failure falling back to SRT export
-- STT reference files untouched after mobile save
-- automation log fields using filenames only
+- backup path generation under `자막백업/`, including the collision counter —
+  `ios/TaptionTests/Core/AISSProjectReaderTests.swift:245-268`
+- backup creation before overwrite — `AISSProjectReaderTests.swift:204-216`,
+  `ios/TaptionTests/UI/ContentViewModelTests+SaveExport.swift:52-59`
+- failed write restoring the backup, and the recovery-action mapping —
+  `AISSProjectReaderTests.swift:283-334`
+- backup failure falling back to SRT export — same block
+  (`recoveryAction(for:) == .fallbackToSRTExport`)
+- automation log fields using filenames only —
+  `ContentViewModelTests+SaveExport.swift:64-69` asserts `backup_filename`
+  contains no `/`
+- ⚠️ 미확인: an explicit "STT reference files untouched after mobile save"
+  assertion was not located. `saveFinalTrack(preserving:)` takes the reference
+  tracks and only reports `referenceTrackCount`
+  (`AISSProjectFinalTrackSaver.swift:148, 203`), so the no-write property is
+  structural rather than test-pinned.
 
 ## User-Facing Copy
 
-Any user-visible strings for this policy must stay English. Recommended copy:
+Any user-visible strings for this policy must stay English. Shipping copy,
+verified 2026-07-29 in `ios/Taption/Core/Common/Utilities/AppUIStrings.swift`:
 
 - `Project save failed. Export the current subtitles as a new SRT.`
+  (`projectSubtitleSaveFailedExportMessage`, `:921`)
 - `Project backup failed. Export the current subtitles as a new SRT.`
+  (`projectSubtitleBackupFailedMessage`, `:915`)
 - `Project subtitle backup restored.`
+  (`projectSubtitleBackupRestoredMessage`, `:918`)
+
+All three are wired through `AISSProjectFinalTrackSaveError.errorDescription`
+(`AISSProjectFinalTrackSaver.swift:8-20`).
 
 ## Out Of Scope For V1
 

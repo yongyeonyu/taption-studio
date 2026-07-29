@@ -1,284 +1,391 @@
 # Subtitle Segment UX Scenario (Taption)
 
+> # 🔒 자막에디터 UI 동결 (2026-07-29 오너 확정)
+>
+> **"자막에디터 UI는 OK, 이걸로 fix, 더 이상 수정 금지."** 663 빌드 상태가 최종이다
+> (`KPD_OWNER_DIRECTIVES.md`). 이후 에디터 UI 변경은 **오너 신규 지시로만** 가능하다.
+> 시각과 무관한 결함 수정(AX, 재진입 발행, 성능)은 동결 대상이 아니다.
+>
+> **따라서 이 문서는 제안서가 아니라 현행 동작 기록이다.** "이렇게 하자 / 권장한다 /
+> 다음 배치에서" 류 문장은 2026-07-29 감사에서 제거했다. 여기서 무언가를 바꾸자는
+> 문장을 읽었다면 그건 잔재이므로 따르지 말고 지워라.
+>
+> **수치·동작은 전부 코드 대조를 거쳤다(2026-07-29).** 대조에서 문서가 틀린 것으로
+> 드러난 항목은 코드 값으로 교체하고 출처 경로를 붙였다. 확인하지 못한 항목은
+> `⚠️ 미확인`으로 남겼다 — 삭제하지 않았다.
+>
+> 키보드/텍스트 편집 진입·종료 계약은 이 문서가 아니라
+> **`KEYBOARD_INPUT_SCENES.md`가 유일한 기준**이다(충돌 시 그쪽이 이긴다).
+
 ## 1) 목적
+
 - 자막 세그먼트 편집을 영상 편집기 수준의 직관성으로 제공한다.
 - `탭 선택`, `롱프레스 이동`, `화살표 길이조절`, `멀티선택 액션`을 충돌 없이 분리한다.
 - 붙어있는 경우/떨어진 경우 모두 동일한 예측 가능성을 보장한다.
-- 사용자 편집은 `확정 동작`이 먼저다. 0.5초 미만 짧은 눌림은 이동/트림으로 오인하지 않게 한다.
+- 사용자 편집은 `확정 동작`이 먼저다. 짧은 눌림은 이동/트림으로 오인하지 않는다.
 
-### 실행 우선순위(비 v1.1 배치)
-1. **안정성 우선**: 팝업/모드 전환/제스처 충돌을 먼저 막고, 의도치 않은 진입을 차단한다.
-2. **단일 진입점**: `Tap`=선택, `롱프레스 0.5초`=이동 모드(길이 고정), `Arrow`=Trim 전용.
-3. **동일한 규칙 적용**: 붙음/떨어짐 상태와 상관없이 오버라이트/머지 제안 판단 기준을 동일화한다.
-4. **연산 최소화**: 선택/제안/그리기 계산은 캐시 토큰/컨텍스트 재사용 경로를 우선한다.
-5. **한 손 편집 루프 최적화**: 탭/확정/외부 탭 취소만으로도 빠르게 다음 동작으로 넘어가게 한다.
+### 설계 원칙 (기록)
+
+1. **단일 진입점**: `Tap`=선택, `롱프레스`=이동 모드(길이 고정), `Arrow`=Trim 전용.
+2. **동일한 규칙 적용**: 붙음/떨어짐 상태와 무관하게 오버라이트/머지 제안 판단 기준이 같다.
+3. **연산 최소화**: 선택/제안/그리기 계산은 캐시 토큰/컨텍스트 재사용 경로를 탄다.
+4. **메뉴 일관성**: `Merge | Overwrite | Delete`가 제안 팝업·멀티선택 팝업 모두 동일 구성.
 
 ```text
 빠른 흐름:
 탭 선택 -> (Trim or Move) -> 드래그 커밋 -> 자동으로 Merge/Overwrite/Delete 1줄 제안
 ```
 
-#### 파일 매핑(구현 오너)
-- 제스처/우선순위: `TimelineTrackpadGesturePolicy`, `TimelineSubtitleSegmentTouchSelectionPolicy`, `EditorMultiFingerUndoRedoGesturePolicy`
-- 이동/Trim 동작 및 미리보기: `VideoTimelinePanels`, `SubtitleBoundaryDragging`, `SubtitleBoundarySnapping`
-- 멀티선택 메뉴: `SubtitleSegmentSelectionActionState`, `TouchWidgetPopupViews`, `TouchWidgetPopupRouting`
-- 붙이기/메뉴 규칙: `SubtitleSegmentMergeProposal`, `TouchWidgetPopupViews`
-- 렌더 성능: `TimelineRulerTickPolicy`, `VideoTimelinePanels`, `TimelineRulerView`, `WaveformFallbackTimelineView`, `SubtitleSegmentRenderWindow`
+### 파일 매핑 (구현 오너 — 2026-07-29 실재 확인, 전부 존재)
 
-### 1.1) 현재 적용 우선순위 (v1.1 제외)
-1. 세그먼트 편집 안정성: `탭 선택 -> Trim/Move 분리 -> 멀티선택 1줄 메뉴`
-2. 메뉴 일관성: `Merge | Overwrite | Delete`를 제안 팝업/멀티선택 팝업 모두 동일 구성으로 유지
-3. 반응성 개선: 드래그/스윕 중 중복 계산을 줄이고, 텍스트-only 변경에서는 selection context 재계산을 생략
-4. 예측 가능성: 붙어있음/떨어짐 규칙을 통일하고, 1회 자석 멈춤 후 추가 이동에서만 길이 변경
+| 역할 | 심볼 | 경로 |
+|---|---|---|
+| 트랙패드 제스처 정책 | `TimelineTrackpadGesturePolicy` | `ios/Taption/UX/Release/TimelineTrackpadGesturePolicy.swift:38` |
+| 세그먼트 터치 선택 정책 | `TimelineSubtitleSegmentTouchSelectionPolicy` | `ios/Taption/Core/Engine/Policy/TimelineSubtitleSegmentTouchSelectionPolicy.swift:4` |
+| 멀티핑거 Undo/Redo | `EditorMultiFingerUndoRedoGesturePolicy` | `ios/Taption/UX/Release/EditorMultiFingerUndoRedoGesturePolicy.swift:9` |
+| 롱프레스/머지 제스처 상수 | `SubtitleSegmentLongPressMergeGesturePolicy` | `ios/Taption/UX/Release/SubtitleSegmentLongPressMergeGesturePolicy.swift:6` |
+| 타임라인 패널 조합 | (파일) `VideoTimelinePanels.swift` | `ios/Taption/UI/Release/VideoTimelinePanels.swift` (+ `Mode/VideoTimelinePanels+ModePresentation.swift`) |
+| 경계 드래그 | `SubtitleBoundaryDragging` | `ios/Taption/Core/Engine/Policy/SubtitleBoundaryDragging.swift` |
+| 경계 스냅 | `SubtitleBoundarySnapping` | `ios/Taption/Core/Engine/Policy/SubtitleBoundarySnapping.swift:284` (+ `+ClipTrim.swift:10`) |
+| 화살표 노출 판정 | `SubtitleSegmentArrowVisibilityPolicy` | `ios/Taption/UX/Release/SubtitleSegmentArrowVisibilityPolicy.swift` |
+| 멀티선택 액션 상태 | `SubtitleSegmentSelectionActionState` | `ios/Taption/UX/Release/SubtitleSegmentSelectionActionState.swift:4` |
+| 팝업 뷰 / 라우팅 | (파일) `TouchWidgetPopupViews` / `TouchWidgetPopupRouting` | `ios/Taption/UI/Release/TouchWidgetPopupViews.swift` / `ios/Taption/UX/Release/TouchWidgetPopupRouting.swift` |
+| 머지 제안 | `SubtitleSegmentMergeProposal` | `ios/Taption/UX/Release/SubtitleSegmentMergeProposal.swift:8` |
+| 룰러 틱 정책 | `TimelineRulerTickPolicy` | `ios/Taption/Core/Engine/**Presentation**/TimelineRulerTickPolicy.swift:4` |
+| 룰러 뷰 / 폴백 룰러 | `TimelineRulerView` / `WaveformFallbackTimelineView` | `ios/Taption/UI/Release/TimelineRulerView.swift:14` / `WaveformFallbackTimelineView.swift:35` |
+| 세그먼트 렌더 윈도우 | `SubtitleSegmentRenderWindow` | `ios/Taption/UI/Release/SubtitleSegmentRenderWindow.swift:15` |
 
-## 2) 사용자 중심 기본 시나리오
-### 현재 확정 UX (현장 동작 기준)
+## 2) 현행 동작 (663 동결 기준)
+
 1. **탭 한 번 = 선택**
-   - 세그먼트 본문 또는 화살표를 터치하면, 먼저 해당 세그먼트를 선택 상태로 만든다.
-2. **롱프레스 0.5초 = 이동 모드**
-   - 동일 세그먼트에서 0.5초 이상 눌러 유지하면 보라색 이동 모드로 진입한다.
-   - 이동 모드에서는 길이 변경은 막고, 본문/블록 이동만 수행한다.
+   - 세그먼트 본문 또는 화살표를 터치하면 먼저 해당 세그먼트를 선택 상태로 만든다.
+   - 같은 위치를 연타해도 모드가 오락가락하지 않는다.
+2. **롱프레스 0.4초 = 이동 모드**
+   - 동일 세그먼트를 0.4초 이상 눌러 유지하면 보라색 이동 모드로 진입한다.
+   - 이동 모드에서는 길이 변경을 막고 본문/블록 이동만 수행한다.
+   - 상수: `SubtitleSegmentLongPressMergeGesturePolicy.activationDuration = 0.4`
+     (`+ maximumTouchTravel = 18`, `minimumHorizontalTranslation = 24`).
+     소비 지점 `SegmentTimelineBlockView+Gestures.swift:113-116`,
+     `TimelinePanelInteractionSupport.swift:277-278`, `NLEClipStripView.swift:1038-1040`.
+     (참고로 다른 표면의 롱프레스는 값이 다르다 — 에디터 행 `0.45`, 룰러 `0.45`,
+     플레이헤드 `0.55`.)
 3. **화살표 드래그 = 길이 조정 전용**
-   - 화살표/핸들 드래그는 트림만 수행한다. 이동은 시작되지 않는다.
+   - 화살표/핸들 드래그는 트림만 수행하고 이동은 시작되지 않는다.
 4. **멀티선택 스윕 = 1줄 액션 메뉴**
    - 연속/비연속 스윕 선택 시 `Merge / Overwrite / Delete` 1줄 메뉴를 즉시 노출한다.
+   - 다중선택 블록은 별도 `Move` 버튼 없이 드래그 즉시 이동한다.
 5. **자석/붙이기 규칙**
-   - 붙기 동작은 우선 1회 멈춤으로 gap intent를 확인하고, 계속 이동하면 붙은 상태에서 길이조정이 동작한다.
+   - 붙기 동작은 1회 멈춤으로 gap 제거 의도를 먼저 확인하고, 계속 밀면 붙은 상태에서
+     길이조정이 동작한다.
    - 붙음/떨어짐 상태 모두 overwrite/merge 판단을 동일 규칙으로 처리한다.
-6. **멀티 셀렉트/드래그 이동**
-   - 다중선택 블록은 `Move` 모드로 드래그 즉시 이동한다. 별도 `Move` 버튼/메뉴를 요구하지 않는다.
-7. **취소/종료 규칙**
-   - 타임라인 외부 탭, 세그먼트 바깥 빈 영역 터치, 텍스트 입력 해제 동작은 메뉴/선택 상태를 정리한다.
+6. **취소/종료 규칙**
+   - 타임라인 외부 탭, 세그먼트 바깥 빈 영역 터치, 텍스트 입력 해제 동작이 메뉴/선택
+     상태를 정리한다. 별도 취소 버튼은 노출하지 않는다.
+7. **텍스트 편집 진입/종료** — `KEYBOARD_INPUT_SCENES.md`가 기준.
+   요약: 진입=연필 버튼/F2(행 탭·더블탭 진입은 폐지, 행 탭은 선택만),
+   종료=연필 재탭·Enter·ESC·소프트리턴. 세부 계약과 코드 좌표는 그 문서에만 둔다.
 
-### 실행 가이드(대표님용 짧은 기준서)
-1. 손가락으로 세그먼트를 한 번 탭하면 즉시 선택되고, 같은 위치에서 `연타` 하더라도 모드가 오락가락하지 않게 한다.
-2. 같은 세그먼트를 0.5초 이상 누르면 `Move`(보라 테두리)로 고정하고, 이때는 길이 변경을 막는다.
-3. 화살표/핸들 터치 동작은 `Trim` 모드만 동작한다. move로 넘어가지 않는다.
-4. 붙이기/합치기 후보가 뜨면 `Merge | Overwrite | Delete`만 표시하고, 바깥 빈 영역 탭으로 바로 닫는다.
-5. 멀티 선택은 스윕으로 시작하고, 메뉴는 즉시 1줄 노출 후 드래그 커밋으로 이동한다.
-6. 텍스트 편집의 진입·종료·키보드 소환/소멸 규칙은 `KEYBOARD_INPUT_SCENES.md`(2화면×4모드,
-   2026-07-18 오너 확정)를 따른다 — 진입=연필/F2, 종료=연필 재탭·Enter·ESC·소프트리턴(저장 포함),
-   소프트키보드 소환=연필 편집 진입뿐, 소멸=숨기기 버튼뿐.
-7. 빈 줄 텍스트 import는 미리보기 생성하지 않고 건너뛰며, 자막 기본 길이는 2초로 연속 배치한다.
+### 화살표 노출 규칙 (2026-07-29 정정)
+
+**옛 서술("표시 구간 60초 미만이면 화살표 생략, 60초 이상이면 허용")은 틀렸다.**
+방향까지 반대였다. 실제 규칙은 줌이 아니라 **폭·이웃 기하**다
+(`SubtitleSegmentArrowVisibilityPolicy.swift`, 헤더 주석 4-8행이 "더 이상 줌 게이트가
+아니다"라고 명시):
+
+- 자기 폭 규칙(`:27-33`): `minimumSegmentWidthForArrows =
+  (arrowInteriorInset + arrowWidth) * 2 + minimumInterArrowGap`, `minimumInterArrowGap = 4`(`:20`).
+- 배치(`:63-79`): 들어가면 `.interior`, 안 들어가는데 **선택 상태**면 `.exterior`(블록 바깥
+  미러 배치), 안 들어가고 미선택이면 화살표 없음.
+- 이웃 규칙(`:199-223`, `:239-277`): 각 변이 `facingArrowSeam(...) >= minimumGap`으로
+  이웃에게 양보한다. 이웃이 없으면 노출. **선택된 세그먼트는 두 은닉 규칙 모두 면제**(`:255-261`).
+- 정렬된 블록에 대해 O(n) 1패스로 해석(`arrowVisibilityByID`, `:285-333`).
+
+`maxVisibleDurationForArrows = 60`(`TimelineDiamondHandleView.swift:854`) 상수 자체는
+남아 있지만, 유일한 사용처(`SubtitleFrameTrackView.swift:1745`)의 주석(`:1742-1744`)이
+"더 이상 화살표 노출을 결정하지 않는다 — 저줌 aggregated-fill 정책과 idle dense
+reducer에만 쓴다"고 못박고 있다.
+
+### 스냅 허용 오차 (2026-07-29 정정)
+
+**옛 서술("요청 프레임 ±8~14프레임, 속도 감쇠 반영")은 틀렸다.**
+
+- 기준값: `baseThreshold = max(6, Int((FrameClockSync.normalizeFPS(fps) * 0.098).rounded()))`
+  (`SubtitleBoundarySnapping.swift:505-514`).
+- 사용자 배율: `scaledThresholdFrames(...)`(`:484-503`) ×
+  `EditorInterfaceSettings.magnetSnappingStrengthMultiplier = 1 + step * 0.1`
+  (`EditorInterfaceSettings.swift:868-870`), 기본 step `0`(`:135`) → 배율 1.0.
+- 결과: 24/30/60fps에서 **6프레임**, 120fps에서 약 12프레임. 플레이헤드 변형은
+  `max(1, round(base * 1.1 / 3))` ≈ 2프레임(`:516-534`).
+- **속도 감쇠 항은 존재하지 않는다** — `SubtitleBoundarySnapping.swift` /
+  `SubtitleBoundaryDragging.swift` 어디에도 velocity/damping 코드가 없다.
+- 별개 상수: 부착 경계 감지용 하드코드 `snapDistance = 4`
+  (`SubtitleFrameTrackGestureManager+Drag.swift:987`).
 
 ### UX 위험도 경감 규칙
-- 동일 프레임 위치에서의 이중 입력은 중복 토큰/중복 상태갱신을 막고, 마지막 안정된 frame만 반영한다.
-- 편집 세션 안에서 `floating nav`의 상/하 이동·`↑/↓` 행 이동은 세션과 키보드를 유지한 채
-  이어진다(연속 편집). 세션의 시작/종료 규칙 자체는 `KEYBOARD_INPUT_SCENES.md`가 기준
-  (Enter는 2026-07-18부터 저장+종료다).
 
-### 2.1) 실행용 최소 플로우(비 v1.1)
-1. **선택 먼저**: 세그먼트를 1회 탭해 선택.
-2. **편집 분기**:
-   - 화살표/핸들 드래그는 `Trim`만 수행.
-   - 0.5초 이상 롱프레스 후 본문 이동은 `Move`로 이동(길이 고정).
-3. **화살표 표시 임계치**:
-   - 타임라인 표시 구간의 시간폭이 60초 미만이면 편집 잡음을 줄이기 위해 화살표 노출을 우선 생략한다.
-   - 표시 구간이 60초 이상이면 화살표 노출을 허용한다.
-4. **붙이기 처리**:
-   - 이웃 경계 도달 시 1회 멈춤으로 gap-close 의도 확인.
-   - 손을 계속 밀면 붙은 상태에서 길이 조절/병합 후보를 진행.
-5. **멀티 루프**: 연속/비연속 스윕 선택 시 1줄 메뉴(`Merge`, `Overwrite`, `Delete`) 노출.
-6. **종료**: 손 떼기 또는 타임라인 외부 탭으로 완료, 중간 취소는 외부 터치(별도 취소 버튼 없음).
-7. **일관 규칙**: 붙은 구간/떨어진 구간 모두 동일 판정 규칙, `Delete`는 타겟만 삭제.
-
-### 빠른 편집 운영안 (권장)
-- 기본 제스처는 `탭=선택`, `화살표=길이`, `롱프레스(0.5s)=이동`으로만 고정한다.
-- 이동 중에는 길이 변경을 잠그고, 길이 변경 중에는 이동을 잠근다(동시 모드 금지).
-- 멀티 선택 후에는 별도 `Move` 메뉴 없이 바로 드래그 이동을 허용한다.
-- 제안 메뉴는 1줄(`Merge | Overwrite | Delete`) 유지로 의사결정 시간을 줄인다.
-- `Delete`는 항상 대상(당하는) 세그먼트만 지운다.
-- 하단 재생 위젯은 크게 유지하고(아이콘/터치 타겟 우선), 홈 인디케이터와 겹치지 않도록 위쪽 오프셋을 기본값으로 둔다.
-- 자막 에디터-비디오 플레이어 사이 분할은 별도 세로 핸들 대신 자막 에디터 스크롤바에서 조절한다: `세로 드래그=스크롤`, `가로 드래그=좌우 폭 조절`.
-
-### 편집 피로도를 줄이는 기본 루프
-1. 탭으로 대상 확인
-2. 필요 시 `Trim` 또는 `Move` 중 하나만 선택
-3. 손을 떼면 결과 고정 + 다음 세그먼트로 즉시 이동
-4. 충돌/후보가 있으면 메뉴에서 `Merge/Overwrite/Delete`만 빠르게 결정
-
-### 텍스트 편집 연속 작업 루프 (2026-07-18 개정 — 상세는 `KEYBOARD_INPUT_SCENES.md`)
-1. 연필 버튼(또는 하드웨어 F2)으로 편집 진입 — 행 탭/더블탭 진입은 폐지, 행 탭은 선택만
-2. 플로팅 화살표(`Left/Right`)로 커서를 이동하거나, `Up/Down`으로 인접 자막 라인 이동
-3. 편집 종료는 연필 재탭·Enter·ESC·소프트리턴(모두 저장 포함) — 종료해도 소프트키보드는 유지
-4. 소프트키보드는 오직 키보드의 숨기기 버튼으로만 내려가며, 그때 편집도 저장 후 종료된다
+- 동일 프레임 위치의 이중 입력은 중복 토큰/중복 상태갱신을 막고 마지막 안정 frame만 반영한다.
+- 편집 세션 안에서 `floating nav`의 상/하 이동·행 이동은 세션과 키보드를 유지한 채
+  이어진다(연속 편집). 세션 시작/종료 규칙 자체는 `KEYBOARD_INPUT_SCENES.md`가 기준.
+- 멀티터치 직후 짧은 쿨다운에서는 텍스트 편집 진입을 막는다.
+- 누르고 드래그 중에는 더블탭 편집 진입을 무시한다.
+- 팝업/보이스 패널 활성 중에는 타임라인 제스처를 제한한다.
 
 ## 3) 모드/상태 정의
+
 - `Selected`: 단일 선택(테두리 강조)
 - `Trim`: 화살표 드래그 중(길이 변경 모드)
-- `Move`: 0.5초 롱프레스 후 이동 모드(보라 테두리, 길이 고정)
+- `Move`: 0.4초 롱프레스 후 이동 모드(보라 테두리, 길이 고정)
 - `MultiSelect`: 다중 선택 상태(공통 메뉴 표시)
 - `Proposal`: Merge/Overwrite/Delete 제안 상태(끝점/커버 조건 충족)
 
 상태 전이 원칙:
-- 탭은 선택 전용.
-- 롱프레스는 이동 전용.
-- 화살표 드래그는 길이 조절 전용.
-- 모드 간 동시 진입 금지(우선순위: Popup > Trim > Move > Select).
-- 편집 모드 종료는 `손 떼기` 또는 `외부 탭` 중심으로 단순화한다(불필요한 Cancel 버튼 최소화).
-- 팝업 활성 중에는 subtitle track 제스처(탭/롱프레스/드래그/스윕/더블탭)를 잠궈 입력 충돌과 불필요한 렌더 반복을 막는다.
-- `Popup > Trim > Move > Select` 규칙은 모든 경로에서 동일하게 강제된다.
 
-### 제스처 우선순위 매트릭스 (실사용 기준)
+- 탭은 선택 전용. 롱프레스는 이동 전용. 화살표 드래그는 길이 조절 전용.
+- 모드 간 동시 진입 금지. 우선순위 `Popup > Trim > Move > Select`가 모든 경로에서 동일 강제.
+- 편집 모드 종료는 `손 떼기` 또는 `외부 탭` 중심.
+- 팝업 활성 중에는 subtitle track 제스처(탭/롱프레스/드래그/스윕/더블탭)를 잠근다.
+
+### 제스처 우선순위 매트릭스
+
 | 사용자 입력 | 진입 조건 | 결과 | 차단되는 동작 |
 | --- | --- | --- | --- |
 | 탭 | 세그먼트 위 1회 탭 | 단일 선택 | 길이 변경, 이동 시작 |
 | 화살표 드래그 | 화살표 히트 영역 터치 | `Trim` 진입(길이 조절) | 이동 모드, 텍스트 편집 진입 |
-| 본문 롱프레스(0.5s) | 선택된 세그먼트 본문 유지 | `Move` 진입(길이 고정 이동) | 화살표 trim, 더블탭 편집 |
+| 본문 롱프레스(0.4s) | 선택된 세그먼트 본문 유지 | `Move` 진입(길이 고정 이동) | 화살표 trim, 더블탭 편집 |
 | 스윕 드래그 | 세그먼트 레인 내부 드래그 | 멀티 선택 + 1줄 메뉴 | 단일 세그먼트 이동 |
 | 외부 탭 | 팝업/패널 외부 터치 | 팝업 닫기/취소 | 진행 중 입력 유지 |
 
-### 한 손 편집 루프 (권장)
+### 한 손 편집 루프
+
 1. 탭으로 대상 고정
-2. `Trim`(화살표) 또는 `Move`(롱프레스) 중 하나만 수행
-3. 손을 떼어 커밋
-4. 필요 시 `Merge | Overwrite | Delete` 즉시 선택
-
-### 실행용 요약 루프 (현장 플래그)
-1. **선택**: 터치 1회로 대상 세그먼트 선택 후 `selected` 하이라이트 유지.
-2. **전환**: 동일 위치를 0.5초 이상 유지하면 이동 모드, 화살표 터치면 트리밍 모드로 즉시 고정.
-3. **스냅 제어**: 오차 판정은 요청 프레임 ±8~14프레임(속도 감쇠 반영) 내에서만 후보를 탐색해 즉시 피드백.
-4. **붙임 동작**: 경계 도달 시 1회 멈춤 후 추가 이동에서만 길이 조절/합치기 확장 허용.
-5. **후보/메뉴**: 후보가 열리면 한 줄 메뉴(`Merge`, `Overwrite`, `Delete`)만 표시, 외부 탭이면 즉시 해제.
-6. **취소/복귀**: 별도 취소 버튼은 기본적으로 노출하지 않고, 터치 영역 밖/다른 제스처로 상태를 복귀.
-
-### 실사용 체크리스트(비 v1.1 우선)
-- **선택 신뢰도**: 세그먼트 위 탭은 먼저 선택만 수행하고, 바로 뒤이어 이어지는 드래그는 이동/trim 모드로 오인되지 않아야 한다.
-- **모드 고정**: `Arrow`는 길이 조절 전용, `Long-press(0.5초)`는 이동 전용. 더블탭 텍스트 편집 진입은 폐지됐다(행 탭=선택만, 진입은 연필/F2 — `KEYBOARD_INPUT_SCENES.md` 기준).
-- **붙기/합치기**: 떨어진 구간이든 붙어있는 구간이든 오버라이트 후보 계산은 동일 규칙으로 처리한다.
-- **메뉴 단순화**: 멀티/단일 제안 모두 1줄 메뉴(`Merge | Overwrite | Delete`)로 통일, 불가능한 액션은 비노출 대신 비활성 처리.
-- **삭제 보장**: `Delete`는 선택 대상 세그먼트만 삭제하고 현재 드래그 대상/anchor는 즉시 유지한다.
-- **성능 우선**: 3개 이상 블록 이동/편집 시 `setID` 기반 캐시 및 이전 컨텍스트 재사용 경로만 갱신한다.
-
-### 입력 충돌 방지 규칙
-- 멀티터치 직후 짧은 쿨다운에서는 텍스트 편집 진입을 막는다.
-- 누르고 드래그 중에는 더블탭 편집 진입을 무시한다.
-- 팝업/보이스 패널 활성 중에는 타임라인 제스처를 제한해 오작동을 줄인다.
+2. `Trim`(화살표) 또는 `Move`(롱프레스) 중 하나만 수행 — 동시 모드 없음
+3. 손을 떼어 커밋, 다음 세그먼트로 즉시 이동
+4. 충돌/후보가 있으면 `Merge | Overwrite | Delete` 즉시 선택. 불가능한 액션은
+   숨기지 않고 비활성(disabled)으로 표시한다.
 
 ## 4) 자석/붙이기/오버라이트 규칙
-- 떨어진 세그먼트를 이웃 끝점에 붙일 때는 먼저 1회 멈춤(스냅)으로 gap 제거 의도를 우선 존중한다.
-- 붙은 뒤 사용자가 계속 밀면 그때부터 붙은 경계 기준으로 길이 조절을 허용한다.
+
+- 떨어진 세그먼트를 이웃 끝점에 붙일 때는 먼저 1회 멈춤(스냅)으로 gap 제거 의도를 존중한다.
+- 붙은 뒤 계속 밀면 그때부터 붙은 경계 기준으로 길이 조절을 허용한다.
 - 끝점 완전 도달 시 후보 세그먼트 하이라이트 + 메뉴 표시(`Overwrite`, `Merge`, `Delete`).
+- 끝점 도달 후 손을 떼면 메뉴를 띄우고, 계속 밀면 합치기+다음 경계 조정으로 확장한다.
 - `Delete`는 항상 "당하는 세그먼트"만 삭제한다.
 - 붙어있는 경우와 떨어진 경우 모두 동일 규칙으로 동작한다.
+- 다이아몬드 핸들은 다이아몬드 위젯 영역의 중심 좌표를 기준으로 배치해, 붙은 세그먼트
+  경계에서도 동일한 터치 감도로 동작한다.
 
-## 5) 멀티 선택/이동 UX
-- 단일 또는 멀티 선택에서 이동 모드 진입 시 블록 단위로 움직인다.
-- 이동 중에는 길이 변경 금지.
-- 드롭 시 주변 세그먼트는 프레임 기준으로 재정렬한다.
-- 변경된 세그먼트만 변경 하이라이트를 표시한다.
-- 멀티 이동은 메뉴 진입 없이 드래그 즉시 시작 가능해야 한다(메뉴 의존도 축소).
-- 멀티/머지 제안 팝업은 항상 `Merge | Overwrite | Delete` 3개 슬롯을 1줄로 유지하고, 현재 시나리오에서 불가능한 액션은 숨기지 않고 비활성(disabled)으로 표시한다.
-- 오류(중첩) 세그먼트 테두리는 기본 50% 디밍, 선택/롱프레스 선택 시 100% 강도로 표시한다.
+## 5) 멀티 선택/이동
 
-### 붙어있음/떨어짐 공통 정책
-- 붙어있는 경우와 떨어진 경우의 후보 표시 규칙은 동일해야 한다.
-- 끝점 스냅 시 1회 멈춤(사용자의 gap 제거 의도 우선) 후 추가 드래그에서만 길이 변경을 허용한다.
-- 끝점 도달 후 손을 떼면 메뉴를 띄우고, 계속 밀면 합치기+다음 경계 조정으로 확장한다.
-- 다이아몬드 핸들은 다이아몬드 위젯 영역의 중심 좌표를 기준으로 배치해, 붙은 세그먼트 경계에서만 동일한 터치 감도로 동작하게 한다.
+- 단일/멀티 선택에서 이동 모드 진입 시 블록 단위로 움직이고, 이동 중 길이 변경은 금지된다.
+- 드롭 시 주변 세그먼트는 프레임 기준으로 재정렬되고, 변경된 세그먼트만 하이라이트된다.
+- 멀티 이동은 메뉴 진입 없이 드래그로 바로 시작된다.
+- 멀티/머지 제안 팝업은 항상 `Merge | Overwrite | Delete` 3개 슬롯을 1줄로 유지한다.
+- 오류(중첩) 세그먼트 테두리는 기본 50% 디밍, 선택 시 100% 강도
+  (`SegmentTimelineChromeLayers.swift:29` — `segmentID == selectedSubtitleID ? 1.0 : 0.5`,
+  적용 `:45`, 중첩 판정 `:20`).
+  - ⚠️ 문서의 "선택/**롱프레스 선택**" 중 롱프레스 분기는 코드에 없다. 조건은 단순
+    `selectedSubtitleID` 일치뿐이다.
 
-텍스트 표시 규칙:
-- 자막 세그먼트 텍스트는 최대 2줄까지만 표시한다.
-- 각 줄은 독립적으로 `...` tail truncation을 적용한다(줄 내부 자동 줄바꿈 확장 금지).
-- 3줄 이상 입력/불러오기 텍스트는 표시 시 2번째 줄에 합쳐 보여 편집 동선은 단순하게 유지한다.
-- 타임태그는 기본 `MM:SS.CC`를 유지하되, 글자 크기가 커져 가독성 우선이 필요한 경우 자동으로 `MM:SS`로 전환한다.
+### 타임라인 블록 텍스트 표시 규칙 (2026-07-29 전면 정정)
+
+**옛 서술("최대 2줄만 표시 / 각 줄 독립 `...` tail truncation / 3줄 이상은 2번째 줄에
+합쳐 표시")은 세 항목 모두 코드와 다르다.** 실제 동작:
+
+- **줄 수 상한은 2가 아니라 블록 높이에서 계산된다.**
+  `maximumVisibleLineCount = max(1, floor((blockHeight - 12) / lineAdvance))`,
+  `lineAdvance = fontSize + 3`, `topInset = 6`
+  (`TimelineSubtitleSegmentVisuals.swift:63-73`, 상수 `:18-22`).
+  호출부는 `blockHeight = max(58, ceil(timelineFontSize * 2 + 40))`
+  (`SubtitleFrameTrackView.swift:4158-4163`).
+- **줄 나눔은 명시적 개행이 아니라 블록 폭 기준 CoreText 소프트랩이다.**
+  `SubtitleEditorLineWrappingPolicy.displayLines`
+  (`SubtitleEditorPanelLayoutMetrics.swift:131-222`, `CTTypesetterSuggestLineBreak`),
+  구동부 `SubtitleFrameTrackView.swift:4152-4174`.
+- **말줄임은 줄마다가 아니라 합쳐진 텍스트에 SwiftUI `.truncationMode(.tail)` 1회다.**
+  `lineLimit = softWrapLineLimit ?? displayLines.count`, `.minimumScaleFactor(0.65)`
+  (`TimelineSubtitleSegmentVisuals.swift:52-57, 95-103`).
+- **"초과분을 마지막 줄에 합친다"는 메커니즘은 실재하지만 상한이 2가 아니라 20이다.**
+  `SubtitleMultilineUITextView.swift:5` `maxExplicitLineCount = 20`, 병합 로직 `:18-30`.
+- 3줄 하드 제한은 다른 표면에만 있다 — `SubtitleTextSliceControlView.swift:46,59`의
+  `softWrapLineLimit: 3`.
+
+### 타임태그 표시 규칙
+
+- 기본 `MM:SS.CC`, 글자 크기가 커지면 `MM:SS`로 전환한다 — **확인됨**.
+  포맷터 `SubtitleTimeEditing.swift:7-20`(`includesCentiseconds`),
+  라우팅 `SubtitleRowTimeLabelPolicy.swift:73-86`,
+  전환 조건 `SubtitleEditorRowComponents.swift:888-890`
+  (`shouldHideTimeTagCentiseconds = editorInterfaceSettings.textSizeStep >= 3`, 적용 `:905`;
+  `SubtitleEditorPanelView.swift:819`에도 동일).
+- 문서에 없던 동작: `SubtitleRowTimeLabelPolicy`는 절대 **프레임 번호** 표시(`.frame`, `:82-84`)와
+  편집모드 start-only 규칙(`:21-24`)도 지원한다.
 - 자막 에디터는 선택 테두리와 타임태그가 겹치지 않도록 좌측 안전 마진을 유지한다.
 
+### 에디터/비디오 분할 조절 (2026-07-29 정정)
+
+**옛 서술("별도 세로 핸들 없이 자막 에디터 스크롤바에서 조절 — 세로 드래그=스크롤,
+가로 드래그=폭 조절")은 미구현이다.**
+
+- 스크롤바는 **세로 스크롤 전용**이다. `SubtitleEditorViewportAndScrollSupport.swift:690-800+`의
+  `ScrollbarTouchView`에는 방향 잠금도 resize 경로도 없고,
+  `point(inside:)`(`:779-781`)는 우측 16pt 캡처만, `touchesBegan/Moved/Ended`(`:789-800`)는
+  `onScrollRequest` / `activeThumbGrabOffsetY`만 구동한다.
+- 실제 폭 조절 오너는 **전용 ㄴ자 코너 핸들**이다 —
+  `ios/Taption/UI/Release/EditorWidgetLayoutHandleView.swift`
+  (`LShapeHandle`, `dragStartSubtitleWidth` / `dragStartTopHeight`,
+  `EditorLayoutEditingBottomLeftHandleView`:275+), 예약 지오메트리
+  `EditorLayoutSplitHandleMetrics.thickness`(`EditorWidgetLayoutTypes.swift:4, 97-98`).
+  이는 오너 UI 패킷의 "비디오 좌하단 ㄴ 핸들"과 일치한다.
+- 잔재(코드 결함 후보, 이 감사에서 손대지 않음): 문자열
+  `AppUIStrings.swift:341 editorLayoutHorizontalResizeHandleHint`는 **참조 0건**이고,
+  `SubtitleEditorPanelLayoutMetrics.swift:258`의
+  `scrollbarHitWidth = 28 + EditorLayoutSplitHandleMetrics.thickness`만 흔적으로 남아 있다.
+
 ## 6) Script Authoring 모드(Voice -> Script)
-- 텍스트 파일 import:
-  - 빈 줄 스킵
-  - 한 줄당 1 세그먼트
-  - 기본 길이 2초
+
+- 텍스트 파일 import (`ios/Taption/Core/Release/Subtitles/ScriptTextImport.swift`,
+  결선 `ContentViewModel+Import.swift:386`):
+  - 빈 줄 스킵 — 확인됨(`:43-52`).
+  - 한 줄당 1 세그먼트, 갭 없이 연속 배치 — 확인됨(`:111-136`).
+  - **기본 길이는 2초 고정이 아니라 글자 수 추정이다**(2026-07-29 정정).
+    `characterCount / charactersPerSecond`를 clamp(`:99-104`), 프로파일 `:33-36` —
+    한국어 `6.0 cps / 1.2~6.5s`, 영어 `13.0 cps / 1.2~7.0s`.
+    2.0초 상수는 `SRTParser.swift:127 PlainTextSubtitleSeedParser.defaultSegmentDuration`에
+    남아 있으나 그 타입은 **호출처 0건인 죽은 코드**다.
 - 진입/종료:
   - Voice 패널의 `Script` 버튼으로 진입한다.
   - 하단 `Voice` 라벨은 빨강 형광으로 점멸하고, 녹음 중에는 강도를 올려 표시한다.
-- 스페셜 위젯 키맵 전환:
-  - `Left(이전)` / `Right(다음)` / `Restart(재녹음)` / `Record(녹음)`
-- 녹음 기본 포맷은 `m4a`, 설정에서 `wav` 선택 가능.
+- 스페셜 위젯 키맵 전환: `Left(이전)` / `Right(다음)` / `Restart(재녹음)` / `Record(녹음)`.
+- **녹음 기본 포맷은 `wav`이고 설정에서 `m4a`를 고를 수 있다**(2026-07-29 정정 —
+  옛 서술은 기본값을 m4a로 적었다). `EditorInterfaceSettings.swift:160`
+  `var recordingFormat: RecordingFormat = .wav`(멤버와이즈 기본 `:277`, 디코드 폴백 `:675`).
+  설정 UI는 두 값을 모두 제공(`EditorSettingsPopupView+VoiceSettings.swift:50,54`),
+  레코더 매핑 `ContentViewModel.swift:2074-2080`.
+  (`VoiceSegmentSpeechInput.swift:219,339`의 `= .m4a`는 시작 전 placeholder라 설정값이 덮어쓰고,
+  `VoiceScriptAuthoringState.swift`의 `"m4a"`는 포맷 문자열이 빈 경우의 최후 폴백이다.)
 - 녹음 결과로 현재 세그먼트 길이가 증가하면 뒤 세그먼트를 ripple shift로 연속 유지한다.
-- 세그먼트별 녹음 상태머신:
-  - `idle`: 아직 녹음 없음
-  - `recording`: 현재 세그먼트 녹음 중
-  - `recorded`: 녹음 결과가 임시 아티팩트 메타로 저장됨(임시 파일 URL 포함)
-- `Restart`는 현재 아티팩트를 archive로 옮기고(임시 파일은 `*-archive-*` 백업명으로 이동) 같은 세그먼트를 다시 녹음한다.
-- 듣기 상태에서 약 2초 이상 음성 업데이트가 없으면 자동으로 `Stop`을 호출해 finalizing 단계로 전환한다.
+- 세그먼트별 녹음 상태머신: `idle` / `recording` / `recorded`(임시 파일 URL 포함 아티팩트 메타).
+- `Restart`는 현재 아티팩트를 archive로 옮기고(임시 파일은 `*-archive-*` 백업명) 같은
+  세그먼트를 다시 녹음한다.
+- ⚠️ **미확인**: "듣기 상태에서 약 2초 이상 음성 업데이트가 없으면 자동 `Stop`" —
+  해당 코드를 찾지 못했다. `autoStop` / `silenceTimeout` / `idleTimeout` /
+  `noSpeechTimeout` / `watchdog` 및 `VoiceSegmentSpeechInput.swift`,
+  `ContentViewModel+VoiceInput.swift`의 모든 `Timer`/`Task.sleep`을 훑었다. 유일한 타이머는
+  명시적 `stop()` **이후**의 0.9초 finalization 폴백
+  (`VoiceSegmentSpeechInput.swift:569-583`, 호출 `:381-391`)이고, 침묵 상수는 VAD hold
+  0.28초(`VoiceInputEnergyVADGate.swift:17`, `VoiceInputWebRTCVAD.swift:41`)뿐이다.
+  기능이 정말 없는지, 다른 이름으로 있는지 확인 필요.
 
-### Script 모드 권장 사용자 플로우
-1. 텍스트 파일을 열어 빈 줄 없는 2초 기본 세그먼트를 만든다.
-2. `Voice -> Script` 진입 후, `Left/Right`로 세그먼트를 이동한다.
-3. `Record`로 현재 줄을 읽고, 자동 종료 또는 수동 정지 후 결과를 확인한다.
-4. 길어진 세그먼트는 자동 ripple shift로 뒤 세그먼트가 연속 정렬된다.
-5. 마음에 들지 않으면 `Restart`로 같은 줄만 다시 녹음한다.
+### Script 저장/내보내기 (구현 완료 — 확인됨)
 
-### Script 저장/내보내기 운영안 (v1.1 진행중)
-- 저장 요청 시 Voice Script 녹음 아티팩트가 있으면 export plan을 먼저 만든다.
-- export plan 규칙:
-  - 기준 이름은 `video/srt/project` 파일명 우선, 없으면 `voice`.
-  - 시간순 세그먼트 기준으로 `basename_00`, `basename_01`… 파일명을 만든다.
-  - 임시 녹음 파일이 없는 세그먼트는 자동 스킵한다.
-- 현재 구현은 plan/log + 저장 시 실제 폴더 생성/파일 복사/`mixdown` 저장까지 연결되었다.
-  - SRT 저장 성공 시 녹음 artifact가 있으면 저장 폴더 아래 `basename`(중복 시 `_01` 증가) 디렉터리를 만들고, `basename_00`, `basename_01`…로 export한다.
-  - 아직 남은 범위: 사용자 지정 폴더/이름 지정 UX.
+- SRT 저장 성공 시 녹음 artifact가 있으면 저장 폴더 아래 `basename` 디렉터리를 만들고
+  `basename_00`, `basename_01`…로 export한다. 실제 폴더 생성·파일 복사·`mixdown` 저장까지
+  연결돼 있다(`VoiceScriptAuthoringState.swift:224-292`, mixdown `:295-`;
+  결선 `ContentViewModel+Export.swift:562-600`).
+- 파일명 규칙 `:161-207`(생성 `:189-194`, 시간순 정렬 `:167-173`), 임시 파일 없는 세그먼트는
+  건너뛰고 ordinal도 소비하지 않는다(`:180-184`).
+- 기준 이름 우선순위 video → srt → project → `"voice"`(`ContentViewModel+Export.swift:298-303`).
+- **디렉터리** 중복은 `_01` 증가(`:577-594`)지만, 디렉터리 **안의 파일명** 충돌은
+  `-1`, `-2` 하이픈 규칙(`:606-618`)이다 — 문서에 없던 차이.
+- 남은 범위: 사용자 지정 폴더/이름 지정 UX(대상 폴더는 선택이 아니라 유도값 —
+  `ContentViewModel+Export.swift:584`, 피커 없음).
 
 ## 7) 성능 가이드
+
 - 타임라인의 반복 연산(도트 패턴/룰러/세그먼트 계산)은 캐시 우선.
-- 스윕 멀티선택/롱프레스 이동은 선택 범위 계산에 precomputed frame-range context를 재사용해, 드래그 이벤트마다 정렬/프레임맵을 다시 만들지 않는다.
-- 룰러는 `frame tick`, `second tick`, `label`을 서로 다른 최소 픽셀 간격으로 클러스터링해 fit 상태 과밀을 줄이고, 확대/축소 중에도 틱이 완전히 사라지지 않도록 시작/끝 기준 틱을 항상 유지한다.
-- 룰러 라벨은 현재 가시 구간의 첫/마지막 마크를 항상 노출하고, 그 사이를 상대 간격으로 배치해 확대/이동 위치에 따라 라벨이 통째로 사라지지 않게 한다.
-- 정상 편집 경로에서는 전체 overlap 재계산 대신 base overlap + visible intersection을 우선 사용한다.
-- 세그먼트 렌더 윈도우 계산은 frame range 기반으로 줄이고, visible block 검색은 이진 탐색을 우선 사용한다.
-- 플로팅 네비게이션 오버레이는 드래그 중 center를 즉시 갱신해 지연 체감을 줄인다.
+- 스윕 멀티선택/롱프레스 이동은 precomputed frame-range context를 재사용해, 드래그
+  이벤트마다 정렬/프레임맵을 다시 만들지 않는다.
+- 룰러는 `frame tick`, `second tick`, `label`을 서로 다른 최소 픽셀 간격으로 클러스터링하고,
+  가시 구간의 첫/마지막 마크를 항상 노출한다.
+- 정상 편집 경로에서는 전체 overlap 재계산 대신 base overlap + visible intersection을 쓴다.
+- 세그먼트 렌더 윈도우는 frame range 기반, visible block 검색은 이진 탐색.
+- 플로팅 네비게이션 오버레이는 드래그 중 center를 즉시 갱신한다. 최소 델타는 `0.01pt`
+  (`KeyboardNavigationOverlayPolicy.swift:76 dragUpdateMinimumDelta` — 확인됨).
 - 팝업/오버레이 활성 시 불필요한 trackpad gesture 경로를 차단한다.
 
-### 7.1) 입력/렌더 버벅임 완화 우선순위
+### 7.1) 입력/렌더 버벅임 완화 규칙
+
 1. 터치 위젯 점 패턴은 점별 draw 호출 대신 단일 path fill + 캐시 재사용.
-2. 세그먼트 hit-test는 선형 탐색 대신 이진 탐색으로 nearest/contain 판정.
-3. 드래그 중 계산은 `기본 상태(base) + 변경분(preview)` 합성으로 유지하고 전체 재계산은 commit 시점으로 지연.
+2. 세그먼트 hit-test는 이진 탐색으로 nearest/contain 판정.
+3. 드래그 중 계산은 `base + preview` 합성, 전체 재계산은 commit 시점으로 지연.
 4. 화면에 보이는 블록만 그리되, pinned 세그먼트는 lookup 기반으로 최소 보강.
-5. 편집모드 진입/해제, 멀티터치 전환, 팝업 표시를 각각 별도 상태머신으로 분리해 불필요한 redraw 연쇄를 막는다.
-6. 자막 텍스트 편집처럼 타이밍과 무관한 변경은 selection resolution context 재계산을 생략하고, start/end/index/fps가 변할 때만 재생성한다.
-7. 스윕 멀티선택 드래그는 동일 frame 반복 입력을 무시해 같은 프레임에서 selection 해석/상태 갱신이 중복 실행되지 않게 한다.
-8. 룰러 틱 렌더는 다수의 작은 View 반복 생성 대신 Canvas 기반 라인 렌더를 우선해, 줌/이동 중 메인 스레드 레이아웃 부하를 줄인다.
-9. 줌 전환 중 `viewportX`가 비정상(non-finite)인 프레임은 가시 범위 비율 기반 안전 투영으로 대체해 룰러가 통째로 사라지지 않게 한다.
-10. 롱프레스 이동 드래그는 `같은 targetFrame + 같은 방향` 입력을 중복 처리하지 않도록 필터링해, move/selection 계산과 state write 반복을 줄인다.
-11. 장구간 fit-view에서는 룰러 간격을 고정값으로 두지 않고 visible duration 기반으로 자동 확장한다: `frame tick`(fps 전달 시), `second tick`, `label` 순으로 단계적 spacing multiplier를 적용해 뭉침을 줄이고 확대/축소 전환의 가독성을 유지한다.
-12. 자막 에디터 스크롤바는 `세로 스크롤 + 가로 리사이즈`를 하나로 처리하되, 가로 이동이 세로 대비 우세할 때만 resize 모드로 잠금 전환해 스크롤 오작동을 막는다.
+5. 편집모드 진입/해제, 멀티터치 전환, 팝업 표시를 각각 별도 상태머신으로 분리.
+6. 텍스트 편집처럼 타이밍과 무관한 변경은 selection resolution context 재계산을 생략하고,
+   start/end/index/fps가 변할 때만 재생성한다.
+7. 스윕 멀티선택 드래그는 동일 frame 반복 입력을 무시한다.
+8. 룰러 틱 렌더는 View 반복 생성 대신 Canvas 기반 라인 렌더.
+9. 줌 전환 중 `viewportX`가 non-finite인 프레임은 가시 범위 비율 기반 안전 투영으로 대체.
+10. 롱프레스 이동 드래그는 `같은 targetFrame + 같은 방향` 입력을 중복 처리하지 않는다.
+11. 장구간 fit-view에서는 visible duration 기반으로 룰러 간격을 자동 확장한다
+    (`frame tick` → `second tick` → `label` 순 spacing multiplier).
+12. ⚠️ **삭제됨** — 옛 12번("자막 에디터 스크롤바가 세로 스크롤 + 가로 리사이즈를 하나로
+    처리하고, 가로 우세 시 resize 모드로 잠금 전환")에 해당하는 방향 우세 판정 코드는
+    존재하지 않는다. 위 §5 "에디터/비디오 분할 조절" 참조.
+13. 터치 위젯 핀치 직후 짧은 구간에서는 더블탭 편집 진입을 무시한다.
+14. 터치 위젯 pan 중 동일 focus frame 이벤트는 중복 전달을 생략한다.
+15. 룰러 틱 렌더의 픽셀 dedupe는 `Set + sort`가 아니라 정렬 입력의 단일 패스 dedupe.
+16. 폴백 룰러(`WaveformFallbackTimelineView`)는 draw pass마다 `visibleRange`를 1회만
+    계산해 frame/second tick 루프에서 재사용한다.
 
-### 7.2) 코드 리팩토링 원칙
-- 정책 로직(입력 판단/선택 해석/색상 규칙)은 UI 파일에서 분리하고 UI 파일에서는 조합만 수행한다.
-  UI-free 순수 정책은 C-1 이관 이후 `ios/Taption/Core/Engine/Policy/`가 소유하고,
-  UI 결합 표시 정책만 `ios/Taption/UX/Release/*Policy.swift`에 남긴다.
-- 타임라인 렌더 파일(`VideoTimelinePanels.swift`)은 `hit-test`, `preview 계산`, `visual 조합`을 함수로 분리해 state write를 최소화한다.
-- 테스트는 정책 함수 단위로 먼저 고정하고, UI 회귀는 최소 smoke 세트로 유지한다.
+### 7.2) 정책 코드 배치
 
-### 7.3) 이번 배치 반영(성능/유지보수)
-- `SubtitleSegmentTrackCanvasLayer`는 merge-preview 블록 정렬을 2-pass filter에서 1-pass stable partition으로 변경해 배열 스캔/할당을 줄인다.
-- 블록 fill/stroke 계산은 `visualStyle` 단일 해석 경로로 통합해, 동일 블록에 대한 중복 set membership 조회와 조건 분기를 줄인다.
-- `visibleTimelineBlocks`는 slice→array 변환 시 capacity 예약 + append 경로로 메모리 churn을 줄인다.
-- 타임라인 블록 렌더는 `VisibleBlockLayout`의 사전 계산값을 `SegmentTimelineRenderBlock(rect)`으로 전달해, `Canvas` draw 루프에서 frame->xPosition 재계산을 제거한다.
-- overlap 계산(`overlappingIDsForBlocks`)은 빈 입력/빈 constrained set/세그먼트 1개 이하 케이스를 빠르게 종료해 불필요한 overlap 연산을 건너뛴다.
-- iPad landscape에서 타임라인 텍스트 편집으로 키보드가 떠도 레이아웃은 pad 구조를 유지해 비디오 위젯 크기가 편집 모드 진입/종료에 따라 흔들리지 않게 한다(편집 집중 흐름 유지).
-- 총 프레임 추론에서 `max( ... upperBound )`를 매 렌더에서 반복 수행하지 않고 `FrameClockSync.maxUpperFrame(for:fps:)`로 모아 계산해, `SubtitleGlobalCanvasSnapshot`, `VideoTimelinePanels`, `ContentViewModel` 경로의 할당/클로저 오버헤드를 절감했다.
-- `focusedCenterFrame`은 블록 배열 선형 탐색 대신 ID lookup dictionary를 사용해 선택 포커스 해상도를 즉시 찾는다(세그먼트 갯수 증가 시 레이아웃 패스 반응성 개선).
+정책 로직(입력 판단/선택 해석/색상 규칙)은 UI 파일에서 분리하고 UI 파일은 조합만 한다.
+타임라인 렌더 파일(`VideoTimelinePanels.swift`)은 `hit-test` / `preview 계산` /
+`visual 조합`을 함수로 분리해 state write를 최소화한다. 테스트는 정책 함수 단위로 먼저
+고정하고 UI 회귀는 최소 smoke 세트로 유지한다.
+
+C-1 이관 현황(2026-07-29 실측): `*Policy.swift` 파일 수는
+`Core/Engine/Policy/` **39**개, `UX/Release/` **18**개로 Core 쪽이 약 2:1 다수다.
+다만 **"UI-free 순수 정책은 전부 Core, UI 결합 표시 정책만 UX/Release"라는 서술은
+엄밀히는 사실이 아니다.** 정책 파일은 실제로 약 17개 디렉터리에 흩어져 있고
+(`Core/Release/Speech/Whisper` 6, `Core/Engine/Presentation` 6, `UX/Common` 5,
+`Core/Beta/Export` 3, 그 외 1~2씩), 양방향 반례가 있다:
+
+- `SubtitleSegmentArrowVisibilityPolicy.swift`는 UI 비의존 순수 기하 정책인데 `UX/Release/`에 있다.
+- `KeyboardNavigationOverlayPolicy.swift`는 오버레이 드래그 표시 관심사인데 `Core/Engine/Policy/`에 있다.
+
+이관 완결을 주장하지 말고, 새 정책을 놓을 때만 위 원칙을 지침으로 쓴다.
+
+### 7.3) 구현 기록 (완료된 최적화 — 2026-07-29 전건 코드 확인)
+
+- `SubtitleSegmentTrackCanvasLayer`의 merge-preview 블록 정렬은 2-pass filter가 아니라
+  1-pass stable partition (`SegmentTimelineChromeLayers.swift:215-229`, 조기 종료 `:216`,
+  버킷 예약 `:217-220`, 결합 `:229`).
+- `visibleTimelineBlocks`는 slice→array 변환 시 capacity 예약 + append
+  (`SubtitleFrameTrackView+Layout.swift:241-245`), pinned 블록은 `blockLookup`(`:256-265`).
+- 타임라인 블록 렌더는 `VisibleBlockLayout`(`SubtitleFrameTrackView.swift:1240-1253`)의
+  사전 계산 `startX/endX`를 `SegmentTimelineRenderBlock(rect:)`으로 전달해 Canvas draw
+  루프에서 frame→x 재계산을 제거한다(`:2003-2016`).
+- `overlappingIDsForBlocks`는 빈 입력 / 빈 constrained set / 세그먼트 1개 이하를 조기 종료
+  (`SubtitleFrameTrackView+Layout.swift:66`, `:67-69`, `:80`).
+- 총 프레임 추론은 `FrameClockSync.maxUpperFrame(for:fps:)`로 모아 계산
+  (정의 `FrameClockSync.swift:540-548`; 호출 `SubtitleFrameTrackView+Layout.swift:43`,
+  `ContentViewModelTimelineCacheSplice.swift:144,480`,
+  `ContentViewModel+TimelineFrameSidecars.swift:195`, `SubtitleBoundarySnapFeedback.swift:39`,
+  `ContentViewModel+SubtitleDrag.swift:622`).
+- `focusedCenterFrame`은 선형 탐색 대신 ID lookup dictionary
+  (`SubtitleFrameTrackView+Layout.swift:46-58`, 해석 `:55`, 호출 `SubtitleFrameTrackView.swift:1436`).
+- iPad landscape에서 타임라인 텍스트 편집으로 키보드가 떠도 레이아웃은 pad 구조를 유지해
+  비디오 위젯 크기가 편집 모드 진입/종료로 흔들리지 않는다.
+- 블록 fill/stroke 계산은 `visualStyle` 단일 해석 경로로 통합.
 
 ## 8) 검증 체크리스트
+
 - 탭 선택, 롱프레스 이동, 화살표 트림이 서로 간섭하지 않는다.
 - 붙이기 1회 멈춤 후 추가 드래그에서만 길이 조절이 시작된다.
 - `Delete`가 대상 세그먼트만 제거한다.
 - 텍스트 import가 빈 줄을 생성하지 않는다.
 - Script 모드에서 세그먼트 길이 증가 시 뒤 세그먼트가 연속 유지된다.
-- 자막 세그먼트 텍스트가 길어도 행이 늘어나지 않고 1줄/2줄 모두 `...`로 안정적으로 축약된다.
-- 플레이헤드는 확대/축소 중에도 현재 화면을 벗어나지 않고 가시 범위에서 중심 유지 우선으로 동작한다.
+- 자막 세그먼트 텍스트가 길어도 블록 높이에서 계산된 줄 수를 넘지 않고, 초과분은
+  단일 tail `...`로 안정적으로 축약된다(§5 표시 규칙 기준).
+- 플레이헤드는 확대/축소 중에도 가시 범위에서 중심 유지 우선으로 동작한다.
 
-## 9) 권장 기본값 (v1.1 운영안)
+## 9) 현행 기본값
+
 - 스페셜 터치 위젯은 모드별 키맵 구조를 유지한다(일반/Script 모드 분리).
-- 녹음 기본 포맷은 `m4a`, 필요 시 Settings에서 `wav`로 전환한다.
-- 무음 제거 임계값 기본값은 `0.2s`로 시작하고, 프로젝트 성격에 따라 상향 조정한다.
-- 세그먼트 이동은 `롱프레스 0.5초` 기준을 유지해 오탭 기반 이동을 최소화한다.
-
-## 10) 이번 배치 적용 (UX 안정화 + 반응성)
-- 터치 위젯 핀치 직후 짧은 구간에서는 더블탭 편집 진입을 무시해, 빠른 확대/축소 중 의도치 않은 편집모드 진입을 줄인다.
-- 터치 위젯 pan 중 동일 focus frame 이벤트는 중복 전달을 생략해, 선택/재정렬 경로의 불필요한 재실행과 순간 점프를 줄인다.
-- 플로팅 키보드 네비게이션 핸들은 드래그 중 실시간 좌표를 우선 반영하고, 최소 델타를 `0.01pt`로 낮춰 손 움직임을 즉시 따라가게 유지한다.
-- 룰러 틱 렌더는 `Set + sort` 기반 픽셀 dedupe 대신 정렬 입력의 단일 패스 dedupe를 사용해 확대/이동 중 메모리 할당과 정렬 부하를 줄인다.
-- 폴백 룰러(`WaveformFallbackTimelineView`)는 draw pass마다 `visibleRange`를 1회만 계산해 frame/second tick 루프에서 재사용한다. 반복 가시범위 계산을 줄여 확대/축소 중 프레임 드랍을 완화한다.
+- 녹음 기본 포맷 `wav`, Settings에서 `m4a` 선택 가능.
+- 무음 제거 임계값 기본 `0.2s`, 범위 `0.1 ~ 2.0`
+  (`EditorInterfaceSettings.swift:118` `defaultSilenceRemovalThreshold`, 적용 `:165`,
+  경계 `:116-117` — 확인됨).
+- 세그먼트 이동 롱프레스 `0.4s`.
+- 자석 스냅 강도 step 기본 `0`(배율 1.0) → 24~60fps에서 6프레임.

@@ -1,5 +1,20 @@
 # RNNoise Audio Noise Reduction Review
 
+> **결론 불변 고지(2026-07-29 감사):** 아래 "Current Decision"의 라이선스 판정
+> (BSD-3-Clause, 유료 앱 배포에 문제 없음)과 "standalone RNNoise는 P2 파킹" 결론은
+> 그대로다. 근거 사실만 갱신했다.
+>
+> **범위 정정 — 이 문서는 *standalone* RNNoise 라이브러리에 대한 것이다.** 앱에는
+> 이미 **다른 경로로 노이즈 감소 기능이 출시 상태로 들어가 있다**:
+> WebRTC Audio Processing Module(`ios/ThirdParty/WebRTCAPM/`)이 앱에 링크돼 있고,
+> 그 안에는 **upstream RNNoise RNN VAD 코드/가중치가 포함**돼 있다
+> (`ios/ThirdParty/WebRTCAPM/SOURCE.md`의 "License scope" 절 참조). 사용자에게도
+> 보인다 — `Noise Reduction (WebRTC APM)`
+> (`AppUIStrings.vadNoiseSuppressionTitle`, `WaveformVADRunPopupView`의
+> noise-suppression 행, Help 본문). 따라서 아래 본문의 "RNNoise 코드/바이너리는
+> 출시 타깃에 없다" 계열 서술은 **standalone RNNoise 벤더링에 한정**해 읽어야 한다.
+> 라이선스·notice 경계는 `docs/product_behavior/VAD_LICENSE_REVIEW.md`가 원본이다.
+
 ## Purpose
 
 - Track whether RNNoise can become a future Taption audio noise-reduction
@@ -13,6 +28,10 @@
 - Upstream source: https://gitlab.xiph.org/xiph/rnnoise
 - Convenience copy used for browsable review: https://github.com/xiph/rnnoise
 - License status from browsed source: BSD-3-Clause.
+- Link liveness re-checked 2026-07-29: both URLs above and the model artifact URL
+  in "RNNoise Model Artifact Metadata" return HTTP 200. The model artifact's
+  `Content-Length` still reads `58603099`, matching the pinned byte count.
+  The pinned SHA-256 values were **not** re-hashed (no download performed).
 - RNNoise is a C audio noise-suppression library. The documented demo tool uses
   raw 16-bit mono PCM at 48 kHz and writes raw 16-bit PCM output.
 - The upstream README notes that model files are downloaded from Xiph servers by
@@ -76,6 +95,12 @@
   the reviewed model tarball license-file check is complete, no separate model
   license file is present, and model license acceptance remains
   `blocked_missing_separate_license`.
+  - ⚠️ **미확인 (2026-07-29):** that JSON is the default `--evidence` path baked into
+    `ios/Scripts/audit_rnnoise_source_model_acceptance.py:15`, but **the file is not
+    present in this checkout**. `Reports/` is gitignored (`.gitignore:4-5`), so the
+    evidence never travels with the repo and the audit cannot be reproduced from a
+    clean clone. The `blocked_missing_separate_license` verdict above could not be
+    re-read from the artifact — it is carried forward from this document only.
 
 ## Taption Integration Boundary
 
@@ -164,7 +189,9 @@
 - License review is compatible enough for a future spike, but not sufficient for
   release.
 - `2026-07-02`: the first local wrapper spike is test-target only and remains
-  outside the app target. `OfflineNoiseReductionPrototypeBridge` processes
+  outside the app target. `OfflineNoiseReductionPrototypeBridge`
+  (`ios/TaptionTests/Core/OfflineNoiseReductionPrototypeBridge.h` / `.c`,
+  tests in `OfflineNoiseReductionPrototypeBridgeTests.m`) processes
   generated 48 kHz mono `Int16` PCM through a C wrapper, preserves sample
   count/duration, reports 480-sample frame and tail counts, and rejects
   undersized output buffers.
@@ -178,12 +205,20 @@
   and byte count, so the shared clip-audio cache handoff shape is now pinned.
 - `2026-07-02`: source/model acceptance is fail-closed. The current evidence file
   `ios/Reports/ValidationEvidence/rnnoise_source_model_acceptance_20260702.json`
-  remains `blocked`, and `audit_rnnoise_source_model_acceptance.py` must report
-  `accepted` before any RNNoise source/model code moves into the app target.
+  remains `blocked` (see the 미확인 note above — the artifact is absent from the
+  checkout), and `ios/Scripts/audit_rnnoise_source_model_acceptance.py` must
+  report `accepted` before any RNNoise source/model code moves into the app
+  target. The companion release-surface guard is
+  `ios/Scripts/audit_rnnoise_release_surface.py`; the artifact inspector is
+  `ios/Scripts/inspect_rnnoise_model_artifact.py`.
 - `2026-07-12`: the pure shared-cache drift policy was moved from
   `ios/Taption/` to `ios/TaptionTests/` after the release-surface audit caught
-  its accidental app-target membership. Its policy proof remains available,
-  while the production target again contains no RNNoise runtime symbol.
+  its accidental app-target membership. Confirmed 2026-07-29: it now lives at
+  `ios/TaptionTests/Core/Audio/RNNoiseSharedCacheDriftPolicy.swift` (+ Tests) and
+  the app target contains **no standalone-RNNoise runtime symbol**. This does not
+  contradict the shipped WebRTC APM path in the header note — that RNNoise-derived
+  code arrives inside the prebuilt `TaptionWebRTCAPM.xcframework`, not as vendored
+  RNNoise source.
 - `2026-07-02`: model artifact name, version/checksum, byte count, and content
   checksums are pinned from the official Xiph model tarball. The acceptance gate
   remains blocked because the model license, App Review/privacy approval, and

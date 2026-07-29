@@ -1,11 +1,32 @@
 # MOV Subtitle Burn-In Export Design
 
-> **현행 상태(2026-07):** 번인 export는 설계 단계를 지나 구현되어 있다. 현재 소스
-> 오너는 `ios/Taption/Core/Beta/Export/`의 `BurnedSubtitleVideoExportRenderer.swift`,
+> **현행 상태(2026-07-29 코드 재확인):** 번인 export는 설계 단계를 지나 구현되어
+> 있고 **사용자에게 노출돼 있다** — Style 패널의 export 버튼
+> (`ios/Taption/UI/Release/SubtitleStylePanelView+Export.swift:92,104`), 진행/취소 팝업
+> (`ios/Taption/UI/Common/SubtitleVideoExportProgressPopupView.swift`, 취소 버튼 `:70`),
+> 실행 경로 `ios/Taption/UI/Release/ContentViewModel+ExportVideo.swift:210+`.
+> 따라서 아래 본문의 `Future ...` 제목은 **역사적 표현**이며, 지금 구현할 일이 아니다.
+>
+> 소스 오너는 `ios/Taption/Core/Beta/Export/`의 `BurnedSubtitleVideoExportRenderer.swift`,
 > `SubtitleVideoExportRenderer.swift`, `SubtitleVideoExportFrameAppendPlan.swift`,
-> `HEVCExportSettingsBuilder.swift`, `HEVCExportBitratePolicy.swift`다. 구현 확정 사항:
-> `AVAssetReader`+`AVAssetWriter` 경로에서 video/audio 인터리브 필수(미준수 시
-> 데드락), 시뮬레이터는 HEVC 인코더 부재를 감지해 H.264 폴백, writer 루프는 bounded.
+> `HEVCExportSettingsBuilder.swift`, `HEVCExportBitratePolicy.swift`다.
+>
+> **알려진 함정 3개 — 재작성 시 반드시 유지할 것 (전부 실측 확인):**
+>
+> 1. **video/audio 인터리브 필수.** `AVAssetReader`+`AVAssetWriter` 경로에서
+>    "비디오 전부 쓰고 그다음 오디오 전부" 방식은 **약 49프레임에서 데드락**한다
+>    (실제 버그였음). 두 입력을 번갈아 채워야 한다 —
+>    `BurnedSubtitleVideoExportRenderer.swift:534`의 주석과 `:542`의 결합 루프.
+> 2. **시뮬레이터에는 HEVC 인코더가 없다.** `VTCompressionSessionCreate`로 실제 세션
+>    생성을 시도해 감지하고 **H.264로 폴백**한다
+>    (`:696` `#if targetEnvironment(simulator)` 단축, `:700` 세션 생성 검사,
+>    `:422`/`:722` `h264FallbackVideoOutputSettings`).
+>    주의: `VTCopyVideoEncoderList`는 *capability 카탈로그*라 시뮬레이터에서도 HEVC를
+>    보고하므로 판정 근거로 쓰면 안 된다.
+> 3. **writer 루프는 bounded여야 한다** — `:542`의 `while !(videoFinished && audioFinished)`.
+>    무한 대기 조건을 만들지 말 것.
+>
+> HEVC 코덱 실동작과 시각적 orientation은 기기 전용 검증 항목이다.
 > 아래 본문은 설계 근거·계약의 기록이다.
 
 ## Purpose
@@ -14,7 +35,8 @@
 - Separate this design from the next implementation checks for `AVAssetExportSession`, `AVAssetWriter`, cancellation, retry, and Help/App Store copy.
 
 ## Desktop Reference
-- Desktop source of truth:
+- Desktop source of truth (all four paths verified present 2026-07-29; they live
+  outside this repo, so treat them as an external reference that can disappear):
   - `/Users/u_mo_c/Downloads/ai_subtitle_studio/core/renderer.py`
   - `/Users/u_mo_c/Downloads/ai_subtitle_studio/ui/dialogs/export_dialog.py`
   - `/Users/u_mo_c/Downloads/ai_subtitle_studio/tests/test_renderer_overlay.py`
@@ -37,8 +59,8 @@
 
 ### Existing SRT Save
 - Current SRT export remains the default save path.
-- Taption is a paid-upfront/no-ad app. Export paths have no ad gate, and ad
-  reintroduction is banned (owner decision); monetization is paid/premium only.
+- Monetization: see `MONETIZATION_AND_HELP_POLICY.md` — that document is the single
+  source for the paid-upfront / no-ad contract. Export adds no exception to it.
 
 ### Future Subtitle Overlay MOV
 - This is the mobile equivalent of the desktop transparent subtitle MOV source.
@@ -62,7 +84,8 @@
 - Output destination selected through the iOS document/share flow.
 
 ### Subtitle Overlay Renderer
-- Create a pure rendering component under `Core/Export/` or `Core/Media/Export/` when implementation starts.
+- Implemented. The renderers live under `ios/Taption/Core/Beta/Export/` — not the
+  `Core/Export/` or `Core/Media/Export/` locations this design originally proposed.
 - Input: frame number, output video size, style settings, and active subtitle text.
 - Output: a composited overlay layer or pixel buffer for that frame.
 - The renderer must reuse current text wrapping, border, shadow, background, vertical position, and alignment rules from `SubtitleStyleSettings`.
@@ -97,12 +120,18 @@
 - Current conclusion: `AVAssetReader` + `AVAssetWriter` is the more controllable max-quality burn-in candidate for mobile, especially if `AVAssetExportSession` remains unstable for CoreAnimation subtitle composition on devices.
 
 ## Monetization Policy
-- Export behavior is paid-upfront and no-ad: SRT save, video export, and
-  subtitle+video export must not show banner, interstitial, rewarded, consent,
-  or purchase surfaces. Ad reintroduction is banned (owner decision).
+
+Owned by `MONETIZATION_AND_HELP_POLICY.md`. Only the export-specific consequence
+is restated here: SRT save, video export, and subtitle+video export show no
+banner, interstitial, rewarded, consent, or purchase surface.
 
 ## Export State Model Sketch
-- Owner: `ios/Taption/Core/Beta/Export/ExportStateModel.swift`.
+- Owner: `ios/Taption/Core/Beta/Export/ExportStateModel.swift:121`.
+- ⚠️ Still unwired as of 2026-07-29: the only non-test reference to
+  `ExportStateModel` is its own definition (tests at
+  `ios/TaptionTests/Core/Export/ExportStateModelTests.swift`). The shipping export
+  UI drives its own progress/cancel state, so the state names below are a design
+  sketch, not the running model.
 - `idle`: no export in progress.
 - `preparing`: validates media, subtitle count, style settings, destination, and
   disk space where possible.
@@ -145,13 +174,17 @@
   - Export progress remains responsive enough to cancel.
 
 ## Out Of Scope For This Design Item
-- Implementing AVFoundation export code.
+
+Historical scope fence from when this was a design item. The first bullet is now
+obsolete — the AVFoundation export code exists and ships. The rest still hold:
+
+- ~~Implementing AVFoundation export code.~~ (done — see the header note)
 - Choosing final App Store wording.
 - Adding ad SDKs (banned permanently) or real App Store Connect products.
 - Defining a Pro subscription.
-- Rewriting `.aissproj` project JSON for export metadata.
+- Rewriting project JSON for export metadata.
 
-## Next Implementation Items
-- Re-test `AVAssetExportSession` CoreAnimation subtitle burn-in on a real iPad/iPhone before enabling it as a default path.
-- Connect `ExportStateModel` to the visible export UI and the selected AVFoundation rendering path.
-- Update Help and App Store copy when the feature becomes visible to users.
+## Remaining Implementation Items
+- Re-test `AVAssetExportSession` CoreAnimation subtitle burn-in on a real iPad/iPhone before enabling it as a default path (the simulator VideoToolbox restart above is still the only evidence).
+- Connect `ExportStateModel` to the visible export UI and the selected AVFoundation rendering path, or delete it if the shipping UI's own state is the intended model.
+- Update Help and App Store copy — the feature is already user visible, so this is now overdue rather than conditional.
