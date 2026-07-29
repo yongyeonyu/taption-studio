@@ -6,7 +6,20 @@ import Foundation
 /// frame domain. Waveform peaks and VAD ranges must use this same transform so
 /// they cannot drift apart or finish before the final video frame.
 nonisolated struct AudioVideoAbsoluteFrameMapper: Equatable, Sendable {
-    static let cacheSchemaComponent = "absolute_video_frame_v2"
+    /// Every waveform/VAD cache payload is the output of `normalizing`, so the
+    /// payload's meaning changes whenever this transform does. `v2` entries were
+    /// written while an unresolvable frame rate was silently replaced by 30 fps:
+    /// their peak arrays carry a zero-padded synthetic tail and their speech
+    /// edges are floored/ceiled onto a grid the source never declared. Restoring
+    /// one reintroduces exactly the defect the fail-closed branch removes, so
+    /// `v3` retires them and those sources decode once more.
+    ///
+    /// Scope is deliberately limited to the caches that store normalized output
+    /// (peak disk cache, speech-region disk/memory, combined disk/memory, and
+    /// the project-bundled VAD asset that is a copy of a combined entry). The
+    /// project-bundled peak assets, timeline frame sidecars and the FCPXML asset
+    /// manifest carry their own schemas and are intentionally left valid.
+    static let cacheSchemaComponent = "absolute_video_frame_v3"
 
     let sourceStart: TimeInterval
     let sourceEnd: TimeInterval
