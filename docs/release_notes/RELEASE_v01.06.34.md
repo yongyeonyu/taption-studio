@@ -19,14 +19,20 @@
   for its tick. Only geometry moves — the time anchor is untouched.
 - **Drawables are counted back when the pool actually has them.** A drag at
   full zoom spent 14.31 ms of an 8.34 ms budget before reaching the display
-  link, and three lines in the same records account for all of it: six
-  drawable stalls with waits up to 14 ms. The back-pressure gate counted
-  GPU completion, but a drawable returns on presentation — 0.5 ms versus
-  22 ms apart here — so it opened twenty milliseconds early and the next
-  input tick blocked the main thread on an empty pool. It only bit at full
-  zoom, where presentation latency finally exceeds the pool depth of three.
-  Where the platform reports no presentation, the previous gate stands and
-  the record says which one was armed.
+  link, and the drawable stalls in the same records account for all of it.
+  The back-pressure gate counted GPU completion, but a drawable returns on
+  presentation — 0.5 ms versus 22 ms apart here — so it opened early and
+  the next input tick blocked the main thread. Where the platform reports
+  no presentation, the previous gate stands and the record says which one
+  was armed.
+
+  **This shipped inert and the device proved it.** The gate read its count
+  before acquiring a drawable while the log recorded it after, so it
+  compared two against a limit of three and refused nothing — not once, in
+  either present mode. The correction (admitting against the pool's usable
+  depth of two, not its size of three) is in the next build, along with an
+  explicit condition for giving up on it: if the run after that still
+  reports no refusals, revert rather than tune.
 - **Recognition refuses before it looks like it started.** Handed something
   that is not media, it announced itself, showed twelve percent, installed
   a placeholder row and died half a second later on an AVFoundation error.
@@ -60,6 +66,13 @@
 
 ## Corrections
 
+- **Full zoom did not get faster because of anything in this build.** The
+  only app source change between the two builds was the drawable gate, and
+  it never executed, so 14.31 ms to 0.92 ms has no owner here. What does
+  predict the slow lane, across all fifteen lanes of three sessions with no
+  exception, is decoder completion latency at 18 ms or more: the stall
+  followed the decoder to whichever lane was slow, which on one build was
+  full zoom and on the next was a fifty percent lane.
 - **The scrub-commit warning gate cannot currently close, and 664's zero
   was never evidence.** The count came from the app's own log; the app does
   not intercept SwiftUI runtime warnings, and neither a console capture nor
