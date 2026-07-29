@@ -1,0 +1,342 @@
+import Foundation
+import Testing
+
+@testable import Taption
+
+/// Owner (07-29) popup batch:
+/// 1. the marker preview popup closes when a timeline drag scrubs the playhead
+///    past the subtitle it is pinned to,
+/// 2. the subtitle warning popup opens directly above the highlighted caption,
+///    right-aligned, and explains WHY each warning was raised.
+struct SubtitlePopupOwner0729Tests {
+
+    // MARK: - Owner instruction 1: marker preview dismissal during a drag
+
+    private static let anchorID = UUID()
+    private static let otherID = UUID()
+
+    @Test
+    func markerPreviewDismissesWhenScrubLeavesAnchoredSubtitle() {
+        #expect(
+            SubtitleEditorMarkerPreviewPopupPolicy.dismissesDuringScrub(
+                anchoredSubtitleID: Self.anchorID,
+                scrubActiveSubtitleID: Self.otherID
+            )
+        )
+        // Scrubbing into a gap (no active subtitle) is also "past" it.
+        #expect(
+            SubtitleEditorMarkerPreviewPopupPolicy.dismissesDuringScrub(
+                anchoredSubtitleID: Self.anchorID,
+                scrubActiveSubtitleID: nil
+            )
+        )
+    }
+
+    @Test
+    func markerPreviewSurvivesDragThatNeverLeavesAnchoredSubtitle() {
+        #expect(
+            !SubtitleEditorMarkerPreviewPopupPolicy.dismissesDuringScrub(
+                anchoredSubtitleID: Self.anchorID,
+                scrubActiveSubtitleID: Self.anchorID
+            )
+        )
+        // No anchor at all: nothing to dismiss, and never a spurious write.
+        #expect(
+            !SubtitleEditorMarkerPreviewPopupPolicy.dismissesDuringScrub(
+                anchoredSubtitleID: nil,
+                scrubActiveSubtitleID: Self.otherID
+            )
+        )
+    }
+
+    @Test
+    func markerPreviewRearmsOnlyWhenReleaseLandsBackInsideTheAnchor() {
+        #expect(
+            SubtitleEditorMarkerPreviewPopupPolicy.rearmsOnScrubEnd(
+                anchoredSubtitleID: Self.anchorID,
+                finalScrubSubtitleID: Self.anchorID
+            )
+        )
+        #expect(
+            !SubtitleEditorMarkerPreviewPopupPolicy.rearmsOnScrubEnd(
+                anchoredSubtitleID: Self.anchorID,
+                finalScrubSubtitleID: Self.otherID
+            )
+        )
+        #expect(
+            !SubtitleEditorMarkerPreviewPopupPolicy.rearmsOnScrubEnd(
+                anchoredSubtitleID: nil,
+                finalScrubSubtitleID: nil
+            )
+        )
+    }
+
+    @Test
+    func dismissedMarkerPreviewIsHiddenEvenWhileTheRowStaysHighlighted() {
+        // The shipping list stays frozen during a normal-mode drag, so the
+        // popup would otherwise still see a highlighted subtitle and markers.
+        #expect(
+            SubtitleEditorMarkerPreviewPopupPolicy.showsPopup(
+                usesEditModeRowPresentation: false,
+                hasHighlightedSubtitle: true,
+                markerCount: 2,
+                isDismissedByScrub: false
+            )
+        )
+        #expect(
+            !SubtitleEditorMarkerPreviewPopupPolicy.showsPopup(
+                usesEditModeRowPresentation: false,
+                hasHighlightedSubtitle: true,
+                markerCount: 2,
+                isDismissedByScrub: true
+            )
+        )
+    }
+
+    @Test
+    func panelFeedsEveryNormalModeScrubFrameThroughTheDismissalGate() throws {
+        let panelSource = try Self.source("Taption/UI/Release/SubtitleEditorPanelView.swift")
+        // The dismissal must be evaluated inside the normal-mode scrub branch,
+        // which returns before `playbackBusOverride` is refreshed.
+        #expect(panelSource.contains("updateMarkerPreviewScrubDismissal(for: transaction)"))
+        #expect(panelSource.contains("isDismissedByScrub: markerPreviewIsDismissedByScrub"))
+        #expect(panelSource.contains("@State private var markerPreviewScrubDismissedAnchorID: UUID?"))
+        // Cheap guards first: no marker list walk on the drag hot path.
+        #expect(
+            panelSource.contains(
+                "guard !usesEditModeRowPresentation, !timelineMarkers.isEmpty else { return }"
+            )
+        )
+    }
+
+    // MARK: - Owner instruction 2: warning popup placement and alignment
+
+    @Test
+    func warningPopupOpensAboveTheHighlightedCaptionRightAligned() {
+        #expect(SubtitleEditorRowWarningPopoverPlacement.anchor == .highlightedRow)
+        #expect(SubtitleEditorRowWarningPopoverPlacement.arrowEdge == .top)
+        #expect(SubtitleEditorRowWarningPopoverPlacement.alignment == .trailing)
+        #expect(SubtitleEditorRowWarningPopoverPlacement.maximumReasonListHeight > 0)
+    }
+
+    @Test
+    func warningPopupIsAttachedToTheRowNotToTheTriangle() throws {
+        let rowSource = try Self.source("Taption/UI/Release/SubtitleEditorRowView.swift")
+        let componentsSource = try Self.source(
+            "Taption/UI/Release/SubtitleEditorRowComponents.swift"
+        )
+        #expect(rowSource.contains("isPresented: $isWarningPopoverPresented"))
+        #expect(rowSource.contains("attachmentAnchor: warningPopoverAttachmentAnchor"))
+        #expect(rowSource.contains("arrowEdge: warningPopoverArrowEdge"))
+        // The triangle button no longer owns the popup.
+        #expect(!componentsSource.contains("isPresented: $isWarningPopoverPresented"))
+        // Right alignment is driven by the placement policy, not a literal.
+        #expect(
+            componentsSource.contains(
+                "SubtitleEditorRowWarningPopoverPlacement.alignment == .trailing"
+            )
+        )
+        #expect(componentsSource.contains("popover.subtitle_warning"))
+    }
+
+    // MARK: - Owner instruction 2: every warning explains itself
+
+    @Test
+    func everyLintKindProducesALocalizableReasonWithItsMeasuredValues() {
+        // Threshold-carrying kinds must name BOTH the measurement and the limit.
+        let tooLong = SubtitleWarningDetailFactory.detail(
+            for: SubtitleLintFinding(kind: .tooLong, observed: 52, limit: 39)
+        )
+        #expect(tooLong.source == AppUIStrings.subtitleWarningDetailTooLongTemplate)
+        #expect(tooLong.englishText.contains("52"))
+        #expect(tooLong.englishText.contains("39"))
+        #expect(tooLong.englishText.contains("13"))  // excess
+
+        let tooFast = SubtitleWarningDetailFactory.detail(
+            for: SubtitleLintFinding(kind: .tooFast, observed: 17.25, limit: 10)
+        )
+        #expect(tooFast.source == AppUIStrings.subtitleWarningDetailTooFastTemplate)
+        #expect(tooFast.englishText.contains("17.25"))
+        #expect(tooFast.englishText.contains("10"))
+
+        let tooShort = SubtitleWarningDetailFactory.detail(
+            for: SubtitleLintFinding(kind: .tooShortDuration, observed: 0.12, limit: 0.3)
+        )
+        #expect(tooShort.source == AppUIStrings.subtitleWarningDetailTooShortDurationTemplate)
+        #expect(tooShort.englishText.contains("0.12"))
+        #expect(tooShort.englishText.contains("0.3"))
+        #expect(tooShort.englishText.contains("0.18"))
+
+        let tooManyLines = SubtitleWarningDetailFactory.detail(
+            for: SubtitleLintFinding(kind: .tooManyLines, observed: 4, limit: 2)
+        )
+        #expect(tooManyLines.source == AppUIStrings.subtitleWarningDetailTooManyLinesTemplate)
+        #expect(tooManyLines.englishText.contains("4"))
+        #expect(tooManyLines.englishText.contains("2"))
+
+        let wraps = SubtitleWarningDetailFactory.detail(
+            for: SubtitleLintFinding(kind: .wrapsOnCanvas, observed: 3, limit: 1)
+        )
+        #expect(wraps.source == AppUIStrings.subtitleWarningDetailWrapsOnCanvasTemplate)
+        #expect(wraps.englishText.contains("3"))
+
+        let lowConfidence = SubtitleWarningDetailFactory.detail(
+            for: SubtitleLintFinding(kind: .lowConfidence, observed: 0, limit: 0.64)
+        )
+        #expect(lowConfidence.source == AppUIStrings.subtitleWarningDetailLowConfidenceTemplate)
+        #expect(lowConfidence.englishText.contains("0.64"))
+    }
+
+    @Test
+    func detailCarryingKindsQuoteTheOffendingWordsWhenTheEngineSuppliedThem() {
+        let withWords = SubtitleWarningDetailFactory.detail(
+            for: SubtitleLintFinding(
+                kind: .possibleMisspelling,
+                observed: 2,
+                limit: 0,
+                detail: "recieve, teh"
+            )
+        )
+        #expect(
+            withWords.source
+                == AppUIStrings.subtitleWarningDetailPossibleMisspellingWordsTemplate
+        )
+        #expect(withWords.englishText.contains("recieve, teh"))
+        #expect(withWords.englishText.contains("2"))
+
+        let withoutWords = SubtitleWarningDetailFactory.detail(
+            for: SubtitleLintFinding(kind: .possibleMisspelling, observed: 1, limit: 0)
+        )
+        #expect(
+            withoutWords.source == AppUIStrings.subtitleWarningDetailPossibleMisspellingTemplate
+        )
+
+        let withReason = SubtitleWarningDetailFactory.detail(
+            for: SubtitleLintFinding(
+                kind: .possibleRecognitionError,
+                observed: 1,
+                limit: 0,
+                detail: "the sentence has no verb"
+            )
+        )
+        #expect(
+            withReason.source
+                == AppUIStrings.subtitleWarningDetailPossibleRecognitionErrorReasonTemplate
+        )
+        #expect(withReason.englishText.contains("the sentence has no verb"))
+
+        let withoutReason = SubtitleWarningDetailFactory.detail(
+            for: SubtitleLintFinding(kind: .possibleRecognitionError, observed: 1, limit: 0)
+        )
+        #expect(
+            withoutReason.source
+                == AppUIStrings.subtitleWarningDetailPossibleRecognitionErrorTemplate
+        )
+    }
+
+    @Test
+    func ruleOnlyKindsStillStateTheConditionThatTriggeredThem() {
+        // These kinds have no numeric threshold, so the copy has to spell the
+        // rule out instead. Each must name the concrete condition.
+        let repeated = SubtitleWarningDetailFactory.detail(
+            for: SubtitleLintFinding(kind: .repeatedPhrase, observed: 1, limit: 0)
+        )
+        #expect(repeated.source == AppUIStrings.subtitleWarningDetailRepeatedPhraseTemplate)
+        #expect(repeated.englishText.contains("3 or more"))
+        #expect(repeated.englishText.contains("8 or more"))
+
+        let duplicate = SubtitleWarningDetailFactory.detail(
+            for: SubtitleLintFinding(kind: .adjacentDuplicate, observed: 1, limit: 0)
+        )
+        #expect(duplicate.source == AppUIStrings.subtitleWarningDetailAdjacentDuplicateTemplate)
+        #expect(duplicate.englishText.lowercased().contains("punctuation"))
+
+        let bracket = SubtitleWarningDetailFactory.detail(
+            for: SubtitleLintFinding(kind: .bracketUsage, observed: 1, limit: 0)
+        )
+        #expect(bracket.source == AppUIStrings.subtitleWarningDetailBracketUsageTemplate)
+        #expect(bracket.englishText.lowercased().contains("curly"))
+
+        let dash = SubtitleWarningDetailFactory.detail(
+            for: SubtitleLintFinding(kind: .speakerDashFormat, observed: 1, limit: 0)
+        )
+        #expect(dash.source == AppUIStrings.subtitleWarningDetailSpeakerDashFormatTemplate)
+        #expect(dash.englishText.lowercased().contains("two or more"))
+    }
+
+    @Test
+    func reasonTemplatesStayCatalogResolvableInsteadOfPreFormattedSentences() {
+        // The whole point of the template + replacements shape: the string the
+        // popup looks up must still be the catalog source, with the numbers
+        // supplied separately. A pre-interpolated sentence would never match.
+        let finding = SubtitleLintFinding(kind: .tooFast, observed: 17.25, limit: 10)
+        let detail = SubtitleWarningDetailFactory.detail(for: finding)
+        #expect(detail.source.contains("{observed}"))
+        #expect(detail.source.contains("{limit}"))
+        #expect(!detail.source.contains("17.25"))
+        #expect(detail.replacements["{observed}"] == "17.25")
+        #expect(detail.replacements["{limit}"] == "10")
+    }
+
+    @MainActor
+    @Test
+    func koreanPopupCopyResolvesFromTheCatalogAndKeepsTheMeasuredValues() {
+        let detail = SubtitleWarningDetailFactory.detail(
+            for: SubtitleLintFinding(kind: .tooFast, observed: 17.25, limit: 10)
+        )
+        let korean = AppUILocalization(language: .korean)
+            .text(detail.source, replacements: detail.replacements)
+        #expect(korean != detail.source)
+        #expect(korean.contains("17.25"))
+        #expect(korean.contains("10"))
+        #expect(!korean.contains("{observed}"))
+        #expect(!korean.contains("{limit}"))
+    }
+
+    @Test
+    func numberFormattingDropsNoiseZerosButKeepsRealPrecision() {
+        #expect(SubtitleWarningDetailFactory.decimal(0.3) == "0.3")
+        #expect(SubtitleWarningDetailFactory.decimal(10) == "10")
+        #expect(SubtitleWarningDetailFactory.decimal(17.25) == "17.25")
+        #expect(SubtitleWarningDetailFactory.integer(39) == "39")
+    }
+
+    @Test
+    func unsavedEditAndOverlapReasonsAlsoExplainThemselves() {
+        // These four never come from the lint engine, so they are asserted
+        // against the catalog templates the panel inserts directly.
+        #expect(
+            AppUIStrings.subtitleWarningDetailTimingOverlapTemplate
+                .lowercased().contains("overlap")
+        )
+        #expect(
+            AppUIStrings.subtitleWarningDetailTimingOverlapTemplate.count
+                > AppUIStrings.subtitleWarningTimingOverlap.count
+        )
+        #expect(
+            AppUIStrings.subtitleWarningDetailTextChangedTemplate.count
+                > AppUIStrings.subtitleWarningTextChanged.count
+        )
+        #expect(
+            AppUIStrings.subtitleWarningDetailTimingChangedTemplate.count
+                > AppUIStrings.subtitleWarningTimingChanged.count
+        )
+        #expect(
+            AppUIStrings.subtitleWarningDetailTextAndTimingChangedTemplate.count
+                > AppUIStrings.subtitleWarningTextAndTimingChanged.count
+        )
+    }
+
+    // MARK: - Helpers
+
+    private static func source(_ relativePath: String) throws -> String {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()  // UX/
+            .deletingLastPathComponent()  // TaptionTests/
+            .deletingLastPathComponent()  // ios/
+        return try String(
+            contentsOf: root.appendingPathComponent(relativePath),
+            encoding: .utf8
+        )
+    }
+}

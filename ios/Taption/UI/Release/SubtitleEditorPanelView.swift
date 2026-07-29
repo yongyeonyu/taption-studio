@@ -172,6 +172,18 @@ struct SubtitleEditorPanelView: View {
     /// root re-evaluation refreshes it (pause, stop, selection, edit, media
     /// swap), the bus value is cleared and the parameter wins again.
     @State private var playbackBusOverride: SubtitleEditorPlaybackBusOverride?
+    /// Owner (07-29) 1: the subtitle the 1-E marker preview was pinned to when
+    /// a timeline drag scrubbed the playhead out of it.
+    ///
+    /// A normal-mode drag deliberately does NOT refresh `playbackBusOverride`
+    /// (intermediate scrubs are leaf-only, so the shipping SwiftUI list stays
+    /// frozen while the retained transcript moves). That froze the marker
+    /// preview too: it kept pointing at a subtitle the playhead had already
+    /// left. Recording just the dismissed anchor here re-hides the popup
+    /// without unfreezing the list, and it is written at most twice per drag —
+    /// once when the playhead leaves, once when a release lands back inside —
+    /// so the per-input-frame cost stays four `O(1)` comparisons.
+    @State private var markerPreviewScrubDismissedAnchorID: UUID?
     @State private var scrollPosition = ScrollPosition(idType: UUID.self)
     @State private var scrollDriver = SubtitleEditorScrollDriver()
     @State private var isScrollMovementSettled = true
@@ -604,6 +616,7 @@ struct SubtitleEditorPanelView: View {
             // drags would make the center focus visibly jump.
             if transaction.presentationSource.isTimelineScrub,
                !hidesTopActions {
+                updateMarkerPreviewScrubDismissal(for: transaction)
                 if let targetID =
                     SubtitleEditorScrubTranscriptFollowPolicy
                         .finalShippingListHandoffTargetID(
@@ -722,9 +735,14 @@ struct SubtitleEditorPanelView: View {
             // ever changes to the same value the bus already delivered, so this
             // never fights a live transaction.
             playbackBusOverride = nil
+            // The anchor moved, so a stale scrub dismissal cannot apply to it.
+            if markerPreviewScrubDismissedAnchorID != nil {
+                markerPreviewScrubDismissedAnchorID = nil
+            }
         }
         .onChange(of: sourceName) { _, _ in
             playbackBusOverride = nil
+            markerPreviewScrubDismissedAnchorID = nil
         }
         .onChange(of: isPlaying) { _, isPlaying in
             if !isPlaying, playbackBusOverride?.followSource == .playback {
@@ -853,7 +871,7 @@ struct SubtitleEditorPanelView: View {
             timeColumnWidth = 0
         }
 
-        let warningMessages = warningMessages(
+        let warningDetails = warningDetails(
             for: segment.id,
             isOverlapping: isOverlapping,
             isLowConfidence: lowConfidenceSubtitleIDs.contains(segment.id),
@@ -1022,7 +1040,7 @@ struct SubtitleEditorPanelView: View {
                     fontSize: fontSize
                 )
                 : 0,
-            warningColor: segment.isGap || warningMessages.isEmpty
+            warningColor: segment.isGap || warningDetails.isEmpty
                 ? nil
                 : UIColor(
                     isOverlapping
@@ -1119,7 +1137,7 @@ struct SubtitleEditorPanelView: View {
                 isActive: isActive,
                 isSelected: isSelected,
                 isTimingOverlapping: isOverlapping,
-                warningMessages: warningMessages(
+                warningDetails: warningDetails(
                     for: segment.id,
                     isOverlapping: isOverlapping,
                     isLowConfidence: lowConfidenceSubtitleIDs.contains(segment.id),
@@ -1243,13 +1261,51 @@ struct SubtitleEditorPanelView: View {
         return railHeight + range.minY - scrollOffsetY
     }
 
+    /// Owner (07-29) 1: `true` once a timeline drag scrubbed the playhead out
+    /// of the subtitle the popup is pinned to, until the anchor changes or a
+    /// release lands back inside it.
+    private var markerPreviewIsDismissedByScrub: Bool {
+        guard let dismissedID = markerPreviewScrubDismissedAnchorID else { return false }
+        return dismissedID == effectiveActiveSubtitleID
+    }
+
+    /// Records the dismissal for the live drag. Written at most twice per drag:
+    /// the first frame that leaves the anchored subtitle, and the release frame
+    /// that lands back inside it. Every other input frame exits on an `O(1)`
+    /// guard, so the 240Hz drag path keeps its budget.
+    private func updateMarkerPreviewScrubDismissal(
+        for transaction: PlaybackActiveSubtitleVisualTransaction
+    ) {
+        guard !usesEditModeRowPresentation, !timelineMarkers.isEmpty else { return }
+        let anchorID = effectiveActiveSubtitleID
+        if transaction.isFinal {
+            if markerPreviewScrubDismissedAnchorID != nil,
+               SubtitleEditorMarkerPreviewPopupPolicy.rearmsOnScrubEnd(
+                   anchoredSubtitleID: anchorID,
+                   finalScrubSubtitleID: transaction.activeSubtitleID
+               ) {
+                markerPreviewScrubDismissedAnchorID = nil
+            }
+            return
+        }
+        guard markerPreviewScrubDismissedAnchorID == nil,
+              SubtitleEditorMarkerPreviewPopupPolicy.dismissesDuringScrub(
+                  anchoredSubtitleID: anchorID,
+                  scrubActiveSubtitleID: transaction.activeSubtitleID
+              ) else {
+            return
+        }
+        markerPreviewScrubDismissedAnchorID = anchorID
+    }
+
     @ViewBuilder
     private var markerPreviewPopupStack: some View {
         let markers = markerPreviewPopupMarkers
         if SubtitleEditorMarkerPreviewPopupPolicy.showsPopup(
             usesEditModeRowPresentation: usesEditModeRowPresentation,
             hasHighlightedSubtitle: effectiveActiveSubtitleID != nil,
-            markerCount: markers.count
+            markerCount: markers.count,
+            isDismissedByScrub: markerPreviewIsDismissedByScrub
         ), let topOffset = markerPreviewPopupTopOffset {
             VStack(
                 alignment: .leading,
@@ -1431,30 +1487,58 @@ struct SubtitleEditorPanelView: View {
         }
     }
 
-    private func warningMessages(
+    /// Owner (07-29) 2: every reason the row's warning triangle is lit, as a
+    /// localizable template + its measured values. The short one-liners the
+    /// popup used to show ("Timing changed.") are replaced by the detail
+    /// templates; the short forms stay in the catalog because other surfaces
+    /// still use them.
+    private func warningDetails(
         for segmentID: UUID,
         isOverlapping: Bool,
         isLowConfidence: Bool,
         hasUnsavedTimingChange: Bool,
         hasUnsavedTextChange: Bool
-    ) -> [String] {
-        var messages = subtitleLintFindings[segmentID]?.map(\.warningMessage) ?? []
+    ) -> [SubtitleWarningDetail] {
+        var messages = subtitleLintFindings[segmentID]?.map(\.warningDetail) ?? []
         if isOverlapping {
-            messages.insert(AppUIStrings.subtitleWarningTimingOverlap, at: 0)
+            messages.insert(
+                SubtitleWarningDetail(AppUIStrings.subtitleWarningDetailTimingOverlapTemplate),
+                at: 0
+            )
         }
         if hasUnsavedTextChange && hasUnsavedTimingChange {
-            messages.insert(AppUIStrings.subtitleWarningTextAndTimingChanged, at: 0)
+            messages.insert(
+                SubtitleWarningDetail(
+                    AppUIStrings.subtitleWarningDetailTextAndTimingChangedTemplate
+                ),
+                at: 0
+            )
         } else if hasUnsavedTextChange {
-            messages.insert(AppUIStrings.subtitleWarningTextChanged, at: 0)
+            messages.insert(
+                SubtitleWarningDetail(AppUIStrings.subtitleWarningDetailTextChangedTemplate),
+                at: 0
+            )
         } else if hasUnsavedTimingChange {
-            messages.insert(AppUIStrings.subtitleWarningTimingChanged, at: 0)
+            messages.insert(
+                SubtitleWarningDetail(AppUIStrings.subtitleWarningDetailTimingChangedTemplate),
+                at: 0
+            )
         }
         if isLowConfidence,
            subtitleLintFindings[segmentID]?.contains(where: { $0.kind == .lowConfidence }) != true {
-            messages.append("Speech recognition confidence is low.")
+            messages.append(
+                SubtitleWarningDetail(
+                    AppUIStrings.subtitleWarningDetailLowConfidenceTemplate,
+                    [
+                        "{limit}": SubtitleWarningDetailFactory.decimal(
+                            SubtitleConfidenceHighlightPolicy.lowConfidenceThreshold
+                        )
+                    ]
+                )
+            )
         }
         var seen: Set<String> = []
-        return messages.filter { seen.insert($0).inserted }
+        return messages.filter { seen.insert($0.englishText).inserted }
     }
 
     // MARK: - Q1 subtitle search

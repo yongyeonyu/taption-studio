@@ -1167,7 +1167,15 @@ extension EditorCanvasView {
                     },
                     onSaveUserDefault: { settings in
                         onSaveSubtitleStyleUserSettings(settings)
-                    }
+                    },
+                    isSpeakerRecognitionEnabled: editorInterfaceSettings.speakerRecognitionEnabled,
+                    isSpeakerLearningEnabled: editorInterfaceSettings.resolvedSpeakerLearningEnabled,
+                    onSetSpeakerLearningEnabled: { enabled in
+                        onApplyEditorInterfaceSettings(
+                            editorInterfaceSettings.updatingSpeakerLearningEnabled(enabled)
+                        )
+                    },
+                    onForgetLearnedSpeakerVoices: onResetLearnedSpeakerProfiles
                 )
             }
             if isWhisperRecognitionPopupPresented {
@@ -1179,8 +1187,9 @@ extension EditorCanvasView {
                     onUpdateModel: onUpdateWhisperRecognitionModel,
                     onCancelDownload: onCancelWhisperRecognitionModelDownload,
                     onDeleteModel: onDeleteWhisperRecognitionModel,
-                    onDownloadSTT2TurboModel: onDownloadWhisperRecognitionSTT2TurboModel,
-                    onDeleteSTT2TurboModel: onDeleteWhisperRecognitionSTT2TurboModel,
+                    onDownloadModelID: onDownloadWhisperRecognitionModelID,
+                    onUpdateModelID: onUpdateWhisperRecognitionModelID,
+                    onDeleteModelID: onDeleteWhisperRecognitionModelID,
                     onToggleSTT2Candidate: onToggleWhisperRecognitionSTT2Candidate,
                     onToggleSTT2FullComparison: onToggleWhisperRecognitionSTT2FullComparison,
                     canAlignCutsAndGaps: isVideoLoaded

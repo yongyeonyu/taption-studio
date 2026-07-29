@@ -135,11 +135,49 @@ nonisolated enum SubtitleEditorMarkerPreviewPopupPolicy {
     static func showsPopup(
         usesEditModeRowPresentation: Bool,
         hasHighlightedSubtitle: Bool,
-        markerCount: Int
+        markerCount: Int,
+        isDismissedByScrub: Bool = false
     ) -> Bool {
         guard !usesEditModeRowPresentation else { return false }
         guard hasHighlightedSubtitle else { return false }
+        // Owner (07-29) 1: a drag that scrubbed past the anchored subtitle
+        // takes the popup down even though the frozen shipping list still
+        // reports that subtitle as highlighted.
+        guard !isDismissedByScrub else { return false }
         return markerCount > 0
+    }
+
+    /// Owner (07-29) 1: "마커 미리보기 팝업도 드래그시 해당 마커 자막이 지나가면
+    /// 없어지게 해줘."
+    ///
+    /// "Passing" is resolved as THE PLAYHEAD LEAVING THE ANCHORED SUBTITLE,
+    /// not as the row scrolling out of the viewport. The popup's entire
+    /// identity is the playhead's active subtitle — `showsPopup` requires a
+    /// highlighted subtitle and the cards it stacks are exactly the markers
+    /// that fall inside that segment (`markerPreviewPopupMarkers`). Viewport
+    /// visibility never selects it and never anchors it, so a viewport rule
+    /// would be a second, unrelated criterion. The playhead rule is also the
+    /// everyday meaning of "지나간다" during a drag.
+    ///
+    /// Cost: one optional-UUID comparison. Safe to call per input frame.
+    static func dismissesDuringScrub(
+        anchoredSubtitleID: UUID?,
+        scrubActiveSubtitleID: UUID?
+    ) -> Bool {
+        guard let anchoredSubtitleID else { return false }
+        return scrubActiveSubtitleID != anchoredSubtitleID
+    }
+
+    /// Re-arms the popup when a drag ends. The anchor only comes back if the
+    /// release landed inside the very subtitle the popup was pinned to; a
+    /// release anywhere else leaves it dismissed and the parameter refresh
+    /// that follows clears the record.
+    static func rearmsOnScrubEnd(
+        anchoredSubtitleID: UUID?,
+        finalScrubSubtitleID: UUID?
+    ) -> Bool {
+        guard let anchoredSubtitleID else { return false }
+        return finalScrubSubtitleID == anchoredSubtitleID
     }
 
     static func stackedMarkerCount(_ markerCount: Int) -> Int {

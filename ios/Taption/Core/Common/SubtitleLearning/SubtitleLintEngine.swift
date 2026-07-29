@@ -36,43 +36,17 @@ public nonisolated struct SubtitleLintFinding: Equatable, Sendable {
         self.detail = detail
     }
 
-    var warningMessage: String {
-        switch kind {
-        case .tooLong:
-            return "Caption is too long (\(Int(observed))/\(Int(limit)) characters)."
-        case .tooFast:
-            return "Reading speed is too fast (\(observed)/\(limit) characters per second)."
-        case .tooShortDuration:
-            return "Caption duration is too short (\(formatted(observed))/\(formatted(limit)) seconds)."
-        case .tooManyLines:
-            return "Caption contains too many explicit lines (\(Int(observed))/\(Int(limit)))."
-        case .wrapsOnCanvas:
-            return "Caption wraps to \(Int(observed)) lines on the Canvas."
-        case .repeatedPhrase:
-            return "A phrase is repeated inside this caption."
-        case .adjacentDuplicate:
-            return "This caption duplicates the adjacent caption."
-        case .bracketUsage:
-            return "Caption contains a bracket or parenthesis."
-        case .speakerDashFormat:
-            return "Speaker dash formatting may be incorrect."
-        case .lowConfidence:
-            return "Speech recognition confidence is low."
-        case .possibleMisspelling:
-            if let detail, !detail.isEmpty {
-                return "Possible misspelling: \(detail)"
-            }
-            return "Possible misspelling in a low-confidence caption."
-        case .possibleRecognitionError:
-            if let detail, !detail.isEmpty {
-                return "Possible recognition error: \(detail)"
-            }
-            return "The on-device language model found a possible recognition error."
-        }
+    /// Owner (07-29) 2: the localizable reason shown in the warning popup.
+    /// The copy and the number formatting live in
+    /// `SubtitleWarningDetailFactory` so the sentence stays a catalog source
+    /// template and the measured value travels beside it.
+    var warningDetail: SubtitleWarningDetail {
+        SubtitleWarningDetailFactory.detail(for: self)
     }
 
-    private func formatted(_ value: Double) -> String {
-        String(format: "%.2f", value)
+    /// English rendering of `warningDetail`, for the status line and logs.
+    var warningMessage: String {
+        warningDetail.englishText
     }
 }
 

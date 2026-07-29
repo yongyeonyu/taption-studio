@@ -7,7 +7,8 @@ struct SubtitleEditorRowColorPolicyTests {
     @Test func rowWarningStaysCompactImmediatelyBeforeDeleteControl() {
         #expect(SubtitleEditorRowWarningPresentation.iconPointSize == 9)
         #expect(SubtitleEditorRowWarningPresentation.reservedWidth == 14)
-        #expect(SubtitleEditorRowWarningPresentation.popoverWidth == 300)
+        // Owner (07-29) 2: the detailed reason copy needs a longer line.
+        #expect(SubtitleEditorRowWarningPresentation.popoverWidth == 340)
     }
 
     @Test func overlapWarningUsesCriticalPresentation() {
@@ -69,9 +70,12 @@ struct SubtitleEditorRowColorPolicyTests {
             encoding: .utf8
         )
 
-        #expect(componentsSource.contains("onShowWarnings(segment.id, displayIndex, warningMessages)"))
-        #expect(componentsSource.contains(".popover("))
-        #expect(componentsSource.contains(".presentationCompactAdaptation(.popover)"))
+        // Owner (07-29) 2: every reason still reaches the status line, but the
+        // triangle now forwards English renderings of the detail templates and
+        // the popup itself moved onto the row.
+        #expect(componentsSource.contains("warningDetails.map(\\.englishText)"))
+        #expect(rowSource.contains(".popover("))
+        #expect(rowSource.contains(".presentationCompactAdaptation(.popover)"))
         #expect(componentsSource.contains("popover.subtitle_warning"))
         #expect(!rowSource.contains(".alert(\"Subtitle Warning\""))
     }

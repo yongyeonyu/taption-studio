@@ -301,33 +301,32 @@ extension SubtitleEditorRowView {
     /// shift between a warned and an unwarned row.
     @ViewBuilder
     var subtitleWarningTriangleButton: some View {
-        if !segment.isGap && !warningMessages.isEmpty {
+        if !segment.isGap && !warningDetails.isEmpty {
             Button {
                 isWarningPopoverPresented = true
                 DispatchQueue.main.async {
-                    onShowWarnings(segment.id, displayIndex, warningMessages)
+                    onShowWarnings(
+                        segment.id,
+                        displayIndex,
+                        warningDetails.map(\.englishText)
+                    )
                 }
             } label: {
                 subtitleWarningTriangleIcon
             }
             .buttonStyle(.plain)
-            .popover(
-                isPresented: $isWarningPopoverPresented,
-                attachmentAnchor: .rect(.bounds),
-                arrowEdge: .trailing
-            ) {
-                SubtitleEditorRowWarningPopover(
-                    warningMessages: warningMessages,
-                    severity: SubtitleEditorRowWarningPresentation.severity(
-                        isTimingOverlapping: isTimingOverlapping
-                    )
-                )
-                .presentationCompactAdaptation(.popover)
-            }
+            // Owner (07-29) 2: the popup itself is no longer attached here.
+            // `SubtitleEditorRowWarningPopoverPlacement.anchor` moved it onto
+            // the whole row so it opens directly above the highlighted
+            // caption instead of beside a 14pt triangle.
             .accessibilityLabel(
                 appUILocalization.text(AppUIStrings.showSubtitleWarningsAccessibilityTitle)
             )
-            .accessibilityValue(warningMessages.joined(separator: " "))
+            .accessibilityValue(
+                warningDetails
+                    .map { appUILocalization.text($0.source, replacements: $0.replacements) }
+                    .joined(separator: " ")
+            )
             .accessibilityIdentifier("warning.subtitle_segment.\(displayIndex)")
         } else {
             Color.clear
@@ -451,7 +450,7 @@ extension SubtitleEditorRowView {
             // group in the same order and the same columns, so the popup and
             // the row cannot read as two different layouts.
             subtitleWarningTriangleIcon
-                .opacity(warningMessages.isEmpty || segment.isGap ? 0 : 1)
+                .opacity(warningDetails.isEmpty || segment.isGap ? 0 : 1)
             Text(subtitleSourceLabelText.map { appUILocalization.text($0) } ?? "")
                 .font(.system(size: 11, weight: .regular, design: .default))
                 .foregroundStyle(subtitleSourceLabelColor)
@@ -914,8 +913,21 @@ extension SubtitleEditorRowView {
     }
 }
 
-private struct SubtitleEditorRowWarningPopover: View {
-    let warningMessages: [String]
+/// Owner (07-29) 2: the subtitle warning popup.
+///
+/// Three owner changes over the previous version:
+/// 1. it is anchored to the highlighted subtitle row and opens directly above
+///    it (see `SubtitleEditorRowWarningPopoverPlacement`),
+/// 2. every line is right-aligned,
+/// 3. each reason explains *why* the caption was flagged and shows the
+///    measured value beside the limit it broke.
+///
+/// The copy never lives here: each reason arrives as a catalog source template
+/// plus its substitutions and is resolved through
+/// `AppUILocalization.text(_:replacements:)`. Colors come from the palette
+/// only, so the popup follows the dark/white theme without a literal.
+struct SubtitleEditorRowWarningPopover: View {
+    let warningDetails: [SubtitleWarningDetail]
     let severity: SubtitleEditorRowWarningPresentation.Severity
 
     @Environment(\.appUILocalization) private var appUILocalization
@@ -927,20 +939,42 @@ private struct SubtitleEditorRowWarningPopover: View {
             : editorInterfaceSettings.palette.clipEmphasisAccent
     }
 
+    private var stackAlignment: HorizontalAlignment {
+        SubtitleEditorRowWarningPopoverPlacement.alignment == .trailing
+            ? .trailing
+            : .leading
+    }
+
+    private var frameAlignment: Alignment {
+        SubtitleEditorRowWarningPopoverPlacement.alignment == .trailing
+            ? .trailing
+            : .leading
+    }
+
+    private var textAlignment: TextAlignment {
+        SubtitleEditorRowWarningPopoverPlacement.alignment == .trailing
+            ? .trailing
+            : .leading
+    }
+
     var body: some View {
         let messageFontSize = SubtitleEditorRowWarningPresentation.messageFontSize(
             for: editorInterfaceSettings
         )
-        let localizedMessages = warningMessages.map { appUILocalization.text($0) }
-        VStack(alignment: .leading, spacing: 8) {
-            Label {
+        let localizedMessages = warningDetails.map {
+            appUILocalization.text($0.source, replacements: $0.replacements)
+        }
+        VStack(alignment: stackAlignment, spacing: 8) {
+            // Right-aligned rows put the icon after the title so the group
+            // still terminates on the trailing edge.
+            HStack(spacing: 6) {
                 Text(appUILocalization.text(
                     severity == .critical
                         ? AppUIStrings.subtitleErrorTitle
                         : AppUIStrings.subtitleWarningTitle
                 ))
                     .font(.system(size: messageFontSize, weight: .bold))
-            } icon: {
+                    .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                 Image(systemName: "exclamationmark.triangle.fill")
                     .foregroundStyle(accent)
             }
@@ -952,21 +986,45 @@ private struct SubtitleEditorRowWarningPopover: View {
             ))
                 .font(.system(size: messageFontSize, weight: .semibold))
                 .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+                .multilineTextAlignment(textAlignment)
+                .frame(maxWidth: .infinity, alignment: frameAlignment)
                 .fixedSize(horizontal: false, vertical: true)
 
-            Text(SubtitleEditorRowWarningPresentation.numberedDetails(localizedMessages))
-                .font(.system(size: messageFontSize, weight: .regular))
-                .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-                .fixedSize(horizontal: false, vertical: true)
+            // The reason list is the part that can grow. The owner allows a
+            // tall popup but it must stay on one screen, so the list is
+            // height-bounded and scrolls inside that bound.
+            ScrollView(.vertical) {
+                VStack(alignment: stackAlignment, spacing: 6) {
+                    ForEach(Array(localizedMessages.enumerated()), id: \.offset) { index, message in
+                        Text(
+                            SubtitleEditorRowWarningPresentation.numberedDetail(
+                                index: index,
+                                message: message
+                            )
+                        )
+                            .font(.system(size: messageFontSize, weight: .regular))
+                            .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                            .multilineTextAlignment(textAlignment)
+                            .frame(maxWidth: .infinity, alignment: frameAlignment)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: frameAlignment)
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .frame(
+                maxHeight: SubtitleEditorRowWarningPopoverPlacement.maximumReasonListHeight
+            )
         }
         .padding(12)
         .frame(
             width: SubtitleEditorRowWarningPresentation.popoverWidth,
-            alignment: .leading
+            alignment: frameAlignment
         )
         .background(editorInterfaceSettings.palette.popupBackground)
         .presentationBackground(editorInterfaceSettings.palette.popupBackground)
         .accessibilityElement(children: .combine)
+        .accessibilityValue(localizedMessages.joined(separator: " "))
         .accessibilityIdentifier("popover.subtitle_warning")
     }
 }
