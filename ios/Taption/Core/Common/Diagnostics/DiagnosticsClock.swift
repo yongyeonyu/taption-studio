@@ -38,6 +38,15 @@ nonisolated enum DiagnosticsClock {
         Int(elapsedMilliseconds(since: start).rounded())
     }
 
+    /// For gates whose threshold is expressed in nanoseconds (`Task.sleep`
+    /// style). Converting here keeps those call sites on this clock instead of
+    /// reintroducing `DispatchTime.now().uptimeNanoseconds` as a second base.
+    static func elapsedNanoseconds(since start: CFTimeInterval) -> UInt64 {
+        let nanoseconds = (elapsedMilliseconds(since: start) * 1_000_000).rounded()
+        guard nanoseconds.isFinite, nanoseconds > 0 else { return 0 }
+        return nanoseconds >= Double(UInt64.max) ? UInt64.max : UInt64(nanoseconds)
+    }
+
     static func seconds(from start: CFTimeInterval, to end: CFTimeInterval) -> TimeInterval {
         let delta = end - start
         return delta.isFinite ? max(0, delta) : 0

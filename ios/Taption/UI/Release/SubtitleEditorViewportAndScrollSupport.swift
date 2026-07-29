@@ -592,10 +592,19 @@ final class SubtitleEditorViewportWindowCache: ObservableObject {
                         "rebuild_reason": .string(reasonValue),
                         "drop_reason": .string(dropReason ?? "unknown"),
                         "row_content_generation": .int(contentGeneration),
-                        "started_at_ms": .double(scheduled.scheduledAt * 1_000),
+                        "started_at_ms": .double(
+                            DiagnosticsClock.startedAtMilliseconds(scheduled.scheduledAt)
+                        ),
+                        // D-4: the dropped record used to ship only the build
+                        // number and the total, so a 370 ms drop looked like
+                        // unexplained work. It now decomposes exactly like the
+                        // installed record.
+                        "schedule_latency_ms": .double(scheduled.scheduleLatencyMS),
+                        "debounce_wait_ms": .double(scheduled.debounceWaitMS),
+                        "prepare_elapsed_ms": .double(scheduled.prepareElapsedMS),
                         "background_build_elapsed_ms": .double(scheduled.buildElapsedMS),
                         "total_elapsed_ms": .double(
-                            max(0, CACurrentMediaTime() - scheduled.scheduledAt) * 1_000
+                            DiagnosticsClock.elapsedMilliseconds(since: scheduled.scheduledAt)
                         ),
                         "status": .string("dropped")
                     ]

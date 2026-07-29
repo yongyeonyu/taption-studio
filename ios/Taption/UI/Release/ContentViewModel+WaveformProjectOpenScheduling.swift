@@ -19,7 +19,10 @@ extension ContentViewModel {
                 requestID: requestID,
                 status: "waiting_for_player_ready"
             )
-            let gateStartedAt = DispatchTime.now().uptimeNanoseconds
+            // D-4: same monotonic base as every other logged duration, and the
+            // start sample ships with the release record so `wait_elapsed_ms`
+            // can be re-derived instead of trusted.
+            let gateStartedAt = DiagnosticsClock.now()
             deferredWaveformStartTask = Task { @MainActor [weak self, weak playerItem] in
                 guard let self else { return }
                 var releaseReason: String?
@@ -39,7 +42,7 @@ extension ContentViewModel {
                     } else {
                         status = .playerUnavailable
                     }
-                    let elapsed = DispatchTime.now().uptimeNanoseconds - gateStartedAt
+                    let elapsed = DiagnosticsClock.elapsedNanoseconds(since: gateStartedAt)
                     if let reason = ProjectOpenWaveformGatePolicy.releaseReason(
                         status: status,
                         elapsedNanoseconds: elapsed
@@ -67,15 +70,16 @@ extension ContentViewModel {
                             ProjectOpenWaveformGatePolicy.interactionIdleSettleNanoseconds
                     )
                 guard !Task.isCancelled, self.waveformRequestID == requestID else { return }
-                let elapsedMS = Int(
-                    (DispatchTime.now().uptimeNanoseconds - gateStartedAt) / 1_000_000
-                )
+                let elapsedMS = DiagnosticsClock.elapsedMillisecondsInt(since: gateStartedAt)
                 self.deferredWaveformStartTask = nil
                 self.logAutomation(
                     "project_open_waveform_background_gate_released",
                     fields: self.fieldsWithProjectOpenTrace([
                         "waveform_request_id": .string(requestID.uuidString),
                         "release_reason": .string(releaseReason),
+                        "started_at_ms": .double(
+                            DiagnosticsClock.startedAtMilliseconds(gateStartedAt)
+                        ),
                         "wait_elapsed_ms": .int(elapsedMS),
                         "task_priority": .string("utility"),
                         "status": .string("background_start")

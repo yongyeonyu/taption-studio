@@ -79,6 +79,29 @@ struct TaptionEngineImportBoundaryTests {
         }
     }
 
+    /// The C-1 remainder: policy sources that stayed under `Taption/UX` when the
+    /// first 61-file move ran because another track owned them. They now live in
+    /// `Core/Engine/Policy`, and a file with the same name must not reappear
+    /// anywhere else under `Taption/` — a duplicate would silently re-fork the
+    /// policy the editor reads.
+    @Test func c1RemainderPoliciesLiveOnlyInsideTheEnginePolicyLayer() throws {
+        let policyNames = Self.c1RemainderPolicyFileNames
+        let engineNames = Set(try Self.engineSwiftFiles(inLayer: "Policy").map(\.lastPathComponent))
+        for name in policyNames {
+            #expect(engineNames.contains(name), "Engine Policy layer is missing C-1 remainder file \(name)")
+        }
+
+        let appRoot = Self.iosRootURL.appendingPathComponent("Taption")
+        let engineRootPath = Self.engineRootURL.standardizedFileURL.path
+        var strays: [String] = []
+        for url in try Self.swiftFiles(under: appRoot)
+        where policyNames.contains(url.lastPathComponent)
+            && !url.standardizedFileURL.path.hasPrefix(engineRootPath) {
+            strays.append(url.path)
+        }
+        #expect(strays.isEmpty, "C-1 remainder policy declared outside the engine: \(strays.joined(separator: ", "))")
+    }
+
     @Test func platformDisplaySeamKeepsUIKitOutsideTheEngine() throws {
         let engineSource = try Self.sourceFile(
             "Taption/Core/Engine/Frame/PlaybackRefreshClock.swift"
@@ -133,6 +156,20 @@ struct TaptionEngineImportBoundaryTests {
             framesPerSecond
         }
     }
+
+    private static let c1RemainderPolicyFileNames: Set<String> = [
+        "HardwareKeyboardPresumptionPolicy.swift",
+        "KeyboardHideContextClassifier.swift",
+        "KeyboardNavigationOverlayPolicy.swift",
+        "EditorInputScenePolicy.swift",
+        "SubtitleEditorRowColorPolicy.swift",
+        "SubtitleEditorRowPresentationPolicy.swift",
+        "SubtitleEditorScrollFollowPolicy.swift",
+        "SubtitleEditorScrollNotificationPhasePolicy.swift",
+        "SubtitleEditorScrubSurfacePromotionPolicy.swift",
+        "SubtitleEditorSearchPolicy.swift",
+        "SubtitleEditorTapGesturePolicy.swift"
+    ]
 
     private static var engineRootURL: URL {
         iosRootURL.appendingPathComponent("Taption/Core/Engine")

@@ -60,7 +60,12 @@ extension ContentViewModel {
             deferredWaveformStartTask?.cancel()
             let placeholderRequestID = waveformRequestID
             let playerItem = player?.currentItem
-            let gateStartedAt = DispatchTime.now().uptimeNanoseconds
+            // D-4: one monotonic base for every logged duration. This gate read
+            // the DispatchTime uptime-nanosecond API, which is the same mach
+            // clock but a different base in the code, and it shipped no start
+            // sample — so its wait could not be lined up against the
+            // `started_at_ms` records around it.
+            let gateStartedAt = DiagnosticsClock.now()
             logAutomation(
                 "nle_multisource_waveform_reload_deferred",
                 fields: fieldsWithProjectOpenTrace([
@@ -69,6 +74,7 @@ extension ContentViewModel {
                     "waveform_request_id": .string(placeholderRequestID.uuidString),
                     "cache_key": .string(cacheKey ?? ""),
                     "task_priority": .string("utility"),
+                    "started_at_ms": .double(DiagnosticsClock.startedAtMilliseconds(gateStartedAt)),
                     "status": .string("waiting_for_player_ready_and_interaction_idle")
                 ], context: projectOpenTraceContext)
             )
@@ -94,7 +100,7 @@ extension ContentViewModel {
                     } else {
                         status = .playerUnavailable
                     }
-                    let elapsed = DispatchTime.now().uptimeNanoseconds - gateStartedAt
+                    let elapsed = DiagnosticsClock.elapsedNanoseconds(since: gateStartedAt)
                     if let reason = ProjectOpenWaveformGatePolicy.releaseReason(
                         status: status,
                         elapsedNanoseconds: elapsed
@@ -129,15 +135,16 @@ extension ContentViewModel {
                     return
                 }
 
-                let elapsedMS = Int(
-                    (DispatchTime.now().uptimeNanoseconds - gateStartedAt) / 1_000_000
-                )
+                let elapsedMS = DiagnosticsClock.elapsedMillisecondsInt(since: gateStartedAt)
                 self.logAutomation(
                     "nle_multisource_waveform_background_gate_released",
                     fields: self.fieldsWithProjectOpenTrace([
                         "reason": .string(reason),
                         "generation": .int(generation),
                         "release_reason": .string(releaseReason),
+                        "started_at_ms": .double(
+                            DiagnosticsClock.startedAtMilliseconds(gateStartedAt)
+                        ),
                         "wait_elapsed_ms": .int(elapsedMS),
                         "interaction_active": .bool(
                             BackgroundAnalysisInteractionGate.shared.isInteractionActive
