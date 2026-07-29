@@ -1375,26 +1375,42 @@ private struct TimelineRetainedContentTranslationHost<Content: View>: UIViewCont
     /// `timeline_frame_x_cache_rebuild` had adopted the new width within 5-9 ms
     /// of each other, so it is a stale tick, not a pre-zoom sample.
     ///
-    /// GEOMETRY ONLY. The time anchor stays owned by the live position
-    /// publisher, so this can never rewind the shared project frame during a
-    /// preview-only gesture, and the clock's own current display-link claim is
-    /// handed back unchanged so this call can neither start nor park playback.
-    /// `contentOffsetX` is inert here (`FixedCenterPlayheadScrollPolicy
-    /// .usesFixedCenter` is true for every real timeline, so the tick recomputes
-    /// the offset from the time anchor); it is passed for completeness only.
+    /// GEOMETRY ONLY, and PAUSED ONLY. The time anchor stays owned by the live
+    /// position publisher, so this can never rewind the shared project frame
+    /// during a preview-only gesture. `contentOffsetX` is inert here
+    /// (`FixedCenterPlayheadScrollPolicy.usesFixedCenter` is true for every real
+    /// timeline, so the tick recomputes the offset from the time anchor); it is
+    /// passed for completeness only.
+    ///
+    /// IMPORTANT!! A running display link means playback owns this clock, and
+    /// while it plays the position publisher rewrites its geometry on every
+    /// model publish — a second writer here is redundant, and 666 proved it is
+    /// not harmless. `interaction_project_playback_retained_subtitle_sync` in
+    /// both present modes (`D0A78DE5-…` and the `present-b` lane, identical
+    /// values) reported the SAME 207 live ticks as 665 while
+    /// `unchanged_offset_skip_count` fell 2 -> 0, `live_transform_count` rose
+    /// 205 -> 207 and `transform_reverse_count` rose 0 -> 1, with
+    /// `transform_offset_delta_px` unchanged (106.99 -> 106.97). The two ticks
+    /// 665 skipped as byte-identical were re-materialization settling ticks; a
+    /// geometry write in front of them made them differ, and one moved the page
+    /// BACKWARDS past the +0.5 pt reverse threshold. Playback translation
+    /// monotonicity is a contract, so the redundant writer is removed rather
+    /// than the counter relaxed. Zoom cannot change without a canvas body
+    /// update, and that same update runs the publisher's geometry write.
     private func settlingTickOnMaterializedGeometry() {
-        let clockOwnsRunningLink = renderClock.isDisplayLinkActive
+        guard !renderClock.isDisplayLinkActive else {
+            // Exactly the pre-665 playback path: one tick, no geometry writer.
+            renderClock.requestSettlingTick()
+            return
+        }
+        // A paused geometry write already delivers exactly one tick, so this
+        // path keeps the same tick count it always had.
         renderClock.updateViewportGeometry(
             contentOffsetX: restingContentOffsetX,
             contentWidth: contentWidth,
             viewportWidth: viewportWidth,
-            isPlaying: clockOwnsRunningLink
+            isPlaying: false
         )
-        // A paused geometry write already delivers exactly one tick. A running
-        // link is left untouched by that call, so the immediate tick this path
-        // has always performed is still issued here.
-        guard clockOwnsRunningLink else { return }
-        renderClock.requestSettlingTick()
     }
 
     static func dismantleUIViewController(
@@ -3265,16 +3281,30 @@ struct TimelineSegmentSurfaceHostView: UIViewRepresentable {
     /// of each other. The page was already materialized at the new scale while
     /// the settling tick re-applied a translation computed from the old one.
     ///
-    /// Geometry only: the time anchor stays owned by the live position
-    /// publisher, so this can never rewind the shared project frame during a
-    /// preview-only gesture. Fail closed — when the clock reaches no consumer
-    /// (nothing can repaint from it) the previous settling-tick behavior stands.
+    /// Geometry only, and PAUSED only: the time anchor stays owned by the live
+    /// position publisher, so this can never rewind the shared project frame
+    /// during a preview-only gesture. Fail closed — when the clock reaches no
+    /// consumer (nothing can repaint from it) the previous settling-tick
+    /// behavior stands.
+    ///
+    /// IMPORTANT!! The playback exclusion is the 666 regression fix and applies
+    /// to both hosts that feed this clock: while a display link is running the
+    /// publisher already rewrites the geometry every model publish, and a second
+    /// writer in front of a re-materialization settling tick turned two
+    /// byte-identical ticks into two applied transforms, one of them backwards
+    /// (`retained_subtitle_transform_reverse_count` 0 -> 1). See
+    /// `settlingTickOnMaterializedGeometry()` for the full record.
     func synchronizeRenderClockGeometry() {
+        guard !renderClock.isDisplayLinkActive else {
+            // Config changes while playing keep the pre-665 path exactly.
+            renderClock.requestSettlingTick()
+            return
+        }
         let presentedFromClock = renderClock.updateViewportGeometry(
             contentOffsetX: initialFrameInput.contentOffsetX,
             contentWidth: initialFrameInput.contentWidth,
             viewportWidth: initialFrameInput.viewportWidth,
-            isPlaying: initialFrameInput.isPlaying
+            isPlaying: false
         )
         guard !presentedFromClock else { return }
         // Config changes while paused (e.g. white-mode palette toggle)

@@ -105,6 +105,67 @@ struct TimelineZoomGeometryAdoptionTests {
         return clock
     }
 
+    /// A clock that owns a running display link, i.e. playback. `updateViewport`
+    /// with `isPlaying: true` is the only entry point that starts the link, and
+    /// it is the same call the live position publisher makes every model tick.
+    private func playingClockHoldingWiderZoom() -> TimelineRenderClock {
+        let clock = TimelineRenderClock()
+        clock.updateSnapshot(snapshot)
+        clock.updateViewport(
+            contentOffsetX: committedZoomOffsetX,
+            contentWidth: committedZoomContentWidth,
+            viewportWidth: viewportWidth,
+            fallbackTime: FrameClockSync.time(for: anchorFrame, fps: fps),
+            fallbackFrame: anchorFrame,
+            isPlaying: true
+        )
+        return clock
+    }
+
+    /// 666 regression, reproduced in miniature. During playback the position
+    /// publisher owns the clock's geometry; a second writer in front of a
+    /// re-materialization settling tick moves the page BACKWARDS.
+    ///
+    /// Device evidence (`interaction_project_playback_retained_subtitle_sync`,
+    /// both present modes): same 207 live ticks as 665,
+    /// `unchanged_offset_skip_count` 2 -> 0, `live_transform_count` 205 -> 207,
+    /// `transform_reverse_count` 0 -> 1, `transform_offset_delta_px` unchanged.
+    /// Here the host arrives carrying the NARROWER width, which is the direction
+    /// that produces a backwards jump, and playback translation monotonicity
+    /// must hold anyway.
+    @Test func playbackKeepsItsOwnGeometryAndNeverMovesBackwards() {
+        let clock = playingClockHoldingWiderZoom()
+        var presented: [TimelineFrameInput] = []
+        clock.setSegmentSurfaceConsumer { _, frameInput in
+            presented.append(frameInput)
+        }
+
+        clock.requestSettlingTick()
+        // A re-materialization mid-playback whose page carries a different
+        // width than the clock currently holds.
+        TimelineSegmentSurfaceHostView(
+            renderClock: clock,
+            config: segmentConfig,
+            initialSnapshot: snapshot,
+            initialFrameInput: frameInput(contentWidth: previousZoomContentWidth)
+        ).synchronizeRenderClockGeometry()
+        clock.requestSettlingTick()
+
+        #expect(presented.count >= 2)
+        // The playing clock's own geometry survives: no second writer.
+        for frameInput in presented {
+            #expect(frameInput.contentWidth == committedZoomContentWidth)
+        }
+        // Contract: playback translation never moves backwards. The reverse
+        // threshold is the same +0.5 pt the device counter uses.
+        for (previous, next) in zip(presented, presented.dropFirst()) {
+            #expect(
+                next.contentOffsetX <= previous.contentOffsetX + 0.5,
+                "playback translation moved backwards by \(next.contentOffsetX - previous.contentOffsetX) pt"
+            )
+        }
+    }
+
     /// The hazard itself, pinned so the fix below cannot be read as cosmetic:
     /// a bare settling tick republishes the PREVIOUS zoom step's translation
     /// even though the page that requested it was materialized at the new one.
@@ -305,6 +366,12 @@ struct TimelineZoomGeometryAdoptionTests {
             #expect(
                 body.contains("updateViewportGeometry("),
                 "\(helper) no longer writes the materialized geometry"
+            )
+            // 666: the geometry writer must stay out of the playback path,
+            // where the position publisher already owns the clock's geometry.
+            #expect(
+                body.contains("guard !renderClock.isDisplayLinkActive else {"),
+                "\(helper) lost the playback exclusion that fixed the 666 reverse"
             )
         }
     }
