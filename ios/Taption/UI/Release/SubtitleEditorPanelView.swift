@@ -302,12 +302,22 @@ struct SubtitleEditorPanelView: View {
                                                         return
                                                     }
                                                     scrollOffsetY = resolvedOffsetY
+                                                    SubtitleEditorScrollNotificationPhaseProbe
+                                                        .noteEditorStateWrite(
+                                                            writer: "scroll_driver_notification",
+                                                            value: Double(resolvedOffsetY)
+                                                        )
                                                 },
                                                 onScrollMovementSettledChanged: { isSettled in
                                                     guard isScrollMovementSettled != isSettled else {
                                                         return
                                                     }
                                                     isScrollMovementSettled = isSettled
+                                                    SubtitleEditorScrollNotificationPhaseProbe
+                                                        .noteEditorStateWrite(
+                                                            writer: "scroll_movement_settled",
+                                                            value: isSettled ? 1 : 0
+                                                        )
                                                 }
                                             )
                                         )
@@ -317,6 +327,11 @@ struct SubtitleEditorPanelView: View {
                                                 return
                                             }
                                             scrollOffsetY = resolvedOffsetY
+                                            SubtitleEditorScrollNotificationPhaseProbe
+                                                .noteEditorStateWrite(
+                                                    writer: "scroll_offset_preference",
+                                                    value: Double(resolvedOffsetY)
+                                                )
                                             // Only a manual finger scroll can virtualize the
                                             // focused row out from under an active edit; note it
                                             // so retention keeps the keyboard through the dismantle.
@@ -602,6 +617,13 @@ struct SubtitleEditorPanelView: View {
                         transaction.presentationSource == .globalCanvas
                             ? .globalCanvas
                             : .timelineTrackpad
+                    // Attribution window for the SwiftUI update this handoff
+                    // schedules (one row per writer, release frame only).
+                    SubtitleEditorScrollNotificationPhaseProbe
+                        .armHandoffAttributionWindow(
+                            targetSubtitleID: targetID,
+                            projectFrame: transaction.currentFrame
+                        )
                     scrollTo(
                         id: targetID,
                         animated: false,
@@ -647,6 +669,11 @@ struct SubtitleEditorPanelView: View {
                     // IMPORTANT!! Edit mode has no retained transcript to mask a
                     // release correction. Commit the final row through the exact
                     // same center anchor used by every intermediate drag frame.
+                    SubtitleEditorScrollNotificationPhaseProbe
+                        .armHandoffAttributionWindow(
+                            targetSubtitleID: targetID,
+                            projectFrame: transaction.currentFrame
+                        )
                     scrollTo(
                         id: targetID,
                         animated: false,
@@ -1678,6 +1705,10 @@ struct SubtitleEditorPanelView: View {
         )
         let clampedTarget = min(max(0, targetOffsetY), scaledMaximumOffsetY)
         scrollOffsetY = clampedTarget
+        SubtitleEditorScrollNotificationPhaseProbe.noteEditorStateWrite(
+            writer: "center_follow_command",
+            value: Double(clampedTarget)
+        )
         if animated {
             withAnimation(.easeOut(duration: 0.14)) {
                 scrollPosition = ScrollPosition(idType: UUID.self, y: clampedTarget)

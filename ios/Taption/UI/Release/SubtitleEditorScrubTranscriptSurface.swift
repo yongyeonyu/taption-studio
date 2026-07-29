@@ -122,14 +122,22 @@ struct SubtitleEditorScrubTranscriptView: UIViewRepresentable {
         _ view: SubtitleEditorScrubTranscriptHostView,
         context: Context
     ) {
-        view.configure(
-            sourceName: sourceName,
-            subtitles: subtitles,
-            layoutKey: layoutKey,
-            panelBackground: panelBackground,
-            rowPresentation: rowPresentation
-        )
-        view.configurePromotion(promotionState, scrollDriver: scrollDriver)
+        // Diagnostic attribution only: this update runs inside the SwiftUI view
+        // update, so anything it reaches that writes SwiftUI state is a
+        // violation. The probe names this owner in the device log instead of
+        // leaving the promoted surface as an unresolved bisect candidate.
+        SubtitleEditorScrollNotificationPhaseProbe.withPhase(
+            .scrubTranscriptUpdateUIView
+        ) {
+            view.configure(
+                sourceName: sourceName,
+                subtitles: subtitles,
+                layoutKey: layoutKey,
+                panelBackground: panelBackground,
+                rowPresentation: rowPresentation
+            )
+            view.configurePromotion(promotionState, scrollDriver: scrollDriver)
+        }
     }
 }
 

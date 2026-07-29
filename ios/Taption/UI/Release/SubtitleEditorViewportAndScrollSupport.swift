@@ -26,6 +26,11 @@ private struct SubtitleEditorViewportScheduledExactIndexBuild: Sendable {
     let scheduledAt: CFTimeInterval
     let scheduleLatencyMS: Double
     let debounceWaitMS: Double
+    /// Input marshalling between the debounce gate and the row-wrapping pass
+    /// (document mapping + the `started` record). It is real post-debounce work
+    /// and was the last span no field accounted for, so a build number that
+    /// looks small can no longer hide it inside `total_elapsed_ms`.
+    let prepareElapsedMS: Double
     let buildElapsedMS: Double
     let buildFinishedAt: CFTimeInterval
 }
@@ -500,6 +505,7 @@ final class SubtitleEditorViewportWindowCache: ObservableObject {
                     scheduledAt: scheduledAt,
                     scheduleLatencyMS: max(0, debounceStartedAt - scheduledAt) * 1_000,
                     debounceWaitMS: max(0, buildStartedAt - debounceStartedAt) * 1_000,
+                    prepareElapsedMS: 0,
                     buildElapsedMS: 0,
                     buildFinishedAt: buildStartedAt
                 )
@@ -547,6 +553,7 @@ final class SubtitleEditorViewportWindowCache: ObservableObject {
                 scheduledAt: scheduledAt,
                 scheduleLatencyMS: max(0, debounceStartedAt - scheduledAt) * 1_000,
                 debounceWaitMS: max(0, buildStartedAt - debounceStartedAt) * 1_000,
+                prepareElapsedMS: max(0, buildRunStartedAt - buildStartedAt) * 1_000,
                 buildElapsedMS: max(0, buildFinishedAt - buildRunStartedAt) * 1_000,
                 buildFinishedAt: buildFinishedAt
             )
@@ -620,6 +627,9 @@ final class SubtitleEditorViewportWindowCache: ObservableObject {
                     "started_at_ms": .double(scheduled.scheduledAt * 1_000),
                     "schedule_latency_ms": .double(scheduled.scheduleLatencyMS),
                     "debounce_wait_ms": .double(scheduled.debounceWaitMS),
+                    // Post-debounce input marshalling, kept separate so no real
+                    // work sits outside a named field.
+                    "prepare_elapsed_ms": .double(scheduled.prepareElapsedMS),
                     // The row-wrapping pass only. Not the debounce, not the
                     // queue wait, not the main-actor resume.
                     "background_build_elapsed_ms": .double(scheduled.buildElapsedMS),
@@ -872,6 +882,11 @@ final class SubtitleEditorScrollDriver {
     /// can never present a different scroll position than the list beneath it.
     var onScrollOffsetChangedForScrubMirror: ((CGFloat) -> Void)?
     var isScrollbarDragging: Bool = false
+    /// One coalesced seed per main-loop turn. See `scheduleCurrentValueSeed`.
+    private var hasPendingCurrentValueSeed = false
+    /// Test seam: the source of the most recent delivery to the subscribers.
+    private(set) var lastNotificationSource:
+        SubtitleEditorScrollNotificationSource?
 
     /// Live offset for late mirror registration; the KVO stream only reports
     /// changes after the observer exists.
@@ -897,7 +912,7 @@ final class SubtitleEditorScrollDriver {
 
     func attach(scrollView: UIScrollView) {
         guard self.scrollView !== scrollView else {
-            notifyCurrentContentOffset()
+            scheduleCurrentValueSeed(source: .attachReentrySeed)
             return
         }
         // Sticky attachment: once the subtitle list's scroll view is bound,
@@ -924,9 +939,21 @@ final class SubtitleEditorScrollDriver {
         }
         contentOffsetObservation?.invalidate()
         self.scrollView = scrollView
-        contentOffsetObservation = scrollView.observe(\.contentOffset, options: [.initial, .new]) { [weak self] scrollView, _ in
-            self?.notifyScrollOffset(max(0, scrollView.contentOffset.y))
+        // IMPORTANT!! `.initial` is deliberately absent. `attach` is reached
+        // from `ResolverView.resolveIfNeeded()`, which runs inside
+        // `updateUIView` and `layoutSubviews` — both SwiftUI view-update
+        // phases. The `.initial` sample fired the subscribers there, and the
+        // subtitle editor's subscriber writes `@State` (`scrollOffsetY`,
+        // `isScrollMovementSettled`). The current value is delivered by the
+        // deferred seed below instead; every real movement still arrives
+        // synchronously through `.new`.
+        contentOffsetObservation = scrollView.observe(\.contentOffset, options: [.new]) { [weak self] scrollView, _ in
+            self?.notifyScrollOffset(
+                max(0, scrollView.contentOffset.y),
+                source: .liveScroll
+            )
         }
+        scheduleCurrentValueSeed(source: .attachSeed)
     }
 
     @discardableResult
@@ -940,26 +967,51 @@ final class SubtitleEditorScrollDriver {
         return true
     }
 
+    /// Registration happens in `SubtitleEditorScrollViewResolver.updateUIView`,
+    /// i.e. inside the SwiftUI view update. The handler therefore receives its
+    /// first value on the next main-loop turn, never synchronously.
     func setOnScrollOffsetChanged(_ handler: @escaping (CGFloat) -> Void) {
         onScrollOffsetChanged = handler
-        notifyCurrentContentOffset()
+        scheduleCurrentValueSeed(source: .handlerRegistrationSeed)
     }
 
     func setOnScrollMovementSettledChanged(_ handler: @escaping (Bool) -> Void) {
         onScrollMovementSettledChanged = handler
-        handler(isMovementSettled)
+        scheduleCurrentValueSeed(source: .handlerRegistrationSeed)
     }
 
-    private func notifyCurrentContentOffset() {
-        guard let scrollView else {
-            return
+    /// Restates the current scroll position (and settle flag) to whichever
+    /// handlers are registered when the turn runs.
+    ///
+    /// A seed carries no new information — the KVO stream reports every real
+    /// movement — so deferring it cannot delay any surface. What it does remove
+    /// is the `@State` write that every seed call site performed from inside a
+    /// SwiftUI view update. Seeds coalesce: many registrations in one update
+    /// produce one delivery.
+    private func scheduleCurrentValueSeed(
+        source: SubtitleEditorScrollNotificationSource
+    ) {
+        guard !hasPendingCurrentValueSeed else { return }
+        hasPendingCurrentValueSeed = true
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            self.hasPendingCurrentValueSeed = false
+            if let scrollView = self.scrollView {
+                self.handleScrollOffset(
+                    max(0, scrollView.contentOffset.y),
+                    source: source
+                )
+            }
+            self.onScrollMovementSettledChanged?(self.isMovementSettled)
         }
-        notifyScrollOffset(max(0, scrollView.contentOffset.y))
     }
 
-    private func notifyScrollOffset(_ offsetY: CGFloat) {
+    private func notifyScrollOffset(
+        _ offsetY: CGFloat,
+        source: SubtitleEditorScrollNotificationSource
+    ) {
         let notify: () -> Void = { [weak self] in
-            self?.handleScrollOffset(offsetY)
+            self?.handleScrollOffset(offsetY, source: source)
         }
         if Thread.isMainThread {
             notify()
@@ -968,7 +1020,18 @@ final class SubtitleEditorScrollDriver {
         }
     }
 
-    private func handleScrollOffset(_ offsetY: CGFloat) {
+    private func handleScrollOffset(
+        _ offsetY: CGFloat,
+        source: SubtitleEditorScrollNotificationSource
+    ) {
+        lastNotificationSource = source
+        // Diagnostic attribution only (no shipping behavior reads it): names
+        // the view-update phase if one is still on the stack when subscribers
+        // write their state.
+        SubtitleEditorScrollNotificationPhaseProbe.noteDelivery(
+            source: source,
+            offsetY: offsetY
+        )
         let didMove = lastNotifiedOffsetY.map { abs($0 - offsetY) > 0.5 } ?? false
         lastNotifiedOffsetY = offsetY
         if didMove {
@@ -1027,12 +1090,16 @@ struct SubtitleEditorScrollViewResolver: UIViewRepresentable {
         guard let resolverView = uiView as? ResolverView else {
             return
         }
-        scrollDriver.setOnScrollOffsetChanged(onScrollOffsetChanged)
-        scrollDriver.setOnScrollMovementSettledChanged(onScrollMovementSettledChanged)
-        resolverView.onResolveScrollView = { scrollView in
-            scrollDriver.attach(scrollView: scrollView)
+        SubtitleEditorScrollNotificationPhaseProbe.withPhase(
+            .scrollResolverUpdateUIView
+        ) {
+            scrollDriver.setOnScrollOffsetChanged(onScrollOffsetChanged)
+            scrollDriver.setOnScrollMovementSettledChanged(onScrollMovementSettledChanged)
+            resolverView.onResolveScrollView = { scrollView in
+                scrollDriver.attach(scrollView: scrollView)
+            }
+            resolverView.resolveIfNeeded()
         }
-        resolverView.resolveIfNeeded()
     }
 
     private final class ResolverView: UIView {
@@ -1050,7 +1117,11 @@ struct SubtitleEditorScrollViewResolver: UIViewRepresentable {
 
         override func layoutSubviews() {
             super.layoutSubviews()
-            resolveIfNeeded()
+            SubtitleEditorScrollNotificationPhaseProbe.withPhase(
+                .scrollResolverLayoutSubviews
+            ) {
+                resolveIfNeeded()
+            }
         }
 
         func resolveIfNeeded() {
