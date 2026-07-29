@@ -645,6 +645,9 @@ struct TimelineWaveformGPUSceneHostView: UIViewRepresentable {
             contentWidth: initialFrameInput.contentWidth,
             viewportWidth: initialFrameInput.viewportWidth,
             fallbackTime: initialFrameInput.playheadTime,
+            // The seed's time and frame are the same two-domain pair the live
+            // bus carries, so the seed installs the exact frame as well.
+            fallbackFrame: initialFrameInput.playheadFrame,
             isPlaying: initialFrameInput.isPlaying
         )
         renderClock.requestSettlingTick()

@@ -173,13 +173,28 @@ nonisolated struct TimelineRetainedLaneFrameSample: Equatable, Sendable {
     /// of the translation half of the contract and stays in the frame half,
     /// which is the half contract 3 is about.
     let participatesInTranslationComparison: Bool
+    /// Whether THIS lane's own sample was taken while its clock claimed
+    /// playback.
+    ///
+    /// IMPORTANT!! The ledger used to keep one shared flag written by whichever
+    /// lane recorded last, so a start/stop edge where one canvas clock is still
+    /// free-running and another has already stopped was labelled by that last
+    /// writer alone. Build 663 field record (23:25:12.426Z):
+    /// `subtitle_frame_track=50923` (clock 1, still extrapolating past the stop,
+    /// `idle_state=stale_playback_anchor` 808 ms later) against
+    /// `waveform_panel=50892` (clock 2, already stopped) was reported as
+    /// `paused_exact`. Per-lane state makes that edge visible AND keeps the
+    /// exact arm: playback tolerance now requires every compared lane to have
+    /// been sampled while playing.
+    let isPlaying: Bool
 
     init(
         role: String,
         projectFrame: Int,
         contentOffsetX: CGFloat,
         clockInstanceID: UInt64 = 0,
-        participatesInTranslationComparison: Bool = true
+        participatesInTranslationComparison: Bool = true,
+        isPlaying: Bool = false
     ) {
         self.role = role
         self.projectFrame = projectFrame
@@ -187,6 +202,7 @@ nonisolated struct TimelineRetainedLaneFrameSample: Equatable, Sendable {
         self.clockInstanceID = clockInstanceID
         self.participatesInTranslationComparison =
             participatesInTranslationComparison
+        self.isPlaying = isPlaying
     }
 }
 
@@ -218,6 +234,58 @@ nonisolated enum TimelineRetainedLaneFrameSyncPolicy {
 
     static func allowedFrameSpan(isPlaying: Bool) -> Int {
         isPlaying ? allowedPlaybackFrameSpan : allowedFrameSpan
+    }
+
+    /// Reporting threshold for "this lane's last record is old". It NEVER
+    /// removes a lane from the comparison: a lane whose retained layer has not
+    /// been re-driven is still showing that frame on screen, which is precisely
+    /// the frozen-lane defect 657/660/663 hunt. It only names the lanes whose
+    /// age explains a span, so a device read no longer has to infer it.
+    static let staleLaneReportingWindow: TimeInterval = 0.25
+
+    /// Playback tolerance requires EVERY compared lane to have been sampled
+    /// while playing.
+    ///
+    /// IMPORTANT!! This is strictly stricter than the previous "last recorder
+    /// wins" flag: a start/stop edge where one clock still claims playback and
+    /// another has stopped now stays on the exact arm instead of borrowing the
+    /// tolerant one. It can never widen a span.
+    static func usesPlaybackTolerance(
+        _ samples: [TimelineRetainedLaneFrameSample]
+    ) -> Bool {
+        !samples.isEmpty && samples.allSatisfy(\.isPlaying)
+    }
+
+    /// True when the compared lanes disagree about playback itself, which is a
+    /// defect in its own right and the direct explanation for a 663-shaped span.
+    static func hasMixedPlaybackState(
+        _ samples: [TimelineRetainedLaneFrameSample]
+    ) -> Bool {
+        samples.contains(where: \.isPlaying)
+            && !samples.allSatisfy(\.isPlaying)
+    }
+
+    /// `subtitle_frame_track=1;waveform_panel=0` — which lanes were sampled
+    /// while their clock claimed playback.
+    static func playbackStateFieldValue(
+        _ samples: [TimelineRetainedLaneFrameSample]
+    ) -> String {
+        samples
+            .sorted { $0.role < $1.role }
+            .map { "\($0.role)=\($0.isPlaying ? 1 : 0)" }
+            .joined(separator: ";")
+    }
+
+    /// Roles whose last record is older than `staleLaneReportingWindow`.
+    /// Reported, never excused.
+    static func staleLaneRoles(
+        ageMillisecondsByRole: [String: Double],
+        windowMilliseconds: Double = staleLaneReportingWindow * 1_000
+    ) -> [String] {
+        ageMillisecondsByRole
+            .filter { $0.value > windowMilliseconds }
+            .keys
+            .sorted()
     }
 
     static func frameSpan(_ samples: [TimelineRetainedLaneFrameSample]) -> Int {
@@ -286,6 +354,52 @@ nonisolated enum TimelineRetainedLaneFrameSyncPolicy {
             .sorted { $0.role < $1.role }
             .map { "\($0.role)=\($0.clockInstanceID)" }
             .joined(separator: ";")
+    }
+}
+
+/// Which time a paused render-clock anchor must present.
+///
+/// IMPORTANT!! The live position bus carries a `(time, frame)` pair, and those
+/// two are NOT always the same position: `TimelinePlayerSync
+/// .synchronizedTimelineState` deliberately keeps the dragged *timeline* frame
+/// while clamping the *media* time to the last decodable frame, because the
+/// editable timeline may extend past the media (a subtitle, gap or clip tail).
+/// A retained lane that re-derives its frame from that clamped time therefore
+/// lands `timelineTotalFrames - mediaTotalFrames` frames behind the input frame
+/// for every drag position in that tail, while the video-preview lane records
+/// the frame actually handed to the seek queue.
+///
+/// Build 662 device evidence (`interaction-project-drag`,
+/// `beta_device_test_interaction_project_drag_performance_started`:
+/// `media_total_frames=101555`, `timeline_total_frames=101557`): dragging to the
+/// timeline end published `(time(101555), frame 101557)`, and the same tick
+/// recorded `subtitle_frame_track=101555;video_preview=101557;
+/// waveform_clip_overlay=101555;waveform_panel=101555` — `lane_frame_span=2`.
+/// The offset is not a coalescing lead and not a record-time skew (all four lane
+/// ages were within 0.22 ms of each other); it is this frame/time domain split.
+///
+/// Quantizing the anchor to the caller's exact frame makes the presented frame
+/// AND the fixed-center translation come from one position again. Playback is
+/// excluded on purpose: while playing, the anchor is the base of a wall-clock /
+/// timebase extrapolation, so snapping it to a frame boundary would inject up to
+/// half a frame of jitter into every extrapolated tick. Fail-closed: a caller
+/// that has no exact frame keeps the existing time-derived behavior.
+nonisolated enum TimelineRetainedLaneFrameAnchorPolicy {
+    static func anchorTime(
+        fallbackTime: TimeInterval,
+        fallbackFrame: Int?,
+        fps: Double,
+        isPlaying: Bool
+    ) -> TimeInterval {
+        guard !isPlaying,
+              let fallbackFrame,
+              fallbackFrame >= 0,
+              fallbackTime.isFinite else {
+            return fallbackTime
+        }
+        let frameTime = FrameClockSync.time(for: fallbackFrame, fps: fps)
+        guard frameTime.isFinite else { return fallbackTime }
+        return frameTime
     }
 }
 

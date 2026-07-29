@@ -2127,7 +2127,10 @@ final class TimelineRetainedLaneFrameSyncLedger {
             contentOffsetX: contentOffsetX,
             clockInstanceID: clockInstanceID,
             participatesInTranslationComparison:
-                participatesInTranslationComparison
+                participatesInTranslationComparison,
+            // Per-lane, not one shared flag: at a playback edge one clock can
+            // still be extrapolating while another has already stopped.
+            isPlaying: isPlaying
         )
         laneRecordCounts[role] = (laneRecordCounts[role] ?? 0) &+ 1
         laneUptimes[role] = now
@@ -2191,7 +2194,9 @@ final class TimelineRetainedLaneFrameSyncLedger {
 
     private func evaluate() {
         isEvaluationScheduled = false
-        let isPlaying = self.isPlaying
+        // The scheduling throttle keeps using the last recorder's flag; the
+        // comparison arm below is derived from the compared samples themselves.
+        let schedulingIsPlaying = self.isPlaying
         let now = ProcessInfo.processInfo.systemUptime
         evaluationCount &+= 1
         if evaluationScheduleUptime > 0 {
@@ -2213,13 +2218,30 @@ final class TimelineRetainedLaneFrameSyncLedger {
         // seeks are issued at all, so its last requested frame is stale by
         // construction and must not manufacture a failure.
         let videoPreviewIsFresh =
-            !isPlaying
+            !schedulingIsPlaying
             && videoPreviewSampleUptime > 0
             && now - videoPreviewSampleUptime <= Self.videoPreviewLaneFreshnessWindow
         let samples = Array(lanes.values).filter { sample in
             sample.role != TimelineLiveSurfacePresentationPolicy.videoPreviewLaneRole
                 || videoPreviewIsFresh
         }
+        // A-2 (663): the arm follows the compared lanes, not the last recorder.
+        // Tolerance now requires EVERY compared lane to have been sampled while
+        // playing, so a mixed start/stop edge stays exact.
+        let isPlaying = TimelineRetainedLaneFrameSyncPolicy
+            .usesPlaybackTolerance(samples)
+        let lanePlaybackStateMixed = TimelineRetainedLaneFrameSyncPolicy
+            .hasMixedPlaybackState(samples)
+        // Age is reported, never excused: a retained lane that has not been
+        // re-driven is still displaying that frame right now.
+        var laneAgeMillisecondsByRole: [String: Double] = [:]
+        laneAgeMillisecondsByRole.reserveCapacity(samples.count)
+        for sample in samples {
+            guard let laneUptime = laneUptimes[sample.role] else { continue }
+            laneAgeMillisecondsByRole[sample.role] = (now - laneUptime) * 1_000
+        }
+        let staleLaneRoles = TimelineRetainedLaneFrameSyncPolicy
+            .staleLaneRoles(ageMillisecondsByRole: laneAgeMillisecondsByRole)
         // IMPORTANT!! A cross-lane comparison needs two lanes, but the report
         // itself must not disappear when a device configuration leaves only one
         // recording lane. Build 653's whole physical session emitted ZERO
@@ -2284,6 +2306,24 @@ final class TimelineRetainedLaneFrameSyncLedger {
                 // it never enters `surface_frame_match`.
                 "lane_clock_ids": .string(
                     TimelineRetainedLaneFrameSyncPolicy.clockFieldValue(samples)
+                ),
+                // 663: `subtitle_frame_track=50923` (clock still extrapolating
+                // past the stop) vs `waveform_panel=50892` (already stopped)
+                // was reported as a plain paused mismatch. These two fields name
+                // that edge directly instead of leaving it inside a span.
+                "lane_playing_states": .string(
+                    TimelineRetainedLaneFrameSyncPolicy
+                        .playbackStateFieldValue(samples)
+                ),
+                "lane_playback_state_mixed": .bool(lanePlaybackStateMixed),
+                // Which compared lanes had not been re-driven recently, and the
+                // worst age among them. Reporting only: a frozen lane still
+                // fails, it is just no longer anonymous.
+                "stale_lane_roles": .string(
+                    staleLaneRoles.joined(separator: ",")
+                ),
+                "lane_max_age_ms": .double(
+                    round2(laneAgeMillisecondsByRole.values.max() ?? 0)
                 ),
                 "mounted_lane_roles": .string(
                     mountedLaneRoles.sorted().joined(separator: ",")
@@ -3006,6 +3046,14 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             .joined(separator: ";")
     }
 
+    /// Nodes still allocated and prepared for this document. Presentation
+    /// ownership may stop (the SwiftUI page is visible again), but the resident
+    /// scene must never be torn down — the next pinch begin has to project
+    /// without allocating inside the gesture.
+    var residentNodeCountForTesting: Int {
+        nodesBySegmentID.count
+    }
+
     /// D-1 write accounting: `position` is the translation-only fast path,
     /// `resize` is the full size-derived write set, `skipped` is an input whose
     /// pixel-aligned geometry was already presented.
@@ -3026,6 +3074,16 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         get { SegmentNode.forcesFullWriteSetForTesting }
         set { SegmentNode.forcesFullWriteSetForTesting = newValue }
     }
+
+    /// Cost-curve harness only.
+    ///
+    /// The shipped surface presents exclusively inside its ownership window
+    /// (`ownsPresentation`), so an ordinary drag input paints nothing. The
+    /// node-count cost curve still has to measure the per-input projection of N
+    /// visible nodes, and it does that through this override rather than by
+    /// reintroducing a second normal-mode owner. It is DEBUG-only, defaults to
+    /// false, and no ownership test may set it.
+    static var presentsOutsideOwnershipForTesting = false
     #endif
 
     override init(frame: CGRect) {
@@ -3172,14 +3230,59 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         activeScaleX = 1
         activeProjectFrame = -1
         activeBaseContentWidth = nil
-        // IMPORTANT!! Release never clears the resident segment scene. The
-        // final non-pinch packet replaces the transform in the same nodes.
+        // IMPORTANT!! Release never clears the resident segment scene. The nodes
+        // stay allocated and prepared; the settle only stops presenting them
+        // once the SwiftUI page is visible again in this same transaction.
         renderCurrentGeometryIfNeeded()
+    }
+
+    /// Whether this retained page — not the settled SwiftUI subtitle page — is
+    /// the visible owner right now.
+    ///
+    /// IMPORTANT!! This surface is the stand-in that replaces the SwiftUI page
+    /// while it is hidden for pinch (`beginTimelinePinchPresentation` sets that
+    /// page's `layer.opacity = 0`, and `resetTimelinePinchGeometry` runs in the
+    /// same coordinated transaction that restores it). Outside that window the
+    /// SwiftUI page owns the pixels AND the touches, so presenting here paints a
+    /// second, non-interactive copy of every block, text and boundary arrow.
+    ///
+    /// Owner device evidence (663 screenshot 2732x2048, arrow row y=1181px):
+    /// every boundary carried TWO arrow pairs — the SwiftUI
+    /// `SubtitleBoundaryArrowHandleView` fill rgb(136,136,136) at boundary ±18pt
+    /// and this scene's white-0.56 arrows at +6/+40.7pt — and every block stroke
+    /// appeared twice, the second translated by a constant +22.5…25.75pt with no
+    /// scale change (block-to-block spacing preserved within 1.6pt across
+    /// 1195pt). At that zoom (170.6 pt/s at 60 fps = 2.843 pt/frame) the shift is
+    /// ~8 frames: while paused the SwiftUI page lays out from the settled
+    /// `renderFrame` and this scene from the render clock's last
+    /// `TimelineFrameInput`, and 663's field records already proved those two
+    /// clocks holding different anchors. The same copy also shimmered against the
+    /// clip lane during drag, because the clip strip and waveform move by one
+    /// continuous container transform while these nodes re-snap on every input
+    /// (`SegmentTimelineStaticFillRectPolicy` pixel-aligns minX and maxX
+    /// independently, so position and width both step by up to half a point).
+    ///
+    /// Presenting only inside the ownership window removes all three symptoms
+    /// and touches nothing in the pinch projection, which uses the coordinator's
+    /// exact touch frame rather than the clock's.
+    private var ownsPresentation: Bool {
+        #if DEBUG
+        if Self.presentsOutsideOwnershipForTesting { return true }
+        #endif
+        return isPinchActive || isCommitMaterializationPending
     }
 
     private func renderCurrentGeometryIfNeeded() {
         guard let lastSnapshot,
               let lastFrameInput else {
+            return
+        }
+        guard ownsPresentation else {
+            // Nodes stay resident and prepared, so the next pinch begin still
+            // projects them without allocating inside the gesture.
+            if visibleNodeCount > 0 {
+                hideAllNodes()
+            }
             return
         }
         render(

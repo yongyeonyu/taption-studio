@@ -215,8 +215,12 @@ struct TimelineSegmentSurfaceHostTests {
         )
         host.configure(config(subtitleFill: .systemBlue))
         host.applyFrame(snapshot: snapshot, frameInput: pausedFrameInput)
-        #expect(host.visibleNodeCount == 1)
-        #expect(host.fixedTextNodeCount == 1)
+        // 663 owner device evidence: outside pinch the settled SwiftUI subtitle
+        // page owns both the pixels and the touches, so this stand-in must not
+        // present a second copy. The nodes stay resident for the next pinch.
+        #expect(host.visibleNodeCount == 0)
+        #expect(host.fixedTextNodeCount == 0)
+        #expect(host.residentNodeCountForTesting == 1)
 
         host.beginTimelinePinchGeometry(scaleX: 1, projectFrame: 500)
         let baseWidth = host.firstVisibleNodeWidthForTesting
@@ -242,8 +246,150 @@ struct TimelineSegmentSurfaceHostTests {
         #expect(host.visibleChromeUsesIdentityTransformsForTesting)
 
         host.resetTimelinePinchGeometry()
-        #expect(host.visibleNodeCount == 1)
-        #expect(host.firstVisibleNodeWidthForTesting == baseWidth)
+        // The settle stops presentation in the same coordinated transaction that
+        // restores the SwiftUI page, and keeps the scene resident.
+        #expect(host.visibleNodeCount == 0)
+        #expect(host.fixedArrowNodeCount == 0)
+        #expect(host.residentNodeCountForTesting == 1)
+    }
+
+    /// (A) Owner 663: every subtitle boundary drew two arrow pairs — the
+    /// interactive SwiftUI `SubtitleBoundaryArrowHandleView` (fill 136,136,136,
+    /// boundary ±18pt) and this scene's white-0.56 arrows (+6/+40.7pt). Only one
+    /// owner may draw at a time, and the touch owner wins outside pinch.
+    @Test func retainedSubtitleSceneDrawsNoArrowsWhileTheSwiftUIPageIsTheOwner() {
+        let host = TimelineSegmentSurfaceHostUIView(
+            frame: CGRect(x: 0, y: 0, width: 400, height: 80)
+        )
+        host.configure(config(subtitleFill: .systemBlue))
+        host.applyFrame(snapshot: snapshot, frameInput: pausedFrameInput)
+        #expect(host.fixedArrowNodeCount == 0)
+        #expect(host.visibleNodeGeometryDigestForTesting.isEmpty)
+
+        // A drag is a sequence of paused inputs at a fixed zoom. Not one of them
+        // may present a second arrow pair.
+        for frame in stride(from: 500, through: 520, by: 2) {
+            host.applyFrame(
+                snapshot: snapshot,
+                frameInput: TimelineFrameInput(
+                    playheadTime: Double(frame) / 30.0,
+                    playheadFrame: frame,
+                    contentOffsetX: 200 - CGFloat(frame),
+                    contentWidth: 1_000,
+                    viewportWidth: 400,
+                    isPlaying: false
+                )
+            )
+            #expect(host.fixedArrowNodeCount == 0)
+            #expect(host.visibleNodeCount == 0)
+        }
+
+        // Pinch hides the SwiftUI page, so the stand-in draws the arrows then.
+        host.beginTimelinePinchGeometry(scaleX: 1, projectFrame: 500)
+        #expect(host.fixedArrowNodeCount == 2)
+        #expect(!host.visibleNodeGeometryDigestForTesting.isEmpty)
+
+        host.resetTimelinePinchGeometry()
+        #expect(host.fixedArrowNodeCount == 0)
+        #expect(host.visibleNodeGeometryDigestForTesting.isEmpty)
+    }
+
+    /// (B) Owner 663: the second copy sat a constant +22.5…25.75pt to the right
+    /// with block-to-block spacing preserved, i.e. a pure translation of about
+    /// eight frames at that zoom (170.6 pt/s at 60 fps = 2.843 pt/frame), which
+    /// is the paused split between the SwiftUI page's settled `renderFrame` and
+    /// this scene's clock `TimelineFrameInput`.
+    ///
+    /// The arithmetic is pinned here so the measurement stays falsifiable, and
+    /// the presentation gate is proved to remove the artifact: a stale clock
+    /// frame produces no presented geometry at all outside pinch, and inside
+    /// pinch the projection uses the coordinator's exact touch frame instead.
+    @Test func staleClockFrameCannotPaintAnOffsetSubtitleCopy() {
+        let contentWidth: CGFloat = 2_843
+        let totalFrames = 1_000
+        let settledFrame = 500
+        let staleFrame = 492
+
+        let settled = TimelineSegmentVectorSurfacePlan.projection(
+            totalFrames: totalFrames,
+            contentWidth: contentWidth,
+            viewportWidth: 400,
+            projectFrame: settledFrame,
+            topY: 0,
+            height: 44
+        )
+        let stale = TimelineSegmentVectorSurfacePlan.projection(
+            totalFrames: totalFrames,
+            contentWidth: contentWidth,
+            viewportWidth: 400,
+            projectFrame: staleFrame,
+            topY: 0,
+            height: 44
+        )
+        let ghostOffset = stale.contentOffsetX - settled.contentOffsetX
+        #expect(abs(ghostOffset - 22.744) < 0.001)
+
+        let host = TimelineSegmentSurfaceHostUIView(
+            frame: CGRect(x: 0, y: 0, width: 400, height: 80)
+        )
+        host.configure(config(subtitleFill: .systemBlue))
+        host.applyFrame(
+            snapshot: snapshot,
+            frameInput: TimelineFrameInput(
+                playheadTime: Double(staleFrame) / 30.0,
+                playheadFrame: staleFrame,
+                contentOffsetX: 0,
+                contentWidth: contentWidth,
+                viewportWidth: 400,
+                isPlaying: false
+            )
+        )
+        #expect(host.visibleNodeGeometryDigestForTesting.isEmpty)
+
+        // Inside the ownership window the exact touch frame drives the
+        // projection, so the stale clock frame cannot offset the page.
+        host.beginTimelinePinchGeometry(scaleX: 1, projectFrame: settledFrame)
+        let ownedDigest = host.visibleNodeGeometryDigestForTesting
+        host.applyTimelinePinchGeometry(scaleX: 1, projectFrame: settledFrame)
+        #expect(host.visibleNodeGeometryDigestForTesting == ownedDigest)
+        #expect(!ownedDigest.isEmpty)
+    }
+
+    /// (C) Owner 663: subtitle segments shimmered against the clip strip during
+    /// an ordinary drag while both lanes reported the same project frame. The
+    /// clip strip and waveform translate through one continuous container
+    /// transform; these nodes re-snap to the device-pixel grid on every input,
+    /// so their edges and widths step while the neighbours glide. With the
+    /// presentation gate no node is written at all during that drag.
+    @Test func fixedZoomDragWritesNoVectorNodeGeometryOutsidePinch() {
+        let host = TimelineSegmentSurfaceHostUIView(
+            frame: CGRect(x: 0, y: 0, width: 400, height: 80)
+        )
+        host.configure(config(subtitleFill: .systemBlue))
+        host.applyFrame(snapshot: snapshot, frameInput: pausedFrameInput)
+        host.resetVectorSurfaceWriteCountsForTesting()
+
+        var offset: CGFloat = 0
+        for step in 0..<24 {
+            // Sub-pixel steps are exactly what the independent minX/maxX
+            // rounding used to quantize into visible half-point jitter.
+            offset -= 0.37
+            host.applyFrame(
+                snapshot: snapshot,
+                frameInput: TimelineFrameInput(
+                    playheadTime: Double(500 + step) / 30.0,
+                    playheadFrame: 500 + step,
+                    contentOffsetX: offset,
+                    contentWidth: 1_000,
+                    viewportWidth: 400,
+                    isPlaying: false
+                )
+            )
+        }
+        let counts = host.vectorSurfaceWriteCountsForTesting
+        #expect(counts.position == 0)
+        #expect(counts.resize == 0)
+        #expect(host.visibleNodeCount == 0)
     }
 
     @Test func settlingTickFeedsSegmentSurfaceConsumerWhilePaused() {

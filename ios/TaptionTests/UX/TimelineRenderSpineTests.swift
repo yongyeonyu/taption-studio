@@ -1220,6 +1220,491 @@ final class TimelineRenderSpineTests: XCTestCase {
         )
     }
 
+    // MARK: - 662: video preview lane +2 at the extended timeline tail
+
+    /// Build 662 root cause. The live position bus carries a `(media time,
+    /// project frame)` pair and past the media end those are two different
+    /// positions: `TimelinePlayerSync.synchronizedTimelineState` clamps the time
+    /// to the last decodable frame and keeps the dragged timeline frame. Every
+    /// retained lane re-derived its frame from that clamped time, so the drag
+    /// tail presented `media_total_frames` while the video-preview lane recorded
+    /// the frame actually handed to the seek queue.
+    ///
+    /// 662 device numbers: `media_total_frames=101555`,
+    /// `timeline_total_frames=101557`, drag target 101557, recorded
+    /// `subtitle_frame_track=101555;video_preview=101557;
+    /// waveform_clip_overlay=101555;waveform_panel=101555` (`lane_frame_span=2`).
+    func testExtendedTailAnchorPresentsTheExactInputFrameOnEveryRetainedLane() {
+        let mediaTotalFrames = 101_555
+        let timelineTotalFrames = 101_557
+        let mediaClampedTime = FrameClockSync.time(for: mediaTotalFrames, fps: 60)
+
+        let clock = TimelineRenderClock()
+        var subtitleLaneFrames: [Int] = []
+        var waveformLaneFrames: [Int] = []
+        var laneOffsets: [CGFloat] = []
+        let subtitleOwner = NSObject()
+        let waveformOwner = NSObject()
+        clock.setContentTranslationConsumer(owner: subtitleOwner) { _, input in
+            subtitleLaneFrames.append(input.playheadFrame)
+            laneOffsets.append(input.contentOffsetX)
+        }
+        clock.setContentTranslationConsumer(owner: waveformOwner) { _, input in
+            waveformLaneFrames.append(input.playheadFrame)
+        }
+        clock.updateSnapshot(
+            TimelineSnapshot(
+                documentVersion: 1,
+                totalFrames: timelineTotalFrames,
+                fps: 60,
+                segments: [],
+                clips: []
+            )
+        )
+
+        // Pre-fix behavior, still the fail-closed path for a caller with no
+        // exact frame: the clamped time re-derives the media end.
+        clock.updateViewport(
+            contentOffsetX: 0,
+            contentWidth: 94_639.26,
+            viewportWidth: 1_366,
+            fallbackTime: mediaClampedTime,
+            isPlaying: false
+        )
+        XCTAssertEqual(
+            subtitleLaneFrames.last,
+            mediaTotalFrames,
+            "a time-only anchor cannot express the two frames past the media"
+        )
+
+        // The drag publishes the same clamped time with its exact input frame.
+        clock.updateViewport(
+            contentOffsetX: 0,
+            contentWidth: 94_639.26,
+            viewportWidth: 1_366,
+            fallbackTime: mediaClampedTime,
+            fallbackFrame: timelineTotalFrames,
+            isPlaying: false
+        )
+        XCTAssertEqual(subtitleLaneFrames.last, timelineTotalFrames)
+        XCTAssertEqual(waveformLaneFrames.last, timelineTotalFrames)
+        XCTAssertNotEqual(
+            subtitleLaneFrames.last,
+            mediaTotalFrames,
+            "662 left every retained lane two frames behind the input frame"
+        )
+
+        // Frame and translation must come from that same one position, so the
+        // fixed-center offset matches a pure anchor at the input frame's time.
+        let exactAnchorOffset = laneOffsets.last
+        clock.updateViewport(
+            contentOffsetX: 0,
+            contentWidth: 94_639.26,
+            viewportWidth: 1_366,
+            fallbackTime: FrameClockSync.time(for: timelineTotalFrames, fps: 60),
+            isPlaying: false
+        )
+        XCTAssertEqual(
+            exactAnchorOffset ?? .nan,
+            laneOffsets.last ?? .nan,
+            accuracy: 0.000_1,
+            "the lane translation must follow the same frame it presents"
+        )
+    }
+
+    /// The four-lane drag comparison itself: the three retained lanes and the
+    /// video-preview seek request must agree on the drag's input frame at the
+    /// extended tail, with the exact span still 0. The mutation arm re-runs the
+    /// same comparison with the pre-fix lane frames and must fail, so this pin
+    /// can never be satisfied by relaxing the span.
+    @MainActor
+    func testDragTailFourLaneComparisonMatchesTheVideoPreviewRequestedFrame() {
+        let mediaTotalFrames = 101_555
+        let timelineTotalFrames = 101_557
+        let mediaClampedTime = FrameClockSync.time(for: mediaTotalFrames, fps: 60)
+        let snapshot = TimelineSnapshot(
+            documentVersion: 1,
+            totalFrames: timelineTotalFrames,
+            fps: 60,
+            segments: [],
+            clips: []
+        )
+
+        let ledger = TimelineRetainedLaneFrameSyncLedger.shared
+        ledger.reset()
+        defer { ledger.reset() }
+
+        let clock = TimelineRenderClock()
+        let clockInstanceID = clock.instanceID
+        let owner = NSObject()
+        clock.setContentTranslationConsumer(owner: owner) { _, input in
+            for role in [
+                "subtitle_frame_track",
+                "waveform_panel",
+                TimelineLiveSurfacePresentationPolicy.clipLaneRole
+            ] {
+                ledger.record(
+                    role: role,
+                    projectFrame: input.playheadFrame,
+                    contentOffsetX: input.contentOffsetX,
+                    isPlaying: input.isPlaying,
+                    clockInstanceID: clockInstanceID
+                )
+            }
+        }
+        clock.updateSnapshot(snapshot)
+
+        // One drag input frame: retained lanes through the clock, video preview
+        // through the seek request the same tick issues.
+        clock.updateViewport(
+            contentOffsetX: 0,
+            contentWidth: 94_639.26,
+            viewportWidth: 1_366,
+            fallbackTime: mediaClampedTime,
+            fallbackFrame: timelineTotalFrames,
+            isPlaying: false
+        )
+        ledger.recordVideoPreviewSeekRequest(
+            frame: timelineTotalFrames,
+            isPlaying: false
+        )
+
+        #if DEBUG
+        let samples = ledger.laneSamplesForTesting
+        XCTAssertEqual(samples.count, 4, "all four lanes must be compared")
+        XCTAssertTrue(
+            samples.contains {
+                $0.role == TimelineLiveSurfacePresentationPolicy
+                    .videoPreviewLaneRole
+                    && $0.projectFrame == timelineTotalFrames
+            }
+        )
+        XCTAssertEqual(
+            TimelineRetainedLaneFrameSyncPolicy.frameSpan(samples),
+            0,
+            "the drag tail must present one project frame on every surface"
+        )
+        XCTAssertTrue(
+            TimelineRetainedLaneFrameSyncPolicy.isSynchronized(samples)
+        )
+
+        // Mutation: the pre-fix retained lane frames against the same request.
+        let regressedSamples = samples.map { sample in
+            sample.role == TimelineLiveSurfacePresentationPolicy
+                .videoPreviewLaneRole
+                ? sample
+                : TimelineRetainedLaneFrameSample(
+                    role: sample.role,
+                    projectFrame: mediaTotalFrames,
+                    contentOffsetX: sample.contentOffsetX,
+                    clockInstanceID: sample.clockInstanceID
+                )
+        }
+        XCTAssertEqual(
+            TimelineRetainedLaneFrameSyncPolicy.frameSpan(regressedSamples),
+            2,
+            "662's shape is exactly timeline_total_frames - media_total_frames"
+        )
+        XCTAssertFalse(
+            TimelineRetainedLaneFrameSyncPolicy.isSynchronized(regressedSamples),
+            "the exact span must stay 0; this must never be tolerated"
+        )
+        XCTAssertEqual(
+            TimelineRetainedLaneFrameSyncPolicy.allowedFrameSpan(isPlaying: false),
+            0
+        )
+        ledger.evaluateForTesting()
+        #endif
+    }
+
+    /// A playing anchor is the base of a per-vsync extrapolation, so it must
+    /// keep its sub-frame time; only paused anchors quantize to the exact frame.
+    func testAnchorPolicyQuantizesPausedInputOnlyAndFailsClosed() {
+        XCTAssertEqual(
+            TimelineRetainedLaneFrameAnchorPolicy.anchorTime(
+                fallbackTime: 2.004,
+                fallbackFrame: 60,
+                fps: 30,
+                isPlaying: true
+            ),
+            2.004,
+            accuracy: 0.000_000_1,
+            "quantizing a playback anchor injects half-frame extrapolation jitter"
+        )
+        XCTAssertEqual(
+            TimelineRetainedLaneFrameAnchorPolicy.anchorTime(
+                fallbackTime: 2.004,
+                fallbackFrame: 60,
+                fps: 30,
+                isPlaying: false
+            ),
+            2,
+            accuracy: 0.000_000_1
+        )
+        XCTAssertEqual(
+            TimelineRetainedLaneFrameAnchorPolicy.anchorTime(
+                fallbackTime: 7.5,
+                fallbackFrame: nil,
+                fps: 30,
+                isPlaying: false
+            ),
+            7.5,
+            accuracy: 0.000_000_1,
+            "a caller with no exact frame keeps the time-derived behavior"
+        )
+        XCTAssertEqual(
+            TimelineRetainedLaneFrameAnchorPolicy.anchorTime(
+                fallbackTime: 7.5,
+                fallbackFrame: -3,
+                fps: 30,
+                isPlaying: false
+            ),
+            7.5,
+            accuracy: 0.000_000_1
+        )
+    }
+
+    // MARK: - 663: playback-edge lane state and lane record age
+
+    /// Build 663 field record 23:25:12.426Z: `subtitle_frame_track=50923`
+    /// (clock 1, still wall-clock extrapolating 808 ms past the stop toggle,
+    /// `idle_state=stale_playback_anchor`, `status=stall_gap_exceeded`) against
+    /// `waveform_panel=50892;waveform_clip_overlay=50892` (clock 2, already
+    /// stopped at the true stop frame). The ledger labelled it `paused_exact`
+    /// from whichever lane recorded last, so the record could not say that the
+    /// two lanes disagreed about playback itself.
+    ///
+    /// The arm is now derived from the compared samples and requires EVERY lane
+    /// to have been sampled while playing. That is strictly stricter: it can
+    /// only move a record from the tolerant arm to the exact one.
+    func testMixedPlaybackStateStaysOnTheExactArmAndIsNamed() {
+        let stillExtrapolating = TimelineRetainedLaneFrameSample(
+            role: "subtitle_frame_track",
+            projectFrame: 50_923,
+            contentOffsetX: -1_000,
+            clockInstanceID: 1,
+            isPlaying: true
+        )
+        let alreadyStopped = [
+            TimelineRetainedLaneFrameSample(
+                role: "waveform_panel",
+                projectFrame: 50_892,
+                contentOffsetX: -1_000,
+                clockInstanceID: 2,
+                isPlaying: false
+            ),
+            TimelineRetainedLaneFrameSample(
+                role: TimelineLiveSurfacePresentationPolicy.clipLaneRole,
+                projectFrame: 50_892,
+                contentOffsetX: -1_000,
+                clockInstanceID: 2,
+                isPlaying: false
+            )
+        ]
+        let mixed = [stillExtrapolating] + alreadyStopped
+
+        XCTAssertTrue(
+            TimelineRetainedLaneFrameSyncPolicy.hasMixedPlaybackState(mixed)
+        )
+        XCTAssertFalse(
+            TimelineRetainedLaneFrameSyncPolicy.usesPlaybackTolerance(mixed),
+            "one lane still claiming playback must not buy playback tolerance"
+        )
+        XCTAssertEqual(
+            TimelineRetainedLaneFrameSyncPolicy.frameSpan(mixed),
+            31,
+            "663's stop-edge span"
+        )
+        XCTAssertFalse(
+            TimelineRetainedLaneFrameSyncPolicy.isSynchronized(
+                mixed,
+                isPlaying: TimelineRetainedLaneFrameSyncPolicy
+                    .usesPlaybackTolerance(mixed)
+            )
+        )
+        XCTAssertEqual(
+            TimelineRetainedLaneFrameSyncPolicy.playbackStateFieldValue(mixed),
+            "subtitle_frame_track=1;waveform_clip_overlay=0;waveform_panel=0"
+        )
+
+        // Genuine playback on every lane keeps the documented tolerant arm.
+        let allPlaying = mixed.map {
+            TimelineRetainedLaneFrameSample(
+                role: $0.role,
+                projectFrame: $0.projectFrame,
+                contentOffsetX: $0.contentOffsetX,
+                clockInstanceID: $0.clockInstanceID,
+                isPlaying: true
+            )
+        }
+        XCTAssertTrue(
+            TimelineRetainedLaneFrameSyncPolicy.usesPlaybackTolerance(allPlaying)
+        )
+        XCTAssertFalse(
+            TimelineRetainedLaneFrameSyncPolicy.hasMixedPlaybackState(allPlaying)
+        )
+        // Even then 31 frames is far outside the one-frame quantization arm.
+        XCTAssertFalse(
+            TimelineRetainedLaneFrameSyncPolicy.isSynchronized(
+                allPlaying,
+                isPlaying: true
+            )
+        )
+        // A paused drag is unchanged by any of this.
+        let pausedDrag = mixed.map {
+            TimelineRetainedLaneFrameSample(
+                role: $0.role,
+                projectFrame: 50_892,
+                contentOffsetX: $0.contentOffsetX,
+                clockInstanceID: $0.clockInstanceID,
+                isPlaying: false
+            )
+        }
+        XCTAssertFalse(
+            TimelineRetainedLaneFrameSyncPolicy.usesPlaybackTolerance(pausedDrag)
+        )
+        XCTAssertTrue(
+            TimelineRetainedLaneFrameSyncPolicy.isSynchronized(pausedDrag)
+        )
+    }
+
+    /// Build 663 record 23:24:56.086Z compared `subtitle_frame_track=0`
+    /// (age 29817.59 ms, record count 3) against `waveform_panel=48083`
+    /// (age 24.96 ms). The span was real — the subtitle page was genuinely still
+    /// at 0 on screen — but nothing in the record named the age that explains
+    /// it. Naming the stale lane must not excuse it.
+    func testStaleLaneRolesAreNamedWithoutBeingExcusedFromTheComparison() {
+        let ages = [
+            "subtitle_frame_track": 29_817.59,
+            "waveform_clip_overlay": 24.95,
+            "waveform_panel": 24.96
+        ]
+        XCTAssertEqual(
+            TimelineRetainedLaneFrameSyncPolicy.staleLaneRoles(
+                ageMillisecondsByRole: ages
+            ),
+            ["subtitle_frame_track"]
+        )
+        XCTAssertEqual(
+            TimelineRetainedLaneFrameSyncPolicy.staleLaneReportingWindow,
+            0.25,
+            accuracy: 0.000_1
+        )
+        // Same-tick ages (663 record 23:25:11.851Z) name nothing.
+        XCTAssertTrue(
+            TimelineRetainedLaneFrameSyncPolicy.staleLaneRoles(
+                ageMillisecondsByRole: [
+                    "subtitle_frame_track": 148.76,
+                    "waveform_clip_overlay": 147.46,
+                    "waveform_panel": 147.46,
+                    "video_preview": 4.72
+                ]
+            ).isEmpty
+        )
+        // The stale lane still fails the comparison it is named in.
+        let staleSubtitleLane = [
+            TimelineRetainedLaneFrameSample(
+                role: "subtitle_frame_track",
+                projectFrame: 0,
+                contentOffsetX: 0,
+                clockInstanceID: 1
+            ),
+            TimelineRetainedLaneFrameSample(
+                role: "waveform_panel",
+                projectFrame: 48_083,
+                contentOffsetX: 0,
+                clockInstanceID: 2
+            )
+        ]
+        XCTAssertFalse(
+            TimelineRetainedLaneFrameSyncPolicy.isSynchronized(staleSubtitleLane),
+            "an aged lane record is still the frame that lane is displaying"
+        )
+    }
+
+    /// The four new 663 fields must actually reach the field log, and the exact
+    /// arm must stay exact.
+    func testLaneRecordEmitsPlaybackStateAndAgeAttributionFields() throws {
+        let source = try sourceText(
+            "Taption/UI/Release/TimelineTrackHostView.swift"
+        )
+        let ledger = try XCTUnwrap(
+            source.range(of: "final class TimelineRetainedLaneFrameSyncLedger")
+        )
+        let body = String(source[ledger.lowerBound ..< source.endIndex])
+        XCTAssertTrue(body.contains("\"lane_playing_states\": .string("))
+        XCTAssertTrue(
+            body.contains("\"lane_playback_state_mixed\": .bool(lanePlaybackStateMixed)")
+        )
+        XCTAssertTrue(body.contains("\"stale_lane_roles\": .string("))
+        XCTAssertTrue(body.contains("\"lane_max_age_ms\": .double("))
+        XCTAssertTrue(
+            body.contains(".usesPlaybackTolerance(samples)"),
+            "the arm must come from the compared samples, not the last recorder"
+        )
+        XCTAssertTrue(
+            body.contains("isPlaying: isPlaying"),
+            "every lane sample carries its own playback state"
+        )
+        XCTAssertEqual(
+            TimelineRetainedLaneFrameSyncPolicy.allowedFrameSpan,
+            0,
+            "attribution fields must never move the exact span"
+        )
+        XCTAssertEqual(
+            TimelineRetainedLaneFrameSyncPolicy.allowedPlaybackFrameSpan,
+            1
+        )
+    }
+
+    /// Structural pin: the live position publisher and the idle settle must both
+    /// hand the clock the exact project frame. Dropping either argument silently
+    /// restores the 662 tail divergence with no failing unit test.
+    func testLivePositionAndIdleSettleCarryTheExactFrameToTheSharedAnchor() throws {
+        let source = try sourceText(
+            "Taption/UI/Release/TimelineViewportCanvas.swift"
+        )
+        let sync = try XCTUnwrap(
+            source.range(of: "    private func syncSpineIdleState(")
+        )
+        let bodyStart = try XCTUnwrap(
+            source.range(
+                of: "    var body: some View {",
+                range: sync.upperBound ..< source.endIndex
+            )
+        )
+        let syncBody = String(source[sync.upperBound ..< bodyStart.lowerBound])
+        XCTAssertTrue(
+            syncBody.contains("fallbackTime: currentTime"),
+            "outside a gesture the committed time is still the correct anchor"
+        )
+        XCTAssertTrue(
+            syncBody.contains("fallbackFrame: videoState.currentFrame"),
+            "the committed frame is not clamped to the media, so it must lead"
+        )
+
+        let receive = try XCTUnwrap(
+            source.range(of: "            .onReceive(playTimePublisher")
+        )
+        let invalidating = try XCTUnwrap(
+            source.range(
+                of: "    private func invalidatingContent(",
+                range: receive.upperBound ..< source.endIndex
+            )
+        )
+        let receiveBody = String(
+            source[receive.upperBound ..< invalidating.lowerBound]
+        )
+        XCTAssertTrue(
+            receiveBody.contains("fallbackTime: timeInfo.currentTime"),
+            "playback still anchors on the published sub-frame time"
+        )
+        XCTAssertTrue(
+            receiveBody.contains("fallbackFrame: timeInfo.currentFrame"),
+            "every retained lane must consume the published input frame"
+        )
+    }
+
     /// The 0-reset half of 660: after the first drag committed to frame 0, the
     /// waveform lanes sat on 0 for the whole *next* drag. Both halves are the
     /// same mechanism — the lane presenting the committed frame — so the pin
@@ -2108,21 +2593,19 @@ final class TimelineRenderSpineTests: XCTestCase {
         XCTAssertEqual(deliveredFrames.last, 3_003)
         XCTAssertEqual(deliveredPlayingFlags.last, true)
 
-        // Playback stopped: the publisher stops renewing the claim.
-        let ticksBeforeIdle = clock.tickCount
-        now += 0.6
-        clock.displayLinkTickForTesting()
+        // Playback stopped: the publisher stops renewing the claim while the
+        // link keeps firing at the display cadence, exactly as on device.
+        let latencyMs = driveDisplayLinkUntilIdle(
+            clock,
+            now: { now },
+            advance: { now += $0 }
+        )
 
         XCTAssertFalse(
             clock.isDisplayLinkActive,
             "the display link must be parked once the playing claim goes stale"
         )
         XCTAssertEqual(clock.idleState, .stalePlaybackAnchor)
-        XCTAssertEqual(
-            clock.tickCount,
-            ticksBeforeIdle + 1,
-            "exactly one settle tick, then idle"
-        )
         XCTAssertEqual(
             deliveredPlayingFlags.last,
             false,
@@ -2138,6 +2621,39 @@ final class TimelineRenderSpineTests: XCTestCase {
             3_021,
             "a stale playing claim also ran the project frame past the real stop position"
         )
+
+        // 663 gate: stop -> parked link inside 500ms on a free main actor.
+        XCTAssertNotNil(latencyMs, "the clock must park itself, not run forever")
+        XCTAssertLessThan(latencyMs ?? .infinity, 500)
+        XCTAssertLessThanOrEqual(
+            latencyMs ?? .infinity,
+            TimelineRenderClockPlaybackLeasePolicy
+                .worstCaseIdleLatencyMs(fps: 30, displayFPS: 120)
+        )
+    }
+
+    /// Drives the clock at a real display cadence and returns the elapsed ms
+    /// from `since` to the parked link, or nil if it never parks. Stepping at
+    /// the display rate matters: a single coarse jump would look like a
+    /// main-actor stall, which the watchdog deliberately refuses to act on.
+    @discardableResult
+    private func driveDisplayLinkUntilIdle(
+        _ clock: TimelineRenderClock,
+        displayFPS: Double = 120,
+        limitMs: Double = 5_000,
+        now: () -> TimeInterval,
+        advance: (TimeInterval) -> Void
+    ) -> Double? {
+        let step = 1.0 / displayFPS
+        let since = now()
+        while (now() - since) * 1_000.0 <= limitMs {
+            advance(step)
+            clock.displayLinkTickForTesting()
+            if !clock.isDisplayLinkActive {
+                return (now() - since) * 1_000.0
+            }
+        }
+        return nil
     }
 
     /// Contract 2: resuming playback re-arms the clock on the same turn.
@@ -2167,8 +2683,7 @@ final class TimelineRenderSpineTests: XCTestCase {
             fallbackTime: 100,
             isPlaying: true
         )
-        now += 0.6
-        clock.displayLinkTickForTesting()
+        driveDisplayLinkUntilIdle(clock, now: { now }, advance: { now += $0 })
         XCTAssertFalse(clock.isDisplayLinkActive)
 
         // Resume.
@@ -2219,8 +2734,7 @@ final class TimelineRenderSpineTests: XCTestCase {
             fallbackTime: 100,
             isPlaying: true
         )
-        now += 0.6
-        clock.displayLinkTickForTesting()
+        driveDisplayLinkUntilIdle(clock, now: { now }, advance: { now += $0 })
         XCTAssertEqual(clock.idleState, .stalePlaybackAnchor)
 
         // Scrub from the idled clock: one exact frame per input, and a long
@@ -2296,8 +2810,7 @@ final class TimelineRenderSpineTests: XCTestCase {
 
         // The exclusion is one tick wide, not a permanent bypass: playback
         // that really did end while backgrounded still idles afterwards.
-        now += 12
-        clock.displayLinkTickForTesting()
+        driveDisplayLinkUntilIdle(clock, now: { now }, advance: { now += $0 })
         XCTAssertFalse(clock.isDisplayLinkActive)
         XCTAssertEqual(clock.idleState, .stalePlaybackAnchor)
     }
@@ -2306,11 +2819,12 @@ final class TimelineRenderSpineTests: XCTestCase {
 
     func testPlaybackLeasePolicyKeepsAFreshPlayingClaimRunning() {
         let lease = TimelineRenderClockPlaybackLeasePolicy.leaseMs(fps: 30)
-        XCTAssertEqual(lease, 500)
+        XCTAssertEqual(lease, 1_000.0 / 30.0 * 8, accuracy: 0.0001)
         XCTAssertFalse(
             TimelineRenderClockPlaybackLeasePolicy.shouldIdleStalePlayback(
                 isPlaying: true,
                 msSincePlaybackAnchor: 33.4,
+                msSinceLastTick: 8.3,
                 fps: 30
             ),
             "one ordinary missed publish is not a stale claim"
@@ -2319,6 +2833,7 @@ final class TimelineRenderSpineTests: XCTestCase {
             TimelineRenderClockPlaybackLeasePolicy.shouldIdleStalePlayback(
                 isPlaying: true,
                 msSincePlaybackAnchor: lease,
+                msSinceLastTick: 8.3,
                 fps: 30
             ),
             "the lease boundary itself still belongs to playback"
@@ -2327,7 +2842,90 @@ final class TimelineRenderSpineTests: XCTestCase {
             TimelineRenderClockPlaybackLeasePolicy.shouldIdleStalePlayback(
                 isPlaying: true,
                 msSincePlaybackAnchor: lease + 0.1,
+                msSinceLastTick: 8.3,
                 fps: 30
+            )
+        )
+    }
+
+    /// 663 gate: the watchdog is the backstop, so on a free main actor it must
+    /// still reach the parked link inside the 500ms stop-to-idle budget. The
+    /// old 500ms floor could not, by construction.
+    func testWatchdogWorstCaseIdleLatencyFitsTheStopBudget() {
+        XCTAssertEqual(TimelineRenderClockPlaybackLeasePolicy.minimumLeaseMs, 250)
+        for fps in [24.0, 25.0, 30.0, 50.0, 60.0, 120.0] {
+            let latency = TimelineRenderClockPlaybackLeasePolicy
+                .worstCaseIdleLatencyMs(fps: fps, displayFPS: 120)
+            XCTAssertLessThan(
+                latency,
+                500,
+                "stop -> parked link must fit the 500ms budget at \(fps)fps"
+            )
+        }
+        // Exact decomposition at the 663 project rate (60fps source, 120Hz
+        // display): a 250ms lease plus one 8.333ms display tick.
+        XCTAssertEqual(
+            TimelineRenderClockPlaybackLeasePolicy
+                .worstCaseIdleLatencyMs(fps: 60, displayFPS: 120),
+            250 + 1_000.0 / 120.0,
+            accuracy: 0.0001
+        )
+    }
+
+    /// A main-actor stall starves the publisher and the display link together,
+    /// so the tick that finally runs cannot prove playback stopped. 663 field
+    /// data: `max_tick_gap_ms` 171.3 during real playback, and a ~770ms silent
+    /// window after the stop.
+    func testStarvedTickDefersIdlingInsteadOfKillingLivePlayback() {
+        // The starved tick itself never idles, however stale the claim looks.
+        XCTAssertFalse(
+            TimelineRenderClockPlaybackLeasePolicy.shouldIdleStalePlayback(
+                isPlaying: true,
+                msSincePlaybackAnchor: 770,
+                msSinceLastTick: 770,
+                fps: 60
+            ),
+            "a starved tick cannot distinguish a stop from a stalled publisher"
+        )
+        XCTAssertFalse(
+            TimelineRenderClockPlaybackLeasePolicy.shouldIdleStalePlayback(
+                isPlaying: true,
+                msSincePlaybackAnchor: 300,
+                msSinceLastTick: 171.3,
+                fps: 60
+            ),
+            "the exact 663 playback hitch must never idle a playing clock"
+        )
+        // The very next tick runs on a free main actor and does idle.
+        XCTAssertTrue(
+            TimelineRenderClockPlaybackLeasePolicy.shouldIdleStalePlayback(
+                isPlaying: true,
+                msSincePlaybackAnchor: 778,
+                msSinceLastTick: 8.3,
+                fps: 60
+            )
+        )
+        // The boundary is the already-derived freeze bar, not a new number.
+        XCTAssertEqual(
+            TimelineRenderClockPlaybackLeasePolicy.starvedTickGapThresholdMs,
+            TimelineRenderClockHealthGatePolicy.stallGapThresholdMs
+        )
+        XCTAssertTrue(
+            TimelineRenderClockPlaybackLeasePolicy.shouldIdleStalePlayback(
+                isPlaying: true,
+                msSincePlaybackAnchor: 400,
+                msSinceLastTick: TimelineRenderClockPlaybackLeasePolicy
+                    .starvedTickGapThresholdMs,
+                fps: 60
+            )
+        )
+        XCTAssertFalse(
+            TimelineRenderClockPlaybackLeasePolicy.shouldIdleStalePlayback(
+                isPlaying: true,
+                msSincePlaybackAnchor: 400,
+                msSinceLastTick: TimelineRenderClockPlaybackLeasePolicy
+                    .starvedTickGapThresholdMs + 0.1,
+                fps: 60
             )
         )
     }
@@ -2337,6 +2935,7 @@ final class TimelineRenderSpineTests: XCTestCase {
             TimelineRenderClockPlaybackLeasePolicy.shouldIdleStalePlayback(
                 isPlaying: false,
                 msSincePlaybackAnchor: 10_765.3,
+                msSinceLastTick: 8.3,
                 fps: 30
             )
         )
@@ -2344,7 +2943,7 @@ final class TimelineRenderSpineTests: XCTestCase {
 
     func testPlaybackLeaseExpandsForSlowSourceFPSInsteadOfIdlingPlayback() {
         // publishLivePlaybackPosition sends once per changed project frame, so
-        // a 1fps source renews the claim once a second; a fixed 500ms lease
+        // a 1fps source renews the claim once a second; the high-FPS floor
         // would idle a genuinely playing clock.
         XCTAssertEqual(
             TimelineRenderClockPlaybackLeasePolicy.leaseMs(fps: 1),
@@ -2354,6 +2953,7 @@ final class TimelineRenderSpineTests: XCTestCase {
             TimelineRenderClockPlaybackLeasePolicy.shouldIdleStalePlayback(
                 isPlaying: true,
                 msSincePlaybackAnchor: 5_000,
+                msSinceLastTick: 8.3,
                 fps: 1
             )
         )
@@ -2361,6 +2961,7 @@ final class TimelineRenderSpineTests: XCTestCase {
             TimelineRenderClockPlaybackLeasePolicy.shouldIdleStalePlayback(
                 isPlaying: true,
                 msSincePlaybackAnchor: 5_000,
+                msSinceLastTick: 8.3,
                 fps: 30
             )
         )
@@ -2371,6 +2972,7 @@ final class TimelineRenderSpineTests: XCTestCase {
             TimelineRenderClockPlaybackLeasePolicy.shouldIdleStalePlayback(
                 isPlaying: true,
                 msSincePlaybackAnchor: .nan,
+                msSinceLastTick: 8.3,
                 fps: 30
             )
         )
@@ -2378,6 +2980,24 @@ final class TimelineRenderSpineTests: XCTestCase {
             TimelineRenderClockPlaybackLeasePolicy.shouldIdleStalePlayback(
                 isPlaying: true,
                 msSincePlaybackAnchor: -1,
+                msSinceLastTick: 8.3,
+                fps: 30
+            )
+        )
+        // No previous tick to measure against defers exactly like starvation.
+        XCTAssertFalse(
+            TimelineRenderClockPlaybackLeasePolicy.shouldIdleStalePlayback(
+                isPlaying: true,
+                msSincePlaybackAnchor: 5_000,
+                msSinceLastTick: .infinity,
+                fps: 30
+            )
+        )
+        XCTAssertFalse(
+            TimelineRenderClockPlaybackLeasePolicy.shouldIdleStalePlayback(
+                isPlaying: true,
+                msSincePlaybackAnchor: 5_000,
+                msSinceLastTick: -1,
                 fps: 30
             )
         )
@@ -2385,11 +3005,13 @@ final class TimelineRenderSpineTests: XCTestCase {
         // dividing by zero into an instant idle.
         XCTAssertEqual(
             TimelineRenderClockPlaybackLeasePolicy.leaseMs(fps: 0),
-            500
+            1_000.0 / 30.0 * 8,
+            accuracy: 0.0001
         )
         XCTAssertEqual(
             TimelineRenderClockPlaybackLeasePolicy.leaseMs(fps: .nan),
-            500
+            1_000.0 / 30.0 * 8,
+            accuracy: 0.0001
         )
     }
 
@@ -2420,6 +3042,277 @@ final class TimelineRenderSpineTests: XCTestCase {
                 isIdleTransition: true
             ),
             "the interaction gate still outranks the idle record"
+        )
+    }
+
+    // MARK: - 663 stop-edge latency
+
+    /// Root-cause pin. 663 FAIL: the stop hook was attached to
+    /// `spinePlayheadHost`, which is mounted only when `showsPlayheadLine` is
+    /// true — and BOTH production canvases pass `false`, so it never ran once.
+    /// The withdrawal has to live in the same always-mounted chain that hands
+    /// the clock `isPlaying: true`.
+    func testSpineStopEdgeLivesWhereTheClockIsActuallyDriven() throws {
+        let waveform = try sourceText("Taption/UI/Release/WaveformPanelView.swift")
+        XCTAssertTrue(
+            waveform.contains("showsPlayheadLine: false"),
+            "the waveform canvas never mounts the spine playhead host"
+        )
+        let frameTrack = try sourceText(
+            "Taption/UI/Release/SubtitleFrameTrackView.swift"
+        )
+        XCTAssertTrue(
+            frameTrack.contains("showsPlayheadLine: false"),
+            "the subtitle frame track never mounts it either"
+        )
+
+        let canvas = try sourceText(
+            "Taption/UI/Release/TimelineViewportCanvas.swift"
+        )
+        // The always-mounted chain is identified by the legacy clock re-anchor
+        // that has always lived there.
+        let hook = try XCTUnwrap(
+            canvas.range(of: ".onChange(of: isActuallyPlaying) { _, _ in")
+        )
+        let end = try XCTUnwrap(
+            canvas.range(
+                of: ".onChange(of: selectionFocusToken)",
+                range: hook.upperBound ..< canvas.endIndex
+            )
+        )
+        let body = String(canvas[hook.upperBound ..< end.lowerBound])
+        XCTAssertTrue(
+            body.contains("syncLegacyPlaybackRenderClock("),
+            "anchor: this is the always-mounted playback-state chain"
+        )
+        XCTAssertTrue(
+            body.contains("syncSpinePlaybackStop("),
+            "the spine clock's stop edge must be withdrawn from here"
+        )
+    }
+
+    /// The caller-driven stop must be *visible*: 663's two working clocks
+    /// parked silently, so the only post-stop record in the session came from
+    /// the slow watchdog and the measured latency was 808ms.
+    func testCallerDrivenStopEmitsItsIdleRecordOnTheSameCall() {
+        let clock = TimelineRenderClock()
+        var now: TimeInterval = 10
+        clock.setUptimeProviderForTesting { now }
+        clock.setConsumer { _, _ in }
+        clock.updateSnapshot(
+            TimelineSnapshot(
+                documentVersion: 1,
+                totalFrames: 50_760,
+                fps: 60,
+                segments: [],
+                clips: []
+            )
+        )
+        clock.updateViewport(
+            contentOffsetX: 0,
+            contentWidth: 1_366,
+            viewportWidth: 1_366,
+            fallbackTime: 100,
+            isPlaying: true
+        )
+        now += 0.05
+        clock.displayLinkTickForTesting()
+        XCTAssertEqual(clock.idleTransitionRecordCount, 0)
+
+        // The stop edge, delivered by the always-mounted canvas hook.
+        let recordsBefore = clock.idleTransitionRecordCount
+        clock.updateViewportGeometry(
+            contentOffsetX: 0,
+            contentWidth: 1_366,
+            viewportWidth: 1_366,
+            isPlaying: false
+        )
+        XCTAssertFalse(clock.isDisplayLinkActive)
+        XCTAssertEqual(
+            clock.idleTransitionRecordCount,
+            recordsBefore + 1,
+            "the stop edge must emit its own record instead of waiting for the 60-tick cadence"
+        )
+
+        // Scrubbing afterwards is already not-playing, so it must never turn
+        // the forced record into per-input logging.
+        for frame in stride(from: 3_000, through: 3_120, by: 30) {
+            now += 0.016
+            clock.updateViewport(
+                contentOffsetX: 0,
+                contentWidth: 1_366,
+                viewportWidth: 1_366,
+                fallbackTime: Double(frame) / 60.0,
+                isPlaying: false
+            )
+        }
+        XCTAssertEqual(
+            clock.idleTransitionRecordCount,
+            recordsBefore + 1,
+            "only the playing -> not-playing edge is forced"
+        )
+    }
+
+    /// The watchdog path emits exactly one record too, and does it inside the
+    /// stop budget on a free main actor.
+    func testWatchdogIdleEmitsOneRecordInsideTheStopBudget() {
+        let clock = TimelineRenderClock()
+        var now: TimeInterval = 10
+        clock.setUptimeProviderForTesting { now }
+        clock.setConsumer { _, _ in }
+        clock.updateSnapshot(
+            TimelineSnapshot(
+                documentVersion: 1,
+                totalFrames: 101_555,
+                fps: 60,
+                segments: [],
+                clips: []
+            )
+        )
+        clock.updateViewport(
+            contentOffsetX: 0,
+            contentWidth: 1_366,
+            viewportWidth: 1_366,
+            fallbackTime: 846.3,
+            isPlaying: true
+        )
+        let latencyMs = driveDisplayLinkUntilIdle(
+            clock,
+            now: { now },
+            advance: { now += $0 }
+        )
+
+        XCTAssertEqual(clock.idleState, .stalePlaybackAnchor)
+        XCTAssertEqual(clock.idleTransitionRecordCount, 1)
+        XCTAssertNotNil(latencyMs)
+        XCTAssertLessThan(
+            latencyMs ?? .infinity,
+            500,
+            "663 measured 808ms; the backstop alone must fit the budget"
+        )
+    }
+
+    /// A main-actor stall must not be mistaken for a stop. This walks the exact
+    /// 663 shape: a 171.3ms playback hitch, then a ~770ms silent window, then a
+    /// freed main actor.
+    func testMainActorStallDoesNotIdleAClockWhosePlaybackContinues() {
+        let clock = TimelineRenderClock()
+        var now: TimeInterval = 10
+        clock.setUptimeProviderForTesting { now }
+        clock.setConsumer { _, _ in }
+        clock.updateSnapshot(
+            TimelineSnapshot(
+                documentVersion: 1,
+                totalFrames: 101_555,
+                fps: 60,
+                segments: [],
+                clips: []
+            )
+        )
+        clock.updateViewport(
+            contentOffsetX: 0,
+            contentWidth: 1_366,
+            viewportWidth: 1_366,
+            fallbackTime: 846.3,
+            isPlaying: true
+        )
+        now += 1.0 / 120.0
+        clock.displayLinkTickForTesting()
+
+        // The 663 playback hitch: longer than the 250ms lease floor, and
+        // playback is still running.
+        now += 0.1713
+        clock.displayLinkTickForTesting()
+        XCTAssertTrue(
+            clock.isDisplayLinkActive,
+            "a 171.3ms hitch must never idle a genuinely playing clock"
+        )
+        // The publisher gets its turn back as soon as the main actor frees.
+        clock.updateViewport(
+            contentOffsetX: 0,
+            contentWidth: 1_366,
+            viewportWidth: 1_366,
+            fallbackTime: 846.5,
+            isPlaying: true
+        )
+        XCTAssertTrue(clock.isDisplayLinkActive)
+        XCTAssertEqual(clock.idleState, .playing)
+
+        // Now the 663 post-stop shape: a long starved window with no publish.
+        now += 0.77
+        clock.displayLinkTickForTesting()
+        XCTAssertTrue(
+            clock.isDisplayLinkActive,
+            "the starved tick defers instead of guessing"
+        )
+        // The next tick runs on a free main actor and withdraws the claim.
+        now += 1.0 / 120.0
+        clock.displayLinkTickForTesting()
+        XCTAssertFalse(clock.isDisplayLinkActive)
+        XCTAssertEqual(clock.idleState, .stalePlaybackAnchor)
+    }
+
+    /// The idle transition must contribute nothing to the stall counters, so
+    /// `status` can never be a misclassified idle span. 663's
+    /// `stall_gap_exceeded` on the idle record came from a real 171.3ms
+    /// playback gap recorded before the stop.
+    func testIdleTransitionIsNeverChargedToTheStallGate() {
+        let clock = TimelineRenderClock()
+        var now: TimeInterval = 10
+        clock.setUptimeProviderForTesting { now }
+        clock.setConsumer { _, _ in }
+        clock.updateSnapshot(
+            TimelineSnapshot(
+                documentVersion: 1,
+                totalFrames: 101_555,
+                fps: 60,
+                segments: [],
+                clips: []
+            )
+        )
+        clock.updateViewport(
+            contentOffsetX: 0,
+            contentWidth: 1_366,
+            viewportWidth: 1_366,
+            fallbackTime: 846.3,
+            isPlaying: true
+        )
+        now += 1.0 / 120.0
+        clock.displayLinkTickForTesting()
+        now += 0.1713
+        clock.displayLinkTickForTesting()
+        let playbackMaxGap = clock.maxTickGapMs
+        let playbackLateTicks = clock.lateTickCount
+        XCTAssertEqual(playbackMaxGap, 171.3, accuracy: 0.01)
+        XCTAssertEqual(
+            TimelineRenderClockHealthGatePolicy.status(
+                maxTickGapMs: playbackMaxGap,
+                hadBackgroundTransition: false
+            ),
+            "stall_gap_exceeded",
+            "the 663 status came from this real playback gap"
+        )
+
+        clock.updateViewport(
+            contentOffsetX: 0,
+            contentWidth: 1_366,
+            viewportWidth: 1_366,
+            fallbackTime: 846.5,
+            isPlaying: true
+        )
+        driveDisplayLinkUntilIdle(clock, now: { now }, advance: { now += $0 })
+
+        XCTAssertEqual(clock.idleState, .stalePlaybackAnchor)
+        XCTAssertEqual(
+            clock.maxTickGapMs,
+            playbackMaxGap,
+            accuracy: 0.0001,
+            "the idle span must not inflate the stall gate"
+        )
+        XCTAssertEqual(
+            clock.lateTickCount,
+            playbackLateTicks,
+            "the idle span must not be counted as late ticks"
         )
     }
 

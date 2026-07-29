@@ -1330,6 +1330,10 @@ struct TimelineViewportCanvas<Content: View>: View {
             contentWidth: layout.contentWidth,
             viewportWidth: layout.viewportWidth,
             fallbackTime: currentTime,
+            // The committed time is clamped to the media end while the
+            // committed frame is not, so the settled tail would otherwise
+            // present `timelineTotalFrames - mediaTotalFrames` frames early.
+            fallbackFrame: videoState.currentFrame,
             isPlaying: false
         )
     }
@@ -1786,6 +1790,16 @@ struct TimelineViewportCanvas<Content: View>: View {
                     totalFrames: totalFrames,
                     isPlaying: isActuallyPlaying && !isPlayheadScrubbing
                 )
+                // 663: the spine clock's stop edge must live in this
+                // always-mounted chain, not on `spinePlayheadHost` — both
+                // production canvases pass `showsPlayheadLine: false`, so that
+                // host never mounts and its hook never ran, while
+                // `onReceive(playTimePublisher)` right here kept handing the
+                // same clock `isPlaying: true`.
+                syncSpinePlaybackStop(
+                    layout: layout,
+                    isPlayingNow: isActuallyPlaying
+                )
             }
             .onChange(of: selectionFocusToken) { _, _ in
                 syncSelectionFocusIfNeeded(layout)
@@ -1919,6 +1933,13 @@ struct TimelineViewportCanvas<Content: View>: View {
                         contentWidth: layout.contentWidth,
                         viewportWidth: layout.viewportWidth,
                         fallbackTime: timeInfo.currentTime,
+                        // IMPORTANT!! The published pair is (media time, project
+                        // frame) and past the media end those are two different
+                        // positions. Every retained lane must consume the input
+                        // frame the drag actually produced — the same frame this
+                        // tick hands to the video preview's seek queue — instead
+                        // of re-deriving one from the clamped time.
+                        fallbackFrame: timeInfo.currentFrame,
                         isPlaying: isActuallyPlaying && !isPlayheadScrubbing
                     )
                 }

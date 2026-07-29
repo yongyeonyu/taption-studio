@@ -131,7 +131,16 @@ struct TimelineSegmentVectorSurfaceCostCurveTests {
         }
     }
 
+    /// Since 663 the retained vector scene presents only while it owns
+    /// presentation (the settled SwiftUI subtitle page is hidden for pinch);
+    /// an ordinary drag input is seeded but painted by the SwiftUI page alone.
+    /// This harness measures the per-input projection cost of N visible nodes,
+    /// which is the same code inside that window, so it keeps driving the
+    /// surface directly through the DEBUG override instead of asserting a
+    /// second normal-mode owner.
     private func makeHost() -> TimelineSegmentSurfaceHostUIView {
+        TimelineSegmentSurfaceHostUIView
+            .presentsOutsideOwnershipForTesting = true
         let host = TimelineSegmentSurfaceHostUIView(
             frame: CGRect(
                 x: 0,
@@ -201,6 +210,12 @@ struct TimelineSegmentVectorSurfaceCostCurveTests {
     /// translation-only write set in the same process, at a drag-speed sweep
     /// and at a playback-speed sweep.
     @Test func vectorSurfaceCostCurveScalesWithVisibleNodeCount() {
+        // The presentation override is a harness-only entry point; reset it
+        // so the ownership contract stays exact for every other suite.
+        defer {
+            TimelineSegmentSurfaceHostUIView
+                .presentsOutsideOwnershipForTesting = false
+        }
         let targets = [10, 50, 200, 500, 1_000]
         var dragCurve: [(Int, Distribution)] = []
         defer {
@@ -257,6 +272,12 @@ struct TimelineSegmentVectorSurfaceCostCurveTests {
     /// visibility and chrome as a freshly materialized host rendered directly
     /// at the same projection.
     @Test func sweptSurfaceMatchesFreshSurfaceGeometryExactly() {
+        // The presentation override is a harness-only entry point; reset it
+        // so the ownership contract stays exact for every other suite.
+        defer {
+            TimelineSegmentSurfaceHostUIView
+                .presentsOutsideOwnershipForTesting = false
+        }
         let document = snapshot()
         let width = contentWidth(visibleNodeTarget: 200)
         let targetFrame = totalFrames / 2 + 4_321
@@ -307,6 +328,12 @@ struct TimelineSegmentVectorSurfaceCostCurveTests {
     /// node is the entire required work; bounds, arrow and text geometry are
     /// size-derived and must not be rewritten.
     @Test func translationOnlyInputWritesOnePositionPerVisibleNode() {
+        // The presentation override is a harness-only entry point; reset it
+        // so the ownership contract stays exact for every other suite.
+        defer {
+            TimelineSegmentSurfaceHostUIView
+                .presentsOutsideOwnershipForTesting = false
+        }
         let host = makeHost()
         let document = snapshot()
         let width = contentWidth(visibleNodeTarget: 200)
@@ -357,6 +384,12 @@ struct TimelineSegmentVectorSurfaceCostCurveTests {
     /// A zoom change (width change) must still repaint every visible node's
     /// bounds; only unchanged geometry may be skipped.
     @Test func widthChangeRepaintsEveryVisibleNode() {
+        // The presentation override is a harness-only entry point; reset it
+        // so the ownership contract stays exact for every other suite.
+        defer {
+            TimelineSegmentSurfaceHostUIView
+                .presentsOutsideOwnershipForTesting = false
+        }
         let document = snapshot()
         let narrowWidth = contentWidth(visibleNodeTarget: 200)
         let wideWidth = contentWidth(visibleNodeTarget: 50)

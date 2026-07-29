@@ -72,16 +72,40 @@ nonisolated enum TimelineRenderClockIdleState: String {
 ///   magnitude past ordinary scheduling jitter and 8x the 100ms
 ///   `stallGapThresholdMs` freeze bar, so a real hitch can never idle a
 ///   genuinely playing clock.
-/// - `minimumLeaseMs` floors that at 500ms for high-FPS sources, and the
-///   per-FPS term expands it for slow sources (1fps source -> 8s lease) so the
-///   gate stays fail-closed: when the publish cadence cannot be proven stale,
-///   the clock keeps running exactly as before.
+/// - `minimumLeaseMs` floors that for high-FPS sources, and the per-FPS term
+///   expands it for slow sources (1fps source -> 8s lease) so the gate stays
+///   fail-closed: when the publish cadence cannot be proven stale, the clock
+///   keeps running exactly as before.
+/// - 663 lowered the floor from 500ms to 250ms. The watchdog is the *backstop*
+///   (the stop edge itself is event-driven, see `syncSpinePlaybackStop`), but
+///   it still has to land inside the 500ms stop-to-idle budget on its own:
+///   `max(250, 8/fps) + one 8.3ms display tick` is 258ms at 60fps, 275ms at
+///   30fps and 341ms at 24fps. The 500ms floor could not meet that budget by
+///   construction.
+/// - Lowering the floor is only safe because of `msSinceLastTick`: a main-actor
+///   stall starves the position publisher and the display link *together*, so a
+///   tick that arrives with a gap past the 100ms freeze bar proves the
+///   publisher never had a turn. 663 field data: after the stop the main actor
+///   went silent for ~770ms, and the first tick to run again carried the whole
+///   gap. Idling is deferred one tick in that case — the next tick (~8ms) has a
+///   fresh gap and either idles the clock or finds the lease renewed by a
+///   publish that finally got its turn. Without this, a playback hitch longer
+///   than the lease (the same session recorded `max_tick_gap_ms` 171.3) would
+///   idle a genuinely playing clock.
 /// - Expiry is not destructive either way: resuming playback re-renews the
 ///   lease and remounts the link on the same run-loop turn (`start()`), and a
 ///   scrub never claims `isPlaying`, so it can never be gated by this.
 nonisolated enum TimelineRenderClockPlaybackLeasePolicy {
-    static let minimumLeaseMs: Double = 500
+    static let minimumLeaseMs: Double = 250
     static let missedPublishTolerance: Double = 8
+
+    /// A tick gap past this proves the main actor was starved, so the position
+    /// publisher was starved with it. Deliberately the same already-derived
+    /// "user-visible freeze" bar the health gate uses rather than a second
+    /// magic number.
+    static var starvedTickGapThresholdMs: Double {
+        TimelineRenderClockHealthGatePolicy.stallGapThresholdMs
+    }
 
     static func leaseMs(fps: Double) -> Double {
         let normalizedFPS = (fps.isFinite && fps > 0) ? fps : 30
@@ -89,9 +113,17 @@ nonisolated enum TimelineRenderClockPlaybackLeasePolicy {
         return max(minimumLeaseMs, publishIntervalMs * missedPublishTolerance)
     }
 
+    /// Worst-case wall-clock budget from the last publish to the parked link,
+    /// on a main actor that is not starved. Named so the stop-to-idle contract
+    /// can be asserted instead of re-derived by hand.
+    static func worstCaseIdleLatencyMs(fps: Double, displayFPS: Int) -> Double {
+        leaseMs(fps: fps) + 1_000.0 / Double(max(1, displayFPS))
+    }
+
     static func shouldIdleStalePlayback(
         isPlaying: Bool,
         msSincePlaybackAnchor: Double,
+        msSinceLastTick: Double,
         fps: Double
     ) -> Bool {
         guard isPlaying else { return false }
@@ -100,7 +132,16 @@ nonisolated enum TimelineRenderClockPlaybackLeasePolicy {
               msSincePlaybackAnchor >= 0 else {
             return false
         }
-        return msSincePlaybackAnchor > leaseMs(fps: fps)
+        guard msSincePlaybackAnchor > leaseMs(fps: fps) else { return false }
+        // A starved tick cannot distinguish "playback stopped" from "the
+        // publisher never got a turn". Defer to the next tick, which runs on a
+        // free main actor ~8ms later.
+        guard msSinceLastTick.isFinite,
+              msSinceLastTick >= 0,
+              msSinceLastTick <= starvedTickGapThresholdMs else {
+            return false
+        }
+        return true
     }
 }
 
@@ -235,6 +276,11 @@ final class TimelineRenderClock {
     }
 
 #if DEBUG
+    /// Number of forced idle-transition health records this clock actually
+    /// emitted. 663 could not tell "the stop edge worked silently" from "the
+    /// stop edge never ran", so the emission itself is what tests assert.
+    private(set) var idleTransitionRecordCount: UInt64 = 0
+
     private var uptimeProviderOverride: (() -> TimeInterval)?
 
     func setUptimeProviderForTesting(_ provider: (() -> TimeInterval)?) {
@@ -382,19 +428,37 @@ final class TimelineRenderClock {
     /// time must call `updateViewportGeometry` instead; writing a committed
     /// time here during a preview-only drag rewinds every lane this clock
     /// drives back to the pre-drag frame until release.
+    ///
+    /// `fallbackFrame` is the caller's exact project frame for that same
+    /// position. It is optional and defaults to the existing time-derived
+    /// behavior, but a caller that knows the input frame must pass it: the
+    /// editable timeline may extend past the media, and there the published time
+    /// is clamped to the last decodable frame while the frame is not (see
+    /// `TimelineRetainedLaneFrameAnchorPolicy`). Both the presented frame and
+    /// the fixed-center translation are derived from this one anchor, so they
+    /// can never disagree with each other.
     func updateViewport(
         contentOffsetX: CGFloat,
         contentWidth: CGFloat,
         viewportWidth: CGFloat,
         fallbackTime: TimeInterval,
+        fallbackFrame: Int? = nil,
         isPlaying: Bool
     ) {
         self.contentOffsetX = contentOffsetX
         self.contentWidth = contentWidth
         self.viewportWidth = viewportWidth
-        self.fallbackTime = fallbackTime
+        // Same `snapshot.fps` `tickOnce()` converts back with, so an exact
+        // frame anchor round-trips to itself regardless of the media rate.
+        self.fallbackTime = TimelineRetainedLaneFrameAnchorPolicy.anchorTime(
+            fallbackTime: fallbackTime,
+            fallbackFrame: fallbackFrame,
+            fps: snapshot.fps,
+            isPlaying: isPlaying
+        )
         self.hasTimeAnchor = true
         self.anchorUptime = currentUptime()
+        let withdrewPlayingClaim = withdrawsPlayingClaim(to: isPlaying)
         self.isPlaying = isPlaying
         if isPlaying {
             start()
@@ -402,9 +466,21 @@ final class TimelineRenderClock {
             // An explicit caller settle owns the idle label from here on.
             didIdleStalePlayback = false
             // One final tick so paused UI settles on the exact frame, then idle.
-            tickOnce()
+            tickOnce(isIdleTransition: withdrewPlayingClaim)
             pause()
         }
+    }
+
+    /// Whether this update is the playing -> not-playing edge.
+    ///
+    /// 663 field data: the two clocks whose stop edge worked produced no health
+    /// record at all (a caller-driven settle only logs when its tick happens to
+    /// land on the 60-tick cadence), so the only post-stop record in the whole
+    /// session came from the slow watchdog path and the stop-to-idle latency
+    /// read as 808ms. Only the edge is forced — a scrub is already
+    /// not-playing, so no scrub input can turn this into per-input logging.
+    private func withdrawsPlayingClaim(to isPlayingNow: Bool) -> Bool {
+        isPlaying && !isPlayingNow
     }
 
     /// Zoom/layout geometry only, with the live time anchor left untouched.
@@ -437,13 +513,14 @@ final class TimelineRenderClock {
         self.contentOffsetX = contentOffsetX
         self.contentWidth = contentWidth
         self.viewportWidth = viewportWidth
+        let withdrewPlayingClaim = withdrawsPlayingClaim(to: isPlaying)
         self.isPlaying = isPlaying
         guard !isPlaying else {
             start()
             return true
         }
         didIdleStalePlayback = false
-        let delivered = tickOnce()
+        let delivered = tickOnce(isIdleTransition: withdrewPlayingClaim)
         pause()
         return delivered
     }
@@ -458,6 +535,7 @@ final class TimelineRenderClock {
         contentWidth: CGFloat,
         viewportWidth: CGFloat,
         fallbackTime: TimeInterval,
+        fallbackFrame: Int? = nil,
         isPlaying: Bool
     ) -> Bool {
         guard !hasTimeAnchor else {
@@ -474,6 +552,7 @@ final class TimelineRenderClock {
             contentWidth: contentWidth,
             viewportWidth: viewportWidth,
             fallbackTime: fallbackTime,
+            fallbackFrame: fallbackFrame,
             isPlaying: isPlaying
         )
         return true
@@ -541,10 +620,15 @@ final class TimelineRenderClock {
     private func shouldIdleStalePlaybackAnchor() -> Bool {
         // Fail closed: an unanchored lease keeps the existing exact path.
         guard playbackLeaseUptime > 0 else { return false }
+        let now = currentUptime()
         return TimelineRenderClockPlaybackLeasePolicy.shouldIdleStalePlayback(
             isPlaying: isPlaying,
-            msSincePlaybackAnchor:
-                (currentUptime() - playbackLeaseUptime) * 1_000.0,
+            msSincePlaybackAnchor: (now - playbackLeaseUptime) * 1_000.0,
+            // No previous tick to measure against is treated as unmeasurable,
+            // which defers exactly like a starved tick.
+            msSinceLastTick: lastTickUptime > 0
+                ? (now - lastTickUptime) * 1_000.0
+                : .infinity,
             fps: snapshot.fps
         )
     }
@@ -692,6 +776,11 @@ final class TimelineRenderClock {
             maxTickGapMs: maxTickGapMs,
             hadBackgroundTransition: backgroundTransitionSinceLastLog
         )
+#if DEBUG
+        if isIdleTransition {
+            idleTransitionRecordCount &+= 1
+        }
+#endif
         AutomationLogger.shared.log(
             "timeline_render_clock_health",
             fields: [

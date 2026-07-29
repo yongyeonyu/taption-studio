@@ -372,6 +372,11 @@ struct TimelinePlayheadOverlayView: View {
     /// surfaces and never mount a second hidden playhead layer.
     @State private var bridgeRenderClock = TimelineRenderClock()
     @StateObject private var subtitleIndexOwner = TimelinePlayheadSubtitleIndexOwner()
+    /// Publishes exactly twice per cut (disarm + re-arm), so the just-created
+    /// seam's priority ✕ copy disappears and comes back on schedule. Never a
+    /// per-input-frame publisher.
+    @ObservedObject private var cutBoundaryDeleteArming =
+        NLEClipCutBoundaryDeleteArmingStore.shared
 
     var body: some View {
         GeometryReader { proxy in
@@ -540,6 +545,10 @@ struct TimelinePlayheadOverlayView: View {
             contentWidth: playheadScrubLayout.contentWidth,
             viewportWidth: waveformWidgetFrame.width,
             fallbackTime: resolvedPosition.currentTime,
+            // Same pair as the timeline lanes: past the media end the time is
+            // clamped and the frame is not, so the widget must anchor on the
+            // frame to stay on the timeline's project frame.
+            fallbackFrame: resolvedPosition.currentFrame,
             isPlaying: isPlaying
         )
     }
@@ -715,6 +724,15 @@ struct TimelinePlayheadOverlayView: View {
         return NLEClipCutBoundaryMergeDisplayPolicy
             .mergeEligibleSeamFrames(in: nleTimelineClips)
             .compactMap { seamFrame in
+                // Build 663: the seam a cut JUST created sits exactly under the
+                // fixed-center playhead. Mounting its ✕ copy there (and carving
+                // the handle's touch shape for it) made the next grab undo the
+                // cut, so the just-created seam gets neither the priority copy
+                // nor the exclusion hole until its grace window expires. The
+                // clip strip's own ✕ still paints below (disarmed look).
+                guard NLEClipCutBoundaryDeleteArmingStore.shared.isDeleteArmed(
+                    seamFrame: seamFrame
+                ) else { return nil }
                 let seamX = waveformWidgetFrame.minX
                     + playheadScrubLayout.viewportX(
                         frame: seamFrame,
