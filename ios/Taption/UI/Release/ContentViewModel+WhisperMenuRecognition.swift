@@ -61,15 +61,19 @@ extension ContentViewModel {
         // Owner 2026-07-29: one unified model list. The tap order decides the
         // lane — first pick is STT1, second pick is STT2 — so a row tap toggles
         // slot membership instead of moving a single radio selection.
+        // Owner 2026-07-30 (iPad 668 log: 6x `last_remaining_slot`, 11x
+        // `unsupported_for_stt2`, STT1 pinned to Small across all 27 events):
+        // both of those refusals are gone. A tap on a selected model always
+        // releases it, and every model may take either slot.
         let previousSelection = whisperRecognitionMenuState.modelSlotSelection
-        let outcome = WhisperRecognitionModelSlotOrderPolicy.toggling(modelID, in: previousSelection)
+        let outcome = SpeechRecognitionModelSlotOrderPolicy.toggling(modelID, in: previousSelection)
         guard case .updated(let selection) = outcome else {
             guard case .rejected(let reason) = outcome else { return }
             logAutomation(
                 "whisper_menu_model_selection_rejected",
                 fields: [
                     "model_id": .string(modelID.rawValue),
-                    "stt1_model_id": .string(previousSelection.stt1.rawValue),
+                    "stt1_model_id": .string(previousSelection.stt1?.rawValue ?? ""),
                     "stt2_model_id": .string(previousSelection.stt2?.rawValue ?? ""),
                     "reason": .string(reason.rawValue),
                     "status": .string("rejected")
@@ -105,9 +109,15 @@ extension ContentViewModel {
                 "model_id": .string(modelID.rawValue),
                 "gate": .string(descriptor?.gate.rawValue ?? "unknown"),
                 "assigned_slot": .string(slot?.rawValue ?? "none"),
-                "stt1_model_id": .string(selection.stt1.rawValue),
+                "stt1_model_id": .string(selection.stt1?.rawValue ?? ""),
                 "stt2_model_id": .string(selection.stt2?.rawValue ?? ""),
                 "selection_order": .string(selection.orderedModelIDs.map(\.rawValue).joined(separator: ",")),
+                "stt2_lane_unavailable_reason": .string(
+                    SpeechRecognitionEngineLaneCapability.stt2Unavailability(
+                        stt1ModelID: selection.stt1,
+                        stt2ModelID: selection.stt2
+                    )?.rawValue ?? ""
+                ),
                 "status": .string("ok")
             ]
         )
@@ -139,22 +149,18 @@ extension ContentViewModel {
 
     static func whisperMenuSlotSelectionDetailText(
         modelName: String,
-        slot: WhisperRecognitionModelSlot?
+        slot: SpeechRecognitionModelSlot?
     ) -> String {
         guard let slot else { return "\(modelName) cleared" }
         return "\(modelName) · \(slot.rawValue)"
     }
 
     static func whisperMenuSlotRejectionStatusText(
-        _ reason: WhisperRecognitionModelSlotOrderPolicy.RejectionReason
+        _ reason: SpeechRecognitionModelSlotOrderPolicy.RejectionReason
     ) -> String {
         switch reason {
         case .slotsFull:
             return "STT1 and STT2 are both set. Tap a selected model to free a slot."
-        case .lastRemainingSlot:
-            return "At least one recognition model must stay selected."
-        case .unsupportedForSTT2:
-            return "Apple SpeechTranscriber can only be used as STT1."
         }
     }
 
@@ -1767,6 +1773,8 @@ extension ContentViewModel {
             detail = "Download \(whisperMenuModelDisplayName(modelID)) before Auto Caption"
         case "model_gate":
             detail = whisperMenuModelGateDetail(modelID)
+        case "no_model_selected":
+            detail = AppUIStrings.autoCaptionNoModelSelectedStatus
         default:
             detail = "Auto Caption action unavailable"
         }
@@ -1991,10 +1999,9 @@ extension ContentViewModel {
             resolvedOrder = [selectedModelID] + resolvedOrder.dropFirst()
         }
         if let usesSTT2Candidate {
-            resolvedOrder = WhisperRecognitionModelSlotOrderPolicy.applyingSTT2Candidate(
+            resolvedOrder = SpeechRecognitionModelSlotOrderPolicy.applyingSTT2Candidate(
                 usesSTT2Candidate,
                 to: resolvedOrder,
-                fallbackSTT1: whisperRecognitionMenuState.selectedModelID,
                 defaultSTT2: WhisperRecognitionSTT2Candidate.fixed.runtimeModelID
             )
         }

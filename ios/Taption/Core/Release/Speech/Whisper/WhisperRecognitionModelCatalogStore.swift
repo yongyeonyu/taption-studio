@@ -56,8 +56,10 @@ nonisolated struct WhisperRecognitionEnsembleIndicator: Equatable, Codable, Send
 nonisolated struct WhisperRecognitionMenuState: Equatable, Sendable {
     /// Ordered Auto Caption model picks. Index 0 owns the STT1 lane and index 1
     /// owns the STT2 lane, so the slot a model occupies is decided purely by the
-    /// order the user selected it in. Never empty and never longer than
-    /// `WhisperRecognitionModelSlotOrderPolicy.slotCapacity`.
+    /// order the user selected it in. Owner 2026-07-30: this MAY be empty —
+    /// deselecting every model is a legal state and Auto Caption then refuses to
+    /// start. Never longer than
+    /// `SpeechRecognitionModelSlotOrderPolicy.slotCapacity`.
     private(set) var modelSelectionOrder: [WhisperRecognitionModelID]
     var installedModelIDs: Set<WhisperRecognitionModelID>
     var modelInstallInfosByID: [WhisperRecognitionModelID: WhisperRecognitionModelInstallInfo]
@@ -96,10 +98,7 @@ nonisolated struct WhisperRecognitionMenuState: Equatable, Sendable {
                 requestedOrder.append(WhisperRecognitionSTT2Candidate.fixed.runtimeModelID)
             }
         }
-        let resolvedOrder = WhisperRecognitionModelSlotOrderPolicy.normalized(
-            requestedOrder,
-            fallbackSTT1: selectedModelID
-        )
+        let resolvedOrder = SpeechRecognitionModelSlotOrderPolicy.normalized(requestedOrder)
         self.modelSelectionOrder = resolvedOrder
         self.installedModelIDs = installedModelIDs
         self.modelInstallInfosByID = modelInstallInfosByID
@@ -113,13 +112,29 @@ nonisolated struct WhisperRecognitionMenuState: Equatable, Sendable {
         self.ensembleIndicators = ensembleIndicators
     }
 
-    /// The STT1 lane model — the first entry of `modelSelectionOrder`.
-    var selectedModelID: WhisperRecognitionModelID {
-        modelSelectionOrder.first ?? .smallMultilingual
+    /// The STT1 lane model — the first entry of `modelSelectionOrder`, or `nil`
+    /// when the user has deselected everything. This is the recognition truth:
+    /// anything that actually runs a pass must read this and refuse when it is
+    /// `nil`.
+    var stt1ModelID: WhisperRecognitionModelID? {
+        modelSelectionOrder.first
     }
 
-    /// The STT2 lane model — the second entry, or `nil` when only one model was
-    /// selected.
+    /// Whether any model is selected at all.
+    var hasSelectedModel: Bool {
+        !modelSelectionOrder.isEmpty
+    }
+
+    /// The model the panel's file-management chrome (download/update/delete
+    /// targeting, header status name) points at. It falls back to the launch
+    /// default so those display paths stay total; it is NOT a statement that a
+    /// model is selected. Use `stt1ModelID` for anything that starts a pass.
+    var selectedModelID: WhisperRecognitionModelID {
+        stt1ModelID ?? .smallMultilingual
+    }
+
+    /// The STT2 lane model — the second entry, or `nil` when fewer than two
+    /// models were selected.
     var stt2ModelID: WhisperRecognitionModelID? {
         modelSelectionOrder.count > 1 ? modelSelectionOrder[1] : nil
     }
@@ -128,14 +143,22 @@ nonisolated struct WhisperRecognitionMenuState: Equatable, Sendable {
         stt2ModelID != nil
     }
 
-    var modelSlotSelection: WhisperRecognitionModelSlotOrderPolicy.Selection {
-        WhisperRecognitionModelSlotOrderPolicy.Selection(
-            stt1: selectedModelID,
-            stt2: stt2ModelID
+    var modelSlotSelection: SpeechRecognitionModelSlotOrderPolicy.Selection {
+        SpeechRecognitionModelSlotOrderPolicy.Selection(
+            orderedModelIDs: modelSelectionOrder
         )
     }
 
-    func slot(for modelID: WhisperRecognitionModelID) -> WhisperRecognitionModelSlot? {
+    /// `nil` when the selected STT2 lane can actually execute. Non-`nil` means
+    /// the assignment is legal but the runtime cannot drive that lane yet.
+    var stt2LaneUnavailability: SpeechRecognitionEngineLaneCapability.STT2Unavailability? {
+        SpeechRecognitionEngineLaneCapability.stt2Unavailability(
+            stt1ModelID: stt1ModelID,
+            stt2ModelID: stt2ModelID
+        )
+    }
+
+    func slot(for modelID: WhisperRecognitionModelID) -> SpeechRecognitionModelSlot? {
         modelSlotSelection.slot(for: modelID)
     }
 

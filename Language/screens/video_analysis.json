@@ -175,6 +175,19 @@
       "template": true
     },
     {
+      "variable": "autoCaptionNoModelSelectedStatus",
+      "source": "No recognition model selected. Tap a model to assign STT1.",
+      "eng": "No recognition model selected. Tap a model to assign STT1.",
+      "kor": "선택된 음성 인식 모델이 없습니다. 모델을 탭하면 STT1으로 지정됩니다.",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
       "variable": "autoCaptionProgressTemplate",
       "source": "Auto Caption {percent}% · {count} draft rows",
       "eng": "Auto Caption {percent}% · {count} draft rows",
@@ -192,6 +205,32 @@
       "source": "Auto Caption retrying with {model}",
       "eng": "Auto Caption retrying with {model}",
       "kor": "{model}(으)로 자동 자막 재시도",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "autoCaptionSTT2SkippedBehindSystemSTT1Notice",
+      "source": "STT2 is skipped while Apple SpeechTranscriber holds STT1.",
+      "eng": "STT2 is skipped while Apple SpeechTranscriber holds STT1.",
+      "kor": "Apple SpeechTranscriber가 STT1일 때는 STT2를 건너뜁니다.",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "autoCaptionSTT2SystemEngineUnsupportedNotice",
+      "source": "Apple SpeechTranscriber cannot run the STT2 refinement pass yet, so STT2 will be skipped.",
+      "eng": "Apple SpeechTranscriber cannot run the STT2 refinement pass yet, so STT2 will be skipped.",
+      "kor": "Apple SpeechTranscriber는 아직 STT2 보정 패스를 실행할 수 없어 STT2는 건너뜁니다.",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",

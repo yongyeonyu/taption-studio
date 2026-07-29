@@ -632,18 +632,14 @@ enum AppUIStrings {
     static let subtitleStyleFontImportSuccessTemplate = "Font added: {font}"
     static let subtitleStyleFontImportFailedTemplate = "Font import failed: {reason}"
     static let subtitleVideoExportTitle = "Subtitle Video"
-    static let subtitleVideoExportModeTitle = "Width Mode"
-    static let subtitleVideoExportMatchLoadedVideoTitle = "Match Loaded Video"
-    static let subtitleVideoExportCustomWidthTitle = "Custom Width"
-    static let subtitleVideoExportCurrentVideoTitle = "Current Video"
+    // Owner (07-30, build 668 sweep): the export tab's "Current Video" info
+    // block and the "Render Width" picker were deleted — the render width is
+    // always the loaded video's width now — so their titles, the HD/FHD/UHD
+    // preset labels and the width-mode strings are gone with them.
+    // `subtitleVideoExportCurrentVideoUnavailable` stays: it is the renderer's
+    // missing-loaded-video validation message.
     static let subtitleVideoExportCurrentVideoUnavailable = "No loaded video"
-    static let subtitleVideoExportRenderWidthTitle = "Render Width"
-    static let subtitleVideoExportWidthFieldPlaceholder = "Width"
-    static let subtitleVideoExportPresetHDTitle = "[HD] 1280"
-    static let subtitleVideoExportPresetFHDTitle = "[FHD] 1920"
-    static let subtitleVideoExportPresetUHDTitle = "[UHD] 3840"
     static let subtitleVideoExportInvalidWidthMessage = "Enter a valid export width."
-    static let subtitleVideoExportAutoWidthDetail = "Match Loaded Video uses the loaded video width when available. Widths above FHD require Premium."
     static let subtitleVideoExportButtonTitle = "Export Subtitle Video"
     static let videoWithSubtitlesExportButtonTitle = "Export Video with Subtitles"
     static let subtitleVideoExportPreparingMessage = "Rendering subtitle video."
@@ -1018,6 +1014,14 @@ enum AppUIStrings {
     // MARK: - L-9: status text that used to be hardcoded English
 
     static let autoCaptionStartingMessage = "Auto Caption starting"
+    /// Owner 2026-07-30: deselecting every recognition model is allowed, so the
+    /// panel says so instead of naming a model that is no longer picked.
+    static let autoCaptionNoModelSelectedStatus =
+        "No recognition model selected. Tap a model to assign STT1."
+    static let autoCaptionSTT2SystemEngineUnsupportedNotice =
+        "Apple SpeechTranscriber cannot run the STT2 refinement pass yet, so STT2 will be skipped."
+    static let autoCaptionSTT2SkippedBehindSystemSTT1Notice =
+        "STT2 is skipped while Apple SpeechTranscriber holds STT1."
     static let autoCaptionStoppedMessage = "Auto Caption stopped."
     static let autoCaptionFailedMessage = "Auto Caption failed."
     static let autoCaptionWaitingForEditMessage = "Auto Caption waiting for edit to finish"

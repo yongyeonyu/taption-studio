@@ -113,12 +113,19 @@ nonisolated enum BottomMenuStatusPresentation {
         let fontSize: CGFloat
         let lineHeight: CGFloat
         let lineSpacing: CGFloat
-        let verticalOffsetY: CGFloat
 
+        /// Height of a rendered group of `lineCount` rows.
+        func stackHeight(forLineCount lineCount: Int) -> CGFloat {
+            guard lineCount > 0 else { return 0 }
+            return lineHeight * CGFloat(lineCount)
+                + lineSpacing * CGFloat(lineCount - 1)
+        }
+
+        /// Height of a full three-slot group.
         var stackHeight: CGFloat {
-            lineHeight * CGFloat(BottomMenuStatusPresentation.maximumVisibleEntryCount)
-                + lineSpacing
-                    * CGFloat(BottomMenuStatusPresentation.maximumVisibleEntryCount - 1)
+            stackHeight(
+                forLineCount: BottomMenuStatusPresentation.maximumVisibleEntryCount
+            )
         }
     }
 
@@ -132,43 +139,36 @@ nonisolated enum BottomMenuStatusPresentation {
     static let visibleDuration: TimeInterval = 8
     static let rapidDuplicateInterval: TimeInterval = 0.75
     static let fontSize: CGFloat = 11
-    static let lineHeight: CGFloat = 14
-    static let lineSpacing: CGFloat = 2
+    /// Owner 668 screenshot fix ("바로 위 경계선과 하단 화면 라인 사이 중앙에
+    /// 텍스트 3줄"): the phone footer band is only 42pt
+    /// (`EditorBottomMenuLayoutMetrics.minimumPhoneHeight`), so the old
+    /// 14pt/2pt rows (46pt for three lines) could never sit inside it with a
+    /// margin. Rows are compacted until the full three-line group fits the
+    /// band with visible top AND bottom margins after centering.
+    static let lineHeight: CGFloat = 12
+    static let lineSpacing: CGFloat = 1
     static let standardLayout = Layout(
         fontSize: fontSize,
         lineHeight: lineHeight,
-        lineSpacing: lineSpacing,
-        verticalOffsetY: newestLineCenterOffsetY
+        lineSpacing: lineSpacing
     )
-    /// The iPad footer is the 44pt band between the touchpad boundary and the
-    /// device bottom. Three compact rows start at that top boundary, leaving
-    /// the remaining space as bottom margin so the newest row never hugs the
-    /// screen edge.
-    static var padFooterLayout: Layout {
-        let layout = Layout(
-            fontSize: fontSize - 1,
-            lineHeight: 11.5,
-            lineSpacing: 0,
-            verticalOffsetY: 0
-        )
-        let centeredTopMargin =
-            (EditorBottomMenuLayoutMetrics.minimumPadHeight - layout.stackHeight) / 2
-        return Layout(
-            fontSize: layout.fontSize,
-            lineHeight: layout.lineHeight,
-            lineSpacing: layout.lineSpacing,
-            verticalOffsetY: -centeredTopMargin
-        )
-    }
-    static var stackHeight: CGFloat {
-        lineHeight * CGFloat(maximumVisibleEntryCount)
-            + lineSpacing * CGFloat(maximumVisibleEntryCount - 1)
-    }
-    /// The fixed three-row stack is centered as a whole, so move it upward
-    /// until the newest (bottom) row occupies the visual center. Older rows
-    /// then advance upward one non-overlapping slot per incoming message.
-    static var newestLineCenterOffsetY: CGFloat {
-        -CGFloat(maximumVisibleEntryCount - 1) * (lineHeight + lineSpacing) / 2
+    /// Compact metrics for the 44pt iPad footer band between the touchpad
+    /// boundary and the device bottom: three 11.5pt rows (34.5pt) leave
+    /// visible margins on both sides once the group is centered.
+    static let padFooterLayout = Layout(
+        fontSize: fontSize - 1,
+        lineHeight: 11.5,
+        lineSpacing: 0
+    )
+
+    /// Owner 668 screenshot fix: the visible group of log lines (1, 2 or 3)
+    /// sits at the vertical CENTER of the footer band — the space between the
+    /// boundary line above and the device bottom line — so the top and bottom
+    /// margins are equal by construction for every line count. The view
+    /// positions the group's center at this Y; anchoring the group to the
+    /// band bottom again (the reported defect) fails the centering tests.
+    static func statusLogGroupCenterY(inFooterBandHeight bandHeight: CGFloat) -> CGFloat {
+        max(0, bandHeight) / 2
     }
     private static let suppressedIdleMessages = [
         "Sample iPad UI inside the red frame.",
@@ -441,23 +441,42 @@ enum WhisperRecognitionMenuPresentation {
             && WhisperRecognitionModelCatalog.descriptor(for: modelID) != nil
     }
 
+    /// Owner 2026-07-30: deselecting every model is legal, so Auto Caption must
+    /// fail closed rather than quietly falling back to the launch default.
     static func canStartRecognition(
         _ state: WhisperRecognitionMenuState,
         appleSpeechStatus: AppleSpeechTranscriberModelAvailabilityStatus =
             AppleSpeechTranscriberModelAvailability.currentStatus
     ) -> Bool {
-        (isModelReady(
-            state.selectedModelID,
+        guard let stt1ModelID = state.stt1ModelID else { return false }
+        return (isModelReady(
+            stt1ModelID,
             state: state,
             appleSpeechStatus: appleSpeechStatus
-        ) || canDownloadModel(state.selectedModelID))
+        ) || canDownloadModel(stt1ModelID))
             && !state.phase.isBusy
+    }
+
+    /// The STT2 lane is assignable to every model, but not every engine can
+    /// drive it yet. `nil` means the current pair runs as selected.
+    static func stt2LaneNoticeText(state: WhisperRecognitionMenuState) -> String? {
+        switch state.stt2LaneUnavailability {
+        case .none:
+            return nil
+        case .systemManagedEngineHasNoPostPass:
+            return AppUIStrings.autoCaptionSTT2SystemEngineUnsupportedNotice
+        case .systemManagedSTT1RunsWithoutPostPass:
+            return AppUIStrings.autoCaptionSTT2SkippedBehindSystemSTT1Notice
+        }
     }
 
     static func selectedModelStatusText(
         state: WhisperRecognitionMenuState,
         descriptor: WhisperRecognitionModelDescriptor?
     ) -> String {
+        guard state.hasSelectedModel else {
+            return AppUIStrings.autoCaptionNoModelSelectedStatus
+        }
         let name = descriptor?.displayName ?? state.selectedModelID.rawValue
         if isSystemManagedModel(state.selectedModelID) {
             switch AppleSpeechTranscriberModelAvailability.currentStatus {
@@ -539,6 +558,8 @@ nonisolated enum STTRecognitionPopupTapAction: Equatable {
     case setSTT2(Bool)
     case promptSTT1Download
     case promptSTT2Download
+    /// Every model was deselected, so there is no lane to start.
+    case promptModelSelection
 }
 
 enum STTRecognitionPopupModelRowAction: String, Equatable, Sendable {
@@ -554,8 +575,10 @@ enum STTRecognitionPopupInteractionPolicy {
         appleSpeechStatus: AppleSpeechTranscriberModelAvailabilityStatus =
             AppleSpeechTranscriberModelAvailability.currentStatus
     ) -> STTRecognitionPopupTapAction {
-        WhisperRecognitionMenuPresentation.isModelReady(
-            state.selectedModelID,
+        // Nothing selected: never fall back to the launch default model.
+        guard let stt1ModelID = state.stt1ModelID else { return .promptModelSelection }
+        return WhisperRecognitionMenuPresentation.isModelReady(
+            stt1ModelID,
             state: state,
             appleSpeechStatus: appleSpeechStatus
         ) ? .startRecognition : .promptSTT1Download

@@ -2,6 +2,14 @@
 import Foundation
 
 extension ContentViewModel {
+    /// Owner 2026-07-30: any model may be assigned to STT2, but this entry
+    /// point has no post-pass stage at all, so an STT2 pick behind an Apple
+    /// SpeechTranscriber STT1 is reported `blocked` rather than `off`. `off`
+    /// would claim the user never asked for a second lane.
+    var appleSpeechSTT1LaneSTT2Status: WhisperRecognitionEnsembleLaneStatus {
+        whisperRecognitionMenuState.stt2ModelID == nil ? .off : .blocked
+    }
+
     func startAppleSpeechTranscriberRecognition() {
         let modelID = WhisperRecognitionModelID.appleSpeechTranscriber
         guard whisperMenuModelIsReadyForRecognition(modelID) else {
@@ -60,7 +68,7 @@ extension ContentViewModel {
             detailText: "Auto Caption starting",
             ensembleIndicators: Self.whisperMenuEnsembleIndicators(
                 stt1: .running,
-                stt2: .off,
+                stt2: appleSpeechSTT1LaneSTT2Status,
                 vad: .off
             )
         )
@@ -239,7 +247,7 @@ extension ContentViewModel {
                 detailText: "Auto Caption complete",
                 ensembleIndicators: Self.whisperMenuEnsembleIndicators(
                     stt1: .complete,
-                    stt2: .off,
+                    stt2: appleSpeechSTT1LaneSTT2Status,
                     vad: .off
                 )
             )
@@ -268,6 +276,13 @@ extension ContentViewModel {
                 ),
                 "probe_job_id": .string(probeJobID.uuidString),
                 "subtitle_count": .int(segments.count),
+                "stt2_model_id": .string(
+                    whisperRecognitionMenuState.stt2ModelID?.rawValue ?? ""
+                ),
+                "stt2_lane_status": .string(appleSpeechSTT1LaneSTT2Status.rawValue),
+                "stt2_lane_unavailable_reason": .string(
+                    whisperRecognitionMenuState.stt2LaneUnavailability?.rawValue ?? ""
+                ),
                 "status": .string("ok")
             ]
             fields.merge(

@@ -5,7 +5,17 @@ import UIKit
 extension ContentViewModel {
     func startWhisperRecognition() {
         guard canRunWhisperMenuModelOperation else { return }
-        let modelID = whisperRecognitionMenuState.selectedModelID
+        // Owner 2026-07-30: an empty selection is legal, and it must fail
+        // closed here. Reading `selectedModelID` would silently start the
+        // launch-default model the user just deselected.
+        guard let modelID = whisperRecognitionMenuState.stt1ModelID else {
+            rejectWhisperMenuAction(
+                "start_recognition",
+                modelID: .smallMultilingual,
+                reason: "no_model_selected"
+            )
+            return
+        }
         if modelID == .appleSpeechTranscriber {
             startAppleSpeechTranscriberRecognition()
             return
@@ -1181,6 +1191,23 @@ extension ContentViewModel {
             return WhisperMenuSTT2PostpassResult(
                 laneStatus: .blocked,
                 runtimeStatus: "same_model_as_stt1",
+                fields: fields
+            )
+        }
+        // Owner 2026-07-30: the STT2 slot accepts every model, but this
+        // post-pass is a WhisperKit pass over an installed model folder. A
+        // system-managed engine has no such folder and no post-pass entry
+        // point, so report that precisely instead of the misleading
+        // "model_not_installed" a nil folder would otherwise produce.
+        if let unavailability = SpeechRecognitionEngineLaneCapability.stt2Unavailability(
+            stt1ModelID: primaryModelID,
+            stt2ModelID: stt2ModelID
+        ) {
+            fields["stt2_runtime_status"] = .string(unavailability.rawValue)
+            logAutomation("whisper_menu_stt2_postpass_skipped", fields: fields)
+            return WhisperMenuSTT2PostpassResult(
+                laneStatus: .blocked,
+                runtimeStatus: unavailability.rawValue,
                 fields: fields
             )
         }

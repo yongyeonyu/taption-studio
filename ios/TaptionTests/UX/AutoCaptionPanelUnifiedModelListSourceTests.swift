@@ -11,7 +11,7 @@ import Testing
 ///    "자동 자막" (Auto Caption) section title, and the "Use STT2" switch.
 /// 4. "전체 STT2 비교" (Full STT2 Comparison) stays.
 ///
-/// The slot arithmetic is pinned by `WhisperRecognitionModelSlotOrderPolicyTests`.
+/// The slot arithmetic is pinned by `SpeechRecognitionModelSlotOrderPolicyTests`.
 /// This file pins the panel itself, because the deletions and the single-list
 /// wiring live in the view body — a correct policy with the old body would still
 /// show both groups and both switches.

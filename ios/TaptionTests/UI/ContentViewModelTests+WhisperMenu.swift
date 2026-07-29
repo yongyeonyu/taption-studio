@@ -159,6 +159,71 @@ extension ContentViewModelTests {
         #expect(events.contains("whisper_menu_action_rejected"))
     }
 
+    /// Owner 2026-07-30 (iPad 668). The device log recorded 6 refusals of
+    /// `reason=last_remaining_slot model_id=small_multilingual` with
+    /// `stt1_model_id=small_multilingual` unchanged across all 27 selection
+    /// events. Replaying that tap through the view model must now clear the
+    /// slot and log no rejection at all.
+    @Test func tappingTheSelectedSTT1ClearsItAndAutoCaptionThenFailsClosed() throws {
+        var rejectionReasons: [String] = []
+        var events: [String] = []
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            events.append(event)
+            guard event == "whisper_menu_model_selection_rejected" else { return }
+            if case .string(let reason)? = fields["reason"] {
+                rejectionReasons.append(reason)
+            } else {
+                rejectionReasons.append("unknown")
+            }
+        })
+
+        // Exactly the 668 starting state: Small owns STT1, STT2 empty.
+        #expect(model.whisperRecognitionMenuState.stt1ModelID == .smallMultilingual)
+        #expect(model.whisperRecognitionMenuState.stt2ModelID == nil)
+
+        // The tap the owner made six times. It must release, not refuse.
+        model.selectWhisperRecognitionModel(.smallMultilingual)
+
+        #expect(rejectionReasons.isEmpty)
+        #expect(model.whisperRecognitionMenuState.stt1ModelID == nil)
+        #expect(!model.whisperRecognitionMenuState.hasSelectedModel)
+        #expect(model.whisperRecognitionMenuState.modelSelectionOrder.isEmpty)
+        #expect(model.whisperRecognitionMenuState.slot(for: .smallMultilingual) == nil)
+        #expect(model.whisperRecognitionMenuState.detailText == "Small Multilingual cleared")
+
+        // With nothing selected Auto Caption fails closed instead of silently
+        // running the launch-default model the user just deselected.
+        events.removeAll()
+        model.startWhisperRecognition()
+
+        #expect(model.whisperRecognitionMenuState.phase == .failed)
+        #expect(
+            model.whisperRecognitionMenuState.detailText
+                == AppUIStrings.autoCaptionNoModelSelectedStatus
+        )
+        #expect(events.contains("whisper_menu_action_rejected"))
+
+        // Re-picking assigns STT1 again, so the state is not a dead end.
+        model.selectWhisperRecognitionModel(.mediumMultilingual)
+
+        #expect(rejectionReasons.isEmpty)
+        #expect(model.whisperRecognitionMenuState.stt1ModelID == .mediumMultilingual)
+        #expect(model.whisperRecognitionMenuState.slot(for: .mediumMultilingual) == .stt1)
+
+        // A second pick still takes STT2, and releasing STT1 still promotes it.
+        model.selectWhisperRecognitionModel(.largeV3TurboSTT2)
+        #expect(model.whisperRecognitionMenuState.stt2ModelID == .largeV3TurboSTT2)
+        model.selectWhisperRecognitionModel(.mediumMultilingual)
+        #expect(model.whisperRecognitionMenuState.stt1ModelID == .largeV3TurboSTT2)
+        #expect(model.whisperRecognitionMenuState.stt2ModelID == nil)
+        #expect(rejectionReasons.isEmpty)
+
+        // ...and the very last remaining model can be released too.
+        model.selectWhisperRecognitionModel(.largeV3TurboSTT2)
+        #expect(!model.whisperRecognitionMenuState.hasSelectedModel)
+        #expect(rejectionReasons.isEmpty)
+    }
+
     @Test func whisperMenuHydratesInstalledModelCacheAndVersionInfoFromDisk() throws {
         let fileManager = FileManager.default
         let modelURL = ContentViewModel.whisperMenuModelDirectoryURL(

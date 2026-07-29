@@ -11,20 +11,28 @@ struct BottomMenuStatusLogView: View {
     @State private var removalTasks: [UInt64: Task<Void, Never>] = [:]
 
     var body: some View {
-        VStack(
-            alignment: .center,
-            spacing: layout.lineSpacing
-        ) {
-            ForEach(logState.displayEntries) { entry in
-                row(for: entry)
+        // Owner 668 screenshot fix: the whole visible group (1–3 lines) is
+        // vertically centered between the boundary line above and the device
+        // bottom line, which keeps the top and bottom margins equal for every
+        // line count. The previous fixed-height bottom-anchored slots let the
+        // newest line hug the screen's bottom edge with no margin at all.
+        GeometryReader { proxy in
+            VStack(
+                alignment: .center,
+                spacing: layout.lineSpacing
+            ) {
+                ForEach(logState.displayEntries) { entry in
+                    row(for: entry)
+                }
             }
+            .frame(maxWidth: 420)
+            .position(
+                x: proxy.size.width / 2,
+                y: BottomMenuStatusPresentation.statusLogGroupCenterY(
+                    inFooterBandHeight: proxy.size.height
+                )
+            )
         }
-        .frame(maxWidth: 420)
-        .frame(
-            height: layout.stackHeight,
-            alignment: .bottom
-        )
-        .offset(y: layout.verticalOffsetY)
         .animation(.easeOut(duration: 0.16), value: logState.displayEntries)
         .allowsHitTesting(false)
         // `.contain`, not `.combine`: combining flattened all three lines into
@@ -180,7 +188,6 @@ struct BottomMenuBarView: View {
     let onSaveSRT: () -> Void
     let onExportFCPXML: (FinalCutProjectExportVideoMode) -> Void
     let onExportLuma: () -> Void
-    var onExportYouTubeChapters: () -> Void = {}
     var onShowChapterList: () -> Void = {}
     let onStyle: () -> Void
     let isPremiumActive: Bool
@@ -248,7 +255,6 @@ struct BottomMenuBarView: View {
                     onSaveSRT: onSaveSRT,
                     onExportFCPXML: onExportFCPXML,
                     onExportLuma: onExportLuma,
-                    onExportYouTubeChapters: onExportYouTubeChapters,
                     onShowChapterList: onShowChapterList,
                     onStyle: onStyle,
                     isPremiumActive: isPremiumActive,
@@ -304,7 +310,6 @@ struct BottomMenuBarView: View {
                     onSaveSRT: onSaveSRT,
                     onExportFCPXML: onExportFCPXML,
                     onExportLuma: onExportLuma,
-                    onExportYouTubeChapters: onExportYouTubeChapters,
                     onShowChapterList: onShowChapterList,
                     onStyle: onStyle,
                     isPremiumActive: isPremiumActive,
@@ -573,6 +578,8 @@ struct STTRecognitionPopupView: View {
                         onDismiss()
                     case .promptSTT1Download:
                         guidance = .missingSTT1(selectedModelName: selectedDescriptor?.displayName ?? "Whisper")
+                    case .promptModelSelection:
+                        guidance = .noModelSelected
                     case .setSTT2, .promptSTT2Download:
                         break
                     }
@@ -667,6 +674,18 @@ struct STTRecognitionPopupView: View {
                 .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                 .lineLimit(2)
                 .minimumScaleFactor(0.82)
+            // Owner 2026-07-30: the STT2 slot accepts every model, so when the
+            // chosen pair cannot actually drive the refinement pass the panel
+            // says so up front instead of silently doing nothing at run time.
+            if let stt2LaneNoticeText = WhisperRecognitionMenuPresentation
+                .stt2LaneNoticeText(state: state) {
+                Text(appUILocalization.text(stt2LaneNoticeText))
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.75)
+                    .accessibilityIdentifier("text.stt_popup.stt2_lane_notice")
+            }
             if showsSTT2CandidateControls {
                 Text(
                     appUILocalization.text(
@@ -799,6 +818,14 @@ private struct STTPopupGuidance: Identifiable {
             action: .downloadSTT1
         )
     }
+
+    /// Every model was deselected, so no lane can start.
+    static let noModelSelected = Self(
+        id: "no_model_selected",
+        title: "Recognition Model Required",
+        message: "Select a recognition model before starting Auto Caption.",
+        action: .acknowledge
+    )
 
     /// No second model picked yet, so there is no STT2 lane to compare against.
     static let missingSTT2Selection = Self(
