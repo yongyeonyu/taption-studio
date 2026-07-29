@@ -36,6 +36,15 @@
 빌드, 물리 기기 XCTest, XCUI 실터치, 앱 내부 성능 계측은 서로 다른
 증거로 취급한다. p95 통과는 디스플레이 구간 드롭이 0이라는 뜻이 아니다.
 
+`8.333 ms`는 **120Hz 표시(display-presentation) p95** 기준이며, 이 문서의
+드래그/자막/클립 hot-path 표는 전부 이 기준으로 판정한다. 별도로
+**240Hz 동기 작업 예산 `4.167 ms`**(`InteractionFrameBudgetPolicy.
+targetRefreshHz`)가 GPU drawable-wait 등 다른 게이트에 적용되며, 이 문서의
+p95 표와는 다른 지표다 — 두 수치를 섞어서 인용하지 않는다. 전체 계약
+문구와 4구간 측정 방법(동기 입력 경로/표시/프리뷰 seek/decoder settle)은
+`docs/quality_validation/VALIDATION.md`의 "Absolute timeline synchronization
+contract"가 원본이다.
+
 ## 최고 기록과 현재 채택 구현
 
 | 기능 | 현재 채택 알고리즘·함수 | 최고 지연·p95 | 최고 기록 |
@@ -66,6 +75,15 @@ fallback을 사용한다.
 후보는 플레이헤드 handle/tail의 중앙 X 불변, 전체 타임라인의 동시 이동,
 정확한 프레임·선택·하이라이트, 실제 AVPlayer 재생을 먼저 증명해야 한다.
 그 뒤에만 아래 과거 scheduler 기준과 비교한다.
+
+현재 알려진 구체적 잔여 사유(코드 확인됨): 재생 중에는 리테인드 4레인
+(연속 시간 기반 오프셋)과 Metal 파형(양자화 프레임 기반 오프셋)이 같은
+샘플 시각에서 서로 다른 값을 발행해 최대 `0.5 × pointsPerFrame`까지
+벌어진다 — 레인 허용치 `contentOffsetTolerance` 0.5pt의 8배이며, 고배율
+줌에서는 수십 pt급이다. 정지 중에는 앵커 정책이 양자화해 일치한다.
+드래그 경로의 프레임·선택·하이라이트 동기화 검증은 별도로 진행 중이며
+최신 상태는 `KPD_OWNER_DIRECTIVES.md`가 원본이다. 그 결과가 이 문서의
+최고 기록으로 승격되려면 위 재생 중 이중 발행 문제가 먼저 닫혀야 한다.
 
 | 과거 참고 경로 | 기존 p95 | 현재 용도 |
 | --- | ---: | --- |
@@ -250,6 +268,10 @@ XCUI 탐지 지연은 제품 로그의 94~983 ms 준비 시간보다 훨씬 크�
 - XCUI 실제 터치 manifest 64개: **0 PASS / 0 FAIL / 64 UNKNOWN**
   - 테스트 러너가 `Timed out while enabling automation mode`로 초기화되지
     않아 제품 테스트 본문은 0개 실행됨
+  - 같은 패턴이 이후 빌드에서도 3회 연속 재현됐고 근본 원인은 설정이 아니라
+    기기 automation 데몬 wedge로 확인됐다(진단은
+    `docs/quality_validation/VALIDATION.md`의 "Automation-mode timeout"
+    항목이 원본)
 - 앱 내부 성능 plan:
   - 전체 줌 드래그 assertion **3/3 PASS**
   - 자막 편집 assertion **1/1 PASS**

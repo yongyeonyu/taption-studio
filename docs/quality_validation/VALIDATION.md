@@ -31,6 +31,52 @@ test ! -e ios/Scripts/jammini_delegate.sh
 Check every changed Markdown link and ensure `ACTION_ITEMS.md` contains only
 unfinished work. No Xcode build is required for documentation-only changes.
 
+## Current performance and correctness gates
+
+Quote these values. Re-check the source constant with `rg` before reporting a
+different number; comments, chat history and old reports drift.
+
+- **240 Hz synchronous input-work budget: `4.167 ms`**
+  (`ios/Taption/Core/Engine/Policy/InteractionFrameBudgetPolicy.swift`'s
+  `targetRefreshHz = 240`; consumed as
+  `TimelineWaveformGPUScene.interactionBudgetMilliseconds`). This gates
+  per-tick synchronous work and the GPU drawable-wait path. It is a
+  different metric from the display-presentation p95 below; do not
+  conflate the two or substitute one number for the other in a report.
+- **120 Hz display-presentation p95: `8.333 ms`** (`1_000.0 / 120.0`,
+  `BetaDeviceTestRunner+EditingLatencyMatrix.swift`'s `tierAPassed` check).
+  This is the current pass bar for editing-latency Tier A p95 numbers and
+  for the timeline zoom/scrub p95 in the contract below.
+- **Release decoder settle: `<= 100 ms`**
+  (`TimelineScrubSeekCoalescerTests`, `VideoPlaybackUXControllerTests`).
+- **Playback heartbeat: p95 `<= 50 ms`, max `<= 120 ms`**
+  (`BetaDeviceTestRunner.swift`). Valid only when the recognized, non-gap
+  subtitle count is `>= 1`. With 0 recognized subtitles the run is recorded
+  as `status: "precondition_unmet"` and must be excluded from the measured
+  set — an empty-timeline number is never a passing heartbeat.
+
+## Simulator limits
+
+The Simulator SDK does not declare `MTLDrawable.addPresentedHandler`
+(`TimelineWaveformGPUScene.swift`). Any drawable-presentation acknowledgement
+path gated on that callback (backpressure exit counters, presented-latency
+telemetry) cannot execute in the simulator by construction. A simulator run
+reporting `0` for those fields proves only that the simulator was used, not
+that the path is dead, fixed or passing. Those numbers must come from a
+physical device.
+
+## Console / runtime-warning capture
+
+The app-container JSONL log (and the newest iCloud Taption log pulled by the
+command below) never contains SwiftUI runtime warnings — nothing in the app
+process intercepts them (no `dup2`/`freopen`/`OSLogStore` reader in the
+runner). A `0`-count field read from that JSONL is not proof a warning did
+not fire. A gate that depends on "no SwiftUI runtime warning" requires an
+actual console/os_log capture taken during the exact interaction window
+(`devicectl device process launch --console`, or an XCUI run with its
+xcresult console attached). Without that capture, report the gate as
+**전제 미충족**, not PASS.
+
 ## Version
 
 ```bash
@@ -43,7 +89,13 @@ The release note, `AppVersion.current`, `MARKETING_VERSION` and
 
 ## Focused tests
 
-Use an exact test target or selector. Preserve selector parentheses in reports.
+Use an exact test target or selector. Preserve selector parentheses in
+reports. A selector missing its parentheses (e.g. `.../OwnerTests/testCase`
+instead of `.../OwnerTests/testCase()`) matches zero Swift Testing methods;
+`xcodebuild` still exits `0` and prints a summary, so the run looks green
+while nothing ran. Run `Scripts/taption_tests_zero_execution_gate.py` (or
+read the xcresult's total/passed/failed/skipped counts directly) before
+reporting PASS, and state the counts as "실행 N / 통과 N" — never "통과" alone.
 
 ```bash
 cd ios
@@ -98,6 +150,46 @@ Run headless physical XCUITest through
 `-collect-test-diagnostics never` so a completed run cannot block on
 `devicectl diagnose` requesting a host `sudo` password. Collect a device
 diagnostic archive separately only when its additional evidence is required.
+
+### Automation-mode timeout: device daemon, not configuration
+
+A `Timed out while enabling automation mode` failure at a fixed ~60 s
+ceiling, across repeated fresh runner processes on the *same* iPad/OS build
+that established automation mode in well under a second earlier the same
+day, is a **wedged device automation daemon**, not a project, script or flag
+problem (confirmed across three consecutive runs). Do not re-litigate
+Xcode/DDI/pairing/flags once that pattern holds; report it as a device-side
+infrastructure failure (reboot/re-pair needed) and move on.
+
+`host-automation-mode.log`, written by
+`Scripts/audit_xcui_automation_mode_preflight.py` from
+`/usr/bin/automationmodetool status`, reports the **Mac host's** Automation
+Mode state — `automationmodetool` is a macOS binary. A clean/enabled
+`host-automation-mode.log` proves only that the Mac side is fine; it is not
+evidence the iPad itself is responding, and does not contradict a
+wedged-device diagnosis.
+
+### `AISS_*` flag propagation
+
+`Scripts/run_beta_device_test.sh` forwards `AISS_*` environment variables by
+**prefix**, not by a hand-maintained name list: any `AISS_*` variable present
+in the script's environment is passed through verbatim in addition to the
+explicitly-handled names. A flag absent from the old explicit list used to
+be silently dropped from the app's launch JSON, so both arms of an A/B could
+run with the flag OFF while the report still printed numbers. For every
+`AISS_*` flag in a lane, record the requested value and the app-reported
+effective value, and hard-FAIL the lane on any mismatch — do not trust the
+shell invocation alone.
+
+### Local performance-fixture precondition
+
+The canonical 30-minute/1,000-caption fixture
+(`ios/Reports/Fixtures/Performance/taption-perf-30m.mp4` /
+`.srt`) is Git-ignored and exists only in fixture-provisioned checkouts.
+Before running XCUI/device benchmarks that depend on it in a worktree,
+either copy the pair into place or set `TAPTION_UI_TEST_BENCH_VIDEO` /
+`TAPTION_UI_TEST_BENCH_SRT` to machine-local copies; otherwise the run fails
+on a missing-fixture precondition, not a product regression.
 
 ### Absolute timeline synchronization contract
 
