@@ -142,11 +142,6 @@ extension ContentViewModel {
             let sourceFPS = videoState.totalFrames > 0
                 ? videoState.normalizedFPS
                 : nil
-            // Owner 668: the trackpad shuttle plays this same media through its
-            // own audio-only player. Registering here (the single media-attach
-            // choke point) keeps the shuttle from ever sounding the previous
-            // project's asset; a nil registration simply means "silent".
-            TrackpadShuttleAudioPlayer.shared.register(asset: asset)
             player = playbackController.preparePlayer(
                 for: asset,
                 disablePlayer: ProcessInfo.processInfo.environment["AISS_DISABLE_PLAYER_FOR_UI_TESTS"] == "1",
