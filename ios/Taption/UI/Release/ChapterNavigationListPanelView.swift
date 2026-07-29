@@ -27,12 +27,12 @@ struct ChapterNavigationListPanelView: View {
             VStack(alignment: .leading, spacing: 12) {
                 Text(appUILocalization.text(AppUIStrings.chapterListTitle))
                     .font(.system(size: TaptionControlMetrics.popupTitleFontSize, weight: .bold))
-                    .foregroundStyle(Color.white)
+                    .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
 
                 if entries.isEmpty {
                     Text(appUILocalization.text(AppUIStrings.chapterListEmptyMessage))
                         .font(.system(size: 13, weight: .regular))
-                        .foregroundStyle(Color.white.opacity(0.7))
+                        .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.7))
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.vertical, 18)
                         .accessibilityIdentifier("label.chapters.empty")
@@ -45,8 +45,8 @@ struct ChapterNavigationListPanelView: View {
                         }
                     }
                     .frame(minHeight: 140, maxHeight: 320)
-                    .background(Color.white.opacity(0.055))
-                    .overlay(Rectangle().stroke(Color.white.opacity(0.16), lineWidth: 1))
+                    .background(editorInterfaceSettings.palette.chromeWash(0.055))
+                    .overlay(Rectangle().stroke(editorInterfaceSettings.palette.chromeOutline(0.16), lineWidth: 1))
                     .accessibilityElement(children: .contain)
                     .accessibilityIdentifier("list.chapters")
                 }
@@ -56,15 +56,15 @@ struct ChapterNavigationListPanelView: View {
                     Button(appUILocalization.text(AppUIStrings.chapterExportCloseTitle), action: onClose)
                         .buttonStyle(.plain)
                         .font(.system(size: TaptionControlMetrics.textButtonFontSize, weight: .semibold))
-                        .foregroundStyle(Color.white.opacity(0.86))
+                        .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.86))
                         .frame(minWidth: 82, minHeight: TaptionControlMetrics.textButtonVisibleHeight)
-                        .overlay(Rectangle().stroke(Color.white.opacity(0.20), lineWidth: 1))
+                        .overlay(Rectangle().stroke(editorInterfaceSettings.palette.chromeOutline(0.20), lineWidth: 1))
                         .accessibilityIdentifier("button.chapters.list_close")
                 }
             }
             .padding(16)
             .frame(maxWidth: 460)
-            .background(EditorChromePalette.darkPopupSurface)
+            .background(editorInterfaceSettings.palette.floatingPopupSurface)
             .overlay(
                 Rectangle().stroke(
                     editorInterfaceSettings.palette.clipEmphasisAccent.opacity(0.72),
@@ -90,13 +90,13 @@ struct ChapterNavigationListPanelView: View {
                     .foregroundStyle(
                         isCurrent
                             ? editorInterfaceSettings.palette.clipEmphasisAccent
-                            : Color.white.opacity(0.62)
+                            : editorInterfaceSettings.palette.chromeInk(0.62)
                     )
                     .frame(minWidth: 62, alignment: .leading)
 
                 Text(entry.title)
                     .font(.system(size: 14, weight: isCurrent ? .bold : .regular))
-                    .foregroundStyle(Color.white.opacity(isCurrent ? 1.0 : 0.88))
+                    .foregroundStyle(editorInterfaceSettings.palette.chromeInk(isCurrent ? 1.0 : 0.88))
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, alignment: .leading)

@@ -179,6 +179,19 @@ struct SubtitleSegmentsPanelView: View {
         self.onStopWhisperRecognition = onStopWhisperRecognition
     }
 
+    /// Which surface's `?` help popup is showing, if any. `nil` = no popup.
+    @State private var presentedContextHelpSurface: ContextHelpBadgePolicy.Surface?
+
+    /// Bottom corner the trackpad `?` badge occupies — always the complement of
+    /// the special-button column, derived (never re-decided) from the same
+    /// setting the column reads.
+    private var trackpadContextHelpAlignment: Alignment {
+        ContextHelpBadgePolicy.trackpadBadgeSide(
+            toolColumnSide: editorInterfaceSettings.trackpadToolColumnSide,
+            forceRightForLandscapeTextEditing: forceRightControlColumnForLandscapeTextEditing
+        ) == .leading ? .bottomLeading : .bottomTrailing
+    }
+
     private var forceRightControlColumnForLandscapeTextEditing: Bool {
         let fallback = context.isTimelineTextEditingOrPreservingKeyboard
             && context.isSoftwareKeyboardVisibleDuringEditing
@@ -311,6 +324,17 @@ struct SubtitleSegmentsPanelView: View {
             Rectangle()
                 .fill(editorInterfaceSettings.palette.panelBackground)
                 .frame(height: 1)
+        }
+        // Presented app-modally rather than as a local `.overlay`: this panel is
+        // only a few hundred points tall, so an in-place overlay would be clipped
+        // by the timeline stack. `.presentationBackground(.clear)` keeps the
+        // editor visible behind the popup's own scrim so it still reads as a
+        // popup, not as a screen change.
+        .fullScreenCover(item: $presentedContextHelpSurface) { surface in
+            ContextHelpPopupView(surface: surface) {
+                presentedContextHelpSurface = nil
+            }
+            .presentationBackground(.clear)
         }
     }
 
@@ -653,6 +677,28 @@ struct SubtitleSegmentsPanelView: View {
 
         }
         .frame(width: mainTrackpadWidth, height: trackpadHeight)
+        // Owner 2026-07-29: the trackpad help "?" sits in the bottom corner
+        // OPPOSITE the special-button column, so flipping the tool column in
+        // Settings moves the badge with it. The side is derived from the same
+        // `trackpadToolColumnSide` input the column itself reads — see
+        // `ContextHelpBadgePolicy.trackpadBadgeSide`, whose test fails if the two
+        // ever land on the same side.
+        //
+        // The badge is an ordinary SwiftUI button layered over the trackpad's
+        // touch surface (same pattern as the automation replay control inside
+        // `TimelineTrackpadView`), so it takes only the taps that land on its own
+        // 30pt box; drags starting anywhere else still scrub. Unlike the ruler
+        // badge there is no blocking UIKit scrub overlay here, so no exclusion
+        // rect is needed — see
+        // `ContextHelpBadgePolicy.timelineSegmentsBadgeScrubExclusionRects`
+        // for the case that does.
+        .overlay(alignment: trackpadContextHelpAlignment) {
+            ContextHelpBadgeButton(surface: .trackpad) {
+                presentedContextHelpSurface = .trackpad
+            }
+            .padding(ContextHelpBadgePolicy.edgeInset)
+            .allowsHitTesting(!isTouchWidgetPopupPresented)
+        }
 
         let trackpadZoomToolbar = segmentToolButtons(viewportWidth: totalWidth)
             .frame(width: specialColumnLayout.zoomToolbarFrame.width, alignment: .trailing)
@@ -1368,13 +1414,15 @@ private struct WhisperRecognitionMenuButton: View {
     var body: some View {
         Menu {
             Section(appUILocalization.text("Recognition Model")) {
-                ForEach(WhisperRecognitionModelCatalog.primaryDescriptors, id: \.id) { descriptor in
+                ForEach(WhisperRecognitionModelCatalog.unifiedDescriptors, id: \.id) { descriptor in
                     Button {
                         onSelectModel(descriptor.id)
                     } label: {
                         Label(
                             modelTitle(for: descriptor),
-                            systemImage: descriptor.id == state.selectedModelID ? "checkmark.circle.fill" : "circle"
+                            systemImage: state.slot(for: descriptor.id) != nil
+                                ? "checkmark.circle.fill"
+                                : "circle"
                         )
                     }
                     .disabled(

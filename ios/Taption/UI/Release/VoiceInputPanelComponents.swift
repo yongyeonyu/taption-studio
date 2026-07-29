@@ -27,10 +27,10 @@ struct VoiceInputBoundaryPanelView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(uiText(AppUIStrings.voiceSegmentPanelTitle))
                         .font(.system(size: 16, weight: .bold))
-                        .foregroundStyle(Color.white)
+                        .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
                     Text(uiText(helperText))
                         .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(Color.white.opacity(0.70))
+                        .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.70))
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -41,8 +41,8 @@ struct VoiceInputBoundaryPanelView: View {
                 }
             }
             .padding(12)
-            .background(Color.white.opacity(0.045))
-            .overlay(Rectangle().stroke(Color.white.opacity(0.12), lineWidth: 1))
+            .background(editorInterfaceSettings.palette.chromeWash(0.045))
+            .overlay(Rectangle().stroke(editorInterfaceSettings.palette.chromeOutline(0.12), lineWidth: 1))
 
             if menuState.isVideoReady {
                 VStack(alignment: .leading, spacing: 7) {
@@ -65,8 +65,8 @@ struct VoiceInputBoundaryPanelView: View {
                     }
                 }
                 .padding(12)
-                .background(Color.white.opacity(0.045))
-                .overlay(Rectangle().stroke(Color.white.opacity(0.12), lineWidth: 1))
+                .background(editorInterfaceSettings.palette.chromeWash(0.045))
+                .overlay(Rectangle().stroke(editorInterfaceSettings.palette.chromeOutline(0.12), lineWidth: 1))
             }
 
             HStack(spacing: 10) {
@@ -99,7 +99,7 @@ struct VoiceInputBoundaryPanelView: View {
                         Button(uiText(AppUIStrings.voiceInputLiveVADQuickStartTitle), action: onStartLiveVAD)
                             .buttonStyle(.plain)
                             .font(.system(size: 14, weight: .semibold))
-                            .foregroundStyle(Color.white.opacity(0.84))
+                            .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.84))
                             .frame(height: 38)
                             .padding(.horizontal, 16)
                             .overlay(Rectangle().stroke(editorInterfaceSettings.palette.accentPrimary.opacity(0.32), lineWidth: 1))
@@ -125,7 +125,7 @@ struct VoiceInputBoundaryPanelView: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity)
-        .background(EditorChromePalette.darkPopupSurface)
+        .background(editorInterfaceSettings.palette.floatingPopupSurface)
         .overlay(Rectangle().stroke(editorInterfaceSettings.palette.accentPrimaryBorder, lineWidth: 1))
         .shadow(color: Color.black.opacity(0.52), radius: 24, x: 0, y: 14)
         .accessibilityElement(children: .contain)
@@ -138,7 +138,7 @@ struct VoiceInputBoundaryPanelView: View {
         Button(uiText(AppUIStrings.voiceScriptAuthoringTitle), action: onStartScriptAuthoring)
             .buttonStyle(.plain)
             .font(.system(size: 14, weight: .semibold))
-            .foregroundStyle(Color.white.opacity(0.9))
+            .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.9))
             .frame(height: 38)
             .padding(.horizontal, 16)
             .overlay(Rectangle().stroke(editorInterfaceSettings.palette.accentAlert.opacity(0.42), lineWidth: 1))
@@ -151,10 +151,10 @@ struct VoiceInputBoundaryPanelView: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(uiText(route.title))
                     .font(.system(size: 12, weight: .bold))
-                    .foregroundStyle(Color.white)
+                    .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
                 Text(uiText(route.detail))
                     .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(Color.white.opacity(0.70))
+                    .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.70))
                     .fixedSize(horizontal: false, vertical: true)
             }
 
@@ -183,7 +183,7 @@ struct VoiceInputBoundaryPanelView: View {
 
             Text(value)
                 .font(.system(size: 11, weight: .medium, design: .monospaced))
-                .foregroundStyle(Color.white.opacity(0.72))
+                .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.72))
                 .lineLimit(1)
                 .minimumScaleFactor(0.72)
         }
@@ -207,9 +207,9 @@ struct VoiceInputBoundaryPanelView: View {
         case .ready:
             return editorInterfaceSettings.palette.accentPrimary.opacity(0.92)
         case .next:
-            return Color.white.opacity(0.78)
+            return editorInterfaceSettings.palette.chromeInk(0.78)
         case .blocked:
-            return Color.white.opacity(0.56)
+            return editorInterfaceSettings.palette.chromeInk(0.56)
         }
     }
 
@@ -290,10 +290,10 @@ struct VoiceInputLiveVADPanelView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(uiText(AppUIStrings.voiceInputLiveVADPanelTitle))
                         .font(.system(size: 16, weight: .bold))
-                        .foregroundStyle(Color.white)
+                        .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
                     Text(uiText(helperText))
                         .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(Color.white.opacity(0.70))
+                        .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.70))
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -323,8 +323,8 @@ struct VoiceInputLiveVADPanelView: View {
                 }
             }
             .padding(12)
-            .background(Color.white.opacity(0.045))
-            .overlay(Rectangle().stroke(Color.white.opacity(0.12), lineWidth: 1))
+            .background(editorInterfaceSettings.palette.chromeWash(0.045))
+            .overlay(Rectangle().stroke(editorInterfaceSettings.palette.chromeOutline(0.12), lineWidth: 1))
 
             HStack(spacing: 10) {
                 Spacer(minLength: 0)
@@ -346,7 +346,7 @@ struct VoiceInputLiveVADPanelView: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity)
-        .background(EditorChromePalette.darkPopupSurface)
+        .background(editorInterfaceSettings.palette.floatingPopupSurface)
         .overlay(Rectangle().stroke(editorInterfaceSettings.palette.accentPrimaryBorder, lineWidth: 1))
         .shadow(color: Color.black.opacity(0.52), radius: 24, x: 0, y: 14)
         .accessibilityElement(children: .contain)
@@ -364,7 +364,7 @@ struct VoiceInputLiveVADPanelView: View {
 
             Text(value)
                 .font(.system(size: 11, weight: .medium, design: .monospaced))
-                .foregroundStyle(Color.white.opacity(0.72))
+                .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.72))
                 .lineLimit(2)
                 .minimumScaleFactor(0.72)
         }
@@ -428,7 +428,7 @@ struct VoiceInputSpeechPanelView: View {
 
     private var transcriptForegroundColor: Color {
         session.transcript.isEmpty
-            ? Color.white.opacity(0.62)
+            ? editorInterfaceSettings.palette.chromeInk(0.62)
             : editorInterfaceSettings.palette.recognizedVoiceInputTextAccent
     }
 
@@ -493,10 +493,10 @@ struct VoiceInputSpeechPanelView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(uiText(AppUIStrings.voiceInputSpeechPanelTitle))
                         .font(.system(size: 16, weight: .bold))
-                        .foregroundStyle(Color.white)
+                        .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
                     Text(uiText(helperText))
                         .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(Color.white.opacity(0.70))
+                        .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.70))
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -514,8 +514,8 @@ struct VoiceInputSpeechPanelView: View {
                 )
             }
             .padding(12)
-            .background(Color.white.opacity(0.045))
-            .overlay(Rectangle().stroke(Color.white.opacity(0.12), lineWidth: 1))
+            .background(editorInterfaceSettings.palette.chromeWash(0.045))
+            .overlay(Rectangle().stroke(editorInterfaceSettings.palette.chromeOutline(0.12), lineWidth: 1))
 
             VStack(alignment: .leading, spacing: 6) {
                 Text(uiText(AppUIStrings.voiceInputSpeechTranscriptTitle))
@@ -533,13 +533,13 @@ struct VoiceInputSpeechPanelView: View {
                     .accessibilityIdentifier("label.voice_input.transcript")
 
                 Rectangle()
-                    .fill(Color.white.opacity(0.10))
+                    .fill(editorInterfaceSettings.palette.chromeWash(0.10))
                     .frame(height: 1)
                     .padding(.vertical, 2)
 
                 Text(uiText(AppUIStrings.voiceInputSpeechCurrentSubtitleTitle))
                     .font(.system(size: 9, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(Color.white.opacity(0.56))
+                    .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.56))
 
                 Text(currentSubtitleText)
                     .font(.system(
@@ -552,8 +552,8 @@ struct VoiceInputSpeechPanelView: View {
                     .accessibilityIdentifier("label.voice_input.current_subtitle")
             }
             .padding(12)
-            .background(Color.white.opacity(0.045))
-            .overlay(Rectangle().stroke(Color.white.opacity(0.12), lineWidth: 1))
+            .background(editorInterfaceSettings.palette.chromeWash(0.045))
+            .overlay(Rectangle().stroke(editorInterfaceSettings.palette.chromeOutline(0.12), lineWidth: 1))
 
             if showsRecordingWaveform {
                 VoiceInputRecordingWaveformView(
@@ -582,7 +582,7 @@ struct VoiceInputSpeechPanelView: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity)
-        .background(EditorChromePalette.darkPopupSurface)
+        .background(editorInterfaceSettings.palette.floatingPopupSurface)
         .overlay(Rectangle().stroke(editorInterfaceSettings.palette.accentPrimaryBorder, lineWidth: 1))
         .shadow(color: Color.black.opacity(0.52), radius: 24, x: 0, y: 14)
         .accessibilityElement(children: .contain)
@@ -605,12 +605,12 @@ struct VoiceInputSpeechPanelView: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(uiText(AppUIStrings.voiceInputSpeechPanelTitle))
                         .font(.system(size: 12, weight: .bold))
-                        .foregroundStyle(Color.white)
+                        .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
                         .lineLimit(1)
 
                     Text(uiText(helperText))
                         .font(.system(size: 9, weight: .medium))
-                        .foregroundStyle(Color.white.opacity(0.72))
+                        .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.72))
                         .lineLimit(2)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -644,7 +644,7 @@ struct VoiceInputSpeechPanelView: View {
 
                 Text(uiText(AppUIStrings.voiceInputSpeechCurrentSubtitleTitle))
                     .font(.system(size: 7, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(Color.white.opacity(0.54))
+                    .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.54))
                     .lineLimit(1)
 
                 Text(currentSubtitleText)
@@ -688,7 +688,7 @@ struct VoiceInputSpeechPanelView: View {
         .padding(.top, 4)
         .padding(.bottom, 4)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(EditorChromePalette.darkPopupSurface)
+        .background(editorInterfaceSettings.palette.floatingPopupSurface)
         .overlay(Rectangle().stroke(editorInterfaceSettings.palette.accentPrimaryBorder, lineWidth: 1))
         .clipped()
         .accessibilityElement(children: .contain)
@@ -706,7 +706,7 @@ struct VoiceInputSpeechPanelView: View {
 
             Text(value)
                 .font(.system(size: 11, weight: .medium, design: .monospaced))
-                .foregroundStyle(Color.white.opacity(0.72))
+                .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.72))
                 .lineLimit(2)
                 .minimumScaleFactor(0.72)
         }
@@ -722,15 +722,15 @@ struct VoiceInputSpeechPanelView: View {
                 .lineLimit(1)
             Text(value)
                 .font(.system(size: 8, weight: .medium, design: .monospaced))
-                .foregroundStyle(Color.white.opacity(0.78))
+                .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.78))
                 .lineLimit(1)
                 .minimumScaleFactor(0.72)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 6)
         .padding(.vertical, 5)
-        .background(Color.white.opacity(0.045))
-        .overlay(Rectangle().stroke(Color.white.opacity(0.12), lineWidth: 1))
+        .background(editorInterfaceSettings.palette.chromeWash(0.045))
+        .overlay(Rectangle().stroke(editorInterfaceSettings.palette.chromeOutline(0.12), lineWidth: 1))
     }
 
     private func uiText(_ source: String) -> String {
@@ -764,7 +764,7 @@ private struct VoiceInputRecordingWaveformView: View {
                 )
 
                 ZStack(alignment: .topLeading) {
-                    Color.white.opacity(0.045)
+                    editorInterfaceSettings.palette.chromeWash(0.045)
 
                     HStack(alignment: .center, spacing: spacing) {
                         ForEach(Array(levels.enumerated()), id: \.offset) { _, level in

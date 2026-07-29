@@ -171,11 +171,11 @@ struct VideoFrameJumpPopupView: View {
             VStack(alignment: .leading, spacing: 14) {
                 Text(appUILocalization.text(AppUIStrings.frameJumpTitle))
                     .font(.system(size: 18, weight: .bold))
-                    .foregroundStyle(Color.white)
+                    .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
 
                 Text(AppUIStrings.frameJumpRangeTitle(draft.frameRangeText))
                     .font(.system(size: 12, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(Color.white.opacity(0.62))
+                    .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.62))
 
                 HStack(spacing: 10) {
                     RepeatingFrameStepButton(title: "<", delta: -1) { delta in
@@ -223,7 +223,7 @@ struct VideoFrameJumpPopupView: View {
             }
             .padding(18)
             .frame(width: 360)
-            .background(Color.black.opacity(0.96))
+            .background(editorInterfaceSettings.palette.floatingPopupSurface(replacingDark: Color.black.opacity(0.96)))
             .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.accentPrimary.opacity(0.34), lineWidth: 1))
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("popup.video.frame_jump")
@@ -251,11 +251,11 @@ struct FrameJumpValueDisplayView: View {
             ? appUILocalization.text(AppUIStrings.frameJumpInputPlaceholder)
             : draft.frameText
         let foreground = draft.frameText.isEmpty
-            ? Color.white.opacity(0.42)
-            : Color.white
+            ? editorInterfaceSettings.palette.chromeInk(0.42)
+            : editorInterfaceSettings.palette.chromeInk(1)
         let background = draft.isPrimedForReplacement
             ? editorInterfaceSettings.palette.accentPrimary.opacity(0.18)
-            : Color.white.opacity(0.045)
+            : editorInterfaceSettings.palette.chromeWash(0.045)
         let strokeColor = draft.isPrimedForReplacement
             ? editorInterfaceSettings.palette.accentPrimary.opacity(0.9)
             : editorInterfaceSettings.palette.accentPrimary.opacity(0.42)
@@ -327,6 +327,8 @@ struct FrameJumpNumericPadView: View {
 }
 
 struct FrameJumpNumericPadButton: View {
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+
     let title: String
     let accessibilityID: String
     var compactLabel = false
@@ -336,10 +338,10 @@ struct FrameJumpNumericPadButton: View {
         Button(action: action) {
             Text(title)
                 .font(.system(size: compactLabel ? 13 : 20, weight: .bold, design: compactLabel ? .default : .monospaced))
-                .foregroundStyle(Color.white)
+                .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
                 .frame(maxWidth: .infinity, minHeight: 40)
-                .background(Color.white.opacity(0.05))
-                .overlay(RoundedRectangle(cornerRadius: 0).stroke(Color.white.opacity(0.18), lineWidth: 1))
+                .background(editorInterfaceSettings.palette.chromeWash(0.05))
+                .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.chromeOutline(0.18), lineWidth: 1))
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier(accessibilityID)
@@ -347,6 +349,8 @@ struct FrameJumpNumericPadButton: View {
 }
 
 struct RepeatingFrameStepButton: View {
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+
     let title: String
     let delta: Int
     let onStep: (Int) -> Void
@@ -357,10 +361,10 @@ struct RepeatingFrameStepButton: View {
     var body: some View {
         Text(title)
             .font(.system(size: 18, weight: .heavy, design: .monospaced))
-            .foregroundStyle(Color.white)
+            .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
             .frame(width: 46, height: 44)
-            .background(Color.white.opacity(isPressed ? 0.12 : 0.045))
-            .overlay(RoundedRectangle(cornerRadius: 0).stroke(Color.white.opacity(0.22), lineWidth: 1))
+            .background(editorInterfaceSettings.palette.chromeWash(isPressed ? 0.12 : 0.045))
+            .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.chromeOutline(0.22), lineWidth: 1))
             .contentShape(Rectangle())
             .gesture(
                 DragGesture(minimumDistance: 0)
@@ -400,7 +404,7 @@ struct FrameJumpActionButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.system(size: TaptionControlMetrics.textButtonFontSize, weight: .bold))
-            .foregroundStyle(accented ? Color.black : Color.white.opacity(0.92))
+            .foregroundStyle(accented ? EditorChromePalette.runtimeMirror.accentOnPrimary : EditorChromePalette.runtimeMirror.chromeInk(0.92))
             .frame(width: 82, height: TaptionControlMetrics.textButtonVisibleHeight)
             // A ButtonStyle is not a View, so @Environment is never populated here;
             // the accent has to come from the process-wide theme mirror.
@@ -408,8 +412,8 @@ struct FrameJumpActionButtonStyle: ButtonStyle {
                 accented
                     ? EditorAccentThemeRuntime.currentTheme.darkAccent
                         .opacity(configuration.isPressed ? 0.72 : 0.92)
-                    : Color.white.opacity(configuration.isPressed ? 0.12 : 0.04)
+                    : EditorChromePalette.runtimeMirror.chromeWash(configuration.isPressed ? 0.12 : 0.04)
             )
-            .overlay(RoundedRectangle(cornerRadius: 0).stroke(Color.white.opacity(accented ? 0.08 : 0.22), lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: 0).stroke(EditorChromePalette.runtimeMirror.chromeOutline(accented ? 0.08 : 0.22), lineWidth: 1))
     }
 }

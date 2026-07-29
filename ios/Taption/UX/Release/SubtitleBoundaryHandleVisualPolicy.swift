@@ -149,6 +149,8 @@ extension EditorAccentTheme {
                 arrowSelected: .hex(0x6B21A8), diamondSelected: .hex(0xB91C1C),
                 mergePreview: .hex(0x047857), moving: .hex(0xB45309), error: .hex(0xB91C1C)
             )
+        case .amberShieldLight, .amberShieldDark:
+            return .legacyBlue
         }
     }
 }

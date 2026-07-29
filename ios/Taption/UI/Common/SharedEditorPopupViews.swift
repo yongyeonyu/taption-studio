@@ -18,10 +18,10 @@ struct SubtitleImportRepairPopupView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(uiText(AppUIStrings.subtitleImportRepairTitle))
                         .font(.system(size: 18, weight: .bold))
-                        .foregroundStyle(Color.white)
+                        .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
                     Text(importRepairDetailText)
                         .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(Color.white.opacity(0.68))
+                        .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.68))
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -40,7 +40,7 @@ struct SubtitleImportRepairPopupView: View {
         }
         .padding(18)
         .frame(maxWidth: 430)
-        .background(EditorChromePalette.darkPopupSurface)
+        .background(editorInterfaceSettings.palette.floatingPopupSurface)
         .overlay(Rectangle().stroke(editorInterfaceSettings.palette.accentPrimaryBorder, lineWidth: 1))
         .shadow(color: Color.black.opacity(0.52), radius: 30, x: 0, y: 18)
         .accessibilityElement(children: .contain)
@@ -80,10 +80,10 @@ struct SubtitleSpeakerSavePopupView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(uiText(AppUIStrings.subtitleSpeakerSavePromptTitle))
                         .font(.system(size: 18, weight: .bold))
-                        .foregroundStyle(Color.white)
+                        .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
                     Text(uiText(AppUIStrings.subtitleSpeakerSavePromptDetail))
                         .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(Color.white.opacity(0.68))
+                        .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.68))
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -96,22 +96,22 @@ struct SubtitleSpeakerSavePopupView: View {
 
                 Text(prompt.targetFilename)
                     .font(.system(size: 11, weight: .medium, design: .monospaced))
-                    .foregroundStyle(Color.white.opacity(0.72))
+                    .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.72))
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
             }
             .padding(12)
-            .background(Color.white.opacity(0.045))
-            .overlay(Rectangle().stroke(Color.white.opacity(0.12), lineWidth: 1))
+            .background(editorInterfaceSettings.palette.chromeWash(0.045))
+            .overlay(Rectangle().stroke(editorInterfaceSettings.palette.chromeOutline(0.12), lineWidth: 1))
 
             HStack(spacing: 10) {
                 Button(uiText(AppUIStrings.subtitleSpeakerSavePromptCancelTitle), action: onCancel)
                     .buttonStyle(.plain)
                     .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(Color.white.opacity(0.88))
+                    .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.88))
                     .frame(height: 40)
                     .padding(.horizontal, 20)
-                    .overlay(Rectangle().stroke(Color.white.opacity(0.22), lineWidth: 1))
+                    .overlay(Rectangle().stroke(editorInterfaceSettings.palette.chromeOutline(0.22), lineWidth: 1))
                     .accessibilityIdentifier("button.subtitle_speaker_save.cancel")
 
                 Spacer(minLength: 0)
@@ -141,11 +141,11 @@ struct SubtitleSpeakerSavePopupView: View {
                 )
             )
             .font(.system(size: 11, weight: .medium))
-            .foregroundStyle(Color.white.opacity(0.54))
+            .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.54))
         }
         .padding(18)
         .frame(maxWidth: 450)
-        .background(EditorChromePalette.darkPopupSurface)
+        .background(editorInterfaceSettings.palette.floatingPopupSurface)
         .overlay(Rectangle().stroke(editorInterfaceSettings.palette.accentPrimaryBorder, lineWidth: 1))
         .shadow(color: Color.black.opacity(0.52), radius: 30, x: 0, y: 18)
         .accessibilityElement(children: .contain)
@@ -167,10 +167,10 @@ struct SubtitleSpeakerSavePopupView: View {
     ) -> some View {
         let foregroundColor: Color = isSelected
             ? editorInterfaceSettings.palette.accentOnPrimary
-            : Color.white.opacity(0.88)
+            : editorInterfaceSettings.palette.chromeInk(0.88)
         let backgroundColor: Color = isSelected
             ? editorInterfaceSettings.palette.accentPrimaryStrongFill
-            : Color.white.opacity(0.045)
+            : editorInterfaceSettings.palette.chromeWash(0.045)
         let borderWidth: CGFloat = isSelected ? 0 : 1
 
         Button(title, action: action)
@@ -180,7 +180,7 @@ struct SubtitleSpeakerSavePopupView: View {
             .frame(height: 40)
             .padding(.horizontal, 16)
             .background(backgroundColor)
-            .overlay(Rectangle().stroke(Color.white.opacity(0.18), lineWidth: borderWidth))
+            .overlay(Rectangle().stroke(editorInterfaceSettings.palette.chromeOutline(0.18), lineWidth: borderWidth))
             .accessibilityIdentifier(accessibilityIdentifier)
     }
 }
@@ -220,10 +220,10 @@ struct AV1TranscodingPromptPopupView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(appUILocalization.text("\(codecName) Video Detected"))
                         .font(.system(size: 18, weight: .bold))
-                        .foregroundStyle(Color.white)
+                        .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
                     Text(appUILocalization.text("This video is encoded in \(codecName). To open it in Taption, it will be transcoded to H.265 (HEVC) while preserving its resolution, duration, and audio."))
                         .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(Color.white.opacity(0.68))
+                        .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.68))
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
@@ -234,10 +234,10 @@ struct AV1TranscodingPromptPopupView: View {
                 Button(appUILocalization.text("Cancel"), action: onCancel)
                     .buttonStyle(.plain)
                     .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(Color.white.opacity(0.88))
+                    .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.88))
                     .frame(height: 40)
                     .padding(.horizontal, 20)
-                    .overlay(Rectangle().stroke(Color.white.opacity(0.22), lineWidth: 1))
+                    .overlay(Rectangle().stroke(editorInterfaceSettings.palette.chromeOutline(0.22), lineWidth: 1))
                     .accessibilityIdentifier("button.av1_transcode.cancel")
 
                 Button(appUILocalization.text("Transcode"), action: onConfirm)
@@ -252,7 +252,7 @@ struct AV1TranscodingPromptPopupView: View {
         }
         .padding(18)
         .frame(maxWidth: 450)
-        .background(EditorChromePalette.darkPopupSurface)
+        .background(editorInterfaceSettings.palette.floatingPopupSurface)
         .overlay(Rectangle().stroke(editorInterfaceSettings.palette.accentPrimaryBorder, lineWidth: 1))
         .shadow(color: Color.black.opacity(0.52), radius: 30, x: 0, y: 18)
         .accessibilityElement(children: .contain)

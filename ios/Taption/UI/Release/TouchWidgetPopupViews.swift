@@ -346,7 +346,7 @@ struct SubtitleSplitPopupView: View {
             HStack {
                 Text(appUILocalization.text(AppUIStrings.splitSubtitleTitle))
                     .font(.system(size: TaptionControlMetrics.popupTitleFontSize, weight: .bold))
-                    .foregroundStyle(Color.white)
+                    .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
                 Spacer()
             }
 
@@ -363,9 +363,9 @@ struct SubtitleSplitPopupView: View {
                 }
                 .buttonStyle(.plain)
                 .font(.system(size: TaptionControlMetrics.textButtonFontSize, weight: .bold, design: .monospaced))
-                .foregroundStyle(Color.white.opacity(canMoveLeft ? 0.92 : 0.26))
+                .foregroundStyle(editorInterfaceSettings.palette.chromeInk(canMoveLeft ? 0.92 : 0.26))
                 .frame(width: 44, height: TaptionControlMetrics.textButtonVisibleHeight)
-                .overlay(RoundedRectangle(cornerRadius: 0).stroke(Color.white.opacity(0.18), lineWidth: 1))
+                .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.chromeOutline(0.18), lineWidth: 1))
                 .padding(.vertical, (TaptionControlMetrics.minimumTouchTargetHeight - TaptionControlMetrics.textButtonVisibleHeight) / 2)
                 .disabled(!canMoveLeft)
 
@@ -374,9 +374,9 @@ struct SubtitleSplitPopupView: View {
                 }
                 .buttonStyle(.plain)
                 .font(.system(size: TaptionControlMetrics.textButtonFontSize, weight: .bold, design: .monospaced))
-                .foregroundStyle(Color.white.opacity(canMoveRight ? 0.92 : 0.26))
+                .foregroundStyle(editorInterfaceSettings.palette.chromeInk(canMoveRight ? 0.92 : 0.26))
                 .frame(width: 44, height: TaptionControlMetrics.textButtonVisibleHeight)
-                .overlay(RoundedRectangle(cornerRadius: 0).stroke(Color.white.opacity(0.18), lineWidth: 1))
+                .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.chromeOutline(0.18), lineWidth: 1))
                 .padding(.vertical, (TaptionControlMetrics.minimumTouchTargetHeight - TaptionControlMetrics.textButtonVisibleHeight) / 2)
                 .disabled(!canMoveRight)
 
@@ -384,12 +384,12 @@ struct SubtitleSplitPopupView: View {
                 Button(appUILocalization.text("Cancel"), action: onCancel)
                     .buttonStyle(.plain)
                     .font(.system(size: TaptionControlMetrics.textButtonFontSize, weight: .bold))
-                    .foregroundStyle(Color.white.opacity(0.92))
+                    .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.92))
                     .padding(.horizontal, TaptionControlMetrics.textButtonHorizontalPadding)
                     .frame(height: TaptionControlMetrics.textButtonVisibleHeight)
                     .overlay(
                         Rectangle()
-                            .stroke(Color.white.opacity(0.18), lineWidth: 1)
+                            .stroke(editorInterfaceSettings.palette.chromeOutline(0.18), lineWidth: 1)
                     )
                     .padding(
                         .vertical,
@@ -403,7 +403,7 @@ struct SubtitleSplitPopupView: View {
                 }
                 .buttonStyle(.plain)
                 .font(.system(size: TaptionControlMetrics.textButtonFontSize, weight: .bold))
-                .foregroundStyle(Color.black)
+                .foregroundStyle(editorInterfaceSettings.palette.accentOnPrimary)
                 .padding(.horizontal, TaptionControlMetrics.textButtonHorizontalPadding)
                 .frame(height: TaptionControlMetrics.textButtonVisibleHeight)
                 .background(editorInterfaceSettings.palette.accentPrimaryStrongFill)
@@ -415,7 +415,7 @@ struct SubtitleSplitPopupView: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(EditorChromePalette.darkPopupSurface)
+        .background(editorInterfaceSettings.palette.floatingPopupSurface)
         .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.accentPrimaryBorder, lineWidth: 1))
         .shadow(color: Color.black.opacity(0.5), radius: 18, x: 0, y: 10)
         .contentShape(Rectangle())
@@ -449,6 +449,8 @@ struct SubtitleSplitPopupView: View {
 }
 
 struct SubtitleActionGridButton: View {
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+
     let title: String
     let background: Color
     let enabled: Bool
@@ -470,7 +472,7 @@ struct SubtitleActionGridButton: View {
                 if isProcessing {
                     ProgressView()
                         .controlSize(.small)
-                        .tint(.black)
+                        .tint(editorInterfaceSettings.palette.accentOnPrimary)
                         .scaleEffect(0.62)
                         .frame(maxWidth: .infinity, alignment: .trailing)
                         .padding(.trailing, 10)
@@ -482,6 +484,7 @@ struct SubtitleActionGridButton: View {
         }
             .buttonStyle(
                 SubtitleActionGridButtonStyle(
+                    palette: editorInterfaceSettings.palette,
                     background: background,
                     enabled: enabled,
                     isProcessing: isProcessing
@@ -490,7 +493,7 @@ struct SubtitleActionGridButton: View {
             .overlay(
                 Rectangle()
                     .stroke(
-                        Color.white.opacity(
+                        editorInterfaceSettings.palette.chromeOutline(1).opacity(
                             isKeyboardFocused ? 1 : (showsKeyboardBorder ? 0.48 : 0)
                         ),
                         lineWidth: isKeyboardFocused ? 3 : 1
@@ -518,6 +521,8 @@ struct SubtitleActionGridButton: View {
 /// a multi-segment selection one row. Reuses `SubtitleActionGridButtonStyle` so
 /// it reads as part of the existing selection popup rather than new chrome.
 private struct SubtitleSelectionRangeStepButton: View {
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+
     let systemName: String
     let background: Color
     let enabled: Bool
@@ -534,6 +539,7 @@ private struct SubtitleSelectionRangeStepButton: View {
         }
         .buttonStyle(
             SubtitleActionGridButtonStyle(
+                palette: editorInterfaceSettings.palette,
                 background: background,
                 enabled: enabled,
                 isProcessing: false
@@ -551,6 +557,7 @@ private struct SubtitleSelectionRangeStepButton: View {
 }
 
 private struct SubtitleActionGridButtonStyle: ButtonStyle {
+    let palette: EditorChromePalette
     let background: Color
     let enabled: Bool
     let isProcessing: Bool
@@ -558,11 +565,11 @@ private struct SubtitleActionGridButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         let active = configuration.isPressed || isProcessing
         configuration.label
-            .foregroundStyle(Color.black.opacity(enabled ? 1 : 0.5))
+            .foregroundStyle(palette.accentOnPrimary.opacity(enabled ? 1 : 0.5))
             .background(background.opacity(enabled ? (active ? 0.78 : 1) : 0.48))
             .overlay(
                 Rectangle()
-                    .stroke(Color.white.opacity(active ? 0.95 : 0), lineWidth: 2)
+                    .stroke(palette.chromeOutline(0.95).opacity(active ? 1 : 0), lineWidth: 2)
             )
             .scaleEffect(active ? 0.96 : 1)
             .brightness(active ? -0.06 : 0)
@@ -627,7 +634,7 @@ struct SubtitleMergeProposalPopupView: View {
         }
         .padding(16)
         .frame(maxWidth: 360)
-        .background(EditorChromePalette.darkPopupSurface)
+        .background(editorInterfaceSettings.palette.floatingPopupSurface)
         .overlay(RoundedRectangle(cornerRadius: 0).stroke(borderColor, lineWidth: 1))
         .shadow(color: Color.black.opacity(0.5), radius: 18, x: 0, y: 10)
         .contentShape(Rectangle())
@@ -749,7 +756,7 @@ struct SubtitleSelectionActionPopupView: View {
                     )
                 )
                 .font(.system(size: TaptionControlMetrics.textButtonFontSize, weight: .bold))
-                .foregroundStyle(Color.white)
+                .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
                 .frame(maxWidth: .infinity)
@@ -801,7 +808,7 @@ struct SubtitleSelectionActionPopupView: View {
         }
         .padding(16)
         .frame(maxWidth: 360)
-        .background(EditorChromePalette.darkPopupSurface)
+        .background(editorInterfaceSettings.palette.floatingPopupSurface)
         .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.accentAlert.opacity(0.9), lineWidth: 1))
         .shadow(color: Color.black.opacity(0.5), radius: 18, x: 0, y: 10)
         .contentShape(Rectangle())
@@ -850,7 +857,7 @@ struct PlayheadSliceActionPopupView: View {
         }
         .padding(16)
         .frame(maxWidth: 320)
-        .background(EditorChromePalette.darkPopupSurface)
+        .background(editorInterfaceSettings.palette.floatingPopupSurface)
         .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.accentPrimaryBorder, lineWidth: 1))
         .shadow(color: Color.black.opacity(0.5), radius: 18, x: 0, y: 10)
         .contentShape(Rectangle())
@@ -888,7 +895,7 @@ struct NLEClipMergeProposalPopupView: View {
         }
         .padding(16)
         .frame(maxWidth: 360)
-        .background(EditorChromePalette.darkPopupSurface)
+        .background(editorInterfaceSettings.palette.floatingPopupSurface)
         .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.accentPrimaryBorder, lineWidth: 1))
         .shadow(color: Color.black.opacity(0.5), radius: 18, x: 0, y: 10)
         .contentShape(Rectangle())
@@ -967,13 +974,13 @@ struct SubtitleTimeEditPopupView: View {
         VStack(alignment: .leading, spacing: 12) {
             Text(appUILocalization.text(AppUIStrings.subtitleTimeEditTitle))
                 .font(.system(size: 16, weight: .bold))
-                .foregroundStyle(Color.white)
+                .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
                 .padding(.bottom, 2)
 
             if let segmentIndex = draft.segmentIndex {
                 Text("\(appUILocalization.text(AppUIStrings.voiceInputSpeechSegmentTitle)) #\(segmentIndex)")
                     .font(.system(size: 12, weight: .medium, design: .monospaced))
-                    .foregroundStyle(Color.white.opacity(0.76))
+                    .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.76))
             }
 
             HStack(spacing: 0) {
@@ -1045,10 +1052,10 @@ struct SubtitleTimeEditPopupView: View {
                 HStack(spacing: 8) {
                     Image(systemName: movesFollowingSegments ? "checkmark.square.fill" : "square")
                         .font(.system(size: 15, weight: .semibold))
-                        .foregroundStyle(movesFollowingSegments ? editorInterfaceSettings.palette.accentPrimary : Color.white.opacity(0.6))
+                        .foregroundStyle(movesFollowingSegments ? editorInterfaceSettings.palette.accentPrimary : editorInterfaceSettings.palette.chromeInk(0.6))
                     Text(appUILocalization.text(AppUIStrings.subtitleTimeEditRippleToggleTitle))
                         .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(Color.white.opacity(0.86))
+                        .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.86))
                     Spacer(minLength: 0)
                 }
                 .contentShape(Rectangle())
@@ -1065,7 +1072,7 @@ struct SubtitleTimeEditPopupView: View {
                 }
                 .buttonStyle(.plain)
                 .font(.system(size: 14, weight: .bold))
-                .foregroundStyle(Color.black)
+                .foregroundStyle(editorInterfaceSettings.palette.accentOnPrimary)
                 .frame(maxWidth: .infinity)
                 .frame(height: 36)
                 .background(editorInterfaceSettings.palette.accentPrimary.opacity(0.96))
@@ -1073,7 +1080,7 @@ struct SubtitleTimeEditPopupView: View {
         }
         .padding(14)
         .frame(maxWidth: 440)
-        .background(EditorChromePalette.darkPopupSurface)
+        .background(editorInterfaceSettings.palette.floatingPopupSurface)
         .overlay(
             RoundedRectangle(cornerRadius: 0)
                 .stroke(editorInterfaceSettings.palette.accentPrimary.opacity(0.72), lineWidth: 1)
@@ -1095,15 +1102,15 @@ struct SubtitleTimeEditPopupView: View {
                 .font(.system(size: 12, weight: .bold))
                 .foregroundStyle(
                     displayFormat == format
-                        ? Color.black
-                        : Color.white.opacity(0.78)
+                        ? editorInterfaceSettings.palette.accentOnPrimary
+                        : editorInterfaceSettings.palette.chromeInk(0.78)
                 )
                 .frame(maxWidth: .infinity)
                 .frame(height: 30)
                 .background(
                     displayFormat == format
                         ? editorInterfaceSettings.palette.accentPrimary
-                        : Color.white.opacity(0.055)
+                        : editorInterfaceSettings.palette.chromeWash(0.055)
                 )
                 .overlay(
                     Rectangle()
@@ -1160,7 +1167,7 @@ struct SubtitleTimeEditPopupView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text(title)
                 .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(Color.white.opacity(0.86))
+                .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.86))
 
             timeStepperField(
                 title: appUILocalization.text(AppUIStrings.subtitleTimeEditFrameModeTitle)
@@ -1186,7 +1193,7 @@ struct SubtitleTimeEditPopupView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text(title)
                 .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(Color.white.opacity(0.86))
+                .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.86))
 
             HStack(spacing: 8) {
                 timeStepperField(
@@ -1232,7 +1239,7 @@ struct SubtitleTimeEditPopupView: View {
                 .keyboardType(.numberPad)
                 .textFieldStyle(.plain)
                 .frame(width: 48, height: 34)
-                .background(Color.white.opacity(0.045))
+                .background(editorInterfaceSettings.palette.chromeWash(0.045))
                 .overlay(Rectangle().stroke(editorInterfaceSettings.palette.accentPrimary.opacity(0.24), lineWidth: 1))
                 .onChange(of: valueText.wrappedValue) { _, newValue in
                     valueText.wrappedValue = Self.filterNumericInput(newValue, maxDigits: maxDigits)
@@ -1242,7 +1249,7 @@ struct SubtitleTimeEditPopupView: View {
 
             Text(title)
                 .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                .foregroundStyle(Color.white.opacity(0.68))
+                .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.68))
                 .frame(height: 12)
         }
     }
@@ -1394,6 +1401,8 @@ private struct RepeatingStepperButton: View {
     let systemName: String
     let action: () -> Void
 
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+
     @State private var timer: Timer?
     @State private var repeatStartWorkItem: DispatchWorkItem?
     @State private var isPressed = false
@@ -1401,10 +1410,10 @@ private struct RepeatingStepperButton: View {
     var body: some View {
         Image(systemName: systemName)
             .font(.system(size: 11, weight: .bold))
-            .foregroundStyle(Color.white)
+            .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
             .frame(width: 34, height: 24)
-            .background(isPressed ? Color.white.opacity(0.18) : Color.clear)
-            .overlay(Rectangle().stroke(Color.white.opacity(0.24), lineWidth: 1))
+            .background(isPressed ? editorInterfaceSettings.palette.chromeWash(0.18) : Color.clear)
+            .overlay(Rectangle().stroke(editorInterfaceSettings.palette.chromeOutline(0.24), lineWidth: 1))
             .contentShape(Rectangle())
             .scaleEffect(isPressed ? 0.95 : 1.0)
             .animation(.easeOut(duration: 0.1), value: isPressed)

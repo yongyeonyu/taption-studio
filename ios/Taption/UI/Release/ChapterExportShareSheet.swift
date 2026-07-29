@@ -30,28 +30,28 @@ struct ChapterExportPopupView: View {
             VStack(alignment: .leading, spacing: 12) {
                 Text(appUILocalization.text(AppUIStrings.youTubeChaptersTitle))
                     .font(.system(size: TaptionControlMetrics.popupTitleFontSize, weight: .bold))
-                    .foregroundStyle(Color.white)
+                    .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
 
                 ScrollView {
                     Text(text)
                         .textSelection(.enabled)
                         .font(.system(size: 13, weight: .regular, design: .monospaced))
-                        .foregroundStyle(Color.white)
+                        .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(8)
                 }
                 .frame(minHeight: 140, maxHeight: 260)
-                .background(Color.white.opacity(0.055))
-                .overlay(Rectangle().stroke(Color.white.opacity(0.16), lineWidth: 1))
+                .background(editorInterfaceSettings.palette.chromeWash(0.055))
+                .overlay(Rectangle().stroke(editorInterfaceSettings.palette.chromeOutline(0.16), lineWidth: 1))
 
                 HStack(spacing: 10) {
                     Spacer(minLength: 0)
                     Button(appUILocalization.text(AppUIStrings.chapterExportCloseTitle), action: onClose)
                         .buttonStyle(.plain)
                         .font(.system(size: TaptionControlMetrics.textButtonFontSize, weight: .semibold))
-                        .foregroundStyle(Color.white.opacity(0.86))
+                        .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.86))
                         .frame(minWidth: 82, minHeight: TaptionControlMetrics.textButtonVisibleHeight)
-                        .overlay(Rectangle().stroke(Color.white.opacity(0.20), lineWidth: 1))
+                        .overlay(Rectangle().stroke(editorInterfaceSettings.palette.chromeOutline(0.20), lineWidth: 1))
                         .accessibilityIdentifier("button.chapter_export.close")
 
                     Button {
@@ -69,7 +69,7 @@ struct ChapterExportPopupView: View {
             }
             .padding(16)
             .frame(maxWidth: 460)
-            .background(EditorChromePalette.darkPopupSurface)
+            .background(editorInterfaceSettings.palette.floatingPopupSurface)
             .overlay(
                 Rectangle().stroke(
                     editorInterfaceSettings.palette.clipEmphasisAccent.opacity(0.72),

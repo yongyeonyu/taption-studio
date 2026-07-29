@@ -28,10 +28,10 @@ struct PlayheadKnobActionPopupView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(appUILocalization.text(AppUIStrings.playheadKnobActionTitle))
                             .font(.system(size: TaptionControlMetrics.popupTitleFontSize, weight: .bold))
-                            .foregroundStyle(Color.white)
+                            .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
                         Text(appUILocalization.text("Frame \(frame)"))
                             .font(.system(size: 11, weight: .medium, design: .monospaced))
-                            .foregroundStyle(Color.white.opacity(0.62))
+                            .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.62))
                     }
                     Spacer(minLength: 0)
                 }
@@ -42,13 +42,13 @@ struct PlayheadKnobActionPopupView: View {
                         ? appUILocalization.text(AppUIStrings.playheadKnobEditMarkerMemoTitle)
                         : appUILocalization.text(AppUIStrings.playheadKnobAddMarkerMemoTitle),
                     systemImage: TimelineMarker.iconSystemName,
-                    tint: Color.white,
+                    tint: editorInterfaceSettings.palette.chromeInk(1),
                     action: onOpenMarkerMemo,
                     identifier: "button.playhead_knob.marker_memo"
                 )
 
                 Rectangle()
-                    .fill(Color.white.opacity(0.14))
+                    .fill(editorInterfaceSettings.palette.chromeInk(0.14))
                     .frame(height: 1)
                     .padding(.vertical, 4)
 
@@ -58,7 +58,7 @@ struct PlayheadKnobActionPopupView: View {
             }
             .padding(16)
             .frame(maxWidth: 340)
-            .background(EditorChromePalette.darkPopupSurface)
+            .background(editorInterfaceSettings.palette.floatingPopupSurface)
             .overlay(Rectangle().stroke(editorInterfaceSettings.palette.accentWarning.opacity(0.72), lineWidth: 1))
             .shadow(color: Color.black.opacity(0.52), radius: 26, x: 0, y: 16)
             .padding(.horizontal, 20)
@@ -82,7 +82,7 @@ struct PlayheadKnobActionPopupView: View {
                     .frame(width: 22)
                 Text(title)
                     .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(Color.white.opacity(0.92))
+                    .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.92))
                 Spacer(minLength: 0)
             }
             .padding(.vertical, 8)
@@ -97,15 +97,15 @@ struct PlayheadKnobActionPopupView: View {
         HStack(spacing: 10) {
             Image(systemName: "waveform.badge.magnifyingglass")
                 .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(Color.white.opacity(0.3))
+                .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.3))
                 .frame(width: 22)
             Text(title)
                 .font(.system(size: 14, weight: .medium))
-                .foregroundStyle(Color.white.opacity(0.32))
+                .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.32))
             Spacer(minLength: 0)
             Text(appUILocalization.text(AppUIStrings.playheadKnobReRecognizeUnavailableHint))
                 .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(Color.white.opacity(0.28))
+                .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.28))
         }
         .padding(.vertical, 8)
         .padding(.horizontal, 4)

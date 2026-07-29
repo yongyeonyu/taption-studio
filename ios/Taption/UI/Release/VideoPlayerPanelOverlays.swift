@@ -424,10 +424,13 @@ struct VideoCanvasControlsMenuView: View {
             .foregroundStyle(editorInterfaceSettings.palette.primaryText.opacity(0.96))
             .padding(.horizontal, compact ? 8 : 10)
             .frame(height: compact ? 22 : 24)
-            .background(Color.black.opacity(0.50))
+            .background(editorInterfaceSettings.palette.chromeChipSurface(darkBlackWash: 0.50))
             .overlay(
                 RoundedRectangle(cornerRadius: 0)
-                    .stroke(editorInterfaceSettings.palette.border, lineWidth: 1)
+                    .stroke(
+                        editorInterfaceSettings.palette.chromeControlBorder(darkBorderWash: 1),
+                        lineWidth: 1
+                    )
             )
             // The visual and layout frame both stay inside the 32pt rail so
             // Canvas and Adjust share one exact baseline.
@@ -568,10 +571,13 @@ struct VideoCanvasControlsMenuView: View {
             applyEditorButton(action: applyCanvasSizeEditor)
         }
         .padding(compact ? 7 : 8)
-        .background(Color.black.opacity(0.26))
+        .background(editorInterfaceSettings.palette.chromeWellSurface(darkBlackWash: 0.26))
         .overlay(
             RoundedRectangle(cornerRadius: 0)
-                .stroke(editorInterfaceSettings.palette.border.opacity(0.9), lineWidth: 1)
+                .stroke(
+                    editorInterfaceSettings.palette.chromeControlBorder(darkBorderWash: 0.9),
+                    lineWidth: 1
+                )
         )
         .accessibilityIdentifier("panel.video.canvas_size_editor")
     }
@@ -660,10 +666,13 @@ struct VideoCanvasControlsMenuView: View {
                 .textFieldStyle(.plain)
                 .padding(.horizontal, 5)
                 .frame(height: compact ? 24 : 26)
-                .background(Color.black.opacity(0.34))
+                .background(editorInterfaceSettings.palette.chromeChipSurface(darkBlackWash: 0.34))
                 .overlay(
                     RoundedRectangle(cornerRadius: 0)
-                        .stroke(editorInterfaceSettings.palette.border.opacity(0.86), lineWidth: 1)
+                        .stroke(
+                            editorInterfaceSettings.palette.chromeControlBorder(darkBorderWash: 0.86),
+                            lineWidth: 1
+                        )
                 )
                 .accessibilityIdentifier("field.video.canvas_\(title.lowercased().replacingOccurrences(of: " ", with: "_"))")
         }

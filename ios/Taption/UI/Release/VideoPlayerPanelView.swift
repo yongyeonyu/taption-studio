@@ -1026,11 +1026,15 @@ private struct VideoCanvasAdjustModeButton: View {
     }
 
     private var backgroundColor: Color {
-        isActive ? editorInterfaceSettings.palette.accentPrimary.opacity(0.72) : Color.black.opacity(0.50)
+        isActive
+            ? editorInterfaceSettings.palette.chromeChipActiveSurface
+            : editorInterfaceSettings.palette.chromeChipSurface(darkBlackWash: 0.50)
     }
 
     private var borderColor: Color {
-        isActive ? editorInterfaceSettings.palette.accentPrimary.opacity(0.92) : editorInterfaceSettings.palette.border
+        isActive
+            ? editorInterfaceSettings.palette.accentPrimary.opacity(0.92)
+            : editorInterfaceSettings.palette.chromeControlBorder(darkBorderWash: 1)
     }
 }
 

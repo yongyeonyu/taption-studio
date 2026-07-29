@@ -76,14 +76,14 @@ struct SubtitleTextSliceControlView: View {
                     .rotationEffect(.degrees(45))
                     .overlay(
                         RoundedRectangle(cornerRadius: 2)
-                            .stroke(Color.white.opacity(0.58), lineWidth: 1)
+                            .stroke(editorInterfaceSettings.palette.chromeOutline(0.58), lineWidth: 1)
                             .rotationEffect(.degrees(45))
                     )
                     .position(x: separatorX, y: 7)
             }
             .frame(width: width, height: height)
-            .background(Color.white.opacity(0.035))
-            .overlay(RoundedRectangle(cornerRadius: 0).stroke(Color.white.opacity(0.16), lineWidth: 1))
+            .background(editorInterfaceSettings.palette.chromeWash(0.035))
+            .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.chromeOutline(0.16), lineWidth: 1))
             .contentShape(Rectangle())
             .gesture(
                 DragGesture(minimumDistance: 0, coordinateSpace: .local)

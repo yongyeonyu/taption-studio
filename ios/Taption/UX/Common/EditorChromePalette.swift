@@ -16,6 +16,12 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
     case warmSand = "warm-sand"
     case auroraContrast = "aurora-contrast"
     case monoContrast = "mono-contrast"
+    // Owner (666 follow-up): eye-strain palettes. Every surface, ink and
+    // accent in these two is drawn from the warm half of the wheel
+    // (0-90 degrees), so the blue channel is always the smallest of the three
+    // and never exceeds 90% of red. See `LowBlueChromeContract`.
+    case amberShieldLight = "amber-shield-light"
+    case amberShieldDark = "amber-shield-dark"
 
     enum AppearanceFamily: String, Sendable {
         case dark
@@ -34,6 +40,10 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
             return .light
         case .auroraContrast, .monoContrast:
             return .contrast
+        case .amberShieldLight:
+            return .light
+        case .amberShieldDark:
+            return .dark
         }
     }
 
@@ -41,9 +51,9 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
     /// high-contrast palette in each appearance.
     var prefersLightAppearance: Bool {
         switch self {
-        case .arcticBlue, .rosePaper, .sageStudio, .warmSand, .monoContrast:
+        case .arcticBlue, .rosePaper, .sageStudio, .warmSand, .monoContrast, .amberShieldLight:
             return true
-        case .blue, .orange, .green, .yellow, .auroraContrast:
+        case .blue, .orange, .green, .yellow, .auroraContrast, .amberShieldDark:
             return false
         }
     }
@@ -65,6 +75,8 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
         case .warmSand: return Color(red: 180.0 / 255.0, green: 83.0 / 255.0, blue: 9.0 / 255.0) // #B45309
         case .auroraContrast: return Color(red: 34.0 / 255.0, green: 211.0 / 255.0, blue: 238.0 / 255.0) // #22D3EE
         case .monoContrast: return Color(red: 29.0 / 255.0, green: 78.0 / 255.0, blue: 216.0 / 255.0) // #1D4ED8
+        case .amberShieldLight: return Color(red: 154.0 / 255.0, green: 52.0 / 255.0, blue: 18.0 / 255.0) // #9A3412
+        case .amberShieldDark: return Color(red: 240.0 / 255.0, green: 168.0 / 255.0, blue: 104.0 / 255.0) // #F0A868
         }
     }
 
@@ -89,6 +101,8 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
         case .sageStudio: return Color(red: 124.0 / 255.0, green: 58.0 / 255.0, blue: 237.0 / 255.0) // #7C3AED
         case .warmSand: return Color(red: 79.0 / 255.0, green: 70.0 / 255.0, blue: 229.0 / 255.0) // #4F46E5
         case .monoContrast: return Color(red: 180.0 / 255.0, green: 83.0 / 255.0, blue: 9.0 / 255.0) // #B45309
+        case .amberShieldLight: return Color(red: 107.0 / 255.0, green: 107.0 / 255.0, blue: 8.0 / 255.0) // #6B6B08
+        case .amberShieldDark: return Color(red: 217.0 / 255.0, green: 206.0 / 255.0, blue: 106.0 / 255.0) // #D9CE6A
         }
     }
 
@@ -105,6 +119,8 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
         case .warmSand: return Color(red: 3.0 / 255.0, green: 105.0 / 255.0, blue: 161.0 / 255.0) // #0369A1
         case .auroraContrast: return Color(red: 96.0 / 255.0, green: 165.0 / 255.0, blue: 250.0 / 255.0)
         case .monoContrast: return Color(red: 55.0 / 255.0, green: 65.0 / 255.0, blue: 81.0 / 255.0)
+        case .amberShieldLight: return Color(red: 77.0 / 255.0, green: 124.0 / 255.0, blue: 15.0 / 255.0) // #4D7C0F
+        case .amberShieldDark: return Color(red: 168.0 / 255.0, green: 195.0 / 255.0, blue: 106.0 / 255.0) // #A8C36A
         case .orange, .green, .yellow: return darkAccent
         }
     }
@@ -122,6 +138,8 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
         case .warmSand: return Color(red: 147.0 / 255.0, green: 51.0 / 255.0, blue: 234.0 / 255.0)
         case .auroraContrast: return Color(red: 192.0 / 255.0, green: 132.0 / 255.0, blue: 252.0 / 255.0)
         case .monoContrast: return Color(red: 107.0 / 255.0, green: 33.0 / 255.0, blue: 168.0 / 255.0)
+        case .amberShieldLight: return Color(red: 133.0 / 255.0, green: 77.0 / 255.0, blue: 14.0 / 255.0) // #854D0E
+        case .amberShieldDark: return Color(red: 224.0 / 255.0, green: 160.0 / 255.0, blue: 90.0 / 255.0) // #E0A05A
         }
     }
 
@@ -139,6 +157,8 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
         case .warmSand: return Color(red: 12.0 / 255.0, green: 107.0 / 255.0, blue: 130.0 / 255.0) // #0C6B82
         case .auroraContrast: return Color(red: 45.0 / 255.0, green: 212.0 / 255.0, blue: 191.0 / 255.0)
         case .monoContrast: return Color(red: 3.0 / 255.0, green: 105.0 / 255.0, blue: 161.0 / 255.0)
+        case .amberShieldLight: return Color(red: 122.0 / 255.0, green: 92.0 / 255.0, blue: 8.0 / 255.0) // #7A5C08
+        case .amberShieldDark: return Color(red: 215.0 / 255.0, green: 192.0 / 255.0, blue: 119.0 / 255.0) // #D7C077
         }
     }
 
@@ -155,6 +175,8 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
         case .warmSand: return Color(red: 219.0 / 255.0, green: 39.0 / 255.0, blue: 119.0 / 255.0)
         case .auroraContrast: return Color(red: 244.0 / 255.0, green: 114.0 / 255.0, blue: 182.0 / 255.0)
         case .monoContrast: return Color(red: 190.0 / 255.0, green: 18.0 / 255.0, blue: 60.0 / 255.0)
+        case .amberShieldLight: return Color(red: 122.0 / 255.0, green: 31.0 / 255.0, blue: 18.0 / 255.0) // #7A1F12
+        case .amberShieldDark: return Color(red: 232.0 / 255.0, green: 138.0 / 255.0, blue: 106.0 / 255.0) // #E88A6A
         }
     }
 
@@ -168,6 +190,8 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
         case .arcticBlue, .rosePaper, .sageStudio, .warmSand: return Color(red: 220.0 / 255.0, green: 38.0 / 255.0, blue: 38.0 / 255.0)
         case .auroraContrast: return Color(red: 251.0 / 255.0, green: 113.0 / 255.0, blue: 133.0 / 255.0)
         case .monoContrast: return Color(red: 185.0 / 255.0, green: 28.0 / 255.0, blue: 28.0 / 255.0)
+        case .amberShieldLight: return Color(red: 185.0 / 255.0, green: 28.0 / 255.0, blue: 24.0 / 255.0) // #B91C18
+        case .amberShieldDark: return Color(red: 240.0 / 255.0, green: 138.0 / 255.0, blue: 106.0 / 255.0) // #F08A6A
         }
     }
 
@@ -186,6 +210,8 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
         case .warmSand: return Color(red: 194.0 / 255.0, green: 65.0 / 255.0, blue: 12.0 / 255.0)
         case .auroraContrast: return Color(red: 249.0 / 255.0, green: 115.0 / 255.0, blue: 22.0 / 255.0)
         case .monoContrast: return Color(red: 194.0 / 255.0, green: 65.0 / 255.0, blue: 12.0 / 255.0)
+        case .amberShieldLight: return Color(red: 194.0 / 255.0, green: 65.0 / 255.0, blue: 12.0 / 255.0) // #C2410C
+        case .amberShieldDark: return Color(red: 240.0 / 255.0, green: 160.0 / 255.0, blue: 90.0 / 255.0) // #F0A05A
         }
     }
 
@@ -202,6 +228,8 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
         case .warmSand: return Color(red: 146.0 / 255.0, green: 64.0 / 255.0, blue: 14.0 / 255.0)
         case .auroraContrast: return Color(red: 250.0 / 255.0, green: 204.0 / 255.0, blue: 21.0 / 255.0)
         case .monoContrast: return Color(red: 146.0 / 255.0, green: 64.0 / 255.0, blue: 14.0 / 255.0)
+        case .amberShieldLight: return Color(red: 161.0 / 255.0, green: 98.0 / 255.0, blue: 7.0 / 255.0) // #A16207
+        case .amberShieldDark: return Color(red: 232.0 / 255.0, green: 192.0 / 255.0, blue: 106.0 / 255.0) // #E8C06A
         }
     }
 
@@ -233,6 +261,8 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
         case .warmSand: return Color(red: 124.0 / 255.0, green: 58.0 / 255.0, blue: 237.0 / 255.0)
         case .auroraContrast: return Color(red: 232.0 / 255.0, green: 121.0 / 255.0, blue: 249.0 / 255.0)
         case .monoContrast: return Color(red: 91.0 / 255.0, green: 33.0 / 255.0, blue: 182.0 / 255.0)
+        case .amberShieldLight: return Color(red: 92.0 / 255.0, green: 111.0 / 255.0, blue: 12.0 / 255.0) // #5C6F0C
+        case .amberShieldDark: return Color(red: 200.0 / 255.0, green: 206.0 / 255.0, blue: 114.0 / 255.0) // #C8CE72
         }
     }
 
@@ -249,6 +279,8 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
         case .warmSand: return Color(red: 5.0 / 255.0, green: 150.0 / 255.0, blue: 105.0 / 255.0)
         case .auroraContrast: return Color(red: 52.0 / 255.0, green: 211.0 / 255.0, blue: 153.0 / 255.0)
         case .monoContrast: return Color(red: 4.0 / 255.0, green: 120.0 / 255.0, blue: 87.0 / 255.0)
+        case .amberShieldLight: return Color(red: 63.0 / 255.0, green: 98.0 / 255.0, blue: 18.0 / 255.0) // #3F6212
+        case .amberShieldDark: return Color(red: 168.0 / 255.0, green: 206.0 / 255.0, blue: 122.0 / 255.0) // #A8CE7A
         }
     }
 
@@ -327,6 +359,43 @@ nonisolated enum SpeakerSlotChromePalette {
     }
 }
 
+/// Owner (666 follow-up, eye strain): "지정해서 블루가 제일 적게 혹은 안 들어가게".
+///
+/// The rule this repo enforces, so "warm" is a number and not a feeling:
+/// for every surface, ink and accent of a low-blue theme,
+///   1. the blue channel is **strictly the smallest** of the three, and
+///   2. `B <= 0.90 * R`.
+///
+/// (2) is deliberately relative rather than an absolute channel gap: a warm
+/// near-black (#2A2622) and a warm near-white (#F8EEDC) cannot both satisfy a
+/// fixed absolute distance, but both satisfy the ratio. `0.90` is the loosest
+/// value that still forces a visible warm cast on a near-white surface, where
+/// all three channels are compressed near 255 — roughly a 2700-3000K paper
+/// white — while leaving the saturated accents (B/R around 0.1) far inside it.
+///
+/// Cost, stated rather than hidden: dropping the cool half of the wheel leaves
+/// only 0-90 degrees of hue for eleven functional families, so a low-blue
+/// palette cannot keep every family 25 degrees apart. Families that collide in
+/// hue are separated by lightness instead (destructive #B91C18 vs the
+/// menu-selection maroon #7A1F12 are 1.5 and 7.5 degrees apart but 5.6:1 vs
+/// 9.0:1 on the panel). This is already how the shipped `orange` theme
+/// behaves, where silence/destructive/alert are one single #F7768E.
+///
+/// Speaker slots are NOT part of this contract: `SpeakerSlotChromePalette` is
+/// theme-independent (it maps persisted SRT identity, not chrome), so the four
+/// slots keep their existing >= 25 degree separation in every theme including
+/// these two.
+nonisolated enum LowBlueChromeContract {
+    static let maximumBlueOverRedRatio = 0.90
+
+    static let themes: [EditorAccentTheme] = [.amberShieldLight, .amberShieldDark]
+
+    /// True when `color` satisfies both clauses above.
+    nonisolated static func satisfies(red: Double, green: Double, blue: Double) -> Bool {
+        blue < red && blue < green && blue <= maximumBlueOverRedRatio * red
+    }
+}
+
 /// Process-wide mirror of the active accent theme for static tint contexts
 /// (NLEClipStripVisualStyle, ScissorsTintPolicy) that cannot read the SwiftUI
 /// environment. Written only from the main actor when editor settings load or
@@ -339,9 +408,27 @@ struct EditorChromePalette {
     let isWhiteModeEnabled: Bool
     var accentTheme: EditorAccentTheme = .blue
 
-    /// Shared surface for the floating dark popups (touch-widget menus, marker
-    /// memo, playhead knob actions) that render dark chrome regardless of white
-    /// mode. Retuned from the legacy near-black #090A0B to the Claude-tone ramp.
+    /// Palette resolved from `EditorAccentThemeRuntime` for the few contexts
+    /// that structurally cannot read the SwiftUI environment — `ButtonStyle`
+    /// is not a `View`, so `@Environment` is never populated inside
+    /// `makeBody`. `whiteModeEnabled == accentTheme.prefersLightAppearance`
+    /// (see `EditorInterfaceSettings`), so the mirror is sufficient.
+    static var runtimeMirror: EditorChromePalette {
+        let theme = EditorAccentThemeRuntime.currentTheme
+        return EditorChromePalette(
+            isWhiteModeEnabled: theme.prefersLightAppearance,
+            accentTheme: theme
+        )
+    }
+
+    /// Dark-appearance surface for the floating popups (touch-widget menus,
+    /// marker memo, playhead knob actions, subtitle style panel, voice panel,
+    /// chapter list, share sheets). Retuned from the legacy near-black #090A0B
+    /// to the Claude-tone ramp.
+    ///
+    /// Read it through `floatingPopupSurface`, never directly: the owner
+    /// removed the "popups stay dark in white mode" exception, so a bare
+    /// reference to this constant is now a white-mode defect by construction.
     static let darkPopupSurface = Color(red: 58.0 / 255.0, green: 58.0 / 255.0, blue: 58.0 / 255.0) // #3A3A3A
 
     // MARK: - Warm graphite dark base ("Claude tone", owner-confirmed C1 Base A)
@@ -353,7 +440,8 @@ struct EditorChromePalette {
         case .green:  return Color(red: 36.0 / 255.0, green: 40.0 / 255.0, blue: 36.0 / 255.0)
         case .yellow: return Color(red: 40.0 / 255.0, green: 39.0 / 255.0, blue: 33.0 / 255.0)
         case .auroraContrast: return Color(red: 17.0 / 255.0, green: 24.0 / 255.0, blue: 39.0 / 255.0)
-        case .arcticBlue, .rosePaper, .sageStudio, .warmSand, .monoContrast:
+        case .amberShieldDark: return Color(red: 42.0 / 255.0, green: 38.0 / 255.0, blue: 34.0 / 255.0) // #2A2622
+        case .arcticBlue, .rosePaper, .sageStudio, .warmSand, .monoContrast, .amberShieldLight:
             return Color(red: 37.0 / 255.0, green: 37.0 / 255.0, blue: 37.0 / 255.0)
         }
     }
@@ -365,7 +453,8 @@ struct EditorChromePalette {
         case .green:  return Color(red: 45.0 / 255.0, green: 50.0 / 255.0, blue: 46.0 / 255.0)
         case .yellow: return Color(red: 50.0 / 255.0, green: 48.0 / 255.0, blue: 42.0 / 255.0)
         case .auroraContrast: return Color(red: 23.0 / 255.0, green: 32.0 / 255.0, blue: 51.0 / 255.0)
-        case .arcticBlue, .rosePaper, .sageStudio, .warmSand, .monoContrast:
+        case .amberShieldDark: return Color(red: 55.0 / 255.0, green: 50.0 / 255.0, blue: 44.0 / 255.0) // #37322C
+        case .arcticBlue, .rosePaper, .sageStudio, .warmSand, .monoContrast, .amberShieldLight:
             return Color(red: 47.0 / 255.0, green: 47.0 / 255.0, blue: 47.0 / 255.0)
         }
     }
@@ -377,7 +466,8 @@ struct EditorChromePalette {
         case .green:  return Color(red: 55.0 / 255.0, green: 61.0 / 255.0, blue: 56.0 / 255.0)
         case .yellow: return Color(red: 61.0 / 255.0, green: 58.0 / 255.0, blue: 49.0 / 255.0)
         case .auroraContrast: return Color(red: 32.0 / 255.0, green: 43.0 / 255.0, blue: 63.0 / 255.0)
-        case .arcticBlue, .rosePaper, .sageStudio, .warmSand, .monoContrast:
+        case .amberShieldDark: return Color(red: 66.0 / 255.0, green: 60.0 / 255.0, blue: 52.0 / 255.0) // #423C34
+        case .arcticBlue, .rosePaper, .sageStudio, .warmSand, .monoContrast, .amberShieldLight:
             return Color(red: 58.0 / 255.0, green: 58.0 / 255.0, blue: 58.0 / 255.0)
         }
     }
@@ -389,7 +479,8 @@ struct EditorChromePalette {
         case .green:  return Color(red: 28.0 / 255.0, green: 32.0 / 255.0, blue: 29.0 / 255.0)
         case .yellow: return Color(red: 32.0 / 255.0, green: 31.0 / 255.0, blue: 26.0 / 255.0)
         case .auroraContrast: return Color(red: 11.0 / 255.0, green: 18.0 / 255.0, blue: 32.0 / 255.0)
-        case .arcticBlue, .rosePaper, .sageStudio, .warmSand, .monoContrast:
+        case .amberShieldDark: return Color(red: 34.0 / 255.0, green: 31.0 / 255.0, blue: 27.0 / 255.0) // #221F1B
+        case .arcticBlue, .rosePaper, .sageStudio, .warmSand, .monoContrast, .amberShieldLight:
             return Color(red: 30.0 / 255.0, green: 30.0 / 255.0, blue: 30.0 / 255.0)
         }
     }
@@ -401,7 +492,8 @@ struct EditorChromePalette {
         case .green:  return Color(red: 41.0 / 255.0, green: 45.0 / 255.0, blue: 41.0 / 255.0)
         case .yellow: return Color(red: 45.0 / 255.0, green: 43.0 / 255.0, blue: 37.0 / 255.0)
         case .auroraContrast: return Color(red: 20.0 / 255.0, green: 29.0 / 255.0, blue: 45.0 / 255.0)
-        case .arcticBlue, .rosePaper, .sageStudio, .warmSand, .monoContrast:
+        case .amberShieldDark: return Color(red: 49.0 / 255.0, green: 43.0 / 255.0, blue: 37.0 / 255.0) // #312B25
+        case .arcticBlue, .rosePaper, .sageStudio, .warmSand, .monoContrast, .amberShieldLight:
             return Color(red: 42.0 / 255.0, green: 42.0 / 255.0, blue: 42.0 / 255.0)
         }
     }
@@ -412,8 +504,9 @@ struct EditorChromePalette {
         case .rosePaper: return Color(red: 239.0 / 255.0, green: 229.0 / 255.0, blue: 233.0 / 255.0)
         case .sageStudio: return Color(red: 229.0 / 255.0, green: 237.0 / 255.0, blue: 232.0 / 255.0)
         case .warmSand: return Color(red: 241.0 / 255.0, green: 233.0 / 255.0, blue: 219.0 / 255.0)
-        case .monoContrast: return Color(red: 230.0 / 255.0, green: 230.0 / 255.0, blue: 230.0 / 255.0)
-        case .blue, .orange, .green, .yellow, .auroraContrast:
+        case .monoContrast: return Color(red: 236.0 / 255.0, green: 228.0 / 255.0, blue: 210.0 / 255.0) // #ECE4D2
+        case .amberShieldLight: return Color(red: 240.0 / 255.0, green: 230.0 / 255.0, blue: 212.0 / 255.0) // #F0E6D4
+        case .blue, .orange, .green, .yellow, .auroraContrast, .amberShieldDark:
             return Color(red: 229.0 / 255.0, green: 234.0 / 255.0, blue: 242.0 / 255.0)
         }
     }
@@ -424,8 +517,9 @@ struct EditorChromePalette {
         case .rosePaper: return Color(red: 247.0 / 255.0, green: 238.0 / 255.0, blue: 241.0 / 255.0)
         case .sageStudio: return Color(red: 238.0 / 255.0, green: 245.0 / 255.0, blue: 240.0 / 255.0)
         case .warmSand: return Color(red: 248.0 / 255.0, green: 241.0 / 255.0, blue: 229.0 / 255.0)
-        case .monoContrast: return Color(red: 239.0 / 255.0, green: 239.0 / 255.0, blue: 239.0 / 255.0)
-        case .blue, .orange, .green, .yellow, .auroraContrast:
+        case .monoContrast: return Color(red: 246.0 / 255.0, green: 238.0 / 255.0, blue: 220.0 / 255.0) // #F6EEDC
+        case .amberShieldLight: return Color(red: 248.0 / 255.0, green: 238.0 / 255.0, blue: 220.0 / 255.0) // #F8EEDC
+        case .blue, .orange, .green, .yellow, .auroraContrast, .amberShieldDark:
             return Color(red: 239.0 / 255.0, green: 243.0 / 255.0, blue: 249.0 / 255.0)
         }
     }
@@ -436,8 +530,9 @@ struct EditorChromePalette {
         case .rosePaper: return Color(red: 235.0 / 255.0, green: 219.0 / 255.0, blue: 225.0 / 255.0)
         case .sageStudio: return Color(red: 216.0 / 255.0, green: 230.0 / 255.0, blue: 220.0 / 255.0)
         case .warmSand: return Color(red: 238.0 / 255.0, green: 224.0 / 255.0, blue: 202.0 / 255.0)
-        case .monoContrast: return Color(red: 220.0 / 255.0, green: 220.0 / 255.0, blue: 220.0 / 255.0)
-        case .blue, .orange, .green, .yellow, .auroraContrast:
+        case .monoContrast: return Color(red: 222.0 / 255.0, green: 212.0 / 255.0, blue: 190.0 / 255.0) // #DED4BE
+        case .amberShieldLight: return Color(red: 233.0 / 255.0, green: 221.0 / 255.0, blue: 198.0 / 255.0) // #E9DDC6
+        case .blue, .orange, .green, .yellow, .auroraContrast, .amberShieldDark:
             return Color(red: 218.0 / 255.0, green: 226.0 / 255.0, blue: 238.0 / 255.0)
         }
     }
@@ -448,8 +543,9 @@ struct EditorChromePalette {
         case .rosePaper: return Color(red: 229.0 / 255.0, green: 213.0 / 255.0, blue: 220.0 / 255.0)
         case .sageStudio: return Color(red: 209.0 / 255.0, green: 225.0 / 255.0, blue: 214.0 / 255.0)
         case .warmSand: return Color(red: 232.0 / 255.0, green: 218.0 / 255.0, blue: 195.0 / 255.0)
-        case .monoContrast: return Color(red: 214.0 / 255.0, green: 214.0 / 255.0, blue: 214.0 / 255.0)
-        case .blue, .orange, .green, .yellow, .auroraContrast:
+        case .monoContrast: return Color(red: 216.0 / 255.0, green: 205.0 / 255.0, blue: 180.0 / 255.0) // #D8CDB4
+        case .amberShieldLight: return Color(red: 226.0 / 255.0, green: 213.0 / 255.0, blue: 188.0 / 255.0) // #E2D5BC
+        case .blue, .orange, .green, .yellow, .auroraContrast, .amberShieldDark:
             return Color(red: 211.0 / 255.0, green: 220.0 / 255.0, blue: 234.0 / 255.0)
         }
     }
@@ -460,22 +556,32 @@ struct EditorChromePalette {
         case .rosePaper: return Color(red: 240.0 / 255.0, green: 226.0 / 255.0, blue: 231.0 / 255.0)
         case .sageStudio: return Color(red: 222.0 / 255.0, green: 234.0 / 255.0, blue: 226.0 / 255.0)
         case .warmSand: return Color(red: 242.0 / 255.0, green: 229.0 / 255.0, blue: 209.0 / 255.0)
-        case .monoContrast: return Color(red: 226.0 / 255.0, green: 226.0 / 255.0, blue: 226.0 / 255.0)
-        case .blue, .orange, .green, .yellow, .auroraContrast:
+        case .monoContrast: return Color(red: 232.0 / 255.0, green: 224.0 / 255.0, blue: 206.0 / 255.0) // #E8E0CE
+        case .amberShieldLight: return Color(red: 242.0 / 255.0, green: 233.0 / 255.0, blue: 214.0 / 255.0) // #F2E9D6
+        case .blue, .orange, .green, .yellow, .auroraContrast, .amberShieldDark:
             return Color(red: 224.0 / 255.0, green: 231.0 / 255.0, blue: 241.0 / 255.0)
         }
     }
 
+    /// Dark-appearance ink. Every pre-existing dark theme keeps the exact
+    /// neutral gray it shipped; only the low-blue theme substitutes a warm ink,
+    /// because a neutral gray has `B == R` and would break its own contract.
     private var neutralPrimaryText: Color {
-        Color(red: 232.0 / 255.0, green: 232.0 / 255.0, blue: 232.0 / 255.0) // #E8E8E8
+        accentTheme == .amberShieldDark
+            ? Color(red: 234.0 / 255.0, green: 224.0 / 255.0, blue: 204.0 / 255.0) // #EAE0CC
+            : Color(red: 232.0 / 255.0, green: 232.0 / 255.0, blue: 232.0 / 255.0) // #E8E8E8
     }
 
     private var neutralSecondaryText: Color {
-        Color(red: 179.0 / 255.0, green: 179.0 / 255.0, blue: 179.0 / 255.0) // #B3B3B3
+        accentTheme == .amberShieldDark
+            ? Color(red: 181.0 / 255.0, green: 172.0 / 255.0, blue: 156.0 / 255.0) // #B5AC9C
+            : Color(red: 179.0 / 255.0, green: 179.0 / 255.0, blue: 179.0 / 255.0) // #B3B3B3
     }
 
     private var neutralMutedText: Color {
-        Color(red: 133.0 / 255.0, green: 133.0 / 255.0, blue: 133.0 / 255.0) // #858585
+        accentTheme == .amberShieldDark
+            ? Color(red: 154.0 / 255.0, green: 148.0 / 255.0, blue: 136.0 / 255.0) // #9A9488
+            : Color(red: 133.0 / 255.0, green: 133.0 / 255.0, blue: 133.0 / 255.0) // #858585
     }
 
     /// Active dark-mode accent hue (drives primary/selection chrome + derived fills).
@@ -501,7 +607,8 @@ struct EditorChromePalette {
         case .green:  return Color(red: 31.0 / 255.0, green: 36.0 / 255.0, blue: 32.0 / 255.0)
         case .yellow: return Color(red: 36.0 / 255.0, green: 35.0 / 255.0, blue: 29.0 / 255.0)
         case .auroraContrast: return Color(red: 10.0 / 255.0, green: 16.0 / 255.0, blue: 28.0 / 255.0)
-        case .arcticBlue, .rosePaper, .sageStudio, .warmSand, .monoContrast:
+        case .amberShieldDark: return Color(red: 36.0 / 255.0, green: 32.0 / 255.0, blue: 25.0 / 255.0) // #242019
+        case .arcticBlue, .rosePaper, .sageStudio, .warmSand, .monoContrast, .amberShieldLight:
             return Color(red: 33.0 / 255.0, green: 33.0 / 255.0, blue: 33.0 / 255.0)
         }
     }
@@ -586,6 +693,33 @@ struct EditorChromePalette {
 
     var popupBorder: Color {
         accentPrimaryBorder
+    }
+
+    /// Surface for the floating popups that used to render dark chrome in both
+    /// appearances (`darkPopupSurface`). Owner, 666 follow-up: that exception
+    /// is removed — a popup that stays dark while the rest of the chrome went
+    /// light is exactly the "one surface that is far too dark" the report was
+    /// about, just one layer up.
+    ///
+    /// Dark keeps the shipped #3A3A3A for EVERY theme, so this is not
+    /// `popupBackground`: that token resolves to `neutralElevatedBackground`,
+    /// which is #3A3A3A only for the blue theme and drifts for
+    /// orange/green/yellow/aurora. White mode lands on the same light elevated
+    /// surface every other popup already uses.
+    var floatingPopupSurface: Color {
+        isWhiteModeEnabled
+            ? lightElevatedBackground
+            : Self.darkPopupSurface
+    }
+
+    /// Same rule for the handful of one-off popups that never adopted
+    /// `darkPopupSurface` and carry their own hardcoded dark literal (the
+    /// style-panel save confirmation, the frame-jump sheet). The caller hands
+    /// back its own literal so dark stays byte-identical per call site.
+    func floatingPopupSurface(replacingDark darkSurface: Color) -> Color {
+        isWhiteModeEnabled
+            ? lightElevatedBackground
+            : darkSurface
     }
 
     var accentPrimary: Color {
@@ -841,8 +975,75 @@ struct EditorChromePalette {
             : Color.white.opacity(darkWashOpacity)
     }
 
+    /// The third role a legacy `Color.white.opacity(x)` plays on a dark popup:
+    /// the 1pt outline that delimits a field or a button. `chromeInk` is tuned
+    /// for TEXT weight and lands these at 2.4:1 on a light popup, under the
+    /// 1.4.11 graphic bar, so outlines resolve to the control stroke instead.
+    /// Dark returns the literal unchanged.
+    func chromeOutline(_ darkWashOpacity: Double) -> Color {
+        isWhiteModeEnabled
+            ? subtleControlStroke
+            : Color.white.opacity(darkWashOpacity)
+    }
+
     static func inkOpacityOnLight(forWhiteWash darkWashOpacity: Double) -> Double {
         min(1.0, max(0.0, darkWashOpacity) * 0.72 + 0.22)
+    }
+
+    // MARK: - Legacy black-on-dark chrome surfaces
+    //
+    // Owner report (666, white theme): the video top rail's `Canvas` chip was
+    // "the only thing that is far too dark". Its background was written before
+    // the palette existed as a literal `Color.black.opacity(0.50)`, which is
+    // correct on the dark rail and an isolated near-black box on the light one.
+    // `chromeWash` cannot serve these: it maps a WHITE wash onto black ink, so
+    // feeding it a black literal would keep the surface dark. The static
+    // `subtleControlFill` / `surfaceRecessed` tokens already carry exactly the
+    // right white-mode value, but their DARK values (`Color.white.opacity(...)`
+    // / #1E1E1E) are not what these call sites ship today — adopting them
+    // outright would move dark pixels, the one thing this pass must not do.
+    // So the white side reuses the existing tokens and the dark side returns
+    // the shipped literal unchanged, byte for byte.
+
+    /// A chip-shaped control that sits ON editor chrome (the video top rail) or
+    /// inside a palette-backed panel: `Canvas`, `Adjust`, the canvas numeric
+    /// fields. White mode renders it as a raised light chip; the 1pt
+    /// `border` stroke is what delimits it in both appearances.
+    func chromeChipSurface(darkBlackWash: Double) -> Color {
+        isWhiteModeEnabled
+            ? subtleControlFill
+            : Color.black.opacity(darkBlackWash)
+    }
+
+    /// A nested well inside a palette-backed panel (the canvas-size editor
+    /// group). Reads as carved-in against the light panel instead of as a hole.
+    func chromeWellSurface(darkBlackWash: Double) -> Color {
+        isWhiteModeEnabled
+            ? surfaceRecessed
+            : Color.black.opacity(darkBlackWash)
+    }
+
+    /// The 1pt outline of a `chromeChipSurface` / `chromeWellSurface`. Those
+    /// fills sit within a hair of their host surface in white mode, so the
+    /// outline is the only thing that identifies the control and the 3:1
+    /// graphic bar applies to it. Dark returns the shipped `border` wash
+    /// unchanged; white mode drops the extra alpha (dark-mode tuning that
+    /// pushed `border` down to 2.4-2.6:1 on the light surfaces) and uses the
+    /// control stroke, which clears 3:1 on rail, panel, chip and well alike.
+    func chromeControlBorder(darkBorderWash: Double) -> Color {
+        isWhiteModeEnabled
+            ? subtleControlStroke
+            : border.opacity(darkBorderWash)
+    }
+
+    /// Active/selected state of a chrome chip. Dark keeps the shipped 0.72
+    /// accent wash; white mode needs the full-strength fill for the same reason
+    /// `accentPrimaryStrongFill` documents — a wash toward a light rail drops
+    /// the white label on top of it under 4.5:1.
+    var chromeChipActiveSurface: Color {
+        isWhiteModeEnabled
+            ? accentPrimaryStrongFill
+            : accentPrimary.opacity(0.72)
     }
 
     /// Subtitle/clip boundary arrows are a white body with a black rim. On a
