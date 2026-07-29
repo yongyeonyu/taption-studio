@@ -1657,7 +1657,11 @@ extension ContentViewModel {
         case "missing_video",
              WhisperRecognitionMediaSourcePreflight.Rejection.projectDocument.rawValue,
              WhisperRecognitionMediaSourcePreflight.Rejection.nonMediaDocument.rawValue,
-             WhisperRecognitionMediaSourcePreflight.Rejection.unresolvedSource.rawValue:
+             WhisperRecognitionMediaSourcePreflight.Rejection.unresolvedSource.rawValue,
+             // D-7: the open project has no usable media of its own — the same
+             // ask as any other "no usable media" refusal. The precise cause
+             // (`media_url_not_in_open_project`) stays in the log only.
+             WhisperRecognitionMediaSourcePreflight.Rejection.foreignProjectMedia.rawValue:
             detail = "Open a video before Auto Caption"
         case "model_missing":
             detail = "Download \(whisperMenuModelDisplayName(modelID)) before Auto Caption"

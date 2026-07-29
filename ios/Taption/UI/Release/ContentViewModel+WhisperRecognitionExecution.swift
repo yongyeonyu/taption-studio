@@ -264,14 +264,22 @@ extension ContentViewModel {
     /// non-audiovisual file) can never present itself as a run that started and
     /// then died at 12 %.
     ///
+    /// D-7 additionally refuses media that the OPEN project does not declare:
+    /// a project opened without its media keeps the previous session's
+    /// `selectedVideoURL` (`applyOpenedFCPXMLProject` records the primary source
+    /// only when the file exists), so Auto Caption would transcribe the previous
+    /// project's video into the currently open project.
+    ///
     /// - Returns: true when the run was rejected and must not start.
     func rejectWhisperMenuRecognitionIfMediaIsNotDecodable(
         _ recognitionSource: WhisperMenuRecognitionMediaSource,
         modelID: WhisperRecognitionModelID
     ) -> Bool {
+        let openProjectMedia = currentOpenProjectRecognitionMedia()
         guard let rejection = WhisperRecognitionMediaSourcePreflight.rejection(
             mediaURL: recognitionSource.mediaURL,
-            hasPlayerAsset: recognitionSource.playerAsset != nil
+            hasPlayerAsset: recognitionSource.playerAsset != nil,
+            openProjectMedia: openProjectMedia
         ) else {
             return false
         }
@@ -288,6 +296,12 @@ extension ContentViewModel {
                     recognitionSource.recognitionMediaSource
                 ),
                 "player_asset_present": .bool(recognitionSource.playerAsset != nil),
+                "open_project_declared_source_count": .int(
+                    openProjectMedia.declaredSourceCount
+                ),
+                "open_project_has_runtime_media": .bool(
+                    openProjectMedia.hasAttachedRuntimeMedia
+                ),
                 "status": .string("rejected")
             ]
         )
@@ -297,6 +311,20 @@ extension ContentViewModel {
             reason: rejection.rawValue
         )
         return true
+    }
+
+    /// D-7: the open timeline's media identity for the preflight. Sources come
+    /// from the open clips themselves (the same array `applyOpenedFCPXMLProject`
+    /// installs), and "runtime media attached" comes from the runtime registry
+    /// that `reconcileNLERuntimeAssets` fills — including security-scoped and
+    /// bookmark-resolved sources that a plain `FileManager.fileExists` misses.
+    func currentOpenProjectRecognitionMedia() -> WhisperRecognitionMediaSourcePreflight.OpenProjectMedia {
+        WhisperRecognitionMediaSourcePreflight.OpenProjectMedia(
+            clipSourceURLs: nleTimelineClips.map(\.sourceURL),
+            hasAttachedRuntimeMedia: nleTimelineClips.contains { clip in
+                nleRuntimeAssetByClipID[clip.id] != nil
+            }
+        )
     }
 
     func currentWhisperMenuRecognitionSource() -> WhisperMenuRecognitionMediaSource? {
