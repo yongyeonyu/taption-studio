@@ -2383,6 +2383,17 @@ extension ContentViewModel {
                 "release_terminal_route_delivers_inline": .bool(
                     releaseSettle.route.deliversInline
                 ),
+                // Which input refused reuse of the completed decode.
+                // `unobserved` means the probe never armed, so the lane cannot
+                // judge the refusal at all.
+                "release_reuse_rejection": .string(
+                    releaseSettle.reuseRejection?.rawValue ?? "unobserved"
+                ),
+                // True only when a finished decode of this exact release frame
+                // was passed over because a newer decode was running.
+                "release_reuse_completed_decode_matched_terminal": .bool(
+                    releaseSettle.completedDecodeMatchedTerminal
+                ),
                 "release_settle_stage_observed": .bool(
                     releaseSettleStageObserved
                 ),

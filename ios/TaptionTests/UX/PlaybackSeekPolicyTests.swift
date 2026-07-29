@@ -125,6 +125,203 @@ struct PlaybackSeekPolicyTests {
         ))
     }
 
+    /// D-5: the refusal reason must name exactly one input, and it must be the
+    /// same evaluation the release itself used. A diagnostic that can disagree
+    /// with the decision is worse than none.
+    @Test func terminalScrubReuseRejectionNamesTheBlockingInput() {
+        let target = CMTime(value: 121, timescale: 60)
+        let other = CMTime(value: 120, timescale: 60)
+        let loose = CMTime(value: 1, timescale: 60)
+
+        #expect(PlaybackSeekPolicy.terminalScrubReuseRejection(
+            isSeekInFlight: false,
+            completedTime: target,
+            completedTolerance: .zero,
+            terminalTime: target,
+            terminalTolerance: .zero
+        ) == .reused)
+        // The observed `awaited_active_seek` release: the identical exact frame
+        // was still decoding, so nothing finished existed to reuse.
+        #expect(PlaybackSeekPolicy.terminalScrubReuseRejection(
+            isSeekInFlight: true,
+            completedTime: nil,
+            completedTolerance: nil,
+            terminalTime: target,
+            terminalTolerance: .zero
+        ) == .seekInFlight)
+        #expect(PlaybackSeekPolicy.terminalScrubReuseRejection(
+            isSeekInFlight: false,
+            completedTime: nil,
+            completedTolerance: nil,
+            terminalTime: target,
+            terminalTolerance: .zero
+        ) == .noCompletedDecode)
+        #expect(PlaybackSeekPolicy.terminalScrubReuseRejection(
+            isSeekInFlight: false,
+            completedTime: other,
+            completedTolerance: .zero,
+            terminalTime: target,
+            terminalTolerance: .zero
+        ) == .targetMismatch)
+        #expect(PlaybackSeekPolicy.terminalScrubReuseRejection(
+            isSeekInFlight: false,
+            completedTime: target,
+            completedTolerance: loose,
+            terminalTime: target,
+            terminalTolerance: .zero
+        ) == .toleranceMismatch)
+        #expect(PlaybackSeekPolicy.terminalScrubReuseRejection(
+            isSeekInFlight: false,
+            completedTime: other,
+            completedTolerance: loose,
+            terminalTime: target,
+            terminalTolerance: .zero
+        ) == .targetAndToleranceMismatch)
+    }
+
+    /// The in-flight refusal must stay outside the "a comparison could have
+    /// saved this" bucket. Only the tolerance term is a policy choice.
+    @Test func onlyToleranceRefusalsAreAttributedToTheComparisonRule() {
+        #expect(!PlaybackSeekPolicy.TerminalScrubReuseRejection
+            .seekInFlight.isComparisonRefusal)
+        #expect(!PlaybackSeekPolicy.TerminalScrubReuseRejection
+            .noCompletedDecode.isComparisonRefusal)
+        #expect(!PlaybackSeekPolicy.TerminalScrubReuseRejection
+            .targetMismatch.isComparisonRefusal)
+        #expect(PlaybackSeekPolicy.TerminalScrubReuseRejection
+            .toleranceMismatch.isComparisonRefusal)
+        #expect(PlaybackSeekPolicy.TerminalScrubReuseRejection
+            .targetAndToleranceMismatch.isComparisonRefusal)
+    }
+
+    /// The decision and the reason are one evaluation. Every reachable input
+    /// combination must agree, or the device log stops being evidence.
+    @Test func reuseDecisionAndRejectionReasonNeverDisagree() {
+        let times: [CMTime?] = [
+            nil,
+            CMTime(value: 120, timescale: 60),
+            CMTime(value: 121, timescale: 60)
+        ]
+        let tolerances: [CMTime?] = [nil, .zero, CMTime(value: 1, timescale: 60)]
+        let terminal = CMTime(value: 121, timescale: 60)
+        var checked = 0
+        for inFlight in [false, true] {
+            for time in times {
+                for tolerance in tolerances {
+                    let canReuse =
+                        PlaybackSeekPolicy.terminalScrubCanReuseCompletedSeek(
+                            isSeekInFlight: inFlight,
+                            completedTime: time,
+                            completedTolerance: tolerance,
+                            terminalTime: terminal,
+                            terminalTolerance: .zero
+                        )
+                    let rejection =
+                        PlaybackSeekPolicy.terminalScrubReuseRejection(
+                            isSeekInFlight: inFlight,
+                            completedTime: time,
+                            completedTolerance: tolerance,
+                            terminalTime: terminal,
+                            terminalTolerance: .zero
+                        )
+                    #expect(canReuse == (rejection == .reused))
+                    checked += 1
+                }
+            }
+        }
+        #expect(checked == 18)
+    }
+
+    /// Reporting only. A finished decode of the terminal frame must still be
+    /// visible while a newer decode is in flight, and must still not be reused:
+    /// that newer decode is already moving the player off that frame.
+    @Test func completedDecodeMatchIsReportedButNeverGrantsReuse() {
+        let target = CMTime(value: 121, timescale: 60)
+
+        #expect(PlaybackSeekPolicy.terminalScrubCompletedDecodeMatchesTerminal(
+            completedTime: target,
+            completedTolerance: .zero,
+            terminalTime: target,
+            terminalTolerance: .zero
+        ))
+        #expect(!PlaybackSeekPolicy.terminalScrubCanReuseCompletedSeek(
+            isSeekInFlight: true,
+            completedTime: target,
+            completedTolerance: .zero,
+            terminalTime: target,
+            terminalTolerance: .zero
+        ))
+        #expect(!PlaybackSeekPolicy.terminalScrubCompletedDecodeMatchesTerminal(
+            completedTime: CMTime(value: 120, timescale: 60),
+            completedTolerance: .zero,
+            terminalTime: target,
+            terminalTolerance: .zero
+        ))
+    }
+
+    /// Pins the tolerance comparison to exact equality, including the
+    /// direction a future narrowing would relax first.
+    ///
+    /// "Completed is stricter than or equal to the terminal request" is
+    /// logically sound — a frame inside the tighter window is inside the looser
+    /// one around the same target — but it is unreachable in the timeline
+    /// scrub path (both sides are always `CMTime.zero`, pinned below) and
+    /// bought nothing on the observed slow releases, whose refusal was an
+    /// in-flight decode. Relaxing it therefore adds a reuse route no measured
+    /// release can take, so it must be a deliberate edit that changes this
+    /// expectation, not a quiet one.
+    @Test func stricterCompletedToleranceStillRefusesReuse() {
+        let target = CMTime(value: 121, timescale: 60)
+
+        #expect(PlaybackSeekPolicy.terminalScrubReuseRejection(
+            isSeekInFlight: false,
+            completedTime: target,
+            completedTolerance: .zero,
+            terminalTime: target,
+            terminalTolerance: CMTime(value: 1, timescale: 60)
+        ) == .toleranceMismatch)
+        #expect(!PlaybackSeekPolicy.terminalScrubCanReuseCompletedSeek(
+            isSeekInFlight: false,
+            completedTime: target,
+            completedTolerance: .zero,
+            terminalTime: target,
+            terminalTolerance: CMTime(value: 1, timescale: 60)
+        ))
+    }
+
+    /// Why the tolerance term can never be the refusal in the timeline scrub
+    /// path: preview and release both derive their tolerance from
+    /// `timelineScrubRequiresExactSeek`, which is unconditionally exact, so
+    /// both sides are always `CMTime.zero`. Narrowing that comparison cannot
+    /// convert any observed slow release.
+    @Test func timelineScrubToleranceIsAlwaysZeroOnBothSidesOfTheComparison() {
+        for fps in [23.976, 24, 25, 29.97, 30, 50, 59.94, 60] as [Double] {
+            let preview = PlaybackSeekPolicy.tolerance(
+                exact: PlaybackSeekPolicy.timelineScrubRequiresExactSeek(
+                    finished: false
+                ),
+                fps: fps,
+                displayFPS: 120
+            )
+            let release = PlaybackSeekPolicy.tolerance(
+                exact: PlaybackSeekPolicy.timelineScrubRequiresExactSeek(
+                    finished: true
+                ),
+                fps: fps,
+                displayFPS: 120
+            )
+            #expect(CMTimeCompare(preview, .zero) == 0)
+            #expect(CMTimeCompare(release, .zero) == 0)
+            #expect(PlaybackSeekPolicy.terminalScrubReuseRejection(
+                isSeekInFlight: false,
+                completedTime: CMTime(value: 121, timescale: 60),
+                completedTolerance: preview,
+                terminalTime: CMTime(value: 121, timescale: 60),
+                terminalTolerance: release
+            ) == .reused)
+        }
+    }
+
     /// A prime must never repeat work the decoder already owns, and must take
     /// the same preempt decision the release would take later.
     @Test func releaseSeekPrimingAdoptsOrPreemptsTheDecoderItFinds() {

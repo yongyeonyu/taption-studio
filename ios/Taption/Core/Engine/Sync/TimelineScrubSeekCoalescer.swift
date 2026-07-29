@@ -259,6 +259,18 @@ nonisolated enum TimelineTerminalScrubSeekRoute: String, Equatable, Sendable {
 nonisolated struct TimelineTerminalScrubSeekSettleRecord: Equatable, Sendable {
     /// Which finish path serviced the release.
     var route: TimelineTerminalScrubSeekRoute = .none
+    /// Which input refused reuse of the completed decode at finger-up.
+    ///
+    /// `nil` means the record was never opened, which is why it is not folded
+    /// into the enum: an unarmed probe must read as unobserved, never as a
+    /// verdict. Non-`nil` values are taken under the same lock as `route`, so
+    /// the reason and the route always describe one release.
+    var reuseRejection: PlaybackSeekPolicy.TerminalScrubReuseRejection?
+    /// Whether a finished decode of this exact terminal frame existed anyway,
+    /// ignoring the in-flight guard. Only meaningful when `reuseRejection` is
+    /// `seek_in_flight`; that combination is the sole case where relaxing the
+    /// guard could have saved a decode.
+    var completedDecodeMatchedTerminal = false
     /// AVPlayer's own completion verdict for the resolving seek.
     var completed = false
     /// Finger-up, taken as `finishScrubSeek` is entered.

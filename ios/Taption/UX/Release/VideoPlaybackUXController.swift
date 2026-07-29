@@ -328,10 +328,14 @@ final class VideoPlaybackUXController {
     /// describing two different releases.
     private func beginTerminalScrubSeekSettleLocked(
         route: TimelineTerminalScrubSeekRoute,
+        reuseRejection: PlaybackSeekPolicy.TerminalScrubReuseRejection,
+        completedDecodeMatchedTerminal: Bool,
         requestUptime: TimeInterval
     ) {
         scrubSeekDebugTerminalSettle = TimelineTerminalScrubSeekSettleRecord(
             route: route,
+            reuseRejection: reuseRejection,
+            completedDecodeMatchedTerminal: completedDecodeMatchedTerminal,
             completed: false,
             requestUptime: requestUptime,
             decoderIssueUptime: 0,
@@ -598,6 +602,8 @@ final class VideoPlaybackUXController {
             scrubSeekLock.lock()
             beginTerminalScrubSeekSettleLocked(
                 route: .playerUnavailable,
+                reuseRejection: .noCompletedDecode,
+                completedDecodeMatchedTerminal: false,
                 requestUptime: terminalRequestUptime
             )
             scrubSeekLock.unlock()
@@ -629,13 +635,26 @@ final class VideoPlaybackUXController {
             terminalTime: request.time,
             terminalTolerance: request.tolerance
         )
-        reusesCompletedSeek = PlaybackSeekPolicy.terminalScrubCanReuseCompletedSeek(
+        // One evaluation answers both the decision and the reason it took, so a
+        // logged refusal can never name an input the release did not consult.
+        let reuseRejection = PlaybackSeekPolicy.terminalScrubReuseRejection(
             isSeekInFlight: isScrubSeekInFlight,
             completedTime: completedScrubSeek?.time,
             completedTolerance: completedScrubSeek?.tolerance,
             terminalTime: request.time,
             terminalTolerance: request.tolerance
         )
+        reusesCompletedSeek = reuseRejection == .reused
+        #if DEBUG
+        // Read before the branches below clear `completedScrubSeek`.
+        let completedDecodeMatchedTerminal =
+            PlaybackSeekPolicy.terminalScrubCompletedDecodeMatchesTerminal(
+                completedTime: completedScrubSeek?.time,
+                completedTolerance: completedScrubSeek?.tolerance,
+                terminalTime: request.time,
+                terminalTolerance: request.tolerance
+            )
+        #endif
         if reusesCompletedSeek {
             #if DEBUG
             scrubSeekDebugCompletedReuseCount += 1
@@ -702,6 +721,8 @@ final class VideoPlaybackUXController {
                 issuesNewSeek: shouldIssueSeek,
                 reusesPrimedSeek: reusesPrimedSeek
             ),
+            reuseRejection: reuseRejection,
+            completedDecodeMatchedTerminal: completedDecodeMatchedTerminal,
             requestUptime: terminalRequestUptime
         )
         #else
