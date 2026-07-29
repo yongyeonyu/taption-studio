@@ -269,4 +269,38 @@ struct PlaybackSeekPolicyTests {
             )
         )
     }
+
+    /// 664 field regression. Every discrete seek — project-open restore,
+    /// timeline tap, transport boundary jump, frame jump — must publish its
+    /// committed frame on the narrow live-position bus, because that bus is the
+    /// retained render clock's only paused time anchor. The two scrub arms must
+    /// NOT publish again: the coalesced tick and the release both already put
+    /// that exact frame on the bus, and a second publish moves every retained
+    /// CALayer twice for one finger sample.
+    @Test func onlyDiscreteSeeksPublishTheCommittedFrameOnTheLivePositionBus() {
+        #expect(
+            PlaybackSeekPolicy.discreteSeekPublishesLivePosition(
+                usesScrubCoalescing: false,
+                finishesScrubCoalescing: false
+            )
+        )
+        #expect(
+            !PlaybackSeekPolicy.discreteSeekPublishesLivePosition(
+                usesScrubCoalescing: true,
+                finishesScrubCoalescing: false
+            )
+        )
+        #expect(
+            !PlaybackSeekPolicy.discreteSeekPublishesLivePosition(
+                usesScrubCoalescing: false,
+                finishesScrubCoalescing: true
+            )
+        )
+        #expect(
+            !PlaybackSeekPolicy.discreteSeekPublishesLivePosition(
+                usesScrubCoalescing: true,
+                finishesScrubCoalescing: true
+            )
+        )
+    }
 }

@@ -1310,6 +1310,31 @@ extension ContentViewModel {
             // duplicate root publish so a scrub release commits videoState once.
             videoState = targetState
         }
+        // IMPORTANT!! A discrete seek must reach the SAME narrow live-position
+        // bus every drag input uses. That bus is the retained render clock's
+        // only paused time anchor, so without this publish the video jumps to
+        // the target while ruler, waveform, clips and subtitle lanes keep
+        // presenting the pre-seek frame until an unrelated SwiftUI relayout
+        // re-anchors them. 664 device evidence (`timeline_seek_settle_frame_sync`,
+        // which never reads the video lane): `transport_next_boundary` 267 ms,
+        // `transport_previous_boundary` 260 ms, `transport_frame_jump` 418 ms
+        // and a 1033 ms timeout with every lane still on the pre-seek frame,
+        // plus a project-open restore that left the lanes on frame 0 while the
+        // player held the restored frame.
+        //
+        // Exactly one publish per discrete seek — never per input frame. The
+        // coalesced drag arm returned above, and a scrub release already
+        // published this identical frame through previewTimelinePosition.
+        if PlaybackSeekPolicy.discreteSeekPublishesLivePosition(
+            usesScrubCoalescing: usesScrubCoalescing,
+            finishesScrubCoalescing: finishesScrubCoalescing
+        ) {
+            publishLivePlaybackPosition(
+                targetState,
+                force: true,
+                reason: "discrete_seek_commit"
+            )
+        }
     }
 
     func syncTimelineNavigationSelection(targetFrame: Int, allowEdgeFallback: Bool = true) {

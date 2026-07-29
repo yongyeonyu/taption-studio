@@ -652,6 +652,79 @@ final class TimelinePlaybackSeekLaneFrameSyncTests: XCTestCase {
         }
     }
 
+    /// 664 root cause. The lanes' only paused time anchor is the narrow
+    /// live-position bus, and the discrete-seek arm of `seek(toFrame:)` was the
+    /// one seek path that never wrote to it: the player and the video-preview
+    /// lane took the target instantly while `subtitle_frame_track`,
+    /// `waveform_clip_overlay` and `waveform_panel` kept presenting the
+    /// pre-seek frame (`timeline_seek_settle_frame_sync` recorded 260-1033 ms
+    /// unsettled for `transport_next_boundary`, `transport_previous_boundary`,
+    /// `transport_frame_jump` and the project-open restore).
+    ///
+    /// The publish must live AFTER the coalesced-drag arm returns, so a drag
+    /// input frame can never pay for a second publish.
+    func testDiscreteSeekPublishesItsCommittedFrameOnTheLivePositionBus() throws {
+        let playback = try sourceText(
+            "Taption/UI/Release/ContentViewModel+Playback.swift"
+        )
+        let publishRange = try XCTUnwrap(
+            playback.range(
+                of: "PlaybackSeekPolicy.discreteSeekPublishesLivePosition("
+            ),
+            "the discrete seek arm must publish its committed frame"
+        )
+        XCTAssertTrue(
+            playback.contains("reason: \"discrete_seek_commit\""),
+            "the publish must name itself in the position-publisher log"
+        )
+        let coalescedScrub = try XCTUnwrap(
+            playback.range(of: "playbackController.scrubSeek(")
+        )
+        XCTAssertTrue(
+            coalescedScrub.upperBound < publishRange.lowerBound,
+            "the coalesced drag arm returns before the discrete publish; a "
+                + "drag input frame must never publish twice"
+        )
+        let commit = try XCTUnwrap(
+            playback.range(of: "videoState = targetState")
+        )
+        XCTAssertTrue(
+            commit.upperBound < publishRange.lowerBound,
+            "the bus must carry the frame the model just committed"
+        )
+    }
+
+    /// Reporting-only classification for the same defect: a lane mismatch
+    /// sampled while a discrete seek is still unsettled is that seek's target
+    /// not yet adopted, and must be named instead of read as anonymous skew.
+    /// It may never soften the verdict.
+    func testSurfaceSyncRecordNamesAnUnsettledSeekWithoutExcusingIt() throws {
+        let source = try sourceText(
+            "Taption/UI/Release/TimelineTrackHostView.swift"
+        )
+        let ledger = try XCTUnwrap(
+            source.range(of: "final class TimelineRetainedLaneFrameSyncLedger")
+        )
+        let body = String(source[ledger.lowerBound ..< source.endIndex])
+        XCTAssertTrue(body.contains("\"seek_settle_window_open\""))
+        XCTAssertTrue(body.contains("\"seek_settle_open_target_frame\""))
+        // An excluded video lane must be readable without a source lookup:
+        // its own age is already in `lane_ages_ms`, the window is here.
+        XCTAssertTrue(
+            body.contains("\"video_preview_lane_freshness_window_ms\"")
+        )
+        let synchronized = try XCTUnwrap(
+            body.range(of: "let isSynchronized = isComparable")
+        )
+        let verdict = String(
+            body[synchronized.lowerBound ..< body.endIndex]
+        ).prefix(600)
+        XCTAssertFalse(
+            verdict.contains("seekSettleWindowIsOpen"),
+            "an open settle window may never enter the pass/fail verdict"
+        )
+    }
+
     func testLaneLedgerRecordCarriesThePlaybackAndSeekFields() throws {
         let source = try sourceText(
             "Taption/UI/Release/TimelineTrackHostView.swift"

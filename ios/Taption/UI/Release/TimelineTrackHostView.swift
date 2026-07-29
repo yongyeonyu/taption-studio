@@ -2900,6 +2900,15 @@ final class TimelineRetainedLaneFrameSyncLedger {
                         now: now
                     )
                 ),
+                // `outside_freshness_window` is the most common exclusion, and
+                // 664 had no way to tell "the preview is legitimately silent
+                // because no seek belongs to this moment" from "the window is
+                // too tight to ever compare a real drag". The window itself is
+                // now in the record next to the lane's own age in
+                // `lane_ages_ms`, so that reading needs no source lookup.
+                "video_preview_lane_freshness_window_ms": .double(
+                    round2(Self.videoPreviewLaneFreshnessWindow * 1_000)
+                ),
                 "playback_observed_player_frame": .int(observedPlayerFrame),
                 "playback_observed_player_frame_semantics": .string(
                     "avplayer_timebase_sample_not_displayed_frame"
@@ -2958,6 +2967,16 @@ final class TimelineRetainedLaneFrameSyncLedger {
                 "seek_settle_timeout_count": .int(seekSettleTimeoutCount),
                 "seek_settle_lane_span_max": .int(seekSettleLaneSpanMax),
                 "seek_settle_lane_ms_max": .double(seekSettleLaneMsMax),
+                // 664 field reading aid, reporting only. A mismatch sampled
+                // while a discrete seek is still unsettled is a lane that has
+                // not adopted that seek's target yet — not an anonymous skew.
+                // Both fields are read from state the settle window already
+                // owns, and neither enters `surface_frame_match`, so a stale
+                // lane still fails exactly as before.
+                "seek_settle_window_open": .bool(seekSettleWindowIsOpen),
+                "seek_settle_open_target_frame": .int(
+                    seekSettleWindowIsOpen ? seekSettleTargetFrame : -1
+                ),
                 "is_interaction_active": .bool(
                     BackgroundAnalysisInteractionGate.shared.isInteractionActive
                 ),

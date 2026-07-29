@@ -123,6 +123,32 @@ enum PlaybackSeekPolicy {
         return .issueNewSeek
     }
 
+    /// Whether this seek must hand its committed frame to the narrow live
+    /// position bus (`playTimePublisher`).
+    ///
+    /// The retained render clock's ONLY paused time source is the anchor
+    /// written by that bus (`TimelineRenderClock.currentSampledTime` returns
+    /// `fallbackTime` while paused). A seek that moves AVPlayer without
+    /// publishing therefore leaves ruler, waveform, clip and subtitle lanes
+    /// presenting the pre-seek frame until an unrelated SwiftUI relayout
+    /// happens to re-anchor them.
+    ///
+    /// - Coalesced drag ticks (`usesScrubCoalescing`) already published the
+    ///   identical frame in the same input callback; republishing would move
+    ///   every retained CALayer twice for one finger sample.
+    /// - A scrub release (`finishesScrubCoalescing`) ran
+    ///   `previewTimelinePosition(toFrame:)` first, which published that exact
+    ///   committed frame.
+    /// Everything else — project-open restore, timeline tap, `<<`/`>>`, frame
+    /// jump, transport boundary jump — is a discrete seek that has no other
+    /// publisher, and must publish exactly once.
+    static func discreteSeekPublishesLivePosition(
+        usesScrubCoalescing: Bool,
+        finishesScrubCoalescing: Bool
+    ) -> Bool {
+        !usesScrubCoalescing && !finishesScrubCoalescing
+    }
+
     /// Whether the finger-up actually consumed the primed decode.
     ///
     /// Fail-closed accounting: a release that had to preempt or start a fresh
