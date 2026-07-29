@@ -1452,6 +1452,12 @@ extension ContentViewModel {
             )
         }
 
+        logBetaDeviceTestSTTCueAttrition(
+            workflow: workflow,
+            modelID: modelID,
+            finalSubtitleCount: subtitles.filter { !$0.isGap }.count,
+            proofLogger: proofLogger
+        )
         let anomalies = betaDeviceTestTimelineAnomalies()
         let passed = assertionFailureCount == 0 && anomalies.isEmpty
         var completedFields = betaDeviceTestFields(configuration: configuration)
@@ -2025,6 +2031,12 @@ extension ContentViewModel {
             }
         }
 
+        logBetaDeviceTestSTTCueAttrition(
+            workflow: workflow,
+            modelID: modelID,
+            finalSubtitleCount: recognizedSubtitleCount,
+            proofLogger: proofLogger
+        )
         let anomalies = betaDeviceTestTimelineAnomalies()
         let passed = assertionFailureCount == 0 && anomalies.isEmpty
         var completedFields = betaDeviceTestFields(configuration: configuration)
@@ -2056,6 +2068,82 @@ extension ContentViewModel {
         proofLogger.log("beta_device_test_stt_apple_recognition_completed", fields: completedFields)
         logAutomation("beta_device_test_completed", fields: completedFields)
         proofLogger.log("beta_device_test_completed", fields: completedFields)
+    }
+
+    /// Names the pipeline stage that took a recognition run's cue count to its
+    /// final value, so a zero is never an unexplained zero.
+    ///
+    /// 664 needed a human to read three separate records to learn that the
+    /// Whisper lane's single decoded cue survived the timing policy
+    /// (`input_cue_count=1 → output_cue_count=1`) and was then dropped by the
+    /// R2 silence/hallucination filter (`dropped_row_count=1, kept_row_count=0`)
+    /// — a DEFENSIBLE drop over a near-silent synthetic fixture, not a loss
+    /// bug. The filter record carries no job id and did not amend the window
+    /// probe, so nothing in the log connected the drop to the empty result.
+    /// This record states the attribution directly; it does not change any
+    /// product behaviour, and a legitimate drop stays a legitimate drop.
+    func logBetaDeviceTestSTTCueAttrition(
+        workflow: String,
+        modelID: WhisperRecognitionModelID,
+        finalSubtitleCount: Int,
+        proofLogger: BetaDeviceTestFileEventLogger
+    ) {
+        let timingRecords = Self.betaDeviceTestCurrentSessionAutomationRecords(
+            events: ["subtitle_timing_policy_probe"]
+        )
+        let filterRecords = Self.betaDeviceTestCurrentSessionAutomationRecords(
+            events: ["whisper_r2_hallucination_filter"]
+        )
+        let probeRecords = Self.betaDeviceTestCurrentSessionAutomationRecords(
+            events: [STTWindowAccuracyProbe.event]
+        )
+        func intValue(_ record: [String: Any]?, _ key: String) -> Int {
+            ((record?[key] as? NSNumber)?.intValue) ?? 0
+        }
+        let timing = timingRecords.last
+        let filter = filterRecords.last
+        let decodedCueCount = probeRecords.reduce(0) { total, record in
+            total + intValue(record, "produced_cue_count")
+        }
+        let timingInput = intValue(timing, "input_cue_count")
+        let timingOutput = intValue(timing, "output_cue_count")
+        let timingMergedAway = intValue(timing, "merged_away_cue_count")
+        let filterDropped = intValue(filter, "dropped_row_count")
+        let filterKept = intValue(filter, "kept_row_count")
+
+        // First stage, in pipeline order, that removed the last surviving cue.
+        let attribution: String
+        if finalSubtitleCount > 0 {
+            attribution = "no_attrition"
+        } else if timingInput == 0 && decodedCueCount == 0 {
+            attribution = "decoder_produced_no_cues"
+        } else if timingOutput == 0 {
+            attribution = "subtitle_timing_policy"
+        } else if filterDropped > 0 && filterKept == 0 {
+            attribution = "r2_hallucination_filter"
+        } else {
+            attribution = "post_filter_publish_or_apply"
+        }
+        let fields: [String: AutomationLogValue] = [
+            "workflow": .string(workflow),
+            "model_id": .string(modelID.rawValue),
+            "decoded_cue_count": .int(decodedCueCount),
+            "timing_policy_input_cue_count": .int(timingInput),
+            "timing_policy_output_cue_count": .int(timingOutput),
+            "timing_policy_merged_away_cue_count": .int(timingMergedAway),
+            "r2_filter_dropped_row_count": .int(filterDropped),
+            "r2_filter_kept_row_count": .int(filterKept),
+            "r2_filter_record_present": .bool(filter != nil),
+            "final_subtitle_count": .int(finalSubtitleCount),
+            "zero_result_attributed_stage": .string(attribution),
+            // A drop by the silence filter over a fixture with no real speech
+            // is the filter working, so it is reported as an explained zero
+            // rather than a failure.
+            "zero_result_is_explained": .bool(attribution != "post_filter_publish_or_apply"),
+            "status": .string(finalSubtitleCount > 0 ? "ok" : "zero_result_attributed")
+        ]
+        logAutomation("stt_cue_attrition_summary", fields: fields)
+        proofLogger.log("stt_cue_attrition_summary", fields: fields)
     }
 
     nonisolated static func betaDeviceTestSpeechAuthorizationLabel(
