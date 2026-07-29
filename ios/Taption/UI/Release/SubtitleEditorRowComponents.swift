@@ -446,7 +446,11 @@ extension SubtitleEditorRowView {
             .font(
                 .system(
                     size: EditorTextScaleMetrics.editorFontSize(for: editorInterfaceSettings),
-                    weight: .regular,
+                    // Owner (07-30): the overlay covers the edit-mode selected
+                    // row, so it follows the same bold emphasis as the row text
+                    // underneath — otherwise the weight would visibly flip when
+                    // the overlay appears.
+                    weight: subtitleTextFontWeight,
                     design: .default
                 )
             )
@@ -677,7 +681,8 @@ extension SubtitleEditorRowView {
         .font(
             .system(
                 size: EditorTextScaleMetrics.editorFontSize(for: editorInterfaceSettings),
-                weight: .regular,
+                // Owner (07-30): edit-mode selected row renders bold.
+                weight: subtitleTextFontWeight,
                 design: .default
             )
         )
@@ -709,24 +714,51 @@ extension SubtitleEditorRowView {
         return displayIndex.isMultiple(of: 2) ? Color.clear : editorInterfaceSettings.palette.rowAlternateFill
     }
 
-    var timeTagColor: Color {
-        color(
-            for: SubtitleEditorRowColorPolicy.timeTagRole(
-                isTimingOverlapping: isTimingOverlapping,
-                hasUnsavedTimingChange: hasUnsavedTimingChange,
-                isGap: segment.isGap
-            )
+    // Owner (07-30, build 668 sweep): edit-mode row emphasis. Selected row =
+    // bold subtitle text + bold time tags; non-selected rows = muted gray base
+    // ink. Pure style — selection, focus and caret behaviour are untouched, and
+    // normal mode resolves `.standard` (today's weights and inks exactly).
+    var editModeRowEmphasis: SubtitleEditorEditModeRowEmphasisPolicy.RowEmphasis {
+        SubtitleEditorEditModeRowEmphasisPolicy.emphasis(
+            usesEditModeRowPresentation: usesEditModeRowPresentation,
+            selectionChromeRole: selectionChromeRole
         )
     }
 
-    var subtitleTextColor: Color {
-        color(
-            for: SubtitleEditorRowColorPolicy.subtitleTextRole(
-                isTimingOverlapping: isTimingOverlapping,
-                hasUnsavedTextChange: hasUnsavedTextChange,
-                hasRecognizedVoiceInputText: VoiceInputPlaceholderPolicy.isRecognizedTranscript(segment)
-            )
+    var subtitleTextFontWeight: Font.Weight {
+        SubtitleEditorEditModeRowEmphasisPolicy.rendersBoldText(editModeRowEmphasis)
+            ? .bold
+            : .regular
+    }
+
+    var timeTagFontWeight: Font.Weight {
+        SubtitleEditorEditModeRowEmphasisPolicy.rendersBoldTimeTags(editModeRowEmphasis)
+            ? .bold
+            : .semibold
+    }
+
+    var timeTagColor: Color {
+        let role = SubtitleEditorRowColorPolicy.timeTagRole(
+            isTimingOverlapping: isTimingOverlapping,
+            hasUnsavedTimingChange: hasUnsavedTimingChange,
+            isGap: segment.isGap
         )
+        if SubtitleEditorEditModeRowEmphasisPolicy.usesMutedInk(editModeRowEmphasis, role: role) {
+            return editorInterfaceSettings.palette.mutedText
+        }
+        return color(for: role)
+    }
+
+    var subtitleTextColor: Color {
+        let role = SubtitleEditorRowColorPolicy.subtitleTextRole(
+            isTimingOverlapping: isTimingOverlapping,
+            hasUnsavedTextChange: hasUnsavedTextChange,
+            hasRecognizedVoiceInputText: VoiceInputPlaceholderPolicy.isRecognizedTranscript(segment)
+        )
+        if SubtitleEditorEditModeRowEmphasisPolicy.usesMutedInk(editModeRowEmphasis, role: role) {
+            return editorInterfaceSettings.palette.mutedText
+        }
+        return color(for: role)
     }
 
     /// R5 — the grey/dotted low-confidence review treatment applies only to an
@@ -817,7 +849,9 @@ extension SubtitleEditorRowView {
             // to "…" (owner 349). The -2 is applied only to the glyph; the cell
             // width still derives from the full timeTagFontSize, so the smaller
             // digits gain headroom.
-            .font(.system(size: timeTagFontSize - 2, weight: .semibold, design: .monospaced))
+            // Owner (07-30): edit-mode selected row bolds the time tags too
+            // ("타임태그까지 볼드"); every other case keeps semibold.
+            .font(.system(size: timeTagFontSize - 2, weight: timeTagFontWeight, design: .monospaced))
             .monospacedDigit()
             .foregroundStyle(timeTagColor)
             .frame(width: timeTagCellWidth, alignment: .center)

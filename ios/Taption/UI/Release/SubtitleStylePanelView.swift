@@ -10,8 +10,6 @@ struct SubtitleStylePopupView: View {
     let showsVideoWithSubtitlesExport: Bool
     let showsCustomFontImport: Bool
     let showsIconAlignment: Bool
-    let currentVideoName: String
-    let currentVideoResolution: CGSize
     let isSubtitleVideoExportInProgress: Bool
     let subtitleVideoExportOperation: SubtitleVideoExportProgressOperation?
     let onPurchase: () -> Void
@@ -36,7 +34,6 @@ struct SubtitleStylePopupView: View {
 
     @State var draft: SubtitleStyleSettings
     @State var selectedTab: StyleTab = .text
-    @State var subtitleVideoExportWidthSelection: SubtitleVideoExportWidthSelection
     @State var avatarLibrarySnapshot = SpeakerAvatarLibrarySnapshot()
     @State var activeAvatarLibrarySpeakerIndex: Int?
     @State var pendingAvatarImportSpeakerIndex: Int?
@@ -61,8 +58,6 @@ struct SubtitleStylePopupView: View {
         showsVideoWithSubtitlesExport: Bool = true,
         showsCustomFontImport: Bool = true,
         showsIconAlignment: Bool = true,
-        currentVideoName: String = "",
-        currentVideoResolution: CGSize = .zero,
         isSubtitleVideoExportInProgress: Bool = false,
         subtitleVideoExportOperation: SubtitleVideoExportProgressOperation? = nil,
         showsUHD: Bool? = nil,
@@ -92,8 +87,6 @@ struct SubtitleStylePopupView: View {
         self.showsVideoWithSubtitlesExport = showsVideoWithSubtitlesExport
         self.showsCustomFontImport = showsCustomFontImport
         self.showsIconAlignment = showsIconAlignment
-        self.currentVideoName = currentVideoName
-        self.currentVideoResolution = currentVideoResolution
         self.isSubtitleVideoExportInProgress = isSubtitleVideoExportInProgress
         self.subtitleVideoExportOperation = subtitleVideoExportOperation
         self.onPurchase = onPurchase
@@ -111,16 +104,6 @@ struct SubtitleStylePopupView: View {
         self.onSetSpeakerLearningEnabled = onSetSpeakerLearningEnabled
         self.onForgetLearnedSpeakerVoices = onForgetLearnedSpeakerVoices
         _draft = State(initialValue: settings.normalized)
-        let initialVideoWidth = max(Int(currentVideoResolution.width.rounded()), 0)
-        let initialWidthSelection: SubtitleVideoExportWidthSelection
-        if initialVideoWidth > 0 {
-            initialWidthSelection = .matchLoadedVideo
-        } else {
-            initialWidthSelection = isPremiumActive ? .fhd : .hd
-        }
-        _subtitleVideoExportWidthSelection = State(
-            initialValue: initialWidthSelection
-        )
         #if DEBUG
         if let forcedTab = Self.forcedInitialStyleTab() {
             _selectedTab = State(initialValue: forcedTab)
@@ -780,13 +763,6 @@ enum StyleTab: String, CaseIterable {
             return AppUIStrings.subtitleStyleSpeakerTabTitle
         }
     }
-}
-
-enum SubtitleVideoExportWidthSelection: String, CaseIterable {
-    case matchLoadedVideo = "match_loaded_video"
-    case hd
-    case fhd
-    case uhd
 }
 
 private struct TransparentCheckerboardView: View {

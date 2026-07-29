@@ -421,4 +421,97 @@ struct SubtitleEditorRowPresentationPolicyTests {
             )
         }
     }
+
+    // MARK: - Owner (07-30, build 668): edit-mode row emphasis
+
+    /// "편집모드에서 자막에디터 셀렉트 된 자막을 타임태그까지 볼드로" — the
+    /// selected row (plain or overlap-selected) bolds both the subtitle text
+    /// and the time tags, and its ink is never dimmed.
+    @Test func EditModeSelectedRowBoldsTextAndTimeTags() {
+        for chromeRole in [
+            SubtitleEditorRowSelectionChromeRole.selected,
+            .overlapSelected
+        ] {
+            let emphasis = SubtitleEditorEditModeRowEmphasisPolicy.emphasis(
+                usesEditModeRowPresentation: true,
+                selectionChromeRole: chromeRole
+            )
+            #expect(emphasis == .highlighted)
+            #expect(SubtitleEditorEditModeRowEmphasisPolicy.rendersBoldText(emphasis))
+            #expect(SubtitleEditorEditModeRowEmphasisPolicy.rendersBoldTimeTags(emphasis))
+            #expect(
+                !SubtitleEditorEditModeRowEmphasisPolicy.usesMutedInk(emphasis, role: .base)
+            )
+        }
+    }
+
+    /// "비활성화 자막은 회색으로 변경" — a non-selected edit-mode row dims its
+    /// plain base ink to the muted gray, but never bolds, and never overrides
+    /// the semantic accents (overlap / unsaved / recognized-voice / silence).
+    @Test func EditModeNonSelectedRowDimsOnlyTheBaseInk() {
+        for chromeRole in [
+            SubtitleEditorRowSelectionChromeRole.none,
+            .overlapDimmed
+        ] {
+            let emphasis = SubtitleEditorEditModeRowEmphasisPolicy.emphasis(
+                usesEditModeRowPresentation: true,
+                selectionChromeRole: chromeRole
+            )
+            #expect(emphasis == .dimmed)
+            #expect(!SubtitleEditorEditModeRowEmphasisPolicy.rendersBoldText(emphasis))
+            #expect(!SubtitleEditorEditModeRowEmphasisPolicy.rendersBoldTimeTags(emphasis))
+            #expect(
+                SubtitleEditorEditModeRowEmphasisPolicy.usesMutedInk(emphasis, role: .base)
+            )
+            for semanticRole in [
+                SubtitleEditorRowTextRole.overlap,
+                .unsavedTiming,
+                .unsavedText,
+                .recognizedVoiceInputText,
+                .silenceTimeTag
+            ] {
+                #expect(
+                    !SubtitleEditorEditModeRowEmphasisPolicy.usesMutedInk(
+                        emphasis,
+                        role: semanticRole
+                    )
+                )
+            }
+        }
+    }
+
+    /// Owner scoped the change to edit mode only ("편집모드에서") — NORMAL mode
+    /// answers `.standard` for every selection state, which maps to today's
+    /// weights and inks: no bold, no muted override, for any text role.
+    @Test func NormalModeRowsKeepTodaysWeightsAndInks() {
+        for chromeRole in [
+            SubtitleEditorRowSelectionChromeRole.none,
+            .selected,
+            .overlapDimmed,
+            .overlapSelected
+        ] {
+            let emphasis = SubtitleEditorEditModeRowEmphasisPolicy.emphasis(
+                usesEditModeRowPresentation: false,
+                selectionChromeRole: chromeRole
+            )
+            #expect(emphasis == .standard)
+            #expect(!SubtitleEditorEditModeRowEmphasisPolicy.rendersBoldText(emphasis))
+            #expect(!SubtitleEditorEditModeRowEmphasisPolicy.rendersBoldTimeTags(emphasis))
+            for textRole in [
+                SubtitleEditorRowTextRole.base,
+                .silenceTimeTag,
+                .overlap,
+                .unsavedTiming,
+                .unsavedText,
+                .recognizedVoiceInputText
+            ] {
+                #expect(
+                    !SubtitleEditorEditModeRowEmphasisPolicy.usesMutedInk(
+                        emphasis,
+                        role: textRole
+                    )
+                )
+            }
+        }
+    }
 }
