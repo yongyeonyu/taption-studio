@@ -75,12 +75,23 @@ nonisolated enum KeyboardNavigationOverlayPolicy {
     // sub-pixel noise that can trigger unnecessary state churn.
     static let dragUpdateMinimumDelta: CGFloat = 0.01
 
+    /// Owner (2026-07-29): resuming from the edit-exit retention hold is a
+    /// real transfer too. The canonical session is already gone, so
+    /// `hasCurrentEditingTarget` is false, but the hidden retention field is
+    /// holding the software keyboard up — taking the no-preserve path there
+    /// would leave the hold flagged as a post-exit residue after a new session
+    /// started. Preserving routes it through the same handoff a row-to-row
+    /// transfer uses, which retires the hold and marks the incoming row as
+    /// keyboard-preserving.
     static func shouldPreserveKeyboardForTextEditingTransfer(
         hasCurrentEditingTarget: Bool,
-        controllerRoutesSpecialNavigationToTextEditing: Bool
+        controllerRoutesSpecialNavigationToTextEditing: Bool,
+        hasRetainedSoftwareKeyboardFromEditing: Bool = false
     ) -> Bool {
         let _ = logKeyboardLifecycleFunction()
-        return hasCurrentEditingTarget || controllerRoutesSpecialNavigationToTextEditing
+        return hasCurrentEditingTarget
+            || controllerRoutesSpecialNavigationToTextEditing
+            || hasRetainedSoftwareKeyboardFromEditing
     }
 
     static func focusedTimelineSubtitleID(

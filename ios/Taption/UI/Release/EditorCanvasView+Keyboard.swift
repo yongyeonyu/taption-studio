@@ -150,7 +150,9 @@ extension EditorCanvasView {
         // keyboard-retention responder. Retention is only for real transfers.
         let shouldPreserveKeyboard = KeyboardNavigationOverlayPolicy.shouldPreserveKeyboardForTextEditingTransfer(
             hasCurrentEditingTarget: currentEditingID != nil,
-            controllerRoutesSpecialNavigationToTextEditing: textInputNavigationController.shouldRouteSpecialNavigationToTextEditing
+            controllerRoutesSpecialNavigationToTextEditing: textInputNavigationController.shouldRouteSpecialNavigationToTextEditing,
+            hasRetainedSoftwareKeyboardFromEditing:
+                textInputNavigationController.isEditExitKeyboardRetentionHoldActive
         )
         textInputNavigationController.prepareSubtitleEditorTransfer(
             to: segmentID,

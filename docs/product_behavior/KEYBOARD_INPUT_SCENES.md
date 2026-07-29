@@ -212,10 +212,21 @@ HW 연결 시 소프트KB 금지는 **자막 편집 입력(에디터 행·타임
      (`SubtitleMultilineTextInputView.swift`의 `shouldChangeTextIn` 주석) 무관하다.
    - 호출부 회귀 핀:
      `ios/TaptionTests/UX/EditorKeyboardExitContractSourceTests.swift`.
-   - ⚠️ **잔여 판단**: 오너 문구 "나머지 종료 경로는 여전히 편집모드 안"을 문자 그대로
-     보면 세션 자체가 살아 있어야 하지만, 현재 구현은 세션을 종료하고 **키보드만**
-     유지하는 잔여 홀드다(`isEditingOrRetainingKeyboard`는 이 상태를 재생으로 분류).
-     세션까지 유지하려면 종료 자체를 하지 않는 별도 결정이 필요하다.
+   - **잔여 판단 해소 (2026-07-29 오너 객관식 답: "탭한 행으로 커서가 옮긴다")**:
+     행 탭은 종료-후-재시작이 아니라 **편집 대상 전환**이다. 세션이 살아 있을 때는
+     원래부터 그랬고(`SubtitleEditorTapGesturePolicy.intent`가 `.beginTextEditing`
+     → `beginSubtitleEditorTextEditing` → `prepareTextEditingTransferIfNeeded`),
+     계약 1이 만든 **세션 없는 잔여 홀드 상태**에서도 같도록
+     `hasRetainedSoftwareKeyboardFromEditing` 항을 추가했다. 그 항이 없으면
+     "키보드는 떠 있는데 행 탭은 선택만 되는" 죽은 상태가 된다.
+     전환은 keyboard-preserving 핸드오프를 재사용한다
+     (`KeyboardNavigationOverlayPolicy.shouldPreserveKeyboardForTextEditingTransfer`).
+     텍스트 커밋은 나가는 행의 포커스 상실에서 보장되고
+     (`SubtitleEditorRowView`의 `isTextFocused` 변화 → `flushPendingTextCommit()`,
+     행 해체 시 `.onDisappear`), 언두는 `onEditText(segment.id, …)` → 
+     `updateSubtitleText` → `registerSubtitleEdit` 호출당 1엔트리라 **행마다 별개**다.
+   - 남은 예외: **갭 행**과 **시간 태그**는 종전대로 선택/타이밍 편집이다
+     (갭에는 편집할 텍스트가 없고, 시간 태그는 별도 컨트롤).
    (§1의 "명시적 숨김 전까지 유지" *메커니즘*은 이전부터 실재했다:
    `EditorSoftwareKeyboardSessionMode.locksVisibilityUntilExplicitDismissal`
    (`EditorInputScenePolicy.swift:24-26`) → 소비 `EditorCanvasView+Keyboard.swift:1856-1860`,

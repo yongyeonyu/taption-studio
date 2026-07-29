@@ -8,7 +8,9 @@ nonisolated enum SubtitleEditorRowWarningPresentation {
 
     static let iconPointSize: CGFloat = 9
     static let reservedWidth: CGFloat = 14
-    static let popoverWidth: CGFloat = 300
+    /// Owner (07-29) 2: the detailed "why" copy needs a longer line than the
+    /// old one-liner list before it wraps into an unreadable column.
+    static let popoverWidth: CGFloat = 340
 
     @MainActor
     static func messageFontSize(for settings: EditorInterfaceSettings) -> CGFloat {
@@ -21,8 +23,15 @@ nonisolated enum SubtitleEditorRowWarningPresentation {
 
     static func numberedDetails(_ warningMessages: [String]) -> String {
         warningMessages.enumerated()
-            .map { "\($0.offset + 1). \($0.element)" }
+            .map { numberedDetail(index: $0.offset, message: $0.element) }
             .joined(separator: "\n")
+    }
+
+    /// Owner (07-29) 2: the popup renders one `Text` per reason so a long
+    /// explanation wraps inside its own paragraph instead of merging into the
+    /// next numbered item. The numbering stays identical to `numberedDetails`.
+    static func numberedDetail(index: Int, message: String) -> String {
+        "\(index + 1). \(message)"
     }
 
     static func statusMessage(
@@ -57,7 +66,7 @@ struct SubtitleEditorRowView: View, Equatable {
     let isActive: Bool
     let isSelected: Bool
     let isTimingOverlapping: Bool
-    let warningMessages: [String]
+    let warningDetails: [SubtitleWarningDetail]
     let isLowConfidence: Bool
     let hasUnsavedTimingChange: Bool
     let hasUnsavedTextChange: Bool
@@ -109,6 +118,35 @@ struct SubtitleEditorRowView: View, Equatable {
     @State var isTextFocused: Bool
     @State var isMarkerDeleteDialogPresented = false
     @State var isWarningPopoverPresented = false
+
+    /// Owner (07-29) 2: `.highlightedRow` takes the whole caption's frame, so
+    /// the popup is centered on the caption the user is reading. The legacy
+    /// `.warningTriangle` anchor is kept as a named alternative rather than a
+    /// magic literal, so flipping the policy is a one-token change.
+    var warningPopoverAttachmentAnchor: PopoverAttachmentAnchor {
+        switch SubtitleEditorRowWarningPopoverPlacement.anchor {
+        case .highlightedRow:
+            return .rect(.bounds)
+        case .warningTriangle:
+            return .point(.trailing)
+        }
+    }
+
+    /// `.top` puts the arrow on the anchor's top edge, i.e. the popup opens
+    /// ABOVE the highlighted caption.
+    var warningPopoverArrowEdge: Edge {
+        switch SubtitleEditorRowWarningPopoverPlacement.arrowEdge {
+        case .top:
+            return .top
+        case .bottom:
+            return .bottom
+        case .leading:
+            return .leading
+        case .trailing:
+            return .trailing
+        }
+    }
+
     // Owner (07-26): which line's speaker badge currently presents the
     // speaker-selection popover; nil when no picker is open.
     @State var speakerPickerLineIndex: Int?
@@ -128,7 +166,7 @@ struct SubtitleEditorRowView: View, Equatable {
         isActive: Bool,
         isSelected: Bool,
         isTimingOverlapping: Bool,
-        warningMessages: [String],
+        warningDetails: [SubtitleWarningDetail],
         isLowConfidence: Bool = false,
         hasUnsavedTimingChange: Bool,
         hasUnsavedTextChange: Bool,
@@ -173,7 +211,7 @@ struct SubtitleEditorRowView: View, Equatable {
         self.isActive = isActive
         self.isSelected = isSelected
         self.isTimingOverlapping = isTimingOverlapping
-        self.warningMessages = warningMessages
+        self.warningDetails = warningDetails
         self.isLowConfidence = isLowConfidence
         self.hasUnsavedTimingChange = hasUnsavedTimingChange
         self.hasUnsavedTextChange = hasUnsavedTextChange
@@ -226,7 +264,7 @@ struct SubtitleEditorRowView: View, Equatable {
             lhs.isActive == rhs.isActive &&
             lhs.isSelected == rhs.isSelected &&
             lhs.isTimingOverlapping == rhs.isTimingOverlapping &&
-            lhs.warningMessages == rhs.warningMessages &&
+            lhs.warningDetails == rhs.warningDetails &&
             lhs.isLowConfidence == rhs.isLowConfidence &&
             lhs.hasUnsavedTimingChange == rhs.hasUnsavedTimingChange &&
             lhs.hasUnsavedTextChange == rhs.hasUnsavedTextChange &&
@@ -330,6 +368,24 @@ struct SubtitleEditorRowView: View, Equatable {
         }
         .padding(.leading, SubtitleEditorPanelLayoutMetrics.rowContentLeadingPadding)
         .padding(.trailing, SubtitleEditorPanelLayoutMetrics.rowContentTrailingPadding)
+        // Owner (07-29) 2: the warning popup hangs off the ROW, not off the
+        // 14pt triangle, and its arrow attaches to the anchor's TOP edge — so
+        // it opens directly above the highlighted caption. Attaching it here
+        // (after the row padding) means `.rect(.bounds)` is the caption's own
+        // visible frame.
+        .popover(
+            isPresented: $isWarningPopoverPresented,
+            attachmentAnchor: warningPopoverAttachmentAnchor,
+            arrowEdge: warningPopoverArrowEdge
+        ) {
+            SubtitleEditorRowWarningPopover(
+                warningDetails: warningDetails,
+                severity: SubtitleEditorRowWarningPresentation.severity(
+                    isTimingOverlapping: isTimingOverlapping
+                )
+            )
+            .presentationCompactAdaptation(.popover)
+        }
         .accessibilityIdentifier("row.subtitle_segment.\(displayIndex)")
         .accessibilityValue(
             SubtitleListAutoHighlight.rowAccessibilityValue(
@@ -549,7 +605,9 @@ struct SubtitleEditorRowView: View, Equatable {
                 // hand-off). A tap on that row must reacquire editing too, not
                 // fall back to selection-only just because it is already the
                 // logical target.
-                hasActiveEditingSession: hasAnyActiveEditingSession
+                hasActiveEditingSession: hasAnyActiveEditingSession,
+                hasRetainedSoftwareKeyboardFromEditing:
+                    hasRetainedSoftwareKeyboardFromEditing
             )
         )
     }
@@ -561,7 +619,9 @@ struct SubtitleEditorRowView: View, Equatable {
                 tapCount: count,
                 isGap: segment.isGap,
                 isTextEditing: isEditingText,
-                hasActiveEditingSession: hasAnyActiveEditingSession
+                hasActiveEditingSession: hasAnyActiveEditingSession,
+                hasRetainedSoftwareKeyboardFromEditing:
+                    hasRetainedSoftwareKeyboardFromEditing
             )
         )
     }
@@ -594,6 +654,14 @@ struct SubtitleEditorRowView: View, Equatable {
 
     var hasAnyActiveEditingSession: Bool {
         activeEditingSubtitleEditorID != nil
+    }
+
+    /// Owner (2026-07-29): after a non-terminal exit the software keyboard
+    /// stays up through the edit-exit retention hold while the canonical
+    /// session is already gone. A row tap in that state must move the caret to
+    /// the tapped row instead of degrading to selection-only.
+    var hasRetainedSoftwareKeyboardFromEditing: Bool {
+        keyboardNavigationController.isEditExitKeyboardRetentionHoldActive
     }
 }
 

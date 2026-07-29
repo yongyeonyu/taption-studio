@@ -224,6 +224,90 @@ struct EditorKeyboardExitContractSourceTests {
         )
     }
 
+    // MARK: - Contract 1 follow-up: row tap moves the caret, never restarts
+
+    /// Owner (2026-07-29): "탭한 행으로 커서가 옮긴다". A tap on another row
+    /// must reach the retarget entry (`onBeginTextEditing`), never the
+    /// end-and-restart path (`onDismissEditingTouch`), and both tap surfaces
+    /// must feed the retained-keyboard term so the retarget also works while
+    /// only the edit-exit hold keeps the keyboard up.
+    @Test func rowTapRetargetsEditingInsteadOfEndingTheSession() throws {
+        let source = try sourceFile("Taption/UI/Release/SubtitleEditorRowView.swift")
+
+        let chromeBody = try sourceSlice(
+            source,
+            from: "func selectRowIfDisplayMode()",
+            to: "func handleSubtitleTextTap"
+        )
+        let textBody = try sourceSlice(
+            source,
+            from: "func handleSubtitleTextTap",
+            to: "func applyTapIntent"
+        )
+        for body in [chromeBody, textBody] {
+            #expect(body.contains("hasActiveEditingSession: hasAnyActiveEditingSession"))
+            #expect(body.contains("hasRetainedSoftwareKeyboardFromEditing"))
+        }
+        #expect(source.contains(
+            "keyboardNavigationController.isEditExitKeyboardRetentionHoldActive"
+        ))
+
+        // The retarget branch must not dismiss. `dismissActiveEditingIfNeeded`
+        // stays on the `.select` branch only (gap rows), so exactly one
+        // occurrence may appear in this slice.
+        let applyBody = try sourceSlice(
+            source,
+            from: "func applyTapIntent(",
+            to: "func dismissActiveEditingIfNeeded()"
+        )
+        #expect(applyBody.contains("onBeginTextEditing(segment.id)"))
+        #expect(applyBody.components(separatedBy: "dismissActiveEditingIfNeeded()").count == 2)
+
+        // The retarget reuses the keyboard-preserving transfer handoff.
+        let keyboardSource = try sourceFile("Taption/UI/Release/EditorCanvasView+Keyboard.swift")
+        let transferBody = try sourceSlice(
+            keyboardSource,
+            from: "func prepareTextEditingTransferIfNeeded(",
+            to: "func handleSelectedSubtitleIDChange"
+        )
+        #expect(transferBody.contains("hasRetainedSoftwareKeyboardFromEditing:"))
+        #expect(transferBody.contains("isEditExitKeyboardRetentionHoldActive"))
+    }
+
+    /// The outgoing row's text must be saved when the caret leaves it, and each
+    /// commit must be keyed to that row's own segment so undo stays per row.
+    @Test func leavingARowCommitsThatRowsTextAsItsOwnUndoUnit() throws {
+        let source = try sourceFile("Taption/UI/Release/SubtitleEditorRowView.swift")
+        // Focus loss (the transfer path) and row teardown both flush.
+        #expect(source.contains("if !focused {\n                flushPendingTextCommit()\n            }"))
+        #expect(source.contains(".onDisappear {\n            flushPendingTextCommit()\n        }"))
+
+        let flushBody = try sourceSlice(
+            source,
+            from: "func flushPendingTextCommit()",
+            to: "var isEditingText: Bool"
+        )
+        #expect(flushBody.contains("onEditText(segment.id, draftText)"))
+        let scheduleBody = try sourceSlice(
+            source,
+            from: "func scheduleTextCommit(",
+            to: "func flushPendingTextCommit()"
+        )
+        #expect(scheduleBody.contains("onEditText(segment.id, newValue)"))
+
+        // One model call registers one history entry, so per-row commits stay
+        // separate undo units.
+        let modelSource = try sourceFile(
+            "Taption/UI/Release/ContentViewModel+SubtitleSegmentEdit.swift"
+        )
+        let updateBody = try sourceSlice(
+            modelSource,
+            from: "func updateSubtitleText(for segmentID: UUID, to newText: String) {",
+            to: "\n    func "
+        )
+        #expect(updateBody.contains("registerSubtitleEdit("))
+    }
+
     // MARK: - Helpers
 
     private func sourceFile(_ relativePath: String) throws -> String {
