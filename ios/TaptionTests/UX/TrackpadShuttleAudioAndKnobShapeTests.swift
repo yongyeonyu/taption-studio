@@ -131,26 +131,23 @@ struct TrackpadShuttleAudioAndKnobShapeTests {
 
     // MARK: - Audio: forward is audible, reverse is silent BY PLATFORM
 
-    @Test func forwardStepsUpToTheCutoffAreAudibleAndFasterOnesAreSilent() {
-        // ⚠️ The owner's instruction was "전 구간". This cutoff narrows it and
-        // is pinned here so reverting is a one-constant change with a failing
-        // test to point at.
-        #expect(TrackpadShuttleAudioPolicy.maximumAudibleRate == 2)
+    @Test func everyForwardStepIsAudibleNowThatTheCutoffIsTheLadderCeiling() {
+        // Owner 07-30 confirmed the literal "전 구간" instruction: the cutoff
+        // is now the ladder's own ceiling, so reverting to a narrower cutoff
+        // is a one-constant change with this test pinned to catch it.
+        #expect(TrackpadShuttleAudioPolicy.maximumAudibleRate == 10)
+        #expect(TrackpadShuttleAudioPolicy.maximumAudibleRate == TrackpadShuttleGesturePolicy.maximumRate)
         #expect(TrackpadShuttleAudioPolicy.everyAudibleStepIsInsidePitchRange)
-        #expect(TrackpadShuttleAudioPolicy.audibleLadderSteps == [0.25, 0.5, 1, 2])
+        #expect(TrackpadShuttleAudioPolicy.audibleLadderSteps == [0.25, 0.5, 1, 2, 5, 10])
         for step in TrackpadShuttleGesturePolicy.speedSteps {
-            let audible = step <= TrackpadShuttleAudioPolicy.maximumAudibleRate
-            #expect(TrackpadShuttleAudioPolicy.isAudible(shuttleRate: step) == audible)
-            #expect(
-                TrackpadShuttleAudioPolicy.playerRate(forShuttleRate: step)
-                    == (audible ? Float(step) : 0)
-            )
+            // Every forward ladder step is audible; only the cutoff (now the
+            // ladder ceiling) can ever silence a forward step, so this loop is
+            // an unconditional "always audible" proof, not a boundary check.
+            #expect(TrackpadShuttleAudioPolicy.isAudible(shuttleRate: step))
+            #expect(TrackpadShuttleAudioPolicy.playerRate(forShuttleRate: step) == Float(step))
         }
         #expect(TrackpadShuttleGesturePolicy.speedSteps.first == 0.25)
         #expect(TrackpadShuttleGesturePolicy.speedSteps.last == 10)
-        // Any cutoff in [2, 5) is the same behaviour on this ladder, so the
-        // owner's real choice is only 2 / 5 / 10.
-        #expect(!TrackpadShuttleGesturePolicy.speedSteps.contains { $0 > 2 && $0 < 5 })
     }
 
     @Test func reverseAndUnusableRatesAreSilentNotNoisy() {
@@ -181,9 +178,13 @@ struct TrackpadShuttleAudioAndKnobShapeTests {
         #expect(TrackpadShuttleAudioPolicy.effectiveRate(
             shuttleRate: -2, frame: 0, totalFrames: 100
         ) == 0)
-        // Above the cutoff there is no sound to clamp in the first place.
+        // The cutoff is now the ladder ceiling, so 10 is audible everywhere
+        // that is not pinned to a timeline end — including the top step.
         #expect(TrackpadShuttleAudioPolicy.effectiveRate(
             shuttleRate: 10, frame: 50, totalFrames: 100
+        ) == 10)
+        #expect(TrackpadShuttleAudioPolicy.effectiveRate(
+            shuttleRate: 10, frame: 99, totalFrames: 100
         ) == 0)
         #expect(TrackpadShuttleAudioPolicy.effectiveRate(
             shuttleRate: 2, frame: 50, totalFrames: 100
@@ -223,10 +224,11 @@ struct TrackpadShuttleAudioAndKnobShapeTests {
         #expect(controller.rate == 1)
         #expect(audio.rateCommands.map(\.rate) == [2, 1])
 
-        // Pushing past the cutoff into the fast-scan steps goes silent.
+        // The cutoff is the ladder ceiling now, so the fast-scan top step is
+        // audible too — one more rate change, not a park to silence.
         controller.update(displacement: 200)
         #expect(controller.rate == 10)
-        #expect(audio.rateCommands.map(\.rate) == [2, 1, 0])
+        #expect(audio.rateCommands.map(\.rate) == [2, 1, 10])
 
         #expect(audio.endCount == 0)
         _ = controller.end()
@@ -491,9 +493,13 @@ struct TrackpadShuttleAudioAndKnobShapeTests {
         #expect(!scrub.contains("TimelineTrackpadPanDirection.viewportX("))
     }
 
-    @Test func theInversionSettingFlipsPreciseAndPanningTogether() throws {
-        // Full matrix over the setting: the shared function is the only thing
-        // that decides the sign, so precise and panning can only ever agree.
+    @Test func theInversionSettingFlipsAllThreeModesTogether() throws {
+        // Full matrix over the setting × {pan/precise, shuttle}: the shared
+        // function is the only thing that decides the sign, so all three
+        // modes (panning, precise scrub, shuttle) can only ever agree. Owner
+        // 07-30 reversed 668's "shuttle deliberately excluded" call — the
+        // shuttle now runs through the exact same `viewportDelta` the other
+        // two modes use, with no separate inversion logic anywhere.
         for touchTranslation in [CGFloat(-96), -8, 8, 96] {
             let natural = TimelineTrackpadPanDirection.viewportDelta(
                 forTouchTranslation: touchTranslation,
@@ -510,7 +516,7 @@ struct TrackpadShuttleAudioAndKnobShapeTests {
             #expect(natural == touchTranslation)
             #expect(inverted == -touchTranslation)
 
-            // And the frame each side resolves to moves the opposite way.
+            // Pan/precise: the frame each side resolves to moves the opposite way.
             let naturalFrame = try #require(TrackpadFrameDetentPolicy.resolvedFrame(
                 anchorFrame: 5_000,
                 translationX: natural,
@@ -524,13 +530,37 @@ struct TrackpadShuttleAudioAndKnobShapeTests {
                 pointsPerFrame: TrackpadFrameDetentPolicy.preciseScrubPointsPerFrame
             ))
             #expect((naturalFrame - 5_000) == -(invertedFrame - 5_000))
+
+            // Shuttle: fed through the identical `viewportDelta` output before
+            // `TrackpadShuttleController.update(displacement:)` (exactly what
+            // `TimelineTrackpadView.onShuttleChanged` now does), the ladder
+            // rate's SIGN flips with the setting while its MAGNITUDE (speed
+            // step) never changes — same finger travel, opposite direction.
+            let naturalRate = TrackpadShuttleGesturePolicy.rate(forDisplacement: natural)
+            let invertedRate = TrackpadShuttleGesturePolicy.rate(forDisplacement: inverted)
+            #expect(invertedRate == -naturalRate)
+            #expect(abs(invertedRate) == abs(naturalRate))
         }
     }
 
-    @Test func theShuttleIsDeliberatelyExcludedFromTheInversionSetting() throws {
-        // Owner-validated on 668 as shipped: right = forward, like a jog wheel.
-        // Pin the exclusion so a future "make everything consistent" sweep has
-        // to be a decision, not an accident.
+    @Test func theShuttleNowFollowsTheInversionSettingThroughTheSharedFunction() throws {
+        // Owner 07-30 reversed 668's "deliberate exclusion" (right = forward
+        // always, like a jog wheel): panning, precise scrub, and the shuttle
+        // all follow `invertsTrackpadDirection` now, through the same signed
+        // function — no separate inversion logic anywhere.
+        let trackpadView = try Self.source("Taption/UI/Release/TimelineTrackpadView.swift")
+        let onShuttleChanged = try Self.slice(
+            trackpadView,
+            from: "onShuttleChanged: { displacement in",
+            to: "shuttleController.update(displacement: invertedDisplacement)"
+        )
+        #expect(onShuttleChanged.contains("TimelineTrackpadPanDirection.viewportDelta("))
+        #expect(onShuttleChanged.contains("isInverted: editorInterfaceSettings.invertsTrackpadDirection"))
+
+        // The raw touch surface still emits the unsigned finger displacement
+        // (same as pan's raw `translationX`) — inversion is applied exactly
+        // once, at this SwiftUI callback, not duplicated into the touch
+        // surface's gesture recognizer or the ladder policy itself.
         let policy = try Self.source("Taption/UX/Release/TrackpadShuttleGesturePolicy.swift")
         #expect(!policy.contains("isInverted"))
         #expect(!policy.contains("invertsTrackpadDirection"))

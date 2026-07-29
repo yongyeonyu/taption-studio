@@ -148,7 +148,19 @@ struct TimelineTrackpadView: View {
                         beginShuttle(totalFrames: resolvedTotalFrames)
                     },
                     onShuttleChanged: { displacement in
-                        shuttleController.update(displacement: displacement)
+                        // Owner 07-30: the shuttle now follows the same
+                        // direction-inversion setting as panning and precise
+                        // scrub, through the exact same signed function — no
+                        // separate inversion logic. When the setting is off
+                        // (or touch/viewport width match, the common case)
+                        // this is byte-identical to the raw displacement.
+                        let invertedDisplacement = TimelineTrackpadPanDirection.viewportDelta(
+                            forTouchTranslation: displacement,
+                            touchWidth: touchSurfaceWidth,
+                            viewportWidth: layout.viewportWidth,
+                            isInverted: editorInterfaceSettings.invertsTrackpadDirection
+                        )
+                        shuttleController.update(displacement: invertedDisplacement)
                     },
                     onShuttleEnded: {
                         finishShuttle()

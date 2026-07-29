@@ -18,21 +18,18 @@ import Foundation
 nonisolated enum TrackpadShuttleAudioPolicy {
     /// Fast-scan cutoff. Above this the shuttle is deliberately SILENT.
     ///
-    /// ⚠️ ONE CONSTANT, ON PURPOSE. The owner's instruction was "전 구간"
-    /// (audible at every speed) and this narrows it, so it is isolated here to
-    /// be reverted in one edit: set it to `TrackpadShuttleGesturePolicy
-    /// .maximumRate` for literal "전 구간", or to any ladder step.
+    /// Owner 07-30 confirmed: literal "전 구간" (audible at every forward
+    /// speed). `TrackpadShuttleGesturePolicy.maximumRate` is `10`, so this is
+    /// set to the ladder's own ceiling rather than a copy of the literal `10`,
+    /// which means the cutoff can never again silently drift below the top
+    /// ladder step.
     ///
-    /// Why 2 was chosen as the safe default:
-    /// - The pitch algorithms keep the PITCH natural but not the intelligibility.
-    ///   Sped-up speech stops being words somewhere between 2x and 3x for most
-    ///   listeners; the ladder's next step after 2 is 5, which is a blur.
-    /// - Because the ladder is 0.25/0.5/1/2/5/10, EVERY cutoff value in
-    ///   `[2, 5)` produces byte-identical behaviour. So the real owner choice is
-    ///   only three-way: 2 (audible 0.25–2), 5 (adds the 5x step) or 10
-    ///   (literal 전 구간). Choosing 2 makes the top two scan speeds silent,
-    ///   which is the quiet-fails-safe direction.
-    static let maximumAudibleRate: Double = 2
+    /// Was `2` (audible 0.25–2, silent above) — that was the quiet-fails-safe
+    /// default while the owner had not yet used the shuttle at 5x/10x on
+    /// device. Now that every step is audible, high-speed intelligibility is a
+    /// real-use concern handled by `pitchAlgorithm` below, not by narrowing
+    /// this cutoff again.
+    static let maximumAudibleRate: Double = TrackpadShuttleGesturePolicy.maximumRate
 
     /// Whether a shuttle rate can produce audio at all.
     ///
@@ -64,10 +61,13 @@ nonisolated enum TrackpadShuttleAudioPolicy {
     /// whole 0.25x...10x ladder with the pitch preserved, which is what keeps
     /// words identifiable at the audible steps.
     ///
-    /// If the owner raises `maximumAudibleRate` past 2, `.spectral` becomes the
-    /// candidate worth A/B-ing on device — it holds up better at extreme rates
-    /// at a real CPU cost. That comparison needs ears on hardware and is filed
-    /// as a device check, not decided here.
+    /// Owner 07-30 raised `maximumAudibleRate` to the full ladder (10x is now
+    /// audible), which makes `.spectral` the real candidate worth A/B-ing on
+    /// device: it holds up better at extreme rates at a real CPU cost, and
+    /// 5x/10x speech intelligibility with `.timeDomain` was never confirmed on
+    /// hardware. Kept at `.timeDomain` here (cheap, already shipped, correct at
+    /// the low end); the A/B is filed in `handoff/pending-tests.md`, not
+    /// decided in source.
     static let pitchAlgorithm: AVAudioTimePitchAlgorithm = .timeDomain
 
     /// Documented envelope of the time-domain/spectral algorithms (1/32x...32x).
