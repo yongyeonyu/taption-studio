@@ -199,6 +199,38 @@ XCUI가 보고한 핸들 frame `{-5481.5, ...}`. AX 변환 계산 자체는 무�
 
 - [ ] 쿼리 시점의 lane materialization identity + contentOffset 동시 로깅으로 판별
 
+### D-5. 스크럽 프리뷰가 전부 exact seek (664 기기 근거)
+
+664에서 `decoder_settle_ms`가 세 레인 전부 168~280ms, 게이트 100ms 대비 **5/5 초과**.
+코드에서 직접 원인 후보 확인: `PlaybackSeekPolicy.timelineScrubRequiresExactSeek(finished:)`가
+인자를 버리고 **무조건 true**를 반환한다(`PlaybackSeekPolicy.swift:28-31`). 드래그 중간
+프리뷰 샘플까지 zero-tolerance로 나가 long-GOP 매체에서 매 샘플이 키프레임 재디코드를 친다.
+바로 옆의 `maximumPreviewToleranceSeconds = 0.08`은 스크럽 경로에서 사문화 상태.
+
+- [ ] 프리뷰만 tolerance 복원(릴리스는 exact 유지)이 프레임 정확성 계약을 깨는지 판정.
+      `video_preview` 레인은 **요청 프레임**을 기록(`seek_request_issued_not_displayed_frame`)하므로
+      레인 비교는 깨지지 않는다. 무조건 true로 만든 이유가 히스토리에 있으면 그게 우선
+- [ ] 판정 불가면 최소한 `decoder_settle_ms` 옆에 tolerance·매체 키프레임 간격을 같이 기록해
+      200ms가 물리적 하한인지 알 수 있게 할 것 (게이트를 임의로 완화하지 말 것)
+
+### D-6. 드래그 동기화 실패의 절반은 translation 단독 (664 근거)
+
+664 `timeline_drag_surface_frame_sync` 19건 중 15건 fail. 분류:
+
+| 유형 | 건수 | 내용 |
+|---|---|---|
+| video_preview 복원 프레임 고착 | 2 | 나머지 전 레인 0/389인데 video_preview=47983 |
+| video_preview 드래그 지연 | 2 | 68프레임·128프레임 |
+| **프레임 전원 일치인데 translation만 어긋남** | 5 | `lane_frame_span=0`, `contentOffsetSpan=46636pt` |
+| 재생 중 자막 레인 지연 + playing 상태 불일치 | 3 | span 3·6·11, subtitle=0 / waveform=1 |
+| 프로젝트 열기 시퀀싱 과도기 | 3 | 자막 레인만 아직 0 |
+
+- [ ] 46636pt 항목: 665부터 `lane_content_offsets`로 범인 레인이 찍힌다(a66f4ad06).
+      좌표계 의미 불일치(뷰포트 로컬 vs 콘텐츠 오프셋)일 가능성이 높다 — **화면 결함이
+      아닐 수 있으니** 로그 확인 전에 제품을 고치지 말 것
+- [ ] `video_preview_lane_exclusion_reason=outside_freshness_window`가 8건. 대부분의 기록에서
+      비디오 레인은 비교조차 되지 않았다 — 지연 수치보다 이게 먼저다
+
 ### D-4. 계측 신뢰성
 
 - [ ] `background_build_elapsed_ms` 시간 기준 검증 (자막 0개 인덱스가 270.9ms로 기록)
