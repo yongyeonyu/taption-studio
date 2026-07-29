@@ -16,6 +16,11 @@ struct TimelineTrackpadTouchSurface: UIViewRepresentable {
     let onPanChanged: (CGFloat, CGPoint) -> Void
     let onPanEnded: (CGFloat, CGPoint) -> Void
     let onDoubleTap: (CGPoint) -> Void
+    /// Shuttle claims ONLY the tail of a double tap that never lifted; the
+    /// double-tap seek above still fires first and unchanged.
+    var onShuttleBegan: () -> Void = {}
+    var onShuttleChanged: (CGFloat) -> Void = { _ in }
+    var onShuttleEnded: () -> Void = {}
     let allowsTwoFingerSlice: Bool
     let isPlaying: Bool
     let onTwoFingerSliceTriggered: () -> Void
@@ -56,6 +61,9 @@ struct TimelineTrackpadTouchSurface: UIViewRepresentable {
         view.onPanChanged = onPanChanged
         view.onPanEnded = onPanEnded
         view.onDoubleTap = onDoubleTap
+        view.onShuttleBegan = onShuttleBegan
+        view.onShuttleChanged = onShuttleChanged
+        view.onShuttleEnded = onShuttleEnded
         view.allowsTwoFingerSlice = allowsTwoFingerSlice
         view.isPlaying = isPlaying
         view.onTwoFingerSliceTriggered = onTwoFingerSliceTriggered
@@ -157,6 +165,9 @@ final class TimelineTrackpadUIView: UIView {
     var onPanChanged: (CGFloat, CGPoint) -> Void = { _, _ in }
     var onPanEnded: (CGFloat, CGPoint) -> Void = { _, _ in }
     var onDoubleTap: (CGPoint) -> Void = { _ in }
+    var onShuttleBegan: () -> Void = {}
+    var onShuttleChanged: (CGFloat) -> Void = { _ in }
+    var onShuttleEnded: () -> Void = {}
     var allowsTwoFingerSlice = true
     var isPlaying = false
     var onTwoFingerSliceTriggered: () -> Void = {}
@@ -216,6 +227,10 @@ final class TimelineTrackpadUIView: UIView {
     private var measuredSingleFingerDecisionPoints: [CGPoint] = []
     private var projectedTwoFingerVisualSample: TwoFingerTouchSample?
     private var lastAutomationTwoFingerSliceReplayToken = 0
+    /// X of the double tap that latched `SuppressedTouchSequence.doubleTap`.
+    /// `nil` whenever no held double tap is in flight.
+    private var shuttleAnchorX: CGFloat?
+    private var isShuttleActive = false
     private var twoFingerSliceTemporalDetentState = PlayheadSliceTemporalDetentState()
     private var twoFingerSliceTemporalPromotionWorkItem: DispatchWorkItem?
 
@@ -495,6 +510,14 @@ final class TimelineTrackpadUIView: UIView {
     }
 
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
+        // A double tap whose finger never lifted is the ONLY free single-finger
+        // slot on this surface: the seek already fired on touch-down and every
+        // event after it used to be discarded here. Claim that tail for the
+        // shuttle, and nothing else about the latch changes.
+        if suppressedTouchSequence == .doubleTap {
+            handleShuttleMove(touches)
+            return
+        }
         guard suppressedTouchSequence == .none else { return }
         // PencilInputPolicy arms mid-gesture, so it cannot be re-asked here without
         // freezing a finger it admitted while dormant. Membership in activeTouches
@@ -894,13 +917,57 @@ final class TimelineTrackpadUIView: UIView {
             finishCurrentMode()
             lastSingleTapTimestamp = 0
             lastSingleTapLocation = .zero
+            // Anchor first, then seek. The seek callback is the shipped
+            // behaviour and must not observe any shuttle state.
+            shuttleAnchorX = location.x
+            isShuttleActive = false
             onDoubleTap(location)
             logTouchMode("double_tap", flush: true)
         }
         return isDoubleTap
     }
 
+    /// Shuttle arbitration for the held tail of a double tap.
+    ///
+    /// Engagement is deliberately conservative: below
+    /// `TrackpadShuttleGesturePolicy.engagementDeadZone` the sequence behaves
+    /// exactly as it shipped (a seek and nothing more), so an involuntary slip
+    /// at the end of a tap cannot start moving the timeline.
+    private func handleShuttleMove(_ touches: Set<UITouch>) {
+        guard let shuttleAnchorX else { return }
+        // A second finger means the user is starting a different gesture; the
+        // shuttle yields rather than fighting the two-finger arbitration.
+        guard activeTouches.count <= 1,
+              touches.count == 1,
+              let touch = touches.first,
+              activeTouches[touch] != nil else {
+            endShuttleIfNeeded()
+            return
+        }
+        let displacement = touch.location(in: self).x - shuttleAnchorX
+        if !isShuttleActive {
+            guard TrackpadShuttleGesturePolicy.isEngaged(displacement: displacement) else {
+                return
+            }
+            isShuttleActive = true
+            logTouchMode("shuttle", flush: true)
+            onShuttleBegan()
+        }
+        onShuttleChanged(displacement)
+    }
+
+    /// Ends the shuttle exactly once per engagement. Called from every teardown
+    /// path (end, cancel, second finger) so no release can leave the tick
+    /// running or a rate standing.
+    private func endShuttleIfNeeded() {
+        shuttleAnchorX = nil
+        guard isShuttleActive else { return }
+        isShuttleActive = false
+        onShuttleEnded()
+    }
+
     private func finishSuppressedTap(_ touches: Set<UITouch>) {
+        endShuttleIfNeeded()
         for touch in touches {
             activeTouches.removeValue(forKey: touch)
             startTouchPoints.removeValue(forKey: touch)
@@ -941,6 +1008,7 @@ final class TimelineTrackpadUIView: UIView {
         }
 
         let location = touch.location(in: self)
+        endShuttleIfNeeded()
         for touch in touches {
             activeTouches.removeValue(forKey: touch)
             startTouchPoints.removeValue(forKey: touch)

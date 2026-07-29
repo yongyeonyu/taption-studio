@@ -7,7 +7,11 @@ protocol HapticFeedbackProviding {
 }
 
 enum EditorHaptics {
-    private static let sharedProvider: HapticFeedbackProviding = DefaultHapticFeedbackProvider()
+    /// Shared prepared generators. Exposed so per-frame detent emitters can
+    /// reuse the SAME prepared `UIImpactFeedbackGenerator` instances instead of
+    /// constructing one per tick (a fresh generator has to warm the Taptic
+    /// engine, which is the classic source of first-tick latency).
+    static let sharedProvider: HapticFeedbackProviding = DefaultHapticFeedbackProvider()
 
     static func triggerLightFeedback() {
         sharedProvider.triggerLightFeedback()
@@ -22,18 +26,22 @@ class DefaultHapticFeedbackProvider: HapticFeedbackProviding {
     private let lightGenerator = UIImpactFeedbackGenerator(style: .light)
     private let mediumGenerator = UIImpactFeedbackGenerator(style: .medium)
 
+    // IMPORTANT!! These fire SYNCHRONOUSLY. The former `DispatchQueue.main.async`
+    // hop cost a whole run-loop turn per tick, which a per-frame detent feels as
+    // lag against the frame it is supposed to mark. It is safe to drop because
+    // this target builds with `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor`: both
+    // `HapticFeedbackProviding` and this type are main-actor isolated, so every
+    // caller is already on the main actor and the hop could only ever have been
+    // a delay, never a thread hand-off. `prepare()` still runs after each impact
+    // so the Taptic engine stays warm for the next tick.
     func triggerLightFeedback() {
-        DispatchQueue.main.async {
-            self.lightGenerator.impactOccurred()
-            self.lightGenerator.prepare()
-        }
+        lightGenerator.impactOccurred()
+        lightGenerator.prepare()
     }
 
     func triggerMediumFeedback() {
-        DispatchQueue.main.async {
-            self.mediumGenerator.impactOccurred()
-            self.mediumGenerator.prepare()
-        }
+        mediumGenerator.impactOccurred()
+        mediumGenerator.prepare()
     }
 }
 

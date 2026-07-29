@@ -1,0 +1,102 @@
+import CoreGraphics
+import Foundation
+
+/// Owner 07-29 (Q4): the touch widget's precise-scrub mode gets a FIXED
+/// points-per-frame mapping with one haptic detent per frame boundary, so
+/// frame-accurate positioning no longer requires zooming in.
+///
+/// Why a new mapping was required at all. The shipped precise scrub is
+/// `TimelineTrackpadPanDirection.detailPlayheadFrame`, which is zoom-dependent:
+///
+///     frameDelta = totalFrames * (dx / contentWidth) * sensitivity(1/3)
+///     contentWidth = viewportWidth * zoomScale
+///
+/// For a 30-minute 30fps source on a ~700pt face that is ~25.7 frames per
+/// POINT at fit-to-view and ~187 points per FRAME at maximum zoom. A detent per
+/// frame is physically impossible at one end and useless at the other, and
+/// "frame stepping without zooming" cannot exist on that curve at all. The
+/// owner approved replacing the mapping for this one mode.
+///
+/// IMPORTANT!! The legacy zoom-dependent path is NOT deleted. `resolvedFrame`
+/// returns `nil` whenever the fixed mapping's premises cannot be proved, and
+/// the call site falls back to the exact shipped behaviour (fail-closed).
+nonisolated enum TrackpadFrameDetentPolicy {
+    /// Owner-confirmed: 8 points of finger travel is exactly one frame,
+    /// independent of zoom.
+    static let pointsPerFrame: CGFloat = 8
+
+    /// Above this many frames in a single input event the finger is flicking,
+    /// not stepping. The frames still move exactly (timing truth is never
+    /// approximated); only the haptic collapses to a single tick, because the
+    /// Taptic engine cannot render a burst that dense and firing per frame
+    /// there would just be a smear.
+    static let maximumDetentBurst = 8
+
+    /// Explicit A/B escape hatch, matching the repository's flag convention.
+    /// `AISS_TRACKPAD_FIXED_FRAME_DETENT=0` restores the shipped zoom-dependent
+    /// precise scrub with no haptics.
+    static let defaultIsEnabled = true
+
+    static let isEnabled: Bool = {
+        guard let rawValue = getenv("AISS_TRACKPAD_FIXED_FRAME_DETENT") else {
+            return defaultIsEnabled
+        }
+        switch String(cString: rawValue).lowercased() {
+        case "1", "true", "yes", "on":
+            return true
+        case "0", "false", "no", "off":
+            return false
+        default:
+            return defaultIsEnabled
+        }
+    }()
+
+    /// Project frame for a fixed-mapping precise scrub, or `nil` when the
+    /// caller must fall back to the shipped zoom-dependent mapping.
+    ///
+    /// Returning `nil` (rather than a clamped guess) is the fail-closed
+    /// contract: an unusable input must never invent a frame, because this
+    /// value becomes the shared project frame every surface consumes.
+    static func resolvedFrame(
+        anchorFrame: Int,
+        translationX: CGFloat,
+        totalFrames: Int,
+        pointsPerFrame: CGFloat = Self.pointsPerFrame
+    ) -> Int? {
+        guard isEnabled else { return nil }
+        guard translationX.isFinite,
+              pointsPerFrame.isFinite,
+              pointsPerFrame > 0,
+              totalFrames > 0 else {
+            return nil
+        }
+        let rawDelta = translationX / pointsPerFrame
+        guard rawDelta.isFinite, abs(rawDelta) < CGFloat(Int.max / 2) else {
+            return nil
+        }
+        let lastFrame = max(0, totalFrames - 1)
+        let target = anchorFrame + Int(rawDelta.rounded(.towardZero))
+        return max(0, min(lastFrame, target))
+    }
+
+    /// Number of frame boundaries crossed between two published frames.
+    ///
+    /// Invariant: this is exactly `|to - from|`. The detent count and the
+    /// number of frames the timeline actually moved are the same number by
+    /// construction — they are not two independently maintained counters.
+    static func detentCount(fromFrame: Int, toFrame: Int) -> Int {
+        abs(toFrame - fromFrame)
+    }
+
+    /// How many physical haptic ticks to emit for a crossing of `detentCount`
+    /// frames. Equal to the count inside the stepping regime; collapsed to one
+    /// slip tick past `maximumDetentBurst`.
+    static func hapticTickCount(
+        detentCount: Int,
+        maximumDetentBurst: Int = Self.maximumDetentBurst
+    ) -> Int {
+        guard detentCount > 0 else { return 0 }
+        guard detentCount <= max(1, maximumDetentBurst) else { return 1 }
+        return detentCount
+    }
+}

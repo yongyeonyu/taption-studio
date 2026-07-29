@@ -43,6 +43,8 @@ struct TimelineTrackpadView: View {
     @State private var playheadDetailDragAnchor: (frame: Int, x: CGFloat)?
     @State private var playheadDragFrameJitterFilter = PlayheadDragFrameJitterFilter.immediateResponse()
     @State private var automationTwoFingerSliceReplayToken = 0
+    @State private var shuttleController = TrackpadShuttleController()
+    @State private var frameDetentEmitter = TrackpadFrameDetentEmitter()
     @StateObject private var frameXCacheOwner = TimelineFrameXCoordinateCacheOwner()
 
     var body: some View {
@@ -134,6 +136,15 @@ struct TimelineTrackpadView: View {
                                 surface: .widgetPlayheadDrag
                             )
                         )
+                    },
+                    onShuttleBegan: {
+                        beginShuttle(totalFrames: resolvedTotalFrames)
+                    },
+                    onShuttleChanged: { displacement in
+                        shuttleController.update(displacement: displacement)
+                    },
+                    onShuttleEnded: {
+                        finishShuttle()
                     },
                     allowsTwoFingerSlice: allowsTwoFingerSlice,
                     isPlaying: isPlaying,
@@ -253,6 +264,12 @@ struct TimelineTrackpadView: View {
         }
         .onChange(of: interactionState) { _, nextState in
             if !nextState.allowsTrackpadGestures {
+                // A popup can take the surface away mid-shuttle. Parking here
+                // keeps wake/park paired even when no touch ever ends.
+                if let settledFrame = shuttleController.end() {
+                    onTrackpadFocusFrameChanged(settledFrame, true)
+                }
+                frameDetentEmitter.end()
                 isPlayheadMovementModeActive = false
                 lastNotifiedFocusFrame = nil
                 lastNotifiedFocusCommandFrame = nil
@@ -266,9 +283,22 @@ struct TimelineTrackpadView: View {
     }
 
     private var trackpadAccessibilityHint: String {
-        effectivePlayheadMovementMode
+        let baseHint = effectivePlayheadMovementMode
             ? AppUIStrings.timelineTrackpadPlayheadLockedHint
             : AppUIStrings.timelineTrackpadHint
+        return "\(baseHint). \(shuttleAccessibilityHint). \(frameDetentAccessibilityHint)"
+    }
+
+    private var shuttleAccessibilityHint: String {
+        appUILocalization.text(
+            "Double tap and keep the finger down, then drag sideways to shuttle"
+        )
+    }
+
+    private var frameDetentAccessibilityHint: String {
+        appUILocalization.text(
+            "Press and hold, then drag to step one frame per detent"
+        )
     }
 
     private var effectivePlayheadMovementMode: Bool {
@@ -327,6 +357,41 @@ struct TimelineTrackpadView: View {
             ],
             flush: true
         )
+    }
+
+    /// Shuttle engagement. The double-tap seek that started this sequence has
+    /// already run; this only claims the held tail.
+    ///
+    /// `onUserNavigationStarted()` is the same entry the pan and precise-scrub
+    /// paths use and is what pauses playback, so the shuttle cannot leave a
+    /// playing player behind it (owner Q7: release always stops).
+    private func beginShuttle(totalFrames resolvedTotalFrames: Int) {
+        onUserNavigationStarted()
+        viewportState.releasePlaybackFollow()
+        shuttleController.configure(
+            onAdvance: { frame in
+                // Same per-input full-surface synchronization command the pan
+                // and scrub paths use. `finished: false` keeps it preview-only;
+                // the single commit happens on release below.
+                onTrackpadFocusFrameChanged(frame, false)
+            },
+            onDetent: {
+                EditorHaptics.triggerLightFeedback()
+            }
+        )
+        shuttleController.begin(
+            fromFrame: resolvedTimelineInteractionAnchorFrame(),
+            fps: videoState.normalizedFPS,
+            totalFrames: resolvedTotalFrames
+        )
+    }
+
+    /// Release: park the tick, drop every scrap of rate, and commit the exact
+    /// frame once. There is no coasting — the settle frame is the frame the
+    /// last tick published, so the snap is already frame-exact.
+    private func finishShuttle() {
+        guard let settledFrame = shuttleController.end() else { return }
+        onTrackpadFocusFrameChanged(settledFrame, true)
     }
 
     private func beginPan(
@@ -473,6 +538,7 @@ struct TimelineTrackpadView: View {
             x: targetX
         )
         playheadDragFrameJitterFilter.reset(anchorFrame: anchorFrame)
+        frameDetentEmitter.begin(atFrame: anchorFrame)
     }
 
     private func updatePlayheadDrag(
@@ -523,7 +589,16 @@ struct TimelineTrackpadView: View {
         if playheadDetailDragAnchor == nil {
             playheadDetailDragAnchor = anchor
         }
-        let targetFrame = NLEDragSkimmingPolicy.widgetPlayheadFrame(
+        // Owner Q4: the precise-scrub mode maps a FIXED 8pt to one frame,
+        // independent of zoom, so frame stepping no longer requires zooming in.
+        // The shipped zoom-dependent mapping stays as the fail-closed fallback
+        // and is used verbatim whenever the fixed mapping cannot be trusted
+        // (flag off, non-finite translation, empty timeline).
+        let targetFrame = TrackpadFrameDetentPolicy.resolvedFrame(
+            anchorFrame: anchor.frame,
+            translationX: targetX - anchor.x,
+            totalFrames: resolvedTotalFrames
+        ) ?? NLEDragSkimmingPolicy.widgetPlayheadFrame(
             anchorFrame: anchor.frame,
             viewportTranslationX: targetX - anchor.x,
             contentWidth: layout.contentWidth,
@@ -539,7 +614,14 @@ struct TimelineTrackpadView: View {
         // playhead independently.
         let filteredFrame = playheadDragFrameJitterFilter.filteredFrame(targetFrame, finished: finished)
         onPlayheadDragFrame(filteredFrame, finished)
+        // One detent per frame boundary actually crossed, measured from the
+        // published frame so the tick count can never drift from the frame
+        // truth this surface just committed.
+        if TrackpadFrameDetentPolicy.isEnabled {
+            frameDetentEmitter.note(frame: filteredFrame)
+        }
         if finished {
+            frameDetentEmitter.end()
             playheadDetailDragAnchor = nil
         }
     }
