@@ -201,10 +201,6 @@ extension EditorCanvasView {
                 }
                 onExportLuma()
             },
-            onExportYouTubeChapters: {
-                prepareBottomMenuNavigationAction()
-                onExportYouTubeChapters()
-            },
             onShowChapterList: {
                 prepareBottomMenuNavigationAction()
                 onShowYouTubeChapterList()
@@ -289,10 +285,6 @@ extension EditorCanvasView {
                     return
                 }
                 onExportLuma()
-            },
-            onExportYouTubeChapters: {
-                preparePhoneMainMenuAction()
-                onExportYouTubeChapters()
             },
             onShowChapterList: {
                 preparePhoneMainMenuAction()
