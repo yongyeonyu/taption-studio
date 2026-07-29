@@ -241,7 +241,6 @@ struct EditorCanvasView: View {
     let onExportFCPXML: (FinalCutProjectExportVideoMode) -> Void
     let onExportLuma: () -> Void
     // Q2 YouTube chapter export (markers -> "m:ss title" -> clipboard + share).
-    let onExportYouTubeChapters: () -> Void
     // Owner P2 #2: opens the chapter navigation list panel (jump to chapter).
     var onShowYouTubeChapterList: () -> Void = {}
     let onCancelSubtitleVideoExport: () -> Void

@@ -49,6 +49,13 @@ extension EditorCanvasView {
             )
             return
         }
+        // Owner 668: past the clocked guard above, this IS the user asking for a
+        // caret in a row — the evidence that retires the clock-less session
+        // withhold. It sits below the guard on purpose: while the guard is
+        // closed nothing entered editing, so there is nothing to release.
+        textInputNavigationController.noteUserRequestedTextEditingEntry(
+            source: focusTokenPrefix
+        )
         let subtitles = timelineSubtitles.isEmpty ? editorSubtitles : timelineSubtitles
         let isGap = subtitles.first(where: { $0.id == segmentID })?.isGap == true
         let previousEditorMode = editorMode.activeEditingSession.map { "\($0.surface)" } ?? "normal"

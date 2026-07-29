@@ -171,6 +171,46 @@ final class EditorTextInputNavigationController: ObservableObject {
         guard isExplicitKeyboardHideLatchArmed else { return 0 }
         return max(0, ProcessInfo.processInfo.systemUptime - explicitKeyboardHideLatchUptime)
     }
+    /// Owner 668: "숨김버튼 눌러도 다시 나온다" / "숨김버튼으로 키보드가 숨겨지지 않음".
+    ///
+    /// The owner contract keeps the editing session ALIVE across an explicit
+    /// hide — the session, its caret target, and "tap a row and the caret moves
+    /// there" all survive. Every existing suppression that stops something
+    /// re-summoning the keyboard is on a CLOCK: the request expires after
+    /// `explicitKeyboardHideIntentLifetime` (2s), the latch after
+    /// `explicitKeyboardHideLatchLifetime` (5s). The editing session has no
+    /// clock. So the moment those expire the app is back in "a live editing
+    /// session, therefore the keyboard belongs on screen", and the next
+    /// responder claim — `activateKeyboardRetention`, a rebuilt text view's
+    /// `becomeFirstResponder`, `preserveKeyboardForLockedEditingIfNeeded` —
+    /// puts it back up.
+    ///
+    /// Build 668 (`33d1b25ec`) made that reachable with NO user action: the
+    /// layout mode now derives from keyboard height, so the hide itself swaps
+    /// the whole editor view branch, SwiftUI rebuilds the focused text view,
+    /// and the rebuilt view re-acquires first responder. The same re-acquisition
+    /// is what makes `isUserInitiatedKeyboardHide` false on the next press,
+    /// which is why the hide key then looks dead.
+    ///
+    /// This intent records the opposite fact and has no clock: *this editing
+    /// session does not ask for the software keyboard*. It is NOT the
+    /// clock-less-blocker anti-pattern, because it gates only UNSOLICITED
+    /// raises and every clearer is a user-initiated edit request that this
+    /// flag does not gate — `resumeTextEditingAfterExplicitKeyboardHide()`
+    /// (pencil / F2 entry) and `noteUserRequestedTextEditingEntry()` (row and
+    /// segment taps), plus `clear()` when the session itself ends.
+    private(set) var withholdsSoftwareKeyboardForEditingSession = false
+    /// The predicate every path that can put the software keyboard back on
+    /// screen WITHOUT the user asking for it must read.
+    ///
+    /// Deliberately distinct from `isExplicitKeyboardHideSuppressionActive`:
+    /// that value still gates the paths that must expire (a deliberate
+    /// text-editing entry, `beginSubtitleTextEditingCommon`), so a row tap
+    /// keeps working exactly as `be6e52909` landed it.
+    var suppressesUnsolicitedSoftwareKeyboardRaise: Bool {
+        isExplicitKeyboardHideSuppressionActive
+            || withholdsSoftwareKeyboardForEditingSession
+    }
     var focusAcquisitionShieldAge: TimeInterval {
         guard focusAcquisitionShieldSegmentID != nil,
               focusAcquisitionShieldArmedUptime > 0 else {
@@ -463,6 +503,9 @@ final class EditorTextInputNavigationController: ObservableObject {
         if !preservingExplicitKeyboardHide {
             clearExplicitKeyboardHideRequest()
             disarmExplicitKeyboardHideLatch()
+            // The withhold belongs to the editing session. A teardown that is
+            // not preserving the hide ends the session, so it ends here too.
+            withholdsSoftwareKeyboardForEditingSession = false
         }
         // Owner (07-18): an internal-keyboard edit exit keeps the soft
         // keyboard via the retention hold — the session state above is torn
@@ -958,7 +1001,7 @@ final class EditorTextInputNavigationController: ObservableObject {
 
     func beginFastVerticalNavigation(to segmentID: UUID, from sourceSegmentID: UUID? = nil) {
         let _ = logKeyboardLifecycleFunction()
-        guard !isExplicitKeyboardHideSuppressionActive else {
+        guard !suppressesUnsolicitedSoftwareKeyboardRaise else {
             logLifecycle(
                 phase: "fast_vertical_navigation_suppressed_explicit_hide_latch",
                 fields: ["target_segment_id": .string(segmentID.uuidString)],
@@ -1413,6 +1456,9 @@ final class EditorTextInputNavigationController: ObservableObject {
     func beginExplicitKeyboardHideRequest(for segmentID: UUID?) {
         let _ = logKeyboardLifecycleFunction()
         armExplicitKeyboardHideLatch()
+        // Owner 668: the clocked halves above cover the delayed callbacks; this
+        // one covers the session, which outlives every clock.
+        withholdsSoftwareKeyboardForEditingSession = true
         pendingExplicitKeyboardHideSegmentID = segmentID ?? activeSegmentID
         pendingExplicitKeyboardHideUptime = ProcessInfo.processInfo.systemUptime
         let activeTextViewBeforeHide = activeTextView
@@ -1479,6 +1525,10 @@ final class EditorTextInputNavigationController: ObservableObject {
 
     func shouldSuppressRefocusAfterExplicitHide(for segmentID: UUID) -> Bool {
         let _ = logKeyboardLifecycleFunction()
+        // Owner 668: a rebuilt text view is not a request from the user. While
+        // the session withholds the keyboard, no segment may refocus itself,
+        // however many times SwiftUI re-creates the view.
+        if withholdsSoftwareKeyboardForEditingSession { return true }
         guard isExplicitKeyboardHideSuppressionActive else {
             return false
         }
@@ -1520,8 +1570,26 @@ final class EditorTextInputNavigationController: ObservableObject {
         pendingExplicitKeyboardHideUptime = 0
     }
 
+    /// A deliberate row / segment tap that asks for a caret. Upstream of every
+    /// gate `withholdsSoftwareKeyboardForEditingSession` closes, so it is a
+    /// reachable clearer rather than one sitting below its own blocker.
+    func noteUserRequestedTextEditingEntry(source: String) {
+        let _ = logKeyboardLifecycleFunction()
+        guard withholdsSoftwareKeyboardForEditingSession else { return }
+        withholdsSoftwareKeyboardForEditingSession = false
+        logLifecycle(
+            phase: "software_keyboard_withhold_released_for_user_entry",
+            fields: ["software_keyboard_withhold_release_source": .string(source)],
+            flush: true
+        )
+    }
+
     func resumeTextEditingAfterExplicitKeyboardHide() {
         let _ = logKeyboardLifecycleFunction()
+        // The withhold is released by the same deliberate entry that releases
+        // the latch — and released even when the latch has already expired,
+        // which is exactly the window the withhold exists to cover.
+        noteUserRequestedTextEditingEntry(source: "resume_text_editing")
         guard isExplicitKeyboardHideLatchArmed else { return }
         let age = explicitKeyboardHideLatchAge
         disarmExplicitKeyboardHideLatch()
@@ -1792,7 +1860,7 @@ final class EditorTextInputNavigationController: ObservableObject {
 
     private func activateKeyboardRetention() {
         let _ = logKeyboardLifecycleFunction()
-        guard !isExplicitKeyboardHideSuppressionActive else { return }
+        guard !suppressesUnsolicitedSoftwareKeyboardRaise else { return }
         let wasActive = isKeyboardRetentionActive
         cancelPendingKeyboardRetentionRelease()
         // IMPORTANT!! Timeline navigation calls this on every input frame.
@@ -1840,7 +1908,7 @@ final class EditorTextInputNavigationController: ObservableObject {
     @discardableResult
     func beginEditExitKeyboardRetentionHold() -> Bool {
         let _ = logKeyboardLifecycleFunction()
-        guard !isExplicitKeyboardHideSuppressionActive else { return false }
+        guard !suppressesUnsolicitedSoftwareKeyboardRaise else { return false }
         cancelPendingKeyboardRetentionRelease()
         let wasActive = isKeyboardRetentionActive
         isKeyboardRetentionActive = true
@@ -1902,7 +1970,7 @@ final class EditorTextInputNavigationController: ObservableObject {
     /// must not call this because left/right caret buttons keep the same view.
     func prepareKeyboardRetentionForViewReplacement() {
         let _ = logKeyboardLifecycleFunction()
-        guard !isExplicitKeyboardHideSuppressionActive,
+        guard !suppressesUnsolicitedSoftwareKeyboardRaise,
               activeTextView?.isFirstResponder == true,
               keyboardRetentionTextField?.window != nil,
               keyboardRetentionTextField?.isFirstResponder != true else {
@@ -2072,6 +2140,14 @@ final class EditorTextInputNavigationController: ObservableObject {
         if keyboardRetentionTextField.isFirstResponder {
             return true
         }
+        // Owner 668: the next device log must name WHO put the keyboard back on
+        // screen. This is the app's only way to summon it through the retention
+        // field, so every raise that is not a text view's own
+        // `becomeFirstResponder` is attributed here.
+        logLifecycle(
+            phase: "software_keyboard_raise_attributed_to_retention_responder",
+            flush: true
+        )
         return keyboardRetentionTextField.becomeFirstResponder()
     }
 
@@ -2166,6 +2242,18 @@ final class EditorTextInputNavigationController: ObservableObject {
             "explicit_keyboard_hide_latch_armed": .bool(isExplicitKeyboardHideLatchArmed),
             "explicit_keyboard_hide_latch_age_ms": .int(
                 Int((explicitKeyboardHideLatchAge * 1000).rounded())
+            ),
+            // Owner 668 diagnostics: the clocked latch above and the clock-less
+            // session withhold below are the two halves of "the user hid the
+            // keyboard". When the latch reads false and this reads true, the
+            // hide is older than 5s and only the withhold is still holding the
+            // keyboard down — the exact state that used to be unrepresentable
+            // and let a rebuilt text view raise it again.
+            "software_keyboard_withheld_for_session": .bool(
+                withholdsSoftwareKeyboardForEditingSession
+            ),
+            "suppresses_unsolicited_software_keyboard_raise": .bool(
+                suppressesUnsolicitedSoftwareKeyboardRaise
             ),
             "blocking_focus_acquisition_for_keyboard_hide": .bool(isBlockingFocusAcquisitionForKeyboardHide),
             "settled_focus_segment_for_keyboard_hide": .bool(isSettledFocusedSegmentForKeyboardHide),

@@ -89,6 +89,62 @@ nonisolated enum SubtitleEditorTimeTagVisibilityPolicy {
     }
 }
 
+/// Owner (07-30, build 668 sweep): edit-mode subtitle editor row emphasis —
+/// "편집모드에서 자막에디터 셀렉트 된 자막을 타임태그까지 볼드로. 그리고
+/// 비활성화 자막은 회색으로 변경."
+///
+/// The selected (highlighted) row renders its subtitle text AND its time tags
+/// bold; every non-selected row's plain base ink turns the palette's muted
+/// gray. NORMAL mode is untouched — the policy answers `.standard` whenever
+/// `usesEditModeRowPresentation` is false, so normal-mode rows keep today's
+/// weights and inks exactly.
+nonisolated enum SubtitleEditorEditModeRowEmphasisPolicy {
+    enum RowEmphasis: String, Equatable, Sendable {
+        /// Normal mode — weight and ink unchanged.
+        case standard
+        /// Edit mode, selected row — bold subtitle text and bold time tags.
+        case highlighted
+        /// Edit mode, non-selected row — muted gray base ink.
+        case dimmed
+    }
+
+    static func emphasis(
+        usesEditModeRowPresentation: Bool,
+        selectionChromeRole: SubtitleEditorRowSelectionChromeRole
+    ) -> RowEmphasis {
+        guard usesEditModeRowPresentation else { return .standard }
+        switch selectionChromeRole {
+        case .selected, .overlapSelected:
+            return .highlighted
+        case .none, .overlapDimmed:
+            return .dimmed
+        }
+    }
+
+    /// Whether the row's subtitle text renders bold.
+    static func rendersBoldText(_ emphasis: RowEmphasis) -> Bool {
+        emphasis == .highlighted
+    }
+
+    /// Whether the row's time tags render bold ("타임태그까지 볼드").
+    static func rendersBoldTimeTags(_ emphasis: RowEmphasis) -> Bool {
+        emphasis == .highlighted
+    }
+
+    /// Whether a text role's ink is replaced by the palette's muted gray.
+    /// Only the plain `.base` ink dims: overlap red, the unsaved-edit accents,
+    /// the recognized-voice accent and the silence time tag keep their
+    /// semantic colors (they carry more urgent meaning than de-emphasis), and
+    /// gap rows already render `mutedText` in every mode, so the yellow
+    /// selected-gap chrome never collides with this rule.
+    static func usesMutedInk(
+        _ emphasis: RowEmphasis,
+        role: SubtitleEditorRowTextRole
+    ) -> Bool {
+        emphasis == .dimmed && role == .base
+    }
+}
+
 /// Owner (07-29) 1-B: while editing, the row holding the playhead subtitle
 /// paints an in-place overlay that shows its text without the per-line tail
 /// truncation the row applies. It is presentation only — no hit testing, no

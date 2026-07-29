@@ -2,11 +2,24 @@ import CoreGraphics
 
 extension EditorFrameLayout {
     nonisolated static let landscapeEditingKeyboardAccessoryHeight: CGFloat = 80
-    // The UIKit keyboard notification edge and XCUI's visible keyboard edge
-    // differ by the rounded 5pt landscape safe strip on current iPadOS. Keep
-    // every edit-mode frame six points above the visible keyboard so controls
-    // never render underneath it on either coordinate surface.
-    nonisolated static let landscapeEditingKeyboardSafetyInset: CGFloat = 6
+    /// Gap between the bottom of the edit-mode frames (the touch widget) and the
+    /// top of the software keyboard.
+    ///
+    /// Owner, asked twice (2026-07-29, again on 668): "편집모드에서 키보드 위
+    /// 마진 없애라" — the touch widget extends all the way down to the keyboard,
+    /// no empty band between them. So this is ZERO, and `touchpad.maxY` is
+    /// exactly `containerSize.height - keyboardHeight`.
+    ///
+    /// It previously reserved six points because the UIKit keyboard-frame edge
+    /// and XCUI's visible-keyboard edge differ by the rounded landscape safe
+    /// strip, so a control could measure as overlapping on one surface. The
+    /// touch widget is a plain surface with no controls on its bottom edge —
+    /// the transport sits at `landscapeEditingMainPlaybackMaxY` (18%) — so the
+    /// band bought nothing but the gap the owner is pointing at. Kept as a named
+    /// constant rather than deleted so the frame maker and
+    /// `EditorCanvasView.availableFrameHeight` still subtract the SAME value;
+    /// two independent zeros are how a margin comes back.
+    nonisolated static let landscapeEditingKeyboardSafetyInset: CGFloat = 0
     nonisolated static let landscapeEditingControlRailWidth: CGFloat = 10
     // Owner 2026-07-18: in software-keyboard edit mode the video/subtitle
     // editor rail is left-anchored. This historical `videoStartX` value now
@@ -117,7 +130,12 @@ extension EditorFrameLayout {
         timelineStackHeights: LandscapeEditingTimelineStackHeightPolicy.Heights? = nil,
         controlColumnOnLeading: Bool = false
     ) -> EditorFrameLayout? {
-        guard keyboardHeight > 80,
+        // Owner 668: the same threshold `EditorUIMode.resolve` uses, so the
+        // keyboard-editing MODE and the frames it renders can never disagree
+        // about whether a keyboard is on screen. When it is not, this returns
+        // nil, the normal layout takes over, and there is no edit-mode touch
+        // widget left to leave a gap above anything.
+        guard keyboardHeight > EditorKeyboardLayoutPolicy.presentedSoftwareKeyboardMinimumHeight,
               containerSize.width > 1,
               containerSize.height > topReservedHeight else {
             return nil

@@ -11,8 +11,10 @@ struct EditorFrameLayoutTests {
         ))
 
         #expect(layout.frameTopY == 100)
-        #expect(layout.keyboardTopY == 494)
-        #expect(layout.frameHeight == 394)
+        // Owner 668 ("편집모드에서 키보드 위 마진 없애라"): the frames end exactly
+        // on the keyboard top — 800 - 300 — instead of six points above it.
+        #expect(layout.keyboardTopY == 500)
+        #expect(layout.frameHeight == 400)
         #expect(layout.frameWidth == 1000)
 
         let touchpad = try #require(layout.slot(for: .touchpad))
@@ -25,14 +27,15 @@ struct EditorFrameLayoutTests {
         // Owner 2026-07-29 spec 1/5: no subtitle editor slot, and the touch
         // widget owns the full width below the stack.
         #expect(layout.slot(for: .subtitleEditor) == nil)
-        #expect(touchpad.frame.isAlmostEqual(to: CGRect(x: 0, y: 328.52, width: 1000, height: 165.48)))
+        #expect(touchpad.frame.isAlmostEqual(to: CGRect(x: 0, y: 332, width: 1000, height: 168)))
+        #expect(touchpad.frame.maxY == layout.keyboardTopY)
         #expect(timelineStack.frame.maxY == touchpad.frame.minY)
         #expect(mainPlayback.frame.midX == touchpad.frame.midX)
         #expect(videoPlayer.frame.isAlmostEqual(
-            to: CGRect(x: 0, y: 100, width: videoPlayer.frame.width, height: 228.52)
+            to: CGRect(x: 0, y: 100, width: videoPlayer.frame.width, height: 232)
         ))
-        #expect(specialButtons.frame.isAlmostEqual(to: CGRect(x: 900, y: 367.92, width: 100, height: 126.08)))
-        #expect(zoomWidget.frame.isAlmostEqual(to: CGRect(x: 900, y: 328.52, width: 100, height: 39.4)))
+        #expect(specialButtons.frame.isAlmostEqual(to: CGRect(x: 900, y: 372, width: 100, height: 128)))
+        #expect(zoomWidget.frame.isAlmostEqual(to: CGRect(x: 900, y: 332, width: 100, height: 40)))
     }
 
     @Test func landscapeEditingDefaultVideoSpansTheCompleteTimelineStack() throws {

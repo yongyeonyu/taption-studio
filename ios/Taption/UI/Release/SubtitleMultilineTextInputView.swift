@@ -322,7 +322,7 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
                     isParentFocused: coordinator.parent.isFocused,
                     allowsFocusAcquisition: coordinator.parent.allowsFocusAcquisition,
                     hasPendingExplicitKeyboardHide:
-                        controller.isExplicitKeyboardHideSuppressionActive,
+                        controller.suppressesUnsolicitedSoftwareKeyboardRaise,
                     suppressesSoftwareKeyboard:
                         coordinator.parent.suppressesSoftwareKeyboard
                 )
@@ -495,7 +495,8 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
                     )
             } else {
                 hasPendingExplicitKeyboardHide =
-                    parent.keyboardNavigationController.isExplicitKeyboardHideSuppressionActive
+                    parent.keyboardNavigationController
+                        .suppressesUnsolicitedSoftwareKeyboardRaise
             }
             return KeyboardNavigationOverlayPolicy.subtitleTextFocusAdmissionDecision(
                 allowsFocusAcquisition: parent.allowsFocusAcquisition,
@@ -659,7 +660,14 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
         ) -> Bool {
             let _ = logKeyboardLifecycleFunction()
             guard let keyboardNavigationSegmentID = parent.keyboardNavigationSegmentID else {
-                return false
+                // Owner 668: a view with no segment used to be exempt from the
+                // hide entirely, which is the opposite of what
+                // `focusAdmissionDecision` does for the same case. A rebuilt
+                // view can reach `requestFocus` before its segment binding is
+                // installed, so the un-segmented case must be at least as
+                // strict, not less.
+                return parent.keyboardNavigationController
+                    .suppressesUnsolicitedSoftwareKeyboardRaise
             }
             return parent.keyboardNavigationController.shouldSuppressRefocusAfterExplicitHide(
                 for: keyboardNavigationSegmentID

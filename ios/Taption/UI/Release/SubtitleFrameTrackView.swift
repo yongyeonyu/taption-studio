@@ -2084,7 +2084,16 @@ struct SubtitleFrameTrackView: View, Equatable {
                         .retainedPlayheadPresentationProven
                 ) > 0
             )
-            let viewportLayerOriginX = viewportLayerClipDiagnostics.layerOriginX
+            // 668: the clipping window's origin is subtracted from every rect
+            // this page draws and added back as the layer's own offset, so
+            // snapping it to the device pixel grid moves nothing on screen —
+            // it only stops the window from handing a fractional phase back to
+            // the pixel-aligned static fill and text artwork inside it.
+            let viewportLayerOriginX = SegmentTimelineStaticTextRectPolicy
+                .pixelAlignedOriginX(
+                    viewportLayerClipDiagnostics.layerOriginX,
+                    displayScale: displayScale
+                )
             let viewportLayerWidth = viewportLayerClipDiagnostics.layerWidth
             let viewportSurfaceTolerance = 1 / max(1, displayScale)
             let normalC125StaticTextSourceWindow: SegmentTimelineViewportStaticTextSourceWindow = {
@@ -2743,7 +2752,8 @@ struct SubtitleFrameTrackView: View, Equatable {
                         tiles: viewportStaticTextTiles,
                         surfaces: viewportStaticTextSurfaces,
                         usesWhiteMode:
-                            editorInterfaceSettings.whiteModeEnabled
+                            editorInterfaceSettings.whiteModeEnabled,
+                        displayScale: displayScale
                     )
                     .equatable()
                     .frame(

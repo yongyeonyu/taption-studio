@@ -162,6 +162,19 @@ nonisolated enum EditorUIMode: Equatable, Sendable {
         guard let editorUIMode else {
             return isSoftwareKeyboardPresented && hasKeyboardNavigationContext
         }
-        return editorUIMode.isEditing
+        // Owner 667: the editing layout PROVES a keyboard — it cannot be built
+        // below `presentedSoftwareKeyboardMinimumHeight` — so the pair
+        // "editing layout, no keyboard" stays unrepresentable.
+        if editorUIMode.isEditing { return true }
+        // Owner 668 ("편집이 안 됨"): a NON-editing layout does not prove the
+        // absence of a keyboard. The layout lags the keyboard by a rise/fall
+        // animation, and the editing session deliberately survives an explicit
+        // hide, so the device log showed a live session with a real keyboard
+        // reporting `is_keyboard_visible_during_editing == false`. That value
+        // is what `TimelineEditingAvailabilityPolicy` reads as
+        // `preservesSoftwareKeyboardEditingSession`, so the editor was being
+        // dismissed out from under a keyboard that was on screen. The
+        // measurement is the authority in this direction.
+        return isSoftwareKeyboardPresented && hasKeyboardNavigationContext
     }
 }

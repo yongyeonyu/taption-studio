@@ -333,8 +333,9 @@ struct EditorUIModeTests {
                 hasKeyboardNavigationContext: true
             )
         )
-        // With a mode present the navigation context can no longer contradict
-        // the layout — this is what made the 667 pair possible.
+        // 667: the editing layout cannot be built below the presented-keyboard
+        // threshold, so it proves a keyboard on its own and the measurement can
+        // no longer contradict it. This is the pair that made 667 possible.
         #expect(
             EditorUIMode.isSoftwareKeyboardVisibleDuringEditing(
                 editorUIMode: .landscapeEditing,
@@ -342,10 +343,22 @@ struct EditorUIModeTests {
                 hasKeyboardNavigationContext: false
             )
         )
+        // 668 (owner "편집이 안 됨"): the implication runs ONE way. A normal
+        // layout does not prove the absence of a keyboard — the layout lags the
+        // keyboard by a rise/fall animation and the editing session survives an
+        // explicit hide, so denying a measured keyboard here made
+        // `TimelineEditingAvailabilityPolicy` dismiss a live editor.
+        #expect(
+            EditorUIMode.isSoftwareKeyboardVisibleDuringEditing(
+                editorUIMode: .landscapeNormal,
+                isSoftwareKeyboardPresented: true,
+                hasKeyboardNavigationContext: true
+            )
+        )
         #expect(
             !EditorUIMode.isSoftwareKeyboardVisibleDuringEditing(
                 editorUIMode: .landscapeNormal,
-                isSoftwareKeyboardPresented: true,
+                isSoftwareKeyboardPresented: false,
                 hasKeyboardNavigationContext: true
             )
         )

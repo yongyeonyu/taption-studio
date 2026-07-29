@@ -35,7 +35,7 @@ extension EditorWidgetLayoutBuilder {
         usesLandscapeEditingDensity: Bool = false
     ) -> [EditorWidgetKind: CGRect] {
         if containerHeight > bottomMenuFrame.width,
-           keyboardHeight > 80 {
+           keyboardHeight > EditorKeyboardLayoutPolicy.presentedSoftwareKeyboardMinimumHeight {
             let visibleBottom = max(topReservedHeight + 1, containerHeight - keyboardHeight)
             let availableHeight = max(1, visibleBottom - topReservedHeight)
             let bottomHeight = min(bottomMenuFrame.height, max(36, availableHeight * 0.06))

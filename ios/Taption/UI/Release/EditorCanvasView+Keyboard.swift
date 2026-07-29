@@ -1859,8 +1859,13 @@ extension EditorCanvasView {
             hardwareKeyboardConnected: isHardwareKeyboardConnected,
             hasPersistentSubtitleEditingSession: hasPersistentSubtitleEditingSession
         )
+        // Owner 668: `hasPersistentSubtitleEditingSession` stays true for the
+        // whole session, so the ONLY thing that stops this lock re-inflating
+        // the keyboard is the hide suppression — which used to expire after 5s
+        // while the session did not. The clock-less session withhold closes
+        // that window; nothing else here changes.
         return sessionMode.locksVisibilityUntilExplicitDismissal
-            && !textInputNavigationController.isExplicitKeyboardHideSuppressionActive
+            && !textInputNavigationController.suppressesUnsolicitedSoftwareKeyboardRaise
     }
 
     func recordHardwareKeyboardActivity(source: String) {
