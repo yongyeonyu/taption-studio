@@ -50,18 +50,56 @@ struct BottomMenuPresentationTests {
         #expect(!BottomMenuStatusPresentation.shouldEnqueue("  \n"))
     }
 
-    @Test func padStatusLogFitsThreeRowsBetweenTouchpadBoundaryAndDeviceBottom() {
-        let layout = BottomMenuStatusPresentation.padFooterLayout
-        let footerHeight = EditorBottomMenuLayoutMetrics.minimumPadHeight
-        let topMargin =
-            (footerHeight - layout.stackHeight) / 2 + layout.verticalOffsetY
-        let bottomMargin =
-            (footerHeight - layout.stackHeight) / 2 - layout.verticalOffsetY
+    /// Owner 668 screenshot fix: on BOTH idioms the visible line group is
+    /// vertically centered between the touchpad boundary line and the device
+    /// bottom line, for 1, 2 and 3 lines alike — equal margins on both sides,
+    /// never a line hugging the screen edge. Re-anchoring the group to the
+    /// band bottom (the reported defect) breaks the equal-margin expectation.
+    @Test func statusLogGroupIsCenteredInTheFooterBandForEveryLineCount() {
+        let bands: [(layout: BottomMenuStatusPresentation.Layout, bandHeight: CGFloat)] = [
+            (
+                BottomMenuStatusPresentation.padFooterLayout,
+                EditorBottomMenuLayoutMetrics.minimumPadHeight
+            ),
+            (
+                BottomMenuStatusPresentation.standardLayout,
+                EditorBottomMenuLayoutMetrics.minimumPhoneHeight
+            )
+        ]
+        for (layout, bandHeight) in bands {
+            for lineCount in 1...BottomMenuStatusPresentation.maximumVisibleEntryCount {
+                let stackHeight = layout.stackHeight(forLineCount: lineCount)
+                let centerY = BottomMenuStatusPresentation.statusLogGroupCenterY(
+                    inFooterBandHeight: bandHeight
+                )
+                let topMargin = centerY - stackHeight / 2
+                let bottomMargin = bandHeight - centerY - stackHeight / 2
 
-        #expect(layout.fontSize == BottomMenuStatusPresentation.fontSize - 1)
-        #expect(layout.stackHeight <= footerHeight)
-        #expect(abs(topMargin) < 0.001)
-        #expect(bottomMargin >= 9)
+                #expect(abs(topMargin - bottomMargin) < 0.001)
+                // A real margin on both sides — the group never touches the
+                // boundary line above nor the device bottom line.
+                #expect(topMargin > 1)
+                #expect(bottomMargin > 1)
+            }
+        }
+        #expect(
+            BottomMenuStatusPresentation.padFooterLayout.fontSize
+                == BottomMenuStatusPresentation.fontSize - 1
+        )
+    }
+
+    /// The group's vertical anchor is the band CENTER — independent of line
+    /// count and band height. A bottom-anchored mutation (for example
+    /// `bandHeight - stackHeight / 2`) fails the band-half equality.
+    @Test func statusLogGroupAnchorIsTheBandCenterNotTheBandBottom() {
+        for bandHeight: CGFloat in [42, 44, 60, 96] {
+            #expect(
+                BottomMenuStatusPresentation.statusLogGroupCenterY(
+                    inFooterBandHeight: bandHeight
+                ) == bandHeight / 2
+            )
+        }
+        #expect(BottomMenuStatusPresentation.statusLogGroupCenterY(inFooterBandHeight: -5) == 0)
     }
 
     @Test func statusLogKeepsNewestFirstCapsAtThreeAndSuppressesRapidDuplicates() {
@@ -75,25 +113,35 @@ struct BottomMenuPresentationTests {
         #expect(state.displayEntries.map(\.message) == ["Two", "Three", "Four"])
     }
 
-    @Test func statusLogUsesThreeFixedRowsWithNewestAtTheVisualCenter() {
+    @Test func statusLogStackHeightGrowsPerVisibleLine() {
         #expect(BottomMenuStatusPresentation.maximumVisibleEntryCount == 3)
         #expect(BottomMenuStatusPresentation.lineHeight > 0)
-        #expect(BottomMenuStatusPresentation.lineSpacing > 0)
+        #expect(BottomMenuStatusPresentation.lineSpacing >= 0)
+        let layout = BottomMenuStatusPresentation.standardLayout
+        #expect(layout.stackHeight(forLineCount: 0) == 0)
+        #expect(layout.stackHeight(forLineCount: 1) == BottomMenuStatusPresentation.lineHeight)
         #expect(
-            BottomMenuStatusPresentation.stackHeight
+            layout.stackHeight(forLineCount: 2)
+                == BottomMenuStatusPresentation.lineHeight * 2
+                    + BottomMenuStatusPresentation.lineSpacing
+        )
+        #expect(
+            layout.stackHeight
                 == BottomMenuStatusPresentation.lineHeight * 3
                     + BottomMenuStatusPresentation.lineSpacing * 2
         )
+        // The full three-line group must fit inside the SHORTER (phone) footer
+        // band, otherwise centering cannot produce a margin at all.
+        #expect(layout.stackHeight < EditorBottomMenuLayoutMetrics.minimumPhoneHeight)
         #expect(
-            BottomMenuStatusPresentation.newestLineCenterOffsetY
-                == -(BottomMenuStatusPresentation.lineHeight
-                    + BottomMenuStatusPresentation.lineSpacing)
+            BottomMenuStatusPresentation.padFooterLayout.stackHeight
+                < EditorBottomMenuLayoutMetrics.minimumPadHeight
         )
     }
 
     /// Owner directive: the bottom status log showed too little. The visible
     /// row count is pinned by the 44pt iPad footer band (see
-    /// `padStatusLogFitsThreeRowsBetweenTouchpadBoundaryAndDeviceBottom`), so
+    /// `statusLogGroupIsCenteredInTheFooterBandForEveryLineCount`), so
     /// the readable budget was widened in time instead. A regression back to
     /// the old 3s dwell fails here.
     @Test func statusLogKeepsEntriesLongEnoughToRead() {
