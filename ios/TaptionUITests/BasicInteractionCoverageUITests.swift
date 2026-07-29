@@ -104,6 +104,18 @@ final class BasicInteractionCoverageUITests: XCTestCase {
             app.launchEnvironment["TAPTION_BETA_DEVICE_TEST_DURATION"] =
                 stagedFixtureDurationSeconds(mediaFilename: mediaFilename)
             app.launchEnvironment["TAPTION_BETA_DEVICE_TEST_VISUAL_SNAPSHOTS"] = "0"
+            // DEX/KPD fixture fix: `touch_keyboard_fixture` never builds the NLE
+            // clip timeline on its own (`performTouchKeyboardFixtureBetaDeviceTest`
+            // calls `prepareBetaDeviceTestMedia` with the default
+            // `preparesNLETimeline: false`), so `nleTimelineClips` stays empty even
+            // once real media/subtitles are staged — the scissors control and every
+            // NLE-domain frame computation (`nleTimelineTotalFrames`) gate on
+            // non-empty clips. `AISS_FORCE_NLE_MULTICLIP_FIXTURE` is the existing,
+            // already-wired flag (`ContentViewModel+NLEForcedEditingFixture.swift`,
+            // used by dozens of sibling XCUITests) that builds a real 2-clip NLE
+            // timeline from the staged media regardless of which beta-device-test
+            // plan requested it.
+            app.launchEnvironment["AISS_FORCE_NLE_MULTICLIP_FIXTURE"] = "1"
         } else {
             app.launchEnvironment["AISS_PRELOAD_LOCAL_FIXTURE"] = "1"
             app.launchEnvironment["AISS_MAX_PRELOAD_SEGMENTS"] = "40"
