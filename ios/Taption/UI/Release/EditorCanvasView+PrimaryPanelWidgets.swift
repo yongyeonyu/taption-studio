@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 extension EditorCanvasView {
     func subtitleEditorWidgetView(
@@ -174,6 +175,16 @@ extension EditorCanvasView {
         .environment(\.editorInterfaceSettings, editorInterfaceSettings)
     }
 
+    /// Whether the video player's `?` badge shows. Owner: normal mode only,
+    /// iPad only, both orientations — decided in `ContextHelpBadgePolicy`, one
+    /// function for all three badges, never re-derived here.
+    private func showsVideoPlayerContextHelpBadge(editorUIMode: EditorUIMode?) -> Bool {
+        ContextHelpBadgePolicy.showsBadges(
+            editorUIMode: editorUIMode,
+            isPhoneIdiom: UIDevice.current.userInterfaceIdiom == .phone
+        )
+    }
+
     func videoPlayerWidgetView(
         editorUIMode: EditorUIMode?,
         topReservedHeight: CGFloat
@@ -184,6 +195,7 @@ extension EditorCanvasView {
                 editorUIMode: editorUIMode,
                 keyboardHeight: layoutKeyboardHeight
             )
+        let showsContextHelpBadge = showsVideoPlayerContextHelpBadge(editorUIMode: editorUIMode)
 
         return VideoPlayerPanelView(
             player: player,
@@ -257,6 +269,18 @@ extension EditorCanvasView {
         .overlay {
             if isPendingSliceDraftInteractionPresented {
                 EditorTapDismissOverlay(onDismiss: cancelPendingSliceDraftInteractions)
+            }
+        }
+        // Top band `?` — explains the video player, the top menu and the
+        // subtitle editor (`ContextHelpBadgePolicy.Surface.videoPlayer`).
+        // Dropped below `videoBadgeTopInset` so it clears the source-status
+        // row and the close ✕ that `VideoPlayerPanelView` already draws in
+        // its own `.topTrailing` overlay, rather than covering either.
+        .overlay(alignment: .topTrailing) {
+            if showsContextHelpBadge {
+                ContextHelpBadgeOverlay(surface: .videoPlayer)
+                    .padding(.trailing, ContextHelpBadgePolicy.edgeInset)
+                    .padding(.top, ContextHelpBadgePolicy.videoBadgeTopInset)
             }
         }
         .environment(\.editorInterfaceSettings, editorInterfaceSettings)

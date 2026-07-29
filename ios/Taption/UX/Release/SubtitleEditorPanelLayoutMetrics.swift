@@ -233,10 +233,25 @@ enum SubtitleEditorPanelLayoutMetrics {
     /// constant, so the reservation and the view cannot drift.
     static let topActionRailTopPadding: CGFloat = 2
 
+    /// Owner (07-30) "자막 파일명이 두 줄로 줄바꿈": the filename label no longer
+    /// shrinks to fit one line, it wraps to two. The single-line rail (32pt,
+    /// the shared `EditorTopChromePresentation.topMenuBarHeight`) cannot hold
+    /// two 12pt lines with any breathing room, so it grows by this amount
+    /// (32 → 48pt). The owner explicitly accepted the matching 16pt shrink of
+    /// the scrolling row viewport below it — this constant IS that 16pt, and
+    /// it is folded into `topActionRailReservation` (not a second, separate
+    /// reservation) so every consumer of the rail band — the non-scrolling
+    /// Rectangle that actually reserves the row-list space, the marker-preview
+    /// bubble's top padding, and `markerPreviewPopupTopOffset` — grows in
+    /// lockstep instead of only one of them moving.
+    static let filenameTwoLineRailIncrease: CGFloat = 16
+
     static func topActionRailReservation(topMenuRailLift: CGFloat) -> CGFloat {
         // The rail band IS the unified top menu bar: reserve exactly the bar
-        // height below the lifted strip so the whole band reads as one bar.
+        // height below the lifted strip so the whole band reads as one bar,
+        // plus the two-line filename's extra 16pt.
         max(0, EditorTopChromePresentation.topMenuBarHeight - max(0, topMenuRailLift))
+            + filenameTwoLineRailIncrease
     }
 
     /// Owner (07-29, build 667) "글자 세로 가운데": the subtitle filename is

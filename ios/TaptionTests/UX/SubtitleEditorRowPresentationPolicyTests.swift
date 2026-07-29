@@ -310,8 +310,9 @@ struct SubtitleEditorRowPresentationPolicyTests {
 
     /// "글자 세로 가운데" — the label centers inside the reserved rail, and the
     /// reservation (the value the editor viewport height and its fixed-center
-    /// clamp derive from) is the SAME band, so the rail height is unchanged.
-    @Test func SubtitleFilenameCentersInsideTheUnchangedTopRailBand() {
+    /// clamp derive from) is the SAME band, so growing the band for the
+    /// two-line wrap and shrinking the viewport are the same edit.
+    @Test func SubtitleFilenameCentersInsideTheTopRailBand() {
         let lift: CGFloat = 0
         let reservation = SubtitleEditorPanelLayoutMetrics.topActionRailReservation(
             topMenuRailLift: lift
@@ -332,13 +333,33 @@ struct SubtitleEditorRowPresentationPolicyTests {
         )
     }
 
-    /// A fully lifted rail drives the reservation to zero; the band must still
-    /// be able to hold the line box instead of collapsing the label away.
+    /// Owner (07-30) "파일명 두 줄 줄바꿈": the single-line rail (32pt) grows by
+    /// exactly 16pt to 48pt so it can hold two 12pt lines, and the owner
+    /// explicitly accepted that the scrolling row viewport shrinks by the same
+    /// 16pt — this is the one number both sides of that trade derive from.
+    @Test func TopRailGrewByExactlySixteenPointsForTheTwoLineFilename() {
+        #expect(SubtitleEditorPanelLayoutMetrics.filenameTwoLineRailIncrease == 16)
+        let unliftedReservation = SubtitleEditorPanelLayoutMetrics.topActionRailReservation(
+            topMenuRailLift: 0
+        )
+        #expect(
+            unliftedReservation
+                == EditorTopChromePresentation.topMenuBarHeight
+                    + SubtitleEditorPanelLayoutMetrics.filenameTwoLineRailIncrease
+        )
+        #expect(unliftedReservation == 48)
+    }
+
+    /// A fully lifted rail drives the shared bar reservation to zero, but the
+    /// two-line increase still applies — the second line needs room whether or
+    /// not the single-line bar itself was credited back to an outer strip.
     @Test func SubtitleFilenameBandNeverCollapsesBelowItsLineBox() {
         let band = SubtitleEditorPanelLayoutMetrics.subtitleFilenameBandHeight(
             topMenuRailLift: 999
         )
-        #expect(band == EditorSourceTitleTypography.subtitleEditorFilenameLineHeight)
+        #expect(
+            band == SubtitleEditorPanelLayoutMetrics.filenameTwoLineRailIncrease
+        )
         #expect(band > 0)
     }
 
