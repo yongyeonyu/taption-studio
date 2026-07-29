@@ -2761,5 +2761,233 @@ class AppleRecognitionLaneTests(unittest.TestCase):
         self.assertEqual(payload["apple_recognition_completed_count"], 1)
 
 
+class LaunchFlagDeliveryGateTests(unittest.TestCase):
+    """664 invalid-A/B guard: a requested AISS_* flag that never reached the app
+    must fail the run instead of letting it report numbers as if measured."""
+
+    def run_analyzer(self, records: list[dict], *args: str) -> subprocess.CompletedProcess[str]:
+        with tempfile.TemporaryDirectory() as temp:
+            log_path = Path(temp) / "proof.jsonl"
+            log_path.write_text(
+                "".join(json.dumps(record, sort_keys=True) + "\n" for record in records),
+                encoding="utf-8",
+            )
+            return subprocess.run(
+                [sys.executable, str(SCRIPT), "--log", str(log_path), "--require-ok", *args],
+                check=False,
+                text=True,
+                capture_output=True,
+            )
+
+    def flag_snapshot(
+        self,
+        *,
+        priming_requested: str = "1",
+        priming_effective: bool = True,
+        density_requested: str = "",
+        density_effective: bool = True,
+        mismatches: list[str] | None = None,
+    ) -> dict:
+        mismatches = mismatches if mismatches is not None else []
+        return {
+            "event": "beta_device_test_flag_snapshot",
+            "flag_aiss_release_seek_priming_requested": priming_requested,
+            "flag_aiss_release_seek_priming_effective": priming_effective,
+            "flag_aiss_subtitle_density_strip_requested": density_requested,
+            "flag_aiss_subtitle_density_strip_effective": density_effective,
+            "forwarded_aiss_flag_names": "AISS_RELEASE_SEEK_PRIMING",
+            "forwarded_aiss_flag_count": 1,
+            "verified_flag_count": 2,
+            "flag_mismatch_count": len(mismatches),
+            "flag_mismatches": ",".join(mismatches),
+            "status": "ok" if not mismatches else "failed",
+        }
+
+    def completed_ok(self) -> dict:
+        return {"event": "beta_device_test_completed", "status": "ok"}
+
+    def test_delivered_flag_passes(self) -> None:
+        result = self.run_analyzer(
+            [self.flag_snapshot(), self.completed_ok()],
+            "--require-requested-flag",
+            "AISS_RELEASE_SEEK_PRIMING=1",
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertIs(payload["flag_snapshot_present"], True)
+        self.assertEqual(payload["flag_mismatch_count"], 0)
+        self.assertEqual(payload["requested_flag_checks"][0]["matched"], True)
+
+    def test_dropped_flag_fails_the_run(self) -> None:
+        # Exactly the 664 shape: requested 1, app resolved false.
+        result = self.run_analyzer(
+            [
+                self.flag_snapshot(
+                    priming_requested="1",
+                    priming_effective=False,
+                    mismatches=["AISS_RELEASE_SEEK_PRIMING"],
+                ),
+                self.completed_ok(),
+            ],
+            "--require-requested-flag",
+            "AISS_RELEASE_SEEK_PRIMING=1",
+        )
+
+        self.assertEqual(result.returncode, 1)
+        payload = json.loads(result.stdout)
+        self.assertIn(
+            "requested_flag_did_not_reach_app_AISS_RELEASE_SEEK_PRIMING",
+            payload["failures"],
+        )
+        self.assertIn(
+            "requested_flag_mismatch_AISS_RELEASE_SEEK_PRIMING_expected_True_effective_False",
+            payload["failures"],
+        )
+
+    def test_snapshot_mismatch_fails_even_without_an_explicit_require(self) -> None:
+        result = self.run_analyzer(
+            [
+                self.flag_snapshot(
+                    priming_requested="1",
+                    priming_effective=False,
+                    mismatches=["AISS_RELEASE_SEEK_PRIMING"],
+                ),
+                self.completed_ok(),
+            ]
+        )
+
+        self.assertEqual(result.returncode, 1)
+        payload = json.loads(result.stdout)
+        self.assertIn(
+            "requested_flag_did_not_reach_app_AISS_RELEASE_SEEK_PRIMING",
+            payload["failures"],
+        )
+
+    def test_missing_snapshot_fails_a_required_flag(self) -> None:
+        result = self.run_analyzer(
+            [self.completed_ok()],
+            "--require-requested-flag",
+            "AISS_RELEASE_SEEK_PRIMING=1",
+        )
+
+        self.assertEqual(result.returncode, 1)
+        payload = json.loads(result.stdout)
+        self.assertIs(payload["flag_snapshot_present"], False)
+        self.assertIn(
+            "missing_flag_snapshot_for_AISS_RELEASE_SEEK_PRIMING", payload["failures"]
+        )
+
+    def test_density_arm_records_its_effective_state(self) -> None:
+        # The 664 density arm logged no density state at all; the snapshot must
+        # carry it whether or not the flag was requested.
+        result = self.run_analyzer(
+            [
+                self.flag_snapshot(density_requested="0", density_effective=False),
+                self.completed_ok(),
+            ],
+            "--require-requested-flag",
+            "AISS_SUBTITLE_DENSITY_STRIP=0",
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["requested_flag_checks"][0]["effective"], False)
+
+
+class EmptyTimelineHeartbeatPreconditionTests(unittest.TestCase):
+    """664: a post-recognition heartbeat measured over 0 recognized subtitles
+    must not count as a measurement, let alone a pass."""
+
+    def run_analyzer(self, records: list[dict], *args: str) -> subprocess.CompletedProcess[str]:
+        with tempfile.TemporaryDirectory() as temp:
+            log_path = Path(temp) / "proof.jsonl"
+            log_path.write_text(
+                "".join(json.dumps(record, sort_keys=True) + "\n" for record in records),
+                encoding="utf-8",
+            )
+            return subprocess.run(
+                [sys.executable, str(SCRIPT), "--log", str(log_path), "--require-ok", *args],
+                check=False,
+                text=True,
+                capture_output=True,
+            )
+
+    def playback_probe(
+        self,
+        *,
+        precondition_met: bool = True,
+        subtitle_count: int = 12,
+        p95_ms: float = 22.9,
+    ) -> dict:
+        return {
+            "assertion": "stt_large_post_completion_playback_responsive",
+            "event": "beta_device_test_assertion",
+            "playback_active_after_start": True,
+            "playback_start_latency_ms": 90.0,
+            "main_actor_heartbeat_p95_ms": p95_ms,
+            "main_actor_heartbeat_max_ms": 60.0,
+            "post_stt_measured_subtitle_count": subtitle_count,
+            "heartbeat_precondition_met": precondition_met,
+            "playback_subtitle_editor_follow_active": True,
+            "playback_follow_active_subtitle_id": "seg-1",
+            "playback_follow_selected_subtitle_id": "seg-1",
+            "status": "ok" if precondition_met else "precondition_unmet",
+        }
+
+    def completed_ok(self) -> dict:
+        return {"event": "beta_device_test_completed", "status": "ok"}
+
+    def test_populated_timeline_still_measures(self) -> None:
+        result = self.run_analyzer(
+            [self.playback_probe(), self.completed_ok()],
+            "--require-stt-large-post-completion-playback",
+            "--max-stt-large-playback-heartbeat-p95-ms",
+            "50",
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertEqual(
+            payload["measured_stt_large_post_completion_playback_record_count"], 1
+        )
+        self.assertEqual(
+            payload["precondition_unmet_stt_large_post_completion_playback_record_count"],
+            0,
+        )
+
+    def test_empty_timeline_probe_is_not_a_measurement(self) -> None:
+        # Exactly 664: 0 recognized subtitles, a comfortable p95, previously a
+        # pass. It must now register as unmeasured and fail the required gate.
+        result = self.run_analyzer(
+            [
+                self.playback_probe(precondition_met=False, subtitle_count=0),
+                self.completed_ok(),
+            ],
+            "--require-stt-large-post-completion-playback",
+            "--max-stt-large-playback-heartbeat-p95-ms",
+            "50",
+        )
+
+        self.assertEqual(result.returncode, 1)
+        payload = json.loads(result.stdout)
+        self.assertEqual(
+            payload["measured_stt_large_post_completion_playback_record_count"], 0
+        )
+        self.assertEqual(
+            payload["precondition_unmet_stt_large_post_completion_playback_record_count"],
+            1,
+        )
+        self.assertIn("missing_stt_large_post_completion_playback", payload["failures"])
+
+    def test_priming_bench_limitation_is_stated_in_every_summary(self) -> None:
+        result = self.run_analyzer([self.completed_ok()])
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertIs(payload["release_seek_priming_measurable_by_bench"], False)
+        self.assertIn("decelerating", payload["release_seek_priming_note"])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

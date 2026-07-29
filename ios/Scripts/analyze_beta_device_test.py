@@ -239,6 +239,19 @@ def main() -> int:
         ),
     )
     parser.add_argument("--min-apple-recognized-subtitle-count", type=int, default=1)
+    parser.add_argument(
+        "--require-requested-flag",
+        action="append",
+        default=[],
+        metavar="AISS_NAME=VALUE",
+        help=(
+            "assert the app actually resolved this launch flag to this value, "
+            "read from the run's beta_device_test_flag_snapshot. A mismatch "
+            "(or a missing snapshot) is a PRECONDITION failure: the 664 opt-in "
+            "A/B forwarded no flag at all, both arms ran with it off, and the "
+            "run still reported a settle difference as if measured. May repeat."
+        ),
+    )
     parser.add_argument("--require-medium-manifest-download-rejection", action="store_true")
     parser.add_argument("--require-close-indicator-red-dim-visual-contract", action="store_true")
     parser.add_argument("--require-portrait-loaded-video-snapshot", action="store_true")
@@ -769,10 +782,23 @@ def main() -> int:
         if field(record, "status") == "ok"
         and field(record, "playback_active_after_start") is True
     ]
+    # A probe whose timeline had no recognized subtitles measured an EMPTY
+    # document, so its heartbeat/latency numbers describe nothing the gate
+    # cares about (664: p95 22.9 ms over 0 subtitles, reported as a pass).
+    # Such records are excluded from the measured set and counted separately,
+    # so the gate reports "not measured" instead of a false pass.
+    precondition_unmet_stt_large_playback_records = [
+        record
+        for record in stt_large_playback_records
+        if field(record, "heartbeat_precondition_met") is False
+        or field(record, "status") == "precondition_unmet"
+    ]
     measured_stt_large_playback_records = [
         record
         for record in stt_large_playback_records
         if field(record, "playback_active_after_start") is True
+        and field(record, "heartbeat_precondition_met") is not False
+        and field(record, "status") != "precondition_unmet"
     ]
     stt_large_playback_start_latency_values = [
         value
@@ -1022,6 +1048,43 @@ def main() -> int:
         else ""
     )
 
+    # --- Launch-flag delivery (664 invalid-A/B guard). ---
+    flag_snapshots = [
+        record
+        for _, record in records
+        if field(record, "event") == "beta_device_test_flag_snapshot"
+    ]
+    flag_snapshot = flag_snapshots[-1] if flag_snapshots else None
+    flag_mismatch_count = (
+        numeric_int(flag_snapshot, "flag_mismatch_count") if flag_snapshot else None
+    )
+    flag_mismatches = (
+        str(field(flag_snapshot, "flag_mismatches", "")) if flag_snapshot else ""
+    )
+    forwarded_flag_names = (
+        str(field(flag_snapshot, "forwarded_aiss_flag_names", "")) if flag_snapshot else ""
+    )
+
+    def requested_flag_effective(name: str):
+        if flag_snapshot is None:
+            return None
+        return field(flag_snapshot, f"flag_{name.lower()}_effective")
+
+    requested_flag_checks: list[dict[str, Any]] = []
+    for spec in args.require_requested_flag:
+        name, _, expected_raw = spec.partition("=")
+        name = name.strip()
+        expected = expected_raw.strip().lower() in {"1", "true", "yes", "on"}
+        actual = requested_flag_effective(name)
+        requested_flag_checks.append(
+            {
+                "flag": name,
+                "expected": expected,
+                "effective": actual,
+                "matched": actual is expected,
+            }
+        )
+
     failures: list[str] = []
     # DEX-190/owner "실제 샘플 영상 번들": a terminal completed row with
     # status "skipped" is an INTENTIONAL, honestly-recorded skip (e.g. an AV1
@@ -1264,6 +1327,20 @@ def main() -> int:
         if model_lifecycle_download_events:
             failures.append(
                 f"stt_model_lifecycle_post_relaunch_download_event_count_{len(model_lifecycle_download_events)}"
+            )
+    # A flag the app resolved differently from the request invalidates whatever
+    # the lane measured, so it fails closed even when the lane's own assertions
+    # all passed. This is not exempted by an intentional skip: a run that could
+    # not receive its inputs is precondition-unmet, full stop.
+    if flag_mismatch_count is not None and flag_mismatch_count > 0:
+        failures.append(f"requested_flag_did_not_reach_app_{flag_mismatches}")
+    for check in requested_flag_checks:
+        if check["effective"] is None:
+            failures.append(f"missing_flag_snapshot_for_{check['flag']}")
+        elif not check["matched"]:
+            failures.append(
+                f"requested_flag_mismatch_{check['flag']}_"
+                f"expected_{check['expected']}_effective_{check['effective']}"
             )
     if args.require_medium_manifest_download_rejection and not medium_manifest_download_rejection_records:
         failures.append("missing_medium_manifest_download_rejection")
@@ -1609,12 +1686,30 @@ def main() -> int:
         "measured_stt_large_post_completion_playback_record_count": (
             len(measured_stt_large_playback_records)
         ),
+        "precondition_unmet_stt_large_post_completion_playback_record_count": (
+            len(precondition_unmet_stt_large_playback_records)
+        ),
+        # Owner note carried into every summary so a 0 is never misread as a
+        # regression: release-seek priming cannot be judged by the automated
+        # bench, whose sweep is constant-velocity and therefore emits no
+        # deceleration for the primer to detect. Only a real finger drag can.
+        "release_seek_priming_measurable_by_bench": False,
+        "release_seek_priming_note": (
+            "priming_issued=0 is expected under the constant-velocity bench "
+            "sweep; a real decelerating finger drag is required to judge this "
+            "gate"
+        ),
         "stt_playback_subtitle_editor_follow_record_count": (
             len(stt_playback_subtitle_follow_records)
         ),
         "stt_playback_subtitle_editor_follow_during_recognition_record_count": (
             len(stt_playback_subtitle_follow_during_recognition_records)
         ),
+        "flag_snapshot_present": flag_snapshot is not None,
+        "flag_mismatch_count": flag_mismatch_count,
+        "flag_mismatches": flag_mismatches,
+        "forwarded_aiss_flag_names": forwarded_flag_names,
+        "requested_flag_checks": requested_flag_checks,
         "apple_recognition_required": args.require_apple_recognition,
         "apple_recognition_completed_count": len(apple_recognition_completed),
         "apple_recognition_completed_status": (

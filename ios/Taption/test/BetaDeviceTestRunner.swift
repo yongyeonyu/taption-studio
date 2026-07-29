@@ -211,15 +211,31 @@ extension ContentViewModel {
             // repro flow stages into Documents/test), open that first and
             // continue the plan against it; fail closed only when neither
             // source exists.
-            if FileManager.default.fileExists(atPath: configuration.mediaURL.path) {
+            // 664: this fallback used to take `configuration.mediaURL`
+            // unconditionally — "no open video, so use whatever is staged". On
+            // that run the staged pick was the short SYNTHETIC sample, so the
+            // Whisper lane recognized 0 subtitles and the post-recognition
+            // heartbeat was then measured on an EMPTY timeline, which proves
+            // nothing about the density band it exists to test. The fallback is
+            // now ranked: the long real-speech proxy beats an arbitrary staged
+            // file, and the choice (with its rank and the candidates it beat)
+            // is logged so a weak pick is visible instead of silent.
+            let fallback = betaDeviceTestRankedFallbackMedia(configuration: configuration)
+            if let fallback {
                 var fields = betaDeviceTestFields(configuration: configuration)
                 fields["media_input_mode"] = .string("staged_proxy_fallback")
                 fields["current_video_reference_status"] = .string("missing_fell_back_to_staged")
-                fields["staged_media_filename"] = .string(configuration.mediaURL.lastPathComponent)
+                fields["staged_media_filename"] = .string(fallback.url.lastPathComponent)
+                fields["fallback_rank"] = .string(fallback.rank)
+                fields["fallback_media_byte_count"] = .int(fallback.byteCount)
+                fields["fallback_candidate_count"] = .int(fallback.candidateCount)
+                fields["fallback_candidates"] = .string(fallback.candidateNames)
+                fields["fallback_is_long_real_speech_proxy"] =
+                    .bool(fallback.rank == "long_real_speech_proxy")
                 fields["status"] = .string("ok")
                 logAutomation("beta_device_test_current_video_fallback", fields: fields)
                 proofLogger.log("beta_device_test_current_video_fallback", fields: fields)
-                return configuration
+                return configuration.replacingMediaURL(fallback.url)
             }
             let fields = betaDeviceTestFailureFields(
                 stage: "current_opened_video_missing",
@@ -239,6 +255,98 @@ extension ContentViewModel {
         logAutomation("beta_device_test_current_video_resolved", fields: fields)
         proofLogger.log("beta_device_test_current_video_resolved", fields: fields)
         return resolvedConfiguration
+    }
+
+    /// Subtitles the post-recognition heartbeat needs before its numbers mean
+    /// anything. One recognized row is enough to make the timeline non-empty;
+    /// the gate exists to reject the ZERO case, not to demand a dense document.
+    nonisolated static let betaDeviceTestMinimumHeartbeatSubtitleCount = 1
+
+    /// Media the fresh-install fallback should open, ranked by how much a
+    /// recognition lane can actually prove with it.
+    ///
+    /// Priority (owner, after 664):
+    ///  1. the long real-speech proxy staged for the device cycles
+    ///     (`taption-dex-658-long-proxy.mp4` and friends) — minutes of real
+    ///     speech, so recognition yields a populated timeline;
+    ///  2. the plan's own configured media, when it is not the tiny synthetic
+    ///     sample;
+    ///  3. any other staged media, largest first — a bigger file is the better
+    ///     bet for real audio;
+    ///  4. the configured media, even if synthetic (last resort, still honest).
+    ///
+    /// The opened-video case never reaches here; it is handled by the caller.
+    func betaDeviceTestRankedFallbackMedia(
+        configuration: BetaDeviceTestConfiguration
+    ) -> (url: URL, rank: String, byteCount: Int, candidateCount: Int, candidateNames: String)? {
+        let fileManager = FileManager.default
+        let mediaExtensions: Set<String> = ["mp4", "mov", "m4v"]
+        let contents = (try? fileManager.contentsOfDirectory(
+            at: configuration.testDirectory,
+            includingPropertiesForKeys: [.fileSizeKey],
+            options: [.skipsHiddenFiles]
+        )) ?? []
+        var candidates = contents.filter {
+            mediaExtensions.contains($0.pathExtension.lowercased())
+        }
+        if fileManager.fileExists(atPath: configuration.mediaURL.path),
+           !candidates.contains(where: { $0.standardizedFileURL == configuration.mediaURL.standardizedFileURL }) {
+            candidates.append(configuration.mediaURL)
+        }
+        guard !candidates.isEmpty else { return nil }
+
+        func byteCount(_ url: URL) -> Int {
+            let values = try? url.resourceValues(forKeys: [.fileSizeKey])
+            return values?.fileSize ?? 0
+        }
+        let candidateNames = candidates
+            .map(\.lastPathComponent)
+            .sorted()
+            .joined(separator: ",")
+        let candidateCount = candidates.count
+
+        func result(
+            _ url: URL,
+            _ rank: String
+        ) -> (URL, String, Int, Int, String) {
+            (url, rank, byteCount(url), candidateCount, candidateNames)
+        }
+
+        // 1) The long real-speech proxy, matched on the name the device cycles
+        // stage it under rather than on duration (probing every candidate's
+        // duration here would block the run's start).
+        let longProxyMarkers = ["long-proxy", "long_proxy", "dex-658"]
+        if let proxy = candidates.first(where: { url in
+            let name = url.lastPathComponent.lowercased()
+            return longProxyMarkers.contains { name.contains($0) }
+        }) {
+            return result(proxy, "long_real_speech_proxy")
+        }
+        // 2) The plan's configured media, unless it is the synthetic sample the
+        // repo bundles (which is what made 664's recognition lane vacuous).
+        let syntheticMarkers = ["taption_test_sample", "taption-test-sample"]
+        func isSynthetic(_ url: URL) -> Bool {
+            let name = url.lastPathComponent.lowercased()
+            return syntheticMarkers.contains { name.contains($0) }
+        }
+        if fileManager.fileExists(atPath: configuration.mediaURL.path),
+           !isSynthetic(configuration.mediaURL) {
+            return result(configuration.mediaURL, "configured_media")
+        }
+        // 3) Any other staged media, largest first.
+        if let largest = candidates
+            .filter({ !isSynthetic($0) })
+            .max(by: { byteCount($0) < byteCount($1) }) {
+            return result(largest, "largest_staged_media")
+        }
+        // 4) Last resort: the synthetic sample, recorded as such so a lane that
+        // needs real speech can record an honest precondition instead of
+        // reporting a measurement taken over an empty timeline.
+        guard fileManager.fileExists(atPath: configuration.mediaURL.path) else {
+            guard let anyCandidate = candidates.first else { return nil }
+            return result(anyCandidate, "synthetic_sample_last_resort")
+        }
+        return result(configuration.mediaURL, "synthetic_sample_last_resort")
     }
 
     func resolveBetaDeviceTestCurrentOpenedVideoURL() -> URL? {
@@ -280,6 +388,10 @@ extension ContentViewModel {
         let fields = betaDeviceTestFields(configuration: configuration)
         logAutomation("beta_device_test_requested", fields: fields)
         proofLogger.log("beta_device_test_requested", fields: fields)
+        emitBetaDeviceTestFlagSnapshot(
+            configuration: configuration,
+            proofLogger: proofLogger
+        )
 
         switch configuration.plan {
         case .basicFeatures:
@@ -472,6 +584,88 @@ extension ContentViewModel {
                 configuration: configuration,
                 proofLogger: proofLogger
             )
+        }
+    }
+
+    /// One `beta_device_test_flag_snapshot` per run: for every `AISS_*` flag
+    /// this process was launched with, the REQUESTED value alongside the value
+    /// the product's own launch-frozen policy actually resolved.
+    ///
+    /// 664 is why this exists. `AISS_RELEASE_SEEK_PRIMING=1` was requested for
+    /// an opt-in A/B, `run_beta_device_test.sh` dropped it (its ENV_JSON was a
+    /// hand-maintained name list), the app read `false`, and BOTH arms ran with
+    /// priming OFF — yet the lane still reported a settle-median difference as
+    /// if it were the flag's effect. A silently-lost flag must never again look
+    /// like a measured result, so a mismatch here is a hard precondition
+    /// failure for the lane, and the density flag — whose state was absent from
+    /// the 664 logs entirely — is recorded whether or not it was requested.
+    func emitBetaDeviceTestFlagSnapshot(
+        configuration: BetaDeviceTestConfiguration,
+        proofLogger: BetaDeviceTestFileEventLogger
+    ) {
+        let environment = ProcessInfo.processInfo.environment
+        // Flags whose EFFECTIVE value the product can be asked for. Every entry
+        // is checked even when unrequested, so its resolved state is always in
+        // the log instead of being invisible (664 density arm).
+        let verifiableFlags: [(name: String, effective: Bool)] = [
+            ("AISS_RELEASE_SEEK_PRIMING", TimelineReleaseSeekPrimingPolicy.isEnabled),
+            ("AISS_SUBTITLE_DENSITY_STRIP", SubtitleDensityStripActivationPolicy.isEnabled)
+        ]
+        var snapshotFields = betaDeviceTestFields(configuration: configuration)
+        var mismatchedFlags: [String] = []
+        for flag in verifiableFlags {
+            let requestedRaw = environment[flag.name]
+            snapshotFields["flag_\(flag.name.lowercased())_requested"] =
+                .string(requestedRaw ?? "")
+            snapshotFields["flag_\(flag.name.lowercased())_effective"] = .bool(flag.effective)
+            guard let requestedRaw,
+                  let requestedBool = Self.betaDeviceTestFlagBool(requestedRaw) else {
+                continue
+            }
+            if requestedBool != flag.effective {
+                mismatchedFlags.append(flag.name)
+            }
+        }
+        // Every other AISS_* the process carries, so an unverifiable flag is at
+        // least visible as "the app did receive it".
+        let forwardedFlagNames = environment.keys
+            .filter { $0.hasPrefix("AISS_") }
+            .sorted()
+        snapshotFields["forwarded_aiss_flag_names"] = .string(
+            forwardedFlagNames.joined(separator: ",")
+        )
+        snapshotFields["forwarded_aiss_flag_count"] = .int(forwardedFlagNames.count)
+        snapshotFields["verified_flag_count"] = .int(verifiableFlags.count)
+        snapshotFields["flag_mismatch_count"] = .int(mismatchedFlags.count)
+        snapshotFields["flag_mismatches"] = .string(mismatchedFlags.joined(separator: ","))
+        snapshotFields["status"] = .string(mismatchedFlags.isEmpty ? "ok" : "failed")
+        logAutomation("beta_device_test_flag_snapshot", fields: snapshotFields)
+        proofLogger.log("beta_device_test_flag_snapshot", fields: snapshotFields)
+        if !mismatchedFlags.isEmpty {
+            // Precondition unmet, not a product failure: the lane's own inputs
+            // were not delivered, so anything it measures is uninterpretable.
+            logBetaDeviceTestAssertion(
+                "beta_device_test_requested_flags_reached_app",
+                passed: false,
+                fields: [
+                    "flag_mismatches": .string(mismatchedFlags.joined(separator: ",")),
+                    "flag_mismatch_count": .int(mismatchedFlags.count),
+                    "precondition": .string("requested_env_flags_must_reach_the_app"),
+                    "status_detail": .string("requested_flag_did_not_reach_app")
+                ],
+                proofLogger: proofLogger
+            )
+        }
+    }
+
+    nonisolated static func betaDeviceTestFlagBool(_ rawValue: String) -> Bool? {
+        switch rawValue.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() {
+        case "1", "true", "yes", "on":
+            return true
+        case "0", "false", "no", "off":
+            return false
+        default:
+            return nil
         }
     }
 
@@ -1243,15 +1437,33 @@ extension ContentViewModel {
         // > 0 proves a full O(subtitle count) timeline-cache rebuild landed
         // inside the measured playback window.
         fields["playback_timeline_full_rebuild_count"] = .int(timelineFullRebuildCount)
-        fields["status"] = .string(
-            playbackStartLatencyMs <= 250
-                && playbackActiveAfterStart
-                && subtitleFollowPassed
-                && heartbeat.p95Ms <= 50
-                && heartbeat.maxMs <= 120
-                ? "ok"
-                : "failed"
-        )
+        // Heartbeat precondition (664). This probe exists to measure playback
+        // cost over a RECOGNIZED timeline — the density-band effect it is meant
+        // to prove is a function of subtitle count. On 664 the Whisper lane
+        // recognized 0 subtitles (weak fallback fixture) and this probe still
+        // reported p95 22.9 ms as a pass, which measured an EMPTY timeline and
+        // proved nothing. Below the minimum the verdict is recorded as
+        // precondition-unmet rather than ok, so an empty-timeline number can
+        // never be read as a passing heartbeat.
+        let measuredSubtitleCount = subtitles.filter { !$0.isGap }.count
+        let heartbeatPreconditionMet =
+            measuredSubtitleCount >= Self.betaDeviceTestMinimumHeartbeatSubtitleCount
+        fields["post_stt_measured_subtitle_count"] = .int(measuredSubtitleCount)
+        fields["heartbeat_minimum_subtitle_count"] =
+            .int(Self.betaDeviceTestMinimumHeartbeatSubtitleCount)
+        fields["heartbeat_precondition_met"] = .bool(heartbeatPreconditionMet)
+        let thresholdsPassed = playbackStartLatencyMs <= 250
+            && playbackActiveAfterStart
+            && subtitleFollowPassed
+            && heartbeat.p95Ms <= 50
+            && heartbeat.maxMs <= 120
+        if !heartbeatPreconditionMet {
+            fields["status"] = .string("precondition_unmet")
+            fields["precondition_unmet_reason"] = .string("empty_recognized_timeline")
+            fields["thresholds_passed_over_empty_timeline"] = .bool(thresholdsPassed)
+        } else {
+            fields["status"] = .string(thresholdsPassed ? "ok" : "failed")
+        }
         logAutomation("beta_device_test_stt_large_post_completion_playback_probe", fields: fields)
         proofLogger.log("beta_device_test_stt_large_post_completion_playback_probe", fields: fields)
         return (fields["status"] == .string("ok"), fields)
