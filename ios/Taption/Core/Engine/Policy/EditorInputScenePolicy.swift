@@ -97,9 +97,33 @@ nonisolated enum EditorInputScene: String, Equatable, Sendable {
     /// keep the soft keyboard up across exits (retention field takes over;
     /// only the system hide key dismisses it), external scenes release the
     /// responder chain entirely so global shortcuts (Space) rearm.
+    ///
+    /// Owner (2026-07-29): "연필이나 키보드 숨기기 누르면 편집모드 종료다".
+    /// Those two deliberate actions — and only those two — release the
+    /// software keyboard, and neither of them consults this property: the
+    /// pencil/F2 re-tap passes an explicit `keepsSoftwareKeyboardOverride:
+    /// false` (`handleEditModeTogglePressed`) and the hide key resigns
+    /// directly (`handleSoftwareKeyboardDismissRequestedFromResponder`).
+    /// Both also latch `beginExplicitKeyboardHideRequest`, which makes the
+    /// retention hold refuse to claim. Every other exit that DOES reach this
+    /// property (the Return-key commit and the dismiss touch, which includes
+    /// tapping another subtitle row) is still inside the internal editing
+    /// scene, so the retention hold keeps the keyboard up for continuous
+    /// editing. The on-screen Return key is not an exit at all — it reaches
+    /// the delegate as a plain newline and keeps editing the same subtitle.
+    ///
+    /// This body used to `return false` unconditionally while the comment
+    /// above already described the conditional rule
+    /// (KEYBOARD_INPUT_SCENES.md §9-1); the owner resolved that audit item in
+    /// favour of the contract, so the rule is now implemented.
     nonisolated var exitKeepsSoftwareKeyboard: Bool {
         let _ = logKeyboardLifecycleFunction()
-        return false
+        switch self {
+        case .internalEditing, .internalPlayback:
+            return true
+        case .externalEditing, .externalPlayback:
+            return false
+        }
     }
 }
 

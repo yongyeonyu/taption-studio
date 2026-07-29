@@ -195,17 +195,28 @@ HW 연결 시 소프트KB 금지는 **자막 편집 입력(에디터 행·타임
 이 문서의 §1/§2 표는 **오너 확정 계약**이므로 감사에서 임의로 고치지 않았다. 아래는
 계약과 현재 코드가 실제로 어긋나 있는 지점이다. **코드는 이 감사에서 수정하지 않았다.**
 
-1. **소프트KB 유지 계약 vs `exitKeepsSoftwareKeyboard`가 항상 `false`.**
-   계약: "Enter·소프트리턴 = 저장 + 편집 종료, 소프트KB **유지**", "사용자 동작에 의한
-   소멸 = 숨기기 버튼 또는 연필 재탭뿐".
-   코드: `ios/Taption/Core/Engine/Policy/EditorInputScenePolicy.swift:100-103`의
-   `exitKeepsSoftwareKeyboard`는 "내부 씬은 KB를 유지한다"는 주석을 달고도 본문이
-   무조건 `return false`다. `ios/TaptionTests/UX/EditorInputScenePolicyTests.swift:50-53`이
-   4씬 모두 `false`로 고정해 놓았고,
-   `EditorCanvasView+SubtitleEditorEditMode.swift:356-380`의 종료 분기도
-   `commitAndExitSubtitleEditing(keepsSoftwareKeyboardOverride: false)`로 호출한다.
-   → 계약이 미구현인지, 계약이 바뀐 건데 문서가 안 따라온 건지 오너 확인 필요.
-   (별도로 §1의 "명시적 숨김 전까지 유지" *메커니즘* 자체는 실재한다:
+1. ~~**소프트KB 유지 계약 vs `exitKeepsSoftwareKeyboard`가 항상 `false`.**~~
+   **해소 (2026-07-29 오너 확정: "연필이나 키보드 숨기기 누르면 편집모드 종료다").**
+   계약이 이기고 코드를 고쳤다. `exitKeepsSoftwareKeyboard`는 이제 내부 씬
+   (`internalEditing`/`internalPlayback`) `true`, 외부 씬 `false`다
+   (`ios/Taption/Core/Engine/Policy/EditorInputScenePolicy.swift`). 핀은
+   `EditorInputScenePolicyTests.internalEditingExitKeepsTheSoftKeyboardAndExternalExitReleasesIt()`가
+   **양방향**으로 고정한다(한쪽만 고정하면 반전돼도 통과한다).
+   - 소프트KB를 내리는 종료는 **연필/F2 재탭**(`handleEditModeTogglePressed`가
+     `keepsSoftwareKeyboardOverride: false`를 명시)과 **소프트KB 숨기기 버튼**
+     (`handleSoftwareKeyboardDismissRequestedFromResponder`가 직접 resign)
+     **둘뿐**이다. 둘 다 이 프로퍼티를 경유하지 않는다.
+   - 씬으로 해소되는 종료(터치 dismiss, HW Enter)만 이 프로퍼티를 읽는다. 실제로
+     동작이 바뀐 것은 **내부 씬의 `editing_dismiss_touch`**다(전: KB 내려감 →
+     후: retention 홀드로 유지). 화면 위 Return 키는 애초에 종료가 아니라 개행이므로
+     (`SubtitleMultilineTextInputView.swift`의 `shouldChangeTextIn` 주석) 무관하다.
+   - 호출부 회귀 핀:
+     `ios/TaptionTests/UX/EditorKeyboardExitContractSourceTests.swift`.
+   - ⚠️ **잔여 판단**: 오너 문구 "나머지 종료 경로는 여전히 편집모드 안"을 문자 그대로
+     보면 세션 자체가 살아 있어야 하지만, 현재 구현은 세션을 종료하고 **키보드만**
+     유지하는 잔여 홀드다(`isEditingOrRetainingKeyboard`는 이 상태를 재생으로 분류).
+     세션까지 유지하려면 종료 자체를 하지 않는 별도 결정이 필요하다.
+   (§1의 "명시적 숨김 전까지 유지" *메커니즘*은 이전부터 실재했다:
    `EditorSoftwareKeyboardSessionMode.locksVisibilityUntilExplicitDismissal`
    (`EditorInputScenePolicy.swift:24-26`) → 소비 `EditorCanvasView+Keyboard.swift:1856-1860`,
    명시적 숨김 래치는 `beginExplicitKeyboardHideRequest` /
