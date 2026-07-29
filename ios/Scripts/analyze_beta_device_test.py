@@ -9,6 +9,17 @@ from pathlib import Path
 from typing import Any
 
 
+# `vad_source` values that prove the VAD pass reused already-decoded audio.
+# `waveform_loaded_ranges` and `waveform_existing_task` come from an open
+# project whose waveform speech ranges are cached or in flight; both skip audio
+# extraction entirely. `shared_clip_audio_cache` is the cold-start path that
+# shares one extracted clip-audio file with the recognizer. `speech_region_loader`
+# is deliberately absent: it extracts audio without sharing it.
+WHISPER_VAD_WAVEFORM_REUSE_SOURCES = frozenset(
+    {"waveform_loaded_ranges", "waveform_existing_task"}
+)
+
+
 def iter_records(path: Path):
     with path.open("r", encoding="utf-8") as handle:
         for line_number, line in enumerate(handle, start=1):
@@ -634,6 +645,22 @@ def main() -> int:
         if field(record, "vad_uses_shared_clip_audio_cache") is True
         and numeric_float(record, "vad_shared_clip_audio_cache_elapsed_sec") is not None
     ]
+    # A project that is already open has the waveform speech ranges loaded (or a
+    # load task in flight), so `prepareWhisperRecognitionVADWindowPlan` returns
+    # from `waveform_loaded_ranges` / `waveform_existing_task` and never builds a
+    # shared clip-audio cache. That path decodes NO extra audio at all, i.e. it
+    # is strictly cheaper than the shared cache the gate was written for. Gating
+    # only on `vad_uses_shared_clip_audio_cache` therefore failed structurally
+    # for every warm-cache cycle. `speech_region_loader` stays excluded: it is
+    # the cold path that extracts audio without sharing it.
+    whisper_vad_waveform_reuse_records = [
+        record
+        for record in whisper_vad_runtime_complete_records
+        if field(record, "vad_source") in WHISPER_VAD_WAVEFORM_REUSE_SOURCES
+    ]
+    whisper_vad_audio_reuse_records = (
+        whisper_vad_shared_clip_audio_cache_records + whisper_vad_waveform_reuse_records
+    )
     whisper_vad_runtime_not_run_records = [
         record
         for record in whisper_vad_runtime_records
@@ -1094,7 +1121,7 @@ def main() -> int:
     if args.require_whisper_vad_runtime:
         if not whisper_vad_runtime_complete_records:
             failures.append("missing_whisper_vad_runtime_complete_record")
-        elif not whisper_vad_shared_clip_audio_cache_records:
+        elif not whisper_vad_audio_reuse_records:
             failures.append("missing_whisper_vad_shared_clip_audio_cache_record")
     if args.require_whisper_resource_governor_throttle and not whisper_resource_governor_throttle_records:
         failures.append("missing_whisper_resource_governor_throttle_record")
@@ -1419,6 +1446,10 @@ def main() -> int:
         "whisper_vad_shared_clip_audio_cache_record_count": (
             len(whisper_vad_shared_clip_audio_cache_records)
         ),
+        "whisper_vad_waveform_reuse_record_count": (
+            len(whisper_vad_waveform_reuse_records)
+        ),
+        "whisper_vad_audio_reuse_record_count": len(whisper_vad_audio_reuse_records),
         "whisper_resource_governor_throttle_record_count": (
             len(whisper_resource_governor_throttle_records)
         ),

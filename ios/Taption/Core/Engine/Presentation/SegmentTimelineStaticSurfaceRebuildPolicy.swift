@@ -318,14 +318,42 @@ nonisolated enum SegmentTimelineStaticSurfaceRebuildPolicy {
     }
 }
 
+/// Audited coverage decision for one timeline surface role.
+///
+/// Owner C-2 (remaining) requires the log to separate "not covered" from
+/// "coverage unnecessary". A role therefore carries an explicit declaration
+/// instead of being silently absent.
+nonisolated enum SegmentTimelineStaticSurfaceCoverage: Equatable, Sendable {
+    /// The surface owns a static/dynamic split and records at `site`. Until it
+    /// evaluates once in this session it reports `pending:<site>`, never `0`.
+    case instrumented(site: String)
+    /// The surface was audited and has no static surface to rebuild.
+    case notApplicable(reason: String)
+}
+
 /// Process-wide static-surface rebuild ledger.
 ///
 /// Owner C-2 problem B: `surface_role` was `subtitle_frame_track` for all 195
 /// measured records because no other timeline surface has a static/dynamic
 /// split at all. A surface that never registers reports `n/a` rather than `0`,
 /// so "not instrumented" can never be misread as "no waste".
+///
+/// C-2 (remaining) adds the third and fourth states so one field answers the
+/// whole question:
+///
+/// | field value | meaning |
+/// |---|---|
+/// | `role=12` | instrumented, 12 measured rebuilds |
+/// | `role=0` | instrumented, evaluated, zero rebuilds |
+/// | `role=pending:site` | audited + wired, not evaluated yet this session |
+/// | `role=n/a:reason` | audited, nothing to rebuild (coverage unnecessary) |
+/// | `role=n/a` | not covered at all |
 nonisolated final class SegmentTimelineStaticSurfaceRebuildLedger: @unchecked Sendable {
-    static let shared = SegmentTimelineStaticSurfaceRebuildLedger()
+    static let shared: SegmentTimelineStaticSurfaceRebuildLedger = {
+        let ledger = SegmentTimelineStaticSurfaceRebuildLedger()
+        ledger.applyDeclaredSurfaceCoverage()
+        return ledger
+    }()
 
     /// The seven timeline surfaces named in owner directive C-3.
     static let knownSurfaceRoles = [
@@ -338,10 +366,51 @@ nonisolated final class SegmentTimelineStaticSurfaceRebuildLedger: @unchecked Se
         "chrome"
     ]
 
+    /// Audited coverage of every known role. `site` names the exact rebuild
+    /// point; `SegmentTimelineStaticSurfaceRebuildPolicyTests` pins each site
+    /// against the source so a declaration can never outlive its wiring.
+    static let declaredSurfaceCoverage: [String: SegmentTimelineStaticSurfaceCoverage] = [
+        "ruler": .instrumented(site: "WaveformPanelView.rulerStaticRebuildTracker"),
+        "waveform": .instrumented(site: "WaveformPanelView.waveformStaticRebuildTracker"),
+        "clip_strip": .instrumented(site: "NLEClipStripBlockCacheOwner.blocks"),
+        "subtitle_frame_track": .instrumented(
+            site: "SubtitleFrameTrackView.emitStaticRenderSurfaceRebuild"
+        ),
+        "video_preview": .instrumented(
+            site: "RasterizedVideoSubtitleOverlayView.rasterRequestIdentity"
+        ),
+        "subtitle_editor": .instrumented(
+            site: "SubtitleEditorScrubTranscriptHostView.configure"
+        ),
+        // Audited 2026-07-29: the widget/button chrome (EditorWidgetHostView,
+        // SpecialButtonRailView/PaletteView, SegmentTimelineChromeLayers) holds
+        // no retained raster and no cache — `SegmentTimelineChromeStyleResolver`
+        // returns colors per evaluation, and the only rasterizers in
+        // `Taption/UI` belong to the subtitle track and the video overlay. There
+        // is nothing to invalidate, so a rebuild counter would always be 0 by
+        // construction and would claim a saving that does not exist.
+        "chrome": .notApplicable(reason: "vector_chrome_has_no_retained_raster")
+    ]
+
     private let lock = NSLock()
     private var rebuildCountsByRole: [String: Int] = [:]
+    private var coverageByRole: [String: SegmentTimelineStaticSurfaceCoverage] = [:]
 
     init() {}
+
+    /// Seeds the audited coverage table. Applied to `shared` at construction so
+    /// a role's decision is visible from process start, before the owning
+    /// surface has evaluated once.
+    func applyDeclaredSurfaceCoverage(
+        _ coverage: [String: SegmentTimelineStaticSurfaceCoverage] =
+            SegmentTimelineStaticSurfaceRebuildLedger.declaredSurfaceCoverage
+    ) {
+        lock.lock()
+        defer { lock.unlock() }
+        for (role, decision) in coverage {
+            coverageByRole[role] = decision
+        }
+    }
 
     /// Marks a surface as instrumented without counting a rebuild.
     func registerSurface(role: String) {
@@ -350,6 +419,19 @@ nonisolated final class SegmentTimelineStaticSurfaceRebuildLedger: @unchecked Se
         if rebuildCountsByRole[role] == nil {
             rebuildCountsByRole[role] = 0
         }
+    }
+
+    /// Records an audited "nothing to rebuild" decision for a role.
+    func registerNotApplicableSurface(role: String, reason: String) {
+        lock.lock()
+        defer { lock.unlock() }
+        coverageByRole[role] = .notApplicable(reason: reason)
+    }
+
+    func coverage(role: String) -> SegmentTimelineStaticSurfaceCoverage? {
+        lock.lock()
+        defer { lock.unlock() }
+        return coverageByRole[role]
     }
 
     @discardableResult
@@ -367,31 +449,52 @@ nonisolated final class SegmentTimelineStaticSurfaceRebuildLedger: @unchecked Se
         return rebuildCountsByRole[role]
     }
 
-    /// `ruler=n/a;subtitle_frame_track=12;...` over the known roles, plus any
-    /// extra role that registered at runtime.
+    /// `ruler=n/a;subtitle_frame_track=12;chrome=n/a:reason;...` over the known
+    /// roles, plus any extra role that registered at runtime.
     var fieldValue: String {
         lock.lock()
         let snapshot = rebuildCountsByRole
+        let coverage = coverageByRole
         lock.unlock()
         var roles = Self.knownSurfaceRoles
         for role in snapshot.keys.sorted() where !roles.contains(role) {
             roles.append(role)
         }
+        for role in coverage.keys.sorted() where !roles.contains(role) {
+            roles.append(role)
+        }
         return roles
             .map { role in
-                guard let count = snapshot[role] else { return "\(role)=n/a" }
-                return "\(role)=\(count)"
+                if let count = snapshot[role] { return "\(role)=\(count)" }
+                switch coverage[role] {
+                case .instrumented(let site):
+                    return "\(role)=pending:\(site)"
+                case .notApplicable(let reason):
+                    return "\(role)=n/a:\(reason)"
+                case nil:
+                    return "\(role)=n/a"
+                }
             }
             .joined(separator: ";")
     }
 
-    /// Number of timeline surfaces that have no static/dynamic split yet.
+    /// Number of timeline surfaces that carry no rebuild measurement yet.
+    ///
+    /// A role audited as `.notApplicable` is excluded — there is nothing to
+    /// measure. A wired-but-not-yet-evaluated role still counts, so `pending`
+    /// can never be read as proof of "no waste".
     var uninstrumentedSurfaceCount: Int {
         lock.lock()
         defer { lock.unlock() }
-        return Self.knownSurfaceRoles.filter { rebuildCountsByRole[$0] == nil }.count
+        return Self.knownSurfaceRoles.filter { role in
+            guard rebuildCountsByRole[role] == nil else { return false }
+            if case .notApplicable = coverageByRole[role] { return false }
+            return true
+        }.count
     }
 
+    /// Clears measurements. The audited coverage table describes the code, not
+    /// the session, so it survives a reset.
     func reset() {
         lock.lock()
         defer { lock.unlock() }

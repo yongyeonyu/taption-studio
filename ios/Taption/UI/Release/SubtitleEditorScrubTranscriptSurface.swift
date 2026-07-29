@@ -864,6 +864,9 @@ final class SubtitleEditorScrubTranscriptHostView:
     /// 240Hz budget proof (promotion tests): counts full row-packet rebuilds.
     /// A resting reconfigure with an unchanged layout key must not move it.
     private(set) var packetRebuildCount = 0
+    /// Owner C-2 (remaining): the editor's static surface is this retained row
+    /// packet set. Instrumentation only — no visual or layout effect.
+    private static let staticSurfaceLedger = SegmentTimelineStaticSurfaceRebuildLedger.shared
 
     var presentedRowCount: Int {
         presentations.count
@@ -886,6 +889,7 @@ final class SubtitleEditorScrubTranscriptHostView:
         collectionView = UICollectionView(frame: .zero, collectionViewLayout: layout)
         super.init(frame: frame)
 
+        Self.staticSurfaceLedger.registerSurface(role: "subtitle_editor")
         clipsToBounds = true
         isOpaque = true
         isUserInteractionEnabled = false
@@ -952,6 +956,7 @@ final class SubtitleEditorScrubTranscriptHostView:
             pendingHandoffHide = nil
             self.layoutKey = layoutKey
             packetRebuildCount += 1
+            Self.staticSurfaceLedger.recordRebuild(role: "subtitle_editor")
             presentations = subtitles.map(rowPresentation)
             rowHeights = presentations.map { max(1, $0.rowHeight) }
             var accumulatedHeight: CGFloat = 0

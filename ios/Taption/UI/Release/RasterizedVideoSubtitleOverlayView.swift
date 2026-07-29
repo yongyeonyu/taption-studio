@@ -137,16 +137,43 @@ struct RasterizedVideoSubtitleOverlayView: View {
     let compact: Bool
     let isPremiumActive: Bool
 
+    /// Owner C-2 (remaining): the video preview DOES own a static/dynamic
+    /// split — this rasterized cue bitmap is its static surface. One process
+    /// shows one player overlay, so the tracker is shared and costs no
+    /// allocation per view init.
+    private static let staticRebuildTracker =
+        TimelineStaticSurfaceRebuildKeyTracker(role: "video_preview")
+
     @State private var renderedImage: CGImage?
     @State private var renderedPlan: SubtitleOverlayLayoutPlan?
 
-    private var requestIdentity: String {
+    /// Raster identity: cue text, segment, style and SOURCE pixel size.
+    ///
+    /// IMPORTANT!! `videoContentRect` is deliberately absent. Zoom, rotation,
+    /// panel resize and every layout change only rescale the retained bitmap
+    /// through `displayedFrame(videoContentRect:plan:)`, which is a placement
+    /// update, never a rebuild.
+    static func rasterRequestIdentity(
+        text: String,
+        segment: SubtitleSegment?,
+        settings: SubtitleStyleSettings,
+        sourceVideoSize: CGSize
+    ) -> String {
         [
             text,
             String(reflecting: segment),
             String(reflecting: settings),
             "\(Int(sourceVideoSize.width.rounded()))x\(Int(sourceVideoSize.height.rounded()))"
         ].joined(separator: "|")
+    }
+
+    private var requestIdentity: String {
+        Self.rasterRequestIdentity(
+            text: text,
+            segment: segment,
+            settings: settings,
+            sourceVideoSize: sourceVideoSize
+        )
     }
 
     var body: some View {
@@ -192,6 +219,8 @@ struct RasterizedVideoSubtitleOverlayView: View {
 
             renderedImage = nil
             renderedPlan = nil
+            // C-2 instrumentation only: this task IS the static rebuild.
+            Self.staticRebuildTracker.recordRebuildIfKeyChanged(requestIdentity)
             let result = Result {
                 try VideoPlayerSubtitleOverlayRasterizer.render(
                     text: text,

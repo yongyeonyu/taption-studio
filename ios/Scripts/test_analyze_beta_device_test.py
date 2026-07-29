@@ -2366,5 +2366,138 @@ class SnapshotArtifactIntegrityTests(unittest.TestCase):
         self.assertEqual(payload["duplicate_snapshot_content_group_count"], 0)
 
 
+class WhisperVADAudioReuseGateTests(unittest.TestCase):
+    """The VAD reuse gate must accept every path that skips a second decode."""
+
+    def run_analyzer(self, records: list[dict], *args: str) -> subprocess.CompletedProcess[str]:
+        with tempfile.TemporaryDirectory() as temp:
+            log_path = Path(temp) / "proof.jsonl"
+            log_path.write_text(
+                "".join(json.dumps(record, sort_keys=True) + "\n" for record in records),
+                encoding="utf-8",
+            )
+            return subprocess.run(
+                [
+                    sys.executable,
+                    str(SCRIPT),
+                    "--log",
+                    str(log_path),
+                    "--require-ok",
+                    *args,
+                ],
+                check=False,
+                text=True,
+                capture_output=True,
+            )
+
+    def vad_completed(
+        self,
+        *,
+        vad_source: str,
+        uses_shared_clip_audio_cache: bool = False,
+        shared_clip_audio_cache_elapsed_sec: float = 0.0,
+    ) -> dict:
+        return {
+            "event": "whisper_menu_vad_completed",
+            "runtime_vad_elapsed_sec": 0.0,
+            "status": "ok",
+            "vad_coverage_sec": 42.0,
+            "vad_range_count": 9,
+            "vad_runtime_status": "complete",
+            "vad_shared_clip_audio_cache_elapsed_sec": shared_clip_audio_cache_elapsed_sec,
+            "vad_source": vad_source,
+            "vad_uses_shared_clip_audio_cache": uses_shared_clip_audio_cache,
+        }
+
+    def completed_ok(self) -> dict:
+        return {"event": "beta_device_test_completed", "status": "ok"}
+
+    def test_open_project_waveform_reuse_satisfies_the_vad_gate(self) -> None:
+        # 658~663 structural false failure: with the project already open the
+        # waveform speech ranges are cached, so the plan never builds a shared
+        # clip-audio cache and the old gate failed every cycle.
+        result = self.run_analyzer(
+            [
+                self.vad_completed(vad_source="waveform_loaded_ranges"),
+                self.completed_ok(),
+            ],
+            "--require-whisper-vad-runtime",
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["failures"], [])
+        self.assertEqual(payload["whisper_vad_shared_clip_audio_cache_record_count"], 0)
+        self.assertEqual(payload["whisper_vad_waveform_reuse_record_count"], 1)
+        self.assertEqual(payload["whisper_vad_audio_reuse_record_count"], 1)
+
+    def test_in_flight_waveform_task_satisfies_the_vad_gate(self) -> None:
+        result = self.run_analyzer(
+            [
+                self.vad_completed(vad_source="waveform_existing_task"),
+                self.completed_ok(),
+            ],
+            "--require-whisper-vad-runtime",
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["whisper_vad_waveform_reuse_record_count"], 1)
+
+    def test_shared_clip_audio_cache_still_satisfies_the_vad_gate(self) -> None:
+        result = self.run_analyzer(
+            [
+                self.vad_completed(
+                    vad_source="shared_clip_audio_cache",
+                    uses_shared_clip_audio_cache=True,
+                    shared_clip_audio_cache_elapsed_sec=1.25,
+                ),
+                self.completed_ok(),
+            ],
+            "--require-whisper-vad-runtime",
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["whisper_vad_shared_clip_audio_cache_record_count"], 1)
+        self.assertEqual(payload["whisper_vad_waveform_reuse_record_count"], 0)
+        self.assertEqual(payload["whisper_vad_audio_reuse_record_count"], 1)
+
+    def test_unshared_cold_extraction_still_fails_the_vad_gate(self) -> None:
+        # `speech_region_loader` decodes audio for VAD only and shares nothing,
+        # so the gate must keep failing for it.
+        result = self.run_analyzer(
+            [
+                self.vad_completed(vad_source="speech_region_loader"),
+                self.completed_ok(),
+            ],
+            "--require-whisper-vad-runtime",
+        )
+
+        self.assertEqual(result.returncode, 1)
+        payload = json.loads(result.stdout)
+        self.assertIn(
+            "missing_whisper_vad_shared_clip_audio_cache_record", payload["failures"]
+        )
+
+    def test_missing_complete_record_still_fails_first(self) -> None:
+        result = self.run_analyzer(
+            [
+                {
+                    "event": "whisper_menu_vad_completed",
+                    "status": "ok",
+                    "vad_runtime_status": "not_run",
+                    "vad_source": "waveform_loaded_ranges",
+                },
+                self.completed_ok(),
+            ],
+            "--require-whisper-vad-runtime",
+        )
+
+        self.assertEqual(result.returncode, 1)
+        payload = json.loads(result.stdout)
+        self.assertIn("missing_whisper_vad_runtime_complete_record", payload["failures"])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
