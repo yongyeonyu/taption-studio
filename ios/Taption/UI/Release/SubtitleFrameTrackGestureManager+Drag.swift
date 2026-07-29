@@ -55,6 +55,8 @@ extension SubtitleFrameTrackGestureManager {
         boundaryDragPreviewFrameRanges = previewFrameRanges
         if !isContinuingSameBoundaryDrag {
             boundaryDragSnapCandidateCache = nil
+            boundaryDragRawTargetFrameSpan = nil
+            lastBoundaryDragRawTargetFrame = nil
         }
         lastBoundaryDragDiagnosticSignature = nil
         boundaryDragAdjustmentSummary = SubtitleBoundaryDragAdjustmentSummary(
@@ -141,6 +143,7 @@ extension SubtitleFrameTrackGestureManager {
             applyBoundarySnapFeedback(nil)
             return
         }
+        recordBoundaryDragRawTargetFrame(targetFrame)
         let snapCandidateCache = resolvedBoundaryDragSnapCandidateCache(
             enableMagnetSnapping: enableMagnetSnapping,
             source: source,
@@ -401,11 +404,28 @@ extension SubtitleFrameTrackGestureManager {
         dragPreviewClock.scheduleBoundaryFrameRanges(previewFrameRanges)
     }
 
+    /// Records a raw handle target frame this drag previewed. The release guard
+    /// below can only commit inside the span these samples covered.
+    func recordBoundaryDragRawTargetFrame(_ frame: Int) {
+        lastBoundaryDragRawTargetFrame = frame
+        guard let span = boundaryDragRawTargetFrameSpan else {
+            boundaryDragRawTargetFrameSpan = frame...frame
+            return
+        }
+        boundaryDragRawTargetFrameSpan = min(span.lowerBound, frame)...max(span.upperBound, frame)
+    }
+
+    /// 5% of the timeline: far wider than any single input frame of finger
+    /// travel at any zoom, so only a gross discontinuity ever fails closed.
+    static func boundaryDragReleaseToleranceFrames(totalFrames: Int) -> Int {
+        max(60, max(0, totalFrames) / 20)
+    }
+
     func finishBoundaryDrag(
         segmentID: UUID,
         edge: SubtitleBoundaryEdge,
         behavior: SubtitleBoundaryDragBehavior,
-        targetFrame: Int,
+        targetFrame requestedTargetFrame: Int,
         subtitles: [SubtitleSegment],
         videoState: VideoPresentationState,
         totalFrames: Int,
@@ -414,6 +434,42 @@ extension SubtitleFrameTrackGestureManager {
         enableMagnetSnapping: Bool = true,
         magnetSnappingStrengthStep: Int = 0
     ) {
+        // Build 663 fail-closed release: the drag may only commit a frame it
+        // previewed. A release sample resolved against a different coordinate
+        // space lands far outside that span and is replaced by the last frame
+        // the user actually saw, with the substitution recorded.
+        let releaseGuard = SubtitleBoundaryDragCoordinateContinuityPolicy.committedFrame(
+            releaseFrame: requestedTargetFrame,
+            lastAcceptedPreviewFrame: lastBoundaryDragRawTargetFrame,
+            previewRange: boundaryDragRawTargetFrameSpan,
+            toleranceFrames: Self.boundaryDragReleaseToleranceFrames(totalFrames: totalFrames)
+        )
+        let targetFrame = releaseGuard.frame
+        if releaseGuard.didFailClosed {
+            logBoundaryDragDecision(
+                "subtitle_boundary_drag_release_out_of_preview_range",
+                segmentID: segmentID,
+                edge: edge,
+                behavior: behavior,
+                source: boundaryDragOriginalSubtitles ?? subtitles,
+                videoState: videoState,
+                totalFrames: totalFrames,
+                extra: [
+                    "reason": .string("release_frame_outside_preview_range"),
+                    "requested_target_frame": .int(requestedTargetFrame),
+                    "committed_target_frame": .int(targetFrame),
+                    "preview_range_start_frame": .int(
+                        boundaryDragRawTargetFrameSpan?.lowerBound ?? -1
+                    ),
+                    "preview_range_end_frame": .int(
+                        boundaryDragRawTargetFrameSpan?.upperBound ?? -1
+                    ),
+                    "release_tolerance_frames": .int(
+                        Self.boundaryDragReleaseToleranceFrames(totalFrames: totalFrames)
+                    )
+                ]
+            )
+        }
         let smoothedTargetFrame = boundaryDragFrameSmoother.filteredFrame(targetFrame)
         let playheadFrame = FrameClockSync.clampedFrame(videoState.currentFrame, totalFrames: totalFrames)
         let source = boundaryDragOriginalSubtitles ?? subtitles
@@ -654,6 +710,8 @@ extension SubtitleFrameTrackGestureManager {
             boundaryMergePauseSignature = nil
             boundaryMergePauseFrame = nil
             boundaryMergePauseUntil = nil
+            boundaryDragRawTargetFrameSpan = nil
+            lastBoundaryDragRawTargetFrame = nil
         }
         dragPreviewClock.clearBoundaryFrameRanges()
         dragPreviewClock.endInteraction()

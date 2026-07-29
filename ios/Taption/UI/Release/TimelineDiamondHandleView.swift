@@ -59,9 +59,22 @@ struct SubtitleBoundaryArrowHandleView: View {
     let allowsMovingMode: Bool
     let originX: CGFloat
     let contentWidth: CGFloat
+    /// Live viewport geometry of the timeline content this handle drags in.
+    /// Used only by ``SubtitleBoundaryDragCoordinateContinuityPolicy`` to reject
+    /// a drag sample whose location was resolved against a different coordinate
+    /// space than the one the gesture started in (build 663 end-edge collapse).
+    /// Zero width disables the check (fail-open).
+    var dragViewportContentOffsetX: CGFloat = 0
+    var dragViewportWidth: CGFloat = 0
     let totalFrames: Int
     let touchTargetHeight: CGFloat
     let visualOffsetY: CGFloat
+    /// Owner directive 2026-07-29: a selected segment too narrow for the
+    /// interior pair renders both arrows outside the block. The handle is then
+    /// mirrored across its own boundary — glyph points back at that boundary
+    /// and the touch target grows away from the block — while every size stays
+    /// on `BoundaryHandleInteractionTuning`. Drag routing is unchanged.
+    var isExteriorPlacement: Bool = false
     let preservesKeyboardOnTouch: Bool
     let isPlaying: Bool
     let onTouchBegan: () -> Void
@@ -81,6 +94,10 @@ struct SubtitleBoundaryArrowHandleView: View {
     @State private var localIsMovingMode = false
     @State private var longPressWorkItem: DispatchWorkItem? = nil
     @State private var didBeginKeyboardPreservingTouch = false
+    /// Last drag sample that passed the coordinate-space continuity check.
+    /// A rejected sample keeps this value and is not forwarded, so a mid-drag
+    /// coordinate-space change can never move the boundary.
+    @State private var lastAcceptedTargetFrame: Int?
 
     var body: some View {
         let originalWidth = BoundaryHandleInteractionTuning.touchTargetSize
@@ -89,15 +106,19 @@ struct SubtitleBoundaryArrowHandleView: View {
         let expandedWidth = preservesKeyboardOnTouch
             ? compactEditingWidth
             : originalWidth + extraWidth
-        let offsetX = edge == .start ? (extraWidth / 2) : -(extraWidth / 2)
-        let arrowOffsetX = edge == .start ? -(extraWidth / 2) : (extraWidth / 2)
+        // Interior handles grow their touch target toward the segment center;
+        // an exterior handle mirrors that so the extra width lands outside the
+        // block, keeping the two facing targets separable on a micro segment.
+        let placementSign: CGFloat = isExteriorPlacement ? -1 : 1
+        let offsetX = (edge == .start ? (extraWidth / 2) : -(extraWidth / 2)) * placementSign
+        let arrowOffsetX = (edge == .start ? -(extraWidth / 2) : (extraWidth / 2)) * placementSign
 
         ZStack {
             Rectangle().fill(Color.clear)
-            SubtitleBoundaryArrowShape(edge: edge)
+            SubtitleBoundaryArrowShape(edge: glyphEdge)
                 .fill(Color(arrowVisualState.fill))
                 .overlay(
-                    SubtitleBoundaryArrowShape(edge: edge)
+                    SubtitleBoundaryArrowShape(edge: glyphEdge)
                         .stroke(Color.black.opacity(0.94), lineWidth: isInteractionActive ? 1.4 : 1)
                 )
                 .frame(
@@ -143,6 +164,13 @@ struct SubtitleBoundaryArrowHandleView: View {
         isHovered || isTouchActive || isReleaseGraceActive || isMergePreviewActive
     }
 
+    /// Which way the glyph points. Every arrow keeps pointing at its own
+    /// boundary, so mirroring the handle to the outside also mirrors the head.
+    private var glyphEdge: SubtitleBoundaryEdge {
+        guard isExteriorPlacement else { return edge }
+        return edge == .start ? .end : .start
+    }
+
     private var arrowVisualState: SubtitleBoundaryHandleVisualState {
         SubtitleBoundaryHandleVisualState.resolve(
             kind: .arrow,
@@ -160,6 +188,15 @@ struct SubtitleBoundaryArrowHandleView: View {
         )
             .onChanged { value in
                 beginKeyboardPreservingTouchIfNeeded()
+                let continuity = dragSampleContinuity(locationX: value.location.x)
+                guard continuity.isAccepted else {
+                    logRejectedDragSample(
+                        phase: "drag_changed",
+                        reason: continuity.rejectionReason,
+                        value: value
+                    )
+                    return
+                }
                 let wasFirstDragChange = dragTouchOffsetX == nil
                 let skipsTouchSelectForKeyboardPreservation = preservesKeyboardOnTouch
                 if wasFirstDragChange {
@@ -220,6 +257,7 @@ struct SubtitleBoundaryArrowHandleView: View {
                 
                 let behavior: SubtitleBoundaryDragBehavior = localIsMovingMode ? .singleEdgeMove : .singleEdge
                 let targetFrame = targetFrame(locationX: value.location.x)
+                lastAcceptedTargetFrame = targetFrame
                 logHandleInteraction(
                     phase: wasFirstDragChange ? "drag_begin" : "drag_changed",
                     behavior: behavior,
@@ -231,9 +269,23 @@ struct SubtitleBoundaryArrowHandleView: View {
             .onEnded { value in
                 longPressWorkItem?.cancel()
                 longPressWorkItem = nil
-                
+
                 let behavior: SubtitleBoundaryDragBehavior = localIsMovingMode ? .singleEdgeMove : .singleEdge
-                let targetFrame = targetFrame(locationX: value.location.x)
+                let releaseContinuity = dragSampleContinuity(locationX: value.location.x)
+                // Fail-closed release: a final sample from a different
+                // coordinate space commits the last frame the drag actually
+                // previewed instead of the impossible one.
+                let targetFrame = releaseContinuity.isAccepted
+                    ? targetFrame(locationX: value.location.x)
+                    : (lastAcceptedTargetFrame ?? targetFrame(locationX: originX + (dragTouchOffsetX ?? 0)))
+                if !releaseContinuity.isAccepted {
+                    logRejectedDragSample(
+                        phase: "drag_ended",
+                        reason: releaseContinuity.rejectionReason,
+                        value: value,
+                        committedTargetFrame: targetFrame
+                    )
+                }
                 logHandleInteraction(
                     phase: "drag_ended",
                     behavior: behavior,
@@ -244,11 +296,49 @@ struct SubtitleBoundaryArrowHandleView: View {
                 onDragEnded(targetFrame, behavior)
                 dragTouchOffsetX = nil
                 dragTouchOffsetSource = ""
+                lastAcceptedTargetFrame = nil
                 endTouchFeedbackWithGrace()
                 didSelectByTouch = false
                 localIsMovingMode = false
                 endKeyboardPreservingTouchIfNeeded()
             }
+    }
+
+    private func dragSampleContinuity(
+        locationX: CGFloat
+    ) -> SubtitleBoundaryDragCoordinateContinuityPolicy.Verdict {
+        SubtitleBoundaryDragCoordinateContinuityPolicy.evaluate(
+            locationX: locationX,
+            contentOffsetX: dragViewportContentOffsetX,
+            viewportWidth: dragViewportWidth,
+            contentWidth: contentWidth
+        )
+    }
+
+    private func logRejectedDragSample(
+        phase: String,
+        reason: String,
+        value: DragGesture.Value,
+        committedTargetFrame: Int? = nil
+    ) {
+        var extra: [String: AutomationLogValue] = [
+            "rejected_sample_phase": .string(phase),
+            "rejection_reason": .string(reason),
+            "drag_viewport_content_offset_x": .double(Double(dragViewportContentOffsetX)),
+            "drag_viewport_width": .double(Double(dragViewportWidth)),
+            "last_accepted_target_frame": .int(lastAcceptedTargetFrame ?? -1)
+        ]
+        if let committedTargetFrame {
+            extra["committed_target_frame"] = .int(committedTargetFrame)
+        }
+        logHandleInteraction(
+            phase: "coordinate_space_sample_rejected",
+            behavior: localIsMovingMode ? .singleEdgeMove : .singleEdge,
+            targetFrame: nil,
+            value: value,
+            extraFields: extra,
+            flush: true
+        )
     }
 
     private var keyboardPreservingTouchGesture: some Gesture {
@@ -446,6 +536,9 @@ struct DiamondHandleView: View {
     let isMergePreviewActive: Bool
     let originX: CGFloat
     let contentWidth: CGFloat
+    /// See ``SubtitleBoundaryArrowHandleView/dragViewportContentOffsetX``.
+    var dragViewportContentOffsetX: CGFloat = 0
+    var dragViewportWidth: CGFloat = 0
     let totalFrames: Int
     let preservesKeyboardOnTouch: Bool
     let isPlaying: Bool
@@ -461,6 +554,7 @@ struct DiamondHandleView: View {
     @State private var releaseGraceToken = UUID()
     @State private var isHovered = false
     @State private var didBeginKeyboardPreservingTouch = false
+    @State private var lastAcceptedTargetFrame: Int?
 
     var body: some View {
         let quality = AdaptiveResourceGovernor.shared.currentBudget.editorPresentationQuality
@@ -526,6 +620,15 @@ struct DiamondHandleView: View {
         )
             .onChanged { value in
                 beginKeyboardPreservingTouchIfNeeded()
+                let continuity = dragSampleContinuity(locationX: value.location.x)
+                guard continuity.isAccepted else {
+                    logRejectedDragSample(
+                        phase: "drag_changed",
+                        reason: continuity.rejectionReason,
+                        value: value
+                    )
+                    return
+                }
                 let wasFirstDragChange = dragTouchOffsetX == nil
                 if dragTouchOffsetX == nil {
                     if value.translation.width != 0 {
@@ -539,6 +642,7 @@ struct DiamondHandleView: View {
                     onBeginDrag()
                 }
                 let targetFrame = targetFrame(locationX: value.location.x)
+                lastAcceptedTargetFrame = targetFrame
                 logHandleInteraction(
                     phase: wasFirstDragChange ? "drag_begin" : "drag_changed",
                     targetFrame: targetFrame,
@@ -547,7 +651,18 @@ struct DiamondHandleView: View {
                 onDragChanged(targetFrame)
             }
             .onEnded { value in
-                let targetFrame = targetFrame(locationX: value.location.x)
+                let releaseContinuity = dragSampleContinuity(locationX: value.location.x)
+                let targetFrame = releaseContinuity.isAccepted
+                    ? targetFrame(locationX: value.location.x)
+                    : (lastAcceptedTargetFrame ?? targetFrame(locationX: originX + (dragTouchOffsetX ?? 0)))
+                if !releaseContinuity.isAccepted {
+                    logRejectedDragSample(
+                        phase: "drag_ended",
+                        reason: releaseContinuity.rejectionReason,
+                        value: value,
+                        committedTargetFrame: targetFrame
+                    )
+                }
                 logHandleInteraction(
                     phase: "drag_ended",
                     targetFrame: targetFrame,
@@ -557,9 +672,46 @@ struct DiamondHandleView: View {
                 onDragEnded(targetFrame)
                 dragTouchOffsetX = nil
                 dragTouchOffsetSource = ""
+                lastAcceptedTargetFrame = nil
                 endTouchFeedbackWithGrace()
                 endKeyboardPreservingTouchIfNeeded()
             }
+    }
+
+    private func dragSampleContinuity(
+        locationX: CGFloat
+    ) -> SubtitleBoundaryDragCoordinateContinuityPolicy.Verdict {
+        SubtitleBoundaryDragCoordinateContinuityPolicy.evaluate(
+            locationX: locationX,
+            contentOffsetX: dragViewportContentOffsetX,
+            viewportWidth: dragViewportWidth,
+            contentWidth: contentWidth
+        )
+    }
+
+    private func logRejectedDragSample(
+        phase: String,
+        reason: String,
+        value: DragGesture.Value,
+        committedTargetFrame: Int? = nil
+    ) {
+        var extra: [String: AutomationLogValue] = [
+            "rejected_sample_phase": .string(phase),
+            "rejection_reason": .string(reason),
+            "drag_viewport_content_offset_x": .double(Double(dragViewportContentOffsetX)),
+            "drag_viewport_width": .double(Double(dragViewportWidth)),
+            "last_accepted_target_frame": .int(lastAcceptedTargetFrame ?? -1)
+        ]
+        if let committedTargetFrame {
+            extra["committed_target_frame"] = .int(committedTargetFrame)
+        }
+        logHandleInteraction(
+            phase: "coordinate_space_sample_rejected",
+            targetFrame: nil,
+            value: value,
+            extraFields: extra,
+            flush: true
+        )
     }
 
     private var keyboardPreservingTouchGesture: some Gesture {
@@ -617,6 +769,7 @@ struct DiamondHandleView: View {
         phase: String,
         targetFrame: Int?,
         value: DragGesture.Value? = nil,
+        extraFields: [String: AutomationLogValue] = [:],
         flush: Bool = false
     ) {
         var fields: [String: AutomationLogValue] = [
@@ -664,6 +817,7 @@ struct DiamondHandleView: View {
             fields["drag_touch_offset_x"] = .double(Double(dragTouchOffsetX))
             fields["drag_offset_reconstructed"] = .bool(dragTouchOffsetSource == "translation_reconstructed")
         }
+        fields.merge(extraFields) { _, new in new }
         InteractionDiagnosticsLogger.shared.log(
             "input_subtitle_boundary_handle",
             fields: fields,

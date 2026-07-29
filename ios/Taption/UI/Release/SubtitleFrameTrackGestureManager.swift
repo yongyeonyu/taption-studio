@@ -188,6 +188,12 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
     var boundaryDragSnapCandidateCache: SubtitleBoundarySnapCandidateCache?
     var lastBoundaryDragDiagnosticSignature: String?
     var boundaryDragAdjustmentSummary: SubtitleBoundaryDragAdjustmentSummary?
+    /// Span of raw handle target frames this drag session actually previewed,
+    /// plus the last one. A release frame outside that span (build 663
+    /// coordinate-space fault) fails closed to the last previewed frame instead
+    /// of committing a destination the user never saw.
+    var boundaryDragRawTargetFrameSpan: ClosedRange<Int>?
+    var lastBoundaryDragRawTargetFrame: Int?
 
     // Segment Move
     @Published var activeSegmentMoveDragKey: String?

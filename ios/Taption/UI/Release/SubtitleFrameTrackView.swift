@@ -1252,22 +1252,44 @@ struct SubtitleFrameTrackView: View, Equatable {
         let showsEndDiamond: Bool
     }
 
+    /// Neighbour-aware arrow visibility for every visible real block, resolved
+    /// once per pass from the already-sorted layout list (O(1) adjacency per
+    /// block). Owner 2026-07-29: a boundary shared with a touching neighbour
+    /// keeps its diamond but drops the two facing arrows.
+    private func boundaryArrowVisibilityByID(
+        from layouts: [VisibleBlockLayout],
+        arrowWidth: CGFloat,
+        selectedSegmentID: UUID?
+    ) -> [UUID: SubtitleSegmentArrowSideVisibility] {
+        SubtitleSegmentArrowVisibilityPolicy.arrowVisibilityByID(
+            orderedBlocks: layouts.map { layout in
+                SubtitleSegmentArrowNeighborInput(
+                    id: layout.block.segment.id,
+                    startX: layout.startX,
+                    endX: layout.endX,
+                    width: layout.width,
+                    isGap: layout.block.segment.isGap,
+                    arrowInteriorInset: layout.arrowInset
+                )
+            },
+            arrowWidth: arrowWidth,
+            selectedSegmentID: selectedSegmentID
+        )
+    }
+
     /// Blocks appended to the boundary-handle list purely for arrow
     /// rendering (owner 2026-07-25: arrows at every zoom level, hidden only
-    /// when the left/right pair would overlap). Width-gated by
-    /// `SubtitleSegmentArrowVisibilityPolicy`; diamond flags are stripped so
-    /// diamonds keep their previous editing/reducer gates.
+    /// when the left/right pair would overlap). Gated by
+    /// `SubtitleSegmentArrowVisibilityPolicy` (own width plus both neighbour
+    /// gaps); diamond flags are stripped so diamonds keep their previous
+    /// editing/reducer gates.
     private func arrowOnlyHandleBlockLayouts(
         from layouts: [VisibleBlockLayout],
-        arrowWidth: CGFloat
+        arrowVisibility: [UUID: SubtitleSegmentArrowSideVisibility]
     ) -> [VisibleBlockLayout] {
         layouts.compactMap { layout in
             guard !layout.block.segment.isGap,
-                  SubtitleSegmentArrowVisibilityPolicy.showsArrows(
-                      segmentWidth: layout.width,
-                      arrowWidth: arrowWidth,
-                      arrowInteriorInset: layout.arrowInset
-                  )
+                  arrowVisibility[layout.block.segment.id]?.showsAnyArrow == true
             else { return nil }
             guard layout.showsStartDiamond || layout.showsEndDiamond else { return layout }
             return VisibleBlockLayout(
@@ -2435,11 +2457,23 @@ struct SubtitleFrameTrackView: View, Equatable {
             // (and, under the idle reducer, from the hit-test-only set).
             // Arrow-only additions carry no diamond flags, keeping diamond
             // behavior on its previous gates.
+            // Owner directive 2026-07-29: the same list also resolves each
+            // block's neighbour gaps once, so a boundary shared with a
+            // touching neighbour drops only its two facing arrows.
+            // Owner directive 2026-07-29 (selection priority): the selected
+            // segment always keeps both arrows — outside its block when the
+            // interior pair no longer fits — so a 0.1s cue stays adjustable,
+            // and the neighbour's facing arrow yields to that exterior glyph.
+            let boundaryArrowVisibility = boundaryArrowVisibilityByID(
+                from: visibleRealBlockLayouts,
+                arrowWidth: arrowSize.width,
+                selectedSegmentID: renderedSelectedSubtitleID
+            )
             let c114BoundaryHandleBlockLayouts: [VisibleBlockLayout] = {
                 if isC114IdleDenseReducerActive {
                     return c114InteractiveBlockLayouts + arrowOnlyHandleBlockLayouts(
                         from: c114HitTestOnlyBlockLayouts,
-                        arrowWidth: arrowSize.width
+                        arrowVisibility: boundaryArrowVisibility
                     )
                 }
                 if allowsTimelineEditing {
@@ -2447,7 +2481,7 @@ struct SubtitleFrameTrackView: View, Equatable {
                 }
                 return arrowOnlyHandleBlockLayouts(
                     from: visibleRealBlockLayouts,
-                    arrowWidth: arrowSize.width
+                    arrowVisibility: boundaryArrowVisibility
                 )
             }()
             let c114VisibleInteractionCriticalSegmentCount = c114PrimitivePartition.visibleInteractionCriticalCount
@@ -3101,16 +3135,38 @@ struct SubtitleFrameTrackView: View, Equatable {
                         isEditing: preservesKeyboardOnTouch,
                         allowsEditingBoundaryControls: preservesKeyboardOnTouch
                     )
-                    // Owner directive 2026-07-25: arrow visibility is width-
-                    // based at every zoom level — arrows hide only when the
-                    // left/right pair would overlap. The actively dragged
+                    // Owner directive 2026-07-25 + 2026-07-29: arrow visibility
+                    // is geometry-based at every zoom level — a segment hides
+                    // both arrows when its own pair would overlap, and hides
+                    // one side when that side's neighbour is touching (the
+                    // boundary diamond always stays). The actively dragged
                     // segment keeps its handles mounted so a trim below the
                     // threshold cannot unmount the gesture mid-drag.
-                    let showsBoundaryArrowsForBlock = SubtitleSegmentArrowVisibilityPolicy.showsArrows(
-                        segmentWidth: blockLayout.width,
-                        arrowWidth: arrowSize.width,
-                        arrowInteriorInset: blockLayout.arrowInset
-                    ) || gestureManager.dragSegmentID(from: gestureManager.activeBoundaryDragKey) == block.segment.id
+                    let keepsBoundaryArrowsForDrag =
+                        gestureManager.dragSegmentID(from: gestureManager.activeBoundaryDragKey) == block.segment.id
+                    let resolvedBoundaryArrowVisibility =
+                        boundaryArrowVisibility[block.segment.id] ?? .hidden
+                    let showsStartBoundaryArrowForBlock =
+                        resolvedBoundaryArrowVisibility.showsStartArrow || keepsBoundaryArrowsForDrag
+                    let showsEndBoundaryArrowForBlock =
+                        resolvedBoundaryArrowVisibility.showsEndArrow || keepsBoundaryArrowsForDrag
+                    // Owner directive 2026-07-29: the selected segment's pair
+                    // moves outside the block (each arrow mirrored across its
+                    // own boundary, still pointing at it) when the interior
+                    // pair no longer fits. Outside there is nothing to collide
+                    // with, so the narrow-segment vertical stack is dropped and
+                    // both handles keep the full-height touch target.
+                    let usesExteriorBoundaryArrows =
+                        resolvedBoundaryArrowVisibility.usesExteriorPlacement
+                    let boundaryArrowStackOffset = usesExteriorBoundaryArrows
+                        ? 0
+                        : blockLayout.arrowStackOffset
+                    let exteriorArrowCenterOffset = SubtitleSegmentArrowVisibilityPolicy
+                        .arrowCenterOffsetFromBoundary(
+                            placement: .exterior,
+                            arrowWidth: arrowSize.width,
+                            arrowInteriorInset: blockLayout.arrowInset
+                        )
                     let isStartPlayheadSnap = AttachedBoundaryPlayheadSnapPolicy.shouldUsePlayheadSnap(
                         feedback: renderedSnapFeedback,
                         segmentID: block.segment.id,
@@ -3150,35 +3206,39 @@ struct SubtitleFrameTrackView: View, Equatable {
                         edge: .end,
                         isSnappedToPlayhead: isEndPlayheadSnap
                     )
-                    let startArrowCenterX = SubtitleBoundaryHandleSnapAnchorPolicy.arrowCenterX(
-                        boundaryX: startSnapBoundaryX,
-                        edge: .start,
-                        inset: blockLayout.arrowInset,
-                        arrowWidth: arrowSize.width,
-                        stackShift: blockLayout.arrowStackShift,
-                        isSnappedToPlayhead: isStartPlayheadSnap
-                    )
-                    let startArrowVisualCenterY = segmentCenterY - blockLayout.arrowStackOffset
+                    let startArrowCenterX = usesExteriorBoundaryArrows
+                        ? startSnapBoundaryX + exteriorArrowCenterOffset
+                        : SubtitleBoundaryHandleSnapAnchorPolicy.arrowCenterX(
+                            boundaryX: startSnapBoundaryX,
+                            edge: .start,
+                            inset: blockLayout.arrowInset,
+                            arrowWidth: arrowSize.width,
+                            stackShift: blockLayout.arrowStackShift,
+                            isSnappedToPlayhead: isStartPlayheadSnap
+                        )
+                    let startArrowVisualCenterY = segmentCenterY - boundaryArrowStackOffset
                     let startArrowTouchLayout = SubtitleBoundaryArrowTouchLayoutPolicy.resolve(
                         segmentCenterY: segmentCenterY,
                         segmentBlockHeight: segmentBlockHeight,
                         visualCenterY: startArrowVisualCenterY,
-                        isStacked: blockLayout.arrowStackOffset > 0
+                        isStacked: boundaryArrowStackOffset > 0
                     )
-                    let endArrowCenterX = SubtitleBoundaryHandleSnapAnchorPolicy.arrowCenterX(
-                        boundaryX: endSnapBoundaryX,
-                        edge: .end,
-                        inset: blockLayout.arrowInset,
-                        arrowWidth: arrowSize.width,
-                        stackShift: blockLayout.arrowStackShift,
-                        isSnappedToPlayhead: isEndPlayheadSnap
-                    )
-                    let endArrowVisualCenterY = segmentCenterY + blockLayout.arrowStackOffset
+                    let endArrowCenterX = usesExteriorBoundaryArrows
+                        ? endSnapBoundaryX - exteriorArrowCenterOffset
+                        : SubtitleBoundaryHandleSnapAnchorPolicy.arrowCenterX(
+                            boundaryX: endSnapBoundaryX,
+                            edge: .end,
+                            inset: blockLayout.arrowInset,
+                            arrowWidth: arrowSize.width,
+                            stackShift: blockLayout.arrowStackShift,
+                            isSnappedToPlayhead: isEndPlayheadSnap
+                        )
+                    let endArrowVisualCenterY = segmentCenterY + boundaryArrowStackOffset
                     let endArrowTouchLayout = SubtitleBoundaryArrowTouchLayoutPolicy.resolve(
                         segmentCenterY: segmentCenterY,
                         segmentBlockHeight: segmentBlockHeight,
                         visualCenterY: endArrowVisualCenterY,
-                        isStacked: blockLayout.arrowStackOffset > 0
+                        isStacked: boundaryArrowStackOffset > 0
                     )
                     if supportsDirectBoundaryEditing && blockLayout.showsStartDiamond {
                         DiamondGuideLineView()
@@ -3191,6 +3251,8 @@ struct SubtitleFrameTrackView: View, Equatable {
                             isMergePreviewActive: gestureManager.isMergePreviewActive(segmentID: block.segment.id, edge: .start),
                             originX: startSnapBoundaryX,
                             contentWidth: layout.contentWidth,
+                            dragViewportContentOffsetX: layout.contentOffsetX,
+                            dragViewportWidth: layout.viewportWidth,
                             totalFrames: totalFrames,
                             preservesKeyboardOnTouch: preservesKeyboardOnTouch,
                             isPlaying: context.isPlaying,
@@ -3219,6 +3281,8 @@ struct SubtitleFrameTrackView: View, Equatable {
                             isMergePreviewActive: gestureManager.isMergePreviewActive(segmentID: block.segment.id, edge: .start),
                             originX: startSnapBoundaryX,
                             contentWidth: layout.contentWidth,
+                            dragViewportContentOffsetX: layout.contentOffsetX,
+                            dragViewportWidth: layout.viewportWidth,
                             totalFrames: totalFrames,
                             preservesKeyboardOnTouch: preservesKeyboardOnTouch,
                             isPlaying: context.isPlaying,
@@ -3240,7 +3304,7 @@ struct SubtitleFrameTrackView: View, Equatable {
                     }
 
                     if SubtitleSegmentEditingPresentationPolicy.showsBoundaryArrows(
-                        arrowsVisible: showsBoundaryArrowsForBlock,
+                        arrowsVisible: showsStartBoundaryArrowForBlock,
                         isEditing: preservesKeyboardOnTouch,
                         isGap: block.segment.isGap,
                         allowsEditingBoundaryControls: preservesKeyboardOnTouch
@@ -3254,9 +3318,12 @@ struct SubtitleFrameTrackView: View, Equatable {
                         allowsMovingMode: allowsWholeSegmentMove,
                         originX: startSnapBoundaryX,
                         contentWidth: layout.contentWidth,
+                        dragViewportContentOffsetX: layout.contentOffsetX,
+                        dragViewportWidth: layout.viewportWidth,
                         totalFrames: totalFrames,
                         touchTargetHeight: startArrowTouchLayout.touchTargetHeight,
                         visualOffsetY: startArrowTouchLayout.visualOffsetY,
+                        isExteriorPlacement: usesExteriorBoundaryArrows,
                         preservesKeyboardOnTouch: preservesKeyboardOnTouch,
                         isPlaying: context.isPlaying,
                         onTouchBegan: callbacks.onKeyboardNavigationTouchBegan,
@@ -3310,6 +3377,8 @@ struct SubtitleFrameTrackView: View, Equatable {
                             isMergePreviewActive: gestureManager.isMergePreviewActive(segmentID: block.segment.id, edge: .end),
                             originX: endSnapBoundaryX,
                             contentWidth: layout.contentWidth,
+                            dragViewportContentOffsetX: layout.contentOffsetX,
+                            dragViewportWidth: layout.viewportWidth,
                             totalFrames: totalFrames,
                             preservesKeyboardOnTouch: preservesKeyboardOnTouch,
                             isPlaying: context.isPlaying,
@@ -3338,6 +3407,8 @@ struct SubtitleFrameTrackView: View, Equatable {
                             isMergePreviewActive: gestureManager.isMergePreviewActive(segmentID: block.segment.id, edge: .end),
                             originX: endSnapBoundaryX,
                             contentWidth: layout.contentWidth,
+                            dragViewportContentOffsetX: layout.contentOffsetX,
+                            dragViewportWidth: layout.viewportWidth,
                             totalFrames: totalFrames,
                             preservesKeyboardOnTouch: preservesKeyboardOnTouch,
                             isPlaying: context.isPlaying,
@@ -3358,7 +3429,7 @@ struct SubtitleFrameTrackView: View, Equatable {
                         .zIndex(block.segment.id == renderedSelectedSubtitleID ? 27 : 26)
                     }
                     if SubtitleSegmentEditingPresentationPolicy.showsBoundaryArrows(
-                        arrowsVisible: showsBoundaryArrowsForBlock,
+                        arrowsVisible: showsEndBoundaryArrowForBlock,
                         isEditing: preservesKeyboardOnTouch,
                         isGap: block.segment.isGap,
                         allowsEditingBoundaryControls: preservesKeyboardOnTouch
@@ -3372,9 +3443,12 @@ struct SubtitleFrameTrackView: View, Equatable {
                         allowsMovingMode: allowsWholeSegmentMove,
                         originX: endSnapBoundaryX,
                         contentWidth: layout.contentWidth,
+                        dragViewportContentOffsetX: layout.contentOffsetX,
+                        dragViewportWidth: layout.viewportWidth,
                         totalFrames: totalFrames,
                         touchTargetHeight: endArrowTouchLayout.touchTargetHeight,
                         visualOffsetY: endArrowTouchLayout.visualOffsetY,
+                        isExteriorPlacement: usesExteriorBoundaryArrows,
                         preservesKeyboardOnTouch: preservesKeyboardOnTouch,
                         isPlaying: context.isPlaying,
                         onTouchBegan: callbacks.onKeyboardNavigationTouchBegan,

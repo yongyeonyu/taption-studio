@@ -347,6 +347,9 @@ struct NLEClipStripView: View {
         NLEClipCutBoundaryDeleteControl(
             seamFrame: block.timelineEndFrame,
             compensatesParentPinchScale: true,
+            isArmed: NLEClipCutBoundaryDeleteArmingStore.shared.isDeleteArmed(
+                seamFrame: block.timelineEndFrame
+            ),
             action: onDeleteCutBoundary
         )
         // Sit at the TOP of the 34pt rail so the ✕ clears the vertically-centered
@@ -1838,6 +1841,10 @@ private enum NLEClipTrimArrowHandlePhase: Sendable {
 struct NLEClipCutBoundaryDeleteControl: UIViewRepresentable {
     let seamFrame: Int
     var compensatesParentPinchScale = false
+    /// Build 663 defense ②: a freshly created seam keeps its ✕ visible but
+    /// disarmed for `NLEClipCutBoundaryDeleteArmingPolicy.postCutGraceInterval`
+    /// so the gesture right after a cut cannot undo it.
+    var isArmed = true
     let action: (Int) -> Void
 
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
@@ -1852,7 +1859,7 @@ struct NLEClipCutBoundaryDeleteControl: UIViewRepresentable {
         )
         control.addTarget(
             context.coordinator,
-            action: #selector(Coordinator.activate),
+            action: #selector(Coordinator.activate(_:)),
             for: .touchUpInside
         )
         if compensatesParentPinchScale {
@@ -1871,7 +1878,9 @@ struct NLEClipCutBoundaryDeleteControl: UIViewRepresentable {
             fillColor: UIColor(editorInterfaceSettings.palette.destructiveAccent)
                 .resolvedColor(with: control.traitCollection),
             accessibilityIdentifier:
-                "button.nle_clip.delete_cut_boundary.\(seamFrame)"
+                "button.nle_clip.delete_cut_boundary.\(seamFrame)",
+            seamFrame: seamFrame,
+            isArmed: isArmed
         )
     }
 
@@ -1893,7 +1902,65 @@ struct NLEClipCutBoundaryDeleteControl: UIViewRepresentable {
             self.action = action
         }
 
-        @objc func activate() {
+        /// Build 663 defense ①: `.touchUpInside` alone still fires when the
+        /// finger starts a drag inside the 26 pt ✕ and lifts without leaving
+        /// it, which is exactly how the owner's "grab the timeline" touch
+        /// un-cut every clip. The control classifies the touch; a drag never
+        /// commits, and the verdict is recorded for the join diagnostics.
+        @MainActor
+        @objc func activate(_ sender: NLEClipCutBoundaryDeleteUIKitControl) {
+            let peakTravel = sender.consumeTrackingTravel()
+            let travel = Double(peakTravel)
+            let cancelledByDrag = NLEClipCutBoundaryDeleteArmingPolicy
+                .cancelsActivation(travel: peakTravel)
+            let store = NLEClipCutBoundaryDeleteArmingStore.shared
+            guard !cancelledByDrag else {
+                store.noteActivation(
+                    seamFrame: seamFrame,
+                    gesture: .dragCancelled,
+                    travelPoints: travel
+                )
+                AutomationLogger.shared.log(
+                    "nle_clip_cut_boundary_delete_ignored",
+                    fields: [
+                        "seam_frame": .int(seamFrame),
+                        "activation_gesture": .string(
+                            NLEClipCutBoundaryDeleteArmingPolicy
+                                .ActivationGesture.dragCancelled.rawValue
+                        ),
+                        "activation_travel_points": .double(travel),
+                        "ignore_reason": .string("touch_became_drag"),
+                        "status": .string("ignored")
+                    ]
+                )
+                return
+            }
+            guard store.isDeleteArmed(seamFrame: seamFrame) else {
+                store.noteActivation(
+                    seamFrame: seamFrame,
+                    gesture: .disarmedGrace,
+                    travelPoints: travel
+                )
+                AutomationLogger.shared.log(
+                    "nle_clip_cut_boundary_delete_ignored",
+                    fields: [
+                        "seam_frame": .int(seamFrame),
+                        "activation_gesture": .string(
+                            NLEClipCutBoundaryDeleteArmingPolicy
+                                .ActivationGesture.disarmedGrace.rawValue
+                        ),
+                        "activation_travel_points": .double(travel),
+                        "ignore_reason": .string("post_cut_grace_active"),
+                        "status": .string("ignored")
+                    ]
+                )
+                return
+            }
+            store.noteActivation(
+                seamFrame: seamFrame,
+                gesture: .tap,
+                travelPoints: travel
+            )
             action(seamFrame)
         }
     }
@@ -1906,6 +1973,10 @@ final class NLEClipCutBoundaryDeleteUIKitControl: UIControl,
     private let circleLayer = CAShapeLayer()
     private let xLayer = CAShapeLayer()
     private var appliedPinchScaleX: CGFloat = 1
+    private var trackingStartPoint: CGPoint?
+    private var peakTrackingTravel: CGFloat = 0
+    private var isArmedForDelete = true
+    private var seamFrame: Int?
 
     init(compensatesParentPinchScale: Bool) {
         self.compensatesParentPinchScale = compensatesParentPinchScale
@@ -1980,10 +2051,70 @@ final class NLEClipCutBoundaryDeleteUIKitControl: UIControl,
         CATransaction.commit()
     }
 
-    func update(fillColor: UIColor, accessibilityIdentifier: String) {
+    func update(
+        fillColor: UIColor,
+        accessibilityIdentifier: String,
+        seamFrame: Int,
+        isArmed: Bool = true
+    ) {
         circleLayer.fillColor = fillColor.cgColor
         self.accessibilityIdentifier = accessibilityIdentifier
+        self.seamFrame = seamFrame
+        // Disarmed look: the seam's ✕ stays visible (discoverable) but reads as
+        // inert. Hit-testing is decided live in `point(inside:with:)` from the
+        // arming store, so a missed re-render can never leave a dead control.
+        if isArmedForDelete != isArmed {
+            isArmedForDelete = isArmed
+            alpha = isArmed ? 1 : Self.disarmedAlpha
+        }
         setNeedsLayout()
+    }
+
+    static let disarmedAlpha: CGFloat = 0.3
+
+    /// Touches inside a disarmed seam's ✕ fall through to the layers below
+    /// (playhead handle / clip strip), which is what makes "grab the timeline
+    /// right after a cut" behave normally instead of undoing the cut.
+    override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+        guard super.point(inside: point, with: event) else { return false }
+        guard let seamFrame else { return true }
+        return NLEClipCutBoundaryDeleteArmingStore.shared.isDeleteArmed(
+            seamFrame: seamFrame
+        )
+    }
+
+    // MARK: - Tap classification
+
+    /// Peak distance the current/last touch travelled inside the control, then
+    /// resets. `activate` uses it to reject a touch that became a drag.
+    func consumeTrackingTravel() -> CGFloat {
+        defer {
+            peakTrackingTravel = 0
+            trackingStartPoint = nil
+        }
+        return peakTrackingTravel
+    }
+
+    override func beginTracking(_ touch: UITouch, with event: UIEvent?) -> Bool {
+        trackingStartPoint = touch.location(in: self)
+        peakTrackingTravel = 0
+        return super.beginTracking(touch, with: event)
+    }
+
+    override func continueTracking(_ touch: UITouch, with event: UIEvent?) -> Bool {
+        if let trackingStartPoint {
+            let point = touch.location(in: self)
+            let dx = point.x - trackingStartPoint.x
+            let dy = point.y - trackingStartPoint.y
+            peakTrackingTravel = max(peakTrackingTravel, (dx * dx + dy * dy).squareRoot())
+        }
+        return super.continueTracking(touch, with: event)
+    }
+
+    override func cancelTracking(with event: UIEvent?) {
+        peakTrackingTravel = 0
+        trackingStartPoint = nil
+        super.cancelTracking(with: event)
     }
 
     var timelinePinchOverlayRole: String {

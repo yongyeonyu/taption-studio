@@ -65,6 +65,13 @@ extension ContentViewModel {
                 reason: "clip_split"
             )
         }
+        // Build 663 regression: the new seam lands under the fixed-center
+        // playhead, where its ✕ merge control used to swallow the very next
+        // touch and undo the cut. Disarm just that seam for the policy grace
+        // window; every other seam stays tappable.
+        NLEClipCutBoundaryDeleteArmingStore.shared.noteCutCreated(
+            seamFrame: result.splitFrame
+        )
         logAutomation(
             "nle_clip_split",
             fields: [

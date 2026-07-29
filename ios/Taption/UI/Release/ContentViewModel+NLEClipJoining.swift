@@ -134,10 +134,34 @@ extension ContentViewModel {
 
         selectedNLEClipID = target.selectedClipID
         let didJoin = joinSelectedNLEClip(target.joinDirection)
+        // Build 663 instrumentation: read on the NEXT device run whether the
+        // join came from a clear tap and how long after the cut it fired.
+        let armingStore = NLEClipCutBoundaryDeleteArmingStore.shared
+        let activation = armingStore.consumeActivationRecord()
+        let millisecondsSinceCut = NLEClipCutBoundaryDeleteArmingPolicy
+            .millisecondsSinceCut(
+                lastCreatedAt: armingStore.lastCreatedAt,
+                now: ProcessInfo.processInfo.systemUptime
+            )
         logAutomation(
             didJoin ? "nle_clip_boundary_joined" : "nle_clip_boundary_join_ignored",
             fields: [
                 "source": .string(source),
+                "activation_gesture": .string(
+                    (activation?.gesture
+                        ?? NLEClipCutBoundaryDeleteArmingPolicy
+                            .ActivationGesture.unknown).rawValue
+                ),
+                "activation_travel_points": .double(activation?.travelPoints ?? -1),
+                "activation_ms_since_cut": .int(
+                    activation?.millisecondsSinceCut ?? millisecondsSinceCut
+                ),
+                "post_cut_grace_seam_frame": .int(
+                    armingStore.lastCreatedSeamFrame ?? -1
+                ),
+                "post_cut_grace_active": .bool(
+                    !armingStore.isDeleteArmed(seamFrame: target.boundaryFrame)
+                ),
                 "playhead_frame": .int(frame),
                 "boundary_frame": .int(target.boundaryFrame),
                 "boundary_distance_frames": .int(target.frameDistance),
