@@ -1255,7 +1255,7 @@ private struct TimelineRetainedContentTranslationHost<Content: View>: UIViewCont
         renderClock.setContentTranslationConsumer(owner: controller) { [weak controller] snapshot, frameInput in
             controller?.applyLive(snapshot: snapshot, frameInput: frameInput)
         }
-        renderClock.requestSettlingTick()
+        settlingTickOnMaterializedGeometry()
         return controller
     }
 
@@ -1317,7 +1317,7 @@ private struct TimelineRetainedContentTranslationHost<Content: View>: UIViewCont
         controller.updateRootView(
             hostedRoot(residentWindow: residentWindow)
         )
-        controller.configure(
+        let zoomGeometryChanged = controller.configure(
             contentWidth: contentWidth,
             viewportWidth: viewportWidth,
             residentWindow: residentWindow
@@ -1329,7 +1329,7 @@ private struct TimelineRetainedContentTranslationHost<Content: View>: UIViewCont
             // same frame before removing the transient scale.
             controller.completeTimelinePinchCommitMaterialization()
             CATransaction.commit()
-            renderClock.requestSettlingTick()
+            settlingTickOnMaterializedGeometry()
             return
         }
         CATransaction.commit()
@@ -1339,10 +1339,62 @@ private struct TimelineRetainedContentTranslationHost<Content: View>: UIViewCont
         // the unchanged 48097 offset. Refresh changed text/highlight content,
         // then immediately reapply the render clock's exact current frame.
         if effectiveLiveTranslationActive {
-            renderClock.requestSettlingTick()
+            settlingTickOnMaterializedGeometry()
         } else {
+            // The settled page below is translated correctly by this update, but
+            // the clock would still project the OUTGOING zoom width on its next
+            // tick from any other source. Hand it the committed width once per
+            // actual zoom change — never per navigation update, whose resident
+            // window moves without the zoom moving.
+            if zoomGeometryChanged {
+                settlingTickOnMaterializedGeometry()
+            }
             controller.settle(contentOffsetX: restingContentOffsetX)
         }
+    }
+
+    /// Ticks this page's clock on the geometry the page was just materialized
+    /// with, instead of on whatever zoom geometry the clock still happens to
+    /// hold.
+    ///
+    /// IMPORTANT!! `contentOffsetXForSampledTime` derives the whole fixed-center
+    /// translation from the CLOCK's `contentWidth`, so a tick taken on a stale
+    /// width translates a freshly materialized page by the previous zoom step.
+    /// Every canvas owns its own clock, and only the waveform canvas has a
+    /// per-update geometry writer (`TimelineWaveformGPUSceneHostView
+    /// .updateUIView` -> `updateViewportGeometry`); the subtitle canvas's clock
+    /// otherwise learns a new width only from the next position publish. Build
+    /// 665 field records (`interaction-project-default`, session
+    /// `DCAC50D2-D3F5-42BD-974F-0001AD55A564`) are exactly that gap: six paused
+    /// records where every lane agreed on the project frame and only
+    /// `subtitle_frame_track` carried a translation belonging to the OUTGOING
+    /// content width — 05:17:17.334 `subtitle_frame_track=-46636.16` (94,639 pt
+    /// wide) against `waveform_panel=waveform_clip_overlay=0.01` (1,366 pt),
+    /// and 05:17:27.088 the same shape one zoom step later. Each stale sample
+    /// was recorded 23-317 ms AFTER both lanes' own
+    /// `timeline_frame_x_cache_rebuild` had adopted the new width within 5-9 ms
+    /// of each other, so it is a stale tick, not a pre-zoom sample.
+    ///
+    /// GEOMETRY ONLY. The time anchor stays owned by the live position
+    /// publisher, so this can never rewind the shared project frame during a
+    /// preview-only gesture, and the clock's own current display-link claim is
+    /// handed back unchanged so this call can neither start nor park playback.
+    /// `contentOffsetX` is inert here (`FixedCenterPlayheadScrollPolicy
+    /// .usesFixedCenter` is true for every real timeline, so the tick recomputes
+    /// the offset from the time anchor); it is passed for completeness only.
+    private func settlingTickOnMaterializedGeometry() {
+        let clockOwnsRunningLink = renderClock.isDisplayLinkActive
+        renderClock.updateViewportGeometry(
+            contentOffsetX: restingContentOffsetX,
+            contentWidth: contentWidth,
+            viewportWidth: viewportWidth,
+            isPlaying: clockOwnsRunningLink
+        )
+        // A paused geometry write already delivers exactly one tick. A running
+        // link is left untouched by that call, so the immediate tick this path
+        // has always performed is still issued here.
+        guard clockOwnsRunningLink else { return }
+        renderClock.requestSettlingTick()
     }
 
     static func dismantleUIViewController(
@@ -1563,11 +1615,16 @@ private final class TimelineRetainedContentHostingController<Content: View>:
         contentController.rootView = rootView
     }
 
+    /// Returns whether the ZOOM geometry (content or viewport width) changed,
+    /// which is the only part of this configuration the render clock also has
+    /// to be told about. The resident window moves with the resting offset on
+    /// ordinary navigation, so it deliberately does not arm that write.
+    @discardableResult
     func configure(
         contentWidth: CGFloat,
         viewportWidth: CGFloat,
         residentWindow: TimelineRetainedContentLayerWindow
-    ) {
+    ) -> Bool {
         guard contentWidth.isFinite,
               viewportWidth.isFinite,
               contentWidth > 0,
@@ -1575,18 +1632,20 @@ private final class TimelineRetainedContentHostingController<Content: View>:
               residentWindow.originX.isFinite,
               residentWindow.width.isFinite,
               residentWindow.width > 0 else {
-            return
+            return false
         }
-        let geometryChanged =
+        let zoomGeometryChanged =
             abs(self.contentWidth - contentWidth) > 0.000_1
             || abs(self.viewportWidth - viewportWidth) > 0.000_1
-            || self.residentWindow != residentWindow
+        let geometryChanged =
+            zoomGeometryChanged || self.residentWindow != residentWindow
         self.contentWidth = contentWidth
         self.viewportWidth = viewportWidth
         self.residentWindow = residentWindow
         if geometryChanged {
             view.setNeedsLayout()
         }
+        return zoomGeometryChanged
     }
 
     func settle(contentOffsetX: CGFloat) {
@@ -3183,6 +3242,41 @@ struct TimelineSegmentSurfaceHostView: UIViewRepresentable {
             snapshot: initialSnapshot,
             frameInput: initialFrameInput
         )
+        synchronizeRenderClockGeometry()
+    }
+
+    /// Hands this canvas's clock the zoom geometry the SwiftUI update was
+    /// materialized with, then lets that write's own tick re-feed the consumer.
+    ///
+    /// IMPORTANT!! A bare `requestSettlingTick()` ticks the clock on whatever
+    /// geometry it already holds. This host is the subtitle canvas's only
+    /// per-update UIKit surface, and that canvas's clock learns a new zoom width
+    /// solely from a *position publish*; the waveform canvas is rescued by
+    /// `TimelineWaveformGPUSceneHostView.updateUIView`, which pushes
+    /// `updateViewportGeometry` on every update. Build 665 field records
+    /// (`interaction-project-default`, session
+    /// `DCAC50D2-D3F5-42BD-974F-0001AD55A564`) show exactly that asymmetry: at
+    /// 05:17:17.334 every lane agreed on frame 50709 while
+    /// `subtitle_frame_track=-46636.16` decoded to the PREVIOUS content width
+    /// (94,639) and `waveform_panel=waveform_clip_overlay=0.01` to the current
+    /// one (1,366) — six such records, always with the subtitle lane on the
+    /// outgoing width, and always 23-317 ms AFTER both lanes' own
+    /// `timeline_frame_x_cache_rebuild` had adopted the new width within 5-9 ms
+    /// of each other. The page was already materialized at the new scale while
+    /// the settling tick re-applied a translation computed from the old one.
+    ///
+    /// Geometry only: the time anchor stays owned by the live position
+    /// publisher, so this can never rewind the shared project frame during a
+    /// preview-only gesture. Fail closed — when the clock reaches no consumer
+    /// (nothing can repaint from it) the previous settling-tick behavior stands.
+    func synchronizeRenderClockGeometry() {
+        let presentedFromClock = renderClock.updateViewportGeometry(
+            contentOffsetX: initialFrameInput.contentOffsetX,
+            contentWidth: initialFrameInput.contentWidth,
+            viewportWidth: initialFrameInput.viewportWidth,
+            isPlaying: initialFrameInput.isPlaying
+        )
+        guard !presentedFromClock else { return }
         // Config changes while paused (e.g. white-mode palette toggle)
         // must not leave the surface cleared until the next model-driven
         // tick; one settling tick re-feeds the consumer immediately.
