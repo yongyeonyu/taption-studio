@@ -104,5 +104,35 @@ if [[ -n "$ENGINE_UI_IMPORTS" ]]; then
   exit 1
 fi
 
+# The release checkpoint test pins the version in four literals of its own.
+# Nothing else catches them: a bump that updates AppVersion, the project file
+# and the release note still leaves that one test failing 0/1, and because it
+# is the only failure it reads as an unrelated flake. Check them here.
+CHECKPOINT_FILE="$ROOT_DIR/TaptionTests/TaptionTests.swift"
+if [[ ! -f "$CHECKPOINT_FILE" ]]; then
+  echo "Missing release checkpoint test: $CHECKPOINT_FILE" >&2
+  exit 1
+fi
+
+CHECKPOINT_BUILD="$(printf '%s' "$BUILD_VERSIONS" | head -n 1)"
+CHECKPOINT_MISSING=""
+for EXPECTED in \
+  "AppVersion.current == \"$APP_VERSION\"" \
+  "AppVersion.releaseTag == \"v$APP_VERSION\"" \
+  "AppVersion.documentVersion == \"$APP_VERSION-ios\"" \
+  "AppVersion.initialBuildNumber == \"$CHECKPOINT_BUILD\""; do
+  if ! grep -Fq "$EXPECTED" "$CHECKPOINT_FILE"; then
+    CHECKPOINT_MISSING="$CHECKPOINT_MISSING\n  $EXPECTED"
+  fi
+done
+
+if [[ -n "$CHECKPOINT_MISSING" ]]; then
+  echo "Release checkpoint test is stale in $(basename "$CHECKPOINT_FILE")." >&2
+  echo "Expected these to be present:" >&2
+  printf '%b\n' "$CHECKPOINT_MISSING" >&2
+  exit 1
+fi
+
 echo "Version OK: $APP_VERSION"
 echo "Engine contract OK: $ENGINE_VERSION"
+echo "Release checkpoint OK: 4 literals match" 
