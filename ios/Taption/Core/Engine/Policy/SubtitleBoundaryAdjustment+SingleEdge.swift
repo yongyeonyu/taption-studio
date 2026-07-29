@@ -47,6 +47,12 @@ extension SubtitleBoundaryAdjustment {
         let minimumFrames = max(1, FrameClockSync.frame(for: 0.1, fps: normalizedFPS, mode: .ceil))
         let currentStartFrame = currentRange.startFrame
         let currentEndFrame = currentRange.endFrame
+        // Owner directive 2026-07-29: an already sub-0.1s cue keeps only the
+        // hard one-frame floor, so its own boundary can still be dragged.
+        let draggedMinimumFrames = draggedSegmentMinimumFrames(
+            currentDurationFrames: currentEndFrame - currentStartFrame,
+            comfortMinimumFrames: minimumFrames
+        )
         let inferredTotalFrames = maxEndFrame(ranges)
         let resolvedTotalFrames = max(totalFrames, targetFrame, inferredTotalFrames)
         let snapCandidates = enableMagnetSnapping
@@ -92,7 +98,7 @@ extension SubtitleBoundaryAdjustment {
                     }
                 }
             }
-            let upperFrame = currentEndFrame - minimumFrames
+            let upperFrame = currentEndFrame - draggedMinimumFrames
             guard upperFrame >= 0 else {
                 return ResolvedFrameAdjustment(rows: rows, ranges: ranges, didAdjust: false)
             }
@@ -120,7 +126,7 @@ extension SubtitleBoundaryAdjustment {
             }
 
         case .end:
-            let lowerFrame = currentStartFrame + minimumFrames
+            let lowerFrame = currentStartFrame + draggedMinimumFrames
             var upperFrame = resolvedTotalFrames
             if index + 1 < rows.count, let nextRange = ranges[rows[index + 1].id] {
                 let hasGap = nextRange.startFrame > currentEndFrame

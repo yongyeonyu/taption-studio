@@ -99,6 +99,13 @@ extension SubtitleBoundaryAdjustment {
             : []
         let originalRanges = ranges
         let neighborMinimumFrames = minimumFrames
+        // Owner directive 2026-07-29: the dragged segment's own floor drops to
+        // one frame once it is already at or below 0.1s, so a micro cue's
+        // paired boundary is not frozen. Neighbour capacity is untouched.
+        let draggedMinimumFrames = draggedSegmentMinimumFrames(
+            currentDurationFrames: currentEndFrame - currentStartFrame,
+            comfortMinimumFrames: minimumFrames
+        )
 
         switch edge {
         case .start:
@@ -114,7 +121,7 @@ extension SubtitleBoundaryAdjustment {
                 }
             }
             let lowerFrame = moveMinimumFrameCapacity(rows: rows, before: index, minimumFrames: neighborMinimumFrames)
-            let upperFrame = currentEndFrame - minimumFrames
+            let upperFrame = currentEndFrame - draggedMinimumFrames
             guard upperFrame >= lowerFrame else {
                 return ResolvedFrameAdjustment(rows: rows, ranges: ranges, didAdjust: false)
             }
@@ -159,7 +166,7 @@ extension SubtitleBoundaryAdjustment {
                     attachedNextIndex = index + 1
                 }
             }
-            let lowerFrame = currentStartFrame + minimumFrames
+            let lowerFrame = currentStartFrame + draggedMinimumFrames
             let upperFrame = max(
                 0,
                 resolvedTotalFrames - moveMinimumFrameCapacity(

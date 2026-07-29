@@ -187,6 +187,28 @@ extension SubtitleBoundaryAdjustment {
         segment.isGap ? 0 : max(1, minimumFrames)
     }
 
+    /// Frames the dragged segment itself must keep while one of its own
+    /// boundaries moves.
+    ///
+    /// The 0.1s value is a comfort clamp for normal trims, not the document
+    /// invariant (import repair only guarantees one frame). Owner directive
+    /// 2026-07-29: a cue that is already at or below 0.1s — the reported
+    /// 13:01.50-13:01.60 subtitle — otherwise has `upper == lower` on its own
+    /// range, so one drag direction resolves to the original frame and the
+    /// boundary reads as frozen. Such a segment falls back to the hard
+    /// one-frame floor so both directions move.
+    ///
+    /// Fail-closed: a segment longer than the comfort minimum keeps exactly
+    /// the previous clamp, so no normal trim can pass through 0.1s in one
+    /// drag. Neighbour push/deletion minimums are unchanged.
+    static func draggedSegmentMinimumFrames(
+        currentDurationFrames: Int,
+        comfortMinimumFrames: Int
+    ) -> Int {
+        let comfortMinimum = max(1, comfortMinimumFrames)
+        return currentDurationFrames > comfortMinimum ? comfortMinimum : 1
+    }
+
     static func setEndAndPushLeft(
         ranges: inout [UUID: SubtitleBoundaryFrameRange],
         rows: [SubtitleSegment],
