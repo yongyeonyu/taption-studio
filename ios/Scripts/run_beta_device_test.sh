@@ -142,6 +142,9 @@ fi
 if [[ "$TEST_PLAN" == "stt_model_lifecycle_relaunch" && -z "${BETA_ANALYZER_ARGS:-}" ]]; then
   BETA_ANALYZER_ARGS="--require-whisper-model-lifecycle-post-relaunch"
 fi
+if [[ "$TEST_PLAN" == "stt_apple_recognition" && -z "${BETA_ANALYZER_ARGS:-}" ]]; then
+  BETA_ANALYZER_ARGS="--require-apple-recognition"
+fi
 if [[ "$REQUIRED_INTERFACE_ORIENTATION" == "portrait" && ( "$TEST_PLAN" == "basic_features" || "$TEST_PLAN" == "device_regression" ) ]]; then
   BETA_ANALYZER_ARGS="${BETA_ANALYZER_ARGS:-} --require-portrait-loaded-video-snapshot --require-portrait-media-open-waveform-vad-idle"
 fi

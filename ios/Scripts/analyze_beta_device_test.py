@@ -224,6 +224,21 @@ def main() -> int:
     parser.add_argument("--expected-whisper-background-task-priority")
     parser.add_argument("--require-stt-large-post-completion-playback", action="store_true")
     parser.add_argument("--require-whisper-model-lifecycle-post-relaunch", action="store_true")
+    parser.add_argument(
+        "--require-apple-recognition",
+        action="store_true",
+        help=(
+            "gate the stt_apple_recognition lane: the Apple recognition "
+            "workflow must complete ok, produce recognized subtitles, export "
+            "the recognized-subtitles/ SRT, and emit engine=apple "
+            "stt_window_accuracy_probe records. confidence_sample_count is "
+            "REPORTED (0 records the honest 'Apple provided no confidence "
+            "samples' fact for the owner and is not a failure). An honest "
+            "skipped terminal (e.g. needs_ios26_speechanalyzer) exempts the "
+            "gate."
+        ),
+    )
+    parser.add_argument("--min-apple-recognized-subtitle-count", type=int, default=1)
     parser.add_argument("--require-medium-manifest-download-rejection", action="store_true")
     parser.add_argument("--require-close-indicator-red-dim-visual-contract", action="store_true")
     parser.add_argument("--require-portrait-loaded-video-snapshot", action="store_true")
@@ -256,6 +271,8 @@ def main() -> int:
     # adaptive_resource_budget_changed rows filtered to the LATEST app session
     # (automation_session_id of the last app_launched row) so stale sessions
     # in the copied log cannot satisfy or poison the gate.
+    aux_records: list[dict] = []
+    aux_latest_session = None
     if args.adaptive_aux_log and args.adaptive_aux_log.exists():
         aux_records = [record for _, record in iter_records(args.adaptive_aux_log)]
         launch_sessions = [
@@ -264,13 +281,13 @@ def main() -> int:
             if field(record, "event") == "app_launched"
             and field(record, "automation_session_id")
         ]
-        latest_session = launch_sessions[-1] if launch_sessions else None
+        aux_latest_session = launch_sessions[-1] if launch_sessions else None
         adaptive_budget_records += [
             record for record in aux_records
             if field(record, "event") == "adaptive_resource_budget_changed"
             and (
-                latest_session is None
-                or field(record, "automation_session_id") == latest_session
+                aux_latest_session is None
+                or field(record, "automation_session_id") == aux_latest_session
             )
         ]
     basic_video_loaded_snapshots = [
@@ -903,6 +920,108 @@ def main() -> int:
             and numeric_int(record, "assertion_failure_count") == 1
         )
 
+    # --- Apple real-recognition lane (stt_apple_recognition) evidence. ---
+    # The lane's terminal row carries the recognized/probe/confidence facts;
+    # probe records themselves live in the app-wide automation log and are
+    # mirrored into the proof log by the runner. The aux automation log
+    # (latest-session filtered) is accepted as an additional probe source so a
+    # proof-log mirror regression cannot silently zero the count.
+    apple_recognition_completed = [
+        record
+        for _, record in records
+        if field(record, "event") == "beta_device_test_stt_apple_recognition_completed"
+    ]
+    apple_last_completed = apple_recognition_completed[-1] if apple_recognition_completed else None
+    apple_probe_summary_records = [
+        record
+        for _, record in records
+        if field(record, "event") == "stt_apple_probe_window_summary"
+    ]
+    apple_probe_engine_records = [
+        record
+        for _, record in records
+        if field(record, "event") == "stt_window_accuracy_probe"
+        and field(record, "engine") == "apple"
+    ]
+    aux_apple_probe_records = [
+        record
+        for record in aux_records
+        if field(record, "event") == "stt_window_accuracy_probe"
+        and field(record, "engine") == "apple"
+        and (
+            aux_latest_session is None
+            or field(record, "automation_session_id") == aux_latest_session
+        )
+    ]
+    apple_probe_summary_counts = [
+        value
+        for record in apple_probe_summary_records
+        for value in (numeric_int(record, "apple_probe_record_count"),)
+        if value is not None
+    ]
+    apple_probe_record_count = max(
+        [
+            max(apple_probe_summary_counts) if apple_probe_summary_counts else 0,
+            len(apple_probe_engine_records),
+            len(aux_apple_probe_records),
+        ]
+    )
+    apple_confidence_candidates = [
+        value
+        for record in apple_probe_summary_records
+        for value in (numeric_int(record, "confidence_sample_count_max"),)
+        if value is not None
+    ] + [
+        value
+        for record in apple_probe_engine_records + aux_apple_probe_records
+        for value in (numeric_int(record, "confidence_sample_count"),)
+        if value is not None
+    ]
+    if apple_last_completed is not None:
+        terminal_confidence = numeric_int(apple_last_completed, "confidence_sample_count_max")
+        if terminal_confidence is not None:
+            apple_confidence_candidates.append(terminal_confidence)
+    apple_confidence_sample_count_max = (
+        max(apple_confidence_candidates) if apple_confidence_candidates else None
+    )
+    apple_confidence_provided = (
+        apple_confidence_sample_count_max > 0
+        if apple_confidence_sample_count_max is not None
+        else None
+    )
+    # Owner-judgment fact, not a gate: 0 means Apple returned no
+    # per-cue confidence despite the 658 `.transcriptionConfidence` request.
+    if apple_confidence_provided is True:
+        apple_confidence_note = "confidence_samples_present"
+    elif apple_confidence_provided is False:
+        apple_confidence_note = "apple_reported_no_confidence_samples"
+    else:
+        apple_confidence_note = ""
+    apple_recognized_subtitle_count = (
+        numeric_int(apple_last_completed, "recognized_subtitle_count")
+        if apple_last_completed is not None
+        else None
+    )
+    apple_source_subtitle_count = (
+        numeric_int(apple_last_completed, "apple_source_subtitle_count")
+        if apple_last_completed is not None
+        else None
+    )
+    apple_recognized_srt_ok_records = [
+        record
+        for _, record in records
+        if field(record, "event") == "beta_device_test_recognized_subtitles_exported"
+        and field(record, "recognition_engine") == "apple"
+        and field(record, "status") == "ok"
+        and (numeric_int(record, "subtitle_count") or 0) > 0
+        and field(record, "filename") not in (None, "")
+    ]
+    apple_recognized_srt_filename = (
+        str(field(apple_recognized_srt_ok_records[-1], "filename"))
+        if apple_recognized_srt_ok_records
+        else ""
+    )
+
     failures: list[str] = []
     # DEX-190/owner "실제 샘플 영상 번들": a terminal completed row with
     # status "skipped" is an INTENTIONAL, honestly-recorded skip (e.g. an AV1
@@ -1148,6 +1267,32 @@ def main() -> int:
             )
     if args.require_medium_manifest_download_rejection and not medium_manifest_download_rejection_records:
         failures.append("missing_medium_manifest_download_rejection")
+    # Apple real-recognition gates. An honest owner-free skipped terminal
+    # (needs_ios26_speechanalyzer / needs_speech_recognition_permission /
+    # needs_apple_speech_language_asset / needs_bundled_speech_sample) exempts
+    # them, mirroring how `is_intentional_skip` exempts the pre-skip
+    # assertion/workflow failures: the precondition cannot be cleared
+    # owner-free, and the skip itself stays visible in the summary.
+    if args.require_apple_recognition and not is_intentional_skip:
+        if apple_last_completed is None:
+            failures.append("missing_stt_apple_recognition_completed")
+        elif field(apple_last_completed, "status") != "ok":
+            failures.append(
+                f"stt_apple_recognition_completed_status_{field(apple_last_completed, 'status', 'missing')}"
+            )
+        if (apple_recognized_subtitle_count or 0) < args.min_apple_recognized_subtitle_count:
+            failures.append(
+                "apple_recognized_subtitle_count_below_min_"
+                f"{apple_recognized_subtitle_count}_min_{args.min_apple_recognized_subtitle_count}"
+            )
+        if apple_probe_record_count <= 0:
+            failures.append("missing_apple_probe_engine_records")
+        if not apple_recognized_srt_ok_records:
+            failures.append("missing_apple_recognized_srt_record")
+        elif args.artifact_dir and not find_artifact(
+            args.artifact_dir, apple_recognized_srt_filename
+        ):
+            failures.append("missing_apple_recognized_srt_artifact")
     if (
         args.require_whisper_resource_governor_throttle
         and not stt_playback_subtitle_follow_during_recognition_records
@@ -1470,6 +1615,22 @@ def main() -> int:
         "stt_playback_subtitle_editor_follow_during_recognition_record_count": (
             len(stt_playback_subtitle_follow_during_recognition_records)
         ),
+        "apple_recognition_required": args.require_apple_recognition,
+        "apple_recognition_completed_count": len(apple_recognition_completed),
+        "apple_recognition_completed_status": (
+            str(field(apple_last_completed, "status", ""))
+            if apple_last_completed is not None
+            else ""
+        ),
+        "apple_recognized_subtitle_count": apple_recognized_subtitle_count,
+        "apple_source_subtitle_count": apple_source_subtitle_count,
+        "apple_probe_record_count": apple_probe_record_count,
+        "apple_probe_summary_record_count": len(apple_probe_summary_records),
+        "apple_confidence_sample_count_max": apple_confidence_sample_count_max,
+        "apple_confidence_provided": apple_confidence_provided,
+        "apple_confidence_note": apple_confidence_note,
+        "apple_recognized_srt_record_count": len(apple_recognized_srt_ok_records),
+        "apple_recognized_srt_filename": apple_recognized_srt_filename,
         "stt_model_lifecycle_post_relaunch_completed_count": len(model_lifecycle_relaunch_completed),
         "stt_model_lifecycle_post_relaunch_ok_model_ids": sorted(model_lifecycle_ok_model_ids),
         "stt_model_lifecycle_post_relaunch_download_event_count": len(model_lifecycle_download_events),

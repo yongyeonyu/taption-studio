@@ -62,18 +62,6 @@ def run_command(command: list[str], output_path: Path | None = None) -> dict[str
     }
 
 
-def find_latest_icloud_log() -> Path | None:
-    mobile_documents = Path.home() / "Library/Mobile Documents"
-    if not mobile_documents.exists():
-        return None
-    candidates = sorted(
-        mobile_documents.glob("**/TaptionLogs/TaptionLogs-*.txt"),
-        key=lambda path: path.stat().st_mtime,
-        reverse=True,
-    )
-    return candidates[0] if candidates else None
-
-
 def current_git_sha(repo_root: Path) -> str | None:
     result = run_command(["git", "-C", str(repo_root), "rev-parse", "HEAD"])
     if result["exit_code"] != 0:
@@ -104,7 +92,15 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repo-root", default=".", help="Taption repository root")
     parser.add_argument("--run-id", default="nle-real-device-proof-gate")
-    parser.add_argument("--latest-log", help="Explicit latest Taption device log")
+    parser.add_argument(
+        "--latest-log",
+        help=(
+            "Latest Taption device log (collected directly from the app "
+            "container, e.g. via Scripts/collect_device_automation_log.sh). "
+            "Required for a proved run; the retired iCloud TaptionLogs "
+            "fallback is gone."
+        ),
+    )
     parser.add_argument("--input-log", help="Optional input interaction log")
     parser.add_argument("--manifest", help="Output manifest path")
     parser.add_argument(
@@ -157,7 +153,11 @@ def main() -> int:
         "output_path": str(device_list_log),
     }
 
-    latest_log = Path(args.latest_log).expanduser() if args.latest_log else find_latest_icloud_log()
+    # Owner 2026-07-29: the iCloud TaptionLogs export gate is retired — device
+    # logs are collected straight from the app container
+    # (Scripts/collect_device_automation_log.sh / devicectl copy from), so the
+    # latest log must be passed explicitly; no iCloud fallback discovery.
+    latest_log = Path(args.latest_log).expanduser() if args.latest_log else None
     input_log = Path(args.input_log).expanduser() if args.input_log else None
     analyzer_result: dict[str, Any] | None = None
     status = "unavailable"

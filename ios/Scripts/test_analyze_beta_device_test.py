@@ -2499,5 +2499,267 @@ class WhisperVADAudioReuseGateTests(unittest.TestCase):
         self.assertIn("missing_whisper_vad_runtime_complete_record", payload["failures"])
 
 
+class AppleRecognitionLaneTests(unittest.TestCase):
+    """Gates for the physical Apple real-recognition lane
+    (`stt_apple_recognition`): recognition completion, recognized subtitles,
+    the recognized-subtitles/ SRT copy, engine=apple probe records, and the
+    report-only confidence_sample_count fact."""
+
+    SRT_FILENAME = "recognized-subtitles/stt_apple_recognition.srt"
+
+    def apple_records(
+        self,
+        *,
+        status: str = "ok",
+        reason: str | None = None,
+        recognized_subtitle_count: int = 5,
+        apple_source_subtitle_count: int = 5,
+        probe_record_count: int = 3,
+        confidence_sample_count_max: int = 12,
+        include_probe_summary: bool = True,
+        include_srt_export: bool = True,
+    ) -> list[dict]:
+        terminal = {
+            "event": "beta_device_test_stt_apple_recognition_completed",
+            "workflow": "stt_apple_recognition",
+            "model_id": "apple_speech_transcriber",
+            "recognition_engine": "apple",
+            "availability_status": "available",
+            "recognized_subtitle_count": recognized_subtitle_count,
+            "apple_source_subtitle_count": apple_source_subtitle_count,
+            "apple_probe_record_count": probe_record_count,
+            "confidence_sample_count_max": confidence_sample_count_max,
+            "confidence_sample_count_total": confidence_sample_count_max,
+            "apple_confidence_provided": confidence_sample_count_max > 0,
+            "recognized_srt_filename": self.SRT_FILENAME if include_srt_export else "",
+            "assertion_failure_count": 0,
+            "anomaly_count": 0,
+            "status": status,
+        }
+        if reason is not None:
+            terminal["reason"] = reason
+        records: list[dict] = [
+            {
+                "event": "beta_device_test_requested",
+                "test_plan": "stt_apple_recognition",
+                "media_filename": "beta-fixture.mp4",
+            },
+        ]
+        if include_probe_summary:
+            records.append(
+                {
+                    "event": "stt_apple_probe_window_summary",
+                    "workflow": "stt_apple_recognition",
+                    "recognition_engine": "apple",
+                    "model_id": "apple_speech_transcriber",
+                    "apple_probe_record_count": probe_record_count,
+                    "confidence_sample_count_max": confidence_sample_count_max,
+                    "confidence_sample_count_total": confidence_sample_count_max,
+                    "apple_confidence_provided": confidence_sample_count_max > 0,
+                    "confidence_note": (
+                        "confidence_samples_present"
+                        if confidence_sample_count_max > 0
+                        else "apple_reported_no_confidence_samples"
+                    ),
+                    "status": "ok" if probe_record_count > 0 else "failed",
+                }
+            )
+        if include_srt_export:
+            records.append(
+                {
+                    "event": "beta_device_test_recognized_subtitles_exported",
+                    "workflow": "stt_apple_recognition",
+                    "recognition_engine": "apple",
+                    "model_id": "apple_speech_transcriber",
+                    "filename": self.SRT_FILENAME,
+                    "subtitle_count": recognized_subtitle_count,
+                    "byte_count": 128,
+                    "sha256": "ab" * 32,
+                    "status": "ok",
+                }
+            )
+        records.append(terminal)
+        records.append({**terminal, "event": "beta_device_test_completed"})
+        return records
+
+    def run_analyzer(
+        self,
+        records: list[dict],
+        *args: str,
+        artifact_files: dict[str, bytes] | None = None,
+    ) -> subprocess.CompletedProcess[str]:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            log_path = root / "proof.jsonl"
+            log_path.write_text(
+                "".join(json.dumps(record, sort_keys=True) + "\n" for record in records),
+                encoding="utf-8",
+            )
+            command = [
+                sys.executable,
+                str(SCRIPT),
+                "--log",
+                str(log_path),
+                "--require-ok",
+                *args,
+            ]
+            if artifact_files is not None:
+                artifact_dir = root / "device-test-output"
+                artifact_dir.mkdir()
+                for filename, content in artifact_files.items():
+                    target = artifact_dir / filename
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_bytes(content)
+                command += ["--artifact-dir", str(artifact_dir)]
+            return subprocess.run(
+                command,
+                check=False,
+                text=True,
+                capture_output=True,
+            )
+
+    def test_apple_recognition_gate_passes(self) -> None:
+        result = self.run_analyzer(
+            self.apple_records(),
+            "--require-apple-recognition",
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["apple_recognition_completed_status"], "ok")
+        self.assertEqual(payload["apple_recognized_subtitle_count"], 5)
+        self.assertEqual(payload["apple_probe_record_count"], 3)
+        self.assertEqual(payload["apple_confidence_sample_count_max"], 12)
+        self.assertIs(payload["apple_confidence_provided"], True)
+        self.assertEqual(payload["apple_recognized_srt_filename"], self.SRT_FILENAME)
+
+    def test_apple_recognition_gate_passes_with_srt_artifact(self) -> None:
+        result = self.run_analyzer(
+            self.apple_records(),
+            "--require-apple-recognition",
+            artifact_files={self.SRT_FILENAME: b"1\n00:00:00,000 --> 00:00:01,000\nhi\n"},
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+
+    def test_apple_recognition_missing_srt_artifact_fails(self) -> None:
+        result = self.run_analyzer(
+            self.apple_records(),
+            "--require-apple-recognition",
+            artifact_files={},
+        )
+
+        self.assertEqual(result.returncode, 1)
+        payload = json.loads(result.stdout)
+        self.assertIn("missing_apple_recognized_srt_artifact", payload["failures"])
+
+    def test_apple_recognition_missing_srt_record_fails(self) -> None:
+        result = self.run_analyzer(
+            self.apple_records(include_srt_export=False),
+            "--require-apple-recognition",
+        )
+
+        self.assertEqual(result.returncode, 1)
+        payload = json.loads(result.stdout)
+        self.assertIn("missing_apple_recognized_srt_record", payload["failures"])
+
+    def test_apple_recognition_zero_probe_records_fails(self) -> None:
+        result = self.run_analyzer(
+            self.apple_records(probe_record_count=0),
+            "--require-apple-recognition",
+        )
+
+        self.assertEqual(result.returncode, 1)
+        payload = json.loads(result.stdout)
+        self.assertIn("missing_apple_probe_engine_records", payload["failures"])
+
+    def test_apple_recognition_mirrored_probe_rows_satisfy_the_probe_gate(self) -> None:
+        # The terminal record and the mirrored row must agree: the analyzer
+        # maxes the app's own aggregate together with per-window rows, so a
+        # fixture that disagrees with itself would assert nothing real.
+        records = self.apple_records(
+            probe_record_count=0,
+            include_probe_summary=False,
+            confidence_sample_count_max=7,
+        )
+        records.insert(
+            1,
+            {
+                "event": "stt_window_accuracy_probe",
+                "engine": "apple",
+                "model_id": "apple_speech_transcriber",
+                "confidence_sample_count": 7,
+                "mean_confidence": 0.83,
+                "window_index": 0,
+                "status": "ok",
+            },
+        )
+        result = self.run_analyzer(records, "--require-apple-recognition")
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["apple_probe_record_count"], 1)
+        self.assertEqual(payload["apple_confidence_sample_count_max"], 7)
+
+    def test_apple_confidence_zero_is_reported_not_failed(self) -> None:
+        result = self.run_analyzer(
+            self.apple_records(confidence_sample_count_max=0),
+            "--require-apple-recognition",
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["apple_confidence_sample_count_max"], 0)
+        self.assertIs(payload["apple_confidence_provided"], False)
+        self.assertEqual(
+            payload["apple_confidence_note"], "apple_reported_no_confidence_samples"
+        )
+
+    def test_apple_recognition_zero_recognized_subtitles_fails(self) -> None:
+        result = self.run_analyzer(
+            self.apple_records(
+                recognized_subtitle_count=0,
+                apple_source_subtitle_count=0,
+            ),
+            "--require-apple-recognition",
+        )
+
+        self.assertEqual(result.returncode, 1)
+        payload = json.loads(result.stdout)
+        self.assertIn(
+            "apple_recognized_subtitle_count_below_min_0_min_1", payload["failures"]
+        )
+
+    def test_apple_recognition_honest_skip_is_exempt(self) -> None:
+        result = self.run_analyzer(
+            self.apple_records(
+                status="skipped",
+                reason="needs_ios26_speechanalyzer",
+                recognized_subtitle_count=0,
+                apple_source_subtitle_count=0,
+                probe_record_count=0,
+                confidence_sample_count_max=0,
+                include_probe_summary=False,
+                include_srt_export=False,
+            ),
+            "--require-apple-recognition",
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["completed_status"], "skipped")
+        self.assertEqual(payload["failures"], [])
+
+    def test_apple_recognition_gate_off_reports_summary_only(self) -> None:
+        result = self.run_analyzer(
+            self.apple_records(probe_record_count=0, include_srt_export=False)
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertIs(payload["apple_recognition_required"], False)
+        self.assertEqual(payload["apple_recognition_completed_count"], 1)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

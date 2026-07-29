@@ -3,6 +3,8 @@ import Foundation
 #if DEBUG
 import AVFoundation
 import CoreGraphics
+import CryptoKit
+import Speech
 import UIKit
 
 extension ContentViewModel {
@@ -1645,6 +1647,485 @@ extension ContentViewModel {
         proofLogger.log("beta_device_test_stt_model_lifecycle_relaunch_completed", fields: completedFields)
         logAutomation("beta_device_test_completed", fields: completedFields)
         proofLogger.log("beta_device_test_completed", fields: completedFields)
+    }
+
+    /// Physical Apple-recognition lane (`stt_apple_recognition`), symmetric to
+    /// the Whisper real-recognition plans: opens the staged proxy (or the
+    /// current iPad video resolved upstream, with the 663 staged-proxy
+    /// fallback), runs REAL recognition through the product's
+    /// `startAppleSpeechTranscriberRecognition()` entry, waits for completion,
+    /// copies the recognized SRT per the `recognized-subtitles/` convention,
+    /// and verifies that the window-accuracy probe emitted `engine=apple`
+    /// records. `confidence_sample_count` is REPORTED (658 added
+    /// `.transcriptionConfidence` attribute options): >0 is proof Apple
+    /// provides confidence; 0 is recorded as the honest "Apple provided no
+    /// confidence samples" fact for the owner — never a lane failure by itself.
+    ///
+    /// Fail-closed owner-free preconditions (honest `skipped` terminal, same
+    /// contract as KPD-210/213):
+    ///  - `needs_ios26_speechanalyzer`: device below iOS 26 or SpeechAnalyzer
+    ///    framework unavailable.
+    ///  - `needs_speech_recognition_permission`: speech permission denied /
+    ///    restricted, or the system prompt was not answered within the bounded
+    ///    wait (unattended run).
+    ///  - `needs_apple_speech_language_asset`: the runtime rejected the locale
+    ///    or could not install the language assets.
+    ///  - `needs_bundled_speech_sample`: recognition completed but produced an
+    ///    empty transcript over the synthetic SILENT fixture and no real
+    ///    speech sample is bundled.
+    func performSTTAppleRecognitionBetaDeviceTest(
+        configuration: BetaDeviceTestConfiguration,
+        proofLogger: BetaDeviceTestFileEventLogger
+    ) async {
+        let startedUptime = ProcessInfo.processInfo.systemUptime
+        let workflow = "stt_apple_recognition"
+        let modelID = WhisperRecognitionModelID.appleSpeechTranscriber
+        var assertionFailureCount = 0
+        var honestSkipReason: String?
+        func recordAssertion(
+            _ assertion: String,
+            passed: Bool,
+            fields: [String: AutomationLogValue]
+        ) {
+            if !passed {
+                assertionFailureCount += 1
+            }
+            logBetaDeviceTestAssertion(
+                assertion,
+                passed: passed,
+                fields: fields,
+                proofLogger: proofLogger
+            )
+        }
+
+        // Lane summary facts hoisted for the terminal record.
+        let availability = AppleSpeechTranscriberModelAvailability.currentStatus
+        var recognizedSubtitleCount = 0
+        var appleSourceSubtitleCount = 0
+        var appleProbeRecordCount = 0
+        var confidenceSampleCountMax = 0
+        var confidenceSampleCountTotal = 0
+        var confidenceProvided = false
+        var recognizedSRTFilename = ""
+
+        var startFields = betaDeviceTestFields(configuration: configuration)
+        startFields["workflow"] = .string(workflow)
+        startFields["model_id"] = .string(modelID.rawValue)
+        startFields["recognition_engine"] = .string("apple")
+        logAutomation("beta_device_test_stt_apple_recognition_started", fields: startFields)
+        proofLogger.log("beta_device_test_stt_apple_recognition_started", fields: startFields)
+
+        // 1) iOS 26 SpeechAnalyzer availability — fail closed. The product gate
+        // (`whisperMenuModelIsReadyForRecognition(.appleSpeechTranscriber)`) is
+        // exactly this availability check, so asserting it here proves the same
+        // gate the Auto Caption menu enforces.
+        let modelGateReady = whisperMenuModelIsReadyForRecognition(modelID)
+        let availabilityPassed = availability.isEnabled && modelGateReady
+        var availabilityFields: [String: AutomationLogValue] = [
+            "workflow": .string(workflow),
+            "model_id": .string(modelID.rawValue),
+            "availability_status": .string(availability.rawValue),
+            "os_major_version": .int(ProcessInfo.processInfo.operatingSystemVersion.majorVersion),
+            "model_gate_ready": .bool(modelGateReady),
+            "status_detail": .string(
+                availabilityPassed
+                    ? "speechanalyzer_available"
+                    : "speechanalyzer_unavailable_precondition_unmet"
+            )
+        ]
+        availabilityFields.merge(
+            whisperMenuModelAvailabilityFields(modelID),
+            uniquingKeysWith: { _, new in new }
+        )
+        recordAssertion(
+            "stt_apple_speechanalyzer_available",
+            passed: availabilityPassed,
+            fields: availabilityFields
+        )
+        if !availabilityPassed {
+            honestSkipReason = "needs_ios26_speechanalyzer"
+        }
+
+        // 2) Speech-recognition permission — fail closed. The system alert is
+        // not answerable owner-free; an attended run can grant it inside the
+        // bounded wait, after which the lane runs strict on every later cycle.
+        if honestSkipReason == nil {
+            var authorizationStatus = SFSpeechRecognizer.authorizationStatus()
+            var promptRaised = false
+            if authorizationStatus == .notDetermined {
+                promptRaised = true
+                Task { _ = await SpeechPermissionService.requestSpeechRecognitionPermission() }
+                let deadline = ProcessInfo.processInfo.systemUptime + 30
+                while ProcessInfo.processInfo.systemUptime < deadline {
+                    authorizationStatus = SFSpeechRecognizer.authorizationStatus()
+                    if authorizationStatus != .notDetermined { break }
+                    try? await Task.sleep(nanoseconds: 500_000_000)
+                }
+                authorizationStatus = SFSpeechRecognizer.authorizationStatus()
+            }
+            let authorized = authorizationStatus == .authorized
+            recordAssertion(
+                "stt_apple_speech_permission_authorized",
+                passed: authorized,
+                fields: [
+                    "workflow": .string(workflow),
+                    "model_id": .string(modelID.rawValue),
+                    "authorization_status": .string(
+                        Self.betaDeviceTestSpeechAuthorizationLabel(authorizationStatus)
+                    ),
+                    "permission_prompt_raised": .bool(promptRaised),
+                    "status_detail": .string(
+                        authorized
+                            ? "speech_permission_authorized"
+                            : "speech_permission_unavailable_precondition_unmet"
+                    )
+                ]
+            )
+            if !authorized {
+                honestSkipReason = "needs_speech_recognition_permission"
+            }
+        }
+
+        // 3) Media + blank subtitle state (same product contract as the
+        // Whisper lanes: Auto Caption requires a blank subtitle document).
+        if honestSkipReason == nil {
+            let preparedMedia = prepareBetaDeviceTestMedia(
+                mediaURL: configuration.mediaURL,
+                duration: configuration.duration,
+                pairedSubtitleURL: configuration.pairedSubtitleURL
+            )
+            try? await Task.sleep(nanoseconds: 500_000_000)
+            let subtitleCountBeforeBlankState = subtitles.count
+            let blankStateCloseRequired = subtitleCountBeforeBlankState > 0
+            if blankStateCloseRequired {
+                closeCurrentSubtitlesForRegeneration(source: "subtitle_editor_x_before_apple_recognition")
+                try? await Task.sleep(nanoseconds: 500_000_000)
+            }
+            let blankStatePassed = !blankStateCloseRequired
+                || (subtitles.isEmpty && isVideoLoaded && selectedVideoURL == configuration.mediaURL)
+            recordAssertion(
+                "stt_apple_blank_subtitle_state_before_generation",
+                passed: blankStatePassed,
+                fields: [
+                    "workflow": .string(workflow),
+                    "close_required": .bool(blankStateCloseRequired),
+                    "paired_subtitle_exists": .bool(preparedMedia.pairedSubtitleExists),
+                    "used_paired_subtitle": .bool(preparedMedia.usedPairedSubtitle),
+                    "required_close_control": .string("subtitle_editor_x"),
+                    "required_stt_precondition": .string("blank_subtitle_state_before_auto_caption"),
+                    "subtitle_count_before_close": .int(subtitleCountBeforeBlankState),
+                    "subtitle_count_after_close": .int(subtitles.count),
+                    "video_still_loaded": .bool(isVideoLoaded),
+                    "blank_state_status": .string(blankStatePassed ? "blank_state_ready" : "blank_state_failed")
+                ]
+            )
+        }
+
+        // 4) Real recognition through the PRODUCT entry path, then completion.
+        if honestSkipReason == nil {
+            let recognitionStartRequestedAt = ProcessInfo.processInfo.systemUptime
+            startAppleSpeechTranscriberRecognition()
+            let startProof = await waitForBetaDeviceTestWhisperRecognitionStartProgress(
+                startedAt: recognitionStartRequestedAt,
+                timeout: 12
+            )
+            let recognitionStarted = startProof.started && whisperUserRecognitionTask != nil
+            recordAssertion(
+                "stt_apple_recognition_started",
+                passed: recognitionStarted,
+                fields: [
+                    "workflow": .string(workflow),
+                    "model_id": .string(modelID.rawValue),
+                    "recognition_engine": .string("apple"),
+                    "recognition_entry": .string("startAppleSpeechTranscriberRecognition"),
+                    "progress_surface": .string("bottom_menu"),
+                    "progress_accessibility_id": .string("progress.stt_recognition"),
+                    "progress_visible": .bool(startProof.progressVisible),
+                    "progress_fraction": .double(startProof.progressFraction),
+                    "tap_to_progress_elapsed_sec": .double(startProof.elapsed),
+                    "phase": .string(startProof.phase),
+                    "recognition_task_present": .bool(startProof.taskPresent)
+                ]
+            )
+
+            // Apple long-form recognition may first install language assets, so
+            // the completion budget matches the large document-picker plan.
+            let completion = await waitForBetaDeviceTestWhisperRecognitionCompletion(
+                workflow: workflow,
+                modelID: modelID,
+                timeout: 900
+            )
+            var completionFields = completion.fields
+            if !completion.passed {
+                stopWhisperRecognition()
+                // Classify runtime failures whose fix is not owner-free. The
+                // product runtime logs the typed error into the app-wide
+                // automation log; mirror it into the proof log for the analyzer.
+                let failedRecords = Self.betaDeviceTestCurrentSessionAutomationRecords(
+                    events: ["apple_speechtranscriber_recognition_failed"]
+                )
+                let errorText = (failedRecords.last?["error"] as? String) ?? ""
+                if let failedRecord = failedRecords.last {
+                    var mirrored = Self.betaDeviceTestAutomationFields(from: failedRecord)
+                    mirrored["workflow"] = .string(workflow)
+                    proofLogger.log("apple_speechtranscriber_recognition_failed", fields: mirrored)
+                }
+                completionFields["recognition_error"] = .string(errorText)
+                if errorText.contains("unsupportedLocale")
+                    || errorText.contains("unsupportedAssets")
+                    || errorText.contains("assetInstallation") {
+                    honestSkipReason = "needs_apple_speech_language_asset"
+                } else if errorText.contains("permissionDenied") {
+                    honestSkipReason = "needs_speech_recognition_permission"
+                }
+            }
+            recordAssertion(
+                "stt_apple_recognition_completed",
+                passed: completion.passed,
+                fields: completionFields
+            )
+
+            if completion.passed {
+                await captureBetaDeviceTestVisualSnapshot(
+                    label: "stt_apple_recognition_completed",
+                    configuration: configuration,
+                    proofLogger: proofLogger
+                )
+
+                // 5) Recognized transcript facts + honest empty-transcript skip
+                // over the synthetic silent fixture (mirrors KPD-210).
+                let appleSourcePrefix = AppleSpeechAutoCaptionBackend.speechTranscriber.sourceLabel
+                let recognizedRows = subtitles.filter {
+                    !$0.isGap && !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                }
+                recognizedSubtitleCount = recognizedRows.count
+                appleSourceSubtitleCount = recognizedRows.filter {
+                    ($0.source ?? "").hasPrefix(appleSourcePrefix)
+                }.count
+                if recognizedRows.isEmpty, !BetaDeviceTestMediaFixture.hasBundledSpeechSample() {
+                    honestSkipReason = "needs_bundled_speech_sample"
+                }
+                recordAssertion(
+                    "stt_apple_recognized_subtitles_present",
+                    passed: recognizedSubtitleCount > 0 && appleSourceSubtitleCount > 0,
+                    fields: [
+                        "workflow": .string(workflow),
+                        "model_id": .string(modelID.rawValue),
+                        "recognized_subtitle_count": .int(recognizedSubtitleCount),
+                        "apple_source_subtitle_count": .int(appleSourceSubtitleCount),
+                        "expected_source_prefix": .string(appleSourcePrefix),
+                        "subtitle_count": .int(subtitles.count)
+                    ]
+                )
+
+                // 6) Recognized SRT copy — `recognized-subtitles/` convention.
+                // Written into the plan's test directory so the Mac harness's
+                // device-test-output copy carries it off-device; sha256 gives
+                // the strong text identity for cross-lane quality comparison.
+                if !recognizedRows.isEmpty {
+                    let srtContent = SRTExport.contents(
+                        for: renumberSubtitleSegments(recognizedRows),
+                        speakerColorMode: .plain,
+                        styleSettings: nil
+                    )
+                    let srtData = Data(srtContent.utf8)
+                    let directory = configuration.testDirectory
+                        .appendingPathComponent("recognized-subtitles", isDirectory: true)
+                    let srtURL = directory
+                        .appendingPathComponent("stt_apple_recognition.srt", isDirectory: false)
+                    var exportStatus = "ok"
+                    var exportError = ""
+                    do {
+                        try FileManager.default.createDirectory(
+                            at: directory,
+                            withIntermediateDirectories: true
+                        )
+                        try srtData.write(to: srtURL, options: .atomic)
+                    } catch {
+                        exportStatus = "failed"
+                        exportError = error.localizedDescription
+                    }
+                    let digest = SHA256.hash(data: srtData)
+                        .map { String(format: "%02x", $0) }
+                        .joined()
+                    recognizedSRTFilename = "recognized-subtitles/stt_apple_recognition.srt"
+                    let exportFields: [String: AutomationLogValue] = [
+                        "workflow": .string(workflow),
+                        "recognition_engine": .string("apple"),
+                        "model_id": .string(modelID.rawValue),
+                        "filename": .string(recognizedSRTFilename),
+                        "subtitle_count": .int(recognizedRows.count),
+                        "byte_count": .int(srtData.count),
+                        "sha256": .string(digest),
+                        "error": .string(exportError),
+                        "status": .string(exportStatus)
+                    ]
+                    logAutomation("beta_device_test_recognized_subtitles_exported", fields: exportFields)
+                    proofLogger.log("beta_device_test_recognized_subtitles_exported", fields: exportFields)
+                    recordAssertion(
+                        "stt_apple_recognized_srt_exported",
+                        passed: exportStatus == "ok",
+                        fields: exportFields
+                    )
+                }
+
+                // 7) Window-accuracy probe verification (engine=apple) and the
+                // confidence REPORT. Probe records live in the app-wide
+                // automation log; read the current session back and mirror the
+                // facts into the proof log for the Mac analyzer.
+                let probeRecords = Self.betaDeviceTestCurrentSessionAutomationRecords(
+                    events: [STTWindowAccuracyProbe.event]
+                ).filter { ($0["engine"] as? String) == "apple" }
+                appleProbeRecordCount = probeRecords.count
+                let confidenceCounts = probeRecords.compactMap {
+                    ($0["confidence_sample_count"] as? NSNumber)?.intValue
+                }
+                confidenceSampleCountMax = confidenceCounts.max() ?? 0
+                confidenceSampleCountTotal = confidenceCounts.reduce(0, +)
+                confidenceProvided = confidenceSampleCountMax > 0
+                let meanConfidenceMax = probeRecords.compactMap {
+                    ($0["mean_confidence"] as? NSNumber)?.doubleValue
+                }.max() ?? 0
+                let appleCompletedRecords = Self.betaDeviceTestCurrentSessionAutomationRecords(
+                    events: ["apple_speechtranscriber_recognition_completed"]
+                )
+                if let appleCompleted = appleCompletedRecords.last {
+                    var mirrored = Self.betaDeviceTestAutomationFields(from: appleCompleted)
+                    mirrored["workflow"] = .string(workflow)
+                    proofLogger.log("apple_speechtranscriber_recognition_completed", fields: mirrored)
+                }
+                let confidenceAttributeRequested =
+                    (appleCompletedRecords.last?["confidence_attribute_requested"] as? NSNumber)?
+                        .boolValue ?? false
+                let probeFields: [String: AutomationLogValue] = [
+                    "workflow": .string(workflow),
+                    "model_id": .string(modelID.rawValue),
+                    "recognition_engine": .string("apple"),
+                    "apple_probe_record_count": .int(appleProbeRecordCount),
+                    "confidence_sample_count_max": .int(confidenceSampleCountMax),
+                    "confidence_sample_count_total": .int(confidenceSampleCountTotal),
+                    "mean_confidence_max": .double(meanConfidenceMax),
+                    "confidence_attribute_requested": .bool(confidenceAttributeRequested),
+                    "apple_confidence_provided": .bool(confidenceProvided),
+                    // Report-only owner fact, never a lane failure by itself.
+                    "confidence_note": .string(
+                        confidenceProvided
+                            ? "confidence_samples_present"
+                            : "apple_reported_no_confidence_samples"
+                    ),
+                    "status": .string(appleProbeRecordCount > 0 ? "ok" : "failed")
+                ]
+                logAutomation("stt_apple_probe_window_summary", fields: probeFields)
+                proofLogger.log("stt_apple_probe_window_summary", fields: probeFields)
+                recordAssertion(
+                    "stt_apple_probe_engine_records_present",
+                    passed: appleProbeRecordCount > 0,
+                    fields: probeFields
+                )
+            }
+        }
+
+        let anomalies = betaDeviceTestTimelineAnomalies()
+        let passed = assertionFailureCount == 0 && anomalies.isEmpty
+        var completedFields = betaDeviceTestFields(configuration: configuration)
+        completedFields["workflow"] = .string(workflow)
+        completedFields["elapsed_sec"] = .double(ProcessInfo.processInfo.systemUptime - startedUptime)
+        completedFields["model_id"] = .string(modelID.rawValue)
+        completedFields["recognition_engine"] = .string("apple")
+        completedFields["availability_status"] = .string(availability.rawValue)
+        completedFields["recognized_subtitle_count"] = .int(recognizedSubtitleCount)
+        completedFields["apple_source_subtitle_count"] = .int(appleSourceSubtitleCount)
+        completedFields["apple_probe_record_count"] = .int(appleProbeRecordCount)
+        completedFields["confidence_sample_count_max"] = .int(confidenceSampleCountMax)
+        completedFields["confidence_sample_count_total"] = .int(confidenceSampleCountTotal)
+        completedFields["apple_confidence_provided"] = .bool(confidenceProvided)
+        completedFields["recognized_srt_filename"] = .string(recognizedSRTFilename)
+        completedFields["assertion_failure_count"] = .int(assertionFailureCount)
+        completedFields["anomaly_count"] = .int(anomalies.count)
+        completedFields["anomalies"] = .string(anomalies.joined(separator: ","))
+        // Honest owner-free skip wins over a `failed` verdict (KPD-210 pattern):
+        // run-store maps `skipped`→completed and the analyzer's
+        // `is_intentional_skip` exempts the pre-skip assertion failures.
+        if let honestSkipReason {
+            completedFields["status"] = .string("skipped")
+            completedFields["reason"] = .string(honestSkipReason)
+        } else {
+            completedFields["status"] = .string(passed ? "ok" : "failed")
+        }
+        logAutomation("beta_device_test_stt_apple_recognition_completed", fields: completedFields)
+        proofLogger.log("beta_device_test_stt_apple_recognition_completed", fields: completedFields)
+        logAutomation("beta_device_test_completed", fields: completedFields)
+        proofLogger.log("beta_device_test_completed", fields: completedFields)
+    }
+
+    nonisolated static func betaDeviceTestSpeechAuthorizationLabel(
+        _ status: SFSpeechRecognizerAuthorizationStatus
+    ) -> String {
+        switch status {
+        case .authorized:
+            return "authorized"
+        case .denied:
+            return "denied"
+        case .restricted:
+            return "restricted"
+        case .notDetermined:
+            return "not_determined"
+        @unknown default:
+            return "unknown"
+        }
+    }
+
+    /// Reads the current app session's records for `events` back from the
+    /// app-wide automation log. Window-accuracy probe records and the Apple
+    /// runtime's terminal records are emitted through `AutomationLogger`, not
+    /// the beta proof log, so the lane flushes and scans the (8 MB-capped)
+    /// log once at verification time. Session-filtered so stale sessions in
+    /// the shared log can never satisfy or poison a gate.
+    nonisolated static func betaDeviceTestCurrentSessionAutomationRecords(
+        events: Set<String>
+    ) -> [[String: Any]] {
+        AutomationLogger.shared.flush()
+        guard let data = try? Data(contentsOf: AutomationLogger.shared.logURL),
+              !data.isEmpty else {
+            return []
+        }
+        let sessionID = AutomationLogger.automationSessionID
+        var records: [[String: Any]] = []
+        let text = String(decoding: data, as: UTF8.self)
+        for line in text.split(separator: "\n", omittingEmptySubsequences: true) {
+            guard let object = try? JSONSerialization.jsonObject(with: Data(line.utf8)),
+                  let record = object as? [String: Any],
+                  let event = record["event"] as? String,
+                  events.contains(event),
+                  (record["automation_session_id"] as? String) == sessionID else {
+                continue
+            }
+            records.append(record)
+        }
+        return records
+    }
+
+    /// Converts a JSON-decoded automation record into proof-log fields.
+    /// NSNumber booleans are distinguished from 0/1 integers via CFBoolean so
+    /// mirrored records keep the original types the analyzer expects.
+    nonisolated static func betaDeviceTestAutomationFields(
+        from record: [String: Any]
+    ) -> [String: AutomationLogValue] {
+        var fields: [String: AutomationLogValue] = [:]
+        for (key, value) in record where key != "event" && key != "timestamp" {
+            if let number = value as? NSNumber {
+                if CFGetTypeID(number) == CFBooleanGetTypeID() {
+                    fields[key] = .bool(number.boolValue)
+                } else if CFNumberIsFloatType(number) {
+                    fields[key] = .double(number.doubleValue)
+                } else {
+                    fields[key] = .int(number.intValue)
+                }
+            } else if let string = value as? String {
+                fields[key] = .string(string)
+            }
+        }
+        return fields
     }
 }
 #endif

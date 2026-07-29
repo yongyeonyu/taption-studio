@@ -387,6 +387,11 @@ extension ContentViewModel {
                 workflow: "stt2_refinement",
                 modelID: configuration.whisperModelID
             )
+        case .sttAppleRecognition:
+            await performSTTAppleRecognitionBetaDeviceTest(
+                configuration: configuration,
+                proofLogger: proofLogger
+            )
         case .sttModelLifecycleRelaunch:
             await performSTTModelLifecycleRelaunchBetaDeviceTest(
                 configuration: configuration,
