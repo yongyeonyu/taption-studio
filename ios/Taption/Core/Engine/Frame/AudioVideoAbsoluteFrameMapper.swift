@@ -12,6 +12,15 @@ nonisolated struct AudioVideoAbsoluteFrameMapper: Equatable, Sendable {
     let sourceEnd: TimeInterval
     let totalVideoFrames: Int64
     let framesPerSecond: Double
+    /// A-1 fail-closed: `false` when the source declared no usable frame rate.
+    ///
+    /// The mapper's inputs are raw `FrameTimeQuantizer.seconds(from:)` readings —
+    /// a validated `CMTimeGetSeconds`, not a quantizer. Landing them on a
+    /// substituted 30 fps grid silently misplaces every 60 fps and NTSC edge and
+    /// contradicts `SourceDurationQuantization`, which keeps the exact source
+    /// seconds in the same situation. With no grid, every frame-domain
+    /// projection here becomes an identity on the source seconds instead.
+    let isFrameGridResolved: Bool
 
     init(
         sourceStart: TimeInterval,
@@ -19,13 +28,31 @@ nonisolated struct AudioVideoAbsoluteFrameMapper: Equatable, Sendable {
         totalVideoFrames: Int64,
         framesPerSecond: Double
     ) {
-        let resolvedFPS = framesPerSecond.isFinite && framesPerSecond > 0
-            ? framesPerSecond
-            : 30
-        let resolvedFrameCount = max(0, totalVideoFrames)
+        self.init(
+            sourceStart: sourceStart,
+            sourceEnd: sourceEnd,
+            totalVideoFrames: totalVideoFrames,
+            resolvedFramesPerSecond: framesPerSecond.isFinite && framesPerSecond > 0
+                ? framesPerSecond
+                : nil
+        )
+    }
+
+    init(
+        sourceStart: TimeInterval,
+        sourceEnd: TimeInterval,
+        totalVideoFrames: Int64,
+        resolvedFramesPerSecond: Double?
+    ) {
+        let gridResolved = resolvedFramesPerSecond != nil
+        // Placeholder for the unresolved branch's tolerance arithmetic only. No
+        // frame boundary is ever placed with it: every projection consults
+        // `isFrameGridResolved` first.
+        let workingFPS = resolvedFramesPerSecond ?? FrameTimeQuantizer.defaultFPS
+        let resolvedFrameCount = gridResolved ? max(0, totalVideoFrames) : 0
         let fallbackSourceEnd = FrameTimeQuantizer.time(
             for: Int(clamping: resolvedFrameCount),
-            fps: resolvedFPS
+            fps: workingFPS
         )
         let resolvedSourceStart = sourceStart.isFinite ? sourceStart : 0
         let candidateSourceEnd = sourceEnd.isFinite ? sourceEnd : fallbackSourceEnd
@@ -33,9 +60,10 @@ nonisolated struct AudioVideoAbsoluteFrameMapper: Equatable, Sendable {
         self.sourceStart = resolvedSourceStart
         self.sourceEnd = candidateSourceEnd > resolvedSourceStart
             ? candidateSourceEnd
-            : resolvedSourceStart + max(fallbackSourceEnd, 1 / resolvedFPS)
+            : resolvedSourceStart + max(fallbackSourceEnd, 1 / workingFPS)
         self.totalVideoFrames = resolvedFrameCount
-        self.framesPerSecond = resolvedFPS
+        self.framesPerSecond = workingFPS
+        self.isFrameGridResolved = gridResolved
     }
 
     var sourceDuration: TimeInterval {
@@ -43,7 +71,8 @@ nonisolated struct AudioVideoAbsoluteFrameMapper: Equatable, Sendable {
     }
 
     var videoDuration: TimeInterval {
-        FrameTimeQuantizer.time(
+        guard isFrameGridResolved else { return sourceDuration }
+        return FrameTimeQuantizer.time(
             for: Int(clamping: totalVideoFrames),
             fps: framesPerSecond
         )
@@ -53,7 +82,7 @@ nonisolated struct AudioVideoAbsoluteFrameMapper: Equatable, Sendable {
         forSourceTime sourceTime: TimeInterval,
         rounding: FrameRoundingMode = .nearest
     ) -> Int64 {
-        guard totalVideoFrames > 0 else { return 0 }
+        guard isFrameGridResolved, totalVideoFrames > 0 else { return 0 }
         let finiteSourceTime = sourceTime.isFinite ? sourceTime : sourceStart
         return Int64(
             FrameTimeQuantizer.clampedFrame(
@@ -71,7 +100,12 @@ nonisolated struct AudioVideoAbsoluteFrameMapper: Equatable, Sendable {
         forSourceTime sourceTime: TimeInterval,
         rounding: FrameRoundingMode = .nearest
     ) -> TimeInterval {
-        FrameTimeQuantizer.time(
+        guard isFrameGridResolved else {
+            // No grid: the source instant is authoritative and stays exact.
+            let finiteSourceTime = sourceTime.isFinite ? sourceTime : sourceStart
+            return max(0, finiteSourceTime)
+        }
+        return FrameTimeQuantizer.time(
             for: Int(
                 targetFrame(
                     forSourceTime: sourceTime,
@@ -86,6 +120,14 @@ nonisolated struct AudioVideoAbsoluteFrameMapper: Equatable, Sendable {
         _ result: WaveformPeakResult,
         pointsPerSecond: Int? = nil
     ) -> WaveformPeakResult {
+        guard isFrameGridResolved else {
+            // No grid to land on: resampling the peaks here would describe a
+            // rate the source never declared, and zero-pad a synthetic tail.
+            return WaveformPeakResult(
+                waveform: result.waveform,
+                duration: result.duration
+            )
+        }
         let targetDuration = videoDuration
         guard targetDuration > 0 else {
             return WaveformPeakResult(waveform: result.waveform, duration: result.duration)
@@ -129,6 +171,18 @@ nonisolated struct AudioVideoAbsoluteFrameMapper: Equatable, Sendable {
     func normalizing(
         _ result: AudioSpeechRegionExtractionResult
     ) -> AudioSpeechRegionExtractionResult {
+        guard isFrameGridResolved else {
+            // No grid: keep the detector's own edges rather than flooring and
+            // ceiling them onto a substituted rate. Ordering/merging is still
+            // applied so the postcondition callers rely on holds.
+            return AudioSpeechRegionExtractionResult(
+                speechRanges: merge(result.speechRanges),
+                duration: result.duration,
+                detectorLabel: result.detectorLabel,
+                detectorSource: result.detectorSource,
+                failureDescription: result.failureDescription
+            )
+        }
         let mappedRanges = result.speechRanges.compactMap { range -> WaveformSpeechRange? in
             let start = targetTime(forSourceTime: range.start, rounding: .floor)
             let end = targetTime(forSourceTime: range.end, rounding: .ceil)
@@ -177,8 +231,9 @@ nonisolated struct AudioVideoAbsoluteFrameMapper: Equatable, Sendable {
             for: asset,
             hint: framesPerSecondHint
         )
-        let totalFrames = targetDuration > 0
-            ? Int64(
+        let totalFrames: Int64
+        if let framesPerSecond, targetDuration > 0 {
+            totalFrames = Int64(
                 max(
                     1,
                     FrameTimeQuantizer.frameCount(
@@ -187,7 +242,9 @@ nonisolated struct AudioVideoAbsoluteFrameMapper: Equatable, Sendable {
                     )
                 )
             )
-            : 0
+        } else {
+            totalFrames = 0
+        }
 
         let trackTimeRange = try? await audioTrack.load(.timeRange)
         let fallbackStart = trackTimeRange.map {
@@ -205,26 +262,34 @@ nonisolated struct AudioVideoAbsoluteFrameMapper: Equatable, Sendable {
             sourceStart: observedRange?.start ?? fallbackStart,
             sourceEnd: observedRange?.end ?? fallbackEnd,
             totalVideoFrames: totalFrames,
-            framesPerSecond: framesPerSecond
+            resolvedFramesPerSecond: framesPerSecond
         )
     }
 
+    /// A-1 fail-closed: `nil` rather than a substituted default. An audio-only
+    /// source, or a video track whose `minFrameDuration` and `nominalFrameRate`
+    /// are both unusable, genuinely has no frame grid — reporting 30 fps there
+    /// invents boundaries the media never had.
     private static func resolvedFrameRate(
         for asset: AVAsset,
         hint: Double?
-    ) async -> Double {
+    ) async -> Double? {
         if let hint, hint.isFinite, hint > 0 {
             return hint
         }
         guard let videoTrack = try? await asset.loadTracks(withMediaType: .video).first else {
-            return 30
+            return nil
         }
         if let minimumFrameDuration = try? await videoTrack.load(.minFrameDuration),
            minimumFrameDuration.isValid,
            FrameTimeQuantizer.seconds(from: minimumFrameDuration) > 0 {
-            return FrameTimeQuantizer.framesPerSecond(
-                forFrameDuration: minimumFrameDuration
+            let resolved = FrameTimeQuantizer.framesPerSecond(
+                forFrameDuration: minimumFrameDuration,
+                fallback: 0
             )
+            if resolved.isFinite, resolved > 0 {
+                return resolved
+            }
         }
         if let nominalFrameRate = try? await videoTrack.load(.nominalFrameRate) {
             let resolved = Double(nominalFrameRate)
@@ -232,7 +297,7 @@ nonisolated struct AudioVideoAbsoluteFrameMapper: Equatable, Sendable {
                 return resolved
             }
         }
-        return 30
+        return nil
     }
 
     private static func observedPresentationRange(
