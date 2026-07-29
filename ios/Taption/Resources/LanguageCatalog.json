@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "signature": "0b59eaa5dd0a21afd2e7f3b2",
+  "signature": "4277cfdc263cc2023c34ad3c",
   "languageFields": [
     "eng",
     "kor",
@@ -11122,9 +11122,9 @@
     },
     {
       "variable": "subtitleStyleLoadUserDefaultTitle",
-      "source": "Save as Default",
-      "eng": "Save as Default",
-      "kor": "기본값으로 저장",
+      "source": "Load Saved Default",
+      "eng": "Load Saved Default",
+      "kor": "저장된 기본값 불러오기",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",
@@ -11132,7 +11132,7 @@
       "por": "N/A",
       "hin": "N/A",
       "zho": "N/A",
-      "key": "subtitle_style.save_as_default",
+      "key": "subtitle_style.load_saved_default",
       "emitSource": false,
       "screen": "subtitle_style"
     },
@@ -11208,6 +11208,7 @@
       "por": "N/A",
       "hin": "N/A",
       "zho": "N/A",
+      "key": "subtitle_style.save",
       "screen": "subtitle_style"
     },
     {
@@ -17166,8 +17167,6 @@
       "por": "N/A",
       "hin": "N/A",
       "zho": "N/A",
-      "key": "subtitle_style.move_right",
-      "emitSource": false,
       "screen": "video"
     },
     {

@@ -1488,8 +1488,8 @@
 "Icon Alignment" = "Icon Alignment";
 "subtitleStyleLineSpacingTitle" = "Line Spacing";
 "Line Spacing" = "Line Spacing";
-"subtitleStyleLoadUserDefaultTitle" = "Save as Default";
-"subtitle_style.save_as_default" = "Save as Default";
+"subtitleStyleLoadUserDefaultTitle" = "Load Saved Default";
+"subtitle_style.load_saved_default" = "Load Saved Default";
 "subtitleStylePresetSaveFailedMessage" = "Couldn't save presets. Please try again.";
 "Couldn't save presets. Please try again." = "Couldn't save presets. Please try again.";
 "subtitleStylePresetsTitle" = "Presets";
@@ -1499,6 +1499,7 @@
 "subtitleStyleSaveFailedTemplate" = "Subtitle style save failed: {reason}";
 "Subtitle style save failed: {reason}" = "Subtitle style save failed: {reason}";
 "subtitleStyleSaveTitle" = "Save";
+"subtitle_style.save" = "Save";
 "subtitleStyleSavedMessage" = "Subtitle style saved.";
 "Subtitle style saved." = "Subtitle style saved.";
 "subtitleStyleShadowColorTitle" = "Shadow Color";
@@ -2259,7 +2260,7 @@
 "videoCanvasMoveLeftTitle" = "Move Left";
 "Move Left" = "Move Left";
 "videoCanvasMoveRightTitle" = "Move Right";
-"subtitle_style.move_right" = "Move Right";
+"Move Right" = "Move Right";
 "videoCanvasMoveUpTitle" = "Move Up";
 "Move Up" = "Move Up";
 "videoCanvasResetTitle" = "Reset Adjust";

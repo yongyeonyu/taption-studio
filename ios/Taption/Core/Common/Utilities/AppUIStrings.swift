@@ -622,7 +622,10 @@ enum AppUIStrings {
     static let subtitleStyleBackgroundFit50Title = "Fit 50"
     static let subtitleStyleBackgroundFit60Title = "Fit 60"
     static let subtitleStyleResetTitle = "Load Defaults"
-    static let subtitleStyleLoadUserDefaultTitle = "Save as Default"
+    // Footer relabel repair (07-30): this button LOADS the saved user default
+    // (`onLoadUserDefault`), but the 345 relabel gave it the opposite text
+    // "Save as Default". The label now states the action.
+    static let subtitleStyleLoadUserDefaultTitle = "Load Saved Default"
     static let subtitleStyleSaveTitle = "Save"
     static let subtitleStyleApplyTitle = "Apply"
     static let subtitleStylePresetsTitle = "Presets"

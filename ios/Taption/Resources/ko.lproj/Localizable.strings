@@ -1353,8 +1353,8 @@
 "Icon Alignment" = "아이콘 정렬";
 "subtitleStyleLineSpacingTitle" = "줄 간격";
 "Line Spacing" = "줄 간격";
-"subtitleStyleLoadUserDefaultTitle" = "기본값으로 저장";
-"subtitle_style.save_as_default" = "기본값으로 저장";
+"subtitleStyleLoadUserDefaultTitle" = "저장된 기본값 불러오기";
+"subtitle_style.load_saved_default" = "저장된 기본값 불러오기";
 "subtitleStylePresetsTitle" = "프리셋";
 "subtitle_style.presets" = "프리셋";
 "subtitleStyleResetTitle" = "기본값 불러오기";
@@ -1362,6 +1362,7 @@
 "subtitleStyleSaveFailedTemplate" = "자막 스타일 저장 실패: {reason}";
 "Subtitle style save failed: {reason}" = "자막 스타일 저장 실패: {reason}";
 "subtitleStyleSaveTitle" = "저장";
+"subtitle_style.save" = "저장";
 "subtitleStyleSavedMessage" = "자막 스타일을 저장했습니다.";
 "Subtitle style saved." = "자막 스타일을 저장했습니다.";
 "subtitleStyleShadowColorTitle" = "그림자 색상";
@@ -2044,7 +2045,7 @@
 "videoCanvasMoveLeftTitle" = "왼쪽 이동";
 "Move Left" = "왼쪽 이동";
 "videoCanvasMoveRightTitle" = "오른쪽 이동";
-"subtitle_style.move_right" = "오른쪽 이동";
+"Move Right" = "오른쪽 이동";
 "videoCanvasMoveUpTitle" = "위쪽 이동";
 "Move Up" = "위쪽 이동";
 "videoCanvasResetTitle" = "조정 초기화";

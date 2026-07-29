@@ -539,9 +539,9 @@
     },
     {
       "variable": "subtitleStyleLoadUserDefaultTitle",
-      "source": "Save as Default",
-      "eng": "Save as Default",
-      "kor": "기본값으로 저장",
+      "source": "Load Saved Default",
+      "eng": "Load Saved Default",
+      "kor": "저장된 기본값 불러오기",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",
@@ -549,7 +549,7 @@
       "por": "N/A",
       "hin": "N/A",
       "zho": "N/A",
-      "key": "subtitle_style.save_as_default",
+      "key": "subtitle_style.load_saved_default",
       "emitSource": false
     },
     {
@@ -619,7 +619,8 @@
       "deu": "N/A",
       "por": "N/A",
       "hin": "N/A",
-      "zho": "N/A"
+      "zho": "N/A",
+      "key": "subtitle_style.save"
     },
     {
       "variable": "subtitleStyleSavedMessage",

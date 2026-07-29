@@ -1097,9 +1097,7 @@
       "deu": "N/A",
       "por": "N/A",
       "hin": "N/A",
-      "zho": "N/A",
-      "key": "subtitle_style.move_right",
-      "emitSource": false
+      "zho": "N/A"
     },
     {
       "variable": "videoCanvasMoveUpTitle",

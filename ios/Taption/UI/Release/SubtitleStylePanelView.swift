@@ -488,6 +488,16 @@ struct SubtitleStylePopupView: View {
         }
     }
 
+    /// Footer relabel repair (07-30, build 668 sweep — owner asked "오른쪽으로
+    /// 이동 이건 뭐냐?"). The 345 batch (d3ee2b94f) took the owner note
+    /// "Save→오른쪽으로 이동" literally and RENAMED the save button to "Move
+    /// Right"; it was a position instruction. Restored contract — every label
+    /// states exactly what its callback does:
+    ///   1. reset  → factory defaults        ("Load Defaults")
+    ///   2. load   → onLoadUserDefault()     ("Load Saved Default")
+    ///   3. save   → onSaveUserDefault(...)  ("Save"), pinned to the trailing
+    ///      edge after the Spacer — the move the 345 note actually asked for.
+    /// `SubtitleStyleFooterButtonContractTests` pins each key↔callback pair.
     var footer: some View {
         HStack(spacing: 10) {
             presetsButton
@@ -503,7 +513,7 @@ struct SubtitleStylePopupView: View {
             .overlay(Rectangle().stroke(editorInterfaceSettings.palette.chromeOutline(0.14), lineWidth: 1))
             .accessibilityIdentifier("button.subtitle_style.reset")
 
-            Button(uiText(key: "subtitle_style.save_as_default", source: AppUIStrings.subtitleStyleLoadUserDefaultTitle)) {
+            Button(uiText(key: "subtitle_style.load_saved_default", source: AppUIStrings.subtitleStyleLoadUserDefaultTitle)) {
                 draft = onLoadUserDefault().normalized
             }
             .buttonStyle(.plain)
@@ -514,7 +524,9 @@ struct SubtitleStylePopupView: View {
             .overlay(Rectangle().stroke(editorInterfaceSettings.palette.chromeOutline(0.14), lineWidth: 1))
             .accessibilityIdentifier("button.subtitle_style.load")
 
-            Button(uiText(key: "subtitle_style.move_right", source: AppUIStrings.subtitleStyleSaveTitle)) {
+            Spacer()
+
+            Button(uiText(key: "subtitle_style.save", source: AppUIStrings.subtitleStyleSaveTitle)) {
                 onSaveUserDefault(draft.normalized)
             }
             .buttonStyle(.plain)
@@ -525,8 +537,6 @@ struct SubtitleStylePopupView: View {
             .background(editorInterfaceSettings.palette.chromeWash(0.045))
             .overlay(Rectangle().stroke(editorInterfaceSettings.palette.chromeOutline(0.16), lineWidth: 1))
             .accessibilityIdentifier("button.subtitle_style.save_user_default")
-
-            Spacer()
         }
     }
 
