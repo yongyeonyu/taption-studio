@@ -2838,6 +2838,14 @@ final class TimelineRetainedLaneFrameSyncLedger {
                             .contentOffsetSpan(samples)
                     )
                 ),
+                // The span alone cannot be acted on: 664 failed with an
+                // agreeing frame and a 46,636 pt span, and nothing said which
+                // lane was the outlier. `*` marks a lane outside the
+                // translation comparison.
+                "lane_content_offsets": .string(
+                    TimelineRetainedLaneFrameSyncPolicy
+                        .contentOffsetFieldValue(samples)
+                ),
                 "surface_frame_match": .bool(isSynchronized),
                 // Fail-closed reading aid: `surface_frame_match` is only a
                 // verdict when two or more lanes were compared. A single-lane

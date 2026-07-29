@@ -1960,6 +1960,52 @@ final class TimelineRenderSpineTests: XCTestCase {
         )
     }
 
+    /// 664 failed drag sync on records where every lane agreed on the frame and
+    /// the verdict came entirely from the translation span, with no way to name
+    /// the outlier lane. The per-lane offsets must be readable on their own.
+    func testLaneRecordsPublishEachLaneTranslationBesideTheSpan() {
+        let samples = [
+            TimelineRetainedLaneFrameSample(
+                role: "waveform_panel",
+                projectFrame: 50_709,
+                contentOffsetX: 46_636.17
+            ),
+            TimelineRetainedLaneFrameSample(
+                role: "subtitle_frame_track",
+                projectFrame: 50_709,
+                contentOffsetX: 0
+            ),
+            TimelineRetainedLaneFrameSample(
+                role: "video_preview",
+                projectFrame: 50_709,
+                contentOffsetX: 0,
+                participatesInTranslationComparison: false
+            )
+        ]
+
+        XCTAssertEqual(
+            TimelineRetainedLaneFrameSyncPolicy.contentOffsetFieldValue(samples),
+            "subtitle_frame_track=0.00;video_preview=0.00*;waveform_panel=46636.17"
+        )
+        XCTAssertEqual(
+            TimelineRetainedLaneFrameSyncPolicy.frameSpan(samples),
+            0,
+            "the frames agree — the failure is translation only"
+        )
+        XCTAssertFalse(
+            TimelineRetainedLaneFrameSyncPolicy.isSynchronized(samples),
+            "an agreeing frame does not excuse a diverged translation"
+        )
+
+        // A lane outside the comparison stays visible in the field but never
+        // reaches the span, so `*` and "equal" can never be confused.
+        XCTAssertEqual(
+            TimelineRetainedLaneFrameSyncPolicy.contentOffsetSpan(samples),
+            46_636.17,
+            accuracy: 0.01
+        )
+    }
+
     /// End-to-end through the ledger: the real 660 topology is two clocks —
     /// one for the subtitle canvas, one for the waveform canvas that also
     /// reconfigures its Metal surface every update.

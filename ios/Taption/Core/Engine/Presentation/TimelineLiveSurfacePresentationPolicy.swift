@@ -413,6 +413,34 @@ nonisolated enum TimelineRetainedLaneFrameSyncPolicy {
             .joined(separator: ";")
     }
 
+    /// `subtitle_frame_track=46636.17;waveform_panel=0.00` — the translation
+    /// each lane last presented, paired with its role.
+    ///
+    /// IMPORTANT!! 664 failed drag sync on records whose `lane_frame_span` was
+    /// `0`: every lane agreed on the frame and the verdict still came from
+    /// `contentOffsetSpan`, which was 46,636 pt. With only the span published
+    /// there was no way to say which lane held the outlier or whether the two
+    /// numbers were even in the same coordinate space, so the failure could not
+    /// be acted on. A lane excluded from the translation comparison is marked
+    /// `*` rather than dropped, because "not compared" and "compared and equal"
+    /// are different facts.
+    static func contentOffsetFieldValue(
+        _ samples: [TimelineRetainedLaneFrameSample]
+    ) -> String {
+        samples
+            .sorted { $0.role < $1.role }
+            .map { sample in
+                let offset = sample.contentOffsetX
+                let value = offset.isFinite
+                    ? String(format: "%.2f", Double(offset))
+                    : "nan"
+                return sample.participatesInTranslationComparison
+                    ? "\(sample.role)=\(value)"
+                    : "\(sample.role)=\(value)*"
+            }
+            .joined(separator: ";")
+    }
+
     /// `subtitle_frame_track,video_preview,waveform_panel` — the lane identity
     /// on its own, so a field log can be filtered by role without parsing the
     /// frame pairs.
