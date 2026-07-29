@@ -1,13 +1,16 @@
 # Project Backup And Recovery Policy
 
-> **Scope note (2026-07-29 audit).** This policy covers **imported desktop
+> **Scope note (2026-07-30 audit).** This policy covers **imported desktop
 > `.aissproj` sessions only**. It is not the policy for Taption's own projects:
 > `LocalAISSProjectStore.managedProjectExtensions == ["fcpxml"]`
 > (`ios/Taption/Core/Common/Project/LocalAISSProjectStore.swift:112`), with the
 > code comment "FCPXML is the sole managed project format. Legacy `.aissproj`
-> files are intentionally neither listed nor opened." Native projects are FCPXML /
-> `.taptionproj` bundles written by `TaptionFCPXMLProjectWriter.swift`, and their
-> backup story is **not** documented here.
+> files are intentionally neither listed nor opened." A native project is
+> `<name>.fcpxml` plus a sibling `<name>.assets/` tree
+> (`taption-project.json`, `manifest.json`, `project-settings.json`, waveform/VAD
+> and frame sidecars) written by `TaptionFCPXMLProjectWriter.swift`; there is no
+> `.taptionproj` package today, and the native backup story is **not** documented
+> here.
 >
 > Implementation owner for everything below:
 > `ios/Taption/Core/Common/Project/AISSProjectFinalTrackSaver.swift`.
@@ -56,18 +59,19 @@ file is writable:
 <project folder>/자막백업/final_YYYYMMDD_HHMMSS.srt
 ```
 
-Verified 2026-07-29 against `AISSProjectFinalTrackSaver`:
+Verified 2026-07-30 against `AISSProjectFinalTrackSaver`:
 
-- `backupDirectoryName = "자막백업"` (`:35`).
+- `backupDirectoryName = "자막백업"` (`:37`).
 - The stem is the track filename's stem, not the literal `final`, and the
   extension is inherited from the track (defaulting to `srt`) — for `final.srt`
-  this yields the name above (`backupURL(...)`, `:69-110`).
+  this yields the name above (`backupURL(...)`, `:70-108`).
 - On a name collision the saver appends a zero-padded `_001`, `_002`… counter
   rather than overwriting. Pinned by
   `ios/TaptionTests/Core/AISSProjectReaderTests.swift:267-268`
   (`final_20260726_020304.srt` → `final_20260726_020304_001.srt`).
 - The project folder is resolved from the `.aissproj` URL, or inferred from a
-  `…​.assets/subtitles/` layout when no project URL is available (`:49-67`).
+  `…​.assets/subtitles/` layout when no project URL is available
+  (`projectFolderURL(...)`, `:50-67`).
 
 Rules:
 
@@ -128,23 +132,23 @@ tests (verified 2026-07-29):
 - ⚠️ 미확인: an explicit "STT reference files untouched after mobile save"
   assertion was not located. `saveFinalTrack(preserving:)` takes the reference
   tracks and only reports `referenceTrackCount`
-  (`AISSProjectFinalTrackSaver.swift:148, 203`), so the no-write property is
+  (`AISSProjectFinalTrackSaver.swift:142, 203`), so the no-write property is
   structural rather than test-pinned.
 
 ## User-Facing Copy
 
 Any user-visible strings for this policy must stay English. Shipping copy,
-verified 2026-07-29 in `ios/Taption/Core/Common/Utilities/AppUIStrings.swift`:
+verified 2026-07-30 in `ios/Taption/Core/Common/Utilities/AppUIStrings.swift`:
 
 - `Project save failed. Export the current subtitles as a new SRT.`
-  (`projectSubtitleSaveFailedExportMessage`, `:921`)
+  (`projectSubtitleSaveFailedExportMessage`, `:973`)
 - `Project backup failed. Export the current subtitles as a new SRT.`
-  (`projectSubtitleBackupFailedMessage`, `:915`)
+  (`projectSubtitleBackupFailedMessage`, `:967`)
 - `Project subtitle backup restored.`
-  (`projectSubtitleBackupRestoredMessage`, `:918`)
+  (`projectSubtitleBackupRestoredMessage`, `:970`)
 
 All three are wired through `AISSProjectFinalTrackSaveError.errorDescription`
-(`AISSProjectFinalTrackSaver.swift:8-20`).
+(`AISSProjectFinalTrackSaver.swift:9-20`).
 
 ## Out Of Scope For V1
 

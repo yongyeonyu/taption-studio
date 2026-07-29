@@ -2,17 +2,21 @@
 
 ## Public contract
 
-- Minimum platform: iOS/iPadOS 18.0
-  (`IPHONEOS_DEPLOYMENT_TARGET = 18.0`, all 8 build configurations).
-- Public device families: iPad and iPhone
-  (`TARGETED_DEVICE_FAMILY = "1,2"`).
+- Minimum platform: iOS/iPadOS 18.0. `IPHONEOS_DEPLOYMENT_TARGET = 18.0` is set
+  on the project's Debug/Release plus the `TaptionTests` and legacy
+  `Taption Tests` configurations (6 literals of 10 build configurations); the
+  `Taption` app and `TaptionUITests` targets inherit the project value.
+- Public device families: iPad and iPhone. `TARGETED_DEVICE_FAMILY = "1,2"` on
+  the `Taption`, `TaptionTests` and `TaptionUITests` configurations; the legacy
+  `Taption Tests` target is iPad-only (`= 2`).
 - Algorithms, project format, editing semantics, analysis and export behavior
   are shared. Only layout and resource tuning may differ.
-- Current connected baselines: iPad Pro 12.9-inch (6th generation) and
-  iPhone 14 Pro. **미확인** — no repository artifact names the attached
-  hardware; `iPhone 14 Pro` appears only as a fixture string in
-  `ios/Scripts/test_run_connected_ipad_taption_ui_tests.py`. Confirm with the
-  owner or a device log before treating either as the proof baseline.
+- Current connected baselines, confirmed from `devicectl` output in
+  `ios/Reports/` (local, git-ignored): iPad Pro 12.9-inch 6th generation
+  (`iPad14,6`, iPadOS 26.5.2, build 23F84) and iPhone 14 Pro (`iPhone15,2`,
+  iOS 26.5.2) — see `ios/Reports/device-details-ipad-20260727.json` and
+  `ios/Reports/Devices/device-list-601.json`. Each proof run still records the
+  device it actually used.
 - Simulator baseline for the shared destination is iPad Air 11-inch (M4); see
   `docs/quality_validation/VALIDATION.md` for the canonical command.
 

@@ -5,9 +5,9 @@
 - App version: `ios/Taption/Core/Common/AppVersion.swift`
   (`AppVersion.current`; `releaseTag`/`documentVersion` derive from it)
 - App build number: `AppVersion.initialBuildNumber`
-- Xcode app version: `MARKETING_VERSION` (8 occurrences in
-  `ios/taption.xcodeproj/project.pbxproj`)
-- Xcode build: `CURRENT_PROJECT_VERSION` (8 occurrences in the same file)
+- Xcode app version: `MARKETING_VERSION` (8 occurrences — every target
+  configuration — in `ios/taption.xcodeproj/project.pbxproj`)
+- Xcode build: `CURRENT_PROJECT_VERSION` (the same 8 configurations)
 - Release-version tripwire test: `ios/TaptionTests/TaptionTests.swift`,
   `versionMatchesCurrentReleaseCheckpoint()`
 - Release note: `docs/release_notes/RELEASE_v<version>.md`
@@ -33,7 +33,11 @@ exactly one test.
    `AppVersion.initialBuildNumber`. Not checked by `validate_version.sh`;
    this is the step most often missed.
 3. `ios/taption.xcodeproj/project.pbxproj` — `MARKETING_VERSION` in all 8
-   build configurations and `CURRENT_PROJECT_VERSION` in all 8.
+   target build configurations and `CURRENT_PROJECT_VERSION` in the same 8.
+   (The file holds 10 configurations; the project-level Debug/Release pair
+   carries neither key. `validate_version.sh` compares the unique values, so a
+   partial edit fails the script.) Add with the lower-case path
+   `ios/taption.xcodeproj/project.pbxproj`.
 4. `docs/release_notes/RELEASE_v<version>.md` — a new note carrying the exact
    lines `Release app version: \`<version>\``,
    `Document version: \`<version>-ios\`` and

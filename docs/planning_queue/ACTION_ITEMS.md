@@ -19,16 +19,9 @@ proof and logs in Git or `ios/Reports/`.
 - Every drag input frame must update the player, subtitle editor, subtitle and
   clip highlights, waveform and visible timeline content to one exact frame
   without waiting for release.
-- The drag path is device-confirmed: build 661 showed all four retained lanes
-  on one frame, and 665 closed the transport/open-restore case that had left
-  the lanes up to a second behind the video. What no automated run can supply
-  is physical touch — every lane in the harness is model-route equivalent, so
-  direct owner touch at all zoom levels, in normal, software-keyboard and
-  external-keyboard edit modes, remains the acceptance gate.
-- On build 645, visually confirm that an active subtitle-editor row remains on
-  one exact vertical center through drag and final retained-surface handoff,
-  while its timeline segment presents exactly one top-aligned text surface
-  with the software keyboard visible.
+- Every automated lane is model-route equivalent, so direct owner touch at all
+  zoom levels, in normal, software-keyboard and external-keyboard edit modes,
+  remains the only acceptance gate for the drag path.
 - Treat that full-surface live synchronization as the prerequisite for every
   240 Hz benchmark. Never trade it away to meet a frame budget.
 - Before waveform loading completes, ruler ticks, empty waveform grid, clip
@@ -39,37 +32,19 @@ proof and logs in Git or `ios/Reports/`.
 
 - Use the exact long-video project from the latest owner device log as the
   repeatable fixture; do not substitute short synthetic media.
-- Re-run main-menu `I` timing alignment on build 652 with the same representative
-  project. The build 651 physical log fired all 23 measured actions before
-  touch-up and passed the 4.167 ms work budget 23/23 times. Its publish, history,
-  did-set and splice maxima were respectively 0.723, 0.142, 0.286 and 0.253 ms,
-  with `timeline_splice_installed=true` 23/23. Build 652 must preserve those
-  timings while direct screen evidence confirms exact one/two-row timing changes
-  and synchronized visible surfaces in the same run.
-- Preserve the bounded four-viewport retained ruler, waveform, clip-border and
-  subtitle surfaces now on `main`. Any follow-up optimization must keep clip
-  borders, subtitle text, selection highlights and fixed-center movement
-  visible during every drag and playback frame.
 - Release-frame decoder settle stays over the separate `100 ms` gate and is
   still measured apart from the synchronous commit, which lands immediately.
   Never hide decoder time inside the retained-timeline result or delay visible
   release-frame synchronization until decode completes.
-- The 665/666 pair narrowed this to one branch rather than a magnitude. The
-  terminal route decides everything: `reused_completed_seek` completes in
-  `3.4 ms` with the main actor untouched, while `awaited_active_seek` takes
-  `168 ms` and holds the main actor for `165 ms`. Exactly one lane per run
-  falls into the slow branch. The open question is what makes
-  `terminalScrubCanReuseCompletedSeek` refuse — narrowing that condition, if it
-  can be shown safe against stale frames, is worth two orders of magnitude.
-- Do not read the priming flag as the primer firing. The sweep is
-  constant-velocity so `priming_issued` is legitimately zero; what the flag
-  changed between those two runs was which terminal route was taken. Keep the
-  flag fixed across cycles, or run both arms in one cycle — 665 and 666 differed
-  in it by accident and that alone confounded the comparison.
-- Recheck the 0% lane. Both build 634 environment-free runs kept synchronous
-  input p95 at `0.35 ms`, but each observed one `14.41–14.47 ms` presentation
-  interval. The repeated 50% and 100% lanes stayed within one 120 Hz display
-  interval with no drops.
+- The terminal seek route decides the release cost: `reused_completed_seek`
+  completes in `3.4 ms` with the main actor untouched, while
+  `awaited_active_seek` takes `168 ms` and holds the main actor for `165 ms`.
+  Exactly one lane per run falls into the slow branch. Relaxing the reuse guard
+  is closed as an option — `PlaybackSeekPolicy` now classifies every refusal
+  (`terminalScrubReuseRejection`) and documents why the in-flight case must
+  still refuse: `completedScrubSeek` survives a newer preview seek, so reuse
+  there would present a frame the player is leaving. Any remaining win has to
+  come from the priming path below, not from widening reuse.
 - Repeat 0%, repeated 50% and 100% lanes in both directions after any change.
   Require exact frame commit, no blank subtitle block/text, correct clip
   coverage and visible default/selected clip borders before accepting latency.
@@ -139,50 +114,36 @@ proof and logs in Git or `ios/Reports/`.
   rather than inferring it from iPad. Also verify long analysis through
   Home/lock and report OS expiration separately from app correctness.
 
-### Build 653 measured follow-up
+### Release-seek and retained-surface gates still awaiting device proof
 
-- The 653 gaps are closed on device: the 490-node
-  `subtitle_segment_vector_geometry` projection passed the `4.167 ms` budget on
-  build 662 after the per-node write reduction, and the `5292.835 ms` 0%
-  release wait decomposed into a 7.4 ms decoder settle plus a main-actor
-  delivery gap (metric split landed in 660). What remains is the *new-issue*
-  terminal decode cost itself, `209-242 ms` against the separate `100 ms`
-  gate on 662 — a release-seek priming path is in progress behind
-  `AISS_RELEASE_SEEK_PRIMING`.
-- Keep waveform work unchanged unless a distinguishing measurement contradicts
-  the current result: its build 653 Metal encode-submit maximum was
-  `0.1525 ms` in the representative-project session.
-- The three-way question about the playing clock is answered. On 665 and 666
-  the playback record reads 207 live ticks against 205 and 207 applied
-  transforms with zero settle transforms, so the clock reaches the surface on
-  its own and SwiftUI settle work is not what moves it. `content_translation`
-  is acknowledged; the CALayer acknowledgement is reported as *not
-  instrumented* rather than false, which is the honest state and no longer
-  reads as a failure.
-- What remains on that gate is one term. Build 666 recorded a single reverse
-  transform, attributed to the zoom-geometry write reaching playback and
-  narrowed away in the next build; the device has not yet confirmed the
-  narrowing. Require `retained_subtitle_transform_reverse_count = 0` with the
-  tick and transform counts still matching.
-- The five original XCUITest precondition repairs landed (660/661) and the
-  suite executes 9/9. Two narrower preconditions remain, and one blocker now
-  sits above both.
-- The trim/retime stale resident-page question has its instrument: a
-  debug-only probe reports the resident page's identity and build offset, the
-  live offset, the accessibility frame and the implied drift from a single
-  read, and its tests reproduce the reported `-5481.5` exactly from a page
-  5,499 pt ahead of live. The hypothesis is still unconfirmed — the device has
-  to read the verdict.
+- Terminal decode cost is the open number: `209-242 ms` against the separate
+  `100 ms` gate. The predictive release-seek path exists behind
+  `AISS_RELEASE_SEEK_PRIMING` (`TimelineReleaseSeekPriming`, default **off**),
+  so the remaining work is the device A/B, not the implementation. Keep the flag
+  fixed across cycles or run both arms in one cycle; a constant-velocity sweep
+  legitimately reports `priming_issued = 0`, so never read that field as proof
+  the primer did or did not run.
+- The 666 reverse transform is fixed in code: the redundant geometry writer in
+  front of re-materialization settling ticks is removed while a display link is
+  running (`TimelineTrackHostView.settlingTickOnMaterializedGeometry()` and
+  `synchronizeRenderClockGeometry()`). The device still has to read the verdict:
+  require `retained_subtitle_transform_reverse_count = 0` with the tick and
+  transform counts still matching.
+- The trim/retime stale resident-page hypothesis has its instrument
+  (`TimelineRetainedLaneResidencyPolicy` plus its probe tests, which reproduce
+  the reported `-5481.5` from a page 5,499 pt ahead of live) but no device
+  verdict.
 - The keyboard lanes were blocked by the promoted scrub surface swallowing
   accessibility, hidden in 663; a physical re-run decides.
-- **Above both: physical XCUITest cannot start.** Builds 664, 665 and 666 each
-  timed out enabling automation mode at 60.13 seconds — one hardcoded timeout
-  expiring cleanly, three times, with a fresh runner process each time. The
-  same iPad on the same OS build established automation mode in under half a
-  second earlier that day and ran for up to thirty-eight minutes, and DDI,
-  pairing and versions all check out. Note that `host-automation-mode.log`
-  describes the Mac, not the iPad — `automationmodetool` is a macOS binary, and
-  reading it as device state once sent this to the wrong owner.
+- Two narrower XCUITest preconditions remain in the 9/9 suite.
+- **Above all of the above: physical XCUITest cannot start.** Three consecutive
+  builds each timed out enabling automation mode at 60.13 seconds — one
+  hardcoded timeout expiring cleanly, with a fresh runner process each time,
+  while the same iPad on the same OS build had established automation mode in
+  under half a second earlier the same day and DDI, pairing and versions all
+  check out. Note that `host-automation-mode.log` describes the Mac, not the
+  iPad — `automationmodetool` is a macOS binary, and reading it as device state
+  once sent this to the wrong owner.
 
 ### Performance
 
@@ -201,40 +162,45 @@ proof and logs in Git or `ios/Reports/`.
 - Open
   `ios/Reports/ValidationEvidence/NLECompatibility-01.06.19-651/taption-perf-30m.lfpackage`
   in LumaFusion. Verify its packaged 1,805-second video, 1,000 editable title
-  clips, linked media and first/middle/last text and timing; local production
-  writer/importer proof is in
-  `ios/Reports/NLECompatibilityFocused_01.06.19_651_20260728.xcresult`.
-- Export a Taption project and FCPXML/FCP bundle from build 651, then reopen the
-  Taption project and open the Final Cut outputs in Final Cut Pro. Verify media
-  relink, single-track clip order/in-out points and first/middle/last editable
-  caption text/timing. Do not claim external-app compatibility from local
-  schema tests alone.
-- Review and approve the build 651 codec/Whisper/VAD notice packet at
+  clips, linked media and first/middle/last text and timing. The local
+  writer/importer summary is
+  `ios/Reports/ValidationEvidence/nle_project_compatibility_report_20260728.json`;
+  regenerate the focused xcresult if a run-count proof is needed, because the
+  651 result bundle is no longer on disk.
+- Export a Taption project and FCPXML/FCP bundle from the current build, then
+  reopen the Taption project and open the Final Cut outputs in Final Cut Pro.
+  Verify media relink, single-track clip order/in-out points and
+  first/middle/last editable caption text/timing. Do not claim external-app
+  compatibility from local schema tests alone.
+- Review and approve the codec/Whisper/VAD notice packet at
   `ios/Reports/ValidationEvidence/software_codec_release_approval_packet.json`.
   The pinned source/framework hashes, all 17 source and bundled notice files,
   notice index, app Help disclosure and no-VLC/FFmpeg gate pass. Owner/legal
   license approval, binary-size approval, App Store dependency-risk approval,
   current-device AV1 proof and final release-ready intent remain open.
-- Complete the build 651 App Store release-quality closeout. The local text
-  packet at
+- Complete the App Store release-quality closeout. The local text packet at
   `ios/Reports/ValidationEvidence/app_store_text_submission_packet_651.json`
   passes copy limits but stays fail-closed for account entry until both device
   screenshot families and the live URLs pass.
   - Publish
-    `ios/Reports/ValidationEvidence/taption_help_support_page_candidate_651.html`
-    to the marketing/support destination. The current rendered proof at
+    `ios/Reports/ValidationEvidence/taption_help_support_page_candidate_661.html`
+    (the current candidate: no-VLC/FFmpeg wording, current codec and
+    audio-processing notices) to the marketing/support destination. The live
+    page audited in
     `ios/Reports/ValidationEvidence/app_store_url_render_proof_651.json` still
-    exposes removed SwiftVLC/libVLC copy and omits current iPhone, codec and
-    audio-processing notices.
-  - Replace the public privacy page's free-version, Remove Ads and Google Ads
-    wording with the paid-upfront, no-IAP, no-ad and Data Not Collected contract,
-    then rerun the rendered URL audit.
-  - Capture six clean build 651 screenshots from the representative subtitle
+    exposes removed SwiftVLC/libVLC copy and omits the current notices.
+  - Publish
+    `ios/Reports/ValidationEvidence/privacy_page_replacement_candidate_661.md`
+    over the public privacy page's free-version, Remove Ads and Google Ads
+    wording, resolve its `[OWNER CONFIRM]` fields (effective date, legal
+    entity), then rerun the rendered URL audit.
+  - Capture six clean current-build screenshots from the representative subtitle
     project for both iPad and iPhone under
-    `ios/Reports/AppStoreScreenshots/app_store_submission_v01.06.19/{ipad,iphone}`.
-    Verify the accepted top-tier dimensions, no alpha channel, device layout,
-    readable captions, synchronized video/timeline/subtitle state and absence
-    of debug, touch or unintended warning overlays.
+    `ios/Reports/AppStoreScreenshots/app_store_submission_<version>/{ipad,iphone}`
+    (no screenshot family exists on disk yet). Verify the accepted top-tier
+    dimensions, no alpha channel, device layout, readable captions,
+    synchronized video/timeline/subtitle state and absence of debug, touch or
+    unintended warning overlays.
   - Rerun the submission packet with `--require-ready`, then verify in App Store
     Connect that the saved screenshots, review notes, paid-upfront price, no
     first-release IAP and Data Not Collected answers match the packet.
@@ -244,20 +210,14 @@ proof and logs in Git or `ios/Reports/`.
 - Re-evaluate rescued features against current `main` one feature at a time;
   never merge stale branches wholesale. Archive tags (`archive/*`) preserve
   the Batch Studio engine+panel and the TTS engine files.
-- 2026-07-29 audit against main: **already complete on main** — diarization
-  (first-party engine, settings toggles, speaker lane/avatars, learning,
-  tests), voice tools (per-segment recording, export, mixdown), subtitle
-  search, style presets. **Complete but gated** — translation: engine,
-  bilingual track, export wiring and tests all live behind
-  `SubtitleLearningFeature.isEnabled = false` (owner-directed release
-  state; re-enabling is an owner decision, and its test pins the flag off).
-  **Small gaps** — chapters (export done, no navigation list), lasso
-  (N-range selection engine exists; the special button only seeds a pair
-  and is not on the default rail). **Absent** — Batch Studio, TTS,
-  `.taptionproj` package + iCloud project sync, Chatterbox.
-- Suggested order when P2 opens: translation re-enable (owner call) →
-  chapter list → lasso completion → diarization polish (3-speaker cap) →
-  Batch Studio → `.taptionproj` → iCloud sync → TTS → Chatterbox.
+- 2026-07-30 audit against main. **Remaining gap** — lasso: the N-range
+  selection engine exists, but `beginLassoSelectionFromSpecialButton` only
+  seeds an anchor/neighbor pair and the button is not in
+  `SpecialButtonCatalog.defaultPlacements`. **Absent** — Batch Studio, TTS,
+  `.taptionproj` package (native projects are `<name>.fcpxml` plus a
+  `<name>.assets/` sidecar today) + iCloud project sync, Chatterbox.
+- Suggested order when P2 opens: lasso completion → Batch Studio →
+  `.taptionproj` → iCloud sync → TTS → Chatterbox.
 
 ### Chatterbox user-voice TTS in the Voice menu
 

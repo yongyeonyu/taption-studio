@@ -229,9 +229,28 @@ HW 연결 시 소프트KB 금지는 **자막 편집 입력(에디터 행·타임
      (갭에는 편집할 텍스트가 없고, 시간 태그는 별도 컨트롤).
    (§1의 "명시적 숨김 전까지 유지" *메커니즘*은 이전부터 실재했다:
    `EditorSoftwareKeyboardSessionMode.locksVisibilityUntilExplicitDismissal`
-   (`EditorInputScenePolicy.swift:24-26`) → 소비 `EditorCanvasView+Keyboard.swift:1856-1860`,
+   (`EditorInputScenePolicy.swift:24-26`) → 소비 `EditorCanvasView+Keyboard.swift:1868`,
    명시적 숨김 래치는 `beginExplicitKeyboardHideRequest` /
    `isExplicitKeyboardHideSuppressionActive` 약 15개 게이트.)
+   - **build 668/669 갱신 (2026-07-30 확인)**: "숨김버튼 눌러도 다시 나온다" 실버그(668) —
+     레이아웃 모드가 키보드 높이에서 파생되도록 바뀌면서(668, `33d1b25ec`) 숨김 자체가
+     에디터 뷰 분기를 바꿔 포커스된 텍스트뷰를 재생성했고, 재생성된 뷰가 첫 응답자를
+     재획득해 다음 숨김 프레스가 "사용자 시작"으로 분류되지 않는 루프가 생겼다.
+     `isExplicitKeyboardHideSuppressionActive`(래치 5s + 대기 요청 2s)는 둘 다 클록이
+     있는데 편집 세션 자체는 무기한이라, 클록이 만료되면 "세션이 살아있으니 키보드도
+     떠야 한다" 로 되돌아가 재소환이 뚫렸다. 669(`33dce6c9d`)가 클록 없는 세션 스코프
+     플래그 `withholdsSoftwareKeyboardForEditingSession`을 추가했다
+     (`EditorTextInputNavigationController.swift:202`, 무장 `beginExplicitKeyboardHideRequest`
+     내부 `:1461`). 소비용 합성 프로퍼티
+     `suppressesUnsolicitedSoftwareKeyboardRaise = isExplicitKeyboardHideSuppressionActive
+     || withholdsSoftwareKeyboardForEditingSession`(`:210-213`)가 **원치 않는 재소환 경로만**
+     막고, 사용자의 명시적 재진입(`resumeTextEditingAfterExplicitKeyboardHide` — 연필/F2,
+     `noteUserRequestedTextEditingEntry` — 행/세그먼트 탭)은 이 플래그를 거치지 않고 그대로
+     통과한다. `isExplicitKeyboardHideSuppressionActive`(클록형)는 삭제되지 않고 병존한다 —
+     여전히 15개 이상 게이트에 남아 있으며 "만료돼야 하는" 경로(예: 의도적 텍스트 편집
+     진입)를 계속 담당한다. §1/§2의 "명시적 숨김 전까지 유지" 계약과 "행 탭=편집 대상
+     전환"은 이 변경으로 깨지지 않았다 — 오히려 이 변경이 그 계약을 실제로 지키게 한
+     버그 수정이다.
 
 2. **`↑/↓` 자막 행 이동이 편집모드에 없다** (§4 참조). 결선은 있으나 호출되지 않는다.
 

@@ -11,10 +11,17 @@ plans are available through Git history when explicitly needed.
 
 ## Current Product Direction
 
-- User-facing menu name: `Auto Caption` / `자동자막`.
+- User-facing menu name: `Auto Caption` (`kor` = `자동 자막`, `LanguageCatalog.json`
+  `sttMenuBottomTitle`).
 - Public v1: paid-upfront app, no ads, on-device Recognition included.
-- Default runtime path: one WhisperKit progressive model.
-- STT2 is a fixed candidate path controlled by `Use STT2` on/off until proved.
+- Default runtime path: one WhisperKit progressive model
+  (`WhisperKitRecognitionRuntime`, `argmax-oss-swift` package).
+- STT2 stays a candidate path until proved. Owner 2026-07-29: the STT popup has no
+  `Use STT2` switch — picking a second model in the unified model list is what
+  enables STT2, and only `Full STT2 Comparison` remains as a toggle
+  (`SharedEditorBottomMenuViews.swift`). The separate `Use STT2` toggle still exists
+  in the timeline panel menu (`VideoTimelinePanels.swift`); keep the two surfaces in
+  mind when reading logs.
 - VAD should appear on/active for automatic Recognition; runtime fields must say
   `not_run` until a real secondary runtime executes.
 
@@ -32,9 +39,7 @@ Historical named runs are available through Git history only.
 
 ## Next Work
 
-Use `ACTION_ITEMS.md` for the precise execution plan:
-
-1. Recognition release quality gate.
-2. VAD-on / fixed STT2 candidate proof.
-3. Model lifecycle hardening.
-4. Backend alternatives benchmark.
+`ACTION_ITEMS.md` currently carries no open Recognition/STT/VAD implementation item.
+The only related open owner work there is approval of the build 651
+codec/Whisper/VAD notice packet. Add new Recognition work to `ACTION_ITEMS.md`, not
+here.

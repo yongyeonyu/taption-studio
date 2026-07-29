@@ -1,10 +1,12 @@
 # MOV Subtitle Burn-In Export Design
 
-> **현행 상태(2026-07-29 코드 재확인):** 번인 export는 설계 단계를 지나 구현되어
+> **현행 상태(2026-07-30 코드 재확인):** 번인 export는 설계 단계를 지나 구현되어
 > 있고 **사용자에게 노출돼 있다** — Style 패널의 export 버튼
-> (`ios/Taption/UI/Release/SubtitleStylePanelView+Export.swift:92,104`), 진행/취소 팝업
-> (`ios/Taption/UI/Common/SubtitleVideoExportProgressPopupView.swift`, 취소 버튼 `:70`),
-> 실행 경로 `ios/Taption/UI/Release/ContentViewModel+ExportVideo.swift:210+`.
+> (`ios/Taption/UI/Release/SubtitleStylePanelView+Export.swift:19,46`), 진행/취소 팝업
+> (`ios/Taption/UI/Common/SubtitleVideoExportProgressPopupView.swift`, 취소 버튼
+> `button.subtitle_video_export_progress.cancel`), 실행 경로
+> `ios/Taption/UI/Release/ContentViewModel+ExportVideo.swift`의
+> `requestVideoWithSubtitlesExport(styleSettings:)`.
 > 따라서 아래 본문의 `Future ...` 제목은 **역사적 표현**이며, 지금 구현할 일이 아니다.
 >
 > 소스 오너는 `ios/Taption/Core/Release/Export/`의 `BurnedSubtitleVideoExportRenderer.swift`,
@@ -16,7 +18,7 @@
 > 1. **video/audio 인터리브 필수.** `AVAssetReader`+`AVAssetWriter` 경로에서
 >    "비디오 전부 쓰고 그다음 오디오 전부" 방식은 **약 49프레임에서 데드락**한다
 >    (실제 버그였음). 두 입력을 번갈아 채워야 한다 —
->    `BurnedSubtitleVideoExportRenderer.swift:534`의 주석과 `:542`의 결합 루프.
+>    `BurnedSubtitleVideoExportRenderer.swift:532`의 주석과 `:542`의 결합 루프.
 > 2. **시뮬레이터에는 HEVC 인코더가 없다.** `VTCompressionSessionCreate`로 실제 세션
 >    생성을 시도해 감지하고 **H.264로 폴백**한다
 >    (`:696` `#if targetEnvironment(simulator)` 단축, `:700` 세션 생성 검사,
@@ -112,12 +114,18 @@
 - This gives the most control for quality, progress, cancellation, and device-specific fallback.
 - This path is heavier and must be verified separately on low-end iPad/iPhone before becoming a default or Pro-grade option.
 
-#### Feasibility Check Result
-- Owner: `ios/Taption/Core/Release/Export/AVAssetWriterFeasibility.swift`.
-- Unit proof: a generated tiny MP4 can be read through `AVAssetReader`, copied frame by frame, overlaid with subtitle pixels using frame-index cue lookup, and written to a new MP4 through `AVAssetWriter`.
-- Unit proof: the overlay renderer mutates the destination pixel buffer before encoding, so this path avoids the simulator instability seen when `AVAssetExportSession` directly owns the CoreAnimation subtitle burn-in.
-- Current limitation: the proof focuses on video-frame subtitle compositing. Audio pass-through and final cleanup must still be connected to the export engine before this becomes a user-visible export command.
-- Current conclusion: `AVAssetReader` + `AVAssetWriter` is the more controllable max-quality burn-in candidate for mobile, especially if `AVAssetExportSession` remains unstable for CoreAnimation subtitle composition on devices.
+#### Selected Route (2026-07-30)
+- This is the shipping route. The feasibility probe
+  (`AVAssetWriterFeasibility.swift`) no longer exists because the production
+  renderer replaced it: `BurnedSubtitleVideoExportRenderer.swift` plus
+  `SubtitleVideoExportRenderer.swift`,
+  `SubtitleVideoExportFrameAppendPlan.swift` and
+  `SubtitleVideoExportRenderBuffers.swift`.
+- Audio pass-through is connected through the interleaved writer loop, so the
+  earlier "video-only proof" limitation no longer applies.
+- The overlay renderer mutates the destination pixel buffer before encoding,
+  which is why this path avoids the simulator instability seen when
+  `AVAssetExportSession` directly owns the CoreAnimation subtitle burn-in.
 
 ## Monetization Policy
 
@@ -125,35 +133,30 @@ Owned by `MONETIZATION_AND_HELP_POLICY.md`. Only the export-specific consequence
 is restated here: SRT save, video export, and subtitle+video export show no
 banner, interstitial, rewarded, consent, or purchase surface.
 
-## Export State Model Sketch
-- Owner: `ios/Taption/Core/Release/Export/ExportStateModel.swift:121`.
-- ⚠️ Still unwired as of 2026-07-29: the only non-test reference to
-  `ExportStateModel` is its own definition (tests at
-  `ios/TaptionTests/Core/Export/ExportStateModelTests.swift`). The shipping export
-  UI drives its own progress/cancel state, so the state names below are a design
-  sketch, not the running model.
-- `idle`: no export in progress.
-- `preparing`: validates media, subtitle count, style settings, destination, and
-  disk space where possible.
-- `exporting`: AVFoundation rendering is active.
-- `cancelling`: user cancellation requested; writer/export session is being stopped.
-- `completed`: output URL exists and duration/frame sanity checks passed.
-- `failed`: failure reason is captured for retry.
-- `retryReady`: user can retry without losing edit state.
-- Progress is stored as `currentFrame / totalFrames`; seconds are only a boundary conversion for AVFoundation calls.
-- Cancelled or failed exports do not advertise an output filename until a later successful `completed` state.
+## Export State Contract
+
+The separate `ExportStateModel` sketch was deleted from the source tree
+(2026-07-30: no such file, no such tests). The shipping export UI owns its own
+progress/cancel state, and these properties are the contract that state must
+keep:
+
+- Progress is stored as `currentFrame / totalFrames`; seconds are only a
+  boundary conversion for AVFoundation calls.
+- Cancellation must reach the writer loop and leave no partial output advertised
+  to the user.
+- Cancelled or failed exports do not advertise an output filename; a failure
+  reason must survive long enough for the user to retry without losing edit
+  state.
 
 ## Logging And Privacy
 - Logs use stable, machine-readable event names and remain free of user media
   content.
-- Planned event names:
-  - `video_export_requested`
-  - `subtitle_video_export_requested`
-  - `export_state_changed`
-  - `export_progress_updated`
-  - `export_completed`
-  - `export_failed`
-  - `export_cancelled`
+- Shipping event names (`ContentViewModel+ExportVideo.swift`, verified
+  2026-07-30) are two parallel families — `subtitle_video_export_*` for the
+  overlay-only output and `video_with_subtitles_export_*` for burn-in — each with
+  `requested`, `start`, `rendered`, `saved_to_photos`, `completed`, `failed` and
+  `end`. The generic `export_state_changed` / `export_progress_updated` names in
+  the original sketch were never adopted; do not reintroduce them.
 - Logs must record filename tails or generic labels only, not full user file paths.
 - Logs should include output mode, current frame, total frames, codec/preset summary when available, and failure category.
 
@@ -173,12 +176,8 @@ banner, interstitial, rewarded, consent, or purchase surface.
   - Low-end iPad/iPhone render does not block the editor UI before rendering starts.
   - Export progress remains responsive enough to cancel.
 
-## Out Of Scope For This Design Item
+## Out Of Scope
 
-Historical scope fence from when this was a design item. The first bullet is now
-obsolete — the AVFoundation export code exists and ships. The rest still hold:
-
-- ~~Implementing AVFoundation export code.~~ (done — see the header note)
 - Choosing final App Store wording.
 - Adding ad SDKs (banned permanently) or real App Store Connect products.
 - Defining a Pro subscription.
@@ -186,5 +185,5 @@ obsolete — the AVFoundation export code exists and ships. The rest still hold:
 
 ## Remaining Implementation Items
 - Re-test `AVAssetExportSession` CoreAnimation subtitle burn-in on a real iPad/iPhone before enabling it as a default path (the simulator VideoToolbox restart above is still the only evidence).
-- Connect `ExportStateModel` to the visible export UI and the selected AVFoundation rendering path, or delete it if the shipping UI's own state is the intended model.
+- Prove HEVC codec behavior and visual orientation on a physical device; both are device-only facts and the simulator falls back to H.264.
 - Update Help and App Store copy — the feature is already user visible, so this is now overdue rather than conditional.

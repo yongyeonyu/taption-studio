@@ -213,12 +213,19 @@ reducer에만 쓴다"고 못박고 있다.
 
 - 기본 `MM:SS.CC`, 글자 크기가 커지면 `MM:SS`로 전환한다 — **확인됨**.
   포맷터 `SubtitleTimeEditing.swift:7-20`(`includesCentiseconds`),
-  라우팅 `SubtitleRowTimeLabelPolicy.swift:73-86`,
-  전환 조건 `SubtitleEditorRowComponents.swift:888-890`
-  (`shouldHideTimeTagCentiseconds = editorInterfaceSettings.textSizeStep >= 3`, 적용 `:905`;
-  `SubtitleEditorPanelView.swift:819`에도 동일).
-- 문서에 없던 동작: `SubtitleRowTimeLabelPolicy`는 절대 **프레임 번호** 표시(`.frame`, `:82-84`)와
-  편집모드 start-only 규칙(`:21-24`)도 지원한다.
+  라우팅 `SubtitleRowTimeLabelPolicy.swift:74-95`(`display(...)`),
+  전환 조건 `SubtitleEditorRowComponents.swift:923-924`
+  (`shouldHideTimeTagCentiseconds = editorInterfaceSettings.textSizeStep >= 3`, 적용 `:940`;
+  `SubtitleEditorPanelView.swift`에도 동일 패턴).
+- 문서에 없던 동작: `SubtitleRowTimeLabelPolicy`는 절대 **프레임 번호** 표시(`.frame`, `:107-108`)도
+  지원한다.
+- **2026-07-30 정정(build 668 재배치)**: 편집모드 start-only 규칙은 더 이상
+  `SubtitleRowTimeLabelPolicy.swift` 안에 있지 않다. 별도 정책
+  `SubtitleEditorTimeTagVisibilityPolicy`(`ios/Taption/Core/Engine/Policy/SubtitleEditorRowPresentationPolicy.swift`)로
+  분리됐고, `SubtitleRowTimeLabelPolicy.display(...)`가 이를 내부에서 호출해 합성한다.
+  같은 파일의 `SubtitleEditorEditModeRowEmphasisPolicy`(편집모드 선택 행 볼드/비선택 회색조)도
+  이 감사에서 처음 문서화한다 — 정상모드는 무영향, 편집모드 선택행=텍스트+타임태그 볼드,
+  비선택행=회색 base ink(오버랩 빨강/미저장 강조/갭 회색 등 의미 있는 색은 그대로 유지).
 - 자막 에디터는 선택 테두리와 타임태그가 겹치지 않도록 좌측 안전 마진을 유지한다.
 
 ### 에디터/비디오 분할 조절 (2026-07-29 정정)

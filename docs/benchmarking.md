@@ -4,6 +4,10 @@
 상단에 유지한다. 더 느린 후보는 하단의 `패배한 방법`에 남겨 같은 접근을
 반복하지 않도록 한다.
 
+각 수치에는 측정 당시 앱 버전이 붙어 있고, 그 버전이 곧 현재 라이브 버전은
+아니다(라이브 버전의 원본은 `ios/Taption/Core/Common/AppVersion.swift`뿐이다).
+새 측정이 기존 기록을 이기지 못하면 표는 그대로 두고 회차 결과만 갱신한다.
+
 ## 측정 계약
 
 - 기존 전체 성능 기준 소스: `7e30a8e71eac2af514847147e82e0c55597b8961`
@@ -76,14 +80,19 @@ fallback을 사용한다.
 정확한 프레임·선택·하이라이트, 실제 AVPlayer 재생을 먼저 증명해야 한다.
 그 뒤에만 아래 과거 scheduler 기준과 비교한다.
 
-현재 알려진 구체적 잔여 사유(코드 확인됨): 재생 중에는 리테인드 4레인
-(연속 시간 기반 오프셋)과 Metal 파형(양자화 프레임 기반 오프셋)이 같은
-샘플 시각에서 서로 다른 값을 발행해 최대 `0.5 × pointsPerFrame`까지
-벌어진다 — 레인 허용치 `contentOffsetTolerance` 0.5pt의 8배이며, 고배율
-줌에서는 수십 pt급이다. 정지 중에는 앵커 정책이 양자화해 일치한다.
-드래그 경로의 프레임·선택·하이라이트 동기화 검증은 별도로 진행 중이며
-최신 상태는 `KPD_OWNER_DIRECTIVES.md`가 원본이다. 그 결과가 이 문서의
-최고 기록으로 승격되려면 위 재생 중 이중 발행 문제가 먼저 닫혀야 한다.
+과거 승격을 막았던 재생 중 이중 발행(리테인드 4레인=연속 시간 오프셋 대
+Metal 파형=양자화 프레임 오프셋, 최대 `0.5 × pointsPerFrame` = 레인 허용치
+`contentOffsetTolerance` 0.5pt의 8배)은 **코드에서 닫혔다**:
+`TimelinePresentationPacket`이 이제 자기 지오메트리에 속하는 것이 증명된
+샘플 오프셋을 채택하고, 아니면 정확한 프레임 투영으로 폴백한다
+(`TimelineScenePresentation.adoptedContentOffsetX`). 정지 경로는 이전과
+바이트 동일하며, `TimelineRenderSpineTests`의 sub-frame phase 전수 검사와
+뮤테이션 핀이 이를 고정한다.
+
+남은 것은 실기기 증거뿐이다: 드래그 경로의 프레임·선택·하이라이트 동기화
+실터치 판정(최신 상태는 `KPD_OWNER_DIRECTIVES.md`가 원본)과
+`retained_subtitle_transform_reverse_count = 0` 재확인. 시뮬레이터·유닛
+결과만으로는 이 문서의 최고 기록을 교체하지 않는다.
 
 | 과거 참고 경로 | 기존 p95 | 현재 용도 |
 | --- | ---: | --- |
@@ -247,7 +256,11 @@ XCUI 탐지 지연은 제품 로그의 94~983 ms 준비 시간보다 훨씬 크�
 검사와 `8.333 ms` 예산을 통과했다. p95는 planner와 자막 remap만
 포함하고, 정확성 순회는 그 직후 별도 게이트로 실행한다.
 
-## 편집 기능 실기기 검증
+## 편집 기능 실기기 검증 — `01.04.38 (470)` 시점 기록
+
+아래는 `01.04.38` 회차의 스냅샷이며 현재 빌드의 상태가 아니다. 현재 전체
+스위트는 `origin/main` 자체에서도 상시 실패가 있으므로 회귀 판단은 항상
+같은 빌드의 baseline과 대조한다.
 
 - 리뷰 수정 집중 시뮬레이터 XCTest: **5/5 PASS**
   - 삭제 경계를 가로지르는 자막의 생존 구간 보존
@@ -329,58 +342,18 @@ XCUI 탐지 지연은 제품 로그의 94~983 ms 준비 시간보다 훨씬 크�
 
 ## 증거 파일
 
-- `01.05.01` 162,488-peak MainActor 비차단 집중 XCTest 1/1:
-  `ios/Reports/BetaDeviceTest/20260725-howto-first-drag-010501-unit/result.xcresult`
-- `01.05.01` 원본 프로젝트 첫 drag 실행 1:
-  `ios/Reports/BetaDeviceTest/20260725-howto-first-drag-010501-ui/`
-- `01.05.01` 원본 프로젝트 첫 drag 실행 2:
-  `ios/Reports/BetaDeviceTest/20260725-howto-first-drag-010501-ui-repeat/`
-- `01.05.00` 최초 추출·프로젝트 asset 저장:
-  `ios/Reports/BetaDeviceTest/20260725-howto-waveform-cache-seed-010500/`
-- `01.05.00` 일반 모드 warm-cache drag:
-  `ios/Reports/BetaDeviceTest/20260725-howto-normal-warm-010500/`
-- `01.05.00` 소프트 키보드 편집 모드 drag:
-  `ios/Reports/BetaDeviceTest/20260725-howto-software-keyboard-warm-v2-010500/`
-- `01.05.00` 외부 키보드 전제 실패:
-  `ios/Reports/BetaDeviceTest/20260725-howto-external-keyboard-warm-010500/`
+`ios/Reports/`는 git-ignore 대상이라 오래된 번들은 로컬에서 정리된다. 아래는
+2026-07-30 기준 **실제로 남아 있는 것만** 남긴 목록이다. 여기 없는 과거
+기록(01.04.15~01.05.01 BetaDeviceTest jsonl, `how-to-filter-project-open-*`
+xcresult, `ReviewFixes-*` xcresult)은 번들이 삭제됐으므로 수치는 위 표를
+기준선으로 쓰고, 재판정이 필요하면 같은 fixture로 다시 측정한다.
+
 - `01.05.00` exact fingerprint 집중 XCTest 2/2:
   `ios/Reports/TestResults/20260725-waveform-project-cache-focused-010500/results.xcresult`
-- `How-to-Filter` 기준선 XCUI:
-  `ios/Reports/TestResults/how-to-filter-project-open-baseline-010442.xcresult`
-- `How-to-Filter` 채택 후보 XCUI:
-  `ios/Reports/TestResults/how-to-filter-project-open-candidate-010443.xcresult`
 - `How-to-Filter` 채택 후보 앱 trace:
   `ios/Reports/Automation/20260724-090311-how-to-filter-open-candidate-010443-latest.jsonl`
 - `How-to-Filter` project-open 분석:
   `ios/Reports/Automation/20260724-090311-how-to-filter-open-candidate-010443-project-open-summary.json`
-- 이번 전체 줌:
-  `ios/Reports/BetaDeviceTest/20260724T-full-global-drag-010443-r3/beta-device-test.jsonl`
-- 이번 자막 편집:
-  `ios/Reports/BetaDeviceTest/20260724T-full-subtitle-010443/beta-device-test.jsonl`
-- 이번 클립 편집:
-  `ios/Reports/BetaDeviceTest/20260724T-full-clip-010443/beta-device-test.jsonl`
-- 최종 XCUI Automation Mode 초기화 실패:
-  `ios/Reports/BetaDeviceTest/20260724T-how-to-filter-project-open-final-010443-r2/connected-ipad-taption-ui-tests.json`
-- 직전 전체 줌:
-  `ios/Reports/BetaDeviceTest/20260724T-final-global-drag-010438/beta-device-test.jsonl`
-- 직전 자막 편집:
-  `ios/Reports/BetaDeviceTest/20260724T-final-subtitle-010438/beta-device-test.jsonl`
-- 직전 클립 편집:
-  `ios/Reports/BetaDeviceTest/20260724T-final-clip-010438/beta-device-test.jsonl`
-- 그 이전 전체 줌:
-  `ios/Reports/BetaDeviceTest/20260724T-final-global-drag-30m1000-010436/final-global-drag-30m1000-010436.jsonl`
-- 전체 줌 최고 기록:
-  `ios/Reports/BetaDeviceTest/20260723T-all-zoom-telemetry-batch-010428/beta-device-test.jsonl`
-- 0% 줌 p95 최고 기록:
-  `ios/Reports/BetaDeviceTest/20260723T-all-zoom-async-log-010427/beta-device-test.jsonl`
-- 자막 국소 splice 최고 기록:
-  `ios/Reports/BetaDeviceTest/20260723T-subtitle-performance-local-overlap-010415/beta-device-test.jsonl`
-- 클립 이동 최고 기록:
-  `ios/Reports/BetaDeviceTest/20260723T-clip-performance-direct-reorder-repeat-010421/beta-device-test.jsonl`
-- 리뷰 수정 집중 시뮬레이터 테스트:
-  `ios/Reports/ReviewFixes-Focused-Sim-010438-r2.xcresult`
-- 물리 iPad 전체 `TaptionTests`:
-  `ios/Reports/ReviewFixes-Full-TaptionTests-iPad-010438.xcresult`
 - 앱 내부 전체 기능 console:
   `ios/Reports/AllTaptionTests/20260724T0434Z-010438-full/console-current-lane-summary.json`
 - XCUI 자동화 모드 실패:

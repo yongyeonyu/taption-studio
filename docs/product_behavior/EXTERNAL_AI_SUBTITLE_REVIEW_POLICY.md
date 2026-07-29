@@ -87,9 +87,8 @@ turns the audit red, so keep these substrings intact:
 - `only after explicit user action`
 - `no provider key`
 
-Verified 2026-07-29: the audit runs green — all five gates
+The audit must report `status: pass` with all five gates
 (`policy_document_present`, `manual_srt_policy_documented`,
 `no_default_source_media_upload_contract`, `no_external_ai_provider_sdk_packages`,
-`no_external_ai_runtime_api_surface`) report `true` with zero findings, so no
-provider SDK, API-key literal, or external AI runtime surface exists in the app
-source today.
+`no_external_ai_runtime_api_surface`) `true` before release. Run it instead of
+quoting an older result.

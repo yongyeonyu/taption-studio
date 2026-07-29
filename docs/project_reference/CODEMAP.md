@@ -324,6 +324,47 @@ Platform seams stay in the UI layer:
 - `ios/Taption/Core/Engine/Policy/NLEClipTrimStagedInteractionPolicy.swift`
   - clip-edge selection, staged trim direction and commit policy
 
+### PlayheadShuttleOwner
+- `ios/Taption/UX/Release/TrackpadShuttleGesturePolicy.swift`
+  - pure shuttle rate ladder, precise-scrub slowdown and detent policy
+- `ios/Taption/UX/Release/TrackpadShuttleAudioPolicy.swift`
+  - audible-rate ceiling and silence-fallback policy for shuttle audio
+- `ios/Taption/UX/Release/PlayheadKnobShapePolicy.swift`
+  - knob shape per mode, shared by the red and green playhead beans
+- `ios/Taption/UI/Release/TrackpadShuttleController.swift`
+- `ios/Taption/UI/Release/TrackpadShuttleAudioPlayer.swift`
+  - AVPlayer rate seam; `setRate(_:time:atHostTime:)` requires a ready item and
+    a valid finite time, and fails to silence while frames keep moving
+- `ios/Taption/UI/Release/TimelinePlayheadKnobModeStore.swift`
+- `ios/Taption/UI/Release/PlayheadKnobActionPopupView.swift`
+
+### ProjectPersistenceOwner
+- `ios/Taption/Core/Common/Project/LocalAISSProjectStore.swift`
+  - managed-project listing; `managedProjectExtensions == ["fcpxml"]`
+- `ios/Taption/Core/Common/Project/TaptionFCPXMLProjectWriter.swift`
+  - canonical FCPXML plus the `<name>.assets/` sidecar tree
+    (`taption-project.json`, `manifest.json`, `project-settings.json`)
+- `ios/Taption/Core/Common/Project/AISSProject*AssetStore.swift` plus
+  `ios/Taption/Core/Common/Project/AISSProjectTimelineFrameSidecarStore.swift`
+  - waveform peak, VAD, source-subtitle and timeline-frame sidecar assets
+- `ios/Taption/Core/Common/Project/AISSProjectFinalTrackSaver.swift`
+  - imported desktop `.aissproj` `final.srt` save plus `자막백업/` backup
+- `ios/Taption/Core/Common/Project/HomeProjectPosterStore.swift`
+- `ios/Taption/UI/Release/ContentViewModel+HomePosterCapture.swift`
+  - exit-frame poster baked beside the sidecar so the home row survives a
+    missing media file
+- `ios/Taption/UI/Common/ProjectThumbnailProvider.swift`
+- `ios/Taption/UI/Common/HomeRecentProjectRowMetadata.swift`
+
+### ChapterOwner
+- `ios/Taption/Core/Common/Utilities/ChapterNavigationList.swift`
+- `ios/Taption/Core/Common/Utilities/ChapterMenuVisibilityContract.swift`
+- `ios/Taption/Core/Common/Utilities/YouTubeChapterExport.swift`
+- `ios/Taption/UI/Release/ChapterNavigationListPanelView.swift`
+- `ios/Taption/UI/Release/ContentViewModel+ChapterExport.swift`
+  - chapter list presentation and export; markers come from
+    `ios/Taption/UX/Release/TimelineMarkerStore.swift`
+
 ### TimelineDocumentOwner / EditorCommandOwner
 - `ios/Taption/UI/Release/EditorCanvasView+PlayheadEditCommands.swift`
   - transport scissors and hardware-keyboard clip edit routing

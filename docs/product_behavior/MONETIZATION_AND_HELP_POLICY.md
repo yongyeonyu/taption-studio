@@ -18,7 +18,8 @@
   `lumaTools`, `videoWithSubtitlesExport`, `customFontImport`, `speakerSettings`,
   `iconAlignment`)을 `.enabled`로 반환한다(오너 2026-07-21 확정).
   `internalSettings`만 internal build 한정 진단 표면이다
-  (`appEnvironment.isInternalBuild ? .enabled : .hidden`).
+  (`appEnvironment.supportsInternalBuildControls ? .enabled : .hidden` — 2026-07-30
+  재확인, 심볼명 `isInternalBuild`는 오기였다).
 - `ProductFeature` enum에는 위 8개 외에 구 `PremiumFeature`에서 병합된
   `speechRecognition` / `subtitleVideoExport` 2케이스가 더 있다. 이 둘은
   `FeatureAccessSnapshot`에 포함되지 않으므로 접근 판정 경로가 아니다
