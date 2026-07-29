@@ -20,9 +20,10 @@ final class VolumeSliderTrackUIView: UIView {
     var onDragBegan: (() -> Void)?
     var onDragEnded: ((Float) -> Void)?
 
-    /// Window에 추가된 제스처 (제거용)
-    private var windowPanGR: UIPanGestureRecognizer?
-    private var windowTapGR: UITapGestureRecognizer?
+    /// Window에 추가된 제스처 (제거용). 게터는 배타성 계약 테스트가
+    /// 실제 설치된 인식기의 설정을 검증할 수 있도록 internal.
+    private(set) var windowPanGR: UIPanGestureRecognizer?
+    private(set) var windowTapGR: UITapGestureRecognizer?
 
     // Track start volume when drag begins
     private var dragStartVolume: Float = 1.0
@@ -59,8 +60,15 @@ final class VolumeSliderTrackUIView: UIView {
         disableParentClipping()
 
         // 2. 제스처를 Window에 직접 추가 (SwiftUI 터치 체인 완전 우회)
+        // Owner 668: 볼륨 제스처는 배타적이다. `gestureRecognizerShouldBegin`이
+        // 슬라이더 내부에서 시작한 터치만 통과시키므로, 인식된 순간부터는 이
+        // 손가락을 다른 표면(타임라인 스크럽, ㄴ 핸들 윈도 팬, 스크롤 뷰)이
+        // 함께 소비하지 못하게 터치를 취소한다. 예전의
+        // `cancelsTouchesInView = false`는 볼륨을 움직이는 드래그를 아래
+        // 표면에도 그대로 흘려보내 자막 에디터가 따라 스크롤되는 누수를 만들었다.
         let pan = UIPanGestureRecognizer(target: self, action: #selector(handleWindowPan(_:)))
-        pan.cancelsTouchesInView = false
+        pan.cancelsTouchesInView =
+            VolumeSliderGestureExclusivityPolicy.cancelsTouchesInView
         pan.delaysTouchesBegan = false
         pan.delaysTouchesEnded = false
         pan.delegate = self
@@ -68,7 +76,8 @@ final class VolumeSliderTrackUIView: UIView {
         windowPanGR = pan
 
         let tap = UITapGestureRecognizer(target: self, action: #selector(handleWindowTap(_:)))
-        tap.cancelsTouchesInView = false
+        tap.cancelsTouchesInView =
+            VolumeSliderGestureExclusivityPolicy.cancelsTouchesInView
         tap.delegate = self
         window.addGestureRecognizer(tap)
         windowTapGR = tap
@@ -217,7 +226,16 @@ extension VolumeSliderTrackUIView: UIGestureRecognizerDelegate {
         _ gestureRecognizer: UIGestureRecognizer,
         shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
     ) -> Bool {
-        return true
+        // Owner 668: 볼륨 드래그는 배타적. 자기 형제 제스처(윈도 pan/tap은 같은
+        // 윈도 터치를 함께 관찰한다)와만 동시 인식하고, 그 외 어떤 제스처와도
+        // 같은 손가락을 나눠 갖지 않는다. 슬라이더 밖에서 시작한 터치는
+        // `gestureRecognizerShouldBegin`이 이 제스처를 실패시키므로 다른
+        // 표면의 정상 제스처에는 영향이 없다.
+        VolumeSliderGestureExclusivityPolicy.allowsSimultaneousRecognition(
+            isOtherRecognizerOwnedByVolumeSlider:
+                otherGestureRecognizer === windowPanGR
+                || otherGestureRecognizer === windowTapGR
+        )
     }
 
     /// pan/tap이 window에 직접 붙어 있어(위 didMoveToWindow) 손바닥이 화면 어디에 닿든

@@ -1,0 +1,223 @@
+import Testing
+import UIKit
+@testable import Taption
+
+/// Owner 668 input-leak contract: "볼륨 위젯을 움직이는데 자막에디터 스크롤이
+/// 따라 움직이네? 이건 별개라서 움직이면 안된다."
+///
+/// Two defects made the leak possible and both are pinned here:
+/// 1. The singleton window overlay was torn down by a stale slider instance's
+///    `onDisappear` right after the live instance installed it (device log:
+///    installed→uninstalled 24–128 ms apart on every layout-mode transition),
+///    leaving the widget shieldless. Install/uninstall is now ownership-token
+///    gated.
+/// 2. The volume recognizers ran with `cancelsTouchesInView = false` and a
+///    blanket `shouldRecognizeSimultaneouslyWith == true`, so the drag's
+///    touches kept flowing into surfaces beneath/around the widget (timeline
+///    scrub surfaces, the ㄴ handle's window pan, scroll views); a leaked
+///    scrub then center-followed the subtitle editor. Volume gestures are now
+///    exclusive.
+///
+/// The manager is a process singleton, so the suite is serialized and every
+/// test vacates ownership on exit.
+@MainActor
+@Suite(.serialized)
+struct VolumeSliderInputExclusivityTests {
+    private func vacateSharedOverlay() {
+        let manager = VolumeSliderWindowOverlayManager.shared
+        if let owner = manager.ownerToken {
+            manager.uninstall(owner: owner)
+        }
+    }
+
+    private func installShared(
+        owner: UUID,
+        claimsOwnership: Bool = true,
+        in window: UIWindow
+    ) {
+        VolumeSliderWindowOverlayManager.shared.install(
+            frame: CGRect(x: 376, y: 73, width: 26, height: 148),
+            trackHeight: 104,
+            verticalPadding: 6,
+            currentVolume: 0.5,
+            owner: owner,
+            claimsOwnership: claimsOwnership,
+            window: window
+        )
+    }
+
+    private func overlayView(in window: UIWindow) -> UIView? {
+        window.subviews.first {
+            $0.accessibilityIdentifier == "VolumeSliderWindowOverlay"
+        }
+    }
+
+    // MARK: - Exclusivity policy
+
+    @Test func volumeGesturePolicyIsExclusive() {
+        #expect(VolumeSliderGestureExclusivityPolicy.cancelsTouchesInView)
+        #expect(
+            VolumeSliderGestureExclusivityPolicy.allowsSimultaneousRecognition(
+                isOtherRecognizerOwnedByVolumeSlider: true
+            )
+        )
+        #expect(
+            !VolumeSliderGestureExclusivityPolicy.allowsSimultaneousRecognition(
+                isOtherRecognizerOwnedByVolumeSlider: false
+            )
+        )
+    }
+
+    // MARK: - Window overlay ownership
+
+    @Test func staleOwnerUninstallIsIgnoredAndCallbacksSurvive() {
+        vacateSharedOverlay()
+        defer { vacateSharedOverlay() }
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 1366, height: 1024))
+        let manager = VolumeSliderWindowOverlayManager.shared
+        let liveOwner = UUID()
+        let staleOwner = UUID()
+
+        installShared(owner: liveOwner, in: window)
+        #expect(manager.isInstalled)
+        #expect(manager.ownerToken == liveOwner)
+        var receivedVolume: Float?
+        manager.onVolumeChanged = { receivedVolume = $0 }
+
+        manager.uninstall(owner: staleOwner)
+
+        #expect(manager.isInstalled)
+        #expect(manager.ownerToken == liveOwner)
+        #expect(overlayView(in: window) != nil)
+        manager.onVolumeChanged?(0.25)
+        #expect(receivedVolume == 0.25)
+    }
+
+    @Test func currentOwnerUninstallTearsDownAndClearsCallbacks() {
+        vacateSharedOverlay()
+        defer { vacateSharedOverlay() }
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 1366, height: 1024))
+        let manager = VolumeSliderWindowOverlayManager.shared
+        let owner = UUID()
+
+        installShared(owner: owner, in: window)
+        manager.onVolumeChanged = { _ in }
+        manager.uninstall(owner: owner)
+
+        #expect(!manager.isInstalled)
+        #expect(manager.ownerToken == nil)
+        #expect(overlayView(in: window) == nil)
+        #expect(manager.onVolumeChanged == nil)
+    }
+
+    @Test func incomingInstanceTakesOverAndOutgoingTeardownIsIgnored() {
+        // The exact device-log sequence: incoming slider installs, outgoing
+        // slider's onDisappear fires afterwards. The overlay must survive.
+        vacateSharedOverlay()
+        defer { vacateSharedOverlay() }
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 1366, height: 1024))
+        let manager = VolumeSliderWindowOverlayManager.shared
+        let outgoing = UUID()
+        let incoming = UUID()
+
+        installShared(owner: outgoing, in: window)
+        installShared(owner: incoming, in: window)
+        #expect(manager.ownerToken == incoming)
+
+        manager.uninstall(owner: outgoing)
+
+        #expect(manager.isInstalled)
+        #expect(manager.ownerToken == incoming)
+        #expect(overlayView(in: window) != nil)
+    }
+
+    @Test func nonClaimingRefreshCannotStealLiveOwnership() {
+        vacateSharedOverlay()
+        defer { vacateSharedOverlay() }
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 1366, height: 1024))
+        let manager = VolumeSliderWindowOverlayManager.shared
+        let liveOwner = UUID()
+        let staleOwner = UUID()
+
+        installShared(owner: liveOwner, in: window)
+        installShared(owner: staleOwner, claimsOwnership: false, in: window)
+
+        #expect(manager.ownerToken == liveOwner)
+        #expect(manager.isInstalled)
+    }
+
+    @Test func nonClaimingRefreshHealsVacantOverlay() {
+        // A raced teardown leaves the overlay vacant; the surviving slider's
+        // next geometry refresh (claimsOwnership: false) must reinstall it.
+        vacateSharedOverlay()
+        defer { vacateSharedOverlay() }
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 1366, height: 1024))
+        let manager = VolumeSliderWindowOverlayManager.shared
+        let owner = UUID()
+
+        installShared(owner: owner, claimsOwnership: false, in: window)
+
+        #expect(manager.isInstalled)
+        #expect(manager.ownerToken == owner)
+        #expect(overlayView(in: window) != nil)
+    }
+
+    @Test func overlayPanCancelsTouchesAndRefusesForeignSimultaneity() throws {
+        vacateSharedOverlay()
+        defer { vacateSharedOverlay() }
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 1366, height: 1024))
+        let manager = VolumeSliderWindowOverlayManager.shared
+
+        installShared(owner: UUID(), in: window)
+        let overlay = try #require(overlayView(in: window))
+        let pan = try #require(
+            overlay.gestureRecognizers?.compactMap { $0 as? UIPanGestureRecognizer }.first
+        )
+
+        #expect(pan.cancelsTouchesInView)
+
+        let foreignPan = UIPanGestureRecognizer()
+        #expect(
+            manager.gestureRecognizer(
+                pan, shouldRecognizeSimultaneouslyWith: foreignPan
+            ) == false
+        )
+        let siblingOnOverlay = UITapGestureRecognizer()
+        overlay.addGestureRecognizer(siblingOnOverlay)
+        #expect(
+            manager.gestureRecognizer(
+                pan, shouldRecognizeSimultaneouslyWith: siblingOnOverlay
+            )
+        )
+    }
+
+    // MARK: - Track view window gestures
+
+    @Test func trackViewWindowGesturesAreExclusive() throws {
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 1366, height: 1024))
+        let trackView = VolumeSliderTrackUIView(
+            frame: CGRect(x: 376, y: 73, width: 20, height: 162)
+        )
+        window.addSubview(trackView)
+        defer { trackView.removeFromSuperview() }
+
+        let pan = try #require(trackView.windowPanGR)
+        let tap = try #require(trackView.windowTapGR)
+        #expect(pan.cancelsTouchesInView)
+        #expect(tap.cancelsTouchesInView)
+
+        // Own siblings may recognize together; any foreign recognizer may not.
+        #expect(
+            trackView.gestureRecognizer(pan, shouldRecognizeSimultaneouslyWith: tap)
+        )
+        #expect(
+            trackView.gestureRecognizer(tap, shouldRecognizeSimultaneouslyWith: pan)
+        )
+        let foreignPan = UIPanGestureRecognizer()
+        #expect(
+            trackView.gestureRecognizer(
+                pan, shouldRecognizeSimultaneouslyWith: foreignPan
+            ) == false
+        )
+    }
+}

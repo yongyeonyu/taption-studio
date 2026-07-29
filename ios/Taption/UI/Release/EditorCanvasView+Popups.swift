@@ -1134,8 +1134,6 @@ extension EditorCanvasView {
                     showsVideoWithSubtitlesExport: featureAccessSnapshot.videoWithSubtitlesExport.isVisible,
                     showsCustomFontImport: featureAccessSnapshot.customFontImport.isVisible,
                     showsIconAlignment: featureAccessSnapshot.iconAlignment.isVisible,
-                    currentVideoName: videoState.sourceName,
-                    currentVideoResolution: videoState.resolution,
                     isSubtitleVideoExportInProgress: isSubtitleVideoExportInProgress,
                     subtitleVideoExportOperation: subtitleVideoExportOperation,
                     showsUHD: true,

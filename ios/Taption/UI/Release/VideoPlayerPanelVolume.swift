@@ -352,6 +352,13 @@ struct VerticalVolumeSlider: View {
     @State private var isDraggingVolume = false
     @State private var isKeyboardPreservingTouchActive = false
     @State private var lastAudibleVolume = VideoVolumeMuteTogglePolicy.defaultRestoreVolume
+    /// Owner 668: the overlay manager is a singleton but two slider instances
+    /// coexist across every layout-mode transition. This per-identity token
+    /// makes install/uninstall ownership explicit, so the outgoing instance's
+    /// `onDisappear` can no longer tear down the overlay the incoming instance
+    /// just installed (the device log showed installed→uninstalled 24 ms apart,
+    /// leaving the live slider shieldless and its callbacks nilled).
+    @State private var overlayOwnerToken = UUID()
 
     private var volumeSliderInteractionHeight: CGFloat {
         volumeTrackHeight + volumeSliderTrackVerticalPadding * 2
@@ -411,42 +418,62 @@ struct VerticalVolumeSlider: View {
             GeometryReader { geo in
                 Color.clear
                     .onAppear {
-                        let globalFrame = geo.frame(in: .global)
-                        VolumeSliderWindowOverlayManager.shared.install(
-                            frame: globalFrame,
-                            trackHeight: volumeTrackHeight,
-                            verticalPadding: volumeSliderTrackVerticalPadding,
-                            currentVolume: volume
+                        installWindowOverlay(
+                            frame: geo.frame(in: .global),
+                            claimsOwnership: true
                         )
-                        VolumeSliderWindowOverlayManager.shared.onDragBegan = {
-                            applyVolumeInteractionStart()
-                        }
-                        VolumeSliderWindowOverlayManager.shared.onVolumeChanged = { newVolume in
-                            applyVolume(newVolume)
-                        }
-                        VolumeSliderWindowOverlayManager.shared.onDragEnded = { finalVolume in
-                            applyVolume(finalVolume)
-                            finalizeDragDirect()
-                        }
                     }
                     .onChange(of: geo.frame(in: .global)) { _, newFrame in
-                        if VolumeSliderWindowOverlayManager.shared.isInstalled {
-                            VolumeSliderWindowOverlayManager.shared.install(
-                                frame: newFrame,
-                                trackHeight: volumeTrackHeight,
-                                verticalPadding: volumeSliderTrackVerticalPadding,
-                                currentVolume: volume
-                            )
-                        }
+                        // Unconditional refresh: for the current owner this is a
+                        // frame update; for a vacant overlay (a raced teardown
+                        // during a mode transition) it reinstalls the shield and
+                        // rebinds the callbacks the teardown nilled. It never
+                        // steals a live foreign owner's overlay
+                        // (claimsOwnership: false).
+                        installWindowOverlay(
+                            frame: newFrame,
+                            claimsOwnership: false
+                        )
                     }
             }
         )
         .onDisappear {
             endKeyboardPreservingTouchIfNeeded()
-            VolumeSliderWindowOverlayManager.shared.uninstall()
+            // Token-gated: tears down only while this instance still owns the
+            // overlay. When a replacement slider already installed with its own
+            // token (mode transition), this is logged and ignored instead of
+            // stripping the live slider's shield and callbacks.
+            VolumeSliderWindowOverlayManager.shared.uninstall(owner: overlayOwnerToken)
         }
         .onChange(of: volume) { _, newValue in
             VolumeSliderWindowOverlayManager.shared.setVolume(newValue)
+        }
+    }
+
+    /// Installs (or refreshes) the window overlay for this slider identity and,
+    /// only while this identity owns the overlay, (re)binds the drag callbacks.
+    /// Binding is ownership-gated so a non-claiming refresh from a transitioning
+    /// stale instance can never hijack the live owner's callbacks.
+    private func installWindowOverlay(frame: CGRect, claimsOwnership: Bool) {
+        let manager = VolumeSliderWindowOverlayManager.shared
+        manager.install(
+            frame: frame,
+            trackHeight: volumeTrackHeight,
+            verticalPadding: volumeSliderTrackVerticalPadding,
+            currentVolume: volume,
+            owner: overlayOwnerToken,
+            claimsOwnership: claimsOwnership
+        )
+        guard manager.ownerToken == overlayOwnerToken else { return }
+        manager.onDragBegan = {
+            applyVolumeInteractionStart()
+        }
+        manager.onVolumeChanged = { newVolume in
+            applyVolume(newVolume)
+        }
+        manager.onDragEnded = { finalVolume in
+            applyVolume(finalVolume)
+            finalizeDragDirect()
         }
     }
 
