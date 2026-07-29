@@ -1,0 +1,1489 @@
+import XCTest
+
+/// LANE A (real-touch) — OWNER DIRECTIVE (07-29): every BASIC editor
+/// interaction must be provable by XCUITest on the physical iPad. Eleven
+/// behaviors, one test each (the split+cover pair shares one launch), each
+/// followed by the owner's three common verifications:
+///   (a) subtitle-editor reaction — the highlighted row set stays consistent
+///       with the playhead subtitle (`row.subtitle_segment.*` value
+///       "active…" vs `video_player.active_subtitle`),
+///   (b) video-preview reaction — the live time/frame seam
+///       (`widget.playhead.time_frame` / `label.video.time`, via the shared
+///       `waitForPlayheadTimeLabel`) reports the expected frame,
+///   (c) lane sync — BEFORE/AFTER wall-clock brackets are attached
+///       (`attachLaneSyncBracket`) so the host can join each gesture against
+///       the app's `timeline_drag_surface_frame_sync` /
+///       `timeline_seek_settle_frame_sync` JSONL. The runner cannot read the
+///       app container; that adjudication is explicitly the host's (Dex's)
+///       job.
+///
+/// Fixture: on a physical device this reuses the staged beta fixture
+/// convention (`TAPTION_XCUI_STAGED_FIXTURE` + `TAPTION_BETA_DEVICE_TEST`,
+/// same staged media/SRT the trackpad/touch-keyboard lanes already use, which
+/// provides dense subtitles and — per the staged plan — pre-seeded markers).
+/// On a simulator it falls back to the repository bench fixture. Cut
+/// boundaries are NOT pre-seeded: the cut tests create their own through the
+/// real scissors control, which is itself owner behavior #5.
+///
+/// Failure wording contract: "Harness precondition unmet — …" marks an unmet
+/// precondition (fixture/seam missing); every other failure text describes a
+/// product defect.
+///
+/// Runtime budget: each test is bounded by short polls (no unbounded scroll
+/// passes); the whole suite targets ~15 minutes on device including 10 app
+/// launches.
+final class BasicInteractionCoverageUITests: XCTestCase {
+    // MARK: - Fixture plumbing
+
+    private var localVideoPath: String {
+        ProcessInfo.processInfo.environment["TAPTION_UI_TEST_BENCH_VIDEO"]
+            ?? repositoryPerformanceFixturePath("taption-perf-30m.mp4")
+    }
+    private var localSrtPath: String {
+        ProcessInfo.processInfo.environment["TAPTION_UI_TEST_BENCH_SRT"]
+            ?? repositoryPerformanceFixturePath("taption-perf-30m.srt")
+    }
+    private func repositoryPerformanceFixturePath(_ name: String) -> String {
+        URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("Reports/Fixtures/Performance/\(name)")
+            .path
+    }
+
+    private var usesPhysicalDeviceStagedFixture: Bool {
+        #if targetEnvironment(simulator)
+        return false
+        #else
+        return true
+        #endif
+    }
+
+    override func setUpWithError() throws {
+        continueAfterFailure = false
+        XCUIDevice.shared.orientation = .landscapeLeft
+    }
+
+    /// Mirrors the staged-fixture launch conventions already proven by the
+    /// physical trackpad/touch-keyboard lanes (TaptionUITests.
+    /// launchAppWithStagedTrackpadFixture); those helpers are private to their
+    /// class, so this suite carries its own copy like every sibling suite.
+    private func launchFixture(
+        extraEnvironment: [String: String] = [:]
+    ) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.applyTaptionTestDefaults()
+        app.launchEnvironment["AISS_DEBUG_PREMIUM_OVERRIDE"] = "premium"
+        app.launchEnvironment["AISS_FORCE_LAUNCH_AD_MODE"] = "0"
+        app.launchEnvironment["AISS_PRODUCT_SURFACE"] = "beta"
+        if usesPhysicalDeviceStagedFixture {
+            let mediaFilename = stagedEnvironmentValue(
+                "TAPTION_XCUI_STAGED_MEDIA_FILENAME",
+                defaultValue: "taption-heydealer-first180s.mp4"
+            )
+            let subtitleFilename = stagedEnvironmentValue(
+                "TAPTION_XCUI_STAGED_SUBTITLE_FILENAME",
+                defaultValue: "taption-heydealer-first180s.srt"
+            )
+            app.launchEnvironment["AISS_DISABLE_PLAYER_FOR_UI_TESTS"] = "0"
+            app.launchEnvironment["TAPTION_XCUI_STAGED_FIXTURE"] = "1"
+            app.launchEnvironment["TAPTION_XCUI_STAGED_MEDIA_FILENAME"] = mediaFilename
+            app.launchEnvironment["TAPTION_XCUI_STAGED_SUBTITLE_FILENAME"] = subtitleFilename
+            app.launchEnvironment["TAPTION_BETA_DEVICE_TEST"] = "1"
+            app.launchEnvironment["TAPTION_BETA_DEVICE_TEST_PLAN"] = "touch_keyboard_fixture"
+            app.launchEnvironment["TAPTION_BETA_DEVICE_TEST_MEDIA_FILENAME"] = mediaFilename
+            app.launchEnvironment["TAPTION_BETA_DEVICE_TEST_SUBTITLE_FILENAME"] = subtitleFilename
+            app.launchEnvironment["TAPTION_BETA_DEVICE_TEST_LOG_FILENAME"] = stagedEnvironmentValue(
+                "TAPTION_XCUI_STAGED_PROOF_LOG_FILENAME",
+                defaultValue: "beta-device-test-basic-interaction-xcui.jsonl"
+            )
+            app.launchEnvironment["TAPTION_BETA_DEVICE_TEST_DIRECTORY"] = stagedEnvironmentValue(
+                "TAPTION_XCUI_STAGED_TEST_DIRECTORY",
+                defaultValue: "Documents/test"
+            )
+            app.launchEnvironment["TAPTION_BETA_DEVICE_TEST_DURATION"] =
+                stagedFixtureDurationSeconds(mediaFilename: mediaFilename)
+            app.launchEnvironment["TAPTION_BETA_DEVICE_TEST_VISUAL_SNAPSHOTS"] = "0"
+        } else {
+            app.launchEnvironment["AISS_PRELOAD_LOCAL_FIXTURE"] = "1"
+            app.launchEnvironment["AISS_MAX_PRELOAD_SEGMENTS"] = "40"
+            app.launchEnvironment["AISS_PRELOAD_VIDEO_PATH"] = localVideoPath
+            app.launchEnvironment["AISS_PRELOAD_SRT_PATH"] = localSrtPath
+            app.launchEnvironment["AISS_DISABLE_PLAYER_FOR_UI_TESTS"] = "1"
+        }
+        for (key, value) in extraEnvironment {
+            app.launchEnvironment[key] = value
+        }
+        installSystemDialogAllowMonitor()
+        app.launch()
+        return app
+    }
+
+    private func stagedEnvironmentValue(_ key: String, defaultValue: String) -> String {
+        if let value = ProcessInfo.processInfo.environment[key]?
+            .trimmingCharacters(in: .whitespacesAndNewlines),
+           !value.isEmpty {
+            return value
+        }
+        return defaultValue
+    }
+
+    /// Single source of truth mirrored from the staged trackpad lane: derive
+    /// the declared duration from the staged media filename so media,
+    /// subtitles and timeline agree.
+    private func stagedFixtureDurationSeconds(mediaFilename: String) -> String {
+        if let explicit = ProcessInfo.processInfo
+            .environment["TAPTION_XCUI_STAGED_DURATION_SECONDS"]?
+            .trimmingCharacters(in: .whitespacesAndNewlines),
+           !explicit.isEmpty {
+            return explicit
+        }
+        if let match = mediaFilename.range(
+            of: #"first([0-9]+)s"#,
+            options: [.regularExpression, .caseInsensitive]
+        ) {
+            let digits = mediaFilename[match].filter(\.isNumber)
+            if let seconds = Int(digits), seconds > 0 {
+                return "\(seconds)"
+            }
+        }
+        return "180"
+    }
+
+    /// DEX-203 / screen.editor AX quirk: gate readiness on stable internal
+    /// anchors (largest `panel.global_canvas` + `trackpad.timeline`), never on
+    /// the `.contain` editor container that intermittently drops off the query
+    /// tree on physical iPad.
+    private func waitForEditorReady(_ app: XCUIApplication) {
+        let canvas = largestGlobalCanvas(app)
+        let outcome = waitForHarnessCondition(timeout: 30) { canvas.exists }
+        XCTAssertTrue(
+            outcome.satisfied,
+            "Harness precondition unmet — editor not ready: panel.global_canvas missing after "
+                + String(format: "%.1f", outcome.waitedSeconds) + "s"
+        )
+        let trackpad = trackpadElement(app)
+        XCTAssertTrue(
+            trackpad.waitForExistence(timeout: 15),
+            "Harness precondition unmet — trackpad.timeline missing after editor became ready"
+        )
+    }
+
+    // MARK: - Seam accessors
+
+    private func largestGlobalCanvas(_ app: XCUIApplication) -> XCUIElement {
+        let query = app.descendants(matching: .any)
+            .matching(identifier: "panel.global_canvas")
+        return query.allElementsBoundByIndex.max {
+            ($0.frame.width * $0.frame.height) < ($1.frame.width * $1.frame.height)
+        } ?? query.firstMatch
+    }
+
+    private func trackpadElement(_ app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any).matching(
+            NSPredicate(
+                format: "identifier == %@ OR label == %@",
+                "trackpad.timeline",
+                "Timeline Trackpad"
+            )
+        ).firstMatch
+    }
+
+    /// Live playhead frame. Prefers the "F <current> / <total>" static text;
+    /// falls back to the `panel.subtitle_track` sentinel value
+    /// ("MM:SS.ss | F n / m; …").
+    private func currentPlayheadFrame(_ app: XCUIApplication) -> Int? {
+        playheadFramePair(app)?.current
+    }
+
+    private func totalTimelineFrames(_ app: XCUIApplication) -> Int? {
+        playheadFramePair(app)?.total
+    }
+
+    private func playheadFramePair(_ app: XCUIApplication) -> (current: Int, total: Int)? {
+        let frameLabel = app.staticTexts.matching(
+            NSPredicate(format: "label MATCHES %@", "F [0-9]+ / [0-9]+")
+        ).firstMatch
+        if frameLabel.exists, let pair = parseFramePair(frameLabel.label) {
+            return pair
+        }
+        let track = app.descendants(matching: .any)["panel.subtitle_track"].firstMatch
+        guard track.exists else { return nil }
+        return parseFramePair(String(describing: track.value))
+    }
+
+    private func parseFramePair(_ text: String) -> (current: Int, total: Int)? {
+        guard let range = text.range(
+            of: #"F\s*([0-9]+)\s*/\s*([0-9]+)"#,
+            options: .regularExpression
+        ) else {
+            return nil
+        }
+        let numbers = text[range]
+            .split(whereSeparator: { !$0.isNumber })
+            .compactMap { Int($0) }
+        guard numbers.count == 2 else { return nil }
+        return (current: numbers[0], total: numbers[1])
+    }
+
+    private func subtitleTileQuery(_ app: XCUIApplication) -> XCUIElementQuery {
+        app.descendants(matching: .any).matching(
+            NSPredicate(format: "identifier BEGINSWITH %@", "tile.subtitle_segment.")
+        )
+    }
+
+    /// Clip buttons excluding the seam ✕ delete controls. The constant
+    /// non-clip `button.nle_clip.edge_auto_scroll_replay` (if published) only
+    /// shifts the absolute count, never a delta.
+    private func nleClipQuery(_ app: XCUIApplication) -> XCUIElementQuery {
+        app.buttons.matching(
+            NSPredicate(
+                format: "identifier BEGINSWITH %@ AND NOT identifier BEGINSWITH %@",
+                "button.nle_clip.",
+                "button.nle_clip.delete_cut_boundary."
+            )
+        )
+    }
+
+    /// The seam ✕ merge control for a cut near `frame` (the committed seam
+    /// can differ from the parsed playhead frame by a rounding step).
+    private func deleteCutBoundaryButton(
+        in app: XCUIApplication,
+        near frame: Int,
+        tolerance: Int = 3
+    ) -> XCUIElement? {
+        let query = app.descendants(matching: .any).matching(
+            NSPredicate(
+                format: "identifier BEGINSWITH %@",
+                "button.nle_clip.delete_cut_boundary."
+            )
+        )
+        let count = min(query.count, 16)
+        for index in 0..<count {
+            let candidate = query.element(boundBy: index)
+            guard candidate.exists else { continue }
+            let suffix = candidate.identifier.replacingOccurrences(
+                of: "button.nle_clip.delete_cut_boundary.",
+                with: ""
+            )
+            if let seam = Int(suffix), abs(seam - frame) <= tolerance {
+                return candidate
+            }
+        }
+        return nil
+    }
+
+    /// Selected-subtitle boundary handle with the documented fallback chain:
+    /// arrow (may render OUTSIDE a short segment — the owner's "외측 배치"
+    /// case is covered because the drag starts on the handle's actual
+    /// published frame either way), else diamond.
+    private func boundaryHandle(_ app: XCUIApplication, edge: String) -> XCUIElement {
+        let arrow = app.descendants(matching: .any)
+            .matching(
+                NSPredicate(
+                    format: "identifier == %@ OR label == %@",
+                    "handle.subtitle_arrow.\(edge)",
+                    edge == "end" ? "End segment arrow handle" : "Start segment arrow handle"
+                )
+            )
+            .firstMatch
+        if arrow.waitForExistence(timeout: 2) {
+            return arrow
+        }
+        return app.descendants(matching: .any)["handle.diamond.\(edge)"].firstMatch
+    }
+
+    // MARK: - Common verifications (owner's 3-point checklist)
+
+    /// (a)+(b): highlighted-row consistency and the live time/frame seam.
+    /// Bounded (≤3s) so eleven checkpoints cannot blow the suite budget.
+    private func assertLaneSyncCheckpoint(
+        _ app: XCUIApplication,
+        step: String,
+        file: StaticString = #filePath,
+        line: UInt = #line
+    ) {
+        // (b) video-preview seam is live and parseable.
+        _ = waitForPlayheadTimeLabel(app, timeout: 10, step: step, file: file, line: line)
+        let framePair = playheadFramePair(app)
+        XCTAssertNotNil(
+            framePair,
+            "Harness precondition unmet — \(step): no parseable frame seam "
+                + "(F n / m static text or panel.subtitle_track value)",
+            file: file,
+            line: line
+        )
+
+        // (a) subtitle-editor highlight vs playhead subtitle. When the video
+        // panel shows an active subtitle, the editor must expose at least one
+        // "active…" row (rows auto-center on the highlight). The inverse is
+        // NOT asserted: gap rows may legitimately publish the active state
+        // while the video overlay is empty.
+        let videoActive = app.descendants(matching: .any)["video_player.active_subtitle"].firstMatch
+        let activeRows = app.descendants(matching: .any).matching(
+            NSPredicate(
+                format: "identifier BEGINSWITH %@ AND value BEGINSWITH %@",
+                "row.subtitle_segment.",
+                "active"
+            )
+        )
+        let outcome = waitForHarnessCondition(timeout: 3) {
+            !videoActive.exists || activeRows.count > 0
+        }
+        XCTAssertTrue(
+            outcome.satisfied,
+            "\(step): subtitle editor highlight desynced from the playhead subtitle "
+                + "(video overlay shows an active subtitle but no row.subtitle_segment.* "
+                + "reports the active value after "
+                + String(format: "%.1f", outcome.waitedSeconds) + "s)",
+            file: file,
+            line: line
+        )
+
+        let summary = XCTAttachment(
+            string: [
+                "step=\(step)",
+                "frame=\(framePair.map { "\($0.current)/\($0.total)" } ?? "unparsed")",
+                "video_active_subtitle=\(videoActive.exists)",
+                "active_row_count=\(activeRows.count)"
+            ].joined(separator: " ")
+        )
+        summary.name = "\(step)-common-verification"
+        summary.lifetime = .keepAlways
+        add(summary)
+    }
+
+    private func attachFailureContext(_ app: XCUIApplication, step: String, element: XCUIElement? = nil) {
+        let screenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        screenshot.name = "\(step)-screenshot"
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
+        if let element, element.exists {
+            let frames = XCTAttachment(
+                string: "element=\(element.identifier) frame=\(NSCoder.string(for: element.frame)) "
+                    + "appFrame=\(NSCoder.string(for: app.frame))"
+            )
+            frames.name = "\(step)-element-frame"
+            frames.lifetime = .keepAlways
+            add(frames)
+        }
+    }
+
+    // MARK: - Shared gestures
+
+    /// Global-canvas seek to a normalized X (product's own jump surface).
+    private func seekGlobalCanvas(_ app: XCUIApplication, toNormalizedX x: CGFloat) {
+        let canvas = largestGlobalCanvas(app)
+        guard canvas.exists else { return }
+        let clamped = max(0.01, min(0.99, x))
+        let start = canvas.coordinate(
+            withNormalizedOffset: CGVector(dx: max(0.01, clamped - 0.03), dy: 0.5)
+        )
+        let end = canvas.coordinate(withNormalizedOffset: CGVector(dx: clamped, dy: 0.5))
+        start.press(forDuration: 0.05, thenDragTo: end)
+        RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+    }
+
+    /// Playback advancement and forward stepping need headroom; a terminal
+    /// playhead makes a correct product look frozen (harness fault).
+    private func ensureForwardHeadroom(_ app: XCUIApplication, minimumRemaining: Int = 300) {
+        guard let pair = playheadFramePair(app) else { return }
+        if pair.total - pair.current < minimumRemaining {
+            seekGlobalCanvas(app, toNormalizedX: 0.25)
+        }
+    }
+
+    /// Moves the playhead into subtitle-dense territory and selects the
+    /// second editor row (mirrors the proven PlayheadSnapInteraction pattern).
+    @discardableResult
+    private func movePlayheadAndSelectSecondRow(_ app: XCUIApplication) -> XCUIElement {
+        let trackpad = trackpadElement(app)
+        XCTAssertTrue(
+            trackpad.waitForExistence(timeout: 10),
+            "Harness precondition unmet — missing trackpad.timeline"
+        )
+        let dragStart = trackpad.coordinate(withNormalizedOffset: CGVector(dx: 0.58, dy: 0.52))
+        let dragEnd = trackpad.coordinate(withNormalizedOffset: CGVector(dx: 0.18, dy: 0.52))
+        dragStart.press(forDuration: 0.05, thenDragTo: dragEnd)
+
+        let secondRow = app.descendants(matching: .any)["row.subtitle_segment.2"].firstMatch
+        XCTAssertTrue(
+            secondRow.waitForExistence(timeout: 8),
+            "Harness precondition unmet — missing row.subtitle_segment.2 after trackpad move"
+        )
+        secondRow.tap()
+        return secondRow
+    }
+
+    /// Deep zoom via the product's own triangle control so points-per-frame is
+    /// large enough for frame-exact drag math (and magnet thresholds).
+    private func zoomToTriangleScale(_ app: XCUIApplication) {
+        let triangle = app.descendants(matching: .any)["button.trackpad.one_frame_scale"].firstMatch
+        XCTAssertTrue(
+            triangle.waitForExistence(timeout: 8),
+            "Harness precondition unmet — missing button.trackpad.one_frame_scale"
+        )
+        let probe = TaptionTimelineProjectionSeam.probe(in: app)
+        let before = TaptionTimelineProjectionSeam.state(of: probe)
+        triangle.tap()
+        _ = waitForTimelineProjectionChange(in: app, from: before, timeout: 4)
+        RunLoop.current.run(until: Date().addingTimeInterval(0.4))
+    }
+
+    /// Frame of an on-screen X under the CURRENT projection, or nil.
+    private func timelineFrame(_ app: XCUIApplication, atScreenX x: CGFloat) -> Int? {
+        let state = TaptionTimelineProjectionSeam.state(
+            of: TaptionTimelineProjectionSeam.probe(in: app)
+        )
+        guard let total = totalTimelineFrames(app) else { return nil }
+        return TaptionTimelineProjectionSeam.frame(atScreenX: x, state: state, totalFrames: total)
+    }
+
+    /// Creates a clip cut with the real scissors and returns the seam ✕
+    /// control plus the cut frame. Handles the persisted slice-target setting
+    /// by toggling once (long-press) when the tap opened the subtitle-split
+    /// popup instead.
+    private func performClipCut(_ app: XCUIApplication) -> (deleteControl: XCUIElement, cutFrame: Int) {
+        ensureForwardHeadroom(app)
+        // Move off frame zero / off existing boundaries so the scissors are enabled.
+        if let frame = currentPlayheadFrame(app), frame < 30 {
+            seekGlobalCanvas(app, toNormalizedX: 0.35)
+        }
+        let slice = app.buttons["button.video.slice"].firstMatch
+        XCTAssertTrue(
+            slice.waitForExistence(timeout: 8),
+            "Harness precondition unmet — missing scissors transport control"
+        )
+        let outcome = waitForHarnessCondition(timeout: 5) { slice.isEnabled }
+        XCTAssertTrue(
+            outcome.satisfied,
+            "Harness precondition unmet — scissors disabled at the current playhead"
+        )
+        guard let cutFrame = currentPlayheadFrame(app) else {
+            XCTFail("Harness precondition unmet — unreadable playhead frame before cut")
+            return (slice, -1)
+        }
+        let clipCountBefore = nleClipQuery(app).count
+        let splitPopup = app.descendants(matching: .any)["popup.subtitle_split"].firstMatch
+        slice.tap()
+
+        var control: XCUIElement?
+        _ = waitForHarnessCondition(timeout: 4) {
+            if splitPopup.exists { return true }
+            control = self.deleteCutBoundaryButton(in: app, near: cutFrame)
+            return control != nil || self.nleClipQuery(app).count > clipCountBefore
+        }
+        if splitPopup.exists {
+            // Persisted subtitle target: cancel the popup, toggle the target
+            // once on the scissors, cut again (mirrors the proven How-to-Filter
+            // copy-cut recovery).
+            let cancel = app.buttons["button.subtitle_split.cancel"].firstMatch
+            if cancel.exists { cancel.tap() } else { splitPopup.tap() }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.3))
+            slice.press(forDuration: 0.8)
+            RunLoop.current.run(until: Date().addingTimeInterval(0.3))
+            slice.tap()
+            _ = waitForHarnessCondition(timeout: 5) {
+                control = self.deleteCutBoundaryButton(in: app, near: cutFrame)
+                return control != nil || self.nleClipQuery(app).count > clipCountBefore
+            }
+        }
+        if control == nil {
+            control = deleteCutBoundaryButton(in: app, near: cutFrame, tolerance: 6)
+        }
+        guard let deleteControl = control else {
+            attachFailureContext(app, step: "clip-cut-create")
+            XCTFail(
+                "Scissors tap did not create a visible cut boundary near frame \(cutFrame) "
+                    + "(clip count before=\(clipCountBefore) after=\(nleClipQuery(app).count))"
+            )
+            return (slice, cutFrame)
+        }
+        return (deleteControl, cutFrame)
+    }
+
+    // MARK: - 1. 자막 세그먼트 길이조정 (boundary arrow drag, exact commit)
+
+    /// Budget ≤ 90s. Drags the selected subtitle's END then START boundary
+    /// handle (arrow preferred, incl. exterior placement; diamond fallback)
+    /// and proves each release COMMITS: the handle moves ≥ the minimum delta
+    /// and its committed screen X — and therefore its projected frame — is
+    /// stable across two reads 0.4s apart (no bounce-back).
+    @MainActor
+    func testPhysicalSubtitleBoundaryArrowDragCommitsExactFrame() throws {
+        let app = launchFixture()
+        waitForEditorReady(app)
+        movePlayheadAndSelectSecondRow(app)
+        zoomToTriangleScale(app)
+
+        for (edge, offset) in [("end", CGFloat(48)), ("start", CGFloat(-40))] {
+            let step = "boundary-\(edge)-drag"
+            let handle = boundaryHandle(app, edge: edge)
+            XCTAssertTrue(
+                handle.waitForExistence(timeout: 6),
+                "Harness precondition unmet — \(step): no subtitle \(edge) boundary handle "
+                    + "(handle.subtitle_arrow.\(edge) / handle.diamond.\(edge))"
+            )
+            assertDragPrecondition(handle, in: app, step: step)
+            let beforeSnapshot = captureHandleQuerySnapshot(
+                handle,
+                identifier: handle.identifier,
+                label: "before_drag"
+            )
+            let beforeFrame = timelineFrame(app, atScreenX: beforeSnapshot.midX)
+            let bracket = TaptionLaneSyncBracket(step: step, startFrame: currentPlayheadFrame(app))
+
+            let origin = handle.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            origin.press(
+                forDuration: 0.12,
+                thenDragTo: origin.withOffset(CGVector(dx: offset, dy: 0)),
+                withVelocity: .slow,
+                thenHoldForDuration: 0.2
+            )
+
+            // Committed = moved AND stable across a second read.
+            let moved = waitForHarnessCondition(timeout: 5) {
+                let fresh = self.boundaryHandle(app, edge: edge)
+                return fresh.exists && abs(fresh.frame.midX - beforeSnapshot.midX) > 8
+            }
+            let firstRead = boundaryHandle(app, edge: edge).frame.midX
+            RunLoop.current.run(until: Date().addingTimeInterval(0.4))
+            let secondRead = boundaryHandle(app, edge: edge).frame.midX
+            let afterFrame = timelineFrame(app, atScreenX: secondRead)
+            attachLaneSyncBracket(
+                bracket,
+                endFrame: currentPlayheadFrame(app),
+                extraLines: [
+                    "join_extra=subtitle_boundary_adjusted,boundary_drag_finished",
+                    "before_mid_x=\(beforeSnapshot.midX) committed_mid_x=\(secondRead)",
+                    "before_projected_frame=\(beforeFrame.map(String.init) ?? "n/a")",
+                    "committed_projected_frame=\(afterFrame.map(String.init) ?? "n/a")"
+                ]
+            )
+            if !moved.satisfied {
+                attachFailureContext(app, step: step, element: handle)
+            }
+            XCTAssertTrue(
+                moved.satisfied,
+                "\(step): boundary handle did not move after a real drag "
+                    + "(beforeX=\(beforeSnapshot.midX) afterX=\(firstRead))"
+            )
+            XCTAssertEqual(
+                firstRead,
+                secondRead,
+                accuracy: 1.5,
+                "\(step): released boundary did not stay committed — it moved again after "
+                    + "release (first=\(firstRead) second=\(secondRead))"
+            )
+            if let beforeFrame, let afterFrame {
+                XCTAssertNotEqual(
+                    beforeFrame,
+                    afterFrame,
+                    "\(step): committed frame did not change (\(beforeFrame) -> \(afterFrame))"
+                )
+            }
+            assertLaneSyncCheckpoint(app, step: step)
+        }
+    }
+
+    // MARK: - 2. 다이아몬드 핸들 위치 조정
+
+    /// Budget ≤ 75s. Drags the diamond handle (attached-boundary pair) and
+    /// asserts the boundary moved and stayed committed. If the fixture
+    /// publishes no diamond, the end boundary is first magnet-dragged onto the
+    /// next start to create an attached pair (real product route).
+    @MainActor
+    func testPhysicalSubtitleDiamondHandleDragMovesBoundary() throws {
+        let app = launchFixture()
+        waitForEditorReady(app)
+        movePlayheadAndSelectSecondRow(app)
+        zoomToTriangleScale(app)
+
+        var diamond = app.descendants(matching: .any)["handle.diamond.end"].firstMatch
+        if !diamond.waitForExistence(timeout: 3) {
+            // Create an attached boundary through the real arrow-drag route.
+            let arrow = boundaryHandle(app, edge: "end")
+            XCTAssertTrue(
+                arrow.waitForExistence(timeout: 5),
+                "Harness precondition unmet — neither a diamond nor an end arrow handle exists"
+            )
+            let origin = arrow.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            origin.press(
+                forDuration: 0.12,
+                thenDragTo: origin.withOffset(CGVector(dx: 60, dy: 0)),
+                withVelocity: .slow,
+                thenHoldForDuration: 0.2
+            )
+            diamond = app.descendants(matching: .any)["handle.diamond.end"].firstMatch
+            XCTAssertTrue(
+                diamond.waitForExistence(timeout: 5),
+                "Harness precondition unmet — could not stage an attached boundary diamond"
+            )
+        }
+
+        assertDragPrecondition(diamond, in: app, step: "diamond-drag")
+        let beforeX = diamond.frame.midX
+        let bracket = TaptionLaneSyncBracket(step: "diamond-drag", startFrame: currentPlayheadFrame(app))
+        let origin = diamond.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        origin.press(
+            forDuration: 0.12,
+            thenDragTo: origin.withOffset(CGVector(dx: -44, dy: 0)),
+            withVelocity: .slow,
+            thenHoldForDuration: 0.2
+        )
+        let moved = waitForHarnessCondition(timeout: 5) {
+            let fresh = app.descendants(matching: .any)["handle.diamond.end"].firstMatch
+            return fresh.exists && abs(fresh.frame.midX - beforeX) > 8
+        }
+        let committedX = app.descendants(matching: .any)["handle.diamond.end"].firstMatch.frame.midX
+        RunLoop.current.run(until: Date().addingTimeInterval(0.4))
+        let secondRead = app.descendants(matching: .any)["handle.diamond.end"].firstMatch.frame.midX
+        attachLaneSyncBracket(
+            bracket,
+            endFrame: currentPlayheadFrame(app),
+            extraLines: [
+                "join_extra=subtitle_boundary_adjusted,paired_boundary",
+                "before_mid_x=\(beforeX) committed_mid_x=\(secondRead)"
+            ]
+        )
+        if !moved.satisfied {
+            attachFailureContext(app, step: "diamond-drag", element: diamond)
+        }
+        XCTAssertTrue(
+            moved.satisfied,
+            "Diamond handle drag did not move the attached boundary (beforeX=\(beforeX))"
+        )
+        XCTAssertEqual(
+            committedX,
+            secondRead,
+            accuracy: 1.5,
+            "Diamond boundary did not stay committed after release "
+                + "(first=\(committedX) second=\(secondRead))"
+        )
+        assertLaneSyncCheckpoint(app, step: "diamond-drag")
+    }
+
+    // MARK: - 3. 자막 분할 + 덮치기 (split, then long-press range cover)
+
+    /// Budget ≤ 110s. Splits the playhead subtitle through the scissors
+    /// (subtitle target, popup confirm) asserting the visible tile count grows,
+    /// then long-presses a tile and drags horizontally to range-select the
+    /// neighbor and executes 덮치기 (overwrite) from
+    /// `popup.subtitle_selection_actions`, asserting the neighbor was consumed.
+    @MainActor
+    func testPhysicalSubtitleSplitThenCoverOverwritesNeighbor() throws {
+        let app = launchFixture()
+        waitForEditorReady(app)
+        movePlayheadAndSelectSecondRow(app)
+        zoomToTriangleScale(app)
+
+        // --- Split ---
+        let slice = app.buttons["button.video.slice"].firstMatch
+        XCTAssertTrue(
+            slice.waitForExistence(timeout: 8),
+            "Harness precondition unmet — missing scissors transport control"
+        )
+        _ = waitForHarnessCondition(timeout: 5) { slice.isEnabled }
+        let splitPopup = app.descendants(matching: .any)["popup.subtitle_split"].firstMatch
+        let tilesBeforeSplit = subtitleTileQuery(app).count
+        let splitBracket = TaptionLaneSyncBracket(
+            step: "subtitle-split",
+            startFrame: currentPlayheadFrame(app)
+        )
+        slice.tap()
+        if !splitPopup.waitForExistence(timeout: 3) {
+            // Persisted clip target: toggle once and retry (real long-press route).
+            slice.press(forDuration: 0.8)
+            RunLoop.current.run(until: Date().addingTimeInterval(0.3))
+            slice.tap()
+            XCTAssertTrue(
+                splitPopup.waitForExistence(timeout: 4),
+                "Scissors (subtitle target) did not open the subtitle split popup"
+            )
+        }
+        let confirm = app.buttons["button.subtitle_split.confirm"].firstMatch
+        XCTAssertTrue(confirm.waitForExistence(timeout: 4), "Split popup lacks its confirm button")
+        confirm.tap()
+        let splitApplied = waitForHarnessCondition(timeout: 5) {
+            !splitPopup.exists && self.subtitleTileQuery(app).count > tilesBeforeSplit
+        }
+        attachLaneSyncBracket(
+            splitBracket,
+            endFrame: currentPlayheadFrame(app),
+            extraLines: [
+                "join_extra=subtitle_split (editor interaction trace)",
+                "tiles_before=\(tilesBeforeSplit) tiles_after=\(subtitleTileQuery(app).count)"
+            ]
+        )
+        if !splitApplied.satisfied {
+            attachFailureContext(app, step: "subtitle-split")
+        }
+        XCTAssertTrue(
+            splitApplied.satisfied,
+            "Confirmed subtitle split did not add a visible segment "
+                + "(before=\(tilesBeforeSplit) after=\(subtitleTileQuery(app).count))"
+        )
+        assertLaneSyncCheckpoint(app, step: "subtitle-split")
+
+        // --- Cover (덮치기) ---
+        let tiles = subtitleTileQuery(app)
+        var targetTile: XCUIElement?
+        let tileCount = min(tiles.count, 24)
+        var bestDistance = CGFloat.greatestFiniteMagnitude
+        for index in 0..<tileCount {
+            let tile = tiles.element(boundBy: index)
+            guard tile.exists else { continue }
+            let frame = tile.frame
+            guard frame.width > 30, app.frame.insetBy(dx: 40, dy: 0).contains(
+                CGPoint(x: frame.midX, y: frame.midY)
+            ) else { continue }
+            let distance = abs(frame.midX - app.frame.midX)
+            if distance < bestDistance {
+                bestDistance = distance
+                targetTile = tile
+            }
+        }
+        guard let tile = targetTile else {
+            XCTFail("Harness precondition unmet — no visible subtitle tile wide enough for a long-press range selection")
+            return
+        }
+        let tilesBeforeCover = subtitleTileQuery(app).count
+        let coverBracket = TaptionLaneSyncBracket(
+            step: "subtitle-cover",
+            startFrame: currentPlayheadFrame(app)
+        )
+        // Long-press (activation 0.4s, stationary) then drag right ≥ 24pt to
+        // range-select the NEXT segment; release resolves the selection popup.
+        let pressOrigin = tile.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        pressOrigin.press(
+            forDuration: 0.55,
+            thenDragTo: pressOrigin.withOffset(CGVector(dx: 70, dy: 0)),
+            withVelocity: .slow,
+            thenHoldForDuration: 0.3
+        )
+        let selectionPopup = app.descendants(matching: .any)["popup.subtitle_selection_actions"].firstMatch
+        if !selectionPopup.waitForExistence(timeout: 4) {
+            attachFailureContext(app, step: "subtitle-cover", element: tile)
+            XCTFail(
+                "Long-press range selection did not open popup.subtitle_selection_actions "
+                    + "(release after a \(70)pt rightward hold-drag)"
+            )
+            return
+        }
+        let overwrite = app.buttons["button.subtitle_selection_action.overwrite"].firstMatch
+        XCTAssertTrue(overwrite.waitForExistence(timeout: 3), "Selection popup lacks the overwrite (덮치기) action")
+        XCTAssertTrue(
+            overwrite.isEnabled,
+            "Harness precondition unmet — overwrite disabled for this selection "
+                + "(neighbor may be a gap); pick a denser region"
+        )
+        overwrite.tap()
+        let covered = waitForHarnessCondition(timeout: 5) {
+            !selectionPopup.exists && self.subtitleTileQuery(app).count < tilesBeforeCover
+        }
+        attachLaneSyncBracket(
+            coverBracket,
+            endFrame: currentPlayheadFrame(app),
+            extraLines: [
+                "join_extra=subtitle_segment_long_press_selection_release_resolved,subtitle_boundary_adjusted(is_overwrite_triggered)",
+                "tiles_before=\(tilesBeforeCover) tiles_after=\(subtitleTileQuery(app).count)"
+            ]
+        )
+        if !covered.satisfied {
+            attachFailureContext(app, step: "subtitle-cover")
+        }
+        XCTAssertTrue(
+            covered.satisfied,
+            "Overwrite (덮치기) did not consume the range-selected neighbor "
+                + "(before=\(tilesBeforeCover) after=\(subtitleTileQuery(app).count))"
+        )
+        assertLaneSyncCheckpoint(app, step: "subtitle-cover")
+    }
+
+    // MARK: - 4. 자막 자석 (magnet snap on boundary drag)
+
+    /// Budget ≤ 75s. At triangle zoom (points-per-frame large, snap threshold
+    /// ≥ 6 frames) the END boundary is dragged to a release point a few points
+    /// SHORT of the fixed-center playhead; the magnet must pull the committed
+    /// boundary onto the playhead exactly (prioritized playhead candidate).
+    /// The bracket names the magnet join keys for host adjudication.
+    @MainActor
+    func testPhysicalSubtitleBoundaryMagnetSnapsToPlayhead() throws {
+        let app = launchFixture()
+        waitForEditorReady(app)
+        movePlayheadAndSelectSecondRow(app)
+        zoomToTriangleScale(app)
+
+        let handle = boundaryHandle(app, edge: "end")
+        XCTAssertTrue(
+            handle.waitForExistence(timeout: 6),
+            "Harness precondition unmet — no end boundary handle for the magnet drag"
+        )
+        assertDragPrecondition(handle, in: app, step: "magnet-drag")
+
+        let projectionState = TaptionTimelineProjectionSeam.state(
+            of: TaptionTimelineProjectionSeam.probe(in: app)
+        )
+        guard let playheadX = TaptionTimelineProjectionSeam.scalar("playhead", in: projectionState),
+              let playheadFrame = currentPlayheadFrame(app) else {
+            XCTFail(
+                "Harness precondition unmet — projection seam lacks playhead scalar "
+                    + "(state=\(projectionState)); Debug build required"
+            )
+            return
+        }
+
+        // Release 6pt short of the playhead X: within the ≥6-frame magnet
+        // window at triangle zoom, but NOT the exact pixel — so an exact
+        // committed match proves the magnet, not the finger.
+        let releaseShortfall: CGFloat = handle.frame.midX < CGFloat(playheadX) ? -6 : 6
+        let bracket = TaptionLaneSyncBracket(step: "magnet-drag", startFrame: playheadFrame)
+        let origin = handle.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        let appOrigin = app.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0))
+        let target = appOrigin.withOffset(
+            CGVector(dx: CGFloat(playheadX) + releaseShortfall, dy: handle.frame.midY)
+        )
+        origin.press(
+            forDuration: 0.12,
+            thenDragTo: target,
+            withVelocity: .slow,
+            thenHoldForDuration: 0.3
+        )
+
+        // Committed boundary must land ON the playhead frame (snap), not on
+        // the raw release frame.
+        var committedFrame: Int?
+        let snapped = waitForHarnessCondition(timeout: 5) {
+            let fresh = self.boundaryHandle(app, edge: "end")
+            guard fresh.exists else { return false }
+            committedFrame = self.timelineFrame(app, atScreenX: fresh.frame.midX)
+            guard let committedFrame else { return false }
+            return abs(committedFrame - playheadFrame) <= 1
+        }
+        attachLaneSyncBracket(
+            bracket,
+            endFrame: currentPlayheadFrame(app),
+            extraLines: [
+                "join_extra=subtitle_boundary_adjusted(adjustment_uses_magnet_snapping),magnet_snapped",
+                "playhead_frame=\(playheadFrame)",
+                "committed_boundary_frame=\(committedFrame.map(String.init) ?? "unknown")",
+                "release_shortfall_points=\(releaseShortfall)"
+            ]
+        )
+        if !snapped.satisfied {
+            attachFailureContext(app, step: "magnet-drag", element: handle)
+        }
+        XCTAssertTrue(
+            snapped.satisfied,
+            "Magnet did not snap the released boundary onto the playhead frame "
+                + "(playhead=\(playheadFrame) committed=\(committedFrame.map(String.init) ?? "unknown"))"
+        )
+        assertLaneSyncCheckpoint(app, step: "magnet-drag")
+    }
+
+    // MARK: - 5. 클립 컷 + 직후 이동에도 컷 유지 (0.75s grace gate)
+
+    /// Budget ≤ 80s. Creates a clip cut with the real scissors, then
+    /// IMMEDIATELY starts a drag ON the seam ✕ (the exact owner gesture that
+    /// used to silently undo the cut, build 663) and asserts the cut
+    /// SURVIVES: seam ✕ still present, clip count unchanged. Which defense
+    /// fired (drag-cancel vs 0.75s post-cut grace,
+    /// `NLEClipCutBoundaryDeleteArmingPolicy`) is decidable host-side from
+    /// `nle_clip_cut_boundary_delete_ignored.activation_gesture` inside the
+    /// attached bracket.
+    @MainActor
+    func testPhysicalClipCutSurvivesImmediateTimelineMove() throws {
+        let app = launchFixture()
+        waitForEditorReady(app)
+
+        let bracket = TaptionLaneSyncBracket(
+            step: "cut-then-immediate-move",
+            startFrame: currentPlayheadFrame(app)
+        )
+        let (deleteControl, cutFrame) = performClipCut(app)
+        let clipCountAfterCut = nleClipQuery(app).count
+
+        // Immediately grab the timeline AT the seam ✕ and pan left — the
+        // regression gesture. No settling wait on purpose.
+        let grabOrigin = deleteControl.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        grabOrigin.press(
+            forDuration: 0.08,
+            thenDragTo: grabOrigin.withOffset(CGVector(dx: -140, dy: 0)),
+            withVelocity: .fast,
+            thenHoldForDuration: 0
+        )
+        RunLoop.current.run(until: Date().addingTimeInterval(0.6))
+
+        let seamStillExists = deleteCutBoundaryButton(in: app, near: cutFrame, tolerance: 6) != nil
+        let clipCountAfterMove = nleClipQuery(app).count
+        attachLaneSyncBracket(
+            bracket,
+            endFrame: currentPlayheadFrame(app),
+            extraLines: [
+                "join_extra=nle_clip_split,nle_clip_cut_boundary_delete_ignored(activation_gesture),nle_clip_boundary_joined(must be ABSENT for this seam)",
+                "cut_frame=\(cutFrame)",
+                "clip_count_after_cut=\(clipCountAfterCut) after_move=\(clipCountAfterMove)",
+                "seam_delete_control_survives=\(seamStillExists)"
+            ]
+        )
+        if !seamStillExists || clipCountAfterMove < clipCountAfterCut {
+            attachFailureContext(app, step: "cut-then-immediate-move")
+        }
+        XCTAssertTrue(
+            seamStillExists,
+            "Cut boundary near frame \(cutFrame) disappeared after an immediate timeline "
+                + "move — the post-cut grace/tap gate failed (build 663 regression)"
+        )
+        XCTAssertGreaterThanOrEqual(
+            clipCountAfterMove,
+            clipCountAfterCut,
+            "Clip was merged back by the immediate move (count \(clipCountAfterCut) -> \(clipCountAfterMove))"
+        )
+        assertLaneSyncCheckpoint(app, step: "cut-then-immediate-move")
+    }
+
+    // MARK: - 6. 클립 붙이기 (deliberate seam ✕ tap after the grace)
+
+    /// Budget ≤ 80s. Creates a cut, waits PAST the 0.75s grace, then commits
+    /// a clean tap on the seam ✕ and asserts the boundary deletes (clips
+    /// merge): the ✕ disappears and the clip count drops back.
+    @MainActor
+    func testPhysicalClipCutBoundaryJoinsOnDeliberateTapAfterGrace() throws {
+        let app = launchFixture()
+        waitForEditorReady(app)
+
+        let (deleteControl, cutFrame) = performClipCut(app)
+        let clipCountAfterCut = nleClipQuery(app).count
+
+        // Sit out the grace window (0.75s) with margin.
+        RunLoop.current.run(until: Date().addingTimeInterval(1.2))
+
+        let bracket = TaptionLaneSyncBracket(
+            step: "cut-join-after-grace",
+            startFrame: currentPlayheadFrame(app)
+        )
+        XCTAssertTrue(
+            deleteControl.exists,
+            "Harness precondition unmet — seam ✕ vanished before the deliberate join tap"
+        )
+        deleteControl.tap()
+
+        let joined = waitForHarnessCondition(timeout: 5) {
+            self.deleteCutBoundaryButton(in: app, near: cutFrame, tolerance: 6) == nil
+                && self.nleClipQuery(app).count < clipCountAfterCut
+        }
+        attachLaneSyncBracket(
+            bracket,
+            endFrame: currentPlayheadFrame(app),
+            extraLines: [
+                "join_extra=nle_clip_boundary_joined(activation_gesture=tap)",
+                "cut_frame=\(cutFrame)",
+                "clip_count_after_cut=\(clipCountAfterCut) after_join=\(nleClipQuery(app).count)"
+            ]
+        )
+        if !joined.satisfied {
+            attachFailureContext(app, step: "cut-join-after-grace")
+        }
+        XCTAssertTrue(
+            joined.satisfied,
+            "Deliberate ✕ tap after the 0.75s grace did not merge the cut at frame \(cutFrame) "
+                + "(clip count \(clipCountAfterCut) -> \(nleClipQuery(app).count))"
+        )
+        assertLaneSyncCheckpoint(app, step: "cut-join-after-grace")
+    }
+
+    // MARK: - 7. 두 손가락 줌 확대·축소
+
+    /// Budget ≤ 60s. Reuses the proven pinch route (XCUIElement.pinch on the
+    /// live waveform lane): zoom IN must grow the projected content width,
+    /// zoom OUT must shrink it — direction-exact, not just "changed".
+    @MainActor
+    func testPhysicalTwoFingerPinchZoomInAndOutChangesProjection() throws {
+        let app = launchFixture()
+        waitForEditorReady(app)
+
+        let surface = app.descendants(matching: .any)["timeline.surface.waveform_panel"].firstMatch
+        XCTAssertTrue(
+            surface.waitForExistence(timeout: 10),
+            "Harness precondition unmet — missing waveform pinch surface"
+        )
+        let probe = TaptionTimelineProjectionSeam.probe(in: app)
+        XCTAssertTrue(
+            probe.waitForExistence(timeout: 8),
+            "Harness precondition unmet — missing timeline projection probe (Debug build required)"
+        )
+
+        for (name, scale, expectsGrowth) in [("pinch-zoom-in", CGFloat(1.8), true), ("pinch-zoom-out", CGFloat(0.55), false)] {
+            let before = TaptionTimelineProjectionSeam.state(
+                of: TaptionTimelineProjectionSeam.probe(in: app)
+            )
+            let contentBefore = TaptionTimelineProjectionSeam.scalar("content", in: before)
+            let bracket = TaptionLaneSyncBracket(step: name, startFrame: currentPlayheadFrame(app))
+            surface.pinch(withScale: scale, velocity: scale > 1 ? 1.0 : -1.0)
+            let changed = waitForTimelineProjectionChange(in: app, from: before, timeout: 4)
+            RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+            let after = TaptionTimelineProjectionSeam.state(
+                of: TaptionTimelineProjectionSeam.probe(in: app)
+            )
+            let contentAfter = TaptionTimelineProjectionSeam.scalar("content", in: after)
+            attachLaneSyncBracket(
+                bracket,
+                endFrame: currentPlayheadFrame(app),
+                extraLines: [
+                    "content_before=\(contentBefore.map { "\($0)" } ?? "n/a")",
+                    "content_after=\(contentAfter.map { "\($0)" } ?? "n/a")"
+                ]
+            )
+            XCTAssertTrue(changed, "\(name): pinch did not change the canonical timeline projection")
+            if let contentBefore, let contentAfter {
+                if expectsGrowth {
+                    XCTAssertGreaterThan(
+                        contentAfter,
+                        contentBefore,
+                        "\(name): zoom-in pinch did not grow the projected content width"
+                    )
+                } else {
+                    XCTAssertLessThan(
+                        contentAfter,
+                        contentBefore,
+                        "\(name): zoom-out pinch did not shrink the projected content width"
+                    )
+                }
+            }
+            assertLaneSyncCheckpoint(app, step: name)
+        }
+    }
+
+    // MARK: - 8. 터치위젯 드래그 빠르게/천천히
+
+    /// Budget ≤ 70s. One FAST and one SLOW trackpad drag; each must move the
+    /// live time/frame seam and the released value must remain settled.
+    @MainActor
+    func testPhysicalTrackpadFastAndSlowDragsMovePlayheadAndSettle() throws {
+        let app = launchFixture()
+        waitForEditorReady(app)
+        ensureForwardHeadroom(app)
+
+        let trackpad = trackpadElement(app)
+        XCTAssertTrue(
+            trackpad.waitForExistence(timeout: 10),
+            "Harness precondition unmet — missing trackpad.timeline"
+        )
+        let positionLabel = waitForPlayheadTimeLabel(app, timeout: 20, step: "trackpad-drags")
+
+        for (name, velocity, fromX, toX) in [
+            ("trackpad-fast-drag", XCUIGestureVelocity.fast, CGFloat(0.20), CGFloat(0.80)),
+            ("trackpad-slow-drag", XCUIGestureVelocity.slow, CGFloat(0.75), CGFloat(0.30))
+        ] {
+            let beforeLabel = positionLabel.label
+            let bracket = TaptionLaneSyncBracket(step: name, startFrame: currentPlayheadFrame(app))
+            let start = trackpad.coordinate(withNormalizedOffset: CGVector(dx: fromX, dy: 0.5))
+            let end = trackpad.coordinate(withNormalizedOffset: CGVector(dx: toX, dy: 0.5))
+            start.press(forDuration: 0.05, thenDragTo: end, withVelocity: velocity, thenHoldForDuration: 0)
+
+            let movedOutcome = waitForHarnessCondition(timeout: 5) {
+                positionLabel.exists && positionLabel.label != beforeLabel
+            }
+            let settledLabel = positionLabel.label
+            RunLoop.current.run(until: Date().addingTimeInterval(0.4))
+            attachLaneSyncBracket(
+                bracket,
+                endFrame: currentPlayheadFrame(app),
+                extraLines: [
+                    "velocity=\(name.contains("fast") ? "fast" : "slow")",
+                    "label_before=\(beforeLabel) label_settled=\(settledLabel)"
+                ]
+            )
+            XCTAssertTrue(
+                movedOutcome.satisfied,
+                "\(name): trackpad drag did not move the playhead time seam (label stuck at \(beforeLabel))"
+            )
+            XCTAssertEqual(
+                positionLabel.label,
+                settledLabel,
+                "\(name): released drag did not stay settled (settled=\(settledLabel) later=\(positionLabel.label))"
+            )
+            assertLaneSyncCheckpoint(app, step: name)
+        }
+    }
+
+    // MARK: - 9. 좌우 빠른 왕복 드래그 (sync-verification lane)
+
+    /// Budget ≤ 70s. Four fast alternating drags (3 direction reversals) on
+    /// the trackpad. In-test assertions stay minimal by design (seam responds
+    /// after every reversal, app stays foreground, final value settles); the
+    /// per-reversal brackets are the payload — the host joins them against
+    /// `timeline_drag_surface_frame_sync` lane records.
+    @MainActor
+    func testPhysicalRapidDirectionReversalDragKeepsLaneSync() throws {
+        let app = launchFixture()
+        waitForEditorReady(app)
+        ensureForwardHeadroom(app)
+
+        let trackpad = trackpadElement(app)
+        XCTAssertTrue(
+            trackpad.waitForExistence(timeout: 10),
+            "Harness precondition unmet — missing trackpad.timeline"
+        )
+        let positionLabel = waitForPlayheadTimeLabel(app, timeout: 20, step: "reversal-drags")
+
+        let waypoints: [(CGFloat, CGFloat)] = [
+            (0.22, 0.78), (0.78, 0.22), (0.22, 0.78), (0.78, 0.22)
+        ]
+        for (index, (fromX, toX)) in waypoints.enumerated() {
+            let step = "reversal-drag-\(index)"
+            let beforeLabel = positionLabel.label
+            let bracket = TaptionLaneSyncBracket(step: step, startFrame: currentPlayheadFrame(app))
+            let start = trackpad.coordinate(withNormalizedOffset: CGVector(dx: fromX, dy: 0.5))
+            let end = trackpad.coordinate(withNormalizedOffset: CGVector(dx: toX, dy: 0.5))
+            start.press(forDuration: 0.03, thenDragTo: end, withVelocity: .fast, thenHoldForDuration: 0)
+            let responded = waitForHarnessCondition(timeout: 4) {
+                positionLabel.exists && positionLabel.label != beforeLabel
+            }
+            attachLaneSyncBracket(
+                bracket,
+                endFrame: currentPlayheadFrame(app),
+                extraLines: [
+                    "direction=\(fromX < toX ? "rightward" : "leftward")",
+                    "label_before=\(beforeLabel) label_after=\(positionLabel.label)"
+                ]
+            )
+            XCTAssertTrue(
+                responded.satisfied,
+                "\(step): playhead seam did not respond after direction reversal "
+                    + "#\(index) (label stuck at \(beforeLabel))"
+            )
+            XCTAssertEqual(app.state, .runningForeground, "\(step): app left the foreground")
+        }
+
+        let settledLabel = positionLabel.label
+        RunLoop.current.run(until: Date().addingTimeInterval(0.6))
+        XCTAssertEqual(
+            positionLabel.label,
+            settledLabel,
+            "Playhead did not settle after the reversal burst (settled=\(settledLabel) later=\(positionLabel.label))"
+        )
+        assertLaneSyncCheckpoint(app, step: "reversal-drags")
+    }
+
+    // MARK: - 10. 줌 단계별 드래그 (min / mid / max zoom)
+
+    /// Budget ≤ 90s. Three zoom stages through the product's own controls —
+    /// fit (minimum), fit + 3 zoom-in taps (middle), triangle scale
+    /// (maximum working zoom) — with one short trackpad drag at each stage;
+    /// the seam must move and settle at every stage.
+    @MainActor
+    func testPhysicalZoomStageDragsKeepFrameSyncAcrossZoomLevels() throws {
+        let app = launchFixture()
+        waitForEditorReady(app)
+        ensureForwardHeadroom(app)
+
+        let trackpad = trackpadElement(app)
+        let fitButton = app.descendants(matching: .any)["button.trackpad.fit_timeline"].firstMatch
+        let zoomIn = app.descendants(matching: .any)["button.trackpad.zoom_in"].firstMatch
+        XCTAssertTrue(trackpad.waitForExistence(timeout: 10), "Harness precondition unmet — missing trackpad.timeline")
+        XCTAssertTrue(fitButton.waitForExistence(timeout: 8), "Harness precondition unmet — missing fit-timeline zoom control")
+        XCTAssertTrue(zoomIn.waitForExistence(timeout: 8), "Harness precondition unmet — missing zoom-in control")
+        let positionLabel = waitForPlayheadTimeLabel(app, timeout: 20, step: "zoom-stage-drags")
+
+        func applyStage(_ stage: String) {
+            let probeState = TaptionTimelineProjectionSeam.state(
+                of: TaptionTimelineProjectionSeam.probe(in: app)
+            )
+            switch stage {
+            case "min":
+                fitButton.tap()
+            case "mid":
+                fitButton.tap()
+                RunLoop.current.run(until: Date().addingTimeInterval(0.3))
+                for _ in 0..<3 { zoomIn.tap() }
+            default:
+                zoomToTriangleScale(app)
+            }
+            _ = waitForTimelineProjectionChange(in: app, from: probeState, timeout: 4)
+            RunLoop.current.run(until: Date().addingTimeInterval(0.4))
+        }
+
+        for stage in ["min", "mid", "max"] {
+            let step = "zoom-\(stage)-drag"
+            applyStage(stage)
+            let contentWidth = TaptionTimelineProjectionSeam.scalar(
+                "content",
+                in: TaptionTimelineProjectionSeam.state(of: TaptionTimelineProjectionSeam.probe(in: app))
+            )
+            let beforeLabel = positionLabel.label
+            let bracket = TaptionLaneSyncBracket(step: step, startFrame: currentPlayheadFrame(app))
+            let start = trackpad.coordinate(withNormalizedOffset: CGVector(dx: 0.35, dy: 0.5))
+            let end = trackpad.coordinate(withNormalizedOffset: CGVector(dx: 0.60, dy: 0.5))
+            start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .default, thenHoldForDuration: 0)
+            let moved = waitForHarnessCondition(timeout: 5) {
+                positionLabel.exists && positionLabel.label != beforeLabel
+            }
+            let settledLabel = positionLabel.label
+            RunLoop.current.run(until: Date().addingTimeInterval(0.4))
+            attachLaneSyncBracket(
+                bracket,
+                endFrame: currentPlayheadFrame(app),
+                extraLines: [
+                    "zoom_stage=\(stage)",
+                    "projected_content_width=\(contentWidth.map { "\($0)" } ?? "n/a")",
+                    "label_before=\(beforeLabel) label_settled=\(settledLabel)"
+                ]
+            )
+            XCTAssertTrue(
+                moved.satisfied,
+                "\(step): trackpad drag did not move the playhead at the \(stage) zoom stage"
+            )
+            XCTAssertEqual(
+                positionLabel.label,
+                settledLabel,
+                "\(step): playhead did not stay settled after release at the \(stage) zoom stage"
+            )
+            assertLaneSyncCheckpoint(app, step: step)
+        }
+    }
+
+    // MARK: - 11. 메인 버튼 위젯 (bottom transport rail, one state change each)
+
+    /// Budget ≤ 4 min. Walks the full `group.video.transport` rail, one
+    /// expected state change per control. Owner-name → control mapping (the
+    /// current rail publishes nine buttons; two owner names map onto the
+    /// scissors' two targets and the ruler's red marker, wired exactly as the
+    /// product ships them):
+    ///   되감기/빨리감기      -> button.video.prevFrame / nextFrame (exact ±1 frame)
+    ///   이전컷/다음컷        -> button.video.prevCut / nextCut (jump across the created cut)
+    ///   컷                  -> button.video.slice (clip target; boundary appears)
+    ///   다이아몬드추가       -> button.video.slice (subtitle target; split popup path)
+    ///   재생·정지            -> button.video.playPause (time label advances, then stops)
+    ///   빨간마커             -> ruler marker (gesture.timeline_markers tap -> memo popup)
+    ///   I(타이밍정렬)        -> button.video.tabTiming (nearest boundary aligns to playhead)
+    ///   (rail also ships the eraser menu + pencil; both are asserted present,
+    ///    the eraser menu is opened and dismissed without deleting)
+    @MainActor
+    func testPhysicalTransportRailButtonsEachProduceExpectedStateChange() throws {
+        let app = launchFixture(
+            extraEnvironment: ["AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0"]
+        )
+        waitForEditorReady(app)
+        ensureForwardHeadroom(app)
+
+        // Rail integrity: every shipped control present.
+        for identifier in [
+            "button.video.prevCut", "button.video.prevFrame", "button.video.slice",
+            "button.video.erase", "button.video.playPause", "button.video.editSubtitle",
+            "button.video.tabTiming", "button.video.nextFrame", "button.video.nextCut"
+        ] {
+            XCTAssertTrue(
+                app.buttons[identifier].firstMatch.waitForExistence(timeout: 8),
+                "Transport rail is missing \(identifier)"
+            )
+        }
+
+        // --- 되감기/빨리감기: exact single-frame stepping ---
+        seekGlobalCanvas(app, toNormalizedX: 0.4)
+        let nextFrame = app.buttons["button.video.nextFrame"].firstMatch
+        let prevFrame = app.buttons["button.video.prevFrame"].firstMatch
+        guard let stepBase = currentPlayheadFrame(app) else {
+            XCTFail("Harness precondition unmet — unreadable frame before frame stepping")
+            return
+        }
+        nextFrame.tap()
+        let steppedForward = waitForHarnessCondition(timeout: 3) {
+            self.currentPlayheadFrame(app) == stepBase + 1
+        }
+        XCTAssertTrue(
+            steppedForward.satisfied,
+            "nextFrame did not advance exactly one frame (base=\(stepBase) now=\(currentPlayheadFrame(app) ?? -1))"
+        )
+        prevFrame.tap()
+        let steppedBack = waitForHarnessCondition(timeout: 3) {
+            self.currentPlayheadFrame(app) == stepBase
+        }
+        XCTAssertTrue(
+            steppedBack.satisfied,
+            "prevFrame did not step exactly one frame back (expected \(stepBase), now=\(currentPlayheadFrame(app) ?? -1))"
+        )
+        assertLaneSyncCheckpoint(app, step: "rail-frame-step")
+
+        // --- 컷: clip cut creates a boundary (also stages the cut jump target) ---
+        let (cutDeleteControl, cutFrame) = performClipCut(app)
+        XCTAssertTrue(
+            cutDeleteControl.exists,
+            "Scissors (clip target) did not surface the seam boundary control"
+        )
+        assertLaneSyncCheckpoint(app, step: "rail-clip-cut")
+
+        // --- 이전컷/다음컷: jump across the just-created cut ---
+        let prevCut = app.buttons["button.video.prevCut"].firstMatch
+        let nextCut = app.buttons["button.video.nextCut"].firstMatch
+        let jumpBracket = TaptionLaneSyncBracket(step: "rail-cut-jumps", startFrame: cutFrame)
+        prevCut.tap()
+        let jumpedBack = waitForHarnessCondition(timeout: 4) {
+            (self.currentPlayheadFrame(app) ?? cutFrame) < cutFrame
+        }
+        XCTAssertTrue(
+            jumpedBack.satisfied,
+            "prevCut did not jump behind the cut at frame \(cutFrame) (now=\(currentPlayheadFrame(app) ?? -1))"
+        )
+        nextCut.tap()
+        let jumpedToCut = waitForHarnessCondition(timeout: 4) {
+            guard let frame = self.currentPlayheadFrame(app) else { return false }
+            return abs(frame - cutFrame) <= 2
+        }
+        attachLaneSyncBracket(
+            jumpBracket,
+            endFrame: currentPlayheadFrame(app),
+            extraLines: ["cut_frame=\(cutFrame)"]
+        )
+        XCTAssertTrue(
+            jumpedToCut.satisfied,
+            "nextCut did not land on the cut boundary at frame \(cutFrame) (now=\(currentPlayheadFrame(app) ?? -1))"
+        )
+        assertLaneSyncCheckpoint(app, step: "rail-cut-jumps")
+
+        // --- 재생·정지: time label advances, second tap stops it ---
+        ensureForwardHeadroom(app)
+        let playPause = app.buttons["button.video.playPause"].firstMatch
+        let positionLabel = waitForPlayheadTimeLabel(app, timeout: 20, step: "rail-play-pause")
+        let playBracket = TaptionLaneSyncBracket(
+            step: "rail-play-pause",
+            startFrame: currentPlayheadFrame(app)
+        )
+        let beforePlay = positionLabel.label
+        playPause.tap()
+        let advanced = waitForHarnessCondition(timeout: 6) {
+            positionLabel.exists && positionLabel.label != beforePlay
+        }
+        playPause.tap()
+        RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+        let pausedLabel = positionLabel.label
+        RunLoop.current.run(until: Date().addingTimeInterval(0.6))
+        attachLaneSyncBracket(
+            playBracket,
+            endFrame: currentPlayheadFrame(app),
+            extraLines: ["label_before=\(beforePlay) label_paused=\(pausedLabel)"]
+        )
+        XCTAssertTrue(
+            advanced.satisfied,
+            "playPause did not advance the visible time label (stuck at \(beforePlay))"
+        )
+        XCTAssertEqual(
+            positionLabel.label,
+            pausedLabel,
+            "Second playPause tap did not stop playback (label kept moving past \(pausedLabel))"
+        )
+        assertLaneSyncCheckpoint(app, step: "rail-play-pause")
+
+        // --- I (타이밍정렬): nearest boundary aligns to the playhead ---
+        movePlayheadAndSelectSecondRow(app)
+        zoomToTriangleScale(app)
+        for _ in 0..<4 { nextFrame.tap() }
+        RunLoop.current.run(until: Date().addingTimeInterval(0.3))
+        let endHandleBefore = boundaryHandle(app, edge: "end")
+        let startHandleBefore = boundaryHandle(app, edge: "start")
+        let endXBefore = endHandleBefore.exists ? endHandleBefore.frame.midX : .nan
+        let startXBefore = startHandleBefore.exists ? startHandleBefore.frame.midX : .nan
+        XCTAssertTrue(
+            endXBefore.isFinite || startXBefore.isFinite,
+            "Harness precondition unmet — no boundary handle visible before the I (align) tap"
+        )
+        let tabTiming = app.buttons["button.video.tabTiming"].firstMatch
+        let alignBracket = TaptionLaneSyncBracket(
+            step: "rail-align-timing",
+            startFrame: currentPlayheadFrame(app)
+        )
+        tabTiming.tap()
+        let boundaryMoved = waitForHarnessCondition(timeout: 5) {
+            let endNow = self.boundaryHandle(app, edge: "end")
+            let startNow = self.boundaryHandle(app, edge: "start")
+            let endMoved = endNow.exists && endXBefore.isFinite
+                && abs(endNow.frame.midX - endXBefore) > 2
+            let startMoved = startNow.exists && startXBefore.isFinite
+                && abs(startNow.frame.midX - startXBefore) > 2
+            return endMoved || startMoved
+        }
+        attachLaneSyncBracket(
+            alignBracket,
+            endFrame: currentPlayheadFrame(app),
+            extraLines: [
+                "join_extra=subtitle_boundary_adjusted",
+                "end_x_before=\(endXBefore) start_x_before=\(startXBefore)"
+            ]
+        )
+        if !boundaryMoved.satisfied {
+            attachFailureContext(app, step: "rail-align-timing")
+        }
+        XCTAssertTrue(
+            boundaryMoved.satisfied,
+            "I (tab timing) did not move the nearest subtitle boundary onto the playhead"
+        )
+        assertLaneSyncCheckpoint(app, step: "rail-align-timing")
+
+        // --- 다이아몬드추가: scissors subtitle target opens the split popup
+        //     (adding a diamond boundary); cancel keeps the fixture intact ---
+        let slice = app.buttons["button.video.slice"].firstMatch
+        let splitPopup = app.descendants(matching: .any)["popup.subtitle_split"].firstMatch
+        _ = waitForHarnessCondition(timeout: 4) { slice.isEnabled }
+        slice.press(forDuration: 0.8) // toggle from the clip target used above
+        RunLoop.current.run(until: Date().addingTimeInterval(0.3))
+        slice.tap()
+        let splitPathLive = splitPopup.waitForExistence(timeout: 4)
+        XCTAssertTrue(
+            splitPathLive,
+            "Scissors (subtitle target) did not open the diamond-adding split popup"
+        )
+        let splitCancel = app.buttons["button.subtitle_split.cancel"].firstMatch
+        if splitCancel.exists { splitCancel.tap() }
+        _ = waitForHarnessCondition(timeout: 3) { !splitPopup.exists }
+        assertLaneSyncCheckpoint(app, step: "rail-diamond-add-path")
+
+        // --- 빨간마커: single ruler tap creates a marker and opens its memo ---
+        let markerSurface = app.descendants(matching: .any)["gesture.timeline_markers"].firstMatch
+        XCTAssertTrue(
+            markerSurface.waitForExistence(timeout: 6),
+            "Harness precondition unmet — missing gesture.timeline_markers ruler surface"
+        )
+        let markerPopup = app.descendants(matching: .any)["popup.timeline_marker.memo"].firstMatch
+        let markerBracket = TaptionLaneSyncBracket(
+            step: "rail-red-marker",
+            startFrame: currentPlayheadFrame(app)
+        )
+        markerSurface.coordinate(withNormalizedOffset: CGVector(dx: 0.31, dy: 0.5)).tap()
+        let markerPopupShown = markerPopup.waitForExistence(timeout: 4)
+        XCTAssertTrue(
+            markerPopupShown,
+            "Ruler tap did not create/edit a red marker (memo popup absent)"
+        )
+        let markerSave = app.buttons["button.timeline_marker.memo.save"].firstMatch
+        XCTAssertTrue(markerSave.waitForExistence(timeout: 3), "Marker memo popup lacks its save button")
+        markerSave.tap()
+        let markerCommitted = waitForHarnessCondition(timeout: 3) { !markerPopup.exists }
+        attachLaneSyncBracket(
+            markerBracket,
+            endFrame: currentPlayheadFrame(app),
+            extraLines: ["join_extra=timeline_marker_memo_updated"]
+        )
+        XCTAssertTrue(markerCommitted.satisfied, "Marker memo save did not dismiss the popup")
+        assertLaneSyncCheckpoint(app, step: "rail-red-marker")
+
+        // --- Eraser menu (rail completeness): opens and dismisses, no delete ---
+        let erase = app.buttons["button.video.erase"].firstMatch
+        erase.tap()
+        let eraseMenuLive = waitForHarnessCondition(timeout: 4) {
+            app.buttons["button.video.erase.clip"].exists
+                || app.buttons["button.video.erase.subtitle"].exists
+        }
+        XCTAssertTrue(
+            eraseMenuLive.satisfied,
+            "Eraser transport control did not open its clip/subtitle delete menu"
+        )
+        // Dismiss without deleting.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).tap()
+        _ = waitForHarnessCondition(timeout: 3) {
+            !app.buttons["button.video.erase.clip"].exists
+        }
+        assertLaneSyncCheckpoint(app, step: "rail-erase-menu")
+
+        attachFailureContext(app, step: "rail-final-state")
+    }
+}

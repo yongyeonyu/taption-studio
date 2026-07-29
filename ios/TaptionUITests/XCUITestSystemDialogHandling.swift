@@ -381,6 +381,132 @@ enum TaptionHandleQueryJoinClock {
     static let trailRecordCap = 40
 }
 
+// MARK: - Timeline projection seam (Debug builds only)
+
+/// Shared resolver for the `diagnostic.timeline_projection.<role>` sentinel
+/// (`TimelineViewportCanvas`, `#if DEBUG`). The projection string carries the
+/// live viewport math (`viewport=;content=;offset=;playhead=;frame0=;
+/// frameCurrent=`), which lets a real-touch lane convert a handle's XCUI
+/// screen X into an exact timeline frame:
+/// `frame(x) = (x - frame0) * totalFrames / content`.
+///
+/// The LABEL is authoritative — SwiftUI may inherit a hosted slider's
+/// accessibility value onto the sentinel in normal mode, so the value string
+/// can read "zoom" while the label keeps the projection (documented at the
+/// sentinel itself).
+enum TaptionTimelineProjectionSeam {
+    static let waveformIdentifier = "diagnostic.timeline_projection.waveform_panel"
+
+    /// Retained sibling render instances can each publish a probe during
+    /// transitions; the largest one is the live surface.
+    static func probe(in app: XCUIApplication) -> XCUIElement {
+        let query = app.descendants(matching: .any)
+            .matching(identifier: waveformIdentifier)
+        return query.allElementsBoundByIndex.max {
+            ($0.frame.width * $0.frame.height) < ($1.frame.width * $1.frame.height)
+        } ?? query.firstMatch
+    }
+
+    static func state(of element: XCUIElement) -> String {
+        element.exists ? element.label : ""
+    }
+
+    /// Extracts one `key=value` scalar from a projection state string.
+    static func scalar(_ key: String, in state: String) -> Double? {
+        guard let keyRange = state.range(of: "\(key)=") else { return nil }
+        let suffix = state[keyRange.upperBound...]
+        let valueText = suffix.prefix { $0 != ";" && !$0.isWhitespace }
+        return Double(valueText)
+    }
+
+    /// Timeline frame for an on-screen X under the given projection state, or
+    /// `nil` when the state lacks the required scalars (e.g. Release build
+    /// without the Debug sentinel).
+    static func frame(atScreenX x: CGFloat, state: String, totalFrames: Int) -> Int? {
+        guard totalFrames > 0,
+              let frame0 = scalar("frame0", in: state),
+              let content = scalar("content", in: state),
+              content > 0 else {
+            return nil
+        }
+        let pointsPerFrame = content / Double(totalFrames)
+        guard pointsPerFrame > 0 else { return nil }
+        return Int(((Double(x) - frame0) / pointsPerFrame).rounded())
+    }
+}
+
+extension XCTestCase {
+    /// Bounded wait for the canonical projection state to leave `baseline`.
+    @discardableResult
+    func waitForTimelineProjectionChange(
+        in app: XCUIApplication,
+        from baseline: String,
+        timeout: TimeInterval
+    ) -> Bool {
+        let outcome = waitForHarnessCondition(timeout: timeout) {
+            TaptionTimelineProjectionSeam.state(
+                of: TaptionTimelineProjectionSeam.probe(in: app)
+            ) != baseline
+        }
+        return outcome.satisfied
+    }
+}
+
+// MARK: - Lane-sync join bracket
+
+/// Owner contract for the basic-interaction lane: every action leaves BEFORE /
+/// AFTER wall-clock stamps in the result bundle so the host (Dex) can join the
+/// harness gesture against the app's own
+/// `timeline_drag_surface_frame_sync` / `timeline_seek_settle_frame_sync`
+/// JSONL records. The UI-test runner executes ON the device, so both processes
+/// share one clock; the stamps use the byte-identical ISO8601 fractional
+/// format `AutomationLogger` writes (see `TaptionHandleQueryJoinClock`).
+/// The runner cannot read the app container — adjudication of the app-side
+/// records is explicitly the host's job.
+struct TaptionLaneSyncBracket {
+    let step: String
+    let startedAt: String
+    let startedUptimeS: Double
+    var startFrame: Int?
+
+    init(step: String, startFrame: Int?) {
+        self.step = step
+        self.startedAt = TaptionHandleQueryJoinClock.isoFormatter.string(from: Date())
+        self.startedUptimeS = ProcessInfo.processInfo.systemUptime
+        self.startFrame = startFrame
+    }
+}
+
+extension XCTestCase {
+    /// Closes a bracket and attaches it with the join keys named, one line per
+    /// field, so the reader can merge against the app JSONL without a rerun.
+    func attachLaneSyncBracket(
+        _ bracket: TaptionLaneSyncBracket,
+        endFrame: Int?,
+        extraLines: [String] = []
+    ) {
+        let endedAt = TaptionHandleQueryJoinClock.isoFormatter.string(from: Date())
+        let endedUptime = ProcessInfo.processInfo.systemUptime
+        let lines = [
+            "step=\(bracket.step)",
+            "started_at=\(bracket.startedAt)",
+            "ended_at=\(endedAt)",
+            "started_uptime_s=" + String(format: "%.3f", bracket.startedUptimeS),
+            "ended_uptime_s=" + String(format: "%.3f", endedUptime),
+            "start_frame=\(bracket.startFrame.map(String.init) ?? "unknown")",
+            "end_frame=\(endFrame.map(String.init) ?? "unknown")",
+            "join_events=timeline_drag_surface_frame_sync,timeline_seek_settle_frame_sync",
+            "join_keys=timestamp within [started_at, ended_at] (device wall clock, "
+                + "same ISO8601 fractional format as AutomationLogger)",
+            "adjudication=host-side (runner cannot read the app container)"
+        ] + extraLines
+        let attachment = XCTAttachment(string: lines.joined(separator: "\n"))
+        attachment.name = "\(bracket.step)-lane-sync-bracket"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+}
+
 extension XCTestCase {
     /// Captures one handle-frame query as a joinable snapshot. Performs the
     /// SAME `exists` + `frame` reads a caller would have performed inline —
