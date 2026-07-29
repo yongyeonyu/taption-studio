@@ -20,6 +20,16 @@ extension ContentViewModel {
             )
             return
         }
+        // 665: same fail-closed media preflight the WhisperKit entry runs. The
+        // media resolution itself is already shared
+        // (`currentWhisperMenuRecognitionSource()`); this only refuses to start
+        // when that resolved URL is a project document rather than media.
+        guard !rejectWhisperMenuRecognitionIfMediaIsNotDecodable(
+            recognitionSource,
+            modelID: modelID
+        ) else {
+            return
+        }
 
         sourceSubtitleRecognitionTask?.cancel()
         sourceSubtitleRecognitionTask = nil

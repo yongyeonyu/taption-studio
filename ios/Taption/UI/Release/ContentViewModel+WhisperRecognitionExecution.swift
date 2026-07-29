@@ -18,6 +18,12 @@ extension ContentViewModel {
             rejectWhisperMenuAction("start_recognition", modelID: modelID, reason: "missing_video")
             return
         }
+        guard !rejectWhisperMenuRecognitionIfMediaIsNotDecodable(
+            recognitionSource,
+            modelID: modelID
+        ) else {
+            return
+        }
 
         // A user-started pass owns the runtime; park the background source
         // scheduler (it resumes from persisted coverage on the next trigger).
@@ -250,6 +256,47 @@ extension ContentViewModel {
             ]
         )
         return status
+    }
+
+    /// 665 fail-closed media preflight, shared by the WhisperKit and the Apple
+    /// SpeechAnalyzer entries. Runs BEFORE any recognizing phase, progress or
+    /// placeholder row is published, so a project document (or any other
+    /// non-audiovisual file) can never present itself as a run that started and
+    /// then died at 12 %.
+    ///
+    /// - Returns: true when the run was rejected and must not start.
+    func rejectWhisperMenuRecognitionIfMediaIsNotDecodable(
+        _ recognitionSource: WhisperMenuRecognitionMediaSource,
+        modelID: WhisperRecognitionModelID
+    ) -> Bool {
+        guard let rejection = WhisperRecognitionMediaSourcePreflight.rejection(
+            mediaURL: recognitionSource.mediaURL,
+            hasPlayerAsset: recognitionSource.playerAsset != nil
+        ) else {
+            return false
+        }
+        logAutomation(
+            "whisper_menu_recognition_media_preflight_rejected",
+            fields: [
+                "model_id": .string(modelID.rawValue),
+                "reason": .string(rejection.rawValue),
+                "media_filename": .string(recognitionSource.displayName),
+                "media_path_extension": .string(
+                    recognitionSource.mediaURL.pathExtension.lowercased()
+                ),
+                "recognition_media_source": .string(
+                    recognitionSource.recognitionMediaSource
+                ),
+                "player_asset_present": .bool(recognitionSource.playerAsset != nil),
+                "status": .string("rejected")
+            ]
+        )
+        rejectWhisperMenuAction(
+            "start_recognition",
+            modelID: modelID,
+            reason: rejection.rawValue
+        )
+        return true
     }
 
     func currentWhisperMenuRecognitionSource() -> WhisperMenuRecognitionMediaSource? {

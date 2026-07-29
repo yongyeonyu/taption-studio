@@ -1649,7 +1649,15 @@ extension ContentViewModel {
     ) {
         let detail: String
         switch reason {
-        case "missing_video":
+        // 665: the media preflight reasons reuse the existing "no usable media"
+        // message. They are distinct only in the log (the dedicated
+        // `whisper_menu_recognition_media_preflight_rejected` record carries the
+        // exact reason); the user-facing ask is the same one Taption already
+        // ships for a run with no playable video.
+        case "missing_video",
+             WhisperRecognitionMediaSourcePreflight.Rejection.projectDocument.rawValue,
+             WhisperRecognitionMediaSourcePreflight.Rejection.nonMediaDocument.rawValue,
+             WhisperRecognitionMediaSourcePreflight.Rejection.unresolvedSource.rawValue:
             detail = "Open a video before Auto Caption"
         case "model_missing":
             detail = "Download \(whisperMenuModelDisplayName(modelID)) before Auto Caption"
