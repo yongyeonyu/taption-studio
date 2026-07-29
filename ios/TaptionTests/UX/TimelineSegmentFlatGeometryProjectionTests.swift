@@ -336,8 +336,22 @@ struct TimelineSegmentFlatGeometryProjectionTests {
             )
         )
         // The retained-node diff write and the ownership gate stay untouched.
+        // The gate now reads its predicate from the shared lane-owner policy
+        // (665 blank-lane fix) instead of restating it, so the window itself is
+        // pinned in `SubtitleLaneBasePresentationOwnerPolicyTests`.
         #expect(host.contains("if let previousRect, previousRect == rect {"))
-        #expect(host.contains("return isPinchActive || isCommitMaterializationPending"))
+        #expect(host.contains("guard ownsPresentation else {"))
+        #expect(
+            host.contains(
+                "return SubtitleLaneBasePresentationOwnerPolicy.vectorScenePresents("
+            )
+        )
+        #expect(
+            SubtitleLaneBasePresentationOwnerPolicy.vectorScenePresents(
+                isPinchActive: false,
+                isCommitMaterializationPending: false
+            ) == false
+        )
     }
 
     private func sourceText(_ path: String) throws -> String {

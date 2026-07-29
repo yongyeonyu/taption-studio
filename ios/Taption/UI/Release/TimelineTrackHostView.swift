@@ -4077,7 +4077,13 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         #if DEBUG
         if Self.presentsOutsideOwnershipForTesting { return true }
         #endif
-        return isPinchActive || isCommitMaterializationPending
+        // Single definition shared with the SwiftUI page, so "the vector scene
+        // presents" and "the SwiftUI page is hidden" can never drift apart again
+        // and leave the lane with no owner (the 664 blank-lane regression).
+        return SubtitleLaneBasePresentationOwnerPolicy.vectorScenePresents(
+            isPinchActive: isPinchActive,
+            isCommitMaterializationPending: isCommitMaterializationPending
+        )
     }
 
     private func renderCurrentGeometryIfNeeded() {

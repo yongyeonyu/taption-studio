@@ -2669,10 +2669,19 @@ struct SubtitleFrameTrackView: View, Equatable {
                     )
                     .offset(x: viewportLayerOriginX)
                 }
-                // #6 slice-2 (dark-flagged): when the retained spine segment
-                // surface owns the base fills, the SwiftUI fill layer stands
-                // down to avoid double-drawing translucent fills.
-                if !TimelineSegmentSurfaceLayerPolicy.isEnabled {
+                // 664 regression fix. This layer used to stand down whenever the
+                // vector segment surface *existed*
+                // (`!TimelineSegmentSurfaceLayerPolicy.isEnabled`). That was only
+                // safe while the vector scene presented on every input; once it
+                // was correctly narrowed to its pinch/commit ownership window,
+                // nothing painted subtitle fills outside pinch and the owner's
+                // lane showed a single selected block on an empty row.
+                //
+                // The page now always builds its base artwork; it is the pinch
+                // coordinator's `layer.opacity = 0` that removes it from the
+                // screen while the vector scene stands in, so there is still
+                // exactly one visible owner and never two.
+                if SubtitleLaneBasePresentationOwnerPolicy.swiftUIPageBuildsBaseArtwork {
                     SubtitleSegmentTrackViewportStaticCanvasLayer(
                         renderBlocks: viewportRenderBlocks,
                         surfaces: viewportStaticFillSurfaces,
@@ -2726,7 +2735,10 @@ struct SubtitleFrameTrackView: View, Equatable {
                 .frame(width: viewportLayerWidth, height: size.height)
                 .clipped()
                 .offset(x: viewportLayerOriginX)
-                if !TimelineSegmentSurfaceLayerPolicy.isEnabled {
+                // Same 664 ownership fix as the fill layer above: subtitle text
+                // must exist on the settled page, because the vector scene that
+                // used to supply it is no longer presenting outside pinch.
+                if SubtitleLaneBasePresentationOwnerPolicy.swiftUIPageBuildsBaseArtwork {
                     SubtitleSegmentTrackStaticTextLayer(
                         tiles: viewportStaticTextTiles,
                         surfaces: viewportStaticTextSurfaces,
@@ -2802,9 +2814,13 @@ struct SubtitleFrameTrackView: View, Equatable {
                         isOverlappingSegment: isOverlappingSegmentBlock,
                         isBoundaryDragAdjustedSegment: isBoundaryDragAdjustedSegmentBlock,
                         staticDisplayLines: resolvedTextLayoutPass.displayLinesBySegmentID[segmentID],
+                        // 664: a block may only defer its own text when a
+                        // retained tile for THAT segment actually exists.
+                        // Deferring merely because a vector scene exists left
+                        // every non-tiled block textless once that scene stopped
+                        // presenting outside pinch.
                         usesRetainedStaticTextLayer:
-                            TimelineSegmentSurfaceLayerPolicy.isEnabled
-                            || c116StaticTextLayerSegmentIDs
+                            c116StaticTextLayerSegmentIDs
                                 .contains(segmentID),
                         suppressesTextForFocusLOD: textFocusRenderingIDs.map { !$0.contains(segmentID) } ?? false,
                         isSelectionMoveParticipant: isSelectionMoveParticipant,
