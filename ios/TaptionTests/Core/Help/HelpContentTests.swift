@@ -108,8 +108,9 @@ struct HelpContentTests {
             "help-style-export": "help_style_",
             // Badge-only context topics (owner captures these screenshots by
             // hand, so they are outside the automated capture registry).
-            "help-touch-widget": "help_touch_widget_",
-            "help-timeline-segments": "help_timeline_segments_"
+            "help-video-and-editor": "help_video_editor_",
+            "help-timeline-segments": "help_timeline_segments_",
+            "help-touch-widget": "help_touch_widget_"
         ]
 
         for topic in HelpContent.topics where !legalTopicIDs.contains(topic.id) {

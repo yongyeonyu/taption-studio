@@ -1,0 +1,468 @@
+import CoreGraphics
+import Foundation
+import Testing
+@testable import Taption
+
+/// Owner 07-29 trackpad surface UX: shuttle (speed from displacement) and the
+/// fixed-mapping frame detent.
+///
+/// The first five suites are TRIPWIRES. The shuttle claims a previously
+/// discarded gesture tail on a surface that already owns pan, precise scrub,
+/// double-tap seek, slice, pinch and the window-level undo/redo taps. If any of
+/// those arbitration constants move, these fail before the behaviour ships.
+struct TrackpadShuttleAndFrameDetentTests {
+
+    // MARK: - Invariant 1/2: special buttons and reposition are untouched
+
+    @Test func specialButtonTouchDownAndTouchUpSplitIsUnchanged() {
+        // `<<`/`>>`/caret pair fire on touch-DOWN; the destructive and
+        // transport keys stay on the deferred touch-UP lifecycle. The shuttle
+        // lives on the pad FACE, a different view from this rail, so it can
+        // never win a touch away from these buttons.
+        for action in [
+            TrackpadScriptAction.previous,
+            .next,
+            .cursorLeft,
+            .cursorRight
+        ] {
+            #expect(action.isInteractionEnabled(
+                baseEnabled: true,
+                isVideoLoaded: true,
+                preservesKeyboardOnPress: false
+            ))
+        }
+        // Transport keys still require loaded media; caret/edit keys never do.
+        #expect(TrackpadScriptAction.playback.requiresLoadedVideo)
+        #expect(TrackpadScriptAction.repeatPlayback.requiresLoadedVideo)
+        #expect(TrackpadScriptAction.tabTiming.requiresLoadedVideo)
+        #expect(!TrackpadScriptAction.cursorLeft.requiresLoadedVideo)
+        #expect(!TrackpadScriptAction.cursorRight.requiresLoadedVideo)
+        #expect(!TrackpadScriptAction.backspace.requiresLoadedVideo)
+        #expect(!TrackpadScriptAction.space.requiresLoadedVideo)
+        #expect(!TrackpadScriptAction.restart.requiresLoadedVideo)
+        #expect(!TrackpadScriptAction.recordToggle.requiresLoadedVideo)
+    }
+
+    @Test func longPressRepositionContractIsUnchanged() {
+        #expect(WidgetRepositionGesturePolicy.activationHoldSeconds == 1.0)
+        #expect(WidgetRepositionGesturePolicy.snapDistance == 44)
+        #expect(WidgetRepositionGesturePolicy.minimumTravel == 12)
+        #expect(WidgetRepositionGesturePolicy.snapState(
+            translation: 6,
+            destinationDirection: 1,
+            destinationDistance: 200
+        ) == .idle)
+        #expect(WidgetRepositionGesturePolicy.snapState(
+            translation: 60,
+            destinationDirection: 1,
+            destinationDistance: 200
+        ) == .tracking)
+        #expect(WidgetRepositionGesturePolicy.snapState(
+            translation: 180,
+            destinationDirection: 1,
+            destinationDistance: 200
+        ) == .snapped)
+    }
+
+    @Test func repositionAndShuttleCannotShareOneGesture() {
+        // Reposition is a 1s HOLD on the rail's play button; the shuttle is a
+        // double-tap tail on the pad face. The double-tap window is an order of
+        // magnitude shorter than the reposition hold, so a finger cannot be in
+        // both arbitrations.
+        #expect(
+            TimelineTrackpadGesturePolicy.doubleTapInterval
+                < WidgetRepositionGesturePolicy.activationHoldSeconds
+        )
+    }
+
+    // MARK: - Invariant 3: double-tap seek still works
+
+    @Test func doubleTapSeekSurvivesTheShuttle() {
+        #expect(TimelineTrackpadGesturePolicy.doubleTapInterval == 0.35)
+        #expect(TimelineTrackpadGesturePolicy.doubleTapMaximumDistance == 24)
+        #expect(TimelineTrackpadGesturePolicy.allowsDoubleTap(
+            currentTime: 100,
+            lastMultiTouchInteractionTime: nil
+        ))
+        #expect(!TimelineTrackpadGesturePolicy.allowsDoubleTap(
+            currentTime: 100,
+            lastMultiTouchInteractionTime: 99.9
+        ))
+    }
+
+    @Test func aSlippedDoubleTapDoesNotEngageTheShuttle() {
+        // The whole risk of this entry point: the finger drifts a little at the
+        // end of a seek. Everything inside the double tap's own 24pt tolerance
+        // must stay a plain seek.
+        // The dead zone is DERIVED from the double-tap recognizer's own
+        // positional tolerance, so a drift the seek already accepted as "the
+        // same spot" can never also mean "shuttle".
+        #expect(
+            TrackpadShuttleGesturePolicy.engagementDeadZone
+                == TimelineTrackpadGesturePolicy.doubleTapMaximumDistance
+        )
+        #expect(TrackpadShuttleGesturePolicy.engagementDeadZone == 24)
+
+        var slip: CGFloat = 0
+        while slip < TrackpadShuttleGesturePolicy.engagementDeadZone {
+            #expect(!TrackpadShuttleGesturePolicy.isEngaged(displacement: slip))
+            #expect(!TrackpadShuttleGesturePolicy.isEngaged(displacement: -slip))
+            #expect(TrackpadShuttleGesturePolicy.rate(forDisplacement: slip) == 0)
+            slip += 0.5
+        }
+        // Exactly at the bar the shuttle engages at the slowest step, never
+        // faster — a deliberate movement starts at 0.25x, not mid-ladder.
+        #expect(TrackpadShuttleGesturePolicy.isEngaged(
+            displacement: TrackpadShuttleGesturePolicy.engagementDeadZone
+        ))
+        #expect(TrackpadShuttleGesturePolicy.rate(
+            forDisplacement: TrackpadShuttleGesturePolicy.engagementDeadZone
+        ) == 0.25)
+
+        #expect(
+            TrackpadShuttleGesturePolicy.engagementDeadZone
+                > TimelineTrackpadGesturePolicy.singleFingerPanTranslationThreshold
+        )
+        #expect(
+            TrackpadShuttleGesturePolicy.engagementDeadZone
+                > TimelineTrackpadGesturePolicy.singleFingerPlayheadHoldDeadZone
+        )
+    }
+
+    // MARK: - Invariant 4/5: pan, precise scrub, slice, pinch arbitration
+
+    @Test func singleFingerArbitrationThresholdsAreUnchanged() {
+        #expect(TimelineTrackpadGesturePolicy.singleFingerPlayheadHoldDelay == 0.18)
+        #expect(TimelineTrackpadGesturePolicy.singleFingerPanTranslationThreshold == 4.5)
+        #expect(TimelineTrackpadGesturePolicy.singleFingerPlayheadHoldDeadZone == 12)
+        #expect(TimelineTrackpadGesturePolicy.singleFingerPanHighVelocityThreshold == 24)
+
+        // Still: hold quietly -> precise scrub.
+        #expect(TimelineTrackpadGesturePolicy.singleFingerDecision(
+            startPoint: .zero,
+            currentPoint: CGPoint(x: 2, y: 0),
+            elapsedTime: 0.2
+        ) == .playheadDrag)
+        // Still: move past the bar -> pan.
+        #expect(TimelineTrackpadGesturePolicy.singleFingerDecision(
+            startPoint: .zero,
+            currentPoint: CGPoint(x: 6, y: 0),
+            elapsedTime: 0.05
+        ) == .pan)
+        // Still: undecided inside both bars.
+        #expect(TimelineTrackpadGesturePolicy.singleFingerDecision(
+            startPoint: .zero,
+            currentPoint: CGPoint(x: 1, y: 0),
+            elapsedTime: 0.05
+        ) == .pending)
+    }
+
+    @Test func twoFingerArbitrationIsUnchanged() {
+        #expect(TimelineTrackpadGesturePolicy.twoFingerSliceTranslationThreshold == 14)
+        #expect(TimelineTrackpadGesturePolicy.twoFingerPinchScaleThreshold == 0.005)
+        #expect(TimelineTrackpadGesturePolicy.twoFingerPinchDistanceThreshold == 2.5)
+        #expect(TimelineTrackpadGesturePolicy.twoFingerDecision(
+            startCentroid: .zero,
+            currentCentroid: CGPoint(x: 0, y: -40),
+            startDistance: 100,
+            currentDistance: 100
+        ) == .slice)
+        #expect(TimelineTrackpadGesturePolicy.twoFingerDecision(
+            startCentroid: .zero,
+            currentCentroid: .zero,
+            startDistance: 100,
+            currentDistance: 140
+        ) == .pinch)
+    }
+
+    @Test func multiFingerUndoRedoTapsAreUnchanged() {
+        #expect(EditorMultiFingerUndoRedoGesturePolicy.action(forTapTouchCount: 2) == .undo)
+        #expect(EditorMultiFingerUndoRedoGesturePolicy.action(forTapTouchCount: 3) == .redo)
+    }
+
+    // MARK: - Shuttle speed ladder (owner Q2/Q3)
+
+    @Test func speedLadderIsSteppedAndCapsAtEightTimes() {
+        #expect(TrackpadShuttleGesturePolicy.speedSteps == [0.25, 0.5, 1, 2, 4, 8])
+        #expect(TrackpadShuttleGesturePolicy.maximumRate == 8)
+
+        let deadZone = TrackpadShuttleGesturePolicy.engagementDeadZone
+        let band = TrackpadShuttleGesturePolicy.stepBandWidth
+        for (index, expected) in TrackpadShuttleGesturePolicy.speedSteps.enumerated() {
+            // Middle of each band, so a boundary rounding change is caught by
+            // the boundary test below rather than silently absorbed here.
+            let displacement = deadZone + band * CGFloat(index) + band / 2
+            #expect(TrackpadShuttleGesturePolicy.rate(forDisplacement: displacement) == expected)
+            #expect(TrackpadShuttleGesturePolicy.rate(forDisplacement: -displacement) == -expected)
+        }
+        // Past the last band the rate saturates instead of running away.
+        #expect(TrackpadShuttleGesturePolicy.rate(forDisplacement: 10_000) == 8)
+        #expect(TrackpadShuttleGesturePolicy.rate(forDisplacement: -10_000) == -8)
+    }
+
+    @Test func everyStepBoundaryIsExactlyOneDetent() {
+        let deadZone = TrackpadShuttleGesturePolicy.engagementDeadZone
+        let band = TrackpadShuttleGesturePolicy.stepBandWidth
+        var detents = 0
+        var previous = TrackpadShuttleGesturePolicy.signedStep(forDisplacement: 0)
+        var displacement: CGFloat = 0
+        while displacement <= deadZone + band * CGFloat(TrackpadShuttleGesturePolicy.speedSteps.count) {
+            let current = TrackpadShuttleGesturePolicy.signedStep(forDisplacement: displacement)
+            if TrackpadShuttleGesturePolicy.crossesDetent(
+                previousSignedStep: previous,
+                currentSignedStep: current
+            ) {
+                detents += 1
+                previous = current
+            }
+            displacement += 0.5
+        }
+        // Engagement plus five band crossings.
+        #expect(detents == TrackpadShuttleGesturePolicy.speedSteps.count)
+    }
+
+    @Test func reversingDirectionIsItsOwnDetent() {
+        let engaged = TrackpadShuttleGesturePolicy.engagementDeadZone + 1
+        let forward = TrackpadShuttleGesturePolicy.signedStep(forDisplacement: engaged)
+        let backward = TrackpadShuttleGesturePolicy.signedStep(forDisplacement: -engaged)
+        #expect(forward == 1)
+        #expect(backward == -1)
+        #expect(TrackpadShuttleGesturePolicy.crossesDetent(
+            previousSignedStep: forward,
+            currentSignedStep: backward
+        ))
+    }
+
+    @Test func fractionalRatesAccumulateInsteadOfRoundingToZero() {
+        // 0.25x at 30fps is 7.5 frames per second: a 120Hz tick advances 0.0625
+        // frames, so without a carry it would never move at all.
+        var accumulator: Double = 0
+        var frames = 0
+        for _ in 0..<120 {
+            let advance = TrackpadShuttleGesturePolicy.frameAdvance(
+                rate: 0.25,
+                fps: 30,
+                deltaTime: 1.0 / 120.0,
+                accumulator: accumulator
+            )
+            accumulator = advance.accumulator
+            frames += advance.frames
+        }
+        #expect(frames == 7)
+    }
+
+    @Test func aStarvedTickCannotTeleportTheTimeline() {
+        let advance = TrackpadShuttleGesturePolicy.frameAdvance(
+            rate: 8,
+            fps: 30,
+            deltaTime: 60,
+            accumulator: 0
+        )
+        #expect(advance.frames == TrackpadShuttleGesturePolicy.maximumFrameAdvancePerTick)
+        // The dropped overflow is NOT banked; the next tick starts clean.
+        #expect(advance.accumulator == 0)
+    }
+
+    @Test func unusableSamplesAdvanceNothing() {
+        #expect(TrackpadShuttleGesturePolicy.frameAdvance(
+            rate: .nan, fps: 30, deltaTime: 0.008, accumulator: 0
+        ).frames == 0)
+        #expect(TrackpadShuttleGesturePolicy.frameAdvance(
+            rate: 1, fps: 0, deltaTime: 0.008, accumulator: 0
+        ).frames == 0)
+        #expect(TrackpadShuttleGesturePolicy.frameAdvance(
+            rate: 1, fps: 30, deltaTime: -1, accumulator: 0
+        ).frames == 0)
+        #expect(TrackpadShuttleGesturePolicy.frameAdvance(
+            rate: 1, fps: 30, deltaTime: 0.008, accumulator: .nan
+        ).accumulator == 0)
+    }
+
+    @Test func advanceClampsInsideTheTimeline() {
+        #expect(TrackpadShuttleGesturePolicy.advancedFrame(
+            currentFrame: 5, frameAdvance: -100, totalFrames: 100
+        ) == 0)
+        #expect(TrackpadShuttleGesturePolicy.advancedFrame(
+            currentFrame: 95, frameAdvance: 100, totalFrames: 100
+        ) == 99)
+    }
+
+    // MARK: - Invariant 6/7: release stops, snaps, and parks the tick
+
+    @MainActor
+    @Test func releaseStopsSnapsAndParksTheClock() {
+        let controller = TrackpadShuttleController()
+        var publishedFrames: [Int] = []
+        var detents = 0
+        controller.configure(
+            onAdvance: { publishedFrames.append($0) },
+            onDetent: { detents += 1 }
+        )
+
+        controller.begin(fromFrame: 100, fps: 30, totalFrames: 10_000)
+        #expect(controller.isActive)
+        #expect(controller.activationCount == 1)
+        #expect(controller.deactivationCount == 0)
+
+        controller.update(displacement: 200)
+        #expect(controller.rate == 8)
+        #expect(detents == 1)
+
+        controller.tickForTesting(deltaTime: 1.0 / 60.0)
+        #expect(publishedFrames.count == 1)
+        let settledFrame = controller.frame
+
+        let released = controller.end()
+        #expect(released == settledFrame)
+        #expect(!controller.isActive)
+        // Invariant 6: no residual velocity of any kind.
+        #expect(controller.rate == 0)
+        #expect(controller.displacement == 0)
+        // Invariant 7: wake and park are paired.
+        #expect(controller.activationCount == controller.deactivationCount)
+
+        // A tick that somehow arrives after release must publish nothing.
+        controller.tickForTesting(deltaTime: 1.0 / 60.0)
+        #expect(publishedFrames.count == 1)
+        #expect(controller.frame == settledFrame)
+    }
+
+    @MainActor
+    @Test func repeatedBeginAndEndKeepWakeParkPaired() {
+        let controller = TrackpadShuttleController()
+        controller.configure(onAdvance: { _ in }, onDetent: {})
+
+        for _ in 0..<5 {
+            controller.begin(fromFrame: 0, fps: 30, totalFrames: 1_000)
+            controller.begin(fromFrame: 0, fps: 30, totalFrames: 1_000)
+            controller.update(displacement: 100)
+            controller.end()
+            controller.end()
+            #expect(!controller.isActive)
+            #expect(controller.activationCount == controller.deactivationCount)
+        }
+        #expect(controller.activationCount == 5)
+    }
+
+    @MainActor
+    @Test func aShuttleThatNeverMovedStillParksCleanly() {
+        let controller = TrackpadShuttleController()
+        var published = 0
+        controller.configure(onAdvance: { _ in published += 1 }, onDetent: {})
+        controller.begin(fromFrame: 42, fps: 30, totalFrames: 1_000)
+        // Held inside the dead zone: engaged, but rate 0.
+        controller.update(displacement: 4)
+        controller.tickForTesting(deltaTime: 1.0 / 60.0)
+        #expect(published == 0)
+        #expect(controller.end() == 42)
+        #expect(controller.activationCount == controller.deactivationCount)
+    }
+
+    @MainActor
+    @Test func endingAnInactiveShuttleIsNotAPark() {
+        let controller = TrackpadShuttleController()
+        controller.configure(onAdvance: { _ in }, onDetent: {})
+        #expect(controller.end() == nil)
+        #expect(controller.activationCount == 0)
+        #expect(controller.deactivationCount == 0)
+    }
+
+    // MARK: - Invariant 8: detent count == frames moved (owner Q4)
+
+    @Test func fixedMappingIsEightPointsPerFrameRegardlessOfZoom() {
+        #expect(TrackpadFrameDetentPolicy.pointsPerFrame == 8)
+        #expect(TrackpadFrameDetentPolicy.resolvedFrame(
+            anchorFrame: 1_000, translationX: 8, totalFrames: 100_000
+        ) == 1_001)
+        #expect(TrackpadFrameDetentPolicy.resolvedFrame(
+            anchorFrame: 1_000, translationX: -80, totalFrames: 100_000
+        ) == 990)
+        // Sub-frame travel does not move the frame at all.
+        #expect(TrackpadFrameDetentPolicy.resolvedFrame(
+            anchorFrame: 1_000, translationX: 7.9, totalFrames: 100_000
+        ) == 1_000)
+        // Clamped into the timeline at both ends.
+        #expect(TrackpadFrameDetentPolicy.resolvedFrame(
+            anchorFrame: 2, translationX: -1_000, totalFrames: 100
+        ) == 0)
+        #expect(TrackpadFrameDetentPolicy.resolvedFrame(
+            anchorFrame: 98, translationX: 1_000, totalFrames: 100
+        ) == 99)
+    }
+
+    @Test func fixedMappingFailsClosedOnUnusableInput() {
+        #expect(TrackpadFrameDetentPolicy.resolvedFrame(
+            anchorFrame: 10, translationX: .nan, totalFrames: 100
+        ) == nil)
+        #expect(TrackpadFrameDetentPolicy.resolvedFrame(
+            anchorFrame: 10, translationX: .infinity, totalFrames: 100
+        ) == nil)
+        #expect(TrackpadFrameDetentPolicy.resolvedFrame(
+            anchorFrame: 10, translationX: 16, totalFrames: 0
+        ) == nil)
+        #expect(TrackpadFrameDetentPolicy.resolvedFrame(
+            anchorFrame: 10, translationX: 16, totalFrames: 100, pointsPerFrame: 0
+        ) == nil)
+    }
+
+    @Test func detentCountEqualsFrameDelta() {
+        #expect(TrackpadFrameDetentPolicy.detentCount(fromFrame: 100, toFrame: 103) == 3)
+        #expect(TrackpadFrameDetentPolicy.detentCount(fromFrame: 103, toFrame: 100) == 3)
+        #expect(TrackpadFrameDetentPolicy.detentCount(fromFrame: 100, toFrame: 100) == 0)
+    }
+
+    @MainActor
+    @Test func hapticTickCountMatchesFramesMovedInTheSteppingRegime() {
+        let haptics = MockHapticFeedbackProvider()
+        let emitter = TrackpadFrameDetentEmitter(haptics: haptics)
+        emitter.begin(atFrame: 1_000)
+
+        // Walk one frame at a time, exactly what an 8pt-per-frame drag does.
+        var expectedFrames = 0
+        for frame in 1_001...1_030 {
+            emitter.note(frame: frame)
+            expectedFrames += 1
+        }
+        #expect(haptics.lightFeedbackCount == expectedFrames)
+        #expect(emitter.emittedTickCount == expectedFrames)
+
+        // Reverse direction: still one tick per crossed frame.
+        for frame in stride(from: 1_029, through: 1_020, by: -1) {
+            emitter.note(frame: frame)
+            expectedFrames += 1
+        }
+        #expect(haptics.lightFeedbackCount == expectedFrames)
+    }
+
+    @MainActor
+    @Test func republishingTheSameFrameEmitsNoDetent() {
+        let haptics = MockHapticFeedbackProvider()
+        let emitter = TrackpadFrameDetentEmitter(haptics: haptics)
+        emitter.begin(atFrame: 500)
+        for _ in 0..<20 {
+            emitter.note(frame: 500)
+        }
+        #expect(haptics.lightFeedbackCount == 0)
+    }
+
+    @Test func aFlickCollapsesToOneSlipTickInsteadOfASmear() {
+        let burst = TrackpadFrameDetentPolicy.maximumDetentBurst
+        #expect(TrackpadFrameDetentPolicy.hapticTickCount(detentCount: 0) == 0)
+        #expect(TrackpadFrameDetentPolicy.hapticTickCount(detentCount: 1) == 1)
+        #expect(TrackpadFrameDetentPolicy.hapticTickCount(detentCount: burst) == burst)
+        #expect(TrackpadFrameDetentPolicy.hapticTickCount(detentCount: burst + 1) == 1)
+        #expect(TrackpadFrameDetentPolicy.hapticTickCount(detentCount: 5_000) == 1)
+    }
+
+    @MainActor
+    @Test func detentEmitterIgnoresTheFirstFrameAfterReset() {
+        let haptics = MockHapticFeedbackProvider()
+        let emitter = TrackpadFrameDetentEmitter(haptics: haptics)
+        emitter.end()
+        // No begin: the first note only seeds, it never fires.
+        emitter.note(frame: 900)
+        #expect(haptics.lightFeedbackCount == 0)
+        emitter.note(frame: 901)
+        #expect(haptics.lightFeedbackCount == 1)
+    }
+}

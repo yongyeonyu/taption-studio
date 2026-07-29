@@ -1,0 +1,89 @@
+import Foundation
+import Testing
+@testable import Taption
+
+/// Behaviour half of the chapter-menu recovery (the source/placement half lives
+/// in `ChapterMenuDiscoverabilityTests`). The menu is always mounted, so every
+/// action behind it has to behave on an empty project instead of no-op'ing.
+@Suite(.serialized)
+@MainActor
+struct ContentViewModelChapterMenuTests {
+    init() {
+        if let bundleID = Bundle.main.bundleIdentifier {
+            UserDefaults.standard.removePersistentDomain(forName: bundleID)
+        }
+    }
+
+    @Test func menuVisibilityNeverConsultsMarkers() {
+        let model = ContentViewModel(previewMode: false)
+        #expect(model.showsChapterMenu == true)
+        #expect(model.canExportYouTubeChapters == false)
+
+        model.timelineMarkers = TimelineMarkerStore(
+            markers: [TimelineMarker(id: "a", frame: 30, chapterTitle: "Intro")]
+        )
+        #expect(model.showsChapterMenu == true)
+        #expect(model.canExportYouTubeChapters == true)
+    }
+
+    @Test func chapterListOpensOnAnEmptyProject() {
+        // The old guard returned false and logged `chapter_list_open_skipped`,
+        // which is what made the feature unreachable.
+        let model = ContentViewModel(previewMode: false)
+        #expect(model.canExportYouTubeChapters == false)
+        #expect(model.presentChapterNavigationList() == true)
+        #expect(model.isChapterNavigationListPresented == true)
+        #expect(model.chapterNavigationEntries().isEmpty)
+    }
+
+    @Test func copyWithNoChaptersShowsGuidanceInsteadOfDoingNothing() {
+        let model = ContentViewModel(previewMode: false)
+        #expect(model.exportYouTubeChapters() == false)
+        // Nothing was copied out …
+        #expect(model.pendingChapterExportShare == nil)
+        // … but the tap still went somewhere the user can act on.
+        #expect(model.isChapterNavigationListPresented == true)
+    }
+
+    @Test func emptyStateActionCreatesAnExportableChapter() throws {
+        let model = ContentViewModel(previewMode: false)
+        let marker = try #require(model.createChapterMarkerAtPlayhead(titlePrefix: "챕터"))
+        #expect(marker.chapterTitle == "챕터 1")
+        #expect(marker.hasChapterTitle == true)
+
+        // The panel it was created from now has a row: the empty state resolves
+        // itself rather than sending the user somewhere else.
+        #expect(model.canExportYouTubeChapters == true)
+        #expect(model.chapterNavigationEntries().count == 1)
+        #expect(model.chapterNavigationEntries().first?.title == "챕터 1")
+
+        // A repeat tap on the same playhead neither duplicates the marker nor
+        // renames the chapter that is already there.
+        let again = try #require(model.createChapterMarkerAtPlayhead(titlePrefix: "챕터"))
+        #expect(again.id == marker.id)
+        #expect(again.chapterTitle == "챕터 1")
+        #expect(model.timelineMarkers.markers.filter(\.hasChapterTitle).count == 1)
+    }
+
+    @Test func populatedChapterBehaviourIsUnchanged() throws {
+        // Regression guard: making the menu unconditional must not alter the
+        // list or the YouTube copy-out when chapters do exist.
+        let model = ContentViewModel(previewMode: false)
+        model.timelineMarkers = TimelineMarkerStore(
+            markers: [
+                TimelineMarker(id: "a", frame: 900, chapterTitle: "Intro"),
+                TimelineMarker(id: "b", frame: 3_690, chapterTitle: "Topic")
+            ]
+        )
+
+        #expect(model.presentChapterNavigationList() == true)
+        #expect(model.isChapterNavigationListPresented == true)
+        #expect(model.chapterNavigationEntries().map(\.title) == ["Intro", "Topic"])
+
+        #expect(model.exportYouTubeChapters() == true)
+        let share = try #require(model.pendingChapterExportShare)
+        // YouTube requires the first chapter at 0:00 — unchanged.
+        #expect(share.text.hasPrefix("0:00 Intro"))
+        #expect(share.text.contains("Topic"))
+    }
+}

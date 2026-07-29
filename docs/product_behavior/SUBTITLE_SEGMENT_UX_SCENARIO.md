@@ -339,7 +339,7 @@ C-1 이관 현황(2026-07-29 실측): `*Policy.swift` 파일 수는
 다만 **"UI-free 순수 정책은 전부 Core, UI 결합 표시 정책만 UX/Release"라는 서술은
 엄밀히는 사실이 아니다.** 정책 파일은 실제로 약 17개 디렉터리에 흩어져 있고
 (`Core/Release/Speech/Whisper` 6, `Core/Engine/Presentation` 6, `UX/Common` 5,
-`Core/Beta/Export` 3, 그 외 1~2씩), 양방향 반례가 있다:
+`Core/Release/Export` 3, 그 외 1~2씩), 양방향 반례가 있다:
 
 - `SubtitleSegmentArrowVisibilityPolicy.swift`는 UI 비의존 순수 기하 정책인데 `UX/Release/`에 있다.
 - `KeyboardNavigationOverlayPolicy.swift`는 오버레이 드래그 표시 관심사인데 `Core/Engine/Policy/`에 있다.

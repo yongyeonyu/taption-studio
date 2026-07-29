@@ -101,7 +101,8 @@ struct EditorLayoutSplitHandleLayer: View {
     @State private var dragStartSubtitleWidth: CGFloat?
     @State private var dragStartTopHeight: CGFloat?
     @State private var isDragActive = false
-    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    // The handle's own color now lives inside `LShapeHandle`, so this layer no
+    // longer takes a dependency on the interface settings.
     @Environment(\.appUILocalization) private var appUILocalization
 
     var body: some View {
@@ -119,11 +120,6 @@ struct EditorLayoutSplitHandleLayer: View {
         let videoPlayerMaxY = layout.topHeight + topReservedHeight
 
         return LShapeHandle(isActive: isDragActive)
-            .colorMultiply(
-                editorInterfaceSettings.whiteModeEnabled
-                    ? Color(red: 0.12, green: 0.15, blue: 0.19)
-                    : Color.white
-            )
             .shadow(color: Color.black.opacity(0.48), radius: 5, x: -1, y: 1)
             .frame(
                 width: EditorLayoutLHandleTouchTarget.normalSize.width,
@@ -280,16 +276,10 @@ struct EditorLayoutEditingBottomLeftHandleView: View {
 
     @State private var dragStartSubtitleWidth: CGFloat?
     @State private var isDragActive = false
-    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.appUILocalization) private var appUILocalization
 
     var body: some View {
         LShapeHandle(isActive: isDragActive)
-            .colorMultiply(
-                editorInterfaceSettings.whiteModeEnabled
-                    ? Color(red: 0.12, green: 0.15, blue: 0.19)
-                    : Color.white
-            )
             .shadow(color: Color.black.opacity(0.48), radius: 5, x: -1, y: 1)
             .offset(EditorLayoutLHandleTouchTarget.landscapeEditingVisibleOffset)
             .frame(
@@ -411,7 +401,9 @@ struct LShapeHandle: View {
             path.addLine(to: CGPoint(x: horizontalEndX, y: 24))
         }
         .stroke(
-            isActive ? editorInterfaceSettings.palette.infoAccentColor : Color.white.opacity(0.85),
+            isActive
+                ? editorInterfaceSettings.palette.infoAccentColor
+                : editorInterfaceSettings.palette.layoutCornerHandleStroke,
             style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round)
         )
         .frame(width: 30, height: 30)

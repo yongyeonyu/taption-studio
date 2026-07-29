@@ -367,7 +367,7 @@ extension ContentViewModel {
         if let dragSession = timelineDragSession {
             let replacedPending = pendingWhisperProgressiveSnapshot != nil
             pendingWhisperProgressiveSnapshot = (packet: packet, sourceLabel: sourceLabel)
-            statusMessage = "Auto Caption waiting for edit to finish"
+            statusMessage = AppUIStrings.autoCaptionWaitingForEditMessage
             logAutomation(
                 "whisper_progressive_snapshot_deferred_for_drag",
                 fields: [
@@ -454,7 +454,7 @@ extension ContentViewModel {
         if let dragSession = timelineDragSession {
             let replacedPending = pendingWhisperProgressiveSnapshot != nil
             pendingWhisperProgressiveSnapshot = (packet: packet, sourceLabel: sourceLabel)
-            statusMessage = "Auto Caption waiting for edit to finish"
+            statusMessage = AppUIStrings.autoCaptionWaitingForEditMessage
             logAutomation(
                 "whisper_progressive_snapshot_deferred_for_drag",
                 fields: [
@@ -526,7 +526,7 @@ extension ContentViewModel {
         guard timelineDragSession == nil else {
             let replacedPending = pendingWhisperProgressiveSnapshot != nil
             pendingWhisperProgressiveSnapshot = (packet: packet, sourceLabel: sourceLabel)
-            statusMessage = "Auto Caption waiting for edit to finish"
+            statusMessage = AppUIStrings.autoCaptionWaitingForEditMessage
             logAutomation(
                 "whisper_progressive_snapshot_deferred_after_background_prepare",
                 fields: [
@@ -2022,6 +2022,6 @@ extension ContentViewModel {
         subtitleCount: Int
     ) -> String {
         let percent = Int((progress.fraction * 100).rounded())
-        return "Auto Caption \(percent)% · \(subtitleCount) draft rows"
+        return AppUIStrings.autoCaptionProgress(percent: percent, rowCount: subtitleCount)
     }
 }

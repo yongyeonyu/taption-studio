@@ -83,7 +83,11 @@ struct SubtitleStylePopupView: View {
     ) {
         self.settings = settings
         self.isPremiumActive = isPremiumActive
-        self.showsUHD = showsUHD ?? (AppEnvironment.current.isInternalBuild || isPremiumActive)
+        // Paid app, no feature gating (owner 2026-07-29): UHD subtitle-video
+        // export is open to every user. This used to read
+        // `isInternalBuild || isPremiumActive` — an admin/premium gate that
+        // contradicted the paid-upfront policy.
+        self.showsUHD = showsUHD ?? true
         self.showsSpeakerSettings = showsSpeakerSettings
         self.showsVideoWithSubtitlesExport = showsVideoWithSubtitlesExport
         self.showsCustomFontImport = showsCustomFontImport
@@ -430,6 +434,7 @@ struct SubtitleStylePopupView: View {
             tabContent
                 .frame(maxWidth: .infinity, alignment: .topLeading)
         }
+        .background(editorInterfaceSettings.palette.scrollSurface(replacingDark: Color.clear))
         .clipped()
     }
 

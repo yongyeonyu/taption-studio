@@ -10,6 +10,10 @@ struct ChapterNavigationListPanelView: View {
     let entries: [ChapterNavigationEntry]
     let currentIndex: Int?
     let onSelect: (ChapterNavigationEntry) -> Void
+    /// Owner 07-29: the empty state must not be a dead end. This drops a
+    /// titled chapter marker at the playhead so the panel immediately shows a
+    /// row — the feature demonstrates itself instead of describing itself.
+    var onAddChapterAtPlayhead: () -> Void = {}
     let onClose: () -> Void
 
     @Environment(\.appUILocalization) private var appUILocalization
@@ -30,12 +34,32 @@ struct ChapterNavigationListPanelView: View {
                     .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
 
                 if entries.isEmpty {
-                    Text(appUILocalization.text(AppUIStrings.chapterListEmptyMessage))
-                        .font(.system(size: 13, weight: .regular))
-                        .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.7))
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.vertical, 18)
-                        .accessibilityIdentifier("label.chapters.empty")
+                    VStack(alignment: .leading, spacing: 14) {
+                        Text(appUILocalization.text(AppUIStrings.chapterListEmptyMessage))
+                            .font(.system(size: 13, weight: .regular))
+                            .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.7))
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .accessibilityIdentifier("label.chapters.empty")
+
+                        Button(
+                            appUILocalization.text(AppUIStrings.chapterListAddAtPlayheadTitle),
+                            action: onAddChapterAtPlayhead
+                        )
+                            .buttonStyle(.plain)
+                            .font(.system(size: TaptionControlMetrics.textButtonFontSize, weight: .semibold))
+                            .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
+                            .frame(minWidth: 160, minHeight: TaptionControlMetrics.textButtonVisibleHeight)
+                            .background(editorInterfaceSettings.palette.clipEmphasisAccent.opacity(0.24))
+                            .overlay(
+                                Rectangle().stroke(
+                                    editorInterfaceSettings.palette.clipEmphasisAccent.opacity(0.72),
+                                    lineWidth: 1
+                                )
+                            )
+                            .accessibilityIdentifier("button.chapters.add_at_playhead")
+                    }
+                    .padding(.vertical, 14)
                 } else {
                     ScrollView {
                         VStack(spacing: 0) {
@@ -45,7 +69,11 @@ struct ChapterNavigationListPanelView: View {
                         }
                     }
                     .frame(minHeight: 140, maxHeight: 320)
-                    .background(editorInterfaceSettings.palette.chromeWash(0.055))
+                    .background(
+                        editorInterfaceSettings.palette.scrollSurface(
+                            replacingDark: editorInterfaceSettings.palette.chromeWash(0.055)
+                        )
+                    )
                     .overlay(Rectangle().stroke(editorInterfaceSettings.palette.chromeOutline(0.16), lineWidth: 1))
                     .accessibilityElement(children: .contain)
                     .accessibilityIdentifier("list.chapters")
@@ -123,6 +151,7 @@ private struct ChapterNavigationListPresentationModifier: ViewModifier {
     let entries: () -> [ChapterNavigationEntry]
     let currentFrame: () -> Int
     let onSelect: (ChapterNavigationEntry) -> Void
+    let onAddChapterAtPlayhead: () -> Void
 
     func body(content: Content) -> some View {
         content.overlay {
@@ -137,6 +166,7 @@ private struct ChapterNavigationListPresentationModifier: ViewModifier {
                         frame: currentFrame()
                     ),
                     onSelect: onSelect,
+                    onAddChapterAtPlayhead: onAddChapterAtPlayhead,
                     onClose: { isPresented = false }
                 )
                 .transition(.opacity)
@@ -150,14 +180,16 @@ extension View {
         isPresented: Binding<Bool>,
         entries: @escaping () -> [ChapterNavigationEntry],
         currentFrame: @escaping () -> Int,
-        onSelect: @escaping (ChapterNavigationEntry) -> Void
+        onSelect: @escaping (ChapterNavigationEntry) -> Void,
+        onAddChapterAtPlayhead: @escaping () -> Void
     ) -> some View {
         modifier(
             ChapterNavigationListPresentationModifier(
                 isPresented: isPresented,
                 entries: entries,
                 currentFrame: currentFrame,
-                onSelect: onSelect
+                onSelect: onSelect,
+                onAddChapterAtPlayhead: onAddChapterAtPlayhead
             )
         )
     }

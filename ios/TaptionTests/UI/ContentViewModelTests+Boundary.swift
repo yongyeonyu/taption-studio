@@ -933,7 +933,13 @@ extension ContentViewModelTests {
         #expect(model.selectedSubtitleID == first.id || model.selectedSubtitleID == second.id)
     }
 
-    @Test func tabTimingExtendsNearestSegmentInsideGap() {
+    /// Owner (2026-07-29): "[자막][무음][자막] 인 경우 무음세그먼트에서 `I` 아이콘을
+    /// 누르면 양쪽 자막이 현재 플레이해드에 맞춰지게". The silence here is SYNTHESIZED
+    /// (nothing in `model.subtitles` carries `isGap`), which is the shape every
+    /// imported document has — the pre-owner behaviour moved only the nearer
+    /// edge because the alignment walked the raw document instead of the
+    /// projected rows the editor highlights.
+    @Test func tabTimingInsideSynthesizedSilenceAlignsBothNeighborsToPlayhead() {
         let model = ContentViewModel(previewMode: false)
         let first = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "First")
         let second = SubtitleSegment(index: 2, start: 3.0, end: 4.0, text: "Second")
@@ -947,12 +953,142 @@ extension ContentViewModelTests {
             resolution: .zero,
             sourceName: "tab-gap.mp4"
         )
+        #expect(model.subtitles.contains(where: \.isGap) == false)
 
         let proposal = model.handleTabShortcutPressed(source: "unit_test")
 
         #expect(proposal == nil)
         #expect(model.subtitles.first(where: { $0.id == first.id })?.end == 1.5)
+        #expect(model.subtitles.first(where: { $0.id == second.id })?.start == 1.5)
+        // 계약 8: both edges land exactly on the playhead frame, no residue.
+        #expect(
+            FrameClockSync.frame(
+                for: model.subtitles.first(where: { $0.id == first.id })?.end ?? -1,
+                fps: 30
+            ) == 45
+        )
+        #expect(
+            FrameClockSync.frame(
+                for: model.subtitles.first(where: { $0.id == second.id })?.start ?? -1,
+                fps: 30
+            ) == 45
+        )
+        // Neither caption may collapse: inside a half-open silence both edges
+        // only ever grow.
+        #expect((model.subtitles.first(where: { $0.id == first.id })?.end ?? 0) > 0.0)
+        #expect(
+            (model.subtitles.first(where: { $0.id == second.id })?.end ?? 0)
+                > (model.subtitles.first(where: { $0.id == second.id })?.start ?? 0)
+        )
+    }
+
+    /// One undo press restores BOTH captions — the paired alignment is a single
+    /// history entry, never two.
+    @Test func tabTimingSilenceAlignmentUndoesBothNeighborsInOneStep() {
+        let model = ContentViewModel(previewMode: false)
+        let first = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "First")
+        let second = SubtitleSegment(index: 2, start: 3.0, end: 4.0, text: "Second")
+        model.subtitles = [first, second]
+        model.videoState = VideoPresentationState(
+            currentTime: 1.5,
+            duration: 5,
+            currentFrame: 45,
+            totalFrames: 150,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "tab-gap-undo.mp4"
+        )
+
+        _ = model.handleTabShortcutPressed(source: "unit_test")
+        #expect(model.canUndoSubtitleEdit == true)
+
+        #expect(model.undoSubtitleEdit() == true)
+
+        #expect(model.subtitles.first(where: { $0.id == first.id })?.end == 1.0)
         #expect(model.subtitles.first(where: { $0.id == second.id })?.start == 3.0)
+    }
+
+    /// A silence with only one neighbour (document head / tail) is NOT bridged:
+    /// there is no pair to close, so the existing nearest-edge alignment stays.
+    @Test func tabTimingInsideLeadingSilenceKeepsSingleEdgeAlignment() {
+        let model = ContentViewModel(previewMode: false)
+        let only = SubtitleSegment(index: 1, start: 2.0, end: 3.0, text: "Only")
+        model.subtitles = [only]
+        model.videoState = VideoPresentationState(
+            currentTime: 1.7,
+            duration: 5,
+            currentFrame: 51,
+            totalFrames: 150,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "tab-leading-gap.mp4"
+        )
+
+        let proposal = model.handleTabShortcutPressed(source: "unit_test")
+
+        #expect(proposal == nil)
+        #expect(model.subtitles.count == 1)
+        #expect(model.subtitles.first(where: { $0.id == only.id })?.start == 1.7)
+        #expect(model.subtitles.first(where: { $0.id == only.id })?.end == 3.0)
+    }
+
+    /// Regression guard: a playhead INSIDE a caption keeps the pre-owner
+    /// single-caption behaviour — the paired alignment is silence-only.
+    @Test func tabTimingInsideSubtitleStillMovesOnlyThatSubtitle() {
+        let model = ContentViewModel(previewMode: false)
+        let first = SubtitleSegment(index: 1, start: 0.0, end: 2.0, text: "First")
+        let second = SubtitleSegment(index: 2, start: 4.0, end: 5.0, text: "Second")
+        model.subtitles = [first, second]
+        model.videoState = VideoPresentationState(
+            currentTime: 1.5,
+            duration: 6,
+            currentFrame: 45,
+            totalFrames: 180,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "tab-inside-subtitle.mp4"
+        )
+
+        let proposal = model.handleTabShortcutPressed(source: "unit_test")
+
+        #expect(proposal == nil)
+        #expect(model.subtitles.first(where: { $0.id == second.id })?.start == 4.0)
+        #expect(model.subtitles.first(where: { $0.id == second.id })?.end == 5.0)
+        #expect(model.subtitles.first(where: { $0.id == first.id })?.start == 0.0)
+        #expect(model.subtitles.first(where: { $0.id == first.id })?.end == 1.5)
+    }
+
+    /// The silence the editor HIGHLIGHTS and the silence `I` acts on must be the
+    /// same row — one resolution, not two.
+    @Test func tabTimingSilenceAlignmentActsOnTheHighlightedSilenceRow() {
+        let model = ContentViewModel(previewMode: false)
+        let first = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "First")
+        let second = SubtitleSegment(index: 2, start: 3.0, end: 4.0, text: "Second")
+        model.subtitles = [first, second]
+        model.videoState = VideoPresentationState(
+            currentTime: 1.5,
+            duration: 5,
+            currentFrame: 45,
+            totalFrames: 150,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "tab-gap-same-source.mp4"
+        )
+
+        let highlightedID = model.activeSubtitleID
+        let resolution = model.silenceGapAtPlayhead(
+            using: model.timelineDerivedState(),
+            playheadFrame: 45
+        )
+
+        #expect(highlightedID != nil)
+        #expect(resolution?.gapSegmentID == highlightedID)
+        #expect(resolution?.precedingSubtitleID == first.id)
+        #expect(resolution?.followingSubtitleID == second.id)
+        #expect(resolution?.bridgesTwoSubtitles == true)
+        #expect(
+            model.timelineSubtitles.first { $0.id == highlightedID }?.isGap == true
+        )
     }
 
     @Test func tabTimingDeletesSilenceSegmentAndAttachesNeighboringSubtitlesAtPlayhead() {

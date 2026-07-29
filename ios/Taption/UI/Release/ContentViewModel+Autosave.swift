@@ -167,6 +167,17 @@ extension ContentViewModel {
             ]
         )
 
+        // Owner (L-4): success is deliberately silent and failure is loud.
+        // The durable autosave fires on a debounce *while the user types*, so a
+        // success line would occupy one of three rows every few seconds and
+        // evict everything else; there is also nothing for the user to do about
+        // a success. A failure means the work on screen is not on disk, which
+        // is both rare and actionable, so it speaks — and it is classified as a
+        // failure, which protects it from eviction and doubles its dwell.
+        if !saved {
+            statusMessage = AppUIStrings.autosaveFailedMessage
+        }
+
         if shouldReschedule {
             // Edits arrived during the save — reschedule one more debounced save.
             scheduleAutosaveBackupIfNeeded()
@@ -251,6 +262,7 @@ extension ContentViewModel {
                     "failure": .string(error.localizedDescription)
                 ]
             )
+            statusMessage = AppUIStrings.autosaveBackupFailed(error.localizedDescription)
         }
     }
 

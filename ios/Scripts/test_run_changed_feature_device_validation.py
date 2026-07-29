@@ -1152,9 +1152,9 @@ class ChangedFeatureDeviceValidationTests(unittest.TestCase):
                 "--manifest-path",
                 str(manifest),
                 "--changed-file",
-                "ios/Taption/Core/Beta/Export/BurnedSubtitleVideoExportRenderer.swift",
+                "ios/Taption/Core/Release/Export/BurnedSubtitleVideoExportRenderer.swift",
                 "--changed-file",
-                "ios/Taption/Core/Beta/Export/AVAssetExportSessionFeasibility.swift",
+                "ios/Taption/Core/Release/Export/AVAssetExportSessionFeasibility.swift",
                 "--changed-file",
                 "ios/Taption/UI/Release/ContentViewModel+ExportVideo.swift",
             )

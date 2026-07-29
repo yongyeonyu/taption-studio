@@ -199,6 +199,196 @@ import Testing
         }
     }
 
+    // MARK: - Visibility: one policy, three badges
+
+    /// Owner 2026-07-29 (confirmed): normal mode only, iPad only, both
+    /// orientations. Orientation is deliberately absent from the signature — it
+    /// is not a gate — so this table IS the full rule.
+    @Test func badgesShowOnlyInNormalModeOnIPad() {
+        // iPad, normal — both orientations show.
+        #expect(
+            ContextHelpBadgePolicy.showsBadges(
+                editorUIMode: .landscapeNormal,
+                isPhoneIdiom: false
+            )
+        )
+        #expect(
+            ContextHelpBadgePolicy.showsBadges(
+                editorUIMode: .portraitNormal,
+                isPhoneIdiom: false
+            )
+        )
+        // iPad, editing — hidden in both orientations.
+        #expect(
+            !ContextHelpBadgePolicy.showsBadges(
+                editorUIMode: .landscapeEditing,
+                isPhoneIdiom: false
+            )
+        )
+        #expect(
+            !ContextHelpBadgePolicy.showsBadges(
+                editorUIMode: .portraitEditing,
+                isPhoneIdiom: false
+            )
+        )
+        // iPhone — hidden in every mode.
+        #expect(
+            !ContextHelpBadgePolicy.showsBadges(
+                editorUIMode: .landscapeNormal,
+                isPhoneIdiom: true
+            )
+        )
+        #expect(
+            !ContextHelpBadgePolicy.showsBadges(
+                editorUIMode: .portraitNormal,
+                isPhoneIdiom: true
+            )
+        )
+    }
+
+    /// A caller that cannot state its mode gets no badge. The landscape-editing
+    /// frame builder passes nothing, and "unknown" must not mean "show it".
+    @Test func unknownModeIsFailClosed() {
+        #expect(
+            !ContextHelpBadgePolicy.showsBadges(editorUIMode: nil, isPhoneIdiom: false)
+        )
+        #expect(
+            !ContextHelpBadgePolicy.showsBadges(editorUIMode: nil, isPhoneIdiom: true)
+        )
+    }
+
+    /// Orientation must NOT reach the decision. If someone later adds an
+    /// orientation gate, landscape and portrait stop agreeing and this fails.
+    @Test func orientationIsNotAGate() {
+        for isPhone in [true, false] {
+            #expect(
+                ContextHelpBadgePolicy.showsBadges(
+                    editorUIMode: .landscapeNormal,
+                    isPhoneIdiom: isPhone
+                ) == ContextHelpBadgePolicy.showsBadges(
+                    editorUIMode: .portraitNormal,
+                    isPhoneIdiom: isPhone
+                )
+            )
+            #expect(
+                ContextHelpBadgePolicy.showsBadges(
+                    editorUIMode: .landscapeEditing,
+                    isPhoneIdiom: isPhone
+                ) == ContextHelpBadgePolicy.showsBadges(
+                    editorUIMode: .portraitEditing,
+                    isPhoneIdiom: isPhone
+                )
+            )
+        }
+    }
+
+    /// All three badges read ONE function. A call site that re-derives the rule
+    /// (its own `.isEditing` / `userInterfaceIdiom` test around the badge) is how
+    /// three copies drift apart, so the sites are scanned for it.
+    @Test func visibilityIsDecidedInOnePlace() throws {
+        let sites = [
+            "Taption/UI/Release/VideoTimelinePanels.swift",
+            "Taption/UI/Release/WaveformPanelView.swift",
+            "Taption/UI/Release/EditorCanvasView+PrimaryPanelWidgets.swift"
+        ]
+        for site in sites {
+            let source = try Self.source(site)
+            #expect(
+                source.contains("ContextHelpBadgePolicy.showsBadges("),
+                "\(site) does not route through the shared visibility policy"
+            )
+        }
+        // Every badge placement is guarded — no unguarded ContextHelpBadgeOverlay
+        // anywhere in the app.
+        let appRoot = Self.iosRoot.appendingPathComponent("Taption")
+        let enumerator = try #require(
+            FileManager.default.enumerator(at: appRoot, includingPropertiesForKeys: nil)
+        )
+        var placementFiles: Set<String> = []
+        for case let url as URL in enumerator where url.pathExtension == "swift" {
+            let source = try String(contentsOf: url, encoding: .utf8)
+            guard source.contains("ContextHelpBadgeOverlay(surface:") else { continue }
+            let relative = url.path.replacingOccurrences(of: appRoot.path + "/", with: "")
+            placementFiles.insert(relative)
+            #expect(
+                source.contains("ContextHelpBadgePolicy.showsBadges("),
+                "\(relative) places a badge without the shared visibility gate"
+            )
+        }
+        #expect(placementFiles == Set(sites.map {
+            $0.replacingOccurrences(of: "Taption/", with: "")
+        }))
+    }
+
+    // MARK: - Coverage: every owner-listed item has a slot
+
+    /// Owner's confirmed three-band split. Each badge covers a fixed list of
+    /// items, and the authored topic must give each item its own slide slot with
+    /// its own screenshot name — that is how the owner sees where to put what.
+    @Test func everySurfaceHasOneSlideSlotPerCoveredItem() throws {
+        let topics = HelpContent.topics
+        for surface in ContextHelpBadgePolicy.Surface.allCases {
+            let topic = try #require(
+                ContextHelpTopicPolicy.topic(for: surface, in: topics),
+                "no topic for \(surface.rawValue)"
+            )
+            #expect(
+                topic.slides.count == surface.coveredItemSlugs.count,
+                "\(surface.rawValue) covers \(surface.coveredItemSlugs.count) items but has \(topic.slides.count) slides"
+            )
+            #expect(topic.slides.compactMap(\.imageName) == surface.expectedSlideImageNames)
+        }
+    }
+
+    /// The owner's own words for the middle band, verbatim, so a later edit that
+    /// silently drops one (notably 빨콩 — the playhead's red knob) fails.
+    @Test func rulerBadgeCoversEveryItemTheOwnerListed() {
+        #expect(
+            ContextHelpBadgePolicy.Surface.timelineSegments.coveredItemSlugs == [
+                "playhead",
+                "playhead_red_knob",
+                "ruler",
+                "markers",
+                "clip_segments",
+                "subtitle_segments",
+                "diamond_handles",
+                "global_canvas"
+            ]
+        )
+        #expect(
+            ContextHelpBadgePolicy.Surface.videoPlayer.coveredItemSlugs == [
+                "video_player",
+                "top_menu",
+                "subtitle_editor"
+            ]
+        )
+        #expect(
+            ContextHelpBadgePolicy.Surface.trackpad.coveredItemSlugs == [
+                "touch_widget",
+                "playback_menu",
+                "special_buttons",
+                "zoom_buttons"
+            ]
+        )
+    }
+
+    /// Coverage lists must not overlap: exactly one badge owns each item, or the
+    /// three-band split stops being a split.
+    @Test func coveredItemsAreNotClaimedByTwoBadges() {
+        let all = ContextHelpBadgePolicy.Surface.allCases
+            .flatMap(\.expectedSlideImageNames)
+        #expect(Set(all).count == all.count)
+    }
+
+    @Test func videoBadgeClearsTheSourceStatusRow() {
+        // The very top-right corner of the video panel belongs to the source
+        // status + close ✕ row; the badge must sit below it, not on it.
+        #expect(
+            ContextHelpBadgePolicy.videoBadgeTopInset
+                > ContextHelpBadgePolicy.touchTargetSize
+        )
+    }
+
     @Test func badgeTopicsAreHiddenFromTheMainHelpTopicList() {
         let topics = HelpContent.topics
         let mainTopics = ContextHelpTopicPolicy.mainScreenTopics(topics)
@@ -215,6 +405,20 @@ import Testing
 
     /// Korean help must not fall back to English just because the caller passed a
     /// subset of the catalog (the main list hides two topics, the popups pass one).
+    private static var iosRoot: URL {
+        URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+    }
+
+    private static func source(_ relativePath: String) throws -> String {
+        try String(
+            contentsOf: iosRoot.appendingPathComponent(relativePath),
+            encoding: .utf8
+        )
+    }
+
     @Test func koreanLocalizationSurvivesASubsetOfTopics() throws {
         let topics = HelpContent.topics
         let subset = Array(ContextHelpTopicPolicy.mainScreenTopics(topics).prefix(2))

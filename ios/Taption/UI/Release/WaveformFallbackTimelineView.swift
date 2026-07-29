@@ -32,12 +32,43 @@ nonisolated enum WaveformTimelineStatusMessagePlacement: Equatable, Sendable {
     }
 }
 
+/// Owner (2026-07-29): "처음에 파형 불러올 때 클립세그먼트에 눈금은 왜 뜨는 거냐?
+/// 없어도 될 것 같은데."
+///
+/// The grid is drawn in the SAME vertical band as the clip strip — `nleClipOverlay`
+/// is offset to `waveformTopY` with `height: waveformHeight`, i.e. exactly the band
+/// `waveformLayer` fills — so its full-height second ticks run straight through the
+/// clip segments. That is what the owner saw.
+///
+/// While the waveform is LOADING the grid buys nothing the lane does not already
+/// have. `TimelineRulerView` sits directly above it and draws the same second and
+/// frame ticks plus their time labels for the same frames, and it renders for the
+/// whole load (it is gated on `videoState.duration`, not on the waveform). Dropping
+/// the grid therefore leaves no blank band: the clip segments keep rendering at
+/// zIndex 20, the ruler keeps the time reference, and "Loading waveform… NN%" keeps
+/// its screen-space foreground slot.
+///
+/// It is deliberately NOT dropped for the permanent no-audio fallback
+/// (`usesFallbackTimeline`): there no waveform is ever coming, and the grid is the
+/// only time-domain content this lane will carry for the rest of the session.
+nonisolated enum WaveformFallbackTimelineGridPolicy {
+    static func drawsGrid(isLoading: Bool, usesFallbackTimeline: Bool) -> Bool {
+        // Loading wins over the fallback flag: a load in flight is transient and
+        // the ruler above already covers it.
+        guard !isLoading else { return false }
+        return usesFallbackTimeline
+    }
+}
+
 struct WaveformFallbackTimelineView: View {
     let totalFrames: Int
     let fps: Double
     let layout: TimelineViewportLayout?
     let message: String
     let messagePlacement: WaveformTimelineStatusMessagePlacement
+    /// When false the surface keeps its accessibility element and its inline
+    /// message slot but draws no ruler debris over the clip segments.
+    let drawsGrid: Bool
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.displayScale) private var displayScale
 
@@ -46,23 +77,29 @@ struct WaveformFallbackTimelineView: View {
         fps: Double,
         layout: TimelineViewportLayout? = nil,
         message: String = AppUIStrings.waveformFallbackMessage,
-        messagePlacement: WaveformTimelineStatusMessagePlacement = .inlineTimelineContent
+        messagePlacement: WaveformTimelineStatusMessagePlacement = .inlineTimelineContent,
+        drawsGrid: Bool = true
     ) {
         self.totalFrames = totalFrames
         self.fps = fps
         self.layout = layout
         self.message = message
         self.messagePlacement = messagePlacement
+        self.drawsGrid = drawsGrid
     }
 
     var body: some View {
         ZStack {
-            Canvas(rendersAsynchronously: TimelineRenderPerformanceTuning.usesAsyncWaveformCanvas) { context, size in
-                let rect = TimelineCanvasPixelAlignmentPolicy.pixelAlignedRect(
-                    CGRect(origin: .zero, size: size),
-                    displayScale: displayScale
-                )
-                drawFallbackGrid(in: rect, context: context)
+            if drawsGrid {
+                Canvas(rendersAsynchronously: TimelineRenderPerformanceTuning.usesAsyncWaveformCanvas) { context, size in
+                    let rect = TimelineCanvasPixelAlignmentPolicy.pixelAlignedRect(
+                        CGRect(origin: .zero, size: size),
+                        displayScale: displayScale
+                    )
+                    drawFallbackGrid(in: rect, context: context)
+                }
+            } else {
+                Color.clear
             }
 
             if messagePlacement.rendersInlineMessage {

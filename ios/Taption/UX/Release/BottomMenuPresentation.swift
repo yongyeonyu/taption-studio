@@ -123,7 +123,13 @@ nonisolated enum BottomMenuStatusPresentation {
     }
 
     static let maximumVisibleEntryCount = 3
-    static let visibleDuration: TimeInterval = 3
+    /// Owner directive: the bottom status log showed too little. The visible
+    /// line count is pinned by the iPad footer band
+    /// (`EditorBottomMenuLayoutMetrics.minimumPadHeight` = 44pt, and three
+    /// 11.5pt rows already fill 34.5pt of it), so density is bought with dwell
+    /// time and per-entry detail instead: an entry now stays legible long
+    /// enough to read while the next ones arrive.
+    static let visibleDuration: TimeInterval = 8
     static let rapidDuplicateInterval: TimeInterval = 0.75
     static let fontSize: CGFloat = 11
     static let lineHeight: CGFloat = 14
@@ -169,10 +175,89 @@ nonisolated enum BottomMenuStatusPresentation {
         "iPad preview sample."
     ]
 
+    /// `HH:mm:ss` for an entry's insertion instant, in the device's own time
+    /// zone. Purely numeric, so it carries no localizable copy.
+    static func timestampLabel(forInsertedAt insertedAt: TimeInterval) -> String {
+        let secondsInDay = 86_400
+        let localSeconds = Int(insertedAt.rounded(.down))
+            + TimeZone.current.secondsFromGMT(
+                for: Date(timeIntervalSinceReferenceDate: insertedAt)
+            )
+        let normalized = ((localSeconds % secondsInDay) + secondsInDay) % secondsInDay
+        let hour = normalized / 3_600
+        let minute = (normalized % 3_600) / 60
+        let second = normalized % 60
+        return String(format: "%02d:%02d:%02d", hour, minute, second)
+    }
+
     static func shouldEnqueue(_ statusMessage: String) -> Bool {
         let trimmed = statusMessage.trimmingCharacters(in: .whitespacesAndNewlines)
         return !trimmed.isEmpty
             && !suppressedIdleMessages.contains(trimmed)
+    }
+
+    // MARK: - Severity and coalescing
+
+    /// Four new reporting categories (waveform extraction, export/diarization
+    /// percentages, autosave outcome, failure detail) now feed a log that is
+    /// still only three rows tall. Rather than let them silently push each
+    /// other off, entries are classified: progress lines *replace themselves*
+    /// instead of stacking, and failures are protected from eviction.
+    enum Severity: String, Equatable {
+        /// Repeating progress for one long-running operation.
+        case progress
+        /// Routine completion / state change.
+        case info
+        /// Something went wrong and the user may need to act.
+        case failure
+    }
+
+    /// Failures dwell twice as long as routine lines — they are the ones a user
+    /// is most likely to have missed.
+    static let failureVisibleDuration: TimeInterval = 16
+
+    static func visibleDuration(for severity: Severity) -> TimeInterval {
+        severity == .failure ? failureVisibleDuration : visibleDuration
+    }
+
+    private static let failureMarkers = [
+        "failed", "failure", "error", "unavailable", "denied",
+        "cannot", "can't", "couldn't", "not supported", "unsupported",
+        "no audio", "missing"
+    ]
+
+    /// Classification is a *presentation* policy applied to the English source
+    /// string before localization, deliberately not a parameter at the ~280
+    /// `statusMessage` assignment sites: it works for every existing caller
+    /// without touching any of them, and stays unit-testable in isolation.
+    static func severity(for statusMessage: String) -> Severity {
+        let lowered = statusMessage.lowercased()
+        if failureMarkers.contains(where: { lowered.contains($0) }) {
+            return .failure
+        }
+        // Matches both a filled "42%" and the "{percent}%" template.
+        if statusMessage.contains("%") {
+            return .progress
+        }
+        return .info
+    }
+
+    /// Identity of the operation a progress line belongs to: the message with
+    /// its numbers stripped, so "Loading waveform... 20%" and
+    /// "Loading waveform... 45%" collapse onto one row. Nil for anything that
+    /// is not progress, which then stacks normally.
+    static func coalescingKey(
+        for statusMessage: String,
+        replacements: [String: String] = [:]
+    ) -> String? {
+        guard severity(for: statusMessage) == .progress else { return nil }
+        // A templated message is already its own identity — every tick of one
+        // operation posts the identical template and differs only in the
+        // substitutions.
+        guard replacements.isEmpty else { return statusMessage }
+        // A pre-filled message (the ~280 legacy `statusMessage` callers) needs
+        // its numbers erased before two ticks look alike.
+        return String(statusMessage.map { $0.isNumber ? "#" : $0 })
     }
 }
 
@@ -181,6 +266,25 @@ nonisolated struct BottomMenuStatusLogState: Equatable {
         let id: UInt64
         let message: String
         let insertedAt: TimeInterval
+        var severity: BottomMenuStatusPresentation.Severity = .info
+        /// Non-nil for progress lines; a later update with the same key
+        /// rewrites this row in place instead of consuming another of the
+        /// three slots.
+        var coalescingKey: String?
+        /// Placeholder substitutions applied after `message` is localized.
+        var replacements: [String: String] = [:]
+
+        /// Wall-clock stamp shown ahead of the message. Derived from
+        /// `insertedAt` rather than read from the clock at render time so the
+        /// rendered value is stable across redraws and reproducible in tests.
+        var timestampLabel: String {
+            BottomMenuStatusPresentation.timestampLabel(forInsertedAt: insertedAt)
+        }
+
+        /// Stable per-entry accessibility identifier suffix.
+        var accessibilityIdentifier: String {
+            "label.status_log.entry.\(id)"
+        }
     }
 
     private(set) var entries: [Entry] = []
@@ -196,7 +300,8 @@ nonisolated struct BottomMenuStatusLogState: Equatable {
     @discardableResult
     mutating func enqueue(
         _ message: String,
-        now: TimeInterval
+        now: TimeInterval,
+        replacements: [String: String] = [:]
     ) -> UInt64? {
         prune(now: now)
         guard BottomMenuStatusPresentation.shouldEnqueue(message) else { return nil }
@@ -205,15 +310,52 @@ nonisolated struct BottomMenuStatusLogState: Equatable {
            now - newest.insertedAt < BottomMenuStatusPresentation.rapidDuplicateInterval {
             return nil
         }
-        nextID &+= 1
-        let entry = Entry(id: nextID, message: message, insertedAt: now)
-        entries.insert(entry, at: 0)
-        if entries.count > BottomMenuStatusPresentation.maximumVisibleEntryCount {
-            entries.removeLast(
-                entries.count - BottomMenuStatusPresentation.maximumVisibleEntryCount
+        let severity = BottomMenuStatusPresentation.severity(for: message)
+        let coalescingKey = BottomMenuStatusPresentation.coalescingKey(
+            for: message,
+            replacements: replacements
+        )
+        // Progress for an operation already on screen rewrites its own row.
+        // Without this, a 25-second waveform extraction reporting every 10%
+        // would evict every other message from a three-row log.
+        if let coalescingKey,
+           let index = entries.firstIndex(where: { $0.coalescingKey == coalescingKey }) {
+            let existing = entries[index]
+            entries[index] = Entry(
+                id: existing.id,
+                message: message,
+                insertedAt: now,
+                severity: severity,
+                coalescingKey: coalescingKey,
+                replacements: replacements
             )
+            return existing.id
         }
+        nextID &+= 1
+        let entry = Entry(
+            id: nextID,
+            message: message,
+            insertedAt: now,
+            severity: severity,
+            coalescingKey: coalescingKey,
+            replacements: replacements
+        )
+        entries.insert(entry, at: 0)
+        evictOverflow()
         return entry.id
+    }
+
+    /// Drops the oldest NON-failure row first. A failure is the one line a user
+    /// must not miss, so routine progress can never push it off screen; only
+    /// another failure can.
+    private mutating func evictOverflow() {
+        while entries.count > BottomMenuStatusPresentation.maximumVisibleEntryCount {
+            if let index = entries.lastIndex(where: { $0.severity != .failure }) {
+                entries.remove(at: index)
+            } else {
+                entries.removeLast()
+            }
+        }
     }
 
     mutating func remove(id: UInt64) {
@@ -222,7 +364,8 @@ nonisolated struct BottomMenuStatusLogState: Equatable {
 
     mutating func prune(now: TimeInterval) {
         entries.removeAll {
-            now - $0.insertedAt >= BottomMenuStatusPresentation.visibleDuration
+            now - $0.insertedAt
+                >= BottomMenuStatusPresentation.visibleDuration(for: $0.severity)
         }
     }
 }
@@ -233,13 +376,24 @@ extension Notification.Name {
 
 enum EditorStatusEventCenter {
     static let messageKey = "message"
+    /// Placeholder substitutions applied *after* localization.
+    ///
+    /// `statusMessage` is a plain `String`, so a caller that fills a
+    /// `{percent}` / `{reason}` template before assigning it produces a string
+    /// the catalog can no longer match — those messages render untranslated
+    /// today. Progress reporting would multiply that problem, so the new
+    /// high-frequency messages travel this channel instead: the *template*
+    /// crosses the boundary and the log localizes it, then substitutes. This
+    /// also keeps a 25-second extraction from republishing `@Published
+    /// statusMessage` on every tick.
+    static let replacementsKey = "replacements"
 
     @MainActor
-    static func post(_ message: String) {
+    static func post(_ message: String, replacements: [String: String] = [:]) {
         NotificationCenter.default.post(
             name: .taptionEditorStatusEvent,
             object: nil,
-            userInfo: [messageKey: message]
+            userInfo: [messageKey: message, replacementsKey: replacements]
         )
     }
 }

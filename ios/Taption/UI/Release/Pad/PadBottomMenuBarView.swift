@@ -31,7 +31,6 @@ struct PadBottomMenuBarView: View {
     let showsVoiceMenu: Bool
     let showsFCPXMLMenu: Bool
     let showsLumaMenu: Bool
-    var showsYouTubeChaptersMenu: Bool = false
     let isVoiceScriptModeActive: Bool
     let isVoiceScriptRecordingActive: Bool
     let isVideoLoaded: Bool
@@ -216,9 +215,6 @@ struct PadBottomMenuBarView: View {
                     : nil,
                 action: onSaveSRT
             )
-            if showsYouTubeChaptersMenu {
-                youTubeChaptersMenu
-            }
         }
     }
 
@@ -339,6 +335,10 @@ struct PadBottomMenuBarView: View {
                     action: onVoice
                 )
             }
+            // Owner 07-29: chapters sits immediately right of 음성 and is
+            // always present — it is the only place the feature is explained,
+            // so it may not be gated on a chapter already existing.
+            youTubeChaptersMenu
             footerButton(
                 .style,
                 AppUIStrings.styleMenuTitle,

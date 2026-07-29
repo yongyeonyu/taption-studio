@@ -424,7 +424,7 @@ extension ContentViewModel {
                 text: segment.text
             )
         }
-        statusMessage = "Preparing bilingual subtitles…"
+        statusMessage = AppUIStrings.bilingualSubtitlePreparingMessage
         bilingualSubtitlePreparationTask = Task { @MainActor [weak self] in
             let translated = await Task.detached(priority: .utility) {
                 let stage = TranslateStage(targetLanguage: target)

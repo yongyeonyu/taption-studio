@@ -1,31 +1,65 @@
 import SwiftUI
+import UIKit
 
-/// Owner 2026-07-29 edit-mode redesign, specs 1-4 and 8-10.
+/// Owner 2026-07-29, **second pass** (device build 667). The morning build made
+/// this overlay view-only; the owner reversed that after seeing it on device:
 ///
-/// > "편집모드에서 자막에디터를 터치 위젯 위에 자막이 오버레이 되서 보이게 하자.
-/// >  그리고 다른 터치 동작은 일절 없이 표시만 하는거야."
+/// > "자막 프롬프트는 로그처럼 텍스트만 나오게 해줘. 1줄로. 배경이나 이런거
+/// >  필요없어. 마치 vscode같은 코드편집기처럼 텍스트가 보이고 이 텍스트도
+/// >  선택되서 편집되게 하는거야."
 ///
-/// A **view-only** three-slot subtitle readout that replaces the edit-mode
-/// subtitle editor panel. It renders `previous / current / next`, keeps the
-/// current line vertically centred at the document edges by reserving the empty
-/// neighbour slot, drops the delete "X", and never takes a touch.
+/// So: **no card, no border, no fill** — glyphs on the touch widget. Three rows
+/// (`previous / current / next`), each subtitle on exactly one line with its
+/// time tag beside it rather than stacked above it. Tapping a glyph places the
+/// caret; Return splits the subtitle at the caret; Backspace at column 0 merges
+/// it into the row above. Tapping a neighbour row moves the playhead to it.
+///
+/// ### What this view does *not* own
+/// Nothing structural. Return and Backspace only ask
+/// `EditModeSubtitleOverlayEditingPolicy` what they mean and then call the
+/// shipped split / merge engines through the host. There is no second split
+/// implementation and no second undo path.
 ///
 /// ### Update cost (240Hz budget)
-/// The view is `Equatable` and mounted with `.equatable()`. Its identity inputs
-/// are the resolved subtitle ids plus `subtitlesRevision` — never the playhead
-/// frame — so a playing timeline re-evaluates this body once per subtitle
-/// boundary, not once per tick. `activeSubtitleID` itself is already published
-/// on boundary crossings only (`playback_active_subtitle_synced`).
+/// Still `Equatable` and mounted with `.equatable()`: identity inputs are the
+/// resolved subtitle ids plus `subtitlesRevision`, never the playhead frame, so
+/// a playing timeline re-evaluates this body once per subtitle boundary. The
+/// closures are deliberately excluded from `==` (same convention as
+/// `SegmentTimelineBlockView`) — they are re-created every parent pass and
+/// comparing them would defeat the gate.
 struct EditModeSubtitleOverlayView: View, Equatable {
     let subtitles: [SubtitleSegment]
     let subtitlesRevision: Int
     let editingSubtitleID: UUID?
     let selectedSubtitleID: UUID?
     let activeSubtitleID: UUID?
+    let focusedEditingSubtitleID: UUID?
     let fps: Double
+    let keyboardNavigationController: EditorTextInputNavigationController
+    let keyboardNavigationMode: KeyboardNavigationOverlayMode?
+    let suppressesTextFocusAcquisition: Bool
+
+    var onSelectRow: (UUID) -> Void = { _ in }
+    var onBeginTextEditing: (UUID) -> Void = { _ in }
+    var onEditText: (UUID, String) -> Void = { _, _ in }
+    var onTextFocusChanged: (UUID, Bool) -> Void = { _, _ in }
+    var onSplitAtCursor: (UUID, Int, String) -> Bool = { _, _, _ in false }
+    var onMergeWithPrevious: (UUID) -> Bool = { _ in false }
+    var onEscapePressed: () -> Void = {}
+    var onReturnCommit: () -> Void = {}
 
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.appUILocalization) private var appUILocalization
+
+    @State private var draftText = ""
+    @State private var draftSegmentID: UUID?
+    @State private var isTextFocused = false
+    @State private var pendingTextCommitTask: Task<Void, Never>?
+
+    private static let textCommitDebounceNanoseconds: UInt64 = 220_000_000
+    /// The overlay never grows past this, so the touch widget keeps most of its
+    /// surface even though the three rows are now hit-testable.
+    private static let maximumRowWidth: CGFloat = 460
 
     static func == (lhs: EditModeSubtitleOverlayView, rhs: EditModeSubtitleOverlayView) -> Bool {
         lhs.subtitlesRevision == rhs.subtitlesRevision
@@ -33,7 +67,10 @@ struct EditModeSubtitleOverlayView: View, Equatable {
             && lhs.editingSubtitleID == rhs.editingSubtitleID
             && lhs.selectedSubtitleID == rhs.selectedSubtitleID
             && lhs.activeSubtitleID == rhs.activeSubtitleID
+            && lhs.focusedEditingSubtitleID == rhs.focusedEditingSubtitleID
             && lhs.fps == rhs.fps
+            && lhs.keyboardNavigationMode == rhs.keyboardNavigationMode
+            && lhs.suppressesTextFocusAcquisition == rhs.suppressesTextFocusAcquisition
     }
 
     // MARK: - Resolved state
@@ -69,58 +106,75 @@ struct EditModeSubtitleOverlayView: View, Equatable {
         side == .leading ? .topLeading : .topTrailing
     }
 
-    private var textAlignment: TextAlignment {
-        EditModeSubtitleOverlayPlacementPolicy.textAlignment(for: side) == .leading
-            ? .leading
-            : .trailing
+    private var rowAlignment: Alignment {
+        side == .leading ? .leading : .trailing
     }
 
     private var stackAlignment: HorizontalAlignment {
         side == .leading ? .leading : .trailing
     }
 
+    private var textAlignment: TextAlignment {
+        EditModeSubtitleOverlayPlacementPolicy.textAlignment(for: side) == .leading
+            ? .leading
+            : .trailing
+    }
+
     private var fontSize: CGFloat {
         EditorTextScaleMetrics.timelineFontSize(for: editorInterfaceSettings)
     }
 
+    /// One reserved height for every slot, including the empty boundary slots,
+    /// so the current line never shifts vertically. Now a single text line
+    /// (owner "1줄로") instead of the morning build's three.
     private var rowHeight: CGFloat {
-        // One reserved height for every slot, including the empty boundary
-        // slots, so the current line never shifts vertically (spec 10).
-        max(
-            26,
-            fontSize * CGFloat(EditModeSubtitleOverlayTextPolicy.maximumRenderedLinesPerSubtitle)
-                * 1.25 + 10
+        max(22, fontSize * 1.3 + 6)
+    }
+
+    private func segment(for entry: EditModeSubtitleOverlayWindowPolicy.Entry) -> SubtitleSegment? {
+        entry.segmentIndex.flatMap { index in
+            subtitles.indices.contains(index) ? subtitles[index] : nil
+        }
+    }
+
+    private func hostsTextEditor(for segment: SubtitleSegment) -> Bool {
+        KeyboardNavigationOverlayPolicy.shouldRenderEditModeOverlayTextInput(
+            editingSubtitleID: editingSubtitleID,
+            segmentID: segment.id,
+            keyboardNavigationMode: keyboardNavigationMode,
+            hostsEditModeSubtitleOverlayEditor: true
         )
     }
 
     // MARK: - Body
 
     var body: some View {
-        VStack(alignment: stackAlignment, spacing: 2) {
-            ForEach(window.entries, id: \.slot) { entry in
-                row(for: entry)
+        GeometryReader { proxy in
+            let rowWidth = max(
+                120,
+                min(Self.maximumRowWidth, proxy.size.width - 24)
+            )
+            VStack(alignment: stackAlignment, spacing: 1) {
+                ForEach(window.entries, id: \.slot) { entry in
+                    row(for: entry)
+                        .frame(width: rowWidth, height: rowHeight, alignment: rowAlignment)
+                }
             }
+            .padding(.horizontal, 12)
+            .padding(.top, 8)
+            // Owner: "배경이나 이런거 필요없어." No card, no border, no fill —
+            // the only concession to legibility over video is the palette-token
+            // halo each glyph carries (see `textShadowColor`).
+            .frame(
+                width: proxy.size.width,
+                height: proxy.size.height,
+                alignment: containerAlignment
+            )
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .background(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(editorInterfaceSettings.palette.popupBackground.opacity(0.92))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .strokeBorder(
-                            isEmphasised
-                                ? editorInterfaceSettings.palette.accentPrimary
-                                : editorInterfaceSettings.palette.border,
-                            lineWidth: isEmphasised ? 1.5 : 1
-                        )
-                )
-        )
-        .frame(maxWidth: 460, alignment: containerAlignment)
-        .padding(.horizontal, 10)
-        .padding(.top, 8)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: containerAlignment)
-        // Spec 1: "다른 터치 동작은 일절 없이 표시만 하는거야."
+        // The overlay is an editor now, so it does take touches — but only the
+        // rows do. The `GeometryReader`/`VStack`/`.frame` chain above draws
+        // nothing and therefore hit-tests nothing; every hit target below is a
+        // row that actually holds a subtitle.
         .allowsHitTesting(EditModeSubtitleOverlayWindowPolicy.allowsHitTesting)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("overlay.edit_mode.subtitles")
@@ -129,64 +183,120 @@ struct EditModeSubtitleOverlayView: View, Equatable {
         )
         .accessibilityValue(isEmphasised ? "editing" : "viewing")
         .opacity(window.isEmpty ? 0 : 1)
+        .onChange(of: editingSubtitleID) { _, newValue in
+            syncDraft(to: newValue)
+        }
+        .onChange(of: subtitlesRevision) { _, _ in
+            syncDraftTextFromDocumentIfIdle()
+        }
+        .onAppear { syncDraft(to: editingSubtitleID) }
+        .onDisappear {
+            pendingTextCommitTask?.cancel()
+            pendingTextCommitTask = nil
+        }
     }
 
     @ViewBuilder
     private func row(for entry: EditModeSubtitleOverlayWindowPolicy.Entry) -> some View {
-        let segment = entry.segmentIndex.flatMap { index in
-            subtitles.indices.contains(index) ? subtitles[index] : nil
-        }
+        let resolved = segment(for: entry)
         let isCurrent = entry.slot == .current
 
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             if side == .leading {
-                timeTagView(for: segment, isCurrent: isCurrent)
-                textView(for: segment, isCurrent: isCurrent)
+                timeTagView(for: resolved, isCurrent: isCurrent)
+                textLane(for: resolved, isCurrent: isCurrent)
             } else {
-                textView(for: segment, isCurrent: isCurrent)
-                timeTagView(for: segment, isCurrent: isCurrent)
+                textLane(for: resolved, isCurrent: isCurrent)
+                timeTagView(for: resolved, isCurrent: isCurrent)
             }
         }
-        .frame(
-            maxWidth: .infinity,
-            minHeight: rowHeight,
-            alignment: side == .leading ? .topLeading : .topTrailing
-        )
-        .padding(.horizontal, 6)
-        .padding(.vertical, 3)
-        .background(
-            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                .fill(
-                    isCurrent
-                        ? editorInterfaceSettings.palette.rowSelectionFill
-                            .opacity(isEmphasised ? 1 : 0.55)
-                        : Color.clear
-                )
-        )
-        .accessibilityElement(children: .combine)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: rowAlignment)
+        // An empty boundary slot stays reserved for layout but must not steal a
+        // touch from the trackpad underneath it.
+        .contentShape(EditModeSubtitleOverlayRowHitShape(isActive: resolved != nil))
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier(
             "overlay.edit_mode.subtitle_row.\(entry.slot.accessibilitySuffix)"
         )
     }
 
     @ViewBuilder
-    private func textView(for segment: SubtitleSegment?, isCurrent: Bool) -> some View {
-        // Spec 9: authored line breaks are preserved; overflow elides with "…"
-        // (the timeline block raster uses `.byClipping`, which cannot).
-        Text(segment.map { EditModeSubtitleOverlayTextPolicy.displayText(for: $0.text) } ?? " ")
+    private func textLane(for segment: SubtitleSegment?, isCurrent: Bool) -> some View {
+        if let segment, hostsTextEditor(for: segment) {
+            editableText(for: segment)
+        } else if let segment {
+            staticText(for: segment, isCurrent: isCurrent)
+        } else {
+            Color.clear
+                .frame(maxWidth: .infinity)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+        }
+    }
+
+    @ViewBuilder
+    private func staticText(for segment: SubtitleSegment, isCurrent: Bool) -> some View {
+        Text(EditModeSubtitleOverlayTextPolicy.displayText(for: segment.text))
             .font(.system(size: fontSize, weight: isCurrent && isEmphasised ? .semibold : .regular))
-            .foregroundStyle(textColor(isCurrent: isCurrent, isGap: segment?.isGap ?? false))
+            .foregroundStyle(textColor(isCurrent: isCurrent, isGap: segment.isGap))
             .multilineTextAlignment(textAlignment)
             .lineLimit(EditModeSubtitleOverlayTextPolicy.maximumRenderedLinesPerSubtitle)
             .truncationMode(.tail)
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: side == .leading ? .leading : .trailing)
+            .shadow(color: textShadowColor, radius: 1.5, x: 0, y: 0)
+            .frame(maxWidth: .infinity, alignment: rowAlignment)
+            .contentShape(Rectangle())
+            .accessibilityIdentifier("text.edit_mode_overlay.\(segment.index)")
+            .onTapGesture {
+                handleRowTap(segment)
+            }
+    }
+
+    @ViewBuilder
+    private func editableText(for segment: SubtitleSegment) -> some View {
+        SubtitleMultilineTextInputView(
+            text: Binding(
+                get: { draftSegmentID == segment.id ? draftText : segment.text },
+                set: { draftText = $0 }
+            ),
+            isFocused: Binding(
+                get: { isTextFocused },
+                set: { newValue in
+                    guard isTextFocused != newValue else { return }
+                    isTextFocused = newValue
+                    onTextFocusChanged(segment.id, newValue)
+                }
+            ),
+            font: .systemFont(ofSize: fontSize, weight: .medium),
+            textColor: editorInterfaceSettings.palette.primaryText,
+            textAlignment: side == .leading ? .left : .right,
+            accessibilityIdentifier: "field.edit_mode_overlay_text.\(segment.index)",
+            keyboardNavigationController: keyboardNavigationController,
+            keyboardNavigationMode: .timeline,
+            keyboardNavigationSegmentID: segment.id,
+            onTextChanged: { newValue in
+                scheduleTextCommit(segmentID: segment.id, text: newValue)
+            },
+            onReturnAtSelection: { range in
+                handleReturn(segment: segment, range: range)
+            },
+            onDeleteBackwardAtDocumentStart: {
+                handleMergeWithPrevious(segment: segment)
+            },
+            onEscapePressed: onEscapePressed,
+            onFocusRequested: { onBeginTextEditing(segment.id) },
+            allowsFocusAcquisition: !suppressesTextFocusAcquisition
+        )
+        .frame(maxWidth: .infinity, minHeight: rowHeight - 6, maxHeight: rowHeight - 2)
+        .shadow(color: textShadowColor, radius: 1.5, x: 0, y: 0)
+        .accessibilityLabel(appUILocalization.text(AppUIStrings.editModeSubtitleOverlayEditHint))
     }
 
     @ViewBuilder
     private func timeTagView(for segment: SubtitleSegment?, isCurrent: Bool) -> some View {
-        // Spec 2: "타임태그 시작/종료는 기존 설정에 맞게" — the same
-        // `EditorInterfaceSettings` switches the normal-mode rows read.
+        // Owner: "기존 시간태그 설정을 따름" — the same `EditorInterfaceSettings`
+        // switches the normal-mode rows read. Only the *layout* changed: the
+        // start and end now share the subtitle's single line instead of
+        // stacking into a second row.
         if let segment {
             let display = SubtitleRowTimeLabelPolicy.display(
                 startSeconds: segment.start,
@@ -198,9 +308,19 @@ struct EditModeSubtitleOverlayView: View, Equatable {
                 includesCentiseconds: editorInterfaceSettings.textSizeStep < 3
             )
             if display.showsAnyLabel {
-                VStack(alignment: side == .leading ? .leading : .trailing, spacing: 0) {
+                HStack(spacing: 3) {
                     if let startText = display.startText {
                         Text(startText)
+                    }
+                    if display.showsDivider {
+                        // Same hairline rule the normal-mode rows draw
+                        // (`SubtitleEditorRowComponents.timeTagDivider`), not a
+                        // dash glyph — so start and end read as two cells of one
+                        // line instead of a hyphenated string.
+                        Rectangle()
+                            .fill(editorInterfaceSettings.palette.mutedText.opacity(0.5))
+                            .frame(width: 0.8, height: max(9, fontSize - 3) * 1.2)
+                            .accessibilityHidden(true)
                     }
                     if let endText = display.endText {
                         Text(endText)
@@ -212,10 +332,14 @@ struct EditModeSubtitleOverlayView: View, Equatable {
                         ? editorInterfaceSettings.palette.secondaryText
                         : editorInterfaceSettings.palette.faintText
                 )
+                .shadow(color: textShadowColor, radius: 1.5, x: 0, y: 0)
+                .lineLimit(1)
                 .fixedSize()
             }
         }
     }
+
+    // MARK: - Colour
 
     private func textColor(isCurrent: Bool, isGap: Bool) -> Color {
         if isGap {
@@ -227,5 +351,132 @@ struct EditModeSubtitleOverlayView: View, Equatable {
                 : editorInterfaceSettings.palette.secondaryText
         }
         return editorInterfaceSettings.palette.mutedText
+    }
+
+    /// With the card gone the glyphs sit straight on video and waveform, so each
+    /// one carries a one-and-a-half point halo in the palette's own popup
+    /// background. That token is dark in the dark themes and light in the light
+    /// ones — the same direction the text colour flips — so contrast survives in
+    /// both without a single colour literal.
+    private var textShadowColor: Color {
+        editorInterfaceSettings.palette.popupBackground
+    }
+
+    // MARK: - Interaction
+
+    private func handleRowTap(_ segment: SubtitleSegment) {
+        if EditModeSubtitleOverlayEditingPolicy.movesPlayheadForTappedRow(
+            tappedSegmentID: segment.id,
+            currentSegmentID: currentSegmentID
+        ) {
+            // Owner: "재생 중 아닌 줄 편집 시 → 그 자막으로 플레이헤드 이동."
+            // `onSelectRow` is the host's `selectTimelineSubtitleSegment`, which
+            // reaches `seek(toFrame:exact:clearsSelection:)` — the path fixed on
+            // 2026-07-29 so a discrete seek publishes on the live position bus.
+            onSelectRow(segment.id)
+        }
+        guard !segment.isGap else { return }
+        onBeginTextEditing(segment.id)
+    }
+
+    private func handleReturn(segment: SubtitleSegment, range: NSRange) -> Bool {
+        let text = draftSegmentID == segment.id ? draftText : segment.text
+        let length = (text as NSString).length
+        switch EditModeSubtitleOverlayEditingPolicy.returnKeyEdit(
+            cursor: range.location,
+            selectionLength: range.length,
+            textLength: length
+        ) {
+        case .splitAtCursor(let cursor):
+            // Hand the *live* text over rather than flushing a separate text
+            // commit first: the split engine takes both halves as arguments, so
+            // one engine call carries the pending keystrokes and the structural
+            // change into a single undo entry.
+            pendingTextCommitTask?.cancel()
+            pendingTextCommitTask = nil
+            return onSplitAtCursor(segment.id, characterCursor(in: text, utf16Offset: cursor), text)
+        case .mergeWithPrevious, .none:
+            return false
+        }
+    }
+
+    private func handleMergeWithPrevious(segment: SubtitleSegment) -> Bool {
+        switch EditModeSubtitleOverlayEditingPolicy.backspaceEdit(
+            cursor: 0,
+            selectionLength: 0,
+            hasPreviousSubtitle: EditModeSubtitleOverlayEditingPolicy.mergeTargetIndex(
+                in: subtitles,
+                currentSegmentID: segment.id
+            ) != nil
+        ) {
+        case .mergeWithPrevious:
+            pendingTextCommitTask?.cancel()
+            pendingTextCommitTask = nil
+            return onMergeWithPrevious(segment.id)
+        case .splitAtCursor, .none:
+            return false
+        }
+    }
+
+    /// `NSRange` is UTF-16; `SubtitleTextSlice` counts `Character`s. Converting
+    /// once here keeps every downstream policy in one unit.
+    private func characterCursor(in text: String, utf16Offset: Int) -> Int {
+        guard let index = String.Index(
+            String.UTF16View.Index(utf16Offset: utf16Offset, in: text),
+            within: text
+        ) else {
+            return min(max(0, utf16Offset), text.count)
+        }
+        return text.distance(from: text.startIndex, to: index)
+    }
+
+    // MARK: - Draft plumbing
+
+    private func syncDraft(to segmentID: UUID?) {
+        pendingTextCommitTask?.cancel()
+        pendingTextCommitTask = nil
+        guard let segmentID,
+              let segment = subtitles.first(where: { $0.id == segmentID }) else {
+            draftSegmentID = nil
+            draftText = ""
+            return
+        }
+        draftSegmentID = segment.id
+        draftText = segment.text
+        // Requirement 4: the caret's row has to be the one that is visible, so
+        // the overlay claims focus for the segment the host just opened instead
+        // of waiting for a second tap.
+        isTextFocused = !suppressesTextFocusAcquisition
+    }
+
+    private func syncDraftTextFromDocumentIfIdle() {
+        guard pendingTextCommitTask == nil,
+              let draftSegmentID,
+              let segment = subtitles.first(where: { $0.id == draftSegmentID }),
+              segment.text != draftText else {
+            return
+        }
+        draftText = segment.text
+    }
+
+    private func scheduleTextCommit(segmentID: UUID, text: String) {
+        pendingTextCommitTask?.cancel()
+        pendingTextCommitTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: Self.textCommitDebounceNanoseconds)
+            guard !Task.isCancelled, draftText == text else { return }
+            pendingTextCommitTask = nil
+            onEditText(segmentID, text)
+        }
+    }
+}
+
+/// A reserved-but-empty overlay row keeps its layout height (so the current line
+/// never shifts vertically at a document boundary) while covering nothing, so it
+/// cannot steal a touch from the trackpad underneath.
+private struct EditModeSubtitleOverlayRowHitShape: Shape {
+    let isActive: Bool
+
+    func path(in rect: CGRect) -> Path {
+        isActive ? Path(rect) : Path()
     }
 }

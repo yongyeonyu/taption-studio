@@ -368,6 +368,9 @@ struct ProjectBrowserView: View {
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
+        .background(
+            editorInterfaceSettings.palette.scrollSurface(replacingDark: Color.clear)
+        )
     }
 
     private func entryRowLabel(_ entry: RecentProjectEntry) -> some View {

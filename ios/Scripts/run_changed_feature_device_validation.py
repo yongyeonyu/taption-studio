@@ -291,10 +291,10 @@ OWNER_RULES = [
     OwnerRule(
         group="subtitle_video_export",
         patterns=(
-            "ios/Taption/Core/Beta/Export/AVAssetExportSessionFeasibility.swift",
-            "ios/Taption/Core/Beta/Export/BurnedSubtitleVideoExportRenderer.swift",
-            "ios/Taption/Core/Beta/Export/SubtitleVideoExportRenderer.swift",
-            "ios/Taption/Core/Beta/Export/SubtitleVideoExportRenderBuffers.swift",
+            "ios/Taption/Core/Release/Export/AVAssetExportSessionFeasibility.swift",
+            "ios/Taption/Core/Release/Export/BurnedSubtitleVideoExportRenderer.swift",
+            "ios/Taption/Core/Release/Export/SubtitleVideoExportRenderer.swift",
+            "ios/Taption/Core/Release/Export/SubtitleVideoExportRenderBuffers.swift",
             "ios/Taption/UI/Release/ContentViewModel+ExportVideo.swift",
             "ios/Taption/UI/Release/ContentViewModel+ForcedExports.swift",
         ),

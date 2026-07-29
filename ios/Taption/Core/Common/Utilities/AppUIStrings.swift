@@ -376,9 +376,12 @@ enum AppUIStrings {
     static let editorLayoutHorizontalResizeHandleTitle = "Resize subtitle and video"
     static let editorLayoutHorizontalResizeHandleHint = "Drag the subtitle editor scrollbar sideways to resize the subtitle editor and video player"
     static let editorLayoutVerticalResizeHandleTitle = "Resize subtitle and timeline"
-    /// Owner 2026-07-29 spec 1: view-only three-line subtitle overlay that
-    /// replaced the edit-mode subtitle editor panel.
+    /// Owner 2026-07-29 spec 1: the three-line subtitle overlay that replaced
+    /// the edit-mode subtitle editor panel. The 2026-07-29 second pass made it
+    /// editable, so it now also carries an editing hint.
     static let editModeSubtitleOverlayTitle = "Subtitle overlay"
+    static let editModeSubtitleOverlayEditHint =
+        "Edit subtitle text. Return splits it at the cursor; Backspace at the start merges it with the previous subtitle."
     static let editorLayoutVerticalResizeHandleHint = "Drag the horizontal gray handle under the video player to resize the subtitle editor and timeline"
     static let silenceSegmentPlaceholder = "Silence"
     static let silenceSegmentDeleteTitle = "Del"
@@ -405,6 +408,10 @@ enum AppUIStrings {
     static let deleteNLEClipCancelButtonTitle = "Cancel"
     static let subtitlesClosedMessage = "Subtitles closed."
     static let videoClosedMessage = "Video closed."
+    static let subtitlesClosedUndoHintMessage = "Subtitles closed. Undo restores them."
+    static let videoClosedUndoHintMessage = "Video closed. Undo restores it."
+    static let subtitleCloseUndoneMessage = "Closed subtitles restored."
+    static let videoCloseUndoneMessage = "Closed video restored."
     static let loadingWaveformMessage = "Loading waveform..."
     static let loadingWaveformProgressMessage = "Loading waveform... {percent}%"
     static let waveformFallbackMessage = "No audio waveform. Edit with ruler and subtitle segments."
@@ -966,6 +973,80 @@ enum AppUIStrings {
 
     static let projectSubtitleSaveFailedExportMessage =
         "Project save failed. Export the current subtitles as a new SRT."
+
+    // L-5: the same three outcomes, now carrying the reason they were logging
+    // for machines only.
+    static let projectSubtitleBackupFailedTemplate =
+        "Project backup failed: {reason}. Export the current subtitles as a new SRT."
+    static func projectSubtitleBackupFailed(_ reason: String) -> String {
+        projectSubtitleBackupFailedTemplate.replacingOccurrences(of: "{reason}", with: reason)
+    }
+
+    static let projectSubtitleBackupRestoredTemplate =
+        "Project save failed: {reason}. Subtitle backup restored."
+    static func projectSubtitleBackupRestored(_ reason: String) -> String {
+        projectSubtitleBackupRestoredTemplate.replacingOccurrences(of: "{reason}", with: reason)
+    }
+
+    static let projectSubtitleSaveFailedExportTemplate =
+        "Project save failed: {reason}. Export the current subtitles as a new SRT."
+    static func projectSubtitleSaveFailedExport(_ reason: String) -> String {
+        projectSubtitleSaveFailedExportTemplate.replacingOccurrences(of: "{reason}", with: reason)
+    }
+
+    // MARK: - Long-running progress reported into the bottom status log
+
+    static let subtitleVideoExportProgressTemplate = "Rendering subtitle video... {percent}%"
+    static let speakerRecognitionProgressTemplate = "Speaker recognition... {percent}%"
+
+    static let subtitleVideoExportPhotosFallbackTemplate =
+        "Saving to Photos failed: {reason}. Save {filename} to Files instead."
+    static func subtitleVideoExportPhotosFallback(reason: String, filename: String) -> String {
+        subtitleVideoExportPhotosFallbackTemplate
+            .replacingOccurrences(of: "{reason}", with: reason)
+            .replacingOccurrences(of: "{filename}", with: filename)
+    }
+
+    // MARK: - Autosave (L-4: success stays silent, failure speaks)
+
+    static let autosaveFailedMessage = "Autosave failed. Save the project manually."
+    static let autosaveBackupFailedTemplate = "Autosave backup failed: {reason}"
+    static func autosaveBackupFailed(_ reason: String) -> String {
+        autosaveBackupFailedTemplate.replacingOccurrences(of: "{reason}", with: reason)
+    }
+
+    // MARK: - L-9: status text that used to be hardcoded English
+
+    static let autoCaptionStartingMessage = "Auto Caption starting"
+    static let autoCaptionStoppedMessage = "Auto Caption stopped."
+    static let autoCaptionFailedMessage = "Auto Caption failed."
+    static let autoCaptionWaitingForEditMessage = "Auto Caption waiting for edit to finish"
+    static let autoCaptionCompleteTemplate = "Auto Caption complete · {count} draft rows"
+    static func autoCaptionComplete(rowCount: Int) -> String {
+        autoCaptionCompleteTemplate.replacingOccurrences(of: "{count}", with: String(rowCount))
+    }
+    static let autoCaptionRetryingTemplate = "Auto Caption retrying with {model}"
+    static func autoCaptionRetrying(model: String) -> String {
+        autoCaptionRetryingTemplate.replacingOccurrences(of: "{model}", with: model)
+    }
+    static let autoCaptionProgressTemplate = "Auto Caption {percent}% · {count} draft rows"
+    static func autoCaptionProgress(percent: Int, rowCount: Int) -> String {
+        autoCaptionProgressTemplate
+            .replacingOccurrences(of: "{percent}", with: String(percent))
+            .replacingOccurrences(of: "{count}", with: String(rowCount))
+    }
+    static let bilingualSubtitlePreparingMessage = "Preparing bilingual subtitles..."
+    static let h265ConversionPreparingMessage = "Preparing H.265 conversion..."
+    static let h265ConversionCancelledMessage = "H.265 conversion cancelled."
+    static let h265ConversionFailedTemplate = "H.265 conversion failed: {reason}"
+    static func h265ConversionFailed(_ reason: String) -> String {
+        h265ConversionFailedTemplate.replacingOccurrences(of: "{reason}", with: reason)
+    }
+    static let transcodeRequiredTemplate =
+        "{codec} video detected. Transcode required before editing."
+    static func transcodeRequired(codec: String) -> String {
+        transcodeRequiredTemplate.replacingOccurrences(of: "{codec}", with: codec)
+    }
 
     static let localProjectSavingMessage = "Saving project..."
 

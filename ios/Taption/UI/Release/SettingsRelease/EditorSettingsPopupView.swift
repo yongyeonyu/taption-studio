@@ -219,6 +219,7 @@ struct EditorSettingsPopupView: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .top)
                     .frame(height: resolvedTabContentHeight, alignment: .top)
+                    .background(chromeStyle.scrollSurface(replacingDark: Color.clear))
                     .clipped()
 
                     /*

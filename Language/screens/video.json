@@ -145,7 +145,7 @@
       "por": "N/A",
       "hin": "N/A",
       "zho": "N/A",
-      "sourceFile": "ios/Taption/Core/Beta/Export/SubtitleVideoExportRenderer.swift",
+      "sourceFile": "ios/Taption/Core/Release/Export/SubtitleVideoExportRenderer.swift",
       "sourceLine": 147
     },
     {
@@ -160,7 +160,7 @@
       "por": "N/A",
       "hin": "N/A",
       "zho": "N/A",
-      "sourceFile": "ios/Taption/Core/Beta/Export/SubtitleVideoExportRenderer.swift",
+      "sourceFile": "ios/Taption/Core/Release/Export/SubtitleVideoExportRenderer.swift",
       "sourceLine": 149
     },
     {
@@ -175,7 +175,7 @@
       "por": "N/A",
       "hin": "N/A",
       "zho": "N/A",
-      "sourceFile": "ios/Taption/Core/Beta/Export/SubtitleVideoExportRenderer.swift",
+      "sourceFile": "ios/Taption/Core/Release/Export/SubtitleVideoExportRenderer.swift",
       "sourceLine": 151
     },
     {
@@ -190,7 +190,7 @@
       "por": "N/A",
       "hin": "N/A",
       "zho": "N/A",
-      "sourceFile": "ios/Taption/Core/Beta/Export/SubtitleVideoExportRenderer.swift",
+      "sourceFile": "ios/Taption/Core/Release/Export/SubtitleVideoExportRenderer.swift",
       "sourceLine": 153
     },
     {
@@ -205,7 +205,7 @@
       "por": "N/A",
       "hin": "N/A",
       "zho": "N/A",
-      "sourceFile": "ios/Taption/Core/Beta/Export/SubtitleVideoExportRenderer.swift",
+      "sourceFile": "ios/Taption/Core/Release/Export/SubtitleVideoExportRenderer.swift",
       "sourceLine": 155
     },
     {
@@ -220,7 +220,7 @@
       "por": "N/A",
       "hin": "N/A",
       "zho": "N/A",
-      "sourceFile": "ios/Taption/Core/Beta/Export/SubtitleVideoExportRenderer.swift",
+      "sourceFile": "ios/Taption/Core/Release/Export/SubtitleVideoExportRenderer.swift",
       "sourceLine": 157
     },
     {
@@ -666,6 +666,45 @@
       "zho": "N/A"
     },
     {
+      "variable": "h265ConversionCancelledMessage",
+      "source": "H.265 conversion cancelled.",
+      "eng": "H.265 conversion cancelled.",
+      "kor": "H.265 변환을 취소했습니다.",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "h265ConversionFailedTemplate",
+      "source": "H.265 conversion failed: {reason}",
+      "eng": "H.265 conversion failed: {reason}",
+      "kor": "H.265 변환 실패: {reason}",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "h265ConversionPreparingMessage",
+      "source": "Preparing H.265 conversion...",
+      "eng": "Preparing H.265 conversion...",
+      "kor": "H.265 변환 준비 중...",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
       "variable": "literal_videoplayerpanelvolume_384_d863ef65",
       "source": "Toggle mute",
       "eng": "Toggle mute",
@@ -713,6 +752,19 @@
       "source": "Video",
       "eng": "Video",
       "kor": "앨범",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "transcodeRequiredTemplate",
+      "source": "{codec} video detected. Transcode required before editing.",
+      "eng": "{codec} video detected. Transcode required before editing.",
+      "kor": "{codec} 영상입니다. 편집하려면 먼저 변환해야 합니다.",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",
@@ -1232,10 +1284,36 @@
       "zho": "N/A"
     },
     {
+      "variable": "videoCloseUndoneMessage",
+      "source": "Closed video restored.",
+      "eng": "Closed video restored.",
+      "kor": "닫은 영상을 되돌렸습니다.",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
       "variable": "videoClosedMessage",
       "source": "Video closed.",
       "eng": "Video closed.",
       "kor": "영상을 닫았습니다.",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "videoClosedUndoHintMessage",
+      "source": "Video closed. Undo restores it.",
+      "eng": "Video closed. Undo restores it.",
+      "kor": "영상을 닫았습니다. 취소하면 되돌립니다.",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",

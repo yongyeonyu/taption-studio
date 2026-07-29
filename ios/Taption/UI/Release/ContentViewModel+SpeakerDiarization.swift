@@ -168,6 +168,7 @@ extension ContentViewModel {
                                   model.speakerDiarizationRequestID == requestID else { return }
                             let progress = min(0.35, max(0, fraction) * 0.35)
                             model.speakerDiarizationProgress = progress
+                            model.reportSpeakerDiarizationProgress(progress)
                             ContinuedAnalysisTaskCoordinator.shared.update(
                                 .speakerDiarization,
                                 progress: progress
@@ -185,6 +186,7 @@ extension ContentViewModel {
                                   model.speakerDiarizationRequestID == requestID else { return }
                             let progress = 0.35 + min(1, max(0, fraction)) * 0.65
                             model.speakerDiarizationProgress = progress
+                            model.reportSpeakerDiarizationProgress(progress)
                             ContinuedAnalysisTaskCoordinator.shared.update(
                                 .speakerDiarization,
                                 progress: progress

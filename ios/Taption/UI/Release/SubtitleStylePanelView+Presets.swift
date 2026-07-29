@@ -55,6 +55,9 @@ extension SubtitleStylePopupView {
                             }
                         }
                     }
+                    .background(
+                        editorInterfaceSettings.palette.scrollSurface(replacingDark: Color.clear)
+                    )
                 }
 
                 Spacer(minLength: 0)
@@ -65,7 +68,14 @@ extension SubtitleStylePopupView {
                 height: horizontalSizeClass == .compact ? 420 : 460,
                 alignment: .topLeading
             )
-            .background(Color(red: 0.05, green: 0.053, blue: 0.058))
+            // Same as the avatar library: the scroll body inside is now a
+            // light owner-667 surface in white mode, so the card cannot stay a
+            // near-black literal behind it.
+            .background(
+                editorInterfaceSettings.palette.floatingPopupSurface(
+                    replacingDark: Color(red: 0.05, green: 0.053, blue: 0.058)
+                )
+            )
             .overlay(Rectangle().stroke(editorInterfaceSettings.palette.accentPrimary.opacity(0.6), lineWidth: 1))
             .shadow(color: Color.black.opacity(0.48), radius: 24, x: 0, y: 16)
             .padding(.horizontal, 18)

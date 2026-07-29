@@ -3,6 +3,19 @@
   "screen": "subtitles",
   "entries": [
     {
+      "variable": "bilingualSubtitlePreparingMessage",
+      "source": "Preparing bilingual subtitles...",
+      "eng": "Preparing bilingual subtitles...",
+      "kor": "이중 언어 자막 준비 중...",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
       "variable": "closeSubtitlesButtonTitle",
       "source": "Close Subtitles",
       "eng": "Close Subtitles",
@@ -446,7 +459,7 @@
       "por": "N/A",
       "hin": "N/A",
       "zho": "N/A",
-      "sourceFile": "ios/Taption/UI/Beta/SpeakerAssignmentViews.swift",
+      "sourceFile": "ios/Taption/UI/Release/SpeakerAssignmentViews.swift",
       "sourceLine": 32,
       "template": true
     },
@@ -462,7 +475,7 @@
       "por": "N/A",
       "hin": "N/A",
       "zho": "N/A",
-      "sourceFile": "ios/Taption/UI/Beta/SpeakerAssignmentViews.swift",
+      "sourceFile": "ios/Taption/UI/Release/SpeakerAssignmentViews.swift",
       "sourceLine": 79,
       "template": true
     },
@@ -1338,6 +1351,19 @@
       "source": "Subtitle Timing",
       "eng": "Subtitle Timing",
       "kor": "자막 타이밍",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "subtitleCloseUndoneMessage",
+      "source": "Closed subtitles restored.",
+      "eng": "Closed subtitles restored.",
+      "kor": "닫은 자막을 되돌렸습니다.",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",
@@ -2303,6 +2329,19 @@
       "source": "Subtitles closed.",
       "eng": "Subtitles closed.",
       "kor": "자막을 닫았습니다.",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "subtitlesClosedUndoHintMessage",
+      "source": "Subtitles closed. Undo restores them.",
+      "eng": "Subtitles closed. Undo restores them.",
+      "kor": "자막을 닫았습니다. 취소하면 되돌립니다.",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",

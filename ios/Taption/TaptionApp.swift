@@ -16,10 +16,9 @@ struct TaptionApp: App {
     @UIApplicationDelegateAdaptor(TaptionAppDelegate.self) private var appDelegate
 
     init() {
-        // HARD RELEASE CONTRACT: admin mode must never persist across launches.
-        // Keep this nil reset. Startup is always non-admin; internal channel
-        // eligibility only allows secret activation after launch, never default UI.
-        AppEnvironment.adminModeOverride = nil
+        // HARD RELEASE CONTRACT: admin mode was removed wholesale (owner
+        // 2026-07-29) — there is no runtime override to reset here any more. The
+        // internal/dev surface is keyed off the compile-time build channel alone.
         let appEnvironment = AppEnvironment.current
         #if os(iOS)
         if appEnvironment.channel == .internalBuild {

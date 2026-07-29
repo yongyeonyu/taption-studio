@@ -11,7 +11,8 @@ struct EditorUIModeTests {
                 baseMode: .padLandscape,
                 editorMode: .normal(selectedID: nil),
                 keyboardFocus: .none,
-                routesTextNavigation: false
+                routesTextNavigation: false,
+                isSoftwareKeyboardPresented: true
             ) == .landscapeNormal
         )
         #expect(
@@ -19,7 +20,8 @@ struct EditorUIModeTests {
                 baseMode: .padLandscape,
                 editorMode: .editingTimeline(segmentID: segmentID),
                 keyboardFocus: .none,
-                routesTextNavigation: false
+                routesTextNavigation: false,
+                isSoftwareKeyboardPresented: true
             ) == .landscapeEditing
         )
         #expect(
@@ -27,7 +29,8 @@ struct EditorUIModeTests {
                 baseMode: .padLandscape,
                 editorMode: .normal(selectedID: nil),
                 keyboardFocus: .timeline,
-                routesTextNavigation: false
+                routesTextNavigation: false,
+                isSoftwareKeyboardPresented: true
             ) == .landscapeEditing
         )
         #expect(
@@ -35,7 +38,8 @@ struct EditorUIModeTests {
                 baseMode: .padLandscape,
                 editorMode: .normal(selectedID: nil),
                 keyboardFocus: .none,
-                routesTextNavigation: true
+                routesTextNavigation: true,
+                isSoftwareKeyboardPresented: true
             ) == .landscapeEditing
         )
     }
@@ -48,7 +52,8 @@ struct EditorUIModeTests {
                 baseMode: .padPortraitIntegrated,
                 editorMode: .normal(selectedID: nil),
                 keyboardFocus: .none,
-                routesTextNavigation: false
+                routesTextNavigation: false,
+                isSoftwareKeyboardPresented: true
             ) == .portraitNormal
         )
         #expect(
@@ -56,7 +61,8 @@ struct EditorUIModeTests {
                 baseMode: .padPortraitIntegrated,
                 editorMode: .editingSubtitleEditor(segmentID: segmentID),
                 keyboardFocus: .none,
-                routesTextNavigation: false
+                routesTextNavigation: false,
+                isSoftwareKeyboardPresented: true
             ) == .portraitEditing
         )
         #expect(
@@ -64,7 +70,8 @@ struct EditorUIModeTests {
                 baseMode: .padPortraitIntegrated,
                 editorMode: .normal(selectedID: nil),
                 keyboardFocus: .subtitleEditor,
-                routesTextNavigation: false
+                routesTextNavigation: false,
+                isSoftwareKeyboardPresented: true
             ) == .portraitEditing
         )
     }
@@ -75,7 +82,8 @@ struct EditorUIModeTests {
                 baseMode: .phonePortrait,
                 editorMode: .normal(selectedID: nil),
                 keyboardFocus: .none,
-                routesTextNavigation: false
+                routesTextNavigation: false,
+                isSoftwareKeyboardPresented: true
             ) == nil
         )
         #expect(
@@ -83,7 +91,8 @@ struct EditorUIModeTests {
                 baseMode: .keyboardFocused,
                 editorMode: .normal(selectedID: nil),
                 keyboardFocus: .timeline,
-                routesTextNavigation: true
+                routesTextNavigation: true,
+                isSoftwareKeyboardPresented: true
             ) == nil
         )
     }
@@ -97,6 +106,7 @@ struct EditorUIModeTests {
                 editorMode: .editingTimeline(segmentID: segmentID),
                 keyboardFocus: .timeline,
                 routesTextNavigation: true,
+                isSoftwareKeyboardPresented: true,
                 isHardwareKeyboardActive: true
             ) == .landscapeNormal
         )
@@ -106,6 +116,7 @@ struct EditorUIModeTests {
                 editorMode: .editingSubtitleEditor(segmentID: segmentID),
                 keyboardFocus: .subtitleEditor,
                 routesTextNavigation: true,
+                isSoftwareKeyboardPresented: true,
                 isHardwareKeyboardActive: true
             ) == .portraitNormal
         )
@@ -138,6 +149,206 @@ struct EditorUIModeTests {
         #expect(EditorUIMode.landscapeEditing.logValue == "landscape_editing")
         #expect(EditorUIMode.portraitNormal.logValue == "portrait_normal")
         #expect(EditorUIMode.portraitEditing.logValue == "portrait_editing")
+    }
+
+    // MARK: - Owner 667: keyboard hidden but the layout stayed compressed
+
+    /// The defect state, verbatim from the device log:
+    /// `layout_mode == landscape_keyboard_editing` with
+    /// `is_keyboard_visible_during_editing == false`, an editing session alive
+    /// and `routes_special_navigation_to_text_editing == true`.
+    ///
+    /// The old recovery was gated on exactly those editing flags, so it never
+    /// ran. The mode must now fall back on the keyboard alone.
+    @Test func hiddenKeyboardRestoresTheNormalLayoutEvenWithALiveEditingSession() {
+        let segmentID = UUID()
+
+        #expect(
+            EditorUIMode.resolve(
+                baseMode: .padLandscape,
+                editorMode: .editingTimeline(segmentID: segmentID),
+                keyboardFocus: .timeline,
+                routesTextNavigation: true,
+                isSoftwareKeyboardPresented: false
+            ) == .landscapeNormal
+        )
+        #expect(
+            EditorUIMode.resolve(
+                baseMode: .padPortraitIntegrated,
+                editorMode: .editingSubtitleEditor(segmentID: segmentID),
+                keyboardFocus: .subtitleEditor,
+                routesTextNavigation: true,
+                isSoftwareKeyboardPresented: false
+            ) == .portraitNormal
+        )
+    }
+
+    /// Contract 8 (one truth): `layout_mode` and
+    /// `is_keyboard_visible_during_editing` are the same value, so the pair the
+    /// owner hit is unrepresentable. Exhaustive over every input combination.
+    @Test func layoutModeAndKeyboardVisibilityCanNeverDisagree() {
+        let segmentID = UUID()
+        let baseModes: [EditorWidgetLayoutMode] = [
+            .padLandscape,
+            .padPortraitIntegrated,
+            .phonePortrait,
+            .keyboardFocused
+        ]
+        let editorModes: [EditorMode] = [
+            .normal(selectedID: nil),
+            .editingTimeline(segmentID: segmentID),
+            .editingSubtitleEditor(segmentID: segmentID)
+        ]
+        let focuses: [EditorKeyboardFocusContext] = [.none, .timeline, .subtitleEditor]
+
+        for baseMode in baseModes {
+            for editorMode in editorModes {
+                for focus in focuses {
+                    for routes in [false, true] {
+                        for presented in [false, true] {
+                            for navigationContext in [false, true] {
+                                let mode = EditorUIMode.resolve(
+                                    baseMode: baseMode,
+                                    editorMode: editorMode,
+                                    keyboardFocus: focus,
+                                    routesTextNavigation: routes,
+                                    isSoftwareKeyboardPresented: presented
+                                )
+                                let layoutMode = VideoTimelineModePresentationPolicy.layoutLogValue(
+                                    editorUIMode: mode,
+                                    fallback: "normal"
+                                )
+                                let keyboardVisible = EditorUIMode.isSoftwareKeyboardVisibleDuringEditing(
+                                    editorUIMode: mode,
+                                    isSoftwareKeyboardPresented: presented,
+                                    hasKeyboardNavigationContext: navigationContext
+                                )
+
+                                // The exact pair from the 667 device log.
+                                #expect(
+                                    !(layoutMode == "landscape_keyboard_editing" && !keyboardVisible)
+                                )
+                                // ...and its portrait twin.
+                                #expect(
+                                    !(layoutMode == "portrait_integrated" && !keyboardVisible)
+                                )
+                                // A hidden keyboard can never produce an editing layout.
+                                if !presented {
+                                    #expect(mode?.isEditing != true)
+                                    #expect(layoutMode == "normal" || mode == nil)
+                                }
+                                // An editing layout always reports the keyboard.
+                                if mode?.isEditing == true {
+                                    #expect(keyboardVisible)
+                                    #expect(presented)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// "명시적 숨김만": nothing in the layout wiring drops the keyboard. While the
+    /// keyboard IS presented, every editing route keeps the editing layout —
+    /// the mode never collapses on its own.
+    @Test func presentedKeyboardKeepsTheEditingLayoutForEveryEditingRoute() {
+        let segmentID = UUID()
+        let editingInputs: [(EditorMode, EditorKeyboardFocusContext, Bool)] = [
+            (.editingTimeline(segmentID: segmentID), .none, false),
+            (.editingSubtitleEditor(segmentID: segmentID), .none, false),
+            (.normal(selectedID: nil), .timeline, false),
+            (.normal(selectedID: nil), .subtitleEditor, false),
+            (.normal(selectedID: nil), .none, true),
+            (.editingTimeline(segmentID: segmentID), .timeline, true)
+        ]
+
+        for (editorMode, focus, routes) in editingInputs {
+            #expect(
+                EditorUIMode.resolve(
+                    baseMode: .padLandscape,
+                    editorMode: editorMode,
+                    keyboardFocus: focus,
+                    routesTextNavigation: routes,
+                    isSoftwareKeyboardPresented: true
+                ) == .landscapeEditing
+            )
+        }
+    }
+
+    /// One threshold, one comparison — the mode, the edit-mode frame layout and
+    /// the presentation flag all sit on this boundary.
+    @Test func presentedKeyboardUsesOneSharedHeightThreshold() {
+        #expect(EditorKeyboardLayoutPolicy.presentedSoftwareKeyboardMinimumHeight == 80)
+        #expect(
+            !EditorKeyboardLayoutPolicy.isSoftwareKeyboardPresented(
+                measuredHeight: 80,
+                isHardwareKeyboardActive: false
+            )
+        )
+        #expect(
+            EditorKeyboardLayoutPolicy.isSoftwareKeyboardPresented(
+                measuredHeight: 80.5,
+                isHardwareKeyboardActive: false
+            )
+        )
+        #expect(
+            !EditorKeyboardLayoutPolicy.isSoftwareKeyboardPresented(
+                measuredHeight: 0,
+                isHardwareKeyboardActive: false
+            )
+        )
+        // A hardware keyboard zeroes the software height, so it is never
+        // "presented" no matter what the OS reported.
+        #expect(
+            !EditorKeyboardLayoutPolicy.isSoftwareKeyboardPresented(
+                measuredHeight: 420,
+                isHardwareKeyboardActive: true
+            )
+        )
+    }
+
+    /// Surfaces with no resolved `EditorUIMode` (phone / keyboard-focused) keep
+    /// the measured fallback rather than silently reporting `false`.
+    @Test func keyboardVisibilityFallsBackToMeasurementWithoutAResolvedMode() {
+        #expect(
+            EditorUIMode.isSoftwareKeyboardVisibleDuringEditing(
+                editorUIMode: nil,
+                isSoftwareKeyboardPresented: true,
+                hasKeyboardNavigationContext: true
+            )
+        )
+        #expect(
+            !EditorUIMode.isSoftwareKeyboardVisibleDuringEditing(
+                editorUIMode: nil,
+                isSoftwareKeyboardPresented: true,
+                hasKeyboardNavigationContext: false
+            )
+        )
+        #expect(
+            !EditorUIMode.isSoftwareKeyboardVisibleDuringEditing(
+                editorUIMode: nil,
+                isSoftwareKeyboardPresented: false,
+                hasKeyboardNavigationContext: true
+            )
+        )
+        // With a mode present the navigation context can no longer contradict
+        // the layout — this is what made the 667 pair possible.
+        #expect(
+            EditorUIMode.isSoftwareKeyboardVisibleDuringEditing(
+                editorUIMode: .landscapeEditing,
+                isSoftwareKeyboardPresented: false,
+                hasKeyboardNavigationContext: false
+            )
+        )
+        #expect(
+            !EditorUIMode.isSoftwareKeyboardVisibleDuringEditing(
+                editorUIMode: .landscapeNormal,
+                isSoftwareKeyboardPresented: true,
+                hasKeyboardNavigationContext: true
+            )
+        )
     }
 
     @Test func textEntryModeSeparatesNormalSoftwareAndHardwareOwnership() {

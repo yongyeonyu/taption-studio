@@ -56,15 +56,11 @@ struct ContentViewModelTests {
         withExtendedLifetime((modelToken, leafToken)) {}
     }
 
+    /// Admin mode was removed wholesale (owner 2026-07-29). The internal/dev
+    /// surface is now keyed off the compile-time build channel alone, so there is
+    /// no runtime state to install or restore — this is a plain pass-through kept
+    /// so the internal-surface call sites still read intentionally.
     func withInternalAdminMode(_ body: () -> Void) {
-        let previousAdminModeOverride = AppEnvironment.adminModeOverride
-        let previousResetEnabled = ContentViewModel.adminModeOverrideResetEnabledInTests
-        AppEnvironment.adminModeOverride = true
-        ContentViewModel.adminModeOverrideResetEnabledInTests = false
-        defer {
-            AppEnvironment.adminModeOverride = previousAdminModeOverride
-            ContentViewModel.adminModeOverrideResetEnabledInTests = previousResetEnabled
-        }
         body()
     }
 
@@ -248,7 +244,8 @@ struct ContentViewModelTests {
         #expect(model.selectedVideoURL == videoURL)
         #expect(model.isVideoLoaded == true)
         #expect(model.videoState.sourceName == "paired-video.mp4")
-        #expect(model.statusMessage == AppUIStrings.subtitlesClosedMessage)
+        // A restorable close now says so; the plain message is the no-snapshot case.
+        #expect(model.statusMessage == AppUIStrings.subtitlesClosedUndoHintMessage)
         #expect(recorder.events.contains { event, fields in
             event == "subtitles_closed_for_regeneration"
                 && fields["subtitle_count"] == .int(1)
@@ -356,7 +353,7 @@ struct ContentViewModelTests {
         #expect(model.subtitles == [subtitle])
         #expect(model.selectedSrtURL == srtURL)
         #expect(model.selectedSubtitleID == subtitle.id)
-        #expect(model.statusMessage == AppUIStrings.videoClosedMessage)
+        #expect(model.statusMessage == AppUIStrings.videoClosedUndoHintMessage)
         #expect(recorder.events.contains { event, fields in
             event == "video_closed"
                 && fields["source"] == .string("video_player_close_button")

@@ -41,7 +41,11 @@ struct ChapterExportPopupView: View {
                         .padding(8)
                 }
                 .frame(minHeight: 140, maxHeight: 260)
-                .background(editorInterfaceSettings.palette.chromeWash(0.055))
+                .background(
+                    editorInterfaceSettings.palette.scrollSurface(
+                        replacingDark: editorInterfaceSettings.palette.chromeWash(0.055)
+                    )
+                )
                 .overlay(Rectangle().stroke(editorInterfaceSettings.palette.chromeOutline(0.16), lineWidth: 1))
 
                 HStack(spacing: 10) {

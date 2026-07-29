@@ -208,17 +208,21 @@ extension SubtitleEditorRowView {
             Spacer(minLength: 8)
 
             // Owner (07-29) 1-C — B-3 mismatch #9b resolved in favour of the
-            // trailing anchor: marker flag, then the warning triangle, then the
-            // source label, then Del. The label used to sit immediately after
-            // the subtitle text here (leading anchor) while the scrub surface
-            // drew it in this lane, so releasing a drag jumped it left.
+            // trailing anchor: marker flag, then the warning triangle, then Del.
             // `SubtitleEditorRowTrailingLanePolicy.order` is the single source
             // of truth both surfaces follow.
+            //
+            // Owner (07-29) 3 — "자막로그가 팝업으로 빠졌으니 자막을 더 길게
+            // 표시해": the edit-log column is no longer drawn per row. It stays
+            // reachable in the highlight popup (`subtitleHighlightFullTextOverlay`
+            // renders it in the same trailing column), and its 68pt + 16pt gap
+            // go back to the subtitle text via `subtitleTextFixedLaneBudget`.
+            // The scrub transcript surface drops it in the same commit —
+            // dropping it on one surface only would re-open mismatch #9b, where
+            // releasing a drag made the label appear out of nowhere.
             markerFlagBadge
 
             subtitleWarningTriangleButton
-
-            subtitleSourceLabelView
 
             SubtitleEditorCircularDeleteButton(
                 isEnabled: selectionChromeRole == .selected || selectionChromeRole == .overlapSelected,
@@ -370,11 +374,13 @@ extension SubtitleEditorRowView {
             : editorInterfaceSettings.palette.chromeInk(0.62)
     }
 
-    /// Owner (07-29) 1-C: fixed-width trailing column. Every row's label is
-    /// right-aligned on the same line, and the subtitle text keeps the whole
-    /// remaining width instead of losing an unpredictable slice to an inline
-    /// label. The column stays reserved on rows without a label so the column
-    /// line never moves.
+    /// Owner (07-29) 1-C: fixed-width trailing column, right-aligned.
+    ///
+    /// Owner (07-29) 3: this is now the POPUP's column, not the row's. The
+    /// shipping row stopped drawing it so the subtitle text could have the
+    /// width back; `subtitleHighlightFullTextOverlay` is its only caller, which
+    /// is also where the `label.subtitle_segment_edit_log` accessibility
+    /// element now lives.
     var subtitleSourceLabelView: some View {
         Text(subtitleSourceLabelText.map { appUILocalization.text($0) } ?? "")
             .font(.system(size: 11, weight: .regular, design: .default))
@@ -451,16 +457,11 @@ extension SubtitleEditorRowView {
             // the row cannot read as two different layouts.
             subtitleWarningTriangleIcon
                 .opacity(warningDetails.isEmpty || segment.isGap ? 0 : 1)
-            Text(subtitleSourceLabelText.map { appUILocalization.text($0) } ?? "")
-                .font(.system(size: 11, weight: .regular, design: .default))
-                .foregroundStyle(subtitleSourceLabelColor)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-                .truncationMode(.tail)
-                .frame(
-                    width: SubtitleEditorPanelLayoutMetrics.subtitleSourceLabelColumnWidth,
-                    alignment: .trailing
-                )
+            // Owner (07-29) 3: the edit log lives here now — one definition,
+            // shared with the (removed) row column, so the popup keeps the
+            // exact typography and the accessibility element the row used to
+            // carry.
+            subtitleSourceLabelView
             Color.clear
                 .frame(
                     width: SubtitleEditorDeleteControlVisualContract.hitTargetSize + 2,
@@ -859,16 +860,13 @@ extension SubtitleEditorRowView {
         // collapses so the text/edit lane reclaims the space. Follow-up: with
         // only one cell shown the column narrows to a single cell instead of
         // leaving the hidden cell's width as a dead gap.
-        let cellCount = visibleTimeTagCellCount
-        guard cellCount > 0 else { return 0 }
-        let baseWidth = SubtitleEditorSpeakerLaneLayout.timeTagColumnWidth(
+        // Owner (07-29) 3: shared with the text-wrap budget through
+        // `renderedTimeTagColumnWidth`, so the lane the row draws and the width
+        // the wrap assumed can never disagree.
+        SubtitleEditorPanelLayoutMetrics.renderedTimeTagColumnWidth(
             fontSize: timeTagFontSize,
             hidesCentiseconds: shouldHideTimeTagCentiseconds,
-            visibleCellCount: cellCount
-        )
-        return SubtitleEditorPanelLayoutMetrics.tightenedTimeTagColumnWidth(
-            baseWidth: baseWidth,
-            visibleCellCount: cellCount
+            visibleCellCount: visibleTimeTagCellCount
         )
     }
 
@@ -1015,6 +1013,9 @@ struct SubtitleEditorRowWarningPopover: View {
             .frame(
                 maxHeight: SubtitleEditorRowWarningPopoverPlacement.maximumReasonListHeight
             )
+            .background(
+                editorInterfaceSettings.palette.scrollSurface(replacingDark: Color.clear)
+            )
         }
         .padding(12)
         .frame(
@@ -1075,10 +1076,11 @@ private struct SubtitleEditorCircularDeleteButton: View {
     }
 }
 
-/// Owner (07-26): the subtitle editor row's speaker badge. Mirrors the
-/// `SpeakerLineAssignmentIconView` presentation (S-label, slot color, dashed
-/// outline when unassigned) but owns a deterministic accessibility identifier
-/// for the badge-tap-opens-picker contract.
+/// Owner (07-26): the subtitle editor row's speaker badge — S-label, slot
+/// color, dashed outline when unassigned — with a deterministic accessibility
+/// identifier for the badge-tap-opens-picker contract. This is the only speaker
+/// badge that ships; an unused near-duplicate view was deleted with the `Beta`
+/// folder on 2026-07-29.
 struct SubtitleRowSpeakerBadgeButton: View {
     let displayIndex: Int
     let lineIndex: Int

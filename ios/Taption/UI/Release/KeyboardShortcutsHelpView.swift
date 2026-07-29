@@ -39,6 +39,7 @@ struct KeyboardShortcutsHelpView: View {
                     }
                     .padding(16)
                 }
+                .background(palette.scrollSurface(replacingDark: Color.clear))
             }
             .frame(width: panelWidth)
             .frame(maxHeight: 520)

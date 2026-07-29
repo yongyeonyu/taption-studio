@@ -220,13 +220,16 @@ struct ContentView: View {
     private var projectBrowserOverlay: some View {
         if !model.previewMode, model.isProjectBrowserPresented {
             GeometryReader { proxy in
-                let panelWidth = min(
-                    max(1, proxy.size.width - 32),
-                    max(360, proxy.size.width * 0.62)
+                // Owner (07-29, 667): "전체 가로폭을 늘려도 된다". The whole
+                // screen -> panel -> row -> card -> filmstrip width chain lives
+                // in ProjectBrowserPanelLayout so it can be asserted without a
+                // device; the panel still keeps a margin to the container edge
+                // in both orientations.
+                let panelWidth = ProjectBrowserPanelLayout.panelWidth(
+                    containerWidth: proxy.size.width
                 )
-                let panelHeight = min(
-                    max(1, proxy.size.height - 32),
-                    max(420, proxy.size.height * 0.76)
+                let panelHeight = ProjectBrowserPanelLayout.panelHeight(
+                    containerHeight: proxy.size.height
                 )
                 ZStack {
                     Color.black.opacity(0.62)
@@ -362,9 +365,6 @@ struct ContentView: View {
     private func handleOnAppear() {
         model.onAppear()
         model.runSubtitleLearningDeviceProbeIfRequested()
-        Task {
-            await model.refreshWhisperSTT2DistributionAccess()
-        }
         model.checkPhotoLibraryAccessAtLaunchIfNeeded()
         applyAppUILanguage(currentAppLanguage)
         presentForcedHelpIfNeeded()
@@ -502,7 +502,12 @@ struct ContentView: View {
                     isPresented: $model.isChapterNavigationListPresented,
                     entries: { model.chapterNavigationEntries() },
                     currentFrame: { model.videoState.currentFrame },
-                    onSelect: { entry in model.jumpToChapter(entry) }
+                    onSelect: { entry in model.jumpToChapter(entry) },
+                    onAddChapterAtPlayhead: {
+                        model.createChapterMarkerAtPlayhead(
+                            titlePrefix: appUILocalization.text(AppUIStrings.chapterDefaultTitlePrefix)
+                        )
+                    }
                 )
                 .alert(
                     appUILocalization.text(AppUIStrings.photoLibraryAccessDeniedAlertTitle),
@@ -1095,7 +1100,6 @@ struct ContentView: View {
             onExportLuma: { isLumaExportActionSheetPresented = true },
             onExportYouTubeChapters: { model.exportYouTubeChapters() },
             onShowYouTubeChapterList: { model.presentChapterNavigationList() },
-            showsYouTubeChaptersMenu: model.canExportYouTubeChapters,
             onCancelSubtitleVideoExport: { model.cancelActiveSubtitleVideoExport() },
             onConfirmSpeakerTaggedSRTSave: { useSpeakerColors in
                 model.confirmSpeakerTaggedSRTSave(useSpeakerColors: useSpeakerColors)
@@ -1161,9 +1165,6 @@ struct ContentView: View {
             },
             onRefreshSubtitleLint: {
                 model.refreshSubtitleLintForCurrentDocument()
-            },
-            onToggleAdminMode: {
-                model.toggleAdminMode()
             },
             temporaryWorkspaceUsage: model.temporaryWorkspaceUsage,
             whisperModelStorageSummary: model.whisperModelStorageSummary,

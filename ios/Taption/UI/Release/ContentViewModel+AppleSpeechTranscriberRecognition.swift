@@ -64,7 +64,7 @@ extension ContentViewModel {
                 vad: .off
             )
         )
-        statusMessage = "Auto Caption starting"
+        statusMessage = AppUIStrings.autoCaptionStartingMessage
         pendingWhisperProgressiveSnapshot = nil
         latestWhisperProgressiveSnapshot = nil
         whisperProgressiveRecognizingSegmentIDs.removeAll()
@@ -243,7 +243,7 @@ extension ContentViewModel {
                     vad: .off
                 )
             )
-            statusMessage = "Auto Caption complete · \(segments.count) draft rows"
+            statusMessage = AppUIStrings.autoCaptionComplete(rowCount: segments.count)
             refreshSubtitleLintForCurrentDocument(includeSemanticReview: true)
             var fields: [String: AutomationLogValue] = [
                 "model_id": .string(

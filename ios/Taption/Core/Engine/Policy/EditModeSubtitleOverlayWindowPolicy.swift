@@ -97,10 +97,28 @@ nonisolated enum EditModeSubtitleOverlayWindowPolicy {
         editingSubtitleID != nil
     }
 
-    /// The overlay never takes touches — not in either state. Kept as a named
-    /// policy so the "표시만 하는거야" contract is a pinned value rather than a
-    /// modifier someone can drop while refactoring the view.
-    static let allowsHitTesting = false
+    /// Owner 2026-07-29 **second pass** (device build 667) reversed the morning
+    /// "표시만 하는거야" decision:
+    ///
+    /// > "마치 vscode같은 코드편집기처럼 텍스트가 보이고 이 텍스트도 선택되서
+    /// >  편집되게 하는거야."
+    ///
+    /// The overlay now takes touches: tapping a glyph places the caret there.
+    /// Kept as a named policy so the reversal is a single reviewable value.
+    static let allowsHitTesting = true
+
+    /// Which surface materializes the one and only
+    /// `SubtitleMultilineTextInputView` for the segment being edited.
+    ///
+    /// In landscape edit mode that is the overlay, not the timeline block —
+    /// `KeyboardNavigationOverlayPolicy.shouldRenderTimelineTextInput` documents
+    /// why a second suppressed text view is not merely redundant but actively
+    /// steals the software keyboard. Deriving it from the already-plumbed
+    /// `editorUIMode` keeps the two surfaces provably exclusive without adding
+    /// another field to `TimelinePresentationContext`.
+    static func hostsSubtitleTextEditor(editorUIMode: EditorUIMode?) -> Bool {
+        editorUIMode == .landscapeEditing
+    }
 
     /// Spec 2: the delete "X" that normal-mode rows carry is dropped, because
     /// the overlay is view-only.
@@ -197,27 +215,39 @@ nonisolated enum EditModeSubtitleOverlayRefreshPolicy {
     }
 }
 
-/// Spec 9: real newlines in the subtitle text are preserved; overflow is elided
-/// with `…` rather than hard-clipped.
+/// Owner 2026-07-29 second pass: **one subtitle = one screen line.**
 ///
-/// The timeline block's own raster path uses `.byClipping` (no ellipsis), which
-/// is why the overlay renders its own `Text` with tail truncation instead of
-/// reusing that surface.
+/// > "자막 프롬프트는 로그처럼 텍스트만 나오게 해줘. 1줄로."
+///
+/// The morning build let a single subtitle wrap onto three rendered lines and
+/// stacked the start / end time tags vertically, so one subtitle could eat two
+/// or more rows of a three-row overlay. The overlay now reads like a log: three
+/// rows, three subtitles, each on exactly one line with its time tag beside it.
 nonisolated enum EditModeSubtitleOverlayTextPolicy {
-    /// Preserve authored line breaks — never collapse them into one line.
+    /// Authored line breaks still exist in the document — they are just not
+    /// *rendered* as extra rows any more. They surface as the same visible
+    /// marker the subtitle editor already draws (`SubtitleEditorLineWrappingPolicy
+    /// .explicitLineBreakMarker`), so a two-line subtitle is still legible as
+    /// one, without silently losing information.
     static let preservesAuthoredLineBreaks = true
 
-    /// Hard ceiling on rendered lines for a single subtitle, so one pathological
-    /// row cannot push the other two slots out of the touch-widget area. Text
-    /// beyond it is tail-truncated with `…`.
-    static let maximumRenderedLinesPerSubtitle = 3
+    /// Owner "1줄로": exactly one rendered line per subtitle. Text beyond the
+    /// row width is tail-truncated with `…`.
+    static let maximumRenderedLinesPerSubtitle = 1
 
-    /// Normalises CR / CRLF so `Text` sees the same `\n` the editor stored, and
-    /// trims trailing blank lines that would otherwise reserve empty rows.
+    /// Owner: the overlay draws no card, border or fill — glyphs only.
+    static let rendersBackgroundChrome = false
+
+    /// Owner: the time tag and the text share the row instead of stacking.
+    static let timeTagSharesTextLine = true
+
+    /// Normalises CR / CRLF, trims blank edge lines, then folds every remaining
+    /// authored break into the visible marker so the subtitle occupies one line.
     static func displayText(for rawText: String) -> String {
         let normalized = rawText
             .replacingOccurrences(of: "\r\n", with: "\n")
             .replacingOccurrences(of: "\r", with: "\n")
+            .replacingOccurrences(of: "\u{2028}", with: "\n")
         var lines = normalized.components(separatedBy: "\n")
         while let last = lines.last, last.trimmingCharacters(in: .whitespaces).isEmpty, lines.count > 1 {
             lines.removeLast()
@@ -225,12 +255,15 @@ nonisolated enum EditModeSubtitleOverlayTextPolicy {
         while let first = lines.first, first.trimmingCharacters(in: .whitespaces).isEmpty, lines.count > 1 {
             lines.removeFirst()
         }
-        return lines.joined(separator: "\n")
+        return lines.joined(
+            separator: " \(SubtitleEditorLineWrappingPolicy.explicitLineBreakMarker) "
+        )
     }
 
-    /// Number of authored lines the overlay will actually draw for this text.
+    /// Always 1 now. Kept as a function because the overlay's row height derives
+    /// from it, and because a regression back to multi-line rendering should
+    /// fail a test rather than quietly re-tile the overlay.
     static func renderedLineCount(for rawText: String) -> Int {
-        let authored = displayText(for: rawText).components(separatedBy: "\n").count
-        return min(max(1, authored), maximumRenderedLinesPerSubtitle)
+        maximumRenderedLinesPerSubtitle
     }
 }

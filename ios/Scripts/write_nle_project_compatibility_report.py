@@ -376,7 +376,7 @@ def validate_fcpxml(fixture: dict[str, Any], output_dir: Path) -> dict[str, Any]
 
 
 def validate_production_fcpxml_exporter_contract(repo_root: Path) -> dict[str, Any]:
-    source_path = repo_root / "ios/Taption/Core/Beta/Export/FinalCutProjectExport.swift"
+    source_path = repo_root / "ios/Taption/Core/Release/Export/FinalCutProjectExport.swift"
     tests_path = repo_root / "ios/TaptionTests/Core/Export/FinalCutProjectExportTests.swift"
     source = read_text(source_path)
     tests = read_text(tests_path)

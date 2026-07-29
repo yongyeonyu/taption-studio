@@ -517,6 +517,7 @@ extension SubtitleStylePopupView {
                     }
                 }
             }
+            .background(editorInterfaceSettings.palette.scrollSurface(replacingDark: Color.clear))
 
             HStack(spacing: 10) {
                 Button(uiText(AppUIStrings.subtitleStyleSpeakerAvatarNoneTitle)) {
@@ -545,7 +546,13 @@ extension SubtitleStylePopupView {
         }
         .padding(16)
         .frame(width: horizontalSizeClass == .compact ? 360 : 520, height: horizontalSizeClass == .compact ? 430 : 470, alignment: .topLeading)
-        .background(Color(red: 0.05, green: 0.053, blue: 0.058))
+        // The scroll body inside now carries the light owner-667 surface, so
+        // this card can no longer stay a near-black literal in white mode.
+        .background(
+            editorInterfaceSettings.palette.floatingPopupSurface(
+                replacingDark: Color(red: 0.05, green: 0.053, blue: 0.058)
+            )
+        )
         .overlay(Rectangle().stroke(editorInterfaceSettings.palette.accentPrimary.opacity(0.6), lineWidth: 1))
         .shadow(color: Color.black.opacity(0.48), radius: 24, x: 0, y: 16)
         .padding(.horizontal, 18)

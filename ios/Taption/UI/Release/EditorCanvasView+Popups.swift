@@ -1342,8 +1342,7 @@ extension EditorCanvasView {
                     nleTimelineClips: nleTimelineClips,
                     onDismiss: {
                         isVideoInfoPopupPresented = false
-                    },
-                    onToggleAdminMode: onToggleAdminMode
+                    }
                 )
             }
             if let draft = pendingSubtitleTimeEditDraft {

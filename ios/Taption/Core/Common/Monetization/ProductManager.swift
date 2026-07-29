@@ -57,7 +57,7 @@ final class ProductManager {
     private let appEnvironment: AppEnvironment
 
     var surfaceMode: ProductSurfaceMode {
-        guard appEnvironment.isInternalBuild else {
+        guard appEnvironment.supportsInternalBuildControls else {
             return .release
         }
         if let forced = appEnvironment.launchArguments.forcedProductSurfaceMode {
@@ -77,7 +77,7 @@ final class ProductManager {
     }
 
     var internalBuildConfiguration: InternalBuildConfiguration? {
-        guard appEnvironment.isInternalBuild else { return nil }
+        guard appEnvironment.supportsInternalBuildControls else { return nil }
         return InternalBuildConfiguration(
             productSurfaceMode: surfaceMode
         )
@@ -88,9 +88,11 @@ final class ProductManager {
         // beta-gated (`surfaceMode == .beta`), hidden in every normal .release run;
         // `isPremiumActive` is already always true, so the beta gate was the only
         // thing hiding them. Ship them all enabled. (`internalSettings` stays
-        // build-scoped — it's a dev diagnostic surface, not a paid feature.)
+        // build-scoped — it's a dev diagnostic surface, not a paid feature. Since
+        // admin mode was removed it keys off the compile-time channel alone, so an
+        // App Store build can never reach it.)
         return FeatureAccessSnapshot(
-            internalSettings: appEnvironment.isInternalBuild ? .enabled : .hidden,
+            internalSettings: appEnvironment.supportsInternalBuildControls ? .enabled : .hidden,
             voiceTools: .enabled,
             finalCutProjectExport: .enabled,
             lumaTools: .enabled,

@@ -401,9 +401,11 @@ extension ContentViewModelTests {
 
         withExtendedLifetime(cancellable) {
             #expect(model.selectedSubtitleID == nil)
-            // The root active ID deliberately stays selection-derived while
-            // paused; the exact gap row is delivered through the leaf bus.
-            #expect(model.activeSubtitleID == nil)
+            // Owner (2026-07-29): the silence row highlights too, so the root
+            // active id now falls back to the gap-inclusive projection instead
+            // of leaving the paused editor with nothing highlighted. The leaf
+            // bus still carries the same row.
+            #expect(model.activeSubtitleID == expectedGapID)
             #expect(scrubTransactions.last?.presentationSource == .timelineTrackpad)
             #expect(scrubTransactions.last?.activeSubtitleID == expectedGapID)
             #expect(scrubTransactions.last?.activeSubtitleText == "")

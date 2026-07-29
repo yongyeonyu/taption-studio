@@ -46,6 +46,19 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
     var keyboardNavigationSegmentID: UUID?
     var onTextChanged: (String) -> Void = { _ in }
     var onReturnWithoutShift: () -> Void = {}
+    /// Owner 2026-07-29 (edit-mode overlay, vscode contract): Return inside the
+    /// text splits the subtitle at the caret. Returning `true` means the host
+    /// consumed the key, so neither the commit-and-exit path nor the software
+    /// keyboard's newline insertion runs.
+    ///
+    /// Consulted on **both** Return routes — the hardware key command and the
+    /// software keyboard's `shouldChangeTextIn` newline — because on iPad the
+    /// overlay only exists while the software keyboard is up, and those two
+    /// routes otherwise disagree (hardware commits, software inserts `\n`).
+    var onReturnAtSelection: ((NSRange) -> Bool)? = nil
+    /// Backspace with a collapsed caret at offset 0: merge into the previous
+    /// subtitle. Returning `true` means the host consumed it.
+    var onDeleteBackwardAtDocumentStart: (() -> Bool)? = nil
     var onMoveUp: (() -> Void)?
     var onMoveDown: (() -> Void)?
     var onEscapePressed: (() -> Void)?
@@ -67,6 +80,8 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
         keyboardNavigationSegmentID: UUID? = nil,
         onTextChanged: @escaping (String) -> Void = { _ in },
         onReturnWithoutShift: @escaping () -> Void = {},
+        onReturnAtSelection: ((NSRange) -> Bool)? = nil,
+        onDeleteBackwardAtDocumentStart: (() -> Bool)? = nil,
         onMoveUp: (() -> Void)? = nil,
         onMoveDown: (() -> Void)? = nil,
         onEscapePressed: (() -> Void)? = nil,
@@ -90,6 +105,8 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
         self.keyboardNavigationSegmentID = keyboardNavigationSegmentID
         self.onTextChanged = onTextChanged
         self.onReturnWithoutShift = onReturnWithoutShift
+        self.onReturnAtSelection = onReturnAtSelection
+        self.onDeleteBackwardAtDocumentStart = onDeleteBackwardAtDocumentStart
         self.onMoveUp = onMoveUp
         self.onMoveDown = onMoveDown
         self.onEscapePressed = onEscapePressed
@@ -127,8 +144,13 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
         textView.accessibilityIdentifier = accessibilityIdentifier
         textView.suppressesSoftwareKeyboard = suppressesSoftwareKeyboard
         context.coordinator.installDiagnostics(on: textView)
-        textView.onReturnWithoutShift = {
+        textView.onReturnWithoutShift = { [weak textView] in
+            guard let textView else { return }
+            guard !context.coordinator.consumesReturn(in: textView) else { return }
             context.coordinator.parent.onReturnWithoutShift()
+        }
+        textView.onDeleteBackwardAtDocumentStart = {
+            context.coordinator.parent.onDeleteBackwardAtDocumentStart?() ?? false
         }
         textView.onMoveUp = {
             context.coordinator.parent.onMoveUp?()
@@ -166,8 +188,13 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
         uiView.shortcutLocalization = appUILocalization
         uiView.suppressesSoftwareKeyboard = suppressesSoftwareKeyboard
         context.coordinator.installDiagnostics(on: uiView)
-        uiView.onReturnWithoutShift = {
+        uiView.onReturnWithoutShift = { [weak uiView] in
+            guard let uiView else { return }
+            guard !context.coordinator.consumesReturn(in: uiView) else { return }
             context.coordinator.parent.onReturnWithoutShift()
+        }
+        uiView.onDeleteBackwardAtDocumentStart = {
+            context.coordinator.parent.onDeleteBackwardAtDocumentStart?() ?? false
         }
         uiView.onMoveUp = {
             context.coordinator.parent.onMoveUp?()
@@ -449,6 +476,12 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
             let _ = logKeyboardLifecycleFunction()
             pendingFocusRetryWorkItem?.cancel()
             pendingFocusRetryWorkItem = nil
+        }
+
+        /// Single arbiter for both Return routes, so the hardware key command
+        /// and the software keyboard cannot drift apart.
+        func consumesReturn(in textView: SubtitleMultilineUITextView) -> Bool {
+            parent.onReturnAtSelection?(textView.selectedRange) == true
         }
 
         func focusAdmissionDecision(
@@ -857,6 +890,14 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
             }
             guard replacement.contains("\n") || replacement.contains("\r") || replacement.contains("\u{2028}") else {
                 return true
+            }
+            // Owner 2026-07-29 (edit-mode overlay): the on-screen Return arrives
+            // here, so the caret-split contract has to be consulted on this
+            // route too — otherwise Enter would insert a soft break on the very
+            // surface (software keyboard) the overlay lives on.
+            if SubtitleMultilineTextPolicy.normalizedLineBreaks(replacement) == "\n",
+               parent.onReturnAtSelection?(range) == true {
+                return false
             }
             // The on-screen Return key arrives here as a plain newline.
             // Hardware Enter and Shift+Enter are handled by the text view's

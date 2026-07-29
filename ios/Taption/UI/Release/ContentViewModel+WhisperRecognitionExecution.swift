@@ -78,7 +78,7 @@ extension ContentViewModel {
             detailText: "Auto Caption starting",
             ensembleIndicators: Self.whisperMenuEnsembleIndicators(stt1: .running, stt2: stt2Status, vad: .running)
         )
-        statusMessage = "Auto Caption starting"
+        statusMessage = AppUIStrings.autoCaptionStartingMessage
         var fields: [String: AutomationLogValue] = [
             "model_id": .string(modelID.rawValue),
             "runtime_variant": .string(
@@ -411,7 +411,7 @@ extension ContentViewModel {
             detailText: "Auto Caption stopped",
             ensembleIndicators: Self.whisperMenuEnsembleIndicators(stt1: .off, stt2: stt2Status, vad: .on)
         )
-        statusMessage = "Auto Caption stopped."
+        statusMessage = AppUIStrings.autoCaptionStoppedMessage
         logAutomation(
             "whisper_menu_recognition_stopped",
             fields: [
@@ -676,7 +676,7 @@ extension ContentViewModel {
                     vad: .complete
                 )
             )
-            statusMessage = "Auto Caption complete · \(subtitles.count) draft rows"
+            statusMessage = AppUIStrings.autoCaptionComplete(rowCount: subtitles.count)
             var fields: [String: AutomationLogValue] = [
                 "model_id": .string(modelID.rawValue),
                 "snapshot_count": .int(snapshotCount),
@@ -837,7 +837,9 @@ extension ContentViewModel {
                     detailText: "Auto Caption retrying with \(whisperMenuModelDisplayName(fallbackModelID))",
                     ensembleIndicators: Self.whisperMenuEnsembleIndicators(stt1: .running, stt2: stt2Status, vad: .on)
                 )
-                statusMessage = "Auto Caption retrying with \(whisperMenuModelDisplayName(fallbackModelID))"
+                statusMessage = AppUIStrings.autoCaptionRetrying(
+                model: whisperMenuModelDisplayName(fallbackModelID)
+            )
                 installWhisperProgressivePlaceholderTimeline(
                     duration: duration,
                     reason: "recognition_model_runtime_fallback",
@@ -887,7 +889,7 @@ extension ContentViewModel {
                 detailText: "Auto Caption failed",
                 ensembleIndicators: Self.whisperMenuEnsembleIndicators(stt1: .failed, stt2: stt2Status, vad: .on)
             )
-            statusMessage = "Auto Caption failed."
+            statusMessage = AppUIStrings.autoCaptionFailedMessage
             var fields: [String: AutomationLogValue] = [
                 "model_id": .string(modelID.rawValue),
                 "checksum": .string(failureInstallChecksum.checksum),

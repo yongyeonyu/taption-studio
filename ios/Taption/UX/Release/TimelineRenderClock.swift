@@ -1,4 +1,5 @@
 import AVFoundation
+import Combine
 import CoreMedia
 import Foundation
 import QuartzCore
@@ -189,6 +190,68 @@ nonisolated enum TimelineRenderClockHealthGatePolicy {
     }
 }
 
+#if DEBUG
+/// DEBUG-only pairing ledger for the clock's background-notification observer.
+///
+/// 667 field evidence: `timeline_render_clock_health` reported `instance_id`
+/// values spanning 1...4563 across a ~2h session while only 27 instances ever
+/// logged a tick (20 of those exactly once), in bursts such as 4014-4020 and
+/// 4527-4533. Every one of those constructions also registered and tore down a
+/// `didEnterBackgroundNotification` observer. Counting registration in `init`
+/// and removal in `deinit` is what makes "no observer outlives its clock"
+/// assertable instead of inferred.
+///
+/// `nonisolated(unsafe)`: `deinit` is not actor-isolated, so the removal side
+/// cannot touch main-actor state. Every production construction and teardown
+/// happens on the main actor, and the whole ledger is compiled out of release
+/// builds — it must never be read by product code.
+nonisolated enum TimelineRenderClockInstrumentation {
+    nonisolated(unsafe) private(set) static var backgroundObserverRegistrationCount: UInt64 = 0
+    nonisolated(unsafe) private(set) static var backgroundObserverRemovalCount: UInt64 = 0
+
+    static func noteBackgroundObserverRegistered() {
+        backgroundObserverRegistrationCount &+= 1
+    }
+
+    static func noteBackgroundObserverRemoved() {
+        backgroundObserverRemovalCount &+= 1
+    }
+}
+#endif
+
+/// Retained holder so a SwiftUI surface constructs its clock exactly once.
+///
+/// IMPORTANT!! `@State private var clock = TimelineRenderClock()` evaluates
+/// `TimelineRenderClock()` every time SwiftUI re-creates the view STRUCT, not
+/// once per view lifecycle. SwiftUI keeps the first value and discards the rest,
+/// but the construction cost — including a `NotificationCenter` observer
+/// registration and its matching `deinit` removal — is paid on every parent
+/// redraw. That is the measured source of the 667 instance-ID burn rate.
+/// `@StateObject` takes its initial value as an `@autoclosure`, so the clock is
+/// built once, when SwiftUI installs the storage, and never again for that view
+/// identity.
+///
+/// IMPORTANT!! This type MUST NEVER gain an `@Published` property or call
+/// `objectWillChange.send()`. The whole retained render spine exists because a
+/// published value lands in a *later* SwiftUI view-update pass (see
+/// `TimelineLiveSurfacePresentationPolicy.gpuResidentBaseSurfaceRoles`); ticks
+/// mutate CALayers directly and must never round-trip through a view update.
+/// The `ObservableObject` conformance here is storage plumbing for
+/// `@StateObject` only — this object never publishes anything, so no view is
+/// ever invalidated by it.
+///
+/// One store per view keeps the existing ownership contract intact: every
+/// canvas still owns its own `TimelineRenderClock`, and `instanceID` still
+/// names which clock produced a lane's project frame.
+@MainActor
+final class TimelineRenderClockStore: ObservableObject {
+    let clock: TimelineRenderClock
+
+    init() {
+        clock = TimelineRenderClock()
+    }
+}
+
 @MainActor
 final class TimelineRenderClock {
     /// Consumer callback; must be allocation-free and cheap (layer transform
@@ -202,6 +265,14 @@ final class TimelineRenderClock {
     /// the first thing a lane divergence has to answer.
     private static var nextInstanceID: UInt64 = 0
     let instanceID: UInt64
+
+#if DEBUG
+    /// Clocks constructed in this process so far. `instanceID` is handed out
+    /// from the same counter, so this is exactly "how many times did anything
+    /// run `TimelineRenderClock()`" — the quantity 667 could only observe
+    /// indirectly, through the gaps between logged `instance_id` values.
+    static var instanceCreationCountForTesting: UInt64 { nextInstanceID }
+#endif
     typealias SceneConsumer = (
         TimelineSceneSnapshot,
         TimelinePresentationPacket
@@ -344,12 +415,18 @@ final class TimelineRenderClock {
         ) { [weak self] _ in
             self?.noteBackgroundTransition()
         }
+#if DEBUG
+        TimelineRenderClockInstrumentation.noteBackgroundObserverRegistered()
+#endif
     }
 
     deinit {
         displayLink?.invalidate()
         if let backgroundTransitionObserver {
             NotificationCenter.default.removeObserver(backgroundTransitionObserver)
+#if DEBUG
+            TimelineRenderClockInstrumentation.noteBackgroundObserverRemoved()
+#endif
         }
     }
 

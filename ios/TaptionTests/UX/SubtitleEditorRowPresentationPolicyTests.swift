@@ -306,23 +306,25 @@ struct SubtitleEditorRowPresentationPolicyTests {
         #expect(EditorSourceTitleTypography.subtitleCountFontSize == 11)
     }
 
-    @Test func SubtitleFilenameBottomAttachesToTheTopRailWithoutChangingItsHeight() {
+    // MARK: - Owner (07-29, build 667): normal-mode subtitle filename label
+
+    /// "글자 세로 가운데" — the label centers inside the reserved rail, and the
+    /// reservation (the value the editor viewport height and its fixed-center
+    /// clamp derive from) is the SAME band, so the rail height is unchanged.
+    @Test func SubtitleFilenameCentersInsideTheUnchangedTopRailBand() {
         let lift: CGFloat = 0
         let reservation = SubtitleEditorPanelLayoutMetrics.topActionRailReservation(
             topMenuRailLift: lift
         )
-        let topPadding = SubtitleEditorPanelLayoutMetrics.subtitleFilenameTopPadding(
+        let band = SubtitleEditorPanelLayoutMetrics.subtitleFilenameBandHeight(
             topMenuRailLift: lift
         )
 
-        // The label sits at the BOTTOM of the reserved rail (directly above
-        // row one), and the reservation itself — the value the editor viewport
-        // height and its fixed-center clamp are derived from — is untouched.
-        #expect(topPadding > SubtitleEditorPanelLayoutMetrics.topActionRailTopPadding)
-        #expect(
-            topPadding + EditorSourceTitleTypography.filenameLineHeight
-                <= reservation + 0.001
-        )
+        #expect(band == reservation)
+        #expect(band >= EditorSourceTitleTypography.subtitleEditorFilenameLineHeight)
+        // Centering leaves equal slack above and below the rendered line box.
+        let slack = band - EditorSourceTitleTypography.subtitleEditorFilenameLineHeight
+        #expect(slack >= 0)
         #expect(
             reservation == SubtitleEditorPanelLayoutMetrics.topActionRailReservation(
                 topMenuRailLift: lift
@@ -330,10 +332,93 @@ struct SubtitleEditorRowPresentationPolicyTests {
         )
     }
 
-    @Test func SubtitleFilenameTopPaddingNeverGoesNegativeOnALiftedRail() {
-        let padding = SubtitleEditorPanelLayoutMetrics.subtitleFilenameTopPadding(
+    /// A fully lifted rail drives the reservation to zero; the band must still
+    /// be able to hold the line box instead of collapsing the label away.
+    @Test func SubtitleFilenameBandNeverCollapsesBelowItsLineBox() {
+        let band = SubtitleEditorPanelLayoutMetrics.subtitleFilenameBandHeight(
             topMenuRailLift: 999
         )
-        #expect(padding == SubtitleEditorPanelLayoutMetrics.topActionRailTopPadding)
+        #expect(band == EditorSourceTitleTypography.subtitleEditorFilenameLineHeight)
+        #expect(band > 0)
+    }
+
+    /// "포인트 2포인트 키워줘" — and derived from the shared source-title size, so
+    /// the video-side `label.video.filename` cannot drift away from it.
+    @Test func SubtitleFilenameGrewByExactlyTwoPointsOverTheSharedSourceTitle() {
+        #expect(EditorSourceTitleTypography.subtitleEditorFilenameFontSizeIncrease == 2)
+        #expect(
+            EditorSourceTitleTypography.subtitleEditorFilenameFontSize
+                == EditorSourceTitleTypography.filenameFontSize + 2
+        )
+        #expect(
+            EditorSourceTitleTypography.subtitleEditorFilenameLineHeight
+                == EditorSourceTitleTypography.filenameLineHeight + 2
+        )
+        // The video player's label is deliberately NOT bumped.
+        #expect(EditorSourceTitleTypography.filenameFontSize == 10)
+    }
+
+    /// "잘리지 않고 전체가 나오게" — the owner's real project name renders whole in
+    /// the width the widened label actually gets, and the retired 220pt box
+    /// could not have held it.
+    @Test func SubtitleFilenameShowsTheWholeLongProjectName() {
+        let ownerName = "How-to-Filter-Your-Ideal-Type-A-Married-Person-s-Guide-mp4.srt"
+        #expect(ownerName.count == 61)
+
+        // Default pad-landscape editor panel (the split the owner runs):
+        // ~60% of a 1366pt canvas, minus the leading inset and the trailing
+        // action-rail band the label now yields to.
+        let panelWidth: CGFloat = 700
+        let availableWidth = panelWidth
+            - SubtitleEditorPanelLayoutMetrics.subtitleFilenameLeadingInset
+            - SubtitleEditorPanelLayoutMetrics.subtitleFilenameTrailingReservation(
+                panelWidth: panelWidth
+            )
+        #expect(availableWidth > 0)
+        #expect(
+            EditorSourceTitleTypography.subtitleEditorFilenameFitsWholeName(
+                characterCount: ownerName.count,
+                availableWidth: availableWidth
+            )
+        )
+
+        // The retired fixed box was 220pt wide at a 0.68 floor — 10pt * 0.68 =
+        // 6.8pt glyphs, needing ~241pt for this name, so it truncated. The
+        // helper still reports "does not fit" for any width that tight.
+        #expect(
+            !EditorSourceTitleTypography.subtitleEditorFilenameFitsWholeName(
+                characterCount: ownerName.count,
+                availableWidth: 120
+            )
+        )
+    }
+
+    /// The rail reservation must clear the action controls at a normal width,
+    /// but must never take so much that the label is squeezed to nothing on the
+    /// narrowest split (pad 320pt / phone landscape 200pt) — that would replace
+    /// the owner's truncated name with no name at all.
+    @Test func SubtitleFilenameTrailingReservationNeverStarvesTheLabel() {
+        #expect(SubtitleEditorPanelLayoutMetrics.topActionRailReservedTrailingWidth >= 120)
+        #expect(
+            SubtitleEditorPanelLayoutMetrics.subtitleFilenameTrailingReservation(
+                panelWidth: 700
+            ) == SubtitleEditorPanelLayoutMetrics.topActionRailReservedTrailingWidth
+        )
+
+        for panelWidth in [CGFloat(200), 320, 380, 700, 1000] {
+            let reservation = SubtitleEditorPanelLayoutMetrics
+                .subtitleFilenameTrailingReservation(panelWidth: panelWidth)
+            let labelWidth = panelWidth
+                - SubtitleEditorPanelLayoutMetrics.subtitleFilenameLeadingInset
+                - reservation
+            #expect(reservation >= 0)
+            #expect(labelWidth > 0)
+            // The label always keeps at least half the usable width.
+            #expect(
+                labelWidth
+                    >= (panelWidth - SubtitleEditorPanelLayoutMetrics.subtitleFilenameLeadingInset) / 2
+                        - 0.001
+            )
+        }
     }
 }

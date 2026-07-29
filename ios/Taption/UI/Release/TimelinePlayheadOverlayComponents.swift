@@ -370,7 +370,17 @@ struct TimelinePlayheadOverlayView: View {
     /// The shared overlay owns the sole retained playhead line. Child timeline
     /// canvases keep independent clocks only for their optional segment
     /// surfaces and never mount a second hidden playhead layer.
-    @State private var bridgeRenderClock = TimelineRenderClock()
+    ///
+    /// IMPORTANT!! Held through `TimelineRenderClockStore` (an `@StateObject`
+    /// autoclosure) rather than `@State private var = TimelineRenderClock()`,
+    /// which re-ran the initializer — and its `NotificationCenter` observer
+    /// registration plus matching `deinit` removal — on every parent redraw.
+    /// The store never publishes, so no view update is added. One clock per
+    /// view lifecycle; the per-canvas ownership contract is unchanged.
+    @StateObject private var bridgeRenderClockStore = TimelineRenderClockStore()
+    private var bridgeRenderClock: TimelineRenderClock {
+        bridgeRenderClockStore.clock
+    }
     @StateObject private var subtitleIndexOwner = TimelinePlayheadSubtitleIndexOwner()
     /// Publishes exactly twice per cut (disarm + re-arm), so the just-created
     /// seam's priority ✕ copy disappears and comes back on schedule. Never a

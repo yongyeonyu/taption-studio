@@ -3,6 +3,32 @@
   "screen": "projects",
   "entries": [
     {
+      "variable": "autosaveBackupFailedTemplate",
+      "source": "Autosave backup failed: {reason}",
+      "eng": "Autosave backup failed: {reason}",
+      "kor": "자동 저장 백업 실패: {reason}",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "autosaveFailedMessage",
+      "source": "Autosave failed. Save the project manually.",
+      "eng": "Autosave failed. Save the project manually.",
+      "kor": "자동 저장에 실패했습니다. 프로젝트를 직접 저장하세요.",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
       "variable": "derived_aissprojecteditabletrackloader_11_f75197f8",
       "source": "Project does not include an editable final.srt track.",
       "eng": "Project does not include an editable final.srt track.",
@@ -92,7 +118,7 @@
       "por": "N/A",
       "hin": "N/A",
       "zho": "N/A",
-      "sourceFile": "ios/Taption/Core/Beta/Export/FinalCutProjectBundleExport.swift",
+      "sourceFile": "ios/Taption/Core/Release/Export/FinalCutProjectBundleExport.swift",
       "sourceLine": 51,
       "template": true
     },
@@ -108,7 +134,7 @@
       "por": "N/A",
       "hin": "N/A",
       "zho": "N/A",
-      "sourceFile": "ios/Taption/Core/Beta/Export/FinalCutProjectBundleExport.swift",
+      "sourceFile": "ios/Taption/Core/Release/Export/FinalCutProjectBundleExport.swift",
       "sourceLine": 53,
       "template": true
     },
@@ -124,7 +150,7 @@
       "por": "N/A",
       "hin": "N/A",
       "zho": "N/A",
-      "sourceFile": "ios/Taption/Core/Beta/Export/FinalCutProjectBundleExport.swift",
+      "sourceFile": "ios/Taption/Core/Release/Export/FinalCutProjectBundleExport.swift",
       "sourceLine": 55,
       "template": true
     },
@@ -140,7 +166,7 @@
       "por": "N/A",
       "hin": "N/A",
       "zho": "N/A",
-      "sourceFile": "ios/Taption/Core/Beta/Export/LumaFusionProjectImport.swift",
+      "sourceFile": "ios/Taption/Core/Release/Export/LumaFusionProjectImport.swift",
       "sourceLine": 19
     },
     {
@@ -155,7 +181,7 @@
       "por": "N/A",
       "hin": "N/A",
       "zho": "N/A",
-      "sourceFile": "ios/Taption/Core/Beta/Export/LumaFusionProjectImport.swift",
+      "sourceFile": "ios/Taption/Core/Release/Export/LumaFusionProjectImport.swift",
       "sourceLine": 21
     },
     {
@@ -170,7 +196,7 @@
       "por": "N/A",
       "hin": "N/A",
       "zho": "N/A",
-      "sourceFile": "ios/Taption/Core/Beta/Export/LumaFusionProjectImport.swift",
+      "sourceFile": "ios/Taption/Core/Release/Export/LumaFusionProjectImport.swift",
       "sourceLine": 23
     },
     {
@@ -185,7 +211,7 @@
       "por": "N/A",
       "hin": "N/A",
       "zho": "N/A",
-      "sourceFile": "ios/Taption/Core/Beta/Export/LumaFusionProjectImport.swift",
+      "sourceFile": "ios/Taption/Core/Release/Export/LumaFusionProjectImport.swift",
       "sourceLine": 25
     },
     {
@@ -1723,6 +1749,19 @@
       "zho": "N/A"
     },
     {
+      "variable": "projectSubtitleBackupFailedTemplate",
+      "source": "Project backup failed: {reason}. Export the current subtitles as a new SRT.",
+      "eng": "Project backup failed: {reason}. Export the current subtitles as a new SRT.",
+      "kor": "프로젝트 백업 실패: {reason}. 현재 자막을 새 SRT로 내보내세요.",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
       "variable": "projectSubtitleBackupRestoredMessage",
       "source": "Project subtitle backup restored.",
       "eng": "Project subtitle backup restored.",
@@ -1736,10 +1775,36 @@
       "zho": "N/A"
     },
     {
+      "variable": "projectSubtitleBackupRestoredTemplate",
+      "source": "Project save failed: {reason}. Subtitle backup restored.",
+      "eng": "Project save failed: {reason}. Subtitle backup restored.",
+      "kor": "프로젝트 저장 실패: {reason}. 자막 백업을 복구했습니다.",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
       "variable": "projectSubtitleSaveFailedExportMessage",
       "source": "Project save failed. Export the current subtitles as a new SRT.",
       "eng": "Project save failed. Export the current subtitles as a new SRT.",
       "kor": "프로젝트 저장에 실패했습니다. 현재 자막을 새 SRT로 내보내세요.",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "projectSubtitleSaveFailedExportTemplate",
+      "source": "Project save failed: {reason}. Export the current subtitles as a new SRT.",
+      "eng": "Project save failed: {reason}. Export the current subtitles as a new SRT.",
+      "kor": "프로젝트 저장 실패: {reason}. 현재 자막을 새 SRT로 내보내세요.",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",

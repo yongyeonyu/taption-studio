@@ -107,8 +107,13 @@ extension ContentViewModel {
             fields: ["fast_path": .bool(false)]
         )
 
-        guard let xml = try? String(contentsOf: url, encoding: .utf8) else {
-            statusMessage = AppUIStrings.projectLoadFailed(url.lastPathComponent)
+        // L-5: `try?` discarded the error and the filename was passed into the
+        // `{reason}` slot every other caller fills with the failure text.
+        let xml: String
+        do {
+            xml = try String(contentsOf: url, encoding: .utf8)
+        } catch {
+            statusMessage = AppUIStrings.projectLoadFailed(error.localizedDescription)
             logAutomation(
                 "fcpxml_project_load_failed",
                 fields: [

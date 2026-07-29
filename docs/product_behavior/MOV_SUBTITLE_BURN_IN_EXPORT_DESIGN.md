@@ -7,7 +7,7 @@
 > 실행 경로 `ios/Taption/UI/Release/ContentViewModel+ExportVideo.swift:210+`.
 > 따라서 아래 본문의 `Future ...` 제목은 **역사적 표현**이며, 지금 구현할 일이 아니다.
 >
-> 소스 오너는 `ios/Taption/Core/Beta/Export/`의 `BurnedSubtitleVideoExportRenderer.swift`,
+> 소스 오너는 `ios/Taption/Core/Release/Export/`의 `BurnedSubtitleVideoExportRenderer.swift`,
 > `SubtitleVideoExportRenderer.swift`, `SubtitleVideoExportFrameAppendPlan.swift`,
 > `HEVCExportSettingsBuilder.swift`, `HEVCExportBitratePolicy.swift`다.
 >
@@ -84,7 +84,7 @@
 - Output destination selected through the iOS document/share flow.
 
 ### Subtitle Overlay Renderer
-- Implemented. The renderers live under `ios/Taption/Core/Beta/Export/` — not the
+- Implemented. The renderers live under `ios/Taption/Core/Release/Export/` — not the
   `Core/Export/` or `Core/Media/Export/` locations this design originally proposed.
 - Input: frame number, output video size, style settings, and active subtitle text.
 - Output: a composited overlay layer or pixel buffer for that frame.
@@ -99,7 +99,7 @@
 - Use this path for normal paid-upfront users once feasibility is proven.
 
 #### Feasibility Check Result
-- Owner: `ios/Taption/Core/Beta/Export/AVAssetExportSessionFeasibility.swift`.
+- Owner: `ios/Taption/Core/Release/Export/AVAssetExportSessionFeasibility.swift`.
 - Unit proof: a generated tiny MP4 can be exported through `AVAssetExportSession` with a compatible preset.
 - Unit proof: a CoreAnimation subtitle overlay `AVMutableVideoComposition` can be built with deterministic render size, frame duration, instructions, and animation tool.
 - Limitation found: combining `AVAssetExportSession` with the CoreAnimation subtitle composition in the iOS simulator caused a VideoToolbox process restart during actual burn-in export. Do not make this the default subtitle+video export path until it passes real iPad/iPhone device validation.
@@ -113,7 +113,7 @@
 - This path is heavier and must be verified separately on low-end iPad/iPhone before becoming a default or Pro-grade option.
 
 #### Feasibility Check Result
-- Owner: `ios/Taption/Core/Beta/Export/AVAssetWriterFeasibility.swift`.
+- Owner: `ios/Taption/Core/Release/Export/AVAssetWriterFeasibility.swift`.
 - Unit proof: a generated tiny MP4 can be read through `AVAssetReader`, copied frame by frame, overlaid with subtitle pixels using frame-index cue lookup, and written to a new MP4 through `AVAssetWriter`.
 - Unit proof: the overlay renderer mutates the destination pixel buffer before encoding, so this path avoids the simulator instability seen when `AVAssetExportSession` directly owns the CoreAnimation subtitle burn-in.
 - Current limitation: the proof focuses on video-frame subtitle compositing. Audio pass-through and final cleanup must still be connected to the export engine before this becomes a user-visible export command.
@@ -126,7 +126,7 @@ is restated here: SRT save, video export, and subtitle+video export show no
 banner, interstitial, rewarded, consent, or purchase surface.
 
 ## Export State Model Sketch
-- Owner: `ios/Taption/Core/Beta/Export/ExportStateModel.swift:121`.
+- Owner: `ios/Taption/Core/Release/Export/ExportStateModel.swift:121`.
 - ⚠️ Still unwired as of 2026-07-29: the only non-test reference to
   `ExportStateModel` is its own definition (tests at
   `ios/TaptionTests/Core/Export/ExportStateModelTests.swift`). The shipping export

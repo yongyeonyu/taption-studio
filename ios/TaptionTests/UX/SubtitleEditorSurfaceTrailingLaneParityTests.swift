@@ -9,9 +9,16 @@ import Testing
 /// * shipping SwiftUI row (`SubtitleEditorRowComponents.swift`)
 /// * retained scrub transcript (`SubtitleEditorScrubTranscriptSurface.swift`)
 ///
-/// Order in both: marker flag → warning triangle → source label → Del.
+/// Order in both: marker flag → warning triangle → Del.
+///
+/// Owner (07-29) 3 — "자막로그가 팝업으로 빠졌으니 자막을 더 길게 표시해" — took
+/// the edit-log column out of the trailing lane on BOTH surfaces. It renders in
+/// the highlight popup instead, and its width went back to the subtitle text.
+/// Both surfaces have to drop it together: dropping it on one only would
+/// re-open mismatch #9b in reverse, where a drag release makes the label appear
+/// out of nowhere.
 struct SubtitleEditorSurfaceTrailingLaneParityTests {
-    @Test func ShippingRowDrawsWarningThenSourceLabelInTheTrailingLane() throws {
+    @Test func ShippingRowDrawsMarkerThenWarningThenDeleteInTheTrailingLane() throws {
         let rowSource = try sourceText("Taption/UI/Release/SubtitleEditorRowComponents.swift")
         let row = try sourceSlice(
             in: rowSource,
@@ -21,7 +28,6 @@ struct SubtitleEditorSurfaceTrailingLaneParityTests {
 
         #expect(row.contains("markerFlagBadge"))
         #expect(row.contains("subtitleWarningTriangleButton"))
-        #expect(row.contains("subtitleSourceLabelView"))
         #expect(
             sourceOrder(
                 in: String(row),
@@ -33,22 +39,15 @@ struct SubtitleEditorSurfaceTrailingLaneParityTests {
             sourceOrder(
                 in: String(row),
                 first: "subtitleWarningTriangleButton",
-                second: "subtitleSourceLabelView"
-            )
-        )
-        #expect(
-            sourceOrder(
-                in: String(row),
-                first: "subtitleSourceLabelView",
                 second: "SubtitleEditorCircularDeleteButton"
             )
         )
     }
 
-    /// Old shape rejected: the source label used to be built inline right
-    /// after the subtitle text, before the `Spacer`, so its x followed each
-    /// row's text length.
-    @Test func ShippingRowNoLongerAnchorsTheSourceLabelToTheTextTail() throws {
+    /// Owner (07-29) 3: the row draws no edit-log column at all. Both the old
+    /// inline-after-the-text shape and the 1-C fixed trailing column are
+    /// rejected here, so neither can come back and re-narrow the text lane.
+    @Test func ShippingRowNoLongerDrawsTheEditLogColumn() throws {
         let rowSource = try sourceText("Taption/UI/Release/SubtitleEditorRowComponents.swift")
         let row = try sourceSlice(
             in: rowSource,
@@ -57,13 +56,8 @@ struct SubtitleEditorSurfaceTrailingLaneParityTests {
         )
 
         #expect(!row.contains("SubtitleEditLogDisplayPolicy.displayText("))
-        #expect(
-            sourceOrder(
-                in: String(row),
-                first: "Spacer(minLength: 8)",
-                second: "subtitleSourceLabelView"
-            )
-        )
+        #expect(!row.contains("subtitleSourceLabelView"))
+        #expect(!row.contains("subtitleSourceLabelText"))
     }
 
     @Test func ShippingRowGivesTheSourceLabelAFixedRightAlignedColumn() throws {
@@ -91,14 +85,7 @@ struct SubtitleEditorSurfaceTrailingLaneParityTests {
         )
 
         // Drawn right-to-left, so the source order is the reverse of the
-        // visual order: label, then warning, then marker.
-        #expect(
-            sourceOrder(
-                in: String(draw),
-                first: "presentation.editLogText",
-                second: "presentation.warningColor"
-            )
-        )
+        // visual order: warning, then marker.
         #expect(
             sourceOrder(
                 in: String(draw),
@@ -106,9 +93,12 @@ struct SubtitleEditorSurfaceTrailingLaneParityTests {
                 second: "presentation.markerColor"
             )
         )
-        #expect(draw.contains("drawTrailingText("))
+        // Owner (07-29) 3: the edit-log column is gone from this surface too,
+        // so the scrub surface and the shipping row still end on the same
+        // trailing geometry and a drag release cannot make a label appear.
+        #expect(!draw.contains("presentation.editLogText"))
         #expect(
-            draw.contains("SubtitleEditorPanelLayoutMetrics.subtitleSourceLabelColumnWidth")
+            !draw.contains("SubtitleEditorPanelLayoutMetrics.subtitleSourceLabelColumnWidth")
         )
     }
 
@@ -144,12 +134,14 @@ struct SubtitleEditorSurfaceTrailingLaneParityTests {
         )
 
         #expect(overlay.contains("subtitleWarningTriangleIcon"))
-        #expect(overlay.contains("subtitleSourceLabelText"))
+        // Owner (07-29) 3: the popup is where the edit log lives now, and it
+        // reuses the row's own column definition rather than a second copy.
+        #expect(overlay.contains("subtitleSourceLabelView"))
         #expect(
             sourceOrder(
                 in: String(overlay),
                 first: "subtitleWarningTriangleIcon",
-                second: "subtitleSourceLabelText"
+                second: "subtitleSourceLabelView"
             )
         )
         #expect(overlay.contains("allowsHitTesting(false)"))
@@ -177,9 +169,10 @@ struct SubtitleEditorSurfaceTrailingLaneParityTests {
         #expect(presentation.contains("settingsShowsEnd:"))
     }
 
-    /// 1-F(1): the subtitle editor filename reuses the shared typography token
-    /// instead of a second hard-coded copy, and the video player's filename
-    /// still renders at those exact values.
+    /// 1-F(1) + owner (07-29, build 667): the subtitle editor filename still
+    /// takes its numbers from the shared typography token — now via the +2pt
+    /// subtitle-editor derivation — and the video player's filename still
+    /// renders at the unmodified base values.
     @Test func EditorAndVideoFilenamesShareOneTypographyContract() throws {
         let panelSource = try sourceText("Taption/UI/Release/SubtitleEditorPanelView.swift")
         let metadata = try sourceSlice(
@@ -188,12 +181,24 @@ struct SubtitleEditorSurfaceTrailingLaneParityTests {
             to: "@ViewBuilder"
         )
 
-        #expect(metadata.contains("EditorSourceTitleTypography.filenameFontSize"))
-        #expect(metadata.contains("EditorSourceTitleTypography.filenameMinimumScaleFactor"))
+        #expect(metadata.contains("EditorSourceTitleTypography.subtitleEditorFilenameFontSize"))
+        #expect(
+            metadata.contains(
+                "EditorSourceTitleTypography.subtitleEditorFilenameMinimumScaleFactor"
+            )
+        )
         #expect(metadata.contains("EditorSourceTitleTypography.filenamePrimaryTextOpacity"))
-        // The label is bottom-attached to the rail; the old lift is gone.
-        #expect(metadata.contains("subtitleFilenameTopPadding"))
+        // The label is centered in the rail band; the old lift is still gone and
+        // the old bottom-attach padding is retired.
+        #expect(metadata.contains("subtitleFilenameBandHeight"))
+        #expect(metadata.contains("alignment: .center"))
         #expect(!metadata.contains("menuRailVerticalOffset"))
+        #expect(!metadata.contains("subtitleFilenameTopPadding"))
+        // "잘리지 않고 전체가 나오게": no fixed 220pt box, and the trailing action
+        // rail is what bounds the label instead.
+        #expect(!metadata.contains("maxWidth: 220"))
+        #expect(metadata.contains("maxWidth: .infinity"))
+        #expect(metadata.contains("subtitleFilenameTrailingReservation"))
 
         let videoSource = try sourceText(
             "Taption/UI/Release/VideoPlayerPanelOverlays.swift"

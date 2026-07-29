@@ -16,12 +16,7 @@ struct BottomMenuStatusLogView: View {
             spacing: layout.lineSpacing
         ) {
             ForEach(logState.displayEntries) { entry in
-                Text(appUILocalization.text(entry.message))
-                    .font(.system(size: layout.fontSize, weight: .medium))
-                    .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
-                    .lineLimit(1)
-                    .frame(height: layout.lineHeight)
-                    .transition(.opacity)
+                row(for: entry)
             }
         }
         .frame(maxWidth: 420)
@@ -32,7 +27,10 @@ struct BottomMenuStatusLogView: View {
         .offset(y: layout.verticalOffsetY)
         .animation(.easeOut(duration: 0.16), value: logState.displayEntries)
         .allowsHitTesting(false)
-        .accessibilityElement(children: .combine)
+        // `.contain`, not `.combine`: combining flattened all three lines into
+        // one opaque element, so neither a user nor a test could tell how many
+        // messages were on screen or read them individually.
+        .accessibilityElement(children: .contain)
         .accessibilityIdentifier("label.status_log")
         .onAppear {
             enqueue(statusMessage)
@@ -46,14 +44,67 @@ struct BottomMenuStatusLogView: View {
             guard let message = notification.userInfo?[EditorStatusEventCenter.messageKey] as? String else {
                 return
             }
-            enqueue(message)
+            let replacements = notification.userInfo?[
+                EditorStatusEventCenter.replacementsKey
+            ] as? [String: String] ?? [:]
+            enqueue(message, replacements: replacements)
         }
     }
 
-    private func enqueue(_ message: String) {
+    /// Owner directive: each line carries more than the bare sentence now. The
+    /// timestamp is the leading token so a run of messages reads as a log
+    /// rather than a single blinking status, and it uses the muted palette
+    /// token so it recedes behind the message in both themes.
+    ///
+    /// Types are spelled out and the styling is precomputed: as one inline
+    /// expression this exceeded the type checker's budget.
+    @ViewBuilder
+    private func row(for entry: BottomMenuStatusLogState.Entry) -> some View {
+        let isFailure: Bool = entry.severity == .failure
+        let palette = editorInterfaceSettings.palette
+        let messageColor: Color = isFailure ? palette.accentWarning : palette.secondaryText
+        let messageWeight: Font.Weight = isFailure ? .semibold : .medium
+        let timestampSize: CGFloat = max(1, layout.fontSize - 1)
+        let text: String = displayText(for: entry)
+
+        HStack(alignment: .firstTextBaseline, spacing: 5) {
+            Text(entry.timestampLabel)
+                .font(.system(size: timestampSize, weight: .regular).monospacedDigit())
+                .foregroundStyle(palette.mutedText)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+            // Minimal severity treatment, required for the failure detail to
+            // read as a failure: without it a long "… failed: <reason>" line
+            // looks identical to routine progress. Palette tokens only, so
+            // both themes hold.
+            Text(text)
+                .font(.system(size: layout.fontSize, weight: messageWeight))
+                .foregroundStyle(messageColor)
+                .lineLimit(1)
+                .truncationMode(.middle)
+        }
+        .frame(height: layout.lineHeight)
+        .transition(.opacity)
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier(entry.accessibilityIdentifier)
+        .accessibilityValue("\(entry.timestampLabel) \(text)")
+    }
+
+    /// The template crosses the notification boundary intact, so it is
+    /// localized here and only then filled — a pre-filled string would no
+    /// longer match any catalog source.
+    private func displayText(for entry: BottomMenuStatusLogState.Entry) -> String {
+        appUILocalization.text(entry.message, replacements: entry.replacements)
+    }
+
+    private func enqueue(_ message: String, replacements: [String: String] = [:]) {
         let now = Date.timeIntervalSinceReferenceDate
         var updated = logState
-        guard let entryID = updated.enqueue(message, now: now) else {
+        guard let entryID = updated.enqueue(
+            message,
+            now: now,
+            replacements: replacements
+        ) else {
             if updated != logState {
                 logState = updated
             }
@@ -63,13 +114,16 @@ struct BottomMenuStatusLogView: View {
             logState = updated
         }
         // Review A10: keyed + cancellable so rapid status churn doesn't pile
-        // up sleepers that outlive the view.
+        // up sleepers that outlive the view. Also means a coalesced progress
+        // update (same id) restarts
+        // its own timer instead of expiring on the first update's schedule.
         removalTasks[entryID]?.cancel()
+        let dwell = BottomMenuStatusPresentation.visibleDuration(
+            for: BottomMenuStatusPresentation.severity(for: message)
+        )
         removalTasks[entryID] = Task { @MainActor in
             defer { removalTasks[entryID] = nil }
-            try? await Task.sleep(
-                for: .seconds(BottomMenuStatusPresentation.visibleDuration)
-            )
+            try? await Task.sleep(for: .seconds(dwell))
             guard !Task.isCancelled else { return }
             withAnimation(.easeOut(duration: 0.20)) {
                 logState.remove(id: entryID)
@@ -102,7 +156,6 @@ struct BottomMenuBarView: View {
     let showsVoiceMenu: Bool
     let showsFCPXMLMenu: Bool
     let showsLumaMenu: Bool
-    var showsYouTubeChaptersMenu: Bool = false
     let isVoiceScriptModeActive: Bool
     let isVoiceScriptRecordingActive: Bool
     let isVideoLoaded: Bool
@@ -171,7 +224,6 @@ struct BottomMenuBarView: View {
                     showsVoiceMenu: showsVoiceMenu,
                     showsFCPXMLMenu: showsFCPXMLMenu,
                     showsLumaMenu: showsLumaMenu,
-                    showsYouTubeChaptersMenu: showsYouTubeChaptersMenu,
                     isVoiceScriptModeActive: isVoiceScriptModeActive,
                     isVoiceScriptRecordingActive: isVoiceScriptRecordingActive,
                     isVideoLoaded: isVideoLoaded,
@@ -228,7 +280,6 @@ struct BottomMenuBarView: View {
                     showsVoiceMenu: showsVoiceMenu,
                     showsFCPXMLMenu: showsFCPXMLMenu,
                     showsLumaMenu: showsLumaMenu,
-                    showsYouTubeChaptersMenu: showsYouTubeChaptersMenu,
                     isVoiceScriptModeActive: isVoiceScriptModeActive,
                     isVoiceScriptRecordingActive: isVoiceScriptRecordingActive,
                     isVideoLoaded: isVideoLoaded,

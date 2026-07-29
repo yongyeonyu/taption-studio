@@ -108,10 +108,11 @@ extension EditorCanvasView {
             EditorFrameHostView(layout: layout) { slot in
                 switch slot.kind {
                 case .touchpad:
-                    // Owner spec 1/8: the view-only three-line subtitle overlay
-                    // rides the TOP of the touch widget, opposite the special
-                    // column. It never takes a touch, so the pad below keeps
-                    // every gesture it had.
+                    // Owner spec 1/8 + the 2026-07-29 second pass: the
+                    // three-line subtitle overlay rides the TOP of the touch
+                    // widget, opposite the special column. It is now a code
+                    // editor, so its three rows take touches — the rest of the
+                    // pad keeps every gesture it had.
                     ZStack(alignment: .topLeading) {
                         TimelineLandscapeEditingTouchpadFrameView(
                             context: timelineContext,
@@ -124,7 +125,33 @@ extension EditorCanvasView {
                             editingSubtitleID: timelineContext.editingSubtitleID,
                             selectedSubtitleID: timelineContext.selectedSubtitleID,
                             activeSubtitleID: timelineContext.activeSubtitleID,
-                            fps: timelineContext.videoState.normalizedFPS
+                            focusedEditingSubtitleID: timelineContext.focusedEditingSubtitleID,
+                            fps: timelineContext.videoState.normalizedFPS,
+                            keyboardNavigationController: timelineContext.keyboardNavigationController,
+                            keyboardNavigationMode: timelineContext.keyboardNavigationMode,
+                            suppressesTextFocusAcquisition:
+                                timelineContext.suppressesInlineTextFocusAcquisition,
+                            // Owner: tapping a row that is not the current one
+                            // moves the playhead there. This is the host's
+                            // `selectTimelineSubtitleSegment`, which reaches the
+                            // discrete-seek path fixed on 2026-07-29 so the jump
+                            // is published on the live position bus.
+                            onSelectRow: { callbacks.onSelectSubtitleSegment($0, nil) },
+                            onBeginTextEditing: callbacks.onBeginSubtitleTextEditing,
+                            onEditText: callbacks.onEditSubtitleText,
+                            onTextFocusChanged: callbacks.onTimelineTextFocusChanged,
+                            onSplitAtCursor: { segmentID, cursor, text in
+                                splitSubtitleFromOverlayCursor(
+                                    segmentID: segmentID,
+                                    cursor: cursor,
+                                    text: text
+                                )
+                            },
+                            onMergeWithPrevious: { segmentID in
+                                mergeSubtitleWithPreviousFromOverlay(segmentID: segmentID)
+                            },
+                            onEscapePressed: callbacks.onKeyboardEscapePressed,
+                            onReturnCommit: callbacks.onKeyboardReturnCommit
                         )
                         // Spec 10 budget: skip the body entirely unless the
                         // resolved window identity actually changed.
@@ -871,16 +898,10 @@ private struct LandscapeEditingVideoCornerHandleView: View {
     @State private var dragStartVideoStartX: CGFloat?
     @State private var dragStartVideoBottomY: CGFloat?
     @State private var dragStartLocation: CGPoint?
-    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
     var body: some View {
         ZStack(alignment: .topLeading) {
             LShapeHandle(isActive: isDragActive, isMirrored: true)
-                .colorMultiply(
-                    editorInterfaceSettings.whiteModeEnabled
-                        ? Color(red: 0.12, green: 0.15, blue: 0.19)
-                        : Color.white
-                )
                 .shadow(color: Color.black.opacity(0.48), radius: 5, x: -1, y: 1)
                 .offset(EditorLayoutLHandleTouchTarget.landscapeEditingVisibleOffset)
         }

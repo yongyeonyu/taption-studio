@@ -133,6 +133,12 @@ extension ContentViewModel {
         }
 
         func prepareLoadedMediaPlayer(for asset: AVAsset) {
+            // Attaching media starts a new session, so a close snapshot from the
+            // previous one can never be restored again (the restore itself
+            // clears the snapshot before it reaches this call). Release its
+            // security-scoped leases here instead of holding them for the
+            // lifetime of the process.
+            discardClosedEditorRestorePoint(reason: "media_attached", kind: .video)
             let sourceFPS = videoState.totalFrames > 0
                 ? videoState.normalizedFPS
                 : nil

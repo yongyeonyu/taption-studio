@@ -1086,9 +1086,19 @@ struct TimelineViewportCanvas<Content: View>: View {
     @StateObject private var playbackRenderClock = TimelinePlaybackRenderClock()
     // Slice-1 spine (owner-approved facade integration): the single engine
     // render clock drives the retained playhead layer when
-    // AISS_NLE_RENDER_SPINE is on. Plain @State holder — the clock never
-    // publishes into SwiftUI; ticks mutate the host's CALayer directly.
-    @State private var spineRenderClock = TimelineRenderClock()
+    // AISS_NLE_RENDER_SPINE is on. The clock never publishes into SwiftUI;
+    // ticks mutate the host's CALayer directly.
+    //
+    // IMPORTANT!! Held through `TimelineRenderClockStore` (an `@StateObject`
+    // autoclosure) rather than `@State private var = TimelineRenderClock()`,
+    // which re-ran the initializer — and its `NotificationCenter` observer
+    // registration plus matching `deinit` removal — on every parent redraw.
+    // The store never publishes, so no view update is added. One clock per
+    // canvas lifecycle; the per-canvas ownership contract is unchanged.
+    @StateObject private var spineRenderClockStore = TimelineRenderClockStore()
+    private var spineRenderClock: TimelineRenderClock {
+        spineRenderClockStore.clock
+    }
     @StateObject private var frameXCacheOwner = TimelineFrameXCoordinateCacheOwner()
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.displayScale) private var displayScale

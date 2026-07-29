@@ -862,10 +862,68 @@ struct EditorChromePalette {
             : darkAccent.opacity(0.90)
     }
 
+    /// The timeline trackpad's working surface, and — since the owner's 667
+    /// pass — the surface every scrollable working area shares with it (read
+    /// it through `scrollSurface(replacingDark:)` from a scroll view).
+    ///
+    /// White mode used to be one hardcoded cool gray for all six light themes.
+    /// That was invisible while the trackpad was the only consumer; once the
+    /// scroll surfaces adopt it, a cool gray would repaint most of the editor
+    /// and break `warm-sand`, `mono-contrast` and the low-blue
+    /// `amber-shield-light` in their own largest surface. So it is now one
+    /// step off each theme's own `appBackground`, in that theme's own hue
+    /// family, keeping `arctic-blue` at exactly the shipped #EBEEF4.
+    ///
+    /// Always at or above `appBackground` in luminance, which is what lets
+    /// every existing "clears the bar on appBackground" audit carry over to it
+    /// unchanged (`whiteModeScrollSurfaceIsNeverDarkerThanTheAppBackground`).
     var touchWidgetBase: Color {
         isWhiteModeEnabled
-            ? Color(red: 0.920, green: 0.934, blue: 0.956)
+            ? lightTouchSurface
             : Color.white.opacity(0.018)
+    }
+
+    private var lightTouchSurface: Color {
+        switch accentTheme {
+        case .arcticBlue: return Color(red: 235.0 / 255.0, green: 238.0 / 255.0, blue: 244.0 / 255.0) // #EBEEF4
+        case .rosePaper: return Color(red: 245.0 / 255.0, green: 233.0 / 255.0, blue: 235.0 / 255.0) // #F5E9EB
+        case .sageStudio: return Color(red: 235.0 / 255.0, green: 241.0 / 255.0, blue: 234.0 / 255.0) // #EBF1EA
+        case .warmSand: return Color(red: 247.0 / 255.0, green: 237.0 / 255.0, blue: 221.0 / 255.0) // #F7EDDD
+        case .monoContrast: return Color(red: 242.0 / 255.0, green: 232.0 / 255.0, blue: 212.0 / 255.0) // #F2E8D4
+        case .amberShieldLight: return Color(red: 246.0 / 255.0, green: 234.0 / 255.0, blue: 214.0 / 255.0) // #F6EAD6
+        case .blue, .orange, .green, .yellow, .auroraContrast, .amberShieldDark:
+            return Color(red: 235.0 / 255.0, green: 238.0 / 255.0, blue: 244.0 / 255.0) // #EBEEF4
+        }
+    }
+
+    /// Owner (667): "스크롤 배경은 터치패드 배경으로 전부 변경" — every
+    /// scrollable working surface reads as the same material as the timeline
+    /// trackpad instead of picking up whatever panel/popup/wash it happened to
+    /// sit on.
+    ///
+    /// White mode unifies onto `touchWidgetBase`. Dark hands back the call
+    /// site's own shipped surface, because the dark trackpad base is a 1.8%
+    /// white wash designed to sit ON a panel — it is not a standalone surface
+    /// and a scroll view painted with it would simply go transparent. Same
+    /// shape as `floatingPopupSurface(replacingDark:)`, so dark stays
+    /// byte-identical per call site. Pass `.clear` where the site inherits its
+    /// background today.
+    func scrollSurface(replacingDark darkSurface: Color) -> Color {
+        isWhiteModeEnabled ? touchWidgetBase : darkSurface
+    }
+
+    /// Owner (667): "화이트 모드에서 ㄴ 핸들은 전부 흰색으로 통일".
+    ///
+    /// The three ㄴ handles ride the *video's* own corner, not the chrome
+    /// panel, so the light-mode ink that used to be multiplied over them made
+    /// them a dark navy against video while the identical shape stayed white
+    /// in dark mode. They are one control with one color; the drop shadow the
+    /// call sites carry is what separates it from the frame, which is why this
+    /// token is deliberately outside the surface-contrast audits.
+    var layoutCornerHandleStroke: Color {
+        isWhiteModeEnabled
+            ? Color.white
+            : Color.white.opacity(0.85)
     }
 
     var touchWidgetBorder: Color {

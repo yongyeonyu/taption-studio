@@ -1,42 +1,114 @@
 import CoreGraphics
 import Foundation
 
-/// Owner 2026-07-29:
+/// Owner 2026-07-29, final `?` design — the screen is read as THREE horizontal
+/// bands and each band gets one `?` that explains everything in it:
 ///
-///   "트랙패드 왼쪽 하단에 \"?\" 아이콘을 추가하자. 이건 스페셜 버튼 설정이
-///    오른쪽이면 왼쪽하단, 왼쪽이면 오른쪽 하단으로 이동. 이건 트랙패드 도움말
-///    팝업 창으로 열어줘."
-///   "마찬가지로 룰러 오른쪽 하단에도 \"?\" 아이콘 추가해줘. 여기도 이 전체
-///    세그먼트 뭉치에 대한 설명을 추가 할 예정."
+///   "비디오 플레이어 오른쪽 상단에 \"?\"추가. 이건 비디오, 자막에디터에 대한
+///    설명이야. 즉, 화면을 가로로 3개 나눠서 설명하는거지
+///      비디오플레이어 \"?\" - 자막에디터, 상단메뉴, 비디오 플레이어 설명
+///      룰러 위젯 \"?\" - 플레이해드, 룰러, 클립세그먼트, 자막세그먼트,
+///                       글러벌 캔버스, 마커, 다이아몬드 핸들, 빨콩 동작 등
+///      터치위젯 \"?\" - 터치위젯 동작, 메인플레이백 메뉴, 스페셜 버튼, 줌버튼 설명
+///    그리고 이건 일반 모드만 나오게 하고 편집모드와 아이폰 모드에서는 나오지 않게."
 ///
-/// The trackpad badge's side is NOT a new setting. It is the complement of the
-/// existing `EditorInterfaceSettings.trackpadToolColumnSide` flip that the
-/// special-button column already reads through
-/// `TimelineTrackpadControlColumnPolicy.showsControlColumnOnLeft(toolColumnSide:)`.
-/// Deriving both from that single input is what makes "the `?` is never on the
-/// same side as the special buttons" an invariant instead of two constants that
-/// can drift apart — the same reasoning `EditModeSubtitleOverlayPlacementPolicy`
-/// already applies to the edit-mode overlay.
+/// So a user wondering "what is this bit?" presses the `?` nearest to it.
+///
+/// Two placement rules, both derived here and nowhere else:
+///
+///   * The TRACKPAD badge's side is the complement of the special-button
+///     column's side. That is not a new setting — it is the existing
+///     `EditorInterfaceSettings.trackpadToolColumnSide` flip that the column
+///     already reads through `TimelineTrackpadControlColumnPolicy
+///     .showsControlColumnOnLeft(toolColumnSide:)`. Deriving both from one input
+///     is what makes "the `?` is never on the same side as the special buttons"
+///     an invariant rather than two constants that can drift, the same reasoning
+///     `EditModeSubtitleOverlayPlacementPolicy` applies to the edit-mode overlay.
+///   * Every badge is anchored to ITS OWN WIDGET, never to a screen corner. In
+///     portrait with `portraitKeyboardPosition == .aboveTrackpad` the touch
+///     widget moves to the TOP of the timeline stack; a screen-anchored badge
+///     would then point at the wrong thing, a widget-anchored one rides along.
 nonisolated enum ContextHelpBadgePolicy {
 
-    /// Which chunk of UI a `?` badge explains.
+    /// Which band of the screen a `?` badge explains.
     nonisolated enum Surface: String, CaseIterable, Equatable, Sendable, Identifiable {
         var id: String { rawValue }
 
-        /// The touch widget (trackpad) surface.
-        case trackpad
-        /// The ruler + clip segments + subtitle segments + global canvas stack.
+        /// Top band — the video player, the top menu and the subtitle editor.
+        case videoPlayer
+        /// Middle band — the ruler widget and everything stacked with it.
         case timelineSegments
+        /// Bottom band — the touch widget (trackpad) and its control rail.
+        case trackpad
 
-        /// Help topic opened by the badge. These topics live in
-        /// `Language/screens/help.json` like every other help topic, so the
-        /// owner edits their text there and drops screenshots into the asset
-        /// catalog — no Swift edit needed. See `ContextHelpTopicPolicy`.
+        /// Help topic opened by the badge. These are ordinary `HelpTopic`s in
+        /// `Language/screens/help.json`, so the owner edits their text there and
+        /// drops screenshots into the asset catalog — no Swift edit needed.
         var topicID: String {
             switch self {
-            case .trackpad: return "help-touch-widget"
+            case .videoPlayer: return "help-video-and-editor"
             case .timelineSegments: return "help-timeline-segments"
+            case .trackpad: return "help-touch-widget"
             }
+        }
+
+        /// Asset-catalog prefix for this topic's screenshots. Combined with a
+        /// covered-item slug it yields the exact PNG name the owner drops in.
+        var assetPrefix: String {
+            switch self {
+            case .videoPlayer: return "help_video_editor"
+            case .timelineSegments: return "help_timeline_segments"
+            case .trackpad: return "help_touch_widget"
+            }
+        }
+
+        /// The owner's confirmed coverage list for this badge, in order. Each
+        /// entry is ONE slide slot in the popup — a screenshot placeholder plus a
+        /// description — so the owner can see exactly which item goes where.
+        ///
+        /// `everySurfaceHasOneSlideSlotPerCoveredItem` fails if the authored
+        /// topic and this list disagree, which is what stops a newly covered item
+        /// from ending up with nowhere to live.
+        var coveredItemSlugs: [String] {
+            switch self {
+            case .videoPlayer:
+                return [
+                    "video_player",
+                    "top_menu",
+                    "subtitle_editor"
+                ]
+            case .timelineSegments:
+                return [
+                    "playhead",
+                    // "빨콩" — the playhead's red knob. Owner's own word; see
+                    // `TimelinePlayheadOverlayComponents`
+                    // ("클립 경계에서 플레이헤드의 빨콩이 올라가지 않음").
+                    "playhead_red_knob",
+                    "ruler",
+                    "markers",
+                    "clip_segments",
+                    "subtitle_segments",
+                    "diamond_handles",
+                    "global_canvas"
+                ]
+            case .trackpad:
+                return [
+                    "touch_widget",
+                    "playback_menu",
+                    "special_buttons",
+                    "zoom_buttons"
+                ]
+            }
+        }
+
+        /// PNG name for one covered item. Drop
+        /// `ios/Taption/Assets.xcassets/<name>.imageset` and the slide renders.
+        func imageName(forCoveredItem slug: String) -> String {
+            "\(assetPrefix)_\(slug)"
+        }
+
+        var expectedSlideImageNames: [String] {
+            coveredItemSlugs.map { imageName(forCoveredItem: $0) }
         }
 
         var accessibilityIdentifier: String {
@@ -48,16 +120,14 @@ nonisolated enum ContextHelpBadgePolicy {
         }
 
         var accessibilityLabelKey: String {
-            switch self {
-            case .trackpad: return "contextHelp.trackpad.label"
-            case .timelineSegments: return "contextHelp.timelineSegments.label"
-            }
+            "contextHelp.\(rawValue).label"
         }
 
         var accessibilityLabelFallback: String {
             switch self {
-            case .trackpad: return "Touch widget help"
+            case .videoPlayer: return "Video and subtitle editor help"
             case .timelineSegments: return "Timeline segments help"
+            case .trackpad: return "Touch widget help"
             }
         }
     }
@@ -67,21 +137,54 @@ nonisolated enum ContextHelpBadgePolicy {
         case trailing
     }
 
+    // MARK: - Visibility — ONE decision point for all three badges
+
+    /// Owner 2026-07-29 (confirmed, including the orientation correction):
+    ///
+    ///   * normal mode ONLY — the badges disappear in edit mode;
+    ///   * iPad ONLY — never on iPhone;
+    ///   * BOTH orientations — orientation is deliberately NOT a gate.
+    ///
+    /// All three call sites route through this one function. Each badge deciding
+    /// for itself is exactly how three copies drift apart, so
+    /// `visibilityIsDecidedInOnePlace` source-scans the call sites for a
+    /// hand-rolled mode / idiom check.
+    ///
+    /// Fail-closed on `nil`: a caller that cannot state its mode (the
+    /// landscape-editing frame builder passes nothing) gets NO badge rather than
+    /// a badge in a mode the owner excluded.
+    nonisolated static func showsBadges(
+        editorUIMode: EditorUIMode?,
+        isPhoneIdiom: Bool
+    ) -> Bool {
+        guard !isPhoneIdiom else { return false }
+        guard let editorUIMode else { return false }
+        return editorUIMode.isNormal
+    }
+
     // MARK: - Geometry
 
     /// Visible glyph box. Small enough to read as chrome, not as a control the
-    /// trackpad drag has to dodge.
+    /// drag/scrub surfaces underneath have to dodge.
     nonisolated static let badgeSize: CGFloat = 20
 
     /// Touch target. Bigger than the glyph so the tap is comfortable, still well
-    /// under the 44pt HIG square because both hosts are drag/scrub surfaces and
-    /// every point spent here is a point the finger cannot scrub.
+    /// under the 44pt HIG square because two of the three hosts are drag/scrub
+    /// surfaces and every point spent here is a point the finger cannot scrub.
     nonisolated static let touchTargetSize: CGFloat = 30
 
-    /// Margin from the two edges the badge hugs. Shares the trackpad control
-    /// rail's single spacing token so the badge lines up with the zoom/special
-    /// column instead of inventing its own inset.
+    /// Margin from the two edges a badge hugs. Shares the trackpad control rail's
+    /// single spacing token so the badge lines up with the zoom/special column
+    /// instead of inventing its own inset.
     nonisolated static let edgeInset: CGFloat = TimelineTrackpadSurfaceLayout.controlMargin
+
+    /// Extra top inset for the VIDEO badge only.
+    ///
+    /// The video panel's very top-right corner is already occupied by the source
+    /// status row and the close ✕ (`VideoPlayerPanelView`'s own `.topTrailing`
+    /// overlay). The badge drops below that row so it covers neither, while still
+    /// reading as "top right of the video player".
+    nonisolated static let videoBadgeTopInset: CGFloat = 44
 
     // MARK: - Trackpad badge side
 
@@ -97,7 +200,7 @@ nonisolated enum ContextHelpBadgePolicy {
     }
 
     /// The trackpad `?` badge side: ALWAYS the complement of the special column.
-    /// `ContextHelpBadgePlacementPolicyTests` fails if these two ever agree.
+    /// `ContextHelpBadgePolicyTests` fails if these two ever agree.
     nonisolated static func trackpadBadgeSide(
         toolColumnSide: EditorInterfaceSettings.TrackpadToolColumnSide,
         forceRightForLandscapeTextEditing: Bool = false
@@ -109,9 +212,8 @@ nonisolated enum ContextHelpBadgePolicy {
     }
 
     /// Ruler badge side. The owner asked for the ruler badge at the bottom-RIGHT
-    /// and did not mention the flip, so this is a fixed constant rather than a
-    /// second derivation of `trackpadToolColumnSide`. Open question raised in the
-    /// handoff: should this mirror too?
+    /// and did not tie it to the tool-column flip, so this is a fixed constant
+    /// rather than a second derivation. Open question in the handoff: mirror too?
     nonisolated static let timelineSegmentsBadgeSide: Side = .trailing
 
     // MARK: - Ruler badge rect (viewport space)
@@ -121,8 +223,8 @@ nonisolated enum ContextHelpBadgePolicy {
     ///
     /// Returns `nil` when the ruler band is too short or the viewport too narrow
     /// to host the badge without covering ruler ticks; the caller then renders
-    /// nothing and registers no exclusion, so an empty/collapsed timeline never
-    /// grows a floating `?`.
+    /// nothing and registers no exclusion, so a collapsed timeline (or a very
+    /// narrow portrait layout) never grows a floating `?` over its own content.
     nonisolated static func timelineSegmentsBadgeRect(
         viewportWidth: CGFloat,
         rulerHeight: CGFloat
@@ -141,17 +243,16 @@ nonisolated enum ContextHelpBadgePolicy {
         )
     }
 
-    /// Touch-exclusion rects (viewport coordinates) that carve the badge out of
-    /// the waveform scrub overlay.
+    /// Touch-exclusion rects (viewport coordinates) that carve the ruler badge
+    /// out of the waveform scrub overlay.
     ///
     /// ⚠️ REQUIRED, not optional. The timeline canvas installs a `.highPriority`
-    /// UIKit scrub recognizer across the WHOLE lane (ruler included), so a
-    /// SwiftUI button drawn on top still never sees the touch unless its real
-    /// geometry is registered here — the same trap
-    /// `nleClipTrimHandleScrubExclusionRects` and
+    /// UIKit scrub recognizer across the WHOLE lane, ruler included, so a SwiftUI
+    /// button drawn on top still never sees the touch unless its real geometry is
+    /// registered here — the same trap `nleClipTrimHandleScrubExclusionRects` and
     /// `PlayheadCutBoundaryArrowsView.scrubExclusionRects` already document. Move
-    /// the badge and this rect has to move in lockstep, which is why both come
-    /// from `timelineSegmentsBadgeRect`.
+    /// the badge and this rect must move in lockstep, which is why both come from
+    /// `timelineSegmentsBadgeRect`.
     nonisolated static func timelineSegmentsBadgeScrubExclusionRects(
         viewportWidth: CGFloat,
         rulerHeight: CGFloat,
@@ -175,12 +276,12 @@ nonisolated enum ContextHelpBadgePolicy {
 
 /// Which help topics are reachable ONLY from a `?` badge.
 ///
-/// The two context topics are ordinary `HelpTopic`s (same JSON catalog, same
-/// slide renderer, same screenshot pipeline) so the owner can author them
-/// exactly like every other topic. They are filtered out of the main Help
-/// screen's topic list because they would otherwise land after "Open Source
-/// Licenses" — renumbering `topicOrder` for the six existing topics would
-/// collide with other tracks editing `help.json`.
+/// The three context topics are ordinary `HelpTopic`s (same JSON catalog, same
+/// slide renderer, same screenshot pipeline) so the owner authors them exactly
+/// like every other topic. They are filtered out of the main Help screen's topic
+/// list because they would otherwise land after "Open Source Licenses" —
+/// renumbering `topicOrder` for the six existing topics would collide with other
+/// tracks editing `help.json`.
 ///
 /// To surface them in the main Help list later, delete the id from this set.
 nonisolated enum ContextHelpTopicPolicy {

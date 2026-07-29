@@ -448,7 +448,11 @@ private struct HelpTopicListView: View {
                 }
             }
         }
-        .background(editorInterfaceSettings.palette.appBackground)
+        .background(
+            editorInterfaceSettings.palette.scrollSurface(
+                replacingDark: editorInterfaceSettings.palette.appBackground
+            )
+        )
         .accessibilityIdentifier("panel.help.topic_list")
     }
 
@@ -758,7 +762,11 @@ struct HelpTopicDetailView: View {
             }
             .padding(.bottom, 24)
         }
-        .background(editorInterfaceSettings.palette.appBackground)
+        .background(
+            editorInterfaceSettings.palette.scrollSurface(
+                replacingDark: editorInterfaceSettings.palette.appBackground
+            )
+        )
     }
 }
 

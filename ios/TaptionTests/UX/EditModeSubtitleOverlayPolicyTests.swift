@@ -96,11 +96,70 @@ struct EditModeSubtitleOverlayPolicyTests {
         )
     }
 
-    // MARK: - Spec 1 / 2: view only, no delete control
+    // MARK: - Owner 2026-07-29 second pass: editable, still no delete control
 
-    @Test func overlayNeverTakesTouchesAndNeverShowsDelete() {
-        #expect(EditModeSubtitleOverlayWindowPolicy.allowsHitTesting == false)
+    @Test func overlayTakesTouchesSoItsTextCanBeEditedButStillHasNoDelete() {
+        // The morning "표시만 하는거야" decision was reversed the same day:
+        // "이 텍스트도 선택되서 편집되게 하는거야."
+        #expect(EditModeSubtitleOverlayWindowPolicy.allowsHitTesting)
         #expect(EditModeSubtitleOverlayWindowPolicy.showsDeleteControl == false)
+    }
+
+    /// Exactly one surface may materialize the segment's
+    /// `SubtitleMultilineTextInputView` — a second, suppressed one steals the
+    /// software keyboard (see `shouldRenderTimelineTextInput`'s own doc). In
+    /// landscape edit mode that surface is the overlay; everywhere else it stays
+    /// the timeline block.
+    @Test func editModeOverlayAndTimelineNeverBothRenderTheTextInput() {
+        let segmentID = UUID()
+        for hostsOverlayEditor in [true, false] {
+            let timeline = KeyboardNavigationOverlayPolicy.shouldRenderTimelineTextInput(
+                editingSubtitleID: segmentID,
+                segmentID: segmentID,
+                keyboardNavigationMode: .timeline,
+                hostsEditModeSubtitleOverlayEditor: hostsOverlayEditor
+            )
+            let overlay = KeyboardNavigationOverlayPolicy.shouldRenderEditModeOverlayTextInput(
+                editingSubtitleID: segmentID,
+                segmentID: segmentID,
+                keyboardNavigationMode: .timeline,
+                hostsEditModeSubtitleOverlayEditor: hostsOverlayEditor
+            )
+            #expect(timeline != overlay)
+            #expect(overlay == hostsOverlayEditor)
+        }
+        // Neither surface materializes anything for a segment that is not the
+        // editing target.
+        #expect(
+            KeyboardNavigationOverlayPolicy.shouldRenderEditModeOverlayTextInput(
+                editingSubtitleID: UUID(),
+                segmentID: segmentID,
+                keyboardNavigationMode: .timeline,
+                hostsEditModeSubtitleOverlayEditor: true
+            ) == false
+        )
+        // Callers that never opt in keep the pre-existing behaviour bit for bit.
+        #expect(
+            KeyboardNavigationOverlayPolicy.shouldRenderTimelineTextInput(
+                editingSubtitleID: segmentID,
+                segmentID: segmentID,
+                keyboardNavigationMode: .timeline
+            )
+        )
+    }
+
+    @Test func onlyLandscapeEditModeHostsTheOverlayTextEditor() {
+        #expect(
+            EditModeSubtitleOverlayWindowPolicy.hostsSubtitleTextEditor(
+                editorUIMode: .landscapeEditing
+            )
+        )
+        for mode in [EditorUIMode.landscapeNormal, .portraitNormal, .portraitEditing] {
+            #expect(
+                EditModeSubtitleOverlayWindowPolicy.hostsSubtitleTextEditor(editorUIMode: mode) == false
+            )
+        }
+        #expect(EditModeSubtitleOverlayWindowPolicy.hostsSubtitleTextEditor(editorUIMode: nil) == false)
     }
 
     @Test func emphasisFollowsTheKeyboardEditSessionOnly() {
@@ -135,22 +194,35 @@ struct EditModeSubtitleOverlayPolicyTests {
         #expect(EditModeSubtitleOverlayPlacementPolicy.textAlignment(for: leftColumn) == .trailing)
     }
 
-    // MARK: - Spec 9: line breaks and truncation
+    // MARK: - Owner "1줄로": one subtitle occupies exactly one rendered line
 
-    @Test func authoredLineBreaksSurviveAndBlankEdgeLinesAreDropped() {
-        #expect(EditModeSubtitleOverlayTextPolicy.preservesAuthoredLineBreaks)
-        #expect(EditModeSubtitleOverlayTextPolicy.displayText(for: "a\r\nb") == "a\nb")
-        #expect(EditModeSubtitleOverlayTextPolicy.displayText(for: "\na\nb\n") == "a\nb")
-        #expect(EditModeSubtitleOverlayTextPolicy.renderedLineCount(for: "a\nb") == 2)
+    @Test func oneSubtitleRendersOnExactlyOneLine() {
+        #expect(EditModeSubtitleOverlayTextPolicy.maximumRenderedLinesPerSubtitle == 1)
+        let many = (0..<12).map(String.init).joined(separator: "\n")
+        #expect(EditModeSubtitleOverlayTextPolicy.renderedLineCount(for: many) == 1)
+        #expect(EditModeSubtitleOverlayTextPolicy.renderedLineCount(for: "a\nb") == 1)
+        #expect(EditModeSubtitleOverlayTextPolicy.renderedLineCount(for: "") == 1)
     }
 
-    @Test func renderedLineCountIsCappedSoOneRowCannotPushTheOthersOut() {
-        let many = (0..<12).map(String.init).joined(separator: "\n")
-        #expect(
-            EditModeSubtitleOverlayTextPolicy.renderedLineCount(for: many)
-                == EditModeSubtitleOverlayTextPolicy.maximumRenderedLinesPerSubtitle
-        )
-        #expect(EditModeSubtitleOverlayTextPolicy.renderedLineCount(for: "") == 1)
+    @Test func theOverlayStillShowsThreeRowsWithTheTimeTagOnTheSubtitlesOwnLine() {
+        // "1줄로" is about the subtitle, not the overlay: three slots stay.
+        #expect(EditModeSubtitleOverlayWindowPolicy.lineCount == 3)
+        #expect(EditModeSubtitleOverlayTextPolicy.timeTagSharesTextLine)
+    }
+
+    @Test func overlayDrawsNoCardOrBorder() {
+        // Owner: "배경이나 이런거 필요없어."
+        #expect(EditModeSubtitleOverlayTextPolicy.rendersBackgroundChrome == false)
+    }
+
+    @Test func authoredLineBreaksFoldIntoTheVisibleMarkerInsteadOfExtraRows() {
+        let marker = SubtitleEditorLineWrappingPolicy.explicitLineBreakMarker
+        #expect(EditModeSubtitleOverlayTextPolicy.preservesAuthoredLineBreaks)
+        #expect(EditModeSubtitleOverlayTextPolicy.displayText(for: "a\r\nb") == "a \(marker) b")
+        #expect(EditModeSubtitleOverlayTextPolicy.displayText(for: "\na\nb\n") == "a \(marker) b")
+        #expect(EditModeSubtitleOverlayTextPolicy.displayText(for: "a\u{2028}b") == "a \(marker) b")
+        // A single-line subtitle stays untouched — no marker is invented.
+        #expect(EditModeSubtitleOverlayTextPolicy.displayText(for: "plain") == "plain")
     }
 
     // MARK: - Spec 10: boundary-only refresh

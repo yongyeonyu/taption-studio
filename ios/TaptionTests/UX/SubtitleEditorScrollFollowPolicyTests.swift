@@ -645,9 +645,13 @@ struct SubtitleEditorScrollFollowPolicyTests {
         )
     }
 
-    @Test func scrubTranscriptNeverPaintsSelectionChromeForSilenceRows() {
+    /// Owner (2026-07-29): "무음세그먼트도 편집/일반 모드에서 자막에디터 하이라이트
+    /// 되게 해줘". The retained transcript is the always-on editor surface in
+    /// BOTH modes, so this gate was the single thing suppressing the silence
+    /// highlight everywhere.
+    @Test func scrubTranscriptPaintsSelectionChromeForSilenceRowsToo() {
         #expect(
-            !SubtitleEditorScrubTranscriptFollowPolicy.drawsSelectionChrome(
+            SubtitleEditorScrubTranscriptFollowPolicy.drawsSelectionChrome(
                 isGap: true
             )
         )

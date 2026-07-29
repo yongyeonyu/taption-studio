@@ -563,6 +563,253 @@ struct EditorChromePaletteWhiteModeContrastTests {
         #expect(ContrastMath.hexString(Self.palette(.arcticBlue).panelBackground) == "#EFF3F9")
     }
 
+    // MARK: - Owner (667): the "ㄴ" layout handles
+
+    /// The instruction is "화이트 모드에서 ㄴ 핸들은 전부 흰색으로 통일" — one
+    /// white, on every one of them. Before this pass the three render sites
+    /// each multiplied a dark navy literal over the shape in white mode, so the
+    /// handle that is white on the dark video went navy on the light one.
+    ///
+    /// Every light theme must resolve the SAME token, and that token must be
+    /// opaque white: if any theme, or any site, drifts to a different color the
+    /// unification is gone and this fails.
+    @Test func layoutCornerHandlesResolveOneOpaqueWhiteInEveryLightTheme() {
+        var resolved = Set<String>()
+        for theme in Self.lightThemes {
+            let palette = Self.palette(theme)
+            let c = ContrastMath.components(palette.layoutCornerHandleStroke)
+            #expect(
+                min(c.red, c.green, c.blue) > 0.99,
+                "\(theme.rawValue) ㄴ handle is \(ContrastMath.hexString(palette.layoutCornerHandleStroke))"
+            )
+            #expect(abs(c.alpha - 1.0) < 0.005, "\(theme.rawValue) ㄴ handle alpha is \(c.alpha)")
+            resolved.insert("\(ContrastMath.hexString(palette.layoutCornerHandleStroke))@\(c.alpha)")
+        }
+        #expect(resolved.count == 1, "the light themes disagree on the ㄴ handle color: \(resolved)")
+    }
+
+    /// Dark mode is untouched: the shape keeps the 85% white wash it shipped.
+    @Test func layoutCornerHandleKeepsItsShippedDarkWash() {
+        for theme in Self.darkThemes {
+            let c = ContrastMath.components(Self.palette(theme).layoutCornerHandleStroke)
+            #expect(abs(c.alpha - 0.85) < 0.005, "\(theme.rawValue) ㄴ handle alpha is \(c.alpha)")
+            #expect(min(c.red, c.green, c.blue) > 0.99, "\(theme.rawValue) ㄴ handle is no longer a white wash")
+        }
+    }
+
+    /// Mutation detection for the "전부" clause. There are exactly three ㄴ
+    /// render sites and all three go through the one `LShapeHandle`, which is
+    /// the only place allowed to name a color for it. A re-introduced
+    /// `colorMultiply` — the exact mechanism that made them navy — fails here.
+    @Test func everyLayoutHandleSiteTakesItsColorFromTheOneToken() throws {
+        let handleFile = "Taption/UI/Release/EditorWidgetLayoutHandleView.swift"
+        let editModeFile = "Taption/UI/Release/Landscape/EditMode/EditorCanvasView+LandscapeEditingFrames.swift"
+
+        let handleSource = try Self.packedSourceText(handleFile)
+        let editModeSource = try Self.packedSourceText(editModeFile)
+
+        let renderSites = handleSource.components(separatedBy: "LShapeHandle(isActive:").count - 1
+            + editModeSource.components(separatedBy: "LShapeHandle(isActive:").count - 1
+        #expect(renderSites == 3, "expected 3 ㄴ handle render sites, found \(renderSites)")
+
+        for (file, source) in [(handleFile, handleSource), (editModeFile, editModeSource)] {
+            #expect(!source.contains("colorMultiply"), "\(file) tints the ㄴ handle again")
+            #expect(
+                !source.contains("Color(red:0.12,green:0.15,blue:0.19)"),
+                "\(file) still carries the white-mode navy handle literal"
+            )
+        }
+
+        // Exactly one place names the resting color, and it is the token.
+        let tokenReferences = handleSource
+            .components(separatedBy: "palette.layoutCornerHandleStroke").count - 1
+        #expect(tokenReferences == 1, "the ㄴ handle color is named \(tokenReferences) times, expected 1")
+        #expect(!editModeSource.contains("layoutCornerHandleStroke"))
+    }
+
+    // MARK: - Owner (667): scroll surfaces take the trackpad's surface
+
+    /// "스크롤 배경은 터치패드 배경으로 전부 변경". In white mode every scroll
+    /// surface resolves to exactly the color the timeline trackpad paints
+    /// (`TimelineTrackpadView` fills `touchWidgetBase`), whatever the call
+    /// site used to sit on.
+    @Test func whiteModeScrollSurfacesAreExactlyTheTrackpadSurface() {
+        for theme in Self.lightThemes {
+            let palette = Self.palette(theme)
+            let shippedCallSiteDarks: [(String, Color)] = [
+                ("inherited", Color.clear),
+                ("panelBackground", palette.panelBackground),
+                ("popupBackground", palette.popupBackground),
+                ("appBackground", palette.appBackground),
+                ("chromeWash(0.055)", palette.chromeWash(0.055))
+            ]
+            for (role, darkSurface) in shippedCallSiteDarks {
+                let resolved = palette.scrollSurface(replacingDark: darkSurface)
+                #expect(
+                    ContrastMath.hexString(resolved) == ContrastMath.hexString(palette.touchWidgetBase),
+                    "\(theme.rawValue) scroll surface from \(role) is \(ContrastMath.hexString(resolved))"
+                )
+                let alpha = ContrastMath.components(resolved).alpha
+                #expect(abs(alpha - 1.0) < 0.005, "\(theme.rawValue) scroll surface from \(role) is translucent")
+            }
+        }
+    }
+
+    /// Dark is byte-identical per call site. The dark trackpad base is a 1.8%
+    /// white wash meant to sit ON a panel, so unifying dark onto it would make
+    /// every scroll view transparent rather than "the same as the trackpad" —
+    /// which is why the owner's white-mode clause is not extended there.
+    @Test func darkScrollSurfacesKeepEveryShippedCallSiteColor() {
+        for theme in Self.darkThemes {
+            let palette = Self.palette(theme)
+            for surface in [
+                Color.clear,
+                palette.panelBackground,
+                palette.popupBackground,
+                palette.appBackground,
+                palette.chromeWash(0.055)
+            ] {
+                let resolved = palette.scrollSurface(replacingDark: surface)
+                let a = ContrastMath.components(resolved)
+                let b = ContrastMath.components(surface)
+                #expect(abs(a.red - b.red) < 0.001, "\(theme.rawValue) dark scroll surface moved")
+                #expect(abs(a.green - b.green) < 0.001, "\(theme.rawValue) dark scroll surface moved")
+                #expect(abs(a.blue - b.blue) < 0.001, "\(theme.rawValue) dark scroll surface moved")
+                #expect(abs(a.alpha - b.alpha) < 0.001, "\(theme.rawValue) dark scroll surface moved")
+            }
+        }
+    }
+
+    /// The scroll surface is now the largest painted area in the editor, so the
+    /// audit that used to cover it has to keep covering it. Pinning it at or
+    /// above `appBackground` in luminance is what makes that automatic: every
+    /// "clears the bar on appBackground" assertion above transfers unchanged.
+    @Test func whiteModeScrollSurfaceIsNeverDarkerThanTheAppBackground() {
+        for theme in Self.lightThemes {
+            let palette = Self.palette(theme)
+            let scroll = ContrastMath.relativeLuminance(palette.touchWidgetBase)
+            let app = ContrastMath.relativeLuminance(palette.appBackground)
+            #expect(
+                scroll >= app,
+                "\(theme.rawValue) scroll surface \(scroll) is darker than its app background \(app)"
+            )
+        }
+    }
+
+    /// ...and the text that actually renders on it clears the bars directly,
+    /// not only by inheritance from the line above.
+    @Test func whiteModeInkClearsTheBarOnTheScrollSurface() {
+        for theme in Self.lightThemes {
+            let palette = Self.palette(theme)
+            let surface = palette.touchWidgetBase
+            for (role, ink) in [
+                ("primaryText", palette.primaryText),
+                ("secondaryText", palette.secondaryText),
+                ("mutedText", palette.mutedText),
+                ("faintText", palette.faintText)
+            ] {
+                let ratio = ContrastMath.ratio(of: ink, on: surface)
+                #expect(ratio >= Self.textMinimum, "\(theme.rawValue).\(role) on the scroll surface is \(ratio):1")
+            }
+            for (role, graphic) in [
+                ("border", palette.border),
+                ("accentPrimary", palette.accentPrimary),
+                ("infoAccentColor", palette.infoAccentColor)
+            ] {
+                let ratio = ContrastMath.ratio(of: graphic, on: surface)
+                #expect(ratio >= Self.graphicMinimum, "\(theme.rawValue).\(role) on the scroll surface is \(ratio):1")
+            }
+        }
+    }
+
+    /// The trackpad surface was a single hardcoded cool gray for all six light
+    /// themes. That was invisible while the trackpad was its only consumer;
+    /// now that it paints the scroll surfaces it has to belong to each theme's
+    /// own family — otherwise `warm-sand`, `mono-contrast` and the low-blue
+    /// `amber-shield-light` would repaint most of the editor cool.
+    @Test func whiteModeScrollSurfaceBelongsToItsOwnThemeFamily() {
+        var seen = Set<String>()
+        for theme in Self.lightThemes {
+            seen.insert(ContrastMath.hexString(Self.palette(theme).touchWidgetBase))
+        }
+        #expect(seen.count == Self.lightThemes.count, "light themes share a scroll surface: \(seen)")
+
+        // The shipped default does not move.
+        #expect(ContrastMath.hexString(Self.palette(.arcticBlue).touchWidgetBase) == "#EBEEF4")
+
+        // The warm themes are warm here too...
+        for theme in [EditorAccentTheme.warmSand, .monoContrast, .amberShieldLight] {
+            let palette = Self.palette(theme)
+            let c = ContrastMath.components(palette.touchWidgetBase)
+            #expect(
+                c.blue < c.red,
+                "\(theme.rawValue) scroll surface is cool: \(ContrastMath.hexString(palette.touchWidgetBase))"
+            )
+        }
+
+        // ...and the low-blue light theme satisfies its own numeric contract on
+        // it. (The dark half of that pair is excluded by construction: its
+        // trackpad base is an achromatic white wash over a warm panel, not a
+        // surface color, so the channel ordering does not apply.)
+        let lowBlue = Self.palette(.amberShieldLight)
+        let c = ContrastMath.components(lowBlue.touchWidgetBase)
+        #expect(
+            LowBlueChromeContract.satisfies(red: c.red, green: c.green, blue: c.blue),
+            "amber-shield-light scroll surface \(ContrastMath.hexString(lowBlue.touchWidgetBase)) breaks the low-blue contract"
+        )
+    }
+
+    /// Mutation detection for the "전부" clause of instruction 2: every file
+    /// that owns a scrollable surface must route it through the token. A
+    /// reverted call site drops out of this list and fails.
+    @Test func everyScrollSurfaceFileRoutesThroughTheToken() throws {
+        let files = [
+            "Taption/UI/Release/SubtitleEditorPanelView.swift",
+            "Taption/UI/Release/KeyboardShortcutsHelpView.swift",
+            "Taption/UI/Release/SettingsRelease/EditorSettingsPopupView.swift",
+            "Taption/UI/Release/VideoPlayerPanelOverlays.swift",
+            "Taption/UI/Release/ChapterNavigationListPanelView.swift",
+            "Taption/UI/Release/ChapterExportShareSheet.swift",
+            "Taption/UI/Release/Components/Help/HelpScreenView.swift",
+            "Taption/UI/Release/VideoTimelinePopupViews.swift",
+            "Taption/UI/Common/SharedEditorHomeViews.swift",
+            "Taption/UI/Release/SubtitleStylePanelView.swift",
+            "Taption/UI/Release/SubtitleStylePanelView+Speaker.swift",
+            "Taption/UI/Release/SubtitleStylePanelView+Presets.swift",
+            "Taption/UI/Release/SubtitleEditorRowComponents.swift"
+        ]
+        for file in files {
+            let source = try Self.packedSourceText(file)
+            #expect(source.contains("scrollSurface(replacingDark:"), "\(file) no longer routes its scroll surface")
+        }
+
+        // The two style libraries had near-black card literals behind their
+        // scroll bodies; a light scroll surface on a black card is worse than
+        // either, so those cards are migrated too.
+        for file in [
+            "Taption/UI/Release/SubtitleStylePanelView+Speaker.swift",
+            "Taption/UI/Release/SubtitleStylePanelView+Presets.swift"
+        ] {
+            let source = try Self.packedSourceText(file)
+            #expect(
+                !source.contains(".background(Color(red:0.05,green:0.053,blue:0.058))"),
+                "\(file) still pins a near-black card in white mode"
+            )
+        }
+
+        // The trackpad itself is the reference surface, so it must still be the
+        // thing the scroll surfaces are matching.
+        let trackpad = try Self.packedSourceText("Taption/UI/Release/TimelineTrackpadView.swift")
+        #expect(trackpad.contains("palette.touchWidgetBase"), "the trackpad no longer paints touchWidgetBase")
+    }
+
+    /// Source text with every whitespace run removed, so a substring check
+    /// cannot false-pass (or false-fail) merely because a call site wrapped
+    /// across lines.
+    private static func packedSourceText(_ path: String) throws -> String {
+        try sourceText(path).components(separatedBy: .whitespacesAndNewlines).joined()
+    }
+
     private static func sourceText(_ path: String) throws -> String {
         let iosRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()

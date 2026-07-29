@@ -14,7 +14,6 @@ struct PhoneVideoOverlayMainMenuButton: View {
     let onExportFCPXML: (FinalCutProjectExportVideoMode) -> Void
     let showsLumaMenu: Bool
     let onExportLuma: () -> Void
-    var showsYouTubeChaptersMenu: Bool = false
     var onExportYouTubeChapters: () -> Void = {}
     var onShowChapterList: () -> Void = {}
     let showsVoiceMenu: Bool
@@ -46,19 +45,19 @@ struct PhoneVideoOverlayMainMenuButton: View {
             if showsLumaMenu {
                 Button(text(AppUIStrings.lumaMenuTitle), action: onExportLuma)
             }
-            if showsYouTubeChaptersMenu {
-                Menu(text(AppUIStrings.youTubeChaptersMenuTitle)) {
-                    Button(text(AppUIStrings.chapterListTitle), action: onShowChapterList)
-                        .accessibilityIdentifier("button.chapters.list")
-                    Button(text(AppUIStrings.chapterCopyMenuTitle), action: onExportYouTubeChapters)
-                        .accessibilityIdentifier("button.chapters.copy")
-                }
-            }
             Divider()
             if showsVoiceMenu {
                 Button(text(AppUIStrings.voiceMenuTitle), action: onVoice)
                     .disabled(!isVoiceEnabled)
             }
+            // Owner 07-29: directly after 음성, and never conditional.
+            Menu(text(AppUIStrings.youTubeChaptersMenuTitle)) {
+                Button(text(AppUIStrings.chapterListTitle), action: onShowChapterList)
+                    .accessibilityIdentifier("button.chapters.list")
+                Button(text(AppUIStrings.chapterCopyMenuTitle), action: onExportYouTubeChapters)
+                    .accessibilityIdentifier("button.chapters.copy")
+            }
+            .accessibilityIdentifier("button.youtube_chapters")
             Button(text(AppUIStrings.styleMenuTitle, key: "menu.caption"), action: onStyle)
             Button(text(AppUIStrings.sttMenuTitle, key: "menu.stt"), action: onAutoCaption)
             Button(text(AppUIStrings.videoAnalysisMenuTitle), action: onVideoAnalysis)
@@ -136,7 +135,6 @@ struct PhoneBottomMenuBarView: View {
     let showsVoiceMenu: Bool
     let showsFCPXMLMenu: Bool
     let showsLumaMenu: Bool
-    var showsYouTubeChaptersMenu: Bool = false
     let isVoiceScriptModeActive: Bool
     let isVoiceScriptRecordingActive: Bool
     let isVideoLoaded: Bool
@@ -403,19 +401,19 @@ struct PhoneBottomMenuBarView: View {
             if showsLumaMenu {
                 Button(uiText(AppUIStrings.lumaMenuTitle), action: onExportLuma)
             }
-            if showsYouTubeChaptersMenu {
-                Menu(uiText(AppUIStrings.youTubeChaptersMenuTitle)) {
-                    Button(uiText(AppUIStrings.chapterListTitle), action: onShowChapterList)
-                        .accessibilityIdentifier("button.chapters.list")
-                    Button(uiText(AppUIStrings.chapterCopyMenuTitle), action: onExportYouTubeChapters)
-                        .accessibilityIdentifier("button.chapters.copy")
-                }
-            }
             Divider()
             if showsVoiceMenu {
                 Button(uiText(AppUIStrings.voiceMenuTitle), action: onVoice)
                     .disabled(!isVoiceEnabled)
             }
+            // Owner 07-29: directly after 음성, and never conditional.
+            Menu(uiText(AppUIStrings.youTubeChaptersMenuTitle)) {
+                Button(uiText(AppUIStrings.chapterListTitle), action: onShowChapterList)
+                    .accessibilityIdentifier("button.chapters.list")
+                Button(uiText(AppUIStrings.chapterCopyMenuTitle), action: onExportYouTubeChapters)
+                    .accessibilityIdentifier("button.chapters.copy")
+            }
+            .accessibilityIdentifier("button.youtube_chapters")
             Button(uiText(AppUIStrings.styleMenuTitle, key: MainMenuTranslationKey.caption), action: onStyle)
             Button(uiText(AppUIStrings.sttMenuTitle, key: "menu.stt"), action: onSTTRecognitionMenu)
             Button(uiText(AppUIStrings.videoAnalysisMenuTitle), action: onVADMenu)

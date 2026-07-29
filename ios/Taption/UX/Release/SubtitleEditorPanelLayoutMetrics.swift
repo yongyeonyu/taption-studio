@@ -239,17 +239,42 @@ enum SubtitleEditorPanelLayoutMetrics {
         max(0, EditorTopChromePresentation.topMenuBarHeight - max(0, topMenuRailLift))
     }
 
-    /// Owner (07-29) 1-F(1): the subtitle filename is bottom-attached to the
-    /// reserved top rail so it sits directly above the first subtitle row
-    /// instead of floating up into the lifted status strip. Reserving only the
-    /// label's own line box keeps the rail height — and therefore the editor
-    /// viewport height and its fixed-center clamp — completely unchanged.
-    static func subtitleFilenameTopPadding(topMenuRailLift: CGFloat) -> CGFloat {
+    /// Owner (07-29, build 667) "글자 세로 가운데": the subtitle filename is
+    /// centered inside the reserved top rail instead of being bottom-attached to
+    /// it. The band it centers in IS `topActionRailReservation`, so the rail
+    /// height — and therefore the editor viewport height and its fixed-center
+    /// clamp — stays exactly what it was. The floor keeps the band from
+    /// collapsing below the label's own line box on a fully lifted rail, where
+    /// the reservation goes to zero.
+    static func subtitleFilenameBandHeight(topMenuRailLift: CGFloat) -> CGFloat {
         max(
-            topActionRailTopPadding,
+            EditorSourceTitleTypography.subtitleEditorFilenameLineHeight,
             topActionRailReservation(topMenuRailLift: topMenuRailLift)
-                - EditorSourceTitleTypography.filenameLineHeight
         )
+    }
+
+    /// Owner (07-29, build 667) "잘리지 않고 전체가 나오게": the filename label used a
+    /// fixed 220pt box, which ellipsized any real project name. It now spans the
+    /// whole panel width except this trailing band, which is what the top action
+    /// rail (subtitle count readout + search + close) occupies. Widening the
+    /// label costs nothing else — it is a non-hit-testing overlay.
+    ///
+    /// Measured from the rail's own parts: "Subtitles: 1234" at
+    /// `subtitleCountFontSize` monospaced (~99pt) + search (34) + close (34) +
+    /// their 4pt spacings + the scrollbar clearance the rail already pads by.
+    static let topActionRailReservedTrailingWidth: CGFloat = 190
+
+    static let subtitleFilenameLeadingInset: CGFloat = 10
+
+    /// The narrowest pad split is 320pt and phone landscape is 200pt, where a
+    /// flat 190pt reservation would leave the label 130pt / 0pt — the second one
+    /// would make the name disappear entirely, which is worse than the
+    /// truncation the owner reported. So the rail may never take more than half
+    /// the usable width; below that the label is allowed to reach under the
+    /// count readout, which is right-aligned and short.
+    static func subtitleFilenameTrailingReservation(panelWidth: CGFloat) -> CGFloat {
+        let usableWidth = max(0, panelWidth - subtitleFilenameLeadingInset)
+        return min(topActionRailReservedTrailingWidth, usableWidth / 2)
     }
 
     static let systemScrollbarWidth: CGFloat = 4
@@ -285,19 +310,49 @@ enum SubtitleEditorPanelLayoutMetrics {
     /// the lane that actually rendered them and every line tail-truncated to
     /// "…". Deriving it from the real lane widths is what makes the subtitle
     /// text show in full.
+    ///
+    /// Owner (07-29) 3 — "자막로그가 팝업으로 빠졌으니 자막을 더 길게 표시해":
+    /// the edit-log column no longer renders in the shipping row (it lives in
+    /// the highlight popup), so its 68pt column and the 16pt lane gap ahead of
+    /// it come back to the subtitle text. Row height is untouched — this only
+    /// widens the lane, so the same text wraps into the same or fewer lines and
+    /// the visible row count can only go up.
     static let subtitleTextFixedLaneBudget: CGFloat =
         // time column → content
         rowLaneSpacing
         // content → Spacer(minLength: 8) → trailing lane
         + rowLaneSpacing + 8 + rowLaneSpacing
-        // reserved warning slot (kept reserved so the label column cannot
+        // reserved warning slot (kept reserved so the trailing lane cannot
         // shift between a warned and an unwarned row)
         + SubtitleEditorRowWarningPresentation.reservedWidth
         + rowLaneSpacing
-        + subtitleSourceLabelColumnWidth
-        + rowLaneSpacing
         + SubtitleEditorDeleteControlVisualContract.hitTargetSize
         + 2
+
+    /// Owner (07-29) 3, second half of the same fix.
+    ///
+    /// `subtitleTextWrappingWidth` budgets a FLAT `timeTagColumnWidth` (110) for
+    /// the time column, but the row renders
+    /// `SubtitleEditorSpeakerLaneLayout.timeTagColumnWidth(…)`, which at the
+    /// default 16pt editor font is ~174pt for the start+end pair and ~90pt for
+    /// the start-only edit-mode column. So the wrap laid every line out for a
+    /// lane ~64pt WIDER than the one that drew it, and each full line lost its
+    /// tail to the row's `.lineLimit(1) / .truncationMode(.tail)` — visible as
+    /// "…" on exactly the captions the owner wanted to read in full.
+    ///
+    /// Folding the real column width into the panel width the budget is derived
+    /// from makes the wrapped line and the lane that renders it the same width.
+    /// The existing `hidesTimeTags` compensation is the degenerate case of this
+    /// function (rendered width 0 ⇒ `+ timeTagColumnWidth`), so it is expressed
+    /// here instead of being repeated at each call site.
+    static func rowTextLayoutWidth(
+        scrollViewportWidth: CGFloat,
+        renderedTimeTagColumnWidth: CGFloat
+    ) -> CGFloat {
+        scrollViewportWidth
+            + timeTagColumnWidth
+            - max(0, renderedTimeTagColumnWidth)
+    }
     /// Symmetric breathing room inside the start/end time-pair border.
     static let timeTagPairHorizontalInset: CGFloat = 7
     /// The selected-row stroke is centered on its path. Keep one visible pixel
@@ -348,6 +403,26 @@ enum SubtitleEditorPanelLayoutMetrics {
     ) -> CGFloat {
         guard visibleCellCount > 1 else { return baseWidth }
         return baseWidth * timeTagPairWidthScale
+    }
+
+    /// The width the time column ACTUALLY renders at. Owner (07-29) 3: the row
+    /// and the text-wrap budget must read this one function, otherwise the wrap
+    /// width and the lane that draws the wrapped line drift apart again and the
+    /// captions tail-truncate to "…".
+    static func renderedTimeTagColumnWidth(
+        fontSize: CGFloat,
+        hidesCentiseconds: Bool,
+        visibleCellCount: Int
+    ) -> CGFloat {
+        guard visibleCellCount > 0 else { return 0 }
+        return tightenedTimeTagColumnWidth(
+            baseWidth: SubtitleEditorSpeakerLaneLayout.timeTagColumnWidth(
+                fontSize: fontSize,
+                hidesCentiseconds: hidesCentiseconds,
+                visibleCellCount: visibleCellCount
+            ),
+            visibleCellCount: visibleCellCount
+        )
     }
 
     static func rowHeight(

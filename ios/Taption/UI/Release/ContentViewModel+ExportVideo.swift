@@ -112,6 +112,10 @@ extension ContentViewModel {
             do {
                 let progressRelay = SubtitleVideoExportProgressRelay { [weak self] progress in
                     self?.subtitleVideoExportProgress = progress
+                    // The 0…1 tick reached the bar but never the status log,
+                    // so a multi-minute burn-in read as "preparing" and then
+                    // nothing. Bucketed + coalesced onto one row.
+                    self?.reportBurnedVideoExportProgress(progress)
                 }
                 let renderStartedUptime = ProcessInfo.processInfo.systemUptime
                 let outputURL = try await SubtitleVideoExportRenderer.renderSync(
@@ -518,9 +522,14 @@ extension ContentViewModel {
                     self.subtitleVideoExportPreparedURL = outputURL
                     self.subtitleVideoExportOperation = operation
                     self.isSubtitleVideoExportPickerPresented = true
-                    self.statusMessage = operation == .videoWithSubtitles
-                        ? AppUIStrings.videoWithSubtitlesExportReadyMessage(completedFilename)
-                        : AppUIStrings.subtitleVideoExportReadyMessage(completedFilename)
+                    // L-5: this is the CATCH path — saving to Photos failed and
+                    // we fall back to the file picker. Reporting "ready" here
+                    // hid a real failure; say what failed and why, then that
+                    // the file can still be saved manually.
+                    self.statusMessage = AppUIStrings.subtitleVideoExportPhotosFallback(
+                        reason: error.localizedDescription,
+                        filename: completedFilename
+                    )
                     self.logAutomation(
                         operation == .videoWithSubtitles
                             ? "video_with_subtitles_export_saved_to_photos"

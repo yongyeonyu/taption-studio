@@ -186,8 +186,15 @@ struct SubtitleSegmentsPanelView: View {
         self.onStopWhisperRecognition = onStopWhisperRecognition
     }
 
-    /// Which surface's `?` help popup is showing, if any. `nil` = no popup.
-    @State private var presentedContextHelpSurface: ContextHelpBadgePolicy.Surface?
+    /// Whether the `?` badges show at all. Owner: normal mode only, iPad only,
+    /// both orientations. Decided in `ContextHelpBadgePolicy` — one function for
+    /// all three badges — never re-derived here.
+    private var showsContextHelpBadge: Bool {
+        ContextHelpBadgePolicy.showsBadges(
+            editorUIMode: context.editorUIMode,
+            isPhoneIdiom: UIDevice.current.userInterfaceIdiom == .phone
+        )
+    }
 
     /// Bottom corner the trackpad `?` badge occupies — always the complement of
     /// the special-button column, derived (never re-decided) from the same
@@ -331,17 +338,6 @@ struct SubtitleSegmentsPanelView: View {
             Rectangle()
                 .fill(editorInterfaceSettings.palette.panelBackground)
                 .frame(height: 1)
-        }
-        // Presented app-modally rather than as a local `.overlay`: this panel is
-        // only a few hundred points tall, so an in-place overlay would be clipped
-        // by the timeline stack. `.presentationBackground(.clear)` keeps the
-        // editor visible behind the popup's own scrim so it still reads as a
-        // popup, not as a screen change.
-        .fullScreenCover(item: $presentedContextHelpSurface) { surface in
-            ContextHelpPopupView(surface: surface) {
-                presentedContextHelpSurface = nil
-            }
-            .presentationBackground(.clear)
         }
     }
 
@@ -699,12 +695,16 @@ struct SubtitleSegmentsPanelView: View {
         // rect is needed — see
         // `ContextHelpBadgePolicy.timelineSegmentsBadgeScrubExclusionRects`
         // for the case that does.
+        //
+        // Anchored to the touch widget itself, not to a screen corner: in
+        // portrait with `portraitKeyboardPosition == .aboveTrackpad` the widget
+        // moves to the TOP of the timeline stack and the badge has to ride along.
         .overlay(alignment: trackpadContextHelpAlignment) {
-            ContextHelpBadgeButton(surface: .trackpad) {
-                presentedContextHelpSurface = .trackpad
+            if showsContextHelpBadge {
+                ContextHelpBadgeOverlay(surface: .trackpad)
+                    .padding(ContextHelpBadgePolicy.edgeInset)
+                    .allowsHitTesting(!isTouchWidgetPopupPresented)
             }
-            .padding(ContextHelpBadgePolicy.edgeInset)
-            .allowsHitTesting(!isTouchWidgetPopupPresented)
         }
 
         let trackpadZoomToolbar = segmentToolButtons(viewportWidth: totalWidth)

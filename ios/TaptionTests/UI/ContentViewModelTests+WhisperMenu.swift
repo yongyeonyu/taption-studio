@@ -618,7 +618,13 @@ extension ContentViewModelTests {
         }
     }
 
-    @Test func whisperMenuRejectsSTT2CandidateOutsideInternalBuild() {
+    /// Paid app, no feature gating (owner 2026-07-29). The second auto-caption
+    /// model slot ships to App Store users: the release channel — the channel a
+    /// shipped build actually runs on — shows the STT2 controls and accepts the
+    /// toggle. This used to assert the exact opposite, which is how the
+    /// auto-caption model consolidation ended up invisible to real users. If
+    /// STT2 is ever re-gated, this test catches it.
+    @Test func whisperMenuShowsSTT2OnAppStoreReleaseChannel() {
         var ignoredFields: [[String: AutomationLogValue]] = []
         let model = ContentViewModel(
             previewMode: false,
@@ -630,53 +636,34 @@ extension ContentViewModelTests {
             }
         )
 
-        model.setWhisperRecognitionSTT2CandidateEnabled(true)
-
-        #expect(!model.whisperRecognitionMenuState.usesSTT2Candidate)
-        #expect(!model.showsWhisperSTT2CandidateControls)
-        #expect(model.whisperRecognitionMenuState.compactEnsembleStatusText == "STT1 off · STT2 off · VAD on")
-        #expect(ignoredFields.last?["requested_stt2_candidate_enabled"] == .bool(true))
-        #expect(ignoredFields.last?["current_stt2_candidate_enabled"] == .bool(false))
-        #expect(ignoredFields.last?["stt2_candidate_enabled"] == .bool(false))
-        #expect(ignoredFields.last?["stt2_runtime_status"] == .string("not_run"))
-        #expect(ignoredFields.last?["recognition_runtime_mode"] == .string("single_whisperkit_progressive"))
-        #expect(ignoredFields.last?["reason"] == .string("internal_only"))
-    }
-
-    @Test func whisperMenuShowsSTT2OnInternalChannelWithoutAdminMode() {
-        defer {
-            AppEnvironment.adminModeOverride = nil
-            ContentViewModel.adminModeOverrideResetEnabledInTests = false
-        }
-        ContentViewModel.adminModeOverrideResetEnabledInTests = true
-        AppEnvironment.adminModeOverride = true
-        let model = ContentViewModel(
-            previewMode: false,
-            appEnvironment: AppEnvironment(environment: ["AISS_APP_CHANNEL": "internal"])
-        )
-
-        #expect(AppEnvironment.adminModeOverride == nil)
-        #expect(model.internalBuildConfiguration == nil)
         #expect(model.showsWhisperSTT2CandidateControls)
 
         model.setWhisperRecognitionSTT2CandidateEnabled(true)
 
         #expect(model.whisperRecognitionMenuState.usesSTT2Candidate)
         #expect(model.whisperRecognitionMenuState.compactEnsembleStatusText == "STT1 off · STT2 queued · VAD on")
+        // No "internal_only" rejection is logged any more — nothing is gated.
+        #expect(ignoredFields.isEmpty)
     }
 
-    @Test func whisperMenuShowsSTT2AfterVerifiedTestFlightFallback() async {
+    /// Admin mode is gone (owner 2026-07-29). The internal/dev surface is keyed off
+    /// the compile-time channel alone, so an internal-channel build reaches the
+    /// STT2 candidate controls *and* the internal build configuration with no
+    /// hidden gesture — and a release-channel build reaches neither, by
+    /// construction rather than by a resettable runtime flag.
+    @Test func whisperMenuShowsSTT2OnInternalChannel() {
         let model = ContentViewModel(
             previewMode: false,
-            appEnvironment: AppEnvironment(environment: ["AISS_APP_CHANNEL": "release"])
+            appEnvironment: AppEnvironment(environment: ["AISS_APP_CHANNEL": "internal"])
         )
-        #expect(!model.showsWhisperSTT2CandidateControls)
 
-        await model.refreshWhisperSTT2DistributionAccess { true }
-
+        #expect(model.internalBuildConfiguration != nil)
         #expect(model.showsWhisperSTT2CandidateControls)
+
         model.setWhisperRecognitionSTT2CandidateEnabled(true)
+
         #expect(model.whisperRecognitionMenuState.usesSTT2Candidate)
+        #expect(model.whisperRecognitionMenuState.compactEnsembleStatusText == "STT1 off · STT2 queued · VAD on")
     }
 
     @Test func whisperMenuStartShowsProgressAndVADOnImmediately() {

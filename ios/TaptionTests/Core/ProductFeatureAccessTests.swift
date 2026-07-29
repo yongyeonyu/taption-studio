@@ -63,8 +63,6 @@ struct ProductFeatureAccessTests {
     }
 
     @Test func releaseSurfaceShipsPaidToolsEnabledKeepingOnlyInternalDiagnosticsHidden() {
-        defer { AppEnvironment.adminModeOverride = nil }
-        AppEnvironment.adminModeOverride = nil
         let environment = AppEnvironment(environment: ["AISS_APP_CHANNEL": "release"])
         let manager = ProductManager(appEnvironment: environment)
 
@@ -82,9 +80,7 @@ struct ProductFeatureAccessTests {
         #expect(manager.featureAccessSnapshot.internalSettings == .hidden)
     }
 
-    @Test func explicitlyActivatedInternalBetaSurfaceEnablesProductTools() {
-        defer { AppEnvironment.adminModeOverride = nil }
-        AppEnvironment.adminModeOverride = true
+    @Test func internalChannelBetaSurfaceEnablesProductTools() {
         let environment = AppEnvironment(
             environment: [
                 "AISS_APP_CHANNEL": "internal",

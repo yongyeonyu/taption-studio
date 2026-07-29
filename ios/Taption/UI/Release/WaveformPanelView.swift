@@ -1,5 +1,6 @@
 import SwiftUI
 import Combine
+import UIKit
 import os
 
 struct WaveformPanelView: View {
@@ -100,8 +101,20 @@ struct WaveformPanelView: View {
     /// resident frame. Afterwards the Canvas becomes a zero-work clear leaf;
     /// the persistent GPU scene stays mounted across every zoom value.
     @State private var gpuWaveformReady = false
-    /// Owner 2026-07-29: the ruler's bottom-right `?` help popup.
-    @State private var presentedContextHelpSurface: ContextHelpBadgePolicy.Surface?
+    /// Editor mode used ONLY to decide whether the `?` badge shows.
+    ///
+    /// Defaulted to `nil` on purpose: the landscape-editing frame builder never
+    /// passes it, and `ContextHelpBadgePolicy.showsBadges` is fail-closed on
+    /// `nil`, so the edit-mode timeline gets no badge without that call site
+    /// needing to know the rule.
+    var contextHelpEditorUIMode: EditorUIMode?
+
+    private var showsContextHelpBadge: Bool {
+        ContextHelpBadgePolicy.showsBadges(
+            editorUIMode: contextHelpEditorUIMode,
+            isPhoneIdiom: UIDevice.current.userInterfaceIdiom == .phone
+        )
+    }
 
     private var cache: WaveformLowResolutionCache {
         let sourceCache = presentationStore.state.cache
@@ -326,12 +339,14 @@ struct WaveformPanelView: View {
                         // `nleClipTrimHandleScrubExclusionRects` trap. Both the
                         // rect and the drawn position come from
                         // `ContextHelpBadgePolicy`, so they cannot drift.
-                        var rects = ContextHelpBadgePolicy
-                            .timelineSegmentsBadgeScrubExclusionRects(
-                                viewportWidth: layout.viewportWidth,
-                                rulerHeight: rulerHeight,
-                                canvasSize: size
-                            )
+                        var rects = showsContextHelpBadge
+                            ? ContextHelpBadgePolicy
+                                .timelineSegmentsBadgeScrubExclusionRects(
+                                    viewportWidth: layout.viewportWidth,
+                                    rulerHeight: rulerHeight,
+                                    canvasSize: size
+                                )
+                            : []
                         guard showsTimelineBlocks else { return rects }
                         rects.append(
                             contentsOf: nleClipInteractionScrubExclusionRects(
@@ -519,14 +534,6 @@ struct WaveformPanelView: View {
         .onReceive(loadingWaveformProgressFractionPublisher) { update in
             applyLoadingWaveformProgress(update)
         }
-        // App-modal for the same reason the trackpad badge is: the timeline panel
-        // is far shorter than the popup, so a local overlay would be clipped.
-        .fullScreenCover(item: $presentedContextHelpSurface) { surface in
-            ContextHelpPopupView(surface: surface) {
-                presentedContextHelpSurface = nil
-            }
-            .presentationBackground(.clear)
-        }
     }
 
     /// Throttled decode-progress fractions for the loading placeholder.
@@ -676,20 +683,19 @@ struct WaveformPanelView: View {
         layout: TimelineViewportLayout,
         rulerHeight: CGFloat
     ) -> some View {
-        if let rect = ContextHelpBadgePolicy.timelineSegmentsBadgeRect(
+        if showsContextHelpBadge,
+           let rect = ContextHelpBadgePolicy.timelineSegmentsBadgeRect(
             viewportWidth: layout.viewportWidth,
             rulerHeight: rulerHeight
-        ) {
-            ContextHelpBadgeButton(surface: .timelineSegments) {
-                presentedContextHelpSurface = .timelineSegments
-            }
-            .frame(width: rect.width, height: rect.height)
-            .offset(
-                x: Self.fallbackViewportPinnedOffsetX(
-                    contentOffsetX: layout.contentOffsetX
-                ) + rect.minX,
-                y: rect.minY
-            )
+           ) {
+            ContextHelpBadgeOverlay(surface: .timelineSegments)
+                .frame(width: rect.width, height: rect.height)
+                .offset(
+                    x: Self.fallbackViewportPinnedOffsetX(
+                        contentOffsetX: layout.contentOffsetX
+                    ) + rect.minX,
+                    y: rect.minY
+                )
         }
     }
 
@@ -797,7 +803,15 @@ struct WaveformPanelView: View {
                         message: loadState.isLoading
                             ? loadingWaveformMessage(for: loadState)
                             : appUILocalization.text(AppUIStrings.waveformFallbackMessage),
-                        messagePlacement: .screenSpaceForeground
+                        messagePlacement: .screenSpaceForeground,
+                        // Owner (2026-07-29): no ruler debris across the clip
+                        // segments while the waveform is still arriving. The
+                        // ruler above keeps the ticks; the permanent no-audio
+                        // fallback keeps the grid.
+                        drawsGrid: WaveformFallbackTimelineGridPolicy.drawsGrid(
+                            isLoading: loadState.isLoading,
+                            usesFallbackTimeline: loadState.usesFallbackTimeline
+                        )
                     )
                     .frame(width: layout.viewportWidth, height: waveformHeight)
                     .offset(

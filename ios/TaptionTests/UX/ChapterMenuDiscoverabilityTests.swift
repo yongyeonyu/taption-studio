@@ -1,0 +1,176 @@
+import Foundation
+import Testing
+@testable import Taption
+
+/// Owner 07-29: "음성 오른쪽에 챕터 메뉴 추가. 원래 있던 기능인데 어디갔니"
+///
+/// The chapter menu had not been removed — it was gated on
+/// `canExportYouTubeChapters`, so it only appeared once a chapter already
+/// existed. The menu was also the only place the feature was explained, which
+/// made discovery circular. These tests pin the two halves of the fix:
+/// the entry point is unconditional, and the empty state has a way forward.
+struct ChapterMenuDiscoverabilityTests {
+
+    // MARK: - "show the menu" vs "there is something to export"
+
+    @Test func menuVisibilityIsNotTheExportPredicate() {
+        // The whole bug in one assertion: visibility must not consult markers.
+        #expect(ChapterMenuVisibilityContract.showsChapterMenu == true)
+
+        #expect(ChapterMenuVisibilityContract.hasExportableChapters([]) == false)
+        #expect(
+            ChapterMenuVisibilityContract.hasExportableChapters([
+                TimelineMarker(id: "memo-only", frame: 30, label: "private note")
+            ]) == false
+        )
+        #expect(
+            ChapterMenuVisibilityContract.hasExportableChapters([
+                TimelineMarker(id: "chapter", frame: 30, chapterTitle: "Intro")
+            ]) == true
+        )
+    }
+
+    @Test func defaultChapterTitleNumbersAfterExistingChapters() {
+        #expect(
+            ChapterMenuVisibilityContract.nextDefaultChapterTitle(prefix: "챕터", existing: [])
+                == "챕터 1"
+        )
+        // Plain memo markers are not chapters and must not consume a number.
+        let mixed = [
+            TimelineMarker(id: "a", frame: 0, chapterTitle: "Intro"),
+            TimelineMarker(id: "b", frame: 60, label: "note"),
+            TimelineMarker(id: "c", frame: 120, chapterTitle: "Body")
+        ]
+        #expect(
+            ChapterMenuVisibilityContract.nextDefaultChapterTitle(prefix: "Chapter", existing: mixed)
+                == "Chapter 3"
+        )
+        // Blank prefix falls back rather than producing a leading-space title.
+        #expect(
+            ChapterMenuVisibilityContract.nextDefaultChapterTitle(prefix: "   ", existing: [])
+                == "\(YouTubeChapterExport.defaultTitlePrefix) 1"
+        )
+    }
+
+    // MARK: - the bottom menus mount it unconditionally
+
+    @Test func noBottomMenuGatesTheChapterEntry() throws {
+        // The gate flag is gone from every surface it was threaded through, so
+        // it cannot be reintroduced by re-wiring a call site.
+        for path in [
+            "Taption/ContentView.swift",
+            "Taption/UI/Common/SharedEditorBottomMenuViews.swift",
+            "Taption/UI/Release/EditorCanvasView.swift",
+            "Taption/UI/Release/EditorCanvasView+MainMenuWidgets.swift",
+            "Taption/UI/Release/Pad/PadBottomMenuBarView.swift",
+            "Taption/UI/Release/Phone/PhoneBottomMenuBarView.swift"
+        ] {
+            #expect(try !sourceText(path).contains("showsYouTubeChaptersMenu"), "\(path) still gates chapters")
+        }
+    }
+
+    @Test func padFooterPlacesChaptersImmediatelyRightOfVoice() throws {
+        let source = try sourceText("Taption/UI/Release/Pad/PadBottomMenuBarView.swift")
+
+        // It moved out of the left group (it used to trail 저장).
+        let leftGroup = try sourceSlice(
+            in: source,
+            from: "private var leftMenuGroup: some View {",
+            to: "private var youTubeChaptersMenu: some View {"
+        )
+        #expect(!leftGroup.contains("youTubeChaptersMenu"))
+
+        let rightGroup = try sourceSlice(
+            in: source,
+            from: "private var rightMenuGroup: some View {",
+            to: "private func footerButton("
+        )
+        let voice = try #require(rightGroup.range(of: "AppUIStrings.voiceMenuTitle"))
+        let chapters = try #require(rightGroup.range(of: "youTubeChaptersMenu"))
+        let style = try #require(rightGroup.range(of: "AppUIStrings.styleMenuTitle"))
+        #expect(voice.lowerBound < chapters.lowerBound)
+        #expect(chapters.lowerBound < style.lowerBound)
+        // No `if` survived around the mount point.
+        #expect(!rightGroup.contains("if showsYouTubeChapters"))
+    }
+
+    @Test func phoneMenusPlaceChaptersImmediatelyAfterVoice() throws {
+        let source = try sourceText("Taption/UI/Release/Phone/PhoneBottomMenuBarView.swift")
+
+        // Both phone entry points: the video-overlay main menu and the footer
+        // overflow menu. Owner asked for 음성 오른쪽 on both.
+        for (start, end) in [
+            ("struct PhoneVideoOverlayMainMenuButton: View {", "private func text(_ source: String"),
+            ("private var overflowMenuButton: some View {", "private func sttRecognitionMenuButton(")
+        ] {
+            let slice = try sourceSlice(in: source, from: start, to: end)
+            let voice = try #require(slice.range(of: "AppUIStrings.voiceMenuTitle"), Comment(rawValue: start))
+            let chapters = try #require(
+                slice.range(of: "AppUIStrings.youTubeChaptersMenuTitle"),
+                Comment(rawValue: start)
+            )
+            let style = try #require(slice.range(of: "AppUIStrings.styleMenuTitle"), Comment(rawValue: start))
+            #expect(voice.lowerBound < chapters.lowerBound, Comment(rawValue: start))
+            #expect(chapters.lowerBound < style.lowerBound, Comment(rawValue: start))
+            #expect(slice.contains("button.youtube_chapters"), Comment(rawValue: start))
+            #expect(slice.contains("button.chapters.list"), Comment(rawValue: start))
+            #expect(slice.contains("button.chapters.copy"), Comment(rawValue: start))
+        }
+    }
+
+    // MARK: - the empty state is not a dead end
+
+    @Test func emptyChapterPanelOffersTheNextStep() throws {
+        let source = try sourceText("Taption/UI/Release/ChapterNavigationListPanelView.swift")
+        let emptyBranch = try sourceSlice(
+            in: source,
+            from: "if entries.isEmpty {",
+            to: "} else {"
+        )
+        // Guidance text AND a control that acts on it.
+        #expect(emptyBranch.contains("AppUIStrings.chapterListEmptyMessage"))
+        #expect(emptyBranch.contains("AppUIStrings.chapterListAddAtPlayheadTitle"))
+        #expect(emptyBranch.contains("onAddChapterAtPlayhead"))
+        #expect(emptyBranch.contains("button.chapters.add_at_playhead"))
+        #expect(emptyBranch.contains("label.chapters.empty"))
+
+        // Palette tokens only — no colour literals in the surface we touched.
+        #expect(!emptyBranch.contains("Color(red:"))
+        #expect(!emptyBranch.contains("Color(white:"))
+        #expect(!emptyBranch.contains("#colorLiteral"))
+        #expect(emptyBranch.contains("editorInterfaceSettings.palette"))
+    }
+
+    @Test func emptyStateCopyNamesTheNextAction() {
+        // The guidance has to say what a chapter is and what to do next; the
+        // original one-liner ("Add a chapter title to a marker") pointed at a
+        // surface the reader could not find.
+        let english = AppUIStrings.chapterListEmptyMessage
+        #expect(english.contains("marker"))
+        #expect(english.contains("playhead"))
+        #expect(english.count > 60)
+    }
+
+    // MARK: - helpers
+
+    private func sourceText(_ path: String) throws -> String {
+        let iosRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        return try String(contentsOf: iosRoot.appendingPathComponent(path), encoding: .utf8)
+    }
+
+    private func sourceSlice(
+        in source: String,
+        from startNeedle: String,
+        to endNeedle: String
+    ) throws -> Substring {
+        let start = try #require(source.range(of: startNeedle), Comment(rawValue: startNeedle))
+        let end = try #require(
+            source.range(of: endNeedle, range: start.upperBound..<source.endIndex),
+            Comment(rawValue: endNeedle)
+        )
+        return source[start.upperBound..<end.lowerBound]
+    }
+}

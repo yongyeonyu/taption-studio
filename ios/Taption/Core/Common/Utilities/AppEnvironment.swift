@@ -1,5 +1,4 @@
 import Foundation
-import StoreKit
 
 enum AppChannel: String, Sendable {
     case release
@@ -80,28 +79,19 @@ struct AppEnvironment: Equatable, Sendable {
         url?.lastPathComponent == "sandboxReceipt"
     }
 
-    nonisolated static func hasVerifiedTestFlightAppTransaction() async -> Bool {
-        do {
-            switch try await AppTransaction.shared {
-            case .verified(let transaction):
-                return transaction.environment == .sandbox
-            case .unverified:
-                return false
-            }
-        } catch {
-            return false
-        }
-    }
+    // `hasVerifiedTestFlightAppTransaction()` lived here: an async StoreKit
+    // `AppTransaction` probe whose only consumer was the runtime path that
+    // opened the STT2 auto-caption slot for verified TestFlight installs. STT2
+    // now ships to everyone (paid app, no gating — owner 2026-07-29), so the
+    // probe had no callers left and was removed with it. The synchronous
+    // sandbox-receipt check above is unrelated and still drives channel
+    // detection.
 
-    nonisolated var isInternalBuild: Bool {
-        // HARD RELEASE CONTRACT: admin mode is disabled by default on every app launch.
-        // Never use `channel == .internalBuild` as an admin fallback. The internal
-        // channel only permits the secret activation path; visible Admin Mode UI
-        // requires an explicit in-memory `adminModeOverride == true`. App Store /
-        // release builds must stay non-admin even if this override is set by mistake.
-        channel == .internalBuild && (Self.adminModeOverride ?? false)
-    }
-
+    /// HARD RELEASE CONTRACT: the only thing that can open an internal/dev surface
+    /// is the *build channel*, which is fixed at compile time. Admin mode — the
+    /// in-memory `adminModeOverride` flipped by a hidden quadrant-tap gesture — was
+    /// removed wholesale (owner 2026-07-29). There is deliberately no runtime
+    /// switch left, so an App Store build has no path into a dev surface at all.
     nonisolated var supportsInternalBuildControls: Bool {
         channel == .internalBuild
     }

@@ -107,10 +107,23 @@
       "zho": "N/A"
     },
     {
+      "variable": "editModeSubtitleOverlayEditHint",
+      "source": "Edit subtitle text. Return splits it at the cursor; Backspace at the start merges it with the previous subtitle.",
+      "eng": "Edit subtitle text. Return splits it at the cursor; Backspace at the start merges it with the previous subtitle.",
+      "kor": "\uc790\ub9c9 \ud14d\uc2a4\ud2b8 \ud3b8\uc9d1. Enter\ub294 \ucee4\uc11c \uc704\uce58\uc5d0\uc11c \uc790\ub9c9\uc744 \ub098\ub204\uace0, \ub9e8 \uc55e\uc5d0\uc11c Backspace\ub97c \ub204\ub974\uba74 \uc55e \uc790\ub9c9\uacfc \ud569\uce69\ub2c8\ub2e4.",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
       "variable": "editModeSubtitleOverlayTitle",
       "source": "Subtitle overlay",
       "eng": "Subtitle overlay",
-      "kor": "N/A",
+      "kor": "\uc790\ub9c9 \uc624\ubc84\ub808\uc774",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",
@@ -1109,6 +1122,19 @@
       "zho": "N/A"
     },
     {
+      "variable": "timelineTrackpadFrameDetentHint",
+      "source": "Press and hold, then drag to step one frame per detent",
+      "eng": "Press and hold, then drag to step one frame per detent",
+      "kor": "길게 누른 뒤 밀면 걸림 한 번에 한 프레임씩 이동합니다",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
       "variable": "timelineTrackpadHint",
       "source": "One finger pans, double tap edits the selected subtitle, press and hold to arm playhead movement, or pinch zoom",
       "eng": "One finger pans, double tap edits the selected subtitle, press and hold to arm playhead movement, or pinch zoom",
@@ -1165,6 +1191,19 @@
       "source": "Select a subtitle segment first to start loop playback.",
       "eng": "Select a subtitle segment first to start loop playback.",
       "kor": "반복 재생을 시작하려면 먼저 자막 세그먼트를 선택하세요.",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "timelineTrackpadShuttleHint",
+      "source": "Double tap and keep the finger down, then drag sideways to shuttle",
+      "eng": "Double tap and keep the finger down, then drag sideways to shuttle",
+      "kor": "두 번 탭한 뒤 손가락을 뗀 채로 좌우로 밀면 셔틀이 작동합니다",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",

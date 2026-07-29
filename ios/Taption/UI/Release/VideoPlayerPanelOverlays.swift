@@ -549,6 +549,7 @@ struct VideoCanvasControlsMenuView: View {
             }
             .padding(compact ? 10 : 12)
         }
+        .background(editorInterfaceSettings.palette.scrollSurface(replacingDark: Color.clear))
         .accessibilityIdentifier("panel.video.canvas_settings")
     }
 

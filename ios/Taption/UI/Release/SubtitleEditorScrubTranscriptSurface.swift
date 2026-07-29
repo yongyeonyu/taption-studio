@@ -299,33 +299,17 @@ private final class SubtitleEditorScrubTranscriptRowDrawingView: UIView {
         )
 
         // Owner (07-29) 1-C — unified trailing lane, leading to trailing:
-        // marker flag, warning triangle, source label, Del
-        // (`SubtitleEditorRowTrailingLanePolicy.order`). The source label and
-        // the warning slot are FIXED-width columns reserved on every row, so
-        // the label starts on the same vertical line in every row and the
-        // subtitle text keeps the whole remaining width. Before this change
-        // this surface drew label → marker → warning → Del while the shipping
-        // row drew the label inline right after the text, so a drag release
-        // visibly jumped the label from right to left (B-3 mismatch #9b).
+        // marker flag, warning triangle, Del
+        // (`SubtitleEditorRowTrailingLanePolicy.order`).
+        //
+        // Owner (07-29) 3: the edit-log column is gone from BOTH editor
+        // surfaces — it moved into the highlight popup and its width went to
+        // the subtitle text. Dropping it from the shipping row alone would
+        // re-open B-3 mismatch #9b in reverse: releasing a drag would make the
+        // label pop into existence on the row that had just been drawn without
+        // it. The warning slot stays reserved even without a warning so the
+        // trailing lane cannot shift between a warned and an unwarned row.
         var trailingX = deleteFrame.minX - Self.trailingLaneSpacing
-        trailingX -= SubtitleEditorPanelLayoutMetrics.subtitleSourceLabelColumnWidth
-        if let editLogText = presentation.editLogText {
-            drawTrailingText(
-                editLogText,
-                color: presentation.editLogColor,
-                font: UIFont.systemFont(ofSize: 11, weight: .regular),
-                in: CGRect(
-                    x: trailingX,
-                    y: 0,
-                    width: SubtitleEditorPanelLayoutMetrics
-                        .subtitleSourceLabelColumnWidth,
-                    height: rect.height
-                )
-            )
-        }
-        trailingX -= Self.trailingLaneSpacing
-        // The warning slot stays reserved even without a warning so the label
-        // column cannot shift between a warned and an unwarned row.
         trailingX -= SubtitleEditorRowWarningPresentation.reservedWidth
         if let warningColor = presentation.warningColor {
             drawSymbol(

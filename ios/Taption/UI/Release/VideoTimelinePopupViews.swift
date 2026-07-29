@@ -5,7 +5,6 @@ struct VideoInfoDetailPopupView: View {
     let videoState: VideoPresentationState
     let nleTimelineClips: [AISSProjectMappedClip]
     let onDismiss: () -> Void
-    let onToggleAdminMode: () -> Void
 
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.appUILocalization) private var appUILocalization
@@ -13,7 +12,7 @@ struct VideoInfoDetailPopupView: View {
     @State private var cardFrame: CGRect = .zero
 
     var body: some View {
-        GeometryReader { geometry in
+        GeometryReader { _ in
             ZStack {
                 editorInterfaceSettings.palette.overlayScrim
                     .ignoresSafeArea()
@@ -57,6 +56,9 @@ struct VideoInfoDetailPopupView: View {
                         }
                     }
                     .frame(maxHeight: 280)
+                    .background(
+                        editorInterfaceSettings.palette.scrollSurface(replacingDark: Color.clear)
+                    )
                 }
                 .padding(12)
                 .frame(maxWidth: 620, alignment: .leading)
@@ -79,11 +81,15 @@ struct VideoInfoDetailPopupView: View {
                 )
             }
             .contentShape(Rectangle())
-            .adminActivationGesture(
-                containerSize: geometry.size,
-                cardFrame: cardFrame,
-                onToggleAdminMode: onToggleAdminMode,
-                onDismiss: onDismiss
+            // Tap/drag anywhere outside the info card dismisses the popup. This
+            // used to be fused into the admin activation gesture (a hidden
+            // quadrant tap sequence); the backdoor is gone, the dismiss stays.
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 0, coordinateSpace: .global)
+                    .onEnded { value in
+                        guard !cardFrame.contains(value.startLocation) else { return }
+                        onDismiss()
+                    }
             )
         }
         .ignoresSafeArea()

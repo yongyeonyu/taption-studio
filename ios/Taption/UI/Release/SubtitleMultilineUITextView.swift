@@ -69,6 +69,22 @@ enum SubtitleMultilineTextPolicy {
     }
 }
 
+/// Owner 2026-07-29 (edit-mode overlay). Whether a `deleteBackward()` is the
+/// "join with the line above" gesture rather than an ordinary character delete.
+///
+/// Pulled out of the text view so the boundary condition is testable without
+/// UIKit: only a **collapsed** caret at offset 0 qualifies. `(0, 1)` — deleting
+/// the first character — must stay an ordinary delete, and a non-empty
+/// selection anchored at 0 is a replace.
+nonisolated enum SubtitleTextDocumentStartDeletePolicy {
+    static func consumesDeleteBackward(
+        selectedRange: NSRange,
+        hasHandler: Bool
+    ) -> Bool {
+        hasHandler && selectedRange.location == 0 && selectedRange.length == 0
+    }
+}
+
 enum SubtitleHardwareEditingExitKeyPolicy {
     static func shouldEndEditing(
         keyCode: UIKeyboardHIDUsage,
@@ -126,6 +142,16 @@ final class SubtitleMultilineUITextView: UITextView {
     var onUserRequestedKeyboardDismiss: (() -> Void)?
     var shouldTreatBlockedResignAsUserKeyboardDismiss: (() -> Bool)?
     var onReturnWithoutShift: (() -> Void)?
+    /// Owner 2026-07-29 (edit-mode overlay, vscode contract): a Backspace with a
+    /// collapsed caret at offset 0 merges the subtitle into its predecessor
+    /// instead of deleting nothing. Returning `true` means the host consumed it.
+    ///
+    /// `deleteBackward()` is the override rather than
+    /// `textView(_:shouldChangeTextIn:replacementText:)` because UIKit does not
+    /// reliably consult the delegate when the deletion range is empty — the very
+    /// case this contract is about. `deleteBackward()` is called for both the
+    /// software and the hardware keyboard.
+    var onDeleteBackwardAtDocumentStart: (() -> Bool)?
     var shouldBlockResignFirstResponder: (() -> Bool)?
     var onMoveUp: (() -> Void)?
     var onMoveDown: (() -> Void)?
@@ -386,6 +412,17 @@ final class SubtitleMultilineUITextView: UITextView {
         selectedRange = NSRange(location: end, length: 0)
         delegate?.textViewDidChangeSelection?(self)
         return true
+    }
+
+    override func deleteBackward() {
+        if SubtitleTextDocumentStartDeletePolicy.consumesDeleteBackward(
+            selectedRange: selectedRange,
+            hasHandler: onDeleteBackwardAtDocumentStart != nil
+        ), onDeleteBackwardAtDocumentStart?() == true {
+            publishHardwareKeyboardActivity(source: "subtitle_text_merge_with_previous")
+            return
+        }
+        super.deleteBackward()
     }
 
     override func layoutSubviews() {
@@ -718,6 +755,7 @@ final class SubtitleMultilineUITextView: UITextView {
     func clearKeyboardCallbacks() {
         resetHardwareTextSelectionAnchor()
         onReturnWithoutShift = nil
+        onDeleteBackwardAtDocumentStart = nil
         shouldBlockResignFirstResponder = nil
         onUserRequestedKeyboardDismiss = nil
         shouldTreatBlockedResignAsUserKeyboardDismiss = nil

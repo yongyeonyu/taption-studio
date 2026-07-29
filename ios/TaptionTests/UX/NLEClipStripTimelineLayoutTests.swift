@@ -243,7 +243,13 @@ struct NLEClipStripTimelineLayoutTests {
         )
         #expect(playheadSource.contains("TimelinePlayheadBridgeView("))
         #expect(playheadSource.contains("TimelineTrackHostView("))
-        #expect(playheadSource.contains("@State private var bridgeRenderClock = TimelineRenderClock()"))
+        // The overlay still owns exactly one bridge clock. It is held through
+        // `TimelineRenderClockStore` because `@State private var =
+        // TimelineRenderClock()` re-ran the initializer on every parent redraw
+        // (667: instance_id 1...4563 in one session); `@StateObject` takes an
+        // autoclosure and evaluates it once per view lifecycle.
+        #expect(playheadSource.contains("@StateObject private var bridgeRenderClockStore = TimelineRenderClockStore()"))
+        #expect(!playheadSource.contains("@State private var bridgeRenderClock = TimelineRenderClock()"))
 
         let viewportSource = try sourceText(
             "Taption/UI/Release/TimelineViewportCanvas.swift"

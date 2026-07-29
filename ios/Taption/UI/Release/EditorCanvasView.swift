@@ -244,7 +244,6 @@ struct EditorCanvasView: View {
     let onExportYouTubeChapters: () -> Void
     // Owner P2 #2: opens the chapter navigation list panel (jump to chapter).
     var onShowYouTubeChapterList: () -> Void = {}
-    let showsYouTubeChaptersMenu: Bool
     let onCancelSubtitleVideoExport: () -> Void
     let onConfirmSpeakerTaggedSRTSave: (Bool) -> Void
     let onCancelSpeakerTaggedSRTSave: () -> Void
@@ -269,7 +268,6 @@ struct EditorCanvasView: View {
     // Phase 3 (A4 #11): trigger the English bilingual-translation prep (ABC button).
     let onPrepareEnglishTranslation: () -> Void
     let onRefreshSubtitleLint: () -> Void
-    let onToggleAdminMode: () -> Void
     let temporaryWorkspaceUsage: TaptionTemporaryWorkspaceUsage
     let whisperModelStorageSummary: WhisperModelStorageSummary
     let onDeleteUnusedWhisperModels: () -> Void

@@ -154,6 +154,14 @@ extension ContentViewModel {
 
     @discardableResult
     func undoSubtitleEdit() -> Bool {
+        // Owner directive: closing the video / the subtitles is undoable. The
+        // close is by construction the most recent action, so LIFO order puts
+        // the restore ahead of every per-edit entry — and it must, because a
+        // video close tears down the clips those entries' NLE snapshots
+        // reference.
+        if canRestoreClosedEditorSession, restoreClosedEditorSession() {
+            return true
+        }
         let currentNLE = currentNLETimelineEditSnapshot()
         guard let restore = subtitleEditHistory.undo(
             current: subtitles,
@@ -199,7 +207,7 @@ extension ContentViewModel {
             }
             reprojectSourceSubtitles(reason: "history_undo")
         }
-        canUndoSubtitleEdit = subtitleEditHistory.canUndo
+        canUndoSubtitleEdit = isSubtitleUndoAvailable
         canRedoSubtitleEdit = subtitleEditHistory.canRedo
         subtitleEditHistoryFocusTarget = focusTarget
         refreshSubtitleUnsavedChanges()
@@ -226,7 +234,7 @@ extension ContentViewModel {
             current: subtitles,
             currentNLE: currentNLE
         ) else {
-            canUndoSubtitleEdit = subtitleEditHistory.canUndo
+            canUndoSubtitleEdit = isSubtitleUndoAvailable
             canRedoSubtitleEdit = false
             subtitleEditHistoryFocusTarget = nil
             statusMessage = AppUIStrings.subtitleRedoUnavailableMessage
@@ -261,7 +269,7 @@ extension ContentViewModel {
             }
             reprojectSourceSubtitles(reason: "history_redo")
         }
-        canUndoSubtitleEdit = subtitleEditHistory.canUndo
+        canUndoSubtitleEdit = isSubtitleUndoAvailable
         canRedoSubtitleEdit = subtitleEditHistory.canRedo
         subtitleEditHistoryFocusTarget = focusTarget
         refreshSubtitleUnsavedChanges()
@@ -291,7 +299,7 @@ extension ContentViewModel {
             beforeMarkers: before,
             afterMarkers: timelineMarkers.markers
         )
-        canUndoSubtitleEdit = subtitleEditHistory.canUndo
+        canUndoSubtitleEdit = isSubtitleUndoAvailable
         canRedoSubtitleEdit = subtitleEditHistory.canRedo
     }
 
@@ -308,7 +316,7 @@ extension ContentViewModel {
             beforeSourceOverlays: overlayCommit?.beforeOverlays,
             afterSourceOverlays: overlayCommit?.afterOverlays
         )
-        canUndoSubtitleEdit = subtitleEditHistory.canUndo
+        canUndoSubtitleEdit = isSubtitleUndoAvailable
         canRedoSubtitleEdit = subtitleEditHistory.canRedo
         subtitleEditHistoryFocusTarget = nil
         refreshSubtitleUnsavedChanges()
@@ -338,7 +346,7 @@ extension ContentViewModel {
             beforeRange: beforeRange,
             afterRange: afterRange
         )
-        let nextCanUndo = subtitleEditHistory.canUndo
+        let nextCanUndo = isSubtitleUndoAvailable
         if canUndoSubtitleEdit != nextCanUndo {
             canUndoSubtitleEdit = nextCanUndo
         }
@@ -367,7 +375,7 @@ extension ContentViewModel {
         }
         syncWhisperProgressiveProtectedRanges(afterUserEditFrom: before)
         subtitleEditHistory.registerChange(before: before, after: subtitles)
-        canUndoSubtitleEdit = subtitleEditHistory.canUndo
+        canUndoSubtitleEdit = isSubtitleUndoAvailable
         canRedoSubtitleEdit = subtitleEditHistory.canRedo
         subtitleEditHistoryFocusTarget = nil
         refreshSubtitleUnsavedChanges(changedSegmentIDs: changedSegmentIDs)
@@ -413,7 +421,7 @@ extension ContentViewModel {
             beforeSourceOverlays: beforeSourceOverlays,
             afterSourceOverlays: afterSourceOverlays
         )
-        canUndoSubtitleEdit = subtitleEditHistory.canUndo
+        canUndoSubtitleEdit = isSubtitleUndoAvailable
         canRedoSubtitleEdit = subtitleEditHistory.canRedo
         subtitleEditHistoryFocusTarget = nil
         refreshSubtitleUnsavedChanges()

@@ -329,6 +329,10 @@ extension ContentViewModel {
         pendingSpeechAutoCaptionReplacement = nil
         setPlaybackActive(false)
         resetSubtitleEditHistory()
+        // A full unload ends the session the snapshot belongs to, so it can
+        // never be restored again — release its leases here rather than leak
+        // them for the lifetime of the process.
+        discardClosedEditorRestorePoint(reason: "exit_editor_session")
         resetSubtitleSaveBaseline()
         voiceInputSpeechSessionStartUptime = nil
         voiceInputSpeechLastMeterUpdateUptime = nil
@@ -353,12 +357,22 @@ extension ContentViewModel {
         let hadProject = loadedAISSProjectURL != nil || projectEditableFinalTrackURL != nil
         let hadVideo = isVideoLoaded
 
+        // Owner directive: the close must be reversible, so everything the
+        // teardown below drops is captured first. The snapshot also takes over
+        // the subtitle-file security scope, which is why `clearSelectedSrtURL()`
+        // is bypassed when a snapshot exists.
+        let restorePoint = captureSubtitleCloseRestorePoint()
+
         if whisperUserRecognitionTask != nil {
             stopWhisperRecognition()
         }
         voiceInputSpeechSessionState = nil
         voiceScriptState = VoiceScriptAuthoringState()
-        clearSelectedSrtURL()
+        if restorePoint == nil {
+            clearSelectedSrtURL()
+        } else {
+            selectedSrtURL = nil
+        }
         // Source-subtitle structure: closing the subtitles closes their raw
         // source layer too (the imported file is gone), and detaching from the
         // project below makes this a NEW project session, so the structure
@@ -384,7 +398,10 @@ extension ContentViewModel {
         isSelectedSubtitleLoopPlaybackActive = false
         resetSubtitleEditHistory()
         resetSubtitleSaveBaseline()
-        statusMessage = AppUIStrings.subtitlesClosedMessage
+        installClosedEditorRestorePoint(restorePoint, source: source)
+        statusMessage = restorePoint == nil
+            ? AppUIStrings.subtitlesClosedMessage
+            : AppUIStrings.subtitlesClosedUndoHintMessage
         logAutomation(
             "subtitles_closed_for_regeneration",
             fields: [
@@ -409,6 +426,13 @@ extension ContentViewModel {
         let waveformPeakCount = waveformPeaks.count
         let speechRangeCount = waveformSpeechRanges.count
 
+        // Owner directive: the close must be reversible. Capturing first also
+        // moves the file-video and per-source security-scoped leases into the
+        // snapshot, so the teardown below releases none of them and a restore
+        // never has to re-acquire access (re-acquisition can fail, which would
+        // turn the restore into a partial restore).
+        let restorePoint = captureVideoCloseRestorePoint()
+
         if whisperUserRecognitionTask != nil {
             stopWhisperRecognition()
         }
@@ -423,7 +447,9 @@ extension ContentViewModel {
         pendingSpeechAutoCaptionReplacement = nil
         cancelWaveformLoad(resetState: true)
         playbackController.clear()
-        selectedVideoURL?.stopAccessingSecurityScopedResource()
+        if restorePoint == nil {
+            selectedVideoURL?.stopAccessingSecurityScopedResource()
+        }
         selectedVideoURL = nil
         selectedPhotoLibraryVideoIdentifier = nil
         loadedMediaRuntimeOverrides = nil
@@ -446,7 +472,10 @@ extension ContentViewModel {
         selectedSubtitleLoopTimeRange = nil
         isSelectedSubtitleLoopPlaybackActive = false
         setPlaybackActive(false)
-        statusMessage = AppUIStrings.videoClosedMessage
+        installClosedEditorRestorePoint(restorePoint, source: source)
+        statusMessage = restorePoint == nil
+            ? AppUIStrings.videoClosedMessage
+            : AppUIStrings.videoClosedUndoHintMessage
         let selectedVideoCleared = selectedVideoURL == nil && selectedPhotoLibraryVideoIdentifier == nil
         let photoVideoCleared = selectedPhotoLibraryVideoIdentifier == nil
         let playerCleared = player == nil

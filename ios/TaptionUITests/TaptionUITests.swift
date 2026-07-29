@@ -9101,8 +9101,10 @@ final class TaptionUITests: XCTestCase {
     func testInternalSTT2ModelSurfaceIsAvailableInAutoCaptionPopup() throws {
         let app = launchAppWithStagedBetaDeviceFixture(
             extraEnvironment: [
+                // Admin mode was removed (owner 2026-07-29): the internal STT2
+                // surface now follows the compile-time build channel, so this
+                // lane no longer needs to force an in-memory override.
                 "AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0",
-                "AISS_TEST_FORCE_ADMIN_MODE": "1",
                 "TAPTION_BETA_DEVICE_TEST_PLAN": "touch_keyboard_fixture",
                 "TAPTION_BETA_DEVICE_TEST_DURATION": "60",
                 "TAPTION_BETA_DEVICE_TEST_VISUAL_SNAPSHOTS": "0"

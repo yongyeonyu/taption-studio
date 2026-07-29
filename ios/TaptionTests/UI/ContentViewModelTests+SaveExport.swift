@@ -134,8 +134,6 @@ extension ContentViewModelTests {
     }
 
     @Test func fcpxmlExportAutoSavesSRTSidecarBeforeProjectExport() async throws {
-        defer { AppEnvironment.adminModeOverride = nil }
-        AppEnvironment.adminModeOverride = true
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -171,8 +169,6 @@ extension ContentViewModelTests {
     }
 
     @Test func fcpxmlIncludeVideoReportsInProgressStateBeforePickerPresentation() async throws {
-        defer { AppEnvironment.adminModeOverride = nil }
-        AppEnvironment.adminModeOverride = true
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -215,8 +211,6 @@ extension ContentViewModelTests {
     }
 
     @Test func fcpxmlExportExcludeVideoPreparesSubtitleOnlyProjectAutomatically() async throws {
-        defer { AppEnvironment.adminModeOverride = nil }
-        AppEnvironment.adminModeOverride = true
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -243,8 +237,6 @@ extension ContentViewModelTests {
     }
 
     @Test func lumaNewProjectPreparesPackageAutomatically() async throws {
-        defer { AppEnvironment.adminModeOverride = nil }
-        AppEnvironment.adminModeOverride = true
         let directory = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

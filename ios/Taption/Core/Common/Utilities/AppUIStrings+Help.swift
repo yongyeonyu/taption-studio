@@ -57,6 +57,8 @@ extension AppUIStrings {
     static let chapterExportCloseTitle = "Close"
     /// Shared by the chapter-list menu item and the panel's own header.
     static let chapterListTitle = "Chapter List"
-    static let chapterListEmptyMessage = "No chapters yet. Add a chapter title to a marker."
+    static let chapterListEmptyMessage = "No chapters yet. A chapter is a timeline marker with a title. Add one at the playhead below, then tap the marker on the timeline to rename it."
+    static let chapterListAddAtPlayheadTitle = "Add chapter here"
+    static let chapterDefaultTitlePrefix = "Chapter"
     static let chapterCopyMenuTitle = "Copy for YouTube"
 }

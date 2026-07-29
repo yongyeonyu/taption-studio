@@ -118,6 +118,32 @@ struct ContextHelpPopupView: View {
     }
 }
 
+/// A `?` badge together with the popup it opens.
+///
+/// One self-contained unit so each of the three host widgets places a badge with
+/// a single expression and none of them has to own presentation state. The popup
+/// is presented app-modally (`fullScreenCover` + a clear presentation background)
+/// rather than as a local `.overlay`: two of the three hosts are only a few
+/// hundred points tall, so an in-place overlay would be clipped, while the clear
+/// background keeps the editor visible behind the popup's own scrim.
+struct ContextHelpBadgeOverlay: View {
+    let surface: ContextHelpBadgePolicy.Surface
+
+    @State private var isPresented = false
+
+    var body: some View {
+        ContextHelpBadgeButton(surface: surface) {
+            isPresented = true
+        }
+        .fullScreenCover(isPresented: $isPresented) {
+            ContextHelpPopupView(surface: surface) {
+                isPresented = false
+            }
+            .presentationBackground(.clear)
+        }
+    }
+}
+
 /// The `?` glyph itself.
 ///
 /// Sized from `ContextHelpBadgePolicy` (not from local literals) so the touch

@@ -156,10 +156,6 @@ final class ContentViewModel: ObservableObject {
         NSClassFromString("XCTestCase") != nil ||
         ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
     )
-    #if DEBUG
-    static var adminModeOverrideResetEnabledInTests = false
-    #endif
-
     enum SRTSaveAction: String {
         case save
         case saveAs
@@ -632,6 +628,17 @@ final class ContentViewModel: ObservableObject {
     @Published var canUndoSubtitleEdit = false
     @Published var canRedoSubtitleEdit = false
     @Published var subtitleEditHistoryFocusTarget: SubtitleEditHistoryFocusTarget?
+    /// Owner directive: closing the video or the subtitles must be undoable.
+    /// Owner (round 2): **one snapshot per kind**, so closing the video and
+    /// then the subtitles takes two undos to unwind. Newest-first, so undo
+    /// consumes them LIFO. At most one entry per `Kind`, hence at most two;
+    /// see `EditorCloseRestorePoint` for the ownership and memory contract.
+    @Published var closedEditorRestorePoints: [EditorCloseRestorePoint] = []
+    /// Last status-log bucket published per long-running operation, so a
+    /// 25-second extraction reports about ten times instead of a hundred. Plain
+    /// vars — throttle bookkeeping, never render state.
+    var statusLogProgressBucketByOperation: [String: Int] = [:]
+    var statusLogProgressRequestIDByOperation: [String: UUID] = [:]
     @Published var isSRTExportPresented = false
     @Published var isSubtitleVideoExportPickerPresented = false
     @Published var isFCPXMLExportPickerPresented = false
@@ -656,7 +663,18 @@ final class ContentViewModel: ObservableObject {
     @Published var subtitleVideoExportProgress = 0.0
     @Published var featureAccessSnapshot: FeatureAccessSnapshot
     @Published var internalBuildConfiguration: InternalBuildConfiguration?
-    @Published private(set) var showsWhisperSTT2CandidateControls: Bool
+    /// Paid app, no feature gating (owner 2026-07-29): the second auto-caption
+    /// model slot is available to every user.
+    ///
+    /// This used to be `appEnvironment.supportsInternalBuildControls`, with a
+    /// runtime fallback that opened it for verified TestFlight installs. That
+    /// meant the 2026-07-29 auto-caption model consolidation — one pooled model
+    /// list where the first pick becomes STT1 and the second becomes STT2 — was
+    /// simply absent for App Store users, because every STT2 path in
+    /// `ContentViewModel+WhisperMenuRecognition` sits behind this flag. It is a
+    /// constant now so the slot cannot be re-gated by accident; the selection
+    /// order still decides which model lands in which slot.
+    nonisolated var showsWhisperSTT2CandidateControls: Bool { true }
     @Published var subtitleStyleSettings: SubtitleStyleSettings
     @Published var editorInterfaceSettings: EditorInterfaceSettings {
         didSet {
@@ -1273,36 +1291,11 @@ final class ContentViewModel: ObservableObject {
             shouldLoadFromStore: subtitleStyleUserSettingsStore != nil
                 || ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil
         )
-        // HARD RELEASE CONTRACT: mirror app launch. A new model session always
-        // starts with admin mode disabled, so Settings must not expose Admin Mode
-        // unless the in-memory secret activation explicitly enables it later.
-        #if DEBUG
-        let shouldResetAdminMode = NSClassFromString("XCTestCase") == nil && ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil || Self.adminModeOverrideResetEnabledInTests
-        #else
-        let shouldResetAdminMode = true
-        #endif
-        if shouldResetAdminMode {
-            AppEnvironment.adminModeOverride = nil
-        }
-        #if DEBUG
-        // Test-only automation override (Dex device lane): a DEBUG internal-channel
-        // launch with AISS_TEST_FORCE_ADMIN_MODE=1 enters the internal/admin product
-        // surface so forced exports (subtitle-only VFR / burned) are available.
-        // Set before the feature snapshot / internal build config below so they
-        // see it. Compiled out of release entirely — the
-        // hard reset contract above is untouched there.
-        if appEnvironment.channel == .internalBuild,
-           ProcessInfo.processInfo.environment["AISS_TEST_FORCE_ADMIN_MODE"] == "1" {
-            AppEnvironment.adminModeOverride = true
-            AutomationLogger.shared.log(
-                "test_force_admin_mode_enabled",
-                fields: [
-                    "status": .string("ok"),
-                    "channel": .string(appEnvironment.channel.rawValue)
-                ]
-            )
-        }
-        #endif
+        // HARD RELEASE CONTRACT: admin mode (the in-memory override flipped by a
+        // hidden quadrant-tap gesture) was removed wholesale — owner 2026-07-29.
+        // There is nothing left to reset here: the internal/dev surface is keyed
+        // off the compile-time build channel alone, so an App Store build cannot
+        // reach it by any runtime path.
         let resolvedProductManager = productManager ?? ProductManager(appEnvironment: appEnvironment)
         let resolvedSubtitleEditHapticProvider = subtitleEditHapticProvider ?? DefaultHapticFeedbackProvider()
         self.previewMode = previewMode
@@ -1325,7 +1318,6 @@ final class ContentViewModel: ObservableObject {
         self.srtExportFilename = SRTExport.defaultFilename(for: nil)
         self.featureAccessSnapshot = resolvedProductManager.featureAccessSnapshot
         self.internalBuildConfiguration = resolvedProductManager.internalBuildConfiguration
-        self.showsWhisperSTT2CandidateControls = appEnvironment.supportsInternalBuildControls
         self.subtitleStyleSettings = initialSubtitleStyleSettings
         self.savedSubtitleStyleBaseline = initialSubtitleStyleSettings
         let storedEditorInterfaceSettings = editorInterfaceSettings
@@ -1430,6 +1422,29 @@ final class ContentViewModel: ObservableObject {
             queue: .main
         ) { [weak self] notification in
             guard let self = self else { return }
+            // Owner: waveform extraction is the "first few dozen seconds of
+            // nothing" the user complained about (measured 24.7s). The decode
+            // already posts throttled fractions for the waveform panel
+            // placeholder; this forwards them to the bottom status log so the
+            // wait is explained rather than silent. Cheap and bucketed — see
+            // `reportWaveformExtractionProgress`.
+            if let userInfo = notification.userInfo,
+               userInfo[WaveformAsyncLoadProgressNotification.kindKey] as? String
+                == WaveformAsyncLoadProgressNotification.progressFractionKind,
+               let fractionRequestID = userInfo[
+                WaveformAsyncLoadProgressNotification.requestIDKey
+               ] as? UUID,
+               let fraction = userInfo[
+                WaveformAsyncLoadProgressNotification.fractionKey
+               ] as? Double {
+                Task { @MainActor in
+                    self.reportWaveformExtractionProgress(
+                        requestID: fractionRequestID,
+                        fraction: fraction
+                    )
+                }
+                return
+            }
             guard let userInfo = notification.userInfo,
                   let requestID = userInfo[WaveformAsyncLoadProgressNotification.requestIDKey] as? UUID,
                   let waveform = userInfo[WaveformAsyncLoadProgressNotification.waveformKey] as? WaveformPeakResult,
@@ -2046,15 +2061,50 @@ final class ContentViewModel: ObservableObject {
         return activeSubtitleID(using: timelineDerivedState())
     }
 
+    /// Owner (2026-07-29): a silence row highlights exactly like a caption row.
+    ///
+    /// IMPORTANT!! `displayedSubtitleFrameIndex` is built over the RAW captions
+    /// only, so it reports `nil` for every frame inside a silence. Playback
+    /// already resolves against the gap-inclusive projection (the bus publishes
+    /// the silence row id at a boundary crossing), and a released timeline
+    /// scrub already leaves the silence row SELECTED — but a paused playhead
+    /// resting in a silence, or a waveform scrub into one, produced no id at
+    /// all and the editor had nothing to highlight. Fall back to the same
+    /// gap-inclusive index the highlight bus uses instead of switching the
+    /// primary lookup, so caption resolution (including the past-the-end
+    /// "last caption stays active" rule) is untouched.
     func activeSubtitleID(using cache: TimelineCache) -> UUID? {
         if isPlaying && hasPlaybackVisualActiveSubtitleState {
             return playbackVisualActiveSubtitleID
         }
-        return PlaybackSubtitleSync.resolvedActiveSubtitleID(
+        let currentFrame = activeTimelineScrubPreviewFrame ?? videoState.currentFrame
+        if let resolvedID = PlaybackSubtitleSync.resolvedActiveSubtitleID(
             in: cache.displayedSubtitleFrameIndex,
-            currentFrame: activeTimelineScrubPreviewFrame ?? videoState.currentFrame,
+            currentFrame: currentFrame,
             selectedSubtitleID: selectedSubtitleID,
             isPlaying: isPlaying
+        ) {
+            return resolvedID
+        }
+        return PlaybackSubtitleSync.activeSubtitleID(
+            in: cache.timelineSubtitleFrameIndex,
+            currentFrame: currentFrame
+        )
+    }
+
+    /// The silence the user currently sees highlighted, resolved through the
+    /// one shared `SilenceGapPlayheadPolicy` so the `I` alignment can never act
+    /// on a different row than the highlight shows.
+    func silenceGapAtPlayhead(
+        using cache: TimelineCache,
+        playheadFrame: Int
+    ) -> SilenceGapPlayheadPolicy.Resolution? {
+        SilenceGapPlayheadPolicy.resolve(
+            projectedRows: cache.timelineSubtitles,
+            activeProjection: PlaybackSubtitleSync.activeSubtitleProjection(
+                in: cache.timelineSubtitleFrameIndex,
+                currentFrame: playheadFrame
+            )
         )
     }
 
@@ -2445,36 +2495,6 @@ final class ContentViewModel: ObservableObject {
         sweepStaleTemporaryArtifactsOnceAtLaunch()
     }
 
-    func refreshWhisperSTT2DistributionAccess(
-        resolver: @escaping @Sendable () async -> Bool = {
-            await AppEnvironment.hasVerifiedTestFlightAppTransaction()
-        }
-    ) async {
-        guard !showsWhisperSTT2CandidateControls else { return }
-        let isVerifiedTestFlight = await resolver()
-        guard isVerifiedTestFlight else {
-            logAutomation(
-                "whisper_stt2_distribution_access_resolved",
-                fields: [
-                    "allowed": .bool(false),
-                    "app_channel": .string(appEnvironment.channel.rawValue),
-                    "source": .string("verified_app_transaction")
-                ]
-            )
-            return
-        }
-
-        showsWhisperSTT2CandidateControls = true
-        logAutomation(
-            "whisper_stt2_distribution_access_resolved",
-            fields: [
-                "allowed": .bool(true),
-                "app_channel": .string(appEnvironment.channel.rawValue),
-                "source": .string("verified_app_transaction")
-            ]
-        )
-    }
-
     /// Reclaims orphaned video-transcode artifacts left in the temporary workspace
     /// by a prior crashed/killed session (owner storage bloat, KPD-070 #1). Runs
     /// once per launch, off the main actor, and only removes VideoCompatibility
@@ -2507,7 +2527,7 @@ final class ContentViewModel: ObservableObject {
         if let dragSession = timelineDragSession {
             let replacedPending = pendingSpeechAutoCaptionReplacement != nil
             pendingSpeechAutoCaptionReplacement = (segments: segments, sourceLabel: sourceLabel)
-            statusMessage = "Auto Caption waiting for edit to finish"
+            statusMessage = AppUIStrings.autoCaptionWaitingForEditMessage
             logAutomation(
                 "speech_auto_caption_deferred_for_drag",
                 fields: [

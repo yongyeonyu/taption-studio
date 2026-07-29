@@ -236,7 +236,7 @@ extension ContentViewModel {
                 sourceDuration: sourceDuration,
                 sourceCodec: sourceCodec
             )
-            statusMessage = "\(sourceCodec.displayName) video detected. Transcode required before editing."
+            statusMessage = AppUIStrings.transcodeRequired(codec: sourceCodec.displayName)
             logAutomation(
                 "av1_transcode_prompt_presented",
                 fields: Self.appendingCodecRouteAutomationFields(

@@ -473,18 +473,23 @@ extension ContentViewModel {
                 }()
                 switch recoveryAction {
                 case .reportRestoredBackup:
-                    statusMessage = AppUIStrings.projectSubtitleBackupRestoredMessage
+                    // L-5: the reason was logged for machines only. The user
+                    // saw "backup restored" with no idea what went wrong.
+                    statusMessage = AppUIStrings.projectSubtitleBackupRestored(
+                        error.localizedDescription
+                    )
                 case .fallbackToSRTExport:
                     presentSRTExporter(
                         defaultFilename: SRTExport.nextSaveAsFilename(for: trackURL),
                         action: .saveAs
                     )
+                    let failureReason = error.localizedDescription
                     statusMessage = saveError.map {
                         if case .backupFailed = $0 {
-                            return AppUIStrings.projectSubtitleBackupFailedMessage
+                            return AppUIStrings.projectSubtitleBackupFailed(failureReason)
                         }
-                        return AppUIStrings.projectSubtitleSaveFailedExportMessage
-                    } ?? AppUIStrings.projectSubtitleSaveFailedExportMessage
+                        return AppUIStrings.projectSubtitleSaveFailedExport(failureReason)
+                    } ?? AppUIStrings.projectSubtitleSaveFailedExport(failureReason)
                 }
                 logAutomation(
                     "aiss_project_final_srt_save_failed",

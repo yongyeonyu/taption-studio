@@ -27,7 +27,10 @@ extension ContentViewModelTests {
         )
     }
 
-    @Test func playbackFrameDrivesActiveSubtitleAndSkipsSilenceGaps() {
+    /// Owner (2026-07-29): a silence row highlights like any other row, so a
+    /// playhead resting inside one resolves to the silence row id (the caption
+    /// PREVIEW text stays empty — silence has no text to show).
+    @Test func playbackFrameDrivesActiveSubtitleAndHighlightsSilenceGaps() {
         let model = ContentViewModel(previewMode: false)
         let first = SubtitleSegment(index: 1, start: 0, end: 1, text: "First")
         let second = SubtitleSegment(index: 2, start: 2, end: 3, text: "Second")
@@ -41,13 +44,18 @@ extension ContentViewModelTests {
             sourceName: "sync.mp4"
         )
         model.subtitles = [first, second]
+        let expectedGapID = model.timelineSubtitles.first { segment in
+            segment.isGap && abs(segment.start - 1.0) < 0.0001
+                && abs(segment.end - 2.0) < 0.0001
+        }?.id
 
         model.scrubWaveform(toFrame: 15, finished: false)
         #expect(model.activeSubtitleID == first.id)
         #expect(model.activeSubtitleText == "First")
 
         model.scrubWaveform(toFrame: 45, finished: false)
-        #expect(model.activeSubtitleID == nil)
+        #expect(expectedGapID != nil)
+        #expect(model.activeSubtitleID == expectedGapID)
         #expect(model.activeSubtitleText == "")
 
         model.scrubWaveform(toFrame: 75, finished: false)
@@ -891,11 +899,19 @@ extension ContentViewModelTests {
         model.subtitles = [first, second]
         model.selectedSubtitleID = first.id
 
+        let expectedGapID = model.timelineSubtitles.first { segment in
+            segment.isGap && abs(segment.start - 1.0) < 0.0001
+                && abs(segment.end - 2.0) < 0.0001
+        }?.id
+
         model.jumpToNextBoundary()
 
         #expect(model.videoState.currentFrame == 30)
+        // Gaps still carry no EDITABLE row, so the boundary jump clears the
+        // selection. The silence row does highlight though (owner 2026-07-29):
+        // the active id is the row under the playhead.
         #expect(model.selectedSubtitleID == nil)
-        #expect(model.activeSubtitleID == nil)
+        #expect(model.activeSubtitleID == expectedGapID)
         #expect(model.selectedSubtitleID != first.id)
     }
 

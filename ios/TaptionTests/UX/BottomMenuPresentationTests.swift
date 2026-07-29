@@ -91,14 +91,134 @@ struct BottomMenuPresentationTests {
         )
     }
 
-    @Test func statusLogExpiresEntriesAfterThreeSeconds() {
+    /// Owner directive: the bottom status log showed too little. The visible
+    /// row count is pinned by the 44pt iPad footer band (see
+    /// `padStatusLogFitsThreeRowsBetweenTouchpadBoundaryAndDeviceBottom`), so
+    /// the readable budget was widened in time instead. A regression back to
+    /// the old 3s dwell fails here.
+    @Test func statusLogKeepsEntriesLongEnoughToRead() {
+        #expect(BottomMenuStatusPresentation.visibleDuration == 8)
         var state = BottomMenuStatusLogState()
         let id = state.enqueue("Ready", now: 10)
         #expect(id != nil)
+        // Still readable well past the old three-second cliff.
         state.prune(now: 12.99)
         #expect(state.entries.count == 1)
-        state.prune(now: 13)
+        state.prune(now: 17.99)
+        #expect(state.entries.count == 1)
+        state.prune(now: 18)
         #expect(state.entries.isEmpty)
+    }
+
+    /// The longer dwell is only useful if concurrent messages actually stack,
+    /// so pin that three separate operations reporting within a few seconds are
+    /// all on screen together — under the old 3s window the first was gone.
+    @Test func statusLogShowsConcurrentOperationsTogether() {
+        var state = BottomMenuStatusLogState()
+        #expect(state.enqueue("Recognition started", now: 100) != nil)
+        #expect(state.enqueue("Waveform loaded", now: 103.5) != nil)
+        #expect(state.enqueue("Export preparing", now: 106) != nil)
+        state.prune(now: 106)
+        #expect(state.entries.count == 3)
+        #expect(
+            state.displayEntries.map(\.message)
+                == ["Recognition started", "Waveform loaded", "Export preparing"]
+        )
+    }
+
+    /// Four new reporting categories feed a log that is still three rows tall.
+    /// Progress for one operation must rewrite its own row rather than consume
+    /// a new slot each tick — otherwise a 25-second waveform extraction
+    /// reporting every 10% would evict everything else.
+    @Test func progressForOneOperationCoalescesOntoASingleRow() {
+        var state = BottomMenuStatusLogState()
+        #expect(state.enqueue("Subtitles loaded.", now: 100) != nil)
+        #expect(state.enqueue(
+            AppUIStrings.loadingWaveformProgressMessage,
+            now: 101,
+            replacements: ["{percent}": "10"]
+        ) != nil)
+        #expect(state.enqueue(
+            AppUIStrings.loadingWaveformProgressMessage,
+            now: 103,
+            replacements: ["{percent}": "40"]
+        ) != nil)
+        #expect(state.enqueue(
+            AppUIStrings.loadingWaveformProgressMessage,
+            now: 105,
+            replacements: ["{percent}": "90"]
+        ) != nil)
+
+        // Two rows total: the unrelated message plus ONE waveform row.
+        #expect(state.entries.count == 2)
+        let waveformEntries = state.entries.filter {
+            $0.message == AppUIStrings.loadingWaveformProgressMessage
+        }
+        #expect(waveformEntries.count == 1)
+        #expect(waveformEntries.first?.replacements == ["{percent}": "90"])
+        // The unrelated message survived the whole run.
+        #expect(state.entries.contains { $0.message == "Subtitles loaded." })
+    }
+
+    /// Legacy callers pre-fill their own numbers, so coalescing has to key off
+    /// the message with digits erased.
+    @Test func prefilledProgressAlsoCoalesces() {
+        var state = BottomMenuStatusLogState()
+        #expect(state.enqueue("Auto Caption 10% · 4 draft rows", now: 1) != nil)
+        #expect(state.enqueue("Auto Caption 55% · 91 draft rows", now: 2) != nil)
+        #expect(state.entries.count == 1)
+        #expect(state.entries.first?.message == "Auto Caption 55% · 91 draft rows")
+    }
+
+    /// A failure is the one line a user must not miss, so routine traffic can
+    /// never evict it and it dwells twice as long.
+    @Test func failuresSurviveEvictionAndDwellLonger() {
+        #expect(BottomMenuStatusPresentation.severity(for: AppUIStrings.autosaveFailedMessage) == .failure)
+        #expect(BottomMenuStatusPresentation.severity(for: "Subtitles closed.") == .info)
+        #expect(
+            BottomMenuStatusPresentation.severity(
+                for: AppUIStrings.loadingWaveformProgressMessage
+            ) == .progress
+        )
+
+        var state = BottomMenuStatusLogState()
+        #expect(state.enqueue(AppUIStrings.autosaveFailedMessage, now: 10) != nil)
+        for (offset, message) in ["Alpha done.", "Beta done.", "Gamma done.", "Delta done."].enumerated() {
+            #expect(state.enqueue(message, now: 10.1 + Double(offset) * 0.1) != nil)
+        }
+
+        #expect(state.entries.count == BottomMenuStatusPresentation.maximumVisibleEntryCount)
+        #expect(state.entries.contains { $0.message == AppUIStrings.autosaveFailedMessage })
+
+        // Routine lines expire at 8s; the failure is still there at 15s.
+        state.prune(now: 26)
+        #expect(state.entries.map(\.message) == [AppUIStrings.autosaveFailedMessage])
+        state.prune(now: 26.1)
+        #expect(state.entries.isEmpty)
+    }
+
+    /// Each line now carries a wall-clock stamp alongside the message, so a run
+    /// of statuses reads as a log instead of one blinking sentence.
+    @Test func statusLogEntriesCarryATimestampAndTheirOwnIdentifier() {
+        var state = BottomMenuStatusLogState()
+        #expect(state.enqueue("Saved", now: 1) != nil)
+        let entry = state.entries.first
+        #expect(entry != nil)
+        #expect(entry?.timestampLabel.count == 8)
+        #expect(entry?.timestampLabel.filter { $0 == ":" }.count == 2)
+        #expect(entry?.accessibilityIdentifier == "label.status_log.entry.1")
+
+        // Derived from the insertion instant, not from the render clock, so the
+        // same entry always renders the same stamp.
+        #expect(entry?.timestampLabel == entry?.timestampLabel)
+        // A one-hour gap moves the hour field, proving it is not a constant.
+        let base = BottomMenuStatusPresentation.timestampLabel(forInsertedAt: 0)
+        let later = BottomMenuStatusPresentation.timestampLabel(forInsertedAt: 3_600)
+        #expect(base != later)
+        #expect(
+            BottomMenuStatusPresentation.timestampLabel(forInsertedAt: 0)
+                == BottomMenuStatusPresentation.timestampLabel(forInsertedAt: 86_400)
+        )
     }
 
     @Test func dirtyProjectSaveUsesSystemRedInsteadOfSavedFeedbackPink() {

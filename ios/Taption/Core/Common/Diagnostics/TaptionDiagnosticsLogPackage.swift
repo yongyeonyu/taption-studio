@@ -99,7 +99,6 @@ enum TaptionDiagnosticsLogPackageBuilder {
             "release_version=\(AppVersion.bundleShortVersion)",
             "app_version=\(AppVersion.bundleShortVersion)",
             "build_number=\(AppVersion.bundleBuildNumber)",
-            "admin_mode=\(AppEnvironment.adminModeOverride == true)",
             "device_model=\(UIDevice.current.model)",
             "system_name=\(UIDevice.current.systemName)",
             "system_version=\(UIDevice.current.systemVersion)",

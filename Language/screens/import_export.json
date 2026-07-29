@@ -777,6 +777,19 @@
       "zho": "N/A"
     },
     {
+      "variable": "subtitleVideoExportPhotosFallbackTemplate",
+      "source": "Saving to Photos failed: {reason}. Save {filename} to Files instead.",
+      "eng": "Saving to Photos failed: {reason}. Save {filename} to Files instead.",
+      "kor": "사진 앱 저장 실패: {reason}. 대신 {filename}을(를) 파일 앱에 저장하세요.",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
       "variable": "subtitleVideoExportPreparingMessage",
       "source": "Rendering subtitle video.",
       "eng": "Rendering subtitle video.",
@@ -859,6 +872,19 @@
       "source": "Format",
       "eng": "Format",
       "kor": "포맷",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "subtitleVideoExportProgressTemplate",
+      "source": "Rendering subtitle video... {percent}%",
+      "eng": "Rendering subtitle video... {percent}%",
+      "kor": "자막 영상 렌더링 중... {percent}%",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",

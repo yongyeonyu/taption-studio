@@ -13,7 +13,7 @@ extension ContentViewModel {
         isAV1TranscodingInProgress = true
         av1TranscodingProgress = 0.01
         av1TranscodingPrompt = nil
-        statusMessage = "Preparing H.265 conversion..."
+        statusMessage = AppUIStrings.h265ConversionPreparingMessage
         logAutomation(
             "av1_transcode_started",
             fields: Self.appendingCodecRouteAutomationFields(
@@ -134,7 +134,7 @@ extension ContentViewModel {
                 if let outputURL = transcodeService.activeOutputURL {
                     try? FileManager.default.removeItem(at: outputURL)
                 }
-                self.statusMessage = "H.265 conversion failed: \(error.localizedDescription)"
+                self.statusMessage = AppUIStrings.h265ConversionFailed(error.localizedDescription)
                 self.logAutomation(
                     "av1_transcode_completed",
                     fields: Self.appendingCodecRouteAutomationFields(
@@ -247,7 +247,7 @@ extension ContentViewModel {
             }
         }
         activeAV1TranscodeService = nil
-        statusMessage = "H.265 conversion cancelled."
+        statusMessage = AppUIStrings.h265ConversionCancelledMessage
         logAutomation(
             "av1_transcode_completed",
             fields: Self.appendingCodecRouteAutomationFields(

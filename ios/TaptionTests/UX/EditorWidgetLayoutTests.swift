@@ -110,10 +110,26 @@ struct EditorWidgetLayoutTests {
         let landscapeLayout = try #require(EditorWidgetLayoutBuilder.padLandscapeLayout(for: landscapeSize))
         let portraitLayout = try #require(EditorWidgetLayoutBuilder.padPortraitIntegratedLayout(for: portraitSize))
 
-        #expect(EditorUIMode.resolve(baseMode: .padLandscape, isEditingOrRetaining: false) == .landscapeNormal)
-        #expect(EditorUIMode.resolve(baseMode: .padLandscape, isEditingOrRetaining: true) == .landscapeEditing)
-        #expect(EditorUIMode.resolve(baseMode: .padPortraitIntegrated, isEditingOrRetaining: false) == .portraitNormal)
-        #expect(EditorUIMode.resolve(baseMode: .padPortraitIntegrated, isEditingOrRetaining: true) == .portraitEditing)
+        #expect(EditorUIMode.resolve(
+            baseMode: .padLandscape,
+            isEditingOrRetaining: false,
+            isSoftwareKeyboardPresented: true
+        ) == .landscapeNormal)
+        #expect(EditorUIMode.resolve(
+            baseMode: .padLandscape,
+            isEditingOrRetaining: true,
+            isSoftwareKeyboardPresented: true
+        ) == .landscapeEditing)
+        #expect(EditorUIMode.resolve(
+            baseMode: .padPortraitIntegrated,
+            isEditingOrRetaining: false,
+            isSoftwareKeyboardPresented: true
+        ) == .portraitNormal)
+        #expect(EditorUIMode.resolve(
+            baseMode: .padPortraitIntegrated,
+            isEditingOrRetaining: true,
+            isSoftwareKeyboardPresented: true
+        ) == .portraitEditing)
 
         #expect(landscapeLayout.specs.map(\.kind) == [
             .subtitleEditor,
