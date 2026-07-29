@@ -63,6 +63,24 @@ extension EditorFrameLayout {
         )
     }
 
+    /// Spec 7 source of truth. When the normal-mode heights are known, the
+    /// waveform lane takes exactly the normal-mode lane height (scaled only if
+    /// the rendered stack ended up shorter than the resolved one, e.g. mid
+    /// keyboard animation) instead of a flat 0.38 fraction.
+    nonisolated static func landscapeEditingWaveformHeight(
+        forTimelineStackHeight timelineStackHeight: CGFloat,
+        heights: LandscapeEditingTimelineStackHeightPolicy.Heights?
+    ) -> CGFloat {
+        guard let heights else {
+            return landscapeEditingWaveformHeight(forTimelineStackHeight: timelineStackHeight)
+        }
+        let scaled = timelineStackHeight * heights.waveformFraction
+        return min(
+            max(1, scaled),
+            max(1, timelineStackHeight - LandscapeEditingTimelineStackHeightPolicy.minimumSubtitleTrackHeight)
+        )
+    }
+
     /// The percent-space approximation of the waveform-bottom line, retained only
     /// to seed the initial `videoPlayer`/`specialButtons`/`zoomWidget` percent
     /// rects. The final frames are re-anchored in `landscapeEditing(...)` to the
@@ -74,10 +92,12 @@ extension EditorFrameLayout {
                 * (landscapeEditingTimelineTopY - landscapeEditingTimelineBottomY)
     }
 
+    // Owner 2026-07-29 spec 1: the edit-mode subtitle editor panel is gone. A
+    // view-only three-line overlay on the touch widget replaces it, so the frame
+    // layout no longer reserves a `.subtitleEditor` slot at all.
     nonisolated static let landscapeEditingOrder: [EditorFrameKind] = [
         .touchpad,
         .timelineStack,
-        .subtitleEditor,
         .mainPlayback,
         .videoPlayer,
         .specialButtons,
@@ -92,8 +112,10 @@ extension EditorFrameLayout {
         topReservedHeight: CGFloat,
         keyboardHeight: CGFloat,
         videoStartX: CGFloat? = nil,
-        videoBottomY: CGFloat? = nil,
-        sourceAspectRatio: CGFloat? = nil
+        timelineStackBottomY: CGFloat? = nil,
+        sourceAspectRatio: CGFloat? = nil,
+        timelineStackHeights: LandscapeEditingTimelineStackHeightPolicy.Heights? = nil,
+        controlColumnOnLeading: Bool = false
     ) -> EditorFrameLayout? {
         guard keyboardHeight > 80,
               containerSize.width > 1,
@@ -105,49 +127,84 @@ extension EditorFrameLayout {
             topReservedHeight + 1,
             containerSize.height - keyboardHeight - landscapeEditingKeyboardSafetyInset
         )
-        let resolvedVideoStartX: CGFloat
-        if let videoStartX {
-            resolvedVideoStartX = clampedLandscapeEditingVideoStartX(videoStartX)
-        } else if let sourceAspectRatio {
-            resolvedVideoStartX = landscapeEditingAspectMatchedVideoStartX(
-                containerSize: containerSize,
+        let frameHeight = max(1, keyboardTopY - topReservedHeight)
+
+        // Spec 7: the stack is sized in POINTS from the normal-mode surfaces and
+        // only then expressed as the percent the frame maker consumes. Spec 6
+        // vertical: a "ㄴ" drag overrides that bottom, moving ruler / clip /
+        // subtitle segments / global canvas / video together.
+        let defaultStackHeight = timelineStackHeights.map { min($0.totalHeight, frameHeight) }
+            ?? (landscapeEditingTimelineStackHeightPercent / 100) * frameHeight
+        let resolvedStackBottomY = timelineStackBottomY.map {
+            LandscapeEditingTimelineStackHeightPolicy.clampedTimelineStackBottomY(
+                $0,
                 frameTopY: topReservedHeight,
-                keyboardTopY: keyboardTopY,
-                sourceAspectRatio: sourceAspectRatio
+                keyboardTopY: keyboardTopY
             )
-        } else {
-            resolvedVideoStartX = landscapeEditingDefaultVideoStartX
-        }
+        } ?? (topReservedHeight + defaultStackHeight)
+        let resolvedStackHeight = max(1, resolvedStackBottomY - topReservedHeight)
+        // Keep the legacy percent EXACT when neither override is present, so the
+        // pre-spec-7 fallback contract stays bit-identical instead of drifting
+        // by a float epsilon through the point round-trip.
+        let timelineBottomPercent = (timelineStackHeights == nil && timelineStackBottomY == nil)
+            ? landscapeEditingTimelineBottomY
+            : max(0, min(100, 100 - (resolvedStackHeight / frameHeight) * 100))
+
+        // Spec 6 horizontal ceiling / owner "무레터박스": the widest the stage may
+        // ever be is the letterbox-free width for the resolved stack height.
+        let aspectRatio = EditorWidgetLayoutBuilder.resolvedPadLandscapeVideoAspectRatio(
+            sourceAspectRatio
+        )
+        let aspectMatchedVideoStartX = LandscapeEditingTimelineStackHeightPolicy
+            .aspectMatchedVideoTrailingEdgePercent(
+                timelineStackHeight: resolvedStackHeight,
+                containerWidth: containerSize.width,
+                aspectRatio: aspectRatio
+            )
+        let maximumVideoStartX = resolvedLandscapeEditingMaximumVideoStartX(
+            aspectMatchedVideoStartX: aspectMatchedVideoStartX,
+            containerWidth: containerSize.width
+        )
+        let resolvedVideoStartX = clampedLandscapeEditingVideoStartX(
+            videoStartX ?? aspectMatchedVideoStartX,
+            maximumVideoStartX: maximumVideoStartX
+        )
         let base = make(
             containerSize: containerSize,
             frameTopY: topReservedHeight,
             keyboardTopY: keyboardTopY,
-            percentRects: landscapeEditingPercentRects(forVideoStartX: resolvedVideoStartX),
+            percentRects: landscapeEditingPercentRects(
+                forVideoStartX: resolvedVideoStartX,
+                timelineBottomY: timelineBottomPercent,
+                controlColumnOnLeading: controlColumnOnLeading
+            ),
             orderedKinds: landscapeEditingOrder
         )
-        return anchoringVideoAndControlColumnToTimelineBottom(
-            base,
-            videoBottomY: videoBottomY
-        )
+        return anchoringVideoAndControlColumnToTimelineBottom(base)
     }
 
-    /// The software-keyboard edit-mode default uses the complete timeline stack
-    /// as the video stage's vertical guide: the video content begins on the same
-    /// top line as the ruler/waveform and ends on the same bottom line as the
-    /// subtitle/global-canvas stack. A user drag may still override that bottom.
-    /// The subtitle editor begins immediately below the resolved video bottom,
-    /// while the right zoom/special column stays below the same timeline stack.
+    /// Percent height of the timeline stack when no normal-mode heights are
+    /// supplied. Retained as the pre-spec-7 fallback only.
+    nonisolated static var landscapeEditingTimelineStackHeightPercent: CGFloat {
+        100 - landscapeEditingTimelineBottomY
+    }
+
+    /// The software-keyboard edit-mode video stage uses the complete timeline
+    /// stack as its vertical guide: the video content begins on the same top
+    /// line as the ruler/waveform and ends on the same bottom line as the
+    /// subtitle/global-canvas stack, so its height IS the stack height and a 16:9
+    /// width can never letterbox. The zoom/special column stays below that same
+    /// stack bottom.
+    ///
+    /// Owner 2026-07-29 spec 6: the video no longer has an independent bottom.
+    /// Dragging the "ㄴ" handle vertically moves the stack bottom, and this pass
+    /// carries the video with it — that is what "세그먼트 뭉치를 최소화 해서 터치
+    /// 위젯 영역 늘리기" means geometrically.
     nonisolated static func anchoringVideoAndControlColumnToTimelineBottom(
-        _ layout: EditorFrameLayout,
-        videoBottomY: CGFloat? = nil
+        _ layout: EditorFrameLayout
     ) -> EditorFrameLayout {
         guard let timeline = layout.slot(for: .timelineStack) else { return layout }
         let timelineBottomY = timeline.frame.maxY
-        let resolvedVideoBottomY = clampedLandscapeEditingVideoBottomY(
-            videoBottomY ?? timelineBottomY,
-            frameTopY: layout.frameTopY,
-            keyboardTopY: layout.keyboardTopY
-        )
         let zoomHeight = max(1, (landscapeEditingZoomWidgetHeight / 100) * layout.frameHeight)
         let keyboardTopY = layout.keyboardTopY
         let adjustedSlots = layout.slots.map { slot -> EditorFrameSlot in
@@ -161,18 +218,7 @@ extension EditorFrameLayout {
                         x: slot.frame.minX,
                         y: top,
                         width: slot.frame.width,
-                        height: max(1, resolvedVideoBottomY - top)
-                    )
-                )
-            case .subtitleEditor:
-                return EditorFrameSlot(
-                    kind: slot.kind,
-                    percentRect: slot.percentRect,
-                    frame: CGRect(
-                        x: slot.frame.minX,
-                        y: resolvedVideoBottomY,
-                        width: slot.frame.width,
-                        height: max(1, keyboardTopY - resolvedVideoBottomY)
+                        height: max(1, timelineBottomY - top)
                     )
                 )
             case .zoomWidget:
@@ -211,37 +257,48 @@ extension EditorFrameLayout {
     }
 
     nonisolated static func landscapeEditingPercentRects(
-        forVideoStartX videoStartX: CGFloat
+        forVideoStartX videoStartX: CGFloat,
+        timelineBottomY: CGFloat = landscapeEditingTimelineBottomY,
+        controlColumnOnLeading: Bool = false
     ) -> [EditorFrameKind: EditorFramePercentRect] {
-        let videoStartX = clampedLandscapeEditingVideoStartX(videoStartX)
-        let controlMinX: CGFloat = 50 - landscapeEditingControlRailWidth
-        let touchpadMinX = videoStartX
-        // The touch surface owns the complete horizontal lane. Zoom/special
-        // controls are overlays on its trailing edge, so no interior divider
-        // or dead strip can appear between the pad and those controls.
+        // The caller has already applied the spec-6 aspect ceiling. Re-applying
+        // the legacy `landscapeEditingMaximumVideoStartX` (-20) constant here
+        // would cut the letterbox-free 16:9 width back down and re-introduce the
+        // black bars the owner asked to remove, so this pass only enforces the
+        // structural bounds: never past the leading edge, and always leave the
+        // control rail's width for the timeline stack.
+        let videoStartX = min(
+            max(videoStartX, landscapeEditingMinimumVideoStartX),
+            50 - landscapeEditingControlRailWidth
+        )
+        // Spec 8: the zoom/special column follows the same
+        // `trackpadToolColumnSide` flip normal mode uses, so the view-only
+        // subtitle overlay can be pinned to the opposite side by construction.
+        let controlMinX: CGFloat = controlColumnOnLeading
+            ? -50
+            : 50 - landscapeEditingControlRailWidth
+        let controlMaxX: CGFloat = controlColumnOnLeading
+            ? -50 + landscapeEditingControlRailWidth
+            : 50
+        // Spec 1 + 5: with the subtitle editor panel removed, nothing occupies
+        // the leading rail below the video, so the touch widget owns the whole
+        // width from the stack bottom down to the keyboard. Zoom/special
+        // controls remain overlays on one of its edges.
+        let touchpadMinX: CGFloat = -50
         let touchpadMaxX: CGFloat = 50
         let touchpadCenterX = (touchpadMinX + touchpadMaxX) / 2
         return [
-            // The touchpad reaches the global-segment bottom. This removes the
-            // dead strip above it while the centered transport remains an
-            // independent overlay in its reserved slot.
             .touchpad: EditorFramePercentRect(
                 minX: touchpadMinX,
                 maxX: touchpadMaxX,
                 minY: 0,
-                maxY: landscapeEditingTimelineBottomY
+                maxY: timelineBottomY
             ),
             .timelineStack: EditorFramePercentRect(
                 minX: videoStartX,
                 maxX: 50,
-                minY: landscapeEditingTimelineBottomY,
+                minY: timelineBottomY,
                 maxY: landscapeEditingTimelineTopY
-            ),
-            .subtitleEditor: EditorFramePercentRect(
-                minX: -50,
-                maxX: videoStartX,
-                minY: 0,
-                maxY: landscapeEditingSegmentStripTopY
             ),
             .mainPlayback: EditorFramePercentRect(
                 minX: touchpadCenterX - landscapeEditingMainPlaybackHalfWidth,
@@ -249,27 +306,26 @@ extension EditorFrameLayout {
                 minY: 0,
                 maxY: landscapeEditingMainPlaybackMaxY
             ),
-            // Left-anchored 16:9 player. The mirrored bottom-right ㄴ handle
-            // changes this trailing edge and the subtitle editor width together.
+            // Left-anchored player spanning exactly the timeline-stack height.
+            // The mirrored bottom-right ㄴ handle moves this trailing edge, but
+            // never past the letterbox-free width for that height.
             .videoPlayer: EditorFramePercentRect(
                 minX: -50,
                 maxX: videoStartX,
-                minY: landscapeEditingSegmentStripTopY,
+                minY: timelineBottomY,
                 maxY: 100
             ),
-            // The complete zoom/special column begins below the global segment
-            // strip. It no longer overlays either the waveform or segment rail.
             .specialButtons: EditorFramePercentRect(
                 minX: controlMinX,
-                maxX: 50,
+                maxX: controlMaxX,
                 minY: 0,
-                maxY: landscapeEditingTimelineBottomY - landscapeEditingZoomWidgetHeight
+                maxY: timelineBottomY - landscapeEditingZoomWidgetHeight
             ),
             .zoomWidget: EditorFramePercentRect(
                 minX: controlMinX,
-                maxX: 50,
-                minY: landscapeEditingTimelineBottomY - landscapeEditingZoomWidgetHeight,
-                maxY: landscapeEditingTimelineBottomY
+                maxX: controlMaxX,
+                minY: timelineBottomY - landscapeEditingZoomWidgetHeight,
+                maxY: timelineBottomY
             )
         ]
     }
@@ -300,11 +356,41 @@ extension EditorFrameLayout {
     }
 
     nonisolated static func clampedLandscapeEditingVideoStartX(_ value: CGFloat) -> CGFloat {
-        min(
-            max(value, landscapeEditingMinimumVideoStartX),
-            landscapeEditingMaximumVideoStartX
+        clampedLandscapeEditingVideoStartX(
+            value,
+            maximumVideoStartX: landscapeEditingMaximumVideoStartX
         )
     }
+
+    nonisolated static func clampedLandscapeEditingVideoStartX(
+        _ value: CGFloat,
+        maximumVideoStartX: CGFloat
+    ) -> CGFloat {
+        let upperBound = max(landscapeEditingMinimumVideoStartX, maximumVideoStartX)
+        return min(max(value, landscapeEditingMinimumVideoStartX), upperBound)
+    }
+
+    /// Spec 6: "좌우로 가능한데 비디오의 가로폭 이상 늘릴 수 없음".
+    ///
+    /// The stage may grow up to the letterbox-free width for the current stack
+    /// height, and no further. A second floor keeps the centred transport from
+    /// being squeezed out on narrow landscape canvases: the touch widget spans
+    /// the whole width now, so this only binds on genuinely tiny canvases.
+    nonisolated static func resolvedLandscapeEditingMaximumVideoStartX(
+        aspectMatchedVideoStartX: CGFloat,
+        containerWidth: CGFloat
+    ) -> CGFloat {
+        guard containerWidth > 1 else { return landscapeEditingMaximumVideoStartX }
+        let transportReservedPercent =
+            (landscapeEditingMainPlaybackReservedWidth / containerWidth) * 100
+        let transportCeiling = 50 - transportReservedPercent
+        return min(aspectMatchedVideoStartX, max(landscapeEditingMinimumVideoStartX, transportCeiling))
+    }
+
+    /// Mirrors `landscapeEditingMainPlaybackFrameView`'s reserved transport
+    /// width (9 buttons at the 0.7 scale). Kept here so the width ceiling and
+    /// the rendered transport cannot disagree.
+    nonisolated static let landscapeEditingMainPlaybackReservedWidth: CGFloat = 646 * 0.7
 
     nonisolated static func clampedLandscapeEditingVideoBottomY(
         _ value: CGFloat,

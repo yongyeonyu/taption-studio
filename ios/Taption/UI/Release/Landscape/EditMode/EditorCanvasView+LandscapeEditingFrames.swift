@@ -87,9 +87,13 @@ extension EditorCanvasView {
     func landscapeEditingFrameSurface(
         layout: EditorFrameLayout,
         specs: [EditorWidgetSpec],
-        containerHeight: CGFloat
+        containerHeight: CGFloat,
+        timelineStackHeights: LandscapeEditingTimelineStackHeightPolicy.Heights? = nil
     ) -> some View {
-        let renderedSpecs = landscapeEditingRenderedSpecs(from: layout)
+        let renderedSpecs = landscapeEditingRenderedSpecs(
+            from: layout,
+            timelineStackHeights: timelineStackHeights
+        )
         let timelineContext = timelinePresentationContext(
             editorUIMode: .landscapeEditing,
             padLandscapeLayout: nil,
@@ -104,25 +108,39 @@ extension EditorCanvasView {
             EditorFrameHostView(layout: layout) { slot in
                 switch slot.kind {
                 case .touchpad:
-                    TimelineLandscapeEditingTouchpadFrameView(
-                        context: timelineContext,
-                        callbacks: callbacks
-                    )
+                    // Owner spec 1/8: the view-only three-line subtitle overlay
+                    // rides the TOP of the touch widget, opposite the special
+                    // column. It never takes a touch, so the pad below keeps
+                    // every gesture it had.
+                    ZStack(alignment: .topLeading) {
+                        TimelineLandscapeEditingTouchpadFrameView(
+                            context: timelineContext,
+                            callbacks: callbacks
+                        )
+
+                        EditModeSubtitleOverlayView(
+                            subtitles: timelineContext.subtitles,
+                            subtitlesRevision: timelineContext.subtitlesRevision,
+                            editingSubtitleID: timelineContext.editingSubtitleID,
+                            selectedSubtitleID: timelineContext.selectedSubtitleID,
+                            activeSubtitleID: timelineContext.activeSubtitleID,
+                            fps: timelineContext.videoState.normalizedFPS
+                        )
+                        // Spec 10 budget: skip the body entirely unless the
+                        // resolved window identity actually changed.
+                        .equatable()
+                    }
                 case .timelineStack:
                     landscapeEditingTimelineStackFrameView(
                         context: timelineContext,
-                        callbacks: callbacks
+                        callbacks: callbacks,
+                        timelineStackHeights: timelineStackHeights
                     )
                 case .subtitleEditor:
-                    widgetView(
-                        for: .subtitleEditor,
-                        editorUIMode: .landscapeEditing,
-                        padLandscapeLayout: nil,
-                        specs: specs,
-                        renderedSpecs: renderedSpecs,
-                        topReservedHeight: 0,
-                        containerHeight: containerHeight
-                    )
+                    // Removed by owner spec 1. `landscapeEditingOrder` no longer
+                    // emits this slot; the branch stays only to keep the switch
+                    // exhaustive over `EditorFrameKind`.
+                    EmptyView()
                 case .mainPlayback:
                     landscapeEditingMainPlaybackFrameView(layout: layout)
                 case .videoPlayer:
@@ -195,9 +213,15 @@ extension EditorCanvasView {
         }
     }
 
-    private func landscapeEditingRenderedSpecs(from layout: EditorFrameLayout) -> [EditorWidgetSpec] {
+    private func landscapeEditingRenderedSpecs(
+        from layout: EditorFrameLayout,
+        timelineStackHeights: LandscapeEditingTimelineStackHeightPolicy.Heights?
+    ) -> [EditorWidgetSpec] {
         let timelineFrame = layout.slot(for: .timelineStack)?.frame ?? .zero
-        let waveformHeight = landscapeEditingWaveformHeight(for: timelineFrame.height)
+        let waveformHeight = landscapeEditingWaveformHeight(
+            for: timelineFrame.height,
+            heights: timelineStackHeights
+        )
         let waveformFrame = CGRect(
             x: timelineFrame.minX,
             y: timelineFrame.minY,
@@ -212,7 +236,6 @@ extension EditorCanvasView {
         )
 
         return [
-            EditorWidgetSpec(kind: .subtitleEditor, frame: layout.slot(for: .subtitleEditor)?.frame ?? .zero),
             EditorWidgetSpec(kind: .videoPlayer, frame: layout.slot(for: .videoPlayer)?.frame ?? .zero),
             EditorWidgetSpec(kind: .waveform, frame: waveformFrame),
             EditorWidgetSpec(kind: .subtitleSegments, frame: subtitleSegmentsFrame),
@@ -220,19 +243,29 @@ extension EditorCanvasView {
         ]
     }
 
-    private func landscapeEditingWaveformHeight(for timelineStackHeight: CGFloat) -> CGFloat {
+    private func landscapeEditingWaveformHeight(
+        for timelineStackHeight: CGFloat,
+        heights: LandscapeEditingTimelineStackHeightPolicy.Heights?
+    ) -> CGFloat {
         // Single source of truth shared with the frame re-anchoring pass so the
         // video-widget bottom equals this rendered waveform bottom exactly.
-        EditorFrameLayout.landscapeEditingWaveformHeight(forTimelineStackHeight: timelineStackHeight)
+        EditorFrameLayout.landscapeEditingWaveformHeight(
+            forTimelineStackHeight: timelineStackHeight,
+            heights: heights
+        )
     }
 
     @ViewBuilder
     private func landscapeEditingTimelineStackFrameView(
         context: TimelinePresentationContext,
-        callbacks: TimelineInteractionCallbacks
+        callbacks: TimelineInteractionCallbacks,
+        timelineStackHeights: LandscapeEditingTimelineStackHeightPolicy.Heights?
     ) -> some View {
         GeometryReader { proxy in
-            let waveformHeight = landscapeEditingWaveformHeight(for: proxy.size.height)
+            let waveformHeight = landscapeEditingWaveformHeight(
+                for: proxy.size.height,
+                heights: timelineStackHeights
+            )
             let subtitleSegmentsHeight = max(1, proxy.size.height - waveformHeight)
             // Absolute invariant: ruler, waveform, subtitle segments, the
             // global-canvas bounds, and the shared playhead overlay all inherit
@@ -353,14 +386,33 @@ extension EditorCanvasView {
         targetVideoBottomY: CGFloat,
         layout: EditorFrameLayout
     ) {
-        let clampedVideoStartX = EditorFrameLayout
-            .clampedLandscapeEditingVideoStartX(targetVideoStartX)
-        let clampedVideoBottomY = EditorFrameLayout
-            .clampedLandscapeEditingVideoBottomY(
+        // Owner spec 6: the vertical axis now moves the WHOLE segment cluster
+        // (ruler, clip segments, subtitle segments, global canvas) and the video
+        // with it, so minimising the cluster grows the touch widget. The
+        // horizontal axis is capped at the letterbox-free 16:9 width for the
+        // resulting cluster height.
+        let clampedTimelineStackBottomY = LandscapeEditingTimelineStackHeightPolicy
+            .clampedTimelineStackBottomY(
                 targetVideoBottomY,
                 frameTopY: layout.frameTopY,
                 keyboardTopY: layout.keyboardTopY
             )
+        let aspectMatchedVideoStartX = LandscapeEditingTimelineStackHeightPolicy
+            .aspectMatchedVideoTrailingEdgePercent(
+                timelineStackHeight: max(1, clampedTimelineStackBottomY - layout.frameTopY),
+                containerWidth: layout.containerSize.width,
+                aspectRatio: EditorWidgetLayoutBuilder.resolvedPadLandscapeVideoAspectRatio(
+                    loadedVideoSourceAspectRatio
+                )
+            )
+        let clampedVideoStartX = EditorFrameLayout.clampedLandscapeEditingVideoStartX(
+            targetVideoStartX,
+            maximumVideoStartX: EditorFrameLayout.resolvedLandscapeEditingMaximumVideoStartX(
+                aspectMatchedVideoStartX: aspectMatchedVideoStartX,
+                containerWidth: layout.containerSize.width
+            )
+        )
+        let clampedVideoBottomY = clampedTimelineStackBottomY
         if let activeLandscapeEditingVideoStartX,
            let activeLandscapeEditingVideoBottomY,
            abs(activeLandscapeEditingVideoStartX - clampedVideoStartX) <= 0.02,

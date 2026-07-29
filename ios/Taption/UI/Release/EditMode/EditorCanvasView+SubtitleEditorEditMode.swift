@@ -488,7 +488,7 @@ extension EditorCanvasView {
                     return
                 }
                 DispatchQueue.main.async {
-                    if source == "keyboard_f2" {
+                    if EditModeTextEditingSurfaceRoutePolicy.routesToTimelineSegment(source: source) {
                         beginTimelineSubtitleTextEditing(
                             createdID,
                             syncPlayback: false,
@@ -505,7 +505,7 @@ extension EditorCanvasView {
                     }
                 }
             } else if let segmentAtPlayhead {
-                if source == "keyboard_f2" {
+                if EditModeTextEditingSurfaceRoutePolicy.routesToTimelineSegment(source: source) {
                     beginTimelineSubtitleTextEditing(
                         segmentAtPlayhead.id,
                         syncPlayback: false,
@@ -523,7 +523,7 @@ extension EditorCanvasView {
             } else if let selectedID = selectedSubtitleID {
                 // Playhead outside the subtitle span — the auto-selected
                 // first/last row is the target.
-                if source == "keyboard_f2" {
+                if EditModeTextEditingSurfaceRoutePolicy.routesToTimelineSegment(source: source) {
                     beginTimelineSubtitleTextEditing(
                         selectedID,
                         syncPlayback: false,
