@@ -213,6 +213,154 @@ struct NLEClipCutBoundaryDeleteArmingPolicyTests {
         )
     }
 
+    // MARK: - Build 664: the ✕ must never own a touch it cannot finish
+
+    /// Owner build 664 ("클립을 컷 한다음에 멈춤"): 20 grabs in 47 s were logged
+    /// `nle_clip_cut_boundary_delete_ignored / touch_became_drag` while the
+    /// timeline never moved. Cancelling the merge is not releasing the touch —
+    /// a `UIControl` owns the gesture it accepts. The tap verdict therefore
+    /// belongs to the clip rail, which also owns the drag.
+    @Test func clipRailTapOnTheTrailingSeamResolvesThatSeam() {
+        #expect(
+            NLEClipCutBoundaryMergeDisplayPolicy.tappedSeamFrame(
+                localX: 200,
+                localY: 8,
+                visualWidth: 200,
+                timelineStartFrame: 900,
+                timelineEndFrame: 1_543,
+                hasLeadingSeamControl: false,
+                hasTrailingSeamControl: true
+            ) == 1_543
+        )
+        // The ✕ box straddles the boundary: the right half lands on the NEXT
+        // clip, whose leading edge is the same seam.
+        #expect(
+            NLEClipCutBoundaryMergeDisplayPolicy.tappedSeamFrame(
+                localX: 6,
+                localY: 8,
+                visualWidth: 300,
+                timelineStartFrame: 1_543,
+                timelineEndFrame: 2_100,
+                hasLeadingSeamControl: true,
+                hasTrailingSeamControl: false
+            ) == 1_543
+        )
+    }
+
+    @Test func clipBodyTapsNeverResolveASeam() {
+        // Horizontally away from either boundary: plain select/seek.
+        #expect(
+            NLEClipCutBoundaryMergeDisplayPolicy.tappedSeamFrame(
+                localX: 120,
+                localY: 8,
+                visualWidth: 200,
+                timelineStartFrame: 900,
+                timelineEndFrame: 1_543,
+                hasLeadingSeamControl: true,
+                hasTrailingSeamControl: true
+            ) == nil
+        )
+        // Right X, but below the 26pt ✕ box at the top of the 34pt rail.
+        #expect(
+            NLEClipCutBoundaryMergeDisplayPolicy.tappedSeamFrame(
+                localX: 200,
+                localY: 30,
+                visualWidth: 200,
+                timelineStartFrame: 900,
+                timelineEndFrame: 1_543,
+                hasLeadingSeamControl: false,
+                hasTrailingSeamControl: true
+            ) == nil
+        )
+        // A boundary with no ✕ (independent-import seam) stays a body tap.
+        #expect(
+            NLEClipCutBoundaryMergeDisplayPolicy.tappedSeamFrame(
+                localX: 200,
+                localY: 8,
+                visualWidth: 200,
+                timelineStartFrame: 900,
+                timelineEndFrame: 1_543,
+                hasLeadingSeamControl: false,
+                hasTrailingSeamControl: false
+            ) == nil
+        )
+        #expect(
+            NLEClipCutBoundaryMergeDisplayPolicy.tappedSeamFrame(
+                localX: .nan,
+                localY: 8,
+                visualWidth: 200,
+                timelineStartFrame: 900,
+                timelineEndFrame: 1_543,
+                hasLeadingSeamControl: true,
+                hasTrailingSeamControl: true
+            ) == nil
+        )
+    }
+
+    @Test func seamDeleteControlTakesNoTouchesAtAll() throws {
+        let stripSource = try sourceText("Taption/UI/Release/NLEClipStripView.swift")
+        let hitTestSource = try sourceSlice(
+            in: stripSource,
+            from: "override func point(inside point: CGPoint, with event: UIEvent?) -> Bool",
+            to: "// MARK: - Tap classification"
+        )
+        // Unconditional pass-through. An arming-gated `true` is exactly what
+        // swallowed the owner's drags once the grace expired.
+        #expect(hitTestSource.contains("return false"))
+        #expect(hitTestSource.contains("isDeleteArmed") == false)
+        #expect(hitTestSource.contains("return true") == false)
+
+        let controlSource = try sourceSlice(
+            in: stripSource,
+            from: "private func cutBoundaryDeleteControl(",
+            to: "private func cutBoundarySeamDeleteTarget("
+        )
+        #expect(controlSource.contains(".allowsHitTesting(false)"))
+    }
+
+    @Test func clipRailTapRoutesTheSeamMergeBeforeSelectAndSeek() throws {
+        let stripSource = try sourceText("Taption/UI/Release/NLEClipStripView.swift")
+        let tapSource = try sourceSlice(
+            in: stripSource,
+            from: "SpatialTapGesture()",
+            to: ".highPriorityGesture(clipMoveDragGesture("
+        )
+        // The exact binding form, not just the symbol: a disabled condition
+        // (`if false, let ...`) would keep the call text and the ordering while
+        // silently returning every seam tap to select/seek.
+        let seamRoute = try #require(
+            tapSource.range(of: "if let seamFrame = cutBoundarySeamDeleteTarget(")
+        )
+        let selectRoute = try #require(tapSource.range(of: "onSelectClip(block.id)"))
+        #expect(seamRoute.lowerBound < selectRoute.lowerBound)
+        #expect(tapSource.contains("onDeleteCutBoundary(seamFrame)"))
+
+        let targetSource = try sourceSlice(
+            in: stripSource,
+            from: "private func cutBoundarySeamDeleteTarget(",
+            to: "private func clipButton("
+        )
+        #expect(targetSource.contains("NLEClipCutBoundaryMergeDisplayPolicy.tappedSeamFrame("))
+        // The post-cut grace still blocks the tap that follows a cut.
+        #expect(
+            targetSource.contains(
+                "guard NLEClipCutBoundaryDeleteArmingStore.shared.isDeleteArmed("
+            )
+        )
+    }
+
+    @Test func playheadPriorityCopyIsPaintOnly() throws {
+        let overlaySource = try sourceText(
+            "Taption/UI/Release/TimelinePlayheadOverlayComponents.swift"
+        )
+        let copySource = try sourceSlice(
+            in: overlaySource,
+            from: "ForEach(priorityBoundaryTargets) { target in",
+            to: "private func cutBoundaryDeletePriorityTargets("
+        )
+        #expect(copySource.contains(".allowsHitTesting(false)"))
+    }
+
     private func sourceText(_ path: String) throws -> String {
         let iosRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()

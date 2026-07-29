@@ -122,4 +122,41 @@ nonisolated enum NLEClipCutBoundaryMergeDisplayPolicy {
             height: deleteControlHitSize
         )
     }
+
+    /// Build 664: which seam a CLIP-RAIL tap landed on.
+    ///
+    /// The ✕ glyph is paint only — a `UIControl` that accepted the touch owned
+    /// the whole gesture and could never hand a drag back to the timeline. The
+    /// clip rail underneath now owns the touch and asks this for the tap
+    /// verdict, so tap → merge and drag → timeline come from one arbiter.
+    ///
+    /// `localX`/`localY` are in the tapped clip button's local space (origin at
+    /// the rail's top-leading corner, width `visualWidth`, the rail's height).
+    /// Both boundaries are considered because the 26pt ✕ box straddles the
+    /// seam: its left half lies on the left clip, its right half on the right
+    /// clip. Returns `nil` for a clip-body tap, which keeps select/seek.
+    ///
+    /// Pure geometry: the post-cut grace gate stays with the arming store.
+    static func tappedSeamFrame(
+        localX: CGFloat,
+        localY: CGFloat,
+        visualWidth: CGFloat,
+        timelineStartFrame: Int,
+        timelineEndFrame: Int,
+        hasLeadingSeamControl: Bool,
+        hasTrailingSeamControl: Bool
+    ) -> Int? {
+        guard localX.isFinite, localY.isFinite, visualWidth.isFinite else {
+            return nil
+        }
+        let half = deleteControlHitSize / 2
+        guard abs(localY - deleteControlCenterYOffset) <= half else { return nil }
+        if hasTrailingSeamControl, abs(localX - visualWidth) <= half {
+            return timelineEndFrame
+        }
+        if hasLeadingSeamControl, localX >= -half, localX <= half {
+            return timelineStartFrame
+        }
+        return nil
+    }
 }
