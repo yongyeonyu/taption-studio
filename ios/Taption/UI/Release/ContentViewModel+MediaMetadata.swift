@@ -44,7 +44,9 @@ extension ContentViewModel {
             // metadata lands; restage after this reset so the staged marker
             // popup state (663 4-B) survives metadata arrival. No-op outside
             // TAPTION_BETA_DEVICE_TEST runs.
+            #if DEBUG
             stageBetaDeviceTestMarkersIfNeeded(reason: "video_metadata_reset")
+            #endif
             logAutomation(
                 "cut_boundary_candidate_store_updated",
                 fields: [
