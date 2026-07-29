@@ -117,11 +117,27 @@ nonisolated enum TimelineSegmentVectorSurfacePlan {
         let topY: CGFloat
         let height: CGFloat
 
-        func geometry(startFrame: Int, endFrame: Int) -> Geometry {
+        /// The two projected edges of one frame-domain segment.
+        ///
+        /// IMPORTANT!! This is the single arithmetic definition of subtitle
+        /// placement. `geometry(startFrame:endFrame:)` and the whole-document
+        /// flat pass (`TimelineSegmentFlatGeometryBuffer.project`) both call it,
+        /// so the object-walking and flat-array producers are bit-identical by
+        /// construction rather than by convention.
+        func edgeX(
+            startFrame: Int,
+            endFrame: Int
+        ) -> (minimumX: CGFloat, maximumX: CGFloat) {
             let lower = min(totalFrames, max(0, startFrame))
             let upper = min(totalFrames, max(lower, endFrame))
-            let minimumX = contentOffsetX + transform.contentX(forFrame: lower)
-            let maximumX = contentOffsetX + transform.contentX(forFrame: upper)
+            return (
+                contentOffsetX + transform.contentX(forFrame: lower),
+                contentOffsetX + transform.contentX(forFrame: upper)
+            )
+        }
+
+        /// Screen geometry for a pair of already-projected edges.
+        func geometry(minimumX: CGFloat, maximumX: CGFloat) -> Geometry {
             let rect = CGRect(
                 x: minimumX,
                 y: topY,
@@ -131,6 +147,14 @@ nonisolated enum TimelineSegmentVectorSurfacePlan {
             return Geometry(
                 screenRect: rect,
                 isVisible: rect.intersects(visibleBounds)
+            )
+        }
+
+        func geometry(startFrame: Int, endFrame: Int) -> Geometry {
+            let edges = edgeX(startFrame: startFrame, endFrame: endFrame)
+            return geometry(
+                minimumX: edges.minimumX,
+                maximumX: edges.maximumX
             )
         }
 

@@ -3557,11 +3557,200 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         }
     }
 
+    /// Owner directive (2026-07-29): below the density threshold the lane shows
+    /// one shaded strip instead of hundreds of individual blocks.
+    ///
+    /// IMPORTANT!! The strip is a **frame-space** texture: texel `i` is band `i`,
+    /// and band `i` spans exactly `[i * span, (i + 1) * span)` project frames.
+    /// Because `x = pointsPerFrame * frame` is linear, every texel edge lands on
+    /// an exact frame boundary at every zoom, so the strip is frame-quantized by
+    /// construction and a zoom only rewrites the layer's width — never the
+    /// texture. Pan writes only `position`. The texture is regenerated once per
+    /// document change or band-span change (zoom settle), which is what makes it
+    /// the "static raster" the directive asks for while staying inside the
+    /// device's maximum texture width.
+    private final class DensityStripNode {
+        let containerLayer = CALayer()
+        private let imageLayer = CALayer()
+        private var textureKey: SubtitleDensityStripPolicy.TextureKey?
+        private var textureFrameExtent = 0
+        private var appliedContainerRect: CGRect?
+        private var appliedImageRect: CGRect?
+
+        init(parentLayer: CALayer) {
+            containerLayer.anchorPoint = .zero
+            containerLayer.masksToBounds = true
+            containerLayer.isHidden = true
+            // The strip is the base of the lane: selection/highlight nodes stay
+            // in front of it without reordering sublayers on any input.
+            containerLayer.zPosition = -1
+            containerLayer.actions = Self.disabledActions
+            imageLayer.anchorPoint = .zero
+            imageLayer.magnificationFilter = .nearest
+            imageLayer.minificationFilter = .nearest
+            imageLayer.actions = Self.disabledActions
+            containerLayer.addSublayer(imageLayer)
+            parentLayer.addSublayer(containerLayer)
+        }
+
+        var isPresented: Bool { !containerLayer.isHidden }
+
+        /// `true` when this call rebuilt the texture.
+        @discardableResult
+        func updateTextureIfNeeded(
+            key: SubtitleDensityStripPolicy.TextureKey,
+            bands: [SubtitleDensityStripPolicy.DensityBand],
+            bandFrameSpan: Int,
+            totalFrames: Int,
+            color: UIColor
+        ) -> Bool {
+            guard textureKey != key else { return false }
+            textureKey = key
+            let span = max(1, bandFrameSpan)
+            let bandCount = max(1, Int((Double(max(1, totalFrames)) / Double(span)).rounded(.up)))
+            textureFrameExtent = bandCount * span
+            imageLayer.contents = Self.texture(
+                bands: bands,
+                bandFrameSpan: span,
+                bandCount: bandCount,
+                color: color
+            )
+            appliedImageRect = nil
+            return true
+        }
+
+        /// Places the strip for one input sample. Pan writes `position` only.
+        func apply(
+            contentOffsetX: CGFloat,
+            contentWidth: CGFloat,
+            pointsPerFrame: CGFloat,
+            topY: CGFloat,
+            height: CGFloat,
+            displayScale: CGFloat
+        ) {
+            let containerRect = SegmentTimelineStaticFillRectPolicy.pixelAlignedRect(
+                CGRect(
+                    x: contentOffsetX,
+                    y: topY,
+                    width: max(1, contentWidth),
+                    height: max(1, height)
+                ),
+                displayScale: max(1, displayScale)
+            )
+            let imageRect = CGRect(
+                x: 0,
+                y: 0,
+                width: max(1, CGFloat(textureFrameExtent) * pointsPerFrame),
+                height: containerRect.height
+            )
+            if containerLayer.isHidden {
+                containerLayer.isHidden = false
+                appliedContainerRect = nil
+                appliedImageRect = nil
+            }
+            if appliedContainerRect != containerRect {
+                let resizes = appliedContainerRect?.size != containerRect.size
+                appliedContainerRect = containerRect
+                containerLayer.position = containerRect.origin
+                if resizes {
+                    containerLayer.bounds = CGRect(
+                        origin: .zero,
+                        size: containerRect.size
+                    )
+                }
+            }
+            if appliedImageRect != imageRect {
+                appliedImageRect = imageRect
+                imageLayer.position = imageRect.origin
+                imageLayer.bounds = CGRect(origin: .zero, size: imageRect.size)
+            }
+        }
+
+        func hide() {
+            guard !containerLayer.isHidden else { return }
+            containerLayer.isHidden = true
+        }
+
+        /// One-texel-per-band alpha ramp. Premultiplied RGBA, one pixel tall.
+        private static func texture(
+            bands: [SubtitleDensityStripPolicy.DensityBand],
+            bandFrameSpan: Int,
+            bandCount: Int,
+            color: UIColor
+        ) -> CGImage? {
+            guard bandCount > 0, !bands.isEmpty else { return nil }
+            var red: CGFloat = 0
+            var green: CGFloat = 0
+            var blue: CGFloat = 0
+            var alpha: CGFloat = 0
+            guard color.getRed(&red, green: &green, blue: &blue, alpha: &alpha) else {
+                return nil
+            }
+            var bytes = [UInt8](repeating: 0, count: bandCount * 4)
+            let shadeCount = SubtitleDensityStripPolicy.densityShadeCount
+            for band in bands {
+                let index = band.startFrame / bandFrameSpan
+                guard index >= 0, index < bandCount else { continue }
+                let shade = SubtitleDensityStripPolicy.shadeIndex(
+                    coverage: band.coverage,
+                    shadeCount: shadeCount
+                )
+                let bandAlpha =
+                    Double(alpha)
+                    * Double(shade + 1)
+                    / Double(max(1, shadeCount))
+                let clampedAlpha = min(1, max(0, bandAlpha))
+                let offset = index * 4
+                bytes[offset] = UInt8((Double(red) * clampedAlpha * 255).rounded())
+                bytes[offset + 1] = UInt8((Double(green) * clampedAlpha * 255).rounded())
+                bytes[offset + 2] = UInt8((Double(blue) * clampedAlpha * 255).rounded())
+                bytes[offset + 3] = UInt8((clampedAlpha * 255).rounded())
+            }
+            guard let provider = CGDataProvider(data: Data(bytes) as CFData) else {
+                return nil
+            }
+            return CGImage(
+                width: bandCount,
+                height: 1,
+                bitsPerComponent: 8,
+                bitsPerPixel: 32,
+                bytesPerRow: bandCount * 4,
+                space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGBitmapInfo(
+                    rawValue: CGImageAlphaInfo.premultipliedLast.rawValue
+                ),
+                provider: provider,
+                decode: nil,
+                shouldInterpolate: false,
+                intent: .defaultIntent
+            )
+        }
+
+        private static let disabledActions: [String: CAAction] = [
+            "position": NSNull(),
+            "bounds": NSNull(),
+            "hidden": NSNull(),
+            "contents": NSNull(),
+            "transform": NSNull()
+        ]
+    }
+
     private var config: TimelineSegmentSurfaceLayerConfig?
     private var configurationGeneration = 0
     private var lastSnapshot: TimelineSnapshot?
     private var lastFrameInput: TimelineFrameInput?
     private var visibilityOrderedSegments: [TimelineSnapshot.Segment] = []
+    /// Whole-document flat geometry columns. Owner directive 2026-07-29:
+    /// "계산은 전량, 반영은 차분".
+    private var flatGeometry = TimelineSegmentFlatGeometryBuffer()
+    /// Merged non-gap subtitle frame runs, rebuilt on document change only.
+    private var documentSubtitleFrameRuns: [ClosedRange<Int>] = []
+    private var densityStripNode: DensityStripNode?
+    private var densityStripBands: [SubtitleDensityStripPolicy.DensityBand] = []
+    private var densityStripBandFrameSpan = 0
+    private var usesDensityStrip = false
+    private static let densityStripRebuildTracker =
+        TimelineStaticSurfaceRebuildKeyTracker(role: "subtitle_density_strip")
     private var nodesBySegmentID: [UUID: SegmentNode] = [:]
     private var reusableNodes: [SegmentNode] = []
     private var visibleNodes: [SegmentNode] = []
@@ -3692,14 +3881,46 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                 TimelineSegmentVectorSurfacePlan.orderedForVisibility(
                     snapshot.segments
                 )
+            rebuildDocumentGeometryColumns(snapshot: snapshot)
         }
         lastSnapshot = snapshot
         lastFrameInput = frameInput
         nextVisibleNodes.reserveCapacity(snapshot.segments.count)
         visibleNodes.reserveCapacity(snapshot.segments.count)
-        if !isPinchActive {
+        // IMPORTANT!! While the density strip owns the lane the resident node
+        // scene is not materialized at all. That O(document) pass allocates four
+        // CALayers per subtitle, so after a 28-minute recognition (730 rows) it
+        // is a ~2,900-layer burst on the main actor — the shape the 658 playback
+        // heartbeat recorded. The strip needs no per-subtitle layer, and the
+        // nodes are prepared lazily the moment the strip stands down.
+        if !isPinchActive, !usesDensityStrip {
             prepareNodesIfNeeded(snapshot: snapshot)
         }
+    }
+
+    /// Document-cadence preparation of everything the per-input passes read as
+    /// plain numbers: the flat geometry columns and the merged subtitle runs the
+    /// density strip shades.
+    private func rebuildDocumentGeometryColumns(snapshot: TimelineSnapshot) {
+        flatGeometry.rebuild(
+            segments: visibilityOrderedSegments,
+            documentVersion: snapshot.documentVersion
+        )
+        var runs: [ClosedRange<Int>] = []
+        runs.reserveCapacity(visibilityOrderedSegments.count)
+        for segment in visibilityOrderedSegments where !segment.isGap {
+            let lower = min(segment.startFrame, segment.endFrame)
+            let upper = max(segment.startFrame, segment.endFrame)
+            runs.append(lower...upper)
+        }
+        // Merge only exact touches/overlaps here. Visual coalescing is the
+        // band span's job and must follow zoom, not the document.
+        documentSubtitleFrameRuns = SubtitleDensityStripPolicy.mergedFrameRanges(
+            frameRanges: runs,
+            mergeGapFrames: 0
+        )
+        densityStripBandFrameSpan = 0
+        densityStripBands = []
     }
 
     /// The render clock updates the same vector nodes while playback advances
@@ -3840,7 +4061,7 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         guard ownsPresentation else {
             // Nodes stay resident and prepared, so the next pinch begin still
             // projects them without allocating inside the gesture.
-            if visibleNodeCount > 0 {
+            if visibleNodeCount > 0 || densityStripNode?.isPresented == true {
                 hideAllNodes()
             }
             return
@@ -3903,12 +4124,57 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                 segments: visibilityOrderedSegments,
                 frameRange: projection.visibleFrameRange
             )
+        // Owner directive 2026-07-29 "계산은 전량, 반영은 차분": geometry is produced
+        // for the WHOLE document in one flat-array pass — no window limitation —
+        // while the candidate range below still bounds what is *written* to Core
+        // Animation, which is the diff the 662 write-skipping node already owns.
+        if flatGeometry.documentVersion != snapshot.documentVersion {
+            rebuildDocumentGeometryColumns(snapshot: snapshot)
+        }
+        flatGeometry.project(using: projection)
+        let stripDecision = SubtitleDensityStripActivationPolicy.resolve(
+            visibleNodeCount: candidateRange?.count ?? 0,
+            viewportWidth: frameInput.viewportWidth,
+            contentWidth: contentWidth,
+            legibleBlockWidth: SubtitleSegmentArrowVisibilityPolicy
+                .minimumSegmentWidthForArrows(
+                    arrowWidth: config.arrowWidth,
+                    arrowInteriorInset: config.arrowInset
+                ),
+            wasActive: usesDensityStrip
+        )
+        usesDensityStrip = stripDecision.usesDensityStrip
+        // Standing the strip down hands the lane back to the exact per-block
+        // path, so the resident nodes this document skipped must materialize
+        // before they are projected — never lazily inside the presentation loop.
+        if !usesDensityStrip, preparedDocumentVersion == nil {
+            prepareNodesIfNeeded(snapshot: snapshot)
+        }
+        applyDensityStrip(
+            isActive: usesDensityStrip,
+            snapshot: snapshot,
+            projection: projection,
+            contentWidth: contentWidth,
+            config: config
+        )
         if let candidateRange {
             for index in candidateRange {
                 let segment = visibilityOrderedSegments[index]
-                let geometry = projection.geometry(
-                    startFrame: segment.startFrame,
-                    endFrame: segment.endFrame
+                let isHighlighted =
+                    isPinchActive
+                    && !segment.isGap
+                    && TimelineVectorSurfaceHighlightPolicy.contains(
+                        projectFrame: projectFrame,
+                        startFrame: segment.startFrame,
+                        endFrame: segment.endFrame,
+                        totalFrames: snapshot.totalFrames
+                    )
+                // Strip mode still presents the highlighted/selected subtitle as
+                // its own block so the owner never loses the current position.
+                if usesDensityStrip, !isHighlighted { continue }
+                let geometry = flatGeometry.geometry(
+                    at: index,
+                    projection: projection
                 )
                 guard geometry.isVisible else { continue }
                 let node = node(for: segment.id)
@@ -3926,15 +4192,7 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                     // hidden for pinch, the vector surface derives exactly one
                     // highlight from the shared project frame. It never keeps
                     // the pre-drag selection painted beside the live target.
-                    isHighlighted:
-                        isPinchActive
-                        && !segment.isGap
-                        && TimelineVectorSurfaceHighlightPolicy.contains(
-                            projectFrame: projectFrame,
-                            startFrame: segment.startFrame,
-                            endFrame: segment.endFrame,
-                            totalFrames: snapshot.totalFrames
-                        ),
+                    isHighlighted: isHighlighted,
                     configurationGeneration: configurationGeneration
                 )
                 node.visibilityGeneration = visibilityGeneration
@@ -3971,6 +4229,79 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             ?? SegmentNode(parentLayer: layer)
         nodesBySegmentID[segmentID] = node
         return node
+    }
+
+    /// Presents (or stands down) the density strip for one input sample.
+    ///
+    /// The texture is a function of the document and the band span only, so a
+    /// pan writes `position`, a zoom writes `bounds`, and only a document change
+    /// or a settled band-span change re-rasterizes. Every rebuild is counted in
+    /// the shared static-surface ledger under `subtitle_density_strip`.
+    private func applyDensityStrip(
+        isActive: Bool,
+        snapshot: TimelineSnapshot,
+        projection: TimelineSegmentVectorSurfacePlan.Projection,
+        contentWidth: CGFloat,
+        config: TimelineSegmentSurfaceLayerConfig
+    ) {
+        guard isActive else {
+            densityStripNode?.hide()
+            return
+        }
+        guard !documentSubtitleFrameRuns.isEmpty else {
+            densityStripNode?.hide()
+            return
+        }
+        let bandPointWidth =
+            projection.visibleBounds.width > 0
+            ? projection.visibleBounds.width
+                / CGFloat(
+                    max(1, SubtitleDensityStripActivationPolicy.maxVisibleNodeCount())
+                )
+            : 1
+        let span = SubtitleDensityStripPolicy.bandFrameSpan(
+            contentWidth: contentWidth,
+            totalFrames: snapshot.totalFrames,
+            bandPointWidth: bandPointWidth
+        )
+        if span != densityStripBandFrameSpan || densityStripBands.isEmpty {
+            densityStripBandFrameSpan = span
+            densityStripBands = SubtitleDensityStripPolicy.densityBands(
+                mergedRanges: documentSubtitleFrameRuns,
+                totalFrames: snapshot.totalFrames,
+                bandFrameSpan: span
+            )
+        }
+        let node = densityStripNode ?? {
+            let created = DensityStripNode(parentLayer: layer)
+            densityStripNode = created
+            return created
+        }()
+        let textureKey = SubtitleDensityStripPolicy.TextureKey(
+            documentVersion: snapshot.documentVersion,
+            bandFrameSpan: span,
+            totalFrames: snapshot.totalFrames,
+            colorIdentity: String(
+                describing: config.subtitleFillColor.cgColor.components ?? []
+            )
+        )
+        if node.updateTextureIfNeeded(
+            key: textureKey,
+            bands: densityStripBands,
+            bandFrameSpan: span,
+            totalFrames: snapshot.totalFrames,
+            color: config.subtitleFillColor
+        ) {
+            Self.densityStripRebuildTracker.recordRebuildIfKeyChanged(textureKey)
+        }
+        node.apply(
+            contentOffsetX: projection.contentOffsetX,
+            contentWidth: contentWidth,
+            pointsPerFrame: projection.transform.pointsPerFrame,
+            topY: config.topY,
+            height: config.height,
+            displayScale: config.displayScale
+        )
     }
 
     private func prepareNodesIfNeeded(snapshot: TimelineSnapshot) {
@@ -4029,6 +4360,7 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         for node in visibleNodes {
             node.hide()
         }
+        densityStripNode?.hide()
         if ownsTransaction {
             CATransaction.commit()
         }
