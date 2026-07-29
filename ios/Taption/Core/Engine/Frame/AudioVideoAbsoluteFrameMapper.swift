@@ -2,6 +2,69 @@
 import CoreMedia
 import Foundation
 
+/// Records where the whole-source presentation scan actually ran.
+///
+/// The scan's executor *is* the 667 defect: `resolve` is `nonisolated async`,
+/// this module compiles with `SWIFT_APPROACHABLE_CONCURRENCY = YES`
+/// (`nonisolated(nonsending)` defaults), and every production caller is a
+/// default-`MainActor` enum — so the scan silently inherited the main actor and
+/// blocked it for 12.1 s on a 29-minute Photos source. Isolation inference is
+/// invisible at the call site, so it is asserted from a test instead of assumed.
+///
+/// Cost is one lock pair per media load (the scan runs once per `resolve`), not
+/// per sample buffer, per frame or per render.
+nonisolated final class AudioVideoPresentationScanExecutorRecorder: @unchecked Sendable {
+    nonisolated struct Observation: Equatable, Sendable {
+        var lastScanRanOnMainThread: Bool?
+        var scanCount = 0
+    }
+
+    static let shared = AudioVideoPresentationScanExecutorRecorder()
+
+    private let lock = NSLock()
+    private var current = Observation()
+
+    func record(isMainThread: Bool) {
+        lock.lock()
+        current.lastScanRanOnMainThread = isMainThread
+        current.scanCount += 1
+        lock.unlock()
+    }
+
+    func reset() {
+        lock.lock()
+        current = Observation()
+        lock.unlock()
+    }
+
+    var observation: Observation {
+        lock.lock()
+        defer { lock.unlock() }
+        return current
+    }
+}
+
+/// Carries structured-concurrency cancellation across the dispatch hop that
+/// takes the presentation scan off the caller's actor. `Task.isCancelled` reads
+/// `false` on a plain dispatch queue, so without this a cancelled waveform load
+/// would keep scanning the whole source.
+nonisolated final class PresentationScanCancellationFlag: @unchecked Sendable {
+    private let lock = NSLock()
+    private var cancelled = false
+
+    var isCancelled: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return cancelled
+    }
+
+    func cancel() {
+        lock.lock()
+        cancelled = true
+        lock.unlock()
+    }
+}
+
 /// Maps the actual decoded audio presentation range onto the video's absolute
 /// frame domain. Waveform peaks and VAD ranges must use this same transform so
 /// they cannot drift apart or finish before the final video frame.
@@ -266,7 +329,7 @@ nonisolated struct AudioVideoAbsoluteFrameMapper: Equatable, Sendable {
         let fallbackEnd = trackTimeRange.map {
             FrameTimeQuantizer.seconds(from: $0.end)
         } ?? targetDuration
-        let observedRange = observedPresentationRange(
+        let observedRange = await observedPresentationRangeOffCallerExecutor(
             asset: asset,
             track: audioTrack
         )
@@ -313,10 +376,60 @@ nonisolated struct AudioVideoAbsoluteFrameMapper: Equatable, Sendable {
         return nil
     }
 
-    private static func observedPresentationRange(
+    /// Runs the whole-source scan on a real background executor, whatever the
+    /// caller's isolation is.
+    ///
+    /// `resolve` is `nonisolated async` and this module compiles with
+    /// `SWIFT_APPROACHABLE_CONCURRENCY = YES` (`NonisolatedNonsendingByDefault`),
+    /// so `resolve` *inherits* its caller's actor. Every production caller —
+    /// `AudioWaveformExtractor.load`, `AudioWaveformSpeechExtractor.load`,
+    /// `AudioSpeechRegionExtractor.detectSpeechRanges` — is a member of a
+    /// default-`MainActor` enum, so this synchronous whole-file `AVAssetReader`
+    /// scan ran on the main thread: build 667 measured one contiguous 12.1 s
+    /// main-actor block inside a single 24.7 s waveform extraction, which is the
+    /// "frozen for the first tens of seconds" the owner reported.
+    ///
+    /// An explicit dispatch is used rather than relying on any isolation
+    /// annotation, so the placement cannot silently regress when a caller's
+    /// isolation changes, and so the QoS stays `.userInitiated` instead of
+    /// inheriting the loader's `.utility` (which schedules on efficiency cores
+    /// and would trade a freeze for a slower cold load).
+    ///
+    /// Correctness is unchanged: same function, same asset, same track, same
+    /// order. Only the executor differs. Task cancellation is forwarded through
+    /// an explicit flag because `Task.isCancelled` reads false on a plain
+    /// dispatch queue, which would otherwise make a cancelled load scan the
+    /// whole source anyway.
+    private static func observedPresentationRangeOffCallerExecutor(
         asset: AVAsset,
         track: AVAssetTrack
+    ) async -> (start: TimeInterval, end: TimeInterval)? {
+        let cancellation = PresentationScanCancellationFlag()
+        return await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                DispatchQueue.global(qos: .userInitiated).async {
+                    continuation.resume(
+                        returning: observedPresentationRange(
+                            asset: asset,
+                            track: track,
+                            isCancelled: { cancellation.isCancelled }
+                        )
+                    )
+                }
+            }
+        } onCancel: {
+            cancellation.cancel()
+        }
+    }
+
+    private static func observedPresentationRange(
+        asset: AVAsset,
+        track: AVAssetTrack,
+        isCancelled: @escaping () -> Bool = { Task.isCancelled }
     ) -> (start: TimeInterval, end: TimeInterval)? {
+        AudioVideoPresentationScanExecutorRecorder.shared.record(
+            isMainThread: Thread.isMainThread
+        )
         guard let reader = try? AVAssetReader(asset: asset) else { return nil }
         let output = AVAssetReaderTrackOutput(track: track, outputSettings: nil)
         output.alwaysCopiesSampleData = false
@@ -328,7 +441,7 @@ nonisolated struct AudioVideoAbsoluteFrameMapper: Equatable, Sendable {
         var lastPresentationEnd: TimeInterval?
 
         while reader.status == .reading,
-              !Task.isCancelled,
+              !isCancelled(),
               let sampleBuffer = output.copyNextSampleBuffer() {
             autoreleasepool {
                 let presentationTime = FrameTimeQuantizer.seconds(
@@ -347,7 +460,7 @@ nonisolated struct AudioVideoAbsoluteFrameMapper: Equatable, Sendable {
             }
         }
 
-        if Task.isCancelled {
+        if isCancelled() {
             reader.cancelReading()
             return nil
         }
