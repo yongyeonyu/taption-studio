@@ -62,6 +62,17 @@ BUILD_SETTINGS_LOG_PATH="$REPORT_DIR/device-build-settings.log"
 INSTALL_LOG_PATH="$REPORT_DIR/device-install.log"
 LAUNCH_LOG_PATH="$REPORT_DIR/device-launch.log"
 LAUNCH_JSON_PATH="$REPORT_DIR/device-launch.json"
+CONSOLE_CAPTURE="${CONSOLE_CAPTURE:-1}"
+# Fixed filename so a handoff cycle can copy it without discovering it
+# (VALIDATION.md "Console / runtime-warning capture"): the app-container
+# JSONL proof log never carries SwiftUI runtime warnings such as
+# "Modifying state during view update" because nothing in the app process
+# intercepts them. This is the only capture of the actual device
+# console/os_log stream for the exact interaction window.
+CONSOLE_LOG_PATH="$REPORT_DIR/console-stream.log"
+CONSOLE_LAUNCH_JSON_PATH="$REPORT_DIR/device-console-launch.json"
+CONSOLE_LAUNCH_LOG_PATH="$REPORT_DIR/device-console-launch.log"
+CONSOLE_PID_DISCOVERY_LOG_PATH="$REPORT_DIR/device-console-pid-discovery.log"
 TERMINATE_LOG_PATH="$REPORT_DIR/device-terminate.log"
 TERMINATE_JSON_PATH="$REPORT_DIR/device-terminate.json"
 TERMINATE_STATUS_PATH="$REPORT_DIR/device-terminate-status.txt"
@@ -195,6 +206,10 @@ if [[ "$EDITOR_SUBTITLE_VIEWPORT_WINDOWING" != "0" && "$EDITOR_SUBTITLE_VIEWPORT
 fi
 if [[ "$KEYBOARD_LIFECYCLE_TRACE" != "0" && "$KEYBOARD_LIFECYCLE_TRACE" != "1" ]]; then
   echo "TAPTION_KEYBOARD_LIFECYCLE_TRACE must be 0 or 1." >&2
+  exit 2
+fi
+if [[ "$CONSOLE_CAPTURE" != "0" && "$CONSOLE_CAPTURE" != "1" ]]; then
+  echo "CONSOLE_CAPTURE must be 0 or 1." >&2
   exit 2
 fi
 if [[ "$SKIP_MEDIA_COPY" != "0" && "$SKIP_MEDIA_COPY" != "1" ]]; then
@@ -399,12 +414,33 @@ mkdir -p "$REPORT_DIR" "$LOG_DIR"
 source "$ROOT_DIR/Scripts/lib/xcode_logging.sh"
 
 LAUNCHED_PID=""
+CONSOLE_LAUNCH_BG_PID=""
 TERMINATE_COMPLETED=0
+
+# Waits (bounded) for the backgrounded console-capture `devicectl --console`
+# process to exit, so console-stream.log is fully flushed before this script
+# returns control to a caller that wants to read it immediately.
+wait_for_console_capture_exit() {
+  [[ -z "$CONSOLE_LAUNCH_BG_PID" ]] && return 0
+  local waited=0
+  while kill -0 "$CONSOLE_LAUNCH_BG_PID" 2>/dev/null && [[ "$waited" -lt 20 ]]; do
+    sleep 1
+    waited=$((waited + 1))
+  done
+  if kill -0 "$CONSOLE_LAUNCH_BG_PID" 2>/dev/null; then
+    kill -KILL "$CONSOLE_LAUNCH_BG_PID" 2>/dev/null || true
+  fi
+}
 
 terminate_launched_app() {
   local reason="${1:-exit}"
-  if [[ "$TERMINATE_AFTER_TEST" != "1" || -z "$LAUNCHED_PID" || "$TERMINATE_COMPLETED" == "1" ]]; then
+  if [[ "$TERMINATE_AFTER_TEST" != "1" || "$TERMINATE_COMPLETED" == "1" ]]; then
     return 0
+  fi
+  if [[ "$CONSOLE_CAPTURE" == "1" ]]; then
+    [[ -z "$CONSOLE_LAUNCH_BG_PID" ]] && return 0
+  else
+    [[ -z "$LAUNCHED_PID" ]] && return 0
   fi
   TERMINATE_COMPLETED=1
   {
@@ -412,7 +448,20 @@ terminate_launched_app() {
     echo "pid=$LAUNCHED_PID"
     echo "bundle_id=$BUNDLE_ID"
   } >"$TERMINATE_STATUS_PATH"
-  if xcrun devicectl device process terminate \
+  if [[ "$CONSOLE_CAPTURE" == "1" ]]; then
+    # `--console` mode only writes its json/log output after the app exits,
+    # so the on-device PID it reports cannot be used to terminate it. Instead,
+    # send a catchable signal to the LOCAL backgrounded devicectl process:
+    # devicectl forwards catchable signals to the remote app (documented
+    # behavior, confirmed empirically — SIGTERM here produces "App terminated
+    # due to signal 15" in console-stream.log and the app exits on-device).
+    if kill -TERM "$CONSOLE_LAUNCH_BG_PID" 2>/dev/null; then
+      echo "status=terminate_signal_sent" >>"$TERMINATE_STATUS_PATH"
+    else
+      echo "status=terminate_signal_send_failed" >>"$TERMINATE_STATUS_PATH"
+    fi
+    wait_for_console_capture_exit
+  elif xcrun devicectl device process terminate \
       --device "$DEVICE_ID" \
       --pid "$LAUNCHED_PID" \
       --timeout 12 \
@@ -692,15 +741,48 @@ fi
 
 ENV_JSON=$(printf '{"AISS_DEBUG_PREMIUM_OVERRIDE":"premium","AISS_FORCE_LAUNCH_AD_MODE":"0","AISS_FORCE_SOFTWARE_KEYBOARD_ORIENTATION":"%s","AISS_FORCE_NLE_MULTICLIP_FIXTURE":"%s","AISS_FORCE_VIDEO_ANALYSIS_POPUP":"%s","AISS_PREVIEW_PROXY_MAX_WIDTH":"%s","AISS_NLE_RENDER_SPINE":"%s","AISS_NLE_REACTIVE_BODY_TRACE":"%s","AISS_NLE_REACTIVE_BODY_FLAG_STATE":"%s","AISS_NLE_PERF_OVERHAUL":"%s","AISS_EDITOR_SUBTITLE_VIEWPORT_WINDOWING":"%s"%s%s%s,"TAPTION_KEYBOARD_LIFECYCLE_TRACE":"%s","TAPTION_BETA_DEVICE_TEST":"1","TAPTION_BETA_DEVICE_TEST_PLAN":"%s","TAPTION_BETA_DEVICE_TEST_MODEL_ID":"%s","TAPTION_BETA_DEVICE_TEST_EXPECTED_CODEC":"%s","TAPTION_BETA_DEVICE_TEST_MEDIA_FILENAME":"%s","TAPTION_BETA_DEVICE_TEST_SUBTITLE_FILENAME":"%s","TAPTION_BETA_DEVICE_TEST_LOG_FILENAME":"%s","TAPTION_BETA_DEVICE_TEST_DIRECTORY":"%s","TAPTION_BETA_DEVICE_TEST_DURATION":"%s","TAPTION_BETA_DEVICE_TEST_PLAY_SECONDS":"%s","TAPTION_BETA_DEVICE_TEST_START_DELAY":"%s","TAPTION_BETA_DEVICE_TEST_STT_PREWARM_DELAY_SECONDS":"%s","TAPTION_BETA_DEVICE_TEST_VISUAL_SNAPSHOTS":"%s","TAPTION_BETA_DEVICE_TEST_FORCE_MAGNET_SNAPPING":"%s","TAPTION_BETA_DEVICE_TEST_TEXT_VISIBLE_ZOOM_SCALE":"%s","TAPTION_BETA_DEVICE_TEST_REQUIRED_MEDIA_FILENAME_PREFIX":"%s","TAPTION_BETA_DEVICE_TEST_REQUIRED_INTERFACE_ORIENTATION":"%s","TAPTION_BETA_DEVICE_TEST_USE_CURRENT_VIDEO":"%s","TAPTION_BETA_DEVICE_TEST_STT_PLAYBACK_DURING_RECOGNITION":"%s","TAPTION_BETA_DEVICE_TEST_STT2_MODE":"%s","TAPTION_DEBUG_C100_AV_ONLY_CPU_PROBE":"%s","TAPTION_DEBUG_SCRUB_BUS_SKIP_SURFACE":"%s","TAPTION_DEBUG_TIMELINE_SKIP_INTERMEDIATE_PLAYER_SEEK":"%s"}' "$FORCE_SOFTWARE_KEYBOARD_ORIENTATION" "$FORCE_NLE_MULTICLIP_FIXTURE" "$FORCE_VIDEO_ANALYSIS_POPUP" "${AISS_PREVIEW_PROXY_MAX_WIDTH:-}" "$NLE_RENDER_SPINE" "$NLE_REACTIVE_BODY_TRACE" "$NLE_REACTIVE_BODY_FLAG_STATE" "$NLE_PERF_OVERHAUL" "$EDITOR_SUBTITLE_VIEWPORT_WINDOWING" "$NLE_LOD_FLAGS_JSON" "$RESOURCE_STAGE_FLAGS_JSON" "$RENDER_SURFACE_FLAGS_JSON$PASSTHROUGH_AISS_FLAGS_JSON" "$KEYBOARD_LIFECYCLE_TRACE" "$TEST_PLAN" "$WHISPER_MODEL_ID" "$EXPECTED_CODEC" "$MEDIA_FILENAME" "$SUBTITLE_FILENAME" "$PROOF_LOG_FILENAME" "$REMOTE_TEST_DIR" "$DURATION_SECONDS" "$PLAYBACK_SECONDS" "$START_DELAY_SECONDS" "$STT_PREWARM_DELAY_SECONDS" "$VISUAL_SNAPSHOTS" "$FORCE_MAGNET_SNAPPING" "$TEXT_VISIBLE_PLAYBACK_ZOOM_SCALE" "$REQUIRED_MEDIA_FILENAME_PREFIX" "$REQUIRED_INTERFACE_ORIENTATION" "$USE_CURRENT_IPAD_VIDEO" "$STT_PLAYBACK_DURING_RECOGNITION" "$STT2_MODE" "$DEBUG_AV_ONLY_CPU_PROBE" "$DEBUG_SCRUB_BUS_SKIP_SURFACE" "$DEBUG_SKIP_INTERMEDIATE_PLAYER_SEEK")
 
-xcrun devicectl device process launch \
-  --device "$DEVICE_ID" \
-  --terminate-existing \
-  --environment-variables "$ENV_JSON" \
-  --json-output "$LAUNCH_JSON_PATH" \
-  --log-output "$LAUNCH_LOG_PATH" \
-  "$BUNDLE_ID" >/dev/null
+if [[ "$CONSOLE_CAPTURE" == "1" ]]; then
+  # `--console` streams the app's actual stdio to this file for the whole
+  # interaction window (this is the ONLY route to a SwiftUI runtime warning
+  # like "Modifying state during view update" — see VALIDATION.md "Console /
+  # runtime-warning capture"). devicectl only writes its own json/log output
+  # AFTER the app exits in this mode, so LAUNCHED_PID below is best-effort
+  # (report only); termination does not depend on it (see
+  # terminate_launched_app).
+  : >"$CONSOLE_LOG_PATH"
+  xcrun devicectl device process launch \
+    --device "$DEVICE_ID" \
+    --terminate-existing \
+    --console \
+    --environment-variables "$ENV_JSON" \
+    --json-output "$CONSOLE_LAUNCH_JSON_PATH" \
+    --log-output "$CONSOLE_LAUNCH_LOG_PATH" \
+    "$BUNDLE_ID" >"$CONSOLE_LOG_PATH" 2>&1 &
+  CONSOLE_LAUNCH_BG_PID=$!
+  LAUNCHED_PID=""
+  for _console_pid_attempt in $(seq 1 30); do
+    LAUNCHED_PID="$(
+      { xcrun devicectl device info processes --device "$DEVICE_ID" 2>>"$CONSOLE_PID_DISCOVERY_LOG_PATH" \
+        | grep -E "/${SCHEME}\.app/${SCHEME}[[:space:]]*\$" | awk '{print $1}' | head -n 1; } || true
+    )"
+    [[ -n "$LAUNCHED_PID" ]] && break
+    kill -0 "$CONSOLE_LAUNCH_BG_PID" 2>/dev/null || break
+    sleep 0.5
+  done
+  if [[ -z "$LAUNCHED_PID" ]]; then
+    echo "console-capture launch: could not discover the on-device PID within timeout (informational only; termination signals the local devicectl process instead). See $CONSOLE_PID_DISCOVERY_LOG_PATH" >&2
+  fi
+  trap cleanup_launched_app EXIT
+else
+  xcrun devicectl device process launch \
+    --device "$DEVICE_ID" \
+    --terminate-existing \
+    --environment-variables "$ENV_JSON" \
+    --json-output "$LAUNCH_JSON_PATH" \
+    --log-output "$LAUNCH_LOG_PATH" \
+    "$BUNDLE_ID" >/dev/null
 
-LAUNCHED_PID="$(python3 - "$LAUNCH_JSON_PATH" <<'PY'
+  LAUNCHED_PID="$(python3 - "$LAUNCH_JSON_PATH" <<'PY'
 import json
 import sys
 from pathlib import Path
@@ -716,8 +798,9 @@ pid = process.get("processIdentifier", "")
 print(pid if isinstance(pid, int) else "")
 PY
 )"
-if [[ -n "$LAUNCHED_PID" ]]; then
-  trap cleanup_launched_app EXIT
+  if [[ -n "$LAUNCHED_PID" ]]; then
+    trap cleanup_launched_app EXIT
+  fi
 fi
 
 REMOTE_LOG_PATH="$REMOTE_TEST_DIR/$PROOF_LOG_FILENAME"
@@ -888,6 +971,19 @@ if copy_optional_app_file \
   automation_input_copied=1
 fi
 
+if [[ "$CONSOLE_CAPTURE" == "1" ]]; then
+  # `--console` is a live, open-ended stream: while the app is still running,
+  # console-stream.log is still being appended and analyze_beta_device_test.py
+  # cannot tell a genuinely partial/never-attached capture apart from one that
+  # simply has not finished yet. All device-side artifacts this script needs
+  # are already copied above, so nothing below requires the app to still be
+  # running — end the capture window here so analysis always sees a finished,
+  # flushed file. The unconditional terminate_launched_app call near the end
+  # of this script becomes a harmless no-op the second time (its own
+  # TERMINATE_COMPLETED guard).
+  terminate_launched_app "console_capture_complete"
+fi
+
 if [[ "$ANALYZE_NLE_TIMELINE_LOG" == "1" ]]; then
   if [[ "$automation_latest_copied" != "1" ]]; then
     echo "ANALYZE_NLE_TIMELINE_LOG=1 but automation latest log was not copied" >&2
@@ -913,6 +1009,15 @@ if [[ "$ANALYZE_BETA_DEVICE_TEST" == "1" && -f "$REPORT_DIR/$PROOF_LOG_FILENAME"
     --summary "$REPORT_DIR/beta-device-test-analysis.json"
     --require-ok
   )
+  # Fixed-name console capture (see CONSOLE_CAPTURE above). Always handed to
+  # the analyzer when it exists so every run reports a real
+  # console_capture_status instead of silently omitting the field; this does
+  # not by itself fail the lane — pass --require-console-capture and/or
+  # --max-console-swiftui-view-update-warning-count through BETA_ANALYZER_ARGS
+  # to make a specific lane hard-gate on it.
+  if [[ -f "$CONSOLE_LOG_PATH" ]]; then
+    beta_analyzer_args+=(--console-log "$CONSOLE_LOG_PATH")
+  fi
   # Governor events live in the app-wide automation log (DEX-121): hand it to
   # the analyzer as the adaptive-gate aux input (latest-session filtered there).
   if [[ -f "$AUTOMATION_LOG_COPY_PATH" ]]; then

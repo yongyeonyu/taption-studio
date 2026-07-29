@@ -20,6 +20,75 @@ WHISPER_VAD_WAVEFORM_REUSE_SOURCES = frozenset(
 )
 
 
+# Two known SwiftUI runtime-issue diagnostics that print ONLY to the device
+# console / os_log — never into the app-container JSONL (nothing in the app
+# process intercepts them; see VALIDATION.md "Console / runtime-warning
+# capture"). A count read from the JSONL proof log is not evidence either way;
+# this signature list only ever applies to an actual console-stream capture.
+SWIFTUI_VIEW_UPDATE_WARNING_SIGNATURES = (
+    "Modifying state during view update",
+    "Publishing changes from within view updates",
+)
+
+# Lines `devicectl device process launch --console` itself writes to frame the
+# attach/detach of the session (not app output). Their presence is what
+# distinguishes "we actually attached to the device console for this window"
+# from an empty/missing file that never captured anything — an empty file with
+# none of these markers proves nothing, and must not be read as "zero warnings".
+CONSOLE_CAPTURE_SESSION_MARKERS = (
+    "Launched application with",
+    "Waiting for the application to terminate",
+    "App terminated due to signal",
+)
+
+
+def analyze_console_capture(console_log_path: "Path | None") -> dict[str, Any]:
+    """Fail-closed console-capture summary for the SwiftUI view-update gate.
+
+    `console_swiftui_view_update_warning_count` is only ever an int when
+    `console_capture_status == "captured"` (an actual attached console window
+    with proof it attached). Every other status leaves the count `None` so a
+    caller cannot mistake "we never looked" for "we looked and saw zero" —
+    the exact confusion that made 664/665's JSONL-derived `0` unprovable.
+    """
+    result: dict[str, Any] = {
+        "console_capture_log_path": str(console_log_path) if console_log_path else None,
+        "console_capture_status": "no_capture_path_provided",
+        "console_capture_line_count": None,
+        "console_swiftui_view_update_warning_count": None,
+        "console_swiftui_view_update_warning_lines": [],
+    }
+    if console_log_path is None:
+        return result
+    if not console_log_path.is_file():
+        result["console_capture_status"] = "capture_file_missing"
+        return result
+    try:
+        text = console_log_path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        result["console_capture_status"] = "capture_file_unreadable"
+        return result
+    lines = text.splitlines()
+    result["console_capture_line_count"] = len(lines)
+    has_session_marker = any(
+        marker in line
+        for line in lines
+        for marker in CONSOLE_CAPTURE_SESSION_MARKERS
+    )
+    if not has_session_marker:
+        result["console_capture_status"] = "capture_unconfirmed"
+        return result
+    matched = [
+        line
+        for line in lines
+        if any(signature in line for signature in SWIFTUI_VIEW_UPDATE_WARNING_SIGNATURES)
+    ]
+    result["console_capture_status"] = "captured"
+    result["console_swiftui_view_update_warning_count"] = len(matched)
+    result["console_swiftui_view_update_warning_lines"] = matched[:20]
+    return result
+
+
 def iter_records(path: Path):
     with path.open("r", encoding="utf-8") as handle:
         for line_number, line in enumerate(handle, start=1):
@@ -287,6 +356,29 @@ def main() -> int:
     parser.add_argument("--require-adaptive-resource-budget-stage")
     parser.add_argument("--require-adaptive-resource-forced-stage", action="store_true")
     parser.add_argument("--adaptive-aux-log", type=Path)
+    parser.add_argument(
+        "--console-log",
+        type=Path,
+        help=(
+            "path to a device console/os_log capture (e.g. the "
+            "console-stream.log a devicectl `--console` launch writes) taken "
+            "during the exact interaction window. SwiftUI runtime warnings "
+            "such as 'Modifying state during view update' never reach the "
+            "app-container JSONL, so a gate that depends on their absence "
+            "requires this file; omitting it reports "
+            "console_capture_status=no_capture_path_provided, never a 0 count."
+        ),
+    )
+    parser.add_argument(
+        "--require-console-capture",
+        action="store_true",
+        help="hard-fail unless --console-log names a file with proof of an attached capture session",
+    )
+    parser.add_argument(
+        "--max-console-swiftui-view-update-warning-count",
+        type=int,
+        help="hard-fail if the captured console shows more than this many SwiftUI view-update warning lines (requires a confirmed capture)",
+    )
     args = parser.parse_args()
 
     records = list(iter_records(args.log))
@@ -1693,6 +1785,23 @@ def main() -> int:
         if not portrait_touch_target_assertions:
             failures.append("missing_portrait_touch_target_overlap_assertion")
 
+    console_capture = analyze_console_capture(args.console_log)
+    if args.require_console_capture and console_capture["console_capture_status"] != "captured":
+        failures.append(
+            "console_capture_not_confirmed:" + console_capture["console_capture_status"]
+        )
+    if (
+        args.max_console_swiftui_view_update_warning_count is not None
+        and console_capture["console_swiftui_view_update_warning_count"] is not None
+        and console_capture["console_swiftui_view_update_warning_count"]
+        > args.max_console_swiftui_view_update_warning_count
+    ):
+        failures.append(
+            "console_swiftui_view_update_warning_count_exceeded:"
+            f"{console_capture['console_swiftui_view_update_warning_count']}"
+            f">{args.max_console_swiftui_view_update_warning_count}"
+        )
+
     summary = {
         "log": str(args.log),
         "artifact_dir": str(args.artifact_dir) if args.artifact_dir else "",
@@ -1971,6 +2080,19 @@ def main() -> int:
             close_indicator_visual_contract_record is not None
         ),
         "close_indicator_visual_contract_passed": close_indicator_visual_contract_passed,
+        "console_capture_log_path": console_capture["console_capture_log_path"],
+        "console_capture_status": console_capture["console_capture_status"],
+        "console_capture_line_count": console_capture["console_capture_line_count"],
+        "console_swiftui_view_update_warning_count": (
+            console_capture["console_swiftui_view_update_warning_count"]
+        ),
+        "console_swiftui_view_update_warning_lines": (
+            console_capture["console_swiftui_view_update_warning_lines"]
+        ),
+        "console_capture_required": args.require_console_capture,
+        "console_swiftui_view_update_warning_count_max": (
+            args.max_console_swiftui_view_update_warning_count
+        ),
         "failures": failures,
     }
 

@@ -110,19 +110,49 @@ Evidence status의 항목별로, 해당하는 것만:
 
 각 실행 후 **앱 진단 로그 내보내기**(iCloud `TaptionLogs-*.txt.gz` 생성)를 잊지 마십시오.
 
-**⚠️ 콘솔/os_log 캡처가 필요합니다 (신규 — D-2가 여기 막혀 있습니다).**
-현재 인터랙션 레인은 앱 컨테이너 JSONL만 수집합니다. 그런데 SwiftUI 런타임 경고
-(`Modifying state during view update`)는 **JSONL에 담길 수 없습니다** — 앱이 그 경고를
-가로채지 않으므로 콘솔에만 나옵니다. 그래서 664·665의 `explicit_in_view_update_warning_count: 0`은
-"경고 없음"이 아니라 **"경고를 담을 수 없는 곳에서 센 0"**이고, 이 상태로는 D-2를 영원히
-닫을 수 없습니다(660 판정 근거였던 xcresult 콘솔 첨부가 664·665엔 없습니다).
+**✅ 콘솔/os_log 캡처가 `run_beta_device_test.sh`에 배선되었습니다 (D-2 전제 인프라).**
+`run_beta_device_test.sh`는 이제 기본값(`CONSOLE_CAPTURE=1`)으로 앱을
+`xcrun devicectl device process launch --console ...`로 띄웁니다. `--console`은
+그 프로세스의 stdout/stderr를 devicectl 자신의 스트림에 연결하므로(앱이 이미 실행 중이
+아니어야 함 — `--terminate-existing`이 그걸 보장), 실기기 콘솔 출력이 실시간으로
+로컬 파일에 쌓입니다. 실측: 30초 인터랙션 창에서 앱의 실제 콘솔 라인(예:
+`CoreText performance note: ...`, Foundation `NSMapGet` 경고)이 수백 줄 단위로 그대로
+잡힘을 확인했습니다.
 
-인터랙션 레인을 다음 중 하나로 바꿔 주십시오:
-- `xcrun devicectl device process launch --console ...` 로 띄워 stdout/stderr를 파일로 남기거나
-- 그 레인을 XCUI로 돌려 **xcresult 콘솔 첨부**를 남기거나
-
-그리고 수집한 콘솔 파일을 `reports/<레인이름>/console-stream.log`로 두고, summary의
-근거 파일 열에 명기하십시오. 캡처가 없으면 해당 게이트는 PASS가 아니라 **전제미충족**입니다.
+- **파일 위치(고정 이름)**: `$REPORT_DIR/console-stream.log`
+  (`Reports/BetaDeviceTest/<RUN_ID>/console-stream.log`). 핸드오프 사이클로 복사할 때는
+  `handoff/<사이클>/reports/<레인이름>/console-stream.log` 그대로 두십시오 — 이름을
+  바꾸면 이후 자동 판독이 깨집니다.
+- **캡처 종료 시점**: 이 스크립트는 자동화 로그를 전부 device에서 내려받은 직후,
+  분석기를 돌리기 **전에** 콘솔 세션을 종료합니다(로컬에 백그라운드로 띄운 devicectl
+  프로세스에 `SIGTERM`을 보내면 원격 앱에도 전달됨 — devicectl 문서화된 동작이고
+  실기기로 확인함: `App terminated due to signal 15`가 console-stream.log에 남고 앱이
+  실제로 종료됨). 이렇게 해야 분석기가 읽는 시점에 파일이 이미 완결·flush된 상태입니다.
+  `--console` 모드는 열린 스트림이라 앱이 살아있는 동안 분석하면 "아직 안 끝남"과
+  "애초에 안 붙음"을 구분할 수 없습니다.
+- **온디바이스 PID는 참고용입니다.** `--console` 모드는 devicectl의 json/log 출력을
+  앱이 종료된 **후에만** 씁니다. 그래서 `LAUNCHED_PID`는 `devicectl device info
+  processes`로 별도 폴링해 구하지만(리포트 기록용일 뿐), 실제 종료는 그 PID가 아니라
+  위 신호 전달 방식으로 이루어집니다.
+- **분석기 필드** (`ios/Scripts/analyze_beta_device_test.py --console-log <path>`):
+  - `console_capture_status`: `no_capture_path_provided` / `capture_file_missing` /
+    `capture_unconfirmed` / `captured`. **`captured`만 실제 측정입니다** — devicectl이
+    스스로 남기는 세션 마커(`Launched application with`, `Waiting for the application
+    to terminate`, `App terminated due to signal`) 중 하나라도 있어야 "진짜 붙었다"로
+    인정합니다.
+  - `console_swiftui_view_update_warning_count`: `console_capture_status == "captured"`일
+    때만 정수(0 포함), 그 외엔 **항상 `None`**입니다. `None`과 `0`을 절대 같은 값으로
+    보고하지 마십시오 — 664/665가 정확히 그 혼동이었습니다.
+  - D-2를 실제로 닫으려면 `BETA_ANALYZER_ARGS="--require-console-capture
+    --max-console-swiftui-view-update-warning-count 0"`을 그 사이클의
+    `run_beta_device_test.sh` 호출에 넘겨 하드게이트로 만드십시오(기본은 정보성 필드만
+    채우고 lane을 실패시키지 않습니다).
+- **레인을 XCUI로 돌려 xcresult 콘솔 첨부를 쓰는 방법은 대안으로 유효**하지만
+  구현하지 않았습니다(devicectl 콘솔 경로가 sudo/대화형 동의 없이 이미 동작하는 것을
+  실기기로 확인했으므로 그쪽을 채택). 필요하면 별도로 요청하십시오.
+- **전제**: 이 캡처가 있어도 D-2가 자동으로 닫히지 않습니다. **스크럽 커밋이 실제로
+  일어난 세션**에서 `console_swiftui_view_update_warning_count == 0`이어야 닫힙니다 —
+  캡처 인프라와 "그 상호작용이 실제로 이 창 안에서 일어났다"는 별개의 사실입니다.
 
 ### 4. 핸드오프 수집 — 이 구조를 정확히 지키십시오
 
