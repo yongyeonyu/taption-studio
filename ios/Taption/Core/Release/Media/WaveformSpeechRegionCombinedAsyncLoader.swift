@@ -470,7 +470,7 @@ enum WaveformSpeechRegionCombinedAsyncLoader {
         request: WaveformSpeechRegionCombinedAssetLoadRequest
     ) -> Task<WaveformSpeechRegionCombinedLoadResult, Never> {
         Task(priority: .userInitiated) {
-            let start = Date()
+            let start = DiagnosticsClock.now()
             if Task.isCancelled {
                 return cancelledResult(for: request, startedAt: start)
             }
@@ -525,7 +525,7 @@ enum WaveformSpeechRegionCombinedAsyncLoader {
 
     private nonisolated static func extract(
         for request: WaveformSpeechRegionCombinedAssetLoadRequest,
-        startedAt: Date
+        startedAt: CFTimeInterval
     ) async -> AudioWaveformSpeechExtractionResult {
         await AudioWaveformSpeechExtractor.load(
             from: request.asset,
@@ -576,7 +576,7 @@ enum WaveformSpeechRegionCombinedAsyncLoader {
 
     private nonisolated static func cancelledResult(
         for request: WaveformSpeechRegionCombinedAssetLoadRequest,
-        startedAt: Date
+        startedAt: CFTimeInterval
     ) -> WaveformSpeechRegionCombinedLoadResult {
         let elapsed = elapsedMilliseconds(since: startedAt)
         let duration = request.durationHint ?? 0
@@ -609,7 +609,7 @@ enum WaveformSpeechRegionCombinedAsyncLoader {
 
     private nonisolated static func waveformProgressPublisher(
         for request: WaveformSpeechRegionCombinedAssetLoadRequest,
-        startedAt: Date
+        startedAt: CFTimeInterval
     ) -> @Sendable (WaveformPeakResult) -> Void {
         { waveform in
             let requestID = request.waveformRequestID
@@ -701,7 +701,7 @@ enum WaveformSpeechRegionCombinedAsyncLoader {
         }
     }
 
-    private nonisolated static func elapsedMilliseconds(since start: Date) -> Int {
-        max(0, Int(Date().timeIntervalSince(start) * 1000))
+    private nonisolated static func elapsedMilliseconds(since start: CFTimeInterval) -> Int {
+        DiagnosticsClock.elapsedMillisecondsInt(since: start)
     }
 }

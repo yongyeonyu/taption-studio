@@ -399,7 +399,7 @@ enum WaveformSpeechRegionAsyncLoader {
         request: WaveformSpeechRegionAssetLoadRequest
     ) -> Task<WaveformSpeechRegionLoadResult, Never> {
         Task(priority: extractionPriority) {
-            let start = Date()
+            let start = DiagnosticsClock.now()
             if Task.isCancelled {
                 return cancelledResult(
                     requestID: request.requestID,
@@ -499,7 +499,7 @@ enum WaveformSpeechRegionAsyncLoader {
         extractor: @escaping @Sendable (URL) async -> AudioSpeechRegionExtractionResult
     ) -> Task<WaveformSpeechRegionLoadResult, Never> {
         Task(priority: extractionPriority) {
-            let start = Date()
+            let start = DiagnosticsClock.now()
             if Task.isCancelled {
                 return cancelledResult(
                     requestID: request.requestID,
@@ -572,7 +572,7 @@ enum WaveformSpeechRegionAsyncLoader {
     private nonisolated static func cancelledResult(
         requestID: UUID,
         durationHint: TimeInterval?,
-        startedAt: Date
+        startedAt: CFTimeInterval
     ) -> WaveformSpeechRegionLoadResult {
         WaveformSpeechRegionLoadResult(
             requestID: requestID,
@@ -700,8 +700,8 @@ enum WaveformSpeechRegionAsyncLoader {
         }
     }
 
-    private nonisolated static func elapsedMilliseconds(since start: Date) -> Int {
-        max(0, Int(Date().timeIntervalSince(start) * 1000))
+    private nonisolated static func elapsedMilliseconds(since start: CFTimeInterval) -> Int {
+        DiagnosticsClock.elapsedMillisecondsInt(since: start)
     }
 
     nonisolated static func resetSpeechRegionCachesForTesting(includeDisk: Bool = true) async {

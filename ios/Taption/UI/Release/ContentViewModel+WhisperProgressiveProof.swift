@@ -437,7 +437,6 @@ extension ContentViewModel {
         }
         do {
             let proofResourceStart = Self.whisperProgressiveProofResourceSample()
-            let coldStartedAt = prewarmBeforeTimer ? nil : Date()
             let coldStartedUptime = prewarmBeforeTimer ? nil : ProcessInfo.processInfo.systemUptime
             let runtime = WhisperKitRecognitionRuntime()
             let install = try await runtime.downloadModelForProgressiveProof(
@@ -455,7 +454,6 @@ extension ContentViewModel {
                 proofLogger: proofLogger
             )
             let descriptor = WhisperRecognitionModelCatalog.descriptor(for: modelID)
-            let startedAt: Date
             let startedUptime: TimeInterval
             let modelPreparedUptime: TimeInterval
             let modelPrepareElapsed: TimeInterval
@@ -481,7 +479,6 @@ extension ContentViewModel {
                 ]
                 logAutomation("whisper_progressive_proof_prewarm_completed", fields: prewarmFields)
                 proofLogger.log("whisper_progressive_proof_prewarm_completed", fields: prewarmFields)
-                startedAt = Date()
                 startedUptime = ProcessInfo.processInfo.systemUptime
                 modelPreparedUptime = startedUptime
                 modelPrepareElapsed = 0
@@ -495,7 +492,6 @@ extension ContentViewModel {
             } else {
                 prestartPrepareElapsed = nil
                 proofTimingBaseline = "cold_start"
-                startedAt = coldStartedAt ?? Date()
                 startedUptime = coldStartedUptime ?? ProcessInfo.processInfo.systemUptime
                 let placeholderFields = installWhisperProgressivePlaceholderTimeline(
                     duration: duration,
@@ -791,7 +787,10 @@ extension ContentViewModel {
                 rows: lastPacket?.snapshot.rows ?? [],
                 proofLogURL: proofLogURL
             )
-            let elapsed = Date().timeIntervalSince(startedAt)
+            // D-4: one monotonic baseline for the whole proof run. The wall
+            // clock duplicate that used to produce this number could step
+            // independently of every other elapsed field in the same record.
+            let elapsed = max(0, ProcessInfo.processInfo.systemUptime - startedUptime)
             let proofResourceBeforeCacheRelease = Self.whisperProgressiveProofResourceSample()
             let runtimeCacheReleaseFields = await releaseWhisperRecognitionRuntimeCacheIfNeeded(
                 modelURL: modelURL,
@@ -843,6 +842,8 @@ extension ContentViewModel {
                 "first_visible_draft_latency_sec": .double(firstVisibleDraftLatency ?? 0),
                 "recognition_first_visible_draft_latency_sec": .double(recognitionFirstVisibleDraftLatency ?? 0),
                 "placeholder_latency_sec": .double(whisperProgressivePlaceholderLatency() ?? 0),
+                // D-4: the monotonic baseline every elapsed field above shares.
+                "started_at_ms": .double(startedUptime * 1_000),
                 "elapsed_sec": .double(elapsed),
                 "status": .string("ok")
             ]

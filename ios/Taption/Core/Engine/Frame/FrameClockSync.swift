@@ -500,6 +500,17 @@ enum FrameClockSync {
         FrameTimeQuantizer.frame(for: time, fps: fps, mode: mode)
     }
 
+    /// A-1: quantizing entry point for a raw media timestamp.
+    ///
+    /// `FrameTimeQuantizer.seconds(from:)` is a validated `CMTimeGetSeconds`,
+    /// NOT a quantizer — it takes no rate. Any `CMTime` that decides a frame
+    /// boundary (cue activation, segment membership, clip edges) must enter the
+    /// frame grid here instead, which keeps the rational PTS out of `Double`
+    /// entirely.
+    nonisolated static func frame(for time: CMTime, fps: Double, mode: FrameRoundingMode = .nearest) -> Int {
+        FrameTimeQuantizer.frame(for: time, fps: fps, mode: mode)
+    }
+
     nonisolated static func time(for frame: Int, fps: Double) -> TimeInterval {
         FrameTimeQuantizer.time(for: frame, fps: fps)
     }

@@ -459,7 +459,7 @@ enum WaveformAsyncLoader {
 
     nonisolated static func load(request: WaveformAsyncAssetLoadRequest) -> Task<WaveformAsyncLoadResult, Never> {
         Task(priority: .utility) {
-            let start = Date()
+            let start = DiagnosticsClock.now()
             if Task.isCancelled {
                 return cancelledResult(
                     requestID: request.requestID,
@@ -574,7 +574,7 @@ enum WaveformAsyncLoader {
         ) async -> WaveformPeakResult
     ) -> Task<WaveformAsyncLoadResult, Never> {
         Task(priority: .utility) {
-            let start = Date()
+            let start = DiagnosticsClock.now()
             if Task.isCancelled {
                 return cancelledResult(for: request, startedAt: start)
             }
@@ -646,7 +646,7 @@ enum WaveformAsyncLoader {
         sourceID: String,
         durationHint: TimeInterval?,
         fps: Double,
-        startedAt: Date
+        startedAt: CFTimeInterval
     ) -> @Sendable (WaveformPeakResult) -> Void {
         { waveform in
             Task.detached(priority: .utility) {
@@ -680,7 +680,7 @@ enum WaveformAsyncLoader {
     nonisolated static func progressFractionPublisher(
         requestID: UUID
     ) -> @Sendable (Double) -> Void {
-        let startedAt = Date()
+        let startedAt = DiagnosticsClock.now()
         return { fraction in
             NotificationCenter.default.post(
                 name: WaveformAsyncLoadProgressNotification.name,
@@ -762,7 +762,10 @@ enum WaveformAsyncLoader {
         )
     }
 
-    private nonisolated static func cancelledResult(for request: WaveformAsyncLoadRequest, startedAt: Date) -> WaveformAsyncLoadResult {
+    private nonisolated static func cancelledResult(
+        for request: WaveformAsyncLoadRequest,
+        startedAt: CFTimeInterval
+    ) -> WaveformAsyncLoadResult {
         cancelledResult(
             requestID: request.requestID,
             durationHint: request.durationHint,
@@ -773,7 +776,7 @@ enum WaveformAsyncLoader {
     private nonisolated static func cancelledResult(
         requestID: UUID,
         durationHint: TimeInterval?,
-        startedAt: Date
+        startedAt: CFTimeInterval
     ) -> WaveformAsyncLoadResult {
         WaveformAsyncLoadResult(
             requestID: requestID,
@@ -786,8 +789,8 @@ enum WaveformAsyncLoader {
         )
     }
 
-    private nonisolated static func elapsedMilliseconds(since start: Date) -> Int {
-        max(0, Int(Date().timeIntervalSince(start) * 1000))
+    private nonisolated static func elapsedMilliseconds(since start: CFTimeInterval) -> Int {
+        DiagnosticsClock.elapsedMillisecondsInt(since: start)
     }
 
     private nonisolated static func awaitSharedWaveform(

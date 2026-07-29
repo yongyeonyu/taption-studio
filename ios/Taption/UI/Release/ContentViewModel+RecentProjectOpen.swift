@@ -55,11 +55,9 @@ extension ContentViewModel {
         projectBrowserPrefetchTask = Task.detached(priority: .userInitiated) { [weak self, access, entry, loader] in
             defer { access.stopAccessingIfNeeded() }
             do {
-                let startedAt = DispatchTime.now().uptimeNanoseconds
+                let startedAt = DiagnosticsClock.now()
                 let result = try loader(access.url)
-                let durationMS = Int(
-                    (DispatchTime.now().uptimeNanoseconds - startedAt) / 1_000_000
-                )
+                let durationMS = DiagnosticsClock.elapsedMillisecondsInt(since: startedAt)
                 guard !Task.isCancelled else { return }
                 await MainActor.run { [weak self] in
                     guard let self,
@@ -71,6 +69,10 @@ extension ContentViewModel {
                         "project_browser_prefetch_finished",
                         fields: [
                             "filename": .string(AutomationLogger.pathTail(access.url)),
+                            // D-4: one monotonic clock plus its start sample.
+                            "started_at_ms": .double(
+                                DiagnosticsClock.startedAtMilliseconds(startedAt)
+                            ),
                             "loader_duration_ms": .int(durationMS),
                             "status": .string("ready")
                         ]
@@ -184,24 +186,33 @@ extension ContentViewModel {
             return
         }
         let loader = projectEditableTrackLoader
-        let loaderQueuedAt = DispatchTime.now().uptimeNanoseconds
+        let loaderQueuedAt = DiagnosticsClock.now()
         projectOpenLoadTask = Task.detached(priority: .userInitiated) { [weak self, access, entry, loader] in
             defer {
                 access.stopAccessingIfNeeded()
             }
             do {
-                let startedAt = DispatchTime.now().uptimeNanoseconds
+                let startedAt = DiagnosticsClock.now()
                 let result = try loader(access.url)
-                let finishedAt = DispatchTime.now().uptimeNanoseconds
+                let finishedAt = DiagnosticsClock.now()
                 guard !Task.isCancelled else { return }
-                let queueDelayMS = Int((startedAt - loaderQueuedAt) / 1_000_000)
-                let loaderDurationMS = Int((finishedAt - startedAt) / 1_000_000)
+                let queueDelayMS = Int(
+                    DiagnosticsClock.milliseconds(from: loaderQueuedAt, to: startedAt).rounded()
+                )
+                let loaderDurationMS = Int(
+                    DiagnosticsClock.milliseconds(from: startedAt, to: finishedAt).rounded()
+                )
                 await MainActor.run { [weak self] in
                     guard let self else { return }
                     self.logAutomation(
                         "project_open_background_load_finished",
                         fields: self.fieldsWithProjectOpenTrace([
                             "filename": .string(AutomationLogger.pathTail(access.url)),
+                            // D-4: queue wait and real load are separate deltas
+                            // of one monotonic clock, shipped with their origin.
+                            "started_at_ms": .double(
+                                DiagnosticsClock.startedAtMilliseconds(loaderQueuedAt)
+                            ),
                             "loader_queue_delay_ms": .int(queueDelayMS),
                             "loader_duration_ms": .int(loaderDurationMS),
                             "source": .string("recent_project_open"),

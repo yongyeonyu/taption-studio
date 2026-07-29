@@ -568,7 +568,7 @@ enum BurnedSubtitleVideoExportRenderer {
                             compositeSourceFrame(
                                 CIImage(cvPixelBuffer: sourcePixelBuffer),
                                 overlayTimeline: timeline,
-                                timeSeconds: FrameTimeQuantizer.seconds(from: presentationTime)
+                                presentationTime: presentationTime
                             )
                         }
                         ciContext.render(composited, to: destinationPixelBuffer)
@@ -887,6 +887,12 @@ enum BurnedSubtitleVideoExportRenderer {
     nonisolated final class OverlayTimeline: @unchecked Sendable {
         let startTimes: [TimeInterval]
         let endTimes: [TimeInterval]
+        /// Same cue order as `startTimes`/`endTimes`, in the export frame grid.
+        /// Empty (or a non-positive `fps`) means the frame domain is unknown and
+        /// the seconds comparison stays authoritative — see `overlay(at:)`.
+        let startFrames: [Int]
+        let endFramesExclusive: [Int]
+        let fps: Double
         let renderSize: CGSize
         let renderRect: CGRect
 
@@ -911,6 +917,9 @@ enum BurnedSubtitleVideoExportRenderer {
         nonisolated init(
             startTimes: [TimeInterval],
             endTimes: [TimeInterval],
+            startFrames: [Int] = [],
+            endFramesExclusive: [Int] = [],
+            fps: Double = 0,
             signatures: [String],
             renderedCues: [SubtitleVideoExportRenderedCue],
             renderer: SubtitleVideoExportRenderer.OnDemandOverlayImageRenderer,
@@ -920,6 +929,9 @@ enum BurnedSubtitleVideoExportRenderer {
         ) {
             self.startTimes = startTimes
             self.endTimes = endTimes
+            self.startFrames = startFrames
+            self.endFramesExclusive = endFramesExclusive
+            self.fps = fps
             self.signatures = signatures
             self.renderedCues = renderedCues
             self.renderer = renderer
@@ -927,6 +939,44 @@ enum BurnedSubtitleVideoExportRenderer {
             self.renderSize = renderSize
             self.renderRect = CGRect(origin: .zero, size: renderSize)
             self.capacity = max(1, capacity)
+        }
+
+        /// Frame-domain lookup for a decoder/compositor presentation timestamp.
+        ///
+        /// A-1: cue boundaries are already integer frames
+        /// (`quantizedCueTimingsByOrdinal`), so the timestamp that decides which
+        /// cue is burned enters that same grid through the quantizer instead of
+        /// being compared as a raw `CMTimeGetSeconds` double — that call is a
+        /// validated seconds extraction, not a quantizer, and a frame-boundary
+        /// decision does not belong in the seconds domain. The rational path also
+        /// keeps the PTS out of `Double` entirely, so the comparison cannot
+        /// depend on how two different rational spellings of the same instant
+        /// round.
+        ///
+        /// Output identity with the previous seconds comparison is pinned by
+        /// `BurnedSubtitleVideoExportCueFrameLookupTests` over both the source
+        /// frame grid and the coarser composition grid; the one input where
+        /// naive quantization would genuinely diverge (a negative PTS, which the
+        /// quantizer clamps to frame 0) is fail-closed in `cueFrame`.
+        ///
+        /// Fail-closed: with no usable export rate there is no frame grid, so the
+        /// seconds comparison stays authoritative rather than assuming a rate.
+        func overlay(at time: CMTime) -> CIImage? {
+            guard let frame = BurnedSubtitleVideoExportRenderer.cueFrame(
+                forPresentationTime: time,
+                fps: fps
+            ), startFrames.count == startTimes.count,
+                  endFramesExclusive.count == endTimes.count else {
+                return overlay(at: FrameTimeQuantizer.seconds(from: time))
+            }
+            guard let candidate = BurnedSubtitleVideoExportRenderer.activeCueIndex(
+                frame: frame,
+                startFrames: startFrames,
+                endFramesExclusive: endFramesExclusive
+            ) else {
+                return nil
+            }
+            return positionedOverlay(forCueAt: candidate)
         }
 
         /// Cues are sorted by start time and resolved to be non-overlapping, so the
@@ -1006,6 +1056,62 @@ enum BurnedSubtitleVideoExportRenderer {
         }
     }
 
+    /// Maps a decoder/compositor presentation timestamp onto the cue frame grid.
+    ///
+    /// A-1 fail-closed: `nil` when the export rate is unknown or the timestamp is
+    /// not numeric. A missing rate must never fall back to 30 fps — the caller
+    /// keeps the (unquantized but rate-free) seconds comparison instead.
+    /// `.floor` is the frame *containing* the timestamp, which is exactly what
+    /// the half-open seconds comparison expressed, so the selected cue does not
+    /// move for any reachable timestamp.
+    /// A negative timestamp is also fail-closed, and deliberately so: the
+    /// quantizer clamps every non-positive time to frame 0, which would make a
+    /// pre-roll/edit-list PTS activate the first cue even though the seconds
+    /// comparison correctly reported "before every cue". Returning `nil` keeps
+    /// the proven behavior for that case instead of inventing frame 0.
+    nonisolated static func cueFrame(
+        forPresentationTime time: CMTime,
+        fps: Double
+    ) -> Int? {
+        guard fps.isFinite,
+              fps > 0,
+              time.isValid,
+              time.isNumeric,
+              CMTimeCompare(time, .zero) >= 0 else {
+            return nil
+        }
+        return FrameClockSync.frame(for: time, fps: fps, mode: .floor)
+    }
+
+    /// Last cue whose start frame is `<= frame`, validated against its exclusive
+    /// end frame. Cues arrive sorted and non-overlapping from
+    /// `quantizedCueTimingsByOrdinal`, so this is the frame-domain twin of the
+    /// seconds binary search in `OverlayTimeline.overlay(at:)`.
+    nonisolated static func activeCueIndex(
+        frame: Int,
+        startFrames: [Int],
+        endFramesExclusive: [Int]
+    ) -> Int? {
+        guard !startFrames.isEmpty,
+              startFrames.count == endFramesExclusive.count else {
+            return nil
+        }
+        var low = 0
+        var high = startFrames.count - 1
+        var candidate = -1
+        while low <= high {
+            let mid = (low + high) / 2
+            if startFrames[mid] <= frame {
+                candidate = mid
+                low = mid + 1
+            } else {
+                high = mid - 1
+            }
+        }
+        guard candidate >= 0, frame < endFramesExclusive[candidate] else { return nil }
+        return candidate
+    }
+
     /// Builds the on-demand subtitle `OverlayTimeline` + the constant placement
     /// transform shared by BOTH export paths: the `AVAssetExportSession`
     /// composition handler (`makeVideoComposition`) and the `AVAssetWriter`
@@ -1050,6 +1156,11 @@ enum BurnedSubtitleVideoExportRenderer {
         return OverlayTimeline(
             startTimes: cues.map(\.timing.startTime),
             endTimes: cues.map(\.timing.endTime),
+            // Same grid the cue timings were quantized on (`makeCues` uses
+            // `plan.fps`), so the per-frame lookup never re-derives a rate.
+            startFrames: cues.map(\.timing.startFrame),
+            endFramesExclusive: cues.map(\.timing.endFrameExclusive),
+            fps: plan.fps,
             signatures: cues.map(\.renderedCue.renderSignature),
             renderedCues: cues.map(\.renderedCue),
             renderer: overlayRenderer,
@@ -1066,7 +1177,7 @@ enum BurnedSubtitleVideoExportRenderer {
     private nonisolated static func compositeSourceFrame(
         _ source: CIImage,
         overlayTimeline timeline: OverlayTimeline,
-        timeSeconds: TimeInterval
+        presentationTime: CMTime
     ) -> CIImage {
         let renderSize = timeline.renderSize
         let renderRect = timeline.renderRect
@@ -1085,7 +1196,7 @@ enum BurnedSubtitleVideoExportRenderer {
         } else {
             scaledSource = source
         }
-        guard let overlay = timeline.overlay(at: timeSeconds) else {
+        guard let overlay = timeline.overlay(at: presentationTime) else {
             return scaledSource.cropped(to: renderRect)
         }
         return overlay.composited(over: scaledSource).cropped(to: renderRect)
@@ -1113,7 +1224,7 @@ enum BurnedSubtitleVideoExportRenderer {
                     let composited = compositeSourceFrame(
                         request.sourceImage,
                         overlayTimeline: timeline,
-                        timeSeconds: FrameTimeQuantizer.seconds(from: request.compositionTime)
+                        presentationTime: request.compositionTime
                     )
                     request.finish(with: composited, context: nil)
                 }

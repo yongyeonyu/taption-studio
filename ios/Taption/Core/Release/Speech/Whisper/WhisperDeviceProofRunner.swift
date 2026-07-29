@@ -97,7 +97,7 @@ actor WhisperDeviceProofRunner {
         request: WhisperDeviceProofRunRequest,
         eventLogger: (any WhisperDeviceProofEventLogging)? = nil
     ) async throws -> WhisperDeviceProofRunResult {
-        let startedAt = Date()
+        let startedAt = DiagnosticsClock.now()
         let fileManager = FileManager.default
         try fileManager.createDirectory(
             at: request.modelDownloadBaseURL,
@@ -215,7 +215,7 @@ actor WhisperDeviceProofRunner {
             performanceProfile: request.performanceProfile
         )
         let segments = output.finalizedSegments()
-        let elapsedSeconds = Date().timeIntervalSince(startedAt)
+        let elapsedSeconds = DiagnosticsClock.elapsedSeconds(since: startedAt)
         eventLogger?.log(
             "whisper_device_proof_transcription_completed",
             fields: [
@@ -223,6 +223,8 @@ actor WhisperDeviceProofRunner {
                 "first_start": .double(segments.first?.start ?? 0),
                 "last_end": .double(segments.last?.end ?? 0),
                 "real_time_factor": .double(output.realTimeFactor ?? -1),
+                // D-4: monotonic delta plus the absolute sample it started from.
+                "started_at_ms": .double(DiagnosticsClock.startedAtMilliseconds(startedAt)),
                 "elapsed_sec": .double(elapsedSeconds),
                 "status": .string("ok")
             ]

@@ -422,7 +422,7 @@ nonisolated enum VideoCutBoundaryBackgroundDetector {
         maximumSampleCount: Int = defaultMaximumSampleCount,
         speechRanges: [WaveformSpeechRange] = []
     ) async -> VideoCutBoundaryDetectionResult {
-        let started = Date()
+        let started = DiagnosticsClock.now()
         guard totalFrames > 1, duration > 0, maximumSampleCount >= 2 else {
             return VideoCutBoundaryDetectionResult(
                 frames: [],
@@ -465,7 +465,7 @@ nonisolated enum VideoCutBoundaryBackgroundDetector {
             sampleCount: samples.count,
             verificationSampleCount: verificationSamples.count,
             verificationResults: verificationResults,
-            durationSeconds: Date().timeIntervalSince(started)
+            durationSeconds: DiagnosticsClock.elapsedSeconds(since: started)
         )
     }
 
@@ -493,7 +493,7 @@ nonisolated enum VideoCutBoundaryBackgroundDetector {
         onProgress: (@Sendable (Double) -> Void)? = nil,
         onResolvedBoundary: (@Sendable (_ frame: Int, _ boundaryIndex: Int) async -> Void)? = nil
     ) async -> VideoCutBoundaryDetectionResult {
-        let started = Date()
+        let started = DiagnosticsClock.now()
         let normalizedFPS = FrameTimeQuantizer.normalizeFPS(fps)
         guard totalFrames > 1, duration > 0, normalizedFPS > 0 else {
             onProgress?(1)
@@ -560,7 +560,7 @@ nonisolated enum VideoCutBoundaryBackgroundDetector {
                 sampleCount: sequentialSamples.count,
                 verificationSampleCount: sequentialSamples.count,
                 verificationResults: verificationResults,
-                durationSeconds: Date().timeIntervalSince(started)
+                durationSeconds: DiagnosticsClock.elapsedSeconds(since: started)
             )
         }
 
@@ -601,7 +601,7 @@ nonisolated enum VideoCutBoundaryBackgroundDetector {
             onProgress?(1)
             return VideoCutBoundaryDetectionResult(
                 frames: [], sampleCount: coarseSamples.count, verificationSampleCount: 0,
-                verificationResults: [], durationSeconds: Date().timeIntervalSince(started)
+                verificationResults: [], durationSeconds: DiagnosticsClock.elapsedSeconds(since: started)
             )
         }
 
@@ -679,7 +679,7 @@ nonisolated enum VideoCutBoundaryBackgroundDetector {
             sampleCount: coarseSamples.count,
             verificationSampleCount: fineSamples.count,
             verificationResults: verificationResults,
-            durationSeconds: Date().timeIntervalSince(started)
+            durationSeconds: DiagnosticsClock.elapsedSeconds(since: started)
         )
     }
 
