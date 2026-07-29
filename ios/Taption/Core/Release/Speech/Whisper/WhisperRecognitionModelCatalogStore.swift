@@ -54,10 +54,17 @@ nonisolated struct WhisperRecognitionEnsembleIndicator: Equatable, Codable, Send
 }
 
 nonisolated struct WhisperRecognitionMenuState: Equatable, Sendable {
-    var selectedModelID: WhisperRecognitionModelID
+    /// Ordered Auto Caption model picks. Index 0 owns the STT1 lane and index 1
+    /// owns the STT2 lane, so the slot a model occupies is decided purely by the
+    /// order the user selected it in. Never empty and never longer than
+    /// `WhisperRecognitionModelSlotOrderPolicy.slotCapacity`.
+    private(set) var modelSelectionOrder: [WhisperRecognitionModelID]
     var installedModelIDs: Set<WhisperRecognitionModelID>
     var modelInstallInfosByID: [WhisperRecognitionModelID: WhisperRecognitionModelInstallInfo]
-    var usesSTT2Candidate: Bool
+    /// Model whose download/update is in flight. Any catalog model can be
+    /// fetched now that the list is unified, so this is no longer implied by the
+    /// STT1 pick. Always `nil` outside `.downloading`.
+    private(set) var downloadingModelID: WhisperRecognitionModelID?
     var usesFullSTT2Comparison: Bool
     var phase: WhisperRecognitionMenuPhase
     var progressFraction: Double
@@ -66,8 +73,11 @@ nonisolated struct WhisperRecognitionMenuState: Equatable, Sendable {
 
     init(
         selectedModelID: WhisperRecognitionModelID = .smallMultilingual,
+        stt2ModelID: WhisperRecognitionModelID? = nil,
+        modelSelectionOrder: [WhisperRecognitionModelID]? = nil,
         installedModelIDs: Set<WhisperRecognitionModelID> = [],
         modelInstallInfosByID: [WhisperRecognitionModelID: WhisperRecognitionModelInstallInfo] = [:],
+        downloadingModelID: WhisperRecognitionModelID? = nil,
         usesSTT2Candidate: Bool = false,
         usesFullSTT2Comparison: Bool = false,
         phase: WhisperRecognitionMenuPhase = .idle,
@@ -75,15 +85,58 @@ nonisolated struct WhisperRecognitionMenuState: Equatable, Sendable {
         detailText: String = "Whisper ready",
         ensembleIndicators: [WhisperRecognitionEnsembleIndicator] = WhisperRecognitionMenuState.defaultEnsembleIndicators
     ) {
-        self.selectedModelID = selectedModelID
+        var requestedOrder: [WhisperRecognitionModelID]
+        if let modelSelectionOrder {
+            requestedOrder = modelSelectionOrder
+        } else {
+            requestedOrder = [selectedModelID]
+            if let stt2ModelID {
+                requestedOrder.append(stt2ModelID)
+            } else if usesSTT2Candidate {
+                requestedOrder.append(WhisperRecognitionSTT2Candidate.fixed.runtimeModelID)
+            }
+        }
+        let resolvedOrder = WhisperRecognitionModelSlotOrderPolicy.normalized(
+            requestedOrder,
+            fallbackSTT1: selectedModelID
+        )
+        self.modelSelectionOrder = resolvedOrder
         self.installedModelIDs = installedModelIDs
         self.modelInstallInfosByID = modelInstallInfosByID
-        self.usesSTT2Candidate = usesSTT2Candidate
-        self.usesFullSTT2Comparison = usesFullSTT2Comparison
+        self.downloadingModelID = phase == .downloading ? downloadingModelID : nil
+        // Full comparison is an STT2 option; without an STT2 slot it can never
+        // be armed, so clamp instead of letting the two flags disagree.
+        self.usesFullSTT2Comparison = usesFullSTT2Comparison && resolvedOrder.count > 1
         self.phase = phase
         self.progressFraction = min(1, max(0, progressFraction))
         self.detailText = detailText
         self.ensembleIndicators = ensembleIndicators
+    }
+
+    /// The STT1 lane model — the first entry of `modelSelectionOrder`.
+    var selectedModelID: WhisperRecognitionModelID {
+        modelSelectionOrder.first ?? .smallMultilingual
+    }
+
+    /// The STT2 lane model — the second entry, or `nil` when only one model was
+    /// selected.
+    var stt2ModelID: WhisperRecognitionModelID? {
+        modelSelectionOrder.count > 1 ? modelSelectionOrder[1] : nil
+    }
+
+    var usesSTT2Candidate: Bool {
+        stt2ModelID != nil
+    }
+
+    var modelSlotSelection: WhisperRecognitionModelSlotOrderPolicy.Selection {
+        WhisperRecognitionModelSlotOrderPolicy.Selection(
+            stt1: selectedModelID,
+            stt2: stt2ModelID
+        )
+    }
+
+    func slot(for modelID: WhisperRecognitionModelID) -> WhisperRecognitionModelSlot? {
+        modelSlotSelection.slot(for: modelID)
     }
 
     var isRecognitionRunning: Bool {
@@ -104,6 +157,12 @@ nonisolated struct WhisperRecognitionMenuState: Equatable, Sendable {
 
     var isSTT2TurboInstalled: Bool {
         installedModelIDs.contains(.largeV3TurboSTT2)
+    }
+
+    /// Whether the model currently holding the STT2 slot is ready to run.
+    var isSTT2SlotModelInstalled: Bool {
+        guard let stt2ModelID else { return false }
+        return installedModelIDs.contains(stt2ModelID)
     }
 
     static let defaultEnsembleIndicators: [WhisperRecognitionEnsembleIndicator] = [
@@ -334,7 +393,8 @@ nonisolated enum WhisperRecognitionModelCatalog {
         ),
         WhisperRecognitionModelDescriptor(
             id: .largeV3TurboSTT2,
-            displayName: "STT2 Turbo",
+            // STT2 is a lane chosen by selection order, not a model name.
+            displayName: "Large V3 Turbo",
             family: "Whisper",
             runtimeVariant: "openai_whisper-large-v3-v20240930_turbo_632MB",
             modelRepository: "argmaxinc/whisperkit-coreml",
@@ -350,6 +410,13 @@ nonisolated enum WhisperRecognitionModelCatalog {
 
     static var primaryDescriptors: [WhisperRecognitionModelDescriptor] {
         descriptors.filter { $0.id != .largeV3TurboSTT2 }
+    }
+
+    /// Owner 2026-07-29: the Auto Caption panel shows ONE model list. STT1/STT2
+    /// are slots decided by selection order, not separate model groups, so the
+    /// Turbo model is listed alongside every other recognition model.
+    static var unifiedDescriptors: [WhisperRecognitionModelDescriptor] {
+        descriptors
     }
 
     static var firstProofModel: WhisperRecognitionModelDescriptor {

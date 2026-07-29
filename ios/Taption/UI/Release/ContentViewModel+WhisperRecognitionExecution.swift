@@ -1085,12 +1085,17 @@ extension ContentViewModel {
         let profile = DeviceResourceManager.currentProfile()
         let battery = Self.whisperMenuBatterySnapshot()
         let candidate = WhisperRecognitionSTT2Candidate.fixed
-        let stt2ModelURL = installedWhisperMenuModelURL(for: candidate.runtimeModelID)
+        // Owner 2026-07-29: the STT2 lane runs whichever catalog model the user
+        // picked second. No new model or runtime is introduced — the fallback
+        // stays the previously fixed Turbo candidate.
+        let stt2ModelID = whisperRecognitionMenuState.stt2ModelID ?? candidate.runtimeModelID
+        let stt2Descriptor = WhisperRecognitionModelCatalog.descriptor(for: stt2ModelID)
+        let stt2ModelURL = installedWhisperMenuModelURL(for: stt2ModelID)
         let shouldReleasePrimaryBeforeSTT2Gate =
             WhisperRecognitionSTT2LaneHandoffPolicy.shouldReleasePrimaryCacheBeforeResourceGate(
                 stt2Enabled: whisperRecognitionMenuState.usesSTT2Candidate,
                 primaryModelID: primaryModelID,
-                candidateModelID: candidate.runtimeModelID,
+                candidateModelID: stt2ModelID,
                 candidateInstalled: stt2ModelURL != nil
             )
         if shouldReleasePrimaryBeforeSTT2Gate {
@@ -1125,8 +1130,15 @@ extension ContentViewModel {
         var fields: [String: AutomationLogValue] = [
             "stt2_mode": .string(decision.mode.rawValue),
             "stt2_gate_reason": .string(decision.reason),
-            "stt2_model_id": .string(WhisperRecognitionSTT2Candidate.fixed.runtimeModelID.rawValue),
-            "stt2_runtime_variant": .string(WhisperRecognitionSTT2Candidate.fixed.runtimeVariant),
+            "stt2_model_id": .string(stt2ModelID.rawValue),
+            "stt2_runtime_variant": .string(
+                stt2Descriptor?.runtimeVariant ?? candidate.runtimeVariant
+            ),
+            "stt2_slot_source": .string(
+                whisperRecognitionMenuState.stt2ModelID == nil
+                    ? "fixed_candidate_fallback"
+                    : "user_selection_order"
+            ),
             "stt2_full_comparison_requested": .bool(whisperRecognitionMenuState.usesFullSTT2Comparison),
             "stt2_mobile_track_presentation": .string("final_assembled_only"),
             "stt2_stt1_visible_before_postpass": .bool(true),
@@ -1161,7 +1173,7 @@ extension ContentViewModel {
             )
         }
 
-        guard candidate.runtimeModelID != primaryModelID else {
+        guard stt2ModelID != primaryModelID else {
             fields["stt2_runtime_status"] = .string("same_model_as_stt1")
             logAutomation("whisper_menu_stt2_postpass_skipped", fields: fields)
             return WhisperMenuSTT2PostpassResult(
@@ -1215,8 +1227,8 @@ extension ContentViewModel {
                     duration: duration,
                     windowDuration: performanceProfile.firstStableWindowDuration,
                     localeIdentifier: whisperRecognitionResolvedLocaleIdentifier(),
-                    modelID: candidate.runtimeModelID,
-                    sourceLabel: "STT2 Turbo Full Comparison",
+                    modelID: stt2ModelID,
+                    sourceLabel: "STT2 \(stt2Descriptor?.displayName ?? stt2ModelID.rawValue) Full Comparison",
                     performanceProfile: performanceProfile,
                     // STT2's full comparison pass must decode on the same terms
                     // as STT1, or the comparison measures windowing rather than

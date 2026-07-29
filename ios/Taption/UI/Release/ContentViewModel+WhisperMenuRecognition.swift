@@ -58,21 +58,86 @@ extension ContentViewModel {
             )
             return
         }
+        // Owner 2026-07-29: one unified model list. The tap order decides the
+        // lane — first pick is STT1, second pick is STT2 — so a row tap toggles
+        // slot membership instead of moving a single radio selection.
+        let previousSelection = whisperRecognitionMenuState.modelSlotSelection
+        let outcome = WhisperRecognitionModelSlotOrderPolicy.toggling(modelID, in: previousSelection)
+        guard case .updated(let selection) = outcome else {
+            guard case .rejected(let reason) = outcome else { return }
+            logAutomation(
+                "whisper_menu_model_selection_rejected",
+                fields: [
+                    "model_id": .string(modelID.rawValue),
+                    "stt1_model_id": .string(previousSelection.stt1.rawValue),
+                    "stt2_model_id": .string(previousSelection.stt2?.rawValue ?? ""),
+                    "reason": .string(reason.rawValue),
+                    "status": .string("rejected")
+                ]
+            )
+            // Keep the feedback on the panel's own status line, which is the
+            // established carrier for Auto Caption operational text.
+            updateWhisperRecognitionMenuState(
+                phase: whisperRecognitionMenuState.phase,
+                progressFraction: whisperRecognitionMenuState.progressFraction,
+                detailText: Self.whisperMenuSlotRejectionStatusText(reason)
+            )
+            return
+        }
+        let slot = selection.slot(for: modelID)
         updateWhisperRecognitionMenuState(
-            selectedModelID: modelID,
+            modelSelectionOrder: selection.orderedModelIDs,
             phase: whisperRecognitionMenuState.phase.isBusy ? whisperRecognitionMenuState.phase : .idle,
             progressFraction: whisperRecognitionMenuState.progressFraction,
-            detailText: descriptor.map { "\($0.displayName) selected" } ?? "Unknown model selected"
+            detailText: Self.whisperMenuSlotSelectionDetailText(
+                modelName: descriptor?.displayName ?? modelID.rawValue,
+                slot: slot
+            ),
+            ensembleIndicators: Self.whisperMenuEnsembleIndicators(
+                stt1: whisperMenuCurrentLaneStatus(.stt1, fallback: .off),
+                stt2: selection.stt2 == nil ? .off : .queued,
+                vad: whisperMenuCurrentLaneStatus(.vad, fallback: .on)
+            )
         )
         logAutomation(
             "whisper_menu_model_selected",
             fields: [
                 "model_id": .string(modelID.rawValue),
                 "gate": .string(descriptor?.gate.rawValue ?? "unknown"),
+                "assigned_slot": .string(slot?.rawValue ?? "none"),
+                "stt1_model_id": .string(selection.stt1.rawValue),
+                "stt2_model_id": .string(selection.stt2?.rawValue ?? ""),
+                "selection_order": .string(selection.orderedModelIDs.map(\.rawValue).joined(separator: ",")),
                 "status": .string("ok")
             ]
         )
-        prewarmWhisperMenuModelIfAvailable(modelID, reason: "model_selected")
+        if let slot {
+            prewarmWhisperMenuModelIfAvailable(
+                modelID,
+                reason: slot == .stt1 ? "model_selected" : "stt2_slot_selected"
+            )
+        }
+    }
+
+    static func whisperMenuSlotSelectionDetailText(
+        modelName: String,
+        slot: WhisperRecognitionModelSlot?
+    ) -> String {
+        guard let slot else { return "\(modelName) cleared" }
+        return "\(modelName) · \(slot.rawValue)"
+    }
+
+    static func whisperMenuSlotRejectionStatusText(
+        _ reason: WhisperRecognitionModelSlotOrderPolicy.RejectionReason
+    ) -> String {
+        switch reason {
+        case .slotsFull:
+            return "STT1 and STT2 are both set. Tap a selected model to free a slot."
+        case .lastRemainingSlot:
+            return "At least one recognition model must stay selected."
+        case .unsupportedForSTT2:
+            return "Apple SpeechTranscriber can only be used as STT1."
+        }
     }
 
     func prewarmSelectedWhisperRecognitionModelForMenu() {
@@ -410,6 +475,7 @@ extension ContentViewModel {
         }
 
         updateWhisperRecognitionMenuState(
+            downloadingModelID: modelID,
             phase: .downloading,
             progressFraction: Self.whisperMenuInitialDownloadProgress,
             detailText: "Downloading \(whisperMenuModelDisplayName(modelID))"
@@ -435,8 +501,13 @@ extension ContentViewModel {
     }
 
     func updateSelectedWhisperRecognitionModel() {
+        updateWhisperRecognitionModel(whisperRecognitionMenuState.selectedModelID)
+    }
+
+    /// Per-row update from the unified model list: the row that owns the update
+    /// action is not necessarily the STT1 pick anymore.
+    func updateWhisperRecognitionModel(_ modelID: WhisperRecognitionModelID) {
         guard canRunWhisperMenuModelOperation else { return }
-        let modelID = whisperRecognitionMenuState.selectedModelID
         guard whisperRecognitionMenuState.modelInstallInfosByID[modelID]?.isUpdateAvailable == true else {
             logAutomation(
                 "whisper_menu_model_update_ignored",
@@ -453,6 +524,7 @@ extension ContentViewModel {
             return
         }
         updateWhisperRecognitionMenuState(
+            downloadingModelID: modelID,
             phase: .downloading,
             progressFraction: Self.whisperMenuInitialDownloadProgress,
             detailText: "Updating \(whisperMenuModelDisplayName(modelID))"
@@ -473,7 +545,9 @@ extension ContentViewModel {
     }
 
     func cancelWhisperRecognitionModelDownload() {
-        let modelID = whisperModelDownloadModelID ?? whisperRecognitionMenuState.selectedModelID
+        let modelID = whisperRecognitionMenuState.downloadingModelID
+            ?? whisperModelDownloadModelID
+            ?? whisperRecognitionMenuState.selectedModelID
         guard let task = whisperModelDownloadTask else {
             logAutomation(
                 "whisper_menu_model_download_cancel_ignored",
@@ -940,7 +1014,8 @@ extension ContentViewModel {
     }
 
     private func prewarmWhisperSTT2CandidateModelIfAvailable(reason: String) {
-        let modelID = WhisperRecognitionSTT2Candidate.fixed.runtimeModelID
+        let modelID = whisperRecognitionMenuState.stt2ModelID
+            ?? WhisperRecognitionSTT2Candidate.fixed.runtimeModelID
         guard showsWhisperSTT2CandidateControls else {
             logWhisperSTT2CandidatePrewarmSkipped(modelID: modelID, reason: "internal_only", trigger: reason)
             return
@@ -993,6 +1068,7 @@ extension ContentViewModel {
             }
             whisperMenuModelURLsByID[modelID] = modelURL
             updateWhisperRecognitionMenuState(
+                downloadingModelID: modelID,
                 phase: .downloading,
                 progressFraction: max(whisperRecognitionMenuState.progressFraction, 0.985),
                 detailText: "Preparing \(whisperMenuModelDisplayName(modelID))"
@@ -1103,8 +1179,12 @@ extension ContentViewModel {
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: 450_000_000)
                 guard let self else { return }
+                // Any catalog model can be fetched from the unified list, so the
+                // in-flight download is tracked explicitly instead of being
+                // inferred from the STT1 pick.
                 guard self.whisperRecognitionMenuState.phase == .downloading,
-                      self.whisperRecognitionMenuState.selectedModelID == modelID
+                      (self.whisperRecognitionMenuState.downloadingModelID
+                        ?? self.whisperRecognitionMenuState.selectedModelID) == modelID
                 else {
                     return
                 }
@@ -1113,6 +1193,7 @@ extension ContentViewModel {
                 )
                 let displayStage = Self.whisperMenuDownloadDisplayStage(progress)
                 self.updateWhisperRecognitionMenuState(
+                    downloadingModelID: modelID,
                     phase: .downloading,
                     progressFraction: progress,
                     detailText: "\(displayStage) \(self.whisperMenuModelDisplayName(modelID))"
@@ -1402,6 +1483,7 @@ extension ContentViewModel {
             throw WhisperKitRecognitionRuntimeError.unsupportedModel
         }
         updateWhisperRecognitionMenuState(
+            downloadingModelID: modelID,
             phase: .downloading,
             progressFraction: Self.whisperMenuInitialDownloadProgress,
             detailText: "Downloading \(whisperMenuModelDisplayName(modelID))"
@@ -1872,8 +1954,10 @@ extension ContentViewModel {
 
     func updateWhisperRecognitionMenuState(
         selectedModelID: WhisperRecognitionModelID? = nil,
+        modelSelectionOrder: [WhisperRecognitionModelID]? = nil,
         installedModelIDs: Set<WhisperRecognitionModelID>? = nil,
         modelInstallInfosByID: [WhisperRecognitionModelID: WhisperRecognitionModelInstallInfo]? = nil,
+        downloadingModelID: WhisperRecognitionModelID? = nil,
         usesSTT2Candidate: Bool? = nil,
         usesFullSTT2Comparison: Bool? = nil,
         phase: WhisperRecognitionMenuPhase,
@@ -1881,11 +1965,28 @@ extension ContentViewModel {
         detailText: String,
         ensembleIndicators: [WhisperRecognitionEnsembleIndicator]? = nil
     ) {
+        let currentOrder = whisperRecognitionMenuState.modelSelectionOrder
+        var resolvedOrder = modelSelectionOrder ?? currentOrder
+        // `selectedModelID:` keeps its historical meaning: replace the STT1
+        // lane while leaving the STT2 lane pick untouched.
+        if let selectedModelID {
+            resolvedOrder = [selectedModelID] + resolvedOrder.dropFirst()
+        }
+        if let usesSTT2Candidate {
+            resolvedOrder = WhisperRecognitionModelSlotOrderPolicy.applyingSTT2Candidate(
+                usesSTT2Candidate,
+                to: resolvedOrder,
+                fallbackSTT1: whisperRecognitionMenuState.selectedModelID,
+                defaultSTT2: WhisperRecognitionSTT2Candidate.fixed.runtimeModelID
+            )
+        }
         whisperRecognitionMenuState = WhisperRecognitionMenuState(
-            selectedModelID: selectedModelID ?? whisperRecognitionMenuState.selectedModelID,
+            modelSelectionOrder: resolvedOrder,
             installedModelIDs: installedModelIDs ?? whisperRecognitionMenuState.installedModelIDs,
             modelInstallInfosByID: modelInstallInfosByID ?? whisperRecognitionMenuState.modelInstallInfosByID,
-            usesSTT2Candidate: usesSTT2Candidate ?? whisperRecognitionMenuState.usesSTT2Candidate,
+            downloadingModelID: downloadingModelID
+                ?? whisperRecognitionMenuState.downloadingModelID
+                ?? whisperModelDownloadModelID,
             usesFullSTT2Comparison: usesFullSTT2Comparison ?? whisperRecognitionMenuState.usesFullSTT2Comparison,
             phase: phase,
             progressFraction: progressFraction,

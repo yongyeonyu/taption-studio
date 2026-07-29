@@ -454,9 +454,9 @@
     },
     {
       "variable": "speakerRecognitionSectionDetail",
-      "source": "Groups voices as Speaker 1, Speaker 2, and Speaker 3. Subtitle timing, text and row count never change; only the speaker attribution is added.",
-      "eng": "Groups voices as Speaker 1, Speaker 2, and Speaker 3. Subtitle timing, text and row count never change; only the speaker attribution is added.",
-      "kor": "목소리를 화자 1, 화자 2, 화자 3으로 구분합니다. 자막의 타이밍·텍스트·행 수는 전혀 바뀌지 않고 화자 속성만 추가됩니다.",
+      "source": "Groups voices into up to four speakers, Speaker 1 to Speaker 4. Subtitle timing, text and row count never change; only the speaker attribution is added.",
+      "eng": "Groups voices into up to four speakers, Speaker 1 to Speaker 4. Subtitle timing, text and row count never change; only the speaker attribution is added.",
+      "kor": "목소리를 최대 네 명, 화자 1부터 화자 4까지로 구분합니다. 자막의 타이밍·텍스트·행 수는 전혀 바뀌지 않고 화자 속성만 추가됩니다.",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",
