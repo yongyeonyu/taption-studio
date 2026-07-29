@@ -107,6 +107,19 @@
       "zho": "N/A"
     },
     {
+      "variable": "editModeSubtitleOverlayTitle",
+      "source": "Subtitle overlay",
+      "eng": "Subtitle overlay",
+      "kor": "N/A",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
       "variable": "emptyWaveformMessage",
       "source": "No waveform loaded.",
       "eng": "No waveform loaded.",
@@ -849,32 +862,6 @@
       "zho": "N/A"
     },
     {
-      "variable": "segmentSelectionActionRangeBackwardTitle",
-      "source": "Range Left",
-      "eng": "Range Left",
-      "kor": "범위 왼쪽",
-      "jpn": "N/A",
-      "spa": "N/A",
-      "fra": "N/A",
-      "deu": "N/A",
-      "por": "N/A",
-      "hin": "N/A",
-      "zho": "N/A"
-    },
-    {
-      "variable": "segmentSelectionActionRangeForwardTitle",
-      "source": "Range Right",
-      "eng": "Range Right",
-      "kor": "범위 오른쪽",
-      "jpn": "N/A",
-      "spa": "N/A",
-      "fra": "N/A",
-      "deu": "N/A",
-      "por": "N/A",
-      "hin": "N/A",
-      "zho": "N/A"
-    },
-    {
       "variable": "segmentSelectionActionDeleteTitle",
       "source": "Delete",
       "eng": "Delete",
@@ -918,6 +905,32 @@
       "source": "Overwrite",
       "eng": "Overwrite",
       "kor": "덮어쓰기",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "segmentSelectionActionRangeBackwardTitle",
+      "source": "Range Left",
+      "eng": "Range Left",
+      "kor": "범위 왼쪽",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "segmentSelectionActionRangeForwardTitle",
+      "source": "Range Right",
+      "eng": "Range Right",
+      "kor": "범위 오른쪽",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",
