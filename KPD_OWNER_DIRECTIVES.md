@@ -199,37 +199,53 @@ XCUI가 보고한 핸들 frame `{-5481.5, ...}`. AX 변환 계산 자체는 무�
 
 - [ ] 쿼리 시점의 lane materialization identity + contentOffset 동시 로깅으로 판별
 
-### D-5. 스크럽 프리뷰가 전부 exact seek (664 기기 근거)
+### D-5. 릴리스 시크 단독 177~203ms (게이트 100ms)
 
-664에서 `decoder_settle_ms`가 세 레인 전부 168~280ms, 게이트 100ms 대비 **5/5 초과**.
-코드에서 직접 원인 후보 확인: `PlaybackSeekPolicy.timelineScrubRequiresExactSeek(finished:)`가
-인자를 버리고 **무조건 true**를 반환한다(`PlaybackSeekPolicy.swift:28-31`). 드래그 중간
-프리뷰 샘플까지 zero-tolerance로 나가 long-GOP 매체에서 매 샘플이 키프레임 재디코드를 친다.
-바로 옆의 `maximumPreviewToleranceSeconds = 0.08`은 스크럽 경로에서 사문화 상태.
+**KPD 가설 폐기 기록**: "스크럽 프리뷰까지 전부 exact seek라 매 샘플이 long-GOP 재디코드를
+친다"는 내 진단은 **틀렸다.** 같은 664 기록이 반증한다.
 
-- [ ] 프리뷰만 tolerance 복원(릴리스는 exact 유지)이 프레임 정확성 계약을 깨는지 판정.
-      `video_preview` 레인은 **요청 프레임**을 기록(`seek_request_issued_not_displayed_frame`)하므로
-      레인 비교는 깨지지 않는다. 무조건 true로 만든 이유가 히스토리에 있으면 그게 우선
-- [ ] 판정 불가면 최소한 `decoder_settle_ms` 옆에 tolerance·매체 키프레임 간격을 같이 기록해
-      200ms가 물리적 하한인지 알 수 있게 할 것 (게이트를 임의로 완화하지 말 것)
+- 프리뷰 시크는 exact인데도 `maximum_input_decoder_completion_latency_ms`가 **2.6~14.9ms**,
+  느린 완료는 81~119회 중 0~2회. 프리뷰에서 재디코드 비용이 발생하고 있지 않다.
+- 100ms를 깬 값은 전부 `release_decoder_settle_ms`. 이 값을 기록하는 호출점은
+  `finishScrubSeek` 완료 핸들러 **한 곳뿐**(`ContentViewModel+Playback.swift:1288`)이라,
+  프리뷰 tolerance를 되살려도 이 숫자는 **0ms도 안 줄어든다.**
+- 따라서 200ms는 물리적 하한이 **아니다**. 같은 매체·같은 exact tolerance의 랜덤액세스
+  디코드가 2.6~14.9ms다.
+- `video_preview` 레인이 요청 프레임을 기록한다는 사실은 "관대한 프리뷰가 안전하다"는
+  근거가 아니라 **그 회귀가 계측에 안 잡힌다**는 뜻이다(fail-open). 계약을 계측 사각지대에서
+  깨는 변경이라 반려됐다.
+
+남은 질문은 하나로 좁혀졌다:
+
+- [ ] 같은 매체·같은 tolerance인데 **왜 릴리스 시크만 10~70배 느린가.** 후보는 릴리스 경로의
+      `cancelPendingSeeks()` + `scrubSeekQueue.sync {}` 배리어, 또는 버스트 직후 첫 시크라는 위치.
+      664 수치는 `release_seek_priming_enabled=false` 레인의 것이라 프라이밍 효과 판정은
+      여전히 전제 미충족(등속 벤치라 primer 미발화)
+- 키프레임 간격 스캐너 신설은 **하지 않았다** — 위 반증으로 근거가 사라졌고
+  코덱 sync-sample 메타가 코드베이스에 없어 AVAssetReader 스캔 신설이 필요했다
 
 ### D-6. 드래그 동기화 실패의 절반은 translation 단독 (664 근거)
 
 664 `timeline_drag_surface_frame_sync` 19건 중 15건 fail. 분류:
 
-| 유형 | 건수 | 내용 |
+| 유형 | 건수 | 상태 |
 |---|---|---|
-| video_preview 복원 프레임 고착 | 2 | 나머지 전 레인 0/389인데 video_preview=47983 |
-| video_preview 드래그 지연 | 2 | 68프레임·128프레임 |
-| **프레임 전원 일치인데 translation만 어긋남** | 5 | `lane_frame_span=0`, `contentOffsetSpan=46636pt` |
-| 재생 중 자막 레인 지연 + playing 상태 불일치 | 3 | span 3·6·11, subtitle=0 / waveform=1 |
-| 프로젝트 열기 시퀀싱 과도기 | 3 | 자막 레인만 아직 0 |
+| video_preview 단독 이상치 (47983 고착 / +68 / −128 / +47594) | 4 | **원인 확정·수정 커밋** `16acb50c5` |
+| 열기 복원 시 타임라인 내부 불일치 (자막 레인만 0) | 2 | 같은 수정이 겨냥 |
+| **프레임 전원 일치인데 translation만 어긋남** | 5 | 계측 추가(`a66f4ad06`), 665 로그로 판정 |
+| 재생 시작·정지 경계 mixed state (3·6·11프레임) | 3 | **미해결** |
+
+확정된 근본 원인: 정지 상태에서 리테인드 렌더 클록의 **유일한** 시간 소스가 라이브 위치
+버스인데, `seek(toFrame:)`의 비-스크럽 분기가 AVPlayer와 프리뷰 레인에만 프레임을 주고
+그 버스에는 아무것도 발행하지 않았다. 그래서 `<<`/`>>` 트랜스포트 탭·룰러 탭·프로젝트
+열기에서만 레인이 이전 프레임에 머물렀고, 무관한 재레이아웃이 우연히 재앵커할 때 따라왔다.
+독립 계측(`timeline_seek_settle_frame_sync`)이 같은 결론: 4회 시크 중 1회만 settle,
+260~1033ms 동안 레인은 계속 389.
 
 - [ ] 46636pt 항목: 665부터 `lane_content_offsets`로 범인 레인이 찍힌다(a66f4ad06).
       좌표계 의미 불일치(뷰포트 로컬 vs 콘텐츠 오프셋)일 가능성이 높다 — **화면 결함이
       아닐 수 있으니** 로그 확인 전에 제품을 고치지 말 것
-- [ ] `video_preview_lane_exclusion_reason=outside_freshness_window`가 8건. 대부분의 기록에서
-      비디오 레인은 비교조차 되지 않았다 — 지연 수치보다 이게 먼저다
+- [ ] mixed-state 3건(재생 시작·정지 경계 3~11프레임)은 아직 범인 없음
 
 ### D-4. 계측 신뢰성
 
