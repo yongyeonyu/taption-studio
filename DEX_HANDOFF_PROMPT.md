@@ -53,7 +53,7 @@ while true; do
     # → 아래 "검증 사이클" 수행 후:
     echo "$NEW" > "$STATE"
   fi
-  sleep 180
+  sleep 300   # 오너 지시 2026-07-29: 감시 간격 5분
 done
 ```
 
