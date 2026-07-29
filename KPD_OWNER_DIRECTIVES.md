@@ -277,10 +277,25 @@ AX가 보고할 화면 좌표·조상 translation을 동시에 측정하고 `ver
 
 남은 질문은 하나로 좁혀졌다:
 
-- [ ] 같은 매체·같은 tolerance인데 **왜 릴리스 시크만 10~70배 느린가.** 후보는 릴리스 경로의
-      `cancelPendingSeeks()` + `scrubSeekQueue.sync {}` 배리어, 또는 버스트 직후 첫 시크라는 위치.
-      664 수치는 `release_seek_priming_enabled=false` 레인의 것이라 프라이밍 효과 판정은
-      여전히 전제 미충족(등속 벤치라 primer 미발화)
+**665 대 666 대조로 강한 단서 확보** — 릴리스 경로는 두 갈래이고 그 갈래가 전부를 가른다:
+
+| `release_terminal_route` | `release_seek_completion_ms` | `release_main_actor_busy_total_ms` |
+|---|---|---|
+| `reused_completed_seek` (인라인) | **3.4** | 0 |
+| `awaited_active_seek` | **168.3** | 165.25 (귀속 `unattributed`) |
+
+665는 `AISS_RELEASE_SEEK_PRIMING`이 전달돼 `effective=true`였고 5레인 중 4레인이 reuse 경로였다.
+666은 그 플래그가 **전달되지 않아**(12→11개) `effective=false`였고, 느려진 레인이 그대로
+`awaited_active_seek`로 바뀌었다. 즉 **느린 릴리스 = reuse 경로를 못 타는 경우**다.
+
+- [ ] `terminalScrubCanReuseCompletedSeek`가 **언제 reuse를 거부하는지** 확정. 거부 조건을 좁힐 수
+      있으면 168ms가 3.4ms가 된다. ⚠️ reuse는 stale 프레임 위험을 지므로 **조건을 넓히려면
+      왜 안전한지 근거 필요**
+- [ ] **덱스에게**: 인터랙션 레인의 프라이밍 플래그를 사이클마다 바꾸지 말 것. A/B로 돌리려면
+      두 암을 같은 사이클에 명시적으로 돌리고, 아니면 항상 같은 값으로 고정할 것.
+      665↔666 비교가 이것 때문에 교란됐다
+- 참고: 등속 벤치라 primer 자체(`priming_issued`)는 여전히 0이다. 위 효과는 primer 발화가 아니라
+      **플래그가 게이트하는 reuse 경로** 때문이다 — 둘을 섞지 말 것
 - 키프레임 간격 스캐너 신설은 **하지 않았다** — 위 반증으로 근거가 사라졌고
   코덱 sync-sample 메타가 코드베이스에 없어 AVAssetReader 스캔 신설이 필요했다
 
