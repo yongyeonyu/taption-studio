@@ -5,9 +5,12 @@ import Foundation
 /// saved project restores the timeline waveform instantly instead of re-decoding
 /// the source. This is the fix for the owner's reported "saved project open
 /// latency" on long media: a 30-minute source produces roughly 172,800 peaks (30
-/// minutes at up to 96 points/second), which exceeds the global display cache cap
-/// (`WaveformPeaks.maxDisplayPoints`, 96,000) and is therefore never persisted
-/// there — so every reopen re-extracts from scratch.
+/// minutes at up to 96 points/second), which used to exceed the global peak
+/// cache's 96,000 bound and was therefore never persisted there — so every reopen
+/// re-extracted from scratch. That bound is now
+/// `WaveformPeakPersistenceCapPolicy.maximumPersistedPeakCount`; this store stays
+/// the project-scoped copy that survives cache eviction and moves with the
+/// project bundle.
 ///
 /// The payload reuses the exact verified `TPWFPEAK2` binary codec
 /// (`WaveformPeakBinaryCodec`) the disk cache uses — no separate format — but
@@ -39,9 +42,10 @@ nonisolated enum AISSProjectWaveformPeakAssetStore {
     static let saveGeneration = 1
 
     /// Holds the full canonical source waveform — 30 minutes at 96 points/second
-    /// is ~172,800 peaks, with headroom for multi-hour media — well above the
-    /// 96,000 display-cache cap. Encode and decode fail closed above this bound.
-    static let maximumPeakCount = 1_048_576
+    /// is ~172,800 peaks, with headroom for multi-hour media. One shared
+    /// persistence bound with the global peak disk cache, so both layers have the
+    /// same worst-case 4.0 MiB payload. Encode and decode fail closed above it.
+    static let maximumPeakCount = WaveformPeakPersistenceCapPolicy.maximumPersistedPeakCount
 
     struct Manifest: Codable, Equatable {
         let schema: String

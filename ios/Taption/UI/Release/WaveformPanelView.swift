@@ -100,6 +100,8 @@ struct WaveformPanelView: View {
     /// resident frame. Afterwards the Canvas becomes a zero-work clear leaf;
     /// the persistent GPU scene stays mounted across every zoom value.
     @State private var gpuWaveformReady = false
+    /// Owner 2026-07-29: the ruler's bottom-right `?` help popup.
+    @State private var presentedContextHelpSurface: ContextHelpBadgePolicy.Surface?
 
     private var cache: WaveformLowResolutionCache {
         let sourceCache = presentationStore.state.cache
@@ -316,13 +318,30 @@ struct WaveformPanelView: View {
                     isPlayheadSnapped: isPlayheadSnapped,
                     scrubGesturePriority: .highPriority,
                     scrubTouchExclusionRects: { layout, size in
-                        guard showsTimelineBlocks else { return [] }
-                        return nleClipInteractionScrubExclusionRects(
-                            layout: layout,
-                            totalFrames: totalFrames,
-                            canvasSize: size,
-                            widgetTopY: rulerHeight + rulerDividerHeight
+                        // ⚠️ The scrub recognizer is `.highPriority`, i.e. a
+                        // blocking overlay across the WHOLE lane including the
+                        // ruler. The `?` badge drawn in `foregroundContent`
+                        // below is invisible to touches unless its real rect is
+                        // registered here — the exact
+                        // `nleClipTrimHandleScrubExclusionRects` trap. Both the
+                        // rect and the drawn position come from
+                        // `ContextHelpBadgePolicy`, so they cannot drift.
+                        var rects = ContextHelpBadgePolicy
+                            .timelineSegmentsBadgeScrubExclusionRects(
+                                viewportWidth: layout.viewportWidth,
+                                rulerHeight: rulerHeight,
+                                canvasSize: size
+                            )
+                        guard showsTimelineBlocks else { return rects }
+                        rects.append(
+                            contentsOf: nleClipInteractionScrubExclusionRects(
+                                layout: layout,
+                                totalFrames: totalFrames,
+                                canvasSize: size,
+                                widgetTopY: rulerHeight + rulerDividerHeight
+                            )
                         )
+                        return rects
                     },
                     onUserNavigationStarted: {
                         onClipSliceEditTargetFocusedAtFrame(nil)
@@ -384,6 +403,10 @@ struct WaveformPanelView: View {
                                     waveformTopY:
                                         rulerHeight + rulerDividerHeight,
                                     waveformHeight: waveformPanelHeight
+                                )
+                                timelineSegmentsContextHelpBadge(
+                                    layout: foregroundLayout,
+                                    rulerHeight: rulerHeight
                                 )
                             }
                         )
@@ -495,6 +518,14 @@ struct WaveformPanelView: View {
         }
         .onReceive(loadingWaveformProgressFractionPublisher) { update in
             applyLoadingWaveformProgress(update)
+        }
+        // App-modal for the same reason the trackpad badge is: the timeline panel
+        // is far shorter than the popup, so a local overlay would be clipped.
+        .fullScreenCover(item: $presentedContextHelpSurface) { surface in
+            ContextHelpPopupView(surface: surface) {
+                presentedContextHelpSurface = nil
+            }
+            .presentationBackground(.clear)
         }
     }
 
@@ -629,6 +660,36 @@ struct WaveformPanelView: View {
                 // the retained placeholder surface; duplicating it here would
                 // announce the same sentence twice.
                 .accessibilityHidden(true)
+        }
+    }
+
+    /// The ruler's bottom-right `?`.
+    ///
+    /// Lives in the canvas's screen-space foreground slot and cancels the parent's
+    /// `contentOffsetX` (the same `fallbackViewportPinnedOffsetX` trick the
+    /// waveform status label uses), so it stays pinned to the visible ruler corner
+    /// while the timeline scrolls and zooms underneath. Its position comes from
+    /// `ContextHelpBadgePolicy.timelineSegmentsBadgeRect` — the same function that
+    /// produces the scrub-exclusion rect, so moving one moves the other.
+    @ViewBuilder
+    private func timelineSegmentsContextHelpBadge(
+        layout: TimelineViewportLayout,
+        rulerHeight: CGFloat
+    ) -> some View {
+        if let rect = ContextHelpBadgePolicy.timelineSegmentsBadgeRect(
+            viewportWidth: layout.viewportWidth,
+            rulerHeight: rulerHeight
+        ) {
+            ContextHelpBadgeButton(surface: .timelineSegments) {
+                presentedContextHelpSurface = .timelineSegments
+            }
+            .frame(width: rect.width, height: rect.height)
+            .offset(
+                x: Self.fallbackViewportPinnedOffsetX(
+                    contentOffsetX: layout.contentOffsetX
+                ) + rect.minX,
+                y: rect.minY
+            )
         }
     }
 

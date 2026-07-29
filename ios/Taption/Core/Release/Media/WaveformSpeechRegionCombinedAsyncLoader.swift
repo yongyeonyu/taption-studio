@@ -134,7 +134,11 @@ nonisolated enum WaveformSpeechRegionCombinedDiskCache {
     // used by WaveformPeakDiskCache; bumping the schema invalidates any lingering v1 JSON files.
     private static let schema = "taption.waveform_speech_region_combined_disk_cache.v4.\(AudioVideoAbsoluteFrameMapper.cacheSchemaComponent)"
     private static let magic = Data("TPWVAD01".utf8)
-    private static let maximumPeakCount = WaveformPeaks.maxDisplayPoints
+    /// Persistence bound shared with the peak disk cache. The display bound used
+    /// to sit here, where it was worse than a refusal: `sanitizedPeaks` truncated
+    /// a longer waveform to 96,000 points and stored it against the full declared
+    /// duration, so a restored long source would have described the wrong times.
+    private static let maximumPeakCount = WaveformPeakPersistenceCapPolicy.maximumPersistedPeakCount
     private static let maximumRangeCount = 100_000
 
     private struct Header: Codable {
@@ -244,6 +248,24 @@ nonisolated enum WaveformSpeechRegionCombinedDiskCache {
               let url = files.fileURL(for: key),
               let directory = files.directoryURL
         else {
+            return
+        }
+
+        // Refuse (loudly) rather than truncate: a shortened peak array paired
+        // with the full declared duration is wrong data, not a smaller cache.
+        guard !WaveformPeakPersistenceCapPolicy.exceedsCap(
+            peakCount: result.waveform.waveform.count,
+            cap: maximumPeakCount
+        ) else {
+            AutomationLogger.shared.log(
+                WaveformPeakPersistenceCapPolicy.rejectionEvent,
+                fields: WaveformPeakPersistenceCapPolicy.rejectionFields(
+                    cache: "waveform_speech_region_combined_disk_cache",
+                    peakCount: result.waveform.waveform.count,
+                    duration: result.waveform.duration,
+                    cap: maximumPeakCount
+                )
+            )
             return
         }
 

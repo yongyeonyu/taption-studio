@@ -145,8 +145,9 @@ private struct WaveformCachedPeakResult: Sendable {
 /// reuses the exact verified framing, per-value `[0, 1]` clamp,
 /// finite/positive-duration guard, and `peakCount` bound instead of duplicating
 /// the format. Callers pass the schema and the maximum peak count, so the global
-/// display cache keeps its `WaveformPeaks.maxDisplayPoints` cap while the project
-/// asset can persist the full canonical waveform.
+/// disk cache and the project asset share one persistence bound
+/// (`WaveformPeakPersistenceCapPolicy.maximumPersistedPeakCount`) instead of the
+/// display downsample bound.
 nonisolated enum WaveformPeakBinaryCodec {
     static let magic = Data("TPWFPEAK2".utf8)
 
@@ -253,15 +254,24 @@ nonisolated enum WaveformPeakBinaryCodec {
     }
 }
 
-private nonisolated enum WaveformPeakDiskCache {
-    private static let files = WaveformDiskCacheDirectory(
+/// The global peak cache keyed by original-media identity. Internal (not
+/// private) so a focused test can drive `store`/`load` directly and prove the
+/// cap round-trip and the cap rejection log.
+nonisolated enum WaveformPeakDiskCache {
+    /// 24 entries / 96 MiB total. At the persistence cap one payload is 4.0 MiB,
+    /// so a full 24-entry cache is exactly 96 MiB — the byte budget already sizes
+    /// the LRU for long-form media and needed no widening.
+    static let files = WaveformDiskCacheDirectory(
         folderName: "TaptionWaveformPeakCache",
         fileExtension: "tpwf",
         maximumStoredFiles: 24,
         maximumStoredBytes: 96 * 1024 * 1024
     )
     private static let schema = "taption.waveform.peak_cache.v3.\(AudioVideoAbsoluteFrameMapper.cacheSchemaComponent)"
-    private static let maximumPeakCount = WaveformPeaks.maxDisplayPoints
+    /// Persistence bound, not the display downsample bound. Using
+    /// `WaveformPeaks.maxDisplayPoints` here silently capped the cache at 16m40s
+    /// of media and re-decoded everything longer on every launch.
+    static let maximumPeakCount = WaveformPeakPersistenceCapPolicy.maximumPersistedPeakCount
 
     static func load(for key: String) -> WaveformPeakResult? {
         guard let url = files.fileURL(for: key),
@@ -281,6 +291,24 @@ private nonisolated enum WaveformPeakDiskCache {
     }
 
     static func store(_ result: WaveformPeakResult, for key: String) {
+        // Never refuse a payload without saying so. The previous silent
+        // `return nil` is why a 96,000-peak bound survived unnoticed while every
+        // long source re-decoded on each launch.
+        guard !WaveformPeakPersistenceCapPolicy.exceedsCap(
+            peakCount: result.waveform.count,
+            cap: maximumPeakCount
+        ) else {
+            AutomationLogger.shared.log(
+                WaveformPeakPersistenceCapPolicy.rejectionEvent,
+                fields: WaveformPeakPersistenceCapPolicy.rejectionFields(
+                    cache: "waveform_peak_disk_cache",
+                    peakCount: result.waveform.count,
+                    duration: result.duration,
+                    cap: maximumPeakCount
+                )
+            )
+            return
+        }
         guard let url = files.fileURL(for: key),
               let directory = files.directoryURL,
               let data = WaveformPeakBinaryCodec.encode(
@@ -883,8 +911,9 @@ enum WaveformAsyncLoader {
     /// same key an extraction for `cacheKey` would have written. A later
     /// request with the identical composition signature — undo/redo, or a
     /// reopen while the process is still warm — then hits the cache instead of
-    /// re-deriving. Peak counts above the display-cache bound simply fail the
-    /// disk encode, exactly as an extracted result of the same size would.
+    /// re-deriving. Peak counts above the persistence cap are refused (and
+    /// logged) by the disk store, exactly as an extracted result of the same
+    /// size would be.
     nonisolated static func storeDerivedResult(
         _ result: WaveformPeakResult,
         for cacheKey: String
