@@ -158,10 +158,28 @@
 
 - [ ] 과거 Metal 테스트 범위 확인 (웨이브폼만인지 전체인지 — 전자면 "무효" 판정 미성립)
 - [x] ~~`content_width` 비례 계산 탐색~~ → **반증(665)**. 100% 줌에서 `visible_peak_count`는 오히려 **감소**하고(774 vs 저줌 5,750), 드래그 구간 `timeline_frame_x_cache_rebuild` 0건, 재머티리얼라이즈도 줌 변경당 1건뿐이다. 폭 비례 CPU 순회는 없다.
-      진짜 원인은 **드로어블 백프레셔 게이트가 GPU 완료를 세고 표시 확인을 안 센 것**(`1e1de14e1`) — 완료 0.45~1.47ms vs 표시 21.6~26.4ms로 게이트가 ~20ms 일찍 열려 `nextDrawable()`이 메인스레드를 막았다
+      직접 원인은 `nextDrawable()`의 메인스레드 블로킹이 맞다(완료 0.45~1.47ms vs 표시 21.6~26.4ms).
+      ⚠️ **단, `1e1de14e1`이 그것을 고쳤다는 귀속은 666에서 반증됐다 — 아래 A-9 참조. 릴리스 노트·커밋 메시지의 해당 문장은 정정 대상이다.**
 - [ ] **남은 질문**: 표시 지연 21.6~26.4ms의 이유. **"content_width 960,000pt 때문"이라는 전제부터 틀렸다** — 665 세션 `DCAC50D2-…` 13개 레코드에서 지연은 폭이 아니라 **`drawable_wait_ms`와 1:1로 갈린다**(대기 5.06~6.46 → 지연 21.6~26.4 / 대기 0.005~0.29 → 지연 14.7~16.0, 예외 0건). `completed_latency_ms`는 양쪽 모두 0.45~1.47로 **GPU 비용은 동일**하고, 지연 값은 `first_input_resolved_display_interval_ms=8.338`의 **정수배**(2×=16.68, 3×=25.01)에만 앉는다. 즉 컴포지터가 비싸진 게 아니라 **제출이 리프레시 데드라인을 넘겨 한 리프레시를 통째로 밀린 것**이다. 부수 반증: fit 줌(1,366pt)에서도 CPU 99.2% 구간에 같은 스톨·19.56ms가 났다
       - 반증된 후보: **드로어블 크기**(`drawable_width/height=2732×144`가 content_width 1,366·94,639·288,616 전부에서 동일 — `drawableSize = bounds×scale`, `TimelineWaveformGPUScene.swift:962`), **960,000pt 레이어**(리테인드 창 = `min(contentWidth, viewportWidth×4)` = 5,464pt, `TimelineTrackHostView.swift:1049`; 유일하게 contentWidth 폭인 밀도 띠 컨테이너는 `presentation=individual_blocks`·`band_count=0`으로 비활성), **줌 전용 오프스크린 합성**(타임라인 레인에 `shouldRasterize=true`·줌 조건부 마스크 없음)
-      - 계측 추가(667 필요): `presented_step_ms`·`presented_step_min_ms`·`presented_submit_phase_ms` — `MTLDrawable.presentedTime` 기반 실제 리프레시 격자. **판정식**: 지연이 `presented_step_min_ms` 정확히 1배 늘 때 `presented_submit_phase_ms`도 같은 폭으로 늘면 데드라인 미스(= `1e1de14e1`로 이미 해소), 위상이 그대로인데 지연만 늘면 컴포지터 비용
+      - 계측 추가(667 필요): `presented_step_ms`·`presented_step_min_ms`·`presented_submit_phase_ms` — `MTLDrawable.presentedTime` 기반 실제 리프레시 격자. **판정식**: 지연이 `presented_step_min_ms` 정확히 1배 늘 때 `presented_submit_phase_ms`도 같은 폭으로 늘면 데드라인 미스, 위상이 그대로인데 지연만 늘면 컴포지터 비용
+
+### A-9. 666 귀속 반증 — 드로어블 게이트는 **한 번도 발화하지 않았다**
+
+- [x] **계측 결함 아님(반증)**. exit 카운터는 emit 경로에 정상 연결돼 있다: emit 루프가 `allCases`를 돌며 `count>0`만 쓰고, **같은 레코드에 `exit_duplicate_submission_count`·`exit_waveform_not_resident_count`는 찍혔다**. `.presentedDrawableBackpressure`는 `allCases` 소속·`logName` 존재·`rawValue 9 < 13`. 따라서 **부재 = 진짜 0**이다. CI 고정: `testBackpressureExitIsCountableAndNameableSoAZeroMeansZero()`
+- [x] **게이트가 조건에 도달 못 함(확정)**. 게이트는 `nextDrawable()` **앞**에서 평가되고(`TimelineWaveformGPUScene.swift:1341` vs `:1355`), 레코드의 `checked_out_drawable_count`는 **획득 후** 값이다(`:1357` 증가 → `:1362` emit). 즉 게이트가 본 값은 로그값 −1 = **2**였고 경계는 3이라 `2<3`으로 통과했다.
+      666 두 세션(`D0A78DE5` 기본 / `66E3B566` present-b) `drawable_wait_ms` 보유 22 레코드가 **예외 0으로** 갈린다: 획득후 1 → 대기 0.293~0.315(n=2) / 획득후 2 → **0.006~0.015**(n=3) / 획득후 3 → **1.586~7.009**(n=17). **막히는 지점은 정확히 게이트가 통과시킨 그 획득이다.**
+- [x] **`1e1de14e1`은 666에서 동작상 무효(inert)**. 그 커밋이 추가한 모든 경로는 `hasPendingCoalescedPresentation`(백프레셔 exit로만 세팅) 또는 새 게이트 거절에 걸려 있는데, 666 GPU 레코드 14건 전부 `exit_presented_drawable_backpressure_count` 부재 + `coalesced_render_request_count=0`이다. 665→666 앱 소스 변경은 이 파일 **1개뿐**(`changed-files.log`). ⇒ **100% 줌 `request_wall_p95` 14.31→0.92는 이 커밋에 귀속할 수 없다.**
+- [ ] **그럼 무엇이 옮겼나 — 줌이 아니라 디코더다.** 3세션 15개 레인에서 느린 레인을 예측하는 유일한 필드는 `maximum_input_decoder_completion_latency_ms`다(예외 0):
+
+      | run | 느린 레인 | dec_max | rw_p50 | 그 외 레인 dec_max / rw_p50 |
+      |---|---|---|---|---|
+      | 665 | **100%** | 18.04 | 6.58 | 3.46~5.46 / 0.38 |
+      | 666 기본 | **50% settled_2** | 18.03 | 6.43 | 2.16~6.91 / 0.39~0.54 (**100%는 2.16 / 0.52**) |
+      | 666 present-b | **50% settled_1·2** | 22.78·25.48 | 6.52·6.41 | 2.15~6.76 / 0.41~0.52 |
+
+      스톨은 사라진 게 아니라 **디코더가 ~18ms 이상 걸리는 레인으로 따라 이동**했다. 665·666 모두 스톨 구간에서 `exit_duplicate_submission_count` 증가분이 **정확히 0**(= 입력마다 새 패킷, dedup 없음)이라는 점도 같다. 인과 방향(디코더가 메인액터를 막아 제출이 뭉치는 것인지, `nextDrawable()` 블록이 디코더 완료 **전달**을 늦춰 18ms로 읽히는 것인지)은 **미확정** — `presented_submit_phase_ms`(667)와 디코더 완료의 발생/전달 분리 계측이 필요
+- [ ] **조치(미검증)**: 게이트 경계를 풀 크기 3 → `usableDrawableCount`(=2)로 정정. 화면에 스캔아웃 중인 드로어블은 다음 프레임이 대체하기 전까지 회수 불가이므로 실사용 깊이는 2다. 666 조건이라면 이 경계가 17건을 거절했을 것. **667 판정**: `exit_presented_drawable_backpressure_count > 0`(0이면 이번에도 무효 → 되돌릴 것) + 드래그 구간 `drawable_wait_max_ms < 4.167`. **역효과 감시**: 지속 처리량이 `2/presented_latency` = 16.9~19.1ms 기준 **105~118fps**로 120Hz를 밑돌 수 있다 — `presented_generation_lag_max`가 2를 넘거나 파형이 다른 레인보다 눈에 띄게 늦으면 계약 위반이므로 되돌린다
 - [ ] CPU 측 `Int32`/`Float` 좁은 타입 전수 조사 (GPU는 대상 아님 — Metal double 미지원)
 - 판정: 성능 수치가 아니라 **계약 1~16 무위반 + 합격 기준 전 항목 0**. 실기기만 인정
 
@@ -405,7 +423,7 @@ B-3 재대조 결과: 잔여 5건 중 4건(gap 선택 크롬·마커 배지 모�
 | 3 | 실기기 육안 잔여 | 화이트모드 색상 / 빨간 점선 글로우 (에디터 UI는 오너 OK 확정으로 종결) |
 | 4 | 출시 클로즈아웃 | 라이선스 패킷 승인 · 지원/개인정보 페이지 게시(원고 준비됨) · 스크린샷 12장 · Connect 입력 |
 | 5 | 외부 앱 호환 확인 | LumaFusion 열기 · Final Cut 왕복 |
-| 6 | **iPad `설정 > 개발자 > UI 자동화 활성화` 켜기 (즉시 필요)** | 664·665 연속으로 `Timed out while enabling automation mode` → XCUI 명명 테스트 **0건 실행**(13개 동작 스위트·화이트모드 스틸). **주의: `host-automation-mode.log`는 iPad가 아니라 이 Mac의 상태다**(`automationmodetool`은 macOS 바이너리). 그 로그를 기기 상태로 읽고 한 번 오귀속했다. 기기 토글은 호스트에서 설정 불가 — `ios/Scripts/enable_xcui_host_automation.sh`가 이 토글을 1순위 원인으로 명시하며, **OS 업데이트 시 초기화**되므로 매 배치 전 확인 필요. 기기 잠금·개발자 모드는 이미 정상(`passcodeRequired:false`, `unlockedSinceBoot:true`, developer mode enabled) |
+| 6 | **iPad 재부팅 (30초, 대표님 편하실 때)** | ⚠️ **설정 문제가 아니었다. 오너가 토글을 켰는데도 실패했고, 진단이 그 이유를 밝혔다.** 664·665·666 세 사이클이 **정확히 60.13초**(60.135/60.131/60.122)에서 동일 실패 — 하드코드 타임아웃이 매번 정상 만료된 것이지 우연이 아니다. Runner는 매번 **새 PID**(3216→3415→3549)로 떴는데도 동일 실패 → 원인은 Runner가 아니라 **기기에 상주하는 automation 세션 데몬**이다. 결정적 대조군: **같은 기기·같은 OS 빌드(23F84)로 663 사이클(07:35·08:44 KST)이 automation mode를 0.5초 내에 확립하고 테스트를 32~2293초 정상 실행했다.** 즉 08:44 이후 무언가 wedged 됐다. DDI(`isUsable/contentIsCompatible: true`)·페어링(`paired`/`tunnel connected`)·버전(Xcode 26.6 / iOS 26.5.2)은 전부 정상, 타임아웃 연장 옵션은 xcodebuild·Xcode 설정 어디에도 없음. **재부팅 후 XCUI 1회가 판정을 끝낸다** — 즉시 확립되면 원인 확정, 또 60초면 후보 배제 후 Console.app 라이브 로그가 유일한 수단 |
 | 7 | 올가미 기본 레일 노출 | `defaultPlacements`는 6슬롯 고정(skipBoundaries·playPause·cutSubtitle·cutClip·undo·redo). 올가미를 기본 노출하려면 **하나를 빼야** 한다(추가 불가) |
 | 8 | 올가미 범위 버튼 문구 | 현재 `Range Left / Range Right`(범위 왼쪽/오른쪽). "확장/축소"는 방향에 따라 의미가 뒤집혀 피했다. 다른 표현 원하면 JSON 한 줄 |
 | 9 | 화자 상한 5명 이상? | **(A) 4 유지**(현재 적용, UI 변경 0, 과분할 0건) / **(B) 6으로 상향**: 6인 픽스처에서 4명까지 회수하지만 신규 슬롯 색 2개+화이트모드 변형 신설, 행 배지 피커 5줄→7줄(**에디터 UI 동결과 충돌**), 클러스터링 3배. cap 8은 과분할 실측돼 비추천 |
