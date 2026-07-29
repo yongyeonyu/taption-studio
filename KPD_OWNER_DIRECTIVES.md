@@ -305,7 +305,7 @@ B-3 재대조 결과: 잔여 5건 중 4건(gap 선택 크롬·마커 배지 모�
 | 3 | 실기기 육안 잔여 | 화이트모드 색상 / 빨간 점선 글로우 (에디터 UI는 오너 OK 확정으로 종결) |
 | 4 | 출시 클로즈아웃 | 라이선스 패킷 승인 · 지원/개인정보 페이지 게시(원고 준비됨) · 스크린샷 12장 · Connect 입력 |
 | 5 | 외부 앱 호환 확인 | LumaFusion 열기 · Final Cut 왕복 |
-| 6 | **iPad UI 자동화 켜기 (즉시 필요)** | 664에서 `Timed out while enabling automation mode.`로 XCUITest 명명 테스트가 **0건 실행**. 13개 기본 동작 스위트·화이트모드 스틸·컷 4회·키보드 경계 드래그가 전부 여기에 막혀 있다. 설정 → 개발자 → UI 자동화 활성화 |
+| 6 | ~~iPad UI 자동화 켜기~~ | **취소 — 오너 조치 아님.** 665 프리플라이트가 반증: *"This device DOES NOT REQUIRE user authentication to enable Automation Mode"* + 개발자 모드 이미 활성. 664의 `Timed out while enabling automation mode`는 설정 문제가 아니라 활성화 절차 타임아웃이며 호스트 쪽에서 고칠 문제다 |
 | 7 | 올가미 기본 레일 노출 | `defaultPlacements`는 6슬롯 고정(skipBoundaries·playPause·cutSubtitle·cutClip·undo·redo). 올가미를 기본 노출하려면 **하나를 빼야** 한다(추가 불가) |
 | 8 | 올가미 범위 버튼 문구 | 현재 `Range Left / Range Right`(범위 왼쪽/오른쪽). "확장/축소"는 방향에 따라 의미가 뒤집혀 피했다. 다른 표현 원하면 JSON 한 줄 |
 | 9 | 화자 상한 5명 이상? | **(A) 4 유지**(현재 적용, UI 변경 0, 과분할 0건) / **(B) 6으로 상향**: 6인 픽스처에서 4명까지 회수하지만 신규 슬롯 색 2개+화이트모드 변형 신설, 행 배지 피커 5줄→7줄(**에디터 UI 동결과 충돌**), 클러스터링 3배. cap 8은 과분할 실측돼 비추천 |

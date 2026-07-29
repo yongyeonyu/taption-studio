@@ -26,6 +26,13 @@
 4. 사실 분리: 빌드 / 설치 / 버전 readback / 자동 테스트 / 실기기 로그는 **각각 별개의
    사실**로 기록합니다. XCTest 셀렉터는 **괄호 포함** 정확히, 실행 개수는 xcresult로 증명.
 5. 전제가 없으면(픽스처·기기 등) 강제 PASS를 만들지 말고 **전제 미충족**으로 기록.
+6. **"전제 미충족"은 원인을 적었을 때만 유효합니다.** 664에서 XCUI 0건을 전제 미충족으로만
+   닫았더니 원인이 "오너가 설정을 안 켰다"로 오귀속됐습니다. 665 프리플라이트가 그걸
+   반증합니다 — `host-automation-mode.log`: *"Automation Mode is disabled. This device
+   **DOES NOT REQUIRE user authentication** to enable Automation Mode."* + 개발자 모드 활성.
+   즉 오너가 켤 것이 없습니다. 자동화 모드 활성화가 또 타임아웃되면 **그 사이클의 조사
+   대상**이며, 실패 사유에 프리플라이트의 `automation_mode_status`를 반드시 함께 남기십시오
+   (다음 판독자가 오너 설정을 다시 의심하지 않도록).
 
 ## ⚡ 푸시 프로토콜 변경 (오너 지시 2026-07-29 오전)
 

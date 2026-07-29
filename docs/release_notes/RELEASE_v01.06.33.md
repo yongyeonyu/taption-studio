@@ -106,10 +106,12 @@
   blank-lane fix (stills before, during and after a pinch), the transport
   jump settling every lane, the engine label surviving a reopen, and the
   lasso range stepper.
-- **Blocked on the owner: UI Automation is off on the iPad.** 664 failed
-  to enable automation mode, so every named XCUITest — the thirteen basic
-  interactions, the white-mode stills, the four repeated cuts, the
-  keyboard boundary drag — executed zero times. They will report zero
-  again until that setting is on.
+- **The named XCUITests still need a run.** 664 failed to enable
+  automation mode, so the thirteen basic interactions, the white-mode
+  stills, the four repeated cuts and the keyboard boundary drag executed
+  zero times. This was reported here as an owner setting; the 665
+  preflight withdraws that — the device reports that enabling automation
+  mode requires no user authentication and developer mode is already on,
+  so a repeat is a host-side timeout to fix, not a switch to flip.
 - Not verified here: everything device-side. No performance number in
   this note was measured on hardware.
