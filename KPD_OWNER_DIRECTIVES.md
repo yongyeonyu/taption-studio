@@ -206,17 +206,43 @@ SwiftUI 페이지가 개별 블록을 그린다.
 - [ ] 판정 전제 = 하트비트 실측 1회(5-A). 그 전에는 어느 쪽도 근거가 없다
 - 외부 조사 R-5: 뷰포트 앵커 희소 구조+bbox 컬링이 선례. **노드 풀링은 선례 못 찾음**
 
-### D-2. 스크럽 커밋 view-update 경고
+### D-2. 스크럽 커밋 view-update 경고 — **종결 불가 확정, 원인은 계측 fail-open 3중**
 
-스크럽 커밋 핸드오프 직후 SwiftUI "Modifying state during view update" 발생(660 xcresult
-타임스탬프로 위치 확정, 파형 적용 경로는 무혐의). 바이섹트 후보 2곳. **진행 중**
+664의 `explicit_in_view_update_warning_count: 0`은 "안 일어남"이 아니다. 검증 결과:
 
-### D-3. 트림·리타임 핸들 stale resident page
+- **"스크럽을 안 해봤다" 가설은 폐기.** 664는 실제로 스크럽 커밋을 15회 했다
+  (`subtitle_editor_scrub_center_handoff_requested` 15건, 핸드오프 후 쓰기 32건).
+- **fail-open 1 (결정적)**: 그 0을 센 스트림에 **SwiftUI 런타임 경고가 담길 수 없다.**
+  수집원이 앱 컨테이너 JSONL뿐이고, 인터랙션 레인의 콘솔/os_log 캡처도 xcresult도 없다.
+  앱 코드에 경고를 가로채는 것도 없다(`dup2`/`freopen`/`OSLogStore` 0건).
+  660 근거는 xcresult 콘솔 타임스탬프였는데 664엔 그 대응물이 아예 없다.
+- **fail-open 2**: `in_view_update`가 관측된 writer들에 대해 거의 항진명제다.
+  663이 seed를 다음 런루프로 미뤄서 seed 유래 쓰기는 구조상 빈 스택만 본다.
+  게다가 가장 in-update일 확률이 높은 `scroll_offset_preference` writer는 664에서 **0건**이다.
+  `ResolverView.didMoveToSuperview()/didMoveToWindow()`는 `withPhase` 없이 호출돼 `none`으로 보고된다.
+- **fail-open 3**: 프로브가 자막 에디터 스크롤 브리지 4 writer만 알고, 핸드오프당 writer당
+  **첫 쓰기 1건만** 남긴다. 첫 쓰기가 밖·두 번째가 안이면 안쪽이 사라진다.
 
-XCUI가 보고한 핸들 frame `{-5481.5, ...}`. AX 변환 계산 자체는 무결 증명됨(663 테스트).
-남은 가설 = 물리 제스처 중 재머티리얼라이즈 게이트로 resident page가 라이브 오프셋보다 뒤처짐.
+- [ ] **덱스 선행 필요**: 스크럽 커밋을 포함한 기기 세션의 **콘솔/os_log 캡처**
+      (`devicectl device process launch --console` 또는 그 레인을 XCUI로 돌려 xcresult 콘솔 첨부).
+      이게 없으면 어떤 수치도 D-2를 닫지 못한다
+- [ ] `scroll_offset_preference` writer가 실제로 발화하는 레인 1회(손가락 스크롤 섞인 스크럽 커밋)
+- [ ] **계측 fail-closed화** (`SubtitleEditorScrollNotificationPhasePolicy.swift` — 소유 트랙이 적용):
+      `withPhase` 진입 횟수를 세고 창 동안 0회면 `status`를 `ok`가 아니라
+      `unproven_no_phase_coverage`로 찍을 것 · writer당 억제된 쓰기 수 동봉 ·
+      `ResolverView`의 두 진입점을 `withPhase`로 감쌀 것
 
-- [ ] 쿼리 시점의 lane materialization identity + contentOffset 동시 로깅으로 판별
+### D-3. 트림·리타임 핸들 stale resident page — 판별 수단 확보(`9304348cf`), 가설 미확정
+
+한 번의 AX 읽기 안에서 상주 페이지 identity·그 페이지가 만들어진 오프셋·라이브 오프셋·
+AX가 보고할 화면 좌표·조상 translation을 동시에 측정하고 `verdict`(`aligned` /
+`stale_resident_page` / `unresolved`)를 낸다. 디버그 전용·AX 클라이언트 부착 시에만·값 변화 시에만.
+
+유닛 테스트가 **`-5481.5`를 정확히 재현**했다(상주 페이지가 라이브보다 5,499pt **앞선** 경우).
+참고로 그 지오메트리의 resident window 폭이 5,464pt로 거의 한 장 분량이다.
+
+- [ ] 실기기에서 `verdict` 판독. **가설은 아직 미확정** — 프로브는 판별 수단일 뿐이다
+- [ ] `resolved=0`이면 조상 매칭 규칙(`ancestor=resident_width`)을 실기기에 맞게 수정
 
 ### D-5. 릴리스 시크 단독 177~203ms (게이트 100ms)
 

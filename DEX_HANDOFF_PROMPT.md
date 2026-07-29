@@ -110,6 +110,20 @@ Evidence status의 항목별로, 해당하는 것만:
 
 각 실행 후 **앱 진단 로그 내보내기**(iCloud `TaptionLogs-*.txt.gz` 생성)를 잊지 마십시오.
 
+**⚠️ 콘솔/os_log 캡처가 필요합니다 (신규 — D-2가 여기 막혀 있습니다).**
+현재 인터랙션 레인은 앱 컨테이너 JSONL만 수집합니다. 그런데 SwiftUI 런타임 경고
+(`Modifying state during view update`)는 **JSONL에 담길 수 없습니다** — 앱이 그 경고를
+가로채지 않으므로 콘솔에만 나옵니다. 그래서 664·665의 `explicit_in_view_update_warning_count: 0`은
+"경고 없음"이 아니라 **"경고를 담을 수 없는 곳에서 센 0"**이고, 이 상태로는 D-2를 영원히
+닫을 수 없습니다(660 판정 근거였던 xcresult 콘솔 첨부가 664·665엔 없습니다).
+
+인터랙션 레인을 다음 중 하나로 바꿔 주십시오:
+- `xcrun devicectl device process launch --console ...` 로 띄워 stdout/stderr를 파일로 남기거나
+- 그 레인을 XCUI로 돌려 **xcresult 콘솔 첨부**를 남기거나
+
+그리고 수집한 콘솔 파일을 `reports/<레인이름>/console-stream.log`로 두고, summary의
+근거 파일 열에 명기하십시오. 캡처가 없으면 해당 게이트는 PASS가 아니라 **전제미충족**입니다.
+
 ### 4. 핸드오프 수집 — 이 구조를 정확히 지키십시오
 
 ```
