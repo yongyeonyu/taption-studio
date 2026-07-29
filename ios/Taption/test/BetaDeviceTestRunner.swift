@@ -504,6 +504,12 @@ extension ContentViewModel {
                 configuration: configuration,
                 proofLogger: proofLogger
             )
+        case .sttWhisperRecognition:
+            await performSTTWhisperRecognitionBetaDeviceTest(
+                configuration: configuration,
+                proofLogger: proofLogger,
+                modelID: configuration.whisperModelID
+            )
         case .sttModelLifecycleRelaunch:
             await performSTTModelLifecycleRelaunchBetaDeviceTest(
                 configuration: configuration,

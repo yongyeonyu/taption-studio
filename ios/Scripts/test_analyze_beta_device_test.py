@@ -2761,6 +2761,354 @@ class AppleRecognitionLaneTests(unittest.TestCase):
         self.assertEqual(payload["apple_recognition_completed_count"], 1)
 
 
+class WhisperRecognitionLaneTests(unittest.TestCase):
+    """Gates for the physical Whisper WHOLE-MEDIA recognition lane
+    (`stt_whisper_recognition`) — the mirror image of AppleRecognitionLaneTests:
+    recognition completion, recognized subtitles, the recognized-subtitles/ SRT
+    copy, engine=whisper probe records, and the report-only
+    confidence_sample_count fact.
+
+    The lane exists so the owner's Whisper-vs-Apple decision can compare TEXT
+    over one identical fixture. `stt_installed_small_prewarm` is not that
+    comparison: it stops recognition on purpose after its live snapshot. Cue
+    COUNT/SHAPE is our shared packaging policy and is not an engine signal, so
+    these tests pin plumbing and honest skips, never a cue-count quality bar."""
+
+    SRT_FILENAME = "recognized-subtitles/stt_whisper_recognition.srt"
+
+    def whisper_records(
+        self,
+        *,
+        status: str = "ok",
+        reason: str | None = None,
+        recognized_subtitle_count: int = 5,
+        whisper_source_subtitle_count: int = 5,
+        probe_record_count: int = 3,
+        confidence_sample_count_max: int = 12,
+        include_probe_summary: bool = True,
+        include_srt_export: bool = True,
+    ) -> list[dict]:
+        terminal = {
+            "event": "beta_device_test_stt_whisper_recognition_completed",
+            "workflow": "stt_whisper_recognition",
+            "model_id": "small_multilingual",
+            "recognition_engine": "whisper",
+            "recognition_scope": "whole_media",
+            "recognized_subtitle_count": recognized_subtitle_count,
+            "whisper_source_subtitle_count": whisper_source_subtitle_count,
+            "whisper_probe_record_count": probe_record_count,
+            "confidence_sample_count_max": confidence_sample_count_max,
+            "confidence_sample_count_total": confidence_sample_count_max,
+            "whisper_confidence_provided": confidence_sample_count_max > 0,
+            "recognized_srt_filename": self.SRT_FILENAME if include_srt_export else "",
+            "assertion_failure_count": 0,
+            "anomaly_count": 0,
+            "status": status,
+        }
+        if reason is not None:
+            terminal["reason"] = reason
+        records: list[dict] = [
+            {
+                "event": "beta_device_test_requested",
+                "test_plan": "stt_whisper_recognition",
+                "media_filename": "taption-665-real-speech-proxy.mp4",
+            },
+        ]
+        if include_probe_summary:
+            records.append(
+                {
+                    "event": "stt_whisper_probe_window_summary",
+                    "workflow": "stt_whisper_recognition",
+                    "recognition_engine": "whisper",
+                    "model_id": "small_multilingual",
+                    "whisper_probe_record_count": probe_record_count,
+                    "confidence_sample_count_max": confidence_sample_count_max,
+                    "confidence_sample_count_total": confidence_sample_count_max,
+                    "mean_confidence_max": 0.64,
+                    "whisper_confidence_provided": confidence_sample_count_max > 0,
+                    "confidence_note": (
+                        "confidence_samples_present"
+                        if confidence_sample_count_max > 0
+                        else "whisper_reported_no_confidence_samples"
+                    ),
+                    "engine_comparison_scope": "recognized_text_only",
+                    "status": "ok" if probe_record_count > 0 else "failed",
+                }
+            )
+        if include_srt_export:
+            records.append(
+                {
+                    "event": "beta_device_test_recognized_subtitles_exported",
+                    "workflow": "stt_whisper_recognition",
+                    "recognition_engine": "whisper",
+                    "model_id": "small_multilingual",
+                    "filename": self.SRT_FILENAME,
+                    "subtitle_count": recognized_subtitle_count,
+                    "byte_count": 128,
+                    "sha256": "cd" * 32,
+                    "status": "ok",
+                }
+            )
+        records.append(terminal)
+        records.append({**terminal, "event": "beta_device_test_completed"})
+        return records
+
+    def run_analyzer(
+        self,
+        records: list[dict],
+        *args: str,
+        artifact_files: dict[str, bytes] | None = None,
+    ) -> subprocess.CompletedProcess[str]:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            log_path = root / "proof.jsonl"
+            log_path.write_text(
+                "".join(json.dumps(record, sort_keys=True) + "\n" for record in records),
+                encoding="utf-8",
+            )
+            command = [
+                sys.executable,
+                str(SCRIPT),
+                "--log",
+                str(log_path),
+                "--require-ok",
+                *args,
+            ]
+            if artifact_files is not None:
+                artifact_dir = root / "device-test-output"
+                artifact_dir.mkdir()
+                for filename, content in artifact_files.items():
+                    target = artifact_dir / filename
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    target.write_bytes(content)
+                command += ["--artifact-dir", str(artifact_dir)]
+            return subprocess.run(
+                command,
+                check=False,
+                text=True,
+                capture_output=True,
+            )
+
+    def test_whisper_recognition_gate_passes(self) -> None:
+        result = self.run_analyzer(
+            self.whisper_records(),
+            "--require-whisper-recognition",
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["whisper_recognition_completed_status"], "ok")
+        self.assertEqual(payload["whisper_recognized_subtitle_count"], 5)
+        self.assertEqual(payload["whisper_source_subtitle_count"], 5)
+        self.assertEqual(payload["whisper_probe_record_count"], 3)
+        self.assertEqual(payload["whisper_confidence_sample_count_max"], 12)
+        self.assertIs(payload["whisper_recognition_confidence_provided"], True)
+        self.assertEqual(payload["whisper_mean_confidence_max"], 0.64)
+        self.assertEqual(payload["whisper_recognized_srt_filename"], self.SRT_FILENAME)
+
+    def test_whisper_summary_keys_mirror_the_apple_keys(self) -> None:
+        # The whole point of the lane: the owner must be able to build a
+        # contrast table by swapping one prefix. A renamed/omitted key silently
+        # breaks that, so pin the symmetry explicitly.
+        result = self.run_analyzer(
+            self.whisper_records(),
+            "--require-whisper-recognition",
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        for suffix in (
+            "recognition_required",
+            "recognition_completed_count",
+            "recognition_completed_status",
+            "recognized_subtitle_count",
+            "source_subtitle_count",
+            "probe_record_count",
+            "probe_summary_record_count",
+            "confidence_sample_count_max",
+            "confidence_note",
+            "recognized_srt_record_count",
+            "recognized_srt_filename",
+        ):
+            self.assertIn(f"apple_{suffix}", payload)
+            self.assertIn(f"whisper_{suffix}", payload)
+        # Apple's own keys must keep their meaning when only Whisper ran.
+        self.assertEqual(payload["apple_recognition_completed_count"], 0)
+        self.assertEqual(payload["engine_comparison_scope"], "recognized_text_only")
+
+    def test_whisper_recognition_gate_passes_with_srt_artifact(self) -> None:
+        result = self.run_analyzer(
+            self.whisper_records(),
+            "--require-whisper-recognition",
+            artifact_files={self.SRT_FILENAME: b"1\n00:00:00,000 --> 00:00:01,000\n\xed\x95\x9c\n"},
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+
+    def test_whisper_recognition_missing_srt_artifact_fails(self) -> None:
+        result = self.run_analyzer(
+            self.whisper_records(),
+            "--require-whisper-recognition",
+            artifact_files={},
+        )
+
+        self.assertEqual(result.returncode, 1)
+        payload = json.loads(result.stdout)
+        self.assertIn("missing_whisper_recognized_srt_artifact", payload["failures"])
+
+    def test_whisper_recognition_missing_srt_record_fails(self) -> None:
+        result = self.run_analyzer(
+            self.whisper_records(include_srt_export=False),
+            "--require-whisper-recognition",
+        )
+
+        self.assertEqual(result.returncode, 1)
+        payload = json.loads(result.stdout)
+        self.assertIn("missing_whisper_recognized_srt_record", payload["failures"])
+
+    def test_whisper_recognition_zero_probe_records_fails(self) -> None:
+        result = self.run_analyzer(
+            self.whisper_records(probe_record_count=0),
+            "--require-whisper-recognition",
+        )
+
+        self.assertEqual(result.returncode, 1)
+        payload = json.loads(result.stdout)
+        self.assertIn("missing_whisper_probe_engine_records", payload["failures"])
+
+    def test_whisper_mirrored_probe_rows_satisfy_the_probe_gate(self) -> None:
+        # Same self-consistency contract as the Apple fixture: the terminal
+        # aggregate and the per-window rows must agree, so the max() over both
+        # sources asserts something real.
+        records = self.whisper_records(
+            probe_record_count=0,
+            include_probe_summary=False,
+            confidence_sample_count_max=7,
+        )
+        records.insert(
+            1,
+            {
+                "event": "stt_window_accuracy_probe",
+                "engine": "whisper",
+                "model_id": "small_multilingual",
+                "confidence_sample_count": 7,
+                "mean_confidence": 0.636,
+                "window_index": 0,
+                "status": "ok",
+            },
+        )
+        result = self.run_analyzer(records, "--require-whisper-recognition")
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["whisper_probe_record_count"], 1)
+        self.assertEqual(payload["whisper_confidence_sample_count_max"], 7)
+        self.assertEqual(payload["whisper_mean_confidence_max"], 0.636)
+
+    def test_whisper_probe_rows_do_not_leak_into_the_apple_counters(self) -> None:
+        # Engine separation is what makes the contrast table trustworthy: a
+        # whisper-only run must never inflate any apple_* counter.
+        result = self.run_analyzer(
+            self.whisper_records(),
+            "--require-whisper-recognition",
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["whisper_probe_record_count"], 3)
+        self.assertEqual(payload["apple_probe_record_count"], 0)
+        self.assertEqual(payload["apple_recognized_srt_record_count"], 0)
+        self.assertEqual(payload["apple_recognized_srt_filename"], "")
+
+    def test_whisper_confidence_zero_is_reported_not_failed(self) -> None:
+        result = self.run_analyzer(
+            self.whisper_records(confidence_sample_count_max=0),
+            "--require-whisper-recognition",
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["whisper_confidence_sample_count_max"], 0)
+        self.assertIs(payload["whisper_recognition_confidence_provided"], False)
+        self.assertEqual(
+            payload["whisper_confidence_note"], "whisper_reported_no_confidence_samples"
+        )
+
+    def test_whisper_recognition_zero_recognized_subtitles_fails(self) -> None:
+        result = self.run_analyzer(
+            self.whisper_records(
+                recognized_subtitle_count=0,
+                whisper_source_subtitle_count=0,
+            ),
+            "--require-whisper-recognition",
+        )
+
+        self.assertEqual(result.returncode, 1)
+        payload = json.loads(result.stdout)
+        self.assertIn(
+            "whisper_recognized_subtitle_count_below_min_0_min_1", payload["failures"]
+        )
+
+    def test_whisper_recognition_honest_skip_is_exempt(self) -> None:
+        # A missing model is a precondition that cannot be cleared owner-free,
+        # so it must end `skipped` — never a forced PASS, never a false red.
+        result = self.run_analyzer(
+            self.whisper_records(
+                status="skipped",
+                reason="needs_installed_whisper_model",
+                recognized_subtitle_count=0,
+                whisper_source_subtitle_count=0,
+                probe_record_count=0,
+                confidence_sample_count_max=0,
+                include_probe_summary=False,
+                include_srt_export=False,
+            ),
+            "--require-whisper-recognition",
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertEqual(payload["completed_status"], "skipped")
+        self.assertEqual(
+            payload["whisper_recognition_skip_reason"], "needs_installed_whisper_model"
+        )
+        self.assertEqual(payload["failures"], [])
+
+    def test_whisper_recognition_failed_status_fails(self) -> None:
+        result = self.run_analyzer(
+            self.whisper_records(status="failed"),
+            "--require-whisper-recognition",
+        )
+
+        self.assertEqual(result.returncode, 1)
+        payload = json.loads(result.stdout)
+        self.assertIn(
+            "stt_whisper_recognition_completed_status_failed", payload["failures"]
+        )
+
+    def test_whisper_recognition_missing_terminal_fails(self) -> None:
+        records = [
+            record
+            for record in self.whisper_records()
+            if record["event"] != "beta_device_test_stt_whisper_recognition_completed"
+        ]
+        result = self.run_analyzer(records, "--require-whisper-recognition")
+
+        self.assertEqual(result.returncode, 1)
+        payload = json.loads(result.stdout)
+        self.assertIn("missing_stt_whisper_recognition_completed", payload["failures"])
+
+    def test_whisper_recognition_gate_off_reports_summary_only(self) -> None:
+        result = self.run_analyzer(
+            self.whisper_records(probe_record_count=0, include_srt_export=False)
+        )
+
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        payload = json.loads(result.stdout)
+        self.assertIs(payload["whisper_recognition_required"], False)
+        self.assertEqual(payload["whisper_recognition_completed_count"], 1)
+
+
 class LaunchFlagDeliveryGateTests(unittest.TestCase):
     """664 invalid-A/B guard: a requested AISS_* flag that never reached the app
     must fail the run instead of letting it report numbers as if measured."""

@@ -240,6 +240,25 @@ def main() -> int:
     )
     parser.add_argument("--min-apple-recognized-subtitle-count", type=int, default=1)
     parser.add_argument(
+        "--require-whisper-recognition",
+        action="store_true",
+        help=(
+            "gate the stt_whisper_recognition lane, symmetric to "
+            "--require-apple-recognition: the Whisper WHOLE-MEDIA recognition "
+            "workflow must complete ok, produce recognized subtitles, export "
+            "the recognized-subtitles/ SRT, and emit engine=whisper "
+            "stt_window_accuracy_probe records. confidence_sample_count is "
+            "REPORTED (0 records the honest 'Whisper provided no confidence "
+            "samples' fact for the owner and is not a failure). An honest "
+            "skipped terminal (e.g. needs_installed_whisper_model) exempts the "
+            "gate. Cue COUNT/SHAPE is our shared packaging policy, not an "
+            "engine-quality signal — only the exported SRT text is comparable "
+            "across engines, and stt_installed_small_prewarm (which stops "
+            "recognition on purpose) is not a valid Whisper comparison point."
+        ),
+    )
+    parser.add_argument("--min-whisper-recognized-subtitle-count", type=int, default=1)
+    parser.add_argument(
         "--require-requested-flag",
         action="append",
         default=[],
@@ -1048,6 +1067,135 @@ def main() -> int:
         else ""
     )
 
+    # --- Whisper WHOLE-MEDIA recognition lane (stt_whisper_recognition). ---
+    # Deliberately symmetric to the Apple block above: same derivation, same
+    # suffixes, only the engine prefix swapped, so the owner's Whisper-vs-Apple
+    # contrast table can join the two lanes field for field. No Apple field is
+    # renamed or reused.
+    #
+    # NOTE FOR WHOEVER READS THESE NUMBERS: cue COUNT and cue SHAPE are governed
+    # by our shared packaging policy (WhisperSubtitlePackagingProfile
+    # .genericInitial), which is applied identically to both engines, so they are
+    # NOT an engine-quality signal. The comparable artifact is the recognized SRT
+    # text at `*_recognized_srt_filename`. Also do not contrast this lane against
+    # `stt_installed_small_prewarm`: that plan stops recognition on purpose after
+    # its live snapshot (666: decoded_cue_count 2, no_attrition) and is not a
+    # whole-media run.
+    whisper_recognition_completed = [
+        record
+        for _, record in records
+        if field(record, "event") == "beta_device_test_stt_whisper_recognition_completed"
+    ]
+    whisper_last_completed = (
+        whisper_recognition_completed[-1] if whisper_recognition_completed else None
+    )
+    whisper_probe_summary_records = [
+        record
+        for _, record in records
+        if field(record, "event") == "stt_whisper_probe_window_summary"
+    ]
+    whisper_probe_engine_records = [
+        record
+        for _, record in records
+        if field(record, "event") == "stt_window_accuracy_probe"
+        and field(record, "engine") == "whisper"
+    ]
+    aux_whisper_probe_records = [
+        record
+        for record in aux_records
+        if field(record, "event") == "stt_window_accuracy_probe"
+        and field(record, "engine") == "whisper"
+        and (
+            aux_latest_session is None
+            or field(record, "automation_session_id") == aux_latest_session
+        )
+    ]
+    whisper_probe_summary_counts = [
+        value
+        for record in whisper_probe_summary_records
+        for value in (numeric_int(record, "whisper_probe_record_count"),)
+        if value is not None
+    ]
+    whisper_probe_record_count = max(
+        [
+            max(whisper_probe_summary_counts) if whisper_probe_summary_counts else 0,
+            len(whisper_probe_engine_records),
+            len(aux_whisper_probe_records),
+        ]
+    )
+    whisper_confidence_candidates = [
+        value
+        for record in whisper_probe_summary_records
+        for value in (numeric_int(record, "confidence_sample_count_max"),)
+        if value is not None
+    ] + [
+        value
+        for record in whisper_probe_engine_records + aux_whisper_probe_records
+        for value in (numeric_int(record, "confidence_sample_count"),)
+        if value is not None
+    ]
+    if whisper_last_completed is not None:
+        whisper_terminal_confidence = numeric_int(
+            whisper_last_completed, "confidence_sample_count_max"
+        )
+        if whisper_terminal_confidence is not None:
+            whisper_confidence_candidates.append(whisper_terminal_confidence)
+    whisper_confidence_sample_count_max = (
+        max(whisper_confidence_candidates) if whisper_confidence_candidates else None
+    )
+    whisper_recognition_confidence_provided = (
+        whisper_confidence_sample_count_max > 0
+        if whisper_confidence_sample_count_max is not None
+        else None
+    )
+    # Owner-judgment fact, not a gate — the Apple lane's confidence_note contract.
+    if whisper_recognition_confidence_provided is True:
+        whisper_confidence_note = "confidence_samples_present"
+    elif whisper_recognition_confidence_provided is False:
+        whisper_confidence_note = "whisper_reported_no_confidence_samples"
+    else:
+        whisper_confidence_note = ""
+    whisper_mean_confidence_candidates = [
+        value
+        for record in whisper_probe_summary_records
+        for value in (numeric_float(record, "mean_confidence_max"),)
+        if value is not None
+    ] + [
+        value
+        for record in whisper_probe_engine_records + aux_whisper_probe_records
+        for value in (numeric_float(record, "mean_confidence"),)
+        if value is not None
+    ]
+    whisper_mean_confidence_max = (
+        max(whisper_mean_confidence_candidates)
+        if whisper_mean_confidence_candidates
+        else None
+    )
+    whisper_recognized_subtitle_count = (
+        numeric_int(whisper_last_completed, "recognized_subtitle_count")
+        if whisper_last_completed is not None
+        else None
+    )
+    whisper_source_subtitle_count = (
+        numeric_int(whisper_last_completed, "whisper_source_subtitle_count")
+        if whisper_last_completed is not None
+        else None
+    )
+    whisper_recognized_srt_ok_records = [
+        record
+        for _, record in records
+        if field(record, "event") == "beta_device_test_recognized_subtitles_exported"
+        and field(record, "recognition_engine") == "whisper"
+        and field(record, "status") == "ok"
+        and (numeric_int(record, "subtitle_count") or 0) > 0
+        and field(record, "filename") not in (None, "")
+    ]
+    whisper_recognized_srt_filename = (
+        str(field(whisper_recognized_srt_ok_records[-1], "filename"))
+        if whisper_recognized_srt_ok_records
+        else ""
+    )
+
     # --- Launch-flag delivery (664 invalid-A/B guard). ---
     flag_snapshots = [
         record
@@ -1370,6 +1518,32 @@ def main() -> int:
             args.artifact_dir, apple_recognized_srt_filename
         ):
             failures.append("missing_apple_recognized_srt_artifact")
+    # Whisper whole-media recognition gates — the same five checks as the Apple
+    # block above, engine prefix swapped. An honest owner-free skipped terminal
+    # (needs_installed_whisper_model / needs_decodable_media /
+    # needs_bundled_speech_sample) exempts them, so a missing model never becomes
+    # a forced PASS or a false red.
+    if args.require_whisper_recognition and not is_intentional_skip:
+        if whisper_last_completed is None:
+            failures.append("missing_stt_whisper_recognition_completed")
+        elif field(whisper_last_completed, "status") != "ok":
+            failures.append(
+                "stt_whisper_recognition_completed_status_"
+                f"{field(whisper_last_completed, 'status', 'missing')}"
+            )
+        if (whisper_recognized_subtitle_count or 0) < args.min_whisper_recognized_subtitle_count:
+            failures.append(
+                "whisper_recognized_subtitle_count_below_min_"
+                f"{whisper_recognized_subtitle_count}_min_{args.min_whisper_recognized_subtitle_count}"
+            )
+        if whisper_probe_record_count <= 0:
+            failures.append("missing_whisper_probe_engine_records")
+        if not whisper_recognized_srt_ok_records:
+            failures.append("missing_whisper_recognized_srt_record")
+        elif args.artifact_dir and not find_artifact(
+            args.artifact_dir, whisper_recognized_srt_filename
+        ):
+            failures.append("missing_whisper_recognized_srt_artifact")
     if (
         args.require_whisper_resource_governor_throttle
         and not stt_playback_subtitle_follow_during_recognition_records
@@ -1726,6 +1900,35 @@ def main() -> int:
         "apple_confidence_note": apple_confidence_note,
         "apple_recognized_srt_record_count": len(apple_recognized_srt_ok_records),
         "apple_recognized_srt_filename": apple_recognized_srt_filename,
+        # Whisper whole-media lane, field-for-field symmetric to the apple_* keys
+        # above so the owner's engine contrast table is a direct join.
+        # `*_recognized_subtitle_count` is a PACKAGING-POLICY output shared by
+        # both engines, not an accuracy score; compare
+        # `*_recognized_srt_filename` contents instead.
+        "whisper_recognition_required": args.require_whisper_recognition,
+        "whisper_recognition_completed_count": len(whisper_recognition_completed),
+        "whisper_recognition_completed_status": (
+            str(field(whisper_last_completed, "status", ""))
+            if whisper_last_completed is not None
+            else ""
+        ),
+        "whisper_recognition_skip_reason": (
+            str(field(whisper_last_completed, "reason", ""))
+            if whisper_last_completed is not None
+            else ""
+        ),
+        "whisper_recognized_subtitle_count": whisper_recognized_subtitle_count,
+        "whisper_source_subtitle_count": whisper_source_subtitle_count,
+        "whisper_probe_record_count": whisper_probe_record_count,
+        "whisper_probe_summary_record_count": len(whisper_probe_summary_records),
+        "whisper_confidence_sample_count_max": whisper_confidence_sample_count_max,
+        "whisper_recognition_confidence_provided": whisper_recognition_confidence_provided,
+        "whisper_confidence_note": whisper_confidence_note,
+        "whisper_mean_confidence_max": whisper_mean_confidence_max,
+        "whisper_recognized_srt_record_count": len(whisper_recognized_srt_ok_records),
+        "whisper_recognized_srt_filename": whisper_recognized_srt_filename,
+        "engine_comparison_scope": "recognized_text_only",
+        "engine_cue_shape_owner": "WhisperSubtitlePackagingProfile.genericInitial",
         "stt_model_lifecycle_post_relaunch_completed_count": len(model_lifecycle_relaunch_completed),
         "stt_model_lifecycle_post_relaunch_ok_model_ids": sorted(model_lifecycle_ok_model_ids),
         "stt_model_lifecycle_post_relaunch_download_event_count": len(model_lifecycle_download_events),

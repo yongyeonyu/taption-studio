@@ -20,6 +20,7 @@ nonisolated enum BetaDeviceTestPlan: String {
     case sttLargeDocumentPickerRepro = "stt_large_document_picker_repro"
     case stt2Refinement = "stt2_refinement"
     case sttAppleRecognition = "stt_apple_recognition"
+    case sttWhisperRecognition = "stt_whisper_recognition"
     case sttModelLifecycleRelaunch = "stt_model_lifecycle_relaunch"
     case touchKeyboardFixture = "touch_keyboard_fixture"
     case videoAnalysis = "video_analysis"

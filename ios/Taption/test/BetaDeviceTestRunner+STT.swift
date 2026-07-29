@@ -2070,6 +2070,513 @@ extension ContentViewModel {
         proofLogger.log("beta_device_test_completed", fields: completedFields)
     }
 
+    /// Completion budget for a WHOLE-MEDIA Whisper recognition pass.
+    ///
+    /// Basis (measured, not guessed):
+    ///  - Apple's long-form engine finished the same 28-minute (1692.6 s)
+    ///    Korean proxy in 25.1 s wall clock (665 lane,
+    ///    `stt_apple_recognition_completed.completion_wait_elapsed_sec`), which
+    ///    is why the Apple lane's flat 900 s constant is comfortable there.
+    ///  - No full-run Whisper datapoint exists for that media in this
+    ///    repository. The only measured Whisper fact is 666's prewarm lane:
+    ///    `planned_window_count=332` (5 s publish windows over the same file)
+    ///    with window 0 published ~14.5 s after start, and that lane stopped
+    ///    recognition on purpose right after — so it proves nothing about
+    ///    throughput.
+    ///
+    /// A flat constant would therefore either be an unjustified guess or would
+    /// silently truncate a slow device. The budget is derived from the media
+    /// instead: 2x real time, floored at the Apple lane's 900 s so short
+    /// fixtures keep an identical allowance, and capped at 3600 s so a stalled
+    /// run still terminates instead of holding the device indefinitely.
+    /// The Mac harness's `PROOF_TIMEOUT_SECONDS` must stay above this value or
+    /// the shell gives up before the app can write its terminal record.
+    nonisolated static func betaDeviceTestWhisperFullRecognitionTimeoutSeconds(
+        mediaDurationSec: TimeInterval
+    ) -> TimeInterval {
+        let duration = mediaDurationSec.isFinite && mediaDurationSec > 0 ? mediaDurationSec : 0
+        return min(3600, max(900, duration * 2))
+    }
+
+    /// Physical Whisper WHOLE-MEDIA recognition lane (`stt_whisper_recognition`),
+    /// the deliberate mirror image of `performSTTAppleRecognitionBetaDeviceTest`.
+    ///
+    /// WHY THIS EXISTS: the owner's open "re-promote Whisper?" decision needs the
+    /// two engines' TEXT ACCURACY compared over one identical audio file under
+    /// one identical packaging policy. 665 produced the Apple half
+    /// (`taption-665-real-speech-proxy.mp4`, 633 cues, SRT collected). The
+    /// existing `stt_installed_small_prewarm` lane is NOT the Whisper half: it is
+    /// a prewarm/UI-responsiveness plan that calls `stopWhisperRecognition()`
+    /// right after its live snapshot, so it ends at `decoded_cue_count: 2` with
+    /// `zero_result_attributed_stage: no_attrition` — the plan stopping on
+    /// purpose, not attrition. Comparing that 2 against Apple's 633 is a total
+    /// misreading. This lane runs Whisper to completion so the comparison is
+    /// valid.
+    ///
+    /// ⚠️ HOW TO READ THE OUTPUT — DO NOT COMPARE ENGINES BY SRT SHAPE.
+    /// Cue-length distribution and boundary gaps are decided by OUR packaging
+    /// policy, applied identically to both engines
+    /// (`WhisperSubtitlePackagingProfile.genericInitial`: `hardMaxDurationSec`
+    /// 3.2 / `minDurationSec` 0.3 / `maximumGapP95Sec` 0.12 /
+    /// `minimumCoverageRatio` 0.985). In the 665 Apple output 229 of 633 cues are
+    /// exactly 3200 ms and 580 of 632 boundaries have a 0 gap — that is the
+    /// policy, not an Apple trait. The only valid contrast is the TEXT in
+    /// `recognized-subtitles/`.
+    ///
+    /// Symmetry with the Apple lane (same fixture, same product entry, same
+    /// artifact convention, same field names):
+    ///  - Same staged media; the harness pins it with
+    ///    `REQUIRED_MEDIA_FILENAME_PREFIX`.
+    ///  - Recognition is started through the PRODUCT entry the user's Auto
+    ///    Caption button calls (`startWhisperRecognition()`, which routes by the
+    ///    selected model exactly as the menu does). No recognition-only bypass
+    ///    API is introduced.
+    ///  - The recognized document is exported to
+    ///    `recognized-subtitles/stt_whisper_recognition.srt` through the same
+    ///    `beta_device_test_recognized_subtitles_exported` event, so the Mac
+    ///    harness carries it off-device the same way.
+    ///  - Probe/engine/confidence facts use the Apple lane's field names, with
+    ///    only the engine prefix swapped (`whisper_probe_record_count` mirrors
+    ///    `apple_probe_record_count`), and the engine-neutral names
+    ///    (`recognized_subtitle_count`, `confidence_sample_count_max`,
+    ///    `confidence_sample_count_total`, `mean_confidence_max`,
+    ///    `recognized_srt_filename`, `recognition_engine`) are byte-identical so
+    ///    a contrast table can join the two lanes directly.
+    ///
+    /// Deliberate differences from the Apple lane, and why:
+    ///  1. No speech-permission step. Whisper decodes the staged media file
+    ///     on-device and never touches `SFSpeechRecognizer`, so Apple's
+    ///     `stt_apple_speech_permission_authorized` assertion has no counterpart.
+    ///     The absence is recorded as a field on the availability assertion
+    ///     (`speech_permission_required=false`) rather than left unexplained.
+    ///  2. The availability gate reads installed-model state from disk first
+    ///     (`hydrateWhisperMenuInstalledModelsFromDisk`), because a Whisper model
+    ///     is a downloaded artifact while Apple's is system-managed.
+    ///  3. The completion budget is derived from the media duration rather than
+    ///     Apple's flat 900 s — see
+    ///     `betaDeviceTestWhisperFullRecognitionTimeoutSeconds` for the measured
+    ///     basis.
+    ///
+    /// Fail-closed owner-free preconditions (honest `skipped` terminal, exactly
+    /// the Apple lane's contract — never a forced PASS):
+    ///  - `needs_installed_whisper_model`: no usable Whisper model on disk.
+    ///  - `needs_decodable_media`: the product's media preflight rejected the
+    ///    staged source (e.g. a project document with no attached media).
+    ///  - `needs_bundled_speech_sample`: recognition completed with an empty
+    ///    transcript over a silent synthetic fixture and no real speech sample
+    ///    is bundled.
+    func performSTTWhisperRecognitionBetaDeviceTest(
+        configuration: BetaDeviceTestConfiguration,
+        proofLogger: BetaDeviceTestFileEventLogger,
+        modelID: WhisperRecognitionModelID = WhisperRecognitionModelCatalog.firstProofModel.id
+    ) async {
+        let startedUptime = ProcessInfo.processInfo.systemUptime
+        let workflow = "stt_whisper_recognition"
+        let fileManager = FileManager.default
+        var assertionFailureCount = 0
+        var honestSkipReason: String?
+        func recordAssertion(
+            _ assertion: String,
+            passed: Bool,
+            fields: [String: AutomationLogValue]
+        ) {
+            if !passed {
+                assertionFailureCount += 1
+            }
+            logBetaDeviceTestAssertion(
+                assertion,
+                passed: passed,
+                fields: fields,
+                proofLogger: proofLogger
+            )
+        }
+
+        // Lane summary facts hoisted for the terminal record (Apple parity).
+        var recognizedSubtitleCount = 0
+        var whisperSourceSubtitleCount = 0
+        var whisperProbeRecordCount = 0
+        var confidenceSampleCountMax = 0
+        var confidenceSampleCountTotal = 0
+        var confidenceProvided = false
+        var recognizedSRTFilename = ""
+
+        var startFields = betaDeviceTestFields(configuration: configuration)
+        startFields["workflow"] = .string(workflow)
+        startFields["model_id"] = .string(modelID.rawValue)
+        startFields["recognition_engine"] = .string("whisper")
+        logAutomation("beta_device_test_stt_whisper_recognition_started", fields: startFields)
+        proofLogger.log("beta_device_test_stt_whisper_recognition_started", fields: startFields)
+
+        // 1) Installed-model availability — fail closed. The product gate
+        // (`whisperMenuModelIsReadyForRecognition`) is the same predicate the
+        // Auto Caption menu enforces, so asserting it here asserts the shipping
+        // gate, exactly as the Apple lane asserts the SpeechAnalyzer gate.
+        hydrateWhisperMenuInstalledModelsFromDisk(reason: "\(workflow)_preflight")
+        selectWhisperRecognitionModel(modelID)
+        let modelDirectoryURL = Self.betaDeviceTestWhisperMenuModelDirectoryURL(
+            for: modelID,
+            fileManager: fileManager
+        )
+        let installedModelURL = betaDeviceTestResolvedWhisperMenuModelURL(
+            for: modelID,
+            fallbackURL: modelDirectoryURL,
+            fileManager: fileManager
+        )
+        let modelGateReady = whisperMenuModelIsReadyForRecognition(modelID)
+        let modelInstalled = betaDeviceTestWhisperMenuModelIsUsable(
+            modelID: modelID,
+            fallbackURL: modelDirectoryURL,
+            fileManager: fileManager
+        )
+        let modelInstallInfo = whisperRecognitionMenuState.modelInstallInfosByID[modelID]
+            ?? Self.betaDeviceTestWhisperMenuModelInstallInfo(
+                for: modelID,
+                modelURL: installedModelURL
+            )
+        let availabilityPassed = modelGateReady && modelInstalled
+        var availabilityFields: [String: AutomationLogValue] = [
+            "workflow": .string(workflow),
+            "model_id": .string(modelID.rawValue),
+            "recognition_engine": .string("whisper"),
+            "model_gate_ready": .bool(modelGateReady),
+            "model_installed_usable": .bool(modelInstalled),
+            "model_folder": .string(installedModelURL.lastPathComponent),
+            "installed_version": .string(modelInstallInfo.installedVersion),
+            "available_version": .string(modelInstallInfo.availableVersion),
+            "runtime_variant": .string(modelInstallInfo.runtimeVariant),
+            // No Apple counterpart: on-device Whisper decodes the staged file and
+            // never asks SFSpeechRecognizer for permission. Recorded so the
+            // missing Apple-side permission assertion is explained, not silent.
+            "speech_permission_required": .bool(false),
+            "permission_gate": .string("not_applicable_on_device_whisper"),
+            "status_detail": .string(
+                availabilityPassed
+                    ? "whisper_model_installed"
+                    : "whisper_model_unavailable_precondition_unmet"
+            )
+        ]
+        availabilityFields.merge(
+            whisperMenuModelAvailabilityFields(modelID),
+            uniquingKeysWith: { _, new in new }
+        )
+        recordAssertion(
+            "stt_whisper_model_available",
+            passed: availabilityPassed,
+            fields: availabilityFields
+        )
+        if !availabilityPassed {
+            // Downloading a model is not owner-free here (the lane must not turn
+            // a missing artifact into a network dependency mid-comparison), so
+            // this is an honest skip rather than a forced pass.
+            honestSkipReason = "needs_installed_whisper_model"
+        }
+
+        // 2) Media + blank subtitle state (same product contract as the Apple
+        // lane: Auto Caption requires a blank subtitle document).
+        if honestSkipReason == nil {
+            let preparedMedia = prepareBetaDeviceTestMedia(
+                mediaURL: configuration.mediaURL,
+                duration: configuration.duration,
+                pairedSubtitleURL: configuration.pairedSubtitleURL
+            )
+            try? await Task.sleep(nanoseconds: 500_000_000)
+            let subtitleCountBeforeBlankState = subtitles.count
+            let blankStateCloseRequired = subtitleCountBeforeBlankState > 0
+            if blankStateCloseRequired {
+                closeCurrentSubtitlesForRegeneration(source: "subtitle_editor_x_before_whisper_recognition")
+                try? await Task.sleep(nanoseconds: 500_000_000)
+            }
+            let blankStatePassed = !blankStateCloseRequired
+                || (subtitles.isEmpty && isVideoLoaded && selectedVideoURL == configuration.mediaURL)
+            recordAssertion(
+                "stt_whisper_blank_subtitle_state_before_generation",
+                passed: blankStatePassed,
+                fields: [
+                    "workflow": .string(workflow),
+                    "close_required": .bool(blankStateCloseRequired),
+                    "paired_subtitle_exists": .bool(preparedMedia.pairedSubtitleExists),
+                    "used_paired_subtitle": .bool(preparedMedia.usedPairedSubtitle),
+                    "required_close_control": .string("subtitle_editor_x"),
+                    "required_stt_precondition": .string("blank_subtitle_state_before_auto_caption"),
+                    "subtitle_count_before_close": .int(subtitleCountBeforeBlankState),
+                    "subtitle_count_after_close": .int(subtitles.count),
+                    "video_still_loaded": .bool(isVideoLoaded),
+                    "blank_state_status": .string(blankStatePassed ? "blank_state_ready" : "blank_state_failed")
+                ]
+            )
+        }
+
+        // 3) Real WHOLE-MEDIA recognition through the PRODUCT entry path.
+        if honestSkipReason == nil {
+            let mediaDurationSec = videoState.duration
+            let completionTimeout = Self.betaDeviceTestWhisperFullRecognitionTimeoutSeconds(
+                mediaDurationSec: mediaDurationSec
+            )
+            let recognitionStartRequestedAt = ProcessInfo.processInfo.systemUptime
+            // The user's Auto Caption entry. It routes by selected model, so the
+            // Whisper path here is byte-for-byte the shipping path — the Apple
+            // lane's `startAppleSpeechTranscriberRecognition()` is the branch
+            // this same function takes when the Apple model is selected.
+            startWhisperRecognition()
+            let startProof = await waitForBetaDeviceTestWhisperRecognitionStartProgress(
+                startedAt: recognitionStartRequestedAt,
+                timeout: 12
+            )
+            let recognitionModelMatches = whisperRecognitionMenuState.selectedModelID == modelID
+            let recognitionStarted = startProof.started
+                && recognitionModelMatches
+                && whisperUserRecognitionTask != nil
+            recordAssertion(
+                "stt_whisper_recognition_started",
+                passed: recognitionStarted,
+                fields: [
+                    "workflow": .string(workflow),
+                    "model_id": .string(modelID.rawValue),
+                    "recognition_engine": .string("whisper"),
+                    "recognition_entry": .string("startWhisperRecognition"),
+                    "recognition_scope": .string("whole_media"),
+                    "media_duration_sec": .double(mediaDurationSec),
+                    "completion_timeout_sec": .double(completionTimeout),
+                    "progress_surface": .string("bottom_menu"),
+                    "progress_accessibility_id": .string("progress.stt_recognition"),
+                    "progress_visible": .bool(startProof.progressVisible),
+                    "progress_fraction": .double(startProof.progressFraction),
+                    "tap_to_progress_elapsed_sec": .double(startProof.elapsed),
+                    "phase": .string(startProof.phase),
+                    "recognition_task_present": .bool(startProof.taskPresent),
+                    "recognition_model_match": .bool(recognitionModelMatches),
+                    "selected_model_id_after_start": .string(
+                        whisperRecognitionMenuState.selectedModelID.rawValue
+                    )
+                ]
+            )
+            // A synchronous product rejection never reaches the completion wait.
+            // Classify it from the product's own record instead of burning the
+            // (long) budget, mirroring the Apple lane's failure classification.
+            if !recognitionStarted {
+                let rejectedRecords = Self.betaDeviceTestCurrentSessionAutomationRecords(
+                    events: ["whisper_menu_action_rejected"]
+                ).filter { ($0["action"] as? String) == "start_recognition" }
+                if let rejection = rejectedRecords.last {
+                    var mirrored = Self.betaDeviceTestAutomationFields(from: rejection)
+                    mirrored["workflow"] = .string(workflow)
+                    proofLogger.log("whisper_menu_action_rejected", fields: mirrored)
+                    let reason = (rejection["reason"] as? String) ?? ""
+                    if reason == "model_gate" || reason == "model_missing" {
+                        honestSkipReason = "needs_installed_whisper_model"
+                    } else if reason != "missing_video" && !reason.isEmpty {
+                        // Media preflight rejections (project document, non-media
+                        // document, unresolved source) are staging preconditions,
+                        // not Whisper defects. `missing_video` stays a real
+                        // failure: the harness was supposed to stage media.
+                        honestSkipReason = "needs_decodable_media"
+                    }
+                }
+            }
+
+            let completion = await waitForBetaDeviceTestWhisperRecognitionCompletion(
+                workflow: workflow,
+                modelID: modelID,
+                timeout: completionTimeout
+            )
+            var completionFields = completion.fields
+            completionFields["recognition_engine"] = .string("whisper")
+            completionFields["recognition_scope"] = .string("whole_media")
+            completionFields["completion_timeout_sec"] = .double(completionTimeout)
+            completionFields["media_duration_sec"] = .double(mediaDurationSec)
+            if !completion.passed {
+                stopWhisperRecognition()
+                completionFields["recognition_detail"] = .string(
+                    whisperRecognitionMenuState.detailText
+                )
+            }
+            recordAssertion(
+                "stt_whisper_recognition_completed",
+                passed: completion.passed,
+                fields: completionFields
+            )
+
+            if completion.passed {
+                await captureBetaDeviceTestVisualSnapshot(
+                    label: "stt_whisper_recognition_completed",
+                    configuration: configuration,
+                    proofLogger: proofLogger
+                )
+
+                // 4) Recognized transcript facts + honest empty-transcript skip.
+                let whisperSourcePrefix = Self.whisperProgressiveRecognitionSourceLabel
+                let recognizedRows = subtitles.filter {
+                    !$0.isGap && !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                }
+                recognizedSubtitleCount = recognizedRows.count
+                whisperSourceSubtitleCount = recognizedRows.filter {
+                    ($0.source ?? "").hasPrefix(whisperSourcePrefix)
+                }.count
+                if recognizedRows.isEmpty, !BetaDeviceTestMediaFixture.hasBundledSpeechSample() {
+                    honestSkipReason = "needs_bundled_speech_sample"
+                }
+                recordAssertion(
+                    "stt_whisper_recognized_subtitles_present",
+                    passed: recognizedSubtitleCount > 0 && whisperSourceSubtitleCount > 0,
+                    fields: [
+                        "workflow": .string(workflow),
+                        "model_id": .string(modelID.rawValue),
+                        "recognition_engine": .string("whisper"),
+                        "recognized_subtitle_count": .int(recognizedSubtitleCount),
+                        "whisper_source_subtitle_count": .int(whisperSourceSubtitleCount),
+                        "expected_source_prefix": .string(whisperSourcePrefix),
+                        "subtitle_count": .int(subtitles.count)
+                    ]
+                )
+
+                // 5) Recognized SRT copy — identical `recognized-subtitles/`
+                // convention and identical event/field names as the Apple lane,
+                // because this file is the ONLY basis for the text comparison.
+                if !recognizedRows.isEmpty {
+                    let srtContent = SRTExport.contents(
+                        for: renumberSubtitleSegments(recognizedRows),
+                        speakerColorMode: .plain,
+                        styleSettings: nil
+                    )
+                    let srtData = Data(srtContent.utf8)
+                    let directory = configuration.testDirectory
+                        .appendingPathComponent("recognized-subtitles", isDirectory: true)
+                    let srtURL = directory
+                        .appendingPathComponent("stt_whisper_recognition.srt", isDirectory: false)
+                    var exportStatus = "ok"
+                    var exportError = ""
+                    do {
+                        try FileManager.default.createDirectory(
+                            at: directory,
+                            withIntermediateDirectories: true
+                        )
+                        try srtData.write(to: srtURL, options: .atomic)
+                    } catch {
+                        exportStatus = "failed"
+                        exportError = error.localizedDescription
+                    }
+                    let digest = SHA256.hash(data: srtData)
+                        .map { String(format: "%02x", $0) }
+                        .joined()
+                    recognizedSRTFilename = "recognized-subtitles/stt_whisper_recognition.srt"
+                    let exportFields: [String: AutomationLogValue] = [
+                        "workflow": .string(workflow),
+                        "recognition_engine": .string("whisper"),
+                        "model_id": .string(modelID.rawValue),
+                        "filename": .string(recognizedSRTFilename),
+                        "subtitle_count": .int(recognizedRows.count),
+                        "byte_count": .int(srtData.count),
+                        "sha256": .string(digest),
+                        "error": .string(exportError),
+                        "status": .string(exportStatus)
+                    ]
+                    logAutomation("beta_device_test_recognized_subtitles_exported", fields: exportFields)
+                    proofLogger.log("beta_device_test_recognized_subtitles_exported", fields: exportFields)
+                    recordAssertion(
+                        "stt_whisper_recognized_srt_exported",
+                        passed: exportStatus == "ok",
+                        fields: exportFields
+                    )
+                }
+
+                // 6) Window-accuracy probe verification (engine=whisper) and the
+                // confidence REPORT. Same read-back path as the Apple lane: the
+                // probe records live in the app-wide automation log, so the
+                // current session is scanned and mirrored into the proof log.
+                let probeRecords = Self.betaDeviceTestCurrentSessionAutomationRecords(
+                    events: [STTWindowAccuracyProbe.event]
+                ).filter { ($0["engine"] as? String) == "whisper" }
+                whisperProbeRecordCount = probeRecords.count
+                let confidenceCounts = probeRecords.compactMap {
+                    ($0["confidence_sample_count"] as? NSNumber)?.intValue
+                }
+                confidenceSampleCountMax = confidenceCounts.max() ?? 0
+                confidenceSampleCountTotal = confidenceCounts.reduce(0, +)
+                confidenceProvided = confidenceSampleCountMax > 0
+                let meanConfidenceMax = probeRecords.compactMap {
+                    ($0["mean_confidence"] as? NSNumber)?.doubleValue
+                }.max() ?? 0
+                let producedCueCountTotal = probeRecords.reduce(0) { total, record in
+                    total + (((record["produced_cue_count"] as? NSNumber)?.intValue) ?? 0)
+                }
+                let plannedWindowCountMax = probeRecords.compactMap {
+                    ($0["planned_window_count"] as? NSNumber)?.intValue
+                }.max() ?? 0
+                let probeFields: [String: AutomationLogValue] = [
+                    "workflow": .string(workflow),
+                    "model_id": .string(modelID.rawValue),
+                    "recognition_engine": .string("whisper"),
+                    "whisper_probe_record_count": .int(whisperProbeRecordCount),
+                    "confidence_sample_count_max": .int(confidenceSampleCountMax),
+                    "confidence_sample_count_total": .int(confidenceSampleCountTotal),
+                    "mean_confidence_max": .double(meanConfidenceMax),
+                    "whisper_confidence_provided": .bool(confidenceProvided),
+                    "whisper_produced_cue_count_total": .int(producedCueCountTotal),
+                    "whisper_planned_window_count_max": .int(plannedWindowCountMax),
+                    // Report-only owner fact, never a lane failure by itself —
+                    // the Apple lane's `confidence_note` contract.
+                    "confidence_note": .string(
+                        confidenceProvided
+                            ? "confidence_samples_present"
+                            : "whisper_reported_no_confidence_samples"
+                    ),
+                    // Guard against the 664/666 misreading: cue SHAPE is our
+                    // shared packaging policy, so only text may be contrasted.
+                    "engine_comparison_scope": .string("recognized_text_only"),
+                    "cue_shape_owner": .string("WhisperSubtitlePackagingProfile.genericInitial"),
+                    "status": .string(whisperProbeRecordCount > 0 ? "ok" : "failed")
+                ]
+                logAutomation("stt_whisper_probe_window_summary", fields: probeFields)
+                proofLogger.log("stt_whisper_probe_window_summary", fields: probeFields)
+                recordAssertion(
+                    "stt_whisper_probe_engine_records_present",
+                    passed: whisperProbeRecordCount > 0,
+                    fields: probeFields
+                )
+            }
+        }
+
+        logBetaDeviceTestSTTCueAttrition(
+            workflow: workflow,
+            modelID: modelID,
+            finalSubtitleCount: recognizedSubtitleCount,
+            proofLogger: proofLogger
+        )
+        let anomalies = betaDeviceTestTimelineAnomalies()
+        let passed = assertionFailureCount == 0 && anomalies.isEmpty
+        var completedFields = betaDeviceTestFields(configuration: configuration)
+        completedFields["workflow"] = .string(workflow)
+        completedFields["elapsed_sec"] = .double(ProcessInfo.processInfo.systemUptime - startedUptime)
+        completedFields["model_id"] = .string(modelID.rawValue)
+        completedFields["recognition_engine"] = .string("whisper")
+        completedFields["recognition_scope"] = .string("whole_media")
+        completedFields["model_folder"] = .string(installedModelURL.lastPathComponent)
+        completedFields["recognized_subtitle_count"] = .int(recognizedSubtitleCount)
+        completedFields["whisper_source_subtitle_count"] = .int(whisperSourceSubtitleCount)
+        completedFields["whisper_probe_record_count"] = .int(whisperProbeRecordCount)
+        completedFields["confidence_sample_count_max"] = .int(confidenceSampleCountMax)
+        completedFields["confidence_sample_count_total"] = .int(confidenceSampleCountTotal)
+        completedFields["whisper_confidence_provided"] = .bool(confidenceProvided)
+        completedFields["recognized_srt_filename"] = .string(recognizedSRTFilename)
+        completedFields["engine_comparison_scope"] = .string("recognized_text_only")
+        completedFields["assertion_failure_count"] = .int(assertionFailureCount)
+        completedFields["anomaly_count"] = .int(anomalies.count)
+        completedFields["anomalies"] = .string(anomalies.joined(separator: ","))
+        // Honest owner-free skip wins over a `failed` verdict (Apple lane / KPD-210
+        // pattern): run-store maps `skipped`→completed and the analyzer's
+        // `is_intentional_skip` exempts the pre-skip assertion failures.
+        if let honestSkipReason {
+            completedFields["status"] = .string("skipped")
+            completedFields["reason"] = .string(honestSkipReason)
+        } else {
+            completedFields["status"] = .string(passed ? "ok" : "failed")
+        }
+        logAutomation("beta_device_test_stt_whisper_recognition_completed", fields: completedFields)
+        proofLogger.log("beta_device_test_stt_whisper_recognition_completed", fields: completedFields)
+        logAutomation("beta_device_test_completed", fields: completedFields)
+        proofLogger.log("beta_device_test_completed", fields: completedFields)
+    }
+
     /// Names the pipeline stage that took a recognition run's cue count to its
     /// final value, so a zero is never an unexplained zero.
     ///
