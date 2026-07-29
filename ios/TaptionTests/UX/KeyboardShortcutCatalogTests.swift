@@ -91,7 +91,8 @@ import UIKit
         let extended = KeyboardShortcutCatalog.shortcuts + [documentationOnly]
         let sections = KeyboardShortcutCatalog.helpSections(from: extended)
         let markers = try #require(sections.first { $0.id == "markers" })
-        #expect(markers.entries.contains { $0.id == "documented_only" })
+        let markerIDs = markers.entries.map(\.id)
+        #expect(markerIDs.contains("documented_only"))
         for availability in KeyboardShortcutCatalog.Availability.allCases {
             for host in KeyboardShortcutCatalog.Host.allCases {
                 let specs = KeyboardShortcutCatalog.keyCommandSpecs(
@@ -99,7 +100,8 @@ import UIKit
                     availability: availability,
                     from: extended
                 )
-                #expect(!specs.contains { $0.id == "documented_only" })
+                let specIDs = specs.map(\.id)
+                #expect(!specIDs.contains("documented_only"))
             }
         }
         #expect(
@@ -262,10 +264,11 @@ import UIKit
         #expect(globalEscape.wantsPriorityOverSystemBehavior)
         #expect(!textEscape.wantsPriorityOverSystemBehavior)
         #expect(!space.wantsPriorityOverSystemBehavior)
-        let others = bindings.filter {
-            !["text.escape", "global.space"].contains($0.id)
+        let others = bindings.filter { binding in
+            binding.id != "text.escape" && binding.id != "global.space"
         }
-        #expect(others.allSatisfy(\.wantsPriorityOverSystemBehavior))
+        let unprioritized = others.filter { !$0.wantsPriorityOverSystemBehavior }
+        #expect(unprioritized.isEmpty)
     }
 
     // MARK: - Wiring: every binding has a handler
@@ -368,11 +371,10 @@ import UIKit
             )
         }
         let rendered = KeyboardShortcutCatalog.helpSections().map(\.id)
+        let usedSectionIDs = Set(KeyboardShortcutCatalog.shortcuts.map(\.sectionID))
         let expectedOrder = KeyboardShortcutCatalog.sectionSpecs
             .map(\.id)
-            .filter { id in
-                KeyboardShortcutCatalog.shortcuts.contains { $0.sectionID == id }
-            }
+            .filter { usedSectionIDs.contains($0) }
         #expect(rendered == expectedOrder)
     }
 
@@ -381,7 +383,8 @@ import UIKit
         #expect(Set(ids).count == ids.count)
         for shortcut in KeyboardShortcutCatalog.shortcuts {
             #expect(!shortcut.keys.isEmpty)
-            #expect(shortcut.keys.allSatisfy { !$0.isEmpty })
+            let emptyCaps = shortcut.keys.filter(\.isEmpty)
+            #expect(emptyCaps.isEmpty)
             #expect(shortcut.titleKey.hasPrefix("shortcuts."))
             #expect(!shortcut.titleFallback.isEmpty)
         }

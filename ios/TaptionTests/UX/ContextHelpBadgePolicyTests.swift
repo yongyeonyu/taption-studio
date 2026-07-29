@@ -203,7 +203,8 @@ import Testing
         let topics = HelpContent.topics
         let mainTopics = ContextHelpTopicPolicy.mainScreenTopics(topics)
         for surface in ContextHelpBadgePolicy.Surface.allCases {
-            #expect(!mainTopics.contains { $0.id == surface.topicID })
+            let mainTopicIDs = mainTopics.map(\.id)
+            #expect(!mainTopicIDs.contains(surface.topicID))
         }
         // …and hiding them removed nothing else.
         #expect(
