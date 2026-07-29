@@ -39,7 +39,7 @@ extension EditorCanvasView {
         let preservesTimelineTextEditing = editingTimelineSubtitleID != nil
         let preservesSoftwareKeyboardForEditing =
             route.includesRetainedSoftwareKeyboardContext
-            && layoutKeyboardHeight > 80
+            && isLayoutSoftwareKeyboardPresented
             && isEditingOrRetainingKeyboard(editorUIMode: editorUIMode)
         let resolvedKeyboardNavigationMode = activeKeyboardNavigationMode
             ?? textInputNavigationController.activeMode
@@ -114,7 +114,14 @@ extension EditorCanvasView {
             focusedEditingSubtitleID: focusedTimelineSubtitleID,
             editorUIMode: editorUIMode,
             keepsTouchWidgetVisibleDuringEditing: isPortraitIntegratedEditMode,
-            isSoftwareKeyboardVisibleDuringEditing: layoutKeyboardHeight > 80 && hasKeyboardNavigationContext,
+            // Owner 667: derived from the resolved UI mode, not re-measured, so
+            // `layout_mode == landscape_keyboard_editing` can never be logged
+            // (or rendered) alongside `is_keyboard_visible_during_editing == false`.
+            isSoftwareKeyboardVisibleDuringEditing: EditorUIMode.isSoftwareKeyboardVisibleDuringEditing(
+                editorUIMode: editorUIMode,
+                isSoftwareKeyboardPresented: isLayoutSoftwareKeyboardPresented,
+                hasKeyboardNavigationContext: hasKeyboardNavigationContext
+            ),
             keyboardNavigationMode: hasKeyboardNavigationContext ? resolvedKeyboardNavigationMode : nil,
             portraitSpecialControlColumnBottomExtension: portraitSpecialControlColumnBottomExtension,
             showsEmbeddedTouchControls: route.showsEmbeddedTouchControls,

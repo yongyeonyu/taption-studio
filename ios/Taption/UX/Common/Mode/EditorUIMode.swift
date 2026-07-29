@@ -2,11 +2,34 @@ import CoreGraphics
 import Foundation
 
 nonisolated enum EditorKeyboardLayoutPolicy {
+    /// The ONE height above which a software keyboard counts as presented.
+    ///
+    /// Owner 667 defect: `layout_mode == landscape_keyboard_editing` was logged
+    /// together with `is_keyboard_visible_during_editing == false` — the
+    /// keyboard had gone but the compressed edit-mode layout stayed. That was
+    /// possible because the editing UI mode was resolved from the editing
+    /// session alone while every geometry consumer (`EditorFrameLayout
+    /// .landscapeEditing`, `EditorWidgetLayoutBuilder.keyboardEditingFrames`,
+    /// `shouldUsePortraitIntegratedTouchWidget`) independently re-tested its own
+    /// `> 80` copy. They now all read this single threshold.
+    static let presentedSoftwareKeyboardMinimumHeight: CGFloat = 80
+
     static func effectiveSoftwareKeyboardHeight(
         measuredHeight: CGFloat,
         isHardwareKeyboardActive: Bool
     ) -> CGFloat {
         isHardwareKeyboardActive ? 0 : max(0, measuredHeight)
+    }
+
+    /// Single source of truth for "a software keyboard is on screen right now".
+    static func isSoftwareKeyboardPresented(
+        measuredHeight: CGFloat,
+        isHardwareKeyboardActive: Bool
+    ) -> Bool {
+        effectiveSoftwareKeyboardHeight(
+            measuredHeight: measuredHeight,
+            isHardwareKeyboardActive: isHardwareKeyboardActive
+        ) > presentedSoftwareKeyboardMinimumHeight
     }
 }
 
@@ -78,6 +101,7 @@ nonisolated enum EditorUIMode: Equatable, Sendable {
         editorMode: EditorMode,
         keyboardFocus: EditorKeyboardFocusContext,
         routesTextNavigation: Bool,
+        isSoftwareKeyboardPresented: Bool,
         isHardwareKeyboardActive: Bool = false
     ) -> EditorUIMode? {
         resolve(
@@ -85,24 +109,59 @@ nonisolated enum EditorUIMode: Equatable, Sendable {
             isEditingOrRetaining: editorMode.isEditing
                 || keyboardFocus != .none
                 || routesTextNavigation,
+            isSoftwareKeyboardPresented: isSoftwareKeyboardPresented,
             isHardwareKeyboardActive: isHardwareKeyboardActive
         )
     }
 
+    /// Owner 667: the *editing* variants describe a layout that only exists
+    /// while the software keyboard occupies the bottom of the screen — the
+    /// edit-mode frame layout literally refuses to build below
+    /// `presentedSoftwareKeyboardMinimumHeight`. So the mode requires the
+    /// keyboard too, in the SAME evaluation that builds those frames.
+    ///
+    /// `isSoftwareKeyboardPresented` is deliberately NOT defaulted: a caller
+    /// that forgets it is exactly how the keyboard and the layout drifted apart.
+    ///
+    /// This does not hide the keyboard — the "explicit hide only" contract is
+    /// untouched. It only guarantees that once the keyboard IS gone, the layout
+    /// comes back, without asking any editing-session flag for permission.
     static func resolve(
         baseMode: EditorWidgetLayoutMode,
         isEditingOrRetaining: Bool,
+        isSoftwareKeyboardPresented: Bool,
         isHardwareKeyboardActive: Bool = false
     ) -> EditorUIMode? {
+        let usesEditingLayout = isEditingOrRetaining
+            && isSoftwareKeyboardPresented
+            && !isHardwareKeyboardActive
         switch baseMode {
         case .padLandscape:
-            if isHardwareKeyboardActive { return .landscapeNormal }
-            return isEditingOrRetaining ? .landscapeEditing : .landscapeNormal
+            return usesEditingLayout ? .landscapeEditing : .landscapeNormal
         case .padPortraitIntegrated:
-            if isHardwareKeyboardActive { return .portraitNormal }
-            return isEditingOrRetaining ? .portraitEditing : .portraitNormal
+            return usesEditingLayout ? .portraitEditing : .portraitNormal
         case .phonePortrait, .keyboardFocused:
             return nil
         }
+    }
+
+    /// The `is_keyboard_visible_during_editing` presentation flag.
+    ///
+    /// Owner 667: this used to be measured independently of `layout_mode`, so
+    /// the pair could report "keyboard editing layout, no keyboard". They are
+    /// now ONE value wherever an `EditorUIMode` exists (pad landscape / pad
+    /// portrait-integrated): the mode already proves the keyboard is up, so the
+    /// flag just reads it back. The mismatched combination is unrepresentable.
+    /// Surfaces with no resolved mode (phone / keyboard-focused) keep the
+    /// measured fallback.
+    static func isSoftwareKeyboardVisibleDuringEditing(
+        editorUIMode: EditorUIMode?,
+        isSoftwareKeyboardPresented: Bool,
+        hasKeyboardNavigationContext: Bool
+    ) -> Bool {
+        guard let editorUIMode else {
+            return isSoftwareKeyboardPresented && hasKeyboardNavigationContext
+        }
+        return editorUIMode.isEditing
     }
 }

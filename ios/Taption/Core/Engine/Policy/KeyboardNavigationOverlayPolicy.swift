@@ -141,12 +141,34 @@ nonisolated enum KeyboardNavigationOverlayPolicy {
     /// another responder candidate alive; row virtualization, playback stop, or
     /// a fast trackpad drag can then make the two views alternately resign and
     /// reacquire the software keyboard.
+    ///
+    /// Owner 2026-07-29 second pass added a third candidate surface: in
+    /// landscape edit mode the edit-mode subtitle overlay is the code-editor
+    /// caret host, so the timeline block must stand down there. Passing the
+    /// same flag to both gates is what keeps "exactly one text view per
+    /// segment" provable — see `editModeOverlayAndTimelineNeverBothRenderTheTextInput`.
     static func shouldRenderTimelineTextInput(
         editingSubtitleID: UUID?,
         segmentID: UUID,
-        keyboardNavigationMode: KeyboardNavigationOverlayMode?
+        keyboardNavigationMode: KeyboardNavigationOverlayMode?,
+        hostsEditModeSubtitleOverlayEditor: Bool = false
     ) -> Bool {
-        editingSubtitleID == segmentID && keyboardNavigationMode == .timeline
+        editingSubtitleID == segmentID
+            && keyboardNavigationMode == .timeline
+            && !hostsEditModeSubtitleOverlayEditor
+    }
+
+    /// The complement of `shouldRenderTimelineTextInput`: the edit-mode overlay
+    /// materializes the text view exactly when the timeline block does not.
+    static func shouldRenderEditModeOverlayTextInput(
+        editingSubtitleID: UUID?,
+        segmentID: UUID,
+        keyboardNavigationMode: KeyboardNavigationOverlayMode?,
+        hostsEditModeSubtitleOverlayEditor: Bool
+    ) -> Bool {
+        editingSubtitleID == segmentID
+            && keyboardNavigationMode == .timeline
+            && hostsEditModeSubtitleOverlayEditor
     }
 
     /// A stale timeline `FocusState` may survive for one layout transaction

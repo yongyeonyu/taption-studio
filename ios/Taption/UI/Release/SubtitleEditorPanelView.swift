@@ -200,8 +200,10 @@ struct SubtitleEditorPanelView: View {
 
     var body: some View {
         let _ = logKeyboardLifecycleFunction()
-        let rowTextLayoutWidth = scrollViewportWidth
-            + (hidesTimeTags ? SubtitleEditorPanelLayoutMetrics.timeTagColumnWidth : 0)
+        let rowTextLayoutWidth = SubtitleEditorPanelLayoutMetrics.rowTextLayoutWidth(
+            scrollViewportWidth: scrollViewportWidth,
+            renderedTimeTagColumnWidth: renderedTimeTagColumnWidth
+        )
         let requiredEditingFocusRowID: UUID? = activeEditingSubtitleEditorID.flatMap { segmentID in
             guard visibleTarget?.id == segmentID,
                   let reason = visibleTarget?.reason,
@@ -331,6 +333,15 @@ struct SubtitleEditorPanelView: View {
                                                             value: isSettled ? 1 : 0
                                                         )
                                                 }
+                                            )
+                                        )
+                                        // Owner 667: scroll surfaces share the
+                                        // trackpad's material. Applied behind the
+                                        // resolver probe so the probe still finds
+                                        // the backing UIScrollView.
+                                        .background(
+                                            editorInterfaceSettings.palette.scrollSurface(
+                                                replacingDark: Color.clear
                                             )
                                         )
                                         .onPreferenceChange(SubtitleEditorScrollOffsetPreferenceKey.self) { value in
@@ -493,8 +504,15 @@ struct SubtitleEditorPanelView: View {
                                                                 showsSpeakerIcon
                                                         )
                                                 ),
+                                                // The scrub transcript is a
+                                                // pixel mirror of the subtitle
+                                                // scroll list, so it takes the
+                                                // same owner-667 surface.
                                                 panelBackground: UIColor(
-                                                    editorInterfaceSettings.palette.panelBackground
+                                                    editorInterfaceSettings.palette.scrollSurface(
+                                                        replacingDark: editorInterfaceSettings
+                                                            .palette.panelBackground
+                                                    )
                                                 ),
                                                 promotionState:
                                                     scrubTranscriptPromotionState,
@@ -503,13 +521,13 @@ struct SubtitleEditorPanelView: View {
                                                     scrubTranscriptRowPresentation(
                                                         for: segment,
                                                         layoutWidth:
-                                                            geometry.size.width
-                                                            + (
-                                                                hidesTimeTags
-                                                                    ? SubtitleEditorPanelLayoutMetrics
-                                                                        .timeTagColumnWidth
-                                                                    : 0
-                                                            )
+                                                            SubtitleEditorPanelLayoutMetrics
+                                                                .rowTextLayoutWidth(
+                                                                    scrollViewportWidth:
+                                                                        geometry.size.width,
+                                                                    renderedTimeTagColumnWidth:
+                                                                        renderedTimeTagColumnWidth
+                                                                )
                                                     )
                                                 }
                                             )
@@ -1131,8 +1149,10 @@ struct SubtitleEditorPanelView: View {
                 accentTheme: editorInterfaceSettings.accentTheme,
                 displayIndex: displayIndex,
                 textLayoutCache: rowTextLayoutCache,
-                textLayoutWidth: scrollViewportWidth
-                    + (hidesTimeTags ? SubtitleEditorPanelLayoutMetrics.timeTagColumnWidth : 0),
+                textLayoutWidth: SubtitleEditorPanelLayoutMetrics.rowTextLayoutWidth(
+                    scrollViewportWidth: scrollViewportWidth,
+                    renderedTimeTagColumnWidth: renderedTimeTagColumnWidth
+                ),
                 textLayoutDisplayScale: displayScale,
                 isActive: isActive,
                 isSelected: isSelected,
@@ -1441,35 +1461,57 @@ struct SubtitleEditorPanelView: View {
         .zIndex(60)
     }
 
-    /// Owner (07-29) 1-F(1): same typography as the video player's
-    /// `label.video.filename`, taken from the shared
-    /// `EditorSourceTitleTypography` token instead of a second hard-coded
-    /// copy, and bottom-attached to the reserved top rail so it sits directly
-    /// above the first subtitle row. Before: `padding(.top, 2)` plus the
-    /// menu-rail lift, which floated it up into the reserved status strip.
+    /// Owner (07-29, build 667): "자막 파일 이름이 잘리지 않고 전체가 나오게 해주고
+    /// 글자 세로 가운데, 포인트 2포인트 키워줘".
+    ///
+    /// - Whole name: the old fixed 220pt box ellipsized every real project name
+    ///   (the owner's is 57 characters), so the label now spans the panel width
+    ///   minus the trailing action rail and shrinks to fit instead of truncating.
+    /// - Vertically centered inside the reserved rail band — the band is the
+    ///   unchanged `topActionRailReservation`, so the editor viewport height and
+    ///   its fixed-center clamp are untouched.
+    /// - Two points larger, derived from the shared `EditorSourceTitleTypography`
+    ///   source-title size so the video-side label cannot silently drift.
     private var subtitleEditorMetadata: some View {
-        Text(appUILocalization.text(subtitleSourceFilename))
-            .font(.system(
-                size: EditorSourceTitleTypography.filenameFontSize,
-                weight: .bold,
-                design: .default
-            ))
-            .foregroundStyle(
-                editorInterfaceSettings.palette.primaryText
-                    .opacity(EditorSourceTitleTypography.filenamePrimaryTextOpacity)
-            )
-            .lineLimit(1)
-            .minimumScaleFactor(EditorSourceTitleTypography.filenameMinimumScaleFactor)
-            .accessibilityIdentifier("label.subtitle_editor.filename")
-        .multilineTextAlignment(.leading)
-        .frame(maxWidth: 220, alignment: .leading)
-        .padding(.leading, 10)
-        .padding(
-            .top,
-            SubtitleEditorPanelLayoutMetrics.subtitleFilenameTopPadding(
-                topMenuRailLift: topMenuRailLift
-            )
+        let bandHeight = SubtitleEditorPanelLayoutMetrics.subtitleFilenameBandHeight(
+            topMenuRailLift: topMenuRailLift
         )
+        // The reader spans only the 32pt rail band, so it never re-evaluates
+        // with the scrolling row list. It exists to learn the panel width, which
+        // decides how much the trailing action rail may take before the name
+        // would be squeezed out of existence on the narrowest split.
+        return GeometryReader { proxy in
+            Text(appUILocalization.text(subtitleSourceFilename))
+                .font(.system(
+                    size: EditorSourceTitleTypography.subtitleEditorFilenameFontSize,
+                    weight: .bold,
+                    design: .default
+                ))
+                .foregroundStyle(
+                    editorInterfaceSettings.palette.primaryText
+                        .opacity(EditorSourceTitleTypography.filenamePrimaryTextOpacity)
+                )
+                .lineLimit(1)
+                .minimumScaleFactor(
+                    EditorSourceTitleTypography.subtitleEditorFilenameMinimumScaleFactor
+                )
+                .accessibilityIdentifier("label.subtitle_editor.filename")
+                .multilineTextAlignment(.leading)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.leading, SubtitleEditorPanelLayoutMetrics.subtitleFilenameLeadingInset)
+                .padding(
+                    .trailing,
+                    SubtitleEditorPanelLayoutMetrics.subtitleFilenameTrailingReservation(
+                        panelWidth: proxy.size.width
+                    )
+                )
+                .frame(
+                    width: proxy.size.width,
+                    height: proxy.size.height,
+                    alignment: .center
+                )
+        }
+        .frame(height: bandHeight)
         .allowsHitTesting(false)
         .zIndex(60)
     }
@@ -1664,6 +1706,9 @@ struct SubtitleEditorPanelView: View {
                 }
             }
             .frame(maxHeight: 220)
+            .background(
+                editorInterfaceSettings.palette.scrollSurface(replacingDark: Color.clear)
+            )
         }
     }
 
@@ -1810,6 +1855,27 @@ struct SubtitleEditorPanelView: View {
     private var subtitleEditorDisplayMaxLineCount: Int {
         SubtitleEditorSpeakerLaneLayout.displayMaxLineCount(
             isPhone: UIDevice.current.userInterfaceIdiom == .phone
+        )
+    }
+
+    /// Owner (07-29) 3: the width the rows' time column actually renders at.
+    ///
+    /// Cell count is settings/mode driven, never segment driven, so one value
+    /// serves every row and the viewport height index. Feeding it into
+    /// `SubtitleEditorPanelLayoutMetrics.rowTextLayoutWidth` replaces the old
+    /// flat-110 assumption that made every full caption line tail-truncate.
+    private var renderedTimeTagColumnWidth: CGFloat {
+        SubtitleEditorPanelLayoutMetrics.renderedTimeTagColumnWidth(
+            fontSize: EditorTextScaleMetrics.editorFontSize(
+                for: editorInterfaceSettings
+            ),
+            hidesCentiseconds: editorInterfaceSettings.textSizeStep >= 3,
+            visibleCellCount: SubtitleRowTimeLabelPolicy.visibleCellCount(
+                rendersTimeTags: !hidesTimeTags,
+                usesEditModeRowPresentation: usesEditModeRowPresentation,
+                settingsShowsStart: editorInterfaceSettings.showsSubtitleStartTime,
+                settingsShowsEnd: editorInterfaceSettings.showsSubtitleEndTime
+            )
         )
     }
 

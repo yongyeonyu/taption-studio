@@ -49,6 +49,31 @@ nonisolated enum SubtitleRowTimeLabelPolicy {
         )
     }
 
+    /// Owner (07-29) 3: how many time cells a row actually renders, resolved
+    /// from the settings alone.
+    ///
+    /// The segment's own start/end values only fill the labels in — they never
+    /// change how many cells exist — so the panel can size the time column, and
+    /// the text-wrap budget derived from it, once per layout pass instead of
+    /// re-deriving it per row. This routes through the same
+    /// `SubtitleEditorTimeTagVisibilityPolicy` and the same end-never-alone
+    /// cascade as `display`, so the count and the rendered cells cannot drift.
+    nonisolated static func visibleCellCount(
+        rendersTimeTags: Bool,
+        usesEditModeRowPresentation: Bool,
+        settingsShowsStart: Bool,
+        settingsShowsEnd: Bool
+    ) -> Int {
+        let visibility = SubtitleEditorTimeTagVisibilityPolicy.visibility(
+            usesEditModeRowPresentation: usesEditModeRowPresentation,
+            settingsShowsStart: settingsShowsStart,
+            settingsShowsEnd: settingsShowsEnd
+        )
+        let showsStart = rendersTimeTags && visibility.showsStart
+        let showsEnd = showsStart && visibility.showsEnd
+        return (showsStart ? 1 : 0) + (showsEnd ? 1 : 0)
+    }
+
     nonisolated static func display(
         startSeconds: TimeInterval,
         endSeconds: TimeInterval,

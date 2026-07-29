@@ -217,4 +217,48 @@ nonisolated enum EditorSourceTitleTypography {
     static let filenameLineHeight: CGFloat = 13
     /// `label.subtitle_editor.count` — owner 1-F(2): base 9 + 2.
     static let subtitleCountFontSize: CGFloat = 11
+
+    // MARK: - Owner (07-29, build 667): normal-mode subtitle filename label
+
+    /// "포인트 2포인트 키워줘" — derived from the shared source-title size rather
+    /// than a second literal, so the video-side label and this one can only ever
+    /// differ by this stated amount.
+    static let subtitleEditorFilenameFontSizeIncrease: CGFloat = 2
+
+    static var subtitleEditorFilenameFontSize: CGFloat {
+        filenameFontSize + subtitleEditorFilenameFontSizeIncrease
+    }
+
+    static var subtitleEditorFilenameLineHeight: CGFloat {
+        filenameLineHeight + subtitleEditorFilenameFontSizeIncrease
+    }
+
+    /// "잘리지 않고 전체가 나오게" — the label keeps ONE line inside the fixed
+    /// 32pt rail band (growing the band would move the editor viewport and its
+    /// fixed-center clamp), so a long project name is fitted by shrinking rather
+    /// than by an ellipsis. The owner's longest known name,
+    /// `How-to-Filter-Your-Ideal-Type-A-Married-Person-s-Guide-mp4.srt` (61
+    /// characters), still renders whole inside the free rail width at this
+    /// floor — see `subtitleEditorFilenameFitsWholeName(...)`.
+    static let subtitleEditorFilenameMinimumScaleFactor: CGFloat = 0.35
+
+    /// Conservative bold-glyph advance as a fraction of the point size. Used
+    /// only to prove the no-truncation claim above in a unit test; the rendered
+    /// label is laid out by SwiftUI, not by this number.
+    static let subtitleEditorFilenameAverageGlyphWidthRatio: CGFloat = 0.58
+
+    /// Whether `characterCount` characters still fit whole on one line in
+    /// `availableWidth`, once the minimum scale factor has been applied.
+    static func subtitleEditorFilenameFitsWholeName(
+        characterCount: Int,
+        availableWidth: CGFloat
+    ) -> Bool {
+        guard characterCount > 0 else { return true }
+        let smallestFontSize = subtitleEditorFilenameFontSize
+            * subtitleEditorFilenameMinimumScaleFactor
+        let requiredWidth = CGFloat(characterCount)
+            * smallestFontSize
+            * subtitleEditorFilenameAverageGlyphWidthRatio
+        return requiredWidth <= availableWidth
+    }
 }
