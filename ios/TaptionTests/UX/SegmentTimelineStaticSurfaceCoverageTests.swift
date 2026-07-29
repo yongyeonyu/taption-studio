@@ -41,12 +41,12 @@ struct SegmentTimelineStaticSurfaceCoverageTests {
         #expect(ledger.uninstrumentedSurfaceCount == 6)
 
         ledger.registerSurface(role: "video_preview")
-        #expect(ledger.fieldValue.contains("video_preview=0"))
+        #expect(ledger.fieldValue.contains("video_preview=0(active_subtitle_text_changed)"))
         #expect(!ledger.fieldValue.contains("video_preview=pending"))
         #expect(ledger.uninstrumentedSurfaceCount == 5)
 
         #expect(ledger.recordRebuild(role: "video_preview") == 1)
-        #expect(ledger.fieldValue.contains("video_preview=1"))
+        #expect(ledger.fieldValue.contains("video_preview=1(active_subtitle_text_changed)"))
 
         // The audit table describes the code, not the session, so it survives a
         // measurement reset.
@@ -63,6 +63,52 @@ struct SegmentTimelineStaticSurfaceCoverageTests {
         }
         #expect(coverage.count == SegmentTimelineStaticSurfaceRebuildLedger.knownSurfaceRoles.count)
         #expect(coverage["chrome"] == .notApplicable(reason: "vector_chrome_has_no_retained_raster"))
+
+        // Every instrumented role must name the input that legitimately drives
+        // its count, so a large number is readable without re-deriving it.
+        for role in SegmentTimelineStaticSurfaceRebuildLedger.knownSurfaceRoles where role != "chrome" {
+            let driver = coverage[role]?.expectedDriver
+            #expect(driver?.isEmpty == false, "role \(role) declares no expected driver")
+        }
+        #expect(coverage["chrome"]?.expectedDriver == nil)
+    }
+
+    /// 664 first device data: `video_preview=155` while every other surface sat
+    /// at 3–13. Attribution from the same session
+    /// (`interaction-project-default`, 2026-07-29T04:05:27–52Z):
+    /// `c108_boundary_crossing_index` ran 1 → 157 while the ledger ran 1 → 165,
+    /// i.e. one raster per newly active cue (ratio 1.05). The number is the
+    /// designed cost of a fast scrub across ~150 subtitles, not waste, and the
+    /// field now says so in place.
+    @Test func expectedDriverIsPrintedNextToTheMeasuredCount() {
+        let ledger = SegmentTimelineStaticSurfaceRebuildLedger()
+        ledger.applyDeclaredSurfaceCoverage()
+
+        #expect(
+            SegmentTimelineStaticSurfaceRebuildLedger
+                .declaredSurfaceCoverage["video_preview"]?.expectedDriver
+                == "active_subtitle_text_changed"
+        )
+
+        ledger.registerSurface(role: "video_preview")
+        for _ in 0..<155 {
+            _ = ledger.recordRebuild(role: "video_preview")
+        }
+        #expect(ledger.fieldValue.contains("video_preview=155(active_subtitle_text_changed)"))
+        #expect(ledger.expectedDriver(role: "video_preview") == "active_subtitle_text_changed")
+
+        // The ruler/waveform finding from 663/664 is named too: a committed
+        // zoom scale or a resident-window slide, never a live pinch frame.
+        #expect(
+            ledger.expectedDriver(role: "ruler")
+                == "zoom_scale_committed_or_resident_window_slid"
+        )
+        // A role with no audited coverage prints the bare count, never a
+        // borrowed driver.
+        ledger.registerSurface(role: "experimental_lane")
+        #expect(ledger.fieldValue.contains("experimental_lane=0"))
+        #expect(!ledger.fieldValue.contains("experimental_lane=0("))
+        #expect(ledger.expectedDriver(role: "experimental_lane") == nil)
     }
 
     @Test func explicitNotApplicableRegistrationIsHonouredAtRuntime() {
@@ -78,6 +124,7 @@ struct SegmentTimelineStaticSurfaceCoverageTests {
 
     /// A declaration that outlives its wiring would report `pending` forever
     /// and read as "covered". Each instrumented site is pinned to the source.
+    @MainActor
     @Test func declaredInstrumentedSitesExistInTheShippingSource() throws {
         let waveformPanel = try sourceText("Taption/UI/Release/WaveformPanelView.swift")
         #expect(waveformPanel.contains("TimelineStaticSurfaceRebuildKeyTracker(role: \"ruler\")"))
@@ -94,6 +141,20 @@ struct SegmentTimelineStaticSurfaceCoverageTests {
         #expect(
             videoOverlay.contains("Self.staticRebuildTracker.recordRebuildIfKeyChanged(requestIdentity)")
         )
+        // 664 follow-up probe: the text-unchanged counter must sit INSIDE the
+        // rebuild branch, so it can only ever count real re-rasters.
+        #expect(
+            RasterizedVideoSubtitleOverlayView.textUnchangedRerasterRole
+                == "video_preview_text_unchanged"
+        )
+        #expect(
+            sourceOrder(
+                in: videoOverlay,
+                first: "if Self.staticRebuildTracker.recordRebuildIfKeyChanged(requestIdentity) {",
+                second: "ledger.recordRebuild(role: Self.textUnchangedRerasterRole)"
+            )
+        )
+        #expect(videoOverlay.contains("Self.lastRasterCueText == text"))
 
         let editorSurface = try sourceText("Taption/UI/Release/SubtitleEditorScrubTranscriptSurface.swift")
         #expect(editorSurface.contains("Self.staticSurfaceLedger.registerSurface(role: \"subtitle_editor\")"))

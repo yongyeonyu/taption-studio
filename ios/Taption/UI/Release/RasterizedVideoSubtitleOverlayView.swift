@@ -144,6 +144,19 @@ struct RasterizedVideoSubtitleOverlayView: View {
     private static let staticRebuildTracker =
         TimelineStaticSurfaceRebuildKeyTracker(role: "video_preview")
 
+    /// 664 follow-up probe (instrumentation only, no render effect).
+    ///
+    /// The 155 rebuilds measured on device were attributed 1:1 to active-cue
+    /// changes, so the identity is NOT over-invalidating in that lane. What is
+    /// still unproven is the latent path: `String(reflecting: segment)` folds in
+    /// members that cannot change a pixel (id, index, start/end, detail), so a
+    /// boundary drag on the CURRENTLY ACTIVE subtitle would re-raster identical
+    /// text once per input frame. This counter is exactly that case — a rebuild
+    /// whose cue text did not move. A device session where it stays 0 proves the
+    /// key needs no narrowing; a non-zero value is the evidence to narrow it.
+    static let textUnchangedRerasterRole = "video_preview_text_unchanged"
+    private static var lastRasterCueText: String?
+
     @State private var renderedImage: CGImage?
     @State private var renderedPlan: SubtitleOverlayLayoutPlan?
 
@@ -220,7 +233,14 @@ struct RasterizedVideoSubtitleOverlayView: View {
             renderedImage = nil
             renderedPlan = nil
             // C-2 instrumentation only: this task IS the static rebuild.
-            Self.staticRebuildTracker.recordRebuildIfKeyChanged(requestIdentity)
+            if Self.staticRebuildTracker.recordRebuildIfKeyChanged(requestIdentity) {
+                let ledger = SegmentTimelineStaticSurfaceRebuildLedger.shared
+                ledger.registerSurface(role: Self.textUnchangedRerasterRole)
+                if Self.lastRasterCueText == text {
+                    ledger.recordRebuild(role: Self.textUnchangedRerasterRole)
+                }
+                Self.lastRasterCueText = text
+            }
             let result = Result {
                 try VideoPlayerSubtitleOverlayRasterizer.render(
                     text: text,

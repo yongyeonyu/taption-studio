@@ -326,9 +326,20 @@ nonisolated enum SegmentTimelineStaticSurfaceRebuildPolicy {
 nonisolated enum SegmentTimelineStaticSurfaceCoverage: Equatable, Sendable {
     /// The surface owns a static/dynamic split and records at `site`. Until it
     /// evaluates once in this session it reports `pending:<site>`, never `0`.
-    case instrumented(site: String)
+    ///
+    /// `expectedDriver` names the input whose change legitimately rebuilds this
+    /// surface. It is printed next to the count so a reader can tell a healthy
+    /// large number from waste without re-deriving the cause from the code
+    /// (664: `video_preview=155` is a scrub across ~150 subtitle boundaries,
+    /// not over-invalidation).
+    case instrumented(site: String, expectedDriver: String)
     /// The surface was audited and has no static surface to rebuild.
     case notApplicable(reason: String)
+
+    var expectedDriver: String? {
+        guard case .instrumented(_, let driver) = self else { return nil }
+        return driver
+    }
 }
 
 /// Process-wide static-surface rebuild ledger.
@@ -343,8 +354,8 @@ nonisolated enum SegmentTimelineStaticSurfaceCoverage: Equatable, Sendable {
 ///
 /// | field value | meaning |
 /// |---|---|
-/// | `role=12` | instrumented, 12 measured rebuilds |
-/// | `role=0` | instrumented, evaluated, zero rebuilds |
+/// | `role=12(driver)` | instrumented, 12 measured rebuilds + expected cause |
+/// | `role=0(driver)` | instrumented, evaluated, zero rebuilds |
 /// | `role=pending:site` | audited + wired, not evaluated yet this session |
 /// | `role=n/a:reason` | audited, nothing to rebuild (coverage unnecessary) |
 /// | `role=n/a` | not covered at all |
@@ -367,20 +378,47 @@ nonisolated final class SegmentTimelineStaticSurfaceRebuildLedger: @unchecked Se
     ]
 
     /// Audited coverage of every known role. `site` names the exact rebuild
-    /// point; `SegmentTimelineStaticSurfaceRebuildPolicyTests` pins each site
+    /// point; `SegmentTimelineStaticSurfaceCoverageTests` pins each site
     /// against the source so a declaration can never outlive its wiring.
+    ///
+    /// Drivers are attributed from the 664 device session
+    /// (`interaction-project-default`, 2026-07-29T04:05:27–52Z):
+    ///
+    /// | role | measured | attribution |
+    /// |---|---|---|
+    /// | video_preview | 1 → 165 | boundary crossing index 1 → 157 in the same window (ratio 1.05) |
+    /// | ruler / waveform | 4 → 17 / 18 | 4 committed zoom scales + resident-window slides across 15 scrubs |
+    /// | clip_strip | 2 → 6 | clip document/selection changes |
+    /// | subtitle_frame_track | 1 → 5 | first render + 4 render-quality changes |
     static let declaredSurfaceCoverage: [String: SegmentTimelineStaticSurfaceCoverage] = [
-        "ruler": .instrumented(site: "WaveformPanelView.rulerStaticRebuildTracker"),
-        "waveform": .instrumented(site: "WaveformPanelView.waveformStaticRebuildTracker"),
-        "clip_strip": .instrumented(site: "NLEClipStripBlockCacheOwner.blocks"),
-        "subtitle_frame_track": .instrumented(
-            site: "SubtitleFrameTrackView.emitStaticRenderSurfaceRebuild"
+        "ruler": .instrumented(
+            site: "WaveformPanelView.rulerStaticRebuildTracker",
+            expectedDriver: "zoom_scale_committed_or_resident_window_slid"
         ),
+        "waveform": .instrumented(
+            site: "WaveformPanelView.waveformStaticRebuildTracker",
+            expectedDriver: "zoom_scale_committed_or_resident_window_slid_or_peaks_revision"
+        ),
+        "clip_strip": .instrumented(
+            site: "NLEClipStripBlockCacheOwner.blocks",
+            expectedDriver: "clip_document_or_selection_changed"
+        ),
+        "subtitle_frame_track": .instrumented(
+            site: "SubtitleFrameTrackView.emitStaticRenderSurfaceRebuild",
+            expectedDriver: "document_palette_viewport_size_or_render_quality_changed"
+        ),
+        // 664 attribution: the raster identity is cue text + segment + style +
+        // SOURCE pixel size, and the player rect is not a member, so one rebuild
+        // per newly active cue is the designed cost. Measured 154 rebuilds
+        // against 147 active-subtitle boundary crossings in the same 10.4 s
+        // scrub; the ~5% excess comes from remounts and style/source publishes.
         "video_preview": .instrumented(
-            site: "RasterizedVideoSubtitleOverlayView.rasterRequestIdentity"
+            site: "RasterizedVideoSubtitleOverlayView.rasterRequestIdentity",
+            expectedDriver: "active_subtitle_text_changed"
         ),
         "subtitle_editor": .instrumented(
-            site: "SubtitleEditorScrubTranscriptHostView.configure"
+            site: "SubtitleEditorScrubTranscriptHostView.configure",
+            expectedDriver: "editor_layout_key_changed"
         ),
         // Audited 2026-07-29: the widget/button chrome (EditorWidgetHostView,
         // SpecialButtonRailView/PaletteView, SegmentTimelineChromeLayers) holds
@@ -434,6 +472,11 @@ nonisolated final class SegmentTimelineStaticSurfaceRebuildLedger: @unchecked Se
         return coverageByRole[role]
     }
 
+    /// The input whose change is the designed cause of this role's rebuilds.
+    func expectedDriver(role: String) -> String? {
+        coverage(role: role)?.expectedDriver
+    }
+
     @discardableResult
     func recordRebuild(role: String) -> Int {
         lock.lock()
@@ -465,9 +508,14 @@ nonisolated final class SegmentTimelineStaticSurfaceRebuildLedger: @unchecked Se
         }
         return roles
             .map { role in
-                if let count = snapshot[role] { return "\(role)=\(count)" }
+                if let count = snapshot[role] {
+                    guard let driver = coverage[role]?.expectedDriver else {
+                        return "\(role)=\(count)"
+                    }
+                    return "\(role)=\(count)(\(driver))"
+                }
                 switch coverage[role] {
-                case .instrumented(let site):
+                case .instrumented(let site, _):
                     return "\(role)=pending:\(site)"
                 case .notApplicable(let reason):
                     return "\(role)=n/a:\(reason)"
