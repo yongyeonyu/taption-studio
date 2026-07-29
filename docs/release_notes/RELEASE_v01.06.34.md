@@ -106,12 +106,16 @@
   measure first — and note it **only runs on hardware**, since the
   simulator reports no presentation callback, so nothing here is a
   performance claim.
-- **Still blocked on the iPad's UI Automation switch.** 664 and 665 both
-  timed out enabling automation mode, so the thirteen basic interactions,
-  the white-mode stills, the four repeated cuts, the keyboard boundary
-  drag and every pinch burst executed zero times. The low-zoom fix is
-  confirmed at 50 % only; 25 %, 100 %, 400 % and the during/after-pinch
-  frames are still unseen.
+- **Physical UI tests are blocked by a wedged device, not a setting.**
+  Three builds timed out enabling automation mode at 60.135, 60.131 and
+  60.122 seconds — one hardcoded timeout expiring cleanly, three times,
+  with a fresh runner process each time. The same iPad on the same OS
+  build established automation mode in under half a second that morning
+  and ran tests for up to thirty-eight minutes, and DDI, pairing and
+  versions all check out, so nothing is misconfigured. Until it clears,
+  the thirteen basic interactions, the white-mode stills, the four
+  repeated cuts, the keyboard boundary drag and every pinch burst execute
+  zero times, and the low-zoom fix stands confirmed at 50 % only.
 - One open question from an owner decision: whether a project opened
   without its media should clear the previously selected video. Leaving it
   lets Auto Caption transcribe the last project's video; clearing it may
