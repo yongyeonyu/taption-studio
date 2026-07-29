@@ -308,6 +308,70 @@ struct SubtitleTimelineStaticTextPixelGridTests {
         }
     }
 
+    // MARK: - Bake scale == display scale
+
+    /// 671 requirement: the settled raster is always baked at the display
+    /// scale, never at one scale and shown at another. Covers a non-integer
+    /// zoom (67%, the owner's 671 packet) at both 2x and 3x, so the claim is
+    /// not a 2x-only accident.
+    @Test(arguments: [CGFloat(2), CGFloat(3)])
+    func settledTilesAreBakedAtExactlyTheDisplayScale(displayScale: CGFloat) {
+        // 67% of a set of round block widths — deliberately non-integer.
+        let zoomedRects: [CGRect] = [420, 331, 474].enumerated().map { index, width in
+            CGRect(
+                x: 137.4321 + CGFloat(index) * 613.77,
+                y: 24,
+                width: CGFloat(width) * 0.67,
+                height: Self.blockHeight
+            )
+        }
+        let primitives = zoomedRects.enumerated().map { index, rect in
+            SegmentTimelineStaticTextPrimitive(
+                id: Self.stableID(index + 32),
+                rect: rect,
+                displayLines: ["일단 술 자체를 거의 안 먹게 됐고"],
+                hasUnsavedTextChange: false,
+                hasRecognizedVoiceInputText: false,
+                edgeInset: 6
+            )
+        }
+        let rasterCache = SubtitleTimelineStaticTextRasterCache()
+        let resolution = rasterCache.resolveTiles(
+            primitives: primitives,
+            fontSize: Self.fontSize,
+            displayScale: displayScale,
+            primaryTextColor: .white,
+            warningTextColor: .orange,
+            recognizedVoiceTextColor: .green
+        )
+        #expect(resolution.tiles.count == zoomedRects.count)
+        for tile in resolution.tiles {
+            // Baked at the display scale...
+            #expect(tile.scale == displayScale)
+            // ...and 1:1 with the rect it will be drawn into, so the screen
+            // draw cannot rescale it. `1/3` is not representable in binary, so
+            // the bake size is derived from the target pixel count rather than
+            // from the point size (see `SegmentTimelineStaticRasterBakeSize`).
+            #expect(
+                CGFloat(tile.cgImage.width)
+                    == SegmentTimelineStaticRasterBakeSize.pixelCount(
+                        forPoints: tile.rect.width,
+                        displayScale: displayScale
+                    )
+            )
+            #expect(
+                CGFloat(tile.cgImage.height)
+                    == SegmentTimelineStaticRasterBakeSize.pixelCount(
+                        forPoints: tile.rect.height,
+                        displayScale: displayScale
+                    )
+            )
+            // The residual scale the screen draw would apply must be nothing.
+            let drawnPointWidth = CGFloat(tile.cgImage.width) / displayScale
+            #expect(abs(drawnPointWidth - tile.rect.width) <= 0.5 / displayScale)
+        }
+    }
+
     // MARK: - Color space
 
     @Test func settledTextCompositesInTheSameSpaceAsTheVectorSceneTextLayer() {

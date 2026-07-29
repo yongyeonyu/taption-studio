@@ -184,6 +184,47 @@ nonisolated enum SegmentTimelineStaticTextRectPolicy {
     }
 }
 
+/// Turns a point size into the one `UIGraphicsImageRenderer` size whose backing
+/// bitmap is exactly `round(points * displayScale)` pixels.
+///
+/// The renderer sizes its bitmap by `ceil(points * scale)`. At `displayScale` 2
+/// that is exact for anything on the half-point grid, but `1/3` is not
+/// representable in binary, so a 3x tile whose rect is on the third-point grid
+/// came out **one pixel wider** than the rect it is drawn into (measured: 845 px
+/// for a 844 px rect). A one-pixel size mismatch means the screen draw rescales
+/// the glyphs by ~0.1%, which is a resample the pixel-grid work exists to
+/// remove. Biasing the requested size a hair below the target pixel count makes
+/// `ceil` land on that count at every scale.
+nonisolated enum SegmentTimelineStaticRasterBakeSize {
+    /// Sub-thousandth of a point: far below anything CoreText can place, and
+    /// enough to keep `ceil` from stepping to the next pixel.
+    static let ceilingBias: CGFloat = 0.001
+
+    static func pixelCount(
+        forPoints points: CGFloat,
+        displayScale: CGFloat
+    ) -> CGFloat {
+        let scale = max(1, displayScale)
+        guard points.isFinite else { return 1 }
+        return max(1, (points * scale).rounded())
+    }
+
+    static func exactPixelSize(
+        for size: CGSize,
+        displayScale: CGFloat
+    ) -> CGSize {
+        let scale = max(1, displayScale)
+        func dimension(_ points: CGFloat) -> CGFloat {
+            let pixels = pixelCount(forPoints: points, displayScale: scale)
+            return max(1 / scale, (pixels - ceilingBias) / scale)
+        }
+        return CGSize(
+            width: dimension(size.width),
+            height: dimension(size.height)
+        )
+    }
+}
+
 nonisolated enum SegmentTimelineDynamicFillOverlayPolicy {
     static func pixelAlignedOverlayRect(
         x: CGFloat,

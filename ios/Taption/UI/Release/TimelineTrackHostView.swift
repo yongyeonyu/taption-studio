@@ -1804,12 +1804,23 @@ private final class TimelineRetainedContentHostingController<Content: View>:
         )
         let resolvedPinchScaleX =
             TimelinePinchLayerTransformPolicy.clampedScaleX(timelinePinchScaleX)
+        // 671: the retained page's artwork is baked on the device pixel grid,
+        // but THIS translation is what finally puts it on screen. A fractional
+        // tx composites the whole baked page at a sub-pixel phase, which is
+        // the "겹친 것처럼 뿌옇게" the owner still saw after the content-space
+        // alignment landed. Snapped only while the page is displayed 1:1.
         let transformedTargetX =
-            TimelinePinchLayerTransformPolicy.layerTranslationX(
-                baseTranslationX: targetX,
-                residentWidth: max(1, contentController.view.bounds.width),
-                viewportWidth: resolvedViewportWidth,
-                scaleX: resolvedPinchScaleX
+            TimelinePinchLayerTransformPolicy.pixelSnappedTranslationX(
+                TimelinePinchLayerTransformPolicy.layerTranslationX(
+                    baseTranslationX: targetX,
+                    residentWidth: max(1, contentController.view.bounds.width),
+                    viewportWidth: resolvedViewportWidth,
+                    scaleX: resolvedPinchScaleX
+                ),
+                contentOriginX: residentWindow.originX,
+                scaleX: resolvedPinchScaleX,
+                displayScale: viewportView.window?.screen.scale
+                    ?? UIScreen.main.scale
             )
         let ownsTransaction = !TimelinePinchSurfaceCoordinator.shared
             .isApplyingCoordinatedLayerTransaction

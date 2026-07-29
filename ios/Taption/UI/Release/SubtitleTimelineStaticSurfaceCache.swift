@@ -292,9 +292,12 @@ final class SubtitleTimelineStaticTextRasterCache: ObservableObject {
         displayScale: CGFloat,
         textColor: UIColor
     ) -> CGImage? {
-        let size = CGSize(
-            width: max(1, primitive.rect.width),
-            height: max(1, primitive.rect.height)
+        let size = SegmentTimelineStaticRasterBakeSize.exactPixelSize(
+            for: CGSize(
+                width: max(1, primitive.rect.width),
+                height: max(1, primitive.rect.height)
+            ),
+            displayScale: displayScale
         )
         let format = UIGraphicsImageRendererFormat()
         format.scale = max(1, displayScale)
@@ -607,9 +610,12 @@ final class SubtitleTimelineStaticTextSurfaceCache: ObservableObject {
         displayScale: CGFloat,
         cacheKey: String
     ) -> SegmentTimelineStaticTextCompositedSurface? {
-        let size = CGSize(
-            width: max(1, bounds.width),
-            height: max(1, bounds.height)
+        let size = SegmentTimelineStaticRasterBakeSize.exactPixelSize(
+            for: CGSize(
+                width: max(1, bounds.width),
+                height: max(1, bounds.height)
+            ),
+            displayScale: displayScale
         )
         guard size.width * displayScale <= CGFloat(Self.maxSurfacePhysicalPixelWidth),
               size.height * displayScale <= 4_096 else {

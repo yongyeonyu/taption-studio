@@ -864,6 +864,86 @@ nonisolated enum TimelinePinchLayerTransformPolicy {
     static func inverseOverlayScaleX(parentScaleX: CGFloat) -> CGFloat {
         1 / max(0.000_1, clampedScaleX(parentScaleX))
     }
+
+    /// Rounds a retained page's composite translation onto whole device
+    /// pixels while that page is displayed 1:1.
+    ///
+    /// ## The 671 defect this closes
+    ///
+    /// 669 aligned the subtitle text raster onto the device pixel grid in
+    /// **content** space, and a simulator measurement proved the tile bake and
+    /// the page composite became exact blits. The owner still reported blurry,
+    /// double-struck settled text on device — because the last step happens
+    /// somewhere the content-space alignment cannot reach: the retained host
+    /// is placed by `contentController.view.transform`, whose `tx` is a
+    /// continuous scroll-derived value. An already-aligned page composited at a
+    /// fractional `tx` is resampled anyway.
+    ///
+    /// Measured on a pixel-aligned page of one-device-pixel stems at
+    /// `displayScale` 2, `scaleX` 1:
+    ///
+    /// | `tx` fraction (pt) | phase (px) | disturbed glyph px | worst Δ |
+    /// |---|---|---|---|
+    /// | 0.00 | 0.00 | 0 (0.0%) | 0 |
+    /// | 0.12 | 0.24 | 14,112 (8.4%) | 30/255 |
+    /// | 0.25 | 0.50 | 14,112 (8.4%) | **123/255** |
+    /// | 0.50 | 1.00 | 0 (0.0%) | 0 |
+    ///
+    /// Half a device pixel of phase splits every stem across two pixel
+    /// columns. Whole-pixel phases cost nothing, which is exactly why snapping
+    /// is the fix rather than a trade-off.
+    ///
+    /// ## Why the snap is applied to `translationX - contentOriginX`
+    ///
+    /// The first attempt snapped `translationX` itself and was proved a no-op
+    /// by `TimelineRetainedPageTranslationPixelPhaseTests`: in the interior
+    ///
+    /// ```
+    /// hostTranslationX = visualOffsetX + residentWindow.originX
+    ///                  = contentOffsetX + (-contentOffsetX - padding)
+    ///                  = -padding
+    /// ```
+    ///
+    /// so the fractional scroll offset **cancels** and `translationX` is
+    /// already a whole number (measured phase 0.0 at every zoom in a 41%–149%
+    /// sweep). The page's content, however, is laid out for the window
+    /// starting at `residentWindow.originX`, so a content point `p` reaches
+    /// the screen at `translationX + (p - originX)`. With `p` already on the
+    /// grid after the content-space alignment, the surviving phase is
+    /// `frac(originX)` — and `originX` is scroll-derived and fractional.
+    ///
+    /// Snapping the **mapping offset** `translationX - contentOriginX` is
+    /// therefore the quantity that matters: it makes every on-grid content
+    /// point land on an on-grid screen point, whatever `originX` happens to be.
+    ///
+    /// IMPORTANT!! Two things this deliberately does **not** do.
+    ///
+    /// 1. It never touches `TimelineFrameXTransform`, the frame↔X mapping,
+    ///    hit-testing or any project/export value. Only the final composite
+    ///    position of already-computed artwork rounds, by at most half a
+    ///    device pixel — the same magnitude the static fill rects have always
+    ///    rounded by.
+    /// 2. It stands down whenever `scaleX != 1`. A scaled page is being
+    ///    resampled by the scale itself, so snapping its translation would buy
+    ///    nothing and would perturb the fixed-center pinch anchor. Every
+    ///    retained lane host derives both terms from the same shared
+    ///    `contentOffsetX`/`contentWidth`/`viewportWidth`, so all lanes snap to
+    ///    the same value and stay in lockstep.
+    static func pixelSnappedTranslationX(
+        _ translationX: CGFloat,
+        contentOriginX: CGFloat,
+        scaleX: CGFloat,
+        displayScale: CGFloat
+    ) -> CGFloat {
+        guard translationX.isFinite else { return translationX }
+        guard clampedScaleX(scaleX) == 1 else { return translationX }
+        guard displayScale.isFinite, displayScale >= 1 else { return translationX }
+        guard contentOriginX.isFinite else { return translationX }
+        let mappingOffset = translationX - contentOriginX
+        let snappedMappingOffset =
+            (mappingOffset * displayScale).rounded() / displayScale
+        return contentOriginX + snappedMappingOffset
+    }
 }
 
 nonisolated enum TimelinePinchGlobalViewportProjectionPolicy {
