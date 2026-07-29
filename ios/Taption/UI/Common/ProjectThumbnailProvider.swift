@@ -618,6 +618,73 @@ struct ProjectCardThumbnailView: View {
     }
 }
 
+/// Geometry of the project browser card's overview filmstrip.
+///
+/// Owner (07-29, build 667): the card's left edge was clipped — the filename
+/// lost its first character, every metadata line lost its first glyph, and the
+/// filmstrip's first thumbnail was cut in half. The cause was *this* strip, not
+/// the card's outer margins: each cell drew its decoded poster with
+/// `aspectRatio(contentMode: .fill)` as a **sibling inside the cell's own
+/// layout**. `.fill` reports a size that covers the proposal, so at the strip's
+/// fixed 46pt height every cell reported a minimum width of `46 * 16/9 ≈ 82pt`
+/// however little width was proposed — and `.clipped()` only masks drawing, it
+/// never shrinks a reported size. Ten such cells demanded ~836pt inside a
+/// ~785pt card, the oversized content was centred by its host, and the whole
+/// card (filmstrip and text alike) spilled symmetrically past both card edges.
+///
+/// The poster now hangs off the cell in an `.overlay`, whose content can never
+/// feed a size back into the base, so a cell is purely flexible again.
+nonisolated enum ProjectCardFilmstripMetrics {
+    /// Owner (07-29): "썸네일 10장". One sample per equal-duration bin.
+    static var thumbnailCount: Int { ProjectThumbnailStripPolicy.defaultCount }
+    static let interThumbnailSpacing: CGFloat = 2
+    /// Owner (07-29): "왼쪽 오른쪽 마진 추가" — the strip no longer runs into the
+    /// card's rounded edge on either side.
+    static let horizontalMargin: CGFloat = 6
+    static let height: CGFloat = 46
+    static let cornerRadius: CGFloat = 5
+    static let placeholderGlyphPointSize: CGFloat = 10
+
+    /// Width the strip needs when every thumbnail is `thumbnailWidth` wide.
+    static func requiredWidth(thumbnailWidth: CGFloat) -> CGFloat {
+        let count = CGFloat(max(0, thumbnailCount))
+        let gaps = CGFloat(max(0, thumbnailCount - 1))
+        return (horizontalMargin * 2)
+            + (interThumbnailSpacing * gaps)
+            + (max(0, thumbnailWidth) * count)
+    }
+
+    /// Width one thumbnail gets when the strip is laid out flexibly inside
+    /// `availableWidth` — the shipping behaviour.
+    static func flexibleThumbnailWidth(availableWidth: CGFloat) -> CGFloat {
+        let count = CGFloat(max(1, thumbnailCount))
+        let gaps = CGFloat(max(0, thumbnailCount - 1))
+        let content = availableWidth
+            - (horizontalMargin * 2)
+            - (interThumbnailSpacing * gaps)
+        return max(0, content / count)
+    }
+
+    /// Width a cell would be *forced* to take if its poster were laid out inside
+    /// the cell with `aspectRatio(contentMode: .fill)` — the 667 defect, kept as
+    /// a named value so the regression test can state what must never return.
+    static func aspectFillMinimumThumbnailWidth(
+        posterAspectRatio: CGFloat = 16.0 / 9.0
+    ) -> CGFloat {
+        height * max(0, posterAspectRatio)
+    }
+
+    /// How far the strip spills past *each* edge of a container that offers
+    /// `availableWidth`. Oversized content is centred by its host, so the spill
+    /// is symmetric; anything above zero clips the card's leading edge.
+    static func horizontalOverflowPerEdge(
+        availableWidth: CGFloat,
+        thumbnailWidth: CGFloat
+    ) -> CGFloat {
+        max(0, (requiredWidth(thumbnailWidth: thumbnailWidth) - availableWidth) / 2)
+    }
+}
+
 /// LumaFusion-style overview strip: ten equal-duration thumbnail samples stay
 /// cached together so reopening the project browser never re-decodes them.
 struct ProjectCardThumbnailStripView: View {
@@ -631,33 +698,62 @@ struct ProjectCardThumbnailStripView: View {
     )
 
     var body: some View {
-        HStack(spacing: 2) {
-            ForEach(0..<ProjectThumbnailStripPolicy.defaultCount, id: \.self) { index in
-                ZStack {
-                    Color.white.opacity(0.05)
-                    if let image = images[safe: index] ?? nil {
-                        Image(uiImage: image)
-                            .resizable()
-                            .aspectRatio(contentMode: .fill)
-                    } else {
-                        Image(systemName: "film")
-                            .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(accent.opacity(0.72))
-                    }
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .clipped()
+        HStack(spacing: ProjectCardFilmstripMetrics.interThumbnailSpacing) {
+            ForEach(0..<ProjectCardFilmstripMetrics.thumbnailCount, id: \.self) { index in
+                filmstripCell(at: index)
             }
         }
         .frame(maxWidth: .infinity)
-        .frame(height: 46)
-        .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 5, style: .continuous)
-                .stroke(Color.white.opacity(0.12), lineWidth: 1)
+        .frame(height: ProjectCardFilmstripMetrics.height)
+        .clipShape(
+            RoundedRectangle(
+                cornerRadius: ProjectCardFilmstripMetrics.cornerRadius,
+                style: .continuous
+            )
         )
+        .overlay(
+            RoundedRectangle(
+                cornerRadius: ProjectCardFilmstripMetrics.cornerRadius,
+                style: .continuous
+            )
+            .stroke(Color.white.opacity(0.12), lineWidth: 1)
+        )
+        // Applied outside the flexible frame, so the margin is taken *out of*
+        // the proposal instead of being added to the strip's demanded width.
+        .padding(.horizontal, ProjectCardFilmstripMetrics.horizontalMargin)
         .task(id: "\(videoPath ?? "")|\(photoLibraryIdentifier ?? "")") {
             await loadThumbnails()
+        }
+    }
+
+    /// The cell base is a plain flexible rectangle. The poster is an overlay —
+    /// never a sibling in the cell's own layout — because an overlay's size can
+    /// never propagate back into the view it decorates. That is the whole fix
+    /// for the owner's clipped left edge; a `ZStack` here would let the
+    /// aspect-fill poster impose its ~82pt minimum width again.
+    private func filmstripCell(at index: Int) -> some View {
+        Rectangle()
+            .fill(Color.white.opacity(0.05))
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .overlay { filmstripCellContent(at: index) }
+            .clipped()
+    }
+
+    @ViewBuilder
+    private func filmstripCellContent(at index: Int) -> some View {
+        if let image = images[safe: index] ?? nil {
+            Image(uiImage: image)
+                .resizable()
+                .aspectRatio(contentMode: .fill)
+        } else {
+            Image(systemName: "film")
+                .font(
+                    .system(
+                        size: ProjectCardFilmstripMetrics.placeholderGlyphPointSize,
+                        weight: .semibold
+                    )
+                )
+                .foregroundStyle(accent.opacity(0.72))
         }
     }
 
