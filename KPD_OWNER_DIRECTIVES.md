@@ -594,3 +594,24 @@ B-3 재대조 결과: 잔여 5건 중 4건(gap 선택 크롬·마커 배지 모�
       불일치면 분석기가 하드 FAIL (47328fd6a)
 - [ ] 하네스 게이트 `missing_whisper_vad_shared_clip_audio_cache_record`가 cold-cache
       전제라 구조적 실패 — 덱스 쪽 기대값 갱신 필요 (앱 발화는 정상 확인됨)
+
+
+### 지시 27(반반모드) — 조사 결과와 오너 확정 (2026-07-29 심야)
+
+**착수 보류. 668 랜딩 후 단독 세션으로 진행 (오너 확정).**
+
+조사에서 드러난 것 — 이건 팔레트 재조정이 아니라 **구조 신설**이다:
+- `EditorChromePalette`는 저장 프로퍼티 2개 + 토큰 약 100개인데 **위치·rect·영역을 받는 토큰이 하나도 없다.** 반반모드는 이 저장소 최초의 region-aware 해석이다.
+- **UIKit 쪽 텍스트 뷰**(`SubtitleMultilineTextInputView`, `SubtitleMultilineUITextView`)가 `EditorAccentThemeRuntime.currentTheme` **전역**을 직접 읽는다 → 환경 주입으로는 영역별 색을 줄 수 없다. 런타임 미러가 필요.
+- **일반 모드에는 `.touchpad` 슬롯이 없다.** `EditorWidgetKind`에 케이스 자체가 없고, 트랙패드는 `.subtitleSegments` 위젯 안 VStack의 마지막 자식. 경계 = `subtitleSegmentsFrame.maxY − metrics.touchWidgetHeight`. **편집 모드는 깨끗함**(`layout.slot(for: .touchpad)!.frame.minY`, `EditorFrameLayoutTests:29`이 이미 고정).
+- 경계를 걸치는 것: 트랜스포트 알약(`playbackWidgetPosition == .topOfTouchpad` 기본값이 위로 들어올림), 편집모드 ㄴ 비디오 핸들(96×96, 경계 중심, `zIndex 10_000`), `usesLandscapeEditingControlColumn` 레일, 루트 마운트 팝업·오버레이 전부.
+- **오너 확정**: `portraitKeyboardPosition == .aboveTrackpad`로 트랙패드가 위로 가면 **경계도 트랙패드를 따라간다**(다크 영역이 화면 위쪽으로 올라감).
+- ⚠️ **설정 이관 함정**: `accentTheme`이 raw-value enum + `decodeIfPresent`라 **모르는 값이면 throw**하고 `EditorInterfaceSettingsStore.load`가 삼켜서 **전 설정이 조용히 초기화**된다. 이관은 `String`으로 디코드해 손으로 매핑해야 한다.
+- `whiteModeEnabled` 호출지점 **84곳**.
+
+**KPD 브리프 정정**: "화이트 모드는 팝업을 어둡게 유지(오너 확정)"는 **stale**. `dcf887aa7`이 그 예외를 제거해 `floatingPopupSurface`가 화이트 모드에서 `lightElevatedBackground`를 반환한다. 반반모드가 흡수할 기존 규칙은 없다.
+
+### HEAD 기존 실패 (이번 작업과 무관, 별도 처리 필요)
+
+- `EditorAccentThemePaletteTests`가 `allCases.count == 10`을 단언하는데 `dcf887aa7` 이후 **12개**다.
+- `floatingPopupsKeepTheExactDarkSurfaceInDarkMode` ×6, `lowBlueThemesKeepBlueTheSmallestChannelEverywhere`(`floatingPopupSurface`가 무채색 `#3A3A3A`라 저블루 계약 불가), `videoCanvasPopoverWell…`·`whiteModeChromeBands…`(2.94:1 vs 3.0 기준), `migratedPopupSources…`
