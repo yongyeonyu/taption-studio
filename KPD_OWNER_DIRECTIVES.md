@@ -289,6 +289,9 @@ B-3 재대조 결과: 잔여 5건 중 4건(gap 선택 크롬·마커 배지 모�
 | 3 | 실기기 육안 잔여 | 화이트모드 색상 / 빨간 점선 글로우 (에디터 UI는 오너 OK 확정으로 종결) |
 | 4 | 출시 클로즈아웃 | 라이선스 패킷 승인 · 지원/개인정보 페이지 게시(원고 준비됨) · 스크린샷 12장 · Connect 입력 |
 | 5 | 외부 앱 호환 확인 | LumaFusion 열기 · Final Cut 왕복 |
+| 6 | **iPad UI 자동화 켜기 (즉시 필요)** | 664에서 `Timed out while enabling automation mode.`로 XCUITest 명명 테스트가 **0건 실행**. 13개 기본 동작 스위트·화이트모드 스틸·컷 4회·키보드 경계 드래그가 전부 여기에 막혀 있다. 설정 → 개발자 → UI 자동화 활성화 |
+| 7 | 올가미 기본 레일 노출 | `defaultPlacements`는 6슬롯 고정(skipBoundaries·playPause·cutSubtitle·cutClip·undo·redo). 올가미를 기본 노출하려면 **하나를 빼야** 한다(추가 불가) |
+| 8 | 올가미 범위 버튼 문구 | 현재 `Range Left / Range Right`(범위 왼쪽/오른쪽). "확장/축소"는 방향에 따라 의미가 뒤집혀 피했다. 다른 표현 원하면 JSON 한 줄 |
 
 ## 9. 실행 순서
 
@@ -302,7 +305,8 @@ B-3 재대조 결과: 잔여 5건 중 4건(gap 선택 크롬·마커 배지 모�
 
 ## 부록 — 잔여 위생
 
-- [ ] `run_beta_device_test.sh:538` `ENV_JSON`에 `AISS_METAL_PRESENT_MODE` 키 추가
-      (B 암 자동화용 — 현재 수동 launch만 가능)
+- [x] ~~`ENV_JSON`에 플래그 키 추가~~ → **종결**: 이름 목록이 아니라 접두사 규칙으로 교체.
+      호출자 환경의 모든 `AISS_*`가 그대로 전달되고, 레인 시작 시 요청값 대 실제값을 기록해
+      불일치면 분석기가 하드 FAIL (47328fd6a)
 - [ ] 하네스 게이트 `missing_whisper_vad_shared_clip_audio_cache_record`가 cold-cache
       전제라 구조적 실패 — 덱스 쪽 기대값 갱신 필요 (앱 발화는 정상 확인됨)
