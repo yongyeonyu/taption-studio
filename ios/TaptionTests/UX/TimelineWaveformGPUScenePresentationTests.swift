@@ -253,30 +253,34 @@ final class TimelineWaveformGPUScenePresentationTests: XCTestCase {
     }
 
     func testSubmissionPolicyCountsDrawablesCheckedOutOfThePool() {
-        // Admitted while the pool still has a free drawable to hand back, so
-        // the waveform is never throttled below the display's own rate.
-        for checkedOut in 0..<TimelineWaveformGPUSceneSubmissionPolicy
-            .maximumDrawableCount {
+        let usable = TimelineWaveformGPUSceneSubmissionPolicy
+            .usableDrawableCount
+        let poolSize = TimelineWaveformGPUSceneSubmissionPolicy
+            .maximumDrawableCount
+        // Admitted while the pool still has a drawable the layer can actually
+        // hand back — one below the pool size, because the frame on screen is
+        // not recyclable yet.
+        for checkedOut in 0..<usable {
             XCTAssertTrue(
                 TimelineWaveformGPUSceneSubmissionPolicy.admitsSubmission(
                     inFlightFrameCount: 0,
                     checkedOutDrawableCount: checkedOut,
                     isPresentAcknowledgementObserved: true
                 ),
-                "\(checkedOut) checked out still leaves a free drawable"
+                "\(checkedOut) checked out still leaves a usable drawable"
             )
         }
-        // Denied: every drawable is checked out, which is exactly the state
-        // where nextDrawable() blocks the main actor.
-        XCTAssertFalse(
-            TimelineWaveformGPUSceneSubmissionPolicy.admitsSubmission(
-                inFlightFrameCount: 0,
-                checkedOutDrawableCount:
-                    TimelineWaveformGPUSceneSubmissionPolicy
-                        .maximumDrawableCount,
-                isPresentAcknowledgementObserved: true
+        // Denied from the usable bound upwards, including the pool size itself.
+        for checkedOut in usable...poolSize {
+            XCTAssertFalse(
+                TimelineWaveformGPUSceneSubmissionPolicy.admitsSubmission(
+                    inFlightFrameCount: 0,
+                    checkedOutDrawableCount: checkedOut,
+                    isPresentAcknowledgementObserved: true
+                ),
+                "\(checkedOut) checked out is where nextDrawable() blocks"
             )
-        )
+        }
         // The GPU-queue gate still applies on its own.
         XCTAssertFalse(
             TimelineWaveformGPUSceneSubmissionPolicy.admitsSubmission(
@@ -291,6 +295,82 @@ final class TimelineWaveformGPUScenePresentationTests: XCTestCase {
             TimelineWaveformGPUSceneSubmissionPolicy.admitsSubmission(
                 inFlightFrameCount: 0,
                 checkedOutDrawableCount: 9,
+                isPresentAcknowledgementObserved: false
+            )
+        )
+    }
+
+    func testBackpressureExitIsCountableAndNameableSoAZeroMeansZero() {
+        // Build 666 logged no `exit_presented_drawable_backpressure_count` at
+        // all, which leaves two readings: the gate never denied, or the counter
+        // cannot reach the log. This closes the second reading, so a future
+        // absence can only ever mean the count is 0.
+        //
+        // The emitter walks `allCases` and writes `exit_<logName>_count` for
+        // every count above 0, which is why the same records do carry
+        // `exit_duplicate_submission_count` and
+        // `exit_waveform_not_resident_count`.
+        let reason = TimelineWaveformGPUSceneRenderExitReason
+            .presentedDrawableBackpressure
+        XCTAssertTrue(
+            TimelineWaveformGPUSceneRenderExitReason.allCases.contains(reason),
+            "a case outside allCases can never be emitted"
+        )
+        XCTAssertEqual(reason.logName, "presented_drawable_backpressure")
+        XCTAssertLessThan(
+            reason.rawValue,
+            TimelineWaveformGPUSceneRenderExitReason.allCases.count,
+            "the counter array is sized by allCases and indexed by rawValue"
+        )
+
+        let telemetry = TimelineWaveformGPUSceneRenderTelemetry()
+        XCTAssertEqual(telemetry.snapshot().exitCount(reason), 0)
+        telemetry.recordExit(reason)
+        XCTAssertEqual(
+            telemetry.snapshot().exitCount(reason),
+            1,
+            "recordExit must land in the slot the emitter reads"
+        )
+    }
+
+    func testUsableDrawableCountIsOneBelowThePoolTheLayerIsGiven() {
+        // Build 666 measured the previous bound and refuted it. Sessions
+        // D0A78DE5 and 66E3B566, 22 records with `drawable_wait_ms`, split with
+        // no exceptions on the count read after acquisition:
+        //
+        //   after acquire 1 (gate saw 0): n=2,  wait 0.293 - 0.315 ms
+        //   after acquire 2 (gate saw 1): n=3,  wait 0.006 - 0.015 ms
+        //   after acquire 3 (gate saw 2): n=17, wait 1.586 - 7.009 ms
+        //
+        // So the acquisition the gate admitted at a checked-out count of 2 is
+        // exactly the one that blocked the main actor.
+        XCTAssertEqual(
+            TimelineWaveformGPUSceneSubmissionPolicy.usableDrawableCount,
+            TimelineWaveformGPUSceneSubmissionPolicy.maximumDrawableCount - 1
+        )
+        XCTAssertFalse(
+            TimelineWaveformGPUSceneSubmissionPolicy.admitsSubmission(
+                inFlightFrameCount: 0,
+                checkedOutDrawableCount: 2,
+                isPresentAcknowledgementObserved: true
+            ),
+            "a gate that admits here is the 1.6-7.0 ms main-actor block"
+        )
+        XCTAssertTrue(
+            TimelineWaveformGPUSceneSubmissionPolicy.admitsSubmission(
+                inFlightFrameCount: 0,
+                checkedOutDrawableCount: 1,
+                isPresentAcknowledgementObserved: true
+            ),
+            "one checked out measured 0.006-0.015 ms, so it must stay admitted"
+        )
+        // Fail open where presentation is never acknowledged: an unbounded
+        // count must not be able to starve a target that has no
+        // addPresentedHandler at all.
+        XCTAssertTrue(
+            TimelineWaveformGPUSceneSubmissionPolicy.admitsSubmission(
+                inFlightFrameCount: 0,
+                checkedOutDrawableCount: 99,
                 isPresentAcknowledgementObserved: false
             )
         )
@@ -356,6 +436,16 @@ final class TimelineWaveformGPUScenePresentationTests: XCTestCase {
         // The GPU completion can no longer be what reopens the gate: both
         // frames already completed. Only the presentation acknowledgement
         // returns a drawable to the pool, so it owns the replay.
+        //
+        // The first acknowledgement is not enough. It drops the checked-out
+        // count to the pool size minus one, which is the state build 666
+        // measured `nextDrawable()` blocking in for 1.6-7.0 ms. Replaying there
+        // would walk straight back into that block, so the pending replay is
+        // held — not dropped — until the count is genuinely admissible.
+        XCTAssertFalse(
+            telemetry.recordPresented(latencyMilliseconds: 25.0),
+            "one returned drawable still leaves the acquisition blocking"
+        )
         XCTAssertTrue(
             telemetry.recordPresented(latencyMilliseconds: 25.0),
             "the denied packet is replayed as soon as a drawable comes back"
@@ -368,8 +458,8 @@ final class TimelineWaveformGPUScenePresentationTests: XCTestCase {
         let snapshot = telemetry.snapshot()
         XCTAssertEqual(
             snapshot.checkedOutDrawableCount,
-            TimelineWaveformGPUSceneSubmissionPolicy.maximumDrawableCount - 2,
-            "two acknowledgements returned two drawables to the pool"
+            TimelineWaveformGPUSceneSubmissionPolicy.maximumDrawableCount - 3,
+            "three acknowledgements returned three drawables to the pool"
         )
         XCTAssertEqual(snapshot.coalescedRenderRequestCount, 1)
         XCTAssertEqual(

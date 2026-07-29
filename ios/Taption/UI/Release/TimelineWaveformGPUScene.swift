@@ -118,6 +118,33 @@ nonisolated enum TimelineWaveformGPUScenePresentModePolicy {
 nonisolated enum TimelineWaveformGPUSceneSubmissionPolicy {
     static let maximumDrawableCount = 3
 
+    /// How many of the pool's drawables a caller can actually hold before
+    /// `nextDrawable()` blocks. It is one below the pool size, because the
+    /// drawable the display is currently scanning out cannot be recycled until
+    /// the next frame replaces it — and `addPresentedHandler` fires when a
+    /// frame becomes visible, which is the beginning of that scanout, not the
+    /// end.
+    ///
+    /// Build 666 field evidence, sessions `D0A78DE5` (default arm) and
+    /// `66E3B566` (present-b arm), 22 records carrying `drawable_wait_ms`
+    /// across both. The records separate perfectly on the count read *after*
+    /// acquisition, which is one higher than the count the gate saw:
+    ///
+    /// | gate saw | after acquire | n  | `drawable_wait_ms` |
+    /// | -------- | ------------- | -- | ------------------ |
+    /// | 0        | 1             | 2  | 0.293 - 0.315      |
+    /// | 1        | 2             | 3  | 0.006 - 0.015      |
+    /// | 2        | 3             | 17 | 1.586 - 7.009      |
+    ///
+    /// Zero exceptions in either direction. The pool is 3 (`maximumDrawableCount`
+    /// is assigned to the layer), so a gate bounded by 3 admits the acquisition
+    /// that takes the last nominally free slot — and that slot is the one still
+    /// on screen. The block is therefore not a missing gate or a bypassed one;
+    /// it is this bound being one too high.
+    static var usableDrawableCount: Int {
+        max(1, maximumDrawableCount - 1)
+    }
+
     static var maximumInFlightFrameCount: Int {
         max(1, maximumDrawableCount - 1)
     }
@@ -145,12 +172,23 @@ nonisolated enum TimelineWaveformGPUSceneSubmissionPolicy {
     /// `request_wall_p95_ms` 0.52).
     ///
     /// `checkedOutDrawableCount` is acquired-minus-presented-minus-discarded.
-    /// The bound is the pool size itself, not `maximumInFlightFrameCount`: a
-    /// submission is admitted while at least one of the layer's drawables is
-    /// still free, which is precisely the condition under which
-    /// `nextDrawable()` returns without waiting. Denying earlier than that
-    /// would throttle the waveform below the display's own presentation rate
-    /// and desynchronize it from the lanes it must move with.
+    /// The bound is `usableDrawableCount`, not the pool size. Build 665 shipped
+    /// the pool size here on the reasoning that "one drawable is still free" is
+    /// the condition under which `nextDrawable()` returns without waiting;
+    /// build 666 measured that reasoning and it is false — see the table on
+    /// `usableDrawableCount`, where every acquisition made with one nominally
+    /// free slot blocked for 1.6-7.0 ms and every acquisition made with two
+    /// blocked for 0.006-0.015 ms.
+    ///
+    /// The cost of the tighter bound is bounded and known: at most two
+    /// drawables stay outstanding, so sustained submission throughput is
+    /// `2 / presented_latency`. At the 666 measurement of 16.9-19.1 ms that is
+    /// 105-118 frames per second against a 120 Hz display, so the waveform can
+    /// owe the screen a frame under sustained no-dedup input. It never owes
+    /// more than one: the denied packet is replayed from the presentation
+    /// acknowledgement, which arrives at the display's own rate. Blocking
+    /// instead does not put the waveform on screen any earlier and holds the
+    /// main actor, and with it every other lane of the same input frame.
     ///
     /// `isPresentAcknowledgementObserved` fails the gate open: the iOS
     /// Simulator SDK does not declare `MTLDrawable.addPresentedHandler`, so a
@@ -165,7 +203,7 @@ nonisolated enum TimelineWaveformGPUSceneSubmissionPolicy {
             return false
         }
         guard isPresentAcknowledgementObserved else { return true }
-        return checkedOutDrawableCount < maximumDrawableCount
+        return checkedOutDrawableCount < usableDrawableCount
     }
 }
 
@@ -1765,9 +1803,17 @@ final class TimelineWaveformGPUSceneUIView: UIView,
             "checked_out_drawable_count": .int(
                 snapshot.checkedOutDrawableCount
             ),
+            // The pool size and the bound the gate actually applies. They are
+            // not the same number, and reporting only the pool size is what
+            // made the 666 records read as "the pool had a free slot" when the
+            // free slot was the one on screen.
             "checked_out_drawable_limit": .int(
                 TimelineWaveformGPUSceneSubmissionPolicy
                     .maximumDrawableCount
+            ),
+            "checked_out_drawable_admit_limit": .int(
+                TimelineWaveformGPUSceneSubmissionPolicy
+                    .usableDrawableCount
             ),
             "present_acknowledgement_observed": .bool(
                 snapshot.isPresentAcknowledgementObserved
