@@ -236,12 +236,23 @@ proof and logs in Git or `ios/Reports/`.
 
 ## P2 — retained feature work
 
-- Re-evaluate rescued feature branches against current `main` one feature at a
-  time; never merge stale branches wholesale.
-- Candidate areas: Batch Studio, diarization, TTS, speech tools, lasso,
-  translation, search/chapter/style presets and project synchronization.
-- Each adopted feature must be reimplemented against current owners, focused
-  tests and current-device behavior before its rescue branch can be deleted.
+- Re-evaluate rescued features against current `main` one feature at a time;
+  never merge stale branches wholesale. Archive tags (`archive/*`) preserve
+  the Batch Studio engine+panel and the TTS engine files.
+- 2026-07-29 audit against main: **already complete on main** — diarization
+  (first-party engine, settings toggles, speaker lane/avatars, learning,
+  tests), voice tools (per-segment recording, export, mixdown), subtitle
+  search, style presets. **Complete but gated** — translation: engine,
+  bilingual track, export wiring and tests all live behind
+  `SubtitleLearningFeature.isEnabled = false` (owner-directed release
+  state; re-enabling is an owner decision, and its test pins the flag off).
+  **Small gaps** — chapters (export done, no navigation list), lasso
+  (N-range selection engine exists; the special button only seeds a pair
+  and is not on the default rail). **Absent** — Batch Studio, TTS,
+  `.taptionproj` package + iCloud project sync, Chatterbox.
+- Suggested order when P2 opens: translation re-enable (owner call) →
+  chapter list → lasso completion → diarization polish (3-speaker cap) →
+  Batch Studio → `.taptionproj` → iCloud sync → TTS → Chatterbox.
 
 ### Chatterbox user-voice TTS in the Voice menu
 
