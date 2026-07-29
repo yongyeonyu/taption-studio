@@ -253,6 +253,24 @@ enum AudioWaveformExtractor {
         progressHandler: (@Sendable (WaveformPeakResult) -> Void)? = nil,
         progressFractionHandler: (@Sendable (Double) -> Void)? = nil
     ) async -> WaveformPeakResult {
+        // 666 measurement only. The owner reported the screen "actually freezing"
+        // for tens of seconds on project open while every existing waveform
+        // timing field reported sub-millisecond main-actor cost. Nothing here
+        // changes what is decoded or produced; these two probes report whether
+        // the main actor could run anything at all during the load, and during
+        // the frame-mapper resolve specifically, so the next physical-device log
+        // can attribute the freeze instead of leaving it unexplained.
+        let loadProbe = MainActorAvailabilityProbe()
+        loadProbe.arm()
+        defer {
+            AutomationLogger.shared.log(
+                "waveform_source_extraction_main_actor_probe",
+                fields: MainActorAvailabilityProbe.summaryFields(
+                    loadProbe.disarm(),
+                    prefix: "extraction"
+                ).merging(["status": .string("ok")]) { current, _ in current }
+            )
+        }
         do {
             let extractionPolicy = extractionPolicyOverride ?? currentExtractionPolicy()
             let quantization = SourceDurationQuantization.resolve(
@@ -267,10 +285,10 @@ enum AudioWaveformExtractor {
             guard let track = audioTracks.first, duration > 0 else {
                 return WaveformPeakResult(waveform: [], duration: duration)
             }
-            let timelineMapper = await AudioVideoAbsoluteFrameMapper.resolve(
-                for: asset,
-                audioTrack: track,
-                durationHint: duration,
+            let timelineMapper = await resolveTimelineMapperWithMainActorProbe(
+                asset: asset,
+                track: track,
+                duration: duration,
                 framesPerSecondHint: framesPerSecondHint
             )
             let normalizedProgressHandler: (@Sendable (WaveformPeakResult) -> Void)? =
@@ -319,6 +337,46 @@ enum AudioWaveformExtractor {
         } catch {
             return WaveformPeakResult(waveform: [], duration: 0)
         }
+    }
+
+    /// Measurement-only wrapper around the frame-mapper resolve. The resolve
+    /// itself is unchanged, so the returned mapper — and therefore every peak
+    /// position it normalizes — is bit-identical to the unwrapped call.
+    ///
+    /// `AudioVideoAbsoluteFrameMapper.resolve` is a `nonisolated async` member of
+    /// a `nonisolated` struct, and it calls a fully synchronous
+    /// `observedPresentationRange` that reads *every* audio sample buffer of the
+    /// source through an `AVAssetReader`. Whether that whole-file scan runs on
+    /// the main thread depends on whether a `nonisolated async` callee inherits
+    /// this main-actor-isolated caller, which the row proves per run
+    /// (`inherited_executor_is_main_thread`) instead of assuming.
+    private static func resolveTimelineMapperWithMainActorProbe(
+        asset: AVAsset,
+        track: AVAssetTrack,
+        duration: TimeInterval,
+        framesPerSecondHint: Double?
+    ) async -> AudioVideoAbsoluteFrameMapper {
+        let probe = MainActorAvailabilityProbe()
+        probe.arm()
+        let startedAt = ProcessInfo.processInfo.systemUptime
+        let inheritedExecutorIsMainThread = await MainActorInheritedExecutorProbe.executorIsMainThread()
+        let mapper = await AudioVideoAbsoluteFrameMapper.resolve(
+            for: asset,
+            audioTrack: track,
+            durationHint: duration,
+            framesPerSecondHint: framesPerSecondHint
+        )
+        let elapsedMilliseconds = max(0, (ProcessInfo.processInfo.systemUptime - startedAt) * 1_000)
+        var fields = MainActorAvailabilityProbe.summaryFields(
+            probe.disarm(),
+            prefix: "frame_mapper"
+        )
+        fields["elapsed_ms"] = .double((elapsedMilliseconds * 100).rounded() / 100)
+        fields["duration_sec"] = .double((duration * 100).rounded() / 100)
+        fields["inherited_executor_is_main_thread"] = .bool(inheritedExecutorIsMainThread)
+        fields["status"] = .string("ok")
+        AutomationLogger.shared.log("waveform_source_frame_mapper_resolved", fields: fields)
+        return mapper
     }
 
     private static func readPeaks(
