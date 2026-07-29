@@ -234,6 +234,7 @@ extension ContentViewModel.TimelineCache {
             newNeighborhood.append(segment)
             cursor = max(cursor, endFrame)
         }
+        var neighborhoodExitCursor = cursor
         if nextIndex < displayed.count {
             let nextStartFrame = FrameClockSync.frame(
                 for: displayed[nextIndex].start,
@@ -249,6 +250,21 @@ extension ContentViewModel.TimelineCache {
                         index: anchorRowOffset + newNeighborhood.count + 1
                     )
                 )
+                neighborhoodExitCursor = nextStartFrame
+            }
+            // Fail-closed cursor-propagation guard. The rows after this
+            // neighborhood are reused verbatim, which is only sound while the
+            // builder's running cursor ENTERING the next row is unchanged.
+            // Overlapping captions break that locality: extending an end past
+            // the following caption's start carries the cursor beyond the
+            // neighborhood and moves a later synthesized gap's start frame,
+            // which the topology check cannot see (row count and gap pattern
+            // both stay identical). Decline instead of keeping a stale gap.
+            let previousExitCursor = timelineSubtitleFrameIndex.maxUpperBound(
+                throughSortedOffset: neighborhoodEndExclusive - 1
+            )
+            guard previousExitCursor == neighborhoodExitCursor else {
+                return nil
             }
         } else if cursor < timelineTotalFrames {
             newNeighborhood.append(
@@ -530,6 +546,7 @@ extension ContentViewModel.TimelineCache {
             newNeighborhood.append(segment)
             cursor = max(cursor, endFrame)
         }
+        var neighborhoodExitCursor = cursor
         if let rightRealAfterIndex {
             let nextStartFrame = FrameClockSync.frame(
                 for: displayedAfter[rightRealAfterIndex].start,
@@ -545,6 +562,20 @@ extension ContentViewModel.TimelineCache {
                         index: anchorRowOffset + newNeighborhood.count + 1
                     )
                 )
+                neighborhoodExitCursor = nextStartFrame
+            }
+            // Same fail-closed cursor-propagation guard as the timing splice:
+            // the reused suffix rows are only exact while the builder's running
+            // cursor entering the first of them is unchanged. Overlapping
+            // captions can carry it past the neighborhood and move a later
+            // synthesized gap.
+            let previousExitCursor: Int? = endRowExclusive == 0
+                ? 0
+                : timelineSubtitleFrameIndex.maxUpperBound(
+                    throughSortedOffset: endRowExclusive - 1
+                )
+            guard previousExitCursor == neighborhoodExitCursor else {
+                return nil
             }
         } else if cursor < timelineTotalFrames {
             newNeighborhood.append(
@@ -679,6 +710,10 @@ extension ContentViewModel.TimelineCache {
 enum TimelineSpliceEditScript: Equatable {
     /// Arrays are element-wise identical (only the revision advanced).
     case unchanged
+    /// One segment changed its text and nothing else. Frame projections, rows,
+    /// gaps, overlaps and the video envelope are all timing-derived, so the
+    /// whole cache survives an in-place text swap on that one entry.
+    case textOnly(offset: Int)
     /// Same count and IDs; the differing middle changes segment timing only.
     case timingOnly(span: ClosedRange<Int>)
     /// A bounded middle region was replaced (count change, reorder, field
@@ -750,10 +785,100 @@ extension ContentViewModel {
                 return .timingOnly(span: beforeMiddle.lowerBound...(beforeMiddle.upperBound - 1))
             }
         }
+        // Single-row text rewrite (the editor row commit, voice/word correction,
+        // recognition text patch). Everything the cache derives besides the row
+        // string itself is timing-derived, so this is an O(1) entry swap instead
+        // of the bounded-replacement tail rebuild it used to classify as. Wider
+        // text-only rewrites stay on the replacement path — one `replacingText`
+        // per row would copy the row arrays once per row.
+        if beforeMiddle.count == 1, afterMiddle.count == 1 {
+            let previous = before[beforeMiddle.lowerBound]
+            let current = after[afterMiddle.lowerBound]
+            if current.id == previous.id,
+               current.index == previous.index,
+               current.start == previous.start,
+               current.end == previous.end,
+               current.speaker == previous.speaker,
+               current.speakerLineAssignments == previous.speakerLineAssignments,
+               current.isGap == previous.isGap,
+               current.source == previous.source,
+               current.text != previous.text {
+                return .textOnly(offset: afterMiddle.lowerBound)
+            }
+        }
         guard max(beforeMiddle.count, afterMiddle.count) <= maximumReplacementWidth else {
             return .unsupported
         }
         return .replacement(beforeRange: beforeMiddle)
+    }
+
+    /// Pure routing from a classified edit script to the matching bounded
+    /// splice. The commit-side installer and the equivalence/property tests both
+    /// go through this one function, so the proven path is the shipped path.
+    /// Returns nil for every shape or precondition the splices decline, and the
+    /// caller falls back to the full rebuild.
+    nonisolated static func splicedTimelineCache(
+        from previousTimelineCache: TimelineCache,
+        editScript: TimelineSpliceEditScript,
+        after: [SubtitleSegment],
+        normalizedFPS: Double,
+        quantizationCorrectionFPS: Double?,
+        rawCanvasTotalFrames: Int,
+        sourceFingerprint: Int
+    ) -> TimelineCache? {
+        switch editScript {
+        case .unchanged:
+            // Identical content — only the source revision advanced (e.g. a
+            // drag released without change). Reinstall under the new revision.
+            return previousTimelineCache.updatingSourceFingerprint(sourceFingerprint)
+        case .textOnly(let offset):
+            guard after.indices.contains(offset) else { return nil }
+            return previousTimelineCache.replacingText(
+                segmentID: after[offset].id,
+                text: after[offset].text,
+                sourceFingerprint: sourceFingerprint
+            )
+        case .timingOnly(let span):
+            return previousTimelineCache.replacingTimings(
+                changedSpan: span,
+                rawSubtitles: after,
+                normalizedFPS: normalizedFPS,
+                quantizationCorrectionFPS: quantizationCorrectionFPS,
+                rawCanvasTotalFrames: rawCanvasTotalFrames,
+                sourceFingerprint: sourceFingerprint
+            )
+        case .replacement(let beforeRange):
+            return previousTimelineCache.replacingSegments(
+                beforeRange: beforeRange,
+                rawSubtitles: after,
+                normalizedFPS: normalizedFPS,
+                quantizationCorrectionFPS: quantizationCorrectionFPS,
+                rawCanvasTotalFrames: rawCanvasTotalFrames,
+                sourceFingerprint: sourceFingerprint
+            )
+        case .unsupported:
+            return nil
+        }
+    }
+
+    /// The full rebuild this commit will pay for when the splice declines.
+    /// Recorded on the model so a device session can read WHY an O(document)
+    /// rebuild happened instead of only that one happened.
+    nonisolated static func timelineCacheRebuildReason(
+        forDeclined editScript: TimelineSpliceEditScript
+    ) -> TimelineCacheFullRebuildReason {
+        switch editScript {
+        case .unchanged:
+            return .subtitleUnchangedReinstallDeclined
+        case .textOnly:
+            return .subtitleTextSpliceDeclined
+        case .timingOnly:
+            return .subtitleTimingSpliceDeclined
+        case .replacement:
+            return .subtitleReplacementSpliceDeclined
+        case .unsupported:
+            return .subtitleEditUnsupportedShape
+        }
     }
 
     /// Attempts to keep `timelineCache` warm across a subtitles commit. Runs
@@ -766,45 +891,44 @@ extension ContentViewModel {
         previousTimelineCache: TimelineCache?,
         editScript: TimelineSpliceEditScript
     ) -> Bool {
-        guard let previousTimelineCache else { return false }
-        guard !playbackHasDeferredTimelineCacheInvalidation else { return false }
-        let after = subtitles
-        guard !after.isEmpty else { return false }
-
-        switch editScript {
-        case .unchanged:
-            // Identical content — only the source revision advanced (e.g. a
-            // drag released without change). Reinstall under the new revision.
-            timelineCache = previousTimelineCache.updatingSourceFingerprint(subtitleSourceRevision)
-            return true
-        case .timingOnly(let span):
-            if let spliced = previousTimelineCache.replacingTimings(
-                changedSpan: span,
-                rawSubtitles: after,
-                normalizedFPS: canvasVideoState.normalizedFPS,
-                quantizationCorrectionFPS: quantizationCorrectionFPS,
-                rawCanvasTotalFrames: canvasVideoState.totalFrames,
-                sourceFingerprint: subtitleSourceRevision
-            ) {
-                timelineCache = spliced
-                return true
-            }
-            return false
-        case .replacement(let beforeRange):
-            if let spliced = previousTimelineCache.replacingSegments(
-                beforeRange: beforeRange,
-                rawSubtitles: after,
-                normalizedFPS: canvasVideoState.normalizedFPS,
-                quantizationCorrectionFPS: quantizationCorrectionFPS,
-                rawCanvasTotalFrames: canvasVideoState.totalFrames,
-                sourceFingerprint: subtitleSourceRevision
-            ) {
-                timelineCache = spliced
-                return true
-            }
-            return false
-        case .unsupported:
+        guard let previousTimelineCache else {
+            noteTimelineCacheRebuildReason(
+                .subtitleEditWithoutWarmCache,
+                overridesPending: true
+            )
             return false
         }
+        guard !playbackHasDeferredTimelineCacheInvalidation else {
+            // The cache was not invalidated at all (playback defers it), so no
+            // rebuild is owed to this commit.
+            return false
+        }
+        let after = subtitles
+        guard !after.isEmpty else {
+            noteTimelineCacheRebuildReason(
+                .subtitleDocumentEmptied,
+                overridesPending: true
+            )
+            return false
+        }
+
+        guard let spliced = Self.splicedTimelineCache(
+            from: previousTimelineCache,
+            editScript: editScript,
+            after: after,
+            normalizedFPS: canvasVideoState.normalizedFPS,
+            quantizationCorrectionFPS: quantizationCorrectionFPS,
+            rawCanvasTotalFrames: canvasVideoState.totalFrames,
+            sourceFingerprint: subtitleSourceRevision
+        ) else {
+            noteTimelineCacheRebuildReason(
+                Self.timelineCacheRebuildReason(forDeclined: editScript),
+                overridesPending: true
+            )
+            return false
+        }
+        timelineCache = spliced
+        clearPendingTimelineCacheRebuildReason()
+        return true
     }
 }

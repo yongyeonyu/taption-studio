@@ -163,6 +163,29 @@ extension ContentViewModel {
             before: before,
             after: after
         )
+        // A single-row text rewrite is classified as `.textOnly` (C-4 bounded
+        // route). It is the most common correction shape, so it must keep
+        // producing exactly the substitution the equivalent one-row
+        // `.replacement` produced.
+        if case let .textOnly(offset) = resolvedEditScript {
+            guard before.indices.contains(offset),
+                  after.indices.contains(offset),
+                  before[offset].id == after[offset].id,
+                  !before[offset].isGap,
+                  !after[offset].isGap,
+                  before[offset].text != after[offset].text else {
+                return
+            }
+            let substitution = (before: before[offset].text, after: after[offset].text)
+            let directory = Self.wordCorrectionNoteDirectory()
+            Task {
+                await CorrectionSuggestionPersistence.shared.record(
+                    substitutions: [substitution],
+                    directory: directory
+                )
+            }
+            return
+        }
         guard case let .replacement(beforeRange) = resolvedEditScript else {
             return
         }
@@ -245,6 +268,17 @@ extension ContentViewModel {
         switch editScript ?? Self.timelineSpliceEditScript(before: before, after: after) {
         case .unchanged:
             return
+        case .textOnly(let offset):
+            // Identical neighbourhood to the one-row `.replacement` this shape
+            // used to be classified as: the rewritten row plus one row of
+            // context on each side.
+            let lowerBound = max(0, offset - 1)
+            let upperBound = min(after.count, offset + 2)
+            lintSegments = Array(after[lowerBound..<upperBound])
+            affectedIDs = Set(
+                before[max(0, offset - 1)..<min(before.count, offset + 1)].map(\.id)
+            ).union(lintSegments.map(\.id))
+            replacesWholeSnapshot = false
         case .timingOnly(let span):
             let lowerBound = max(0, span.lowerBound - 1)
             let upperBound = min(after.count, span.upperBound + 2)

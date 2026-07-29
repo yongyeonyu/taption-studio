@@ -460,11 +460,22 @@ struct TimelineCacheTimingSpliceTests {
                 == .replacement(beforeRange: 1..<2)
         )
 
+        // A single-row text rewrite is its own bounded route (C-4): the cache is
+        // kept by swapping that one entry, not by rebuilding the index tail.
         var textChanged = base
         textChanged[0] = textChanged[0].updatingText("changed")
         #expect(
             ContentViewModel.timelineSpliceEditScript(before: base, after: textChanged)
-                == .replacement(beforeRange: 0..<1)
+                == .textOnly(offset: 0)
+        )
+
+        // Two rows retexted in one commit still take the replacement route.
+        var twoRowsTextChanged = base
+        twoRowsTextChanged[0] = twoRowsTextChanged[0].updatingText("changed")
+        twoRowsTextChanged[1] = twoRowsTextChanged[1].updatingText("changed too")
+        #expect(
+            ContentViewModel.timelineSpliceEditScript(before: base, after: twoRowsTextChanged)
+                == .replacement(beforeRange: 0..<2)
         )
 
         // Count-equal whole-document shifts stay timingOnly (the span splice is

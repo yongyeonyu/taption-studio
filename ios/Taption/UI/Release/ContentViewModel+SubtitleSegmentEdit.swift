@@ -232,7 +232,14 @@ extension ContentViewModel {
         previousSubtitleIndexCache: SubtitleIndexByIDCache?,
         previousSnapCandidateCache: PlayheadSnapCandidateCache?
     ) {
-        if let previousTimelineCache,
+        // The commit-side `.textOnly` splice already installed the identical
+        // patch from the same pre-edit cache under this revision. Re-patching
+        // would copy the displayed/editor/timeline row arrays a second time for
+        // a bit-identical result.
+        let timelineCacheAlreadyPatchedByCommitSplice =
+            timelineCache?.signature.sourceFingerprint == subtitleSourceRevision
+        if !timelineCacheAlreadyPatchedByCommitSplice,
+           let previousTimelineCache,
            let patched = previousTimelineCache.replacingText(
                 segmentID: segmentID,
                 text: text,

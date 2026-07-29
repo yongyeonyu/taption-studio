@@ -32,6 +32,39 @@ nonisolated struct SubtitleTimingCommitProfile: Equatable, Sendable {
     let timelineSpliceInstalled: Bool
 }
 
+/// Why one O(document) `buildTimelineCache` pass had to run. The instrumentation
+/// used to record only THAT a rebuild happened, which made "107 rebuilds in one
+/// session" unattributable: a cold project open, a declined splice and a
+/// recognition-streaming publish all looked identical. Every invalidation seam
+/// stamps its cause here and the rebuild consumes it, so a device session can be
+/// read as a trigger distribution instead of a count.
+nonisolated enum TimelineCacheFullRebuildReason: String, CaseIterable, Sendable {
+    /// No cache existed yet (first access after launch/media open/project open).
+    case cold = "cold"
+    /// A subtitles commit whose splice route declined, by shape.
+    case subtitleTextSpliceDeclined = "subtitle_text_splice_declined"
+    case subtitleTimingSpliceDeclined = "subtitle_timing_splice_declined"
+    case subtitleReplacementSpliceDeclined = "subtitle_replacement_splice_declined"
+    case subtitleUnchangedReinstallDeclined = "subtitle_unchanged_reinstall_declined"
+    /// The diff was too wide to splice (ripple/renumber/bulk rewrite).
+    case subtitleEditUnsupportedShape = "subtitle_edit_unsupported_shape"
+    /// The commit had no warm cache to splice from.
+    case subtitleEditWithoutWarmCache = "subtitle_edit_without_warm_cache"
+    /// The commit emptied the document.
+    case subtitleDocumentEmptied = "subtitle_document_emptied"
+    /// Progressive speech-recognition snapshot publish (streaming).
+    case recognitionStreamingPublish = "recognition_streaming_publish"
+    /// The NLE clip timeline changed (cut/trim/move/delete).
+    case clipTimelineChanged = "clip_timeline_changed"
+    /// fps or total-frame envelope changed under the cache.
+    case videoEnvelopeChanged = "video_envelope_changed"
+    /// A playback-deferred invalidation was flushed after playback settled.
+    case playbackDeferredInvalidationFlush = "playback_deferred_invalidation_flush"
+    /// The cache was live but its signature no longer matched the caller's
+    /// document/fps/envelope (no invalidation seam claimed it).
+    case signatureMismatch = "signature_mismatch"
+}
+
 private nonisolated struct TimelineCacheBuildProfiler {
     private let enabled: Bool
     private let startedUptime: TimeInterval
@@ -335,7 +368,10 @@ final class ContentViewModel: ObservableObject {
             guard nleTimelineClips != oldValue else { return }
             nleSyncedClipIndex = nil
             playbackBoundaryNavigationCache = nil
-            invalidateTimelineCache(defersPlaybackSnapshotDuringActivePlayback: true)
+            invalidateTimelineCache(
+                defersPlaybackSnapshotDuringActivePlayback: true,
+                reason: .clipTimelineChanged
+            )
             invalidatePlayheadSnapCandidateCache(defersDuringActivePlayback: true)
         }
     }
@@ -505,7 +541,7 @@ final class ContentViewModel: ObservableObject {
                 totalFrames: videoState.totalFrames
             )
             if oldSignature != newSignature {
-                invalidateTimelineCache()
+                invalidateTimelineCache(reason: .videoEnvelopeChanged)
                 invalidatePlayheadSnapCandidateCache()
             }
         }
@@ -773,11 +809,19 @@ final class ContentViewModel: ObservableObject {
             text: String,
             sourceFingerprint: Int
         ) -> TimelineCache? {
+            // Fail-closed: the frame indexes are ordered by (lowerBound,
+            // index, sourceOrder), so a document whose canonical order is NOT
+            // start-time order maps a sorted offset onto a different row. Prove
+            // the offset addresses this exact segment in every array before
+            // patching; otherwise decline and let the caller rebuild.
             guard let displayedIndex = displayedSubtitleFrameIndex.sortedOffset(id: segmentID),
                   displayedSubtitles.indices.contains(displayedIndex),
+                  displayedSubtitles[displayedIndex].id == segmentID,
                   let displayOffset = timelineSubtitleFrameIndex.sortedOffset(id: segmentID),
                   editorSubtitles.indices.contains(displayOffset),
                   timelineSubtitles.indices.contains(displayOffset),
+                  editorSubtitles[displayOffset].id == segmentID,
+                  timelineSubtitles[displayOffset].id == segmentID,
                   let displayedFrameIndex = displayedSubtitleFrameIndex.replacingText(
                     segmentID: segmentID,
                     with: text
@@ -1046,6 +1090,8 @@ final class ContentViewModel: ObservableObject {
     var playbackPerformanceMonitor = PlaybackPerformanceMonitor()
     var waveformSeekCoalescer = TimelineScrubSeekCoalescer()
     var timelineNavigationSeekCoalescer = TimelineScrubSeekCoalescer()
+    /// Opt-in release-seek prediction (`AISS_RELEASE_SEEK_PRIMING`, default off).
+    var timelineReleaseSeekPrimer = TimelineReleaseSeekPrimer()
     var timelineNavigationCoalescedPreviewCount = 0
     var timelineNavigationScrubTelemetry = TimelineScrubTelemetryAccumulator()
     var activeTimelineScrubPreviewFrame: Int? {
@@ -1058,6 +1104,9 @@ final class ContentViewModel: ObservableObject {
                 isGlobalCanvasOverviewSelectionDeferralActive = false
                 isTimelineNavigationSubtitleSelectionDeferralActive = false
                 timelineNavigationScrubTelemetry.reset()
+                // A cancelled gesture must not leave its velocity history
+                // behind: a stale peak could authorize a prime in the next one.
+                timelineReleaseSeekPrimer.reset()
             }
         }
     }
@@ -1089,6 +1138,19 @@ final class ContentViewModel: ObservableObject {
     /// `subtitles` remains the single side-effect seam; this hint only avoids
     /// comparing all canonical rows to rediscover an already-known splice.
     var pendingSubtitleTimelineEditScript: TimelineSpliceEditScript?
+    /// Cause stamped by the invalidation seam, consumed by the next full
+    /// rebuild. Plain (never `@Published`) so the diagnostic can never invalidate
+    /// the editor root.
+    var pendingTimelineCacheRebuildReason: TimelineCacheFullRebuildReason?
+    private(set) var timelineCacheFullRebuildTotalCount = 0
+    private(set) var timelineCacheFullRebuildReasonCounts:
+        [TimelineCacheFullRebuildReason: Int] = [:]
+    private var lastTimelineCacheFullRebuildLogUptime: TimeInterval?
+    private var timelineCacheFullRebuildLogSuppressedCount = 0
+    /// Bursts (recognition streaming) must not turn one diagnostic into a log
+    /// flood. Every rebuild is still counted in the histogram, which every
+    /// emitted row carries, so suppressed rows lose no information.
+    private static let timelineCacheFullRebuildLogMinimumInterval: TimeInterval = 0.25
 #if DEBUG
     var betaDeviceTimelineFullRebuildCount = 0
     var betaDeviceTimelineBuildProfileRecorder: ((TimelineCacheBuildProfile) -> Void)?
@@ -1388,7 +1450,7 @@ final class ContentViewModel: ObservableObject {
             }
         }
 
-        invalidateTimelineCache()
+        invalidateTimelineCache(reason: .cold)
     }
 
     deinit {
@@ -1440,18 +1502,43 @@ final class ContentViewModel: ObservableObject {
         }
     }
 
-    private func invalidateTimelineCache(defersPlaybackSnapshotDuringActivePlayback: Bool = false) {
+    private func invalidateTimelineCache(
+        defersPlaybackSnapshotDuringActivePlayback: Bool = false,
+        reason: TimelineCacheFullRebuildReason
+    ) {
         if defersPlaybackSnapshotDuringActivePlayback,
            shouldDeferPlaybackTimelineCacheInvalidation {
             playbackHasDeferredTimelineCacheInvalidation = true
             playbackDeferredTimelineCacheInvalidationCount += 1
             return
         }
+        noteTimelineCacheRebuildReason(reason)
         timelineCache = nil
         invalidatePlaybackTimelineSyncState()
     }
 
+    /// Stamps the cause the next full rebuild will report. The first stamp after
+    /// a rebuild wins, so a generic follow-up invalidation in the same turn
+    /// cannot relabel a seam that already named itself. The subtitles-commit
+    /// installer runs AFTER the provisional stamp and knows the exact decline
+    /// shape, so it passes `overridesPending: true`.
+    func noteTimelineCacheRebuildReason(
+        _ reason: TimelineCacheFullRebuildReason,
+        overridesPending: Bool = false
+    ) {
+        guard overridesPending || pendingTimelineCacheRebuildReason == nil else { return }
+        pendingTimelineCacheRebuildReason = reason
+    }
+
+    /// The splice kept the cache warm, so this commit owes no rebuild.
+    func clearPendingTimelineCacheRebuildReason() {
+        pendingTimelineCacheRebuildReason = nil
+    }
+
     func invalidateTimelineCachesForProgressiveSubtitlePublish() {
+        // The commit-side splice may already have named this turn; a streaming
+        // publish nils the cache unconditionally, so it owns the rebuild.
+        pendingTimelineCacheRebuildReason = .recognitionStreamingPublish
         timelineCache = nil
         invalidatePlaybackTimelineSyncState()
         invalidatePlayheadSnapCandidateCache(defersDuringActivePlayback: false)
@@ -1481,6 +1568,7 @@ final class ContentViewModel: ObservableObject {
     @discardableResult
     func flushDeferredPlaybackTimelineCacheInvalidationIfNeeded(reason: String) -> Bool {
         guard playbackHasDeferredTimelineCacheInvalidation else { return false }
+        noteTimelineCacheRebuildReason(.playbackDeferredInvalidationFlush)
         timelineCache = nil
         playbackTimelineCacheSnapshot = nil
         playbackHasDeferredTimelineCacheInvalidation = false
@@ -1545,7 +1633,13 @@ final class ContentViewModel: ObservableObject {
     }
 
     private func invalidateSubtitleCaches() {
-        invalidateTimelineCache(defersPlaybackSnapshotDuringActivePlayback: true)
+        // Provisional stamp: `installTimelineTimingSpliceAfterCommit` runs next
+        // and either clears it (cache kept warm) or overrides it with the exact
+        // declined-splice shape.
+        invalidateTimelineCache(
+            defersPlaybackSnapshotDuringActivePlayback: true,
+            reason: .subtitleEditWithoutWarmCache
+        )
         invalidatePlayheadSnapCandidateCache(defersDuringActivePlayback: true)
         scriptEditableSegmentsCache = nil
         subtitleIndexByIDCache = nil
@@ -1634,6 +1728,13 @@ final class ContentViewModel: ObservableObject {
 #else
         let profileRecorder: ((TimelineCacheBuildProfile) -> Void)? = nil
 #endif
+        // Consume the cause stamped by whichever seam invalidated the cache. A
+        // live-but-stale cache means no seam claimed it (fps/document signature
+        // moved underneath), which is its own reason.
+        let rebuildReason = pendingTimelineCacheRebuildReason
+            ?? (timelineCache == nil ? .cold : .signatureMismatch)
+        pendingTimelineCacheRebuildReason = nil
+        let rebuildStartedAt = ProcessInfo.processInfo.systemUptime
         // A full rebuild is O(subtitle count). It must never land inside a
         // playback tick; when it does, this is the scope that names it in
         // `main_thread_busy_attribution` instead of leaving the pass
@@ -1650,7 +1751,66 @@ final class ContentViewModel: ObservableObject {
         }
 
         timelineCache = cache
+        recordTimelineCacheFullRebuild(
+            reason: rebuildReason,
+            subtitleCount: sourceSubtitles.count,
+            rowCount: cache.timelineSubtitles.count,
+            elapsedMilliseconds: max(
+                0,
+                (ProcessInfo.processInfo.systemUptime - rebuildStartedAt) * 1_000
+            )
+        )
         return cache
+    }
+
+    /// `reason=count` pairs in a stable order, so one row carries the whole
+    /// trigger distribution of the session (the same shape the editor viewport
+    /// index already ships).
+    func timelineCacheFullRebuildReasonHistogram() -> String {
+        timelineCacheFullRebuildReasonCounts
+            .map { "\($0.key.rawValue)=\($0.value)" }
+            .sorted()
+            .joined(separator: ";")
+    }
+
+    private func recordTimelineCacheFullRebuild(
+        reason: TimelineCacheFullRebuildReason,
+        subtitleCount: Int,
+        rowCount: Int,
+        elapsedMilliseconds: Double
+    ) {
+        timelineCacheFullRebuildTotalCount += 1
+        timelineCacheFullRebuildReasonCounts[reason, default: 0] += 1
+        let now = ProcessInfo.processInfo.systemUptime
+        if let lastLoggedAt = lastTimelineCacheFullRebuildLogUptime,
+           now - lastLoggedAt < Self.timelineCacheFullRebuildLogMinimumInterval {
+            timelineCacheFullRebuildLogSuppressedCount += 1
+            return
+        }
+        let suppressedSinceLastRow = timelineCacheFullRebuildLogSuppressedCount
+        lastTimelineCacheFullRebuildLogUptime = now
+        timelineCacheFullRebuildLogSuppressedCount = 0
+        logAutomation(
+            "timeline_cache_full_rebuild",
+            fields: [
+                "rebuild_reason": .string(reason.rawValue),
+                "rebuild_reason_histogram": .string(timelineCacheFullRebuildReasonHistogram()),
+                "full_rebuild_total": .int(timelineCacheFullRebuildTotalCount),
+                "suppressed_rows_since_last": .int(suppressedSinceLastRow),
+                "subtitle_count": .int(subtitleCount),
+                "row_count": .int(rowCount),
+                "subtitles_revision": .int(subtitleSourceRevision),
+                "rebuild_elapsed_ms": .double(elapsedMilliseconds),
+                "is_playing": .bool(isPlaying),
+                // A rebuild inside a live gesture or playback is the defect this
+                // field exists to catch; the 240 Hz budget forbids both.
+                "is_interaction_active": .bool(
+                    BackgroundAnalysisInteractionGate.shared.isInteractionActive
+                ),
+                "is_timeline_drag_active": .bool(timelineDragSession != nil),
+                "status": .string("ok")
+            ]
+        )
     }
 
     /// Full timeline-cache rebuild as a pure function of its inputs. Extracted
