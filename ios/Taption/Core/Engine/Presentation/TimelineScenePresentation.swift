@@ -76,10 +76,6 @@ nonisolated struct TimelinePresentationPacket: Equatable, Sendable {
             FixedCenterPlayheadScrollPolicy.playheadX(
                 viewportWidth: resolvedViewportWidth
             )
-        let transform = TimelineFrameXTransform(
-            contentWidth: resolvedContentWidth,
-            totalFrames: resolvedTotalFrames
-        )
 
         self.generation = generation
         documentVersion = scene.documentVersion
@@ -88,13 +84,102 @@ nonisolated struct TimelinePresentationPacket: Equatable, Sendable {
         playheadTime = frameInput.playheadTime.isFinite
             ? max(0, frameInput.playheadTime)
             : 0
-        contentOffsetX =
-            resolvedCenterX
-            - transform.contentX(forFrame: resolvedProjectFrame)
+        // IMPORTANT!! Owner contract 8: one tick publishes ONE horizontal
+        // offset. The retained ruler/waveform/clip/subtitle lanes consume the
+        // continuous offset sampled from the tick's time; re-deriving a second
+        // offset from the quantized project frame here made the Metal surface
+        // trail the four lanes by up to half a frame of content width during
+        // playback (4 pt at 8 pt/frame, eight times `contentOffsetTolerance`).
+        // The packet now adopts the sampled offset whenever it provably
+        // belongs to this packet's geometry, and falls back to the exact
+        // frame projection otherwise.
+        contentOffsetX = Self.adoptedContentOffsetX(
+            sampledContentOffsetX: frameInput.contentOffsetX,
+            frame: resolvedProjectFrame,
+            contentWidth: resolvedContentWidth,
+            totalFrames: resolvedTotalFrames,
+            viewportWidth: resolvedViewportWidth
+        )
         contentWidth = resolvedContentWidth
         viewportWidth = resolvedViewportWidth
         centerX = resolvedCenterX
         isPlaying = frameInput.isPlaying
+    }
+
+    /// Slack allowed on top of the half-frame sub-frame bound, so double
+    /// rounding in the time->offset path cannot reject a sample that really
+    /// was produced from this geometry.
+    static let subFrameAdoptionEpsilon: CGFloat = 0.001
+
+    /// Fixed-center offset that projects one exact project frame onto the
+    /// shared center X.
+    ///
+    /// A geometry owner that changes `contentWidth` without going through the
+    /// clock (the pinch surface) must publish this value itself: the packet no
+    /// longer re-derives an offset from the frame, so a stale offset paired
+    /// with a fresh width would otherwise be adopted or rejected by accident.
+    static func fixedCenterContentOffsetX(
+        frame: Int,
+        contentWidth: CGFloat,
+        totalFrames: Int,
+        viewportWidth: CGFloat
+    ) -> CGFloat {
+        fixedCenterProjection(
+            frame: frame,
+            contentWidth: contentWidth,
+            totalFrames: totalFrames,
+            viewportWidth: viewportWidth
+        ).offsetX
+    }
+
+    /// The sampled offset when it provably comes from this packet's geometry,
+    /// otherwise the exact frame projection.
+    ///
+    /// Fail-closed bound: an offset sampled from the same content width and
+    /// the same sampled time as `frame` can differ from the frame projection
+    /// by at most half a frame of content width, because the frame is that
+    /// time rounded to nearest. Anything beyond that bound was produced from
+    /// different geometry (a pre-zoom width, a raw pan offset, a stale seed)
+    /// and must not move this surface.
+    static func adoptedContentOffsetX(
+        sampledContentOffsetX: CGFloat,
+        frame: Int,
+        contentWidth: CGFloat,
+        totalFrames: Int,
+        viewportWidth: CGFloat
+    ) -> CGFloat {
+        let projection = fixedCenterProjection(
+            frame: frame,
+            contentWidth: contentWidth,
+            totalFrames: totalFrames,
+            viewportWidth: viewportWidth
+        )
+        guard sampledContentOffsetX.isFinite else { return projection.offsetX }
+        let subFrameLimit =
+            abs(projection.pointsPerFrame) / 2 + subFrameAdoptionEpsilon
+        guard abs(sampledContentOffsetX - projection.offsetX) <= subFrameLimit
+        else {
+            return projection.offsetX
+        }
+        return sampledContentOffsetX
+    }
+
+    private static func fixedCenterProjection(
+        frame: Int,
+        contentWidth: CGFloat,
+        totalFrames: Int,
+        viewportWidth: CGFloat
+    ) -> (offsetX: CGFloat, pointsPerFrame: CGFloat) {
+        let transform = TimelineFrameXTransform(
+            contentWidth: contentWidth,
+            totalFrames: totalFrames
+        )
+        let offsetX =
+            FixedCenterPlayheadScrollPolicy.playheadX(
+                viewportWidth: viewportWidth
+            )
+            - transform.contentX(forFrame: frame)
+        return (offsetX, transform.pointsPerFrame)
     }
 
     /// Exact content-to-screen projection used by both CPU chrome layers and

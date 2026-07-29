@@ -1185,10 +1185,26 @@ final class TimelineWaveformGPUSceneUIView: UIView,
             packet.viewportWidth,
             (pinchBaseContentWidth ?? packet.contentWidth) * activeScaleX
         )
+        // IMPORTANT!! The pinch owns this geometry: it just replaced
+        // `contentWidth`, and no clock tick sampled an offset for that width.
+        // It therefore projects the offset for the pinch's own project frame
+        // instead of handing the previous width's offset to the packet and
+        // relying on the initializer to re-derive one. The packet now adopts
+        // the offset it is given (owner contract 8, one offset per tick), so
+        // that reliance would have pinned the surface to the pre-zoom offset.
+        // This is the same projection the initializer used to perform, so the
+        // published pinch offset is unchanged pixel for pixel.
+        let contentOffsetX =
+            TimelinePresentationPacket.fixedCenterContentOffsetX(
+                frame: activeProjectFrame,
+                contentWidth: contentWidth,
+                totalFrames: scene.totalFrames,
+                viewportWidth: packet.viewportWidth
+            )
         let frameInput = TimelineFrameInput(
             playheadTime: packet.playheadTime,
             playheadFrame: activeProjectFrame,
-            contentOffsetX: packet.contentOffsetX,
+            contentOffsetX: contentOffsetX,
             contentWidth: contentWidth,
             viewportWidth: packet.viewportWidth,
             isPlaying: packet.isPlaying

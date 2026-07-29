@@ -563,27 +563,29 @@ final class TimelineRenderSpineTests: XCTestCase {
         )
     }
 
-    /// A-5 tripwire (current behavior, NOT an endorsement).
+    /// A-5 contract pin (was the divergence tripwire).
     ///
-    /// `TimelineRenderClock.tickOnce()` derives ONE sampled time and then
-    /// publishes TWO different horizontal projections of it:
+    /// `TimelineRenderClock.tickOnce()` derives ONE sampled time and must
+    /// publish ONE horizontal projection of it:
     ///   * `TimelineFrameInput.contentOffsetX` — continuous, from the sampled
     ///     time (consumed by the retained ruler/waveform/clip/subtitle lanes),
-    ///   * `TimelinePresentationPacket.contentOffsetX` — re-derived from the
-    ///     quantized project frame (consumed by the Metal waveform scene).
+    ///   * `TimelinePresentationPacket.contentOffsetX` — the SAME sampled
+    ///     value (consumed by the Metal waveform scene).
     ///
-    /// While paused these agree, because the anchor is quantized to the caller's
-    /// exact frame. While PLAYING they diverge by up to half a frame of content
-    /// width, which is `0.4 * pointsPerFrame = 4 pt` here — eight times the
-    /// `contentOffsetTolerance` the lane contract allows between lanes.
+    /// The packet used to re-derive its offset from the quantized project
+    /// frame. While paused the two agreed, because the anchor is quantized to
+    /// the caller's exact frame; while PLAYING they diverged by up to half a
+    /// frame of content width — `0.4 * pointsPerFrame = 4 pt` here, eight
+    /// times the `contentOffsetTolerance` the lane contract allows.
     ///
-    /// Unifying them requires the packet to adopt the sampled offset, which in
-    /// turn requires `TimelineWaveformGPUScene.applyTimelinePinchGeometry` to
-    /// stop relying on the constructor re-deriving the offset from the frame.
-    /// This test exists so that change cannot land silently and so the divergence
-    /// cannot be "fixed" by quantizing the four retained lanes instead, which
-    /// would visibly step playback scrolling at frame rate.
-    func testPlaybackPacketOffsetStillDivergesFromTheRetainedLaneOffset() {
+    /// Mutation detection: reverting `TimelinePresentationPacket` to the
+    /// frame-derived offset puts the packet back on -1_500 and fails both the
+    /// tolerance assertion and the explicit "not the quantized value" pin.
+    /// The divergence must never be "fixed" in the other direction either, by
+    /// quantizing the four retained lanes, which would visibly step playback
+    /// scrolling at frame rate — hence the lane offset is pinned to its exact
+    /// continuous value.
+    func testPlaybackPacketAdoptsTheSampledRetainedLaneOffset() {
         let clock = TimelineRenderClock()
         clock.setUptimeProviderForTesting { 1_000 }
         let laneOwner = NSObject()
@@ -633,15 +635,256 @@ final class TimelineRenderSpineTests: XCTestCase {
 
         XCTAssertGreaterThanOrEqual(laneOffsets.count, 1)
         XCTAssertEqual(laneOffsets.count, packetOffsets.count)
-        // Both projections agree on the exact project frame; only the horizontal
-        // projection of it differs.
+        // Both projections agree on the exact project frame AND on the one
+        // horizontal projection of the sampled time.
         XCTAssertEqual(laneFrames[0], 180)
         XCTAssertEqual(packetFrames[0], 180)
+        // The lane offset stays continuous: quantizing the lanes instead is a
+        // visible playback-scroll regression, so this literal must not move.
         XCTAssertEqual(laneOffsets[0], -1_504, accuracy: 0.001)
-        XCTAssertEqual(packetOffsets[0], -1_500, accuracy: 0.001)
-        XCTAssertGreaterThan(
+        XCTAssertEqual(packetOffsets[0], -1_504, accuracy: 0.001)
+        // Mutation detection: the pre-fix frame-derived value.
+        XCTAssertNotEqual(packetOffsets[0], -1_500, accuracy: 0.001)
+        XCTAssertLessThanOrEqual(
             abs(laneOffsets[0] - packetOffsets[0]),
             TimelineRetainedLaneFrameSyncPolicy.contentOffsetTolerance
+        )
+    }
+
+    /// Every sub-frame phase of one playing tick keeps both consumers inside
+    /// `contentOffsetTolerance`, not just the 0.4-frame phase above. Before the
+    /// fix the worst phase was half a frame of content width (5 pt here).
+    func testPlaybackOffsetsAgreeAtEverySubFramePhase() {
+        for phase in stride(from: 0.0, through: 0.9, by: 0.1) {
+            let clock = TimelineRenderClock()
+            clock.setUptimeProviderForTesting { 1_000 }
+            let laneOwner = NSObject()
+            let sceneOwner = NSObject()
+            var laneOffsets: [CGFloat] = []
+            var packetOffsets: [CGFloat] = []
+            clock.setContentTranslationConsumer(owner: laneOwner) { _, input in
+                laneOffsets.append(input.contentOffsetX)
+            }
+            clock.setSceneConsumer(owner: sceneOwner) { _, packet in
+                packetOffsets.append(packet.contentOffsetX)
+            }
+            clock.updateSceneSnapshot(
+                TimelineSceneSnapshot(
+                    timeline: TimelineSnapshot(
+                        documentVersion: 1,
+                        totalFrames: 600,
+                        fps: 60,
+                        segments: [],
+                        clips: []
+                    ),
+                    waveformRevision: 0,
+                    styleRevision: 0
+                )
+            )
+            clock.updateViewport(
+                contentOffsetX: 0,
+                contentWidth: 6_000,
+                viewportWidth: 600,
+                fallbackTime: 3.0 + phase / 60.0,
+                isPlaying: true
+            )
+            clock.requestSettlingTick()
+            clock.updateViewport(
+                contentOffsetX: 0,
+                contentWidth: 6_000,
+                viewportWidth: 600,
+                fallbackTime: 3.0 + phase / 60.0,
+                isPlaying: false
+            )
+
+            XCTAssertGreaterThanOrEqual(laneOffsets.count, 1, "phase \(phase)")
+            XCTAssertEqual(laneOffsets.count, packetOffsets.count)
+            for index in laneOffsets.indices {
+                XCTAssertLessThanOrEqual(
+                    abs(laneOffsets[index] - packetOffsets[index]),
+                    TimelineRetainedLaneFrameSyncPolicy.contentOffsetTolerance,
+                    "phase \(phase) sample \(index)"
+                )
+            }
+        }
+    }
+
+    /// Paused behavior must be byte-identical to the pre-fix path: the anchor
+    /// is already quantized to the caller's exact frame, so the sampled offset
+    /// IS the frame projection and adoption changes nothing.
+    func testPausedPacketOffsetStillEqualsTheExactFrameProjection() {
+        let clock = TimelineRenderClock()
+        clock.setUptimeProviderForTesting { 1_000 }
+        let laneOwner = NSObject()
+        let sceneOwner = NSObject()
+        var laneOffsets: [CGFloat] = []
+        var packetOffsets: [CGFloat] = []
+        var packetScreenX: [CGFloat] = []
+        clock.setContentTranslationConsumer(owner: laneOwner) { _, input in
+            laneOffsets.append(input.contentOffsetX)
+        }
+        clock.setSceneConsumer(owner: sceneOwner) { _, packet in
+            packetOffsets.append(packet.contentOffsetX)
+            packetScreenX.append(packet.screenX(forFrame: packet.projectFrame))
+        }
+        clock.updateSceneSnapshot(
+            TimelineSceneSnapshot(
+                timeline: TimelineSnapshot(
+                    documentVersion: 1,
+                    totalFrames: 600,
+                    fps: 60,
+                    segments: [],
+                    clips: []
+                ),
+                waveformRevision: 0,
+                styleRevision: 0
+            )
+        )
+
+        // Paused caller with an exact frame anchor, 0.4 of a frame of time
+        // noise on top of it: the anchor policy quantizes it away.
+        clock.updateViewport(
+            contentOffsetX: 0,
+            contentWidth: 6_000,
+            viewportWidth: 600,
+            fallbackTime: 3.0 + 0.4 / 60.0,
+            fallbackFrame: 180,
+            isPlaying: false
+        )
+
+        XCTAssertEqual(laneOffsets.count, 1)
+        XCTAssertEqual(packetOffsets.count, 1)
+        XCTAssertEqual(laneOffsets[0], -1_500, accuracy: 0.001)
+        XCTAssertEqual(packetOffsets[0], -1_500, accuracy: 0.001)
+        // The paused playhead still lands exactly on the fixed center X.
+        XCTAssertEqual(packetScreenX[0], 300, accuracy: 0.001)
+    }
+
+    /// Fail-closed bound on adoption. An offset that cannot have come from this
+    /// packet's geometry (pre-zoom width, raw pan value, stale seed) is
+    /// rejected and the exact frame projection is published instead.
+    func testPacketRejectsAnOffsetFromDifferentGeometry() {
+        // frame 180 of 600 at 6_000 pt content width, 600 pt viewport:
+        // pointsPerFrame = 10, frame projection = 300 - 1_800 = -1_500.
+        let exact = TimelinePresentationPacket.fixedCenterContentOffsetX(
+            frame: 180,
+            contentWidth: 6_000,
+            totalFrames: 600,
+            viewportWidth: 600
+        )
+        XCTAssertEqual(exact, -1_500, accuracy: 0.001)
+
+        func adopted(_ sampled: CGFloat) -> CGFloat {
+            TimelinePresentationPacket.adoptedContentOffsetX(
+                sampledContentOffsetX: sampled,
+                frame: 180,
+                contentWidth: 6_000,
+                totalFrames: 600,
+                viewportWidth: 600
+            )
+        }
+
+        // Inside the half-frame sub-frame bound: adopted verbatim.
+        XCTAssertEqual(adopted(-1_504), -1_504, accuracy: 0.001)
+        XCTAssertEqual(adopted(-1_495), -1_495, accuracy: 0.001)
+        XCTAssertEqual(adopted(-1_505), -1_505, accuracy: 0.001)
+        // Beyond it: the exact frame projection wins.
+        XCTAssertEqual(adopted(-1_506), -1_500, accuracy: 0.001)
+        XCTAssertEqual(adopted(0), -1_500, accuracy: 0.001)
+        XCTAssertEqual(adopted(-999), -1_500, accuracy: 0.001)
+        XCTAssertEqual(adopted(.infinity), -1_500, accuracy: 0.001)
+        XCTAssertEqual(adopted(.nan), -1_500, accuracy: 0.001)
+    }
+
+    /// Pinch pixel pin. The pinch surface publishes its own offset for the
+    /// width it just scaled to; that value must equal, to the point, what the
+    /// packet initializer used to re-derive before/during/after the gesture.
+    func testPinchGeometryOffsetIsUnchangedBeforeDuringAndAfterTheGesture() {
+        let totalFrames = 600
+        let viewportWidth: CGFloat = 600
+        let baseContentWidth: CGFloat = 6_000
+        let projectFrame = 180
+        for scaleX in [1.0, 1.25, 2.0, 3.5, 0.5] as [CGFloat] {
+            let contentWidth = max(viewportWidth, baseContentWidth * scaleX)
+            let published =
+                TimelinePresentationPacket.fixedCenterContentOffsetX(
+                    frame: projectFrame,
+                    contentWidth: contentWidth,
+                    totalFrames: totalFrames,
+                    viewportWidth: viewportWidth
+                )
+            // What the surface actually renders after the packet has run its
+            // adoption gate on the published value.
+            let packet = TimelinePresentationPacket(
+                generation: 1,
+                scene: TimelineSceneSnapshot(
+                    timeline: TimelineSnapshot(
+                        documentVersion: 1,
+                        totalFrames: totalFrames,
+                        fps: 60,
+                        segments: [],
+                        clips: []
+                    ),
+                    waveformRevision: 0,
+                    styleRevision: 0
+                ),
+                frameInput: TimelineFrameInput(
+                    playheadTime: 3,
+                    playheadFrame: projectFrame,
+                    contentOffsetX: published,
+                    contentWidth: contentWidth,
+                    viewportWidth: viewportWidth,
+                    isPlaying: false
+                )
+            )
+            // Pre-fix reference: center minus the frame's content X.
+            let frameDerived =
+                300 - contentWidth * CGFloat(projectFrame)
+                / CGFloat(totalFrames)
+            XCTAssertEqual(
+                packet.contentOffsetX,
+                frameDerived,
+                accuracy: 0.001,
+                "scaleX \(scaleX)"
+            )
+            // The pinch keeps the pinched frame on the fixed center X.
+            XCTAssertEqual(
+                packet.screenX(forFrame: projectFrame),
+                300,
+                accuracy: 0.001,
+                "scaleX \(scaleX)"
+            )
+        }
+    }
+
+    /// Structural pin for the precursor of the adoption change: the pinch
+    /// surface must project the offset for the width it just scaled to. Handing
+    /// the previous packet's offset to the initializer worked only while the
+    /// initializer threw that offset away; now it would pin the Metal surface
+    /// to the pre-zoom offset for the whole gesture.
+    func testPinchGeometryPublishesItsOwnOffsetForTheScaledWidth() throws {
+        let source = try sourceText(
+            "Taption/UI/Release/TimelineWaveformGPUScene.swift"
+        )
+        let start = try XCTUnwrap(
+            source.range(of: "    func applyTimelinePinchGeometry(")
+        )
+        let end = try XCTUnwrap(
+            source.range(
+                of: "    func finishTimelinePinchGeometry(",
+                range: start.upperBound ..< source.endIndex
+            )
+        )
+        let body = String(source[start.upperBound ..< end.lowerBound])
+        XCTAssertTrue(
+            body.contains(
+                "TimelinePresentationPacket.fixedCenterContentOffsetX("
+            ),
+            "the pinch owns the offset for its scaled width"
+        )
+        XCTAssertFalse(
+            body.contains("contentOffsetX: packet.contentOffsetX"),
+            "a pre-zoom offset must never be published with a zoomed width"
         )
     }
 
