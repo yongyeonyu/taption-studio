@@ -20,14 +20,16 @@ struct NLESourceSubtitleProjectionTests {
         _ startFrame: Int,
         _ endFrame: Int,
         _ text: String,
-        origin: NLESourceSubtitleOrigin = .automaticRecognition
+        origin: NLESourceSubtitleOrigin = .automaticRecognition,
+        recognitionSource: String? = nil
     ) -> NLESourceSubtitleEntry {
         NLESourceSubtitleEntry(
             id: id,
             startFrame: startFrame,
             endFrame: endFrame,
             text: text,
-            origin: origin
+            origin: origin,
+            recognitionSource: recognitionSource
         )
     }
 
@@ -608,5 +610,101 @@ struct NLESourceSubtitleProjectionTests {
         let index = FrameClockSegmentIndex(subtitles: segments, fps: projection.timelineFPS)
         #expect(index.activeSegmentID(currentFrame: 45) == projection.subtitles.first?.id)
         #expect(index.activeSegmentID(currentFrame: 130) == projection.subtitles.last?.id)
+    }
+
+    // MARK: - Recognizer label (엔진 라벨) survives projection
+
+    @Test("Projection emits the source entry's recognizer label as SubtitleSegment.source")
+    func projectionEmitsRecognizerLabelOnSegments() throws {
+        // Regression pin for the 664 Apple lane: the lane recognized 4 real
+        // rows, the post-recognition promotion reprojected, and every row came
+        // back with `source == nil` because `subtitleSegments(for:)` hardcoded
+        // it. The label is the data source for the editor's per-row engine
+        // column, so it must survive source truth → projection → display.
+        let label = "Apple Speech (ko-KR)"
+        let domain = try Self.domain([
+            Self.entry(30, 60, "one", recognitionSource: label),
+            Self.entry(120, 150, "two", recognitionSource: label)
+        ])
+        let projection = try Self.projected(
+            clips: [Self.clip(id: "c1", order: 0, timeline: 0..<300, source: 0..<300)],
+            domains: [Self.sourceKey: domain]
+        )
+        #expect(projection.subtitles.allSatisfy { $0.recognitionSource == label })
+        let segments = NLESourceSubtitleProjection.subtitleSegments(for: projection)
+        #expect(segments.count == 2)
+        #expect(segments.allSatisfy { $0.source == label })
+    }
+
+    @Test("A caption with no recognizer keeps a nil label instead of inventing one")
+    func projectionKeepsNilLabelForUnlabelledCaptions() throws {
+        let domain = try Self.domain([
+            Self.entry(30, 60, "imported", origin: .importedFile)
+        ])
+        let projection = try Self.projected(
+            clips: [Self.clip(id: "c1", order: 0, timeline: 0..<300, source: 0..<300)],
+            domains: [Self.sourceKey: domain]
+        )
+        let segments = NLESourceSubtitleProjection.subtitleSegments(for: projection)
+        #expect(segments.map(\.source) == [nil])
+    }
+
+    @Test("A trimmed and re-coalesced caption keeps its recognizer label")
+    func recognizerLabelSurvivesTrimAndCoalescing() throws {
+        // Trimming re-times the entry (`clamped`/`retimed`) and a cut that is
+        // later re-joined coalesces two placements into one: neither path may
+        // drop the engine label.
+        let label = "WhisperKit Progressive Draft"
+        let entryID = UUID()
+        let domain = try Self.domain([
+            Self.entry(id: entryID, 30, 150, "spanning", recognitionSource: label)
+        ])
+        let projection = try Self.projected(
+            clips: [
+                Self.clip(id: "c1", order: 0, timeline: 0..<60, source: 0..<60),
+                Self.clip(id: "c2", order: 1, timeline: 60..<300, source: 60..<300)
+            ],
+            domains: [Self.sourceKey: domain]
+        )
+        #expect(projection.subtitles.allSatisfy { $0.recognitionSource == label })
+        let segments = NLESourceSubtitleProjection.subtitleSegments(for: projection)
+        #expect(!segments.isEmpty)
+        #expect(segments.allSatisfy { $0.source == label })
+    }
+
+    @Test("A user text edit through the overlay keeps the recognizer label")
+    func recognizerLabelSurvivesOverlayEdit() throws {
+        let label = "Apple Speech (ko-KR)"
+        let entryID = UUID()
+        let raw = Self.entry(id: entryID, 30, 60, "raw", recognitionSource: label)
+        let domain = try Self.domain([raw])
+        let overlay = NLESourceSubtitleOverlay()
+            .applyingEdit(raw.updatingText("edited by hand"))
+        let projection = try Self.projected(
+            clips: [Self.clip(id: "c1", order: 0, timeline: 0..<300, source: 0..<300)],
+            domains: [Self.sourceKey: domain],
+            overlays: [Self.sourceKey: overlay]
+        )
+        let segments = NLESourceSubtitleProjection.subtitleSegments(for: projection)
+        #expect(segments.map(\.text) == ["edited by hand"])
+        #expect(segments.map(\.source) == [label])
+    }
+
+    @Test("The recognizer label round-trips through the persisted asset encoding")
+    func recognizerLabelRoundTripsThroughCoding() throws {
+        let label = "Apple Speech (ko-KR)"
+        let original = Self.entry(30, 60, "one", recognitionSource: label)
+        let data = try JSONEncoder().encode(original)
+        let decoded = try JSONDecoder().decode(NLESourceSubtitleEntry.self, from: data)
+        #expect(decoded.recognitionSource == label)
+        #expect(decoded == original)
+        // An asset written before the field existed still decodes.
+        var object = try #require(
+            try JSONSerialization.jsonObject(with: data) as? [String: Any]
+        )
+        object.removeValue(forKey: "recognition_source")
+        let legacyData = try JSONSerialization.data(withJSONObject: object)
+        let legacy = try JSONDecoder().decode(NLESourceSubtitleEntry.self, from: legacyData)
+        #expect(legacy.recognitionSource == nil)
     }
 }

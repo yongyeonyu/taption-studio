@@ -49,6 +49,24 @@ nonisolated struct NLESourceSubtitleEntry: Identifiable, Equatable, Codable, Sen
     let speaker: String?
     let speakerLineAssignments: [String?]?
     let origin: NLESourceSubtitleOrigin
+    /// Which recognizer produced this caption, verbatim as the recognition path
+    /// labelled it (`"Apple Speech (ko-KR)"`, `"WhisperKit Progressive Draft"`,
+    /// …). `origin` says only WHAT KIND of thing made the caption; this says
+    /// WHICH ENGINE, which is the data source for the editor's per-row engine
+    /// label column, and it is the value `SubtitleSegment.source` carries.
+    ///
+    /// It lives on the entry — not merely on the transient display segment —
+    /// because the source domain is the truth the display is re-derived from:
+    /// before this field existed, `NLESourceSubtitleProjection.subtitleSegments`
+    /// had no label to emit and hardcoded `source: nil`, so EVERY recognition
+    /// (Apple and Whisper alike) silently lost its engine label the moment the
+    /// post-recognition promotion reprojected the timeline (664 device run:
+    /// `recognized_subtitle_count=4`, `apple_source_subtitle_count=0`).
+    ///
+    /// `nil` for captions with no recognizer (imported files, user-inserted
+    /// rows) and for assets written before this field existed — decoding is
+    /// `decodeIfPresent`, so an older `.taptionproj` still loads.
+    let recognitionSource: String?
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -58,6 +76,7 @@ nonisolated struct NLESourceSubtitleEntry: Identifiable, Equatable, Codable, Sen
         case startFrame = "start_frame"
         case endFrame = "end_frame"
         case speakerLineAssignments = "speaker_line_assignments"
+        case recognitionSource = "recognition_source"
     }
 
     init(
@@ -67,7 +86,8 @@ nonisolated struct NLESourceSubtitleEntry: Identifiable, Equatable, Codable, Sen
         text: String,
         speaker: String? = nil,
         speakerLineAssignments: [String?]? = nil,
-        origin: NLESourceSubtitleOrigin
+        origin: NLESourceSubtitleOrigin,
+        recognitionSource: String? = nil
     ) {
         let normalizedStart = max(0, startFrame)
         let normalizedAssignments = SpeakerPresentation.normalizedLineAssignments(
@@ -81,6 +101,11 @@ nonisolated struct NLESourceSubtitleEntry: Identifiable, Equatable, Codable, Sen
         self.speaker = normalizedAssignments.first(where: { $0 != nil }) ?? normalizedSpeaker
         self.speakerLineAssignments = normalizedAssignments.isEmpty ? nil : normalizedAssignments
         self.origin = origin
+        let trimmedRecognitionSource = recognitionSource?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        self.recognitionSource = (trimmedRecognitionSource?.isEmpty ?? true)
+            ? nil
+            : trimmedRecognitionSource
     }
 
     /// Routed through the normalizing initializer on purpose: a decoded asset
@@ -99,7 +124,13 @@ nonisolated struct NLESourceSubtitleEntry: Identifiable, Equatable, Codable, Sen
                 [String?].self,
                 forKey: .speakerLineAssignments
             ),
-            origin: try container.decode(NLESourceSubtitleOrigin.self, forKey: .origin)
+            origin: try container.decode(NLESourceSubtitleOrigin.self, forKey: .origin),
+            // Absent in assets written before the engine label existed: an older
+            // project still loads, its rows simply carry no label.
+            recognitionSource: try container.decodeIfPresent(
+                String.self,
+                forKey: .recognitionSource
+            )
         )
     }
 
@@ -130,7 +161,8 @@ nonisolated struct NLESourceSubtitleEntry: Identifiable, Equatable, Codable, Sen
             text: text,
             speaker: speaker,
             speakerLineAssignments: speakerLineAssignments,
-            origin: origin
+            origin: origin,
+            recognitionSource: recognitionSource
         )
     }
 
@@ -142,7 +174,8 @@ nonisolated struct NLESourceSubtitleEntry: Identifiable, Equatable, Codable, Sen
             text: newText,
             speaker: speaker,
             speakerLineAssignments: speakerLineAssignments,
-            origin: origin
+            origin: origin,
+            recognitionSource: recognitionSource
         )
     }
 

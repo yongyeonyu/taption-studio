@@ -364,7 +364,11 @@ extension ContentViewModel {
                 text: segment.text,
                 speaker: segment.speaker,
                 speakerLineAssignments: segment.speakerLineAssignments,
-                origin: .userInserted
+                origin: .userInserted,
+                // A row can reach the insert path still carrying a recognizer
+                // label (a recognized row re-anchored onto another source);
+                // keep it rather than blanking the engine column.
+                recognitionSource: segment.source
             )
             nleSourceSubtitleStore.updateOverlay(for: span.key) {
                 $0.applyingInsertion(entry)
@@ -394,7 +398,8 @@ extension ContentViewModel {
                     text: placement.text,
                     speaker: placement.speaker,
                     speakerLineAssignments: placement.speakerLineAssignments,
-                    origin: .userInserted
+                    origin: .userInserted,
+                    recognitionSource: placement.recognitionSource
                 )
         }
 
@@ -455,7 +460,10 @@ extension ContentViewModel {
                 text: new.text,
                 speaker: new.speaker,
                 speakerLineAssignments: new.speakerLineAssignments,
-                origin: entry.origin
+                origin: entry.origin,
+                // A user edit changes the TEXT, not which engine produced the
+                // row, so the engine label survives editing.
+                recognitionSource: entry.recognitionSource
             )
             guard revised != entry else { return }
             nleSourceSubtitleStore.updateOverlay(for: key) {
@@ -543,7 +551,8 @@ extension ContentViewModel {
                     text: placement.text,
                     speaker: placement.speaker,
                     speakerLineAssignments: placement.speakerLineAssignments,
-                    origin: .userInserted
+                    origin: .userInserted,
+                    recognitionSource: placement.recognitionSource
                 )
             let startFrame = FrameClockSync.frame(for: segment.start, fps: fps, mode: .nearest)
             let endFrame = max(
@@ -572,7 +581,8 @@ extension ContentViewModel {
                 text: entry.text,
                 speaker: entry.speaker,
                 speakerLineAssignments: entry.speakerLineAssignments,
-                origin: entry.origin
+                origin: entry.origin,
+                recognitionSource: entry.recognitionSource
             )
             guard revised != entry else { return }
             nleSourceSubtitleStore.updateOverlay(for: placement.sourceKey) {

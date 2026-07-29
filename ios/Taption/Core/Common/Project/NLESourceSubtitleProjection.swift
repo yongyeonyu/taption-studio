@@ -47,6 +47,9 @@ nonisolated enum NLESourceSubtitleProjection {
         let text: String
         let speaker: String?
         let speakerLineAssignments: [String?]?
+        /// The recognizer label carried through from the source entry, emitted
+        /// as `SubtitleSegment.source` at the presentation edge.
+        let recognitionSource: String?
         let provenance: NLESourceSubtitleProvenance
 
         var timelineFrameRange: Range<Int> { timelineStartFrame..<timelineEndFrame }
@@ -273,6 +276,7 @@ nonisolated enum NLESourceSubtitleProjection {
                             text: visible.text,
                             speaker: visible.speaker,
                             speakerLineAssignments: visible.speakerLineAssignments,
+                            recognitionSource: visible.recognitionSource,
                             provenance: candidate.provenance
                         )
                     )
@@ -357,6 +361,7 @@ nonisolated enum NLESourceSubtitleProjection {
                     text: previous.text,
                     speaker: previous.speaker,
                     speakerLineAssignments: previous.speakerLineAssignments,
+                    recognitionSource: previous.recognitionSource,
                     provenance: previous.provenance
                 )
             }
@@ -423,7 +428,11 @@ nonisolated enum NLESourceSubtitleProjection {
                 speaker: subtitle.speaker,
                 speakerLineAssignments: subtitle.speakerLineAssignments,
                 isGap: false,
-                source: nil
+                // The recognizer label from source truth. Hardcoding `nil` here
+                // is what erased every recognition's engine label on the first
+                // reprojection after Auto Caption (664 Apple lane:
+                // apple_source_subtitle_count=0 over 4 real recognized rows).
+                source: subtitle.recognitionSource
             )
         }
     }

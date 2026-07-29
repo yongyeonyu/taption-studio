@@ -45,7 +45,8 @@ nonisolated struct NLESourceSubtitleWhisperRangeRecognizer: NLESourceSubtitleRan
                 startFrame: startFrame,
                 endFrame: endFrame,
                 text: row.text,
-                origin: .automaticRecognition
+                origin: .automaticRecognition,
+                recognitionSource: ContentViewModel.whisperProgressiveRecognitionSourceLabel
             )
         }
     }
@@ -549,7 +550,12 @@ extension ContentViewModel {
                     text: segment.text,
                     speaker: segment.speaker,
                     speakerLineAssignments: segment.speakerLineAssignments,
-                    origin: .automaticRecognition
+                    origin: .automaticRecognition,
+                    // The engine label the recognition path stamped on the
+                    // segment ("Apple Speech (ko-KR)", "WhisperKit Progressive
+                    // Draft", …). Persisting it here is what lets the
+                    // projection re-emit it after this promotion reprojects.
+                    recognitionSource: segment.source
                 )
             }
         guard let incoming = NLESourceSubtitleIngest.automaticRecognitionDomain(

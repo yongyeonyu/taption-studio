@@ -49,7 +49,11 @@ nonisolated enum NLESourceSubtitleIngest {
                     text: segment.text,
                     speaker: segment.speaker,
                     speakerLineAssignments: segment.speakerLineAssignments,
-                    origin: .importedFile
+                    origin: .importedFile,
+                    // An imported file usually has no engine label, but a
+                    // recognized track re-imported from SRT/FCPXML can, so it
+                    // is carried instead of discarded.
+                    recognitionSource: segment.source
                 )
             )
         }
