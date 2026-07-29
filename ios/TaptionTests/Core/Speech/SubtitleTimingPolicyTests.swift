@@ -16,15 +16,18 @@ struct SubtitleTimingPolicyTests {
         _ end: TimeInterval,
         _ text: String,
         sequence: Int = 1,
-        id: UUID = UUID(uuidString: "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE")!
+        id: UUID = UUID(uuidString: "AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE")!,
+        speaker: String? = nil,
+        window: UUID? = nil
     ) -> RecognitionDraftSubtitlePacket {
         RecognitionDraftSubtitlePacket(
             id: id,
             jobID: jobID,
-            windowID: windowID,
+            windowID: window ?? windowID,
             start: start,
             end: end,
             text: text,
+            speakerID: speaker,
             isStable: true,
             sequence: sequence
         )
@@ -62,6 +65,9 @@ struct SubtitleTimingPolicyTests {
         }
         #expect(SubtitleTimingPolicy.disabled.isActive == false)
         #expect(SubtitleTimingPolicy.shippingDefault.isActive)
+        // The identical-text merge lives entirely under the same switch.
+        #expect(SubtitleTimingPolicy.disabled.mergesIdenticalAdjacentText == false)
+        #expect(SubtitleTimingPolicy.disabled.identicalTextMergeMaximumGapSeconds == 0)
     }
 
     /// The shipping constant table. This is the owner-facing contract: changing
@@ -84,6 +90,9 @@ struct SubtitleTimingPolicyTests {
         #expect(policy.clauseBoundaryMinimumCompactChars == 9)
         #expect(policy.linguisticMinimumTailCompactChars == 4)
         #expect(policy.quantizesToFrameGrid)
+        #expect(policy.mergesIdenticalAdjacentText)
+        #expect(policy.identicalTextMergeMaximumGapSeconds == 1.0)
+        #expect(policy.identicalTextMergeFoldsCase)
         // Both snap windows must stay below the shortest caption L1 can emit,
         // or a snap could swallow a neighbouring caption.
         let shortestCaption = WhisperSubtitlePackagingProfile.koreanInitial.minDurationSec
@@ -202,7 +211,10 @@ struct SubtitleTimingPolicyTests {
             sentenceBoundaryMinimumCompactChars: policy.sentenceBoundaryMinimumCompactChars,
             clauseBoundaryMinimumCompactChars: policy.clauseBoundaryMinimumCompactChars,
             linguisticMinimumTailCompactChars: policy.linguisticMinimumTailCompactChars,
-            quantizesToFrameGrid: false
+            quantizesToFrameGrid: false,
+            mergesIdenticalAdjacentText: policy.mergesIdenticalAdjacentText,
+            identicalTextMergeMaximumGapSeconds: policy.identicalTextMergeMaximumGapSeconds,
+            identicalTextMergeFoldsCase: policy.identicalTextMergeFoldsCase
         )
         let result = SubtitleTimingRefinementPipeline.refined(
             [packet(1.00, 2.00, "Hello world")],
@@ -327,6 +339,309 @@ struct SubtitleTimingPolicyTests {
         #expect(result.metrics.maximumDurationClampCount == 0)
     }
 
+    // MARK: S3 ④ adjacent identical-text merge
+
+    /// A shipping policy with only the identical-text merge constants changed,
+    /// so each case below moves exactly one number.
+    private func mergePolicy(
+        merges: Bool = true,
+        gapSeconds: TimeInterval = 1.0,
+        foldsCase: Bool = true
+    ) -> SubtitleTimingPolicy {
+        let base = SubtitleTimingPolicy.shippingDefault
+        return SubtitleTimingPolicy(
+            requestsWordTimestamps: base.requestsWordTimestamps,
+            wordBoundarySnapMaximumSeconds: base.wordBoundarySnapMaximumSeconds,
+            wordBoundaryMinimumProbability: base.wordBoundaryMinimumProbability,
+            speechEdgeSnapMaximumSeconds: base.speechEdgeSnapMaximumSeconds,
+            speechEdgeLeadInSeconds: base.speechEdgeLeadInSeconds,
+            speechEdgeLeadOutSeconds: base.speechEdgeLeadOutSeconds,
+            maximumEdgeShiftSeconds: base.maximumEdgeShiftSeconds,
+            minimumCueSeparationSeconds: base.minimumCueSeparationSeconds,
+            restoresMinimumDurationAfterSnap: base.restoresMinimumDurationAfterSnap,
+            capsMaximumDurationAfterSnap: base.capsMaximumDurationAfterSnap,
+            repairsCPSAfterSnap: base.repairsCPSAfterSnap,
+            usesLinguisticBoundaries: base.usesLinguisticBoundaries,
+            sentenceBoundaryMinimumCompactChars: base.sentenceBoundaryMinimumCompactChars,
+            clauseBoundaryMinimumCompactChars: base.clauseBoundaryMinimumCompactChars,
+            linguisticMinimumTailCompactChars: base.linguisticMinimumTailCompactChars,
+            quantizesToFrameGrid: base.quantizesToFrameGrid,
+            mergesIdenticalAdjacentText: merges,
+            identicalTextMergeMaximumGapSeconds: gapSeconds,
+            identicalTextMergeFoldsCase: foldsCase
+        )
+    }
+
+    /// Direct S3 ④ call — exactly the one `packagedDrafts` makes on raw cues.
+    private func merged(
+        _ packets: [RecognitionDraftSubtitlePacket],
+        profile: WhisperSubtitlePackagingProfile = .genericInitial,
+        policy: SubtitleTimingPolicy = .shippingDefault,
+        languageTag: String? = "en-US",
+        exactCutTimes: [TimeInterval] = []
+    ) -> (packets: [RecognitionDraftSubtitlePacket], metrics: SubtitleTimingRefinementMetrics) {
+        var metrics = SubtitleTimingRefinementMetrics()
+        let result = SubtitleTimingRefinementPipeline.mergedIdenticalAdjacentText(
+            packets,
+            profile: profile,
+            policy: policy,
+            languageTag: languageTag,
+            exactCutTimes: exactCutTimes,
+            metrics: &metrics
+        )
+        return (result, metrics)
+    }
+
+    /// The owner-reported defect: the decoder emits the same sentence twice in
+    /// a row. One cue survives, spanning the first start and the second end,
+    /// and it keeps the first cue's identity, text and speaker.
+    @Test func twoIdenticalAdjacentCaptionsBecomeOneCueSpanningBothEdges() {
+        let firstID = UUID(uuidString: "0000000A-0000-0000-0000-000000000001")!
+        let secondID = UUID(uuidString: "0000000A-0000-0000-0000-000000000002")!
+        let result = merged([
+            packet(1.0, 2.0, "Hello world", sequence: 1, id: firstID, speaker: "S1"),
+            packet(2.4, 3.4, "Hello world", sequence: 2, id: secondID, speaker: "S1")
+        ])
+        #expect(result.packets.count == 1)
+        #expect(result.packets[0].id == firstID)
+        #expect(result.packets[0].sequence == 1)
+        #expect(result.packets[0].text == "Hello world")
+        #expect(result.packets[0].speakerID == "S1")
+        #expect(abs(result.packets[0].start - 1.0) < 1e-9)
+        #expect(abs(result.packets[0].end - 3.4) < 1e-9)
+        #expect(result.metrics.identicalTextAdjacentMergeCount == 1)
+    }
+
+    /// An overlapping repeat — what a failed window-overlap hand-off leaves —
+    /// is the same rule, from the other side of the gap.
+    @Test func anOverlappingIdenticalRepeatIsCollapsedToo() {
+        let result = merged([
+            packet(1.0, 2.6, "Hello world", sequence: 1, id: UUID()),
+            packet(2.2, 3.4, "Hello world", sequence: 2, id: UUID())
+        ])
+        #expect(result.packets.count == 1)
+        #expect(abs(result.packets[0].end - 3.4) < 1e-9)
+        #expect(result.metrics.identicalTextAdjacentMergeCount == 1)
+    }
+
+    /// Repeated speech that is genuinely far apart is not a decoder loop, so it
+    /// stays two captions.
+    @Test func anIdenticalCaptionBeyondTheMergeGapStaysASeparateCue() {
+        let result = merged([
+            packet(1.0, 2.0, "Hello world", sequence: 1, id: UUID()),
+            packet(3.5, 4.5, "Hello world", sequence: 2, id: UUID())
+        ])
+        #expect(result.packets.count == 2)
+        #expect(result.metrics.identicalTextAdjacentMergeCount == 0)
+        #expect(abs(result.packets[1].start - 3.5) < 1e-9)
+    }
+
+    /// Over-merge rail: text that differs at all is never merged, however close
+    /// the two cues sit.
+    @Test func differentTextIsNeverMergedNoMatterHowCloseTheTwoCuesAre() {
+        let result = merged([
+            packet(1.0, 2.0, "Hello world", sequence: 1, id: UUID()),
+            packet(2.0, 3.0, "Hello there", sequence: 2, id: UUID()),
+            // A partial repeat (shared head) is deliberately out of scope.
+            packet(3.0, 4.0, "Hello world again", sequence: 3, id: UUID())
+        ])
+        #expect(result.packets.count == 3)
+        #expect(result.metrics.identicalTextAdjacentMergeCount == 0)
+    }
+
+    @Test func threeIdenticalCaptionsInARowCollapseIntoASingleCue() {
+        let result = merged([
+            packet(1.0, 1.6, "Hello world", sequence: 1, id: UUID()),
+            packet(1.8, 2.4, "Hello world", sequence: 2, id: UUID()),
+            packet(2.6, 3.2, "Hello world", sequence: 3, id: UUID())
+        ])
+        #expect(result.packets.count == 1)
+        #expect(abs(result.packets[0].start - 1.0) < 1e-9)
+        #expect(abs(result.packets[0].end - 3.2) < 1e-9)
+        #expect(result.metrics.identicalTextAdjacentMergeCount == 2)
+    }
+
+    /// Normalization is spacing plus locale-aware case folding, and nothing
+    /// else. The surviving cue keeps its raw text byte for byte.
+    @Test func koreanAndEnglishRepeatsNormalizeSpacingAndCaseBeforeComparing() {
+        let korean = merged(
+            [
+                packet(1.0, 2.0, "  안녕하세요   여러분  ", sequence: 1, id: UUID()),
+                packet(2.2, 3.2, "안녕하세요 여러분", sequence: 2, id: UUID())
+            ],
+            languageTag: "ko-KR"
+        )
+        #expect(korean.packets.count == 1)
+        #expect(korean.packets[0].text == "  안녕하세요   여러분  ")
+        #expect(korean.metrics.identicalTextAdjacentMergeCount == 1)
+
+        let english = merged([
+            packet(1.0, 2.0, "Hello World", sequence: 1, id: UUID()),
+            packet(2.2, 3.2, "hello\nworld", sequence: 2, id: UUID())
+        ])
+        #expect(english.packets.count == 1)
+        #expect(english.packets[0].text == "Hello World")
+        #expect(english.metrics.identicalTextAdjacentMergeCount == 1)
+
+        // Punctuation stays significant: this pair is two different sentences.
+        let punctuated = merged([
+            packet(1.0, 2.0, "Hello world", sequence: 1, id: UUID()),
+            packet(2.2, 3.2, "Hello world?", sequence: 2, id: UUID())
+        ])
+        #expect(punctuated.packets.count == 2)
+        #expect(punctuated.metrics.identicalTextAdjacentMergeCount == 0)
+
+        // With case folding off, the same English pair stays two cues.
+        let unfolded = merged(
+            [
+                packet(1.0, 2.0, "Hello World", sequence: 1, id: UUID()),
+                packet(2.2, 3.2, "hello world", sequence: 2, id: UUID())
+            ],
+            policy: mergePolicy(foldsCase: false)
+        )
+        #expect(unfolded.packets.count == 2)
+        #expect(unfolded.metrics.identicalTextAdjacentMergeCount == 0)
+    }
+
+    @Test func aMergedIdenticalPairIsClampedBackToTheL1HardMaximumDuration() {
+        let profile = WhisperSubtitlePackagingProfile.genericInitial
+        let result = merged(
+            [
+                packet(1.0, 3.0, "Hi there", sequence: 1, id: UUID()),
+                packet(3.2, 5.5, "Hi there", sequence: 2, id: UUID())
+            ],
+            profile: profile
+        )
+        #expect(result.packets.count == 1)
+        #expect(result.metrics.identicalTextAdjacentMergeCount == 1)
+        #expect(
+            result.packets[0].end - result.packets[0].start
+                <= profile.hardMaxDurationSec + 1e-9
+        )
+        #expect(abs(result.packets[0].end - (1.0 + profile.hardMaxDurationSec)) < 1e-9)
+        #expect(result.metrics.maximumDurationClampCount == 1)
+    }
+
+    /// A caption must never span an exact clip cut, so the cut blocks the
+    /// merge exactly as it blocks the L1 short-gap merge.
+    @Test func anIdenticalPairSeparatedByAnExactCutIsNotMerged() {
+        let pair = [
+            packet(1.0, 2.0, "Hello world", sequence: 1, id: UUID()),
+            packet(2.4, 3.4, "Hello world", sequence: 2, id: UUID())
+        ]
+        let withCut = merged(pair, exactCutTimes: [2.2])
+        #expect(withCut.packets.count == 2)
+        #expect(withCut.metrics.identicalTextAdjacentMergeCount == 0)
+
+        // The same pair with the cut elsewhere still merges.
+        let withDistantCut = merged(pair, exactCutTimes: [7.5])
+        #expect(withDistantCut.packets.count == 1)
+        #expect(withDistantCut.metrics.identicalTextAdjacentMergeCount == 1)
+    }
+
+    @Test func identicalTextIsNeverMergedAcrossSpeakersOrRecognitionScopes() {
+        let speakers = merged(
+            [
+                packet(1.0, 2.0, "같은 문장", sequence: 1, id: UUID(), speaker: "S1"),
+                packet(2.2, 3.2, "같은 문장", sequence: 2, id: UUID(), speaker: "S2")
+            ],
+            languageTag: "ko-KR"
+        )
+        #expect(speakers.packets.count == 2)
+        #expect(speakers.metrics.identicalTextAdjacentMergeCount == 0)
+
+        let windows = merged(
+            [
+                packet(1.0, 2.0, "같은 문장", sequence: 1, id: UUID()),
+                packet(
+                    2.2,
+                    3.2,
+                    "같은 문장",
+                    sequence: 2,
+                    id: UUID(),
+                    window: UUID(uuidString: "12345678-1234-1234-1234-123456789012")!
+                )
+            ],
+            languageTag: "ko-KR"
+        )
+        #expect(windows.packets.count == 2)
+        #expect(windows.metrics.identicalTextAdjacentMergeCount == 0)
+    }
+
+    @Test func theIdenticalTextMergeIsDeterministicAndGatedByItsOwnConstant() {
+        let input = [
+            packet(1.0, 2.0, "Hello world", sequence: 1, id: UUID()),
+            packet(2.4, 3.4, "Hello world", sequence: 2, id: UUID()),
+            packet(9.0, 10.0, "다른 문장", sequence: 3, id: UUID())
+        ]
+        let first = merged(input, languageTag: "ko-KR")
+        let second = merged(input, languageTag: "ko-KR")
+        #expect(first.packets == second.packets)
+        #expect(first.metrics == second.metrics)
+        #expect(first.packets.count == 2)
+
+        // The rule constant gates the merge on its own.
+        let ruleOff = merged(input, policy: mergePolicy(merges: false), languageTag: "ko-KR")
+        #expect(ruleOff.packets == input)
+        #expect(ruleOff.metrics.identicalTextAdjacentMergeCount == 0)
+
+        // The stage kill switch removes it with everything else.
+        let stageOff = merged(input, policy: .disabled, languageTag: "ko-KR")
+        #expect(stageOff.packets == input)
+        #expect(stageOff.metrics.identicalTextAdjacentMergeCount == 0)
+    }
+
+    /// End to end through the real publish call: the L1 short-gap merge refuses
+    /// this pair (0.8s apart, past `merge_maximum_gap_sec`), and the S3 ④ rule
+    /// still collapses it before publish.
+    @Test func aDuplicateTheL1ShortGapMergeRefusesIsCollapsedBeforePublish() {
+        let profile = WhisperSubtitlePackagingProfile.genericInitial
+        #expect(0.8 > min(profile.wordGapBreakSec, profile.mergeMaximumGapSec))
+        let result = WhisperSubtitlePackagingPolicy.packagedDrafts(
+            from: [
+                packet(1.0, 2.0, "Hello world", sequence: 1, id: UUID()),
+                packet(2.8, 3.8, "Hello world", sequence: 2, id: UUID())
+            ],
+            profile: profile,
+            timing: context(fps: 30)
+        )
+        #expect(result.metrics.inputCueCount == 2)
+        #expect(result.metrics.mergedAwayCueCount == 0)
+        #expect(result.metrics.identicalTextAdjacentMergeCount == 1)
+        #expect(result.packets.count == 1)
+        #expect(result.packets[0].text == "Hello world")
+    }
+
+    /// With the stage off, the same duplicate pair publishes as two captions —
+    /// the pre-fix behaviour, restored by `AISS_SUBTITLE_TIMING_POLICY=0`.
+    @Test func theKillSwitchRestoresTheDuplicatePairAtPublish() {
+        let result = WhisperSubtitlePackagingPolicy.packagedDrafts(
+            from: [
+                packet(1.0, 2.0, "Hello world", sequence: 1, id: UUID()),
+                packet(2.8, 3.8, "Hello world", sequence: 2, id: UUID())
+            ],
+            profile: .genericInitial,
+            timing: .inactive
+        )
+        #expect(result.packets.count == 2)
+        #expect(result.metrics.identicalTextAdjacentMergeCount == 0)
+    }
+
+    /// Regression rail for the placement: a long caption whose own text repeats
+    /// splits into neighbouring chunks that are legitimately identical. The
+    /// merge runs before the splitter, so those chunks must survive.
+    @Test func aLongCaptionWhoseSplitChunksRepeatIsNeverCollapsed() {
+        let repeated = String(repeating: "가나다라마바사아자차 ", count: 8)
+        let result = WhisperSubtitlePackagingPolicy.packagedDrafts(
+            from: [packet(0, 12, repeated)],
+            profile: .koreanInitial,
+            timing: context(languageTag: "ko-KR", fps: 30)
+        )
+        #expect(result.metrics.identicalTextAdjacentMergeCount == 0)
+        #expect(result.packets.count > 1)
+        #expect(result.packets.allSatisfy { !$0.text.isEmpty })
+    }
+
     // MARK: Metrics and probe
 
     @Test func metricsReportBeforeAndAfterCueCountsAndBoundaryMovement() {
@@ -368,7 +683,11 @@ struct SubtitleTimingPolicyTests {
             "max_edge_shift_sec", "mean_moved_edge_shift_sec",
             "frame_quantization_available", "job_id", "window_id",
             "window_start_sec", "window_end_sec", "status",
-            "policy_word_boundary_snap_max_sec", "policy_quantizes_to_frame_grid"
+            "identical_text_adjacent_merge_count",
+            "policy_word_boundary_snap_max_sec", "policy_quantizes_to_frame_grid",
+            "policy_merges_identical_adjacent_text",
+            "policy_identical_text_merge_max_gap_sec",
+            "policy_identical_text_merge_folds_case"
         ] {
             #expect(fields[key] != nil, "missing probe field \(key)")
         }

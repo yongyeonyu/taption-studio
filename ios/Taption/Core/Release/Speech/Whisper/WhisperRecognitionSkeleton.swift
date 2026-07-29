@@ -2476,10 +2476,28 @@ nonisolated enum WhisperSubtitlePackagingPolicy {
             exactCutTimes: exactCutTimes
         )
         metrics.mergedAwayCueCount = max(0, orderedPackets.count - mergedPackets.count)
+
+        // S3 ④ — a sentence the decoder emitted twice in a row. This runs on raw
+        // cues, after the L1 short-gap merge (which refuses an identical pair as
+        // soon as it crosses the gap window, ends on a strong terminal suffix or
+        // would double the character budget) and before the splitter, because a
+        // long caption whose own text repeats splits into neighbouring chunks
+        // that are legitimately identical. `timing.policy` is `.disabled`
+        // whenever `AISS_SUBTITLE_TIMING_POLICY` is off, so the whole rule stays
+        // under that one switch.
+        let deduplicatedPackets = SubtitleTimingRefinementPipeline.mergedIdenticalAdjacentText(
+            mergedPackets,
+            profile: profile,
+            policy: timing.policy,
+            languageTag: timing.languageTag,
+            exactCutTimes: exactCutTimes,
+            metrics: &metrics
+        )
+
         var packaged: [RecognitionDraftSubtitlePacket] = []
         var previousEnd: TimeInterval = 0
 
-        for packet in mergedPackets {
+        for packet in deduplicatedPackets {
             let normalizedText = normalizedDisplayText(packet.text)
             guard !normalizedText.isEmpty else { continue }
 

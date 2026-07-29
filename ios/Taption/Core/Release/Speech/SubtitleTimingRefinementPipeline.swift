@@ -246,6 +246,10 @@ nonisolated struct SubtitleTimingRefinementMetrics: Equatable, Sendable {
     var policyEnabled = false
     var inputCueCount = 0
     var mergedAwayCueCount = 0
+    /// Cues removed by the S3 ④ adjacent identical-text rule. Counted apart from
+    /// `mergedAwayCueCount` (the L1 short-gap merge) so a device log can tell a
+    /// decoder repeat from a normal short-fragment join.
+    var identicalTextAdjacentMergeCount = 0
     var splitCueCount = 0
     var linguisticSplitCount = 0
     var outputCueCount = 0
@@ -281,6 +285,7 @@ nonisolated struct SubtitleTimingRefinementMetrics: Equatable, Sendable {
             "policy_enabled": .bool(policyEnabled),
             "input_cue_count": .int(inputCueCount),
             "merged_away_cue_count": .int(mergedAwayCueCount),
+            "identical_text_adjacent_merge_count": .int(identicalTextAdjacentMergeCount),
             "split_cue_count": .int(splitCueCount),
             "linguistic_split_count": .int(linguisticSplitCount),
             "output_cue_count": .int(outputCueCount),
@@ -346,6 +351,13 @@ nonisolated struct SubtitleTimingRefinementResult: Equatable, Sendable {
 ///      re-introduce an off-grid value)
 ///
 /// Text, cue identity, cue order and speaker are never touched here.
+///
+/// The S3 ④ adjacent identical-text merge is implemented in this file
+/// (`mergedIdenticalAdjacentText`) but deliberately **not** run from `refined`:
+/// it belongs on raw recognition cues, before the L1 splitter, because a long
+/// caption whose own text repeats splits into neighbouring chunks that are
+/// legitimately identical. `WhisperSubtitlePackagingPolicy.packagedDrafts` calls
+/// it in the right place.
 nonisolated enum SubtitleTimingRefinementPipeline {
     static func refined(
         _ packets: [RecognitionDraftSubtitlePacket],
@@ -558,6 +570,118 @@ nonisolated enum SubtitleTimingRefinementPipeline {
         }
         metrics.outputCueCount = refined.count
         return SubtitleTimingRefinementResult(packets: refined, metrics: metrics)
+    }
+
+    // MARK: S3 ④ — adjacent identical-text merge
+
+    /// Collapses start-ordered neighbouring cues whose normalized text is
+    /// exactly equal. Called by `WhisperSubtitlePackagingPolicy.packagedDrafts`
+    /// on raw recognition cues, before the L1 splitter and before `refined`.
+    ///
+    /// This is the decoder-repeat rule, not a similarity rule:
+    ///   • identity is *exact* after whitespace normalization (and optional
+    ///     locale-aware case folding). Different text never merges, and a
+    ///     partial repeat — the tail of one cue equal to the head of the next —
+    ///     is deliberately out of scope.
+    ///   • the pair must overlap or sit within
+    ///     `policy.identicalTextMergeMaximumGapSeconds`. A repeat farther apart
+    ///     is treated as real repeated speech and is left alone.
+    ///   • job, window and speaker must match, so the merge can never join two
+    ///     recognition scopes, two Apple backends/locales (which the Apple path
+    ///     encodes as the window ID) or two speakers.
+    ///   • an exact clip cut between the two cues blocks the merge, the same
+    ///     rail the L1 short-gap merge applies, so no caption spans a cut.
+    ///
+    /// The survivor keeps the earlier cue's identity, text, speaker and start;
+    /// it takes the later cue's end and the lower of the two confidences, and
+    /// the L1 `hardMaxDurationSec` clamp is re-applied to the merged span. A
+    /// third identical cue chains onto the same survivor, and gap decisions use
+    /// the un-clamped merged end so the clamp cannot change who merges.
+    static func mergedIdenticalAdjacentText(
+        _ ordered: [RecognitionDraftSubtitlePacket],
+        profile: WhisperSubtitlePackagingProfile,
+        policy: SubtitleTimingPolicy,
+        languageTag: String?,
+        exactCutTimes: [TimeInterval] = [],
+        metrics: inout SubtitleTimingRefinementMetrics
+    ) -> [RecognitionDraftSubtitlePacket] {
+        guard policy.mergesIdenticalAdjacentText, ordered.count > 1 else { return ordered }
+        let locale = policy.identicalTextMergeFoldsCase
+            ? languageTag.map { Locale(identifier: $0) }
+            : nil
+        let gapLimit = max(0, policy.identicalTextMergeMaximumGapSeconds)
+
+        var merged: [RecognitionDraftSubtitlePacket] = []
+        merged.reserveCapacity(ordered.count)
+        var previousKey = ""
+        var previousRawEnd: TimeInterval = 0
+
+        for packet in ordered {
+            let key = identicalTextKey(packet.text, policy: policy, locale: locale)
+            let start = max(0, packet.start)
+            let end = max(start, packet.end)
+            guard let previous = merged.last,
+                  !key.isEmpty,
+                  key == previousKey,
+                  previous.jobID == packet.jobID,
+                  previous.windowID == packet.windowID,
+                  previous.speakerID == packet.speakerID,
+                  start - previousRawEnd <= gapLimit + 1e-9,
+                  !exactCutTimes.contains(where: { $0 >= previousRawEnd && $0 <= start }) else {
+                merged.append(packet)
+                previousKey = key
+                previousRawEnd = end
+                continue
+            }
+
+            let mergedStart = max(0, previous.start)
+            let rawEnd = max(previousRawEnd, end)
+            var resolvedEnd = rawEnd
+            if rawEnd - mergedStart > profile.hardMaxDurationSec + 1e-9 {
+                // Never shortens what the surviving cue already held; only the
+                // span the merge added is clamped.
+                let clamped = max(previous.end, mergedStart + profile.hardMaxDurationSec)
+                if clamped < resolvedEnd {
+                    resolvedEnd = clamped
+                    metrics.maximumDurationClampCount += 1
+                }
+            }
+            merged[merged.count - 1] = RecognitionDraftSubtitlePacket(
+                id: previous.id,
+                jobID: previous.jobID,
+                windowID: previous.windowID,
+                start: previous.start,
+                end: resolvedEnd,
+                text: previous.text,
+                speakerID: previous.speakerID,
+                confidence: [previous.confidence, packet.confidence].compactMap { $0 }.min(),
+                isStable: previous.isStable && packet.isStable,
+                sequence: previous.sequence
+            )
+            metrics.identicalTextAdjacentMergeCount += 1
+            previousRawEnd = rawEnd
+            // `previousKey` is unchanged: the survivor still carries that text,
+            // so a third identical cue chains onto it.
+        }
+        return merged
+    }
+
+    /// Identity key for the phase 0 comparison: leading/trailing whitespace
+    /// removed, every internal whitespace or newline run collapsed to one space,
+    /// and — when the policy asks for it — locale-aware case folding. Nothing
+    /// else is normalized away, so this can only ever call two cues identical
+    /// when they really carry the same sentence.
+    static func identicalTextKey(
+        _ text: String,
+        policy: SubtitleTimingPolicy,
+        locale: Locale?
+    ) -> String {
+        let collapsed = text
+            .components(separatedBy: .whitespacesAndNewlines)
+            .filter { !$0.isEmpty }
+            .joined(separator: " ")
+        guard policy.identicalTextMergeFoldsCase else { return collapsed }
+        return collapsed.folding(options: [.caseInsensitive], locale: locale)
     }
 }
 

@@ -97,6 +97,32 @@ nonisolated struct SubtitleTimingPolicy: Equatable, Sendable {
     /// FPS; there is no default frame rate, per the A-1 fail-closed rule.
     let quantizesToFrameGrid: Bool
 
+    // MARK: S3 ④ — adjacent identical-text merge
+
+    /// Whether two neighbouring cues carrying the exact same sentence collapse
+    /// into one cue.
+    ///
+    /// This exists because a decoder that loops repeats one sentence back to
+    /// back, and the L1 short-gap merge cannot remove it: L1 refuses as soon as
+    /// the pair crosses `merge_maximum_gap_sec`, ends on a strong terminal
+    /// suffix, or would double the character budget (an identical pair counts
+    /// its text twice there). The rule here is text-first instead of
+    /// budget-first, and only ever removes an exact repeat.
+    let mergesIdenticalAdjacentText: Bool
+
+    /// Two identical cues merge only when they overlap or are separated by at
+    /// most this gap. Farther apart is treated as deliberately repeated speech
+    /// ("네, 네") and is never merged.
+    let identicalTextMergeMaximumGapSeconds: TimeInterval
+
+    /// Whether the identity comparison folds case. Folding is locale-aware
+    /// (`folding(options:locale:)` with the recognition language), so Turkish
+    /// dotted/dotless I is not mangled and CJK is unaffected. Nothing else is
+    /// folded: punctuation, diacritics and character width stay significant, so
+    /// two cues that differ by anything except spacing and case are different
+    /// sentences and never merge.
+    let identicalTextMergeFoldsCase: Bool
+
     /// Ships enabled with conservative windows. Both snap windows are far
     /// below the shortest caption the L1 policy can emit (`min_duration_sec`
     /// 0.3s), so a snap can never swallow a neighbouring caption.
@@ -116,7 +142,10 @@ nonisolated struct SubtitleTimingPolicy: Equatable, Sendable {
         sentenceBoundaryMinimumCompactChars: 8,
         clauseBoundaryMinimumCompactChars: 9,
         linguisticMinimumTailCompactChars: 4,
-        quantizesToFrameGrid: true
+        quantizesToFrameGrid: true,
+        mergesIdenticalAdjacentText: true,
+        identicalTextMergeMaximumGapSeconds: 1.0,
+        identicalTextMergeFoldsCase: true
     )
 
     /// Everything off. `AISS_SUBTITLE_TIMING_POLICY=0` resolves to this, and so
@@ -137,7 +166,10 @@ nonisolated struct SubtitleTimingPolicy: Equatable, Sendable {
         sentenceBoundaryMinimumCompactChars: .max,
         clauseBoundaryMinimumCompactChars: .max,
         linguisticMinimumTailCompactChars: .max,
-        quantizesToFrameGrid: false
+        quantizesToFrameGrid: false,
+        mergesIdenticalAdjacentText: false,
+        identicalTextMergeMaximumGapSeconds: 0,
+        identicalTextMergeFoldsCase: false
     )
 
     /// True when the stage would change anything at all.
@@ -164,7 +196,10 @@ nonisolated struct SubtitleTimingPolicy: Equatable, Sendable {
             "sentence_boundary_min_chars": .int(sentenceBoundaryMinimumCompactChars),
             "clause_boundary_min_chars": .int(clauseBoundaryMinimumCompactChars),
             "linguistic_min_tail_chars": .int(linguisticMinimumTailCompactChars),
-            "quantizes_to_frame_grid": .bool(quantizesToFrameGrid)
+            "quantizes_to_frame_grid": .bool(quantizesToFrameGrid),
+            "merges_identical_adjacent_text": .bool(mergesIdenticalAdjacentText),
+            "identical_text_merge_max_gap_sec": .double(identicalTextMergeMaximumGapSeconds),
+            "identical_text_merge_folds_case": .bool(identicalTextMergeFoldsCase)
         ]
     }
 }
