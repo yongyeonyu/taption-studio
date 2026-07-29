@@ -54,6 +54,28 @@ struct SubtitleTimelineStaticFillSurfaceResolution: Equatable {
     let stabilityKey: String
 }
 
+/// IMPORTANT!! Single owner-selectable knob for retained subtitle text
+/// raster residency.
+///
+/// Shipped behavior is `0` for both budgets: every cache key that is not
+/// active in the current frame is dropped immediately (LRU slack 0). Panning
+/// the retained source window away and back therefore re-bakes every tile and
+/// re-composites every c119 page that was thrown away one frame earlier.
+///
+/// Raising a budget keeps that many bytes of *inactive* entries resident,
+/// most-recently-used first. Nothing else has to move: change one literal.
+/// Both budgets are hard byte caps, so worst-case memory is
+/// `resident active bytes + budget`.
+nonisolated enum SubtitleTimelineStaticRasterRetentionPolicy {
+    /// Inactive bytes kept by `SubtitleTimelineStaticTextRasterCache`.
+    /// `0` = shipped behavior.
+    static let inactiveTileByteBudget: Int = 0
+
+    /// Inactive bytes kept by `SubtitleTimelineStaticTextSurfaceCache`
+    /// (the composited c119 pages). `0` = shipped behavior.
+    static let inactivePageByteBudget: Int = 0
+}
+
 @MainActor
 final class SubtitleTimelineStaticTextRasterCache: ObservableObject {
     private struct CacheKey: Hashable {
@@ -86,9 +108,24 @@ final class SubtitleTimelineStaticTextRasterCache: ObservableObject {
     private struct CachedTile {
         let cgImage: CGImage
         let cacheKey: String
+        let byteCount: Int
+        var lastUseTick: UInt64
     }
 
     private var cache: [CacheKey: CachedTile] = [:]
+    private let inactiveByteBudget: Int
+    private var useTick: UInt64 = 0
+    /// Bytes currently held by this cache (active + retained inactive).
+    /// Measurement input only; not part of any render decision.
+    private(set) var residentByteCount = 0
+    var residentEntryCount: Int { cache.count }
+
+    init(
+        inactiveByteBudget: Int = SubtitleTimelineStaticRasterRetentionPolicy
+            .inactiveTileByteBudget
+    ) {
+        self.inactiveByteBudget = max(0, inactiveByteBudget)
+    }
 
     func resolveTiles(
         primitives: [SegmentTimelineStaticTextPrimitive],
@@ -107,6 +144,8 @@ final class SubtitleTimelineStaticTextRasterCache: ObservableObject {
         var hitCount = 0
         var missCount = 0
         var fallbackRenderCount = 0
+        useTick &+= 1
+        let tick = useTick
 
         for primitive in primitives {
             let textColor = resolvedTextUIColor(
@@ -131,6 +170,9 @@ final class SubtitleTimelineStaticTextRasterCache: ObservableObject {
                 )
                 hitCount += 1
                 cachedTile = cached
+                if inactiveByteBudget > 0 {
+                    cache[key]?.lastUseTick = tick
+                }
             } else if let rendered = renderTile(
                 primitive: primitive,
                 fontSize: fontSize,
@@ -142,8 +184,14 @@ final class SubtitleTimelineStaticTextRasterCache: ObservableObject {
                     hit: false
                 )
                 missCount += 1
-                cachedTile = CachedTile(cgImage: rendered, cacheKey: key.diagnosticsID)
+                cachedTile = CachedTile(
+                    cgImage: rendered,
+                    cacheKey: key.diagnosticsID,
+                    byteCount: Self.byteCount(of: rendered),
+                    lastUseTick: tick
+                )
                 cache[key] = cachedTile
+                residentByteCount += cachedTile.byteCount
             } else {
                 NLEReactiveBodyInstrumentationPolicy.logCacheBuild(
                     cache: PerfSignpost.Cache.staticTextRaster.rawValue,
@@ -264,8 +312,43 @@ final class SubtitleTimelineStaticTextRasterCache: ObservableObject {
 
     private func retainOnly(_ activeKeys: Set<CacheKey>) -> Int {
         let previousCount = cache.count
-        cache = cache.filter { activeKeys.contains($0.key) }
+        guard inactiveByteBudget > 0 else {
+            var removedBytes = 0
+            cache = cache.filter { key, tile in
+                guard activeKeys.contains(key) else {
+                    removedBytes += tile.byteCount
+                    return false
+                }
+                return true
+            }
+            residentByteCount = max(0, residentByteCount - removedBytes)
+            return max(0, previousCount - cache.count)
+        }
+
+        // Budgeted LRU: active keys are never dropped; inactive keys survive
+        // most-recently-used first until the byte budget is spent.
+        var inactive: [(key: CacheKey, tick: UInt64, bytes: Int)] = []
+        for (key, tile) in cache where !activeKeys.contains(key) {
+            inactive.append((key, tile.lastUseTick, tile.byteCount))
+        }
+        guard !inactive.isEmpty else { return 0 }
+        inactive.sort { $0.tick > $1.tick }
+        var retainedInactiveBytes = 0
+        var removedBytes = 0
+        for entry in inactive {
+            if retainedInactiveBytes + entry.bytes <= inactiveByteBudget {
+                retainedInactiveBytes += entry.bytes
+            } else {
+                cache.removeValue(forKey: entry.key)
+                removedBytes += entry.bytes
+            }
+        }
+        residentByteCount = max(0, residentByteCount - removedBytes)
         return max(0, previousCount - cache.count)
+    }
+
+    private static func byteCount(of image: CGImage) -> Int {
+        image.bytesPerRow * image.height
     }
 
     private func stabilityKey(for keys: Set<CacheKey>) -> String {
@@ -309,9 +392,24 @@ final class SubtitleTimelineStaticTextSurfaceCache: ObservableObject {
 
     private struct CachedSurface {
         let surface: SegmentTimelineStaticTextCompositedSurface
+        let byteCount: Int
+        var lastUseTick: UInt64
     }
 
     private var cache: [CacheKey: CachedSurface] = [:]
+    private let inactiveByteBudget: Int
+    private var useTick: UInt64 = 0
+    /// Bytes currently held by this cache (active + retained inactive).
+    /// Measurement input only; not part of any render decision.
+    private(set) var residentByteCount = 0
+    var residentEntryCount: Int { cache.count }
+
+    init(
+        inactiveByteBudget: Int = SubtitleTimelineStaticRasterRetentionPolicy
+            .inactivePageByteBudget
+    ) {
+        self.inactiveByteBudget = max(0, inactiveByteBudget)
+    }
 
     func resolveSurfaces(
         tiles: [SegmentTimelineStaticTextRasterTile],
@@ -319,6 +417,7 @@ final class SubtitleTimelineStaticTextSurfaceCache: ObservableObject {
     ) -> SubtitleTimelineStaticTextSurfaceResolution {
         guard !tiles.isEmpty else {
             cache.removeAll(keepingCapacity: true)
+            residentByteCount = 0
             return SubtitleTimelineStaticTextSurfaceResolution(
                 surfaces: [],
                 sourceTileCount: 0,
@@ -349,6 +448,8 @@ final class SubtitleTimelineStaticTextSurfaceCache: ObservableObject {
         var missCount = 0
         var rebuildCount = 0
         var fallbackRenderCount = 0
+        useTick &+= 1
+        let tick = useTick
 
         for pageIndex in pages.keys.sorted() {
             let pageTiles = (pages[pageIndex] ?? []).sorted { lhs, rhs in
@@ -373,6 +474,9 @@ final class SubtitleTimelineStaticTextSurfaceCache: ObservableObject {
                     hit: true
                 )
                 hitCount += 1
+                if inactiveByteBudget > 0 {
+                    cache[key]?.lastUseTick = tick
+                }
                 surfaces.append(cached.surface)
                 continue
             }
@@ -397,7 +501,13 @@ final class SubtitleTimelineStaticTextSurfaceCache: ObservableObject {
             )
             missCount += 1
             rebuildCount += 1
-            cache[key] = CachedSurface(surface: surface)
+            let cachedSurface = CachedSurface(
+                surface: surface,
+                byteCount: surface.cgImage.bytesPerRow * surface.cgImage.height,
+                lastUseTick: tick
+            )
+            cache[key] = cachedSurface
+            residentByteCount += cachedSurface.byteCount
             surfaces.append(surface)
         }
 
@@ -487,7 +597,38 @@ final class SubtitleTimelineStaticTextSurfaceCache: ObservableObject {
 
     private func retainOnly(_ activeKeys: Set<CacheKey>) -> Int {
         let previousCount = cache.count
-        cache = cache.filter { activeKeys.contains($0.key) }
+        guard inactiveByteBudget > 0 else {
+            var removedBytes = 0
+            cache = cache.filter { key, cached in
+                guard activeKeys.contains(key) else {
+                    removedBytes += cached.byteCount
+                    return false
+                }
+                return true
+            }
+            residentByteCount = max(0, residentByteCount - removedBytes)
+            return max(0, previousCount - cache.count)
+        }
+
+        // Budgeted LRU: active pages are never dropped; inactive pages
+        // survive most-recently-used first until the byte budget is spent.
+        var inactive: [(key: CacheKey, tick: UInt64, bytes: Int)] = []
+        for (key, cached) in cache where !activeKeys.contains(key) {
+            inactive.append((key, cached.lastUseTick, cached.byteCount))
+        }
+        guard !inactive.isEmpty else { return 0 }
+        inactive.sort { $0.tick > $1.tick }
+        var retainedInactiveBytes = 0
+        var removedBytes = 0
+        for entry in inactive {
+            if retainedInactiveBytes + entry.bytes <= inactiveByteBudget {
+                retainedInactiveBytes += entry.bytes
+            } else {
+                cache.removeValue(forKey: entry.key)
+                removedBytes += entry.bytes
+            }
+        }
+        residentByteCount = max(0, residentByteCount - removedBytes)
         return max(0, previousCount - cache.count)
     }
 
