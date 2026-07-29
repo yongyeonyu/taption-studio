@@ -72,13 +72,18 @@ final class TrackpadShuttleAudioPlayer: TrackpadShuttleAudioDriving {
         // shuttle's own frame advance (`TrackpadShuttleController.tick`) is
         // driven independently of this audio path and must keep moving the
         // picture even when the sound cannot start yet.
-        let item = player.currentItem
+        guard let item = player.currentItem, item.status == .readyToPlay else {
+            return
+        }
         let seekTime = FrameClockSync.cmTime(for: frame, fps: fps)
+        guard seekTime.isValid, seekTime.isNumeric else {
+            return
+        }
         // Only an actually audible shuttle touches the shared audio session, so
         // a silent (reverse or clamped) shuttle can never steal a record-mode
         // session from speech capture.
         AudioSessionManager.activatePlaybackSession()
-        item?.audioTimePitchAlgorithm = TrackpadShuttleAudioPolicy.pitchAlgorithm
+        item.audioTimePitchAlgorithm = TrackpadShuttleAudioPolicy.pitchAlgorithm
         disableVideoTracksIfPossible(on: player)
         // Seek and rate in ONE call: the sound is re-anchored to the shuttle's
         // own project frame at every speed change instead of free-running.
@@ -114,6 +119,7 @@ final class TrackpadShuttleAudioPlayer: TrackpadShuttleAudioDriving {
         item.audioTimePitchAlgorithm = TrackpadShuttleAudioPolicy.pitchAlgorithm
         let newPlayer = AVPlayer(playerItem: item)
         newPlayer.actionAtItemEnd = .pause
+        newPlayer.automaticallyWaitsToMinimizeStalling = false
         newPlayer.volume = VideoVolumeSynchronizationPolicy.normalizedPlayerVolume
         newPlayer.isMuted = false
         player = newPlayer
