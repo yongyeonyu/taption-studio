@@ -1,7 +1,7 @@
 # Taption development documents
 
-Sol uses a small core document set. Do not read the repository's historical Git
-content unless current code and current evidence are insufficient.
+A small core set. Do not read historical Git content unless current code and
+current evidence are insufficient.
 
 ## Default reading
 
@@ -15,6 +15,21 @@ content unless current code and current evidence are insufficient.
 
 This index is the eighth core document.
 
+## Owner track and device handoff
+
+These live at the repository root because two roles read them, not one:
+
+- [KPD_OWNER_DIRECTIVES.md](../KPD_OWNER_DIRECTIVES.md) — the owner's standing
+  contracts and every open decision. Contracts 1–16 there are the verdict basis
+  for timeline work; nothing in `docs/` overrides them.
+- [DEX_HANDOFF_PROMPT.md](../DEX_HANDOFF_PROMPT.md) — the physical-device
+  verification loop: what to install, what counts as evidence, what to collect.
+
+`handoff/` is the exchange folder for that loop (gitignored). `pending-tests.md`
+carries what each commit still needs from a device; `screenshot-requests.md`
+carries what needs to be seen rather than measured. A device cycle writes a
+dated folder there ending in `summary.md`.
+
 ## On-demand inputs
 
 `product_behavior/`, `speech_stt/`, `design/` and the
@@ -27,9 +42,15 @@ Dated run evidence and generated snapshots do not belong in `docs/`.
 
 ## History
 
-Handoffs, completed queues, agent packets and documentation snapshots are
-intentionally absent. Past release notes remain under `release_notes/` as the
-landing record. Use Git history only when a current issue requires historical
-investigation.
+Completed queues and documentation snapshots are intentionally absent. Past
+release notes remain under `release_notes/` as the landing record — they are
+history and are never pruned. Use Git history only when a current issue
+requires historical investigation.
 
-There is no delegation or handoff automation in the repository.
+## Reading these documents
+
+Treat every factual claim here as needing confirmation against current code
+before you act on it. Six separate items were found stale in a single day:
+work recorded as pending had already landed, counts were an order of magnitude
+off, and one described a regression that the current implementation cannot
+produce. Confirm the path, the symbol and the number, then proceed.

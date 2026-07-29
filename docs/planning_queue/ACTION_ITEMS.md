@@ -19,14 +19,12 @@ proof and logs in Git or `ios/Reports/`.
 - Every drag input frame must update the player, subtitle editor, subtitle and
   clip highlights, waveform and visible timeline content to one exact frame
   without waiting for release.
-- Build 634 physical UIKit touch logs disproved the automated model-route
-  result: changed targets `48100` and `48213` left the retained lanes at
-  frame `48097` until release. Build 637 is installed on the connected iPad
-  with ordinary physical pan routed through the live CALayer path and
-  per-input retained-frame diagnostics. The remaining acceptance gate is
-  direct owner touch at all zoom levels and in normal, software-keyboard and
-  external-keyboard edit modes; automated paired captures remain model-route
-  equivalent, not physical touch injection.
+- The drag path is device-confirmed: build 661 showed all four retained lanes
+  on one frame, and 665 closed the transport/open-restore case that had left
+  the lanes up to a second behind the video. What no automated run can supply
+  is physical touch — every lane in the harness is model-route equivalent, so
+  direct owner touch at all zoom levels, in normal, software-keyboard and
+  external-keyboard edit modes, remains the acceptance gate.
 - On build 645, visually confirm that an active subtitle-editor row remains on
   one exact vertical center through drag and final retained-surface handoff,
   while its timeline segment presents exactly one top-aligned text surface
@@ -52,21 +50,22 @@ proof and logs in Git or `ios/Reports/`.
   subtitle surfaces now on `main`. Any follow-up optimization must keep clip
   borders, subtitle text, selection highlights and fixed-center movement
   visible during every drag and playback frame.
-- Reduce and remeasure release-frame decoder settle separately from the
-  synchronous exact timeline/model commit. Two environment-free build 634
-  runs kept the 100% release request at `3.77–4.01 ms` and committed the exact
-  frame immediately, but a newly issued AVPlayer terminal decode completed at
-  `226.31–228.49 ms`, over the separate `100 ms` gate. Do not hide decoder
-  time inside the retained-timeline result or delay visible release-frame
-  synchronization until decode completion.
-- Run the release-seek priming A/B on the connected iPad. `AISS_RELEASE_SEEK_PRIMING=1`
-  pre-issues the exact predicted release frame when the drag decelerates or
-  dwells, so the terminal seek can reuse a finished decode; default off keeps
-  the existing route. Promote it only if the same lane run reports
-  `release_seek_priming_hit_count` above zero, `release_decoder_settle_ms`
-  below the `100 ms` gate on 0/50/100 %, unchanged exact release-frame commit
-  and no visible drag/preview regression. Report the hit rate, the route
-  distribution and settle p50/p95/max for flag on and off separately.
+- Release-frame decoder settle stays over the separate `100 ms` gate and is
+  still measured apart from the synchronous commit, which lands immediately.
+  Never hide decoder time inside the retained-timeline result or delay visible
+  release-frame synchronization until decode completes.
+- The 665/666 pair narrowed this to one branch rather than a magnitude. The
+  terminal route decides everything: `reused_completed_seek` completes in
+  `3.4 ms` with the main actor untouched, while `awaited_active_seek` takes
+  `168 ms` and holds the main actor for `165 ms`. Exactly one lane per run
+  falls into the slow branch. The open question is what makes
+  `terminalScrubCanReuseCompletedSeek` refuse — narrowing that condition, if it
+  can be shown safe against stale frames, is worth two orders of magnitude.
+- Do not read the priming flag as the primer firing. The sweep is
+  constant-velocity so `priming_issued` is legitimately zero; what the flag
+  changed between those two runs was which terminal route was taken. Keep the
+  flag fixed across cycles, or run both arms in one cycle — 665 and 666 differed
+  in it by accident and that alone confounded the comparison.
 - Recheck the 0% lane. Both build 634 environment-free runs kept synchronous
   input p95 at `0.35 ms`, but each observed one `14.41–14.47 ms` presentation
   interval. The repeated 50% and 100% lanes stayed within one 120 Hz display
@@ -153,31 +152,37 @@ proof and logs in Git or `ios/Reports/`.
 - Keep waveform work unchanged unless a distinguishing measurement contradicts
   the current result: its build 653 Metal encode-submit maximum was
   `0.1525 ms` in the representative-project session.
-- Repair playback proof for the retained-layer route. Build 653 advanced from
-  project frame 50778 to 51042, retained every subtitle text and applied 16
-  matching transforms, but both presentation acknowledgements remained false.
-  A passing gate requires the visible retained surface, not only the model
-  frame, to acknowledge the same presentation packet. Two facts are now
-  settled and must not be re-derived: `calayer_presentation_acknowledged` is a
-  hard-coded literal at every emit site and no code path can set it true, and
-  the playback gate's only failing term was the retained-transform count
-  (`16` against the required `120`) while frame delta, commit error, offset
-  delta, reverse and layer-mismatch all passed. The next physical run must
-  read `retained_subtitle_live_tick_call_count`,
-  `retained_subtitle_live_transform_count`,
-  `retained_subtitle_settle_transform_count` and
-  `retained_subtitle_unchanged_offset_skip_count` from the playback record,
-  plus the now-unsilenced single-lane `timeline_drag_surface_frame_sync`
-  record and the packet-stamped `presented_generation`/
-  `presented_generation_lag_max` waveform fields, and decide between "the
-  playing clock never reached the surface", "it reached the surface with a
-  constant sampled offset" and "only SwiftUI settle work moved it".
+- The three-way question about the playing clock is answered. On 665 and 666
+  the playback record reads 207 live ticks against 205 and 207 applied
+  transforms with zero settle transforms, so the clock reaches the surface on
+  its own and SwiftUI settle work is not what moves it. `content_translation`
+  is acknowledged; the CALayer acknowledgement is reported as *not
+  instrumented* rather than false, which is the honest state and no longer
+  reads as a failure.
+- What remains on that gate is one term. Build 666 recorded a single reverse
+  transform, attributed to the zoom-geometry write reaching playback and
+  narrowed away in the next build; the device has not yet confirmed the
+  narrowing. Require `retained_subtitle_transform_reverse_count = 0` with the
+  tick and transform counts still matching.
 - The five original XCUITest precondition repairs landed (660/661) and the
-  suite executes 9/9. Remaining harness preconditions are narrower: the trim
-  and retime handles report stale resident-page frames during physical
-  gestures (log lane materialization identity plus content offset at query
-  time to decide), and the keyboard lanes were blocked by the promoted scrub
-  surface swallowing accessibility — hidden in 663, physical re-run decides.
+  suite executes 9/9. Two narrower preconditions remain, and one blocker now
+  sits above both.
+- The trim/retime stale resident-page question has its instrument: a
+  debug-only probe reports the resident page's identity and build offset, the
+  live offset, the accessibility frame and the implied drift from a single
+  read, and its tests reproduce the reported `-5481.5` exactly from a page
+  5,499 pt ahead of live. The hypothesis is still unconfirmed — the device has
+  to read the verdict.
+- The keyboard lanes were blocked by the promoted scrub surface swallowing
+  accessibility, hidden in 663; a physical re-run decides.
+- **Above both: physical XCUITest cannot start.** Builds 664, 665 and 666 each
+  timed out enabling automation mode at 60.13 seconds — one hardcoded timeout
+  expiring cleanly, three times, with a fresh runner process each time. The
+  same iPad on the same OS build established automation mode in under half a
+  second earlier that day and ran for up to thirty-eight minutes, and DDI,
+  pairing and versions all check out. Note that `host-automation-mode.log`
+  describes the Mac, not the iPad — `automationmodetool` is a macOS binary, and
+  reading it as device state once sent this to the wrong owner.
 
 ### Performance
 
