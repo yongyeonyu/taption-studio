@@ -920,12 +920,23 @@ struct PlayheadInteractiveSliceOverlay: View {
             // "초록콩" remains visible whenever the current slice target is
             // actionable, but clip/subtitle selection no longer changes its
             // resting height: both start at the common playhead center.
+            //
+            // Owner: the red grip's shape change (circle / wide ellipse while
+            // shuttling / square while precise-scrubbing) applies here too.
+            // Same `gripShape` read from the same `knobModeStore` above — the
+            // two knobs can never disagree on shape at a given instant — only
+            // rescaled to the green bean's own resting diameter so the ratio
+            // (2.5x-wide ellipse, 1:1 square) stays identical to the red one.
             if showsRestingSelectionBean {
-                Circle()
+                let greenBeanSize = PlayheadKnobShapePolicy.size(
+                    for: gripShape,
+                    scaledToRestingDiameter: knobDiameter
+                )
+                gripShape.swiftUIShape
                     .fill(restingSelectionBeanAccent)
-                    .frame(width: knobDiameter, height: knobDiameter)
+                    .frame(width: greenBeanSize.width, height: greenBeanSize.height)
                     .overlay(
-                        Circle()
+                        gripShape.swiftUIShape
                             .stroke(editorInterfaceSettings.palette.chromeInk(0.86), lineWidth: 1)
                     )
                     .shadow(color: restingSelectionBeanAccent.opacity(0.5), radius: 6, y: 1)

@@ -59,6 +59,25 @@ nonisolated enum PlayheadKnobShapePolicy {
         }
     }
 
+    /// The same shape's size, rescaled to a knob whose resting (idle-circle)
+    /// diameter differs from the red grip's `restingDiameter` — e.g. the
+    /// green resting-selection bean, which is drawn at
+    /// `PlayheadVisualState.subtitleTrackMarkerDiameter` instead of 8pt.
+    ///
+    /// Both axes are multiplied by the same factor, so the shipped ratios
+    /// (2.5x-wide ellipse, 1:1 square) are identical to `size(for:)` — only
+    /// the overall scale changes. This keeps every playhead knob answering
+    /// to the one shape decision instead of each caller re-deriving its own
+    /// proportions.
+    static func size(
+        for shape: PlayheadKnobShape,
+        scaledToRestingDiameter targetRestingDiameter: CGFloat
+    ) -> CGSize {
+        let scale = targetRestingDiameter / restingDiameter
+        let base = size(for: shape)
+        return CGSize(width: base.width * scale, height: base.height * scale)
+    }
+
     /// Every non-idle shape is strictly wider than, or as wide as, the circle,
     /// so a mode change can never make the knob harder to see.
     static var everyModeShapeIsAtLeastAsLargeAsResting: Bool {

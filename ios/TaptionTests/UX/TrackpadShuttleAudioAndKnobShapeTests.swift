@@ -321,6 +321,105 @@ struct TrackpadShuttleAudioAndKnobShapeTests {
         #expect(!Self.codeOnly(end).contains("seek"))
     }
 
+    // MARK: - Crash 670: setRate preconditions must be checked before the call
+
+    @Test func preparedPlayerDisablesAutomaticStallWaiting() throws {
+        let source = try Self.source("Taption/UI/Release/TrackpadShuttleAudioPlayer.swift")
+        let preparedPlayer = try Self.slice(
+            source,
+            from: "    private func preparedPlayer() -> AVPlayer? {",
+            to: "    /// Audio-only by intent:"
+        )
+        // `-[AVPlayer setRate:time:atHostTime:]` throws an uncatchable ObjC
+        // exception unless this is false. It must be set on the player at
+        // construction, not conditionally, or a shuttle re-engagement can
+        // build a player that skips it.
+        #expect(preparedPlayer.contains("newPlayer.automaticallyWaitsToMinimizeStalling = false"))
+    }
+
+    @Test func setShuttleAudioGatesTheThrowingCallOnReadyToPlayAndAValidFiniteTime() throws {
+        let source = try Self.source("Taption/UI/Release/TrackpadShuttleAudioPlayer.swift")
+        let body = try Self.slice(
+            source,
+            from: "    func setShuttleAudio(rate: Double, frame: Int, fps: Double) {",
+            to: "    func endShuttleAudio() {"
+        )
+        #expect(body.contains("item.status == .readyToPlay"))
+        #expect(body.contains("seekTime.isValid"))
+        #expect(body.contains("seekTime.isNumeric"))
+        #expect(body.contains("player.setRate(playerRate"))
+        // The three preconditions must be verified BEFORE the call that can
+        // crash, not after — a guard placed below `setRate` catches nothing.
+        let readyGuard = try #require(body.range(of: "item.status == .readyToPlay"))
+        let validGuard = try #require(body.range(of: "seekTime.isValid"))
+        let theCall = try #require(body.range(of: "player.setRate(playerRate"))
+        #expect(readyGuard.lowerBound < theCall.lowerBound)
+        #expect(validGuard.lowerBound < theCall.lowerBound)
+    }
+
+    @MainActor
+    @Test func setShuttleAudioIsSilentRatherThanCrashingBeforeTheItemIsReady() {
+        // Right after `AVPlayerItem` construction its `status` is
+        // synchronously `.unknown` — regardless of whether the asset will
+        // ever load — which is exactly the window a fast double-tap
+        // engagement raced in crash 670. This exercises the REAL guarded
+        // path (no protocol fake for the AVFoundation boundary) and proves
+        // it returns instead of throwing.
+        let player = TrackpadShuttleAudioPlayer.shared
+        let asset = AVURLAsset(url: URL(fileURLWithPath: "/dev/null"))
+        player.register(asset: asset)
+        let activationBefore = player.activationCount
+        let parkBefore = player.parkCount
+        player.setShuttleAudio(rate: 1, frame: 0, fps: 30)
+        // Not ready yet: no rate call issued, no crash, no park either (park
+        // is for the zero/negative-rate path, not this one).
+        #expect(player.activationCount == activationBefore)
+        #expect(player.parkCount == parkBefore)
+        player.register(asset: nil)
+    }
+
+    // MARK: - Green bean: same shape decision as the red grip
+
+    @Test func theGreenBeanReusesTheSameShapeStoreAsTheRedGrip() throws {
+        let overlay = try Self.source("Taption/UI/Release/TimelinePlayheadView.swift")
+        let greenBeanBlock = try Self.slice(
+            overlay,
+            from: "if showsRestingSelectionBean {",
+            to: ".zIndex(1.8)"
+        )
+        // Same store-resolved shape as the red grip ("빨콩"), not a second
+        // circle-only literal, and not a second store.
+        #expect(greenBeanBlock.contains("gripShape.swiftUIShape"))
+        #expect(greenBeanBlock.contains("scaledToRestingDiameter: knobDiameter"))
+        #expect(!greenBeanBlock.contains("Circle()"))
+        #expect(!greenBeanBlock.contains("TimelinePlayheadKnobModeStore.shared"))
+        // Only one store instance backs `gripShape` for the whole overlay.
+        #expect(overlay.contains("@ObservedObject private var knobModeStore = TimelinePlayheadKnobModeStore.shared"))
+        #expect(overlay.contains("let gripShape = knobModeStore.knobShape"))
+    }
+
+    @Test func scaledKnobSizeKeepsTheSameRatioAtAnyRestingDiameter() {
+        for shape in PlayheadKnobShape.allCases {
+            let base = PlayheadKnobShapePolicy.size(for: shape)
+            let targetDiameter: CGFloat = 14
+            let scaled = PlayheadKnobShapePolicy.size(
+                for: shape,
+                scaledToRestingDiameter: targetDiameter
+            )
+            let scale = targetDiameter / PlayheadKnobShapePolicy.restingDiameter
+            #expect(scaled.width == base.width * scale)
+            #expect(scaled.height == base.height * scale)
+            #expect(abs(scaled.width / scaled.height - base.width / base.height) < 0.000_001)
+        }
+        // Idle circle rescaled to the green bean's shipped diameter matches
+        // the old fixed `Circle()` render exactly: no visual regression at
+        // rest, only shuttling/precise-scrub now reshape it too.
+        #expect(
+            PlayheadKnobShapePolicy.size(for: .circle, scaledToRestingDiameter: 14)
+                == CGSize(width: 14, height: 14)
+        )
+    }
+
     // MARK: - Precise scrub: slower, and inverted with the setting
 
     @Test func preciseScrubIsSlowerThanItShippedWithoutBreakingTheDetent() throws {
