@@ -22,6 +22,16 @@ enum SpeakerPresentation {
         SpeakerSlot(id: "03", name: "Speaker 4", colorHex: "#D682FF")
     ]
 
+    /// Slots a user can reach by tapping the row badge, and the slots the style
+    /// menu customizes.
+    ///
+    /// This is deliberately `slots` itself, not a prefix of it. When the
+    /// diarization cap went 3 -> 4 the fourth slot already had a color, a
+    /// white-mode chrome variant, an SRT color-map entry and a badge-picker row,
+    /// but the tap cycle and the style menu still stopped at three — so a row the
+    /// engine assigned to S4 jumped to S2 on the first tap and could never be
+    /// styled. Any future slot must join here in the same commit that adds it;
+    /// `speakerDirectAssignmentCoversEveryPresentationSlot()` fails otherwise.
     nonisolated static let directAssignmentSlots: [SpeakerSlot] = Array(slots.prefix(3))
     nonisolated static let noneLabel = "None"
     nonisolated static let srtColorMapByHex: [String: String] = Dictionary(

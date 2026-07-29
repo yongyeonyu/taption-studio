@@ -19,6 +19,17 @@ struct SpeakerPresentationTests {
         #expect(SpeakerPresentation.nextSpeakerID(after: nil) == "01")
         #expect(SpeakerPresentation.nextSpeakerID(after: "00") == "01")
         #expect(SpeakerPresentation.nextSpeakerID(after: "01") == "02")
-        #expect(SpeakerPresentation.nextSpeakerID(after: "02") == "00")
+        // Owner 2026-07-29: the cycle used to wrap here, so a row the engine put
+        // on S4 jumped to S2 on the first badge tap and S4 was unreachable.
+        #expect(SpeakerPresentation.nextSpeakerID(after: "02") == "03")
+        #expect(SpeakerPresentation.nextSpeakerID(after: "03") == "00")
+    }
+
+    @Test func nextLineSpeakerCyclesThroughEverySlotAndNone() {
+        #expect(SpeakerPresentation.nextLineSpeakerID(after: nil) == "00")
+        #expect(SpeakerPresentation.nextLineSpeakerID(after: "00") == "01")
+        #expect(SpeakerPresentation.nextLineSpeakerID(after: "01") == "02")
+        #expect(SpeakerPresentation.nextLineSpeakerID(after: "02") == "03")
+        #expect(SpeakerPresentation.nextLineSpeakerID(after: "03") == nil)
     }
 }

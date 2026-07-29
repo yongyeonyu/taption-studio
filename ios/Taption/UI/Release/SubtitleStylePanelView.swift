@@ -24,6 +24,15 @@ struct SubtitleStylePopupView: View {
     let onApply: (SubtitleStyleSettings) -> Void
     let onLoadUserDefault: () -> SubtitleStyleSettings
     let onSaveUserDefault: (SubtitleStyleSettings) -> Void
+    /// 화자 목소리 학습 (owner 2026-07-29): the remembered-voice engine, its
+    /// project-bundle store and its forget action already existed, but the only
+    /// way to reach them was 설정 > 음성. The owner asked for the same control
+    /// inside 자막 > 화자, so this popup reads and writes the editor-interface
+    /// gate instead of owning any state of its own.
+    let isSpeakerRecognitionEnabled: Bool
+    let isSpeakerLearningEnabled: Bool
+    let onSetSpeakerLearningEnabled: (Bool) -> Void
+    let onForgetLearnedSpeakerVoices: () -> Void
 
     @State var draft: SubtitleStyleSettings
     @State var selectedTab: StyleTab = .text
@@ -66,7 +75,11 @@ struct SubtitleStylePopupView: View {
         onChange: @escaping (SubtitleStyleSettings) -> Void = { _ in },
         onApply: @escaping (SubtitleStyleSettings) -> Void,
         onLoadUserDefault: @escaping () -> SubtitleStyleSettings = { .desktopDefault },
-        onSaveUserDefault: @escaping (SubtitleStyleSettings) -> Void = { _ in }
+        onSaveUserDefault: @escaping (SubtitleStyleSettings) -> Void = { _ in },
+        isSpeakerRecognitionEnabled: Bool = false,
+        isSpeakerLearningEnabled: Bool = false,
+        onSetSpeakerLearningEnabled: @escaping (Bool) -> Void = { _ in },
+        onForgetLearnedSpeakerVoices: @escaping () -> Void = {}
     ) {
         self.settings = settings
         self.isPremiumActive = isPremiumActive
@@ -89,6 +102,10 @@ struct SubtitleStylePopupView: View {
         self.onApply = onApply
         self.onLoadUserDefault = onLoadUserDefault
         self.onSaveUserDefault = onSaveUserDefault
+        self.isSpeakerRecognitionEnabled = isSpeakerRecognitionEnabled
+        self.isSpeakerLearningEnabled = isSpeakerLearningEnabled
+        self.onSetSpeakerLearningEnabled = onSetSpeakerLearningEnabled
+        self.onForgetLearnedSpeakerVoices = onForgetLearnedSpeakerVoices
         _draft = State(initialValue: settings.normalized)
         let initialVideoWidth = max(Int(currentVideoResolution.width.rounded()), 0)
         let initialWidthSelection: SubtitleVideoExportWidthSelection
@@ -204,7 +221,7 @@ struct SubtitleStylePopupView: View {
                 }
             }
             .background {
-                EditorChromePalette.darkPopupSurface
+                editorInterfaceSettings.palette.floatingPopupSurface
                     .overlay {
                         Color.clear
                             .accessibilityElement(children: .ignore)
@@ -240,7 +257,7 @@ struct SubtitleStylePopupView: View {
                     VStack(spacing: 20) {
                         Text(uiText("Save changes?"))
                             .font(.system(size: 16, weight: .bold))
-                            .foregroundStyle(Color.white)
+                            .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
 
                         Button(action: {
                             onSaveUserDefault(draft.normalized)
@@ -250,7 +267,7 @@ struct SubtitleStylePopupView: View {
                         }) {
                             Text(uiText("Save"))
                                 .font(.system(size: 14, weight: .bold))
-                                .foregroundStyle(Color.black)
+                                .foregroundStyle(editorInterfaceSettings.palette.accentOnPrimary)
                                 .frame(maxWidth: .infinity)
                                 .frame(height: 38)
                                 .background(editorInterfaceSettings.palette.accentPrimary)
@@ -259,8 +276,8 @@ struct SubtitleStylePopupView: View {
                     }
                     .padding(20)
                     .frame(width: 240)
-                    .background(Color(red: 0.08, green: 0.09, blue: 0.11))
-                    .border(Color.white.opacity(0.12), width: 1)
+                    .background(editorInterfaceSettings.palette.floatingPopupSurface(replacingDark: Color(red: 0.08, green: 0.09, blue: 0.11)))
+                    .border(editorInterfaceSettings.palette.chromeOutline(0.12), width: 1)
                     .shadow(color: Color.black.opacity(0.5), radius: 12, x: 0, y: 6)
                 }
                 .zIndex(100)
@@ -296,7 +313,7 @@ struct SubtitleStylePopupView: View {
         HStack {
             Text(uiText(AppUIStrings.subtitleStyleTitle))
                 .font(.system(size: 18, weight: .bold))
-                .foregroundStyle(Color.white)
+                .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
             Spacer()
         }
     }
@@ -313,11 +330,11 @@ struct SubtitleStylePopupView: View {
         }
         .buttonStyle(.plain)
         .font(.system(size: 12, weight: .bold))
-        .foregroundStyle(Color.white.opacity(0.86))
+        .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.86))
         .frame(height: 34)
         .padding(.horizontal, 12)
-        .background(Color.white.opacity(0.05))
-        .overlay(Rectangle().stroke(Color.white.opacity(0.16), lineWidth: 1))
+        .background(editorInterfaceSettings.palette.chromeWash(0.05))
+        .overlay(Rectangle().stroke(editorInterfaceSettings.palette.chromeOutline(0.16), lineWidth: 1))
         .accessibilityIdentifier("button.subtitle_style.presets")
     }
 
@@ -337,21 +354,21 @@ struct SubtitleStylePopupView: View {
                 .foregroundStyle(
                     selectedTab == tab
                         ? editorInterfaceSettings.palette.accentOnPrimary
-                        : Color.white.opacity(0.78)
+                        : editorInterfaceSettings.palette.chromeInk(0.78)
                 )
                 .frame(maxWidth: .infinity)
                 .frame(height: 34)
                 .background(
                     selectedTab == tab
                         ? editorInterfaceSettings.palette.accentPrimaryStrongFill
-                        : Color.white.opacity(0.035)
+                        : editorInterfaceSettings.palette.chromeWash(0.035)
                 )
                 .overlay(
                     Rectangle()
                         .stroke(
                             selectedTab == tab
                                 ? editorInterfaceSettings.palette.accentPrimaryBorder
-                                : Color.white.opacity(0.14),
+                                : editorInterfaceSettings.palette.chromeOutline(0.14),
                             lineWidth: 1
                         )
                 )
@@ -447,7 +464,7 @@ struct SubtitleStylePopupView: View {
                             } label: {
                                 SpeakerPalette.color(hex: hex)
                                     .frame(width: 28, height: 28)
-                                    .overlay(Rectangle().stroke(Color.white.opacity(selection.wrappedValue.uppercased() == hex.uppercased() ? 0.92 : 0.22), lineWidth: selection.wrappedValue.uppercased() == hex.uppercased() ? 2 : 1))
+                                    .overlay(Rectangle().stroke(editorInterfaceSettings.palette.chromeOutline(selection.wrappedValue.uppercased() == hex.uppercased() ? 0.92 : 0.22), lineWidth: selection.wrappedValue.uppercased() == hex.uppercased() ? 2 : 1))
                             }
                             .buttonStyle(.plain)
                             .accessibilityIdentifier("button.subtitle_style.color.\(hex.replacingOccurrences(of: "#", with: ""))")
@@ -476,7 +493,7 @@ struct SubtitleStylePopupView: View {
         HStack(spacing: 12) {
             Text(title)
                 .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                .foregroundStyle(Color.white.opacity(0.62))
+                .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.62))
                 .frame(width: horizontalSizeClass == .compact ? 112 : 170, alignment: .leading)
             content()
             Spacer(minLength: 0)
@@ -492,10 +509,10 @@ struct SubtitleStylePopupView: View {
             }
             .buttonStyle(.plain)
             .font(.system(size: 13, weight: .bold))
-            .foregroundStyle(Color.white.opacity(0.8))
+            .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.8))
             .frame(height: 34)
             .padding(.horizontal, 14)
-            .overlay(Rectangle().stroke(Color.white.opacity(0.14), lineWidth: 1))
+            .overlay(Rectangle().stroke(editorInterfaceSettings.palette.chromeOutline(0.14), lineWidth: 1))
             .accessibilityIdentifier("button.subtitle_style.reset")
 
             Button(uiText(key: "subtitle_style.save_as_default", source: AppUIStrings.subtitleStyleLoadUserDefaultTitle)) {
@@ -503,10 +520,10 @@ struct SubtitleStylePopupView: View {
             }
             .buttonStyle(.plain)
             .font(.system(size: 13, weight: .bold))
-            .foregroundStyle(Color.white.opacity(0.8))
+            .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.8))
             .frame(height: 34)
             .padding(.horizontal, 14)
-            .overlay(Rectangle().stroke(Color.white.opacity(0.14), lineWidth: 1))
+            .overlay(Rectangle().stroke(editorInterfaceSettings.palette.chromeOutline(0.14), lineWidth: 1))
             .accessibilityIdentifier("button.subtitle_style.load")
 
             Button(uiText(key: "subtitle_style.move_right", source: AppUIStrings.subtitleStyleSaveTitle)) {
@@ -514,11 +531,11 @@ struct SubtitleStylePopupView: View {
             }
             .buttonStyle(.plain)
             .font(.system(size: 13, weight: .bold))
-            .foregroundStyle(Color.white.opacity(0.86))
+            .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.86))
             .frame(height: 34)
             .padding(.horizontal, 14)
-            .background(Color.white.opacity(0.045))
-            .overlay(Rectangle().stroke(Color.white.opacity(0.16), lineWidth: 1))
+            .background(editorInterfaceSettings.palette.chromeWash(0.045))
+            .overlay(Rectangle().stroke(editorInterfaceSettings.palette.chromeOutline(0.16), lineWidth: 1))
             .accessibilityIdentifier("button.subtitle_style.save_user_default")
 
             Spacer()
@@ -631,15 +648,15 @@ struct SubtitleStylePopupView: View {
                 }
                 .buttonStyle(.plain)
                 .font(.system(size: 15, weight: .bold, design: .monospaced))
-                .foregroundStyle(Color.white)
+                .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
                 .frame(width: 34, height: 30)
-                .overlay(Rectangle().stroke(Color.white.opacity(0.16), lineWidth: 1))
+                .overlay(Rectangle().stroke(editorInterfaceSettings.palette.chromeOutline(0.16), lineWidth: 1))
 
                 Text(valueLabel?(value.wrappedValue) ?? "\(value.wrappedValue)")
                     .font(.system(size: 13, weight: .bold, design: .monospaced))
                     .foregroundStyle(editorInterfaceSettings.palette.accentPrimary.opacity(0.9))
                     .frame(width: 46, height: 30)
-                    .background(Color.white.opacity(0.035))
+                    .background(editorInterfaceSettings.palette.chromeWash(0.035))
                     .overlay(Rectangle().stroke(editorInterfaceSettings.palette.accentPrimary.opacity(0.18), lineWidth: 1))
 
                 Button("+") {
@@ -647,9 +664,9 @@ struct SubtitleStylePopupView: View {
                 }
                 .buttonStyle(.plain)
                 .font(.system(size: 15, weight: .bold, design: .monospaced))
-                .foregroundStyle(Color.white)
+                .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
                 .frame(width: 34, height: 30)
-                .overlay(Rectangle().stroke(Color.white.opacity(0.16), lineWidth: 1))
+                .overlay(Rectangle().stroke(editorInterfaceSettings.palette.chromeOutline(0.16), lineWidth: 1))
             }
         }
     }
@@ -665,7 +682,7 @@ struct SubtitleStylePopupView: View {
             HStack(spacing: 8) {
                 Text("\(range.lowerBound)")
                     .font(.system(size: 10))
-                    .foregroundStyle(Color.white.opacity(0.5))
+                    .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.5))
 
                 Slider(
                     value: Binding<Double>(
@@ -679,13 +696,13 @@ struct SubtitleStylePopupView: View {
 
                 Text("\(range.upperBound)")
                     .font(.system(size: 10))
-                    .foregroundStyle(Color.white.opacity(0.5))
+                    .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.5))
 
                 Text(valueLabel?(value.wrappedValue) ?? "\(value.wrappedValue)")
                     .font(.system(size: 13, weight: .bold, design: .monospaced))
                     .foregroundStyle(editorInterfaceSettings.palette.accentPrimary.opacity(0.9))
                     .frame(width: 46, height: 30)
-                    .background(Color.white.opacity(0.035))
+                    .background(editorInterfaceSettings.palette.chromeWash(0.035))
                     .overlay(Rectangle().stroke(editorInterfaceSettings.palette.accentPrimary.opacity(0.18), lineWidth: 1))
             }
         }
@@ -718,10 +735,10 @@ struct SubtitleStylePopupView: View {
         }
         .buttonStyle(.plain)
         .font(.system(size: 12, weight: .bold))
-        .foregroundStyle(draft.iconAlignmentMode == mode ? Color.black : Color.white.opacity(0.78))
+        .foregroundStyle(draft.iconAlignmentMode == mode ? editorInterfaceSettings.palette.accentOnPrimary : editorInterfaceSettings.palette.chromeInk(0.78))
         .frame(width: width, height: 30)
-        .background(draft.iconAlignmentMode == mode ? editorInterfaceSettings.palette.accentPrimaryStrongFill : Color.white.opacity(0.045))
-        .overlay(Rectangle().stroke(Color.white.opacity(0.14), lineWidth: 1))
+        .background(draft.iconAlignmentMode == mode ? editorInterfaceSettings.palette.accentPrimaryStrongFill : editorInterfaceSettings.palette.chromeWash(0.045))
+        .overlay(Rectangle().stroke(editorInterfaceSettings.palette.chromeOutline(0.14), lineWidth: 1))
         .accessibilityIdentifier("button.subtitle_style.icon_alignment.\(mode.rawValue)")
     }
 

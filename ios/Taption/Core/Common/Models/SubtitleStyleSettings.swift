@@ -127,18 +127,23 @@ nonisolated struct SubtitleStyleSettings: Equatable, Codable, Sendable {
         case speakerS1Prefix
         case speakerS2Prefix
         case speakerS3Prefix
+        case speakerS4Prefix
         case speakerS1ColorHex
         case speakerS2ColorHex
         case speakerS3ColorHex
+        case speakerS4ColorHex
         case speakerS1Image
         case speakerS2Image
         case speakerS3Image
+        case speakerS4Image
         case speakerS1AvatarShowsBorder
         case speakerS2AvatarShowsBorder
         case speakerS3AvatarShowsBorder
+        case speakerS4AvatarShowsBorder
         case speakerS1AvatarCropMode
         case speakerS2AvatarCropMode
         case speakerS3AvatarCropMode
+        case speakerS4AvatarCropMode
     }
 
     var fontFamily: String
@@ -166,18 +171,23 @@ nonisolated struct SubtitleStyleSettings: Equatable, Codable, Sendable {
     var speakerS1Prefix: String
     var speakerS2Prefix: String
     var speakerS3Prefix: String
+    var speakerS4Prefix: String
     var speakerS1ColorHex: String
     var speakerS2ColorHex: String
     var speakerS3ColorHex: String
+    var speakerS4ColorHex: String
     var speakerS1Image: String
     var speakerS2Image: String
     var speakerS3Image: String
+    var speakerS4Image: String
     var speakerS1AvatarShowsBorder: Bool
     var speakerS2AvatarShowsBorder: Bool
     var speakerS3AvatarShowsBorder: Bool
+    var speakerS4AvatarShowsBorder: Bool
     var speakerS1AvatarCropMode: SpeakerAvatarCropMode
     var speakerS2AvatarCropMode: SpeakerAvatarCropMode
     var speakerS3AvatarCropMode: SpeakerAvatarCropMode
+    var speakerS4AvatarCropMode: SpeakerAvatarCropMode
 
     init(
         fontFamily: String = SubtitleStyleFontCatalog.defaultFontFamily,
@@ -205,18 +215,23 @@ nonisolated struct SubtitleStyleSettings: Equatable, Codable, Sendable {
         speakerS1Prefix: String = "",
         speakerS2Prefix: String = "",
         speakerS3Prefix: String = "",
+        speakerS4Prefix: String = "",
         speakerS1ColorHex: String = "#579DFF",
         speakerS2ColorHex: String = "#75C76B",
         speakerS3ColorHex: String = "#FF9F2F",
+        speakerS4ColorHex: String = "#D682FF",
         speakerS1Image: String = "",
         speakerS2Image: String = "",
         speakerS3Image: String = "",
+        speakerS4Image: String = "",
         speakerS1AvatarShowsBorder: Bool = true,
         speakerS2AvatarShowsBorder: Bool = true,
         speakerS3AvatarShowsBorder: Bool = true,
+        speakerS4AvatarShowsBorder: Bool = true,
         speakerS1AvatarCropMode: SpeakerAvatarCropMode = .circle,
         speakerS2AvatarCropMode: SpeakerAvatarCropMode = .circle,
-        speakerS3AvatarCropMode: SpeakerAvatarCropMode = .circle
+        speakerS3AvatarCropMode: SpeakerAvatarCropMode = .circle,
+        speakerS4AvatarCropMode: SpeakerAvatarCropMode = .circle
     ) {
         self.fontFamily = fontFamily
         self.fontSize = fontSize
@@ -243,18 +258,23 @@ nonisolated struct SubtitleStyleSettings: Equatable, Codable, Sendable {
         self.speakerS1Prefix = speakerS1Prefix
         self.speakerS2Prefix = speakerS2Prefix
         self.speakerS3Prefix = speakerS3Prefix
+        self.speakerS4Prefix = speakerS4Prefix
         self.speakerS1ColorHex = speakerS1ColorHex
         self.speakerS2ColorHex = speakerS2ColorHex
         self.speakerS3ColorHex = speakerS3ColorHex
+        self.speakerS4ColorHex = speakerS4ColorHex
         self.speakerS1Image = speakerS1Image
         self.speakerS2Image = speakerS2Image
         self.speakerS3Image = speakerS3Image
+        self.speakerS4Image = speakerS4Image
         self.speakerS1AvatarShowsBorder = speakerS1AvatarShowsBorder
         self.speakerS2AvatarShowsBorder = speakerS2AvatarShowsBorder
         self.speakerS3AvatarShowsBorder = speakerS3AvatarShowsBorder
+        self.speakerS4AvatarShowsBorder = speakerS4AvatarShowsBorder
         self.speakerS1AvatarCropMode = speakerS1AvatarCropMode
         self.speakerS2AvatarCropMode = speakerS2AvatarCropMode
         self.speakerS3AvatarCropMode = speakerS3AvatarCropMode
+        self.speakerS4AvatarCropMode = speakerS4AvatarCropMode
     }
 
     nonisolated static let desktopDefault = SubtitleStyleSettings()
@@ -286,13 +306,16 @@ nonisolated struct SubtitleStyleSettings: Equatable, Codable, Sendable {
         copy.speakerS1ColorHex = Self.normalizedHex(speakerS1ColorHex, fallback: "#579DFF")
         copy.speakerS2ColorHex = Self.normalizedHex(speakerS2ColorHex, fallback: "#75C76B")
         copy.speakerS3ColorHex = Self.normalizedHex(speakerS3ColorHex, fallback: "#FF9F2F")
+        copy.speakerS4ColorHex = Self.normalizedHex(speakerS4ColorHex, fallback: "#D682FF")
         copy.fontFamily = SubtitleStyleFontCatalog.normalizedFamily(fontFamily)
         copy.speakerS1Prefix = speakerS1Prefix.trimmingCharacters(in: .whitespacesAndNewlines)
         copy.speakerS2Prefix = speakerS2Prefix.trimmingCharacters(in: .whitespacesAndNewlines)
         copy.speakerS3Prefix = speakerS3Prefix.trimmingCharacters(in: .whitespacesAndNewlines)
+        copy.speakerS4Prefix = speakerS4Prefix.trimmingCharacters(in: .whitespacesAndNewlines)
         copy.speakerS1Image = speakerS1Image.trimmingCharacters(in: .whitespacesAndNewlines)
         copy.speakerS2Image = speakerS2Image.trimmingCharacters(in: .whitespacesAndNewlines)
         copy.speakerS3Image = speakerS3Image.trimmingCharacters(in: .whitespacesAndNewlines)
+        copy.speakerS4Image = speakerS4Image.trimmingCharacters(in: .whitespacesAndNewlines)
         return copy
     }
 
@@ -322,6 +345,17 @@ nonisolated struct SubtitleStyleSettings: Equatable, Codable, Sendable {
         return "#\(raw)"
     }
 
+    /// Slot index of a stored speaker id, or `nil` for an unmapped/imported one.
+    ///
+    /// Every per-speaker lookup below routes through this instead of switching on
+    /// `"00"/"01"/"02"` literals. The literal switches were what silently left S4
+    /// out of prefixes, avatars, crop mode and border after the diarization cap
+    /// went 3 -> 4.
+    nonisolated static func slotIndex(forSpeakerID rawSpeaker: String?) -> Int? {
+        guard let id = SpeakerPresentation.normalizedID(rawSpeaker) else { return nil }
+        return SpeakerPresentation.slots.firstIndex { $0.id == id }
+    }
+
     nonisolated func speakerPrefix(for index: Int) -> String {
         switch index {
         case 0:
@@ -339,8 +373,10 @@ nonisolated struct SubtitleStyleSettings: Equatable, Codable, Sendable {
             return speakerS1Image
         case 1:
             return speakerS2Image
-        default:
+        case 2:
             return speakerS3Image
+        default:
+            return speakerS4Image
         }
     }
 
@@ -350,28 +386,38 @@ nonisolated struct SubtitleStyleSettings: Equatable, Codable, Sendable {
             return speakerS1ColorHex
         case 1:
             return speakerS2ColorHex
-        default:
+        case 2:
             return speakerS3ColorHex
+        default:
+            return speakerS4ColorHex
         }
     }
 
     nonisolated func speakerColorHex(forSpeakerID rawSpeaker: String?) -> String? {
-        switch SpeakerPresentation.normalizedID(rawSpeaker) {
-        case "00":
-            return speakerS1ColorHex
-        case "01":
-            return speakerS2ColorHex
-        case "02":
-            return speakerS3ColorHex
-        default:
+        guard let index = Self.slotIndex(forSpeakerID: rawSpeaker) else {
             return SpeakerPresentation.colorHex(for: rawSpeaker)
         }
+        return speakerColorHex(for: index)
     }
 
+    /// Color -> speaker id used when a plain SRT is reopened.
+    ///
+    /// Color is a lossy identity: two slots painted the same hex are literally
+    /// the same bytes in the file, and opening S4's customization makes a
+    /// collision (for example someone setting S1 to S4's default `#D682FF`) much
+    /// easier to hit. This map therefore resolves collisions **deterministically
+    /// in favour of the lowest slot index**, and a user-chosen color always beats
+    /// a built-in default. Without the rule the winner depended on dictionary
+    /// insertion order, so the same SRT could reopen as S1 today and S4 after an
+    /// unrelated refactor. Speaker identity survives exactly — not by color —
+    /// whenever the `SubtitleMetadataSidecar` travels with the SRT.
     nonisolated var srtColorMapByHex: [String: String] {
-        var values = SpeakerPresentation.srtColorMapByHex
-        for (index, slot) in SpeakerPresentation.directAssignmentSlots.enumerated() {
+        var values: [String: String] = [:]
+        for (index, slot) in SpeakerPresentation.slots.enumerated() {
             values[SRTSpeakerColorCodec.normalizedColorHex(speakerColorHex(for: index))] = slot.id
+        }
+        for (hex, id) in SpeakerPresentation.srtColorMapByHex where values[hex] == nil {
+            values[hex] = id
         }
         return values
     }
@@ -382,8 +428,10 @@ nonisolated struct SubtitleStyleSettings: Equatable, Codable, Sendable {
             return speakerS1AvatarCropMode
         case 1:
             return speakerS2AvatarCropMode
-        default:
+        case 2:
             return speakerS3AvatarCropMode
+        default:
+            return speakerS4AvatarCropMode
         }
     }
 
@@ -393,8 +441,10 @@ nonisolated struct SubtitleStyleSettings: Equatable, Codable, Sendable {
             speakerS1Prefix = value
         case 1:
             speakerS2Prefix = value
-        default:
+        case 2:
             speakerS3Prefix = value
+        default:
+            speakerS4Prefix = value
         }
     }
 
@@ -404,8 +454,10 @@ nonisolated struct SubtitleStyleSettings: Equatable, Codable, Sendable {
             speakerS1Image = value
         case 1:
             speakerS2Image = value
-        default:
+        case 2:
             speakerS3Image = value
+        default:
+            speakerS4Image = value
         }
     }
 
@@ -415,8 +467,10 @@ nonisolated struct SubtitleStyleSettings: Equatable, Codable, Sendable {
             speakerS1ColorHex = value
         case 1:
             speakerS2ColorHex = value
-        default:
+        case 2:
             speakerS3ColorHex = value
+        default:
+            speakerS4ColorHex = value
         }
     }
 
@@ -426,8 +480,10 @@ nonisolated struct SubtitleStyleSettings: Equatable, Codable, Sendable {
             speakerS1AvatarCropMode = value
         case 1:
             speakerS2AvatarCropMode = value
-        default:
+        case 2:
             speakerS3AvatarCropMode = value
+        default:
+            speakerS4AvatarCropMode = value
         }
     }
 
@@ -437,8 +493,10 @@ nonisolated struct SubtitleStyleSettings: Equatable, Codable, Sendable {
             return speakerS1AvatarShowsBorder
         case 1:
             return speakerS2AvatarShowsBorder
-        default:
+        case 2:
             return speakerS3AvatarShowsBorder
+        default:
+            return speakerS4AvatarShowsBorder
         }
     }
 
@@ -448,8 +506,29 @@ nonisolated struct SubtitleStyleSettings: Equatable, Codable, Sendable {
             speakerS1AvatarShowsBorder = value
         case 1:
             speakerS2AvatarShowsBorder = value
-        default:
+        case 2:
             speakerS3AvatarShowsBorder = value
+        default:
+            speakerS4AvatarShowsBorder = value
+        }
+    }
+
+    /// Two or more slots resolve to the same SRT color.
+    ///
+    /// Not an error — the app keeps working and `srtColorMapByHex` stays
+    /// deterministic — but a plain SRT physically cannot distinguish the slots,
+    /// so the speaker menu warns instead of silently losing one on reopen.
+    nonisolated var hasDuplicateSpeakerColors: Bool {
+        let hexes = SpeakerPresentation.slots.indices.map {
+            SRTSpeakerColorCodec.normalizedColorHex(speakerColorHex(for: $0))
+        }
+        return Set(hexes).count != hexes.count
+    }
+
+    /// True when any presentation slot carries a user-set prefix or avatar.
+    nonisolated var hasSpeakerAppearanceCustomization: Bool {
+        SpeakerPresentation.slots.indices.contains { index in
+            !speakerPrefix(for: index).isEmpty || !speakerImage(for: index).isEmpty
         }
     }
 
@@ -481,18 +560,23 @@ nonisolated struct SubtitleStyleSettings: Equatable, Codable, Sendable {
             speakerS1Prefix: try container.decodeIfPresent(String.self, forKey: .speakerS1Prefix) ?? "",
             speakerS2Prefix: try container.decodeIfPresent(String.self, forKey: .speakerS2Prefix) ?? "",
             speakerS3Prefix: try container.decodeIfPresent(String.self, forKey: .speakerS3Prefix) ?? "",
+            speakerS4Prefix: try container.decodeIfPresent(String.self, forKey: .speakerS4Prefix) ?? "",
             speakerS1ColorHex: try container.decodeIfPresent(String.self, forKey: .speakerS1ColorHex) ?? "#579DFF",
             speakerS2ColorHex: try container.decodeIfPresent(String.self, forKey: .speakerS2ColorHex) ?? "#75C76B",
             speakerS3ColorHex: try container.decodeIfPresent(String.self, forKey: .speakerS3ColorHex) ?? "#FF9F2F",
+            speakerS4ColorHex: try container.decodeIfPresent(String.self, forKey: .speakerS4ColorHex) ?? "#D682FF",
             speakerS1Image: try container.decodeIfPresent(String.self, forKey: .speakerS1Image) ?? "",
             speakerS2Image: try container.decodeIfPresent(String.self, forKey: .speakerS2Image) ?? "",
             speakerS3Image: try container.decodeIfPresent(String.self, forKey: .speakerS3Image) ?? "",
+            speakerS4Image: try container.decodeIfPresent(String.self, forKey: .speakerS4Image) ?? "",
             speakerS1AvatarShowsBorder: try container.decodeIfPresent(Bool.self, forKey: .speakerS1AvatarShowsBorder) ?? true,
             speakerS2AvatarShowsBorder: try container.decodeIfPresent(Bool.self, forKey: .speakerS2AvatarShowsBorder) ?? true,
             speakerS3AvatarShowsBorder: try container.decodeIfPresent(Bool.self, forKey: .speakerS3AvatarShowsBorder) ?? true,
+            speakerS4AvatarShowsBorder: try container.decodeIfPresent(Bool.self, forKey: .speakerS4AvatarShowsBorder) ?? true,
             speakerS1AvatarCropMode: try container.decodeIfPresent(SpeakerAvatarCropMode.self, forKey: .speakerS1AvatarCropMode) ?? .circle,
             speakerS2AvatarCropMode: try container.decodeIfPresent(SpeakerAvatarCropMode.self, forKey: .speakerS2AvatarCropMode) ?? .circle,
-            speakerS3AvatarCropMode: try container.decodeIfPresent(SpeakerAvatarCropMode.self, forKey: .speakerS3AvatarCropMode) ?? .circle
+            speakerS3AvatarCropMode: try container.decodeIfPresent(SpeakerAvatarCropMode.self, forKey: .speakerS3AvatarCropMode) ?? .circle,
+            speakerS4AvatarCropMode: try container.decodeIfPresent(SpeakerAvatarCropMode.self, forKey: .speakerS4AvatarCropMode) ?? .circle
         )
     }
 
@@ -523,17 +607,22 @@ nonisolated struct SubtitleStyleSettings: Equatable, Codable, Sendable {
         try container.encode(speakerS1Prefix, forKey: .speakerS1Prefix)
         try container.encode(speakerS2Prefix, forKey: .speakerS2Prefix)
         try container.encode(speakerS3Prefix, forKey: .speakerS3Prefix)
+        try container.encode(speakerS4Prefix, forKey: .speakerS4Prefix)
         try container.encode(speakerS1ColorHex, forKey: .speakerS1ColorHex)
         try container.encode(speakerS2ColorHex, forKey: .speakerS2ColorHex)
         try container.encode(speakerS3ColorHex, forKey: .speakerS3ColorHex)
+        try container.encode(speakerS4ColorHex, forKey: .speakerS4ColorHex)
         try container.encode(speakerS1Image, forKey: .speakerS1Image)
         try container.encode(speakerS2Image, forKey: .speakerS2Image)
         try container.encode(speakerS3Image, forKey: .speakerS3Image)
+        try container.encode(speakerS4Image, forKey: .speakerS4Image)
         try container.encode(speakerS1AvatarShowsBorder, forKey: .speakerS1AvatarShowsBorder)
         try container.encode(speakerS2AvatarShowsBorder, forKey: .speakerS2AvatarShowsBorder)
         try container.encode(speakerS3AvatarShowsBorder, forKey: .speakerS3AvatarShowsBorder)
+        try container.encode(speakerS4AvatarShowsBorder, forKey: .speakerS4AvatarShowsBorder)
         try container.encode(speakerS1AvatarCropMode, forKey: .speakerS1AvatarCropMode)
         try container.encode(speakerS2AvatarCropMode, forKey: .speakerS2AvatarCropMode)
         try container.encode(speakerS3AvatarCropMode, forKey: .speakerS3AvatarCropMode)
+        try container.encode(speakerS4AvatarCropMode, forKey: .speakerS4AvatarCropMode)
     }
 }

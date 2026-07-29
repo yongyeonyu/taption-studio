@@ -19,14 +19,14 @@ extension SubtitleStylePopupView {
                 HStack {
                     Text(uiText("Style Presets"))
                         .font(.system(size: 16, weight: .bold))
-                        .foregroundStyle(Color.white)
+                        .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
                     Spacer()
                     Button(uiText("Done")) {
                         isPresetOverlayPresented = false
                     }
                     .buttonStyle(.plain)
                     .font(.system(size: 12, weight: .bold))
-                    .foregroundStyle(Color.black)
+                    .foregroundStyle(editorInterfaceSettings.palette.accentOnPrimary)
                     .frame(height: 30)
                     .padding(.horizontal, 12)
                     .background(editorInterfaceSettings.palette.accentPrimaryStrongFill)
@@ -44,7 +44,7 @@ extension SubtitleStylePopupView {
                 if presets.isEmpty {
                     Text(uiText("Save the current style as a preset to reuse it later. Tap a preset to apply it."))
                         .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(Color.white.opacity(0.6))
+                        .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.6))
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.top, 4)
                 } else {
@@ -80,11 +80,11 @@ extension SubtitleStylePopupView {
             TextField(uiText("Preset name"), text: $presetNameDraft)
                 .textFieldStyle(.plain)
                 .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(Color.white)
+                .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
                 .padding(.horizontal, 10)
                 .frame(height: 32)
-                .background(Color.white.opacity(0.05))
-                .overlay(Rectangle().stroke(Color.white.opacity(0.16), lineWidth: 1))
+                .background(editorInterfaceSettings.palette.chromeWash(0.05))
+                .overlay(Rectangle().stroke(editorInterfaceSettings.palette.chromeOutline(0.16), lineWidth: 1))
                 .submitLabel(.done)
                 .onSubmit { saveCurrentStyleAsPreset() }
                 .accessibilityIdentifier("field.subtitle_style.presets.name")
@@ -94,7 +94,7 @@ extension SubtitleStylePopupView {
             }
             .buttonStyle(.plain)
             .font(.system(size: 12, weight: .bold))
-            .foregroundStyle(Color.black)
+            .foregroundStyle(editorInterfaceSettings.palette.accentOnPrimary)
             .frame(height: 32)
             .padding(.horizontal, 14)
             .background(editorInterfaceSettings.palette.accentPrimaryStrongFill)
@@ -110,7 +110,7 @@ extension SubtitleStylePopupView {
                 HStack(spacing: 8) {
                     Text(preset.name)
                         .font(.system(size: 12, weight: .bold))
-                        .foregroundStyle(Color.white)
+                        .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
                         .lineLimit(1)
                     Spacer(minLength: 0)
                     Text(uiText("Apply"))
@@ -120,8 +120,8 @@ extension SubtitleStylePopupView {
                 .padding(.horizontal, 12)
                 .frame(height: 34)
                 .frame(maxWidth: .infinity)
-                .background(Color.white.opacity(0.045))
-                .overlay(Rectangle().stroke(Color.white.opacity(0.14), lineWidth: 1))
+                .background(editorInterfaceSettings.palette.chromeWash(0.045))
+                .overlay(Rectangle().stroke(editorInterfaceSettings.palette.chromeOutline(0.14), lineWidth: 1))
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -132,9 +132,9 @@ extension SubtitleStylePopupView {
             } label: {
                 Image(systemName: "trash")
                     .font(.system(size: 12, weight: .bold))
-                    .foregroundStyle(Color.white.opacity(0.72))
+                    .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.72))
                     .frame(width: 34, height: 34)
-                    .overlay(Rectangle().stroke(Color.white.opacity(0.14), lineWidth: 1))
+                    .overlay(Rectangle().stroke(editorInterfaceSettings.palette.chromeOutline(0.14), lineWidth: 1))
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)

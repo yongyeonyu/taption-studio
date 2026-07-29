@@ -6,7 +6,7 @@ extension SubtitleStylePopupView {
         VStack(alignment: .leading, spacing: 10) {
             Toggle(uiText(AppUIStrings.subtitleStyleBackgroundTitle), isOn: $draft.isBackgroundEnabled)
                 .toggleStyle(.switch)
-                .foregroundStyle(Color.white.opacity(0.86))
+                .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.86))
             colorSelector(
                 title: uiText(AppUIStrings.subtitleStyleBackgroundColorTitle),
                 selection: $draft.backgroundColorHex,
@@ -77,16 +77,16 @@ extension SubtitleStylePopupView {
         .font(.system(size: 12, weight: .bold))
         .foregroundStyle(
             draft.backgroundWidthMode == mode
-                ? Color.black
-                : Color.white.opacity(0.78)
+                ? editorInterfaceSettings.palette.accentOnPrimary
+                : editorInterfaceSettings.palette.chromeInk(0.78)
         )
         .frame(width: width, height: 30)
         .background(
             draft.backgroundWidthMode == mode
                 ? editorInterfaceSettings.palette.accentPrimaryStrongFill
-                : Color.white.opacity(0.045)
+                : editorInterfaceSettings.palette.chromeWash(0.045)
         )
-        .overlay(Rectangle().stroke(Color.white.opacity(0.14), lineWidth: 1))
+        .overlay(Rectangle().stroke(editorInterfaceSettings.palette.chromeOutline(0.14), lineWidth: 1))
         .accessibilityIdentifier("button.subtitle_style.background_width_mode.\(mode.rawValue)")
     }
 }

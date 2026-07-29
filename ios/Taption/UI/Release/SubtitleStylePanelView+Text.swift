@@ -18,7 +18,7 @@ extension SubtitleStylePopupView {
             )
             Toggle(uiText(AppUIStrings.subtitleStyleBoldTitle), isOn: $draft.isBold)
                 .toggleStyle(.switch)
-                .foregroundStyle(Color.white.opacity(0.86))
+                .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.86))
             colorSelector(
                 title: uiText(AppUIStrings.subtitleStyleTextColorTitle),
                 selection: $draft.textColorHex,
@@ -62,10 +62,10 @@ extension SubtitleStylePopupView {
                                 .font(.system(size: 10, weight: .black, design: .monospaced))
                         }
                         .font(.system(size: 12, weight: .bold))
-                        .foregroundStyle(Color.white.opacity(0.86))
+                        .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.86))
                         .frame(width: horizontalSizeClass == .compact ? 112 : 168, height: 30)
-                        .background(Color.white.opacity(0.045))
-                        .overlay(Rectangle().stroke(Color.white.opacity(0.14), lineWidth: 1))
+                        .background(editorInterfaceSettings.palette.chromeWash(0.045))
+                        .overlay(Rectangle().stroke(editorInterfaceSettings.palette.chromeOutline(0.14), lineWidth: 1))
                     }
                     .accessibilityIdentifier("button.subtitle_style.font_menu")
 
@@ -80,10 +80,10 @@ extension SubtitleStylePopupView {
                         } label: {
                             Text(uiText(AppUIStrings.subtitleStyleFontAddTitle))
                                 .font(.system(size: 12, weight: .bold))
-                                .foregroundStyle(isPremiumActive ? Color.black : Color.white.opacity(0.86))
+                                .foregroundStyle(isPremiumActive ? editorInterfaceSettings.palette.accentOnPrimary : editorInterfaceSettings.palette.chromeInk(0.86))
                                 .frame(width: 54, height: 30)
-                                .background(isPremiumActive ? editorInterfaceSettings.palette.accentPrimaryStrongFill : Color.white.opacity(0.045))
-                                .overlay(Rectangle().stroke(Color.white.opacity(0.14), lineWidth: 1))
+                                .background(isPremiumActive ? editorInterfaceSettings.palette.accentPrimaryStrongFill : editorInterfaceSettings.palette.chromeWash(0.045))
+                                .overlay(Rectangle().stroke(editorInterfaceSettings.palette.chromeOutline(0.14), lineWidth: 1))
                                 .overlay(alignment: .topTrailing) {
                                     if !isPremiumActive {
                                         PremiumCrownBadgeView(compact: true)
@@ -102,7 +102,7 @@ extension SubtitleStylePopupView {
                !customFontImportMessage.isEmpty {
                 Text(customFontImportMessage)
                     .font(.system(size: 11, weight: .medium))
-                    .foregroundStyle(Color.white.opacity(0.66))
+                    .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.66))
                     .padding(.leading, horizontalSizeClass == .compact ? 124 : 182)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
@@ -118,10 +118,10 @@ extension SubtitleStylePopupView {
                     }
                     .buttonStyle(.plain)
                     .font(.system(size: 12, weight: .bold))
-                    .foregroundStyle(draft.alignment == alignment ? Color.black : Color.white.opacity(0.78))
+                    .foregroundStyle(draft.alignment == alignment ? editorInterfaceSettings.palette.accentOnPrimary : editorInterfaceSettings.palette.chromeInk(0.78))
                     .frame(width: 70, height: 30)
-                    .background(draft.alignment == alignment ? editorInterfaceSettings.palette.accentPrimaryStrongFill : Color.white.opacity(0.045))
-                    .overlay(Rectangle().stroke(Color.white.opacity(0.14), lineWidth: 1))
+                    .background(draft.alignment == alignment ? editorInterfaceSettings.palette.accentPrimaryStrongFill : editorInterfaceSettings.palette.chromeWash(0.045))
+                    .overlay(Rectangle().stroke(editorInterfaceSettings.palette.chromeOutline(0.14), lineWidth: 1))
                     .accessibilityIdentifier("button.subtitle_style.align.\(alignment.rawValue)")
                 }
             }

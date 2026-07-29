@@ -13,12 +13,12 @@ extension SubtitleStylePopupView {
                             .foregroundStyle(editorInterfaceSettings.palette.accentPrimary)
                         Text(uiText(AppUIStrings.subtitleStyleSpeakerCustomizationTitle))
                             .font(.system(size: 15, weight: .bold))
-                            .foregroundStyle(Color.white)
+                            .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
                     }
 
                     Text(uiText(AppUIStrings.subtitleStyleSpeakerCustomizationDetail))
                         .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(Color.white.opacity(0.7))
+                        .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.7))
                         .multilineTextAlignment(.center)
                         .padding(.horizontal, 10)
                         .fixedSize(horizontal: false, vertical: true)
@@ -38,11 +38,14 @@ extension SubtitleStylePopupView {
                     .padding(.top, 6)
                 }
                 .padding(14)
-                .background(Color.white.opacity(0.03))
-                .overlay(RoundedRectangle(cornerRadius: 0).stroke(Color.white.opacity(0.12), lineWidth: 1))
+                .background(editorInterfaceSettings.palette.chromeWash(0.03))
+                .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.chromeOutline(0.12), lineWidth: 1))
                 .padding(.top, 4)
             } else {
                 VStack(alignment: .leading, spacing: 16) {
+                    // Every presentation slot, never a literal count: S4 shipped a
+                    // color and a badge-picker row while this list still stopped
+                    // at three, so S4 could not be customized at all.
                     ForEach(0..<3, id: \.self) { index in
                         let slot = SpeakerPresentation.slots[index]
                         let slotName = "S\(index + 1) (\(slot.name))"
@@ -60,7 +63,7 @@ extension SubtitleStylePopupView {
                             HStack(spacing: 12) {
                                 Text(uiText(AppUIStrings.subtitleStyleSpeakerPrefixTitle))
                                     .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                                    .foregroundStyle(Color.white.opacity(0.62))
+                                    .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.62))
                                     .frame(width: 50, alignment: .leading)
 
                                 TextField(uiText(AppUIStrings.subtitleStyleSpeakerPrefixPlaceholder(index + 1)), text: Binding(
@@ -69,17 +72,17 @@ extension SubtitleStylePopupView {
                                 ))
                                 .textFieldStyle(.plain)
                                 .font(.system(size: 12))
-                                .foregroundStyle(Color.white)
+                                .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
                                 .padding(.horizontal, 10)
                                 .frame(height: 30)
-                                .background(Color.white.opacity(0.045))
-                                .overlay(Rectangle().stroke(Color.white.opacity(0.14), lineWidth: 1))
+                                .background(editorInterfaceSettings.palette.chromeWash(0.045))
+                                .overlay(Rectangle().stroke(editorInterfaceSettings.palette.chromeOutline(0.14), lineWidth: 1))
                             }
 
                             HStack(spacing: 12) {
                                 Text(uiText(AppUIStrings.subtitleStyleSpeakerAvatarTitle))
                                     .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                                    .foregroundStyle(Color.white.opacity(0.62))
+                                    .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.62))
                                     .frame(width: 50, alignment: .leading)
 
                                 ScrollView(.horizontal, showsIndicators: false) {
@@ -103,7 +106,7 @@ extension SubtitleStylePopupView {
                             HStack(spacing: 8) {
                                 Text(uiText(AppUIStrings.subtitleStyleSpeakerAvatarFavoritesTitle))
                                     .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                                    .foregroundStyle(Color.white.opacity(0.62))
+                                    .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.62))
                                     .frame(width: 50, alignment: .leading)
 
                                 HStack(spacing: 8) {
@@ -112,11 +115,11 @@ extension SubtitleStylePopupView {
                                     }
                                     .buttonStyle(.plain)
                                     .font(.system(size: 11, weight: .bold))
-                                    .foregroundStyle(Color.white)
+                                    .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
                                     .frame(height: 28)
                                     .padding(.horizontal, 10)
-                                    .background(Color.white.opacity(0.045))
-                                    .overlay(Rectangle().stroke(Color.white.opacity(0.14), lineWidth: 1))
+                                    .background(editorInterfaceSettings.palette.chromeWash(0.045))
+                                    .overlay(Rectangle().stroke(editorInterfaceSettings.palette.chromeOutline(0.14), lineWidth: 1))
 
                                     Button(uiText(AppUIStrings.subtitleStyleSpeakerAvatarImportTitle)) {
                                         pendingAvatarImportSpeakerIndex = index
@@ -134,7 +137,7 @@ extension SubtitleStylePopupView {
                             HStack(spacing: 12) {
                                 Text(uiText(AppUIStrings.subtitleStyleSpeakerAvatarCropTitle))
                                     .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                                    .foregroundStyle(Color.white.opacity(0.62))
+                                    .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.62))
                                     .frame(width: 50, alignment: .leading)
 
                                 HStack(spacing: 6) {
@@ -154,7 +157,7 @@ extension SubtitleStylePopupView {
                             HStack(spacing: 12) {
                                 Text(uiText(AppUIStrings.subtitleStyleSpeakerAvatarBorderTitle))
                                     .font(.system(size: 11, weight: .semibold, design: .monospaced))
-                                    .foregroundStyle(Color.white.opacity(0.62))
+                                    .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.62))
                                     .frame(width: 50, alignment: .leading)
 
                                 HStack(spacing: 6) {
@@ -174,25 +177,38 @@ extension SubtitleStylePopupView {
                             if let avatarImportMessage, !avatarImportMessage.isEmpty {
                                 Text(avatarImportMessage)
                                     .font(.system(size: 11, weight: .medium))
-                                    .foregroundStyle(Color.white.opacity(0.66))
+                                    .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.66))
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     .padding(.top, 2)
                             }
                         }
                         .padding(10)
-                        .background(Color.white.opacity(0.015))
-                        .overlay(Rectangle().stroke(Color.white.opacity(0.06), lineWidth: 1))
+                        .background(editorInterfaceSettings.palette.chromeWash(0.015))
+                        .overlay(Rectangle().stroke(editorInterfaceSettings.palette.chromeOutline(0.06), lineWidth: 1))
+                        .accessibilityIdentifier("card.subtitle_style.speaker.\(slot.id)")
                     }
 
                     VStack(alignment: .leading, spacing: 10) {
                         Text(uiText(AppUIStrings.subtitleStyleSpeakerColorMappingTitle))
                             .font(.system(size: 13, weight: .bold))
-                            .foregroundStyle(Color.white)
+                            .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
 
                         Text(uiText(AppUIStrings.subtitleStyleSpeakerColorMappingDetail))
                             .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(Color.white.opacity(0.62))
+                            .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.62))
                             .fixedSize(horizontal: false, vertical: true)
+
+                        // Opening S4 for customization made a color clash easy to
+                        // reach (S1 set to S4's default violet, say). The map stays
+                        // deterministic, but a plain SRT still cannot carry both, so
+                        // say so instead of losing a speaker quietly on reopen.
+                        if draft.hasDuplicateSpeakerColors {
+                            Text(uiText(AppUIStrings.subtitleStyleSpeakerColorMappingDuplicateDetail))
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(editorInterfaceSettings.palette.accentWarning)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .accessibilityIdentifier("text.subtitle_style.speaker_color.duplicate_warning")
+                        }
 
                         VStack(alignment: .leading, spacing: 8) {
                             ForEach(Array(SpeakerPresentation.directAssignmentSlots.enumerated()), id: \.offset) { offset, slot in
@@ -205,12 +221,88 @@ extension SubtitleStylePopupView {
                             }
                         }
                         .padding(10)
-                        .background(Color.white.opacity(0.02))
-                        .overlay(Rectangle().stroke(Color.white.opacity(0.08), lineWidth: 1))
+                        .background(editorInterfaceSettings.palette.chromeWash(0.02))
+                        .overlay(Rectangle().stroke(editorInterfaceSettings.palette.chromeOutline(0.08), lineWidth: 1))
                     }
+
+                    speakerVoiceLearningSection
                 }
             }
         }
+    }
+
+    /// 화자 목소리 학습, mirrored into 자막 > 화자 on owner request (2026-07-29).
+    ///
+    /// This is the existing on-device remembered-voice feature
+    /// (`SpeakerVoiceProfileLibrary` written by a `영상 분석` speaker pass and
+    /// stored in the project bundle), not a new model and not voice cloning. The
+    /// section only reads and writes the gate that already governs it, so turning
+    /// it off here is the same off as in 설정 > 음성. Forget stays next to the
+    /// switch because a feature that stores voice data needs a visible delete.
+    var speakerVoiceLearningSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(uiText(AppUIStrings.subtitleStyleSpeakerLearningTitle))
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
+
+            Text(uiText(AppUIStrings.subtitleStyleSpeakerLearningDetail))
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.62))
+                .fixedSize(horizontal: false, vertical: true)
+
+            if !isSpeakerRecognitionEnabled {
+                Text(uiText(AppUIStrings.subtitleStyleSpeakerLearningRequiresRecognitionDetail))
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(editorInterfaceSettings.palette.accentWarning)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("text.subtitle_style.speaker_learning.requires_recognition")
+            }
+
+            HStack(spacing: 6) {
+                speakerLearningModeButton(
+                    title: uiText(AppUIStrings.subtitleStyleSpeakerLearningOnTitle),
+                    enabled: true
+                )
+                speakerLearningModeButton(
+                    title: uiText(AppUIStrings.subtitleStyleSpeakerLearningOffTitle),
+                    enabled: false
+                )
+
+                Spacer(minLength: 8)
+
+                Button(uiText(AppUIStrings.subtitleStyleSpeakerLearningForgetTitle)) {
+                    onForgetLearnedSpeakerVoices()
+                }
+                .buttonStyle(.plain)
+                .font(.system(size: 11, weight: .bold))
+                .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
+                .frame(height: 28)
+                .padding(.horizontal, 10)
+                .background(editorInterfaceSettings.palette.chromeWash(0.045))
+                .overlay(Rectangle().stroke(editorInterfaceSettings.palette.chromeOutline(0.14), lineWidth: 1))
+                .accessibilityIdentifier("button.subtitle_style.speaker_learning.forget")
+            }
+        }
+        .padding(10)
+        .background(editorInterfaceSettings.palette.chromeWash(0.02))
+        .overlay(Rectangle().stroke(editorInterfaceSettings.palette.chromeOutline(0.08), lineWidth: 1))
+        .accessibilityIdentifier("section.subtitle_style.speaker_learning")
+    }
+
+    func speakerLearningModeButton(title: String, enabled: Bool) -> some View {
+        let isSelected = isSpeakerLearningEnabled == enabled
+        return Button(title) {
+            onSetSpeakerLearningEnabled(enabled)
+        }
+        .buttonStyle(.plain)
+        .font(.system(size: 11, weight: .bold))
+        .foregroundStyle(isSelected ? editorInterfaceSettings.palette.accentOnPrimary : editorInterfaceSettings.palette.chromeInk(0.78))
+        .frame(width: 64, height: 28)
+        .background(isSelected ? editorInterfaceSettings.palette.accentPrimaryStrongFill : editorInterfaceSettings.palette.chromeWash(0.045))
+        .overlay(Rectangle().stroke(editorInterfaceSettings.palette.chromeOutline(0.14), lineWidth: 1))
+        .disabled(!isSpeakerRecognitionEnabled)
+        .opacity(isSpeakerRecognitionEnabled ? 1 : 0.4)
+        .accessibilityIdentifier("button.subtitle_style.speaker_learning.\(enabled ? "on" : "off")")
     }
 
     func speakerImage(for index: Int) -> String {
@@ -266,13 +358,13 @@ extension SubtitleStylePopupView {
                 } else {
                     Text(uiText(AppUIStrings.subtitleStyleSpeakerAvatarNoneTitle))
                         .font(.system(size: 9, weight: .bold))
-                        .foregroundStyle(isSelected ? editorInterfaceSettings.palette.accentOnPrimary : Color.white.opacity(0.74))
+                        .foregroundStyle(isSelected ? editorInterfaceSettings.palette.accentOnPrimary : editorInterfaceSettings.palette.chromeInk(0.74))
                         .frame(width: 26, height: 26)
-                        .background(isSelected ? editorInterfaceSettings.palette.accentPrimaryStrongFill : Color.white.opacity(0.045))
+                        .background(isSelected ? editorInterfaceSettings.palette.accentPrimaryStrongFill : editorInterfaceSettings.palette.chromeWash(0.045))
                         .clipShape(Circle())
                         .overlay(
                             Circle()
-                                .stroke(Color.white.opacity(isSelected ? 0.92 : 0.2), lineWidth: 1)
+                                .stroke(editorInterfaceSettings.palette.chromeOutline(isSelected ? 0.92 : 0.2), lineWidth: 1)
                         )
                 }
             }
@@ -282,7 +374,7 @@ extension SubtitleStylePopupView {
             .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .stroke(Color.white.opacity(isSelected && token != nil ? 0.92 : 0.14), lineWidth: token == nil ? 0 : 1)
+                    .stroke(editorInterfaceSettings.palette.chromeOutline(isSelected && token != nil ? 0.92 : 0.14), lineWidth: token == nil ? 0 : 1)
             )
         }
         .buttonStyle(.plain)
@@ -299,10 +391,10 @@ extension SubtitleStylePopupView {
         }
         .buttonStyle(.plain)
         .font(.system(size: 11, weight: .bold))
-        .foregroundStyle(isSelected ? editorInterfaceSettings.palette.accentOnPrimary : Color.white.opacity(0.78))
+        .foregroundStyle(isSelected ? editorInterfaceSettings.palette.accentOnPrimary : editorInterfaceSettings.palette.chromeInk(0.78))
         .frame(width: 86, height: 28)
-        .background(isSelected ? editorInterfaceSettings.palette.accentPrimaryStrongFill : Color.white.opacity(0.045))
-        .overlay(Rectangle().stroke(Color.white.opacity(0.14), lineWidth: 1))
+        .background(isSelected ? editorInterfaceSettings.palette.accentPrimaryStrongFill : editorInterfaceSettings.palette.chromeWash(0.045))
+        .overlay(Rectangle().stroke(editorInterfaceSettings.palette.chromeOutline(0.14), lineWidth: 1))
     }
 
     func speakerAvatarBorderButton(
@@ -316,10 +408,10 @@ extension SubtitleStylePopupView {
         }
         .buttonStyle(.plain)
         .font(.system(size: 11, weight: .bold))
-        .foregroundStyle(isSelected ? editorInterfaceSettings.palette.accentOnPrimary : Color.white.opacity(0.78))
+        .foregroundStyle(isSelected ? editorInterfaceSettings.palette.accentOnPrimary : editorInterfaceSettings.palette.chromeInk(0.78))
         .frame(width: 86, height: 28)
-        .background(isSelected ? editorInterfaceSettings.palette.accentPrimaryStrongFill : Color.white.opacity(0.045))
-        .overlay(Rectangle().stroke(Color.white.opacity(0.14), lineWidth: 1))
+        .background(isSelected ? editorInterfaceSettings.palette.accentPrimaryStrongFill : editorInterfaceSettings.palette.chromeWash(0.045))
+        .overlay(Rectangle().stroke(editorInterfaceSettings.palette.chromeOutline(0.14), lineWidth: 1))
     }
 
     @ViewBuilder
@@ -340,7 +432,7 @@ extension SubtitleStylePopupView {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(uiText(AppUIStrings.subtitleStyleSpeakerAvatarLibraryTitle))
                         .font(.system(size: 16, weight: .bold))
-                        .foregroundStyle(Color.white)
+                        .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
                     Text(slot.name)
                         .font(.system(size: 12, weight: .bold))
                         .foregroundStyle(accentColor)
@@ -359,7 +451,7 @@ extension SubtitleStylePopupView {
 
             Text(uiText(AppUIStrings.subtitleStyleSpeakerAvatarLibraryDetail))
                 .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(Color.white.opacity(0.64))
+                .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.64))
 
             ScrollView(.vertical, showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 14) {
@@ -405,12 +497,12 @@ extension SubtitleStylePopupView {
                     VStack(alignment: .leading, spacing: 8) {
                         Text(uiText(AppUIStrings.subtitleStyleSpeakerAvatarImportedTitle))
                             .font(.system(size: 12, weight: .bold))
-                            .foregroundStyle(Color.white.opacity(0.86))
+                            .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.86))
 
                         if importedAssets.isEmpty {
                             Text(uiText(AppUIStrings.subtitleStyleSpeakerAvatarImportedEmptyDetail))
                                 .font(.system(size: 11, weight: .medium))
-                                .foregroundStyle(Color.white.opacity(0.52))
+                                .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.52))
                         } else {
                             LazyVGrid(columns: avatarLibraryColumns, alignment: .leading, spacing: 10) {
                                 ForEach(importedAssets) { asset in
@@ -433,11 +525,11 @@ extension SubtitleStylePopupView {
                 }
                 .buttonStyle(.plain)
                 .font(.system(size: 11, weight: .bold))
-                .foregroundStyle(Color.white.opacity(0.82))
+                .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.82))
                 .frame(height: 30)
                 .padding(.horizontal, 12)
-                .background(Color.white.opacity(0.045))
-                .overlay(Rectangle().stroke(Color.white.opacity(0.14), lineWidth: 1))
+                .background(editorInterfaceSettings.palette.chromeWash(0.045))
+                .overlay(Rectangle().stroke(editorInterfaceSettings.palette.chromeOutline(0.14), lineWidth: 1))
 
                 Button(uiText(AppUIStrings.subtitleStyleSpeakerAvatarImportTitle)) {
                     pendingAvatarImportSpeakerIndex = speakerIndex
@@ -467,7 +559,7 @@ extension SubtitleStylePopupView {
         VStack(alignment: .leading, spacing: 8) {
             Text(title)
                 .font(.system(size: 12, weight: .bold))
-                .foregroundStyle(Color.white.opacity(0.86))
+                .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.86))
 
             LazyVGrid(columns: avatarLibraryColumns, alignment: .leading, spacing: 10) {
                 ForEach(tokens, id: \.self) { token in
@@ -504,7 +596,7 @@ extension SubtitleStylePopupView {
                     )
                     Text(label)
                         .font(.system(size: 9, weight: .bold))
-                        .foregroundStyle(isSelected ? editorInterfaceSettings.palette.accentOnPrimary : Color.white.opacity(0.78))
+                        .foregroundStyle(isSelected ? editorInterfaceSettings.palette.accentOnPrimary : editorInterfaceSettings.palette.chromeInk(0.78))
                         .lineLimit(2)
                         .multilineTextAlignment(.center)
                         .frame(maxWidth: .infinity)
@@ -512,8 +604,8 @@ extension SubtitleStylePopupView {
                 .padding(.horizontal, 6)
                 .padding(.vertical, 8)
                 .frame(maxWidth: .infinity, minHeight: 86)
-                .background(isSelected ? editorInterfaceSettings.palette.accentPrimaryStrongFill : Color.white.opacity(0.04))
-                .overlay(Rectangle().stroke(Color.white.opacity(isSelected ? 0.88 : 0.14), lineWidth: 1))
+                .background(isSelected ? editorInterfaceSettings.palette.accentPrimaryStrongFill : editorInterfaceSettings.palette.chromeWash(0.04))
+                .overlay(Rectangle().stroke(editorInterfaceSettings.palette.chromeOutline(isSelected ? 0.88 : 0.14), lineWidth: 1))
             }
             .buttonStyle(.plain)
 
@@ -526,10 +618,10 @@ extension SubtitleStylePopupView {
                     .foregroundStyle(
                         isFavorite
                             ? editorInterfaceSettings.palette.accentWarning.opacity(0.96)
-                            : Color.white.opacity(0.72)
+                            : editorInterfaceSettings.palette.chromeInk(0.72)
                     )
                     .frame(width: 22, height: 22)
-                    .background(Color.black.opacity(0.58))
+                    .background(editorInterfaceSettings.palette.chromeChipSurface(darkBlackWash: 0.58))
                     .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
             }
             .buttonStyle(.plain)

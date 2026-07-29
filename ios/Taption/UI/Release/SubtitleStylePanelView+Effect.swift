@@ -12,7 +12,7 @@ extension SubtitleStylePopupView {
             )
             Toggle(uiText(AppUIStrings.subtitleStyleShadowTitle), isOn: $draft.isShadowEnabled)
                 .toggleStyle(.switch)
-                .foregroundStyle(Color.white.opacity(0.86))
+                .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.86))
             stepperRow(uiText(AppUIStrings.subtitleStyleShadowXTitle), value: $draft.shadowOffsetX, range: -20...20, step: 1)
             stepperRow(uiText(AppUIStrings.subtitleStyleShadowYTitle), value: $draft.shadowOffsetY, range: -20...20, step: 1)
             colorSelector(

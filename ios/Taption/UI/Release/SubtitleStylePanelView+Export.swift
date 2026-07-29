@@ -6,13 +6,13 @@ extension SubtitleStylePopupView {
         VStack(alignment: .leading, spacing: 12) {
             Text(uiText(AppUIStrings.subtitleVideoExportTitle))
                 .font(.system(size: 14, weight: .bold))
-                .foregroundStyle(Color.white)
+                .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
 
             controlRow(title: uiText(AppUIStrings.subtitleVideoExportCurrentVideoTitle)) {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(uiText(currentVideoDisplayName))
                         .font(.system(size: 12, weight: .bold))
-                        .foregroundStyle(currentVideoWidth > 0 ? Color.white.opacity(0.88) : Color.white.opacity(0.56))
+                        .foregroundStyle(editorInterfaceSettings.palette.chromeInk(currentVideoWidth > 0 ? 0.88 : 0.56))
                         .lineLimit(1)
                         .minimumScaleFactor(0.72)
                     Text(currentVideoDetailText)
@@ -72,16 +72,16 @@ extension SubtitleStylePopupView {
                     if isSubtitleVideoExportInProgress && subtitleVideoExportOperation == .subtitleOnly {
                         ProgressView()
                             .controlSize(.small)
-                            .tint(Color.black)
+                            .tint(editorInterfaceSettings.palette.accentOnPrimary)
                     }
                     Text(uiText(AppUIStrings.subtitleVideoExportButtonTitle))
                         .font(.system(size: 14, weight: .bold))
-                        .foregroundStyle(Color.black)
+                        .foregroundStyle(editorInterfaceSettings.palette.accentOnPrimary)
                     Spacer()
                 }
                 .frame(height: 38)
                 .background(editorInterfaceSettings.palette.accentPrimaryStrongFill)
-                .overlay(Rectangle().stroke(Color.white.opacity(0.14), lineWidth: 1))
+                .overlay(Rectangle().stroke(editorInterfaceSettings.palette.chromeOutline(0.14), lineWidth: 1))
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("button.subtitle_style.export_subtitle_video")
@@ -99,16 +99,16 @@ extension SubtitleStylePopupView {
                         if isSubtitleVideoExportInProgress && subtitleVideoExportOperation == .videoWithSubtitles {
                             ProgressView()
                                 .controlSize(.small)
-                                .tint(Color.black)
+                                .tint(editorInterfaceSettings.palette.accentOnPrimary)
                         }
                         Text(uiText(AppUIStrings.videoWithSubtitlesExportButtonTitle))
                             .font(.system(size: 14, weight: .bold))
-                            .foregroundStyle(Color.black)
+                            .foregroundStyle(editorInterfaceSettings.palette.accentOnPrimary)
                         Spacer()
                     }
                     .frame(height: 38)
                     .background(editorInterfaceSettings.palette.accentPrimaryStrongFill)
-                    .overlay(Rectangle().stroke(Color.white.opacity(0.14), lineWidth: 1))
+                    .overlay(Rectangle().stroke(editorInterfaceSettings.palette.chromeOutline(0.14), lineWidth: 1))
                     .overlay(alignment: .topLeading) {
                         if !isPremiumActive {
                             PremiumCrownBadgeView(compact: true)
@@ -199,16 +199,16 @@ extension SubtitleStylePopupView {
         .font(.system(size: 11, weight: .bold))
         .foregroundStyle(
             subtitleVideoExportWidthSelection == selection
-                ? Color.black
-                : Color.white.opacity(0.78)
+                ? editorInterfaceSettings.palette.accentOnPrimary
+                : editorInterfaceSettings.palette.chromeInk(0.78)
         )
         .frame(width: width, height: 30)
         .background(
             subtitleVideoExportWidthSelection == selection
                 ? editorInterfaceSettings.palette.accentPrimaryStrongFill
-                : Color.white.opacity(0.045)
+                : editorInterfaceSettings.palette.chromeWash(0.045)
         )
-        .overlay(Rectangle().stroke(Color.white.opacity(0.14), lineWidth: 1))
+        .overlay(Rectangle().stroke(editorInterfaceSettings.palette.chromeOutline(0.14), lineWidth: 1))
         .overlay(alignment: .topLeading) {
             if requiresPremium && !isPremiumActive {
                 PremiumCrownBadgeView(compact: true)

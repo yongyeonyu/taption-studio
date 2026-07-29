@@ -96,18 +96,9 @@ enum SpeakerDecoratedTextLayout {
         settings: SubtitleStyleSettings,
         isPremiumActive: Bool
     ) -> String? {
-        guard isPremiumActive else { return nil }
-        let prefix: String
-        switch SpeakerPresentation.normalizedID(speakerID) {
-        case "00":
-            prefix = settings.normalized.speakerPrefix(for: 0)
-        case "01":
-            prefix = settings.normalized.speakerPrefix(for: 1)
-        case "02":
-            prefix = settings.normalized.speakerPrefix(for: 2)
-        default:
-            prefix = ""
-        }
+        guard isPremiumActive,
+              let index = SubtitleStyleSettings.slotIndex(forSpeakerID: speakerID) else { return nil }
+        let prefix = settings.normalized.speakerPrefix(for: index)
         return prefix.isEmpty ? nil : prefix
     }
 
@@ -116,18 +107,9 @@ enum SpeakerDecoratedTextLayout {
         settings: SubtitleStyleSettings,
         isPremiumActive: Bool
     ) -> String? {
-        guard isPremiumActive else { return nil }
-        let avatar: String
-        switch SpeakerPresentation.normalizedID(speakerID) {
-        case "00":
-            avatar = settings.normalized.speakerImage(for: 0)
-        case "01":
-            avatar = settings.normalized.speakerImage(for: 1)
-        case "02":
-            avatar = settings.normalized.speakerImage(for: 2)
-        default:
-            avatar = ""
-        }
+        guard isPremiumActive,
+              let index = SubtitleStyleSettings.slotIndex(forSpeakerID: speakerID) else { return nil }
+        let avatar = settings.normalized.speakerImage(for: index)
         return avatar.isEmpty ? nil : avatar
     }
 
@@ -136,17 +118,9 @@ enum SpeakerDecoratedTextLayout {
         settings: SubtitleStyleSettings,
         isPremiumActive: Bool
     ) -> SpeakerAvatarCropMode? {
-        guard isPremiumActive else { return nil }
-        switch SpeakerPresentation.normalizedID(speakerID) {
-        case "00":
-            return settings.normalized.speakerAvatarCropMode(for: 0)
-        case "01":
-            return settings.normalized.speakerAvatarCropMode(for: 1)
-        case "02":
-            return settings.normalized.speakerAvatarCropMode(for: 2)
-        default:
-            return nil
-        }
+        guard isPremiumActive,
+              let index = SubtitleStyleSettings.slotIndex(forSpeakerID: speakerID) else { return nil }
+        return settings.normalized.speakerAvatarCropMode(for: index)
     }
 
     private nonisolated static func avatarShowsBorder(
@@ -154,17 +128,9 @@ enum SpeakerDecoratedTextLayout {
         settings: SubtitleStyleSettings,
         isPremiumActive: Bool
     ) -> Bool? {
-        guard isPremiumActive else { return nil }
-        switch SpeakerPresentation.normalizedID(speakerID) {
-        case "00":
-            return settings.normalized.speakerAvatarShowsBorder(for: 0)
-        case "01":
-            return settings.normalized.speakerAvatarShowsBorder(for: 1)
-        case "02":
-            return settings.normalized.speakerAvatarShowsBorder(for: 2)
-        default:
-            return nil
-        }
+        guard isPremiumActive,
+              let index = SubtitleStyleSettings.slotIndex(forSpeakerID: speakerID) else { return nil }
+        return settings.normalized.speakerAvatarShowsBorder(for: index)
     }
 }
 

@@ -87,7 +87,13 @@ extension ContentViewModel {
             }
         let speakerRangeValid = !speakerIDs.isEmpty
             && speakerIDs.count <= OnDeviceSpeakerDiarizer.maximumSpeakerCount
-            && speakerIDs.allSatisfy { ["00", "01", "02"].contains($0) }
+            // Derived, never a literal list: the hardcoded ["00","01","02"] here
+            // would have failed this device gate the moment the cap reached S4.
+            && speakerIDs.allSatisfy { id in
+                SpeakerPresentation.slots
+                    .prefix(OnDeviceSpeakerDiarizer.maximumSpeakerCount)
+                    .contains { $0.id == id }
+            }
         let passed = isRequiredLongFixture
             && completed
             && observedProgress
