@@ -56,6 +56,11 @@ struct EditorCanvasView: View {
     let editorSubtitles: [SubtitleSegment]
     let editorPanelSubtitles: [SubtitleSegment]
     let timelineSubtitles: [SubtitleSegment]
+    /// C-4: ContentViewModel's resident timeline-cache index for
+    /// `timelineSubtitles`. Boundary-jump settles reuse it instead of rebuilding
+    /// a whole-document `FrameClockSegmentIndex`. Defaulted so preview/test
+    /// construction sites stay unchanged; `nil` falls back to the full build.
+    var timelineSubtitleFrameIndex: FrameClockSegmentIndex? = nil
     let subtitleSourceRevision: Int
     let activeSubtitleID: UUID?
     let selectedSubtitleID: UUID?

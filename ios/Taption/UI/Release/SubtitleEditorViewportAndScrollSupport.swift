@@ -561,13 +561,18 @@ final class SubtitleEditorViewportWindowCache: ObservableObject {
         exactIndexBuildTask = task
         Task { @MainActor [weak self] in
             let scheduled = await task.value
-            guard let self else { return }
             let dropReason: String?
-            if task.isCancelled {
+            if self == nil {
+                // C-4: the cache can be released while the detached pass is in
+                // flight (project close, editor teardown). Returning here
+                // without a record left the schedule with a `started` line and
+                // no terminal line, which reads as a never-finished build.
+                dropReason = "owner_deallocated"
+            } else if task.isCancelled {
                 dropReason = "cancelled"
-            } else if self.exactIndexBuildGeneration != generation {
+            } else if self?.exactIndexBuildGeneration != generation {
                 dropReason = "superseded_schedule"
-            } else if self.rowContentGeneration != contentGeneration {
+            } else if self?.rowContentGeneration != contentGeneration {
                 // Row content moved after this pass was mapped. Retime commits
                 // no longer land here: they leave `rowContentGeneration` alone.
                 dropReason = "superseded_row_content"
@@ -577,7 +582,7 @@ final class SubtitleEditorViewportWindowCache: ObservableObject {
             } else {
                 dropReason = nil
             }
-            guard dropReason == nil else {
+            guard dropReason == nil, let self else {
                 AutomationLogger.shared.log(
                     "subtitle_editor_viewport_index_background_dropped",
                     fields: [

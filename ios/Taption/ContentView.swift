@@ -693,6 +693,7 @@ struct ContentView: View {
             editorSubtitles: timelineSnapshot.editorSubtitles,
             editorPanelSubtitles: model.editorPanelSubtitles(using: timelineSnapshot),
             timelineSubtitles: timelineSnapshot.timelineSubtitles,
+            timelineSubtitleFrameIndex: timelineSnapshot.timelineSubtitleFrameIndex,
             subtitleSourceRevision: model.subtitleSourceRevision,
             activeSubtitleID: activeSubtitleID,
             selectedSubtitleID: model.selectedSubtitleID,

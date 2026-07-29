@@ -262,12 +262,12 @@ Platform seams stay in the UI layer:
     always-on presentation surface in normal and edit mode; precomputed row
     presentations, lightweight drawing cells and fixed-center release handoff
     stay off the SwiftUI boundary-frame path
-- `ios/Taption/UX/Release/SubtitleEditorScrubSurfacePromotionPolicy.swift`
+- `ios/Taption/Core/Engine/Policy/SubtitleEditorScrubSurfacePromotionPolicy.swift`
   - single owner of the promoted always-on transcript topology: rest-visible
     mounting in both modes, edit-mode mirror-follow of the shipping list, and
     the `AISS_EDITOR_SCRUB_SURFACE_ALWAYS=0` kill switch back to the pre-660
     scrub-only transient surface
-- `ios/Taption/UX/Release/SubtitleEditorScrollFollowPolicy.swift`
+- `ios/Taption/Core/Engine/Policy/SubtitleEditorScrollFollowPolicy.swift`
   - subtitle-list virtualization and source-aware follow; normal-mode retained
     scrub handoff and edit-mode timeline navigation both keep the shipping list
     on one fixed center anchor through the final frame

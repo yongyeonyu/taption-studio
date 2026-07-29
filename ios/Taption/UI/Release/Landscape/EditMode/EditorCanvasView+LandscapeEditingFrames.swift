@@ -1,5 +1,6 @@
 import SwiftUI
 import Combine
+import QuartzCore
 import UIKit
 
 nonisolated enum EditorPlaybackBoundaryJumpDirection {
@@ -697,10 +698,20 @@ extension EditorCanvasView {
         let _ = logKeyboardLifecycleFunction()
         guard editorMode.isEditing else { return }
         let rows = timelineSubtitles.isEmpty ? editorSubtitles : timelineSubtitles
-        let index = FrameClockSegmentIndex(
+        // C-4: reuse ContentViewModel's resident timeline-cache index when it is
+        // provably aligned with these rows. Fail-closed: any mismatch rebuilds
+        // the full-document index exactly as before.
+        let frameIndexResolveStartedAt = CACurrentMediaTime()
+        let residentIndex = EditorBoundaryJumpFrameIndexReusePolicy.residentIndex(
+            timelineSubtitleFrameIndex,
+            matching: rows
+        )
+        let index = residentIndex ?? FrameClockSegmentIndex(
             subtitles: rows,
             fps: videoState.normalizedFPS
         )
+        let frameIndexElapsedMS =
+            max(0, CACurrentMediaTime() - frameIndexResolveStartedAt) * 1_000
         guard let targetID = PlaybackSubtitleSync.boundaryJumpSelectionID(
             in: index,
             currentFrame: frame
@@ -771,6 +782,16 @@ extension EditorCanvasView {
             fields: [
                 "target_segment_id": .string(targetID.uuidString),
                 "settle_frame": .int(frame),
+                // C-4 budget evidence: which path produced the settle index and
+                // how long it took. A resident reuse is O(1); the fallback is
+                // the pre-C-4 whole-document build.
+                "frame_index_source": .string(
+                    EditorBoundaryJumpFrameIndexReusePolicy.measurementSource(
+                        reusedResidentIndex: residentIndex != nil
+                    )
+                ),
+                "frame_index_row_count": .int(rows.count),
+                "frame_index_elapsed_ms": .double(frameIndexElapsedMS),
                 "target_has_focused_registration": .bool(targetHasFocusedRegistration),
                 "caret_ownership": .string("\(playheadHighlightCaretOwnership)"),
                 "caret_requested_on_highlight": .bool(
