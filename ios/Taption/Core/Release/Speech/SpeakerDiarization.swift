@@ -141,7 +141,42 @@ nonisolated enum SpeakerDiarizationError: LocalizedError, Equatable, Sendable {
 /// field failure). Subtitle assignment still uses the largest accumulated
 /// overlap.
 nonisolated enum OnDeviceSpeakerDiarizer {
-    static let maximumSpeakerCount = 3
+    /// Upper bound on distinct speakers one run may emit.
+    ///
+    /// The silhouette already picks the best k on its own, so this is only a
+    /// ceiling — raising it never forces a split. The real ceiling is
+    /// presentation, not acoustics: `anchoredSpeakerIDMapping` allocates ids
+    /// from `0..<maximumSpeakerCount` and every emitted id has to resolve to a
+    /// `SpeakerPresentation` slot, otherwise the row badge falls back to the
+    /// unassigned `--` chrome and `SRTSpeakerColorCodec` writes the line with no
+    /// color at all (the speaker would not survive an SRT round trip).
+    /// `speakerCapIsBoundedByPresentationSlots()` pins that invariant.
+    ///
+    /// 2026-07-29 measurement (Debug, iPad Pro 13 M5 simulator, synthetic
+    /// round-robin voices over a ducked music bed, purity = share of a true
+    /// voice's rows landing on one assigned speaker, so purity < 1 means a
+    /// single voice was over-split):
+    ///
+    ///   1 voice  -> 1 speaker, rejected, purity 1.000 at every cap 2…8
+    ///   2 voices -> 1 at cap 2/3, **2 from cap 4 up**, purity 1.000
+    ///   3 voices -> 2 at cap 3…6, 3 at cap 8, purity 1.000
+    ///   4 voices -> 2 at cap 2…5, 3 at cap 6/8, purity 1.000
+    ///   5 voices -> 3 at cap 4, 4 at cap 5/6, 5 at cap 8 with purity 0.900
+    ///   6 voices -> 3 at cap 4, 4 at cap 5…8, purity 1.000
+    ///
+    /// So the cap never invents speakers for single-voice audio, and the first
+    /// over-split of one voice only appears at cap 8. Clustering cost over
+    /// 1,200 windows (a 10-minute video) grew 1.37 s (cap 2), 2.65 s (cap 3),
+    /// 3.95 s (cap 4), 5.72 s (cap 5), 8.00 s (cap 6), 12.93 s (cap 8) and is
+    /// linear in window count, so cap 4 adds about half of cap 3's clustering
+    /// stage while cap 8 is roughly five times it.
+    ///
+    /// 4 is therefore the free move: `SpeakerPresentation.slots` already ships
+    /// four contrast-audited colors, the SRT color map already round-trips all
+    /// four, and the row picker already lists all four. Going past 4 is an
+    /// owner decision, not a tuning change — it needs new slot colors with
+    /// white-mode chrome variants and a denser badge picker.
+    static let maximumSpeakerCount = 4
     static let frameHopSeconds: TimeInterval = 0.1
     static let analysisWindowSeconds: TimeInterval = 1.5
     static let analysisWindowHopSeconds: TimeInterval = 0.5
@@ -911,7 +946,10 @@ nonisolated enum OnDeviceSpeakerDiarizer {
                 accepted: false
             )
         }
-        let maximum = min(maximumSpeakers, 3, max(1, vectors.count / 2))
+        // The caller's cap is authoritative. A second hardcoded ceiling here
+        // used to silently pin every run to 3 even when the caller asked for
+        // more, which made `maximumSpeakerCount` look like a knob it was not.
+        let maximum = min(maximumSpeakers, max(1, vectors.count / 2))
         var scoreByCount: [Int: Double] = [:]
         var best: (labels: [Int], score: Double)?
         for count in 2...maximum {
