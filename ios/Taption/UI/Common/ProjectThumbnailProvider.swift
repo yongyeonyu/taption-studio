@@ -545,6 +545,11 @@ struct ProjectCardThumbnailView: View {
     let accent: Color
     var size: CGSize = CGSize(width: 96, height: 54)
     var cornerRadius: CGFloat = 5
+    /// Palette-driven placeholder fill / border, so surfaces that must read in
+    /// both the dark and white themes (Home) can pass chrome tokens instead of
+    /// the white-on-dark defaults the project browser sheet uses.
+    var placeholderFill: Color = Color.white.opacity(0.05)
+    var borderColor: Color = Color.white.opacity(0.12)
 
     @State private var image: UIImage?
 
@@ -562,7 +567,7 @@ struct ProjectCardThumbnailView: View {
         .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                .stroke(Color.white.opacity(0.12), lineWidth: 1)
+                .stroke(borderColor, lineWidth: 1)
         )
         .task(id: "\(videoPath ?? "")|\(photoLibraryIdentifier ?? "")|\(posterFrame ?? 0)") {
             await loadThumbnail()
@@ -571,7 +576,7 @@ struct ProjectCardThumbnailView: View {
 
     private var placeholder: some View {
         ZStack {
-            Color.white.opacity(0.05)
+            placeholderFill
             Image(systemName: "doc.text.fill")
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(accent.opacity(0.95))

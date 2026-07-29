@@ -29,7 +29,6 @@ struct HomeRecentProjectsView: View {
     let entries: [RecentProjectEntry]
     let onOpenProject: (RecentProjectEntry) -> Void
 
-    @Environment(\.projectOpenRowTouchDownHandler) private var projectOpenRowTouchDownHandler
     @Environment(\.appUILocalization) private var appUILocalization
 
     var body: some View {
@@ -43,61 +42,11 @@ struct HomeRecentProjectsView: View {
 
             VStack(spacing: 6) {
                 ForEach(visibleEntries, id: \.element.id) { index, entry in
-                    Button {
-                        onOpenProject(entry)
-                    } label: {
-                        HStack(spacing: 9) {
-                            Image(systemName: "clock.arrow.circlepath")
-                                .font(.system(size: 14, weight: .semibold))
-                                .foregroundStyle(editorInterfaceSettings.palette.accentPrimary.opacity(0.92))
-                                .frame(width: 20, height: 20)
-
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(entry.displayName)
-                                    .font(.system(size: 12, weight: .semibold))
-                                    .foregroundStyle(editorInterfaceSettings.palette.primaryText.opacity(0.92))
-                                    .lineLimit(1)
-                                    .truncationMode(.middle)
-
-                                Text(entry.folderDisplayName)
-                                    .font(.system(size: 10, weight: .medium, design: .monospaced))
-                                    .foregroundStyle(editorInterfaceSettings.palette.mutedText)
-                                    .lineLimit(1)
-                                    .truncationMode(.middle)
-
-                                if let temporarySaveText = entry.lastTemporarySaveDisplayText {
-                                    Text(AppUIStrings.recentProjectTemporarySaveDetail(temporarySaveText))
-                                        .font(.system(size: 9, weight: .medium, design: .monospaced))
-                                        .foregroundStyle(editorInterfaceSettings.palette.accentPrimary.opacity(0.88))
-                                        .lineLimit(1)
-                                        .truncationMode(.middle)
-                                }
-                            }
-
-                            Spacer(minLength: 6)
-
-                            Image(systemName: "chevron.right")
-                                .font(.system(size: 11, weight: .bold))
-                                .foregroundStyle(editorInterfaceSettings.palette.mutedText.opacity(0.86))
-                        }
-                        .padding(.horizontal, 10)
-                        .frame(height: entry.lastTemporarySaveAt == nil ? 44 : 56)
-                        .background(editorInterfaceSettings.palette.toolbarBackground)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 6)
-                                .stroke(editorInterfaceSettings.palette.accentPrimary.opacity(index == 0 ? 0.55 : 0.22), lineWidth: 1)
-                        )
-                    }
-                    .buttonStyle(
-                        ProjectCardPressedFeedbackButtonStyle(
-                            cornerRadius: 6,
-                            tint: editorInterfaceSettings.palette.accentPrimary.opacity(index == 0 ? 0.95 : 0.72),
-                            onPressStarted: {
-                                projectOpenRowTouchDownHandler(entry, "home_recent")
-                            }
-                        )
+                    HomeRecentProjectRow(
+                        entry: entry,
+                        isMostRecent: index == 0,
+                        onOpenProject: onOpenProject
                     )
-                    .accessibilityLabel(AppUIStrings.openRecentProjectAccessibility(entry.displayName))
                     .accessibilityIdentifier("button.recent_project.\(index)")
                 }
             }
@@ -107,6 +56,134 @@ struct HomeRecentProjectsView: View {
         .overlay(RoundedRectangle(cornerRadius: 6).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("panel.recent_projects")
+    }
+}
+
+/// Owner (07-29): a Home recent-project row carries exactly four things — the
+/// edit-point thumbnail, the project name, the last save timestamp and the save
+/// location. The clock glyph, the folder-stem line, the temporary-save line and
+/// the trailing `chevron.right` disclosure ("`>`", which never meant anything on
+/// a row that is itself the button) are gone.
+nonisolated enum HomeRecentProjectRowMetrics {
+    /// Fixed row height: the row must not resize when the async metadata or the
+    /// decoded poster lands, so the placeholder and the resolved state occupy
+    /// the same box.
+    static let height: CGFloat = 62
+    static let thumbnailSize = CGSize(width: 66, height: 38)
+    static let thumbnailCornerRadius: CGFloat = 4
+    static let cornerRadius: CGFloat = 6
+}
+
+private struct HomeRecentProjectRow: View {
+    let entry: RecentProjectEntry
+    let isMostRecent: Bool
+    let onOpenProject: (RecentProjectEntry) -> Void
+
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    @Environment(\.appUILocalization) private var appUILocalization
+    @Environment(\.projectOpenRowTouchDownHandler) private var projectOpenRowTouchDownHandler
+
+    /// Starts as the disk-free placeholder so the first paint costs nothing;
+    /// `.task` refines it from a background task.
+    @State private var metadata: HomeRecentProjectRowMetadata?
+
+    private var resolvedMetadata: HomeRecentProjectRowMetadata {
+        metadata ?? HomeRecentProjectMetadataResolver.placeholder(for: entry)
+    }
+
+    var body: some View {
+        let palette = editorInterfaceSettings.palette
+        let resolved = resolvedMetadata
+
+        Button {
+            onOpenProject(entry)
+        } label: {
+            HStack(spacing: 10) {
+                ProjectCardThumbnailView(
+                    videoPath: resolved.videoPath,
+                    photoLibraryIdentifier: resolved.photoLibraryIdentifier,
+                    posterFrame: resolved.posterFrame,
+                    accent: palette.accentPrimary,
+                    size: HomeRecentProjectRowMetrics.thumbnailSize,
+                    cornerRadius: HomeRecentProjectRowMetrics.thumbnailCornerRadius,
+                    placeholderFill: palette.surfaceRecessed,
+                    borderColor: palette.border
+                )
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(entry.displayName)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(palette.primaryText.opacity(0.92))
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+
+                    metadataLine(
+                        title: AppUIStrings.projectBrowserSavedAtTitle,
+                        value: resolved.savedAtDisplayText
+                    )
+
+                    metadataLine(
+                        title: AppUIStrings.projectBrowserProjectLocationTitle,
+                        value: resolved.locationText
+                    )
+                }
+
+                Spacer(minLength: 6)
+            }
+            .padding(.horizontal, 10)
+            .frame(height: HomeRecentProjectRowMetrics.height)
+            .background(palette.toolbarBackground)
+            .overlay(
+                RoundedRectangle(cornerRadius: HomeRecentProjectRowMetrics.cornerRadius)
+                    .stroke(
+                        palette.accentPrimary.opacity(isMostRecent ? 0.55 : 0.22),
+                        lineWidth: 1
+                    )
+            )
+        }
+        .buttonStyle(
+            ProjectCardPressedFeedbackButtonStyle(
+                cornerRadius: HomeRecentProjectRowMetrics.cornerRadius,
+                tint: palette.accentPrimary.opacity(isMostRecent ? 0.95 : 0.72),
+                onPressStarted: {
+                    projectOpenRowTouchDownHandler(entry, "home_recent")
+                }
+            )
+        )
+        .accessibilityLabel(AppUIStrings.openRecentProjectAccessibility(entry.displayName))
+        .task(id: HomeRecentProjectMetadataResolver.cacheKey(for: entry)) {
+            await loadMetadata()
+        }
+    }
+
+    private func metadataLine(title: String, value: String) -> some View {
+        Text(
+            appUILocalization.text(
+                AppUIStrings.projectBrowserMetadataTemplate,
+                replacements: [
+                    "{value1}": appUILocalization.text(title),
+                    "{value2}": value
+                ]
+            )
+        )
+        .font(.system(size: 9, weight: .medium, design: .monospaced))
+        .foregroundStyle(editorInterfaceSettings.palette.mutedText)
+        .lineLimit(1)
+        .truncationMode(.middle)
+    }
+
+    /// Cache peek stays on the main actor (no I/O); the sidecar read and the
+    /// project-file stat run on a detached background task so the Home screen's
+    /// main thread never blocks on disk for these rows.
+    private func loadMetadata() async {
+        if let cached = HomeRecentProjectMetadataResolver.cachedMetadata(for: entry) {
+            metadata = cached
+            return
+        }
+        let entry = entry
+        metadata = await Task.detached(priority: .utility) {
+            HomeRecentProjectMetadataResolver.resolveMetadata(for: entry)
+        }.value
     }
 }
 
