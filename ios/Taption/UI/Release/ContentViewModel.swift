@@ -722,6 +722,9 @@ final class ContentViewModel: ObservableObject {
     }
     @Published var persistedTimelineSliceEditTarget: TimelineSliceEditTarget = .subtitle
     @Published var subtitleImportRepairPrompt: SubtitleImportRepairPromptState?
+    /// Project-open repair OFFER for pre-`48a97fca1` frame-143 damage. Present
+    /// only; the document changes only on an explicit `[Repair]` tap.
+    @Published var subtitleDamageRepairPrompt: SubtitleDamageRepairPromptState? = nil
     @Published var subtitleSpeakerSavePrompt: SubtitleSpeakerSavePromptState?
     @Published var subtitleLintFindings: [UUID: [SubtitleLintFinding]] = [:]
     @Published var betaDeviceTestEditModeProbeRequestID: UUID? = nil
@@ -1168,6 +1171,10 @@ final class ContentViewModel: ObservableObject {
     var nleSyncedClipIndex: NLEMulticlipTimelinePlanner.SyncedClipIndex?
     var playbackBoundaryNavigationCache: PlaybackBoundaryNavigationCache?
     var dismissedSubtitleImportRepairFingerprint: Int?
+    /// Projects whose damage-repair offer the owner declined. Session-scoped by
+    /// design: `[Later]` suppresses the prompt for that project only, and only
+    /// until the app restarts.
+    var declinedSubtitleDamageProjectKeys: Set<String> = []
     var needsPostMetadataImportedSubtitleNormalization = false
     var subtitleAutosaveTask: Task<Void, Never>?
     var isSubtitleEditingSessionActive = false

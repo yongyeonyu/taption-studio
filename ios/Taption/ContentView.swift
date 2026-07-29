@@ -315,6 +315,38 @@ struct ContentView: View {
         )
     }
 
+    /// Project-open damage repair OFFER. The dismissal writer only clears the
+    /// prompt; the `[Repair]`/`[Later]` decision is carried by the button
+    /// actions with the presented value, so button order versus SwiftUI's
+    /// dismissal write can never swallow the repair.
+    private var subtitleDamageRepairPromptBinding: Binding<Bool> {
+        Binding(
+            get: { model.subtitleDamageRepairPrompt != nil },
+            set: { presented in
+                if !presented {
+                    model.subtitleDamageRepairPrompt = nil
+                }
+            }
+        )
+    }
+
+    private func localizedSubtitleDamageRepairMessage(
+        for prompt: SubtitleDamageRepairPromptState
+    ) -> String {
+        var message = appUILocalization.text(
+            AppUIStrings.subtitleDamageRepairDetailTemplate,
+            replacements: ["{count}": "\(prompt.repairableSegmentCount)"]
+        )
+        if prompt.manualReviewSegmentCount > 0 {
+            message += "\n"
+            message += appUILocalization.text(
+                AppUIStrings.subtitleDamageRepairManualReviewDetailTemplate,
+                replacements: ["{count}": "\(prompt.manualReviewSegmentCount)"]
+            )
+        }
+        return message
+    }
+
     private func dismissProjectImportErrorIfNeeded(_ isPresented: Bool) {
         if !isPresented {
             model.projectImportErrorMessage = nil
@@ -444,6 +476,23 @@ struct ContentView: View {
                     }
                 } message: {
                     Text(localizedProjectImportErrorMessage)
+                }
+                .alert(
+                    appUILocalization.text(AppUIStrings.subtitleDamageRepairTitle),
+                    isPresented: subtitleDamageRepairPromptBinding,
+                    presenting: model.subtitleDamageRepairPrompt
+                ) { prompt in
+                    Button(appUILocalization.text(AppUIStrings.subtitleDamageRepairConfirmTitle)) {
+                        model.confirmSubtitleDamageRepair(prompt)
+                    }
+                    Button(
+                        appUILocalization.text(AppUIStrings.subtitleDamageRepairLaterTitle),
+                        role: .cancel
+                    ) {
+                        model.declineSubtitleDamageRepair(prompt)
+                    }
+                } message: { prompt in
+                    Text(localizedSubtitleDamageRepairMessage(for: prompt))
                 }
                 .chapterExportSharePresentation(
                     shareItem: $model.pendingChapterExportShare,

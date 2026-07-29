@@ -386,6 +386,12 @@ enum AppUIStrings {
     static let subtitleImportRepairTitle = "Subtitle Errors Fixed"
     static let subtitleImportRepairOKTitle = "OK"
     static let subtitleImportRepairAppliedMessage = "Subtitle errors fixed."
+    static let subtitleDamageRepairTitle = "Damaged Subtitles Detected"
+    static let subtitleDamageRepairConfirmTitle = "Repair"
+    static let subtitleDamageRepairLaterTitle = "Later"
+    static let subtitleDamageRepairAppliedMessage = "Damaged subtitles repaired."
+    static let subtitleDamageManualReviewOnlyMessage =
+        "Damaged subtitles were detected but need manual review."
     static let autoCaptionImportFailedMessage = "Auto-caption produced no subtitles."
     static let silencePlayheadAddTitle = "Silence playhead add"
     static let silencePlayheadPreviousTitle = "Use previous silence"
@@ -923,6 +929,10 @@ enum AppUIStrings {
     }
 
     static let subtitleImportRepairDetailTemplate = "{count} subtitle timing errors were found and fixed automatically."
+    static let subtitleDamageRepairDetailTemplate =
+        "{count} subtitles look damaged. Repair them?"
+    static let subtitleDamageRepairManualReviewDetailTemplate =
+        "{count} more need manual review and will not be changed."
     static let subtitleStyleSpeakerAvatarImportFailedTemplate = "Avatar import failed: {reason}"
     static let subtitleStyleSpeakerAvatarSaveFailedTemplate = "Avatar library save failed: {reason}"
     static let subtitleStylePresetSaveFailedMessage = "Couldn't save presets. Please try again."

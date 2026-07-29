@@ -393,6 +393,9 @@ extension ContentViewModel {
                 "total_frames": .int(totalFrames)
             ]
         )
+        // Pre-`48a97fca1` frame-143 damage OFFER. Queued for the next main-actor
+        // turn, so it adds nothing to the measured open path above.
+        scheduleSubtitleDamageScanAfterProjectOpen(context: "fcpxml_project_open")
     }
 
 }
