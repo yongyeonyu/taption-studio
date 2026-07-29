@@ -254,6 +254,26 @@ nonisolated enum TimelineSegmentVectorSurfacePlan {
         return startIndex...endIndex
     }
 
+    /// - Parameter sharedContentOffsetX: The horizontal projection the render
+    ///   clock already published for this tick, i.e. the exact value every
+    ///   retained page (`waveform_panel`, `waveform_clip_overlay`,
+    ///   `subtitle_frame_track`) translates by.
+    ///
+    ///   IMPORTANT!! Owner contract, build 666: "룰러랑 자막세그먼트는 싱크가
+    ///   맞게 움직이는데 클립세그먼트는 혼자 떨어져서 뒤늦게 따라옴." The clip
+    ///   boxes are drawn by this vector surface, and it was the ONLY timeline
+    ///   surface that re-derived its own translation here instead of consuming
+    ///   the published one. Re-deriving reproduces the shared projection only
+    ///   while three separate inputs agree: the render clock's `contentWidth`,
+    ///   the width the SwiftUI page was materialized at, and the frame the
+    ///   continuous `contentOffsetX` was sampled from (which is a TIME, not the
+    ///   nearest-quantized `projectFrame`). Any one of them drifting moves this
+    ///   lane alone. Consuming the published projection removes the second
+    ///   transform instead of trying to keep two in step.
+    ///
+    ///   Fail-closed: `nil`, non-finite, or any scaled pinch projection keeps
+    ///   the frame-derived offset, because during pinch the published value
+    ///   belongs to the unscaled base width.
     static func projection(
         totalFrames: Int,
         contentWidth: CGFloat,
@@ -261,7 +281,8 @@ nonisolated enum TimelineSegmentVectorSurfacePlan {
         projectFrame: Int,
         topY: CGFloat,
         height: CGFloat,
-        overscan: CGFloat = 64
+        overscan: CGFloat = 64,
+        sharedContentOffsetX: CGFloat? = nil
     ) -> Projection {
         let resolvedTotalFrames = max(1, totalFrames)
         let resolvedContentWidth = max(1, contentWidth)
@@ -275,9 +296,16 @@ nonisolated enum TimelineSegmentVectorSurfacePlan {
             contentWidth: resolvedContentWidth,
             totalFrames: resolvedTotalFrames
         )
-        let contentOffsetX =
+        let frameDerivedContentOffsetX =
             resolvedViewportWidth / 2
             - transform.contentX(forFrame: clampedProjectFrame)
+        let contentOffsetX: CGFloat = {
+            guard let sharedContentOffsetX,
+                  sharedContentOffsetX.isFinite else {
+                return frameDerivedContentOffsetX
+            }
+            return sharedContentOffsetX
+        }()
         let resolvedOverscan = max(0, overscan)
         return Projection(
             totalFrames: resolvedTotalFrames,

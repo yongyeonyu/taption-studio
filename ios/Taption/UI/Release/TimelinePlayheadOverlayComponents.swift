@@ -694,15 +694,22 @@ struct TimelinePlayheadOverlayView: View {
 
             // The regular clip-rail ✕ remains the source of truth everywhere
             // else. Only a seam close enough to collide with the fixed
-            // playhead gets this exact visual copy above it, so the ✕ both
-            // paints and receives the tap before the handle without mounting
-            // one extra overlay node per clip.
+            // playhead gets this exact visual copy above it, so the ✕ stays
+            // VISIBLE over the handle without mounting one extra overlay node
+            // per clip.
+            //
+            // Build 664: this copy is paint only. The touch itself falls
+            // through the handle's exclusion hole to the clip rail, which owns
+            // the whole gesture and splits tap (merge) from drag (timeline).
+            // A copy that captured touches here could only ever swallow the
+            // drag — it has no timeline gesture of its own to continue into.
             ForEach(priorityBoundaryTargets) { target in
                 NLEClipCutBoundaryDeleteControl(
                     seamFrame: target.seamFrame,
                     action: requestNLEClipBoundaryDelete
                 )
                 .position(target.center)
+                .allowsHitTesting(false)
                 .accessibilityHidden(true)
                 .zIndex(100)
             }

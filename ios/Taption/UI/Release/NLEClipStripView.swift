@@ -353,10 +353,73 @@ struct NLEClipStripView: View {
             action: onDeleteCutBoundary
         )
         // Sit at the TOP of the 34pt rail so the ✕ clears the vertically-centered
-        // clip trim handles + tap-to-seek zone; explicit zIndex keeps it tappable
+        // clip trim handles + tap-to-seek zone; explicit zIndex keeps it painted
         // above the clip buttons.
         .position(x: contentX(forFrame: block.timelineEndFrame), y: 8)
+        // Build 664 regression (owner: "클립을 컷 한다음에 멈춤"): as a live
+        // `UIControl` this glyph OWNED every touch that started inside its 26pt
+        // box. Build 663 stopped it from committing a merge on a drag, but a
+        // cancelled activation still never returns the touch to anyone, so 20
+        // consecutive grabs over 47 s were logged as
+        // `nle_clip_cut_boundary_delete_ignored` and the timeline never moved.
+        // The ✕ is now PAINT ONLY: the clip rail underneath owns the touch and
+        // routes a clear tap to `onDeleteCutBoundary` (see
+        // `cutBoundarySeamDeleteTarget`), while a drag stays a normal clip-rail
+        // drag. Tap → merge, drag → timeline, in one gesture owner.
+        .allowsHitTesting(false)
         .zIndex(3)
+    }
+
+    /// Build 664: the seam whose ✕ a clip-rail tap at `localX`/`localY` (clip
+    /// button local space, origin at the rail's top-leading corner) landed on,
+    /// or `nil` when the tap belongs to the clip body.
+    ///
+    /// Both clips touching a seam are checked because the ✕'s 26pt box straddles
+    /// the boundary: its left half sits on the left clip's trailing edge and its
+    /// right half on the right clip's leading edge.
+    ///
+    /// Returns `nil` while the seam is inside its post-cut grace window, so the
+    /// touch right after a cut still falls through to select/seek instead of
+    /// undoing the cut.
+    private func cutBoundarySeamDeleteTarget(
+        block: NLEMulticlipTimelinePlanner.ClipStripBlock,
+        localX: CGFloat,
+        localY: CGFloat,
+        visualWidth: CGFloat
+    ) -> Int? {
+        guard let seamFrame = NLEClipCutBoundaryMergeDisplayPolicy.tappedSeamFrame(
+            localX: localX,
+            localY: localY,
+            visualWidth: visualWidth,
+            timelineStartFrame: block.timelineStartFrame,
+            timelineEndFrame: block.timelineEndFrame,
+            hasLeadingSeamControl: blocks.contains(where: {
+                $0.deletableTrailingBoundary
+                    && $0.timelineEndFrame == block.timelineStartFrame
+            }),
+            hasTrailingSeamControl: block.deletableTrailingBoundary
+        ) else {
+            return nil
+        }
+        guard NLEClipCutBoundaryDeleteArmingStore.shared.isDeleteArmed(
+            seamFrame: seamFrame
+        ) else {
+            AutomationLogger.shared.log(
+                "nle_clip_cut_boundary_delete_ignored",
+                fields: [
+                    "seam_frame": .int(seamFrame),
+                    "activation_gesture": .string(
+                        NLEClipCutBoundaryDeleteArmingPolicy
+                            .ActivationGesture.disarmedGrace.rawValue
+                    ),
+                    "activation_travel_points": .double(0),
+                    "ignore_reason": .string("post_cut_grace_active"),
+                    "status": .string("ignored")
+                ]
+            )
+            return nil
+        }
+        return seamFrame
     }
 
     private func clipButton(_ block: NLEMulticlipTimelinePlanner.ClipStripBlock) -> some View {
@@ -419,6 +482,33 @@ struct NLEClipStripView: View {
             .simultaneousGesture(
                 SpatialTapGesture()
                     .onEnded { value in
+                        // Build 664: the seam ✕ is paint only, so its tap has to
+                        // be recognized by the gesture owner underneath it. Only
+                        // a CLEAR tap reaches here (SpatialTapGesture fails once
+                        // the finger travels), which is exactly the tap/drag
+                        // split the ✕ could not perform on its own.
+                        if let seamFrame = cutBoundarySeamDeleteTarget(
+                            block: block,
+                            localX: value.location.x,
+                            localY: value.location.y,
+                            visualWidth: visualWidth
+                        ) {
+                            NLEClipCutBoundaryDeleteArmingStore.shared.noteActivation(
+                                seamFrame: seamFrame,
+                                gesture: .tap,
+                                travelPoints: 0
+                            )
+                            AutomationLogger.shared.log(
+                                "nle_clip_cut_boundary_delete_tap_routed",
+                                fields: [
+                                    "seam_frame": .int(seamFrame),
+                                    "route": .string("clip_rail_tap"),
+                                    "status": .string("ok")
+                                ]
+                            )
+                            onDeleteCutBoundary(seamFrame)
+                            return
+                        }
                         onSelectClip(block.id)
                         let targetFrame = NLEClipTapSeekPolicy.targetFrame(
                             localX: value.location.x,
@@ -2072,15 +2162,23 @@ final class NLEClipCutBoundaryDeleteUIKitControl: UIControl,
 
     static let disarmedAlpha: CGFloat = 0.3
 
-    /// Touches inside a disarmed seam's ✕ fall through to the layers below
-    /// (playhead handle / clip strip), which is what makes "grab the timeline
-    /// right after a cut" behave normally instead of undoing the cut.
+    /// Build 664: EVERY touch falls through to the layers below (playhead
+    /// handle / clip strip), armed or not.
+    ///
+    /// A `UIControl` that accepts a touch owns it for the whole gesture. Build
+    /// 663 made a dragged touch stop committing the merge, but "not committing"
+    /// is not "releasing": the drag still died inside this control and the
+    /// timeline under the owner's finger never moved (20 swallowed grabs in
+    /// 47 s on device, all logged `touch_became_drag`). The ✕ therefore keeps
+    /// its glyph and its accessibility identity but takes no touches at all;
+    /// the surface underneath owns the whole gesture and decides tap (merge)
+    /// versus drag (timeline) from one arbiter.
+    ///
+    /// Keeping `super.point(inside:)` in the expression preserves the bounds
+    /// answer for layout/debug callers while the hit-test verdict stays `false`.
     override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
-        guard super.point(inside: point, with: event) else { return false }
-        guard let seamFrame else { return true }
-        return NLEClipCutBoundaryDeleteArmingStore.shared.isDeleteArmed(
-            seamFrame: seamFrame
-        )
+        _ = super.point(inside: point, with: event)
+        return false
     }
 
     // MARK: - Tap classification

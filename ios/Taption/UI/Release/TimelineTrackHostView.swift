@@ -3347,8 +3347,25 @@ struct TimelineSegmentSurfaceHostView: UIViewRepresentable {
 final class TimelineSegmentSurfaceHostUIView: UIView,
     TimelinePinchGeometrySurfaceParticipant {
     private final class SegmentNode {
+        /// Style the line layers are (re)built with. Captured at configure
+        /// cadence so growing a line layer mid-gesture never has to look
+        /// anything up.
+        private struct LineTextStyle {
+            let font: UIFont
+            let fontSize: CGFloat
+            let foregroundColor: CGColor
+            let contentsScale: CGFloat
+            let alignment: CATextLayerAlignmentMode
+        }
+
         let rootLayer = CALayer()
+        /// Line 0. Also the gap block's centered "+" affordance, whose
+        /// presentation is unchanged: it is already identical in both surfaces.
         private let textLayer = CATextLayer()
+        /// Lines 1...n-1 for a wrapped subtitle. Grown lazily and only for
+        /// blocks wide enough to render text at all, so the common one-line
+        /// block pays exactly the pre-existing Core Animation write set.
+        private var overflowLineLayers: [CATextLayer] = []
         private let startArrowLayer = CAShapeLayer()
         private let endArrowLayer = CAShapeLayer()
         private var segmentID: UUID?
@@ -3360,6 +3377,20 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         private var isGap = false
         private var hasText = false
         private var isHighlighted = false
+        private var resolvedText = ""
+        private var lineTextStyle: LineTextStyle?
+        /// Wrapped lines currently presented. Frozen for the whole gesture:
+        /// see `wrappedLinesGeneration`.
+        private var displayLines: [String] = []
+        /// Text-layout generation this node has already reacted to. Kept in
+        /// step on every apply so an unchanged projection can still take the
+        /// cheap early-out.
+        private var appliedTextLayoutGeneration: Int?
+        /// Text-layout generation `displayLines` was actually produced for.
+        /// CoreText line breaking runs only when this is stale, i.e. once per
+        /// gesture begin / gesture commit / document change — never per input.
+        private var wrappedLinesGeneration: Int?
+        private var presentsTextLines = false
         /// Last geometry actually written to Core Animation, in the exact
         /// pixel-aligned form `apply` computes. `nil` means "this node's layer
         /// geometry is unknown" (fresh, recycled or reconfigured), which forces
@@ -3385,11 +3416,7 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             rootLayer.addSublayer(endArrowLayer)
             parentLayer.addSublayer(rootLayer)
 
-            textLayer.anchorPoint = .zero
-            textLayer.alignmentMode = .center
-            textLayer.truncationMode = .end
-            textLayer.isWrapped = false
-            textLayer.actions = Self.disabledActions
+            Self.prepareLineLayer(textLayer)
             for arrowLayer in [startArrowLayer, endArrowLayer] {
                 arrowLayer.anchorPoint = CGPoint(x: 0.5, y: 0.5)
                 arrowLayer.lineJoin = .round
@@ -3400,14 +3427,27 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             textLayer.setAffineTransform(.identity)
         }
 
+        /// One text-bearing node, regardless of how many wrapped lines it
+        /// presents. The diagnostic counts nodes, not glyph runs.
         var fixedTextNodeCount: Int {
-            hasText && !rootLayer.isHidden ? 1 : 0
+            presentsTextLines && !rootLayer.isHidden ? 1 : 0
         }
 
         var fixedArrowNodeCount: Int {
             guard !rootLayer.isHidden else { return 0 }
             return (startArrowLayer.isHidden ? 0 : 1)
                 + (endArrowLayer.isHidden ? 0 : 1)
+        }
+
+        /// Every line layer shares one identity-transform, top-leading
+        /// configuration. `.center` alignment no longer exists on this surface.
+        private static func prepareLineLayer(_ layer: CATextLayer) {
+            layer.anchorPoint = .zero
+            layer.alignmentMode = .left
+            layer.truncationMode = .none
+            layer.isWrapped = false
+            layer.actions = disabledActions
+            layer.setAffineTransform(.identity)
         }
 
         #if DEBUG
@@ -3421,8 +3461,38 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
 
         var fixedChromeUsesIdentityTransformsForTesting: Bool {
             textLayer.affineTransform().isIdentity
+                && overflowLineLayers.allSatisfy {
+                    $0.affineTransform().isIdentity
+                }
                 && startArrowLayer.affineTransform().isIdentity
                 && endArrowLayer.affineTransform().isIdentity
+        }
+
+        /// Frames of the presented subtitle text lines, in line order, in the
+        /// node's own coordinate space. Empty when this block presents no text.
+        var presentedTextLineFramesForTesting: [CGRect] {
+            guard presentsTextLines, !rootLayer.isHidden else { return [] }
+            return (0...overflowLineLayers.count).compactMap { index in
+                let layer = lineLayer(at: index)
+                guard !layer.isHidden else { return nil }
+                return CGRect(
+                    origin: layer.position,
+                    size: layer.bounds.size
+                )
+            }
+        }
+
+        var presentedTextLinesForTesting: [String] {
+            guard presentsTextLines, !rootLayer.isHidden else { return [] }
+            return (0...overflowLineLayers.count).compactMap { index in
+                let layer = lineLayer(at: index)
+                guard !layer.isHidden else { return nil }
+                return layer.string as? String
+            }
+        }
+
+        var textAlignmentModesForTesting: [CATextLayerAlignmentMode] {
+            (0...overflowLineLayers.count).map { lineLayer(at: $0).alignmentMode }
         }
 
         /// Core Animation write accounting for the D-1 node-count cost curve.
@@ -3454,9 +3524,12 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                     + ":\(format(layer.bounds.width))"
                     + ",\(format(layer.bounds.height))"
             }
+            let lineDigests = (0...overflowLineLayers.count)
+                .map { layerDigest(lineLayer(at: $0)) }
+                .joined(separator: ";")
             return "root=\(layerDigest(rootLayer))"
                 + "|border=\(format(rootLayer.borderWidth))"
-                + "|text=\(layerDigest(textLayer))"
+                + "|text=\(lineDigests)"
                 + "|start=\(layerDigest(startArrowLayer))"
                 + "|end=\(layerDigest(endArrowLayer))"
         }
@@ -3491,26 +3564,38 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             )
 
             let resolvedText = segment.isGap ? "+" : segment.text
+            self.resolvedText = resolvedText
             hasText = !resolvedText.isEmpty
-            textLayer.string = resolvedText
-            textLayer.font = UIFont.systemFont(
-                ofSize: config.fontSize,
-                weight: segment.isGap ? .light : .medium
-            )
-            textLayer.fontSize = segment.isGap
-                ? max(config.fontSize, 28)
-                : config.fontSize
+            let foregroundColor: CGColor
             switch segment.textTone {
             case .normal:
-                textLayer.foregroundColor = config.textColor.cgColor
+                foregroundColor = config.textColor.cgColor
             case .warning:
-                textLayer.foregroundColor =
-                    config.warningTextColor.cgColor
+                foregroundColor = config.warningTextColor.cgColor
             case .recognizedVoice:
-                textLayer.foregroundColor =
-                    config.recognizedVoiceTextColor.cgColor
+                foregroundColor = config.recognizedVoiceTextColor.cgColor
             }
-            textLayer.contentsScale = max(1, config.displayScale)
+            lineTextStyle = LineTextStyle(
+                font: UIFont.systemFont(
+                    ofSize: config.fontSize,
+                    weight: segment.isGap ? .light : .medium
+                ),
+                fontSize: segment.isGap
+                    ? max(config.fontSize, 28)
+                    : config.fontSize,
+                foregroundColor: foregroundColor,
+                contentsScale: max(1, config.displayScale),
+                // Gap "+" keeps the centered affordance it already shares with
+                // the settled page. Subtitle text is leading-aligned, always.
+                alignment: segment.isGap ? .center : .left
+            )
+            // A gap's single "+" is its own line set; subtitle lines are
+            // resolved from the block width at the next text-layout generation.
+            displayLines = segment.isGap ? [resolvedText] : []
+            wrappedLinesGeneration = nil
+            appliedTextLayoutGeneration = nil
+            applyLineTextStyle()
+            syncLineLayerStrings()
 
             startArrowLayer.fillColor = config.arrowFillColor.cgColor
             startArrowLayer.strokeColor = config.arrowStrokeColor.cgColor
@@ -3536,11 +3621,58 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             appliedRect = nil
         }
 
+        /// Grows the line-layer pool to `count` layers, styling each new one.
+        /// Only ever called from the text-layout generation path.
+        private func growLineLayers(to count: Int) {
+            guard count > overflowLineLayers.count + 1 else { return }
+            while overflowLineLayers.count + 1 < count {
+                let layer = CATextLayer()
+                Self.prepareLineLayer(layer)
+                rootLayer.insertSublayer(layer, at: 0)
+                overflowLineLayers.append(layer)
+            }
+            applyLineTextStyle()
+        }
+
+        private func lineLayer(at index: Int) -> CATextLayer {
+            index == 0 ? textLayer : overflowLineLayers[index - 1]
+        }
+
+        private func applyLineTextStyle() {
+            guard let lineTextStyle else { return }
+            for index in 0...overflowLineLayers.count {
+                let layer = lineLayer(at: index)
+                layer.font = lineTextStyle.font
+                layer.fontSize = lineTextStyle.fontSize
+                layer.foregroundColor = lineTextStyle.foregroundColor
+                layer.contentsScale = lineTextStyle.contentsScale
+                layer.alignmentMode = lineTextStyle.alignment
+            }
+        }
+
+        private func syncLineLayerStrings() {
+            growLineLayers(to: displayLines.count)
+            for index in 0...overflowLineLayers.count {
+                let layer = lineLayer(at: index)
+                layer.string = index < displayLines.count
+                    ? displayLines[index]
+                    : nil
+            }
+        }
+
+        private func hideLineLayers(from index: Int) {
+            guard index <= overflowLineLayers.count else { return }
+            for hiddenIndex in index...overflowLineLayers.count {
+                lineLayer(at: hiddenIndex).isHidden = true
+            }
+        }
+
         func apply(
             screenRect: CGRect,
             config: TimelineSegmentSurfaceLayerConfig,
             isHighlighted: Bool,
-            configurationGeneration: Int
+            configurationGeneration: Int,
+            textLayoutGeneration: Int
         ) {
             applyHighlight(
                 isHighlighted,
@@ -3567,13 +3699,17 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             #else
             let previousRect = wasHidden ? nil : appliedRect
             #endif
-            if let previousRect, previousRect == rect {
+            if let previousRect,
+               previousRect == rect,
+               appliedTextLayoutGeneration == textLayoutGeneration {
                 #if DEBUG
                 Self.skippedApplyCount &+= 1
                 #endif
                 return
             }
             let resizes = previousRect?.size != rect.size
+                || appliedTextLayoutGeneration != textLayoutGeneration
+            appliedTextLayoutGeneration = textLayoutGeneration
             appliedRect = rect
             if wasHidden {
                 rootLayer.isHidden = false
@@ -3626,24 +3762,73 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                 )
             }
 
-            let textInset = showsArrows
-                ? config.arrowInset + config.arrowWidth + 6
-                : 8
-            let textHeight = min(
-                rect.height,
-                ceil(max(config.fontSize, isGap ? 28 : config.fontSize) * 1.35)
-            )
-            textLayer.isHidden = !hasText
-            textLayer.position = CGPoint(
-                x: textInset,
-                y: max(0, (rect.height - textHeight) / 2)
-            )
-            textLayer.bounds = CGRect(
-                x: 0,
-                y: 0,
-                width: max(0, rect.width - textInset * 2),
-                height: textHeight
-            )
+            if isGap {
+                // Unchanged: the gap "+" is already the same centered
+                // affordance in the settled page and in this scene.
+                let textInset: CGFloat = 8
+                let textHeight = min(
+                    rect.height,
+                    ceil(max(config.fontSize, 28) * 1.35)
+                )
+                presentsTextLines = hasText
+                textLayer.isHidden = !hasText
+                textLayer.position = CGPoint(
+                    x: textInset,
+                    y: max(0, (rect.height - textHeight) / 2)
+                )
+                textLayer.bounds = CGRect(
+                    x: 0,
+                    y: 0,
+                    width: max(0, rect.width - textInset * 2),
+                    height: textHeight
+                )
+                hideLineLayers(from: 1)
+            } else {
+                // IMPORTANT!! One presentation for every zoom, identical to the
+                // settled page: top-aligned at `topInset`, leading-aligned at
+                // the safe-area inset, one layer per wrapped line at the shared
+                // line advance, and no text at all below the legibility width.
+                // The previous centered single line is what made subtitle text
+                // jump the instant a pinch replaced the settled page.
+                let rendersText = hasText
+                    && SubtitleSegmentBlockTextLayoutPolicy.rendersText(
+                        segmentWidth: rect.width
+                    )
+                if rendersText, wrappedLinesGeneration != textLayoutGeneration {
+                    // Settled-cadence only: gesture begin, gesture commit,
+                    // document/config change, or the first input at which this
+                    // block becomes wide enough to show text.
+                    wrappedLinesGeneration = textLayoutGeneration
+                    displayLines = SubtitleSegmentBlockTextLayoutPolicy
+                        .displayLines(
+                            text: resolvedText,
+                            segmentWidth: rect.width,
+                            arrowInset: config.arrowInset,
+                            arrowWidth: config.arrowWidth,
+                            fontSize: config.fontSize
+                        )
+                    syncLineLayerStrings()
+                }
+                let lineCount = rendersText ? displayLines.count : 0
+                presentsTextLines = lineCount > 0
+                for index in 0..<lineCount {
+                    let frame = SubtitleSegmentBlockTextLayoutPolicy.lineFrame(
+                        index: index,
+                        segmentWidth: rect.width,
+                        fontSize: config.fontSize,
+                        arrowInset: config.arrowInset,
+                        arrowWidth: config.arrowWidth
+                    )
+                    let layer = lineLayer(at: index)
+                    layer.isHidden = false
+                    layer.position = frame.origin
+                    layer.bounds = CGRect(
+                        origin: .zero,
+                        size: frame.size
+                    )
+                }
+                hideLineLayers(from: lineCount)
+            }
             // IMPORTANT!! Root bounds change with the new time projection.
             // Text and arrows remain identity-transform children: their glyph,
             // stroke and physical size never inherit the zoom ratio.
@@ -3941,6 +4126,11 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
     private var preparedDocumentVersion: UInt64?
     private var isPinchActive = false
     private var isCommitMaterializationPending = false
+    /// Cadence at which subtitle blocks are allowed to re-run CoreText line
+    /// breaking. Bumped at gesture begin and at gesture commit only, so the
+    /// wrapped lines a block presents are the settled ones and no input frame
+    /// ever re-bakes text. See `SubtitleSegmentBlockTextLayoutPolicy`.
+    private var textLayoutGeneration = 0
     private var activeBaseContentWidth: CGFloat?
     private var activeScaleX: CGFloat = 1
     private var activeProjectFrame = -1
@@ -3966,6 +4156,19 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         visibleNodes.allSatisfy {
             $0.fixedChromeUsesIdentityTransformsForTesting
         }
+    }
+
+    /// Text-line frames of the first visible node, in the node's own space.
+    var firstVisibleNodeTextLineFramesForTesting: [CGRect] {
+        visibleNodes.first?.presentedTextLineFramesForTesting ?? []
+    }
+
+    var firstVisibleNodeTextLinesForTesting: [String] {
+        visibleNodes.first?.presentedTextLinesForTesting ?? []
+    }
+
+    var visibleNodeTextAlignmentModesForTesting: [CATextLayerAlignmentMode] {
+        visibleNodes.flatMap(\.textAlignmentModesForTesting)
     }
 
     /// Presented geometry of every visible node, in presentation order. Two
@@ -4160,6 +4363,11 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         }
         isPinchActive = true
         isCommitMaterializationPending = false
+        // The first projection of a gesture still carries the settled widths,
+        // so re-resolving lines here reproduces exactly the wrap the settled
+        // page was showing one frame earlier. Nothing re-wraps after this until
+        // the gesture commits.
+        textLayoutGeneration &+= 1
         applyTimelinePinchGeometry(
             scaleX: scaleX,
             projectFrame: projectFrame
@@ -4180,6 +4388,10 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         scaleX: CGFloat,
         projectFrame: Int
     ) {
+        // Commit width is now final, so the last frames this scene presents
+        // before the SwiftUI page re-materializes already carry the settled
+        // wrap. The handoff changes ownership, not layout.
+        textLayoutGeneration &+= 1
         applyTimelinePinchGeometry(
             scaleX: scaleX,
             projectFrame: projectFrame
@@ -4414,7 +4626,8 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                     // highlight from the shared project frame. It never keeps
                     // the pre-drag selection painted beside the live target.
                     isHighlighted: isHighlighted,
-                    configurationGeneration: configurationGeneration
+                    configurationGeneration: configurationGeneration,
+                    textLayoutGeneration: textLayoutGeneration
                 )
                 node.visibilityGeneration = visibilityGeneration
                 visibleTextCount += node.fixedTextNodeCount
@@ -4728,19 +4941,37 @@ struct TimelineClipSurfaceHostView: UIViewRepresentable {
         let view = TimelineClipSurfaceHostUIView()
         view.isUserInteractionEnabled = false
         view.configure(config)
+        view.configureMaterializedGeometry(
+            contentWidth: initialFrameInput.contentWidth
+        )
         view.applyFrame(
             snapshot: initialSnapshot,
             frameInput: initialFrameInput
         )
         TimelinePinchSurfaceCoordinator.shared.registerGeometrySurface(view)
+        // A-2 readout: this surface draws the clip boxes, so contract 1 has to
+        // be able to name it. A mounted lane that never records is the defect;
+        // a lane that is never mounted must not read as one.
+        TimelineRetainedLaneFrameSyncLedger.shared.registerMountedLane(
+            role: TimelineClipSurfaceHostUIView.laneRole
+        )
         renderClock.setSegmentSurfaceConsumer(owner: view) {
-            [weak view] snapshot, frameInput in
-            view?.applyFrame(snapshot: snapshot, frameInput: frameInput)
+            [weak view, weak clock = renderClock] snapshot, frameInput in
+            guard let view else { return }
+            view.applyFrame(snapshot: snapshot, frameInput: frameInput)
+            view.recordLaneFrameSample(
+                frameInput: frameInput,
+                clockInstanceID: clock?.instanceID ?? 0,
+                presentationGeneration: clock?.presentationGeneration ?? 0
+            )
         }
         view.onDismantle = { [renderClock, weak view] in
             guard let view else { return }
             TimelinePinchSurfaceCoordinator.shared
                 .unregisterGeometrySurface(view)
+            TimelineRetainedLaneFrameSyncLedger.shared.unregisterMountedLane(
+                role: TimelineClipSurfaceHostUIView.laneRole
+            )
             renderClock.removeSegmentSurfaceConsumer(owner: view)
         }
         renderClock.requestSettlingTick()
@@ -4752,6 +4983,12 @@ struct TimelineClipSurfaceHostView: UIViewRepresentable {
         context: Context
     ) {
         view.configure(config)
+        // The materialized width has to be adopted BEFORE this pass's frame is
+        // applied, so the clip edges never render one pass on the outgoing zoom
+        // width while the ruler beside them is already on the incoming one.
+        view.configureMaterializedGeometry(
+            contentWidth: initialFrameInput.contentWidth
+        )
         view.applyFrame(
             snapshot: initialSnapshot,
             frameInput: initialFrameInput
@@ -5120,9 +5357,29 @@ final class TimelineClipSurfaceHostUIView: UIView,
     private var activeBaseContentWidth: CGFloat?
     private var activeScaleX: CGFloat = 1
     private var activeProjectFrame = -1
+    /// The content width the SwiftUI clip page was last materialized at.
+    ///
+    /// IMPORTANT!! This is the exact counterpart of
+    /// `TimelineRetainedContentHostingController.contentWidth`. The retained
+    /// pages lay their content out at the width the SwiftUI update pass handed
+    /// them and translate it by the clock's published offset; this surface used
+    /// `frameInput.contentWidth`, whose source ALTERNATES — a render-clock tick
+    /// carries the clock's width, and `updateUIView` carries the SwiftUI pass's.
+    /// Two writers on one lane's frame-to-X transform is exactly the shape of a
+    /// clip lane that sits apart from the ruler it is supposed to share a
+    /// transform with. Fail-closed: unset/non-finite falls back to
+    /// `frameInput.contentWidth`, the previous behavior.
+    private var materializedContentWidth: CGFloat = .nan
+    /// The horizontal projection this surface actually applied on its last
+    /// render. Recorded into the lane ledger so a divergence from the retained
+    /// pages is a field FACT, not an inference: build 666's owner sessions
+    /// never once listed this surface in `lane_roles`/`mounted_lane_roles`, so
+    /// contract 1 structurally could not see the lane that draws clip boxes.
+    private var appliedContentOffsetX: CGFloat = .nan
+    nonisolated static let laneRole = "clip_segment_vector_geometry"
     private let budgetAccumulator =
         TimelineVectorSurfaceBudgetAccumulator(
-            surfaceRole: "clip_segment_vector_geometry"
+            surfaceRole: TimelineClipSurfaceHostUIView.laneRole
         )
     private(set) var visibleNodeCount = 0
     private(set) var fixedTextNodeCount = 0
@@ -5222,8 +5479,39 @@ final class TimelineClipSurfaceHostUIView: UIView,
         }
     }
 
+    /// Publishes THIS surface's presented (frame, translation) pair into the
+    /// same ledger the retained pages record into.
+    ///
+    /// IMPORTANT!! Recorded from the render-clock consumer only, and only
+    /// outside pinch — exactly the arm
+    /// `TimelineRetainedContentHostingController.applyLive` records on, so the
+    /// two are comparable. `appliedContentOffsetX` is the translation this
+    /// surface PUT ON SCREEN, never the input it was handed: recording the
+    /// input would make this lane tautologically equal to `waveform_panel` and
+    /// prove nothing.
+    func recordLaneFrameSample(
+        frameInput: TimelineFrameInput,
+        clockInstanceID: UInt64,
+        presentationGeneration: UInt64
+    ) {
+        guard !isPinchActive,
+              !TimelinePinchSurfaceCoordinator.shared
+                .isPinchPresentationActive,
+              appliedContentOffsetX.isFinite else {
+            return
+        }
+        TimelineRetainedLaneFrameSyncLedger.shared.record(
+            role: Self.laneRole,
+            projectFrame: frameInput.playheadFrame,
+            contentOffsetX: appliedContentOffsetX,
+            isPlaying: frameInput.isPlaying,
+            clockInstanceID: clockInstanceID,
+            presentationGeneration: presentationGeneration
+        )
+    }
+
     var timelinePinchGeometrySurfaceRole: String {
-        "clip_segment_vector_geometry"
+        Self.laneRole
     }
 
     var timelinePinchVisibleNodeCount: Int {
@@ -5295,6 +5583,24 @@ final class TimelineClipSurfaceHostUIView: UIView,
         renderCurrentGeometryIfNeeded()
     }
 
+    /// The width this surface must lay its clip edges out on, so a clip
+    /// boundary lands on the same content X as the ruler tick for that frame.
+    private var resolvedBaseContentWidth: CGFloat? {
+        guard materializedContentWidth.isFinite,
+              materializedContentWidth > 0 else {
+            return nil
+        }
+        return materializedContentWidth
+    }
+
+    func configureMaterializedGeometry(contentWidth: CGFloat) {
+        guard contentWidth.isFinite, contentWidth > 0 else { return }
+        guard abs(contentWidth - materializedContentWidth) > 0.000_1 else {
+            return
+        }
+        materializedContentWidth = contentWidth
+    }
+
     private func renderCurrentGeometryIfNeeded() {
         guard let lastSnapshot,
               let lastFrameInput else {
@@ -5323,19 +5629,34 @@ final class TimelineClipSurfaceHostUIView: UIView,
             hideAllNodes()
             return
         }
+        let baseContentWidth = activeBaseContentWidth
+            ?? resolvedBaseContentWidth
+            ?? frameInput.contentWidth
         let contentWidth = max(
             frameInput.viewportWidth,
-            (activeBaseContentWidth ?? frameInput.contentWidth)
+            baseContentWidth
                 * TimelinePinchLayerTransformPolicy.clampedScaleX(scaleX)
         )
+        // IMPORTANT!! Owner contract 1 + "Ruler, waveform, clip and subtitle
+        // lanes share one frame-to-X transform": outside pinch this surface
+        // consumes the SAME published projection the retained ruler/waveform,
+        // clip-chrome and subtitle pages translate by, instead of recomputing
+        // one from the nearest-quantized `projectFrame`. Pinch keeps the
+        // frame-derived offset because the published value belongs to the
+        // unscaled base width, and the coordinator owns the scaled anchor.
+        let sharedContentOffsetX: CGFloat? = isPinchActive
+            ? nil
+            : frameInput.contentOffsetX
         let projection = TimelineSegmentVectorSurfacePlan.projection(
             totalFrames: snapshot.totalFrames,
             contentWidth: contentWidth,
             viewportWidth: frameInput.viewportWidth,
             projectFrame: projectFrame,
             topY: config.topY,
-            height: config.height
+            height: config.height,
+            sharedContentOffsetX: sharedContentOffsetX
         )
+        appliedContentOffsetX = projection.contentOffsetX
         visibilityGeneration &+= 1
         nextVisibleNodes.removeAll(keepingCapacity: true)
         var visibleTextCount = 0
