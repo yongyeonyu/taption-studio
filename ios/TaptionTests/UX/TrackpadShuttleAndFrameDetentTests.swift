@@ -111,13 +111,15 @@ struct TrackpadShuttleAndFrameDetentTests {
             slip += 0.5
         }
         // Exactly at the bar the shuttle engages at the slowest step, never
-        // faster — a deliberate movement starts at 0.25x, not mid-ladder.
+        // faster — a deliberate movement starts at the ladder's first step
+        // (owner 07-30: 1x, since the sub-1x 0.25/0.5 steps were removed),
+        // not mid-ladder.
         #expect(TrackpadShuttleGesturePolicy.isEngaged(
             displacement: TrackpadShuttleGesturePolicy.engagementDeadZone
         ))
         #expect(TrackpadShuttleGesturePolicy.rate(
             forDisplacement: TrackpadShuttleGesturePolicy.engagementDeadZone
-        ) == 0.25)
+        ) == 1)
 
         #expect(
             TrackpadShuttleGesturePolicy.engagementDeadZone
@@ -182,15 +184,21 @@ struct TrackpadShuttleAndFrameDetentTests {
 
     // MARK: - Shuttle speed ladder (owner Q2/Q3)
 
-    @Test func speedLadderIsSteppedAndCapsAtTenTimes() {
-        // Owner 668 raised the cap from 8x (07-29) to 10x, and the band COUNT
-        // was deliberately held at 6 so the travel to top speed did not grow.
-        #expect(TrackpadShuttleGesturePolicy.speedSteps == [0.25, 0.5, 1, 2, 5, 10])
-        #expect(TrackpadShuttleGesturePolicy.maximumRate == 10)
-        #expect(TrackpadShuttleGesturePolicy.speedSteps.count == 6)
-        // The owner's hard constraint: reaching maximum speed must not get
-        // farther than the 8x ladder he validated on device.
-        #expect(TrackpadShuttleGesturePolicy.maximumRateReachTravel == 154)
+    @Test func speedLadderIsSteppedAndCapsAtFourTimes() {
+        // Owner 07-30 redefined the whole ladder: "속도 셔틀을 0.5 단위로 하자.
+        // 1 -> 1.5 -> 2.0 -> 2.5 -> 3 -> 3.5 -> 4. 그래서 4배까지만 하자.
+        // 역방향도 마찬가지." Linear 0.5 spacing, 7 steps, capped at 4x, and the
+        // old sub-1x 0.25/0.5 steps are gone (the owner enumerated the whole
+        // ladder, so it is exhaustive).
+        #expect(TrackpadShuttleGesturePolicy.speedSteps == [1, 1.5, 2, 2.5, 3, 3.5, 4])
+        #expect(TrackpadShuttleGesturePolicy.maximumRate == 4)
+        #expect(TrackpadShuttleGesturePolicy.speedSteps.count == 7)
+        // Band width held at the shipped 26pt (owner asked for finer SPEED
+        // granularity, not shorter/longer finger travel), so 7 steps (6 bands
+        // past engagement) reach top speed at 24 + 6 * 26 = 180pt — farther
+        // than the old 6-step ladder's 154pt, which is expected: one more
+        // band was added to fit the extra step.
+        #expect(TrackpadShuttleGesturePolicy.maximumRateReachTravel == 180)
         #expect(TrackpadShuttleGesturePolicy.stepBandWidth == 26)
 
         let deadZone = TrackpadShuttleGesturePolicy.engagementDeadZone
@@ -203,8 +211,8 @@ struct TrackpadShuttleAndFrameDetentTests {
             #expect(TrackpadShuttleGesturePolicy.rate(forDisplacement: -displacement) == -expected)
         }
         // Past the last band the rate saturates instead of running away.
-        #expect(TrackpadShuttleGesturePolicy.rate(forDisplacement: 10_000) == 10)
-        #expect(TrackpadShuttleGesturePolicy.rate(forDisplacement: -10_000) == -10)
+        #expect(TrackpadShuttleGesturePolicy.rate(forDisplacement: 10_000) == 4)
+        #expect(TrackpadShuttleGesturePolicy.rate(forDisplacement: -10_000) == -4)
     }
 
     @Test func everyStepBoundaryIsExactlyOneDetent() {
@@ -224,7 +232,7 @@ struct TrackpadShuttleAndFrameDetentTests {
             }
             displacement += 0.5
         }
-        // Engagement plus five band crossings.
+        // Engagement plus six band crossings (owner 07-30's 7-step ladder).
         #expect(detents == TrackpadShuttleGesturePolicy.speedSteps.count)
     }
 
@@ -312,7 +320,7 @@ struct TrackpadShuttleAndFrameDetentTests {
         #expect(controller.deactivationCount == 0)
 
         controller.update(displacement: 200)
-        #expect(controller.rate == 10)
+        #expect(controller.rate == 4)
         #expect(detents == 1)
 
         controller.tickForTesting(deltaTime: 1.0 / 60.0)

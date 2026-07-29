@@ -20,24 +20,15 @@ nonisolated enum TrackpadShuttleGesturePolicy {
     /// Owner-confirmed ladder. Index 0 of `speedSteps` is the FIRST moving
     /// step; "stopped" is represented by `step == 0` and is not in this array.
     ///
-    /// Owner 668, after using the 8x ladder on device: top speed is 10x.
-    /// (07-29 shipped 8x → briefly 32x → final 10x.)
-    ///
-    /// Why 0.25/0.5/1/2/5/10 and not 0.25/0.5/1/2/4/10:
-    /// - The BAND COUNT is unchanged at 6, which is the load-bearing property:
-    ///   `stepBandWidth` is unchanged too, so maximum speed is still reached at
-    ///   24 + 5 * 26 = 154pt. The owner's constraint — "최고속 도달 거리가
-    ///   지금보다 멀어지면 안 된다" — is met exactly, not approximately. A
-    ///   seven-band ladder would have pushed that reach to 180pt.
-    /// - 10 is not a power of two, so one ratio in the ladder must be 2.5x
-    ///   whichever way it is arranged. Putting it at 2 → 5 leaves the TOP step
-    ///   a clean 2x (5 → 10), where the finger has the least discrimination and
-    ///   a large jump reads as "확 튄다". `...2/4/10` instead puts the 2.5x jump
-    ///   at the fast end, which is the worse place for it.
-    /// - 5 is also within 12% of the geometric midpoint of 2 and 10 (√20 ≈
-    ///   4.47), so the ladder stays close to evenly spaced in log-speed, which
-    ///   is what a stepped shuttle actually needs to feel regular.
-    static let speedSteps: [Double] = [0.25, 0.5, 1, 2, 5, 10]
+    /// Owner 07-30, after living with the 0.25/0.5/1/2/5/10 log-ish ladder:
+    /// "속도 셔틀을 0.5 단위로 하자. 1 -> 1.5 -> 2.0 -> 2.5 -> 3 -> 3.5 -> 4.
+    /// 그래서 4배까지만 하자. 역방향도 마찬가지." A linear 0.5-spaced ladder,
+    /// top speed lowered to 4x, and — because the owner enumerated the whole
+    /// ladder himself — the sub-1x steps (0.25/0.5) that used to precede 1x are
+    /// GONE. The first moving step is now 1x, not a slow crawl below it.
+    /// Reverse mirrors the same ladder (`rate(forDisplacement:)` already
+    /// mirrors by sign for any ladder, unchanged).
+    static let speedSteps: [Double] = [1, 1.5, 2, 2.5, 3, 3.5, 4]
 
     static var maximumRate: Double { speedSteps.last ?? 1 }
 
@@ -58,15 +49,21 @@ nonisolated enum TrackpadShuttleGesturePolicy {
     static let engagementDeadZone: CGFloat =
         TimelineTrackpadGesturePolicy.doubleTapMaximumDistance
 
-    /// Width of one speed band past the dead zone. 24 + 5 * 26 = 154pt reaches
-    /// maximum rate, which is well inside the half-width of the narrowest
-    /// shipped trackpad face, so top speed is reachable in both directions
-    /// without running out of glass.
+    /// Width of one speed band past the dead zone.
     ///
-    /// IMPORTANT!! This is unchanged by the 8x → 10x raise on purpose: the band
-    /// COUNT was held at 6, so the travel to maximum speed is byte-identical to
-    /// the ladder the owner validated on 668. Adding a band here would move that
-    /// reach, which the owner explicitly ruled out.
+    /// Owner 07-30's ladder has 7 steps (6 bands past engagement), so reach to
+    /// maximum speed is now 24 + 6 * 26 = 180pt at the shipped 26pt band width
+    /// — unchanged from the 07-29/668 ladders, which is deliberate. The owner
+    /// asked for FINER speed granularity (0.5x steps instead of the old
+    /// 0.25/0.5/1/2/5/10 spread), not a shorter or longer finger travel, so the
+    /// band width — the thing that controls how much drag each step actually
+    /// costs a finger — stays put. 180pt is still well inside the half-width of
+    /// the narrowest shipped trackpad face, so top speed remains reachable in
+    /// both directions without running out of glass. (A prior comment on this
+    /// constant flagged a 7-band ladder pushing reach to 180pt as an argument
+    /// AGAINST adding a band to the old 6x0.25–10 ladder; that reasoning no
+    /// longer applies now that the owner has directly specified a 7-step
+    /// ladder and 180pt has not been ruled out.)
     static let stepBandWidth: CGFloat = 26
 
     /// Travel from the engagement bar to the top step. Pinned by test.

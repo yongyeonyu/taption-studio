@@ -136,11 +136,16 @@ struct TrackpadShuttleAudioAndKnobShapeTests {
     @Test func everyForwardStepIsAudibleNowThatTheCutoffIsTheLadderCeiling() {
         // Owner 07-30 confirmed the literal "전 구간" instruction: the cutoff
         // is now the ladder's own ceiling, so reverting to a narrower cutoff
-        // is a one-constant change with this test pinned to catch it.
-        #expect(TrackpadShuttleAudioPolicy.maximumAudibleRate == 10)
+        // is a one-constant change with this test pinned to catch it. The
+        // ceiling value itself moved the same day (10 -> 4) when the owner
+        // redefined the ladder to 1...4 in 0.5 steps; this test reads the
+        // ceiling from the policy rather than hardcoding it a second time, so
+        // it tracks either change with no edits here beyond the literal ladder
+        // proof below.
+        #expect(TrackpadShuttleAudioPolicy.maximumAudibleRate == 4)
         #expect(TrackpadShuttleAudioPolicy.maximumAudibleRate == TrackpadShuttleGesturePolicy.maximumRate)
         #expect(TrackpadShuttleAudioPolicy.everyAudibleStepIsInsidePitchRange)
-        #expect(TrackpadShuttleAudioPolicy.audibleLadderSteps == [0.25, 0.5, 1, 2, 5, 10])
+        #expect(TrackpadShuttleAudioPolicy.audibleLadderSteps == [1, 1.5, 2, 2.5, 3, 3.5, 4])
         for step in TrackpadShuttleGesturePolicy.speedSteps {
             // Every forward ladder step is audible; only the cutoff (now the
             // ladder ceiling) can ever silence a forward step, so this loop is
@@ -148,8 +153,8 @@ struct TrackpadShuttleAudioAndKnobShapeTests {
             #expect(TrackpadShuttleAudioPolicy.isAudible(shuttleRate: step))
             #expect(TrackpadShuttleAudioPolicy.playerRate(forShuttleRate: step) == Float(step))
         }
-        #expect(TrackpadShuttleGesturePolicy.speedSteps.first == 0.25)
-        #expect(TrackpadShuttleGesturePolicy.speedSteps.last == 10)
+        #expect(TrackpadShuttleGesturePolicy.speedSteps.first == 1)
+        #expect(TrackpadShuttleGesturePolicy.speedSteps.last == 4)
     }
 
     @Test func reverseAndUnusableRatesAreSilentNotNoisy() {
@@ -180,13 +185,21 @@ struct TrackpadShuttleAudioAndKnobShapeTests {
         #expect(TrackpadShuttleAudioPolicy.effectiveRate(
             shuttleRate: -2, frame: 0, totalFrames: 100
         ) == 0)
-        // The cutoff is now the ladder ceiling, so 10 is audible everywhere
-        // that is not pinned to a timeline end — including the top step.
+        // The cutoff is the ladder ceiling (now 4, owner 07-30's redefined
+        // ladder), so the ladder's own top step is audible everywhere that is
+        // not pinned to a timeline end.
+        #expect(TrackpadShuttleAudioPolicy.effectiveRate(
+            shuttleRate: 4, frame: 50, totalFrames: 100
+        ) == 4)
+        #expect(TrackpadShuttleAudioPolicy.effectiveRate(
+            shuttleRate: 4, frame: 99, totalFrames: 100
+        ) == 0)
+        // A rate above the new 4x ceiling (e.g. the OLD ladder's 10x top step)
+        // is silent — not because it is pinned, but because it is simply no
+        // longer inside the ladder's audible range. Proves the cutoff tracks
+        // the CURRENT ladder ceiling, not a value left over from before 07-30.
         #expect(TrackpadShuttleAudioPolicy.effectiveRate(
             shuttleRate: 10, frame: 50, totalFrames: 100
-        ) == 10)
-        #expect(TrackpadShuttleAudioPolicy.effectiveRate(
-            shuttleRate: 10, frame: 99, totalFrames: 100
         ) == 0)
         #expect(TrackpadShuttleAudioPolicy.effectiveRate(
             shuttleRate: 2, frame: 50, totalFrames: 100
@@ -208,8 +221,10 @@ struct TrackpadShuttleAudioAndKnobShapeTests {
         controller.begin(fromFrame: 100, fps: 30, totalFrames: 100_000)
         #expect(audio.rateCommands.isEmpty)
 
-        // 110pt lands in the 2x band, the fastest step that still makes sound.
-        controller.update(displacement: 110)
+        // Owner 07-30 ladder: dead zone 24pt, 26pt bands, steps
+        // [1, 1.5, 2, 2.5, 3, 3.5, 4]. 89pt is the middle of band 3 (24 + 2*26
+        // + 13), which resolves to the 2x step.
+        controller.update(displacement: 89)
         #expect(controller.rate == 2)
         #expect(audio.rateCommands.map(\.rate) == [2])
         #expect(audio.rateCommands.last?.frame == 100)
@@ -221,16 +236,17 @@ struct TrackpadShuttleAudioAndKnobShapeTests {
         }
         #expect(audio.rateCommands.count == 1)
 
-        // Slowing down is one new rate.
-        controller.update(displacement: 80)
+        // Slowing down: 37pt is the middle of band 1, the first moving step.
+        controller.update(displacement: 37)
         #expect(controller.rate == 1)
         #expect(audio.rateCommands.map(\.rate) == [2, 1])
 
-        // The cutoff is the ladder ceiling now, so the fast-scan top step is
-        // audible too — one more rate change, not a park to silence.
-        controller.update(displacement: 200)
-        #expect(controller.rate == 10)
-        #expect(audio.rateCommands.map(\.rate) == [2, 1, 10])
+        // The cutoff is the ladder ceiling, so the ladder's own top step (4x,
+        // saturated past the last band) is audible too — one more rate
+        // change, not a park to silence.
+        controller.update(displacement: 300)
+        #expect(controller.rate == 4)
+        #expect(audio.rateCommands.map(\.rate) == [2, 1, 4])
 
         #expect(audio.endCount == 0)
         _ = controller.end()
@@ -244,7 +260,7 @@ struct TrackpadShuttleAudioAndKnobShapeTests {
         controller.configure(onAdvance: { _ in }, onDetent: {})
         controller.begin(fromFrame: 5_000, fps: 30, totalFrames: 100_000)
         controller.update(displacement: -200)
-        #expect(controller.rate == -10)
+        #expect(controller.rate == -4)
         for _ in 0..<120 {
             controller.tickForTesting(deltaTime: 1.0 / 240.0)
         }
@@ -260,7 +276,8 @@ struct TrackpadShuttleAudioAndKnobShapeTests {
         let controller = TrackpadShuttleController(audio: audio)
         controller.configure(onAdvance: { _ in }, onDetent: {})
         controller.begin(fromFrame: 98, fps: 30, totalFrames: 100)
-        controller.update(displacement: 110)
+        // 89pt is the middle of band 3 on the owner 07-30 ladder -> 2x.
+        controller.update(displacement: 89)
         #expect(audio.rateCommands.map(\.rate) == [2])
         // Runs into the last frame and stays there.
         for _ in 0..<60 {
