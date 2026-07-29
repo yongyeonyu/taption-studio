@@ -3,11 +3,41 @@
 ## Source of truth
 
 - App version: `ios/Taption/Core/Common/AppVersion.swift`
-- Xcode app version: `MARKETING_VERSION`
-- Xcode build: `CURRENT_PROJECT_VERSION`
+  (`AppVersion.current`; `releaseTag`/`documentVersion` derive from it)
+- App build number: `AppVersion.initialBuildNumber`
+- Xcode app version: `MARKETING_VERSION` (8 occurrences in
+  `ios/taption.xcodeproj/project.pbxproj`)
+- Xcode build: `CURRENT_PROJECT_VERSION` (8 occurrences in the same file)
+- Release-version tripwire test: `ios/TaptionTests/TaptionTests.swift`,
+  `versionMatchesCurrentReleaseCheckpoint()`
 - Release note: `docs/release_notes/RELEASE_v<version>.md`
 
+Engine contract version (`ios/Taption/Core/Engine/EngineVersion.swift`) is
+independent of the app version and must appear exactly once under
+`ios/Taption`. `validate_version.sh` enforces both facts.
+
 Do not copy a current version number into index or planning documents.
+
+## Bump checklist
+
+Every site below must move together. `validate_version.sh` does **not** cover
+site 2, so a bump that skips it builds and validates cleanly and then fails
+exactly one test.
+
+1. `ios/Taption/Core/Common/AppVersion.swift` — 2 literals:
+   `current` and `initialBuildNumber`.
+2. `ios/TaptionTests/TaptionTests.swift` —
+   `versionMatchesCurrentReleaseCheckpoint()`, **4 literals**:
+   `AppVersion.current`, `AppVersion.releaseTag` (`v`-prefixed),
+   `AppVersion.documentVersion` (`-ios`-suffixed) and
+   `AppVersion.initialBuildNumber`. Not checked by `validate_version.sh`;
+   this is the step most often missed.
+3. `ios/taption.xcodeproj/project.pbxproj` — `MARKETING_VERSION` in all 8
+   build configurations and `CURRENT_PROJECT_VERSION` in all 8.
+4. `docs/release_notes/RELEASE_v<version>.md` — a new note carrying the exact
+   lines `Release app version: \`<version>\``,
+   `Document version: \`<version>-ios\`` and
+   `App build number: \`<build>\`` (or `TestFlight build number: \`<build>\``).
 
 ## Increment rule
 
@@ -26,7 +56,22 @@ cd ios
 Scripts/validate_version.sh
 ```
 
-The script must confirm agreement between source, Xcode settings and the release
-note before build/install/upload claims.
+The script confirms:
+
+- `AppVersion.current` matches every `MARKETING_VERSION`, and the format is
+  `NN.NN.NN`;
+- `CURRENT_PROJECT_VERSION` is present and matches the release note's build
+  number;
+- the release note for the current version exists and carries the exact
+  version/document-version lines;
+- `EngineVersion.current` exists, is well-formed and its literal appears
+  exactly once under `ios/Taption`;
+- the five engine layers (`Frame`, `Presentation`, `Policy`, `Waveform`,
+  `Sync`) exist and no file under `ios/Taption/Core/Engine` imports
+  UIKit/SwiftUI/AppKit.
+
+It does **not** check `TaptionTests.swift`. Prove that separately by running
+`versionMatchesCurrentReleaseCheckpoint()` — with parentheses in the selector,
+or the run executes 0 tests and falsely passes.
 
 Commit, push, merge and release actions require the owner's explicit request.

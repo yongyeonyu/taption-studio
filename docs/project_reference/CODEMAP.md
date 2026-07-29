@@ -32,12 +32,28 @@ import UIKit/SwiftUI/AppKit; `TaptionEngineImportBoundaryTests` and
     `PlaybackRefreshClock`, `TimelineIntervalIndex`, `SubtitleCueFrameSchedule`,
     `AudioVideoAbsoluteFrameMapper`
 - `ios/Taption/Core/Engine/Presentation/`
-  - presentation packets/plans and static-surface rebuild rules:
-    `TimelineScenePresentation` (`TimelinePresentationPacket`),
-    `TimelineSegmentSurfacePlan`, `TimelineSnapshot`, `TimelineViewportState`,
-    `TimelineZoomState`, `SegmentTimelineStaticSurfaceRebuildPolicy`
+  - presentation packets/plans and static-surface rebuild rules. Frequently
+    opened members: `TimelineSceneSnapshot` and `TimelinePresentationPacket`
+    (both in `TimelineScenePresentation.swift`),
+    `TimelineSegmentSurfacePlan.swift`, `TimelineSnapshot`,
+    `TimelineViewportState`, `TimelineZoomState`,
+    `SegmentTimelineStaticSurfaceRebuildPolicy`,
+    `SubtitleLaneBasePresentationOwnerPolicy` (which surface paints the
+    subtitle lane's base artwork; exists to make the 664 double-paint
+    regression impossible) and `TimelineSegmentFlatGeometryProjection`
+    (whole-document flat-array subtitle geometry, diff-only CA writes)
 - `ios/Taption/Core/Engine/Policy/`
-  - pure playback/clip/subtitle-boundary editing policy
+  - the largest engine layer. Pure playback/seek, clip trim/cut, subtitle
+    boundary and ripple policy, plus the subtitle-editor and keyboard policies
+    that moved here from `UX/Release/` on 2026-07-29:
+    `SubtitleEditorRowColorPolicy`, `SubtitleEditorRowPresentationPolicy`,
+    `SubtitleEditorSearchPolicy`, `SubtitleEditorTapGesturePolicy`,
+    `SubtitleEditorScrollFollowPolicy`,
+    `SubtitleEditorScrollNotificationPhasePolicy`,
+    `SubtitleEditorScrubSurfacePromotionPolicy`, `SubtitleRowTimeLabelPolicy`,
+    `EditorInputScenePolicy`, `HardwareKeyboardPresumptionPolicy`,
+    `KeyboardHideContextClassifier`, `KeyboardNavigationOverlayPolicy`.
+    List the directory before assuming a policy lives in the UI layer.
 - `ios/Taption/Core/Engine/Waveform/`
   - source-domain peaks (`WaveformPeaks`, `NLEWaveformSourcePeakStore`) and
     pure render-window/column layout
@@ -47,8 +63,13 @@ import UIKit/SwiftUI/AppKit; `TaptionEngineImportBoundaryTests` and
 Platform seams stay in the UI layer:
 
 - `ios/Taption/UX/Release/PlaybackRefreshClock+PlatformDisplay.swift`
-  - the only reader of `UIScreen.main.maximumFramesPerSecond`, published to the
-    engine through `PlaybackDisplayRefreshRateSource`
+  - reads `UIScreen.main.maximumFramesPerSecond` and publishes it to the engine
+    through `PlaybackDisplayRefreshRateSource`. This is the seam the engine
+    consumes, not the only reader in the app:
+    `ios/Taption/UX/Release/TimelinePlaybackRenderClockPublishPolicy.swift`
+    reads the screen directly for its own 120 Hz check, and the device
+    harness under `ios/Taption/test/` reads it throughout. Changing the
+    refresh-rate contract means touching those too.
 
 ## NLE Owner Map
 
@@ -258,8 +279,9 @@ Platform seams stay in the UI layer:
   - subtitle editor viewport index cache, materialized-window resolution,
     always-visible scrollbar and UIKit scroll-view attachment
 - `ios/Taption/UI/Release/SubtitleEditorScrubTranscriptSurface.swift`
-  - retained UIKit subtitle transcript, promoted (663) to the subtitle editor's
-    always-on presentation surface in normal and edit mode; precomputed row
+  - retained UIKit subtitle transcript, promoted in 01.06.29 (661) to the
+    subtitle editor's always-on presentation surface in normal and edit mode;
+    01.06.31 (663) fixed the accessibility occlusion it caused; precomputed row
     presentations, lightweight drawing cells and fixed-center release handoff
     stay off the SwiftUI boundary-frame path
 - `ios/Taption/Core/Engine/Policy/SubtitleEditorScrubSurfacePromotionPolicy.swift`
@@ -274,6 +296,14 @@ Platform seams stay in the UI layer:
   - retained scrub rows rebuild when warning, unsaved-edit, marker, speaker or
     palette truth changes and keep the shipping row's colors, source label and
     warning visibility before and after touch release
+- the rest of the subtitle-editor row policy, all pure and all under
+  `ios/Taption/Core/Engine/Policy/` since 2026-07-29:
+  - `SubtitleEditorRowPresentationPolicy.swift` — precomputed row presentation
+  - `SubtitleEditorRowColorPolicy.swift` — row/source/warning colors
+  - `SubtitleRowTimeLabelPolicy.swift` — row time labels
+  - `SubtitleEditorSearchPolicy.swift` — editor search
+  - `SubtitleEditorTapGesturePolicy.swift` — row tap classification
+  - `SubtitleEditorScrollNotificationPhasePolicy.swift` — scroll phase
 - `ios/Taption/UI/Common/SharedEditorBottomMenuViews.swift`
 - `ios/Taption/UI/Release/Pad/PadBottomMenuBarView.swift`
 - `ios/Taption/UX/Release/BottomMenuPresentation.swift`
@@ -344,6 +374,11 @@ Platform seams stay in the UI layer:
 - `ios/Taption/UI/Release/EditMode/EditorCanvasView+SubtitleEditorEditMode.swift`
 - `ios/Taption/UI/Release/EditMode/EditorCanvasView+SubtitleSegmentEditMode.swift`
 - `ios/Taption/UX/Release/SubtitleEditHistoryFocusResolver.swift`
+- pure keyboard/edit-scene policy (moved out of `UX/Release/` on 2026-07-29):
+  - `ios/Taption/Core/Engine/Policy/KeyboardHideContextClassifier.swift`
+  - `ios/Taption/Core/Engine/Policy/HardwareKeyboardPresumptionPolicy.swift`
+  - `ios/Taption/Core/Engine/Policy/KeyboardNavigationOverlayPolicy.swift`
+  - `ios/Taption/Core/Engine/Policy/EditorInputScenePolicy.swift`
 
 ### ExportRenderOwner
 - `ios/Taption/UI/Release/ContentViewModel+Export.swift`
@@ -366,18 +401,29 @@ Platform seams stay in the UI layer:
 - `ios/Reports/`
 
 ### MediaCodecRouteOwner
-- current AV1 files:
+- the transcode that actually runs at release lives here:
   - `ios/Taption/Core/Release/Media/AV1HEVCTranscodingService.swift`
   - `ios/Taption/Core/Release/Media/AV1HEVCTranscodeConfigurations.swift`
   - `ios/Taption/Core/Release/Media/AV1HEVCAVFoundationExportSupport.swift`
   - `ios/Taption/Core/Release/Media/AV1Dav1dVideoOnlyHEVCTranscoder.swift`
+  - `ios/Taption/Core/Release/Media/AV1ReaderWriterHEVCTranscoder.swift`
+  - `ios/Taption/Core/Release/Media/AV1ImageGeneratorHEVCTranscoder.swift`
+  - `ios/Taption/Core/Release/Media/AV1EncodedMediaCache.swift`
   - `ios/Taption/Core/Release/Media/WebMHEVCTranscodingService.swift`
   - `ios/Packages/TaptionDav1d/`
   - `ios/Packages/TaptionWebMCodecs/`
   - `ios/Taption/UI/Release/ContentViewModel+AV1Transcoding.swift`
-- target route-owner directory:
-  - `ios/Taption/Core/Codecs/`
-  - route-owner scaffold is implemented; current codec routing lives here
+- `ios/Taption/Core/Codecs/` — the route-owner layer. Wired unevenly today;
+  check reachability before assuming a change here is user-visible:
+  - `MediaCompatibilityInspector.swift` is on the release path
+    (`ContentViewModel+MediaCompatibilityOpen.swift`,
+    `WebMHEVCTranscodingService.swift`)
+  - `MediaCodecCapabilityProbe.swift` (hardware AV1 decode via
+    `VTIsHardwareDecodeSupported`) reaches release only through
+    `ContentViewModel+CodecRouteDiagnostics.swift`
+  - `MediaCodecRouteOwner.swift` and `CodecRoutePlanner.swift`
+    (`MediaCodecRoutePlanner`) are reached only by `CodecRouteDiagnostics.swift`
+    and tests; no open/transcode path consults them yet
 
 ### AutoCaptionRecognitionOwner
 - `ios/Taption/Core/Release/Speech/AppleSpeechAutoCaptionPlan.swift`
@@ -459,9 +505,12 @@ Platform seams stay in the UI layer:
 rg "PlaybackRefreshClock|VideoPlaybackUXController|TimelineViewportCanvas|SubtitleFrameTrackGestureManager|AV1HEVC" ios/Taption
 ```
 
-```bash
-cd ios && xcodebuild test -project taption.xcodeproj -scheme Taption -destination 'platform=iOS Simulator,name=iPad Air 11-inch (M4)'
-```
+Test/build commands are not duplicated here. The canonical destination,
+focused-selector form and executed-count proof live in
+`docs/quality_validation/VALIDATION.md`.
 
 ## Maintenance Rule
 - owner가 바뀌거나, 새 hot surface가 생기거나, 새 채팅에서 먼저 열어야 할 파일이 달라지면 바로 갱신한다.
+- 경로·심볼은 추측하지 말고 `rg`/`ls`로 확인한 뒤 적는다. 파일명과 타입명이
+  다른 경우가 있다(예: `TimelineScenePresentation.swift` 안의 타입은
+  `TimelineSceneSnapshot`).
