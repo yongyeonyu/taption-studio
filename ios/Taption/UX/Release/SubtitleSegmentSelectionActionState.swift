@@ -56,6 +56,22 @@ struct SubtitleSegmentSelectionActionState: Identifiable, Equatable, Sendable {
         case next
     }
 
+    /// Phase 3 (A4 #9 올가미): whether the moving (non-anchor) edge of the
+    /// selection can still travel one row further left / right. Precomputed by
+    /// the presenting surface so the popup can disable its range steppers
+    /// without owning the row list.
+    nonisolated struct RangeStepAvailability: Equatable, Sendable {
+        var canStepBackward: Bool
+        var canStepForward: Bool
+
+        nonisolated init(canStepBackward: Bool = false, canStepForward: Bool = false) {
+            self.canStepBackward = canStepBackward
+            self.canStepForward = canStepForward
+        }
+
+        nonisolated static let none = RangeStepAvailability()
+    }
+
     let id: UUID
     let anchorSegmentID: UUID
     let selectedSegmentIDs: [UUID]
@@ -156,8 +172,31 @@ struct SubtitleSegmentSelectionActionState: Identifiable, Equatable, Sendable {
             }
         }
 
-        let lowerIndex = min(anchorIndex, resolvedTargetIndex)
-        let upperIndex = max(anchorIndex, resolvedTargetIndex)
+        return make(
+            using: context,
+            anchorIndex: anchorIndex,
+            targetIndex: resolvedTargetIndex
+        )
+    }
+
+    /// Builds the inclusive anchor↔target range selection. The direction is
+    /// derived from the index comparison, which matches the drag-derived
+    /// direction because `resolve` always clamps the target on the dragged side
+    /// of the anchor.
+    private static func make(
+        using context: ResolutionContext,
+        anchorIndex: Int,
+        targetIndex: Int,
+        id: UUID = UUID()
+    ) -> SubtitleSegmentSelectionActionState? {
+        let rows = context.rows
+        let frameRanges = context.frameRanges
+        guard rows.indices.contains(anchorIndex), rows.indices.contains(targetIndex) else {
+            return nil
+        }
+
+        let lowerIndex = min(anchorIndex, targetIndex)
+        let upperIndex = max(anchorIndex, targetIndex)
         var selectedIDs: [UUID] = []
         selectedIDs.reserveCapacity(max(0, upperIndex - lowerIndex + 1))
         var resolvedStartFrame = Int.max
@@ -173,14 +212,64 @@ struct SubtitleSegmentSelectionActionState: Identifiable, Equatable, Sendable {
             return nil
         }
 
-        let targetSegmentID = resolvedTargetIndex == anchorIndex ? nil : rows[resolvedTargetIndex].id
+        let targetSegmentID = targetIndex == anchorIndex ? nil : rows[targetIndex].id
+        let resolvedDirection: Direction?
+        if targetIndex == anchorIndex {
+            resolvedDirection = nil
+        } else {
+            resolvedDirection = targetIndex > anchorIndex ? .next : .previous
+        }
         return SubtitleSegmentSelectionActionState(
-            anchorSegmentID: anchorSegmentID,
+            anchorSegmentID: rows[anchorIndex].id,
             selectedSegmentIDs: selectedIDs,
             targetSegmentID: targetSegmentID,
-            direction: targetSegmentID == nil ? nil : direction,
+            direction: resolvedDirection,
             startFrame: resolvedStartFrame,
-            endFrame: resolvedEndFrame
+            endFrame: resolvedEndFrame,
+            id: id
+        )
+    }
+
+    /// Phase 3 (A4 #9 올가미): index of the moving (non-anchor) edge. Equal to
+    /// the anchor index while only the anchor row is selected.
+    private func movingEdgeIndex(using context: ResolutionContext) -> (anchor: Int, target: Int)? {
+        guard let anchorIndex = context.rowIndexByID[anchorSegmentID] else { return nil }
+        let targetIndex = targetSegmentID.flatMap { context.rowIndexByID[$0] } ?? anchorIndex
+        return (anchorIndex, targetIndex)
+    }
+
+    /// Moves the moving (non-anchor) edge one row toward `step`
+    /// (`-1` = previous / left, `+1` = next / right) while the anchor stays put.
+    /// This mirrors shift+arrow text selection: from a single-row selection the
+    /// first step picks the direction, stepping back toward the anchor shrinks
+    /// the range, and stepping past the anchor flips to the other side.
+    /// Returns `nil` when the edge is already clamped at the first / last row.
+    /// The selection `id` is preserved so the presented popup is updated in
+    /// place instead of being torn down and re-presented.
+    func steppingTarget(
+        using context: ResolutionContext,
+        step: Int
+    ) -> SubtitleSegmentSelectionActionState? {
+        guard step != 0, let indices = movingEdgeIndex(using: context) else { return nil }
+        let proposed = indices.target + step
+        guard context.rows.indices.contains(proposed) else { return nil }
+        return Self.make(
+            using: context,
+            anchorIndex: indices.anchor,
+            targetIndex: proposed,
+            id: id
+        )
+    }
+
+    func canStepTarget(using context: ResolutionContext, step: Int) -> Bool {
+        guard step != 0, let indices = movingEdgeIndex(using: context) else { return false }
+        return context.rows.indices.contains(indices.target + step)
+    }
+
+    func rangeStepAvailability(using context: ResolutionContext) -> RangeStepAvailability {
+        RangeStepAvailability(
+            canStepBackward: canStepTarget(using: context, step: -1),
+            canStepForward: canStepTarget(using: context, step: 1)
         )
     }
 }

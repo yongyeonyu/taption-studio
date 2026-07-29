@@ -1455,6 +1455,12 @@
 "merger" = "병합";
 "segmentLongPressMergeOverwriteTitle" = "덮어쓰기";
 "over write" = "덮어쓰기";
+"segmentSelectionActionCountFormat" = "{count}개 선택";
+"{count} selected" = "{count}개 선택";
+"segmentSelectionActionRangeBackwardTitle" = "범위 왼쪽";
+"Range Left" = "범위 왼쪽";
+"segmentSelectionActionRangeForwardTitle" = "범위 오른쪽";
+"Range Right" = "범위 오른쪽";
 "segmentSelectionActionDeleteTitle" = "삭제";
 "segmentSelectionActionMergeTitle" = "병합";
 "segmentSelectionActionMoveTitle" = "이동";

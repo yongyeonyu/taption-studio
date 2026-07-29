@@ -126,4 +126,129 @@ struct SubtitleSegmentSelectionActionStateTests {
         #expect(prepared?.startFrame == direct?.startFrame)
         #expect(prepared?.endFrame == direct?.endFrame)
     }
+
+    // MARK: - Phase 3 (A4 #9 올가미) range stepping
+
+    private static func lassoFixture(rowCount: Int) -> ([SubtitleSegment], SubtitleSegmentSelectionActionState.ResolutionContext) {
+        let rows = (0..<rowCount).map { offset in
+            SubtitleSegment(
+                index: offset + 1,
+                start: Double(offset),
+                end: Double(offset) + 0.8,
+                text: "Row \(offset + 1)"
+            )
+        }
+        return (rows, SubtitleSegmentSelectionActionState.ResolutionContext(from: rows, fps: 30))
+    }
+
+    /// The lasso special button seeds anchor→next; stepping forward has to keep
+    /// growing the range one row at a time instead of staying a fixed pair.
+    @Test func steppingForwardGrowsSeededLassoPairOneRowAtATime() {
+        let (rows, context) = Self.lassoFixture(rowCount: 5)
+        let seed = SubtitleSegmentSelectionActionState.resolve(
+            using: context,
+            anchorSegmentID: rows[0].id,
+            translationX: SubtitleSegmentLongPressMergeGesturePolicy.minimumHorizontalTranslation + 8,
+            targetFrame: FrameClockSync.segmentFrameRange(for: rows[1], fps: 30).lowerBound
+        )
+        #expect(seed?.selectionCount == 2)
+
+        let threeRows = seed?.steppingTarget(using: context, step: 1)
+        #expect(threeRows?.selectedSegmentIDs == [rows[0].id, rows[1].id, rows[2].id])
+        #expect(threeRows?.targetSegmentID == rows[2].id)
+        #expect(threeRows?.direction == .next)
+        #expect(threeRows?.allowsMerge == true)
+
+        let fourRows = threeRows?.steppingTarget(using: context, step: 1)
+        #expect(fourRows?.selectionCount == 4)
+        #expect(fourRows?.startFrame == threeRows?.startFrame)
+        #expect(
+            fourRows?.endFrame
+                == context.frameRanges[rows[3].id]?.endFrame
+        )
+    }
+
+    /// Stepping back toward the anchor shrinks the range, collapses to the
+    /// anchor alone, then flips to the other side (shift+arrow semantics).
+    @Test func steppingBackwardShrinksToAnchorThenFlipsDirection() {
+        let (rows, context) = Self.lassoFixture(rowCount: 5)
+        let seed = SubtitleSegmentSelectionActionState.resolve(
+            using: context,
+            anchorSegmentID: rows[2].id,
+            translationX: SubtitleSegmentLongPressMergeGesturePolicy.minimumHorizontalTranslation + 8,
+            targetFrame: FrameClockSync.segmentFrameRange(for: rows[3], fps: 30).lowerBound
+        )
+        #expect(seed?.selectedSegmentIDs == [rows[2].id, rows[3].id])
+
+        let collapsed = seed?.steppingTarget(using: context, step: -1)
+        #expect(collapsed?.selectedSegmentIDs == [rows[2].id])
+        #expect(collapsed?.targetSegmentID == nil)
+        #expect(collapsed?.direction == nil)
+        #expect(collapsed?.allowsMerge == false)
+
+        let flipped = collapsed?.steppingTarget(using: context, step: -1)
+        #expect(flipped?.selectedSegmentIDs == [rows[1].id, rows[2].id])
+        #expect(flipped?.targetSegmentID == rows[1].id)
+        #expect(flipped?.direction == .previous)
+        #expect(flipped?.anchorSegmentID == rows[2].id)
+    }
+
+    /// The popup's ◀ / ▶ steppers are disabled at the timeline edges, so the
+    /// availability flags and the step itself must agree on the clamp.
+    @Test func rangeStepAvailabilityClampsAtFirstAndLastRow() {
+        let (rows, context) = Self.lassoFixture(rowCount: 3)
+        let wholeTimeline = SubtitleSegmentSelectionActionState.resolve(
+            using: context,
+            anchorSegmentID: rows[0].id,
+            translationX: SubtitleSegmentLongPressMergeGesturePolicy.minimumHorizontalTranslation + 8,
+            targetFrame: FrameClockSync.segmentFrameRange(for: rows[2], fps: 30).lowerBound
+        )
+        #expect(wholeTimeline?.selectionCount == 3)
+
+        let availability = wholeTimeline?.rangeStepAvailability(using: context)
+        #expect(availability?.canStepForward == false)
+        #expect(availability?.canStepBackward == true)
+        #expect(wholeTimeline?.steppingTarget(using: context, step: 1) == nil)
+        #expect(wholeTimeline?.steppingTarget(using: context, step: 0) == nil)
+
+        let anchoredAtLast = SubtitleSegmentSelectionActionState(
+            anchorSegmentID: rows[2].id,
+            selectedSegmentIDs: [rows[2].id],
+            targetSegmentID: nil,
+            direction: nil,
+            startFrame: 0,
+            endFrame: 1
+        )
+        let lastAvailability = anchoredAtLast.rangeStepAvailability(using: context)
+        #expect(lastAvailability.canStepForward == false)
+        #expect(lastAvailability.canStepBackward == true)
+
+        let unknownAnchor = SubtitleSegmentSelectionActionState(
+            anchorSegmentID: UUID(),
+            selectedSegmentIDs: [],
+            targetSegmentID: nil,
+            direction: nil,
+            startFrame: 0,
+            endFrame: 1
+        )
+        #expect(unknownAnchor.rangeStepAvailability(using: context) == .none)
+    }
+
+    /// The popup is keyed off the pending selection, so stepping must update it
+    /// in place rather than mint a new identity and re-present the popup.
+    @Test func steppingPreservesSelectionIdentity() {
+        let (rows, context) = Self.lassoFixture(rowCount: 4)
+        let seed = SubtitleSegmentSelectionActionState(
+            anchorSegmentID: rows[0].id,
+            selectedSegmentIDs: [rows[0].id],
+            targetSegmentID: nil,
+            direction: nil,
+            startFrame: 0,
+            endFrame: 1
+        )
+
+        let stepped = seed.steppingTarget(using: context, step: 1)
+        #expect(stepped?.id == seed.id)
+        #expect(stepped?.selectionCount == 2)
+    }
 }

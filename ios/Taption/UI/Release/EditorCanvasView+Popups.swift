@@ -524,10 +524,42 @@ extension EditorCanvasView {
         }
     }
 
+    /// Phase 3 (A4 #9 올가미): range availability for the selection popup's
+    /// ◀ / ▶ steppers. The row scan is guarded by the pending-selection check so
+    /// it only runs while the (modal) popup is actually presented.
+    var subtitleSelectionRangeStepAvailability: SubtitleSegmentSelectionActionState.RangeStepAvailability {
+        guard let selection = pendingSubtitleSelectionAction else { return .none }
+        let context = SubtitleSegmentSelectionActionState.ResolutionContext(
+            from: timelineSubtitles,
+            fps: videoState.normalizedFPS
+        )
+        return selection.rangeStepAvailability(using: context)
+    }
+
+    /// Phase 3 (A4 #9 올가미): grows / shrinks the pending selection by one row.
+    /// `step` is `-1` for the previous row and `+1` for the next; the anchor row
+    /// stays fixed and only the moving edge travels, so repeated steps sweep the
+    /// range out from the anchor and back again (shift+arrow semantics).
+    func stepPendingSubtitleSelectionRange(_ step: Int) {
+        guard let selection = pendingSubtitleSelectionAction else { return }
+        let context = SubtitleSegmentSelectionActionState.ResolutionContext(
+            from: timelineSubtitles,
+            fps: videoState.normalizedFPS
+        )
+        guard let updated = selection.steppingTarget(using: context, step: step) else { return }
+        // The anchor row never moves while stepping, so the editor selection
+        // stays where `requestSubtitleSelectionAction` put it.
+        pendingSubtitleSelectionAction = updated
+        var fields = AutomationLogger.selectionFields(prefix: "selection", selection: updated)
+        fields["step"] = .int(step)
+        AutomationLogger.shared.log("subtitle_selection_action_range_stepped", fields: fields)
+    }
+
     /// Phase 3 (A4 #9 올가미): enters the multi-segment selection interaction from
     /// the special button. Seeds a range selection anchored at the current
     /// selection (or the first real subtitle) extended to the next segment, then
     /// surfaces the existing selection-action popup (cover / merge / delete).
+    /// The popup's ◀ / ▶ steppers grow or shrink that seed to N segments.
     /// Reuses `SubtitleSegmentSelectionActionState.resolve` +
     /// `requestSubtitleSelectionAction`, mirroring the long-press multi-select path.
     func beginLassoSelectionFromSpecialButton() {
@@ -1223,6 +1255,8 @@ extension EditorCanvasView {
                 subtitleMergeKeyboardSelection: subtitleMergeKeyboardSelection,
                 showsSubtitleMergeKeyboardNavigation: isHardwareKeyboardConnected,
                 subtitleSelectionActionState: pendingSubtitleSelectionAction,
+                subtitleSelectionRangeStepAvailability: subtitleSelectionRangeStepAvailability,
+                onStepSubtitleSelectionRange: stepPendingSubtitleSelectionRange,
                 playheadSliceActionState: pendingPlayheadSliceAction,
                 nleClipMergeProposal: pendingNLEClipMergeProposal,
                 keyboardHeight: layoutKeyboardHeight,

@@ -1932,6 +1932,12 @@
 "merger" = "merger";
 "segmentLongPressMergeOverwriteTitle" = "over write";
 "over write" = "over write";
+"segmentSelectionActionCountFormat" = "{count} selected";
+"{count} selected" = "{count} selected";
+"segmentSelectionActionRangeBackwardTitle" = "Range Left";
+"Range Left" = "Range Left";
+"segmentSelectionActionRangeForwardTitle" = "Range Right";
+"Range Right" = "Range Right";
 "segmentSelectionActionDeleteTitle" = "Delete";
 "segmentSelectionActionMergeTitle" = "Merge";
 "segmentSelectionActionMoveTitle" = "Move";

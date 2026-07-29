@@ -93,6 +93,10 @@ struct TouchWidgetEditPopupLayer: View {
     var subtitleMergeKeyboardSelection: SubtitleMergeProposalKeyboardSelection = .mergeSingle
     var showsSubtitleMergeKeyboardNavigation = false
     let subtitleSelectionActionState: SubtitleSegmentSelectionActionState?
+    /// Phase 3 (A4 #9 올가미): resolved by the editor only while a selection is
+    /// pending, so the row scan never runs when the popup is not presented.
+    var subtitleSelectionRangeStepAvailability: SubtitleSegmentSelectionActionState.RangeStepAvailability = .none
+    var onStepSubtitleSelectionRange: (Int) -> Void = { _ in }
     let playheadSliceActionState: PlayheadSliceActionState?
     let nleClipMergeProposal: NLEMulticlipTimelinePlanner.ClipMergeProposal?
     let keyboardHeight: CGFloat
@@ -167,6 +171,8 @@ struct TouchWidgetEditPopupLayer: View {
             ) {
                 SubtitleSelectionActionPopupView(
                     selection: selection,
+                    rangeStepAvailability: subtitleSelectionRangeStepAvailability,
+                    onStepRange: onStepSubtitleSelectionRange,
                     onMerge: onConfirmSubtitleSelectionMerge,
                     onOverwrite: onConfirmSubtitleSelectionOverwrite,
                     onDelete: onConfirmDeleteSubtitleSelection
@@ -508,6 +514,42 @@ struct SubtitleActionGridButton: View {
     }
 }
 
+/// Phase 3 (A4 #9 올가미): compact chevron control that moves the moving edge of
+/// a multi-segment selection one row. Reuses `SubtitleActionGridButtonStyle` so
+/// it reads as part of the existing selection popup rather than new chrome.
+private struct SubtitleSelectionRangeStepButton: View {
+    let systemName: String
+    let background: Color
+    let enabled: Bool
+    let accessibilityLabel: String
+    let accessibilityID: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: performAction) {
+            Image(systemName: systemName)
+                .font(.system(size: TaptionControlMetrics.textButtonFontSize, weight: .bold))
+                .frame(width: 56)
+                .frame(height: TaptionControlMetrics.textButtonVisibleHeight)
+        }
+        .buttonStyle(
+            SubtitleActionGridButtonStyle(
+                background: background,
+                enabled: enabled,
+                isProcessing: false
+            )
+        )
+        .disabled(!enabled)
+        .accessibilityLabel(accessibilityLabel)
+        .accessibilityIdentifier(accessibilityID)
+    }
+
+    private func performAction() {
+        guard enabled else { return }
+        action()
+    }
+}
+
 private struct SubtitleActionGridButtonStyle: ButtonStyle {
     let background: Color
     let enabled: Bool
@@ -669,15 +711,61 @@ struct SubtitleMergeProposalActionMenuState: Equatable, Sendable {
 
 struct SubtitleSelectionActionPopupView: View {
     let selection: SubtitleSegmentSelectionActionState
+    /// Phase 3 (A4 #9 올가미): whether the moving edge of the range can still
+    /// travel one more row left / right. Resolved by the presenting editor,
+    /// which owns the subtitle rows.
+    var rangeStepAvailability: SubtitleSegmentSelectionActionState.RangeStepAvailability = .none
+    var onStepRange: (Int) -> Void = { _ in }
     let onMerge: (SubtitleMergeStyle) -> Void
     let onOverwrite: () -> Void
     let onDelete: () -> Void
 
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    @Environment(\.appUILocalization) private var appUILocalization
 
     var body: some View {
         let menuState = SubtitleSelectionActionMenuState.resolve(from: selection)
         VStack(spacing: 8) {
+            // 올가미 range control + live selection count. The lasso special
+            // button seeds a two-row range and the popup is modal, so this row
+            // is the only place the range can be grown / shrunk after entering
+            // the interaction; it doubles as the "N selected" readout for both
+            // the button path and the long-press drag path.
+            HStack(spacing: 8) {
+                SubtitleSelectionRangeStepButton(
+                    systemName: "chevron.left",
+                    background: editorInterfaceSettings.palette.accentPrimaryStrongFill.opacity(0.72),
+                    enabled: rangeStepAvailability.canStepBackward,
+                    accessibilityLabel: appUILocalization.text(
+                        AppUIStrings.segmentSelectionActionRangeBackwardTitle
+                    ),
+                    accessibilityID: "button.subtitle_selection_action.range_backward",
+                    action: { onStepRange(-1) }
+                )
+                Text(
+                    appUILocalization.text(
+                        AppUIStrings.segmentSelectionActionCountFormat,
+                        replacements: ["{count}": String(selection.selectionCount)]
+                    )
+                )
+                .font(.system(size: TaptionControlMetrics.textButtonFontSize, weight: .bold))
+                .foregroundStyle(Color.white)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+                .frame(maxWidth: .infinity)
+                .accessibilityIdentifier("label.subtitle_selection_action.count")
+                .accessibilityValue(String(selection.selectionCount))
+                SubtitleSelectionRangeStepButton(
+                    systemName: "chevron.right",
+                    background: editorInterfaceSettings.palette.accentPrimaryStrongFill.opacity(0.72),
+                    enabled: rangeStepAvailability.canStepForward,
+                    accessibilityLabel: appUILocalization.text(
+                        AppUIStrings.segmentSelectionActionRangeForwardTitle
+                    ),
+                    accessibilityID: "button.subtitle_selection_action.range_forward",
+                    action: { onStepRange(1) }
+                )
+            }
             HStack(spacing: 8) {
                 SubtitleActionGridButton(
                     title: AppUIStrings.mergeProposalMerge1Title,
