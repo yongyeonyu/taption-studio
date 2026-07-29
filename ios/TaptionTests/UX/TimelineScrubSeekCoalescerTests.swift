@@ -329,4 +329,221 @@ struct TimelineScrubSeekCoalescerTests {
             ) == .issuedNewSeek
         )
     }
+
+    /// The predicted reuse must be reported as its own route so the A/B can
+    /// separate a lucky reuse from a primed one, while every legacy route keeps
+    /// its exact wire value.
+    @Test func primedReuseIsItsOwnRouteWithoutRenamingTheLegacyOnes() {
+        #expect(
+            TimelineTerminalScrubSeekSettleRecord.route(
+                preemptsActiveSeek: false,
+                reusesCompletedSeek: true,
+                issuesNewSeek: false,
+                reusesPrimedSeek: true
+            ) == .primedReuse
+        )
+        #expect(
+            TimelineTerminalScrubSeekSettleRecord.route(
+                preemptsActiveSeek: false,
+                reusesCompletedSeek: true,
+                issuesNewSeek: false,
+                reusesPrimedSeek: false
+            ) == .reusedCompletedSeek
+        )
+        // A prediction cannot relabel a route that still paid for a decode.
+        #expect(
+            TimelineTerminalScrubSeekSettleRecord.route(
+                preemptsActiveSeek: true,
+                reusesCompletedSeek: false,
+                issuesNewSeek: true,
+                reusesPrimedSeek: true
+            ) == .preemptedActiveSeek
+        )
+        #expect(
+            TimelineTerminalScrubSeekSettleRecord.route(
+                preemptsActiveSeek: false,
+                reusesCompletedSeek: false,
+                issuesNewSeek: false,
+                reusesPrimedSeek: true
+            ) == .awaitedActiveSeek
+        )
+        #expect(TimelineTerminalScrubSeekRoute.primedReuse.rawValue == "primed_reuse")
+        #expect(TimelineTerminalScrubSeekRoute.primedReuse.deliversInline)
+        #expect(TimelineTerminalScrubSeekRoute.primedReuse.reusesCompletedDecode)
+        #expect(TimelineTerminalScrubSeekRoute.reusedCompletedSeek.reusesCompletedDecode)
+        #expect(!TimelineTerminalScrubSeekRoute.awaitedActiveSeek.reusesCompletedDecode)
+        #expect(!TimelineTerminalScrubSeekRoute.issuedNewSeek.reusesCompletedDecode)
+        #expect(TimelineTerminalScrubSeekRoute.reusedCompletedSeek.rawValue == "reused_completed_seek")
+        #expect(TimelineTerminalScrubSeekRoute.preemptedActiveSeek.rawValue == "preempted_active_seek")
+        #expect(TimelineTerminalScrubSeekRoute.awaitedActiveSeek.rawValue == "awaited_active_seek")
+        #expect(TimelineTerminalScrubSeekRoute.issuedNewSeek.rawValue == "issued_new_seek")
+
+        // A primed reuse owes the decoder nothing, exactly like a lucky reuse.
+        let record = TimelineTerminalScrubSeekSettleRecord(
+            route: .primedReuse,
+            completed: true,
+            requestUptime: 80.0,
+            decoderIssueUptime: 0,
+            decoderCompletionUptime: 80.0,
+            deliveryUptime: 80.000_9
+        )
+
+        #expect(record.hasObservation)
+        #expect(record.observedDecoderCompletion)
+        #expect(record.decoderSettleMilliseconds == 0)
+    }
+
+    /// Default OFF. The kill switch is the only way into the predicted path,
+    /// and a disabled primer keeps no gesture state at all.
+    @Test func releaseSeekPrimingIsOptInAndInertWhileDisabled() {
+        #expect(TimelineReleaseSeekPrimingPolicy.defaultIsEnabled == false)
+        #expect(TimelineReleaseSeekPrimingPolicy.isEnabled(rawValue: "1"))
+        #expect(TimelineReleaseSeekPrimingPolicy.isEnabled(rawValue: "TRUE"))
+        #expect(TimelineReleaseSeekPrimingPolicy.isEnabled(rawValue: "on"))
+        #expect(!TimelineReleaseSeekPrimingPolicy.isEnabled(rawValue: "0"))
+        #expect(!TimelineReleaseSeekPrimingPolicy.isEnabled(rawValue: "off"))
+        #expect(!TimelineReleaseSeekPrimingPolicy.isEnabled(rawValue: "maybe"))
+
+        var primer = TimelineReleaseSeekPrimer(isEnabled: false)
+        var primed = false
+        for (index, frame) in [0, 100, 200, 300, 302, 303, 304].enumerated() {
+            primed = primer.recordInput(
+                frame: frame,
+                now: 0.01 * Double(index)
+            ) || primed
+        }
+
+        #expect(!primed)
+        #expect(primer.sampleCount == 0)
+        #expect(primer.peakVelocity == 0)
+        #expect(primer.primeCount == 0)
+    }
+
+    /// The release frame is predicted from the gesture's own deceleration, so
+    /// the exact decode can start before finger-up instead of after it.
+    @Test func decelerationPredictsTheReleaseFrameOncePerReprimeWindow() {
+        var primer = TimelineReleaseSeekPrimer(isEnabled: true)
+
+        let fast = [
+            primer.recordInput(frame: 0, now: 0.00),
+            primer.recordInput(frame: 100, now: 0.01),
+            primer.recordInput(frame: 200, now: 0.02),
+            primer.recordInput(frame: 300, now: 0.03),
+            // Still fast enough relative to this gesture's peak.
+            primer.recordInput(frame: 302, now: 0.04)
+        ]
+        // Decelerated past the ratio: this frame is the release prediction.
+        let decelerated = primer.recordInput(frame: 303, now: 0.05)
+        let primeCountAfterPrediction = primer.primeCount
+        // Bounded churn: a new frame inside the reprime window is not primed.
+        let insideReprimeWindow = primer.recordInput(frame: 304, now: 0.06)
+        let primeCountInsideWindow = primer.primeCount
+        // Past the window, the newest stopped frame is primed again.
+        let afterReprimeWindow = primer.recordInput(frame: 305, now: 0.15)
+        let primeCountAfterWindow = primer.primeCount
+        // The same frame is never primed twice.
+        let repeatedFrame = primer.recordInput(frame: 305, now: 0.30)
+
+        #expect(fast == [false, false, false, false, false])
+        #expect(decelerated)
+        #expect(primeCountAfterPrediction == 1)
+        #expect(!insideReprimeWindow)
+        #expect(primeCountInsideWindow == 1)
+        #expect(afterReprimeWindow)
+        #expect(primeCountAfterWindow == 2)
+        #expect(!repeatedFrame)
+        #expect(primer.primeCount == 2)
+    }
+
+    /// High zoom keeps delivering input while the project frame stands still;
+    /// that is a stop even before the smoothed velocity collapses.
+    @Test func dwellOnOneFrameCountsAsAStop() {
+        var primer = TimelineReleaseSeekPrimer(isEnabled: true)
+
+        let moving = [
+            primer.recordInput(frame: 0, now: 0.00),
+            primer.recordInput(frame: 10, now: 0.01),
+            primer.recordInput(frame: 20, now: 0.02)
+        ]
+        let dwelled = primer.recordInput(frame: 20, now: 0.06)
+
+        #expect(moving == [false, false, false])
+        // One idle sample halves the smoothed velocity, which is still above
+        // the deceleration ratio, so only the dwell rule can fire here.
+        #expect(
+            !TimelineReleaseSeekPrimingPolicy.isDecelerating(
+                smoothedVelocity: 375,
+                peakVelocity: 750
+            )
+        )
+        #expect(dwelled)
+        #expect(primer.primeCount == 1)
+    }
+
+    /// A drag that never slows down must never pay for a prediction, and a
+    /// stalled input gap must not be read as a stop.
+    @Test func steadyDragAndStalledInputNeverPrime() {
+        var steady = TimelineReleaseSeekPrimer(isEnabled: true)
+        var steadyDecisions: [Bool] = []
+        for index in 0...8 {
+            steadyDecisions.append(
+                steady.recordInput(
+                    frame: index * 10,
+                    now: 0.01 * Double(index)
+                )
+            )
+        }
+
+        #expect(steadyDecisions.allSatisfy { $0 == false })
+        #expect(steady.primeCount == 0)
+
+        var stalled = TimelineReleaseSeekPrimer(isEnabled: true)
+        let beforeStall = [
+            stalled.recordInput(frame: 0, now: 0.00),
+            stalled.recordInput(frame: 100, now: 0.01),
+            stalled.recordInput(frame: 200, now: 0.02)
+        ]
+        let peakBeforeStall = stalled.peakVelocity
+        // A long gap carries no velocity information.
+        let afterStall = stalled.recordInput(frame: 201, now: 0.90)
+
+        #expect(beforeStall == [false, false, false])
+        #expect(!afterStall)
+        #expect(stalled.peakVelocity == peakBeforeStall)
+        #expect(stalled.smoothedVelocity == peakBeforeStall)
+        #expect(stalled.primeCount == 0)
+    }
+
+    /// Every gesture starts from zero: a previous drag's peak must not
+    /// authorize a prime in the next one.
+    @Test func resetClearsThePreviousGesturePrediction() {
+        var primer = TimelineReleaseSeekPrimer(isEnabled: true)
+        let firstGesture = [
+            primer.recordInput(frame: 0, now: 0.00),
+            primer.recordInput(frame: 100, now: 0.01),
+            primer.recordInput(frame: 200, now: 0.02),
+            primer.recordInput(frame: 300, now: 0.03),
+            primer.recordInput(frame: 302, now: 0.04),
+            primer.recordInput(frame: 303, now: 0.05)
+        ]
+
+        #expect(firstGesture == [false, false, false, false, false, true])
+        #expect(primer.primeCount == 1)
+
+        primer.reset()
+
+        #expect(primer.sampleCount == 0)
+        #expect(primer.peakVelocity == 0)
+        #expect(primer.smoothedVelocity == 0)
+        #expect(primer.primeCount == 0)
+
+        // The first sample of the next gesture can never be a prediction.
+        let secondGesture = [
+            primer.recordInput(frame: 301, now: 0.06),
+            primer.recordInput(frame: 302, now: 0.07)
+        ]
+
+        #expect(secondGesture == [false, false])
+        #expect(primer.primeCount == 0)
+    }
 }

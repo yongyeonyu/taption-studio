@@ -68,4 +68,77 @@ enum PlaybackSeekPolicy {
         return CMTimeCompare(completedTime, terminalTime) == 0
             && CMTimeCompare(completedTolerance, terminalTolerance) == 0
     }
+
+    /// What a predictive release-seek prime has to do with the decoder state it
+    /// finds (`AISS_RELEASE_SEEK_PRIMING`).
+    ///
+    /// Priming never changes the release contract; it only decides whether the
+    /// exact predicted frame already owns the decoder.
+    nonisolated enum TimelineScrubPrimingAction: String, Equatable, Sendable {
+        /// The identical exact frame is already decoded and idle. The release
+        /// will reuse it; issuing again would repeat a random-access decode.
+        case alreadyDecoded = "already_decoded"
+        /// The identical exact frame is the decode in flight. Adopting it is
+        /// strictly better than cancelling and restarting the same work.
+        case adoptActiveSeek = "adopt_active_seek"
+        /// An obsolete preview decode is in flight. Cancel it and start the
+        /// predicted frame now, which is exactly what the release would do
+        /// later — only early enough to finish before finger-up.
+        case preemptActiveSeek = "preempt_active_seek"
+        /// Nothing is in flight, so the prime starts the decode itself.
+        case issueNewSeek = "issue_new_seek"
+
+        var issuesDecoderSeek: Bool {
+            self == .preemptActiveSeek || self == .issueNewSeek
+        }
+    }
+
+    static func primingAction(
+        isSeekInFlight: Bool,
+        activeTime: CMTime?,
+        activeTolerance: CMTime?,
+        completedTime: CMTime?,
+        completedTolerance: CMTime?,
+        primedTime: CMTime,
+        primedTolerance: CMTime
+    ) -> TimelineScrubPrimingAction {
+        if isSeekInFlight {
+            if let activeTime,
+               let activeTolerance,
+               CMTimeCompare(activeTime, primedTime) == 0,
+               CMTimeCompare(activeTolerance, primedTolerance) == 0 {
+                return .adoptActiveSeek
+            }
+            return .preemptActiveSeek
+        }
+        if terminalScrubCanReuseCompletedSeek(
+            isSeekInFlight: false,
+            completedTime: completedTime,
+            completedTolerance: completedTolerance,
+            terminalTime: primedTime,
+            terminalTolerance: primedTolerance
+        ) {
+            return .alreadyDecoded
+        }
+        return .issueNewSeek
+    }
+
+    /// Whether the finger-up actually consumed the primed decode.
+    ///
+    /// Fail-closed accounting: a release that had to preempt or start a fresh
+    /// decode paid the full decoder cost, so it is a wasted prediction even when
+    /// the frame happens to match. Only reuse of the completed primed decode, or
+    /// adoption of the still-running primed decode, counts as a hit.
+    static func terminalScrubConsumedPrimedSeek(
+        primedMatchesTerminal: Bool,
+        reusesCompletedSeek: Bool,
+        preemptsActiveSeek: Bool,
+        issuesNewSeek: Bool
+    ) -> Bool {
+        guard primedMatchesTerminal else { return false }
+        if reusesCompletedSeek { return true }
+        // The only remaining no-decode route is adopting the running primed
+        // decode; preempting or issuing means the prediction bought nothing.
+        return !preemptsActiveSeek && !issuesNewSeek
+    }
 }

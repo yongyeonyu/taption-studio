@@ -162,6 +162,39 @@ struct VideoPlaybackUXControllerTests {
         #expect(!cleared.hasObservation)
     }
 
+    /// Fail-closed: a release-seek prime is a decoder request, so without an
+    /// attached player it must record nothing at all, and the release keeps its
+    /// existing inline route instead of claiming a prediction.
+    @Test func releaseSeekPrimingWithoutPlayerRecordsNothingAndLeavesTheRouteAlone() {
+        let controller = VideoPlaybackUXController()
+        controller.resetScrubSeekDecoderDebugSnapshot()
+
+        controller.scrubSeek(
+            to: CMTime(value: 240, timescale: 60),
+            tolerance: .zero,
+            primesTerminalSeek: true
+        )
+        let afterPrime = controller.scrubSeekDecoderDebugSnapshot()
+
+        #expect(afterPrime.primingIssuedCount == 0)
+        #expect(afterPrime.primingHitCount == 0)
+        #expect(afterPrime.primingWastedCount == 0)
+        #expect(afterPrime.primingPreemptedActiveCount == 0)
+        #expect(afterPrime.issuedCount == 0)
+
+        controller.finishScrubSeek(
+            to: CMTime(value: 240, timescale: 60),
+            tolerance: .zero,
+            completionHandler: { _ in }
+        )
+        let settle = controller.terminalScrubSeekSettleSnapshot()
+        let afterRelease = controller.scrubSeekDecoderDebugSnapshot()
+
+        #expect(settle.route == .playerUnavailable)
+        #expect(afterRelease.primingHitCount == 0)
+        #expect(afterRelease.primingWastedCount == 0)
+    }
+
     @Test func prerollForImmediatePlaybackRequiresPreparedPlayer() {
         let controller = VideoPlaybackUXController()
 

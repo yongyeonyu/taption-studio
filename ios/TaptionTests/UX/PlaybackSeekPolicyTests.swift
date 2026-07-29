@@ -124,4 +124,149 @@ struct PlaybackSeekPolicyTests {
             terminalTolerance: .zero
         ))
     }
+
+    /// A prime must never repeat work the decoder already owns, and must take
+    /// the same preempt decision the release would take later.
+    @Test func releaseSeekPrimingAdoptsOrPreemptsTheDecoderItFinds() {
+        let primed = CMTime(value: 240, timescale: 60)
+        let obsolete = CMTime(value: 120, timescale: 60)
+
+        #expect(
+            PlaybackSeekPolicy.primingAction(
+                isSeekInFlight: true,
+                activeTime: primed,
+                activeTolerance: .zero,
+                completedTime: nil,
+                completedTolerance: nil,
+                primedTime: primed,
+                primedTolerance: .zero
+            ) == .adoptActiveSeek
+        )
+        #expect(
+            PlaybackSeekPolicy.primingAction(
+                isSeekInFlight: true,
+                activeTime: obsolete,
+                activeTolerance: .zero,
+                completedTime: nil,
+                completedTolerance: nil,
+                primedTime: primed,
+                primedTolerance: .zero
+            ) == .preemptActiveSeek
+        )
+        #expect(
+            PlaybackSeekPolicy.primingAction(
+                isSeekInFlight: false,
+                activeTime: nil,
+                activeTolerance: nil,
+                completedTime: primed,
+                completedTolerance: .zero,
+                primedTime: primed,
+                primedTolerance: .zero
+            ) == .alreadyDecoded
+        )
+        #expect(
+            PlaybackSeekPolicy.primingAction(
+                isSeekInFlight: false,
+                activeTime: nil,
+                activeTolerance: nil,
+                completedTime: obsolete,
+                completedTolerance: .zero,
+                primedTime: primed,
+                primedTolerance: .zero
+            ) == .issueNewSeek
+        )
+        #expect(
+            !PlaybackSeekPolicy.TimelineScrubPrimingAction
+                .adoptActiveSeek.issuesDecoderSeek
+        )
+        #expect(
+            !PlaybackSeekPolicy.TimelineScrubPrimingAction
+                .alreadyDecoded.issuesDecoderSeek
+        )
+        #expect(
+            PlaybackSeekPolicy.TimelineScrubPrimingAction
+                .preemptActiveSeek.issuesDecoderSeek
+        )
+        #expect(
+            PlaybackSeekPolicy.TimelineScrubPrimingAction
+                .issueNewSeek.issuesDecoderSeek
+        )
+    }
+
+    /// A tolerance difference is a different decode, so it must not be adopted
+    /// as the primed frame.
+    @Test func releaseSeekPrimingRefusesToAdoptADifferentTolerance() {
+        let target = CMTime(value: 240, timescale: 60)
+
+        #expect(
+            PlaybackSeekPolicy.primingAction(
+                isSeekInFlight: true,
+                activeTime: target,
+                activeTolerance: CMTime(value: 1, timescale: 60),
+                completedTime: nil,
+                completedTolerance: nil,
+                primedTime: target,
+                primedTolerance: .zero
+            ) == .preemptActiveSeek
+        )
+        #expect(
+            PlaybackSeekPolicy.primingAction(
+                isSeekInFlight: false,
+                activeTime: nil,
+                activeTolerance: nil,
+                completedTime: target,
+                completedTolerance: CMTime(value: 1, timescale: 60),
+                primedTime: target,
+                primedTolerance: .zero
+            ) == .issueNewSeek
+        )
+    }
+
+    /// Fail-closed accounting: only a release that skipped a fresh decode may
+    /// be credited to the prediction.
+    @Test func primedSeekCountsAsHitOnlyWhenTheReleaseSkippedAFreshDecode() {
+        #expect(
+            PlaybackSeekPolicy.terminalScrubConsumedPrimedSeek(
+                primedMatchesTerminal: true,
+                reusesCompletedSeek: true,
+                preemptsActiveSeek: false,
+                issuesNewSeek: false
+            )
+        )
+        // Adopted the still-running primed decode.
+        #expect(
+            PlaybackSeekPolicy.terminalScrubConsumedPrimedSeek(
+                primedMatchesTerminal: true,
+                reusesCompletedSeek: false,
+                preemptsActiveSeek: false,
+                issuesNewSeek: false
+            )
+        )
+        // Same frame, but the release still paid for a full decode.
+        #expect(
+            !PlaybackSeekPolicy.terminalScrubConsumedPrimedSeek(
+                primedMatchesTerminal: true,
+                reusesCompletedSeek: false,
+                preemptsActiveSeek: true,
+                issuesNewSeek: true
+            )
+        )
+        #expect(
+            !PlaybackSeekPolicy.terminalScrubConsumedPrimedSeek(
+                primedMatchesTerminal: true,
+                reusesCompletedSeek: false,
+                preemptsActiveSeek: false,
+                issuesNewSeek: true
+            )
+        )
+        // The finger did not stop where the prediction said.
+        #expect(
+            !PlaybackSeekPolicy.terminalScrubConsumedPrimedSeek(
+                primedMatchesTerminal: false,
+                reusesCompletedSeek: true,
+                preemptsActiveSeek: false,
+                issuesNewSeek: false
+            )
+        )
+    }
 }

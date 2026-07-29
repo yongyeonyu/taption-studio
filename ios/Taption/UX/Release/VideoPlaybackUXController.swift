@@ -42,6 +42,14 @@ nonisolated struct ScrubSeekDecoderDebugSnapshot: Equatable, Sendable {
     let terminalWaitForActiveCount: Int
     let terminalNewIssueCount: Int
     let lastCompletionLatencyMilliseconds: Double
+    /// Deceleration predictions recorded (`AISS_RELEASE_SEEK_PRIMING`).
+    var primingIssuedCount = 0
+    /// Predictions the finger-up actually consumed without a fresh decode.
+    var primingHitCount = 0
+    /// Predictions superseded before the release could use them.
+    var primingWastedCount = 0
+    /// Primes that had to cancel an obsolete in-flight preview decode.
+    var primingPreemptedActiveCount = 0
 }
 #endif
 
@@ -267,8 +275,15 @@ final class VideoPlaybackUXController {
     private var pendingScrubSeek: ScrubSeekRequest?
     private var completedScrubSeek: ScrubSeekRequest?
     private var terminalScrubSeek: TerminalScrubSeek?
+    /// The exact frame the opt-in deceleration prime predicted for finger-up.
+    /// Only a release on this identical time/tolerance may be attributed to it.
+    private var primedScrubSeek: ScrubSeekRequest?
     private var scrubSeekGeneration: UInt64 = 0
     #if DEBUG
+    private var scrubSeekDebugPrimingIssuedCount = 0
+    private var scrubSeekDebugPrimingHitCount = 0
+    private var scrubSeekDebugPrimingWastedCount = 0
+    private var scrubSeekDebugPrimingPreemptCount = 0
     private var scrubSeekDebugIssuedCount = 0
     private var scrubSeekDebugCompletionCount = 0
     private var scrubSeekDebugCompletedReuseCount = 0
@@ -281,6 +296,10 @@ final class VideoPlaybackUXController {
 
     func resetScrubSeekDecoderDebugSnapshot() {
         scrubSeekLock.lock()
+        scrubSeekDebugPrimingIssuedCount = 0
+        scrubSeekDebugPrimingHitCount = 0
+        scrubSeekDebugPrimingWastedCount = 0
+        scrubSeekDebugPrimingPreemptCount = 0
         scrubSeekDebugIssuedCount = 0
         scrubSeekDebugCompletionCount = 0
         scrubSeekDebugCompletedReuseCount = 0
@@ -355,17 +374,33 @@ final class VideoPlaybackUXController {
                 scrubSeekDebugTerminalWaitForActiveCount,
             terminalNewIssueCount: scrubSeekDebugTerminalNewIssueCount,
             lastCompletionLatencyMilliseconds:
-                scrubSeekDebugLastCompletionLatencyMS
+                scrubSeekDebugLastCompletionLatencyMS,
+            primingIssuedCount: scrubSeekDebugPrimingIssuedCount,
+            primingHitCount: scrubSeekDebugPrimingHitCount,
+            primingWastedCount: scrubSeekDebugPrimingWastedCount,
+            primingPreemptedActiveCount: scrubSeekDebugPrimingPreemptCount
         )
     }
     #endif
 
-    func scrubSeek(to time: CMTime, tolerance: CMTime) {
+    /// - Parameter primesTerminalSeek: opt-in deceleration prediction
+    ///   (`AISS_RELEASE_SEEK_PRIMING`). The request is recorded as the predicted
+    ///   release frame and, when an obsolete preview decode is in flight, that
+    ///   decode is preempted so the predicted frame starts decoding before
+    ///   finger-up instead of after it. Everything else — the exact tolerance,
+    ///   the coalescing rules, the release routes — is unchanged, so a wrong
+    ///   prediction costs one preview decode and nothing else.
+    func scrubSeek(
+        to time: CMTime,
+        tolerance: CMTime,
+        primesTerminalSeek: Bool = false
+    ) {
         guard let player else { return }
         let request = ScrubSeekRequest(time: time, tolerance: tolerance)
         let shouldPausePlayer: Bool
         let shouldIssueSeek: Bool
-        let generation: UInt64
+        var shouldCancelActiveSeek = false
+        var generation: UInt64
         let interruptedTerminalCompletion: ScrubSeekCompletionBox?
         scrubSeekLock.lock()
         interruptedTerminalCompletion = terminalScrubSeek?.completion
@@ -379,14 +414,61 @@ final class VideoPlaybackUXController {
             pendingScrubSeek = nil
             completedScrubSeek = nil
             terminalScrubSeek = nil
+            if primedScrubSeek != nil {
+                // The previous gesture's prediction dies with its session.
+                primedScrubSeek = nil
+                #if DEBUG
+                scrubSeekDebugPrimingWastedCount += 1
+                #endif
+            }
         }
         shouldPausePlayer = !isScrubSeekSessionActive
         isScrubSeekSessionActive = true
         generation = scrubSeekGeneration
-        if isScrubSeekInFlight {
+        if primesTerminalSeek {
+            let action = PlaybackSeekPolicy.primingAction(
+                isSeekInFlight: isScrubSeekInFlight,
+                activeTime: activeScrubSeek?.time,
+                activeTolerance: activeScrubSeek?.tolerance,
+                completedTime: completedScrubSeek?.time,
+                completedTolerance: completedScrubSeek?.tolerance,
+                primedTime: request.time,
+                primedTolerance: request.tolerance
+            )
+            notePrimedScrubSeekLocked(request, action: action)
+            switch action {
+            case .alreadyDecoded, .adoptActiveSeek:
+                // The predicted frame already owns the decoder. Re-issuing the
+                // identical exact seek would repeat a random-access decode.
+                // Any queued request is older than this input frame, so letting
+                // it run after the adopted decode would only replace the newest
+                // preview frame with a stale one.
+                pendingScrubSeek = nil
+                shouldIssueSeek = false
+            case .preemptActiveSeek:
+                // Same decision the release would make later, taken early. The
+                // cancelled decode targeted an obsolete preview frame.
+                scrubSeekGeneration &+= 1
+                generation = scrubSeekGeneration
+                isScrubSeekInFlight = true
+                activeScrubSeek = request
+                pendingScrubSeek = nil
+                completedScrubSeek = nil
+                shouldCancelActiveSeek = true
+                shouldIssueSeek = true
+            case .issueNewSeek:
+                isScrubSeekInFlight = true
+                activeScrubSeek = request
+                shouldIssueSeek = true
+            }
+        } else if isScrubSeekInFlight {
+            // A different target supersedes the prediction; it can no longer be
+            // credited with the release.
+            discardPrimedScrubSeekLocked(matching: request)
             pendingScrubSeek = request
             shouldIssueSeek = false
         } else {
+            discardPrimedScrubSeekLocked(matching: request)
             isScrubSeekInFlight = true
             activeScrubSeek = request
             shouldIssueSeek = true
@@ -425,8 +507,76 @@ final class VideoPlaybackUXController {
         issueScrubSeek(
             on: player,
             request: request,
-            generation: generation
+            generation: generation,
+            // A prime runs mid-drag, so its cancellation must not cost the input
+            // thread an AVFoundation call: it is ordered ahead of the primed
+            // seek on the same serial submission queue instead.
+            cancelsPendingSeeks: shouldCancelActiveSeek
         )
+    }
+
+    /// Records the predicted release frame. The lock is already held so the
+    /// prediction and the decoder state it was based on describe one instant.
+    private func notePrimedScrubSeekLocked(
+        _ request: ScrubSeekRequest,
+        action: PlaybackSeekPolicy.TimelineScrubPrimingAction
+    ) {
+        if let primedScrubSeek,
+           !Self.requestsMatch(primedScrubSeek, request) {
+            // The gesture moved on before the previous prediction was used.
+            #if DEBUG
+            scrubSeekDebugPrimingWastedCount += 1
+            #endif
+        }
+        primedScrubSeek = request
+        #if DEBUG
+        scrubSeekDebugPrimingIssuedCount += 1
+        if action == .preemptActiveSeek {
+            scrubSeekDebugPrimingPreemptCount += 1
+        }
+        #else
+        _ = action
+        #endif
+    }
+
+    /// Drops a prediction that a different target has superseded. A prediction
+    /// the release cannot consume must be counted as wasted, never as a hit.
+    private func discardPrimedScrubSeekLocked(matching request: ScrubSeekRequest) {
+        guard let primedScrubSeek,
+              !Self.requestsMatch(primedScrubSeek, request) else {
+            return
+        }
+        self.primedScrubSeek = nil
+        #if DEBUG
+        scrubSeekDebugPrimingWastedCount += 1
+        #endif
+    }
+
+    /// Closes the prediction at finger-up and reports whether the release
+    /// consumed it.
+    private func resolvePrimedScrubSeekLocked(
+        terminal request: ScrubSeekRequest,
+        reusesCompletedSeek: Bool,
+        preemptsActiveSeek: Bool,
+        issuesNewSeek: Bool
+    ) -> Bool {
+        guard let primedScrubSeek else { return false }
+        let matches = Self.requestsMatch(primedScrubSeek, request)
+        let consumed = PlaybackSeekPolicy.terminalScrubConsumedPrimedSeek(
+            primedMatchesTerminal: matches,
+            reusesCompletedSeek: reusesCompletedSeek,
+            preemptsActiveSeek: preemptsActiveSeek,
+            issuesNewSeek: issuesNewSeek
+        )
+        self.primedScrubSeek = nil
+        #if DEBUG
+        if consumed {
+            scrubSeekDebugPrimingHitCount += 1
+        } else {
+            scrubSeekDebugPrimingWastedCount += 1
+        }
+        #endif
+        return consumed && reusesCompletedSeek
     }
 
     /// Ends a scrub without cancelling and re-submitting the same last frame.
@@ -538,15 +688,24 @@ final class VideoPlaybackUXController {
             pendingScrubSeek = nil
             shouldIssueSeek = true
         }
+        let reusesPrimedSeek = resolvePrimedScrubSeekLocked(
+            terminal: request,
+            reusesCompletedSeek: reusesCompletedSeek,
+            preemptsActiveSeek: shouldCancelActiveSeek,
+            issuesNewSeek: shouldIssueSeek
+        )
         #if DEBUG
         beginTerminalScrubSeekSettleLocked(
             route: TimelineTerminalScrubSeekSettleRecord.route(
                 preemptsActiveSeek: shouldCancelActiveSeek,
                 reusesCompletedSeek: reusesCompletedSeek,
-                issuesNewSeek: shouldIssueSeek
+                issuesNewSeek: shouldIssueSeek,
+                reusesPrimedSeek: reusesPrimedSeek
             ),
             requestUptime: terminalRequestUptime
         )
+        #else
+        _ = reusesPrimedSeek
         #endif
         scrubSeekLock.unlock()
         replacedTerminalCompletion?(false)
@@ -595,7 +754,8 @@ final class VideoPlaybackUXController {
     private func issueScrubSeek(
         on player: AVPlayer,
         request: ScrubSeekRequest,
-        generation: UInt64
+        generation: UInt64,
+        cancelsPendingSeeks: Bool = false
     ) {
         // Issuing AVPlayer's random-access seek from the input/main thread can
         // let its decoder/layer transaction interrupt the same run-loop turn
@@ -614,6 +774,9 @@ final class VideoPlaybackUXController {
         scrubSeekQueue.async { [weak self] in
             guard let self, self.isCurrentScrubSeekGeneration(generation) else {
                 return
+            }
+            if cancelsPendingSeeks {
+                player.currentItem?.cancelPendingSeeks()
             }
             player.seek(
                 to: request.time,
@@ -728,6 +891,12 @@ final class VideoPlaybackUXController {
         pendingScrubSeek = nil
         completedScrubSeek = nil
         terminalScrubSeek = nil
+        if primedScrubSeek != nil {
+            primedScrubSeek = nil
+            #if DEBUG
+            scrubSeekDebugPrimingWastedCount += 1
+            #endif
+        }
         scrubSeekLock.unlock()
         if terminalCompletion != nil {
             #if DEBUG

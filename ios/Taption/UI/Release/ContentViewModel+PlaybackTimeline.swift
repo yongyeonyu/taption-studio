@@ -467,8 +467,30 @@ extension ContentViewModel {
         #else
         let skipsIntermediatePlayerSeek = false
         #endif
+        // Opt-in release-seek priming (`AISS_RELEASE_SEEK_PRIMING`, default
+        // off). The primer only reads the drag's own tick cadence; with the
+        // flag off it answers false and this stays the existing code path.
+        // A prime never replaces the release: it pre-issues the exact frame the
+        // release is predicted to land on, so the terminal seek can reuse a
+        // finished decode instead of starting a 210-240 ms one at finger-up.
+        let primesTerminalScrubSeek: Bool
+        if finished {
+            timelineReleaseSeekPrimer.reset()
+            primesTerminalScrubSeek = false
+        } else if beginsTimelineScrub {
+            timelineReleaseSeekPrimer.reset()
+            primesTerminalScrubSeek = timelineReleaseSeekPrimer.recordInput(
+                frame: targetFrame,
+                now: now
+            )
+        } else {
+            primesTerminalScrubSeek = timelineReleaseSeekPrimer.recordInput(
+                frame: targetFrame,
+                now: now
+            )
+        }
         let didPerformSeek =
-            shouldSeek
+            (shouldSeek || primesTerminalScrubSeek)
             && !skipsIntermediatePlayerSeek
         #if DEBUG
         if didPerformSeek {
@@ -514,6 +536,7 @@ extension ContentViewModel {
                 clearsSelection: false,
                 usesScrubCoalescing: !finished,
                 finishesScrubCoalescing: finished,
+                primesTerminalScrubSeek: primesTerminalScrubSeek,
                 completionHandler: seekCompletionHandler
             )
             if finished {

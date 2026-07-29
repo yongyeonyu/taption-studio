@@ -1156,6 +1156,7 @@ extension ContentViewModel {
         clearsSelection: Bool = true,
         usesScrubCoalescing: Bool = false,
         finishesScrubCoalescing: Bool = false,
+        primesTerminalScrubSeek: Bool = false,
         completionHandler: (@Sendable (Bool) -> Void)? = nil
     ) {
         // Any explicit seek supersedes a pending media-attach playhead pin
@@ -1187,7 +1188,14 @@ extension ContentViewModel {
             // latest-only decoder queue now. Do not reset/re-publish the narrow
             // position bus here: doing so moved every timeline CALayer twice
             // for one finger sample and consumed the 240 Hz input budget.
-            playbackController.scrubSeek(to: cmTime, tolerance: tolerance)
+            // `primesTerminalScrubSeek` reuses this exact same target/tolerance
+            // derivation, which is what lets the release recognize the primed
+            // decode by exact CMTime equality instead of an approximation.
+            playbackController.scrubSeek(
+                to: cmTime,
+                tolerance: tolerance,
+                primesTerminalSeek: primesTerminalScrubSeek
+            )
             // Contract 3 (A-2): the video preview joins the per-lane frame
             // comparison here, where the drag's exact target frame reaches the
             // player. One dictionary store; the comparison is deferred.

@@ -214,6 +214,11 @@ nonisolated enum TimelineTerminalScrubSeekRoute: String, Equatable, Sendable {
     case none = "none"
     /// The identical exact frame had already finished decoding before finger-up.
     case reusedCompletedSeek = "reused_completed_seek"
+    /// Same as `reusedCompletedSeek`, except the finished decode was started by
+    /// the opt-in deceleration prime (`AISS_RELEASE_SEEK_PRIMING`) rather than
+    /// by an ordinary preview tick. Kept separate so the A/B can tell a lucky
+    /// reuse from a predicted one.
+    case primedReuse = "primed_reuse"
     /// An obsolete in-flight decode was cancelled and replaced by the release.
     case preemptedActiveSeek = "preempted_active_seek"
     /// The identical exact request was already decoding; its completion is the
@@ -227,7 +232,16 @@ nonisolated enum TimelineTerminalScrubSeekRoute: String, Equatable, Sendable {
     /// Routes answered on the calling thread, with no AVFoundation callback and
     /// no main-actor hop between the decoder and the caller.
     var deliversInline: Bool {
-        self == .reusedCompletedSeek || self == .playerUnavailable
+        self == .reusedCompletedSeek
+            || self == .primedReuse
+            || self == .playerUnavailable
+    }
+
+    /// Whether the release consumed an already finished decode. Both reuse
+    /// routes owe the decoder nothing, so the settle gate must read them the
+    /// same way.
+    var reusesCompletedDecode: Bool {
+        self == .reusedCompletedSeek || self == .primedReuse
     }
 }
 
@@ -260,13 +274,14 @@ nonisolated struct TimelineTerminalScrubSeekSettleRecord: Equatable, Sendable {
     static func route(
         preemptsActiveSeek: Bool,
         reusesCompletedSeek: Bool,
-        issuesNewSeek: Bool
+        issuesNewSeek: Bool,
+        reusesPrimedSeek: Bool = false
     ) -> TimelineTerminalScrubSeekRoute {
         if preemptsActiveSeek {
             return .preemptedActiveSeek
         }
         if reusesCompletedSeek {
-            return .reusedCompletedSeek
+            return reusesPrimedSeek ? .primedReuse : .reusedCompletedSeek
         }
         return issuesNewSeek ? .issuedNewSeek : .awaitedActiveSeek
     }

@@ -2436,6 +2436,24 @@ extension ContentViewModel {
                 "release_terminal_new_issue_count": .int(
                     releaseDecoderSnapshot.terminalNewIssueCount
                 ),
+                // Opt-in release-seek priming A/B (`AISS_RELEASE_SEEK_PRIMING`).
+                // With the flag off these are all zero and the route stays one
+                // of the four legacy values, so an unchanged lane is provable.
+                "release_seek_priming_enabled": .bool(
+                    TimelineReleaseSeekPrimingPolicy.isEnabled
+                ),
+                "release_seek_priming_issued_count": .int(
+                    releaseDecoderSnapshot.primingIssuedCount
+                ),
+                "release_seek_priming_hit_count": .int(
+                    releaseDecoderSnapshot.primingHitCount
+                ),
+                "release_seek_priming_wasted_count": .int(
+                    releaseDecoderSnapshot.primingWastedCount
+                ),
+                "release_seek_priming_preempted_active_count": .int(
+                    releaseDecoderSnapshot.primingPreemptedActiveCount
+                ),
                 "release_seek_completion_budget_ms": .double(
                     releaseSeekCompletionBudgetMS
                 ),

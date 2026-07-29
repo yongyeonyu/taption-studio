@@ -59,6 +59,14 @@ proof and logs in Git or `ios/Reports/`.
   `226.31–228.49 ms`, over the separate `100 ms` gate. Do not hide decoder
   time inside the retained-timeline result or delay visible release-frame
   synchronization until decode completion.
+- Run the release-seek priming A/B on the connected iPad. `AISS_RELEASE_SEEK_PRIMING=1`
+  pre-issues the exact predicted release frame when the drag decelerates or
+  dwells, so the terminal seek can reuse a finished decode; default off keeps
+  the existing route. Promote it only if the same lane run reports
+  `release_seek_priming_hit_count` above zero, `release_decoder_settle_ms`
+  below the `100 ms` gate on 0/50/100 %, unchanged exact release-frame commit
+  and no visible drag/preview regression. Report the hit rate, the route
+  distribution and settle p50/p95/max for flag on and off separately.
 - Recheck the 0% lane. Both build 634 environment-free runs kept synchronous
   input p95 at `0.35 ms`, but each observed one `14.41–14.47 ms` presentation
   interval. The repeated 50% and 100% lanes stayed within one 120 Hz display
