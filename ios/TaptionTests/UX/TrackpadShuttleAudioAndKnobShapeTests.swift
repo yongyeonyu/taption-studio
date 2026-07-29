@@ -1,0 +1,513 @@
+import AVFoundation
+import CoreGraphics
+import Foundation
+import Testing
+@testable import Taption
+
+/// Owner 668, after using the shipped trackpad shuttle on device:
+///
+///  1. "빨콩을 원에서 가로 타원으로 바꿀까?"      — shuttle reshapes the red grip.
+///  2. "이거 재생도 같이 되면 좋을 듯"            — the shuttle makes sound.
+///  3. "꾹 눌러서 정밀 탐색 모드 ... 빨콩을 네모로" — precise scrub squares it.
+///  4. "정밀 탐색 모드 ... 더 느리게 해줘"
+///  5. "정밀모드에서도 ... 트랙패드 반대방향이면 ... 방향 반전해줘"
+///
+/// Two modes now write ONE pixel and one of them also drives an AVPlayer, so
+/// these suites pin the single-source rules rather than the pixels: one shape
+/// decision, one writer per mode flag, one audio decision point, and one signed
+/// translation function shared with panning.
+struct TrackpadShuttleAudioAndKnobShapeTests {
+
+    // MARK: - Knob shape: one source, defined priority
+
+    @Test func knobShapeHasExactlyThreeStatesFromOneDecision() {
+        #expect(
+            PlayheadKnobShapePolicy.shape(isShuttling: false, isPreciseScrubbing: false)
+                == .circle
+        )
+        #expect(
+            PlayheadKnobShapePolicy.shape(isShuttling: true, isPreciseScrubbing: false)
+                == .horizontalEllipse
+        )
+        #expect(
+            PlayheadKnobShapePolicy.shape(isShuttling: false, isPreciseScrubbing: true)
+                == .square
+        )
+        // Defined priority for the state the gesture layer makes impossible.
+        #expect(
+            PlayheadKnobShapePolicy.shape(isShuttling: true, isPreciseScrubbing: true)
+                == .horizontalEllipse
+        )
+    }
+
+    @Test func knobShapeSizesAreTheOwnersShapes() {
+        // Idle keeps the shipped 8pt circle exactly.
+        #expect(PlayheadKnobShapePolicy.restingDiameter == 8)
+        #expect(
+            PlayheadKnobShapePolicy.size(for: .circle)
+                == CGSize(width: 8, height: 8)
+        )
+        // Shuttle: a HORIZONTAL ellipse — strictly wider than tall.
+        let shuttleSize = PlayheadKnobShapePolicy.size(for: .horizontalEllipse)
+        #expect(shuttleSize.width > shuttleSize.height)
+        #expect(shuttleSize.height == PlayheadKnobShapePolicy.restingDiameter)
+        #expect(shuttleSize == CGSize(width: 20, height: 8))
+        // Precise: a square — equal sides.
+        let preciseSize = PlayheadKnobShapePolicy.size(for: .square)
+        #expect(preciseSize.width == preciseSize.height)
+        #expect(preciseSize == CGSize(width: 10, height: 10))
+        #expect(PlayheadKnobShapePolicy.everyModeShapeIsAtLeastAsLargeAsResting)
+    }
+
+    @Test func theKnobIsSmallerThanTheMarkerItSitsUnder() {
+        // The shaped grip must not outgrow the playhead marker above it.
+        for shape in PlayheadKnobShape.allCases {
+            #expect(
+                PlayheadKnobShapePolicy.size(for: shape).height
+                    <= CGFloat(PlayheadVisualState.subtitleTrackMarkerDiameter)
+            )
+        }
+    }
+
+    @MainActor
+    @Test func theStoreResolvesTheShapeThroughThePolicyOnly() {
+        let store = TimelinePlayheadKnobModeStore.shared
+        store.setShuttling(false)
+        store.setPreciseScrubbing(false)
+        #expect(store.knobShape == .circle)
+        store.setPreciseScrubbing(true)
+        #expect(store.knobShape == .square)
+        store.setShuttling(true)
+        #expect(store.knobShape == .horizontalEllipse)
+        store.setShuttling(false)
+        store.setPreciseScrubbing(false)
+        #expect(store.knobShape == .circle)
+    }
+
+    @Test func onlyOneWriterPublishesEachKnobModeFlag() throws {
+        let controller = try Self.source("Taption/UI/Release/TrackpadShuttleController.swift")
+        let trackpadView = try Self.source("Taption/UI/Release/TimelineTrackpadView.swift")
+        let store = try Self.source("Taption/UI/Release/TimelinePlayheadKnobModeStore.swift")
+        let overlay = try Self.source("Taption/UI/Release/TimelinePlayheadView.swift")
+
+        // Shuttle flag: written only by the controller that owns `isActive`.
+        #expect(controller.contains("TimelinePlayheadKnobModeStore.shared.setShuttling(true)"))
+        #expect(controller.contains("TimelinePlayheadKnobModeStore.shared.setShuttling(false)"))
+        #expect(!trackpadView.contains(".setShuttling("))
+        // Precise flag: written only where the touch surface already publishes
+        // the mode.
+        #expect(trackpadView.contains(".setPreciseScrubbing("))
+        #expect(!controller.contains("setPreciseScrubbing("))
+        // The store itself holds no gesture logic.
+        #expect(!store.contains("displacement"))
+        #expect(!store.contains("engagementDeadZone"))
+        // The renderer reads the resolved shape; it does not re-decide it.
+        #expect(overlay.contains("knobModeStore.knobShape"))
+        #expect(overlay.contains("PlayheadKnobShapePolicy.size(for: gripShape)"))
+        #expect(!overlay.contains("let gripDiameter: CGFloat = 8"))
+    }
+
+    @Test func theShuttleAndPreciseModesCannotBeHeldAtTheSameTime() throws {
+        // Structural proof for the priority above: a held double-tap tail is
+        // routed to the shuttle and RETURNS, so the precise-hold promotion
+        // below it is unreachable in that sequence; and the double-tap latch
+        // refuses to arm while a playhead drag is running.
+        let surface = try Self.source("Taption/UI/Release/TimelineTrackpadTouchSurface.swift")
+        let moved = try Self.slice(
+            surface,
+            from: "override func touchesMoved(",
+            to: "guard suppressedTouchSequence == .none else { return }"
+        )
+        #expect(moved.contains("if suppressedTouchSequence == .doubleTap {"))
+        #expect(moved.contains("handleShuttleMove(touches)"))
+        #expect(moved.contains("return"))
+        let doubleTap = try Self.slice(
+            surface,
+            from: "private func handlePossibleDoubleTap(",
+            to: "let location = touch.location(in: self)"
+        )
+        #expect(doubleTap.contains("mode != .singleFingerPlayheadDrag"))
+    }
+
+    // MARK: - Audio: forward is audible, reverse is silent BY PLATFORM
+
+    @Test func forwardStepsUpToTheCutoffAreAudibleAndFasterOnesAreSilent() {
+        // ⚠️ The owner's instruction was "전 구간". This cutoff narrows it and
+        // is pinned here so reverting is a one-constant change with a failing
+        // test to point at.
+        #expect(TrackpadShuttleAudioPolicy.maximumAudibleRate == 2)
+        #expect(TrackpadShuttleAudioPolicy.everyAudibleStepIsInsidePitchRange)
+        #expect(TrackpadShuttleAudioPolicy.audibleLadderSteps == [0.25, 0.5, 1, 2])
+        for step in TrackpadShuttleGesturePolicy.speedSteps {
+            let audible = step <= TrackpadShuttleAudioPolicy.maximumAudibleRate
+            #expect(TrackpadShuttleAudioPolicy.isAudible(shuttleRate: step) == audible)
+            #expect(
+                TrackpadShuttleAudioPolicy.playerRate(forShuttleRate: step)
+                    == (audible ? Float(step) : 0)
+            )
+        }
+        #expect(TrackpadShuttleGesturePolicy.speedSteps.first == 0.25)
+        #expect(TrackpadShuttleGesturePolicy.speedSteps.last == 10)
+        // Any cutoff in [2, 5) is the same behaviour on this ladder, so the
+        // owner's real choice is only 2 / 5 / 10.
+        #expect(!TrackpadShuttleGesturePolicy.speedSteps.contains { $0 > 2 && $0 < 5 })
+    }
+
+    @Test func reverseAndUnusableRatesAreSilentNotNoisy() {
+        for step in TrackpadShuttleGesturePolicy.speedSteps {
+            #expect(!TrackpadShuttleAudioPolicy.isAudible(shuttleRate: -step))
+            #expect(TrackpadShuttleAudioPolicy.playerRate(forShuttleRate: -step) == 0)
+        }
+        #expect(!TrackpadShuttleAudioPolicy.isAudible(shuttleRate: 0))
+        #expect(!TrackpadShuttleAudioPolicy.isAudible(shuttleRate: .nan))
+        #expect(!TrackpadShuttleAudioPolicy.isAudible(shuttleRate: .infinity))
+        #expect(TrackpadShuttleAudioPolicy.playerRate(forShuttleRate: .nan) == 0)
+    }
+
+    @Test func pitchIsPreservedSoWordsStayIdentifiableAboveTwoTimes() {
+        // `.varispeed` would pitch-shift the dialogue away; the speech-tuned
+        // time-domain algorithm keeps it and costs the least during a gesture
+        // that is already seeking the editor's player every input frame.
+        #expect(TrackpadShuttleAudioPolicy.pitchAlgorithm == .timeDomain)
+        #expect(TrackpadShuttleAudioPolicy.pitchAlgorithm != .varispeed)
+        #expect(TrackpadShuttleAudioPolicy.supportedRateRange.contains(0.25))
+        #expect(TrackpadShuttleAudioPolicy.supportedRateRange.contains(8))
+    }
+
+    @Test func aShuttlePinnedAgainstATimelineEndGoesSilent() {
+        #expect(TrackpadShuttleAudioPolicy.effectiveRate(
+            shuttleRate: 2, frame: 99, totalFrames: 100
+        ) == 0)
+        #expect(TrackpadShuttleAudioPolicy.effectiveRate(
+            shuttleRate: -2, frame: 0, totalFrames: 100
+        ) == 0)
+        // Above the cutoff there is no sound to clamp in the first place.
+        #expect(TrackpadShuttleAudioPolicy.effectiveRate(
+            shuttleRate: 10, frame: 50, totalFrames: 100
+        ) == 0)
+        #expect(TrackpadShuttleAudioPolicy.effectiveRate(
+            shuttleRate: 2, frame: 50, totalFrames: 100
+        ) == 2)
+        // Reverse is silent everywhere, not only at the boundary.
+        #expect(TrackpadShuttleAudioPolicy.effectiveRate(
+            shuttleRate: -2, frame: 50, totalFrames: 100
+        ) == 0)
+    }
+
+    // MARK: - Audio: the controller drives it, and only it
+
+    @MainActor
+    @Test func aForwardShuttleIssuesOneAudioRatePerSpeedStepAndStopsOnRelease() {
+        let audio = MockTrackpadShuttleAudioDriver()
+        let controller = TrackpadShuttleController(audio: audio)
+        controller.configure(onAdvance: { _ in }, onDetent: {})
+
+        controller.begin(fromFrame: 100, fps: 30, totalFrames: 100_000)
+        #expect(audio.rateCommands.isEmpty)
+
+        // 110pt lands in the 2x band, the fastest step that still makes sound.
+        controller.update(displacement: 110)
+        #expect(controller.rate == 2)
+        #expect(audio.rateCommands.map(\.rate) == [2])
+        #expect(audio.rateCommands.last?.frame == 100)
+        #expect(audio.rateCommands.last?.fps == 30)
+
+        // A 240 Hz tick storm at an unchanged speed must not re-issue anything.
+        for _ in 0..<240 {
+            controller.tickForTesting(deltaTime: 1.0 / 240.0)
+        }
+        #expect(audio.rateCommands.count == 1)
+
+        // Slowing down is one new rate.
+        controller.update(displacement: 80)
+        #expect(controller.rate == 1)
+        #expect(audio.rateCommands.map(\.rate) == [2, 1])
+
+        // Pushing past the cutoff into the fast-scan steps goes silent.
+        controller.update(displacement: 200)
+        #expect(controller.rate == 10)
+        #expect(audio.rateCommands.map(\.rate) == [2, 1, 0])
+
+        #expect(audio.endCount == 0)
+        _ = controller.end()
+        #expect(audio.endCount == 1)
+    }
+
+    @MainActor
+    @Test func aReverseShuttleNeverAsksForAudibleAudio() {
+        let audio = MockTrackpadShuttleAudioDriver()
+        let controller = TrackpadShuttleController(audio: audio)
+        controller.configure(onAdvance: { _ in }, onDetent: {})
+        controller.begin(fromFrame: 5_000, fps: 30, totalFrames: 100_000)
+        controller.update(displacement: -200)
+        #expect(controller.rate == -10)
+        for _ in 0..<120 {
+            controller.tickForTesting(deltaTime: 1.0 / 240.0)
+        }
+        #expect(audio.rateCommands.allSatisfy { $0.rate <= 0 })
+        #expect(!audio.rateCommands.contains { $0.rate > 0 })
+        _ = controller.end()
+        #expect(audio.endCount == 1)
+    }
+
+    @MainActor
+    @Test func hittingTheTimelineEndParksTheAudioExactlyOnce() {
+        let audio = MockTrackpadShuttleAudioDriver()
+        let controller = TrackpadShuttleController(audio: audio)
+        controller.configure(onAdvance: { _ in }, onDetent: {})
+        controller.begin(fromFrame: 98, fps: 30, totalFrames: 100)
+        controller.update(displacement: 110)
+        #expect(audio.rateCommands.map(\.rate) == [2])
+        // Runs into the last frame and stays there.
+        for _ in 0..<60 {
+            controller.tickForTesting(deltaTime: 1.0 / 60.0)
+        }
+        #expect(controller.frame == 99)
+        #expect(audio.rateCommands.map(\.rate) == [2, 0])
+        _ = controller.end()
+    }
+
+    @MainActor
+    @Test func theShuttleFlagAndTheControllerNeverDisagree() {
+        let audio = MockTrackpadShuttleAudioDriver()
+        let controller = TrackpadShuttleController(audio: audio)
+        controller.configure(onAdvance: { _ in }, onDetent: {})
+        let store = TimelinePlayheadKnobModeStore.shared
+        store.setShuttling(false)
+
+        controller.begin(fromFrame: 0, fps: 30, totalFrames: 1_000)
+        #expect(store.isShuttling == controller.isActive)
+        #expect(store.knobShape == .horizontalEllipse)
+        // Idempotent begin does not desynchronize the flag.
+        controller.begin(fromFrame: 0, fps: 30, totalFrames: 1_000)
+        #expect(store.isShuttling == controller.isActive)
+
+        _ = controller.end()
+        #expect(store.isShuttling == controller.isActive)
+        #expect(!store.isShuttling)
+        // Idempotent end likewise.
+        _ = controller.end()
+        #expect(store.isShuttling == controller.isActive)
+        store.setPreciseScrubbing(false)
+    }
+
+    @Test func theShuttleAudioCannotTouchThePlaybackStateMachine() throws {
+        let controller = try Self.source("Taption/UI/Release/TrackpadShuttleController.swift")
+        let player = try Self.source("Taption/UI/Release/TrackpadShuttleAudioPlayer.swift")
+        // The controller knows about an audio PROTOCOL and nothing else.
+        #expect(controller.contains("TrackpadShuttleAudioDriving"))
+        #expect(!controller.contains("AVPlayer"))
+        #expect(!controller.contains("playbackController"))
+        // The shuttle's own player is private and never reaches the editor's
+        // playback controller, its `isPlaying`, or its scrub-seek queue.
+        // Comments are stripped first: these are claims about CODE, and the
+        // files document exactly these names in prose.
+        let playerCode = Self.codeOnly(player)
+        #expect(!playerCode.contains("VideoPlaybackUXController"))
+        #expect(!playerCode.contains("isPlaying"))
+        #expect(!playerCode.contains("scrubSeek"))
+        #expect(!playerCode.contains("setPlaybackActive"))
+        // Release stops the sound and returns the settle frame; no seek of the
+        // editor's player is issued from here, so the shipped frame snap is the
+        // only thing that positions the picture.
+        let end = try Self.slice(
+            controller,
+            from: "    func end() -> Int? {",
+            to: "    /// Current signed rate"
+        )
+        #expect(end.contains("clock.stop()"))
+        #expect(end.contains("audio?.endShuttleAudio()"))
+        #expect(end.contains("return settledFrame"))
+        #expect(!Self.codeOnly(end).contains("seek"))
+    }
+
+    // MARK: - Precise scrub: slower, and inverted with the setting
+
+    @Test func preciseScrubIsSlowerThanItShippedWithoutBreakingTheDetent() throws {
+        #expect(TrackpadFrameDetentPolicy.pointsPerFrame == 8)
+        #expect(TrackpadFrameDetentPolicy.preciseScrubSlowdownFactor == 2)
+        #expect(TrackpadFrameDetentPolicy.preciseScrubPointsPerFrame == 16)
+
+        let interval = TrackpadFrameDetentPolicy.preciseScrubPointsPerFrame
+        // One frame per interval, and NOT one per the old interval.
+        #expect(TrackpadFrameDetentPolicy.resolvedFrame(
+            anchorFrame: 1_000,
+            translationX: interval,
+            totalFrames: 100_000,
+            pointsPerFrame: interval
+        ) == 1_001)
+        #expect(TrackpadFrameDetentPolicy.resolvedFrame(
+            anchorFrame: 1_000,
+            translationX: TrackpadFrameDetentPolicy.pointsPerFrame,
+            totalFrames: 100_000,
+            pointsPerFrame: interval
+        ) == 1_000)
+        // Detents are counted from PUBLISHED frames, so widening the interval
+        // stretches the spacing and never changes the one-tick-per-frame rule.
+        var previousFrame = 1_000
+        var detents = 0
+        for step in 1...10 {
+            let frame = try #require(TrackpadFrameDetentPolicy.resolvedFrame(
+                anchorFrame: 1_000,
+                translationX: interval * CGFloat(step),
+                totalFrames: 100_000,
+                pointsPerFrame: interval
+            ))
+            detents += TrackpadFrameDetentPolicy.detentCount(
+                fromFrame: previousFrame,
+                toFrame: frame
+            )
+            previousFrame = frame
+        }
+        #expect(previousFrame == 1_010)
+        #expect(detents == 10)
+        // The legacy zoom-dependent fallback slows down by the SAME factor.
+        #expect(
+            abs(
+                Self.preciseScrubFallbackSensitivity
+                    - (1.0 / 3.0) / TrackpadFrameDetentPolicy.preciseScrubSlowdownFactor
+            ) < 0.000_001
+        )
+        #expect(Self.preciseScrubFallbackSensitivity < 1.0 / 3.0)
+    }
+
+    @Test func preciseScrubAndPanningShareOneInversionFunction() throws {
+        let trackpadView = try Self.source("Taption/UI/Release/TimelineTrackpadView.swift")
+        let scrub = try Self.slice(
+            trackpadView,
+            from: "    private func scrubPlayhead(",
+            to: "    private func alignViewportToPlayhead("
+        )
+        let pan = try Self.slice(
+            trackpadView,
+            from: "    private func navigateTrackpadLikeGlobalCanvas(",
+            to: "    private func trackpadGlobalCanvasX("
+        )
+        for body in [scrub, pan] {
+            #expect(body.contains("TimelineTrackpadPanDirection.viewportDelta("))
+            #expect(body.contains("isInverted: editorInterfaceSettings.invertsTrackpadDirection"))
+        }
+        // The position map that the double-tap seek depends on is untouched by
+        // this change (its `isInverted` argument has always been ignored).
+        #expect(!scrub.contains("TimelineTrackpadPanDirection.viewportX("))
+    }
+
+    @Test func theInversionSettingFlipsPreciseAndPanningTogether() throws {
+        // Full matrix over the setting: the shared function is the only thing
+        // that decides the sign, so precise and panning can only ever agree.
+        for touchTranslation in [CGFloat(-96), -8, 8, 96] {
+            let natural = TimelineTrackpadPanDirection.viewportDelta(
+                forTouchTranslation: touchTranslation,
+                touchWidth: 800,
+                viewportWidth: 800,
+                isInverted: false
+            )
+            let inverted = TimelineTrackpadPanDirection.viewportDelta(
+                forTouchTranslation: touchTranslation,
+                touchWidth: 800,
+                viewportWidth: 800,
+                isInverted: true
+            )
+            #expect(natural == touchTranslation)
+            #expect(inverted == -touchTranslation)
+
+            // And the frame each side resolves to moves the opposite way.
+            let naturalFrame = try #require(TrackpadFrameDetentPolicy.resolvedFrame(
+                anchorFrame: 5_000,
+                translationX: natural,
+                totalFrames: 100_000,
+                pointsPerFrame: TrackpadFrameDetentPolicy.preciseScrubPointsPerFrame
+            ))
+            let invertedFrame = try #require(TrackpadFrameDetentPolicy.resolvedFrame(
+                anchorFrame: 5_000,
+                translationX: inverted,
+                totalFrames: 100_000,
+                pointsPerFrame: TrackpadFrameDetentPolicy.preciseScrubPointsPerFrame
+            ))
+            #expect((naturalFrame - 5_000) == -(invertedFrame - 5_000))
+        }
+    }
+
+    @Test func theShuttleIsDeliberatelyExcludedFromTheInversionSetting() throws {
+        // Owner-validated on 668 as shipped: right = forward, like a jog wheel.
+        // Pin the exclusion so a future "make everything consistent" sweep has
+        // to be a decision, not an accident.
+        let policy = try Self.source("Taption/UX/Release/TrackpadShuttleGesturePolicy.swift")
+        #expect(!policy.contains("isInverted"))
+        #expect(!policy.contains("invertsTrackpadDirection"))
+        let surface = try Self.source("Taption/UI/Release/TimelineTrackpadTouchSurface.swift")
+        let shuttleMove = try Self.slice(
+            surface,
+            from: "    private func handleShuttleMove(",
+            to: "    /// Ends the shuttle exactly once per engagement."
+        )
+        #expect(shuttleMove.contains("touch.location(in: self).x - shuttleAnchorX"))
+        #expect(!shuttleMove.contains("isInverted"))
+        #expect(TrackpadShuttleGesturePolicy.rate(forDisplacement: 200) > 0)
+        #expect(TrackpadShuttleGesturePolicy.rate(forDisplacement: -200) < 0)
+    }
+
+    // MARK: - Helpers
+
+    private static var preciseScrubFallbackSensitivity: CGFloat {
+        // Mirrors `TimelineTrackpadView.playheadDetailDragSensitivity`, which is
+        // private; the source assertion above pins that it is the same
+        // expression.
+        (1.0 / 3.0) / TrackpadFrameDetentPolicy.preciseScrubSlowdownFactor
+    }
+
+    /// Drops `//` comment tails so a source assertion can talk about code
+    /// instead of accidentally matching the documentation that explains it.
+    private static func codeOnly(_ source: String) -> String {
+        source
+            .split(separator: "\n", omittingEmptySubsequences: false)
+            .map { line -> Substring in
+                guard let commentStart = line.range(of: "//") else { return line }
+                return line[line.startIndex..<commentStart.lowerBound]
+            }
+            .joined(separator: "\n")
+    }
+
+    private static func source(_ relativePath: String) throws -> String {
+        let iosRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        return try String(
+            contentsOf: iosRoot.appendingPathComponent(relativePath),
+            encoding: .utf8
+        )
+    }
+
+    private static func slice(
+        _ source: String,
+        from startToken: String,
+        to endToken: String
+    ) throws -> String {
+        let start = try #require(source.range(of: startToken)?.lowerBound)
+        let end = try #require(
+            source.range(of: endToken, range: start..<source.endIndex)?.upperBound
+        )
+        return String(source[start..<end])
+    }
+}
+
+@MainActor
+final class MockTrackpadShuttleAudioDriver: TrackpadShuttleAudioDriving {
+    struct RateCommand: Equatable {
+        let rate: Double
+        let frame: Int
+        let fps: Double
+    }
+
+    private(set) var rateCommands: [RateCommand] = []
+    private(set) var endCount = 0
+
+    func setShuttleAudio(rate: Double, frame: Int, fps: Double) {
+        rateCommands.append(RateCommand(rate: rate, frame: frame, fps: fps))
+    }
+
+    func endShuttleAudio() {
+        endCount += 1
+    }
+}

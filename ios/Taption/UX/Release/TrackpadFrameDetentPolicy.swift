@@ -21,9 +21,36 @@ import Foundation
 /// returns `nil` whenever the fixed mapping's premises cannot be proved, and
 /// the call site falls back to the exact shipped behaviour (fail-closed).
 nonisolated enum TrackpadFrameDetentPolicy {
-    /// Owner-confirmed: 8 points of finger travel is exactly one frame,
-    /// independent of zoom.
+    /// Owner-confirmed (07-29): 8 points is exactly one frame, independent of
+    /// zoom. This stays the mapping's base unit; every existing caller and test
+    /// of `resolvedFrame` keeps this default.
     static let pointsPerFrame: CGFloat = 8
+
+    /// Owner 668, after using precise mode on device: "더 느리게 해줘".
+    ///
+    /// The slowdown is expressed HERE rather than as another sensitivity
+    /// multiplier because the fixed mapping is the default path and multipliers
+    /// do not reach it — `resolvedFrame` divides travel by points-per-frame and
+    /// nothing else. Widening the interval is therefore the only honest way to
+    /// slow this mode down, and it keeps the frame/detent relationship exact:
+    /// detents are counted from PUBLISHED frames, so one tick per frame
+    /// boundary survives unchanged, only spaced further apart.
+    ///
+    /// Sized, not guessed. The mapping consumes VIEWPORT-space travel, which is
+    /// finger travel scaled by `viewportWidth / touchWidth`. On the shipped iPad
+    /// layout that ratio is ~1.13 (the control column takes ~132pt off a
+    /// ~1150pt lane), so the shipped 8pt interval is ~7.1 points of actual
+    /// finger travel per frame — at 30fps a one-second move costs ~212pt, i.e.
+    /// a full pad sweep covers ~5 seconds of media. Doubling the interval puts
+    /// it at ~14.2 points of finger travel per frame (~2.4 s of media per
+    /// sweep), which is the "frame stepping" regime the owner is asking for
+    /// while still crossing a subtitle-length span in one gesture.
+    static let preciseScrubSlowdownFactor: CGFloat = 2
+
+    /// Points-per-frame actually used by the precise scrub.
+    static var preciseScrubPointsPerFrame: CGFloat {
+        pointsPerFrame * max(1, preciseScrubSlowdownFactor)
+    }
 
     /// Above this many frames in a single input event the finger is flicking,
     /// not stepping. The frames still move exactly (timing truth is never

@@ -5,7 +5,14 @@ struct TimelineTrackpadView: View {
     private static let trackpadFitPinchThreshold = 0.12
     static let globalCanvasPanSensitivity: CGFloat = 0.32
     static let trackpadDetailedPinchSensitivity: Double = 0.56
-    private static let playheadDetailDragSensitivity: CGFloat = 1.0 / 3.0
+    /// Owner 668: "정밀 탐색 모드 ... 더 느리게 해줘".
+    ///
+    /// This constant only reaches the FALLBACK zoom-dependent mapping (the
+    /// fixed 8pt-per-frame detent mapping owns the shipped default path and
+    /// carries its own slowdown), so both paths divide by the same factor and
+    /// stay in step.
+    private static let playheadDetailDragSensitivity: CGFloat =
+        (1.0 / 3.0) / TrackpadFrameDetentPolicy.preciseScrubSlowdownFactor
 
     let videoState: VideoPresentationState
     let totalFrames: Int
@@ -190,6 +197,12 @@ struct TimelineTrackpadView: View {
                     },
                     onPlayheadMovementModeChanged: { isActive in
                         isPlayheadMovementModeActive = isActive
+                        // Owner 668: precise scrub squares the red playhead
+                        // grip. Single writer for that flag — this is already
+                        // the one callback the touch surface publishes the mode
+                        // from (`setPlayheadMovementModeActive`).
+                        TimelinePlayheadKnobModeStore.shared
+                            .setPreciseScrubbing(isActive)
                         onPlayheadMovementModeChanged(isActive)
                     },
                     forcesPlayheadMovementMode: forcePlayheadMovementMode,
@@ -271,6 +284,7 @@ struct TimelineTrackpadView: View {
                 }
                 frameDetentEmitter.end()
                 isPlayheadMovementModeActive = false
+                TimelinePlayheadKnobModeStore.shared.setPreciseScrubbing(false)
                 lastNotifiedFocusFrame = nil
                 lastNotifiedFocusCommandFrame = nil
                 panGlobalCanvasAnchor = nil
@@ -527,18 +541,22 @@ struct TimelineTrackpadView: View {
         onUserNavigationStarted()
         viewportState.releasePlaybackFollow()
         let anchorFrame = resolvedTimelineInteractionAnchorFrame()
-        let targetX = TimelineTrackpadPanDirection.viewportX(
-            forTouchX: location.x,
-            touchWidth: touchSurfaceWidth,
-            viewportWidth: layout.viewportWidth,
-            isInverted: editorInterfaceSettings.invertsTrackpadDirection
-        )
         playheadDetailDragAnchor = (
             frame: anchorFrame,
-            x: targetX
+            x: Self.clampedTouchX(location.x, touchSurfaceWidth: touchSurfaceWidth)
         )
         playheadDragFrameJitterFilter.reset(anchorFrame: anchorFrame)
         frameDetentEmitter.begin(atFrame: anchorFrame)
+    }
+
+    /// Precise-scrub anchors are kept in TOUCH space (clamped to the pad face,
+    /// which is what the previous `viewportX` mapping did) so the gesture's
+    /// translation can pass through the SAME inversion function panning uses.
+    private static func clampedTouchX(
+        _ touchX: CGFloat,
+        touchSurfaceWidth: CGFloat
+    ) -> CGFloat {
+        max(0, min(max(1, touchSurfaceWidth), touchX))
     }
 
     private func updatePlayheadDrag(
@@ -576,31 +594,45 @@ struct TimelineTrackpadView: View {
         layout: TimelineViewportLayout
     ) {
         let resolvedTotalFrames = max(totalFrames, 1)
-        let targetX = TimelineTrackpadPanDirection.viewportX(
-            forTouchX: location.x,
-            touchWidth: touchSurfaceWidth,
-            viewportWidth: layout.viewportWidth,
-            isInverted: editorInterfaceSettings.invertsTrackpadDirection
-        )
+        let touchX = Self.clampedTouchX(location.x, touchSurfaceWidth: touchSurfaceWidth)
         let anchor = playheadDetailDragAnchor ?? (
             frame: resolvedTimelineInteractionAnchorFrame(),
-            x: targetX
+            x: touchX
         )
         if playheadDetailDragAnchor == nil {
             playheadDetailDragAnchor = anchor
         }
-        // Owner Q4: the precise-scrub mode maps a FIXED 8pt to one frame,
+        // Owner 668: "정밀모드에서도 설정에 트랙패드 반대방향이면 거기에 맞춰서
+        // 방향 반전해줘". The precise scrub used to derive its translation from
+        // `viewportX`, whose `isInverted` argument is ignored (it is a position
+        // map, and the double-tap seek depends on that), so this mode ran
+        // OPPOSITE to panning whenever the setting was on — which is the
+        // default. It now consumes the exact same signed translation function
+        // as `navigateTrackpadLikeGlobalCanvas`, so the two can never split
+        // again.
+        let viewportTranslationX = TimelineTrackpadPanDirection.viewportDelta(
+            forTouchTranslation: touchX - anchor.x,
+            touchWidth: touchSurfaceWidth,
+            viewportWidth: layout.viewportWidth,
+            isInverted: editorInterfaceSettings.invertsTrackpadDirection
+        )
+        // Owner Q4: the precise-scrub mode maps a FIXED points-per-frame,
         // independent of zoom, so frame stepping no longer requires zooming in.
+        // Owner 668 slowed that mapping down; the detent interval IS the
+        // points-per-frame, and the detent count is derived from the PUBLISHED
+        // frames, so widening it stretches the detent spacing without changing
+        // the one-tick-per-frame contract.
         // The shipped zoom-dependent mapping stays as the fail-closed fallback
         // and is used verbatim whenever the fixed mapping cannot be trusted
         // (flag off, non-finite translation, empty timeline).
         let targetFrame = TrackpadFrameDetentPolicy.resolvedFrame(
             anchorFrame: anchor.frame,
-            translationX: targetX - anchor.x,
-            totalFrames: resolvedTotalFrames
+            translationX: viewportTranslationX,
+            totalFrames: resolvedTotalFrames,
+            pointsPerFrame: TrackpadFrameDetentPolicy.preciseScrubPointsPerFrame
         ) ?? NLEDragSkimmingPolicy.widgetPlayheadFrame(
             anchorFrame: anchor.frame,
-            viewportTranslationX: targetX - anchor.x,
+            viewportTranslationX: viewportTranslationX,
             contentWidth: layout.contentWidth,
             totalFrames: resolvedTotalFrames,
             sensitivity: Self.playheadDetailDragSensitivity

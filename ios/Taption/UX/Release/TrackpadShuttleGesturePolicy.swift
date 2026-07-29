@@ -13,14 +13,31 @@ import Foundation
 /// currently discarded. The seek is untouched; only the discarded tail is
 /// claimed here.
 ///
-/// IMPORTANT!! The step ladder is the owner's decision (0.25/0.5/1/2/4/8, max
-/// 8x). It is deliberately STEPPED rather than continuous so the user can name
-/// the speed they are in, and every step boundary is a detent the caller turns
-/// into one haptic tick.
+/// IMPORTANT!! The step ladder is the owner's decision. It is deliberately
+/// STEPPED rather than continuous so the user can name the speed they are in,
+/// and every step boundary is a detent the caller turns into one haptic tick.
 nonisolated enum TrackpadShuttleGesturePolicy {
     /// Owner-confirmed ladder. Index 0 of `speedSteps` is the FIRST moving
     /// step; "stopped" is represented by `step == 0` and is not in this array.
-    static let speedSteps: [Double] = [0.25, 0.5, 1, 2, 4, 8]
+    ///
+    /// Owner 668, after using the 8x ladder on device: top speed is 10x.
+    /// (07-29 shipped 8x → briefly 32x → final 10x.)
+    ///
+    /// Why 0.25/0.5/1/2/5/10 and not 0.25/0.5/1/2/4/10:
+    /// - The BAND COUNT is unchanged at 6, which is the load-bearing property:
+    ///   `stepBandWidth` is unchanged too, so maximum speed is still reached at
+    ///   24 + 5 * 26 = 154pt. The owner's constraint — "최고속 도달 거리가
+    ///   지금보다 멀어지면 안 된다" — is met exactly, not approximately. A
+    ///   seven-band ladder would have pushed that reach to 180pt.
+    /// - 10 is not a power of two, so one ratio in the ladder must be 2.5x
+    ///   whichever way it is arranged. Putting it at 2 → 5 leaves the TOP step
+    ///   a clean 2x (5 → 10), where the finger has the least discrimination and
+    ///   a large jump reads as "확 튄다". `...2/4/10` instead puts the 2.5x jump
+    ///   at the fast end, which is the worse place for it.
+    /// - 5 is also within 12% of the geometric midpoint of 2 and 10 (√20 ≈
+    ///   4.47), so the ladder stays close to evenly spaced in log-speed, which
+    ///   is what a stepped shuttle actually needs to feel regular.
+    static let speedSteps: [Double] = [0.25, 0.5, 1, 2, 5, 10]
 
     static var maximumRate: Double { speedSteps.last ?? 1 }
 
@@ -43,9 +60,19 @@ nonisolated enum TrackpadShuttleGesturePolicy {
 
     /// Width of one speed band past the dead zone. 24 + 5 * 26 = 154pt reaches
     /// maximum rate, which is well inside the half-width of the narrowest
-    /// shipped trackpad face, so 8x is reachable in both directions without
-    /// running out of glass.
+    /// shipped trackpad face, so top speed is reachable in both directions
+    /// without running out of glass.
+    ///
+    /// IMPORTANT!! This is unchanged by the 8x → 10x raise on purpose: the band
+    /// COUNT was held at 6, so the travel to maximum speed is byte-identical to
+    /// the ladder the owner validated on 668. Adding a band here would move that
+    /// reach, which the owner explicitly ruled out.
     static let stepBandWidth: CGFloat = 26
+
+    /// Travel from the engagement bar to the top step. Pinned by test.
+    static var maximumRateReachTravel: CGFloat {
+        engagementDeadZone + CGFloat(max(0, speedSteps.count - 1)) * stepBandWidth
+    }
 
     /// Largest per-tick frame advance the shuttle is allowed to publish.
     ///

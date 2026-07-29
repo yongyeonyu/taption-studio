@@ -843,6 +843,12 @@ struct PlayheadInteractiveSliceOverlay: View {
     @State private var temporallyResolvedSliceOffsetY: CGFloat = 0
     @State private var lastRawSliceOffsetY: CGFloat = 0
     @State private var sliceTemporalDetentTask: Task<Void, Never>?
+    /// Owner 668: the red grip changes SHAPE with the active trackpad mode
+    /// (circle / wide ellipse while shuttling / square while precise-scrubbing).
+    /// Read-only here — the shape is resolved once by `PlayheadKnobShapePolicy`
+    /// so the two modes cannot each reshape this pixel on their own. Publishes
+    /// twice per gesture, never per input frame.
+    @ObservedObject private var knobModeStore = TimelinePlayheadKnobModeStore.shared
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
     private var isScrubbingActive: Bool {
@@ -856,7 +862,8 @@ struct PlayheadInteractiveSliceOverlay: View {
             whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled
         )
         let knobDiameter = CGFloat(PlayheadVisualState.subtitleTrackMarkerDiameter)
-        let gripDiameter: CGFloat = 8
+        let gripShape = knobModeStore.knobShape
+        let gripSize = PlayheadKnobShapePolicy.size(for: gripShape)
         let guideStyle = currentGuideStyle
         let guideColor = currentGuideColor
 
@@ -892,11 +899,17 @@ struct PlayheadInteractiveSliceOverlay: View {
                 .opacity(revealsSliceKnob ? 1.0 : 0.0)
                 .zIndex(2)
 
-            Circle()
+            // "빨콩". One shape source: idle circle, wide ellipse while the
+            // trackpad shuttle is engaged, square while the precise scrub is
+            // engaged. The switch is instant on purpose — this whole overlay
+            // runs with `transaction.disablesAnimations`, and an implicit
+            // animation here would also animate the per-input-frame position
+            // updates it shares a transaction with.
+            gripShape.swiftUIShape
                 .fill(editorInterfaceSettings.palette.destructiveAccent)
-                .frame(width: gripDiameter, height: gripDiameter)
+                .frame(width: gripSize.width, height: gripSize.height)
                 .overlay(
-                    Circle()
+                    gripShape.swiftUIShape
                         .stroke(editorInterfaceSettings.palette.chromeInk(0.88), lineWidth: 0.8)
                 )
                 .position(x: xPosition, y: redKnobCenterY)

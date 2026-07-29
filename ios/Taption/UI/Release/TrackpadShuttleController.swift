@@ -47,6 +47,16 @@ final class TrackpadShuttleController {
     private var onAdvance: ((Int) -> Void)?
     private var onDetent: (() -> Void)?
 
+    /// Owner 668: the shuttle makes sound. Subordinate surface only — it never
+    /// publishes a frame and never enters the playback state machine.
+    private let audio: TrackpadShuttleAudioDriving?
+    /// Last rate handed to `audio`, so a 240 Hz tick re-issues nothing.
+    private var lastAudioRate: Double = 0
+
+    init(audio: TrackpadShuttleAudioDriving? = TrackpadShuttleAudioPlayer.shared) {
+        self.audio = audio
+    }
+
     func configure(
         onAdvance: @escaping (Int) -> Void,
         onDetent: @escaping () -> Void
@@ -70,6 +80,10 @@ final class TrackpadShuttleController {
         displacement = 0
         accumulator = 0
         signedStep = 0
+        lastAudioRate = 0
+        // Single writer for the knob-shape publication. The controller already
+        // owns `isActive`; this only mirrors that one transition outwards.
+        TimelinePlayheadKnobModeStore.shared.setShuttling(true)
         clock.start()
     }
 
@@ -87,6 +101,9 @@ final class TrackpadShuttleController {
         }
         signedStep = nextSignedStep
         onDetent?()
+        // A speed step change is the only input event that can change the audio
+        // rate, so this is the whole audio input path from the finger.
+        synchronizeAudio()
     }
 
     /// Parks the tick and clears every scrap of velocity, then reports the
@@ -103,6 +120,13 @@ final class TrackpadShuttleController {
         // Order matters: park the link BEFORE clearing, so no tick can observe
         // a half-cleared state and publish one more frame after release.
         clock.stop()
+        // Sound stops on the same event that stops the frame advance, before
+        // the settle frame is handed back for the single release commit. The
+        // picture never moved off the shuttle's frame, so the shipped
+        // "stop + frame snap" needs no correction seek.
+        audio?.endShuttleAudio()
+        lastAudioRate = 0
+        TimelinePlayheadKnobModeStore.shared.setShuttling(false)
         let settledFrame = frame
         displacement = 0
         accumulator = 0
@@ -136,9 +160,33 @@ final class TrackpadShuttleController {
             frameAdvance: advance.frames,
             totalFrames: totalFrames
         )
-        guard nextFrame != frame else { return }
+        guard nextFrame != frame else {
+            // Pinned against a timeline end: the picture is stationary, so the
+            // sound must be too. Guarded by `lastAudioRate`, this issues one
+            // park, not one per tick.
+            synchronizeAudio()
+            return
+        }
         frame = nextFrame
         onAdvance(nextFrame)
+    }
+
+    /// The shuttle's single audio decision point.
+    ///
+    /// Every caller re-derives the rate from the same displacement/frame the
+    /// picture is using, and the equality guard means a 240 Hz tick that
+    /// changes nothing costs one `Double` comparison.
+    private func synchronizeAudio() {
+        let effectiveRate = isActive
+            ? TrackpadShuttleAudioPolicy.effectiveRate(
+                shuttleRate: TrackpadShuttleGesturePolicy.rate(forDisplacement: displacement),
+                frame: frame,
+                totalFrames: totalFrames
+            )
+            : 0
+        guard effectiveRate != lastAudioRate else { return }
+        lastAudioRate = effectiveRate
+        audio?.setShuttleAudio(rate: effectiveRate, frame: frame, fps: fps)
     }
 }
 

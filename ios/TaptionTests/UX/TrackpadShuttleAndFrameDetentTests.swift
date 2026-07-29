@@ -182,9 +182,16 @@ struct TrackpadShuttleAndFrameDetentTests {
 
     // MARK: - Shuttle speed ladder (owner Q2/Q3)
 
-    @Test func speedLadderIsSteppedAndCapsAtEightTimes() {
-        #expect(TrackpadShuttleGesturePolicy.speedSteps == [0.25, 0.5, 1, 2, 4, 8])
-        #expect(TrackpadShuttleGesturePolicy.maximumRate == 8)
+    @Test func speedLadderIsSteppedAndCapsAtTenTimes() {
+        // Owner 668 raised the cap from 8x (07-29) to 10x, and the band COUNT
+        // was deliberately held at 6 so the travel to top speed did not grow.
+        #expect(TrackpadShuttleGesturePolicy.speedSteps == [0.25, 0.5, 1, 2, 5, 10])
+        #expect(TrackpadShuttleGesturePolicy.maximumRate == 10)
+        #expect(TrackpadShuttleGesturePolicy.speedSteps.count == 6)
+        // The owner's hard constraint: reaching maximum speed must not get
+        // farther than the 8x ladder he validated on device.
+        #expect(TrackpadShuttleGesturePolicy.maximumRateReachTravel == 154)
+        #expect(TrackpadShuttleGesturePolicy.stepBandWidth == 26)
 
         let deadZone = TrackpadShuttleGesturePolicy.engagementDeadZone
         let band = TrackpadShuttleGesturePolicy.stepBandWidth
@@ -196,8 +203,8 @@ struct TrackpadShuttleAndFrameDetentTests {
             #expect(TrackpadShuttleGesturePolicy.rate(forDisplacement: -displacement) == -expected)
         }
         // Past the last band the rate saturates instead of running away.
-        #expect(TrackpadShuttleGesturePolicy.rate(forDisplacement: 10_000) == 8)
-        #expect(TrackpadShuttleGesturePolicy.rate(forDisplacement: -10_000) == -8)
+        #expect(TrackpadShuttleGesturePolicy.rate(forDisplacement: 10_000) == 10)
+        #expect(TrackpadShuttleGesturePolicy.rate(forDisplacement: -10_000) == -10)
     }
 
     @Test func everyStepBoundaryIsExactlyOneDetent() {
@@ -305,7 +312,7 @@ struct TrackpadShuttleAndFrameDetentTests {
         #expect(controller.deactivationCount == 0)
 
         controller.update(displacement: 200)
-        #expect(controller.rate == 8)
+        #expect(controller.rate == 10)
         #expect(detents == 1)
 
         controller.tickForTesting(deltaTime: 1.0 / 60.0)
