@@ -615,3 +615,40 @@ B-3 재대조 결과: 잔여 5건 중 4건(gap 선택 크롬·마커 배지 모�
 
 - `EditorAccentThemePaletteTests`가 `allCases.count == 10`을 단언하는데 `dcf887aa7` 이후 **12개**다.
 - `floatingPopupsKeepTheExactDarkSurfaceInDarkMode` ×6, `lowBlueThemesKeepBlueTheSmallestChannelEverywhere`(`floatingPopupSurface`가 무채색 `#3A3A3A`라 저블루 계약 불가), `videoCanvasPopoverWell…`·`whiteModeChromeBands…`(2.94:1 vs 3.0 기준), `migratedPopupSources…`
+
+
+## 668 랜딩 (2026-07-30 새벽) — 01.06.36 / build 668
+
+**오너 지시: "끝난 것만 묶어 바로."** 검증 도중인 트랙을 정지시키고 컴파일 가능한 지점에서 잘랐다.
+
+### 들어간 것
+
+| 커밋 | 내용 |
+|---|---|
+| `322bcc374` | **파형 프레젠테이션 스캔 메인액터 이탈** — 오너 12초 멈춤의 본체 |
+| `33d1b25ec` | **키보드 숨김 후 레이아웃 고착** — 모드·가시성 단일 출처화 + 자막 파일명 라벨 |
+| `2aafa9ce4` | 무음 행 하이라이트 + `I` 양쪽 정렬(기존 결함 수정) |
+| `56416c65c` | 트랙패드 셔틀 + 프레임 걸림 |
+| `5f20f705f` | 프로젝트 카드 팝업 넘침 |
+| `f8bf41176` | Beta 폴더 제거·어드민 삭제·STT2 개방·챕터 상시·닫기 취소·하단 로그·라이트 핸들 등 |
+
+### 확정된 근본 원인 3건 (전부 로그·코드로 증명)
+
+1. **12초 멈춤** = `AudioVideoAbsoluteFrameMapper.observedPresentationRange`가 소스 전체를 **동기 스캔**. 백그라운드로 안 간 이유는 **두 규칙의 중첩**: `SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor`(표기 없는 enum → MainActor) + `SWIFT_APPROACHABLE_CONCURRENCY`(`nonisolated async`가 호출자 상속). 시뮬 4121ms → **1.56ms**, peaks SHA256 동일.
+2. **키보드 고착** = `EditorUIMode.resolve`가 **키보드 높이를 인자로 받지도 않았고**, 가시성은 별도 측정. 유일한 복구 경로가 **자기가 되돌릴 상태 전부를 게이트로** 삼음("시계 없는 블로커" 패턴).
+3. **무음 `I`** = `applyTabTimingSilenceBridgeIfNeeded`가 **원본 문서만 훑음**. 일반 무음은 `SubtitleTimelineRows.projectedRows`가 표시 시점 합성이라 가드가 항상 false → 임포트 SRT에서 **한 번도 발동한 적 없음**. `1282fbe7f`(07-07)부터의 결함.
+
+### 잘라낸 것 (669 이월)
+
+- **`?` 아이콘 3개** — 정책·팝업·테스트(385줄)는 랜딩, **화면 배선 3파일 되돌림**(`EditorCanvasView+{PrimaryPanelWidgets,TimelinePanelWidgets,Widgets}.swift`). 오너 확정 구조: 비디오 우상단/룰러/터치위젯 3분할, 일반모드·iPad·가로세로 둘 다.
+- **편집모드 코드편집기화** — 절반 상태로 들어감. Enter=분할, 맨앞 Backspace=병합, 다른 줄 편집 시 그 자막으로 이동.
+- **자막 파일명 두 줄 줄바꿈**(오너 확정) — 현재는 한 줄+축소.
+- **화자 목소리 학습 = 이름·이모지 기억**(오너 확정) — 미착수.
+- **반반모드** — 오너 확정으로 668 이후 단독 세션.
+- **렌더 클록 난립** — `@State private var x = TimelineRenderClock()`가 뷰 재생성마다 평가됨(id 1~4563, 관측 27개 중 20개가 tick 1회). 미수정.
+
+### 미검증
+
+- **실기기 검증 0.** 세 원인 모두 로그·코드로 규명했으나 손으로 재현하지 않았다.
+- 정지된 트랙들의 **포커스드 테스트 실행 증거 미확보**.
+- 운영: 일부 세션이 빌드 락 미준수, xcresult 축적으로 디스크 3.2GB까지 하락(정리 후 12GB).
