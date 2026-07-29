@@ -909,8 +909,17 @@ struct SubtitleEditorPanelView: View {
                 )
             ).map { speakerID in
                 let slot = SpeakerPresentation.slotIfKnown(for: speakerID)
+                // Owner request (이름·이모지 기억): this retained transcript
+                // surface draws badges as plain text glyphs, so only a bare
+                // emoji token (not a `builtin:`/`asset:` image token) can
+                // substitute for the "S1" letter code here without adding
+                // image decode/layer work to the drag-synchronized surface.
+                let emojiToken = isPremiumActive
+                    ? subtitleStyleSettings.speakerAvatarToken(forSpeakerID: speakerID)
+                        .flatMap { SpeakerAvatarCatalog.isEmojiToken($0) ? $0 : nil }
+                    : nil
                 return SubtitleEditorScrubTranscriptSpeakerBadge(
-                    label: slot?.shortLabel ?? "--",
+                    label: emojiToken ?? slot?.shortLabel ?? "--",
                     color: slot.map {
                         UIColor(
                             SpeakerPalette.color(
@@ -1463,13 +1472,20 @@ struct SubtitleEditorPanelView: View {
 
     /// Owner (07-29, build 667): "자막 파일 이름이 잘리지 않고 전체가 나오게 해주고
     /// 글자 세로 가운데, 포인트 2포인트 키워줘".
+    /// Owner (07-30): the single-line + shrink-to-fit approach is replaced by
+    /// a two-line wrap — the 12pt font is kept, and the rail that reserves
+    /// this band grows 32 → 48pt (`SubtitleEditorPanelLayoutMetrics
+    /// .filenameTwoLineRailIncrease`) so the scrolling row viewport below it
+    /// shrinks by the same 16pt, which the owner explicitly accepted.
     ///
-    /// - Whole name: the old fixed 220pt box ellipsized every real project name
-    ///   (the owner's is 57 characters), so the label now spans the panel width
-    ///   minus the trailing action rail and shrinks to fit instead of truncating.
-    /// - Vertically centered inside the reserved rail band — the band is the
-    ///   unchanged `topActionRailReservation`, so the editor viewport height and
-    ///   its fixed-center clamp are untouched.
+    /// - Whole name: the label spans the panel width minus the trailing
+    ///   action rail; two lines at 12pt hold roughly twice the characters the
+    ///   old single line did before the minimum scale factor has to kick in.
+    /// - Vertically centered inside the reserved rail band — the band IS
+    ///   `topActionRailReservation`, so the editor viewport height and its
+    ///   fixed-center clamp derive from the same, now-taller, number.
+    /// - Only a name that still does not fit on two lines at the 0.35 floor
+    ///   tail-truncates — everything shorter renders whole across both lines.
     /// - Two points larger, derived from the shared `EditorSourceTitleTypography`
     ///   source-title size so the video-side label cannot silently drift.
     private var subtitleEditorMetadata: some View {
@@ -1491,10 +1507,11 @@ struct SubtitleEditorPanelView: View {
                     editorInterfaceSettings.palette.primaryText
                         .opacity(EditorSourceTitleTypography.filenamePrimaryTextOpacity)
                 )
-                .lineLimit(1)
+                .lineLimit(2)
                 .minimumScaleFactor(
                     EditorSourceTitleTypography.subtitleEditorFilenameMinimumScaleFactor
                 )
+                .truncationMode(.tail)
                 .accessibilityIdentifier("label.subtitle_editor.filename")
                 .multilineTextAlignment(.leading)
                 .frame(maxWidth: .infinity, alignment: .leading)

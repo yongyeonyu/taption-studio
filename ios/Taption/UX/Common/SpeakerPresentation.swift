@@ -32,7 +32,7 @@ enum SpeakerPresentation {
     /// engine assigned to S4 jumped to S2 on the first tap and could never be
     /// styled. Any future slot must join here in the same commit that adds it;
     /// `speakerDirectAssignmentCoversEveryPresentationSlot()` fails otherwise.
-    nonisolated static let directAssignmentSlots: [SpeakerSlot] = Array(slots.prefix(3))
+    nonisolated static let directAssignmentSlots: [SpeakerSlot] = slots
     nonisolated static let noneLabel = "None"
     nonisolated static let srtColorMapByHex: [String: String] = Dictionary(
         uniqueKeysWithValues: slots.map { slot in

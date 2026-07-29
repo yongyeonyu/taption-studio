@@ -591,6 +591,8 @@ extension SubtitleEditorRowView {
             isActive: isActive,
             iconWidth: speakerIconWidth,
             lineHeight: subtitleDisplayLineHeight,
+            subtitleStyleSettings: subtitleStyleSettings,
+            isPremiumActive: isPremiumActive,
             action: {
                 // IMPORTANT!! Do not retarget selection/edit mode before
                 // presenting this picker. On iPad that can remove the popover
@@ -614,6 +616,8 @@ extension SubtitleEditorRowView {
         ) {
             SubtitleRowSpeakerPickerView(
                 currentSpeaker: speakerID,
+                subtitleStyleSettings: subtitleStyleSettings,
+                isPremiumActive: isPremiumActive,
                 onSelect: { selectedSpeakerID in
                     speakerPickerLineIndex = nil
                     // Dismiss the iPad popover before the model update
@@ -1122,6 +1126,12 @@ struct SubtitleRowSpeakerBadgeButton: View {
     let isActive: Bool
     let iconWidth: CGFloat
     let lineHeight: CGFloat
+    /// Owner request (이름·이모지 기억): when the speaker style tab has a
+    /// custom avatar/emoji for this slot, the badge shows it instead of the
+    /// plain "S1" letter code. `nil` settings (rows built without style
+    /// context) keep the original letter-only badge.
+    var subtitleStyleSettings: SubtitleStyleSettings?
+    var isPremiumActive: Bool = false
     let action: () -> Void
     @Environment(\.appUILocalization) private var appUILocalization
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
@@ -1135,14 +1145,34 @@ struct SubtitleRowSpeakerBadgeButton: View {
         let accentColor = slot.map { SpeakerPalette.color(hex: palette.speakerSlotChromeHex(for: $0.colorHex)) }
             ?? palette.speakerSlotUnassignedChrome
         let iconLabel = slot?.shortLabel ?? "--"
+        let avatarToken = isPremiumActive
+            ? subtitleStyleSettings?.speakerAvatarToken(forSpeakerID: speaker)
+            : nil
+        let displayName = isPremiumActive
+            ? subtitleStyleSettings?.speakerDisplayName(forSpeakerID: speaker)
+            : nil
 
         Button(action: action) {
-            Text(iconLabel)
-                .font(.system(size: max(8, min(11, iconWidth * 0.36)), weight: .black, design: .monospaced))
-                .lineLimit(1)
-                .minimumScaleFactor(0.72)
-                .foregroundStyle(slot == nil ? palette.speakerSlotUnassignedGlyph : accentColor)
-                .frame(width: iconWidth, height: max(16, lineHeight - 3), alignment: .center)
+            Group {
+                if let avatarToken {
+                    SpeakerAvatarBadgeView(
+                        token: avatarToken,
+                        accentColor: accentColor,
+                        size: min(iconWidth, lineHeight) - 2,
+                        cropMode: subtitleStyleSettings?.speakerAvatarCropMode(
+                            for: SubtitleStyleSettings.slotIndex(forSpeakerID: speaker) ?? 0
+                        ) ?? .circle,
+                        showsBorder: false
+                    )
+                } else {
+                    Text(iconLabel)
+                        .font(.system(size: max(8, min(11, iconWidth * 0.36)), weight: .black, design: .monospaced))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.72)
+                        .foregroundStyle(slot == nil ? palette.speakerSlotUnassignedGlyph : accentColor)
+                }
+            }
+            .frame(width: iconWidth, height: max(16, lineHeight - 3), alignment: .center)
                 // Rounded fill with a circular corner curve. A square-cornered
                 // background with rounded, continuous-curve stroke did not
                 // match the scrub transcript surface, which fills and strokes
@@ -1166,7 +1196,8 @@ struct SubtitleRowSpeakerBadgeButton: View {
             appUILocalization.text(AppUIStrings.speakerMenuTitle)
         )
         .accessibilityValue(
-            slot.map { appUILocalization.text($0.name) }
+            displayName
+                ?? slot.map { appUILocalization.text($0.name) }
                 ?? appUILocalization.text(SpeakerPresentation.noneLabel)
         )
         .accessibilityIdentifier("button.subtitle_row.speaker_badge.\(displayIndex).\(lineIndex)")
@@ -1179,6 +1210,11 @@ struct SubtitleRowSpeakerBadgeButton: View {
 /// stays selectable). Selection changes only the row's speaker attribution.
 struct SubtitleRowSpeakerPickerView: View {
     let currentSpeaker: String?
+    /// Owner request (이름·이모지 기억): reads the same style-panel-owned
+    /// name/avatar the S-tab lets a user set, so picking a speaker shows the
+    /// name they typed instead of only the generic slot label.
+    var subtitleStyleSettings: SubtitleStyleSettings?
+    var isPremiumActive: Bool = false
     let onSelect: (String?) -> Void
     @Environment(\.appUILocalization) private var appUILocalization
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
@@ -1207,6 +1243,7 @@ struct SubtitleRowSpeakerPickerView: View {
             optionRow(
                 label: appUILocalization.text(SpeakerPresentation.noneLabel),
                 shortLabel: "--",
+                avatarToken: nil,
                 accentColor: editorInterfaceSettings.palette.speakerSlotUnassignedChrome,
                 isCurrent: currentSlotID == nil && currentRawNonSlotSpeaker == nil,
                 accessibilitySuffix: "none"
@@ -1215,9 +1252,16 @@ struct SubtitleRowSpeakerPickerView: View {
             }
 
             ForEach(SpeakerPresentation.slots) { slot in
+                let displayName = isPremiumActive
+                    ? subtitleStyleSettings?.speakerDisplayName(forSpeakerID: slot.id)
+                    : nil
+                let avatarToken = isPremiumActive
+                    ? subtitleStyleSettings?.speakerAvatarToken(forSpeakerID: slot.id)
+                    : nil
                 optionRow(
-                    label: appUILocalization.text(slot.name),
+                    label: displayName ?? appUILocalization.text(slot.name),
                     shortLabel: slot.shortLabel,
+                    avatarToken: avatarToken,
                     accentColor: SpeakerPalette.color(
                         hex: editorInterfaceSettings.palette.speakerSlotChromeHex(for: slot.colorHex)
                     ),
@@ -1232,6 +1276,7 @@ struct SubtitleRowSpeakerPickerView: View {
                 optionRow(
                     label: rawSpeaker,
                     shortLabel: "SP",
+                    avatarToken: nil,
                     accentColor: editorInterfaceSettings.palette.speakerSlotUnmappedChrome,
                     isCurrent: true,
                     accessibilitySuffix: "current_raw"
@@ -1252,6 +1297,7 @@ struct SubtitleRowSpeakerPickerView: View {
     private func optionRow(
         label: String,
         shortLabel: String,
+        avatarToken: String?,
         accentColor: Color,
         isCurrent: Bool,
         accessibilitySuffix: String,
@@ -1259,14 +1305,25 @@ struct SubtitleRowSpeakerPickerView: View {
     ) -> some View {
         Button(action: action) {
             HStack(spacing: 8) {
-                Text(shortLabel)
-                    .font(.system(size: 10, weight: .black, design: .monospaced))
-                    .foregroundStyle(accentColor)
+                if let avatarToken {
+                    SpeakerAvatarBadgeView(
+                        token: avatarToken,
+                        accentColor: accentColor,
+                        size: 20,
+                        cropMode: .circle,
+                        showsBorder: true
+                    )
                     .frame(width: 26, height: 20)
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 3, style: .continuous)
-                            .stroke(accentColor.opacity(0.62), lineWidth: 1)
-                    }
+                } else {
+                    Text(shortLabel)
+                        .font(.system(size: 10, weight: .black, design: .monospaced))
+                        .foregroundStyle(accentColor)
+                        .frame(width: 26, height: 20)
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 3, style: .continuous)
+                                .stroke(accentColor.opacity(0.62), lineWidth: 1)
+                        }
+                }
 
                 Text(label)
                     .font(.system(size: 13, weight: isCurrent ? .bold : .regular))

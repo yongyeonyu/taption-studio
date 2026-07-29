@@ -400,6 +400,24 @@ nonisolated struct SubtitleStyleSettings: Equatable, Codable, Sendable {
         return speakerColorHex(for: index)
     }
 
+    /// Owner request (이름·이모지 기억): the user-typed display name for a
+    /// stored speaker id, or `nil` when unset/unmapped so callers can fall
+    /// back to the generic "Speaker N" label. Shared by the editor row badge,
+    /// its picker and the style panel so every surface reads the same value.
+    nonisolated func speakerDisplayName(forSpeakerID rawSpeaker: String?) -> String? {
+        guard let index = Self.slotIndex(forSpeakerID: rawSpeaker) else { return nil }
+        let prefix = speakerPrefix(for: index).trimmingCharacters(in: .whitespacesAndNewlines)
+        return prefix.isEmpty ? nil : prefix
+    }
+
+    /// Owner request (이름·이모지 기억): the chosen avatar/emoji token for a
+    /// stored speaker id, or `nil` when unset/unmapped.
+    nonisolated func speakerAvatarToken(forSpeakerID rawSpeaker: String?) -> String? {
+        guard let index = Self.slotIndex(forSpeakerID: rawSpeaker) else { return nil }
+        let image = speakerImage(for: index)
+        return image.isEmpty ? nil : image
+    }
+
     /// Color -> speaker id used when a plain SRT is reopened.
     ///
     /// Color is a lossy identity: two slots painted the same hex are literally

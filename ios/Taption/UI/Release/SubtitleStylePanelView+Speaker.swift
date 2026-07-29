@@ -46,9 +46,10 @@ extension SubtitleStylePopupView {
                     // Every presentation slot, never a literal count: S4 shipped a
                     // color and a badge-picker row while this list still stopped
                     // at three, so S4 could not be customized at all.
-                    ForEach(0..<3, id: \.self) { index in
-                        let slot = SpeakerPresentation.slots[index]
-                        let slotName = "S\(index + 1) (\(slot.name))"
+                    // `SpeakerSlotFourParityTests.speakerStyleMenuEnumeratesSlotsInsteadOfALiteralCount`
+                    // pins this exact enumeration shape.
+                    ForEach(Array(SpeakerPresentation.slots.enumerated()), id: \.offset) { index, slot in
+                        let slotName = "S\(index + 1) (\(displaySpeakerName(for: index, slot: slot)))"
 
                         VStack(alignment: .leading, spacing: 8) {
                             HStack(spacing: 8) {
@@ -305,6 +306,14 @@ extension SubtitleStylePopupView {
         .accessibilityIdentifier("button.subtitle_style.speaker_learning.\(enabled ? "on" : "off")")
     }
 
+    /// Owner request (이름·이모지 기억): the card header shows the name the
+    /// user actually typed once one exists, falling back to the generic
+    /// "Speaker N" label so an untouched slot still reads clearly.
+    func displaySpeakerName(for index: Int, slot: SpeakerSlot) -> String {
+        let prefix = draft.speakerPrefix(for: index).trimmingCharacters(in: .whitespacesAndNewlines)
+        return prefix.isEmpty ? uiText(slot.name) : prefix
+    }
+
     func speakerImage(for index: Int) -> String {
         draft.speakerImage(for: index)
     }
@@ -433,7 +442,7 @@ extension SubtitleStylePopupView {
                     Text(uiText(AppUIStrings.subtitleStyleSpeakerAvatarLibraryTitle))
                         .font(.system(size: 16, weight: .bold))
                         .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
-                    Text(slot.name)
+                    Text(displaySpeakerName(for: speakerIndex, slot: slot))
                         .font(.system(size: 12, weight: .bold))
                         .foregroundStyle(accentColor)
                 }
