@@ -198,6 +198,10 @@ extension EditorCanvasView {
                 prepareBottomMenuNavigationAction()
                 onExportYouTubeChapters()
             },
+            onShowChapterList: {
+                prepareBottomMenuNavigationAction()
+                onShowYouTubeChapterList()
+            },
             onStyle: {
                 prepareNonTextPopupPresentation("subtitle_style")
                 prepareBottomMenuPopupAction(
@@ -277,6 +281,10 @@ extension EditorCanvasView {
             onExportYouTubeChapters: {
                 preparePhoneMainMenuAction()
                 onExportYouTubeChapters()
+            },
+            onShowChapterList: {
+                preparePhoneMainMenuAction()
+                onShowYouTubeChapterList()
             },
             showsVoiceMenu: featureAccessSnapshot.voiceTools.isVisible,
             isVoiceEnabled: featureAccessSnapshot.voiceTools.isEnabled,

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "signature": "57c7fc2e5ac5bc46f1896311",
+  "signature": "e8770eb856601c86a3cb6a9f",
   "languageFields": [
     "eng",
     "kor",
@@ -2097,6 +2097,50 @@
       "hin": "N/A",
       "zho": "N/A",
       "key": "youtube.chapters",
+      "screen": "common"
+    },
+    {
+      "variable": "chapterListTitle",
+      "source": "Chapter List",
+      "eng": "Chapter List",
+      "kor": "챕터 목록",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "chapters.list",
+      "screen": "common"
+    },
+    {
+      "variable": "chapterCopyMenuTitle",
+      "source": "Copy for YouTube",
+      "eng": "Copy for YouTube",
+      "kor": "유튜브용 복사",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "chapters.copy",
+      "screen": "common"
+    },
+    {
+      "variable": "chapterListEmptyMessage",
+      "source": "No chapters yet. Add a chapter title to a marker.",
+      "eng": "No chapters yet. Add a chapter title to a marker.",
+      "kor": "챕터가 없습니다. 마커에 챕터 제목을 입력하세요.",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
       "screen": "common"
     },
     {

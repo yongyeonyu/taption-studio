@@ -18,6 +18,52 @@ extension ContentViewModel {
         timelineMarkers.markers.contains { $0.hasChapterTitle }
     }
 
+    // MARK: - Owner P2 #2: chapter navigation list
+
+    /// Navigable chapter rows for the chapter list panel. Same marker source as
+    /// the export; only the formatting differs (real timeline positions instead
+    /// of the export's pinned `0:00` first line).
+    func chapterNavigationEntries() -> [ChapterNavigationEntry] {
+        ChapterNavigationList.entries(
+            markers: YouTubeChapterExport.chapterMarkers(timelineMarkers.markers),
+            fps: nleTimelinePrimaryFPS
+        )
+    }
+
+    /// Opens the chapter list panel. No-op when there is nothing to list.
+    @discardableResult
+    func presentChapterNavigationList() -> Bool {
+        guard canExportYouTubeChapters else {
+            logAutomation(
+                "chapter_list_open_skipped",
+                fields: ["reason": .string("no_chapter_markers")]
+            )
+            return false
+        }
+        isChapterNavigationListPresented = true
+        logAutomation(
+            "chapter_list_opened",
+            fields: [
+                "chapter_count": .int(YouTubeChapterExport.chapterMarkers(timelineMarkers.markers).count)
+            ]
+        )
+        return true
+    }
+
+    /// Seeks to a chapter row. Routes through the existing marker jump so the
+    /// frame-exact seek contract is shared with every other marker navigation.
+    func jumpToChapter(_ entry: ChapterNavigationEntry) {
+        logAutomation(
+            "chapter_list_row_selected",
+            fields: [
+                "marker_id": .string(entry.id),
+                "chapter_index": .int(entry.index),
+                "target_frame": .int(entry.frame)
+            ]
+        )
+        jumpToMarker(id: entry.id)
+    }
+
     /// Copies the chapter block to the clipboard and presents the share sheet.
     /// No-op (returns false) when there are no chapter-kind markers.
     @discardableResult

@@ -1952,6 +1952,47 @@
       "key": "youtube.chapters"
     },
     {
+      "variable": "chapterListTitle",
+      "source": "Chapter List",
+      "eng": "Chapter List",
+      "kor": "챕터 목록",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "chapters.list"
+    },
+    {
+      "variable": "chapterCopyMenuTitle",
+      "source": "Copy for YouTube",
+      "eng": "Copy for YouTube",
+      "kor": "유튜브용 복사",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "chapters.copy"
+    },
+    {
+      "variable": "chapterListEmptyMessage",
+      "source": "No chapters yet. Add a chapter title to a marker.",
+      "eng": "No chapters yet. Add a chapter title to a marker.",
+      "kor": "챕터가 없습니다. 마커에 챕터 제목을 입력하세요.",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
       "variable": "youTubeChaptersTitle",
       "source": "YouTube Chapters",
       "eng": "YouTube Chapters",

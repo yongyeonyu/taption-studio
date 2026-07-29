@@ -275,6 +275,14 @@
 "youTubeChaptersMenuTitle" = "Chapters";
 "youtube.chapters" = "Chapters";
 "Chapters" = "Chapters";
+"chapterListTitle" = "Chapter List";
+"chapters.list" = "Chapter List";
+"Chapter List" = "Chapter List";
+"chapterCopyMenuTitle" = "Copy for YouTube";
+"chapters.copy" = "Copy for YouTube";
+"Copy for YouTube" = "Copy for YouTube";
+"chapterListEmptyMessage" = "No chapters yet. Add a chapter title to a marker.";
+"No chapters yet. Add a chapter title to a marker." = "No chapters yet. Add a chapter title to a marker.";
 "youTubeChaptersTitle" = "YouTube Chapters";
 "YouTube Chapters" = "YouTube Chapters";
 

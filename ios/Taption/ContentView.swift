@@ -498,6 +498,12 @@ struct ContentView: View {
                     shareItem: $model.pendingChapterExportShare,
                     onCopy: { text in UIPasteboard.general.string = text }
                 )
+                .chapterNavigationListPresentation(
+                    isPresented: $model.isChapterNavigationListPresented,
+                    entries: { model.chapterNavigationEntries() },
+                    currentFrame: { model.videoState.currentFrame },
+                    onSelect: { entry in model.jumpToChapter(entry) }
+                )
                 .alert(
                     appUILocalization.text(AppUIStrings.photoLibraryAccessDeniedAlertTitle),
                     isPresented: photoLibraryAccessDeniedPromptBinding
@@ -1079,6 +1085,7 @@ struct ContentView: View {
             onExportFCPXML: { mode in model.requestFCPXMLExport(videoMode: mode) },
             onExportLuma: { isLumaExportActionSheetPresented = true },
             onExportYouTubeChapters: { model.exportYouTubeChapters() },
+            onShowYouTubeChapterList: { model.presentChapterNavigationList() },
             showsYouTubeChaptersMenu: model.canExportYouTubeChapters,
             onCancelSubtitleVideoExport: { model.cancelActiveSubtitleVideoExport() },
             onConfirmSpeakerTaggedSRTSave: { useSpeakerColors in

@@ -16,6 +16,7 @@ struct PhoneVideoOverlayMainMenuButton: View {
     let onExportLuma: () -> Void
     var showsYouTubeChaptersMenu: Bool = false
     var onExportYouTubeChapters: () -> Void = {}
+    var onShowChapterList: () -> Void = {}
     let showsVoiceMenu: Bool
     let isVoiceEnabled: Bool
     let onVoice: () -> Void
@@ -46,7 +47,12 @@ struct PhoneVideoOverlayMainMenuButton: View {
                 Button(text(AppUIStrings.lumaMenuTitle), action: onExportLuma)
             }
             if showsYouTubeChaptersMenu {
-                Button(text(AppUIStrings.youTubeChaptersMenuTitle), action: onExportYouTubeChapters)
+                Menu(text(AppUIStrings.youTubeChaptersMenuTitle)) {
+                    Button(text(AppUIStrings.chapterListTitle), action: onShowChapterList)
+                        .accessibilityIdentifier("button.chapters.list")
+                    Button(text(AppUIStrings.chapterCopyMenuTitle), action: onExportYouTubeChapters)
+                        .accessibilityIdentifier("button.chapters.copy")
+                }
             }
             Divider()
             if showsVoiceMenu {
@@ -156,6 +162,7 @@ struct PhoneBottomMenuBarView: View {
     let onExportFCPXML: (FinalCutProjectExportVideoMode) -> Void
     let onExportLuma: () -> Void
     var onExportYouTubeChapters: () -> Void = {}
+    var onShowChapterList: () -> Void = {}
     let onStyle: () -> Void
     let isPremiumActive: Bool
     let transportLiftAdjustment: CGFloat
@@ -368,7 +375,12 @@ struct PhoneBottomMenuBarView: View {
                 Button(uiText(AppUIStrings.lumaMenuTitle), action: onExportLuma)
             }
             if showsYouTubeChaptersMenu {
-                Button(uiText(AppUIStrings.youTubeChaptersMenuTitle), action: onExportYouTubeChapters)
+                Menu(uiText(AppUIStrings.youTubeChaptersMenuTitle)) {
+                    Button(uiText(AppUIStrings.chapterListTitle), action: onShowChapterList)
+                        .accessibilityIdentifier("button.chapters.list")
+                    Button(uiText(AppUIStrings.chapterCopyMenuTitle), action: onExportYouTubeChapters)
+                        .accessibilityIdentifier("button.chapters.copy")
+                }
             }
             Divider()
             if showsVoiceMenu {

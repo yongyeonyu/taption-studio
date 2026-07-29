@@ -55,4 +55,8 @@ extension AppUIStrings {
     static let youTubeChaptersTitle = "YouTube Chapters"
     static let chapterExportCopyTitle = "Copy"
     static let chapterExportCloseTitle = "Close"
+    /// Shared by the chapter-list menu item and the panel's own header.
+    static let chapterListTitle = "Chapter List"
+    static let chapterListEmptyMessage = "No chapters yet. Add a chapter title to a marker."
+    static let chapterCopyMenuTitle = "Copy for YouTube"
 }

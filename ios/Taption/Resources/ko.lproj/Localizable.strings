@@ -140,6 +140,14 @@
 "youTubeChaptersMenuTitle" = "챕터";
 "youtube.chapters" = "챕터";
 "Chapters" = "챕터";
+"chapterListTitle" = "챕터 목록";
+"chapters.list" = "챕터 목록";
+"Chapter List" = "챕터 목록";
+"chapterCopyMenuTitle" = "유튜브용 복사";
+"chapters.copy" = "유튜브용 복사";
+"Copy for YouTube" = "유튜브용 복사";
+"chapterListEmptyMessage" = "챕터가 없습니다. 마커에 챕터 제목을 입력하세요.";
+"No chapters yet. Add a chapter title to a marker." = "챕터가 없습니다. 마커에 챕터 제목을 입력하세요.";
 "youTubeChaptersTitle" = "유튜브 챕터";
 "YouTube Chapters" = "유튜브 챕터";
 

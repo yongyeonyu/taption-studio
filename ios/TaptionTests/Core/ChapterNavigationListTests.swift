@@ -1,0 +1,162 @@
+import Foundation
+import Testing
+@testable import Taption
+
+struct ChapterNavigationListTests {
+    // 30 fps keeps frame -> seconds exact: frame N -> N/30 seconds.
+    private let fps = 30.0
+
+    @Test func emptyMarkersProduceNoRows() {
+        #expect(ChapterNavigationList.entries(markers: [], fps: fps).isEmpty)
+        #expect(ChapterNavigationList.currentIndex(entries: [], frame: 0) == nil)
+        #expect(ChapterNavigationList.currentEntryID(entries: [], frame: 0) == nil)
+    }
+
+    @Test func rowsAreSortedByFrameAndIndexedFromZero() {
+        let markers = [
+            TimelineMarker(id: "b", frame: 900, chapterTitle: "Second"),
+            TimelineMarker(id: "a", frame: 0, chapterTitle: "First"),
+            TimelineMarker(id: "c", frame: 108_000, chapterTitle: "Third")
+        ]
+        let entries = ChapterNavigationList.entries(markers: markers, fps: fps)
+        #expect(entries.map(\.id) == ["a", "b", "c"])
+        #expect(entries.map(\.index) == [0, 1, 2])
+        #expect(entries.map(\.title) == ["First", "Second", "Third"])
+    }
+
+    @Test func rowTimestampsUseRealPositionsIncludingTheFirstRow() {
+        // The export pins its first line to 0:00 for YouTube; the navigation
+        // list must instead show where tapping the row actually lands.
+        let markers = [
+            TimelineMarker(id: "a", frame: 900, chapterTitle: "Intro"),
+            TimelineMarker(id: "b", frame: 3_690, chapterTitle: "Topic"),
+            TimelineMarker(id: "c", frame: 108_000, chapterTitle: "Outro")
+        ]
+        let entries = ChapterNavigationList.entries(markers: markers, fps: fps)
+        #expect(entries.map(\.timestamp) == ["0:30", "2:03", "1:00:00"])
+
+        // The export path is unchanged by the list existing.
+        #expect(
+            YouTubeChapterExport.chapterLines(markers: markers, fps: fps)
+                == ["0:00 Intro", "2:03 Topic", "1:00:00 Outro"]
+        )
+    }
+
+    @Test func seekTargetIsTheMarkerFrameForEveryRow() {
+        let markers = [
+            TimelineMarker(id: "a", frame: 901, chapterTitle: "Intro"),
+            TimelineMarker(id: "b", frame: 3_691, chapterTitle: "Topic")
+        ]
+        let entries = ChapterNavigationList.entries(markers: markers, fps: fps)
+        // Exact frames, not seconds rounded back through the timestamp text.
+        #expect(entries.map(\.frame) == [901, 3_691])
+        // Row id is the marker id, so the row reuses jumpToMarker(id:).
+        #expect(entries.map(\.id) == ["a", "b"])
+    }
+
+    @Test func missingTitleFallsBackToChapterNumber() {
+        let markers = [
+            TimelineMarker(id: "a", frame: 0, label: ""),
+            TimelineMarker(id: "b", frame: 900, label: "  "),
+            TimelineMarker(id: "c", frame: 1_800, chapterTitle: "Named")
+        ]
+        let entries = ChapterNavigationList.entries(markers: markers, fps: fps)
+        #expect(entries.map(\.title) == ["Chapter 1", "Chapter 2", "Named"])
+    }
+
+    @Test func memoIsUsedWhenNoChapterTitleIsSet() {
+        let markers = [TimelineMarker(id: "a", frame: 0, label: "Memo line one\nline two")]
+        let entries = ChapterNavigationList.entries(markers: markers, fps: fps)
+        #expect(entries.map(\.title) == ["Memo line one line two"])
+    }
+
+    @Test func titlesAreLengthCappedLikeTheExport() {
+        let long = String(repeating: "x", count: 250)
+        let entries = ChapterNavigationList.entries(
+            markers: [TimelineMarker(id: "a", frame: 0, chapterTitle: long)],
+            fps: fps
+        )
+        #expect(entries[0].title.count == YouTubeChapterExport.maximumTitleLength)
+    }
+
+    @Test func currentChapterIsTheLastOneAtOrBeforeThePlayhead() {
+        let entries = ChapterNavigationList.entries(
+            markers: [
+                TimelineMarker(id: "a", frame: 900, chapterTitle: "One"),
+                TimelineMarker(id: "b", frame: 1_800, chapterTitle: "Two"),
+                TimelineMarker(id: "c", frame: 3_600, chapterTitle: "Three")
+            ],
+            fps: fps
+        )
+        #expect(ChapterNavigationList.currentIndex(entries: entries, frame: 900) == 0)
+        #expect(ChapterNavigationList.currentIndex(entries: entries, frame: 1_799) == 0)
+        #expect(ChapterNavigationList.currentIndex(entries: entries, frame: 1_800) == 1)
+        #expect(ChapterNavigationList.currentIndex(entries: entries, frame: 3_599) == 1)
+        #expect(ChapterNavigationList.currentIndex(entries: entries, frame: 3_600) == 2)
+        #expect(ChapterNavigationList.currentIndex(entries: entries, frame: 999_999) == 2)
+        #expect(ChapterNavigationList.currentEntryID(entries: entries, frame: 1_800) == "b")
+    }
+
+    @Test func firstChapterOwnsEverythingBeforeIt() {
+        // Matches the export semantic that the first chapter starts at 0:00, so
+        // the list never shows an unhighlighted dead zone at the head.
+        let entries = ChapterNavigationList.entries(
+            markers: [
+                TimelineMarker(id: "a", frame: 900, chapterTitle: "One"),
+                TimelineMarker(id: "b", frame: 1_800, chapterTitle: "Two")
+            ],
+            fps: fps
+        )
+        #expect(ChapterNavigationList.currentIndex(entries: entries, frame: 0) == 0)
+        #expect(ChapterNavigationList.currentIndex(entries: entries, frame: 899) == 0)
+        #expect(ChapterNavigationList.currentEntryID(entries: entries, frame: 0) == "a")
+    }
+
+    @Test func listSourceIsTheChapterMarkerSubset() {
+        // Plain memo markers stay private to the editor, exactly as in the
+        // export path.
+        let markers = [
+            TimelineMarker(id: "a", frame: 0, label: "Private note"),
+            TimelineMarker(id: "b", frame: 900, label: "note b", chapterTitle: "Intro"),
+            TimelineMarker(id: "c", frame: 3_690, chapterTitle: "Topic")
+        ]
+        let entries = ChapterNavigationList.entries(
+            markers: YouTubeChapterExport.chapterMarkers(markers),
+            fps: fps
+        )
+        #expect(entries.map(\.id) == ["b", "c"])
+        #expect(entries.map(\.title) == ["Intro", "Topic"])
+        #expect(entries.map(\.timestamp) == ["0:30", "2:03"])
+    }
+
+    @Test func chapterListPanelIsASeparateSurfaceFromTheExportPopup() throws {
+        // The subtitle editor panel is owner-frozen and the export popup must
+        // not regress, so the list lives in its own file/surface.
+        let panel = try Self.sourceText("Taption/UI/Release/ChapterNavigationListPanelView.swift")
+        #expect(panel.contains("panel.chapters"))
+        #expect(panel.contains("list.chapters"))
+        #expect(panel.contains("row.chapter.\\(entry.index)"))
+
+        let exportPopup = try Self.sourceText("Taption/UI/Release/ChapterExportShareSheet.swift")
+        #expect(exportPopup.contains("popup.chapter_export"))
+        #expect(exportPopup.contains("button.chapter_export.copy"))
+        #expect(!exportPopup.contains("ChapterNavigationEntry"))
+    }
+
+    @Test func chapterRowSeekReusesTheExistingMarkerJumpPath() throws {
+        let source = try Self.sourceText("Taption/UI/Release/ContentViewModel+ChapterExport.swift")
+        #expect(source.contains("func jumpToChapter(_ entry: ChapterNavigationEntry)"))
+        // No bespoke seek: the row hands off to the shared marker jump.
+        #expect(source.contains("jumpToMarker(id: entry.id)"))
+        #expect(!source.contains("seek(toFrame:"))
+    }
+
+    private static func sourceText(_ path: String) throws -> String {
+        let url = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()  // Core
+            .deletingLastPathComponent()  // TaptionTests
+            .deletingLastPathComponent()  // ios
+            .appendingPathComponent(path)
+        return try String(contentsOf: url, encoding: .utf8)
+    }
+}

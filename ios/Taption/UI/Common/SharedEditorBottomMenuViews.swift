@@ -128,6 +128,7 @@ struct BottomMenuBarView: View {
     let onExportFCPXML: (FinalCutProjectExportVideoMode) -> Void
     let onExportLuma: () -> Void
     var onExportYouTubeChapters: () -> Void = {}
+    var onShowChapterList: () -> Void = {}
     let onStyle: () -> Void
     let isPremiumActive: Bool
     let transportLiftAdjustment: CGFloat
@@ -190,6 +191,7 @@ struct BottomMenuBarView: View {
                     onExportFCPXML: onExportFCPXML,
                     onExportLuma: onExportLuma,
                     onExportYouTubeChapters: onExportYouTubeChapters,
+                    onShowChapterList: onShowChapterList,
                     onStyle: onStyle,
                     isPremiumActive: isPremiumActive,
                     transportLiftAdjustment: transportLiftAdjustment,
@@ -244,6 +246,7 @@ struct BottomMenuBarView: View {
                     onExportFCPXML: onExportFCPXML,
                     onExportLuma: onExportLuma,
                     onExportYouTubeChapters: onExportYouTubeChapters,
+                    onShowChapterList: onShowChapterList,
                     onStyle: onStyle,
                     isPremiumActive: isPremiumActive,
                     transportLiftAdjustment: transportLiftAdjustment,

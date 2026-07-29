@@ -606,6 +606,9 @@ final class ContentViewModel: ObservableObject {
     // Q2 YouTube chapter export: non-nil drives the share-sheet presentation
     // (the text is also copied to the clipboard when the export is triggered).
     @Published var pendingChapterExportShare: ChapterExportShareItem?
+    // Owner P2 #2: drives the chapter navigation list panel (jump-to-chapter),
+    // a separate surface from the export popup above.
+    @Published var isChapterNavigationListPresented: Bool = false
     @Published var waveformSpeechRegionLoadState: WaveformSpeechRegionLoadState
     @Published var waveformSpeechRegionDisplayProgress: Double
     @Published var isPlayheadSnapped: Bool = false

@@ -57,6 +57,7 @@ struct PadBottomMenuBarView: View {
     let onExportFCPXML: (FinalCutProjectExportVideoMode) -> Void
     let onExportLuma: () -> Void
     var onExportYouTubeChapters: () -> Void = {}
+    var onShowChapterList: () -> Void = {}
     let onStyle: () -> Void
     let isPremiumActive: Bool
     let transportLiftAdjustment: CGFloat
@@ -198,16 +199,36 @@ struct PadBottomMenuBarView: View {
         }
     }
 
+    /// Owner P2 #2: chapters became a two-action menu (jump list + YouTube
+    /// copy-out), matching the `projectMenu` / `fcpxmlMenu` grammar already used
+    /// in this footer. The copy action is the previous single-tap behaviour,
+    /// unchanged.
     private var youTubeChaptersMenu: some View {
-        BottomMenuTextButton(
-            itemID: .youTubeChapters,
-            title: uiText(AppUIStrings.youTubeChaptersMenuTitle),
-            selectedMenuID: selectedMenuID,
-            accessibilityID: "button.youtube_chapters",
-            compactMenuFontSize: 16,
-            minHeight: 34,
-            action: onExportYouTubeChapters
-        )
+        Menu {
+            Button(uiText(AppUIStrings.chapterListTitle), action: onShowChapterList)
+                .accessibilityIdentifier("button.chapters.list")
+            Button(uiText(AppUIStrings.chapterCopyMenuTitle), action: onExportYouTubeChapters)
+                .accessibilityIdentifier("button.chapters.copy")
+        } label: {
+            BottomMenuTextLabel(
+                title: uiText(AppUIStrings.youTubeChaptersMenuTitle),
+                fontSize: 16,
+                minWidth: 44,
+                minHeight: 34,
+                showsPremiumBadge: false
+            )
+                .foregroundStyle(
+                    BottomMenuItemPresentation.foregroundColor(
+                        isEnabled: true,
+                        isSelected: selectedMenuID == .youTubeChapters,
+                        whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled
+                    )
+                    .opacity(BottomMenuItemPresentation.enabledTextOpacity)
+                )
+                .offset(y: BottomMenuItemPresentation.loweredTextOffsetY(forControlHeight: 34))
+        }
+        .accessibilityLabel(uiText(AppUIStrings.youTubeChaptersMenuTitle))
+        .accessibilityIdentifier("button.youtube_chapters")
     }
 
     private var projectMenu: some View {
