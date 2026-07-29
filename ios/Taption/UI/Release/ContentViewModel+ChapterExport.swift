@@ -106,23 +106,32 @@ extension ContentViewModel {
         jumpToMarker(id: entry.id)
     }
 
-    /// Copies the chapter block to the clipboard and presents the share sheet.
-    /// Returns false when there are no chapter-kind markers — but never dead
-    /// ends: with nothing to copy it opens the chapter list's empty state,
-    /// which explains how to make a chapter instead of silently doing nothing.
+    /// Owner 07-30: the single YouTube copy-out. It used to be a bottom-menu
+    /// row that opened a popup with its own Copy button — two affordances and
+    /// two surfaces for one action, which the owner called out as duplicate.
+    /// Now the chapter list's `복사` button is the only entry point, and it
+    /// writes straight to the clipboard.
+    ///
+    /// The format still comes from `YouTubeChapterExport` — deliberately not
+    /// re-implemented here, so there is only ever one definition of the
+    /// `0:00 Title` block.
     @discardableResult
-    func exportYouTubeChapters() -> Bool {
+    func copyYouTubeChaptersToClipboard() -> Bool {
         guard let text = youTubeChaptersExportText() else {
-            logAutomation("youtube_chapters_export_skipped", fields: ["reason": .string("no_chapter_markers")])
-            presentChapterNavigationList()
+            // Reachable only if the button is tapped while disabled; the empty
+            // panel already shows the "add a chapter here" action, so this
+            // stays quiet rather than nagging.
+            logAutomation("youtube_chapters_copy_skipped", fields: ["reason": .string("no_chapter_markers")])
             return false
         }
-        pendingChapterExportShare = ChapterExportShareItem(text: text)
+        UIPasteboard.general.string = text
+        let chapterCount = YouTubeChapterExport.chapterMarkers(timelineMarkers.markers).count
+        // Bottom-centre status log: the app's existing "that worked" channel.
+        // A clipboard write is otherwise invisible.
+        statusMessage = AppUIStrings.chapterCopiedForYouTubeMessage
         logAutomation(
-            "youtube_chapters_exported",
-            fields: [
-                "marker_count": .int(YouTubeChapterExport.chapterMarkers(timelineMarkers.markers).count)
-            ]
+            "youtube_chapters_copied",
+            fields: ["marker_count": .int(chapterCount)]
         )
         return true
     }

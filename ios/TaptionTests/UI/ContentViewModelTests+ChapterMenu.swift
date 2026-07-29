@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 import Testing
 @testable import Taption
 
@@ -36,13 +37,13 @@ struct ContentViewModelChapterMenuTests {
         #expect(model.chapterNavigationEntries().isEmpty)
     }
 
-    @Test func copyWithNoChaptersShowsGuidanceInsteadOfDoingNothing() {
+    @Test func copyingWithNoChaptersDoesNothingAndSaysNothing() {
+        // The button is disabled in this state; if it is ever reached anyway it
+        // must not claim a copy happened.
         let model = ContentViewModel(previewMode: false)
-        #expect(model.exportYouTubeChapters() == false)
-        // Nothing was copied out …
-        #expect(model.pendingChapterExportShare == nil)
-        // … but the tap still went somewhere the user can act on.
-        #expect(model.isChapterNavigationListPresented == true)
+        let before = model.statusMessage
+        #expect(model.copyYouTubeChaptersToClipboard() == false)
+        #expect(model.statusMessage == before)
     }
 
     @Test func emptyStateActionCreatesAnExportableChapter() throws {
@@ -80,10 +81,13 @@ struct ContentViewModelChapterMenuTests {
         #expect(model.isChapterNavigationListPresented == true)
         #expect(model.chapterNavigationEntries().map(\.title) == ["Intro", "Topic"])
 
-        #expect(model.exportYouTubeChapters() == true)
-        let share = try #require(model.pendingChapterExportShare)
+        // The single copy-out: clipboard gets the YouTubeChapterExport block.
+        #expect(model.copyYouTubeChaptersToClipboard() == true)
+        let copied = try #require(UIPasteboard.general.string)
         // YouTube requires the first chapter at 0:00 — unchanged.
-        #expect(share.text.hasPrefix("0:00 Intro"))
-        #expect(share.text.contains("Topic"))
+        #expect(copied.hasPrefix("0:00 Intro"))
+        #expect(copied.contains("Topic"))
+        // And the clipboard write is announced in the bottom status log.
+        #expect(model.statusMessage == AppUIStrings.chapterCopiedForYouTubeMessage)
     }
 }

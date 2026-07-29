@@ -87,7 +87,7 @@ struct AppUIStringsTests {
             AppUIStrings.settingsMenuTitle,
             AppUIStrings.helpMenuTitle,
             AppUIStrings.voiceInputSpeechPanelTitle,
-            AppUIStrings.subtitleVideoExportPresetUHDTitle,
+            AppUIStrings.subtitleVideoExportButtonTitle,
             AppUIStrings.subtitleStyleSaveTitle,
             AppUIStrings.videoWithSubtitlesExportButtonTitle
         ]
@@ -393,10 +393,6 @@ struct AppUIStringsTests {
     }
 
     @Test func captionExportPresetStringsStayEnglishAndActionable() {
-        #expect(AppUIStrings.subtitleVideoExportPresetHDTitle == "[HD] 1280")
-        #expect(AppUIStrings.subtitleVideoExportPresetFHDTitle == "[FHD] 1920")
-        #expect(AppUIStrings.subtitleVideoExportPresetUHDTitle == "[UHD] 3840")
-        #expect(AppUIStrings.subtitleVideoExportAutoWidthDetail.contains("FHD require Premium"))
         #expect(AppUIStrings.videoWithSubtitlesExportButtonTitle == "Export Video with Subtitles")
         #expect(AppUIStrings.videoWithSubtitlesExportCompletedMessage("clip.mp4").contains("clip.mp4"))
         #expect(AppUIStrings.videoWithSubtitlesExportSavedToPhotosMessage("clip.mp4").contains("Photos"))

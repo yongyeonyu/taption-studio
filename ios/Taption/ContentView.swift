@@ -494,10 +494,6 @@ struct ContentView: View {
                 } message: { prompt in
                     Text(localizedSubtitleDamageRepairMessage(for: prompt))
                 }
-                .chapterExportSharePresentation(
-                    shareItem: $model.pendingChapterExportShare,
-                    onCopy: { text in UIPasteboard.general.string = text }
-                )
                 .chapterNavigationListPresentation(
                     isPresented: $model.isChapterNavigationListPresented,
                     entries: { model.chapterNavigationEntries() },
@@ -507,7 +503,8 @@ struct ContentView: View {
                         model.createChapterMarkerAtPlayhead(
                             titlePrefix: appUILocalization.text(AppUIStrings.chapterDefaultTitlePrefix)
                         )
-                    }
+                    },
+                    onCopyChapters: { model.copyYouTubeChaptersToClipboard() }
                 )
                 .alert(
                     appUILocalization.text(AppUIStrings.photoLibraryAccessDeniedAlertTitle),
@@ -1098,7 +1095,6 @@ struct ContentView: View {
             onSaveSRT: { model.requestProjectSave() },
             onExportFCPXML: { mode in model.requestFCPXMLExport(videoMode: mode) },
             onExportLuma: { isLumaExportActionSheetPresented = true },
-            onExportYouTubeChapters: { model.exportYouTubeChapters() },
             onShowYouTubeChapterList: { model.presentChapterNavigationList() },
             onCancelSubtitleVideoExport: { model.cancelActiveSubtitleVideoExport() },
             onConfirmSpeakerTaggedSRTSave: { useSpeakerColors in

@@ -14,7 +14,6 @@ struct PhoneVideoOverlayMainMenuButton: View {
     let onExportFCPXML: (FinalCutProjectExportVideoMode) -> Void
     let showsLumaMenu: Bool
     let onExportLuma: () -> Void
-    var onExportYouTubeChapters: () -> Void = {}
     var onShowChapterList: () -> Void = {}
     let showsVoiceMenu: Bool
     let isVoiceEnabled: Bool
@@ -51,13 +50,10 @@ struct PhoneVideoOverlayMainMenuButton: View {
                     .disabled(!isVoiceEnabled)
             }
             // Owner 07-29: directly after 음성, and never conditional.
-            Menu(text(AppUIStrings.youTubeChaptersMenuTitle)) {
-                Button(text(AppUIStrings.chapterListTitle), action: onShowChapterList)
-                    .accessibilityIdentifier("button.chapters.list")
-                Button(text(AppUIStrings.chapterCopyMenuTitle), action: onExportYouTubeChapters)
-                    .accessibilityIdentifier("button.chapters.copy")
-            }
-            .accessibilityIdentifier("button.youtube_chapters")
+            // Owner 07-30: one tap straight to the chapter list — the YouTube
+            // copy-out lives inside that list now, not as a sibling menu row.
+            Button(text(AppUIStrings.youTubeChaptersMenuTitle), action: onShowChapterList)
+                .accessibilityIdentifier("button.youtube_chapters")
             Button(text(AppUIStrings.styleMenuTitle, key: "menu.caption"), action: onStyle)
             Button(text(AppUIStrings.sttMenuTitle, key: "menu.stt"), action: onAutoCaption)
             Button(text(AppUIStrings.videoAnalysisMenuTitle), action: onVideoAnalysis)
@@ -159,7 +155,6 @@ struct PhoneBottomMenuBarView: View {
     let onSaveSRT: () -> Void
     let onExportFCPXML: (FinalCutProjectExportVideoMode) -> Void
     let onExportLuma: () -> Void
-    var onExportYouTubeChapters: () -> Void = {}
     var onShowChapterList: () -> Void = {}
     let onStyle: () -> Void
     let isPremiumActive: Bool
@@ -407,13 +402,10 @@ struct PhoneBottomMenuBarView: View {
                     .disabled(!isVoiceEnabled)
             }
             // Owner 07-29: directly after 음성, and never conditional.
-            Menu(uiText(AppUIStrings.youTubeChaptersMenuTitle)) {
-                Button(uiText(AppUIStrings.chapterListTitle), action: onShowChapterList)
-                    .accessibilityIdentifier("button.chapters.list")
-                Button(uiText(AppUIStrings.chapterCopyMenuTitle), action: onExportYouTubeChapters)
-                    .accessibilityIdentifier("button.chapters.copy")
-            }
-            .accessibilityIdentifier("button.youtube_chapters")
+            // Owner 07-30: one tap straight to the chapter list — the YouTube
+            // copy-out lives inside that list now, not as a sibling menu row.
+            Button(uiText(AppUIStrings.youTubeChaptersMenuTitle), action: onShowChapterList)
+                .accessibilityIdentifier("button.youtube_chapters")
             Button(uiText(AppUIStrings.styleMenuTitle, key: MainMenuTranslationKey.caption), action: onStyle)
             Button(uiText(AppUIStrings.sttMenuTitle, key: "menu.stt"), action: onSTTRecognitionMenu)
             Button(uiText(AppUIStrings.videoAnalysisMenuTitle), action: onVADMenu)

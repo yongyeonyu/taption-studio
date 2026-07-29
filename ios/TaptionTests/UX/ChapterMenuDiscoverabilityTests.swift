@@ -92,6 +92,64 @@ struct ChapterMenuDiscoverabilityTests {
         #expect(chapters.lowerBound < style.lowerBound)
         // No `if` survived around the mount point.
         #expect(!rightGroup.contains("if showsYouTubeChapters"))
+
+        // One tap opens the list; the copy row that used to sit beside it is
+        // gone (owner 07-30: "챕터에 유튜브용 복사 메뉴는 삭제. 중복").
+        let chaptersControl = try sourceSlice(
+            in: source,
+            from: "private var youTubeChaptersMenu: some View {",
+            to: "private var projectMenu: some View {"
+        )
+        #expect(chaptersControl.contains("onShowChapterList()"))
+        #expect(!chaptersControl.contains("button.chapters.copy"))
+        #expect(!chaptersControl.contains("chapterCopyMenuTitle"))
+    }
+
+    // MARK: - exactly one YouTube copy-out, and it lives in the chapter list
+
+    @Test func theOnlyYouTubeCopyOutIsTheChapterListButton() throws {
+        // The bottom-menu copy row and the popup it opened are both gone, so
+        // the chapter list's button is the single remaining path.
+        let panel = try sourceText("Taption/UI/Release/ChapterNavigationListPanelView.swift")
+        #expect(panel.contains("button.chapters.copy"))
+        #expect(panel.contains("onCopyChapters"))
+        #expect(panel.contains("AppUIStrings.chapterExportCopyTitle"))
+
+        let contentView = try sourceText("Taption/ContentView.swift")
+        #expect(contentView.contains("model.copyYouTubeChaptersToClipboard()"))
+        // The popup path is fully unwired.
+        #expect(!contentView.contains("chapterExportSharePresentation"))
+        #expect(!contentView.contains("pendingChapterExportShare"))
+        #expect(!contentView.contains("onExportYouTubeChapters"))
+
+        // The format itself was reused, never re-implemented: the clipboard
+        // text still comes from YouTubeChapterExport via the view model.
+        let viewModel = try sourceText("Taption/UI/Release/ContentViewModel+ChapterExport.swift")
+        let copyBody = try sourceSlice(
+            in: viewModel,
+            from: "func copyYouTubeChaptersToClipboard() -> Bool {",
+            to: "        return true"
+        )
+        #expect(copyBody.contains("youTubeChaptersExportText()"))
+        #expect(copyBody.contains("UIPasteboard.general.string = text"))
+        #expect(copyBody.contains("statusMessage = AppUIStrings.chapterCopiedForYouTubeMessage"))
+        #expect(!copyBody.contains("\"0:00\""), "the 0:00 format must not be re-implemented here")
+    }
+
+    @Test func copyIsDisabledRatherThanHiddenWhileEmpty() throws {
+        // "막다른 길 금지": an empty list still shows the copy button (so the
+        // reader learns what the panel is for) but cannot fire it, and the
+        // add-a-chapter action sits right above it.
+        let panel = try sourceText("Taption/UI/Release/ChapterNavigationListPanelView.swift")
+        let footer = try sourceSlice(
+            in: panel,
+            from: "AppUIStrings.chapterExportCopyTitle",
+            to: "AppUIStrings.chapterExportCloseTitle"
+        )
+        #expect(footer.contains(".disabled(entries.isEmpty)"))
+        #expect(footer.contains("editorInterfaceSettings.palette"))
+        #expect(!footer.contains("Color(red:"))
+        #expect(!footer.contains("#colorLiteral"))
     }
 
     @Test func phoneMenusPlaceChaptersImmediatelyAfterVoice() throws {
@@ -113,8 +171,10 @@ struct ChapterMenuDiscoverabilityTests {
             #expect(voice.lowerBound < chapters.lowerBound, Comment(rawValue: start))
             #expect(chapters.lowerBound < style.lowerBound, Comment(rawValue: start))
             #expect(slice.contains("button.youtube_chapters"), Comment(rawValue: start))
-            #expect(slice.contains("button.chapters.list"), Comment(rawValue: start))
-            #expect(slice.contains("button.chapters.copy"), Comment(rawValue: start))
+            // Owner 07-30: the duplicate YouTube copy row is gone from the
+            // bottom menus — copying now happens only inside the chapter list.
+            #expect(!slice.contains("button.chapters.copy"), Comment(rawValue: start))
+            #expect(!slice.contains("AppUIStrings.chapterCopyMenuTitle"), Comment(rawValue: start))
         }
     }
 

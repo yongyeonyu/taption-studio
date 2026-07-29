@@ -52,7 +52,6 @@ extension AppUIStrings {
     static let markerChapterFieldTitle = "Chapter"
     static let markerChapterPlaceholder = "YouTube chapter title"
     static let clipBoundaryNotJoinableMessage = "This boundary joins separate clips and cannot be deleted."
-    static let youTubeChaptersTitle = "YouTube Chapters"
     static let chapterExportCopyTitle = "Copy"
     static let chapterExportCloseTitle = "Close"
     /// Shared by the chapter-list menu item and the panel's own header.
@@ -60,5 +59,5 @@ extension AppUIStrings {
     static let chapterListEmptyMessage = "No chapters yet. A chapter is a timeline marker with a title. Add one at the playhead below, then tap the marker on the timeline to rename it."
     static let chapterListAddAtPlayheadTitle = "Add chapter here"
     static let chapterDefaultTitlePrefix = "Chapter"
-    static let chapterCopyMenuTitle = "Copy for YouTube"
+    static let chapterCopiedForYouTubeMessage = "Chapters copied for YouTube."
 }

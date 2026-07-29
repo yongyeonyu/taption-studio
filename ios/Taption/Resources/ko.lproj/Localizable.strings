@@ -12,9 +12,9 @@
 "Auto" = "자동";
 "availableTitle" = "사용 가능";
 "Available" = "사용 가능";
-"chapterCopyMenuTitle" = "YouTube용 복사";
-"chapters.copy" = "YouTube용 복사";
-"Copy for YouTube" = "YouTube용 복사";
+"chapterCopiedForYouTubeMessage" = "YouTube용 챕터를 복사했습니다.";
+"chapters.copied" = "YouTube용 챕터를 복사했습니다.";
+"Chapters copied for YouTube." = "YouTube용 챕터를 복사했습니다.";
 "chapterDefaultTitlePrefix" = "챕터";
 "chapters.default_title_prefix" = "챕터";
 "chapterListAddAtPlayheadTitle" = "여기에 챕터 추가";
@@ -266,8 +266,6 @@
 "youTubeChaptersMenuTitle" = "챕터";
 "youtube.chapters" = "챕터";
 "Chapters" = "챕터";
-"youTubeChaptersTitle" = "YouTube 챕터";
-"YouTube Chapters" = "YouTube 챕터";
 
 /* Screen: help */
 "contextHelpEmpty" = "이 설명은 준비 중입니다.";
@@ -636,26 +634,16 @@
 "Save Speaker Colors" = "화자 색상 저장";
 "subtitleSpeakerSavePromptTitle" = "화자 색상을 저장할까요?";
 "Save Speaker Colors?" = "화자 색상을 저장할까요?";
-"subtitleVideoExportAutoWidthDetail" = "불러온 영상에 맞춤은 가능하면 불러온 영상 너비를 사용합니다. FHD를 넘는 너비는 프리미엄이 필요합니다.";
-"Match Loaded Video uses the loaded video width when available. Widths above FHD require Premium." = "불러온 영상에 맞춤은 가능하면 불러온 영상 너비를 사용합니다. FHD를 넘는 너비는 프리미엄이 필요합니다.";
 "subtitleVideoExportButtonTitle" = "자막 영상 출력";
 "Export Subtitle Video" = "자막 영상 출력";
 "subtitleVideoExportCancelledMessage" = "자막 영상 출력을 취소했습니다.";
 "Subtitle video export cancelled." = "자막 영상 출력을 취소했습니다.";
-"subtitleVideoExportCurrentVideoTitle" = "현재 영상";
-"Current Video" = "현재 영상";
 "subtitleVideoExportCurrentVideoUnavailable" = "불러온 영상 없음";
 "No loaded video" = "불러온 영상 없음";
-"subtitleVideoExportCustomWidthTitle" = "사용자 너비";
-"Custom Width" = "사용자 너비";
 "subtitleVideoExportInProgressMessage" = "이미 자막 영상을 출력하는 중입니다.";
 "Subtitle video export already in progress." = "이미 자막 영상을 출력하는 중입니다.";
 "subtitleVideoExportInvalidWidthMessage" = "올바른 출력 너비를 입력하세요.";
 "Enter a valid export width." = "올바른 출력 너비를 입력하세요.";
-"subtitleVideoExportMatchLoadedVideoTitle" = "불러온 영상에 맞춤";
-"Match Loaded Video" = "불러온 영상에 맞춤";
-"subtitleVideoExportModeTitle" = "너비 모드";
-"Width Mode" = "너비 모드";
 "subtitleVideoExportNoSubtitleMessage" = "자막 영상을 출력하려면 자막을 하나 이상 추가하세요.";
 "Add at least one subtitle before exporting subtitle video." = "자막 영상을 출력하려면 자막을 하나 이상 추가하세요.";
 "subtitleVideoExportPhotosFallbackTemplate" = "사진 앱 저장 실패: {reason}. 대신 {filename}을(를) 파일 앱에 저장하세요.";
@@ -671,14 +659,10 @@
 "Rendering subtitle video... {percent}%" = "자막 영상 렌더링 중... {percent}%";
 "subtitleVideoExportProgressTitle" = "자막 영상 렌더링";
 "Rendering Subtitle Video" = "자막 영상 렌더링";
-"subtitleVideoExportRenderWidthTitle" = "렌더 너비";
-"Render Width" = "렌더 너비";
 "subtitleVideoExportTitle" = "자막 영상";
 "Subtitle Video" = "자막 영상";
 "subtitleVideoExportUnavailableMessage" = "자막 영상 출력을 사용할 수 없습니다.";
 "Subtitle video export unavailable." = "자막 영상 출력을 사용할 수 없습니다.";
-"subtitleVideoExportWidthFieldPlaceholder" = "너비";
-"Width" = "너비";
 "videoInfoImportedTitle" = "가져온 날짜";
 "Imported Date" = "가져온 날짜";
 "videoWithSubtitlesExportButtonTitle" = "자막 입힌 영상 출력";
@@ -1338,6 +1322,7 @@
 "subtitleStyleBackgroundWidthModeManualTitle" = "맞춤";
 "Fit" = "맞춤";
 "subtitleStyleBackgroundWidthModeTitle" = "너비 모드";
+"Width Mode" = "너비 모드";
 "subtitleStyleBackgroundWidthTitle" = "배경 너비";
 "Background Width" = "배경 너비";
 "subtitleStyleBoldTitle" = "굵게";
@@ -2085,6 +2070,7 @@
 "videoCanvasUpdatedMessage" = "영상 캔버스를 업데이트했습니다.";
 "Video canvas updated." = "영상 캔버스를 업데이트했습니다.";
 "videoCanvasWidthTitle" = "너비";
+"Width" = "너비";
 "videoCenterPlaybackToggleTitle" = "영상 재생 또는 일시정지";
 "Play or pause video" = "영상 재생 또는 일시정지";
 "videoCloseUndoneMessage" = "닫은 영상을 되돌렸습니다.";
@@ -2204,10 +2190,16 @@
 "Auto Caption failed." = "자동 자막에 실패했습니다.";
 "autoCaptionImportFailedMessage" = "자동 자막에서 생성된 자막이 없습니다.";
 "Auto-caption produced no subtitles." = "자동 자막에서 생성된 자막이 없습니다.";
+"autoCaptionNoModelSelectedStatus" = "선택된 음성 인식 모델이 없습니다. 모델을 탭하면 STT1으로 지정됩니다.";
+"No recognition model selected. Tap a model to assign STT1." = "선택된 음성 인식 모델이 없습니다. 모델을 탭하면 STT1으로 지정됩니다.";
 "autoCaptionProgressTemplate" = "자동 자막 {percent}% · 초안 {count}줄";
 "Auto Caption {percent}% · {count} draft rows" = "자동 자막 {percent}% · 초안 {count}줄";
 "autoCaptionRetryingTemplate" = "{model}(으)로 자동 자막 재시도";
 "Auto Caption retrying with {model}" = "{model}(으)로 자동 자막 재시도";
+"autoCaptionSTT2SkippedBehindSystemSTT1Notice" = "Apple SpeechTranscriber가 STT1일 때는 STT2를 건너뜁니다.";
+"STT2 is skipped while Apple SpeechTranscriber holds STT1." = "Apple SpeechTranscriber가 STT1일 때는 STT2를 건너뜁니다.";
+"autoCaptionSTT2SystemEngineUnsupportedNotice" = "Apple SpeechTranscriber는 아직 STT2 보정 패스를 실행할 수 없어 STT2는 건너뜁니다.";
+"Apple SpeechTranscriber cannot run the STT2 refinement pass yet, so STT2 will be skipped." = "Apple SpeechTranscriber는 아직 STT2 보정 패스를 실행할 수 없어 STT2는 건너뜁니다.";
 "autoCaptionStartingMessage" = "자동 자막 시작";
 "Auto Caption starting" = "자동 자막 시작";
 "autoCaptionStoppedMessage" = "자동 자막을 중지했습니다.";

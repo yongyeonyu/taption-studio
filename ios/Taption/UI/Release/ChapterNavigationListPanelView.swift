@@ -2,9 +2,11 @@ import SwiftUI
 
 /// Owner P2 #2: the chapter *navigation* surface.
 ///
-/// Deliberately a separate panel from `ChapterExportPopupView` — the export
-/// popup is a modal copy-out box, this one is a jump list you keep open while
-/// the video plays, so its scrim is light enough to leave the canvas readable.
+/// Owner 07-30: also the *only* copy-out. There used to be a separate
+/// `ChapterExportPopupView` reached from a second bottom-menu row — a modal box
+/// showing the same block with its own Copy button. Two surfaces, one action;
+/// the owner called it duplicate and it is gone. This panel keeps its light
+/// scrim because it is a jump list you leave open while the video plays.
 /// The subtitle editor panel is owner-frozen, so this never touches it.
 struct ChapterNavigationListPanelView: View {
     let entries: [ChapterNavigationEntry]
@@ -14,6 +16,9 @@ struct ChapterNavigationListPanelView: View {
     /// titled chapter marker at the playhead so the panel immediately shows a
     /// row — the feature demonstrates itself instead of describing itself.
     var onAddChapterAtPlayhead: () -> Void = {}
+    /// Owner 07-30: the only YouTube copy-out in the app. Copies the
+    /// `YouTubeChapterExport` block straight to the clipboard.
+    var onCopyChapters: () -> Void = {}
     let onClose: () -> Void
 
     @Environment(\.appUILocalization) private var appUILocalization
@@ -81,6 +86,25 @@ struct ChapterNavigationListPanelView: View {
 
                 HStack(spacing: 10) {
                     Spacer(minLength: 0)
+                    // Disabled rather than hidden while empty: the reader can
+                    // see that copying is what this panel is for, and the
+                    // "add chapter here" action sits directly above it.
+                    Button(appUILocalization.text(AppUIStrings.chapterExportCopyTitle), action: onCopyChapters)
+                        .buttonStyle(.plain)
+                        .font(.system(size: TaptionControlMetrics.textButtonFontSize, weight: .bold))
+                        .foregroundStyle(
+                            entries.isEmpty
+                                ? editorInterfaceSettings.palette.chromeInk(0.38)
+                                : editorInterfaceSettings.palette.accentOnPrimary
+                        )
+                        .frame(minWidth: 82, minHeight: TaptionControlMetrics.textButtonVisibleHeight)
+                        .background(
+                            editorInterfaceSettings.palette.clipEmphasisAccent
+                                .opacity(entries.isEmpty ? 0.22 : 1)
+                        )
+                        .disabled(entries.isEmpty)
+                        .accessibilityIdentifier("button.chapters.copy")
+
                     Button(appUILocalization.text(AppUIStrings.chapterExportCloseTitle), action: onClose)
                         .buttonStyle(.plain)
                         .font(.system(size: TaptionControlMetrics.textButtonFontSize, weight: .semibold))
@@ -152,6 +176,7 @@ private struct ChapterNavigationListPresentationModifier: ViewModifier {
     let currentFrame: () -> Int
     let onSelect: (ChapterNavigationEntry) -> Void
     let onAddChapterAtPlayhead: () -> Void
+    let onCopyChapters: () -> Void
 
     func body(content: Content) -> some View {
         content.overlay {
@@ -167,6 +192,7 @@ private struct ChapterNavigationListPresentationModifier: ViewModifier {
                     ),
                     onSelect: onSelect,
                     onAddChapterAtPlayhead: onAddChapterAtPlayhead,
+                    onCopyChapters: onCopyChapters,
                     onClose: { isPresented = false }
                 )
                 .transition(.opacity)
@@ -181,7 +207,8 @@ extension View {
         entries: @escaping () -> [ChapterNavigationEntry],
         currentFrame: @escaping () -> Int,
         onSelect: @escaping (ChapterNavigationEntry) -> Void,
-        onAddChapterAtPlayhead: @escaping () -> Void
+        onAddChapterAtPlayhead: @escaping () -> Void,
+        onCopyChapters: @escaping () -> Void
     ) -> some View {
         modifier(
             ChapterNavigationListPresentationModifier(
@@ -189,7 +216,8 @@ extension View {
                 entries: entries,
                 currentFrame: currentFrame,
                 onSelect: onSelect,
-                onAddChapterAtPlayhead: onAddChapterAtPlayhead
+                onAddChapterAtPlayhead: onAddChapterAtPlayhead,
+                onCopyChapters: onCopyChapters
             )
         )
     }

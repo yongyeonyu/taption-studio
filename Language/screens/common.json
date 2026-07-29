@@ -71,10 +71,8 @@
       "zho": "N/A"
     },
     {
-      "variable": "chapterCopyMenuTitle",
-      "source": "Copy for YouTube",
-      "eng": "Copy for YouTube",
-      "kor": "YouTube용 복사",
+      "variable": "chapterCopiedForYouTubeMessage",
+      "source": "Chapters copied for YouTube.",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",
@@ -82,7 +80,9 @@
       "por": "N/A",
       "hin": "N/A",
       "zho": "N/A",
-      "key": "chapters.copy"
+      "eng": "Chapters copied for YouTube.",
+      "kor": "YouTube용 챕터를 복사했습니다.",
+      "key": "chapters.copied"
     },
     {
       "variable": "chapterDefaultTitlePrefix",
@@ -2020,19 +2020,6 @@
       "hin": "N/A",
       "zho": "N/A",
       "key": "youtube.chapters"
-    },
-    {
-      "variable": "youTubeChaptersTitle",
-      "source": "YouTube Chapters",
-      "eng": "YouTube Chapters",
-      "kor": "YouTube 챕터",
-      "jpn": "N/A",
-      "spa": "N/A",
-      "fra": "N/A",
-      "deu": "N/A",
-      "por": "N/A",
-      "hin": "N/A",
-      "zho": "N/A"
     }
   ]
 }

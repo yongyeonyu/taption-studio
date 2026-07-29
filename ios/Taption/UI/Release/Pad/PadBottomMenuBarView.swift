@@ -55,7 +55,6 @@ struct PadBottomMenuBarView: View {
     let onSaveSRT: () -> Void
     let onExportFCPXML: (FinalCutProjectExportVideoMode) -> Void
     let onExportLuma: () -> Void
-    var onExportYouTubeChapters: () -> Void = {}
     var onShowChapterList: () -> Void = {}
     let onStyle: () -> Void
     let isPremiumActive: Bool
@@ -218,16 +217,13 @@ struct PadBottomMenuBarView: View {
         }
     }
 
-    /// Owner P2 #2: chapters became a two-action menu (jump list + YouTube
-    /// copy-out), matching the `projectMenu` / `fcpxmlMenu` grammar already used
-    /// in this footer. The copy action is the previous single-tap behaviour,
-    /// unchanged.
+    /// Owner 07-30: "챕터에 유튜브용 복사 메뉴는 삭제. 중복" — the YouTube
+    /// copy-out moved into the chapter list itself, so this stopped being a
+    /// two-action menu and became a one-tap button onto that list. The list is
+    /// now the single place chapters are read, jumped to and copied from.
     private var youTubeChaptersMenu: some View {
-        Menu {
-            Button(uiText(AppUIStrings.chapterListTitle), action: onShowChapterList)
-                .accessibilityIdentifier("button.chapters.list")
-            Button(uiText(AppUIStrings.chapterCopyMenuTitle), action: onExportYouTubeChapters)
-                .accessibilityIdentifier("button.chapters.copy")
+        Button {
+            onShowChapterList()
         } label: {
             BottomMenuTextLabel(
                 title: uiText(AppUIStrings.youTubeChaptersMenuTitle),
