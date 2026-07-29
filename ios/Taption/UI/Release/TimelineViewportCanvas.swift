@@ -1474,6 +1474,28 @@ struct TimelineViewportCanvas<Content: View>: View {
                     ) {
                         invalidatingContent(layout: layout, size: laneSize)
                             .frame(width: layout.contentWidth, height: proxy.size.height)
+                            // D-3: measurement only. Debug-only overlay, no
+                            // layout participation, no render-path change.
+                            .timelineRetainedLaneResidencyProbe(
+                                role: diagnosticSurfaceRole,
+                                probeContentX: layout.playheadContentX,
+                                residentContentOffsetX: layout.contentOffsetX,
+                                contentWidth: layout.contentWidth,
+                                viewportWidth: layout.viewportWidth,
+                                materializationIdentity:
+                                    TimelineLiveSurfaceMaterializationIdentity(
+                                        materializationFrame:
+                                            Int(renderFrame.rounded()),
+                                        committedFrame: videoState.currentFrame,
+                                        totalFrames: max(1, totalFrames),
+                                        ownerIdentity: retainedContentIdentity,
+                                        contentInvalidationID:
+                                            contentInvalidationID,
+                                        activeSubtitleText: activeSubtitleText,
+                                        documentVersion: spineDocumentVersion
+                                    ),
+                                renderClock: spineRenderClock
+                            )
                     }
                 } else {
                     invalidatingContent(layout: layout, size: laneSize)
@@ -1585,6 +1607,28 @@ struct TimelineViewportCanvas<Content: View>: View {
                             .frame(
                                 width: layout.contentWidth,
                                 height: proxy.size.height
+                            )
+                            // D-3: measurement only (see the base lane mount).
+                            .timelineRetainedLaneResidencyProbe(
+                                role: retainedOverlaySurfaceRole,
+                                probeContentX: layout.playheadContentX,
+                                residentContentOffsetX: layout.contentOffsetX,
+                                contentWidth: layout.contentWidth,
+                                viewportWidth: layout.viewportWidth,
+                                materializationIdentity:
+                                    TimelineLiveSurfaceMaterializationIdentity(
+                                        materializationFrame:
+                                            Int(renderFrame.rounded()),
+                                        committedFrame: videoState.currentFrame,
+                                        totalFrames: max(1, totalFrames),
+                                        ownerIdentity:
+                                            retainedOverlayContentInvalidationID,
+                                        contentInvalidationID:
+                                            retainedOverlayContentInvalidationID,
+                                        activeSubtitleText: "",
+                                        documentVersion: spineDocumentVersion
+                                    ),
+                                renderClock: spineRenderClock
                             )
                         }
                         .zIndex(3)

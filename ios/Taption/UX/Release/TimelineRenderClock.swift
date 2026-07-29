@@ -266,6 +266,19 @@ final class TimelineRenderClock {
     /// for telemetry and tests; the lifecycle stays owned by start/pause.
     var isDisplayLinkActive: Bool { displayLink != nil }
 
+    #if DEBUG
+    /// D-3 diagnostics: the content offset a tick WOULD publish right now.
+    ///
+    /// Read-only and off every tick path — the sole caller is the retained
+    /// lane residency probe's accessibility read, which only happens under an
+    /// attached accessibility client (XCUI/VoiceOver). It exists so the live
+    /// offset can be captured in the SAME call as the probe's measured screen
+    /// frame; sampling it from a separate row would not be joinable.
+    var diagnosticSampledContentOffsetX: CGFloat {
+        contentOffsetXForSampledTime(currentSampledTime())
+    }
+    #endif
+
     var idleState: TimelineRenderClockIdleState {
         if isPlaying, displayLink != nil { return .playing }
         return didIdleStalePlayback ? .stalePlaybackAnchor : .settled
