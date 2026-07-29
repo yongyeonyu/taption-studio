@@ -180,6 +180,11 @@ extension ContentViewModel {
                 sourceKind: .fcpxmlProject,
                 displayName: result.projectURL.deletingPathExtension().lastPathComponent
             )
+            // Owner (build 670): commit the edit-point poster JPEG beside the
+            // sidecar so the Home thumbnail shows this exact frame even on a
+            // cold start with the media not yet restored (Photos-backed
+            // projects). Fire-and-forget; never delays the save path.
+            scheduleHomePosterCapture(reason: "project_saved:\(reason)")
             // Owner B3: instant autosave is invisible; only explicit saves post
             // the "saved" confirmation.
             if !silent {

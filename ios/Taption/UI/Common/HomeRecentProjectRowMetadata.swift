@@ -23,6 +23,12 @@ nonisolated struct HomeRecentProjectRowMetadata: Equatable, Sendable {
     /// video+subtitle media session never persists an edit point, so its poster
     /// falls back to the provider's default near-start frame.
     let posterFrame: Int?
+    /// Absolute path of the pre-rendered edit-point poster JPEG committed by
+    /// `HomeProjectPosterStore` (explicit save / editor exit / app background).
+    /// When present it is the freshest edit point — it renders without the
+    /// media file, Photos access, or a cold-start workspace restore. `nil`
+    /// falls back to the live-media decode chain.
+    let posterImagePath: String?
     /// When the project file was last written. Falls back to the recent entry's
     /// own timestamp when the file is unreadable.
     let savedAt: Date
@@ -74,9 +80,19 @@ nonisolated enum HomeRecentProjectMetadataResolver {
             videoPath: entry.videoPath?.nilIfBlank,
             photoLibraryIdentifier: entry.photoLibraryVideoIdentifier?.nilIfBlank,
             posterFrame: entry.thumbnailFrame,
+            posterImagePath: nil,
             savedAt: entry.lastOpenedAt,
             locationText: locationDisplayText(forPath: entry.path, documentsURL: documentsURL)
         )
+    }
+
+    /// Drops every cached row metadata value. Called after a poster commit
+    /// (`HomeProjectPosterStore.writePoster`) because a poster written on
+    /// editor exit changes the resolved value while the recent entry's id —
+    /// the cache key — stays the same (no save happened, so no new history id
+    /// was minted).
+    static func invalidateCachedMetadata() {
+        cache.removeAllObjects()
     }
 
     /// Reads the sidecar + file modification date and caches the result.
@@ -87,12 +103,34 @@ nonisolated enum HomeRecentProjectMetadataResolver {
         fileManager: FileManager = .default,
         documentsURL: URL? = defaultDocumentsURL
     ) -> HomeRecentProjectRowMetadata {
-        let resolved = readMetadata(
+        let (resolved, posterResolution) = readMetadataWithPosterResolution(
             for: entry,
             fileManager: fileManager,
             documentsURL: documentsURL
         )
         cache.setObject(Box(resolved), forKey: cacheKey(for: entry) as NSString)
+        // Owner (build 670): the home thumbnail chain used to fail silently —
+        // neither cold-start placeholder fallbacks nor stale edit points were
+        // observable. Name the resolved sources so device logs answer both.
+        AutomationLogger.shared.log(
+            "home_thumbnail_metadata_resolved",
+            fields: [
+                "project_filename": .string(AutomationLogger.pathTail(
+                    URL(fileURLWithPath: entry.path)
+                )),
+                "poster_resolution": .string(posterResolution.rawValue),
+                "poster_frame": .int(resolved.posterFrame ?? -1),
+                "has_poster_image": .bool(resolved.posterImagePath != nil),
+                "has_video_path": .bool(resolved.videoPath != nil),
+                "has_photo_identifier": .bool(resolved.photoLibraryIdentifier != nil),
+                "status": .string(
+                    resolved.posterImagePath != nil
+                        || resolved.videoPath != nil
+                        || resolved.photoLibraryIdentifier != nil
+                        ? "ok" : "placeholder_only"
+                )
+            ]
+        )
         return resolved
     }
 
@@ -102,11 +140,42 @@ nonisolated enum HomeRecentProjectMetadataResolver {
         fileManager: FileManager = .default,
         documentsURL: URL? = defaultDocumentsURL
     ) -> HomeRecentProjectRowMetadata {
+        readMetadataWithPosterResolution(
+            for: entry,
+            fileManager: fileManager,
+            documentsURL: documentsURL
+        ).metadata
+    }
+
+    static func readMetadataWithPosterResolution(
+        for entry: RecentProjectEntry,
+        fileManager: FileManager = .default,
+        documentsURL: URL? = defaultDocumentsURL
+    ) -> (
+        metadata: HomeRecentProjectRowMetadata,
+        posterResolution: HomeProjectPosterStore.ReadResolution
+    ) {
         let savedAt = modificationDate(forPath: entry.path, fileManager: fileManager)
             ?? entry.lastOpenedAt
         var videoPath = entry.videoPath?.nilIfBlank
         var photoLibraryIdentifier = entry.photoLibraryVideoIdentifier?.nilIfBlank
         var posterFrame = entry.thumbnailFrame
+
+        // Owner (build 670): the committed poster JPEG wins. It is written at
+        // every save AND at editor exit / app background, so it is at least as
+        // fresh as the sidecar's `last_playhead_frame` — and it is the only
+        // source that renders on a cold start when the media file is not
+        // restored yet (Photos-backed projects). Fail-closed: any read problem
+        // keeps the pre-existing chain below untouched.
+        let poster = HomeProjectPosterStore.readPosterResolution(
+            forProjectAt: entry.path,
+            fileManager: fileManager
+        )
+        var posterImagePath: String? = nil
+        if let record = poster.record {
+            posterImagePath = record.imagePath
+            posterFrame = record.frame
+        }
 
         // Recent entries recorded by `RecentProjectStore.recordProject` carry no
         // media/edit-point columns; the project sidecar is the only place the
@@ -122,13 +191,15 @@ nonisolated enum HomeRecentProjectMetadataResolver {
             photoLibraryIdentifier = photoLibraryIdentifier ?? descriptor.photoLibraryIdentifier
         }
 
-        return HomeRecentProjectRowMetadata(
+        let metadata = HomeRecentProjectRowMetadata(
             videoPath: videoPath,
             photoLibraryIdentifier: photoLibraryIdentifier,
             posterFrame: posterFrame,
+            posterImagePath: posterImagePath,
             savedAt: savedAt,
             locationText: locationDisplayText(forPath: entry.path, documentsURL: documentsURL)
         )
+        return (metadata, poster.resolution)
     }
 
     /// The folder the project is saved in. Inside the app's Documents container

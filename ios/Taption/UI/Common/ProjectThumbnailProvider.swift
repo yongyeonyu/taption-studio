@@ -77,6 +77,34 @@ final class ProjectThumbnailProvider {
         return image
     }
 
+    /// Synchronous cache peek for a committed poster JPEG file.
+    func cachedThumbnail(forPosterImagePath path: String) -> UIImage? {
+        cache.object(forKey: Self.posterFileCacheKey(path: path) as NSString)
+    }
+
+    /// Loads a committed edit-point poster JPEG (`HomeProjectPosterStore`)
+    /// off the main actor. The cache key includes the file's mtime so an
+    /// exit-time re-commit at the same frame is never served stale.
+    func thumbnail(forPosterImagePath path: String) async -> UIImage? {
+        let cacheKey = Self.posterFileCacheKey(path: path)
+        if let cached = cache.object(forKey: cacheKey as NSString) {
+            return cached
+        }
+        if let existing = inFlight[cacheKey] {
+            return await existing.value
+        }
+        let task = Task<UIImage?, Never> {
+            await Self.loadPosterImageFile(path: path)
+        }
+        inFlight[cacheKey] = task
+        let image = await task.value
+        inFlight[cacheKey] = nil
+        if let image {
+            cache.setObject(image, forKey: cacheKey as NSString)
+        }
+        return image
+    }
+
     func cachedThumbnail(forPhotoLibraryIdentifier identifier: String, frame: Int?) -> UIImage? {
         cache.object(forKey: Self.photoCacheKey(identifier: identifier, frame: frame) as NSString)
     }
@@ -162,6 +190,26 @@ final class ProjectThumbnailProvider {
 
     nonisolated private static func cacheKey(path: String, frame: Int?) -> String {
         "file|\(path)|frame=\(max(0, frame ?? 0))"
+    }
+
+    nonisolated private static func posterFileCacheKey(path: String) -> String {
+        let mtime = (try? FileManager.default.attributesOfItem(atPath: path))?[
+            .modificationDate
+        ] as? Date
+        let mtimeMS = Int64(((mtime?.timeIntervalSince1970) ?? 0) * 1000)
+        return "posterfile|\(path)|mtime=\(mtimeMS)"
+    }
+
+    /// Reads a committed poster JPEG from disk. `nonisolated` so the file read
+    /// and decode run off the main actor. Fail-closed: any problem returns
+    /// `nil` and the caller falls through to the live-media decode chain.
+    nonisolated private static func loadPosterImageFile(path: String) async -> UIImage? {
+        guard !path.isEmpty,
+              let data = try? Data(contentsOf: URL(fileURLWithPath: path)),
+              let image = UIImage(data: data) else {
+            return nil
+        }
+        return image
     }
 
     nonisolated private static func photoCacheKey(identifier: String, frame: Int?) -> String {
@@ -542,6 +590,11 @@ struct ProjectCardThumbnailView: View {
     let videoPath: String?
     var photoLibraryIdentifier: String? = nil
     var posterFrame: Int? = nil
+    /// Committed edit-point poster JPEG (`HomeProjectPosterStore`). Preferred
+    /// over the live-media decode chain: it IS the edit point, and it renders
+    /// with no media file, no Photos access and no workspace restore (the
+    /// build-670 cold-start defect).
+    var posterImagePath: String? = nil
     let accent: Color
     var size: CGSize = CGSize(width: 96, height: 54)
     var cornerRadius: CGFloat = 5
@@ -569,7 +622,9 @@ struct ProjectCardThumbnailView: View {
             RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                 .stroke(borderColor, lineWidth: 1)
         )
-        .task(id: "\(videoPath ?? "")|\(photoLibraryIdentifier ?? "")|\(posterFrame ?? 0)") {
+        .task(
+            id: "\(posterImagePath ?? "")|\(videoPath ?? "")|\(photoLibraryIdentifier ?? "")|\(posterFrame ?? 0)"
+        ) {
             await loadThumbnail()
         }
     }
@@ -584,12 +639,23 @@ struct ProjectCardThumbnailView: View {
     }
 
     private func loadThumbnail() async {
+        if let posterImagePath, !posterImagePath.isEmpty {
+            image = await ProjectThumbnailProvider.shared.thumbnail(
+                forPosterImagePath: posterImagePath
+            )
+            if image != nil {
+                logResolution(outcome: "sidecar_poster_used")
+                return
+            }
+            // Committed poster unreadable — fall through to the live chain.
+        }
         if let videoPath, !videoPath.isEmpty {
             if let cached = ProjectThumbnailProvider.shared.cachedThumbnail(
                 forVideoPath: videoPath,
                 frame: posterFrame
             ) {
                 image = cached
+                logResolution(outcome: "video_frame_cached")
                 return
             }
             image = await ProjectThumbnailProvider.shared.thumbnail(
@@ -597,11 +663,20 @@ struct ProjectCardThumbnailView: View {
                 frame: posterFrame
             )
             if image != nil {
+                logResolution(outcome: "video_frame_decoded")
                 return
             }
+            logResolution(
+                outcome: FileManager.default.fileExists(atPath: videoPath)
+                    ? "video_frame_resolve_failed"
+                    : "video_file_missing"
+            )
         }
         guard let photoLibraryIdentifier, !photoLibraryIdentifier.isEmpty else {
             image = nil
+            if videoPath?.isEmpty != false {
+                logResolution(outcome: "no_media_reference")
+            }
             return
         }
         if let cached = ProjectThumbnailProvider.shared.cachedThumbnail(
@@ -609,11 +684,33 @@ struct ProjectCardThumbnailView: View {
             frame: posterFrame
         ) {
             image = cached
+            logResolution(outcome: "photo_frame_cached")
             return
         }
         image = await ProjectThumbnailProvider.shared.thumbnail(
             forPhotoLibraryIdentifier: photoLibraryIdentifier,
             frame: posterFrame
+        )
+        logResolution(
+            outcome: image != nil ? "photo_frame_decoded" : "photo_frame_resolve_failed"
+        )
+    }
+
+    /// Owner (build 670): the thumbnail chain used to fail into the document
+    /// icon with zero log output, so the cold-start and stale-edit-point
+    /// reports could not be confirmed from device logs. One event per load
+    /// names the outcome.
+    private func logResolution(outcome: String) {
+        AutomationLogger.shared.log(
+            "project_thumbnail_resolved",
+            fields: [
+                "outcome": .string(outcome),
+                "poster_frame": .int(posterFrame ?? -1),
+                "has_poster_image": .bool(posterImagePath?.isEmpty == false),
+                "has_video_path": .bool(videoPath?.isEmpty == false),
+                "has_photo_identifier": .bool(photoLibraryIdentifier?.isEmpty == false),
+                "status": .string(image != nil ? "ok" : "placeholder")
+            ]
         )
     }
 }

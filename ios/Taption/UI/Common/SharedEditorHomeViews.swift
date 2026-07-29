@@ -103,6 +103,7 @@ private struct HomeRecentProjectRow: View {
                     videoPath: resolved.videoPath,
                     photoLibraryIdentifier: resolved.photoLibraryIdentifier,
                     posterFrame: resolved.posterFrame,
+                    posterImagePath: resolved.posterImagePath,
                     accent: palette.accentPrimary,
                     size: HomeRecentProjectRowMetrics.thumbnailSize,
                     cornerRadius: HomeRecentProjectRowMetrics.thumbnailCornerRadius,
@@ -154,6 +155,21 @@ private struct HomeRecentProjectRow: View {
         .task(id: HomeRecentProjectMetadataResolver.cacheKey(for: entry)) {
             await loadMetadata()
         }
+        // Owner (build 670): a poster committed on editor exit / app background
+        // lands moments AFTER Home is already on screen, and the recent entry's
+        // id (the metadata cache key) does not change without a save — so an
+        // already-resolved row must be nudged to re-read the poster from disk.
+        .onReceive(
+            NotificationCenter.default.publisher(
+                for: HomeProjectPosterStore.posterUpdatedNotification
+            )
+        ) { notification in
+            let updatedPath = notification.userInfo?[
+                HomeProjectPosterStore.projectPathUserInfoKey
+            ] as? String
+            guard updatedPath == entry.path else { return }
+            Task { await loadMetadata(bypassCache: true) }
+        }
     }
 
     private func metadataLine(title: String, value: String) -> some View {
@@ -175,8 +191,9 @@ private struct HomeRecentProjectRow: View {
     /// Cache peek stays on the main actor (no I/O); the sidecar read and the
     /// project-file stat run on a detached background task so the Home screen's
     /// main thread never blocks on disk for these rows.
-    private func loadMetadata() async {
-        if let cached = HomeRecentProjectMetadataResolver.cachedMetadata(for: entry) {
+    private func loadMetadata(bypassCache: Bool = false) async {
+        if !bypassCache,
+           let cached = HomeRecentProjectMetadataResolver.cachedMetadata(for: entry) {
             metadata = cached
             return
         }

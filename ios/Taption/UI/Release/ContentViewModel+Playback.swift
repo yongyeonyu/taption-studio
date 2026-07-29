@@ -55,6 +55,12 @@ extension ContentViewModel {
                 reason: SubtitleAutosaveTrigger.background.rawValue
             )
         }
+        // Owner (build 670): a playhead move is not an edit, so the durable
+        // autosave above is a no-op after pure navigation — but the Home
+        // thumbnail must still show the edit point after a force-quit. Commit
+        // the poster pair (metadata + JPEG only, never project content) here
+        // as well, so a cold start renders the edit point without the media.
+        scheduleHomePosterCapture(reason: "app_background")
         pausePlaybackForEnergySavingIfNeeded(reason: "background")
     }
 
@@ -196,10 +202,21 @@ extension ContentViewModel {
     }
 
     /// A normal editor Exit is a durability boundary. Recovery autosave is not
-    /// the project of record, so a dirty video project must finish its native
+    /// the project of record, so a video project must finish its native
     /// FCPXML save before the editor state is cleared and Home is shown.
+    ///
+    /// Owner (build 670): "홈을 나갈때 전부 저장해야 함" — leaving to Home runs
+    /// the FULL durable project save (identical to the explicit Save action),
+    /// dirty-flagged or not. The dirty set deliberately excludes playhead /
+    /// selection / viewport moves, so a "clean" exit previously skipped the
+    /// save and the persisted edit point (`last_playhead_frame`, and with it
+    /// the Home thumbnail) stayed stale. A session with a saved project bundle
+    /// therefore always saves on exit; a raw media session (no project bundle
+    /// yet) keeps the pre-existing dirty gate so a mere open/close never mints
+    /// an unwanted project bundle.
     func savePendingProjectAndExitEditorSession() {
-        guard isVideoLoaded, hasUnsavedPersistenceMetadataChanges else {
+        let alwaysSaveOnExit = loadedAISSProjectURL != nil
+        guard isVideoLoaded, hasUnsavedPersistenceMetadataChanges || alwaysSaveOnExit else {
             exitEditorSession()
             return
         }
@@ -239,6 +256,14 @@ extension ContentViewModel {
     func exitEditorSession() {
         editorSessionExitSaveTask?.cancel()
         editorSessionExitSaveTask = nil
+        // Owner (build 670): "그냥 나오면 안바뀜" — a clean exit (no content
+        // edits) never runs the durable save, so the sidecar's
+        // `last_playhead_frame` keeps the OLD edit point and the Home
+        // thumbnail never moves. Commit the edit-point poster (JPEG + frame
+        // metadata ONLY — exiting without saving must not persist project
+        // content) before the teardown below clears the player. The capture
+        // task retains the asset; exit itself is not delayed.
+        scheduleHomePosterCapture(reason: "exit_editor_session")
         flushAutosaveBackupIfNeeded(reason: SubtitleAutosaveTrigger.exitSession.rawValue)
         // Open-scoped work must die with the session. A surviving
         // projectOpenLoadTask / browser prefetch kept running after Home —
