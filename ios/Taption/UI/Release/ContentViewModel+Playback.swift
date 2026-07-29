@@ -528,13 +528,21 @@ extension ContentViewModel {
     }
 
     func stepFrame(_ direction: Int) {
-        seek(toFrame: videoState.currentFrame + direction, exact: true)
+        seek(
+            toFrame: videoState.currentFrame + direction,
+            exact: true,
+            seekSettleReason: "frame_step"
+        )
         logAutomation("video_frame_step", fields: ["direction": .int(direction)])
     }
 
     func jumpToFrame(_ frame: Int) {
         let targetFrame = FrameClockSync.clampedFrame(frame, totalFrames: editableTimelineTotalFrames)
-        seek(toFrame: targetFrame, exact: true)
+        seek(
+            toFrame: targetFrame,
+            exact: true,
+            seekSettleReason: "transport_frame_jump"
+        )
         statusMessage = AppUIStrings.videoFrameJumpedMessage(targetFrame)
         logAutomation("video_frame_jump", fields: ["target_frame": .int(targetFrame)])
     }
@@ -561,7 +569,12 @@ extension ContentViewModel {
             currentFrame: videoState.currentFrame,
             totalFrames: editableTimelineTotalFrames
         )
-        seek(toFrame: targetFrame, exact: true, clearsSelection: false)
+        seek(
+            toFrame: targetFrame,
+            exact: true,
+            clearsSelection: false,
+            seekSettleReason: "transport_previous_boundary"
+        )
         syncEditorSelectionAfterBoundaryJump()
         logAutomation(
             "video_jump_previous_boundary",
@@ -579,7 +592,12 @@ extension ContentViewModel {
             currentFrame: videoState.currentFrame,
             totalFrames: editableTimelineTotalFrames
         )
-        seek(toFrame: targetFrame, exact: true, clearsSelection: false)
+        seek(
+            toFrame: targetFrame,
+            exact: true,
+            clearsSelection: false,
+            seekSettleReason: "transport_next_boundary"
+        )
         syncEditorSelectionAfterBoundaryJump()
         logAutomation(
             "video_jump_next_boundary",
@@ -800,6 +818,19 @@ extension ContentViewModel {
             )
         }
         silentVideoState = state
+        if isPlaying {
+            // A-2 contract 3, video-lane honesty. While playing, no seek is
+            // issued, so the video-preview LANE is stale by construction and is
+            // excluded from the comparison. This is the AVPlayer timebase frame
+            // this very tick observed — the only video-side number that exists
+            // on the playing arm. Two stores here; the cross-lane delta reuses
+            // the ledger's existing 4 Hz playback budget.
+            TimelineRetainedLaneFrameSyncLedger.shared
+                .notePlaybackObservedPlayerFrame(
+                    state.currentFrame,
+                    isPlaying: true
+                )
+        }
         guard isPlaying else {
             if let pausedLivePositionReason {
                 // Mid-scrub ticks stay on the narrow position publisher. Root
@@ -1157,6 +1188,7 @@ extension ContentViewModel {
         usesScrubCoalescing: Bool = false,
         finishesScrubCoalescing: Bool = false,
         primesTerminalScrubSeek: Bool = false,
+        seekSettleReason: String = "discrete_seek",
         completionHandler: (@Sendable (Bool) -> Void)? = nil
     ) {
         // Any explicit seek supersedes a pending media-attach playhead pin
@@ -1181,6 +1213,21 @@ extension ContentViewModel {
         let frameWasAlreadyPresented =
             lastLivePlaybackPositionPublishFrame == targetState.currentFrame
         silentVideoState = targetState
+        if !usesScrubCoalescing {
+            // A-2 contract 4: a discrete seek (timeline tap, transport jump,
+            // `<<`/`>>`, scrub release) opens exactly one settle window, which
+            // emits exactly one `timeline_seek_settle_frame_sync` record.
+            // Intermediate coalesced scrub ticks are the drag arm and never
+            // open one.
+            TimelineRetainedLaneFrameSyncLedger.shared.beginSeekSettle(
+                targetFrame: targetState.currentFrame,
+                reason: finishesScrubCoalescing
+                    ? "scrub_release"
+                    : seekSettleReason,
+                exact: exact,
+                isPlaying: playbackController.isPlaying
+            )
+        }
         if usesScrubCoalescing {
             // IMPORTANT!! The same target frame has already reached every
             // retained timeline surface through previewTimelinePosition in the

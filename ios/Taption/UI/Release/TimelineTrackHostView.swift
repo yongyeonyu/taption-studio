@@ -2046,6 +2046,54 @@ final class TimelineRetainedLaneFrameSyncLedger {
     private var videoPreviewCompletedFrame = -1
     private var videoPreviewCompletionCount: UInt64 = 0
     private var videoPreviewCancelledCompletionCount: UInt64 = 0
+    // MARK: - A-2 contract 3, playback boundary-crossing window
+    private var boundaryCrossingWindowIsOpen = false
+    private var boundaryCrossingWindowFrame = -1
+    private var boundaryCrossingWindowPreSpan = 0
+    private var boundaryCrossingWindowPreOffsetCount = 0
+    private var boundaryCrossingWindowLaneFrames = ""
+    private var boundaryCrossingWindowPendingRecords = 0
+    private var boundaryCrossingWindowDeadline: TimeInterval = 0
+    private var boundaryCrossingCount = 0
+    private var boundaryCrossingWindowCompletedCount = 0
+    private var boundaryCrossingWindowTimeoutCount = 0
+    private var boundaryCrossingOverToleranceCount = 0
+    private var lastBoundaryCrossingSpan = -1
+    private var boundaryCrossingSpanMax = -1
+    // MARK: - A-2 contract 3, playback video-lane honesty
+    /// The last frame the AVPlayer timebase itself reported while playing.
+    /// This is NOT a lane: no seek is issued during playback, so the
+    /// video-preview lane's requested frame is stale by construction and is
+    /// excluded from the playing comparison. This value is the honest
+    /// substitute and is reported next to that exclusion, never inside
+    /// `surface_frame_match`.
+    private var observedPlayerFrame = -1
+    private var observedPlayerFrameUptime: TimeInterval = 0
+    private var observedPlayerFrameDeltaUptime: TimeInterval = 0
+    private var observedPlayerFrameSampleCount: UInt64 = 0
+    private var observedPlayerFrameLaneDelta = -1
+    private var observedPlayerFrameLaneDeltaMax = -1
+    // MARK: - A-2 contract 4, seek settle window
+    private var seekSettleWindowIsOpen = false
+    private var seekSettleTargetFrame = -1
+    private var seekSettleReason = ""
+    private var seekSettleIsExact = false
+    private var seekSettleBeginUptime: TimeInterval = 0
+    private var seekSettleDeadline: TimeInterval = 0
+    private var seekSettleGeneration: UInt64 = 0
+    private var seekSettleBaselineRecordCounts: [String: UInt64] = [:]
+    private var seekSettleRecordBudget = 0
+    private var seekSettleDecoderSettleMs: Double = -1
+    private var seekSettleDecoderCompleted = false
+    private var seekSettleCount = 0
+    private var seekSettleSettledCount = 0
+    private var seekSettleTimeoutCount = 0
+    private var seekSettleSupersededCount = 0
+    private var seekSettleAlreadyAtTargetCount = 0
+    private var seekSettleSkippedWhilePlayingCount = 0
+    private var seekSettleLaneSpanMax = -1
+    private var seekSettleLaneMsMax: Double = -1
+    private var lastSeekSettleLaneMs: Double = -1
 
     init() {}
 
@@ -2097,6 +2145,327 @@ final class TimelineRetainedLaneFrameSyncLedger {
         } else {
             videoPreviewCancelledCompletionCount &+= 1
         }
+        guard seekSettleWindowIsOpen, seekSettleDecoderSettleMs < 0 else {
+            return
+        }
+        // Contract 4: the DECODER settle. Recorded separately from the lane
+        // settle below and never used as a substitute for it.
+        seekSettleDecoderSettleMs = round2(
+            (ProcessInfo.processInfo.systemUptime - seekSettleBeginUptime)
+                * 1_000
+        )
+        seekSettleDecoderCompleted = completed
+    }
+
+    // MARK: - A-2 contract 3: playback boundary crossing
+
+    /// Called from the playback active-subtitle sync at the exact tick where the
+    /// active subtitle changed. Arms the ±2-tick lane-agreement window.
+    ///
+    /// Paused crossings are ignored on purpose: a paused crossing belongs to the
+    /// drag or seek arm, both of which are already exact.
+    func notePlaybackSubtitleBoundaryCrossing(frame: Int, isPlaying: Bool) {
+        guard isPlaying else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        if boundaryCrossingWindowIsOpen {
+            // A second crossing before the first window completed. Close the
+            // first one with what it can answer for instead of silently
+            // dropping it.
+            closeBoundaryCrossingWindow(now: now, timedOut: true)
+        }
+        boundaryCrossingCount += 1
+        let tickLanes = boundaryCrossingComparableLanes()
+        let pre = TimelinePlaybackBoundaryCrossingSyncPolicy.frameSpan(tickLanes)
+        boundaryCrossingWindowIsOpen = true
+        boundaryCrossingWindowFrame = frame
+        boundaryCrossingWindowPreSpan = pre.span
+        boundaryCrossingWindowPreOffsetCount = pre.comparedOffsetCount
+        // The lane-frame string is built once, at close. A boundary tick is
+        // already the busiest playing tick there is; it does not also pay for
+        // report formatting.
+        boundaryCrossingWindowPendingRecords =
+            TimelinePlaybackBoundaryCrossingSyncPolicy.pendingRecordBudget(
+                laneCount: tickLanes.count
+            )
+        boundaryCrossingWindowDeadline = now
+            + TimelinePlaybackBoundaryCrossingSyncPolicy.windowDeadline
+        if boundaryCrossingWindowPendingRecords <= 0 {
+            // No tick-driven lane is recording at all: there is nothing the
+            // post half can add, so close immediately as a timeout rather than
+            // leaving a window open forever.
+            closeBoundaryCrossingWindow(now: now, timedOut: true)
+        }
+    }
+
+    /// Lanes eligible for the crossing window: tick-driven only. The
+    /// video-preview lane is event-driven and issues no seek during playback,
+    /// so including it would compare a stale requested frame.
+    private func boundaryCrossingComparableLanes()
+        -> [TimelineRetainedLaneFrameSample] {
+        lanes.values.filter { sample in
+            sample.role
+                != TimelineLiveSurfacePresentationPolicy.videoPreviewLaneRole
+                && sample.projectFrame >= 0
+        }
+    }
+
+    private func advanceBoundaryCrossingWindow(now: TimeInterval) {
+        boundaryCrossingWindowPendingRecords -= 1
+        if boundaryCrossingWindowPendingRecords <= 0 {
+            closeBoundaryCrossingWindow(now: now, timedOut: false)
+        } else if now > boundaryCrossingWindowDeadline {
+            closeBoundaryCrossingWindow(now: now, timedOut: true)
+        }
+    }
+
+    private func closeBoundaryCrossingWindow(now _: TimeInterval, timedOut: Bool) {
+        guard boundaryCrossingWindowIsOpen else { return }
+        boundaryCrossingWindowIsOpen = false
+        let tickLanes = boundaryCrossingComparableLanes()
+        let post = TimelinePlaybackBoundaryCrossingSyncPolicy
+            .frameSpan(tickLanes)
+        let span = TimelinePlaybackBoundaryCrossingSyncPolicy.windowSpan(
+            preSpan: boundaryCrossingWindowPreSpan,
+            postSpan: post.span
+        )
+        let comparedOffsetCount =
+            boundaryCrossingWindowPreOffsetCount + post.comparedOffsetCount
+        lastBoundaryCrossingSpan = span
+        boundaryCrossingSpanMax = max(boundaryCrossingSpanMax, span)
+        if timedOut {
+            boundaryCrossingWindowTimeoutCount += 1
+        } else {
+            boundaryCrossingWindowCompletedCount += 1
+        }
+        // Fail-closed: a window that could not compare two lanes at any offset
+        // proves nothing, so it counts against the gate exactly like a span
+        // that exceeded the playback tolerance.
+        if comparedOffsetCount == 0
+            || !TimelinePlaybackBoundaryCrossingSyncPolicy
+                .isWithinTolerance(span: span) {
+            boundaryCrossingOverToleranceCount += 1
+        }
+        boundaryCrossingWindowLaneFrames =
+            TimelineRetainedLaneFrameSyncPolicy.laneFieldValue(tickLanes)
+    }
+
+    /// The AVPlayer timebase frame observed in the current playback tick.
+    ///
+    /// HONESTY BOUND: this is the player's reported time quantized to a project
+    /// frame, not a proof that the video layer displayed it. It exists because
+    /// during playback the video-preview LANE is stale by construction (no seek
+    /// is issued), so the report would otherwise have no video-side number at
+    /// all for the playing arm.
+    func notePlaybackObservedPlayerFrame(_ frame: Int, isPlaying: Bool) {
+        guard isPlaying, frame >= 0 else { return }
+        let now = ProcessInfo.processInfo.systemUptime
+        observedPlayerFrame = frame
+        observedPlayerFrameUptime = now
+        observedPlayerFrameSampleCount &+= 1
+        // Two stores per playback tick. The cross-lane comparison itself reuses
+        // the same 4 Hz budget as the sampled playback arm, so this can never
+        // add per-vsync work to the path it measures.
+        guard now - observedPlayerFrameDeltaUptime
+            >= Self.playbackEvaluationInterval else {
+            return
+        }
+        observedPlayerFrameDeltaUptime = now
+        var worst = -1
+        for sample in lanes.values
+        where sample.role
+            != TimelineLiveSurfacePresentationPolicy.videoPreviewLaneRole
+            && sample.projectFrame >= 0 {
+            worst = max(worst, abs(sample.projectFrame - frame))
+        }
+        observedPlayerFrameLaneDelta = worst
+        observedPlayerFrameLaneDeltaMax = max(
+            observedPlayerFrameLaneDeltaMax,
+            worst
+        )
+    }
+
+    // MARK: - A-2 contract 4: seek settle
+
+    /// One discrete seek (timeline tap, transport jump, `<<`/`>>`, scrub
+    /// release) opened a settle window. Exactly one
+    /// `timeline_seek_settle_frame_sync` record is emitted per opened window.
+    func beginSeekSettle(
+        targetFrame: Int,
+        reason: String,
+        exact: Bool,
+        isPlaying: Bool
+    ) {
+        let now = ProcessInfo.processInfo.systemUptime
+        if seekSettleWindowIsOpen {
+            closeSeekSettleWindow(now: now, outcome: .superseded)
+        }
+        guard !isPlaying else {
+            // While playing there is no settle to observe: the player keeps
+            // advancing past the target immediately. Counted, never silent.
+            seekSettleSkippedWhilePlayingCount += 1
+            return
+        }
+        seekSettleCount += 1
+        seekSettleWindowIsOpen = true
+        seekSettleTargetFrame = targetFrame
+        seekSettleReason = reason
+        seekSettleIsExact = exact
+        seekSettleBeginUptime = now
+        seekSettleDeadline = now + TimelineSeekSettleFrameSyncPolicy.settleDeadline
+        seekSettleDecoderSettleMs = -1
+        seekSettleDecoderCompleted = false
+        seekSettleGeneration &+= 1
+        seekSettleBaselineRecordCounts = laneRecordCounts
+        seekSettleRecordBudget = TimelineSeekSettleFrameSyncPolicy
+            .recordBudget(laneCount: mountedLaneRoles.count)
+        let generation = seekSettleGeneration
+        // Fail-closed emission: if the lanes stop recording before they reach
+        // the target, the record still appears — as a timeout naming them.
+        DispatchQueue.main.asyncAfter(
+            deadline: .now() + TimelineSeekSettleFrameSyncPolicy.settleDeadline
+        ) { [weak self] in
+            guard let self, self.seekSettleWindowIsOpen,
+                  self.seekSettleGeneration == generation else {
+                return
+            }
+            self.closeSeekSettleWindow(
+                now: ProcessInfo.processInfo.systemUptime,
+                outcome: .timedOut
+            )
+        }
+    }
+
+    private enum SeekSettleOutcome: String {
+        case settled
+        case timedOut = "timeout"
+        case superseded
+        /// The lanes were already presenting the target frame and the seek
+        /// therefore published nothing for them to re-record. Reported apart
+        /// from both `settled` and `timeout`: it is not proof the lanes moved,
+        /// and it is not evidence that they failed to.
+        case alreadyAtTarget = "already_at_target"
+    }
+
+    private func advanceSeekSettleWindow(now: TimeInterval) {
+        seekSettleRecordBudget -= 1
+        let settleLanes = seekSettleComparableLanes()
+        if TimelineSeekSettleFrameSyncPolicy.isSettled(
+            settleLanes,
+            targetFrame: seekSettleTargetFrame,
+            recordCountsByRole: laneRecordCounts,
+            baselineRecordCountsByRole: seekSettleBaselineRecordCounts
+        ) {
+            closeSeekSettleWindow(now: now, outcome: .settled)
+        } else if seekSettleRecordBudget <= 0 || now > seekSettleDeadline {
+            // The budget, not the wall clock, is what keeps a drag that starts
+            // right after a seek from paying this check on every input frame.
+            closeSeekSettleWindow(now: now, outcome: .timedOut)
+        }
+    }
+
+    /// The seek target is a timeline position, so the settle is judged on the
+    /// tick-driven timeline lanes. The video-preview lane carries the same
+    /// requested frame by construction (it is recorded from the same seek), so
+    /// including it would make the window self-confirming.
+    private func seekSettleComparableLanes()
+        -> [TimelineRetainedLaneFrameSample] {
+        lanes.values.filter { sample in
+            sample.role
+                != TimelineLiveSurfacePresentationPolicy.videoPreviewLaneRole
+                && mountedLaneRoles.contains(sample.role)
+        }
+    }
+
+    private func closeSeekSettleWindow(
+        now: TimeInterval,
+        outcome: SeekSettleOutcome
+    ) {
+        guard seekSettleWindowIsOpen else { return }
+        seekSettleWindowIsOpen = false
+        let settleLanes = seekSettleComparableLanes()
+        let laneMs = round2(max(0, now - seekSettleBeginUptime) * 1_000)
+        let unsettledRoles = TimelineSeekSettleFrameSyncPolicy.unsettledRoles(
+            settleLanes,
+            targetFrame: seekSettleTargetFrame,
+            recordCountsByRole: laneRecordCounts,
+            baselineRecordCountsByRole: seekSettleBaselineRecordCounts
+        )
+        let span = TimelineRetainedLaneFrameSyncPolicy.frameSpan(settleLanes)
+        // A deadline that expires while every lane already shows the target is
+        // not a synchronization failure: the seek asked for the frame the lanes
+        // were already on, so nothing was published for them to re-record.
+        let allLanesOnTarget = !settleLanes.isEmpty
+            && settleLanes.allSatisfy { $0.projectFrame == seekSettleTargetFrame }
+        let resolvedOutcome: SeekSettleOutcome =
+            outcome == .timedOut && allLanesOnTarget
+                ? .alreadyAtTarget
+                : outcome
+        switch resolvedOutcome {
+        case .settled:
+            seekSettleSettledCount += 1
+            seekSettleLaneMsMax = max(seekSettleLaneMsMax, laneMs)
+            lastSeekSettleLaneMs = laneMs
+        case .timedOut:
+            seekSettleTimeoutCount += 1
+            lastSeekSettleLaneMs = -1
+        case .superseded:
+            seekSettleSupersededCount += 1
+            lastSeekSettleLaneMs = -1
+        case .alreadyAtTarget:
+            seekSettleAlreadyAtTargetCount += 1
+            lastSeekSettleLaneMs = -1
+        }
+        seekSettleLaneSpanMax = max(seekSettleLaneSpanMax, span)
+        AutomationLogger.shared.log(
+            "timeline_seek_settle_frame_sync",
+            fields: [
+                "seek_target_frame": .int(seekSettleTargetFrame),
+                "seek_reason": .string(seekSettleReason),
+                "seek_exact": .bool(seekSettleIsExact),
+                "lane_count": .int(settleLanes.count),
+                "lane_roles": .string(
+                    TimelineRetainedLaneFrameSyncPolicy
+                        .roleFieldValue(settleLanes)
+                ),
+                "lane_frames": .string(
+                    TimelineRetainedLaneFrameSyncPolicy
+                        .laneFieldValue(settleLanes)
+                ),
+                "lane_frame_span": .int(span),
+                "allowed_frame_span": .int(
+                    TimelineSeekSettleFrameSyncPolicy.allowedFrameSpan
+                ),
+                "lane_settled": .bool(resolvedOutcome == .settled),
+                "lane_frames_already_on_target": .bool(allLanesOnTarget),
+                // The two settles are reported side by side and never fused:
+                // `lane_settle_ms` is every retained lane presenting the target
+                // frame; `decoder_settle_ms` is AVPlayer reporting the seek
+                // finished, and only exists for the seek arms that carry a
+                // completion handler (the plain transport seek does not).
+                "lane_settle_ms": .double(laneMs),
+                "decoder_settle_ms": .double(seekSettleDecoderSettleMs),
+                "decoder_settle_observed": .bool(seekSettleDecoderSettleMs >= 0),
+                "decoder_settle_completed": .bool(seekSettleDecoderCompleted),
+                "unsettled_lane_roles": .string(
+                    unsettledRoles.joined(separator: ",")
+                ),
+                "mounted_lane_count": .int(mountedLaneRoles.count),
+                "seek_settle_count": .int(seekSettleCount),
+                "seek_settle_settled_count": .int(seekSettleSettledCount),
+                "seek_settle_timeout_count": .int(seekSettleTimeoutCount),
+                "seek_settle_superseded_count": .int(seekSettleSupersededCount),
+                "seek_settle_already_at_target_count": .int(
+                    seekSettleAlreadyAtTargetCount
+                ),
+                "seek_settle_skipped_while_playing_count": .int(
+                    seekSettleSkippedWhilePlayingCount
+                ),
+                "settle_tick_budget": .int(
+                    TimelineSeekSettleFrameSyncPolicy.settleTickBudget
+                ),
+                "status": .string(resolvedOutcome.rawValue)
+            ]
+        )
     }
 
     /// Hot path: one dictionary store plus one scheduling flag check.
@@ -2121,8 +2490,13 @@ final class TimelineRetainedLaneFrameSyncLedger {
     ) {
         guard !role.isEmpty else { return }
         let now = ProcessInfo.processInfo.systemUptime
-        lanes[role] = TimelineRetainedLaneFrameSample(
-            role: role,
+        // One hash lookup, same as the previous plain assignment: the `default:`
+        // subscript yields the slot in place, and the sample carries its own
+        // two-tick frame history forward for the A-2 boundary window.
+        lanes[
+            role,
+            default: TimelineRetainedLaneFrameSample.unrecorded(role: role)
+        ].advance(
             projectFrame: projectFrame,
             contentOffsetX: contentOffsetX,
             clockInstanceID: clockInstanceID,
@@ -2136,6 +2510,14 @@ final class TimelineRetainedLaneFrameSyncLedger {
         laneUptimes[role] = now
         self.isPlaying = isPlaying
         sampleCount &+= 1
+        // Both windows are closed by default, so a tick outside a crossing or a
+        // seek settle pays exactly two boolean tests here and nothing else.
+        if boundaryCrossingWindowIsOpen {
+            advanceBoundaryCrossingWindow(now: now)
+        }
+        if seekSettleWindowIsOpen {
+            advanceSeekSettleWindow(now: now)
+        }
         guard !isEvaluationScheduled else { return }
         if isPlaying {
             // Hard-throttled: playback must never pay a per-vsync dispatch.
@@ -2175,6 +2557,76 @@ final class TimelineRetainedLaneFrameSyncLedger {
         videoPreviewCompletedFrame = -1
         videoPreviewCompletionCount = 0
         videoPreviewCancelledCompletionCount = 0
+        boundaryCrossingWindowIsOpen = false
+        boundaryCrossingWindowFrame = -1
+        boundaryCrossingWindowPreSpan = 0
+        boundaryCrossingWindowPreOffsetCount = 0
+        boundaryCrossingWindowLaneFrames = ""
+        boundaryCrossingWindowPendingRecords = 0
+        boundaryCrossingWindowDeadline = 0
+        boundaryCrossingCount = 0
+        boundaryCrossingWindowCompletedCount = 0
+        boundaryCrossingWindowTimeoutCount = 0
+        boundaryCrossingOverToleranceCount = 0
+        lastBoundaryCrossingSpan = -1
+        boundaryCrossingSpanMax = -1
+        observedPlayerFrame = -1
+        observedPlayerFrameUptime = 0
+        observedPlayerFrameDeltaUptime = 0
+        observedPlayerFrameSampleCount = 0
+        observedPlayerFrameLaneDelta = -1
+        observedPlayerFrameLaneDeltaMax = -1
+        seekSettleWindowIsOpen = false
+        seekSettleTargetFrame = -1
+        seekSettleReason = ""
+        seekSettleIsExact = false
+        seekSettleBeginUptime = 0
+        seekSettleDeadline = 0
+        seekSettleGeneration &+= 1
+        seekSettleBaselineRecordCounts.removeAll(keepingCapacity: true)
+        seekSettleRecordBudget = 0
+        seekSettleDecoderSettleMs = -1
+        seekSettleDecoderCompleted = false
+        seekSettleCount = 0
+        seekSettleSettledCount = 0
+        seekSettleTimeoutCount = 0
+        seekSettleSupersededCount = 0
+        seekSettleAlreadyAtTargetCount = 0
+        seekSettleSkippedWhilePlayingCount = 0
+        seekSettleLaneSpanMax = -1
+        seekSettleLaneMsMax = -1
+        lastSeekSettleLaneMs = -1
+    }
+
+    /// A-2 verification readout for the on-device harness. Counters only: the
+    /// harness gates on these instead of parsing its own log back, so a gate can
+    /// never disagree with the record the device emitted.
+    var playbackSeekVerificationSnapshot:
+        TimelineLaneFrameSyncPlaybackSeekSnapshot {
+        TimelineLaneFrameSyncPlaybackSeekSnapshot(
+            boundaryCrossingCount: boundaryCrossingCount,
+            boundaryCrossingWindowCompletedCount:
+                boundaryCrossingWindowCompletedCount,
+            boundaryCrossingWindowTimeoutCount:
+                boundaryCrossingWindowTimeoutCount,
+            boundaryCrossingOverToleranceCount:
+                boundaryCrossingOverToleranceCount,
+            boundaryCrossingSpanMax: boundaryCrossingSpanMax,
+            lastBoundaryCrossingSpan: lastBoundaryCrossingSpan,
+            observedPlayerFrameSampleCount: Int(
+                clamping: observedPlayerFrameSampleCount
+            ),
+            observedPlayerFrameLaneDeltaMax: observedPlayerFrameLaneDeltaMax,
+            seekSettleCount: seekSettleCount,
+            seekSettleSettledCount: seekSettleSettledCount,
+            seekSettleTimeoutCount: seekSettleTimeoutCount,
+            seekSettleSupersededCount: seekSettleSupersededCount,
+            seekSettleAlreadyAtTargetCount: seekSettleAlreadyAtTargetCount,
+            seekSettleSkippedWhilePlayingCount:
+                seekSettleSkippedWhilePlayingCount,
+            seekSettleLaneSpanMax: seekSettleLaneSpanMax,
+            seekSettleLaneMsMax: seekSettleLaneMsMax
+        )
     }
 
     #if DEBUG
@@ -2187,8 +2639,22 @@ final class TimelineRetainedLaneFrameSyncLedger {
     /// was emitted yet.
     private(set) var lastEmittedComparisonPerformedForTesting: Bool?
 
+    var isBoundaryCrossingWindowOpenForTesting: Bool {
+        boundaryCrossingWindowIsOpen
+    }
+
+    var isSeekSettleWindowOpenForTesting: Bool { seekSettleWindowIsOpen }
+
     func evaluateForTesting() {
         evaluate()
+    }
+
+    /// Deterministic replacement for the production `asyncAfter` deadline.
+    func expireSeekSettleWindowForTesting() {
+        closeSeekSettleWindow(
+            now: ProcessInfo.processInfo.systemUptime,
+            outcome: .timedOut
+        )
     }
     #endif
 
@@ -2412,6 +2878,78 @@ final class TimelineRetainedLaneFrameSyncLedger {
                 "video_preview_superseded_completion_count": .int(
                     Int(clamping: videoPreviewCancelledCompletionCount)
                 ),
+                // A-2 contract 3, video-lane honesty on the playing arm. During
+                // playback no seek is issued, so the video-preview lane's
+                // requested frame is stale BY CONSTRUCTION and is dropped from
+                // the comparison. That exclusion used to be implicit in a
+                // `false`; it is now named, and paired with the only video-side
+                // number that exists while playing: the AVPlayer timebase frame
+                // the playback tick itself observed.
+                "video_preview_lane_exclusion_reason": .string(
+                    videoPreviewLaneExclusionReason(
+                        isPlaying: schedulingIsPlaying,
+                        isFresh: videoPreviewIsFresh,
+                        now: now
+                    )
+                ),
+                "playback_observed_player_frame": .int(observedPlayerFrame),
+                "playback_observed_player_frame_semantics": .string(
+                    "avplayer_timebase_sample_not_displayed_frame"
+                ),
+                "playback_observed_player_frame_age_ms": .double(
+                    observedPlayerFrameUptime > 0
+                        ? round2((now - observedPlayerFrameUptime) * 1_000)
+                        : -1
+                ),
+                "playback_observed_player_lane_delta_frames": .int(
+                    observedPlayerFrameLaneDelta
+                ),
+                "playback_observed_player_lane_delta_frames_max": .int(
+                    observedPlayerFrameLaneDeltaMax
+                ),
+                "playback_observed_player_sample_count": .int(
+                    Int(clamping: observedPlayerFrameSampleCount)
+                ),
+                // A-2 contract 3, boundary window. The sampled playing arm above
+                // is throttled to 4 Hz and can miss the one tick that matters —
+                // the active-subtitle change. These are the ±2-tick windows
+                // around every crossing: `over_tolerance_count == 0` with
+                // `crossing_count >= N` is the whole playback gate.
+                "playback_boundary_crossing_lane_span": .int(
+                    lastBoundaryCrossingSpan
+                ),
+                "playback_boundary_crossing_lane_span_max": .int(
+                    boundaryCrossingSpanMax
+                ),
+                "playback_boundary_crossing_lane_frames": .string(
+                    boundaryCrossingWindowLaneFrames
+                ),
+                "playback_boundary_crossing_frame": .int(
+                    boundaryCrossingWindowFrame
+                ),
+                "playback_boundary_crossing_count": .int(boundaryCrossingCount),
+                "playback_boundary_crossing_window_complete_count": .int(
+                    boundaryCrossingWindowCompletedCount
+                ),
+                "playback_boundary_crossing_window_timeout_count": .int(
+                    boundaryCrossingWindowTimeoutCount
+                ),
+                "playback_boundary_crossing_over_tolerance_count": .int(
+                    boundaryCrossingOverToleranceCount
+                ),
+                "playback_boundary_crossing_window_tick_radius": .int(
+                    TimelinePlaybackBoundaryCrossingSyncPolicy.windowTickRadius
+                ),
+                "playback_boundary_crossing_allowed_frame_span": .int(
+                    TimelinePlaybackBoundaryCrossingSyncPolicy.allowedFrameSpan
+                ),
+                // A-2 contract 4 aggregate. The per-seek detail lives in
+                // `timeline_seek_settle_frame_sync`, one record per seek.
+                "seek_settle_count": .int(seekSettleCount),
+                "seek_settle_settled_count": .int(seekSettleSettledCount),
+                "seek_settle_timeout_count": .int(seekSettleTimeoutCount),
+                "seek_settle_lane_span_max": .int(seekSettleLaneSpanMax),
+                "seek_settle_lane_ms_max": .double(seekSettleLaneMsMax),
                 "is_interaction_active": .bool(
                     BackgroundAnalysisInteractionGate.shared.isInteractionActive
                 ),
@@ -2422,6 +2960,28 @@ final class TimelineRetainedLaneFrameSyncLedger {
                 )
             ]
         )
+    }
+
+    /// Why the video-preview lane was not part of this comparison. Empty means
+    /// it WAS compared; every other value names the reason instead of leaving a
+    /// bare `false` to be interpreted.
+    private func videoPreviewLaneExclusionReason(
+        isPlaying: Bool,
+        isFresh: Bool,
+        now: TimeInterval
+    ) -> String {
+        if isFresh { return "" }
+        if isPlaying {
+            return "playing_no_seek_issued_lane_stale_by_construction"
+        }
+        guard videoPreviewSampleUptime > 0 else {
+            return "no_seek_recorded_yet"
+        }
+        guard now - videoPreviewSampleUptime
+            <= Self.videoPreviewLaneFreshnessWindow else {
+            return "outside_freshness_window"
+        }
+        return "not_recorded_this_interaction"
     }
 
     private func round2(_ value: Double) -> Double {

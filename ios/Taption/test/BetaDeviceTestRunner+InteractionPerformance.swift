@@ -2764,6 +2764,63 @@ extension ContentViewModel {
             proofLogger: proofLogger
         )
 
+        // ------------------------------------------------------------------
+        // A-2 (contracts 3 and 4). The drag path proved per-lane frame identity
+        // on 661; playback and seek were never verified. Both gates below read
+        // the ledger's OWN counters, so a gate can never disagree with the
+        // `timeline_drag_surface_frame_sync` /
+        // `timeline_seek_settle_frame_sync` records the same run emitted.
+        // ------------------------------------------------------------------
+        let (
+            boundaryCrossingDelta,
+            boundaryCrossingFields
+        ) = await measureInteractionProjectPlaybackBoundaryLaneSync()
+        let boundaryCrossingPassed =
+            boundaryCrossingDelta.boundaryCrossingCount
+                >= Self.interactionProjectRequiredBoundaryCrossings
+            && boundaryCrossingDelta.boundaryCrossingOverToleranceCount == 0
+            && boundaryCrossingDelta.boundaryCrossingWindowTimeoutCount == 0
+        logAutomation(
+            "interaction_project_playback_boundary_lane_sync",
+            fields: boundaryCrossingFields
+        )
+        proofLogger.log(
+            "interaction_project_playback_boundary_lane_sync",
+            fields: boundaryCrossingFields
+        )
+        logBetaDeviceTestAssertion(
+            "interaction_project_playback_boundary_lane_sync",
+            passed: boundaryCrossingPassed,
+            fields: boundaryCrossingFields,
+            proofLogger: proofLogger
+        )
+
+        let (
+            seekSettleDelta,
+            seekSettleFields
+        ) = await measureInteractionProjectSeekSettleLaneSync()
+        let seekSettlePassed =
+            seekSettleDelta.seekSettleCount
+                >= Self.interactionProjectRequiredSeekSettles
+            && seekSettleDelta.seekSettleTimeoutCount == 0
+            && seekSettleDelta.seekSettleSettledCount
+                + seekSettleDelta.seekSettleAlreadyAtTargetCount
+                >= seekSettleDelta.seekSettleCount
+        logAutomation(
+            "interaction_project_seek_settle_lane_sync",
+            fields: seekSettleFields
+        )
+        proofLogger.log(
+            "interaction_project_seek_settle_lane_sync",
+            fields: seekSettleFields
+        )
+        logBetaDeviceTestAssertion(
+            "interaction_project_seek_settle_lane_sync",
+            passed: seekSettlePassed,
+            fields: seekSettleFields,
+            proofLogger: proofLogger
+        )
+
         timelineZoomScale = originalZoom
         timelineInteraction.viewportState = originalViewport
         videoState = originalVideoState
@@ -2782,6 +2839,8 @@ extension ContentViewModel {
             && fiftyPercentLaneCount == 3
             && failingLaneCount == 0
             && playbackPresentationPassed
+            && boundaryCrossingPassed
+            && seekSettlePassed
         logBetaDeviceTestAssertion(
             "interaction_project_drag_performance_acceptance",
             passed: passed,
@@ -2808,6 +2867,20 @@ extension ContentViewModel {
                 "actual_clip_count": .int(actualClipCount),
                 "playback_retained_subtitle_sync_passed": .bool(
                     playbackPresentationPassed
+                ),
+                "playback_boundary_lane_sync_passed": .bool(
+                    boundaryCrossingPassed
+                ),
+                "playback_boundary_crossing_count": .int(
+                    boundaryCrossingDelta.boundaryCrossingCount
+                ),
+                "playback_boundary_crossing_over_tolerance_count": .int(
+                    boundaryCrossingDelta.boundaryCrossingOverToleranceCount
+                ),
+                "seek_settle_lane_sync_passed": .bool(seekSettlePassed),
+                "seek_settle_count": .int(seekSettleDelta.seekSettleCount),
+                "seek_settle_timeout_count": .int(
+                    seekSettleDelta.seekSettleTimeoutCount
                 ),
                 "status": .string(passed ? "ok" : "failed")
             ],
@@ -3004,6 +3077,223 @@ extension ContentViewModel {
         proofLogger.log("beta_device_test_interaction_global_drag_performance_completed", fields: completedFields)
         logAutomation("beta_device_test_completed", fields: completedFields)
         proofLogger.log("beta_device_test_completed", fields: completedFields)
+    }
+
+    // MARK: - A-2 contracts 3 and 4
+
+    /// Playback boundary crossings the representative-project lane requires
+    /// before its verdict means anything. A run that observed zero crossings
+    /// proved nothing about playback and fails closed.
+    static let interactionProjectRequiredBoundaryCrossings = 2
+    /// Timeline tap release, `>>`, `<<` and an explicit frame jump.
+    static let interactionProjectRequiredSeekSettles = 4
+
+    /// Contract 3: park just before a subtitle boundary, play across several of
+    /// them, and read the ledger's ±2-tick crossing windows.
+    ///
+    /// The start frame is chosen from the real subtitle boundaries instead of a
+    /// fixed midpoint: a probe that happens to play inside one long subtitle
+    /// crosses nothing and would report a vacuous pass.
+    private func measureInteractionProjectPlaybackBoundaryLaneSync() async -> (
+        delta: TimelineLaneFrameSyncPlaybackSeekSnapshot,
+        fields: [String: AutomationLogValue]
+    ) {
+        let ledger = TimelineRetainedLaneFrameSyncLedger.shared
+        let baseline = ledger.playbackSeekVerificationSnapshot
+        let fps = videoState.normalizedFPS
+        let preRollFrames = max(1, Int((fps * 0.4).rounded()))
+        let boundaryFrames = subtitles
+            .filter { !$0.isGap }
+            .map { FrameClockSync.frame(for: $0.start, fps: fps, mode: .nearest) }
+            .filter { $0 > preRollFrames + 1 }
+            .sorted()
+        let startFrame = boundaryFrames.first.map { $0 - preRollFrames }
+            ?? max(0, videoState.currentFrame)
+        await withCheckedContinuation { continuation in
+            scrubTimelineNavigation(
+                toFrame: startFrame,
+                finished: true,
+                timelineIsExpanded: true,
+                bypassesVADSnapping: true,
+                seekCompletionHandler: { _ in continuation.resume() }
+            )
+        }
+        try? await Task.sleep(nanoseconds: 200_000_000)
+        if isPlaying {
+            togglePlayback(preservingSelectionForEditing: true)
+        }
+        let startedUptime = ProcessInfo.processInfo.systemUptime
+        togglePlayback(preservingSelectionForEditing: true)
+        let playbackStarted = isPlaying
+        var delta = ledger.playbackSeekVerificationSnapshot
+            .delta(since: baseline)
+        // Bounded: stop as soon as the required crossings happened so the lane
+        // does not pay 8 s on a densely subtitled project.
+        while ProcessInfo.processInfo.systemUptime - startedUptime < 8,
+              delta.boundaryCrossingCount
+                < Self.interactionProjectRequiredBoundaryCrossings {
+            try? await Task.sleep(nanoseconds: 200_000_000)
+            delta = ledger.playbackSeekVerificationSnapshot
+                .delta(since: baseline)
+        }
+        let playbackElapsedSeconds =
+            ProcessInfo.processInfo.systemUptime - startedUptime
+        if isPlaying {
+            togglePlayback(preservingSelectionForEditing: true)
+        }
+        // The last armed window still needs its post-crossing half.
+        try? await Task.sleep(nanoseconds: 300_000_000)
+        delta = ledger.playbackSeekVerificationSnapshot.delta(since: baseline)
+        let fields: [String: AutomationLogValue] = [
+            "playback_started": .bool(playbackStarted),
+            "playback_start_frame": .int(startFrame),
+            "playback_elapsed_sec": .double(
+                (playbackElapsedSeconds * 100).rounded() / 100
+            ),
+            "required_boundary_crossing_count": .int(
+                Self.interactionProjectRequiredBoundaryCrossings
+            ),
+            "playback_boundary_crossing_count": .int(
+                delta.boundaryCrossingCount
+            ),
+            "playback_boundary_crossing_window_complete_count": .int(
+                delta.boundaryCrossingWindowCompletedCount
+            ),
+            "playback_boundary_crossing_window_timeout_count": .int(
+                delta.boundaryCrossingWindowTimeoutCount
+            ),
+            "playback_boundary_crossing_over_tolerance_count": .int(
+                delta.boundaryCrossingOverToleranceCount
+            ),
+            "playback_boundary_crossing_lane_span": .int(
+                delta.lastBoundaryCrossingSpan
+            ),
+            "playback_boundary_crossing_lane_span_max_session": .int(
+                delta.boundaryCrossingSpanMax
+            ),
+            "playback_boundary_crossing_window_tick_radius": .int(
+                TimelinePlaybackBoundaryCrossingSyncPolicy.windowTickRadius
+            ),
+            "playback_boundary_crossing_allowed_frame_span": .int(
+                TimelinePlaybackBoundaryCrossingSyncPolicy.allowedFrameSpan
+            ),
+            // Contract 3's video side while playing. HONESTY BOUND: the
+            // video-preview LANE is excluded during playback because no seek is
+            // issued, so this is the AVPlayer timebase frame the playback tick
+            // observed, compared against the retained lanes. It is reported,
+            // never gated: the observation and the lane extrapolation are two
+            // different clocks.
+            "playback_observed_player_sample_count": .int(
+                delta.observedPlayerFrameSampleCount
+            ),
+            "playback_observed_player_lane_delta_frames_max": .int(
+                delta.observedPlayerFrameLaneDeltaMax
+            ),
+            "playback_observed_player_frame_semantics": .string(
+                "avplayer_timebase_sample_not_displayed_frame"
+            ),
+            "status": .string(
+                delta.boundaryCrossingCount
+                    >= Self.interactionProjectRequiredBoundaryCrossings
+                    && delta.boundaryCrossingOverToleranceCount == 0
+                    && delta.boundaryCrossingWindowTimeoutCount == 0
+                    ? "ok"
+                    : "failed"
+            )
+        ]
+        return (delta, fields)
+    }
+
+    /// Contract 4: timeline tap release, `>>`, `<<` and an explicit frame jump.
+    /// Each opens exactly one settle window in the ledger and emits exactly one
+    /// `timeline_seek_settle_frame_sync` record.
+    private func measureInteractionProjectSeekSettleLaneSync() async -> (
+        delta: TimelineLaneFrameSyncPlaybackSeekSnapshot,
+        fields: [String: AutomationLogValue]
+    ) {
+        let ledger = TimelineRetainedLaneFrameSyncLedger.shared
+        if isPlaying {
+            togglePlayback(preservingSelectionForEditing: true)
+            try? await Task.sleep(nanoseconds: 200_000_000)
+        }
+        let baseline = ledger.playbackSeekVerificationSnapshot
+        let fps = videoState.normalizedFPS
+        let totalFrames = max(1, editableTimelineTotalFrames)
+        let tapFrame = min(
+            totalFrames - 1,
+            max(0, videoState.currentFrame + max(1, Int((fps * 2).rounded())))
+        )
+        // 1) The product timeline tap/scrub-release path.
+        await withCheckedContinuation { continuation in
+            scrubTimelineNavigation(
+                toFrame: tapFrame,
+                finished: true,
+                timelineIsExpanded: true,
+                bypassesVADSnapping: true,
+                seekCompletionHandler: { _ in continuation.resume() }
+            )
+        }
+        try? await Task.sleep(nanoseconds: 250_000_000)
+        // 2) `>>` and 3) `<<`, the shipped selection-independent transport.
+        jumpToNextBoundary()
+        try? await Task.sleep(nanoseconds: 250_000_000)
+        jumpToPreviousBoundary()
+        try? await Task.sleep(nanoseconds: 250_000_000)
+        // 4) An explicit frame jump, which carries no seek completion handler
+        //    and therefore has no decoder settle to report.
+        jumpToFrame(
+            min(
+                totalFrames - 1,
+                max(0, videoState.currentFrame + max(1, Int(fps.rounded())))
+            )
+        )
+        try? await Task.sleep(nanoseconds: 400_000_000)
+        let delta = ledger.playbackSeekVerificationSnapshot
+            .delta(since: baseline)
+        let fields: [String: AutomationLogValue] = [
+            "required_seek_settle_count": .int(
+                Self.interactionProjectRequiredSeekSettles
+            ),
+            "seek_settle_count": .int(delta.seekSettleCount),
+            "seek_settle_settled_count": .int(delta.seekSettleSettledCount),
+            "seek_settle_already_at_target_count": .int(
+                delta.seekSettleAlreadyAtTargetCount
+            ),
+            "seek_settle_timeout_count": .int(delta.seekSettleTimeoutCount),
+            "seek_settle_superseded_count": .int(
+                delta.seekSettleSupersededCount
+            ),
+            "seek_settle_skipped_while_playing_count": .int(
+                delta.seekSettleSkippedWhilePlayingCount
+            ),
+            // A settled window means every compared lane recorded AFTER the
+            // seek and landed on the target, so its lane span is 0 by
+            // construction. This carries the session-wide worst case for the
+            // device read.
+            "seek_settle_lane_span_max_session": .int(
+                delta.seekSettleLaneSpanMax
+            ),
+            "seek_settle_lane_ms_max_session": .double(
+                delta.seekSettleLaneMsMax
+            ),
+            "seek_settle_allowed_frame_span": .int(
+                TimelineSeekSettleFrameSyncPolicy.allowedFrameSpan
+            ),
+            "seek_settle_deadline_sec": .double(
+                TimelineSeekSettleFrameSyncPolicy.settleDeadline
+            ),
+            "status": .string(
+                delta.seekSettleCount
+                    >= Self.interactionProjectRequiredSeekSettles
+                    && delta.seekSettleTimeoutCount == 0
+                    && delta.seekSettleSettledCount
+                        + delta.seekSettleAlreadyAtTargetCount
+                        >= delta.seekSettleCount
+                    ? "ok"
+                    : "failed"
+            )
+        ]
+        return (delta, fields)
     }
 
     private func waitForInteractionPerformanceWaveform(timeoutSeconds: TimeInterval) async -> Bool {

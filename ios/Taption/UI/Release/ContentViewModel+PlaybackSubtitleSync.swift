@@ -237,6 +237,16 @@ extension ContentViewModel {
         if isBoundaryTransaction {
             playbackBoundaryTransactionIndex += 1
             playbackActiveSubtitleBoundaryCrossingCount += 1
+            // A-2 contract 3: this is the one playing tick where the boundary
+            // transaction publishes selection/highlight/text work into the same
+            // run-loop pass the retained lanes tick in. Arm the ±2-tick lane
+            // agreement window here; the ledger ignores paused crossings, which
+            // already belong to the exact drag/seek arm.
+            TimelineRetainedLaneFrameSyncLedger.shared
+                .notePlaybackSubtitleBoundaryCrossing(
+                    frame: currentFrame,
+                    isPlaying: isPlaying
+                )
             logEditModeHighlightHandoffIfNeeded(
                 previousSelectedID: selectedSubtitleIDBeforeSelectionSync,
                 nextActiveID: nextID,

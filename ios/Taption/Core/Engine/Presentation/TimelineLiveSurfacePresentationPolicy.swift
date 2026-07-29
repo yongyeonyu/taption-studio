@@ -187,6 +187,18 @@ nonisolated struct TimelineRetainedLaneFrameSample: Equatable, Sendable {
     /// exact arm: playback tolerance now requires every compared lane to have
     /// been sampled while playing.
     let isPlaying: Bool
+    /// The two project frames this lane presented before `projectFrame`
+    /// (`-1` = this lane has not recorded that far back yet).
+    ///
+    /// IMPORTANT!! A-2 contract 3 asks for the lane agreement in a ±2-tick
+    /// window around a playback subtitle-boundary crossing, and the crossing is
+    /// only known AFTER it happened. Keeping two previous frames per lane makes
+    /// the pre-crossing half of that window readable at crossing time without
+    /// computing a span on every playback tick — which is exactly the kind of
+    /// new always-on cost the 240 Hz budget forbids. Advancing this history is
+    /// the same single dictionary write the ledger already performed.
+    let previousProjectFrame: Int
+    let secondPreviousProjectFrame: Int
 
     init(
         role: String,
@@ -194,7 +206,9 @@ nonisolated struct TimelineRetainedLaneFrameSample: Equatable, Sendable {
         contentOffsetX: CGFloat,
         clockInstanceID: UInt64 = 0,
         participatesInTranslationComparison: Bool = true,
-        isPlaying: Bool = false
+        isPlaying: Bool = false,
+        previousProjectFrame: Int = -1,
+        secondPreviousProjectFrame: Int = -1
     ) {
         self.role = role
         self.projectFrame = projectFrame
@@ -203,6 +217,74 @@ nonisolated struct TimelineRetainedLaneFrameSample: Equatable, Sendable {
         self.participatesInTranslationComparison =
             participatesInTranslationComparison
         self.isPlaying = isPlaying
+        self.previousProjectFrame = previousProjectFrame
+        self.secondPreviousProjectFrame = secondPreviousProjectFrame
+    }
+
+    /// The frame this lane presented `tickOffset` ticks ago (`0` = now),
+    /// or `nil` when this lane has no record that far back.
+    func projectFrame(tickOffset: Int) -> Int? {
+        let frame: Int
+        switch tickOffset {
+        case 0: frame = projectFrame
+        case 1: frame = previousProjectFrame
+        case 2: frame = secondPreviousProjectFrame
+        default: return nil
+        }
+        return frame >= 0 ? frame : nil
+    }
+
+    /// Same lane, advanced by one recorded tick. The caller's previous sample
+    /// supplies the history, so the ledger keeps writing exactly one entry per
+    /// lane per tick.
+    func advanced(
+        projectFrame: Int,
+        contentOffsetX: CGFloat,
+        clockInstanceID: UInt64,
+        participatesInTranslationComparison: Bool,
+        isPlaying: Bool
+    ) -> TimelineRetainedLaneFrameSample {
+        TimelineRetainedLaneFrameSample(
+            role: role,
+            projectFrame: projectFrame,
+            contentOffsetX: contentOffsetX,
+            clockInstanceID: clockInstanceID,
+            participatesInTranslationComparison:
+                participatesInTranslationComparison,
+            isPlaying: isPlaying,
+            previousProjectFrame: self.projectFrame,
+            secondPreviousProjectFrame: previousProjectFrame
+        )
+    }
+
+    /// In-place counterpart used through `Dictionary.subscript(_:default:)`, so
+    /// the ledger's hot path keeps ONE hash lookup per lane record instead of a
+    /// read plus a write.
+    mutating func advance(
+        projectFrame: Int,
+        contentOffsetX: CGFloat,
+        clockInstanceID: UInt64,
+        participatesInTranslationComparison: Bool,
+        isPlaying: Bool
+    ) {
+        self = advanced(
+            projectFrame: projectFrame,
+            contentOffsetX: contentOffsetX,
+            clockInstanceID: clockInstanceID,
+            participatesInTranslationComparison:
+                participatesInTranslationComparison,
+            isPlaying: isPlaying
+        )
+    }
+
+    /// Seed for a lane's first record. `projectFrame = -1` means "no presented
+    /// frame yet", so it can never enter a span comparison.
+    static func unrecorded(role: String) -> TimelineRetainedLaneFrameSample {
+        TimelineRetainedLaneFrameSample(
+            role: role,
+            projectFrame: -1,
+            contentOffsetX: 0
+        )
     }
 }
 
@@ -354,6 +436,242 @@ nonisolated enum TimelineRetainedLaneFrameSyncPolicy {
             .sorted { $0.role < $1.role }
             .map { "\($0.role)=\($0.clockInstanceID)" }
             .joined(separator: ";")
+    }
+}
+
+/// A-2 contract 3, playback arm: the lanes must still present one project frame
+/// while the player timebase — not a finger — drives them.
+///
+/// IMPORTANT!! The interesting instant is NOT a random playing tick; it is the
+/// tick where the active subtitle changes. That is where the boundary
+/// transaction publishes new selection/highlight/text work into the same run
+/// loop pass the retained lanes tick in, so a lane that pays for it late shows
+/// a different frame there and nowhere else. A throttled 4 Hz playback
+/// evaluation can miss that instant entirely, which is why the crossing gets an
+/// explicit ±2-tick window instead of relying on the sampled record.
+///
+/// Cost bound: the window is armed only by a crossing (a few times per minute
+/// of playback), the pre-crossing half is read from per-lane history the ledger
+/// already writes, and each in-window span is a min/max over at most a handful
+/// of lanes. Nothing is added to a tick outside an open window.
+nonisolated enum TimelinePlaybackBoundaryCrossingSyncPolicy {
+    /// Ticks before and after the crossing tick that belong to the window.
+    static let windowTickRadius = 2
+
+    /// Per-lane frame history the window needs: the crossing tick plus
+    /// `windowTickRadius` earlier ticks.
+    static var requiredLaneFrameHistoryDepth: Int { windowTickRadius + 1 }
+
+    /// Playback keeps its own tolerance here for exactly one reason: the lanes
+    /// are driven by per-canvas free-running display links, so adjacent sample
+    /// times may quantize to adjacent frames. It is the SAME tolerance as the
+    /// sampled playback arm — the window may never be more forgiving than the
+    /// record it supplements.
+    static var allowedFrameSpan: Int {
+        TimelineRetainedLaneFrameSyncPolicy.allowedPlaybackFrameSpan
+    }
+
+    /// Fail-closed deadline. A window that cannot complete because a lane
+    /// stopped recording is reported as a timeout, never as a pass.
+    static let windowDeadline: TimeInterval = 0.25
+
+    static func isWithinTolerance(span: Int) -> Bool {
+        span <= allowedFrameSpan
+    }
+
+    /// Lane records still owed before the post-crossing half of the window is
+    /// complete: `windowTickRadius` further ticks from every recording lane.
+    static func pendingRecordBudget(laneCount: Int) -> Int {
+        max(0, laneCount) * windowTickRadius
+    }
+
+    /// Widest disagreement across the tick offsets a single set of samples can
+    /// still answer for (`0 ... windowTickRadius` ticks ago).
+    ///
+    /// Offsets where fewer than two lanes have a recorded frame are skipped:
+    /// one lane cannot disagree with anything, and inventing a span there would
+    /// manufacture a verdict the samples do not contain.
+    static func frameSpan(
+        _ samples: [TimelineRetainedLaneFrameSample],
+        tickRadius: Int = windowTickRadius
+    ) -> (span: Int, comparedOffsetCount: Int) {
+        var span = 0
+        var comparedOffsetCount = 0
+        for offset in 0 ... max(0, tickRadius) {
+            var minimum = Int.max
+            var maximum = Int.min
+            var count = 0
+            for sample in samples {
+                guard let frame = sample.projectFrame(tickOffset: offset) else {
+                    continue
+                }
+                minimum = min(minimum, frame)
+                maximum = max(maximum, frame)
+                count += 1
+            }
+            guard count > 1 else { continue }
+            comparedOffsetCount += 1
+            span = max(span, maximum - minimum)
+        }
+        return (span, comparedOffsetCount)
+    }
+
+    /// The window verdict: the worst disagreement seen in either half.
+    static func windowSpan(preSpan: Int, postSpan: Int) -> Int {
+        max(preSpan, postSpan)
+    }
+}
+
+/// A-2 verification counters, read by the on-device harness so its gate and the
+/// emitted device record can never disagree. Pure data: no verdict lives here.
+nonisolated struct TimelineLaneFrameSyncPlaybackSeekSnapshot: Sendable, Equatable {
+    var boundaryCrossingCount = 0
+    var boundaryCrossingWindowCompletedCount = 0
+    var boundaryCrossingWindowTimeoutCount = 0
+    /// Crossings whose ±2-tick window exceeded the playback tolerance OR could
+    /// not compare two lanes at any offset. Both are failures.
+    var boundaryCrossingOverToleranceCount = 0
+    var boundaryCrossingSpanMax = -1
+    var lastBoundaryCrossingSpan = -1
+    var observedPlayerFrameSampleCount = 0
+    var observedPlayerFrameLaneDeltaMax = -1
+    var seekSettleCount = 0
+    var seekSettleSettledCount = 0
+    var seekSettleTimeoutCount = 0
+    var seekSettleSupersededCount = 0
+    /// Seeks whose target was the frame every lane already presented, so no new
+    /// lane record was published. Neither a settle proof nor a failure.
+    var seekSettleAlreadyAtTargetCount = 0
+    var seekSettleSkippedWhilePlayingCount = 0
+    var seekSettleLaneSpanMax = -1
+    var seekSettleLaneMsMax: Double = -1
+
+    /// Deltas against a baseline taken before the measured interval. Counters
+    /// are monotonic, maxima are session-wide, so only the counters subtract.
+    func delta(since baseline: TimelineLaneFrameSyncPlaybackSeekSnapshot)
+        -> TimelineLaneFrameSyncPlaybackSeekSnapshot {
+        func difference(_ after: Int, _ before: Int) -> Int {
+            max(0, after - before)
+        }
+        return TimelineLaneFrameSyncPlaybackSeekSnapshot(
+            boundaryCrossingCount: difference(
+                boundaryCrossingCount,
+                baseline.boundaryCrossingCount
+            ),
+            boundaryCrossingWindowCompletedCount: difference(
+                boundaryCrossingWindowCompletedCount,
+                baseline.boundaryCrossingWindowCompletedCount
+            ),
+            boundaryCrossingWindowTimeoutCount: difference(
+                boundaryCrossingWindowTimeoutCount,
+                baseline.boundaryCrossingWindowTimeoutCount
+            ),
+            boundaryCrossingOverToleranceCount: difference(
+                boundaryCrossingOverToleranceCount,
+                baseline.boundaryCrossingOverToleranceCount
+            ),
+            boundaryCrossingSpanMax: boundaryCrossingSpanMax,
+            lastBoundaryCrossingSpan: lastBoundaryCrossingSpan,
+            observedPlayerFrameSampleCount: difference(
+                observedPlayerFrameSampleCount,
+                baseline.observedPlayerFrameSampleCount
+            ),
+            observedPlayerFrameLaneDeltaMax: observedPlayerFrameLaneDeltaMax,
+            seekSettleCount: difference(
+                seekSettleCount,
+                baseline.seekSettleCount
+            ),
+            seekSettleSettledCount: difference(
+                seekSettleSettledCount,
+                baseline.seekSettleSettledCount
+            ),
+            seekSettleTimeoutCount: difference(
+                seekSettleTimeoutCount,
+                baseline.seekSettleTimeoutCount
+            ),
+            seekSettleSupersededCount: difference(
+                seekSettleSupersededCount,
+                baseline.seekSettleSupersededCount
+            ),
+            seekSettleAlreadyAtTargetCount: difference(
+                seekSettleAlreadyAtTargetCount,
+                baseline.seekSettleAlreadyAtTargetCount
+            ),
+            seekSettleSkippedWhilePlayingCount: difference(
+                seekSettleSkippedWhilePlayingCount,
+                baseline.seekSettleSkippedWhilePlayingCount
+            ),
+            seekSettleLaneSpanMax: seekSettleLaneSpanMax,
+            seekSettleLaneMsMax: seekSettleLaneMsMax
+        )
+    }
+}
+
+/// A-2 contract 4: after a discrete seek settles, every lane must present the
+/// seek target frame — exactly, because a settled seek is a paused state.
+///
+/// IMPORTANT!! "Settled" has two different meanings and fusing them is how a
+/// seek regression hides. The DECODER settle is AVPlayer reporting the seek
+/// finished (a video-preview fact). The LANE settle is every retained timeline
+/// lane presenting the target frame (a timeline fact). They are reported as two
+/// separate durations and never substituted for one another.
+nonisolated enum TimelineSeekSettleFrameSyncPolicy {
+    /// A settled seek is a paused position: the exact arm applies.
+    static var allowedFrameSpan: Int {
+        TimelineRetainedLaneFrameSyncPolicy.allowedFrameSpan
+    }
+
+    /// Fail-closed deadline. A seek whose lanes never reach the target still
+    /// emits its record, marked as a timeout with the offending lanes named.
+    static let settleDeadline: TimeInterval = 1.0
+
+    /// Hard bound on how many ticks an open window may inspect.
+    ///
+    /// IMPORTANT!! Without it, a seek followed immediately by a new drag leaves
+    /// the window open for the whole wall-clock deadline, and every drag input
+    /// frame in that second pays a settle check — a per-tick cost added to the
+    /// exact path this verification exists to protect. A settle that has not
+    /// happened within this many ticks is a failure anyway, so the bound cannot
+    /// hide a real settle.
+    static let settleTickBudget = 8
+
+    static func recordBudget(laneCount: Int) -> Int {
+        max(1, laneCount) * settleTickBudget
+    }
+
+    /// A lane counts as settled only when it recorded AFTER the seek was issued
+    /// and landed on the target. Without the record-count check, a lane that was
+    /// already sitting on the target frame and then froze would pass.
+    static func unsettledRoles(
+        _ samples: [TimelineRetainedLaneFrameSample],
+        targetFrame: Int,
+        recordCountsByRole: [String: UInt64],
+        baselineRecordCountsByRole: [String: UInt64]
+    ) -> [String] {
+        samples
+            .filter { sample in
+                let recorded =
+                    (recordCountsByRole[sample.role] ?? 0)
+                    > (baselineRecordCountsByRole[sample.role] ?? 0)
+                return !recorded || sample.projectFrame != targetFrame
+            }
+            .map(\.role)
+            .sorted()
+    }
+
+    static func isSettled(
+        _ samples: [TimelineRetainedLaneFrameSample],
+        targetFrame: Int,
+        recordCountsByRole: [String: UInt64],
+        baselineRecordCountsByRole: [String: UInt64]
+    ) -> Bool {
+        guard !samples.isEmpty else { return false }
+        return unsettledRoles(
+            samples,
+            targetFrame: targetFrame,
+            recordCountsByRole: recordCountsByRole,
+            baselineRecordCountsByRole: baselineRecordCountsByRole
+        ).isEmpty
     }
 }
 
