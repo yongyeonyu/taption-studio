@@ -147,7 +147,15 @@ final class SubtitleTimelineStaticTextRasterCache: ObservableObject {
         useTick &+= 1
         let tick = useTick
 
-        for primitive in primitives {
+        for sourcePrimitive in primitives {
+            // 668: bake and place every tile on the device pixel grid the
+            // block fills already use. An unaligned tile rect is resampled
+            // twice (page composite, then screen draw) and the glyph stems
+            // smear into their neighbouring pixel column.
+            let primitive = Self.pixelAligned(
+                sourcePrimitive,
+                displayScale: scale
+            )
             let textColor = resolvedTextUIColor(
                 primitive: primitive,
                 primaryTextColor: primaryTextColor,
@@ -220,6 +228,29 @@ final class SubtitleTimelineStaticTextRasterCache: ObservableObject {
             fallbackRenderCount: fallbackRenderCount,
             evictionCount: evictionCount,
             stabilityKey: stabilityKey(for: activeKeys)
+        )
+    }
+
+    /// Snaps a text primitive's rect onto the shared static-artwork pixel
+    /// grid. `displayLines` are resolved upstream at settled cadence and are
+    /// deliberately not re-wrapped here: the rect moves by at most half a
+    /// device pixel, which cannot change a line break.
+    static func pixelAligned(
+        _ primitive: SegmentTimelineStaticTextPrimitive,
+        displayScale: CGFloat
+    ) -> SegmentTimelineStaticTextPrimitive {
+        let alignedRect = SegmentTimelineStaticTextRectPolicy.pixelAlignedRect(
+            primitive.rect,
+            displayScale: displayScale
+        )
+        guard alignedRect != primitive.rect else { return primitive }
+        return SegmentTimelineStaticTextPrimitive(
+            id: primitive.id,
+            rect: alignedRect,
+            displayLines: primitive.displayLines,
+            hasUnsavedTextChange: primitive.hasUnsavedTextChange,
+            hasRecognizedVoiceInputText: primitive.hasRecognizedVoiceInputText,
+            edgeInset: primitive.edgeInset
         )
     }
 
@@ -458,7 +489,10 @@ final class SubtitleTimelineStaticTextSurfaceCache: ObservableObject {
                 }
                 return lhs.rect.minX < rhs.rect.minX
             }
-            guard let bounds = Self.unionRect(for: pageTiles) else { continue }
+            guard let bounds = Self.unionRect(
+                for: pageTiles,
+                displayScale: scale
+            ) else { continue }
             let key = cacheKey(
                 pageIndex: pageIndex,
                 bounds: bounds,
@@ -527,10 +561,17 @@ final class SubtitleTimelineStaticTextSurfaceCache: ObservableObject {
     }
 
     private static func unionRect(
-        for tiles: [SegmentTimelineStaticTextRasterTile]
+        for tiles: [SegmentTimelineStaticTextRasterTile],
+        displayScale: CGFloat
     ) -> CGRect? {
         tiles.reduce(CGRect?.none) { partial, tile in
-            let rect = tile.rect
+            // Mirrors the fill pager: the page origin must itself sit on the
+            // pixel grid, otherwise every tile offset inside the page picks
+            // the fractional phase back up.
+            let rect = SegmentTimelineStaticTextRectPolicy.pixelAlignedRect(
+                tile.rect,
+                displayScale: displayScale
+            )
             guard rect.width > 1, rect.height > 1 else { return partial }
             return partial?.union(rect) ?? rect
         }
@@ -580,7 +621,11 @@ final class SubtitleTimelineStaticTextSurfaceCache: ObservableObject {
         let renderer = UIGraphicsImageRenderer(size: size, format: format)
         let image = renderer.image { _ in
             for tile in tiles {
-                let drawRect = tile.rect.offsetBy(dx: -bounds.minX, dy: -bounds.minY)
+                let drawRect = SegmentTimelineStaticTextRectPolicy.pixelAlignedRect(
+                    tile.rect,
+                    displayScale: displayScale
+                )
+                .offsetBy(dx: -bounds.minX, dy: -bounds.minY)
                 UIImage(cgImage: tile.cgImage, scale: tile.scale, orientation: .up)
                     .draw(in: drawRect)
             }
