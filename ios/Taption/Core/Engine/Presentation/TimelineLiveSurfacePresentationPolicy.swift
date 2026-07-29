@@ -167,6 +167,23 @@ nonisolated struct TimelineRetainedLaneFrameSample: Equatable, Sendable {
     /// REPORTING ONLY. It must never enter `isSynchronized`: the contract is
     /// one project frame across lanes regardless of how many clocks exist.
     let clockInstanceID: UInt64
+    /// The `TimelinePresentationPacket` generation this lane was driven by.
+    ///
+    /// IMPORTANT!! Owner contract 8 makes the shared frame the single reference
+    /// point for every surface, and the packet generation is that reference's
+    /// identity. Before this field only the Metal waveform scene could name the
+    /// generation it presented (`presented_generation`); every retained lane
+    /// consumed the POD `TimelineFrameInput` built in the same `tickOnce()` and
+    /// reported no generation at all, so "these two lanes agree on the frame"
+    /// and "these two lanes consumed the same published generation" were
+    /// indistinguishable in a field log.
+    ///
+    /// `0` means the lane has no render clock (the event-driven video preview).
+    /// REPORTING ONLY, exactly like `clockInstanceID`: two canvases own two
+    /// clocks with independent generation counters, so a generation difference
+    /// is never by itself a contract failure and must never enter
+    /// `isSynchronized`.
+    let presentationGeneration: UInt64
     /// The video preview has no horizontal timeline translation at all — it
     /// only has a frame. Comparing its (absent) `contentOffsetX` against the
     /// timeline lanes would report a permanent false mismatch, so it opts out
@@ -205,6 +222,7 @@ nonisolated struct TimelineRetainedLaneFrameSample: Equatable, Sendable {
         projectFrame: Int,
         contentOffsetX: CGFloat,
         clockInstanceID: UInt64 = 0,
+        presentationGeneration: UInt64 = 0,
         participatesInTranslationComparison: Bool = true,
         isPlaying: Bool = false,
         previousProjectFrame: Int = -1,
@@ -214,6 +232,7 @@ nonisolated struct TimelineRetainedLaneFrameSample: Equatable, Sendable {
         self.projectFrame = projectFrame
         self.contentOffsetX = contentOffsetX.isFinite ? contentOffsetX : 0
         self.clockInstanceID = clockInstanceID
+        self.presentationGeneration = presentationGeneration
         self.participatesInTranslationComparison =
             participatesInTranslationComparison
         self.isPlaying = isPlaying
@@ -241,6 +260,7 @@ nonisolated struct TimelineRetainedLaneFrameSample: Equatable, Sendable {
         projectFrame: Int,
         contentOffsetX: CGFloat,
         clockInstanceID: UInt64,
+        presentationGeneration: UInt64 = 0,
         participatesInTranslationComparison: Bool,
         isPlaying: Bool
     ) -> TimelineRetainedLaneFrameSample {
@@ -249,6 +269,7 @@ nonisolated struct TimelineRetainedLaneFrameSample: Equatable, Sendable {
             projectFrame: projectFrame,
             contentOffsetX: contentOffsetX,
             clockInstanceID: clockInstanceID,
+            presentationGeneration: presentationGeneration,
             participatesInTranslationComparison:
                 participatesInTranslationComparison,
             isPlaying: isPlaying,
@@ -264,6 +285,7 @@ nonisolated struct TimelineRetainedLaneFrameSample: Equatable, Sendable {
         projectFrame: Int,
         contentOffsetX: CGFloat,
         clockInstanceID: UInt64,
+        presentationGeneration: UInt64 = 0,
         participatesInTranslationComparison: Bool,
         isPlaying: Bool
     ) {
@@ -271,6 +293,7 @@ nonisolated struct TimelineRetainedLaneFrameSample: Equatable, Sendable {
             projectFrame: projectFrame,
             contentOffsetX: contentOffsetX,
             clockInstanceID: clockInstanceID,
+            presentationGeneration: presentationGeneration,
             participatesInTranslationComparison:
                 participatesInTranslationComparison,
             isPlaying: isPlaying
@@ -464,6 +487,54 @@ nonisolated enum TimelineRetainedLaneFrameSyncPolicy {
             .sorted { $0.role < $1.role }
             .map { "\($0.role)=\($0.clockInstanceID)" }
             .joined(separator: ";")
+    }
+
+    /// `subtitle_frame_track=91245;waveform_panel=91245` — the presentation
+    /// generation each lane was driven by (owner contract 8).
+    ///
+    /// REPORTING ONLY. Two canvases own two clocks with independent counters, so
+    /// a difference across clocks carries no verdict; the readable fact is a lane
+    /// whose generation stops rising while a sibling on the SAME clock advances,
+    /// which is precisely the frozen-lane shape 657/660/663 chased.
+    static func generationFieldValue(
+        _ samples: [TimelineRetainedLaneFrameSample]
+    ) -> String {
+        samples
+            .sorted { $0.role < $1.role }
+            .map { "\($0.role)=\($0.presentationGeneration)" }
+            .joined(separator: ";")
+    }
+
+    /// Widest generation disagreement among lanes that share ONE clock, or `0`
+    /// when no clock drives two or more lanes.
+    ///
+    /// IMPORTANT!! Restricting this to same-clock groups is what makes it
+    /// readable at all: lanes on different clocks have unrelated counters, so a
+    /// naive global span would report a meaningless number on every record.
+    /// Lanes with no clock (`clockInstanceID == 0`, the event-driven video
+    /// preview) are excluded for the same reason. Reporting only.
+    static func sameClockGenerationSpan(
+        _ samples: [TimelineRetainedLaneFrameSample]
+    ) -> UInt64 {
+        var minimumByClock: [UInt64: UInt64] = [:]
+        var maximumByClock: [UInt64: UInt64] = [:]
+        for sample in samples where sample.clockInstanceID != 0 {
+            let generation = sample.presentationGeneration
+            minimumByClock[sample.clockInstanceID] = min(
+                minimumByClock[sample.clockInstanceID] ?? generation,
+                generation
+            )
+            maximumByClock[sample.clockInstanceID] = max(
+                maximumByClock[sample.clockInstanceID] ?? generation,
+                generation
+            )
+        }
+        var span: UInt64 = 0
+        for (clockID, maximum) in maximumByClock {
+            guard let minimum = minimumByClock[clockID] else { continue }
+            span = max(span, maximum - minimum)
+        }
+        return span
     }
 }
 

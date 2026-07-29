@@ -439,12 +439,16 @@ struct TimelinePlayheadOverlayView: View {
                         liveProjectedBridge: liveProjectedBridge,
                         isLiveProjectionActive: isLivePositionActive
                     )
+                    // Owner contract 8: the slice overlay and the time/frame
+                    // widget are two surfaces of the same instant, so they read
+                    // ONE clamped project frame instead of clamping separately.
+                    let positionFrame = FrameClockSync.clampedFrame(
+                        positionState.currentFrame,
+                        totalFrames: timelineTotalFrames
+                    )
                     interactiveSliceOverlay(
                         positionBridge: positionBridge,
-                        positionFrame: FrameClockSync.clampedFrame(
-                            positionState.currentFrame,
-                            totalFrames: timelineTotalFrames
-                        ),
+                        positionFrame: positionFrame,
                         layout: sliceLayout
                     )
                         .zIndex(2)
@@ -454,6 +458,8 @@ struct TimelinePlayheadOverlayView: View {
                             timeText: positionState.timeText,
                             frameText: positionState.frameText,
                             activeSubtitleText: activeSubtitleText,
+                            projectFrame: positionFrame,
+                            totalFrames: max(0, timelineTotalFrames),
                             sourceName: videoState.sourceName,
                             clampedXPosition: positionBridge.xPosition,
                             viewportWidth: proxy.size.width,
@@ -929,6 +935,8 @@ private struct TimelinePlayheadLocalizedUnifiedOverlayView: View {
     let timeText: String
     let frameText: String
     let activeSubtitleText: String
+    let projectFrame: Int
+    let totalFrames: Int
     let sourceName: String
     let clampedXPosition: CGFloat
     let viewportWidth: CGFloat
@@ -944,6 +952,8 @@ private struct TimelinePlayheadLocalizedUnifiedOverlayView: View {
             timeText: timeText,
             frameText: frameText,
             activeSubtitleText: localizedActiveSubtitleText ?? activeSubtitleText,
+            projectFrame: projectFrame,
+            totalFrames: totalFrames,
             clampedXPosition: clampedXPosition,
             viewportWidth: viewportWidth,
             rulerHeight: rulerHeight,

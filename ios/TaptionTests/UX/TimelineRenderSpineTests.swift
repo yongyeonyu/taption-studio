@@ -453,6 +453,198 @@ final class TimelineRenderSpineTests: XCTestCase {
         )
     }
 
+    // MARK: - Owner contract 8: one shared value every surface can name
+
+    /// The packet generation a POD-consuming retained lane is driven by must be
+    /// readable from the clock DURING that lane's callback, and must equal the
+    /// generation the packet-consuming Metal scene received in the same tick.
+    ///
+    /// Without this, `presented_generation` existed for exactly one surface and
+    /// every other lane was fail-open on generation identity.
+    func testRetainedLanesCanNameThePacketGenerationOfTheDrivingTick() {
+        let clock = TimelineRenderClock()
+        let sceneOwner = NSObject()
+        let laneOwner = NSObject()
+        var packetGenerations: [UInt64] = []
+        var laneObservedGenerations: [UInt64] = []
+        clock.setSceneConsumer(owner: sceneOwner) { _, packet in
+            packetGenerations.append(packet.generation)
+        }
+        clock.setContentTranslationConsumer(owner: laneOwner) { [weak clock] _, _ in
+            laneObservedGenerations.append(clock?.presentationGeneration ?? 0)
+        }
+        clock.updateSceneSnapshot(
+            TimelineSceneSnapshot(
+                timeline: TimelineSnapshot(
+                    documentVersion: 3,
+                    totalFrames: 600,
+                    fps: 60,
+                    segments: [],
+                    clips: []
+                ),
+                waveformRevision: 0,
+                styleRevision: 0
+            )
+        )
+
+        clock.updateViewport(
+            contentOffsetX: 0,
+            contentWidth: 6_000,
+            viewportWidth: 600,
+            fallbackTime: 3,
+            fallbackFrame: 180,
+            isPlaying: false
+        )
+        clock.requestSettlingTick()
+
+        XCTAssertEqual(packetGenerations.count, 2)
+        XCTAssertEqual(laneObservedGenerations, packetGenerations)
+        // Monotonic, one generation per sampled frame.
+        XCTAssertEqual(packetGenerations[1], packetGenerations[0] &+ 1)
+    }
+
+    /// The ledger must carry the generation forward with the frame it produced,
+    /// and the per-clock span must stay readable when two clocks are mixed.
+    func testLaneSampleCarriesPresentationGenerationAndSameClockSpan() {
+        let seeded = TimelineRetainedLaneFrameSample.unrecorded(
+            role: "waveform_panel"
+        )
+        let advanced = seeded.advanced(
+            projectFrame: 120,
+            contentOffsetX: -40,
+            clockInstanceID: 2,
+            presentationGeneration: 91_245,
+            participatesInTranslationComparison: true,
+            isPlaying: false
+        )
+        XCTAssertEqual(advanced.presentationGeneration, 91_245)
+        XCTAssertEqual(advanced.clockInstanceID, 2)
+
+        let sibling = TimelineRetainedLaneFrameSample(
+            role: "waveform_clip_overlay",
+            projectFrame: 120,
+            contentOffsetX: -40,
+            clockInstanceID: 2,
+            presentationGeneration: 91_242
+        )
+        let otherClock = TimelineRetainedLaneFrameSample(
+            role: "subtitle_frame_track",
+            projectFrame: 120,
+            contentOffsetX: -40,
+            clockInstanceID: 1,
+            presentationGeneration: 7
+        )
+        let clockless = TimelineRetainedLaneFrameSample(
+            role: "video_preview",
+            projectFrame: 120,
+            contentOffsetX: 0,
+            clockInstanceID: 0,
+            presentationGeneration: 0,
+            // Production shape: the preview has no timeline translation.
+            participatesInTranslationComparison: false
+        )
+        let samples = [advanced, sibling, otherClock, clockless]
+
+        XCTAssertEqual(
+            TimelineRetainedLaneFrameSyncPolicy.generationFieldValue(samples),
+            "subtitle_frame_track=7;video_preview=0;"
+                + "waveform_clip_overlay=91242;waveform_panel=91245"
+        )
+        // Only the two lanes that share clock 2 contribute a span; the unrelated
+        // counter on clock 1 and the clockless preview cannot manufacture one.
+        XCTAssertEqual(
+            TimelineRetainedLaneFrameSyncPolicy
+                .sameClockGenerationSpan(samples),
+            3
+        )
+        // Reporting only: a generation difference must never change the verdict.
+        XCTAssertTrue(
+            TimelineRetainedLaneFrameSyncPolicy.isSynchronized(samples)
+        )
+    }
+
+    /// A-5 tripwire (current behavior, NOT an endorsement).
+    ///
+    /// `TimelineRenderClock.tickOnce()` derives ONE sampled time and then
+    /// publishes TWO different horizontal projections of it:
+    ///   * `TimelineFrameInput.contentOffsetX` — continuous, from the sampled
+    ///     time (consumed by the retained ruler/waveform/clip/subtitle lanes),
+    ///   * `TimelinePresentationPacket.contentOffsetX` — re-derived from the
+    ///     quantized project frame (consumed by the Metal waveform scene).
+    ///
+    /// While paused these agree, because the anchor is quantized to the caller's
+    /// exact frame. While PLAYING they diverge by up to half a frame of content
+    /// width, which is `0.4 * pointsPerFrame = 4 pt` here — eight times the
+    /// `contentOffsetTolerance` the lane contract allows between lanes.
+    ///
+    /// Unifying them requires the packet to adopt the sampled offset, which in
+    /// turn requires `TimelineWaveformGPUScene.applyTimelinePinchGeometry` to
+    /// stop relying on the constructor re-deriving the offset from the frame.
+    /// This test exists so that change cannot land silently and so the divergence
+    /// cannot be "fixed" by quantizing the four retained lanes instead, which
+    /// would visibly step playback scrolling at frame rate.
+    func testPlaybackPacketOffsetStillDivergesFromTheRetainedLaneOffset() {
+        let clock = TimelineRenderClock()
+        clock.setUptimeProviderForTesting { 1_000 }
+        let laneOwner = NSObject()
+        let sceneOwner = NSObject()
+        var laneOffsets: [CGFloat] = []
+        var packetOffsets: [CGFloat] = []
+        var laneFrames: [Int] = []
+        var packetFrames: [Int] = []
+        clock.setContentTranslationConsumer(owner: laneOwner) { _, input in
+            laneOffsets.append(input.contentOffsetX)
+            laneFrames.append(input.playheadFrame)
+        }
+        clock.setSceneConsumer(owner: sceneOwner) { _, packet in
+            packetOffsets.append(packet.contentOffsetX)
+            packetFrames.append(packet.projectFrame)
+        }
+        clock.updateSceneSnapshot(
+            TimelineSceneSnapshot(
+                timeline: TimelineSnapshot(
+                    documentVersion: 1,
+                    totalFrames: 600,
+                    fps: 60,
+                    segments: [],
+                    clips: []
+                ),
+                waveformRevision: 0,
+                styleRevision: 0
+            )
+        )
+
+        // 0.4 of a frame past frame 180. Playing, so the anchor is NOT quantized.
+        clock.updateViewport(
+            contentOffsetX: 0,
+            contentWidth: 6_000,
+            viewportWidth: 600,
+            fallbackTime: 3.0 + 0.4 / 60.0,
+            isPlaying: true
+        )
+        clock.requestSettlingTick()
+        clock.updateViewport(
+            contentOffsetX: 0,
+            contentWidth: 6_000,
+            viewportWidth: 600,
+            fallbackTime: 3.0 + 0.4 / 60.0,
+            isPlaying: false
+        )
+
+        XCTAssertGreaterThanOrEqual(laneOffsets.count, 1)
+        XCTAssertEqual(laneOffsets.count, packetOffsets.count)
+        // Both projections agree on the exact project frame; only the horizontal
+        // projection of it differs.
+        XCTAssertEqual(laneFrames[0], 180)
+        XCTAssertEqual(packetFrames[0], 180)
+        XCTAssertEqual(laneOffsets[0], -1_504, accuracy: 0.001)
+        XCTAssertEqual(packetOffsets[0], -1_500, accuracy: 0.001)
+        XCTAssertGreaterThan(
+            abs(laneOffsets[0] - packetOffsets[0]),
+            TimelineRetainedLaneFrameSyncPolicy.contentOffsetTolerance
+        )
+    }
+
     func testContentTranslationDriverAppliesOnlyFiniteChangedOffsets() {
         let driver = TimelineContentTranslationDriver(contentOffsetX: 12)
         let finiteInput = TimelineFrameInput(
@@ -1110,6 +1302,59 @@ final class TimelineRenderSpineTests: XCTestCase {
         )
         XCTAssertTrue(body.contains("role: surfaceRole"))
         XCTAssertTrue(body.contains("projectFrame: frameInput.playheadFrame"))
+        // Owner contract 8: the lane must name the shared published value it
+        // consumed, read from the clock inside the driving tick. Dropping this
+        // restores the fail-open state where only the Metal scene had a
+        // generation and no lane could be told "behind" from "frozen".
+        XCTAssertTrue(
+            body.contains(
+                "presentationGeneration: renderClock?.presentationGeneration"
+            ),
+            "the lane record must carry the driving packet generation"
+        )
+    }
+
+    /// The ledger must carry the generation from the record call into the lane
+    /// sample and into the per-clock span, so the emitted field is not decorative.
+    @MainActor
+    func testLedgerCarriesThePresentationGenerationIntoTheLaneSample() throws {
+        let ledger = TimelineRetainedLaneFrameSyncLedger.shared
+        ledger.reset()
+        defer { ledger.reset() }
+        ledger.record(
+            role: "waveform_panel",
+            projectFrame: 13_440,
+            contentOffsetX: -38_179.5,
+            isPlaying: false,
+            clockInstanceID: 2,
+            presentationGeneration: 91_245
+        )
+        ledger.record(
+            role: "waveform_clip_overlay",
+            projectFrame: 13_440,
+            contentOffsetX: -38_179.5,
+            isPlaying: false,
+            clockInstanceID: 2,
+            presentationGeneration: 91_242
+        )
+        #if DEBUG
+        let samples = ledger.laneSamplesForTesting
+        XCTAssertEqual(samples.count, 2)
+        XCTAssertEqual(
+            TimelineRetainedLaneFrameSyncPolicy.generationFieldValue(samples),
+            "waveform_clip_overlay=91242;waveform_panel=91245"
+        )
+        XCTAssertEqual(
+            TimelineRetainedLaneFrameSyncPolicy
+                .sameClockGenerationSpan(samples),
+            3
+        )
+        // The frames still agree, so the generation lag is reported without
+        // changing the verdict.
+        XCTAssertTrue(
+            TimelineRetainedLaneFrameSyncPolicy.isSynchronized(samples)
+        )
+        #endif
     }
 
     // MARK: - 660: waveform lanes frozen for a whole drag

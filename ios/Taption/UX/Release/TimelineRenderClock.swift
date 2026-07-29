@@ -234,7 +234,24 @@ final class TimelineRenderClock {
     private var contentTranslationConsumers:
         [ObjectIdentifier: FrameConsumer] = [:]
     private var sceneConsumers: [ObjectIdentifier: SceneConsumer] = [:]
-    private var presentationGeneration: UInt64 = 0
+    /// Generation of the `TimelinePresentationPacket` this clock published most
+    /// recently.
+    ///
+    /// IMPORTANT!! Owner contract 8: the whole app's time is one frame-based
+    /// variable and every surface must be able to name the shared value it
+    /// consumed. `TimelinePresentationPacket` carries that identity, but only
+    /// the Metal scene consumer receives the packet — the retained ruler,
+    /// waveform, clip and subtitle lanes receive the POD `TimelineFrameInput`
+    /// built inside the SAME `tickOnce()` and had no way to name the generation
+    /// they consumed. That is why `presented_generation` existed for exactly one
+    /// surface and every other lane was fail-open on generation identity.
+    ///
+    /// Reading it during a consumer callback is exact: `tickOnce()` increments
+    /// this and builds the packet BEFORE the first consumer runs, so a lane that
+    /// stamps its record with this value stamps the generation it is being
+    /// driven by. Reporting only — it must never enter `isSynchronized`, which
+    /// stays a frame/translation contract.
+    private(set) var presentationGeneration: UInt64 = 0
     private(set) var tickCount: UInt64 = 0
 
     // Retained-path clock health telemetry. This clock only runs behind

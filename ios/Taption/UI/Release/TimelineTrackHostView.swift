@@ -1707,7 +1707,11 @@ private final class TimelineRetainedContentHostingController<Content: View>:
             projectFrame: frameInput.playheadFrame,
             contentOffsetX: frameInput.contentOffsetX,
             isPlaying: frameInput.isPlaying,
-            clockInstanceID: renderClock?.instanceID ?? 0
+            clockInstanceID: renderClock?.instanceID ?? 0,
+            // Read inside the driving tick: `tickOnce()` publishes the packet
+            // generation before the first consumer runs, so this names the exact
+            // shared value that produced `frameInput`.
+            presentationGeneration: renderClock?.presentationGeneration ?? 0
         )
     }
 
@@ -2561,6 +2565,7 @@ final class TimelineRetainedLaneFrameSyncLedger {
         contentOffsetX: CGFloat,
         isPlaying: Bool,
         clockInstanceID: UInt64 = 0,
+        presentationGeneration: UInt64 = 0,
         participatesInTranslationComparison: Bool = true
     ) {
         guard !role.isEmpty else { return }
@@ -2575,6 +2580,9 @@ final class TimelineRetainedLaneFrameSyncLedger {
             projectFrame: projectFrame,
             contentOffsetX: contentOffsetX,
             clockInstanceID: clockInstanceID,
+            // Contract 8: the shared value's identity, carried with the frame it
+            // produced. One extra scalar store in the existing slot write.
+            presentationGeneration: presentationGeneration,
             participatesInTranslationComparison:
                 participatesInTranslationComparison,
             // Per-lane, not one shared flag: at a playback edge one clock can
@@ -2847,6 +2855,23 @@ final class TimelineRetainedLaneFrameSyncLedger {
                 // it never enters `surface_frame_match`.
                 "lane_clock_ids": .string(
                     TimelineRetainedLaneFrameSyncPolicy.clockFieldValue(samples)
+                ),
+                // Owner contract 8: name the shared published value each lane
+                // consumed, not only the frame it landed on. Before this the
+                // Metal scene's `presented_generation` was the ONLY generation
+                // evidence in the app, so "this lane is one generation behind"
+                // and "this lane is frozen" read identically. The span is
+                // computed per clock (see `sameClockGenerationSpan`) and is
+                // reporting-only — it never enters `surface_frame_match`.
+                "lane_generations": .string(
+                    TimelineRetainedLaneFrameSyncPolicy
+                        .generationFieldValue(samples)
+                ),
+                "lane_same_clock_generation_span": .int(
+                    Int(
+                        clamping: TimelineRetainedLaneFrameSyncPolicy
+                            .sameClockGenerationSpan(samples)
+                    )
                 ),
                 // 663: `subtitle_frame_track=50923` (clock still extrapolating
                 // past the stop) vs `waveform_panel=50892` (already stopped)

@@ -439,6 +439,18 @@ struct PlayheadUnifiedOverlayView: View {
     let timeText: String
     let frameText: String
     let activeSubtitleText: String
+    /// Exact project frame the widget's time/frame text was rendered for.
+    ///
+    /// IMPORTANT!! Owner contract 8 makes one frame-based variable the reference
+    /// point for every surface, but `playhead_time_widget_placement_sample`
+    /// carried no frame field at all, so a device log could never join the
+    /// widget to the `timeline_drag_surface_frame_sync` lane record that covers
+    /// the same instant — the widget was structurally fail-open. This is
+    /// diagnostic payload only: it is deliberately kept OUT of both placement
+    /// signatures so a moving playhead cannot turn a placement diagnostic into a
+    /// per-frame log write.
+    let projectFrame: Int
+    let totalFrames: Int
     let clampedXPosition: CGFloat
     let viewportWidth: CGFloat
     let rulerHeight: CGFloat
@@ -630,6 +642,10 @@ struct PlayheadUnifiedOverlayView: View {
         AutomationLogger.shared.log(
             "playhead_time_widget_placement_sample",
             fields: [
+                // Contract 8 join key. Without it this record could not be
+                // matched against the lane record for the same instant.
+                "project_frame": .int(projectFrame),
+                "total_frames": .int(totalFrames),
                 "playhead_time_widget_origin_x": .double(round2(Double(placement.timeX))),
                 "playhead_time_widget_width": .double(round2(Double(placement.timeWidth))),
                 "playhead_time_widget_measured_width": .double(round2(Double(measuredTimeWidth))),
