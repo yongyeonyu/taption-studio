@@ -3776,6 +3776,12 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
     private var densityStripBands: [SubtitleDensityStripPolicy.DensityBand] = []
     private var densityStripBandFrameSpan = 0
     private var usesDensityStrip = false
+    private var densityStripEvaluationCount: UInt64 = 0
+    private var densityStripOwnershipSuppressedCount = 0
+    private var lastDensityStripDecision:
+        SubtitleDensityStripActivationPolicy.Decision?
+    private var lastDensityStripOwnership:
+        SubtitleDensityStripPresentationOwnership?
     private static let densityStripRebuildTracker =
         TimelineStaticSurfaceRebuildKeyTracker(role: "subtitle_density_strip")
     private var nodesBySegmentID: [UUID: SegmentNode] = [:]
@@ -4094,6 +4100,16 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         guard ownsPresentation else {
             // Nodes stay resident and prepared, so the next pinch begin still
             // projects them without allocating inside the gesture.
+            //
+            // IMPORTANT!! Count the skip. The 664 A/B was unreadable precisely
+            // because this branch is silent: zero rows could mean "the strip
+            // never activated" or "this surface never ran at all". The counter
+            // is flushed into the next emitted decision row, so the next device
+            // run distinguishes them without paying a log write per input.
+            densityStripOwnershipSuppressedCount &+= 1
+            emitDensityStripOwnershipSuppressionIfNeeded(
+                frameInput: lastFrameInput
+            )
             if visibleNodeCount > 0 || densityStripNode?.isPresented == true {
                 hideAllNodes()
             }
@@ -4174,15 +4190,16 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             rebuildDocumentGeometryColumns(snapshot: snapshot)
         }
         flatGeometry.project(using: projection)
+        let legibleBlockWidth = SubtitleSegmentArrowVisibilityPolicy
+            .minimumSegmentWidthForArrows(
+                arrowWidth: config.arrowWidth,
+                arrowInteriorInset: config.arrowInset
+            )
         let stripDecision = SubtitleDensityStripActivationPolicy.resolve(
             visibleNodeCount: candidateRange?.count ?? 0,
             viewportWidth: frameInput.viewportWidth,
             contentWidth: contentWidth,
-            legibleBlockWidth: SubtitleSegmentArrowVisibilityPolicy
-                .minimumSegmentWidthForArrows(
-                    arrowWidth: config.arrowWidth,
-                    arrowInteriorInset: config.arrowInset
-                ),
+            legibleBlockWidth: legibleBlockWidth,
             wasActive: usesDensityStrip
         )
         usesDensityStrip = stripDecision.usesDensityStrip
@@ -4198,6 +4215,13 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             projection: projection,
             contentWidth: contentWidth,
             config: config
+        )
+        emitDensityStripDecisionIfNeeded(
+            decision: stripDecision,
+            viewportWidth: frameInput.viewportWidth,
+            contentWidth: contentWidth,
+            legibleBlockWidth: legibleBlockWidth,
+            documentSegmentCount: visibilityOrderedSegments.count
         )
         if let candidateRange {
             for index in candidateRange {
@@ -4277,6 +4301,107 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             ?? SegmentNode(parentLayer: layer)
         nodesBySegmentID[segmentID] = node
         return node
+    }
+
+    /// Writes a `presentation_ownership = not_owned` row so a device run can
+    /// tell "this surface never ran" apart from "it ran and chose blocks".
+    ///
+    /// This is the missing half of the 664 evidence: the subtitle vector scene
+    /// produced zero rows of any kind for the whole A/B, which read as "no data"
+    /// when the true statement was "the SwiftUI page owned the lane for the
+    /// entire session, so this scene — and therefore the strip inside it — was
+    /// never on the drag/playback path at all".
+    private func emitDensityStripOwnershipSuppressionIfNeeded(
+        frameInput: TimelineFrameInput
+    ) {
+        let isFirst = lastDensityStripOwnership == nil
+        guard isFirst
+            || densityStripOwnershipSuppressedCount.isMultiple(
+                of: SubtitleDensityStripDiagnostics.unchangedSampleInterval
+            ) else {
+            return
+        }
+        lastDensityStripOwnership = .notOwned
+        lastDensityStripDecision = nil
+        AutomationLogger.shared.log(
+            SubtitleDensityStripDiagnostics.event,
+            fields: SubtitleDensityStripDiagnostics.fields(
+                decision: SubtitleDensityStripActivationPolicy.Decision(
+                    presentation: .individualBlocks,
+                    reason: .invalidGeometry,
+                    visibleNodeCount: 0,
+                    enterVisibleNodeCount:
+                        SubtitleDensityStripActivationPolicy.maxVisibleNodeCount(),
+                    releaseVisibleNodeCount:
+                        SubtitleDensityStripActivationPolicy.releaseVisibleNodeCount()
+                ),
+                ownership: .notOwned,
+                viewportWidth: frameInput.viewportWidth,
+                contentWidth: frameInput.contentWidth,
+                legibleBlockWidth: 0,
+                bandCount: densityStripBands.count,
+                bandFrameSpan: densityStripBandFrameSpan,
+                documentSegmentCount: visibilityOrderedSegments.count,
+                textureRebuildCount: Self.densityStripRebuildTracker.rebuildCount,
+                suppressedByOwnershipWindowCount:
+                    densityStripOwnershipSuppressedCount,
+                evaluationCount: Int(
+                    min(densityStripEvaluationCount, UInt64(Int.max))
+                )
+            )
+        )
+    }
+
+    /// Writes one `subtitle_density_strip_decision` row when — and only when —
+    /// the answer changed, this is the first evaluation, or a sampling interval
+    /// elapsed.
+    ///
+    /// IMPORTANT!! This must never become a per-input-frame log write. The
+    /// decision is a step function of zoom, so a changed decision is rare; the
+    /// interval flush exists only so a long unchanged session still proves which
+    /// side it was on. `suppressed_by_ownership_window_count` is the field the
+    /// 664 A/B needed and did not have.
+    private func emitDensityStripDecisionIfNeeded(
+        decision: SubtitleDensityStripActivationPolicy.Decision,
+        viewportWidth: CGFloat,
+        contentWidth: CGFloat,
+        legibleBlockWidth: CGFloat,
+        documentSegmentCount: Int
+    ) {
+        densityStripEvaluationCount &+= 1
+        let ownership: SubtitleDensityStripPresentationOwnership =
+            isPinchActive ? .pinch : .commitSettle
+        let changed =
+            lastDensityStripDecision?.presentation != decision.presentation
+            || lastDensityStripDecision?.reason != decision.reason
+            || lastDensityStripOwnership != ownership
+        let sampled = densityStripEvaluationCount == 1
+            || densityStripEvaluationCount.isMultiple(
+                of: UInt64(SubtitleDensityStripDiagnostics.unchangedSampleInterval)
+            )
+        guard changed || sampled else { return }
+        lastDensityStripDecision = decision
+        lastDensityStripOwnership = ownership
+        AutomationLogger.shared.log(
+            SubtitleDensityStripDiagnostics.event,
+            fields: SubtitleDensityStripDiagnostics.fields(
+                decision: decision,
+                ownership: ownership,
+                viewportWidth: viewportWidth,
+                contentWidth: contentWidth,
+                legibleBlockWidth: legibleBlockWidth,
+                bandCount: densityStripBands.count,
+                bandFrameSpan: densityStripBandFrameSpan,
+                documentSegmentCount: documentSegmentCount,
+                textureRebuildCount: Self.densityStripRebuildTracker.rebuildCount,
+                suppressedByOwnershipWindowCount:
+                    densityStripOwnershipSuppressedCount,
+                evaluationCount: Int(
+                    min(densityStripEvaluationCount, UInt64(Int.max))
+                )
+            )
+        )
+        densityStripOwnershipSuppressedCount = 0
     }
 
     /// Presents (or stands down) the density strip for one input sample.

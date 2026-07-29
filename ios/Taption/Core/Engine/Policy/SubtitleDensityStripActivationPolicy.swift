@@ -219,3 +219,84 @@ nonisolated enum SubtitleDensityStripActivationPolicy {
         )
     }
 }
+
+/// Why the subtitle lane was (or was not) painted by this evaluation.
+///
+/// ## Why this exists
+///
+/// The 664 device A/B could not be read at all. Both arms produced **zero**
+/// `timeline_vector_surface_budget` rows for `subtitle_segment_vector_geometry`
+/// and zero strip rows, so "the strip never activated", "the strip activated and
+/// cost nothing" and "the surface never ran" were indistinguishable. The cause
+/// was the ownership window added by the retained-scene fix: outside pinch and
+/// the commit settle the subtitle vector scene does not present, so it also
+/// never reaches the sampled budget row.
+///
+/// A surface that does not run must therefore say so. `ownership` separates
+/// "did not own the lane" from "owned it and chose blocks" from "owned it and
+/// chose the strip", and `suppressedByOwnershipWindowCount` carries how many
+/// evaluations were skipped since the previous row.
+nonisolated enum SubtitleDensityStripPresentationOwnership: String, Equatable, Sendable {
+    /// The scene was asked to present but the SwiftUI page owns the lane.
+    case notOwned = "not_owned"
+    /// Live pinch input.
+    case pinch
+    /// Post-pinch commit, before the SwiftUI page materializes.
+    case commitSettle = "commit_settle"
+}
+
+nonisolated enum SubtitleDensityStripDiagnostics {
+    /// Log event name. One row per decision change, per first evaluation and
+    /// per sampling interval — never per input frame.
+    static let event = "subtitle_density_strip_decision"
+
+    /// Sampling interval for an unchanged decision, in evaluations.
+    static let unchangedSampleInterval = 240
+
+    static func fields(
+        decision: SubtitleDensityStripActivationPolicy.Decision,
+        ownership: SubtitleDensityStripPresentationOwnership,
+        viewportWidth: CGFloat,
+        contentWidth: CGFloat,
+        legibleBlockWidth: CGFloat,
+        bandCount: Int,
+        bandFrameSpan: Int,
+        documentSegmentCount: Int,
+        textureRebuildCount: Int,
+        suppressedByOwnershipWindowCount: Int,
+        evaluationCount: Int
+    ) -> [String: AutomationLogValue] {
+        let meanBlockWidth = decision.visibleNodeCount > 0
+            ? viewportWidth / CGFloat(decision.visibleNodeCount)
+            : 0
+        return [
+            "presentation": .string(decision.presentation.rawValue),
+            "reason": .string(decision.reason.rawValue),
+            "presentation_ownership": .string(ownership.rawValue),
+            "kill_switch_enabled": .bool(
+                SubtitleDensityStripActivationPolicy.isEnabled
+            ),
+            "visible_node_count": .int(decision.visibleNodeCount),
+            "enter_visible_node_count": .int(decision.enterVisibleNodeCount),
+            "release_visible_node_count": .int(decision.releaseVisibleNodeCount),
+            "mean_block_width_pt": .double(round2(Double(meanBlockWidth))),
+            "legible_block_width_pt": .double(round2(Double(legibleBlockWidth))),
+            "content_width": .double(round2(Double(contentWidth))),
+            "viewport_width": .double(round2(Double(viewportWidth))),
+            "band_count": .int(max(0, bandCount)),
+            "band_frame_span": .int(max(0, bandFrameSpan)),
+            "document_segment_count": .int(max(0, documentSegmentCount)),
+            "texture_rebuild_count": .int(max(0, textureRebuildCount)),
+            "suppressed_by_ownership_window_count": .int(
+                max(0, suppressedByOwnershipWindowCount)
+            ),
+            "evaluation_count": .int(max(0, evaluationCount)),
+            "status": .string("ok")
+        ]
+    }
+
+    private static func round2(_ value: Double) -> Double {
+        guard value.isFinite else { return 0 }
+        return (value * 100).rounded() / 100
+    }
+}
