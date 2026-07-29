@@ -24,15 +24,16 @@ nonisolated enum PlayheadKnobShapePolicy {
     /// Shipped resting diameter of the red grip.
     static let restingDiameter: CGFloat = 8
 
-    /// The shuttle bean is the same height, 2.5x the width. Wide enough to read
-    /// as "this moves sideways" at a glance without growing the knob's vertical
-    /// footprint into the clip/subtitle lanes it sits between.
-    static let shuttleWidth: CGFloat = restingDiameter * 2.5
+    /// Owner, on the 671 device: "타원이 크다. 원래 원 사이즈 폭에 맞춰서" —
+    /// the ellipse must not outgrow the circle it replaces. Same width as the
+    /// resting circle, flattened vertically, so the shape change reads without
+    /// the knob getting bigger.
+    static let shuttleWidth: CGFloat = restingDiameter
+    static let shuttleHeight: CGFloat = 5
 
-    /// A square only reads as a square if its corners survive. At the resting
-    /// 8pt the corners are ~1pt of ink, so the precise-mode knob is a touch
-    /// larger; it still fits inside the 14pt marker diameter above it.
-    static let preciseSide: CGFloat = 10
+    /// Owner, same pass: "네모 변경도 조금 줄여줘." One point down from the
+    /// first cut; corners still survive at this size.
+    static let preciseSide: CGFloat = 9
     static let preciseCornerRadius: CGFloat = 1.5
 
     /// Resolution order. The two modes are mutually exclusive at the gesture
@@ -53,7 +54,7 @@ nonisolated enum PlayheadKnobShapePolicy {
         case .circle:
             return CGSize(width: restingDiameter, height: restingDiameter)
         case .horizontalEllipse:
-            return CGSize(width: shuttleWidth, height: restingDiameter)
+            return CGSize(width: shuttleWidth, height: shuttleHeight)
         case .square:
             return CGSize(width: preciseSide, height: preciseSide)
         }
@@ -65,7 +66,7 @@ nonisolated enum PlayheadKnobShapePolicy {
     /// `PlayheadVisualState.subtitleTrackMarkerDiameter` instead of 8pt.
     ///
     /// Both axes are multiplied by the same factor, so the shipped ratios
-    /// (2.5x-wide ellipse, 1:1 square) are identical to `size(for:)` — only
+    /// (circle-width flattened ellipse, 1:1 square) are identical to `size(for:)` — only
     /// the overall scale changes. This keeps every playhead knob answering
     /// to the one shape decision instead of each caller re-deriving its own
     /// proportions.
@@ -78,12 +79,14 @@ nonisolated enum PlayheadKnobShapePolicy {
         return CGSize(width: base.width * scale, height: base.height * scale)
     }
 
-    /// Every non-idle shape is strictly wider than, or as wide as, the circle,
-    /// so a mode change can never make the knob harder to see.
-    static var everyModeShapeIsAtLeastAsLargeAsResting: Bool {
+    /// Owner contract after the 671 device pass: a mode change may reshape the
+    /// knob but must not grow it — nothing exceeds the resting footprint by
+    /// more than a single point in any axis, so the knob never bleeds into the
+    /// lanes around it.
+    static var noModeShapeOutgrowsTheRestingFootprint: Bool {
         PlayheadKnobShape.allCases.allSatisfy { shape in
             let size = size(for: shape)
-            return size.width >= restingDiameter && size.height >= restingDiameter
+            return size.width <= restingDiameter + 1 && size.height <= restingDiameter + 1
         }
     }
 }

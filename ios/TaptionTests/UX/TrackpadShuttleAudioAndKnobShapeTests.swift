@@ -50,13 +50,15 @@ struct TrackpadShuttleAudioAndKnobShapeTests {
         // Shuttle: a HORIZONTAL ellipse — strictly wider than tall.
         let shuttleSize = PlayheadKnobShapePolicy.size(for: .horizontalEllipse)
         #expect(shuttleSize.width > shuttleSize.height)
-        #expect(shuttleSize.height == PlayheadKnobShapePolicy.restingDiameter)
-        #expect(shuttleSize == CGSize(width: 20, height: 8))
+        // Owner, 671 device pass: the ellipse keeps the circle's width and
+        // flattens vertically instead of widening past it.
+        #expect(shuttleSize.width == PlayheadKnobShapePolicy.restingDiameter)
+        #expect(shuttleSize == CGSize(width: 8, height: 5))
         // Precise: a square — equal sides.
         let preciseSize = PlayheadKnobShapePolicy.size(for: .square)
         #expect(preciseSize.width == preciseSize.height)
-        #expect(preciseSize == CGSize(width: 10, height: 10))
-        #expect(PlayheadKnobShapePolicy.everyModeShapeIsAtLeastAsLargeAsResting)
+        #expect(preciseSize == CGSize(width: 9, height: 9))
+        #expect(PlayheadKnobShapePolicy.noModeShapeOutgrowsTheRestingFootprint)
     }
 
     @Test func theKnobIsSmallerThanTheMarkerItSitsUnder() {
