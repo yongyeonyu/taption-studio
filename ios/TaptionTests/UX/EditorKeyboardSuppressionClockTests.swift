@@ -122,7 +122,7 @@ struct EditorKeyboardSuppressionClockTests {
         // Guards the causal link the three tests above depend on: if this
         // disjunct is ever removed the ordering tests would silently stop
         // protecting anything.
-        let source = try sourceFile("Taption/UX/Release/KeyboardNavigationOverlayPolicy.swift")
+        let source = try sourceFile("Taption/Core/Engine/Policy/KeyboardNavigationOverlayPolicy.swift")
         let body = try sourceSlice(
             source,
             from: "static func shouldSuppressSubtitleEditorRowTextFocus(",

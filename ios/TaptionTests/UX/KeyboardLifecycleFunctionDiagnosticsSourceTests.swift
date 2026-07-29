@@ -33,10 +33,10 @@ struct KeyboardLifecycleFunctionDiagnosticsSourceTests {
         "Taption/UI/Release/VideoPlayerPanelOverlays.swift": 9,
         "Taption/UI/Release/VideoPlayerPanelView.swift": 2,
         "Taption/UI/Release/VideoPlayerPanelVolume.swift": 2,
-        "Taption/UX/Release/EditorInputScenePolicy.swift": 3,
+        "Taption/Core/Engine/Policy/EditorInputScenePolicy.swift": 3,
+        "Taption/Core/Engine/Policy/KeyboardHideContextClassifier.swift": 1,
+        "Taption/Core/Engine/Policy/KeyboardNavigationOverlayPolicy.swift": 11,
         "Taption/UX/Release/EditorTextInputNavigationController.swift": 46,
-        "Taption/UX/Release/KeyboardHideContextClassifier.swift": 1,
-        "Taption/UX/Release/KeyboardNavigationOverlayPolicy.swift": 11,
         "Taption/UX/Release/SubtitleEditModeCoordinator.swift": 7
     ]
 

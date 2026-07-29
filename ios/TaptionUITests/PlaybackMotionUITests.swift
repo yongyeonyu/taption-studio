@@ -461,7 +461,19 @@ final class PlaybackMotionUITests: XCTestCase {
             in: app,
             step: "how-to-filter-trailing-trim-shorten"
         )
-        let originalX = trailingHandle.frame.midX
+        // D-3 (663): every decisive handle-frame read leaves a join record so
+        // a stale-resident-page frame is attributable against the app JSONL.
+        let beforeDragSnapshot = captureHandleQuerySnapshot(
+            trailingHandle,
+            identifier: "handle.nle_clip.\(clipID).trailing.trim",
+            label: "before_drag"
+        )
+        attachHandleQueryJoinTrail(
+            [beforeDragSnapshot],
+            in: app,
+            name: "how-to-filter-trailing-trim-shorten-handle-join"
+        )
+        let originalX = beforeDragSnapshot.midX
         attach(XCUIScreen.main.screenshot(), named: "how-to-filter-trim-before")
 
         // The source clip already spans the complete media. Start from the
@@ -481,7 +493,8 @@ final class PlaybackMotionUITests: XCTestCase {
             identifier: "handle.nle_clip.\(clipID).trailing.trim",
             differingFrom: originalX,
             minimumDelta: 20,
-            timeout: 8
+            timeout: 8,
+            step: "how-to-filter-trailing-trim-shorten"
         )
         attach(XCUIScreen.main.screenshot(), named: "how-to-filter-trim-shortened")
 
@@ -513,7 +526,8 @@ final class PlaybackMotionUITests: XCTestCase {
             identifier: "handle.nle_clip.\(clipID).trailing.trim",
             approaching: originalX,
             tolerance: 4,
-            timeout: 8
+            timeout: 8,
+            step: "how-to-filter-trailing-trim-restore"
         )
         attach(XCUIScreen.main.screenshot(), named: "how-to-filter-trim-restored")
 
@@ -693,7 +707,18 @@ final class PlaybackMotionUITests: XCTestCase {
         let trailingHandleIdentifier = "handle.nle_clip.\(selectedClipID).trailing.trim"
         let trailingHandle = app.descendants(matching: .any)[trailingHandleIdentifier].firstMatch
         XCTAssertTrue(trailingHandle.waitForExistence(timeout: 8), "Missing highlighted clip trailing arrow")
-        let initialBoundaryX = trailingHandle.frame.midX
+        // D-3 (663): join record for the pre-drag boundary read.
+        let copyCutBeforeSnapshot = captureHandleQuerySnapshot(
+            trailingHandle,
+            identifier: trailingHandleIdentifier,
+            label: "before_drag"
+        )
+        attachHandleQueryJoinTrail(
+            [copyCutBeforeSnapshot],
+            in: app,
+            name: "how-to-filter-copy-cut-trim-handle-join"
+        )
+        let initialBoundaryX = copyCutBeforeSnapshot.midX
         attach(XCUIScreen.main.screenshot(), named: "how-to-filter-copy-cut-before-trim")
 
         let trimStart = trailingHandle.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
@@ -708,7 +733,8 @@ final class PlaybackMotionUITests: XCTestCase {
             identifier: trailingHandleIdentifier,
             differingFrom: initialBoundaryX,
             minimumDelta: 20,
-            timeout: 8
+            timeout: 8,
+            step: "how-to-filter-copy-cut-trim"
         )
         XCTAssertNotNil(
             shortenedBoundaryX,
@@ -1023,21 +1049,48 @@ final class PlaybackMotionUITests: XCTestCase {
         return Int(text[range].filter(\.isNumber))
     }
 
+    /// D-3 (663): every poll decides from a `TaptionHandleQuerySnapshot`, and
+    /// the changed observations are attached as a timestamp-bracketed join
+    /// trail so a stale resident-page frame can be adjudicated against the app
+    /// JSONL.
     private func waitForTrimHandleX(
         in app: XCUIApplication,
         identifier: String,
         differingFrom baseline: CGFloat,
         minimumDelta: CGFloat,
-        timeout: TimeInterval
+        timeout: TimeInterval,
+        step: String
     ) -> CGFloat? {
+        var joinTrail: [TaptionHandleQuerySnapshot] = []
+        defer {
+            attachHandleQueryJoinTrail(
+                joinTrail,
+                in: app,
+                name: "\(step)-trim-handle-x-join"
+            )
+        }
         let deadline = Date().addingTimeInterval(timeout)
+        var pollIndex = 0
         while Date() < deadline {
             let handle = app.descendants(matching: .any)[identifier].firstMatch
-            if handle.exists, abs(handle.frame.midX - baseline) >= minimumDelta {
-                return handle.frame.midX
+            let snapshot = captureHandleQuerySnapshot(
+                handle,
+                identifier: identifier,
+                label: "poll[\(pollIndex)]"
+            )
+            pollIndex += 1
+            recordHandleObservationIfChanged(snapshot, into: &joinTrail)
+            if snapshot.exists, abs(snapshot.midX - baseline) >= minimumDelta {
+                appendTerminalHandleObservation(snapshot, into: &joinTrail)
+                return snapshot.midX
             }
             RunLoop.current.run(until: Date().addingTimeInterval(0.05))
         }
+        let handle = app.descendants(matching: .any)[identifier].firstMatch
+        appendTerminalHandleObservation(
+            captureHandleQuerySnapshot(handle, identifier: identifier, label: "timeout"),
+            into: &joinTrail
+        )
         return nil
     }
 
@@ -1061,16 +1114,42 @@ final class PlaybackMotionUITests: XCTestCase {
             app.descendants(matching: .any)[handleIdentifier].firstMatch
         }
 
+        // D-3 (663): every handle-frame read below is captured as a
+        // timestamp-bracketed join snapshot and DECIDED from that same
+        // snapshot, so the attached trail is exactly the evidence the
+        // viewport decisions ran on.
+        var joinTrail: [TaptionHandleQuerySnapshot] = []
+        func recordedSnapshot(_ label: String, of element: XCUIElement) -> TaptionHandleQuerySnapshot {
+            let snapshot = captureHandleQuerySnapshot(
+                element,
+                identifier: handleIdentifier,
+                label: label
+            )
+            joinTrail.append(snapshot)
+            return snapshot
+        }
+        func attachAlignmentJoinTrail() {
+            attachHandleQueryJoinTrail(
+                joinTrail,
+                in: app,
+                name: "\(step)-handle-viewport-alignment-join"
+            )
+        }
+
         var handle = freshHandle()
-        if elementCenterIsInsideViewport(handle, app: app) { return handle }
+        let initialSnapshot = recordedSnapshot("before_alignment", of: handle)
+        if snapshotCenterIsInsideViewport(initialSnapshot, app: app) {
+            attachAlignmentJoinTrail()
+            return handle
+        }
 
         var attempts: [String] = [
             "before_alignment="
-                + (handle.exists ? NSCoder.string(for: handle.frame) : "missing")
+                + (initialSnapshot.exists ? NSCoder.string(for: initialSnapshot.frame) : "missing")
         ]
         let globalCanvas = app.descendants(matching: .any)["panel.global_canvas"].firstMatch
-        let seekForward = !handle.exists
-            || handle.frame.midX >= app.frame.midX
+        let seekForward = !initialSnapshot.exists
+            || initialSnapshot.midX >= app.frame.midX
         let seekFractions: [CGFloat] = seekForward
             ? [0.92, 0.97, 0.995]
             : [0.08, 0.03, 0.005]
@@ -1091,15 +1170,17 @@ final class PlaybackMotionUITests: XCTestCase {
             seekStart.press(forDuration: 0.05, thenDragTo: seekEnd)
             RunLoop.current.run(until: Date().addingTimeInterval(0.6))
             handle = freshHandle()
+            let snapshot = recordedSnapshot("seek[\(index)]", of: handle)
             attempts.append(
                 "seek[\(index)] canvas_dx=\(fraction) handle_frame="
-                    + (handle.exists ? NSCoder.string(for: handle.frame) : "missing")
+                    + (snapshot.exists ? NSCoder.string(for: snapshot.frame) : "missing")
             )
-            if elementCenterIsInsideViewport(handle, app: app) {
+            if snapshotCenterIsInsideViewport(snapshot, app: app) {
                 let attachment = XCTAttachment(string: attempts.joined(separator: "\n"))
                 attachment.name = "\(step)-handle-viewport-alignment"
                 attachment.lifetime = .keepAlways
                 add(attachment)
+                attachAlignmentJoinTrail()
                 return handle
             }
         }
@@ -1111,7 +1192,7 @@ final class PlaybackMotionUITests: XCTestCase {
         // guarantee.
         let cutJump = app.buttons[seekForward ? "button.video.nextCut" : "button.video.prevCut"]
             .firstMatch
-        for jump in 1...2 where !elementCenterIsInsideViewport(handle, app: app) {
+        for jump in 1...2 {
             guard cutJump.exists, cutJump.isEnabled else {
                 attempts.append("cut_jump[\(jump)]: transport_unavailable")
                 break
@@ -1123,19 +1204,22 @@ final class PlaybackMotionUITests: XCTestCase {
             }
             RunLoop.current.run(until: Date().addingTimeInterval(0.6))
             handle = freshHandle()
+            let snapshot = recordedSnapshot("cut_jump[\(jump)]", of: handle)
             attempts.append(
                 "cut_jump[\(jump)] handle_frame="
-                    + (handle.exists ? NSCoder.string(for: handle.frame) : "missing")
+                    + (snapshot.exists ? NSCoder.string(for: snapshot.frame) : "missing")
             )
-            if elementCenterIsInsideViewport(handle, app: app) {
+            if snapshotCenterIsInsideViewport(snapshot, app: app) {
                 let attachment = XCTAttachment(string: attempts.joined(separator: "\n"))
                 attachment.name = "\(step)-handle-viewport-alignment"
                 attachment.lifetime = .keepAlways
                 add(attachment)
+                attachAlignmentJoinTrail()
                 return handle
             }
         }
 
+        attachAlignmentJoinTrail()
         let window = app.windows.firstMatch
         XCTFail(
             "\(step): trim handle never entered the viewport, so no valid "
@@ -1201,16 +1285,39 @@ final class PlaybackMotionUITests: XCTestCase {
         identifier: String,
         approaching target: CGFloat,
         tolerance: CGFloat,
-        timeout: TimeInterval
+        timeout: TimeInterval,
+        step: String
     ) -> CGFloat? {
+        var joinTrail: [TaptionHandleQuerySnapshot] = []
+        defer {
+            attachHandleQueryJoinTrail(
+                joinTrail,
+                in: app,
+                name: "\(step)-trim-handle-x-join"
+            )
+        }
         let deadline = Date().addingTimeInterval(timeout)
+        var pollIndex = 0
         while Date() < deadline {
             let handle = app.descendants(matching: .any)[identifier].firstMatch
-            if handle.exists, abs(handle.frame.midX - target) <= tolerance {
-                return handle.frame.midX
+            let snapshot = captureHandleQuerySnapshot(
+                handle,
+                identifier: identifier,
+                label: "poll[\(pollIndex)]"
+            )
+            pollIndex += 1
+            recordHandleObservationIfChanged(snapshot, into: &joinTrail)
+            if snapshot.exists, abs(snapshot.midX - target) <= tolerance {
+                appendTerminalHandleObservation(snapshot, into: &joinTrail)
+                return snapshot.midX
             }
             RunLoop.current.run(until: Date().addingTimeInterval(0.05))
         }
+        let handle = app.descendants(matching: .any)[identifier].firstMatch
+        appendTerminalHandleObservation(
+            captureHandleQuerySnapshot(handle, identifier: identifier, label: "timeout"),
+            into: &joinTrail
+        )
         return nil
     }
 

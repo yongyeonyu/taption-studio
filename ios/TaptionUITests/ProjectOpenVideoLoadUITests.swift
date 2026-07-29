@@ -604,11 +604,26 @@ final class ProjectOpenVideoLoadUITests: XCTestCase {
         // strip when the handle still resolves off screen.
         var handle = subtitleBoundaryEndHandle(in: app)
         _ = handle.waitForExistence(timeout: 6)
+        // D-3 (663): every boundary-handle frame read below is captured as a
+        // timestamp-bracketed join snapshot and DECIDED from that snapshot, so
+        // a stale resident-page frame is attributable against the app JSONL
+        // (see the join contract in XCUITestSystemDialogHandling.swift).
+        var joinTrail: [TaptionHandleQuerySnapshot] = []
+        func recordedBoundarySnapshot(_ label: String) -> TaptionHandleQuerySnapshot {
+            let snapshot = captureHandleQuerySnapshot(
+                handle,
+                identifier: "handle.diamond.end|handle.subtitle_arrow.end",
+                label: label
+            )
+            joinTrail.append(snapshot)
+            return snapshot
+        }
+        var handleSnapshot = recordedBoundarySnapshot("restored_handle")
         var alignmentAudit: [String] = [
             "restored_handle="
-                + (handle.exists ? NSCoder.string(for: handle.frame) : "missing")
+                + (handleSnapshot.exists ? NSCoder.string(for: handleSnapshot.frame) : "missing")
         ]
-        if !elementCenterIsInsideViewport(handle, app: app) {
+        if !snapshotCenterIsInsideViewport(handleSnapshot, app: app) {
             let viewport = app.frame.insetBy(dx: 8, dy: 8)
             let tiles = app.descendants(matching: .any)
                 .matching(NSPredicate(format: "identifier BEGINSWITH %@", "tile.subtitle_segment."))
@@ -629,17 +644,18 @@ final class ProjectOpenVideoLoadUITests: XCTestCase {
                 tile.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
                 RunLoop.current.run(until: Date().addingTimeInterval(0.4))
                 handle = subtitleBoundaryEndHandle(in: app)
+                handleSnapshot = recordedBoundarySnapshot("tile_tap[\(index)]")
                 alignmentAudit.append(
                     "tile_tap[\(index)] tile=\(NSCoder.string(for: tile.frame)) handle="
-                        + (handle.exists ? NSCoder.string(for: handle.frame) : "missing")
+                        + (handleSnapshot.exists ? NSCoder.string(for: handleSnapshot.frame) : "missing")
                 )
-                if elementCenterIsInsideViewport(handle, app: app) { break }
+                if snapshotCenterIsInsideViewport(handleSnapshot, app: app) { break }
             }
         }
         // Scroll alignment: the strip viewport follows the playhead, so a
         // bounded global-canvas seek toward the handle's side pulls an
         // off-screen handle into view without touching zoom.
-        if handle.exists, !elementCenterIsInsideViewport(handle, app: app) {
+        if handleSnapshot.exists, !snapshotCenterIsInsideViewport(handleSnapshot, app: app) {
             for nudge in 1...3 {
                 guard let liveState = parseTimelineFrameState(
                     String(describing: editorReady.value)
@@ -648,7 +664,7 @@ final class ProjectOpenVideoLoadUITests: XCTestCase {
                     break
                 }
                 let fraction = Double(liveState.current) / Double(liveState.total)
-                let direction: Double = handle.frame.midX >= app.frame.midX ? 1 : -1
+                let direction: Double = handleSnapshot.midX >= app.frame.midX ? 1 : -1
                 let target = CGFloat(
                     min(0.99, max(0.01, fraction + direction * 0.05 * Double(nudge)))
                 )
@@ -664,11 +680,12 @@ final class ProjectOpenVideoLoadUITests: XCTestCase {
                 seekStart.press(forDuration: 0.05, thenDragTo: seekEnd)
                 RunLoop.current.run(until: Date().addingTimeInterval(0.6))
                 handle = subtitleBoundaryEndHandle(in: app)
+                handleSnapshot = recordedBoundarySnapshot("nudge[\(nudge)]")
                 alignmentAudit.append(
                     "nudge[\(nudge)] canvas_dx=\(target) handle="
-                        + (handle.exists ? NSCoder.string(for: handle.frame) : "missing")
+                        + (handleSnapshot.exists ? NSCoder.string(for: handleSnapshot.frame) : "missing")
                 )
-                if elementCenterIsInsideViewport(handle, app: app) { break }
+                if snapshotCenterIsInsideViewport(handleSnapshot, app: app) { break }
             }
         }
         let alignmentAttachment = XCTAttachment(
@@ -677,6 +694,15 @@ final class ProjectOpenVideoLoadUITests: XCTestCase {
         alignmentAttachment.name = "how-to-retime-handle-viewport-alignment"
         alignmentAttachment.lifetime = .keepAlways
         add(alignmentAttachment)
+        // Attach the alignment-phase join trail BEFORE the asserts below so
+        // the evidence survives a continueAfterFailure=false abort; the
+        // drag-phase queries start a fresh trail.
+        attachHandleQueryJoinTrail(
+            joinTrail,
+            in: app,
+            name: "how-to-retime-handle-alignment-join"
+        )
+        joinTrail.removeAll()
 
         XCTAssertTrue(
             handle.waitForExistence(timeout: 8),
@@ -684,14 +710,20 @@ final class ProjectOpenVideoLoadUITests: XCTestCase {
                 + "(handle.diamond.end / handle.subtitle_arrow.end); "
                 + alignmentAudit.joined(separator: " | ")
         )
-        if !elementCenterIsInsideViewport(handle, app: app) {
+        handleSnapshot = recordedBoundarySnapshot("before_drag")
+        if !snapshotCenterIsInsideViewport(handleSnapshot, app: app) {
+            attachHandleQueryJoinTrail(
+                joinTrail,
+                in: app,
+                name: "how-to-retime-handle-drag-join"
+            )
             let window = app.windows.firstMatch
             XCTFail(
                 "how-to-retime-boundary-handle: handle never entered the "
                     + "viewport, so no valid activation point exists; if the "
                     + "frame below is inside the app rect this is a PRODUCT "
                     + "accessibility-placement defect. "
-                    + "frame=" + (handle.exists ? NSCoder.string(for: handle.frame) : "missing") + " "
+                    + "frame=" + (handleSnapshot.exists ? NSCoder.string(for: handleSnapshot.frame) : "missing") + " "
                     + "appFrame=\(NSCoder.string(for: app.frame)) "
                     + "windowFrame=\(NSCoder.string(for: window.exists ? window.frame : app.frame)) "
                     + alignmentAudit.joined(separator: " | ")
@@ -699,7 +731,7 @@ final class ProjectOpenVideoLoadUITests: XCTestCase {
         }
         assertDragPrecondition(handle, in: app, step: "how-to-retime-boundary-handle")
 
-        let beforeHandleFrame = handle.frame
+        let beforeHandleFrame = handleSnapshot.frame
         let beforeState = try XCTUnwrap(
             parseTimelineFrameState(String(describing: editorReady.value)),
             "Frame state disappeared before the retime drag"
@@ -721,17 +753,39 @@ final class ProjectOpenVideoLoadUITests: XCTestCase {
         )
         let releasedUptime = ProcessInfo.processInfo.systemUptime
 
-        var movedFrame = subtitleBoundaryEndHandle(in: app).frame
+        // D-3 (663): the post-release settle poll is where a resident page
+        // lagging the live offset would surface as a stale/jumping frame, so
+        // every changed observation is recorded with its query bracket.
+        handle = subtitleBoundaryEndHandle(in: app)
+        let firstPostDragSnapshot = recordedBoundarySnapshot("post_drag[0]")
+        var movedFrame = firstPostDragSnapshot.exists
+            ? firstPostDragSnapshot.frame
+            : beforeHandleFrame
         let moveDeadline = Date().addingTimeInterval(6)
+        var postDragPollIndex = 1
         while Date() < moveDeadline {
-            let refreshed = subtitleBoundaryEndHandle(in: app)
+            let refreshed = captureHandleQuerySnapshot(
+                subtitleBoundaryEndHandle(in: app),
+                identifier: "handle.diamond.end|handle.subtitle_arrow.end",
+                label: "post_drag[\(postDragPollIndex)]"
+            )
+            postDragPollIndex += 1
+            recordHandleObservationIfChanged(refreshed, into: &joinTrail)
             if refreshed.exists {
                 movedFrame = refreshed.frame
-                if abs(movedFrame.midX - beforeHandleFrame.midX) > 2 { break }
+                if abs(movedFrame.midX - beforeHandleFrame.midX) > 2 {
+                    appendTerminalHandleObservation(refreshed, into: &joinTrail)
+                    break
+                }
             }
             RunLoop.current.run(until: Date().addingTimeInterval(0.05))
         }
         let settledAt = isoFormatter.string(from: Date())
+        attachHandleQueryJoinTrail(
+            joinTrail,
+            in: app,
+            name: "how-to-retime-handle-drag-join"
+        )
 
         XCTAssertGreaterThan(
             abs(movedFrame.midX - beforeHandleFrame.midX),

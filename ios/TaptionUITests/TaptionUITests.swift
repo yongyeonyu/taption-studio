@@ -4253,6 +4253,139 @@ final class TaptionUITests: XCTestCase {
         XCTAssertEqual(app.state, .runningForeground, "App terminated while opening Display settings")
     }
 
+    /// 663 4-B: the white-mode gate stayed permanently unverifiable because no
+    /// lane ever performed a REAL Settings→Theme switch. This lane drives the
+    /// product's own accent-theme picker to a light-appearance theme
+    /// (arctic-blue), returns to the editor, captures the `white-mode-*`
+    /// stills the handoff protocol consumes, and restores the pre-test theme
+    /// in a teardown block so later lanes never inherit white chrome — even
+    /// when an assertion aborts this lane midway.
+    @MainActor
+    func testWhiteModeThemeSwitchCapturesEditorStills() throws {
+        let app = usesPhysicalDeviceStagedFixture
+            ? launchAppWithStagedTrackpadFixture()
+            : launchAppWithLocalFixture()
+        XCTAssertTrue(
+            app.descendants(matching: .any)["screen.editor"].waitForExistence(timeout: 20),
+            "Missing screen.editor before the white-mode theme switch"
+        )
+
+        func openDisplaySettings() {
+            let settingsButton = app.buttons[settingsTitle].firstMatch
+            XCTAssertTrue(settingsButton.waitForExistence(timeout: 12), "Missing Settings button")
+            settingsButton.tap()
+            let settingsPanel = app.descendants(matching: .any)["panel.settings"].firstMatch
+            XCTAssertTrue(settingsPanel.waitForExistence(timeout: 5), "Settings popup did not open")
+            let displayCategory = app.buttons["button.settings.category.display"].firstMatch
+            XCTAssertTrue(displayCategory.waitForExistence(timeout: 3), "Missing Display settings category")
+            displayCategory.tap()
+            XCTAssertTrue(
+                app.descendants(matching: .any)["picker.settings.accent_theme"].firstMatch
+                    .waitForExistence(timeout: 5),
+                "Missing accent theme picker in Display settings"
+            )
+        }
+
+        func dismissSettings() {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.04, dy: 0.08)).tap()
+            _ = app.descendants(matching: .any)["panel.settings"].firstMatch
+                .waitForNonExistence(timeout: 3)
+        }
+
+        func attachWhiteModeStill(_ name: String) {
+            let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+            attachment.name = name
+            attachment.lifetime = .keepAlways
+            add(attachment)
+        }
+
+        func selectedThemeSwatchIdentifier() -> String? {
+            app.buttons
+                .matching(
+                    NSPredicate(
+                        format: "identifier BEGINSWITH %@",
+                        "button.settings.accent_theme."
+                    )
+                )
+                .allElementsBoundByIndex
+                .first(where: { $0.exists && $0.isSelected })?
+                .identifier
+        }
+
+        func selectTheme(identifier: String, step: String) {
+            let swatch = app.buttons[identifier].firstMatch
+            XCTAssertTrue(swatch.waitForExistence(timeout: 5), "\(step): missing theme swatch \(identifier)")
+            swatch.tap()
+            let outcome = waitForHarnessCondition(timeout: 5) {
+                swatch.isSelected
+            }
+            XCTAssertTrue(outcome.satisfied, "\(step): \(identifier) did not become the selected theme")
+        }
+
+        openDisplaySettings()
+        let originalThemeIdentifier = try XCTUnwrap(
+            selectedThemeSwatchIdentifier(),
+            "No accent theme swatch reports isSelected; cannot restore the owner's theme afterwards"
+        )
+        // Restore runs in teardown so continueAfterFailure=false aborts still
+        // put the original theme back before the next lane launches.
+        addTeardownBlock { @MainActor [self] in
+            guard app.state == .runningForeground else { return }
+            let alreadySelected = app.buttons[originalThemeIdentifier].firstMatch
+            if alreadySelected.exists && alreadySelected.isSelected {
+                return
+            }
+            if !app.descendants(matching: .any)["picker.settings.accent_theme"].firstMatch.exists {
+                let settingsButton = app.buttons[self.settingsTitle].firstMatch
+                guard settingsButton.waitForExistence(timeout: 8) else { return }
+                settingsButton.tap()
+                let displayCategory = app.buttons["button.settings.category.display"].firstMatch
+                guard displayCategory.waitForExistence(timeout: 5) else { return }
+                displayCategory.tap()
+            }
+            let swatch = app.buttons[originalThemeIdentifier].firstMatch
+            if swatch.waitForExistence(timeout: 5) {
+                swatch.tap()
+                _ = self.waitForHarnessCondition(timeout: 5) { swatch.isSelected }
+            }
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.04, dy: 0.08)).tap()
+        }
+
+        let whiteThemeIdentifier = "button.settings.accent_theme.arctic-blue"
+        selectTheme(identifier: whiteThemeIdentifier, step: "white-mode-switch")
+        attachWhiteModeStill("white-mode-accent-theme-picker")
+        dismissSettings()
+
+        XCTAssertTrue(
+            app.descendants(matching: .any)["screen.editor"].waitForExistence(timeout: 5),
+            "Editor did not return to front after the white-mode switch"
+        )
+        RunLoop.current.run(until: Date().addingTimeInterval(0.6))
+        attachWhiteModeStill("white-mode-normal-timeline")
+
+        // Second still with the subtitle editor panel in frame (4-B wants the
+        // white chrome judged on the editing surfaces, not just the timeline).
+        if app.descendants(matching: .any)["panel.subtitle_editor"].firstMatch.exists {
+            attachWhiteModeStill("white-mode-subtitle-editor")
+        }
+
+        // Prove the switch is the live setting (not merely a still): reopen
+        // Display settings and require the white swatch to stay selected.
+        openDisplaySettings()
+        let liveSelection = selectedThemeSwatchIdentifier()
+        XCTAssertEqual(
+            liveSelection,
+            whiteThemeIdentifier,
+            "White theme did not persist as the live selection after returning to the editor"
+        )
+        selectTheme(identifier: originalThemeIdentifier, step: "white-mode-restore")
+        dismissSettings()
+        XCTAssertTrue(
+            app.descendants(matching: .any)["screen.editor"].waitForExistence(timeout: 5),
+            "Editor did not return to front after restoring the original theme"
+        )
+    }
+
     /// DEX-104 / KPD-083 device proof: with the env-gated model-storage
     /// fixture the app fabricates two tiny installed models (Small selected,
     /// Large unused) without any network download, then this test drives the
@@ -7321,7 +7454,7 @@ final class TaptionUITests: XCTestCase {
             app,
             step: "physical-system-keyboard-hide-precondition"
         )
-        let activeTextInput = app.textViews
+        let subtitleFieldQuery = app.textViews
             .matching(
                 NSPredicate(
                     format: "identifier BEGINSWITH %@ OR identifier BEGINSWITH %@",
@@ -7329,11 +7462,40 @@ final class TaptionUITests: XCTestCase {
                     "field.subtitle_segment_text."
                 )
             )
+        let focusedSubtitleField = subtitleFieldQuery
             .matching(NSPredicate(format: "hasKeyboardFocus == true"))
             .firstMatch
+        let anySubtitleField = subtitleFieldQuery.firstMatch
+        // 663 device adjudication (handoff 01.06.31-663): a live editing
+        // session can report keyboard focus on the ROW wrapper
+        // (row.subtitle_segment.N) while the field element
+        // (field.subtitle_timeline_text.N) exists WITHOUT hasKeyboardFocus.
+        // Accept either focus shape — but the visible keyboard plus an
+        // existing subtitle field stay REQUIRED, so a torn-down session can
+        // never false-pass this precondition.
+        let anyKeyboardFocusedElement = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "hasKeyboardFocus == true"))
+            .firstMatch
+        let focusOutcome = waitForHarnessCondition(timeout: 20) {
+            app.keyboards.firstMatch.exists
+                && anySubtitleField.exists
+                && (focusedSubtitleField.exists || anyKeyboardFocusedElement.exists)
+        }
+        let focusEvidence = [
+            "keyboard_visible=\(app.keyboards.firstMatch.exists)",
+            "focused_subtitle_field=\(focusedSubtitleField.exists)",
+            "any_subtitle_field="
+                + (anySubtitleField.exists ? anySubtitleField.identifier : "missing"),
+            "keyboard_focused_element="
+                + (anyKeyboardFocusedElement.exists ? anyKeyboardFocusedElement.identifier : "missing")
+        ].joined(separator: " ")
+        let focusAttachment = XCTAttachment(string: focusEvidence)
+        focusAttachment.name = "physical-system-keyboard-hide-focus-shape"
+        focusAttachment.lifetime = .keepAlways
+        add(focusAttachment)
         XCTAssertTrue(
-            activeTextInput.waitForExistence(timeout: 20),
-            "Missing focused subtitle text input before explicit system hide"
+            focusOutcome.satisfied,
+            "Missing focused subtitle text input before explicit system hide; \(focusEvidence)"
         )
 
         let hideButton = keyboardHideButton(app)
@@ -7347,7 +7509,7 @@ final class TaptionUITests: XCTestCase {
             "One system hide-button tap must dismiss the software keyboard"
         )
         XCTAssertTrue(
-            activeTextInput.waitForNonExistence(timeout: 3),
+            anySubtitleField.waitForNonExistence(timeout: 3),
             "One system hide-button tap must exit the subtitle editing surface"
         )
         RunLoop.current.run(until: Date().addingTimeInterval(1.2))
@@ -8287,9 +8449,37 @@ final class TaptionUITests: XCTestCase {
             let candidates = app.staticTexts
                 .matching(NSPredicate(format: "label CONTAINS[c] %@", "Beta"))
                 .allElementsBoundByIndex
+            // 663 device audit (handoff 01.06.31-663, xcui-keyboard): with the
+            // software keyboard up the panel shrinks to ~two rows
+            // (panel_frame={{0, 399}, {410, 96}}), the only staticText
+            // candidates were the editing row's own text and the 62pt-wide
+            // video-overlay text at y=546.75 — whose center IS outside the
+            // panel, so the rect math held and the search still ended at zero.
+            // The visible non-editing row exists, but accessibility flattens
+            // its wrapper (row.subtitle_segment.N carries the text as its
+            // label/value; no separate staticText). Scan the row wrappers as a
+            // SECOND candidate source with the same panel/center gates, and
+            // keep every coordinate in the audit so a repeat failure stays
+            // decidable from the log.
+            let rowCandidateQuery = app.otherElements
+                .matching(
+                    NSPredicate(
+                        format: "identifier BEGINSWITH %@",
+                        "row.subtitle_segment."
+                    )
+                )
+            let rowCandidates = rowCandidateQuery.allElementsBoundByIndex
+            // `hasKeyboardFocus` is an accessibility attribute reachable only
+            // through a predicate, so resolve the focused row's identifier
+            // once per scan instead of asking each element.
+            let focusedRow = rowCandidateQuery
+                .matching(NSPredicate(format: "hasKeyboardFocus == true"))
+                .firstMatch
+            let focusedRowIdentifier = focusedRow.exists ? focusedRow.identifier : ""
             var audit: [String] = [
                 "editing_text=\"\(currentTextValue)\"",
                 "candidate_count=\(candidates.count)",
+                "row_candidate_count=\(rowCandidates.count)",
                 "panel_frame=\(NSCoder.string(for: panelFrame))"
             ]
             for (index, candidate) in candidates.enumerated() {
@@ -8325,6 +8515,56 @@ final class TaptionUITests: XCTestCase {
                         + NSCoder.string(for: frame)
                 )
                 return (candidate, audit.joined(separator: "\n"))
+            }
+            for (index, row) in rowCandidates.enumerated() {
+                guard row.exists else {
+                    audit.append("row_candidate[\(index)]: excluded=vanished")
+                    continue
+                }
+                let identifier = row.identifier
+                let rowText = (row.value as? String) ?? row.label
+                let frame = row.frame
+                if frame.width <= 1 || frame.height <= 1 {
+                    audit.append(
+                        "row_candidate[\(index)] \(identifier): excluded=degenerate_frame "
+                            + NSCoder.string(for: frame)
+                    )
+                    continue
+                }
+                guard rowText.range(of: "Beta", options: .caseInsensitive) != nil else {
+                    audit.append(
+                        "row_candidate[\(index)] \(identifier): excluded=non_fixture_text "
+                            + "text=\"\(rowText)\""
+                    )
+                    continue
+                }
+                if !focusedRowIdentifier.isEmpty && identifier == focusedRowIdentifier {
+                    audit.append(
+                        "row_candidate[\(index)] \(identifier): excluded=owns_keyboard_focus"
+                    )
+                    continue
+                }
+                if rowText.caseInsensitiveCompare(currentTextValue) == .orderedSame {
+                    audit.append(
+                        "row_candidate[\(index)] \(identifier): excluded=equals_editing_text"
+                    )
+                    continue
+                }
+                let center = CGPoint(x: frame.midX, y: frame.midY)
+                guard panelFrame.contains(center) else {
+                    audit.append(
+                        "row_candidate[\(index)] \(identifier): excluded=center_outside_panel "
+                            + "frame=" + NSCoder.string(for: frame)
+                            + " center=(\(Int(center.x)),\(Int(center.y)))"
+                    )
+                    continue
+                }
+                audit.append(
+                    "row_candidate[\(index)] \(identifier) \"\(rowText)\": accepted frame="
+                        + NSCoder.string(for: frame)
+                        + " center=(\(Int(center.x)),\(Int(center.y)))"
+                )
+                return (row, audit.joined(separator: "\n"))
             }
             return (nil, audit.joined(separator: "\n"))
         }

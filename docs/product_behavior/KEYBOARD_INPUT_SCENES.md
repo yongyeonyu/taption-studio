@@ -59,7 +59,7 @@ HW 연결 시 소프트KB 금지는 **자막 편집 입력(에디터 행·타임
 
 | # | 항목 | 핵심 지점 | 상태 |
 |---|---|---|---|
-| K1 | `EditorInputScenePolicy` 신설 (4씬 규칙 테이블 + 테스트) | `ios/Taption/UX/Release/` 신규 | ✅ |
+| K1 | `EditorInputScenePolicy` 신설 (4씬 규칙 테이블 + 테스트) | `ios/Taption/Core/Engine/Policy/` (C-1 이관, 원 신설은 `UX/Release/`) | ✅ |
 | K2 | Enter=저장+완전 종료 (ESC와 대칭) | `SubtitleEditorRowComponents.swift:104`, `SegmentTimelineBlockView.swift:568` — blur-only를 commit+dismiss 경로로 | ✅ |
 | K3 | 소프트KB 억제 심 (커서-온리) | `SubtitleMultilineUITextView`에 `inputView` override + `reloadInputViews()`; HW 연결이면 빈 뷰 | ✅ |
 | K4 | 합성 키보드높이 320 강제의 HW 게이트 | `EditorCanvasView+Keyboard.swift` 6개 지점(508,548,694,898,953,1477) `simulatedKeyboardHeight` | ✅ |

@@ -296,3 +296,192 @@ extension XCTestCase {
         )
     }
 }
+
+// MARK: - Handle-query join records (663 / D-3 stale resident page adjudication)
+
+/// 663 adjudication material: trim/retime handles intermittently report XCUI
+/// frames far outside the screen (e.g. midX = -5481.5). The suspected
+/// mechanism is NOT an AX coordinate-transform defect but a retained lane's
+/// resident page whose materialized offset lags the live content offset while
+/// a physical gesture holds the re-materialization gate closed. Deciding
+/// between the two requires joining the HARNESS side (when exactly a handle
+/// frame was read, and what it said) against the app's AutomationLogger JSONL.
+///
+/// Join contract (harness attachments only — no product change):
+///   * `query_started_at` / `query_returned_at` are device wall clock in the
+///     exact `ISO8601DateFormatter` `.withInternetDateTime` +
+///     `.withFractionalSeconds` format `AutomationLogger` writes into every
+///     record's `timestamp` field. The UI-test runner executes ON the device,
+///     so both processes share one clock. An `element.frame` read is an AX
+///     round-trip, so the two stamps BRACKET the AX snapshot: any app record
+///     ordered against the bracket is unambiguously before/inside/after the
+///     harness read.
+///   * `query_started_uptime_s` / `query_returned_uptime_s` mirror
+///     `ProcessInfo.systemUptime` for app fields derived from uptime
+///     (`lane_ages_ms`, `settle_materialization_ms`).
+///   * `frame` / `center` are the handle's XCUI screen-space geometry;
+///     the trail header's `app_frame` / `window_frame` are the screen rects it
+///     was judged against.
+///
+/// Reading guide against existing app events (no new product fields needed):
+///   * `timeline_engine_profile_sample` — `content_offset_x`,
+///     `playhead_screen_x`: the LIVE offset domain at the bracket instant.
+///     A stale resident page shows as a handle center displaced from the
+///     expected screen X by roughly the offset the live domain moved since the
+///     lane's page last materialized.
+///   * `timeline_drag_surface_frame_sync` — `lane_clock_ids`,
+///     `lane_record_counts`, `lane_ages_ms`, `lane_content_offset_span`,
+///     `mounted_lane_roles`/`missing_lane_roles`: which lane went stale
+///     (frozen record count / nonzero offset span) inside the bracket.
+///   * `timeline_pinch_commit_handoff` / `timeline_pinch_gpu_transform_budget`
+///     — `pending_materialization_count`, `settle_materialization_ms`: whether
+///     a re-materialization was still pending when the harness read the frame.
+struct TaptionHandleQuerySnapshot {
+    let label: String
+    let identifier: String
+    let queryStartedAt: String
+    let queryReturnedAt: String
+    let queryStartedUptimeS: Double
+    let queryReturnedUptimeS: Double
+    let exists: Bool
+    let frame: CGRect
+
+    var midX: CGFloat { frame.midX }
+
+    var record: String {
+        [
+            "handle_query label=\(label)",
+            "id=\(identifier)",
+            "query_started_at=\(queryStartedAt)",
+            "query_returned_at=\(queryReturnedAt)",
+            "query_started_uptime_s=" + String(format: "%.3f", queryStartedUptimeS),
+            "query_returned_uptime_s=" + String(format: "%.3f", queryReturnedUptimeS),
+            "exists=\(exists)",
+            "frame=" + (exists ? NSCoder.string(for: frame) : "missing"),
+            "center=" + (
+                exists
+                    ? String(format: "(%.1f,%.1f)", frame.midX, frame.midY)
+                    : "missing"
+            )
+        ].joined(separator: " ")
+    }
+}
+
+enum TaptionHandleQueryJoinClock {
+    /// Byte-identical format to `AutomationLogger`'s `timestamp` field so a
+    /// reader can sort/merge both streams without reparsing.
+    static let isoFormatter: ISO8601DateFormatter = {
+        let formatter = ISO8601DateFormatter()
+        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        return formatter
+    }()
+
+    /// Changed-observation cap per trail so a long poll cannot bloat the
+    /// result bundle; the terminal observation is always recorded past it.
+    static let trailRecordCap = 40
+}
+
+extension XCTestCase {
+    /// Captures one handle-frame query as a joinable snapshot. Performs the
+    /// SAME `exists` + `frame` reads a caller would have performed inline —
+    /// callers must decide from the returned snapshot instead of re-querying,
+    /// so instrumentation never doubles AX traffic inside a polling loop.
+    func captureHandleQuerySnapshot(
+        _ element: XCUIElement,
+        identifier: String,
+        label: String
+    ) -> TaptionHandleQuerySnapshot {
+        let startedAt = TaptionHandleQueryJoinClock.isoFormatter.string(from: Date())
+        let startedUptime = ProcessInfo.processInfo.systemUptime
+        let exists = element.exists
+        let frame = exists ? element.frame : .null
+        let returnedUptime = ProcessInfo.processInfo.systemUptime
+        let returnedAt = TaptionHandleQueryJoinClock.isoFormatter.string(from: Date())
+        return TaptionHandleQuerySnapshot(
+            label: label,
+            identifier: identifier,
+            queryStartedAt: startedAt,
+            queryReturnedAt: returnedAt,
+            queryStartedUptimeS: startedUptime,
+            queryReturnedUptimeS: returnedUptime,
+            exists: exists,
+            frame: frame
+        )
+    }
+
+    /// Mirror of `elementCenterIsInsideViewport` decided from an
+    /// already-captured snapshot, so the recorded frame and the decided frame
+    /// are the same AX read.
+    func snapshotCenterIsInsideViewport(
+        _ snapshot: TaptionHandleQuerySnapshot,
+        app: XCUIApplication
+    ) -> Bool {
+        guard snapshot.exists else { return false }
+        let frame = snapshot.frame
+        guard frame.origin.x.isFinite, frame.origin.y.isFinite,
+              frame.width > 1, frame.height > 1 else { return false }
+        return app.frame.insetBy(dx: 8, dy: 8).contains(
+            CGPoint(x: frame.midX, y: frame.midY)
+        )
+    }
+
+    /// Records the first observation and any observation that CHANGED
+    /// (existence flip or >0.5 pt of movement), capped by
+    /// `TaptionHandleQueryJoinClock.trailRecordCap` so a long poll's trail is
+    /// proportional to what the AX tree actually reported, not the poll rate.
+    func recordHandleObservationIfChanged(
+        _ snapshot: TaptionHandleQuerySnapshot,
+        into joinTrail: inout [TaptionHandleQuerySnapshot]
+    ) {
+        guard joinTrail.count < TaptionHandleQueryJoinClock.trailRecordCap else { return }
+        guard let previous = joinTrail.last else {
+            joinTrail.append(snapshot)
+            return
+        }
+        let changed = snapshot.exists != previous.exists
+            || (snapshot.exists && previous.exists
+                && abs(snapshot.midX - previous.midX) > 0.5)
+        if changed {
+            joinTrail.append(snapshot)
+        }
+    }
+
+    /// The terminal observation (success or timeout) is always recorded, even
+    /// past the cap, so the trail's last line is the decisive read.
+    func appendTerminalHandleObservation(
+        _ snapshot: TaptionHandleQuerySnapshot,
+        into joinTrail: inout [TaptionHandleQuerySnapshot]
+    ) {
+        if joinTrail.last?.queryStartedAt != snapshot.queryStartedAt
+            || joinTrail.last?.label != snapshot.label {
+            joinTrail.append(snapshot)
+        }
+    }
+
+    /// Attaches an ordered join trail — one header line with the screen rects
+    /// (read once, not per record) followed by one record per query.
+    func attachHandleQueryJoinTrail(
+        _ snapshots: [TaptionHandleQuerySnapshot],
+        in app: XCUIApplication,
+        name: String
+    ) {
+        guard !snapshots.isEmpty else { return }
+        let window = app.windows.firstMatch
+        let appFrame = app.frame
+        let header = [
+            "join_context attached_at="
+                + TaptionHandleQueryJoinClock.isoFormatter.string(from: Date()),
+            "app_frame=\(NSCoder.string(for: appFrame))",
+            "window_frame=\(NSCoder.string(for: window.exists ? window.frame : appFrame))",
+            "join_hint=app AutomationLogger JSONL `timestamp` uses the same "
+                + "ISO8601 fractional format; bracket = "
+                + "[query_started_at, query_returned_at]"
+        ].joined(separator: " ")
+        let attachment = XCTAttachment(
+            string: ([header] + snapshots.map(\.record)).joined(separator: "\n")
+        )
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+}

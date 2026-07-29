@@ -472,6 +472,15 @@ if [[ "$SKIP_MEDIA_COPY" == "1" ]]; then
   printf 'reused_remote_test_dir=%s\n' "$REMOTE_TEST_DIR" >"$STAGING_DIR/reused-remote-test-dir.txt"
 elif [[ "$USE_CURRENT_IPAD_VIDEO" == "1" ]]; then
   printf 'use_current_ipad_video=1\n' >"$STAGING_DIR/test/current-ipad-video-request.txt"
+  # 663 stt-large-default: a fresh install has no current-video reference in
+  # the app container, and the STT lane then died with
+  # current_opened_video_missing BEFORE recognition started. Stage the local
+  # media too (when it exists) so the app's staged-proxy fallback
+  # (BetaDeviceTestRunner.resolveBetaDeviceTestConfiguration) can open it and
+  # still run recognition on a fresh install.
+  if [[ -f "$MEDIA_PATH" ]]; then
+    cp "$MEDIA_PATH" "$STAGING_DIR/test/$MEDIA_FILENAME"
+  fi
 else
   cp "$MEDIA_PATH" "$STAGING_DIR/test/$MEDIA_FILENAME"
 fi

@@ -21,7 +21,12 @@ final class PlayheadSnapInteractionUITests: XCTestCase {
 
         let secondRow = movePlayheadNearCenterAndSelectSecondRow(in: app)
 
-        let endHandle = app.descendants(matching: .any)
+        // Arrow-neighbor suppression (owner-confirmed): on a continuous
+        // fixture most subtitle arrows hide and only the diamond remains, so
+        // hard-requiring the arrow fails that fixture. Same drag proof either
+        // way — use the arrow when it is published, otherwise fall back to
+        // the diamond (mirrors TaptionUITests.subtitleBoundaryEndHandle).
+        let arrowHandle = app.descendants(matching: .any)
             .matching(
                 NSPredicate(
                     format: "identifier == %@ OR label == %@",
@@ -30,7 +35,13 @@ final class PlayheadSnapInteractionUITests: XCTestCase {
                 )
             )
             .firstMatch
-        XCTAssertTrue(endHandle.waitForExistence(timeout: 5), "Missing end segment arrow handle")
+        let endHandle = arrowHandle.waitForExistence(timeout: 2)
+            ? arrowHandle
+            : app.descendants(matching: .any)["handle.diamond.end"].firstMatch
+        XCTAssertTrue(
+            endHandle.waitForExistence(timeout: 5),
+            "Missing end subtitle boundary handle (handle.subtitle_arrow.end / handle.diamond.end)"
+        )
 
         let snapTarget = secondRow.coordinate(withNormalizedOffset: CGVector(dx: 0.52, dy: 0.52))
         let handleOrigin = endHandle.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))

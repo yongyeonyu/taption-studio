@@ -163,6 +163,41 @@ class BetaDeviceTestNLEFlagsTests(unittest.TestCase):
         )
         self.assertEqual(completed.returncode, 2, completed.stdout + completed.stderr)
 
+    def test_metal_present_mode_vocabulary_gates_before_device_work(self) -> None:
+        # Mode A/B automation: AISS_METAL_PRESENT_MODE is forwarded verbatim
+        # into the device ENV_JSON, so the harness must accept the app's exact
+        # vocabulary (case-insensitive) and fail closed on anything else
+        # before any device work instead of shipping an ignored value.
+        for mode in ("a", "transaction", "ca", "sync", "B", "immediate", "async", "command_buffer"):
+            completed = subprocess.run(
+                ["bash", str(SCRIPT)],
+                check=False,
+                text=True,
+                capture_output=True,
+                env={
+                    "PATH": "/usr/bin:/bin",
+                    "PRINT_RESOLVED_NLE_FLAGS": "1",
+                    "AISS_METAL_PRESENT_MODE": mode,
+                },
+            )
+            self.assertEqual(
+                completed.returncode, 0, completed.stdout + completed.stderr
+            )
+
+        completed = subprocess.run(
+            ["bash", str(SCRIPT)],
+            check=False,
+            text=True,
+            capture_output=True,
+            env={
+                "PATH": "/usr/bin:/bin",
+                "PRINT_RESOLVED_NLE_FLAGS": "1",
+                "AISS_METAL_PRESENT_MODE": "vsync",
+            },
+        )
+        self.assertEqual(completed.returncode, 2, completed.stdout + completed.stderr)
+        self.assertIn("AISS_METAL_PRESENT_MODE must be", completed.stderr)
+
     def test_invalid_expected_codec_fails_closed_before_device_work(self) -> None:
         completed = subprocess.run(
             ["bash", str(SCRIPT)],

@@ -40,6 +40,11 @@ extension ContentViewModel {
             snapSpeechRangesToFPS(fps)
             timelineCutBoundaryCandidates = .empty
             timelineMarkers = .empty
+            // Beta-device fixtures stage deterministic markers BEFORE async
+            // metadata lands; restage after this reset so the staged marker
+            // popup state (663 4-B) survives metadata arrival. No-op outside
+            // TAPTION_BETA_DEVICE_TEST runs.
+            stageBetaDeviceTestMarkersIfNeeded(reason: "video_metadata_reset")
             logAutomation(
                 "cut_boundary_candidate_store_updated",
                 fields: [

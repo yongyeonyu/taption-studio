@@ -204,9 +204,26 @@ extension ContentViewModel {
         }
 
         guard let mediaURL = resolveBetaDeviceTestCurrentOpenedVideoURL() else {
+            // 663 stt-large-default: a fresh install wipes the container's
+            // current-video reference, and the whole STT gate then dropped out
+            // of the cycle BEFORE recognition ever started. When the staged
+            // proxy for this plan exists (the same media the document-picker
+            // repro flow stages into Documents/test), open that first and
+            // continue the plan against it; fail closed only when neither
+            // source exists.
+            if FileManager.default.fileExists(atPath: configuration.mediaURL.path) {
+                var fields = betaDeviceTestFields(configuration: configuration)
+                fields["media_input_mode"] = .string("staged_proxy_fallback")
+                fields["current_video_reference_status"] = .string("missing_fell_back_to_staged")
+                fields["staged_media_filename"] = .string(configuration.mediaURL.lastPathComponent)
+                fields["status"] = .string("ok")
+                logAutomation("beta_device_test_current_video_fallback", fields: fields)
+                proofLogger.log("beta_device_test_current_video_fallback", fields: fields)
+                return configuration
+            }
             let fields = betaDeviceTestFailureFields(
                 stage: "current_opened_video_missing",
-                error: "No current iPad video reference is available. Open the video once with this build, then rerun with USE_CURRENT_IPAD_VIDEO=1.",
+                error: "No current iPad video reference is available and no staged proxy exists. Open the video once with this build (or stage the plan's media), then rerun with USE_CURRENT_IPAD_VIDEO=1.",
                 configuration: configuration
             )
             logAutomation("beta_device_test_failed", fields: fields)
@@ -626,6 +643,7 @@ extension ContentViewModel {
             subtitles = Self.betaDeviceTestSubtitles(duration: duration)
         }
         selectedSubtitleID = subtitles.first?.id
+        stageBetaDeviceTestMarkersIfNeeded(reason: "prepare_media")
         if preparesNLETimeline {
             prepareBetaDeviceTestNLETimelineIfNeeded(
                 mediaURL: mediaURL,
@@ -2730,6 +2748,56 @@ extension ContentViewModel {
         @unknown default:
             return "unknown"
         }
+    }
+
+    /// 663 4-B: `edit-mode-marker-popup.png` was uncapturable because no
+    /// staged fixture ever carried a marker. Two deterministic markers — one
+    /// plain memo, one YouTube chapter — make the marker popup state
+    /// reproducible on every staged lane. Fixed ids so repeated staging
+    /// replaces instead of stacking; frames land on early subtitle rows so
+    /// the pins are on screen at the default zoom.
+    nonisolated static func betaDeviceTestMarkers(
+        totalFrames: Int,
+        fps: Double
+    ) -> [TimelineMarker] {
+        let lastFrame = max(0, totalFrames - 1)
+        return [
+            TimelineMarker(
+                id: "beta-device-test-marker-memo",
+                frame: min(lastFrame, Int((2.0 * fps).rounded())),
+                label: "Beta device test memo marker"
+            ),
+            TimelineMarker(
+                id: "beta-device-test-marker-chapter",
+                frame: min(lastFrame, Int((6.0 * fps).rounded())),
+                chapterTitle: "Beta device test chapter"
+            )
+        ]
+    }
+
+    /// Stages the fixture markers for beta-device runs. Called from media
+    /// staging AND from the metadata reset (`applyVideoMetadata` clears
+    /// `timelineMarkers` when async metadata lands, which would silently
+    /// unstage a fixture staged before it arrived).
+    func stageBetaDeviceTestMarkersIfNeeded(reason: String) {
+        guard ProcessInfo.processInfo.environment["TAPTION_BETA_DEVICE_TEST"] == "1" else {
+            return
+        }
+        let markers = Self.betaDeviceTestMarkers(
+            totalFrames: videoState.totalFrames,
+            fps: videoState.fps
+        )
+        timelineMarkers = TimelineMarkerStore(markers: markers)
+        logAutomation(
+            "beta_device_test_markers_staged",
+            fields: [
+                "reason": .string(reason),
+                "marker_count": .int(markers.count),
+                "memo_frame": .int(markers.first?.frame ?? -1),
+                "chapter_frame": .int(markers.last?.frame ?? -1),
+                "status": .string("ok")
+            ]
+        )
     }
 
     nonisolated static func betaDeviceTestSubtitles(duration: TimeInterval) -> [SubtitleSegment] {
