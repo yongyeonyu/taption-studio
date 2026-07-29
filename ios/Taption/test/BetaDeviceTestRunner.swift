@@ -797,7 +797,29 @@ extension ContentViewModel {
         preparesNLETimeline: Bool = false,
         sourceFPS: Double = 30
     ) -> BetaDeviceTestPreparedMediaSummary {
-        selectedVideoURL = mediaURL
+        // 665: this is the only assignment in the codebase that could put a
+        // project DOCUMENT path into `selectedVideoURL` — every product open
+        // path assigns a real media URL or nothing. A lane staged with a
+        // `.fcpxml` fixture therefore published the project file as the current
+        // video, and Auto Caption decoded that document (AVFoundation -11828,
+        // `assetProperty_Tracks`). A non-media document now resolves to nil so
+        // downstream media work fails closed instead of using the document.
+        let nonMediaDocumentRejection = WhisperRecognitionMediaSourcePreflight.rejection(
+            mediaURL: mediaURL,
+            hasPlayerAsset: false
+        )
+        selectedVideoURL = nonMediaDocumentRejection == nil ? mediaURL : nil
+        if let nonMediaDocumentRejection {
+            logAutomation(
+                "beta_device_test_media_document_not_selected_as_video",
+                fields: [
+                    "filename": .string(mediaURL.lastPathComponent),
+                    "path_extension": .string(mediaURL.pathExtension.lowercased()),
+                    "reason": .string(nonMediaDocumentRejection.rawValue),
+                    "status": .string("selected_video_url_cleared")
+                ]
+            )
+        }
         selectedPhotoLibraryVideoIdentifier = nil
         let fps = FrameClockSync.normalizeFPS(sourceFPS)
         player = playbackController.preparePlayer(
