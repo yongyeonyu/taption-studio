@@ -3,6 +3,7 @@ import UIKit
 
 struct BottomMenuStatusLogView: View {
     let statusMessage: String
+    var isPortraitMode = false
     var layout = BottomMenuStatusPresentation.standardLayout
 
     @Environment(\.appUILocalization) private var appUILocalization
@@ -11,17 +12,18 @@ struct BottomMenuStatusLogView: View {
     @State private var removalTasks: [UInt64: Task<Void, Never>] = [:]
 
     var body: some View {
-        // Owner 668 screenshot fix: the whole visible group (1–3 lines) is
+        // Owner 668 screenshot fix: the whole visible group is
         // vertically centered between the boundary line above and the device
-        // bottom line, which keeps the top and bottom margins equal for every
-        // line count. The previous fixed-height bottom-anchored slots let the
-        // newest line hug the screen's bottom edge with no margin at all.
+        // bottom line. Landscape keeps up to three single-line entries;
+        // portrait keeps one entry and lets its message wrap. The previous
+        // fixed-height bottom-anchored slots let the newest line hug the
+        // screen's bottom edge with no margin at all.
         GeometryReader { proxy in
             VStack(
                 alignment: .center,
                 spacing: layout.lineSpacing
             ) {
-                ForEach(logState.displayEntries) { entry in
+                ForEach(logState.displayEntries(isPortraitMode: isPortraitMode)) { entry in
                     row(for: entry)
                 }
             }
@@ -35,9 +37,9 @@ struct BottomMenuStatusLogView: View {
         }
         .animation(.easeOut(duration: 0.16), value: logState.displayEntries)
         .allowsHitTesting(false)
-        // `.contain`, not `.combine`: combining flattened all three lines into
-        // one opaque element, so neither a user nor a test could tell how many
-        // messages were on screen or read them individually.
+        // `.contain`, not `.combine`: combining flattened the visible entries
+        // into one opaque element, so neither a user nor a test could tell how
+        // many messages were on screen or read them individually.
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("label.status_log")
         .onAppear {
@@ -88,10 +90,16 @@ struct BottomMenuStatusLogView: View {
             Text(text)
                 .font(.system(size: layout.fontSize, weight: messageWeight))
                 .foregroundStyle(messageColor)
-                .lineLimit(1)
+                .lineLimit(
+                    BottomMenuStatusPresentation.messageLineLimit(
+                        isPortraitMode: isPortraitMode
+                    )
+                )
                 .truncationMode(.middle)
+                .fixedSize(horizontal: false, vertical: isPortraitMode)
         }
-        .frame(height: layout.lineHeight)
+        .frame(minHeight: layout.lineHeight)
+        .frame(height: isPortraitMode ? nil : layout.lineHeight)
         .transition(.opacity)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier(entry.accessibilityIdentifier)
@@ -142,6 +150,7 @@ struct BottomMenuStatusLogView: View {
 
 struct BottomMenuBarView: View {
     let statusMessage: String
+    var isPortraitMode = false
     let onOpenFiles: () -> Void
     let onOpenVideo: () -> Void
     let onOpenProjectFile: () -> Void
@@ -209,6 +218,7 @@ struct BottomMenuBarView: View {
             if UIDevice.current.userInterfaceIdiom == .pad {
                 PadBottomMenuBarView(
                     statusMessage: statusMessage,
+                    isPortraitMode: isPortraitMode,
                     onOpenFiles: onOpenFiles,
                     onOpenVideo: onOpenVideo,
                     onOpenProjectFile: onOpenProjectFile,
@@ -260,6 +270,7 @@ struct BottomMenuBarView: View {
             } else {
                 PhoneBottomMenuBarView(
                     statusMessage: statusMessage,
+                    isPortraitMode: isPortraitMode,
                     onOpenFiles: onOpenFiles,
                     onOpenVideo: onOpenVideo,
                     onOpenProjectFile: onOpenProjectFile,

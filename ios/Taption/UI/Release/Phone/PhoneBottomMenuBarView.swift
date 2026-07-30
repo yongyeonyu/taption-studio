@@ -108,6 +108,7 @@ struct PhoneBottomMenuBarView: View {
     }
 
     let statusMessage: String
+    var isPortraitMode = false
     let onOpenFiles: () -> Void
     let onOpenVideo: () -> Void
     let onOpenProjectFile: () -> Void
@@ -243,7 +244,10 @@ struct PhoneBottomMenuBarView: View {
             let chromeStyle = editorInterfaceSettings.palette
 
             ZStack {
-                BottomMenuStatusLogView(statusMessage: statusMessage)
+                BottomMenuStatusLogView(
+                    statusMessage: statusMessage,
+                    isPortraitMode: isPortraitMode
+                )
 
                 if compact {
                     ZStack {

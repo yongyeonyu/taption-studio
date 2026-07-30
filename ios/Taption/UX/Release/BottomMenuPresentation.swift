@@ -129,6 +129,15 @@ nonisolated enum BottomMenuStatusPresentation {
     }
 
     static let maximumVisibleEntryCount = 3
+    static let portraitMaximumVisibleEntryCount = 1
+
+    static func maximumVisibleEntryCount(isPortraitMode: Bool) -> Int {
+        isPortraitMode ? portraitMaximumVisibleEntryCount : maximumVisibleEntryCount
+    }
+
+    static func messageLineLimit(isPortraitMode: Bool) -> Int? {
+        isPortraitMode ? nil : 1
+    }
     /// Owner directive: the bottom status log showed too little. The visible
     /// line count is pinned by the iPad footer band
     /// (`EditorBottomMenuLayoutMetrics.minimumPadHeight` = 44pt, and three
@@ -309,6 +318,16 @@ nonisolated struct BottomMenuStatusLogState: Equatable {
     /// existing lines upward.
     var displayEntries: [Entry] {
         Array(entries.reversed())
+    }
+
+    func displayEntries(isPortraitMode: Bool) -> [Entry] {
+        Array(
+            displayEntries.suffix(
+                BottomMenuStatusPresentation.maximumVisibleEntryCount(
+                    isPortraitMode: isPortraitMode
+                )
+            )
+        )
     }
 
     @discardableResult

@@ -113,6 +113,47 @@ struct BottomMenuPresentationTests {
         #expect(state.displayEntries.map(\.message) == ["Two", "Three", "Four"])
     }
 
+    @Test func portraitStatusLogShowsOnlyNewestEntryAndAllowsWrapping() {
+        var state = BottomMenuStatusLogState()
+        #expect(state.enqueue("One", now: 1) != nil)
+        #expect(state.enqueue("Two", now: 2) != nil)
+        #expect(state.enqueue("A long latest status message", now: 3) != nil)
+
+        #expect(BottomMenuStatusPresentation.portraitMaximumVisibleEntryCount == 1)
+        #expect(
+            BottomMenuStatusPresentation.maximumVisibleEntryCount(
+                isPortraitMode: true
+            ) == 1
+        )
+        #expect(
+            state.displayEntries(isPortraitMode: true).map(\.message)
+                == ["A long latest status message"]
+        )
+        #expect(
+            BottomMenuStatusPresentation.messageLineLimit(isPortraitMode: true) == nil
+        )
+    }
+
+    @Test func landscapeStatusLogKeepsThreeSingleLineEntries() {
+        var state = BottomMenuStatusLogState()
+        #expect(state.enqueue("One", now: 1) != nil)
+        #expect(state.enqueue("Two", now: 2) != nil)
+        #expect(state.enqueue("Three", now: 3) != nil)
+
+        #expect(
+            BottomMenuStatusPresentation.maximumVisibleEntryCount(
+                isPortraitMode: false
+            ) == 3
+        )
+        #expect(
+            state.displayEntries(isPortraitMode: false).map(\.message)
+                == ["One", "Two", "Three"]
+        )
+        #expect(
+            BottomMenuStatusPresentation.messageLineLimit(isPortraitMode: false) == 1
+        )
+    }
+
     @Test func statusLogStackHeightGrowsPerVisibleLine() {
         #expect(BottomMenuStatusPresentation.maximumVisibleEntryCount == 3)
         #expect(BottomMenuStatusPresentation.lineHeight > 0)

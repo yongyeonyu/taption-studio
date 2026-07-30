@@ -1,12 +1,18 @@
-# Taption 01.06.47 (679)
+# Taption 01.06.48 (680)
 
-- Release app version: `01.06.47`
-- Document version: `01.06.47-ios`
-- App build number: `679`
+- Release app version: `01.06.48`
+- Document version: `01.06.48-ios`
+- App build number: `680`
 
-This candidate carries forward the build-678 normal-mode fast-drag and Home
-settings fixes, and isolates vertical drags that begin on the video surface
-from the subtitle editor's scroll hierarchy.
+This candidate carries forward the build-679 editor fixes and makes the bottom
+status log fit portrait layouts without discarding long messages.
+
+## Portrait bottom status log
+
+- Portrait mode shows only the newest bottom status-log entry.
+- A long portrait status message wraps to additional lines instead of being
+  truncated.
+- Landscape mode keeps the existing three-entry, single-line presentation.
 
 ## Video-surface gesture ownership
 
@@ -53,6 +59,13 @@ from the subtitle editor's scroll hierarchy.
 
 ## Evidence status
 
+- Portrait status-log focused simulator result:
+  `ios/Reports/portrait-status-log-focused-20260730T173515Z.xcresult`:
+  28 passed, 0 failed, 0 skipped.
+- Generic iOS Release build passed for build 680.
+- The owner physically confirmed the build-679 normal-mode fast drag is
+  synchronized. The video-stage vertical drag still scrolls the subtitle
+  editor and remains an open product FAIL.
 - The build-677 interaction-fallback focused simulator result is
   `ios/Reports/waveform-interaction-fallback-focused-20260730T155000Z.xcresult`:
   13 passed, 0 failed, 0 skipped.
@@ -89,5 +102,6 @@ from the subtitle editor's scroll hierarchy.
 
 The simulator result proves compilation and the source-level ownership
 contract. It does not prove touch routing on a physical iPad. Build, install
-and readback for 679 are separate gates, followed by owner observation of only
-the video vertical-drag and normal fast-drag behaviors.
+and readback for 680 are separate gates, followed by owner observation of the
+portrait status-log count and wrapping. The video vertical-drag remains a
+separate open defect after the owner's build-679 physical FAIL.

@@ -12,6 +12,7 @@ struct PadBottomMenuBarView: View {
     }
 
     let statusMessage: String
+    var isPortraitMode = false
     let onOpenFiles: () -> Void
     let onOpenVideo: () -> Void
     let onOpenProjectFile: () -> Void
@@ -120,6 +121,7 @@ struct PadBottomMenuBarView: View {
             ZStack {
                 BottomMenuStatusLogView(
                     statusMessage: statusMessage,
+                    isPortraitMode: isPortraitMode,
                     layout: BottomMenuStatusPresentation.padFooterLayout
                 )
 

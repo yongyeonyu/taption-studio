@@ -43,6 +43,7 @@ extension EditorCanvasView {
 
         return BottomMenuBarView(
             statusMessage: statusMessage,
+            isPortraitMode: editorUIMode?.isPortrait == true,
             onOpenFiles: {
                 prepareBottomMenuNavigationAction()
                 onOpenFiles()
