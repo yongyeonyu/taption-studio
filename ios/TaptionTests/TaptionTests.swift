@@ -16,10 +16,10 @@ struct TaptionTests {
     // acknowledged in the test suite too).
     @MainActor
     @Test func versionMatchesCurrentReleaseCheckpoint() async throws {
-        #expect(AppVersion.current == "01.06.40")
-        #expect(AppVersion.releaseTag == "v01.06.40")
-        #expect(AppVersion.documentVersion == "01.06.40-ios")
-        #expect(AppVersion.initialBuildNumber == "672")
+        #expect(AppVersion.current == "01.06.41")
+        #expect(AppVersion.releaseTag == "v01.06.41")
+        #expect(AppVersion.documentVersion == "01.06.41-ios")
+        #expect(AppVersion.initialBuildNumber == "673")
     }
 
 }
