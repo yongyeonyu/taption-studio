@@ -123,8 +123,7 @@ extension EditorCanvasView {
                             onMergeWithPrevious: { segmentID in
                                 mergeSubtitleWithPreviousFromOverlay(segmentID: segmentID)
                             },
-                            onEscapePressed: callbacks.onKeyboardEscapePressed,
-                            onReturnCommit: callbacks.onKeyboardReturnCommit
+                            onEscapePressed: callbacks.onKeyboardEscapePressed
                         )
                         // Spec 10 budget: skip the body entirely unless the
                         // resolved window identity actually changed.
@@ -328,18 +327,7 @@ extension EditorCanvasView {
                 SubtitleSegmentsPanelView(
                     context: context,
                     callbacks: callbacks,
-                    canonicalLaneViewportWidth: canonicalLaneViewportWidth,
-                    whisperMenuState: whisperRecognitionMenuState,
-                    onSelectWhisperModel: onSelectWhisperRecognitionModel,
-                    onDownloadWhisperModel: onDownloadWhisperRecognitionModel,
-                    onUpdateWhisperModel: onUpdateWhisperRecognitionModel,
-                    onDeleteWhisperModel: onDeleteWhisperRecognitionModel,
-                    onDownloadWhisperSTT2TurboModel: onDownloadWhisperRecognitionSTT2TurboModel,
-                    onDeleteWhisperSTT2TurboModel: onDeleteWhisperRecognitionSTT2TurboModel,
-                    onToggleWhisperSTT2Candidate: onToggleWhisperRecognitionSTT2Candidate,
-                    onToggleWhisperSTT2FullComparison: onToggleWhisperRecognitionSTT2FullComparison,
-                    onStartWhisperRecognition: onStartWhisperRecognition,
-                    onStopWhisperRecognition: onStopWhisperRecognition
+                    canonicalLaneViewportWidth: canonicalLaneViewportWidth
                 )
                 // The zoom/special rail now begins below this entire strip, so
                 // the subtitle-segment/global-canvas surface can reach the

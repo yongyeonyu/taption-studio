@@ -99,7 +99,6 @@ extension EditorCanvasView {
             },
             onReorderRow: onReorderSubtitleRow,
             onRequestTimeTagEdit: requestSubtitleTimeEdit,
-            onAddRow: onAddSubtitleRow,
             onDeleteRow: onDeleteSubtitleRow,
             onDeleteSilenceSegment: onDeleteSilenceSegment,
             onSplitSilenceSegment: onSplitSilenceSegment,
@@ -117,9 +116,6 @@ extension EditorCanvasView {
             scrollFollowSource: subtitleEditorEffectiveScrollFollowSource,
             keyboardNavigationController: textInputNavigationController,
             editorLayoutForScrollbarResize: padLandscapeLayout,
-            onEditorLayoutResizePreferenceChanged: { preference in
-                activeEditorLayoutPreference = preference
-            },
             onDismissEditingTouch: {
                 if playbackEditingSuspensionID != nil {
                     logEditorInteractionTrace(

@@ -131,17 +131,6 @@ struct SubtitleSegmentsPanelView: View {
     /// ruler/waveform lane. The global canvas keeps its overview scale but
     /// shares this panel's physical leading/trailing bounds.
     let canonicalLaneViewportWidth: CGFloat?
-    let whisperMenuState: WhisperRecognitionMenuState
-    let onSelectWhisperModel: (WhisperRecognitionModelID) -> Void
-    let onDownloadWhisperModel: () -> Void
-    let onUpdateWhisperModel: () -> Void
-    let onDeleteWhisperModel: () -> Void
-    let onDownloadWhisperSTT2TurboModel: () -> Void
-    let onDeleteWhisperSTT2TurboModel: () -> Void
-    let onToggleWhisperSTT2Candidate: (Bool) -> Void
-    let onToggleWhisperSTT2FullComparison: (Bool) -> Void
-    let onStartWhisperRecognition: () -> Void
-    let onStopWhisperRecognition: () -> Void
 
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.displayScale) private var displayScale
@@ -155,33 +144,11 @@ struct SubtitleSegmentsPanelView: View {
     init(
         context: TimelinePresentationContext,
         callbacks: TimelineInteractionCallbacks,
-        canonicalLaneViewportWidth: CGFloat? = nil,
-        whisperMenuState: WhisperRecognitionMenuState = WhisperRecognitionMenuState(),
-        onSelectWhisperModel: @escaping (WhisperRecognitionModelID) -> Void = { _ in },
-        onDownloadWhisperModel: @escaping () -> Void = {},
-        onUpdateWhisperModel: @escaping () -> Void = {},
-        onDeleteWhisperModel: @escaping () -> Void = {},
-        onDownloadWhisperSTT2TurboModel: @escaping () -> Void = {},
-        onDeleteWhisperSTT2TurboModel: @escaping () -> Void = {},
-        onToggleWhisperSTT2Candidate: @escaping (Bool) -> Void = { _ in },
-        onToggleWhisperSTT2FullComparison: @escaping (Bool) -> Void = { _ in },
-        onStartWhisperRecognition: @escaping () -> Void = {},
-        onStopWhisperRecognition: @escaping () -> Void = {}
+        canonicalLaneViewportWidth: CGFloat? = nil
     ) {
         self.context = context
         self.callbacks = callbacks
         self.canonicalLaneViewportWidth = canonicalLaneViewportWidth
-        self.whisperMenuState = whisperMenuState
-        self.onSelectWhisperModel = onSelectWhisperModel
-        self.onDownloadWhisperModel = onDownloadWhisperModel
-        self.onUpdateWhisperModel = onUpdateWhisperModel
-        self.onDeleteWhisperModel = onDeleteWhisperModel
-        self.onDownloadWhisperSTT2TurboModel = onDownloadWhisperSTT2TurboModel
-        self.onDeleteWhisperSTT2TurboModel = onDeleteWhisperSTT2TurboModel
-        self.onToggleWhisperSTT2Candidate = onToggleWhisperSTT2Candidate
-        self.onToggleWhisperSTT2FullComparison = onToggleWhisperSTT2FullComparison
-        self.onStartWhisperRecognition = onStartWhisperRecognition
-        self.onStopWhisperRecognition = onStopWhisperRecognition
     }
 
     /// Whether the `?` badges show at all. Owner: normal mode only, iPad only,
@@ -662,7 +629,6 @@ struct SubtitleSegmentsPanelView: View {
                 // replace the special button column again.
                 VoiceInputSpeechPanelView(
                     session: voiceInputSpeechSessionState,
-                    onStartListening: callbacks.onStartVoiceInputSpeechSession,
                     onConfirm: callbacks.onConfirmVoiceInputSpeechSession,
                     layoutStyle: .touchWidgetCompact
                 )

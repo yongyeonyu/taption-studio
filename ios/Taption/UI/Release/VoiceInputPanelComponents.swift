@@ -384,7 +384,6 @@ struct VoiceInputSpeechPanelView: View {
     }
 
     let session: VoiceSegmentSpeechInputSessionState
-    let onStartListening: () -> Void
     let onConfirm: () -> Void
     var layoutStyle: LayoutStyle = .full
     @Environment(\.appUILocalization) private var appUILocalization

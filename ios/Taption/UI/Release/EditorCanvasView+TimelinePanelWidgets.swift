@@ -128,18 +128,7 @@ extension EditorCanvasView {
         return SubtitleSegmentsPanelView(
             context: timelineContext,
             callbacks: timelineInteractionCallbacks(route: .embeddedWidget),
-            canonicalLaneViewportWidth: canonicalLaneViewportWidth,
-            whisperMenuState: whisperRecognitionMenuState,
-            onSelectWhisperModel: onSelectWhisperRecognitionModel,
-            onDownloadWhisperModel: onDownloadWhisperRecognitionModel,
-            onUpdateWhisperModel: onUpdateWhisperRecognitionModel,
-            onDeleteWhisperModel: onDeleteWhisperRecognitionModel,
-            onDownloadWhisperSTT2TurboModel: onDownloadWhisperRecognitionSTT2TurboModel,
-            onDeleteWhisperSTT2TurboModel: onDeleteWhisperRecognitionSTT2TurboModel,
-            onToggleWhisperSTT2Candidate: onToggleWhisperRecognitionSTT2Candidate,
-            onToggleWhisperSTT2FullComparison: onToggleWhisperRecognitionSTT2FullComparison,
-            onStartWhisperRecognition: onStartWhisperRecognition,
-            onStopWhisperRecognition: onStopWhisperRecognition
+            canonicalLaneViewportWidth: canonicalLaneViewportWidth
         )
         .zIndex(timelineContext.keepsTouchWidgetVisibleDuringEditing ? 2 : 0)
         .environment(\.editorInterfaceSettings, editorInterfaceSettings)

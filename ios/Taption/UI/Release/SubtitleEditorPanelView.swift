@@ -127,7 +127,6 @@ struct SubtitleEditorPanelView: View {
     let onEditTiming: (UUID, String, String) -> Void
     var onReorderRow: (UUID, UUID) -> Bool = { _, _ in false }
     let onRequestTimeTagEdit: (SubtitleSegment) -> Void
-    let onAddRow: () -> Void
     let onDeleteRow: (UUID) -> Void
     let onDeleteSilenceSegment: (SubtitleSegment) -> Void
     let onSplitSilenceSegment: (SubtitleSegment) -> Void
@@ -140,7 +139,6 @@ struct SubtitleEditorPanelView: View {
     let scrollFollowSource: SubtitleEditorScrollFollowSource
     let keyboardNavigationController: EditorTextInputNavigationController
     let editorLayoutForScrollbarResize: EditorPadLandscapeLayout?
-    let onEditorLayoutResizePreferenceChanged: (EditorWidgetLayoutPreference) -> Void
     let onDismissEditingTouch: () -> Void
     let onBeginTextEditing: (UUID) -> Void
     let onTextFocusChanged: (UUID, Bool) -> Void
