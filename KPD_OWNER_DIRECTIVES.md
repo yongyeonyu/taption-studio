@@ -26,8 +26,6 @@
 7. 기존 테스트 실패 정리 — `EditorAccentThemePaletteTests` 10→12(KPD 몫), 화이트모드 6건, 로그 상태 2건, 파일명 61/62 칩(task_4cf4352e)
 8. 스크럽 트랜스크립트 이미지 아바타(이모지만 반영됨)
 9. **반반모드** — 단독 세션(오너 확정). 조사 완료: region-aware 최초 도입·UIKit 전역 테마 미러 필요·경계=터치위젯 상단(트랙패드 따라감)·강조색 분리·저블루/웜화이트=변형. ⚠️ `accentTheme` 미지 raw값 throw→전 설정 초기화 함정
-10. **미사용 코드 정리 — 덱스 작업 종료·브랜치 리뷰 대기** — `dead-code-cleanup` HEAD `2ebe7b06b`, 11배치·463건 제거, baseline 대비 신규 실패 0. 오너가 승인한 소스 불가침 예외는 종료됐으며 `origin/main`에는 미반영. 진행 기록 `handoff/dead-code-cleanup-progress.md`와 브랜치 diff를 리뷰한 뒤 KPD/오너가 main 병합 — 병합 전까지 이 항목 유지
-
 ## ⏰ 오너 결정 대기
 
 1. **mediaSession 홈 이탈** — 프로젝트 미저장 세션도 자동 프로젝트 생성? (a) 현행: 임시저장만 ← 구현됨 (b) 자동 생성(게이트 한 줄)
