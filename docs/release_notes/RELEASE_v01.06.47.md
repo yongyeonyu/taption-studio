@@ -1,12 +1,30 @@
-# Taption 01.06.46 (678)
+# Taption 01.06.47 (679)
 
-- Release app version: `01.06.46`
-- Document version: `01.06.46-ios`
-- App build number: `678`
+- Release app version: `01.06.47`
+- Document version: `01.06.47-ios`
+- App build number: `679`
 
-This candidate carries forward the build-677 normal-mode fast-drag
-presentation fix and makes the Home and normal editor share one live
-interface-settings state.
+This candidate carries forward the build-678 normal-mode fast-drag and Home
+settings fixes, and isolates vertical drags that begin on the video surface
+from the subtitle editor's scroll hierarchy.
+
+## Video-surface gesture ownership
+
+- An otherwise-unassigned drag beginning inside the video stage is now owned
+  by that stage instead of being eligible for the neighbouring subtitle-list
+  scroll hierarchy.
+- Video canvas adjustment keeps its existing pan and pinch ownership.
+- `video_surface_drag_ownership` records the beginning and end of the isolated
+  gesture so physical verification can distinguish it from legitimate
+  `center_follow_command` subtitle scrolling.
+
+## Shared build lock
+
+- The build lock now records its owner with shell-portable output.
+- zsh keeps the lock after `taption_build_lock_acquire` returns and releases it
+  on normal exit and `ERR_EXIT`; bash uses the matching EXIT/signal cleanup.
+- Explicit release, normal shell exit and error exit pass in both supported
+  shell paths.
 
 ## Home settings propagation
 
@@ -56,12 +74,20 @@ interface-settings state.
   `ios/Reports/home-settings-device-678-20260730T162800Z/20260731-013501-iPad14_6-678-owner-pass-latest.jsonl`
   records `accent_theme=orange`, `project_accent_theme=blue` and
   `settings_preserved=true`.
-- The owner's build-678 physical fast-drag verdict remains pending.
+- The build-678 current-device log was collected at
+  `ios/Reports/current-device-678-20260731T021100Z/20260731-021215-iPad14_6-678-current-latest.jsonl`.
+  The newest session reports identical lane frames and offsets after the
+  orientation-transition sample; visual fast-drag judgment remains a separate
+  physical gate.
+- The focused simulator class ran 66 tests: 65 passed. Its one failure,
+  `unifiedClipOverlayUsesWhiteLabelsGrayBoxesAndPlayheadOnlyWaveformTint`, is a
+  pre-existing source-contract mismatch against `WaveformPanelView.swift` and
+  does not touch the video-panel change. The new video ownership assertions
+  passed.
 
 ## Evidence boundary
 
-The simulator results prove model/store persistence, project-open ownership
-and diagnostic fields. The build/install/readback records prove the delivered
-binary label, and the owner's observation plus same-session log prove Home
-theme propagation on the physical iPad. Fast-drag motion remains a separate
-unproved physical gate.
+The simulator result proves compilation and the source-level ownership
+contract. It does not prove touch routing on a physical iPad. Build, install
+and readback for 679 are separate gates, followed by owner observation of only
+the video vertical-drag and normal fast-drag behaviors.

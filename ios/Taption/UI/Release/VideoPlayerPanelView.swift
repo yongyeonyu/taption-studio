@@ -174,6 +174,7 @@ struct VideoPlayerPanelView: View {
     @State private var liveCanvasAdjustmentPreview: VideoCanvasDisplaySettings?
     @State private var pendingCanvasAdjustmentCommitSettings: VideoCanvasDisplaySettings?
     @State private var pendingCanvasAdjustmentCommitSequence = 0
+    @State private var isVideoSurfaceDragActive = false
     private let canvasAdjustmentCommitDelay: TimeInterval = 0.10
 
     var body: some View {
@@ -349,6 +350,16 @@ struct VideoPlayerPanelView: View {
                             )
                         }
                     }
+                    .contentShape(Rectangle())
+                    // The video stage owns otherwise-unassigned drags. Without
+                    // a local recognizer, a vertical swipe can be resolved by
+                    // the neighbouring subtitle-list scroll hierarchy and
+                    // move its rows even though the touch began on the video.
+                    // Canvas-adjust mode keeps its own pan/pinch gestures.
+                    .gesture(
+                        videoSurfaceDragOwnershipGesture,
+                        including: isCanvasAdjustModeActive ? .subviews : .gesture
+                    )
                     .frame(width: safeVideoRect.width, height: safeVideoRect.height)
                     .position(x: safeVideoRect.midX, y: safeVideoRect.midY)
                     .clipped()
@@ -844,6 +855,35 @@ struct VideoPlayerPanelView: View {
             }
             .onEnded { _ in
                 endKeyboardPreservingTouchIfNeeded()
+            }
+    }
+
+    private var videoSurfaceDragOwnershipGesture: some Gesture {
+        DragGesture(minimumDistance: 8)
+            .onChanged { value in
+                guard !isVideoSurfaceDragActive else { return }
+                isVideoSurfaceDragActive = true
+                AutomationLogger.shared.log(
+                    "video_surface_drag_ownership",
+                    fields: [
+                        "phase": .string("began"),
+                        "translation_x": .double(Double(value.translation.width)),
+                        "translation_y": .double(Double(value.translation.height)),
+                        "subtitle_scroll_forwarded": .bool(false)
+                    ]
+                )
+            }
+            .onEnded { value in
+                isVideoSurfaceDragActive = false
+                AutomationLogger.shared.log(
+                    "video_surface_drag_ownership",
+                    fields: [
+                        "phase": .string("ended"),
+                        "translation_x": .double(Double(value.translation.width)),
+                        "translation_y": .double(Double(value.translation.height)),
+                        "subtitle_scroll_forwarded": .bool(false)
+                    ]
+                )
             }
     }
 

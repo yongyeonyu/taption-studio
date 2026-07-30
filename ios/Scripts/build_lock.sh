@@ -18,11 +18,46 @@
 #   ... build ...
 #   taption_build_lock_release
 #
-# Release is also wired to EXIT/INT/TERM by acquire, so a killed caller frees
-# the lock on its way out for every signal the shell can catch. SIGKILL still
-# cannot, which is exactly why the liveness check has to exist as well.
+# Release is also wired to shell-exit/INT/TERM by acquire, so a killed caller
+# frees the lock on its way out for every signal the shell can catch. zsh
+# treats an EXIT trap installed inside a function as a function-return trap, so
+# its EXIT trap is installed once at source-file scope below. SIGKILL still
+# cannot be caught, which is exactly why the liveness check has to exist too.
 
 TAPTION_BUILD_LOCK="${TAPTION_BUILD_LOCK:-/tmp/.taption-build.lock}"
+
+taption_build_lock_cleanup_hook() {
+  taption_build_lock_release
+}
+
+taption_build_lock_install_cleanup() {
+  if [[ -n "${ZSH_VERSION:-}" ]]; then
+    # Named signal traps defined by a zsh function remain active after the
+    # function returns, unlike `trap ... EXIT` in that same function.
+    TRAPINT() {
+      taption_build_lock_release
+      return 130
+    }
+    TRAPTERM() {
+      taption_build_lock_release
+      return 143
+    }
+  else
+    trap 'taption_build_lock_release' EXIT
+    trap 'taption_build_lock_release; exit 130' INT
+    trap 'taption_build_lock_release; exit 143' TERM
+  fi
+}
+
+taption_build_lock_uninstall_cleanup() {
+  if [[ -n "${ZSH_VERSION:-}" ]]; then
+    # Keep the source-scope EXIT trap installed so this shell can acquire the
+    # lock again later. With no owned lock, its final release is a no-op.
+    unfunction TRAPINT TRAPTERM 2>/dev/null || true
+  else
+    trap - EXIT INT TERM
+  fi
+}
 
 taption_build_lock_owner() {
   cat "$TAPTION_BUILD_LOCK/owner.pid" 2>/dev/null
@@ -62,8 +97,8 @@ taption_build_lock_acquire() {
 
   while true; do
     if mkdir "$TAPTION_BUILD_LOCK" 2>/dev/null; then
-      print -r -- "$$" > "$TAPTION_BUILD_LOCK/owner.pid"
-      trap 'taption_build_lock_release' EXIT INT TERM
+      printf '%s\n' "$$" > "$TAPTION_BUILD_LOCK/owner.pid"
+      taption_build_lock_install_cleanup
       return 0
     fi
 
@@ -81,9 +116,24 @@ taption_build_lock_acquire() {
 # Only releases a lock this process owns, so a caller that already lost the
 # lock to a reaper cannot delete the new owner's.
 taption_build_lock_release() {
-  [[ -d "$TAPTION_BUILD_LOCK" ]] || return 0
+  if [[ ! -d "$TAPTION_BUILD_LOCK" ]]; then
+    taption_build_lock_uninstall_cleanup
+    return 0
+  fi
   local owner
   owner="$(taption_build_lock_owner)"
-  [[ -z "$owner" || "$owner" == "$$" ]] || return 0
+  if [[ -n "$owner" && "$owner" != "$$" ]]; then
+    taption_build_lock_uninstall_cleanup
+    return 0
+  fi
   rm -rf "$TAPTION_BUILD_LOCK"
+  taption_build_lock_uninstall_cleanup
 }
+
+# Must remain at source-file scope. In zsh, placing this trap inside
+# `taption_build_lock_acquire` runs it as soon as that function returns; the
+# lock then vanishes before the build begins. A `zshexit` hook is not sufficient
+# because zsh does not run it when `ERR_EXIT` terminates the shell.
+if [[ -n "${ZSH_VERSION:-}" ]]; then
+  trap 'taption_build_lock_release' EXIT
+fi
