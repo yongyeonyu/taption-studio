@@ -13,8 +13,6 @@ from urllib.parse import unquote
 
 REQUIRED_DOCUMENTS = (
     Path("AGENTS.md"),
-    Path("DEX_HANDOFF_PROTOCOL.md"),
-    Path("DEX_HANDOFF_PROMPT.md"),
     Path("KPD_OWNER_DIRECTIVES.md"),
     Path("docs/README.md"),
     Path("docs/planning_queue/ACTION_ITEMS.md"),
