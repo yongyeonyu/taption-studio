@@ -57,5 +57,6 @@ work on top of build 681's video-stage vertical gesture ownership.
 - Localization source and generated resources match.
 - The serialized generic iOS Release build passed. Its log is
   `ios/Reports/release-build-682-20260731T060000Z/generic-release-build.log`.
-- Exact-commit install/readback and owner-observed physical behavior are
-  pending for build 682.
+- Pushed `main` commit `959a6b8d3` was built, installed and launched on the
+  connected iPad. Device readback reported `01.06.50 (682)`.
+- Owner-observed physical behavior remains pending for build 682.
