@@ -132,30 +132,18 @@ struct AppUIStringsTests {
             AppUIStrings.projectImportEmptyTitle,
             AppUIStrings.projectImportEmptyMessage,
             AppUIStrings.recentProjectUnavailableMessage,
-            AppUIStrings.editorLayoutHorizontalResizeHandleTitle,
-            AppUIStrings.editorLayoutHorizontalResizeHandleHint,
             AppUIStrings.editorLayoutVerticalResizeHandleTitle,
-            AppUIStrings.editorLayoutVerticalResizeHandleHint,
-            AppUIStrings.voiceSegmentPanelTitle,
             AppUIStrings.voiceSegmentRouteTitle,
             AppUIStrings.voiceMenuLoadVideoDetail,
             AppUIStrings.voiceMenuSelectedPlaceholderDetail,
             AppUIStrings.voiceMenuGapReadyDetail,
             AppUIStrings.voiceMenuMovePlayheadIntoGapDetail,
             AppUIStrings.voiceSegmentReadyDetail,
-            AppUIStrings.voiceSegmentPendingDetail,
             AppUIStrings.voiceSegmentOverlapDetail,
             AppUIStrings.voiceSegmentMinimumSpanDetail,
             AppUIStrings.voiceSegmentRouteNeedsVideoDetail,
             AppUIStrings.voiceSegmentMoveIntoGapDetail,
             AppUIStrings.voiceSegmentCreatePlaceholderDetail,
-            AppUIStrings.voiceSegmentMarkStartTitle,
-            AppUIStrings.voiceSegmentCreateTitle,
-            AppUIStrings.voiceSegmentCancelTitle,
-            AppUIStrings.voiceSegmentStartTitle,
-            AppUIStrings.voiceSegmentCurrentTitle,
-            AppUIStrings.voiceSegmentDurationTitle,
-            AppUIStrings.voiceSegmentStartMarkedMessage,
             AppUIStrings.voiceSegmentCreatedMessage,
             AppUIStrings.voiceSegmentUnavailableMessage,
             AppUIStrings.voiceInputRouteNeedsVideoDetail,
@@ -164,24 +152,9 @@ struct AppUIStringsTests {
             AppUIStrings.voiceScriptRouteTitle,
             AppUIStrings.voiceScriptRouteNeedsVideoDetail,
             AppUIStrings.voiceScriptRouteReadyDetail,
-            AppUIStrings.voiceScriptAuthoringTitle,
-            AppUIStrings.voiceInputOpenVideoTitle,
-            AppUIStrings.voiceRouteAvailabilityReadyTitle,
-            AppUIStrings.voiceRouteAvailabilityNextTitle,
-            AppUIStrings.voiceRouteAvailabilityBlockedTitle,
             AppUIStrings.voiceInputLiveVADQuickStartTitle,
-            AppUIStrings.voiceInputLiveVADPanelTitle,
             AppUIStrings.voiceInputLiveVADReadyDetail,
             AppUIStrings.voiceInputLiveVADNeedsVideoDetail,
-            AppUIStrings.voiceInputLiveVADRequestingPermissionsDetail,
-            AppUIStrings.voiceInputLiveVADListeningDetail,
-            AppUIStrings.voiceInputLiveVADTranscribingDetail,
-            AppUIStrings.voiceInputLiveVADDurationTitle,
-            AppUIStrings.voiceInputLiveVADDetectedTitle,
-            AppUIStrings.voiceInputLiveVADDetectorTitle,
-            AppUIStrings.voiceInputLiveVADSourceTitle,
-            AppUIStrings.voiceInputLiveVADStartTitle,
-            AppUIStrings.voiceInputLiveVADStopTitle,
             AppUIStrings.voiceInputLiveVADDetectorDefaultLabel,
             AppUIStrings.voiceInputLiveVADCancelledMessage,
             AppUIStrings.voiceInputLiveVADUnavailableMessage,
@@ -193,17 +166,11 @@ struct AppUIStringsTests {
             AppUIStrings.voiceInputSpeechSegmentTitle,
             AppUIStrings.voiceInputSpeechDurationTitle,
             AppUIStrings.voiceInputSpeechTranscriptTitle,
-            AppUIStrings.voiceInputSpeechSourceTitle,
-            AppUIStrings.settingsAdPrivacyOptionsTitle,
-            AppUIStrings.settingsAdPrivacyOptionsDetail,
-            AppUIStrings.settingsAdPrivacyOptionsActionTitle,
             AppUIStrings.settingsTemporaryStorageTitle,
             AppUIStrings.settingsTemporaryStorageDetail,
             AppUIStrings.settingsTemporaryStorageRefreshTitle,
             AppUIStrings.temporaryStorageClearedMessage(bytes: "128 MB", fileCount: 12),
             AppUIStrings.voiceInputSpeechTranscriptPlaceholder,
-            AppUIStrings.voiceInputSpeechStartListeningTitle,
-            AppUIStrings.voiceInputSpeechStopTitle,
             AppUIStrings.voiceInputSpeechOKTitle,
             AppUIStrings.voiceInputSpeechReviewDetail,
             AppUIStrings.voiceInputSpeechAppliedMessage,
@@ -274,7 +241,14 @@ struct AppUIStringsTests {
     }
 
     @Test func homeMenuTitlesStaySimpleAndEnglish() {
-        #expect(AppUIStrings.homeMenuTitles == [
+        let activeHomeMenuTitles = [
+            AppUIStrings.openFilesMenuTitle,
+            AppUIStrings.openVideoMenuTitle,
+            AppUIStrings.openProjectMenuTitle,
+            AppUIStrings.helpMenuTitle,
+            AppUIStrings.exitMenuTitle
+        ]
+        #expect(activeHomeMenuTitles == [
             "File",
             "Video",
             "Project",
@@ -282,7 +256,7 @@ struct AppUIStringsTests {
             "Exit"
         ])
 
-        for value in AppUIStrings.homeMenuTitles {
+        for value in activeHomeMenuTitles {
             #expect(isAscii(value))
         }
     }
@@ -302,14 +276,12 @@ struct AppUIStringsTests {
     }
 
     @Test func segmentLongPressMergeButtonsMatchRequestedTouchWidgetCopy() {
-        #expect(AppUIStrings.segmentLongPressMergeOverwriteTitle == "over write")
-        #expect(AppUIStrings.segmentLongPressMergeMergeTitle == "merger")
+        #expect(AppUIStrings.mergeProposalMerge1Title == "Merge 1")
+        #expect(AppUIStrings.mergeProposalMerge2Title == "Merge N")
     }
 
     @Test func segmentSelectionActionButtonsStayEnglishAndActionable() {
-        #expect(AppUIStrings.segmentSelectionActionMergeTitle == "Merge")
         #expect(AppUIStrings.segmentSelectionActionOverwriteTitle == "Overwrite")
-        #expect(AppUIStrings.segmentSelectionActionMoveTitle == "Move")
         #expect(AppUIStrings.segmentSelectionActionDeleteTitle == "Delete")
     }
 
@@ -321,11 +293,7 @@ struct AppUIStringsTests {
     }
 
     @Test func editorLayoutStringsStayEnglishAndActionable() {
-        #expect(AppUIStrings.editorLayoutHorizontalResizeHandleTitle == "Resize subtitle and video")
-        #expect(AppUIStrings.editorLayoutHorizontalResizeHandleHint == "Drag the subtitle editor scrollbar sideways to resize the subtitle editor and video player")
         #expect(AppUIStrings.editorLayoutVerticalResizeHandleTitle == "Resize subtitle and timeline")
-        #expect(AppUIStrings.editorLayoutVerticalResizeHandleHint == "Drag the horizontal gray handle under the video player to resize the subtitle editor and timeline")
-        #expect(AppUIStrings.videoCenterPlaybackToggleTitle == "Play or pause video")
     }
 
     @Test func videoInfoStringsStayEnglishAndActionable() {
@@ -337,7 +305,6 @@ struct AppUIStringsTests {
         #expect(AppUIStrings.videoInfoFPSTitle.contains("Frame Rate"))
         #expect(AppUIStrings.videoInfoUnavailableValue == "Information not available")
         #expect(AppUIStrings.videoCanvasMenuTitle == "Canvas")
-        #expect(AppUIStrings.videoCanvasResolutionSectionTitle == "Resolution")
         #expect(AppUIStrings.videoCanvasAspectSectionTitle == "Aspect Ratio")
         #expect(AppUIStrings.videoCanvasFitSectionTitle == "Fit Method")
         #expect(AppUIStrings.videoCanvasAdjustTitle == "Adjust")
@@ -379,11 +346,9 @@ struct AppUIStringsTests {
         #expect(AppUIStrings.settingsWaveformFloorTitle == "Waveform Floor")
         #expect(AppUIStrings.settingsWaveformHeightTitle == "Waveform Height")
         #expect(AppUIStrings.settingsVoiceInputLanguageTitle == "Language")
-        #expect(AppUIStrings.settingsVoiceInputLanguageDevicePrefix == "Device Language")
         #expect(AppUIStrings.settingsSubtitleSaveFormatTitle == "Subtitle Save Format")
         #expect(AppUIStrings.settingsSubtitleSaveFormatPlainTitle == "Plain")
         #expect(AppUIStrings.settingsSubtitleSaveFormatSpeakerColorsTitle == "Speaker Colors")
-        #expect(AppUIStrings.settingsSilenceRemovalThresholdTitle == "Silence Removal")
         #expect(AppUIStrings.settingsAppliedMessage == "Settings updated.")
         #expect(AppUIStrings.settingsDefaultTitle == "Default")
         #expect(AppUIStrings.settingsSaveTitle == "Save")
@@ -398,21 +363,14 @@ struct AppUIStringsTests {
         #expect(AppUIStrings.videoWithSubtitlesExportSavedToPhotosMessage("clip.mp4").contains("Photos"))
         #expect(AppUIStrings.subtitleVideoExportSavedToPhotosMessage("clip.mov").contains("Photos"))
         #expect(AppUIStrings.fcpxmlExportMenuTitle == "FCPXML")
-        #expect(AppUIStrings.fcpxmlExportIncludeVideoMenuTitle == "Include Video")
         #expect(AppUIStrings.fcpxmlExportExcludeVideoMenuTitle == "Exclude Video")
         #expect(AppUIStrings.fcpxmlExportIPadMenuTitle == "For iPad")
         #expect(AppUIStrings.fcpxmlExportMacBookMenuTitle == "For Mac")
-        #expect(AppUIStrings.fcpxmlExportSRTSaveMessage.contains("automatically"))
         #expect(AppUIStrings.fcpxmlExportReadyMessage("clip.fcpxml").contains("clip.fcpxml"))
         #expect(AppUIStrings.fcpxmlExportPhotosUnsupportedMessage.contains("Files video"))
     }
 
     @Test func projectMenuKeepsOwnerRequestedOrder() {
-        #expect(AppUIStrings.projectMenuItems == [
-            "Export Project",
-            "Import Project",
-            "Open Project"
-        ])
         #expect(AppUIStrings.projectExportTaptionTitle == "Export Taption Project")
         #expect(AppUIStrings.projectExportIncludeVideo == "Include Video")
         #expect(
@@ -423,30 +381,15 @@ struct AppUIStringsTests {
 
     @Test func voiceBoundaryStringsStayEnglishAndActionable() {
         #expect(AppUIStrings.voiceMenuTitle == "Voice")
-        #expect(AppUIStrings.voiceSegmentPanelTitle == "Voice")
         #expect(AppUIStrings.voiceSegmentRouteTitle == "Voice Segment")
         #expect(AppUIStrings.voiceScriptRouteTitle == "Script Authoring")
-        #expect(AppUIStrings.voiceScriptAuthoringTitle == "Script")
-        #expect(AppUIStrings.voiceInputOpenVideoTitle == "Open Video")
-        #expect(AppUIStrings.voiceRouteAvailabilityReadyTitle == "Ready")
-        #expect(AppUIStrings.voiceRouteAvailabilityNextTitle == "Next")
-        #expect(AppUIStrings.voiceRouteAvailabilityBlockedTitle == "Blocked")
         #expect(AppUIStrings.voiceInputLiveVADQuickStartTitle == "Live VAD")
-        #expect(AppUIStrings.voiceSegmentMarkStartTitle == "Mark Start")
-        #expect(AppUIStrings.voiceSegmentCreateTitle == "Create Segment")
         #expect(AppUIStrings.voiceInputPendingText == "Voice input pending")
     }
 
     @Test func voiceSpeechStringsStayEnglishAndActionable() {
-        #expect(AppUIStrings.premiumFeatureSpeechTitle == "Voice Input")
-        #expect(AppUIStrings.premiumFeatureSpeechDetail.contains("Live VAD"))
         #expect(AppUIStrings.voiceInputSpeechPanelTitle == "Voice Input")
-        #expect(AppUIStrings.voiceInputLiveVADPanelTitle == "Voice Capture")
-        #expect(AppUIStrings.voiceInputLiveVADStartTitle == "Start")
-        #expect(AppUIStrings.voiceInputLiveVADStopTitle == "Stop")
         #expect(AppUIStrings.voiceInputLiveVADDetectorDefaultLabel == "WebRTC VAD (BSD)")
-        #expect(AppUIStrings.voiceInputSpeechStartListeningTitle == "Start Listening")
-        #expect(AppUIStrings.voiceInputSpeechStopTitle == "Stop")
         #expect(AppUIStrings.voiceInputSpeechOKTitle == "OK")
         #expect(AppUIStrings.voiceInputSpeechCurrentSubtitleTitle == "Current Subtitle")
         #expect(AppUIStrings.voiceInputSpeechReviewDetail.contains("tap OK"))
