@@ -87,6 +87,315 @@ nonisolated enum VideoPlayerPanelViewportPolicy {
     }
 }
 
+/// Owns otherwise-unassigned one-finger vertical drags that begin on the
+/// rendered video stage.
+///
+/// The subtitle editor and video player are sibling SwiftUI widgets. A
+/// SwiftUI-only `DragGesture` on the video stage did not enter the physical
+/// window recognizer graph on device, so a vertical swipe could still be
+/// resolved by the subtitle editor's backing `UIScrollView`. The recognizer
+/// below is installed on the window, just like the proven volume-slider input
+/// path, and is gated to the live video-stage frame before it can begin.
+nonisolated enum VideoSurfaceDragOwnershipPolicy {
+    static let cancelsTouchesInView = true
+    static let minimumDirectionalComponent: CGFloat = 1
+
+    static func ownsPan(
+        translation: CGPoint,
+        isEnabled: Bool
+    ) -> Bool {
+        guard isEnabled else { return false }
+        let horizontal = abs(translation.x)
+        let vertical = abs(translation.y)
+        return vertical >= minimumDirectionalComponent && vertical > horizontal
+    }
+
+    static func ownsStartPoint(
+        _ point: CGPoint,
+        in bounds: CGRect,
+        trailingExclusionWidth: CGFloat,
+        bottomCornerExclusionSize: CGFloat
+    ) -> Bool {
+        guard bounds.contains(point) else { return false }
+
+        let trailingExclusion = max(0, trailingExclusionWidth)
+        if trailingExclusion > 0,
+           point.x >= bounds.maxX - trailingExclusion {
+            return false
+        }
+
+        let cornerSize = max(0, bottomCornerExclusionSize)
+        if cornerSize > 0,
+           point.y >= bounds.maxY - cornerSize,
+           point.x <= bounds.minX + cornerSize
+            || point.x >= bounds.maxX - cornerSize {
+            return false
+        }
+
+        return true
+    }
+}
+
+@MainActor
+private final class VideoSurfaceDragOwnershipManager: NSObject {
+    static let shared = VideoSurfaceDragOwnershipManager()
+
+    private weak var ownerView: UIView?
+    private weak var installedWindow: UIWindow?
+    private var panGestureRecognizer: UIPanGestureRecognizer?
+    private var isEnabled = false
+    private var trailingExclusionWidth: CGFloat = 0
+    private var bottomCornerExclusionSize: CGFloat = 0
+    private(set) var ownerToken: UUID?
+
+    func install(
+        ownerView: UIView,
+        owner: UUID,
+        isEnabled: Bool,
+        trailingExclusionWidth: CGFloat,
+        bottomCornerExclusionSize: CGFloat,
+        claimsOwnership: Bool
+    ) {
+        if let currentOwner = ownerToken,
+           currentOwner != owner,
+           !claimsOwnership {
+            return
+        }
+        guard let window = ownerView.window else { return }
+
+        if installedWindow !== window {
+            removeInstalledRecognizer()
+        }
+
+        ownerToken = owner
+        self.ownerView = ownerView
+        self.isEnabled = isEnabled
+        self.trailingExclusionWidth = max(0, trailingExclusionWidth)
+        self.bottomCornerExclusionSize = max(0, bottomCornerExclusionSize)
+
+        guard panGestureRecognizer == nil else { return }
+        let recognizer = UIPanGestureRecognizer(
+            target: self,
+            action: #selector(handleWindowPan(_:))
+        )
+        recognizer.maximumNumberOfTouches = 1
+        recognizer.cancelsTouchesInView =
+            VideoSurfaceDragOwnershipPolicy.cancelsTouchesInView
+        recognizer.delaysTouchesBegan = false
+        recognizer.delaysTouchesEnded = false
+        recognizer.delegate = self
+        window.addGestureRecognizer(recognizer)
+        installedWindow = window
+        panGestureRecognizer = recognizer
+
+        AutomationLogger.shared.log(
+            "video_surface_drag_ownership_installed",
+            fields: [
+                "stage_width": .double(Double(ownerView.bounds.width)),
+                "stage_height": .double(Double(ownerView.bounds.height)),
+                "trailing_exclusion_width": .double(Double(self.trailingExclusionWidth)),
+                "bottom_corner_exclusion_size": .double(Double(self.bottomCornerExclusionSize))
+            ]
+        )
+    }
+
+    func uninstall(owner: UUID) {
+        guard ownerToken == owner else { return }
+        ownerToken = nil
+        ownerView = nil
+        isEnabled = false
+        removeInstalledRecognizer()
+        AutomationLogger.shared.log(
+            "video_surface_drag_ownership_uninstalled",
+            fields: [:]
+        )
+    }
+
+    private func removeInstalledRecognizer() {
+        if let recognizer = panGestureRecognizer {
+            recognizer.view?.removeGestureRecognizer(recognizer)
+        }
+        panGestureRecognizer = nil
+        installedWindow = nil
+    }
+
+    @objc private func handleWindowPan(_ recognizer: UIPanGestureRecognizer) {
+        guard let window = installedWindow else { return }
+        let translation = recognizer.translation(in: window)
+        switch recognizer.state {
+        case .began:
+            AutomationLogger.shared.log(
+                "video_surface_drag_ownership",
+                fields: [
+                    "phase": .string("began"),
+                    "translation_x": .double(Double(translation.x)),
+                    "translation_y": .double(Double(translation.y)),
+                    "subtitle_scroll_forwarded": .bool(false),
+                    "source": .string("window_pan")
+                ]
+            )
+        case .ended, .cancelled, .failed:
+            AutomationLogger.shared.log(
+                "video_surface_drag_ownership",
+                fields: [
+                    "phase": .string(
+                        recognizer.state == .ended ? "ended" : "cancelled"
+                    ),
+                    "translation_x": .double(Double(translation.x)),
+                    "translation_y": .double(Double(translation.y)),
+                    "subtitle_scroll_forwarded": .bool(false),
+                    "source": .string("window_pan")
+                ]
+            )
+        default:
+            break
+        }
+    }
+}
+
+extension VideoSurfaceDragOwnershipManager: UIGestureRecognizerDelegate {
+    func gestureRecognizerShouldBegin(
+        _ gestureRecognizer: UIGestureRecognizer
+    ) -> Bool {
+        guard gestureRecognizer === panGestureRecognizer,
+              let recognizer = gestureRecognizer as? UIPanGestureRecognizer,
+              let ownerView,
+              let window = installedWindow,
+              ownerView.window === window
+        else {
+            return false
+        }
+
+        let windowPoint = recognizer.location(in: window)
+        let localPoint = ownerView.convert(windowPoint, from: window)
+        guard VideoSurfaceDragOwnershipPolicy.ownsStartPoint(
+            localPoint,
+            in: ownerView.bounds,
+            trailingExclusionWidth: trailingExclusionWidth,
+            bottomCornerExclusionSize: bottomCornerExclusionSize
+        ) else {
+            return false
+        }
+
+        let translation = recognizer.translation(in: window)
+        let direction = abs(translation.x) + abs(translation.y)
+            >= VideoSurfaceDragOwnershipPolicy.minimumDirectionalComponent
+            ? translation
+            : recognizer.velocity(in: window)
+        return VideoSurfaceDragOwnershipPolicy.ownsPan(
+            translation: direction,
+            isEnabled: isEnabled
+        )
+    }
+
+    func gestureRecognizer(
+        _ gestureRecognizer: UIGestureRecognizer,
+        shouldRecognizeSimultaneouslyWith otherGestureRecognizer: UIGestureRecognizer
+    ) -> Bool {
+        false
+    }
+
+    func gestureRecognizer(
+        _ gestureRecognizer: UIGestureRecognizer,
+        shouldReceive touch: UITouch
+    ) -> Bool {
+        PencilInputPolicy.noteTouches([touch])
+        return touch.type == .direct
+    }
+}
+
+private final class VideoSurfaceDragOwnershipProbeView: UIView {
+    let ownerToken = UUID()
+    var isOwnershipEnabled = false
+    var trailingExclusionWidth: CGFloat = 0
+    var bottomCornerExclusionSize: CGFloat = 0
+
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        backgroundColor = .clear
+        isUserInteractionEnabled = false
+        accessibilityIdentifier = "VideoSurfaceDragOwnershipProbe"
+    }
+
+    required init?(coder: NSCoder) {
+        super.init(coder: coder)
+        backgroundColor = .clear
+        isUserInteractionEnabled = false
+        accessibilityIdentifier = "VideoSurfaceDragOwnershipProbe"
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        guard window != nil else { return }
+        refreshInstallation(claimsOwnership: true)
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        refreshInstallation(claimsOwnership: false)
+    }
+
+    override func willMove(toWindow newWindow: UIWindow?) {
+        if newWindow == nil {
+            VideoSurfaceDragOwnershipManager.shared.uninstall(owner: ownerToken)
+        }
+        super.willMove(toWindow: newWindow)
+    }
+
+    func refreshInstallation(claimsOwnership: Bool) {
+        guard window != nil else { return }
+        VideoSurfaceDragOwnershipManager.shared.install(
+            ownerView: self,
+            owner: ownerToken,
+            isEnabled: isOwnershipEnabled,
+            trailingExclusionWidth: trailingExclusionWidth,
+            bottomCornerExclusionSize: bottomCornerExclusionSize,
+            claimsOwnership: claimsOwnership
+        )
+    }
+}
+
+private struct VideoSurfaceDragOwnershipBridge: UIViewRepresentable {
+    let isEnabled: Bool
+    let trailingExclusionWidth: CGFloat
+    let bottomCornerExclusionSize: CGFloat
+
+    func makeUIView(context: Context) -> VideoSurfaceDragOwnershipProbeView {
+        let view = VideoSurfaceDragOwnershipProbeView()
+        update(
+            view,
+            isEnabled: isEnabled,
+            trailingExclusionWidth: trailingExclusionWidth,
+            bottomCornerExclusionSize: bottomCornerExclusionSize
+        )
+        return view
+    }
+
+    func updateUIView(
+        _ uiView: VideoSurfaceDragOwnershipProbeView,
+        context: Context
+    ) {
+        update(
+            uiView,
+            isEnabled: isEnabled,
+            trailingExclusionWidth: trailingExclusionWidth,
+            bottomCornerExclusionSize: bottomCornerExclusionSize
+        )
+        uiView.refreshInstallation(claimsOwnership: false)
+    }
+
+    private func update(
+        _ view: VideoSurfaceDragOwnershipProbeView,
+        isEnabled: Bool,
+        trailingExclusionWidth: CGFloat,
+        bottomCornerExclusionSize: CGFloat
+    ) {
+        view.isOwnershipEnabled = isEnabled
+        view.trailingExclusionWidth = trailingExclusionWidth
+        view.bottomCornerExclusionSize = bottomCornerExclusionSize
+    }
+}
+
 nonisolated struct VideoPlayerClipDeletionConfirmation: Equatable, Identifiable {
     let clipID: String
     let clipName: String
@@ -174,7 +483,6 @@ struct VideoPlayerPanelView: View {
     @State private var liveCanvasAdjustmentPreview: VideoCanvasDisplaySettings?
     @State private var pendingCanvasAdjustmentCommitSettings: VideoCanvasDisplaySettings?
     @State private var pendingCanvasAdjustmentCommitSequence = 0
-    @State private var isVideoSurfaceDragActive = false
     private let canvasAdjustmentCommitDelay: TimeInterval = 0.10
 
     var body: some View {
@@ -351,16 +659,16 @@ struct VideoPlayerPanelView: View {
                         }
                     }
                     .contentShape(Rectangle())
-                    // The video stage owns otherwise-unassigned drags. Without
-                    // a local recognizer, a vertical swipe can be resolved by
-                    // the neighbouring subtitle-list scroll hierarchy and
-                    // move its rows even though the touch began on the video.
-                    // Canvas-adjust mode keeps its own pan/pinch gestures.
-                    .gesture(
-                        videoSurfaceDragOwnershipGesture,
-                        including: isCanvasAdjustModeActive ? .subviews : .gesture
-                    )
                     .frame(width: safeVideoRect.width, height: safeVideoRect.height)
+                    .background {
+                        VideoSurfaceDragOwnershipBridge(
+                            isEnabled: !isCanvasAdjustModeActive,
+                            trailingExclusionWidth: dismissExclusionWidth,
+                            bottomCornerExclusionSize:
+                                EditorLayoutSplitHandleMetrics.handleSize + 14
+                        )
+                        .allowsHitTesting(false)
+                    }
                     .position(x: safeVideoRect.midX, y: safeVideoRect.midY)
                     .clipped()
 
@@ -855,35 +1163,6 @@ struct VideoPlayerPanelView: View {
             }
             .onEnded { _ in
                 endKeyboardPreservingTouchIfNeeded()
-            }
-    }
-
-    private var videoSurfaceDragOwnershipGesture: some Gesture {
-        DragGesture(minimumDistance: 8)
-            .onChanged { value in
-                guard !isVideoSurfaceDragActive else { return }
-                isVideoSurfaceDragActive = true
-                AutomationLogger.shared.log(
-                    "video_surface_drag_ownership",
-                    fields: [
-                        "phase": .string("began"),
-                        "translation_x": .double(Double(value.translation.width)),
-                        "translation_y": .double(Double(value.translation.height)),
-                        "subtitle_scroll_forwarded": .bool(false)
-                    ]
-                )
-            }
-            .onEnded { value in
-                isVideoSurfaceDragActive = false
-                AutomationLogger.shared.log(
-                    "video_surface_drag_ownership",
-                    fields: [
-                        "phase": .string("ended"),
-                        "translation_x": .double(Double(value.translation.width)),
-                        "translation_y": .double(Double(value.translation.height)),
-                        "subtitle_scroll_forwarded": .bool(false)
-                    ]
-                )
             }
     }
 

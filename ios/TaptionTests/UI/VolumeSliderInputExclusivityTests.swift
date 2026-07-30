@@ -219,3 +219,56 @@ struct VolumeSliderInputExclusivityTests {
         )
     }
 }
+
+/// Owner 680 regression contract: a one-finger vertical drag that starts on
+/// the video stage belongs to the video stage and must never scroll the
+/// neighbouring subtitle editor. Interactive video chrome keeps its own input
+/// lanes, and horizontal/tap input is not consumed by this guard.
+struct VideoSurfaceDragOwnershipPolicyTests {
+    @Test func verticalVideoPanIsExclusiveWhileHorizontalPanPassesThrough() {
+        #expect(VideoSurfaceDragOwnershipPolicy.cancelsTouchesInView)
+        #expect(
+            VideoSurfaceDragOwnershipPolicy.ownsPan(
+                translation: CGPoint(x: 2, y: 18),
+                isEnabled: true
+            )
+        )
+        #expect(
+            !VideoSurfaceDragOwnershipPolicy.ownsPan(
+                translation: CGPoint(x: 18, y: 2),
+                isEnabled: true
+            )
+        )
+        #expect(
+            !VideoSurfaceDragOwnershipPolicy.ownsPan(
+                translation: CGPoint(x: 0, y: 18),
+                isEnabled: false
+            )
+        )
+    }
+
+    @Test func videoPanStartPointExcludesVolumeAndResizeHandles() {
+        let bounds = CGRect(x: 0, y: 0, width: 500, height: 300)
+        let owns: (CGPoint) -> Bool = { point in
+            VideoSurfaceDragOwnershipPolicy.ownsStartPoint(
+                point,
+                in: bounds,
+                trailingExclusionWidth: 60,
+                bottomCornerExclusionSize: 44
+            )
+        }
+
+        #expect(owns(CGPoint(x: 250, y: 150)))
+        #expect(!owns(CGPoint(x: 470, y: 150)))
+        #expect(!owns(CGPoint(x: 20, y: 280)))
+        #expect(
+            !VideoSurfaceDragOwnershipPolicy.ownsStartPoint(
+                CGPoint(x: 470, y: 280),
+                in: bounds,
+                trailingExclusionWidth: 0,
+                bottomCornerExclusionSize: 44
+            )
+        )
+        #expect(!owns(CGPoint(x: -1, y: 150)))
+    }
+}
