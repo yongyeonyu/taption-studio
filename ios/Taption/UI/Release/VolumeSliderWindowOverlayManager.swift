@@ -50,8 +50,6 @@ final class VolumeSliderWindowOverlayManager: NSObject {
     /// logged and ignored.
     private(set) var ownerToken: UUID?
 
-    private var trackHeight: CGFloat = 90
-    private var trackVerticalPadding: CGFloat = 6
     private(set) var currentVolume: Float = 1.0
     private var overlayFrame: CGRect = .zero
 
@@ -88,8 +86,6 @@ final class VolumeSliderWindowOverlayManager: NSObject {
             )
             return
         }
-        self.trackHeight = trackHeight
-        self.trackVerticalPadding = verticalPadding
         self.currentVolume = currentVolume
         self.overlayFrame = frame
 

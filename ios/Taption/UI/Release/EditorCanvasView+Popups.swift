@@ -808,14 +808,6 @@ extension EditorCanvasView {
         pendingSilencePlayheadAddDraft = nil
     }
 
-    func confirmSilencePlayheadAdd(direction: SilencePlayheadAddDirection) {
-        guard let draft = pendingSilencePlayheadAddDraft else { return }
-        if let segment = draft.subtitleSegment(direction: direction) {
-            onAddSubtitleFromSilenceSegment(segment)
-        }
-        pendingSilencePlayheadAddDraft = nil
-    }
-
     func cancelSubtitleMergeProposalPopup() {
         if let proposal = pendingSubtitleMergeProposal {
             AutomationLogger.shared.log(

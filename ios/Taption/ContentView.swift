@@ -804,12 +804,6 @@ struct ContentView: View {
             onDeleteWhisperRecognitionModel: {
                 model.deleteSelectedWhisperRecognitionModel()
             },
-            onDownloadWhisperRecognitionSTT2TurboModel: {
-                model.downloadWhisperRecognitionSTT2TurboModel()
-            },
-            onDeleteWhisperRecognitionSTT2TurboModel: {
-                model.deleteWhisperRecognitionSTT2TurboModel()
-            },
             onDownloadWhisperRecognitionModelID: { modelID in
                 model.downloadWhisperRecognitionModel(modelID)
             },
@@ -888,9 +882,6 @@ struct ContentView: View {
             },
             onReorderSubtitleRow: { movingID, targetID in
                 model.reorderSubtitleEditorRow(movingID: movingID, targetID: targetID)
-            },
-            onAddSubtitleRow: {
-                model.addSubtitleRow()
             },
             onDeleteSubtitleRow: { segmentID in
                 model.deleteSubtitleRow(for: segmentID)

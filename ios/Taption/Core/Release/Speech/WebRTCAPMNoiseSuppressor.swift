@@ -18,7 +18,6 @@ final class WebRTCAPMNoiseSuppressor {
 
     static let defaultLevel: Level = .moderate
 
-    let sampleRate: Int
     let samplesPerFrame: Int
 
     private let handle: TaptionWebRTCAPMHandle
@@ -36,7 +35,6 @@ final class WebRTCAPMNoiseSuppressor {
             taption_webrtc_apm_destroy(handle)
             throw WebRTCAPMNoiseSuppressorError.initializationFailed
         }
-        self.sampleRate = sampleRate
         self.samplesPerFrame = frameCount
         self.handle = handle
         pendingSamples.reserveCapacity(frameCount)

@@ -722,7 +722,6 @@ extension ContentViewModel {
             publishPatch: publishPatch,
             playheadFrame: playheadFrameAtApply
         )
-        whisperProgressiveLastAppliedSnapshotUptime = now
     }
 
     /// Emits the per-window `stt_window_accuracy_probe` record for the Whisper
@@ -1171,7 +1170,6 @@ extension ContentViewModel {
     func cleanupWhisperProgressiveTemporaryRows(reason: String) -> Int {
         pendingWhisperProgressiveSnapshot = nil
         latestWhisperProgressiveSnapshot = nil
-        whisperProgressiveLastAppliedSnapshotUptime = nil
         let activeDragSession = timelineDragSession.map(Self.whisperProgressiveDragSessionName)
         let beforeCount = subtitles.count
         let candidateIDs = whisperProgressiveRecognizingSegmentIDs

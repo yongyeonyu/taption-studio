@@ -458,7 +458,6 @@ extension ContentViewModel {
         guard subtitleSourceRevision == sourceRevision else { return false }
         preparedBilingualCaptions = translated
         preparedBilingualSourceRevision = sourceRevision
-        preparedBilingualTargetLanguage = targetLanguage
         let translatedCount = translated.filter {
             !$0.translatedText.isEmpty && $0.translatedText != $0.sourceText
         }.count
@@ -485,7 +484,6 @@ extension ContentViewModel {
         bilingualSubtitlePreparationTask?.cancel()
         preparedBilingualCaptions = []
         preparedBilingualSourceRevision = nil
-        preparedBilingualTargetLanguage = nil
     }
 
     func subtitlesApplyingPreparedBilingualTrack(

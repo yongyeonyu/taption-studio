@@ -388,9 +388,6 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
         }
 
         func installDiagnostics(on textView: SubtitleMultilineUITextView) {
-            textView.diagnosticLifecycleID =
-                parent.keyboardNavigationController.diagnosticLifecycleID
-            textView.diagnosticTextInputID = diagnosticTextInputID
             textView.onFirstResponderTransition = { [weak self, weak textView] phase, result in
                 guard let self, let textView else { return }
                 self.logTextFocusEvent(

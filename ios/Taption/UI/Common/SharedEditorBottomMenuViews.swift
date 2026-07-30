@@ -253,7 +253,6 @@ struct BottomMenuBarView: View {
                     onEraseClipSegment: onEraseClipSegment,
                     onEraseSubtitleSegment: onEraseSubtitleSegment,
                     onSaveSRT: onSaveSRT,
-                    onExportFCPXML: onExportFCPXML,
                     onExportLuma: onExportLuma,
                     onShowChapterList: onShowChapterList,
                     onStyle: onStyle,
@@ -1056,43 +1055,6 @@ private struct STTPopupCommandButton: View {
             return editorInterfaceSettings.palette.destructiveAccent.opacity(0.55)
         }
         return editorInterfaceSettings.palette.popupBorder.opacity(0.65)
-    }
-}
-
-struct FooterMenuIconLabel: View {
-    let symbolName: String
-    let isSelected: Bool
-    let accentColor: Color?
-    let size: CGFloat
-    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
-
-    var body: some View {
-        Image(systemName: symbolName)
-            .font(.system(size: 17, weight: .bold))
-            .foregroundStyle(iconColor)
-            .frame(width: size, height: size)
-            .overlay(
-                RoundedRectangle(cornerRadius: min(12, size * 0.28), style: .continuous)
-                    .stroke(strokeColor, lineWidth: 1)
-            )
-    }
-
-    private var iconColor: Color {
-        if let accentColor {
-            return accentColor
-        }
-        return BottomMenuItemPresentation.foregroundColor(
-            isEnabled: true,
-            isSelected: isSelected,
-            whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled
-        )
-    }
-
-    private var strokeColor: Color {
-        if editorInterfaceSettings.whiteModeEnabled {
-            return editorInterfaceSettings.palette.border.opacity(0.82)
-        }
-        return Color.white.opacity(0.16)
     }
 }
 

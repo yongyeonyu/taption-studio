@@ -2066,7 +2066,6 @@ final class NLEClipCutBoundaryDeleteUIKitControl: UIControl,
     private var trackingStartPoint: CGPoint?
     private var peakTrackingTravel: CGFloat = 0
     private var isArmedForDelete = true
-    private var seamFrame: Int?
 
     init(compensatesParentPinchScale: Bool) {
         self.compensatesParentPinchScale = compensatesParentPinchScale
@@ -2149,7 +2148,6 @@ final class NLEClipCutBoundaryDeleteUIKitControl: UIControl,
     ) {
         circleLayer.fillColor = fillColor.cgColor
         self.accessibilityIdentifier = accessibilityIdentifier
-        self.seamFrame = seamFrame
         // Disarmed look: the seam's ✕ stays visible (discoverable) but reads as
         // inert. Hit-testing is decided live in `point(inside:with:)` from the
         // arming store, so a missed re-render can never leave a dead control.

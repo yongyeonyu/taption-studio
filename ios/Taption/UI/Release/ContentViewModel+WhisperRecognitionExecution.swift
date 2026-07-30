@@ -165,7 +165,6 @@ extension ContentViewModel {
         whisperProgressiveRecognitionDuration = duration
         whisperProgressiveRecognitionStartUptime = recognitionStartedUptime
         whisperProgressivePlaceholderInstalledUptime = nil
-        whisperProgressiveLastAppliedSnapshotUptime = nil
         whisperProgressiveLatestRuntimeMetricFields = [:]
         whisperProgressiveLatestVADMetricFields = [:]
         pendingSpeechAutoCaptionReplacement = nil
@@ -832,7 +831,6 @@ extension ContentViewModel {
                 let fallbackStartedUptime = ProcessInfo.processInfo.systemUptime
                 whisperProgressiveRecognitionStartUptime = fallbackStartedUptime
                 whisperProgressivePlaceholderInstalledUptime = nil
-                whisperProgressiveLastAppliedSnapshotUptime = nil
                 whisperProgressiveLatestRuntimeMetricFields = [:]
                 whisperProgressiveLatestVADMetricFields = [:]
                 pendingSpeechAutoCaptionReplacement = nil

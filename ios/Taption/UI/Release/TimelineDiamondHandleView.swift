@@ -22,34 +22,6 @@ struct DiamondGuideLineView: View {
     }
 }
 
-struct SubtitleBoundaryArrowView: View {
-    let edge: SubtitleBoundaryEdge
-
-    var body: some View {
-        SubtitleBoundaryArrowShape(edge: edge)
-            .fill(
-                (
-                    EditorAccentThemeRuntime.currentTheme.prefersLightAppearance
-                        ? Color.black
-                        : Color.white
-                ).opacity(0.56)
-            )
-            .overlay(
-                SubtitleBoundaryArrowShape(edge: edge)
-                    .stroke(
-                        (
-                            EditorAccentThemeRuntime.currentTheme.prefersLightAppearance
-                                ? Color.white
-                                : Color.black
-                        ).opacity(0.92),
-                        lineWidth: 1
-                    )
-            )
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
-}
-
 struct SubtitleBoundaryArrowHandleView: View {
     let segmentID: UUID
     let edge: SubtitleBoundaryEdge

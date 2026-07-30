@@ -401,7 +401,6 @@ struct TimelineInteractionCallbacks {
     let onKeyboardNavigationMoveRight: () -> Void
     let onKeyboardEscapePressed: () -> Void
     var onKeyboardReturnCommit: () -> Void = {}
-    let onStartVoiceInputSpeechSession: () -> Void
     let onConfirmVoiceInputSpeechSession: () -> Void
     let onPlayheadSnapChanged: (Bool) -> Void
     /// Owner 07-29: commits the control column (zoom widget + special buttons)

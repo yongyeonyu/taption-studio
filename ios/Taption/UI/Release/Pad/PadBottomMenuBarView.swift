@@ -53,7 +53,6 @@ struct PadBottomMenuBarView: View {
     var onEraseClipSegment: (() -> Void)? = nil
     var onEraseSubtitleSegment: (() -> Void)? = nil
     let onSaveSRT: () -> Void
-    let onExportFCPXML: (FinalCutProjectExportVideoMode) -> Void
     let onExportLuma: () -> Void
     var onShowChapterList: () -> Void = {}
     let onStyle: () -> Void

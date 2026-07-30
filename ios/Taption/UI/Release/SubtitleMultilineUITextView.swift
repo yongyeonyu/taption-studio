@@ -135,8 +135,6 @@ nonisolated enum SubtitleHardwareTextCommandPolicy {
 }
 
 final class SubtitleMultilineUITextView: UITextView {
-    var diagnosticLifecycleID: UUID?
-    var diagnosticTextInputID: UUID?
     var onFirstResponderTransition: ((String, Bool) -> Void)?
     var onSoftwareKeyboardSuppressionChanged: ((Bool) -> Void)?
     var onUserRequestedKeyboardDismiss: (() -> Void)?

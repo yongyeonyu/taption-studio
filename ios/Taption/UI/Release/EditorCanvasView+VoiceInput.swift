@@ -24,20 +24,6 @@ extension EditorCanvasView {
         onPausePlaybackForTimelineInteraction()
     }
 
-    func openVideoFromVoicePanel() {
-        cancelVoiceInputPanels()
-        pendingSubtitleSelectionAction = nil
-        activeSubtitleSelectionMove = nil
-        pendingVideoFrameJumpDraft = nil
-        onOpenVideo()
-    }
-
-    func markVoiceInputBoundaryStart() {
-        guard isVideoLoaded, videoState.totalFrames > 0 else { return }
-        voiceInputBoundaryStartFrame = voiceInputBoundaryDraft.currentFrame
-        isVoiceInputPanelPresented = true
-    }
-
     func cancelVoiceInputBoundaryPanel() {
         voiceInputBoundaryStartFrame = nil
         isVoiceInputPanelPresented = false
@@ -48,27 +34,6 @@ extension EditorCanvasView {
         onCancelVoiceInputSpeechSession()
         onCancelVoiceInputLiveVADSession()
         onStopVoiceScriptAuthoring()
-    }
-
-    func createTemporaryVoiceInputSegment() {
-        guard let candidateRange = voiceInputBoundaryDraft.candidateRange,
-              !voiceInputRangeOverlapsExistingSubtitle else {
-            return
-        }
-        if onCreateTemporaryVoiceInputSegment(candidateRange.lowerBound, candidateRange.upperBound) {
-            cancelVoiceInputBoundaryPanel()
-        }
-    }
-
-    func startVoiceScriptAuthoringFromVoicePanel() {
-        guard isPremiumActive else {
-            presentPremiumFeaturePrompt(.speechRecognition)
-            return
-        }
-        guard timelineSubtitles.contains(where: { !$0.isGap }) else { return }
-        cancelVoiceInputPanels()
-        resetVoiceInputEntryChrome()
-        onStartVoiceScriptAuthoring()
     }
 
     func resetVoiceInputEntryChrome() {
@@ -82,17 +47,6 @@ extension EditorCanvasView {
         isEditorSettingsPopupPresented = false
         isWhisperRecognitionPopupPresented = false
         activeSubtitleSelectionMove = nil
-    }
-
-    func presentVoiceInputLiveVADPanel() {
-        guard isPremiumActive else {
-            presentPremiumFeaturePrompt(.speechRecognition)
-            return
-        }
-        guard isVideoLoaded, videoState.totalFrames > 0 else { return }
-        cancelVoiceInputBoundaryPanel()
-        onCancelVoiceInputSpeechSession()
-        onPresentVoiceInputLiveVADSession()
     }
 
     func requestForcedVoiceInputPanelIfNeeded() {

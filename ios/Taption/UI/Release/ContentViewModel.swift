@@ -779,7 +779,6 @@ final class ContentViewModel: ObservableObject {
     var bilingualSubtitlePreparationTask: Task<Void, Never>? = nil
     var preparedBilingualCaptions: [BilingualCaption] = []
     var preparedBilingualSourceRevision: Int?
-    var preparedBilingualTargetLanguage: String?
     var hasRunSubtitleLearningDeviceProbe = false
     var suppressCorrectionSuggestionRecording = false
     var activeAV1TranscodeService: AV1HEVCTranscodingService? = nil
@@ -1107,7 +1106,6 @@ final class ContentViewModel: ObservableObject {
     var projectBrowserPrefetchModifiedAt: Date?
     var projectBrowserPrefetchedResult: AISSProjectEditableTrackLoadResult?
     var projectOpenTimingTrace: ProjectOpenTimingTrace?
-    var photoLibraryProjectRestoreTraceContext: ProjectOpenTraceContext?
     var cutBoundaryDetectionLastStatus = "idle"
     var cutBoundaryDetectionLastSampleCount = 0
     var playbackPerformanceMonitor = PlaybackPerformanceMonitor()
@@ -1236,7 +1234,6 @@ final class ContentViewModel: ObservableObject {
     var whisperProgressiveRecognitionDuration: TimeInterval?
     var whisperProgressiveRecognitionStartUptime: TimeInterval?
     var whisperProgressivePlaceholderInstalledUptime: TimeInterval?
-    var whisperProgressiveLastAppliedSnapshotUptime: TimeInterval?
     var whisperProgressiveLatestRuntimeMetricFields: [String: AutomationLogValue] = [:]
     var whisperProgressiveLatestVADMetricFields: [String: AutomationLogValue] = [:]
     var whisperProgressiveInteractiveEditActiveUntilUptime: TimeInterval?

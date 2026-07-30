@@ -92,8 +92,6 @@ struct EditorCanvasView: View {
     let onUpdateWhisperRecognitionModel: () -> Void
     let onCancelWhisperRecognitionModelDownload: () -> Void
     let onDeleteWhisperRecognitionModel: () -> Void
-    let onDownloadWhisperRecognitionSTT2TurboModel: () -> Void
-    let onDeleteWhisperRecognitionSTT2TurboModel: () -> Void
     /// Per-model file actions for the unified Auto Caption model list. Defaulted
     /// so existing construction sites stay source-compatible.
     var onDownloadWhisperRecognitionModelID: ((WhisperRecognitionModelID) -> Void)?
@@ -127,7 +125,6 @@ struct EditorCanvasView: View {
     // Owner M: the trailing Bool requests a ripple ("move all subsequent") edit.
     let onEditSubtitleTiming: (UUID, String, String, Bool) -> Void
     var onReorderSubtitleRow: (UUID, UUID) -> Bool = { _, _ in false }
-    let onAddSubtitleRow: () -> Void
     let onDeleteSubtitleRow: (UUID) -> Void
     let onDeleteSilenceSegment: (SubtitleSegment) -> Void
     let onSplitSilenceSegment: (SubtitleSegment) -> Void
@@ -511,10 +508,6 @@ struct EditorCanvasView: View {
         )
     }
 
-    var onCreateTemporaryVoiceInputSegment: (Int, Int) -> Bool {
-        editorCanvasActions.onCreateTemporaryVoiceInputSegment
-    }
-
     var onPresentVoiceInputSpeechSession: (UUID) -> Void {
         editorCanvasActions.onPresentVoiceInputSpeechSession
     }
@@ -523,28 +516,12 @@ struct EditorCanvasView: View {
         editorCanvasActions.onPresentVoiceInputLiveVADSession
     }
 
-    var onStartVoiceInputSpeechSession: () -> Void {
-        editorCanvasActions.onStartVoiceInputSpeechSession
-    }
-
-    var onStopVoiceInputSpeechSession: () -> Void {
-        editorCanvasActions.onStopVoiceInputSpeechSession
-    }
-
     var onConfirmVoiceInputSpeechSession: () -> Void {
         editorCanvasActions.onConfirmVoiceInputSpeechSession
     }
 
     var onCancelVoiceInputSpeechSession: () -> Void {
         editorCanvasActions.onCancelVoiceInputSpeechSession
-    }
-
-    var onStartVoiceInputLiveVADSession: () -> Void {
-        editorCanvasActions.onStartVoiceInputLiveVADSession
-    }
-
-    var onStopVoiceInputLiveVADSession: () -> Void {
-        editorCanvasActions.onStopVoiceInputLiveVADSession
     }
 
     var onCancelVoiceInputLiveVADSession: () -> Void {
@@ -633,10 +610,6 @@ struct EditorCanvasView: View {
 
     var voiceInputPresentationState: VoiceInputPresentationState {
         voiceInputMenuContext.presentationState
-    }
-
-    var voiceInputRangeOverlapsExistingSubtitle: Bool {
-        voiceInputMenuContext.overlapsExistingSubtitle
     }
 
     var voiceInputMenuState: VoiceInputMenuState {

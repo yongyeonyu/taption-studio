@@ -207,9 +207,6 @@ final class LiveVoiceInputLiveVADCapturer: NSObject, VoiceInputLiveVADCapturing 
     private var activeLocaleIdentifier: String?
     private var isStopping = false
     private var isCancelled = false
-    // Populated from the off-actor processor's finalize result; used for the
-    // final progress event and transcription. Not mutated during streaming.
-    private var recordedDuration: TimeInterval = 0
     private var detectedSegments: [VoiceInputVADSegment] = []
     private var activeDetectorLabel = VoiceInputWebRTCVADBackend.defaultDetectorLabel
     private var activeMicrophoneGainDecibels = EditorInterfaceSettings.defaultVoiceInputMicrophoneGainDecibels
@@ -228,7 +225,6 @@ final class LiveVoiceInputLiveVADCapturer: NSObject, VoiceInputLiveVADCapturing 
         self.activeMicrophoneGainDecibels = microphoneGainDecibels
         self.isStopping = false
         self.isCancelled = false
-        self.recordedDuration = 0
         self.detectedSegments = []
         self.activeDetectorLabel = VoiceInputWebRTCVADBackend.defaultDetectorLabel
         self.processor = nil
@@ -423,7 +419,6 @@ final class LiveVoiceInputLiveVADCapturer: NSObject, VoiceInputLiveVADCapturing 
         guard eventHandler != nil, !isCancelled else { return }
 
         self.detectedSegments = finalized.segments
-        self.recordedDuration = finalized.duration
         emitFinalProgress(
             detectedSegmentCount: finalized.segments.count,
             elapsedTime: finalized.duration
@@ -542,7 +537,6 @@ final class LiveVoiceInputLiveVADCapturer: NSObject, VoiceInputLiveVADCapturing 
         self.activeLocaleIdentifier = nil
         self.isStopping = false
         self.isCancelled = false
-        self.recordedDuration = 0
         self.detectedSegments = []
         self.activeDetectorLabel = VoiceInputWebRTCVADBackend.defaultDetectorLabel
 

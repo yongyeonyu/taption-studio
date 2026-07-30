@@ -244,7 +244,6 @@ extension EditorCanvasView {
             onKeyboardReturnCommit: {
                 commitAndExitSubtitleEditing(source: route.returnCommitSource)
             },
-            onStartVoiceInputSpeechSession: onStartVoiceInputSpeechSession,
             onConfirmVoiceInputSpeechSession: onConfirmVoiceInputSpeechSession,
             onPlayheadSnapChanged: onPlayheadSnapChanged,
             onCommitTrackpadToolColumnSide: { side in

@@ -406,46 +406,6 @@ struct TrackpadFloatingTextNavigationWidgetView: View {
     }
 }
 
-struct SpecialTouchAreaButtonStyle: ButtonStyle {
-    let enabled: Bool
-    let editorInterfaceSettings: EditorInterfaceSettings
-    let accentColor: Color
-    let iconColorOverride: Color?
-    let backgroundFill: Color
-
-    func makeBody(configuration: Configuration) -> some View {
-        let isPressed = configuration.isPressed
-        let iconColor: Color = {
-            if !enabled {
-                return editorInterfaceSettings.palette.mutedText.opacity(0.42)
-            }
-            if isPressed {
-                return accentColor
-            } else if let iconColorOverride {
-                return iconColorOverride
-            } else {
-                return editorInterfaceSettings.palette.primaryText
-            }
-        }()
-
-        configuration.label
-            .foregroundStyle(iconColor)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(backgroundFill)
-            .overlay(
-                Rectangle()
-                    .stroke(
-                        isPressed
-                            ? accentColor
-                            : editorInterfaceSettings.palette.divider.opacity(0.32),
-                        lineWidth: isPressed ? 1.5 : 0.5
-                    )
-            )
-            .shadow(color: isPressed ? accentColor.opacity(0.6) : Color.clear, radius: isPressed ? 3 : 0)
-            .contentShape(Rectangle())
-    }
-}
-
 private struct SpecialTouchAreaKeyboardPreservingButton<Label: View>: View {
     let enabled: Bool
     let preservesKeyboardOnTouch: Bool
