@@ -18,7 +18,6 @@ struct WaveformPanelView: View {
     @Environment(\.appUILocalization) private var appUILocalization
     @ObservedObject var presentationStore: WaveformPresentationStore
     let speechRegionLoadState: WaveformSpeechRegionLoadState
-    let speechRegionDisplayProgress: Double
     let speechRanges: [WaveformSpeechRange]
     let isPlayheadSnapped: Bool
     let videoState: VideoPresentationState
@@ -40,7 +39,6 @@ struct WaveformPanelView: View {
     /// this with a lane-local GeometryReader width in a composed editor stack.
     var canonicalLaneViewportWidth: CGFloat?
     var verticalScale: CGFloat = 1
-    var sliceEditTarget: TimelineSliceEditTarget = .clip
     var onClipSliceEditTargetActivated: () -> Void = {}
     var onClipSliceEditTargetFocusedAtFrame: (Int?) -> Void = { _ in }
     var nleTimelineClips: [AISSProjectMappedClip] = []
@@ -165,11 +163,6 @@ struct WaveformPanelView: View {
                     1,
                     proxy.size.height - rulerHeight - rulerDividerHeight
                 )
-                let waveformPlayheadCenterY = TimelineWaveformPlayheadMetrics.waveformHandleCenterY(
-                    canvasHeight: waveformPanelHeight,
-                    lineEndY: nil,
-                    verticalScale: verticalScale
-                ) + rulerHeight + rulerDividerHeight
                 let nleClipBlocks = nleClipStripBlockCache.blocks(
                     for: nleTimelineClips,
                     totalFrames: totalFrames,
@@ -317,7 +310,6 @@ struct WaveformPanelView: View {
                     viewportState: $viewportState,
                     followsPlaybackCentered: followsPlaybackCentered,
                     isActuallyPlaying: isPlaying,
-                    circleY: waveformPlayheadCenterY,
                     // One-finger navigation stays on the frame-exact scrub
                     // overlay below. The shared UIKit pinch recognizer must
                     // remain active across the ruler, waveform and clip rail

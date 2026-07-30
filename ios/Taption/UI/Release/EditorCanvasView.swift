@@ -119,7 +119,6 @@ struct EditorCanvasView: View {
     var onResetLearnedSpeakerProfiles: () -> Void = {}
     let onSelectSubtitle: (UUID) -> Void
     let onSelectSubtitleWithPlayhead: (UUID, Int?) -> Void
-    let onAssignNextSpeaker: (UUID, Int?, Int?) -> Void
     let onEditSubtitleText: (UUID, String) -> Void
     // Owner M: the trailing Bool requests a ripple ("move all subsequent") edit.
     let onEditSubtitleTiming: (UUID, String, String, Bool) -> Void
@@ -254,7 +253,6 @@ struct EditorCanvasView: View {
     var latestEditorInterfaceSettings: (() -> EditorInterfaceSettings)? = nil
     /// Model-level scissors toggle (call-time read; see ContentViewModel).
     var onTogglePlayheadSliceAction: (() -> Void)? = nil
-    let onRefreshEditorInterfaceUserSettings: () -> Void
     let onLoadEditorInterfaceUserSettings: () -> Void
     let onSaveEditorInterfaceUserSettings: (EditorInterfaceSettings) -> Void
     let onApplyWordCorrections: (String?) -> Void

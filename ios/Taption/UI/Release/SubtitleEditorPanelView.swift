@@ -462,7 +462,6 @@ struct SubtitleEditorPanelView: View {
                                             ) {
                                             SubtitleEditorScrubTranscriptView(
                                                 sourceName: sourceName,
-                                                subtitlesRevision: subtitlesRevision,
                                                 subtitles: subtitles,
                                                 layoutKey: SubtitleEditorScrubTranscriptLayoutKey(
                                                     subtitlesRevision: subtitlesRevision,
@@ -995,18 +994,6 @@ struct SubtitleEditorPanelView: View {
             && !segment.isGap
             && !isOverlapping
             && !hasUnsavedTextChange
-        let editLogText: String? = {
-            guard !segment.isGap,
-                  let sourceText = SubtitleEditLogDisplayPolicy.displayText(
-                    forSource: segment.detail,
-                    hasUnsavedTimingChange: hasUnsavedTimingChange,
-                    hasUnsavedTextChange: hasUnsavedTextChange
-                  ) else {
-                return nil
-            }
-            return appUILocalization.text(sourceText)
-        }()
-
         return SubtitleEditorScrubTranscriptRowPresentation(
             id: segment.id,
             rowHeight: rowHeight,
@@ -1044,13 +1031,6 @@ struct SubtitleEditorPanelView: View {
                         : UIColor.white.withAlphaComponent(0.45)
                 )
                 : scrubTranscriptUIColor(for: textRole, segment: segment),
-            editLogText: editLogText,
-            editLogColor: UIColor(
-                isOverlapping
-                    ? editorInterfaceSettings.palette.destructiveAccent
-                        .opacity(0.86)
-                    : editorInterfaceSettings.palette.chromeInk(0.62)
-            ),
             fontSize: fontSize,
             lineHeight: SubtitleEditorSpeakerLaneLayout.subtitleLineHeight(
                 fontSize: fontSize

@@ -458,8 +458,6 @@ struct VerticalVolumeSlider: View {
         let manager = VolumeSliderWindowOverlayManager.shared
         manager.install(
             frame: frame,
-            trackHeight: volumeTrackHeight,
-            verticalPadding: volumeSliderTrackVerticalPadding,
             currentVolume: volume,
             owner: overlayOwnerToken,
             claimsOwnership: claimsOwnership

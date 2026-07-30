@@ -1029,7 +1029,6 @@ struct TimelineViewportCanvas<Content: View>: View {
     /// so the fixed-center timeline translates during playback in overview,
     /// fit-to-view, editable and read-only modes alike.
     let isActuallyPlaying: Bool
-    let circleY: CGFloat
     let allowsPan: Bool
     let allowsPinch: Bool
     let showsPlayheadMarker: Bool
@@ -1110,7 +1109,6 @@ struct TimelineViewportCanvas<Content: View>: View {
         viewportState: Binding<TimelineViewportState>,
         followsPlaybackCentered: Bool,
         isActuallyPlaying: Bool = false,
-        circleY: CGFloat,
         allowsPan: Bool = true,
         allowsPinch: Bool = true,
         showsPlayheadMarker: Bool = true,
@@ -1159,7 +1157,6 @@ struct TimelineViewportCanvas<Content: View>: View {
         self._viewportState = viewportState
         self.followsPlaybackCentered = followsPlaybackCentered
         self.isActuallyPlaying = isActuallyPlaying
-        self.circleY = circleY
         self.allowsPan = allowsPan
         self.allowsPinch = allowsPinch
         self.showsPlayheadMarker = showsPlayheadMarker

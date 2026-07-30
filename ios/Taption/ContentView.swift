@@ -862,9 +862,6 @@ struct ContentView: View {
             onSelectSubtitleWithPlayhead: { segmentID, preferredFrame in
                 model.selectSubtitleAndSyncPlayback(segmentID, preferredFrame: preferredFrame)
             },
-            onAssignNextSpeaker: { segmentID, lineIndex, lineCount in
-                model.assignNextSpeaker(to: segmentID, lineIndex: lineIndex, lineCount: lineCount)
-            },
             onEditSubtitleText: { segmentID, newText in
                 model.updateSubtitleText(for: segmentID, to: newText)
             },
@@ -1119,9 +1116,6 @@ struct ContentView: View {
             },
             latestEditorInterfaceSettings: { model.editorInterfaceSettings },
             onTogglePlayheadSliceAction: { model.togglePlayheadSliceAction() },
-            onRefreshEditorInterfaceUserSettings: {
-                model.refreshEditorInterfaceUserSettingsForSettingsEntry()
-            },
             onLoadEditorInterfaceUserSettings: {
                 model.loadEditorInterfaceUserSettingsFromSavedDefault()
             },

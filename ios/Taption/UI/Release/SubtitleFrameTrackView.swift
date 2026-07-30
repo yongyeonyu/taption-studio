@@ -539,8 +539,7 @@ private final class SubtitleFrameTrackVisibleLayoutCache: ObservableObject {
                 for: block,
                 frameGeometry: frameGeometry,
                 attachedDiamondHandleKeys: attachedDiamondHandleKeys,
-                arrowSize: arrowSize,
-                diamondSize: diamondSize
+                arrowSize: arrowSize
             )
         }
         currentPayloadGeneration = SubtitleFrameTrackCacheGeneration.nextRevision(after: currentPayloadGeneration)
@@ -653,8 +652,7 @@ private final class SubtitleFrameTrackVisibleLayoutCache: ObservableObject {
         for block: SegmentTimelineBlock,
         frameGeometry: TimelineViewportFrameGeometry,
         attachedDiamondHandleKeys: Set<SubtitleBoundaryHandleKey>,
-        arrowSize: CGSize,
-        diamondSize: CGFloat
+        arrowSize: CGSize
     ) -> SubtitleFrameTrackView.VisibleBlockLayout {
         let startX = frameGeometry.xPosition(frame: block.startFrame)
         let endX = frameGeometry.xPosition(frame: block.endFrame)
@@ -1441,7 +1439,6 @@ struct SubtitleFrameTrackView: View, Equatable {
         let segmentBlockHeight = EditorTextScaleMetrics.timelineSegmentBlockHeight(for: editorInterfaceSettings)
         let segmentTopY = (trackHeight / 2) - (segmentBlockHeight / 2)
         let focusesSubtitleSliceTarget = context.sliceEditTarget == .subtitle
-        let subtitleSliceHandleCenterY = segmentTopY + segmentBlockHeight / 2
         // IMPORTANT!! The persistent presenter owns one retained vector node
         // per visible subtitle during drag, playback and pinch. Every input
         // sample changes only frame-domain position/bounds. Text and boundary
@@ -1541,9 +1538,6 @@ struct SubtitleFrameTrackView: View, Equatable {
             viewportState: context.viewportState,
             followsPlaybackCentered: context.followsPlaybackCentered,
             isActuallyPlaying: context.isPlaying,
-            circleY: focusesSubtitleSliceTarget
-                ? subtitleSliceHandleCenterY
-                : CGFloat(PlayheadVisualState.subtitleTrackRestingY),
             // One-finger segment semantics stay on the existing scrub/edit
             // gestures. Short body drags pan through the block-owned
             // fixed-center route, while a held body drag keeps the subtitle

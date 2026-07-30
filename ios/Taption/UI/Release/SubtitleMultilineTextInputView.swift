@@ -447,7 +447,7 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
                 )
                 return
             }
-            guard !shouldSuppressFocusForExplicitKeyboardHide(textView: textView) else {
+            guard !shouldSuppressFocusForExplicitKeyboardHide() else {
                 parent.isFocused = false
                 logTextFocusEvent(
                     phase: "suppressed_recent_touch_refocus_for_explicit_hide",
@@ -594,7 +594,7 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
                     )
                     return
                 }
-                guard !self.shouldSuppressFocusForExplicitKeyboardHide(textView: textView) else {
+                guard !self.shouldSuppressFocusForExplicitKeyboardHide() else {
                     self.parent.isFocused = false
                     self.logTextFocusEvent(
                         phase: "suppressed_recent_touch_refocus_for_explicit_hide",
@@ -652,9 +652,7 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
             DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: workItem)
         }
 
-        private func shouldSuppressFocusForExplicitKeyboardHide(
-            textView: SubtitleMultilineUITextView
-        ) -> Bool {
+        private func shouldSuppressFocusForExplicitKeyboardHide() -> Bool {
             let _ = logKeyboardLifecycleFunction()
             guard let keyboardNavigationSegmentID = parent.keyboardNavigationSegmentID else {
                 // Owner 668: a view with no segment used to be exempt from the

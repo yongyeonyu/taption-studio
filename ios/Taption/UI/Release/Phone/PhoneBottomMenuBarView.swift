@@ -113,8 +113,6 @@ struct PhoneBottomMenuBarView: View {
     let onOpenProjectFile: () -> Void
     var onImportProjectFile: () -> Void = {}
     var onPresentProjectExport: () -> Void = {}
-    let whisperRecognitionMenuState: WhisperRecognitionMenuState
-    let showsSTT2CandidateControls: Bool
     let onSTTRecognitionMenu: () -> Void
     let onVADMenu: () -> Void
     var isVideoAnalysisRunning = false

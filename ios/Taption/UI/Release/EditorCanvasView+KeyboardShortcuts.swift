@@ -273,8 +273,8 @@ extension EditorCanvasView {
     }
 
     /// Phase 3 (A4/Q7): binds the special-button catalog to its already-wired
-    /// editor entry points. Shared by the configurable rail (SpecialButtonRailView)
-    /// and the Q7 keyboard shortcuts, so a tap and a shortcut run identical code.
+    /// editor entry points. The Q7 keyboard shortcuts dispatch every catalog
+    /// action through this shared handler table.
     /// All 16 catalog actions are wired (owner-confirmed 2026-07-16): lasso enters
     /// the multi-select cover/merge/delete popup, translate runs the English
     /// bilingual-prep flow.

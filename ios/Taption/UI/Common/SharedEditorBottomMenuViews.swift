@@ -265,8 +265,6 @@ struct BottomMenuBarView: View {
                     onOpenProjectFile: onOpenProjectFile,
                     onImportProjectFile: onImportProjectFile,
                     onPresentProjectExport: onPresentProjectExport,
-                    whisperRecognitionMenuState: whisperRecognitionMenuState,
-                    showsSTT2CandidateControls: showsSTT2CandidateControls,
                     onSTTRecognitionMenu: onSTTRecognitionMenu,
                     onVADMenu: onVADMenu,
                     isVideoAnalysisRunning: isVideoAnalysisRunning,

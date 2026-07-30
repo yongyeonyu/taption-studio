@@ -68,8 +68,6 @@ struct SubtitleEditorScrubTranscriptRowPresentation {
     let timeDividerColor: UIColor
     let textLines: [String]
     let textColor: UIColor
-    let editLogText: String?
-    let editLogColor: UIColor
     let fontSize: CGFloat
     let lineHeight: CGFloat
     let showsLowConfidenceUnderline: Bool
@@ -94,7 +92,6 @@ struct SubtitleEditorScrubTranscriptRowPresentation {
 /// no SwiftUI host is created or diffed on a boundary frame.
 struct SubtitleEditorScrubTranscriptView: UIViewRepresentable {
     let sourceName: String
-    let subtitlesRevision: Int
     let subtitles: [SubtitleSegment]
     let layoutKey: SubtitleEditorScrubTranscriptLayoutKey
     let panelBackground: UIColor

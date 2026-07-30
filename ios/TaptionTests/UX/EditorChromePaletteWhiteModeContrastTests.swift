@@ -597,8 +597,8 @@ struct EditorChromePaletteWhiteModeContrastTests {
         }
     }
 
-    /// Mutation detection for the "전부" clause. There are exactly three ㄴ
-    /// render sites and all three go through the one `LShapeHandle`, which is
+    /// Mutation detection for the "전부" clause. There are exactly two ㄴ
+    /// render sites and both go through the one `LShapeHandle`, which is
     /// the only place allowed to name a color for it. A re-introduced
     /// `colorMultiply` — the exact mechanism that made them navy — fails here.
     @Test func everyLayoutHandleSiteTakesItsColorFromTheOneToken() throws {
@@ -610,7 +610,7 @@ struct EditorChromePaletteWhiteModeContrastTests {
 
         let renderSites = handleSource.components(separatedBy: "LShapeHandle(isActive:").count - 1
             + editModeSource.components(separatedBy: "LShapeHandle(isActive:").count - 1
-        #expect(renderSites == 3, "expected 3 ㄴ handle render sites, found \(renderSites)")
+        #expect(renderSites == 2, "expected 2 ㄴ handle render sites, found \(renderSites)")
 
         for (file, source) in [(handleFile, handleSource), (editModeFile, editModeSource)] {
             #expect(!source.contains("colorMultiply"), "\(file) tints the ㄴ handle again")

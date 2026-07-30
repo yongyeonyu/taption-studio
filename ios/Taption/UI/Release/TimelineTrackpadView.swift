@@ -176,7 +176,7 @@ struct TimelineTrackpadView: View {
                     },
                     onTwoFingerSliceVisualOffsetChanged: onTwoFingerSliceVisualOffsetChanged,
                     onPinchBegan: {
-                        beginPinch(layout: layout)
+                        beginPinch()
                     },
                     onPinchChanged: { magnification in
                         updatePinch(magnification, layout: layout)
@@ -479,7 +479,7 @@ struct TimelineTrackpadView: View {
         TimelineDragPerformanceTrace.end(trace)
     }
 
-    private func beginPinch(layout: TimelineViewportLayout) {
+    private func beginPinch() {
         let baseScale = zoomState.scale
         viewportState.releasePlaybackFollow()
         zoomState.beginPinch()

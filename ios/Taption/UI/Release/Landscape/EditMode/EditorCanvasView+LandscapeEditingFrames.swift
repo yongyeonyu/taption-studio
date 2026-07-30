@@ -273,7 +273,6 @@ extension EditorCanvasView {
                 WaveformPanelView(
                     presentationStore: waveformPresentationStore,
                     speechRegionLoadState: waveformSpeechRegionLoadState,
-                    speechRegionDisplayProgress: waveformSpeechRegionDisplayProgress,
                     speechRanges: waveformSpeechRanges,
                     isPlayheadSnapped: isPlayheadSnapped,
                     videoState: videoState,
@@ -300,7 +299,6 @@ extension EditorCanvasView {
                     playTimePublisher: playTimePublisher,
                     canonicalLaneViewportWidth: canonicalLaneViewportWidth,
                     verticalScale: 1,
-                    sliceEditTarget: timelineSliceEditTarget,
                     onClipSliceEditTargetActivated: {
                         activateClipSliceEditTarget(source: "nle_clip_strip")
                     },

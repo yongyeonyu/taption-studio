@@ -474,8 +474,6 @@ private final class HostFixture {
             timeDividerColor: .gray,
             textLines: [segment.text],
             textColor: .white,
-            editLogText: nil,
-            editLogColor: .gray,
             fontSize: 15,
             lineHeight: 20,
             showsLowConfidenceUnderline: false,

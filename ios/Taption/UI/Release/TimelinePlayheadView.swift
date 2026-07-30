@@ -12,7 +12,7 @@ struct PlayheadWidgetWidthPreferenceKey: PreferenceKey {
 struct PlayheadSubtitleMeasurementPolicy {
     static let fallbackWidth: CGFloat = 240
 
-    static func acceptsWidthMeasurement(_ width: CGFloat, isPlaying: Bool) -> Bool {
+    static func acceptsWidthMeasurement(_ width: CGFloat) -> Bool {
         width.isFinite && width > 0
     }
 }
@@ -51,19 +51,6 @@ struct PlayheadUnifiedOverlayPlacement: Equatable {
 }
 
 struct PlayheadPlacementTransactionDiagnostics: Equatable {
-    static let zero = PlayheadPlacementTransactionDiagnostics(
-        lineX: 0,
-        handleCenterX: 0,
-        handleCenterY: 0,
-        gripCenterX: 0,
-        gripCenterY: 0,
-        gripRestingCenterY: 0,
-        handleTouchCenterY: 0,
-        expectedRailMinY: 0,
-        expectedRailMaxY: 0,
-        dragIntent: "unknown"
-    )
-
     let lineX: CGFloat
     let handleCenterX: CGFloat
     let handleCenterY: CGFloat
@@ -427,7 +414,7 @@ struct PlayheadSubtitleWidget: View {
                 }
             }
             .onPreferenceChange(PlayheadWidgetWidthPreferenceKey.self) { width in
-                if PlayheadSubtitleMeasurementPolicy.acceptsWidthMeasurement(width, isPlaying: isPlaying) {
+                if PlayheadSubtitleMeasurementPolicy.acceptsWidthMeasurement(width) {
                     onWidthMeasured(width)
                 }
             }

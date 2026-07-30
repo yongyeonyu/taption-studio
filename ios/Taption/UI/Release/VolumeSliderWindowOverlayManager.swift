@@ -69,8 +69,6 @@ final class VolumeSliderWindowOverlayManager: NSObject {
     ///     move after the incoming instance has installed.
     func install(
         frame: CGRect,
-        trackHeight: CGFloat,
-        verticalPadding: CGFloat,
         currentVolume: Float,
         owner: UUID,
         claimsOwnership: Bool = true,

@@ -567,14 +567,6 @@ struct SubtitleEditorRowView: View, Equatable {
         segment.isGap && !isEditingText && activeEditingSubtitleEditorID != segment.id
     }
 
-    func selectRowPreservingEditingIfNeeded() {
-        if hasActiveEditingSessionOnAnotherRow {
-            onBeginTextEditing(segment.id)
-        } else {
-            onSelectRow(segment.id)
-        }
-    }
-
     func handleTimeTagTap() {
         switch SubtitleEditorTapGesturePolicy.timeTagIntent(
             hasActiveEditingSession: hasAnyActiveEditingSession

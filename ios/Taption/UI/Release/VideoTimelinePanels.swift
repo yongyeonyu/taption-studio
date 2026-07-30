@@ -476,7 +476,6 @@ struct SubtitleSegmentsPanelView: View {
             viewportWidth: viewportWidth,
             oldContentWidth: oldViewport.contentWidth,
             oldPlayheadContentX: oldViewport.playheadContentX,
-            oldPlayheadScreenX: oldViewport.playheadScreenX,
             forceCenterPlayhead: forceCenterPlayhead
         )
         logTrackpadToolInteraction(tool)
@@ -1111,7 +1110,6 @@ struct SubtitleSegmentsPanelView: View {
         viewportWidth: CGFloat,
         oldContentWidth: CGFloat,
         oldPlayheadContentX: CGFloat,
-        oldPlayheadScreenX: CGFloat,
         forceCenterPlayhead: Bool = false
     ) {
         guard !context.zoomState.wrappedValue.isFitToView else {

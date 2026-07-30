@@ -274,23 +274,6 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
         return nil
     }
 
-    func pinnedSegmentIDs(activeSubtitleID: UUID?, selectedSubtitleID: UUID?, editingSubtitleID: UUID?, subtitleSelectionMoveState: SubtitleSegmentSelectionActionState?) -> Set<UUID> {
-        var ids = Set([activeSubtitleID, selectedSubtitleID, editingSubtitleID].compactMap { $0 })
-        if let id = dragSegmentID(from: activeBoundaryDragKey) {
-            ids.insert(id)
-        }
-        if let id = dragSegmentID(from: activeSegmentMoveDragKey) {
-            ids.insert(id)
-        }
-        if let id = dragSegmentID(from: activeSelectionMoveDragKey) {
-            ids.insert(id)
-        }
-        if let subtitleSelectionMoveState {
-            ids.formUnion(subtitleSelectionMoveState.selectedSegmentIDs)
-        }
-        return ids
-    }
-
     func isSegmentMovingAsWhole(_ segmentID: UUID) -> Bool {
         if dragSegmentID(from: activeSegmentMoveDragKey) == segmentID {
             return true

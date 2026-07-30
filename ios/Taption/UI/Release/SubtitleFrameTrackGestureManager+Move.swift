@@ -923,32 +923,6 @@ extension SubtitleFrameTrackGestureManager {
         return "selection-move|\(selection.anchorSegmentID.uuidString)|\(selectedIDs)|\(snapFeedback.edge.rawValue)|\(snapFeedback.snapFrame)"
     }
 
-    func revealMovingSegment(
-        segmentID: UUID,
-        targetStartFrame: Int,
-        resolutionContext: SubtitleSegmentSelectionActionState.ResolutionContext,
-        subtitles: [SubtitleSegment],
-        videoState: VideoPresentationState,
-        totalFrames: Int
-    ) -> SubtitleSegmentSelectionActionState? {
-        guard let segmentRange = resolutionContext.frameRanges[segmentID] else {
-            return nil
-        }
-        let selection = SubtitleSegmentSelectionActionState(
-            anchorSegmentID: segmentID,
-            selectedSegmentIDs: [segmentID],
-            targetSegmentID: nil,
-            direction: nil,
-            startFrame: segmentRange.startFrame,
-            endFrame: segmentRange.endFrame
-        )
-        updateSegmentLongPressSelectionAction(selection)
-        if activeSelectionMoveDragKey == nil {
-            beginSelectionMove(selection, subtitles: subtitles, videoState: videoState)
-        }
-        _ = updateSelectionMove(selection, targetStartFrame: targetStartFrame, subtitles: subtitles, videoState: videoState, totalFrames: totalFrames)
-        return selection
-    }
 }
 
 private extension SubtitleFrameTrackGestureManager {
