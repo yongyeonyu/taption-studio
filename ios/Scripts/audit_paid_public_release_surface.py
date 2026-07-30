@@ -78,7 +78,7 @@ REQUIRED_APP_STORE_COPY_TOKENS = [
     "iPad and iPhone",
     "on-device Auto Caption",
     "does not upload user media",
-    "Privacy-Policy",
+    "#privacy",
 ]
 
 REQUIRED_APP_STORE_URL_NAMES = [

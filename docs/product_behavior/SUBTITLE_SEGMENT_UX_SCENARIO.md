@@ -144,8 +144,9 @@ Script mode:
 
 Saving SRT with recorded artifacts creates a companion directory, exports
 recordings in segment order and writes the mixdown. Segments without a valid
-artifact are skipped. User-selected companion-directory naming remains backlog
-work and belongs in `ACTION_ITEMS.md` if prioritized.
+artifact are skipped. The companion directory and its recording filenames use
+the stem of the SRT filename the user actually saved; an existing directory
+receives a deterministic numeric suffix instead of being overwritten.
 
 ## Validation
 

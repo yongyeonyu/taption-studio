@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import importlib.util
 from pathlib import Path
 import subprocess
 import sys
@@ -12,6 +13,11 @@ import unittest
 SCRIPT = Path(__file__).with_name("run_connected_ipad_taption_ui_tests.py")
 REPO_ROOT = Path(__file__).resolve().parents[2]
 RECOVERY_COMMAND_FRAGMENT = "enable_xcui_host_automation.sh"
+
+SPEC = importlib.util.spec_from_file_location("connected_ipad_runner", SCRIPT)
+assert SPEC is not None and SPEC.loader is not None
+RUNNER = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(RUNNER)
 
 
 def write_device_fixture(path: Path, devices: list[dict]) -> None:
@@ -147,7 +153,8 @@ class ConnectedIPadTaptionUITestRunnerTests(unittest.TestCase):
         self.assertIn("xcodebuild", command)
         self.assertIn("test", command)
         self.assertIn("-scheme", command)
-        self.assertIn("Taption", command)
+        scheme_index = command.index("-scheme")
+        self.assertEqual(command[scheme_index + 1], "TaptionPhysicalUITests")
         self.assertIn("-destination", command)
         self.assertIn("platform=iOS,id=HARDWARE-IPAD-UDID", command)
         self.assertIn("-collect-test-diagnostics", command)
@@ -161,9 +168,10 @@ class ConnectedIPadTaptionUITestRunnerTests(unittest.TestCase):
             "-skip-testing:TaptionUITests/TaptionUITests/testSpecializedFixture",
             command,
         )
+        self.assertIn("-skip-testing:TaptionTests", command)
         self.assertEqual(
             payload["skip_test_filters"],
-            ["TaptionUITests/TaptionUITests/testSpecializedFixture"],
+            ["TaptionTests", "TaptionUITests/TaptionUITests/testSpecializedFixture"],
         )
         self.assertNotIn("platform=iOS Simulator", payload["command_text"])
         self.assertEqual(payload["automation_preflight_status"], "dry_run_not_executed")
@@ -289,6 +297,8 @@ class ConnectedIPadTaptionUITestRunnerTests(unittest.TestCase):
             payload["test_filters"],
             ["TaptionUITests/TaptionUITests/testEditorAutomationIdentifiersExist"],
         )
+        self.assertEqual(payload["skip_test_filters"], ["TaptionTests"])
+        self.assertIn("-skip-testing:TaptionTests", payload["command"])
 
     def test_proof_boundary_preserves_non_xcui_physical_requirements(self) -> None:
         source = SCRIPT.read_text(encoding="utf-8")
@@ -297,6 +307,43 @@ class ConnectedIPadTaptionUITestRunnerTests(unittest.TestCase):
         self.assertIn("real external keyboard", source)
         self.assertIn("manual feel proof", source)
         self.assertIn("simulator_substituted", source)
+
+    def test_runtime_automation_timeout_is_prerequisite_not_product_failure(self) -> None:
+        outcome = RUNNER.classify_xcodebuild_outcome(
+            65,
+            'Failed to initialize for UI testing: "Timed out while enabling automation mode."',
+            {
+                "counts": {
+                    "passed": 0,
+                    "failed": 0,
+                    "skipped": 0,
+                    "unknown": 1,
+                }
+            },
+        )
+
+        self.assertEqual(outcome["category"], "device_ui_automation_prerequisite")
+        self.assertEqual(outcome["product_verdict"], "not_evaluated")
+        self.assertFalse(outcome["requested_tests_executed"])
+        self.assertIn("Enable UI Automation", outcome["recovery"])
+
+    def test_build_failure_before_execution_is_not_product_failure(self) -> None:
+        outcome = RUNNER.classify_xcodebuild_outcome(
+            65,
+            "Testing cancelled because the build failed.",
+            {
+                "counts": {
+                    "passed": 0,
+                    "failed": 0,
+                    "skipped": 0,
+                    "unknown": 1,
+                }
+            },
+        )
+
+        self.assertEqual(outcome["category"], "build_failure")
+        self.assertEqual(outcome["product_verdict"], "not_evaluated")
+        self.assertFalse(outcome["requested_tests_executed"])
 
     def test_developer_tools_security_disabled_fails_fast_before_xcodebuild(self) -> None:
         with tempfile.TemporaryDirectory() as temp:

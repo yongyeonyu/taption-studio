@@ -111,7 +111,7 @@ class PaidPublicReleaseSurfaceAuditTests(unittest.TestCase):
             enum AppStoreSubmissionMetadata {
                 static let marketingURL = "https://example.com/help"
                 static let supportURL = "https://example.com/support"
-                static let privacyPolicyURL = "https://example.com/Privacy-Policy"
+                static let privacyPolicyURL = "https://example.com/help#privacy"
                 static let priceTier = "Paid upfront"
                 static let privacyLabel = "Data Not Collected"
             }
@@ -313,7 +313,7 @@ class PaidPublicReleaseSurfaceAuditTests(unittest.TestCase):
                             {
                                 "name": "privacyPolicyURL",
                                 "status": "pass",
-                                "url": "https://example.com/Privacy-Policy",
+                                "url": "https://example.com/help#privacy",
                                 "title": "Privacy Policy",
                                 "bodyLength": 320,
                                 "requiredHits": [
@@ -369,7 +369,7 @@ class PaidPublicReleaseSurfaceAuditTests(unittest.TestCase):
                             {
                                 "name": "privacyPolicyURL",
                                 "status": "pass",
-                                "url": "https://example.com/Privacy-Policy",
+                                "url": "https://example.com/help#privacy",
                                 "renderedTextSample": "Taption Privacy Data Not Collected",
                             },
                         ]
@@ -429,7 +429,7 @@ class PaidPublicReleaseSurfaceAuditTests(unittest.TestCase):
                             {
                                 "name": "privacyPolicyURL",
                                 "status": "pass",
-                                "url": "https://example.com/Privacy-Policy",
+                                "url": "https://example.com/help#privacy",
                                 "title": "Privacy Policy",
                                 "bodyLength": 320,
                                 "requiredHits": [

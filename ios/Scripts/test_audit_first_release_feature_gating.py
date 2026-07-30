@@ -80,7 +80,6 @@ class FirstReleaseFeatureGatingAuditTests(unittest.TestCase):
             """\
             enum AppBuildConfiguration { case debug; case release }
             struct AppEnvironment {
-                static var adminModeOverride: Bool?
                 let channel: AppChannel
                 static func resolvedChannel(
                     forcedAppChannel: AppChannel?,
@@ -98,13 +97,18 @@ class FirstReleaseFeatureGatingAuditTests(unittest.TestCase):
                 static func receiptURL() {
                     _ = NSSelectorFromString("appStoreReceiptURL")
                 }
-                static func hasVerifiedTestFlightAppTransaction() async -> Bool {
-                    transaction.environment == .sandbox
+                static func hasEmbeddedProvisioningProfile() -> Bool {
+                    true
                 }
-                var isInternalBuild: Bool {
-                    channel == .internalBuild && (Self.adminModeOverride ?? false)
+                static func hasTestFlightSandboxReceipt() -> Bool {
+                    isTestFlightSandboxReceiptURL(nil)
                 }
-                var supportsInternalBuildControls: Bool { channel == .internalBuild }
+                static func isTestFlightSandboxReceiptURL(_ url: URL?) -> Bool {
+                    url?.lastPathComponent == "sandboxReceipt"
+                }
+                nonisolated var supportsInternalBuildControls: Bool {
+                    channel == .internalBuild
+                }
             }
             """
         )
@@ -138,7 +142,7 @@ class FirstReleaseFeatureGatingAuditTests(unittest.TestCase):
             }
             final class ProductManager {
                 var surfaceMode: ProductSurfaceMode {
-                    guard appEnvironment.isInternalBuild else {
+                    guard appEnvironment.supportsInternalBuildControls else {
                         return .release
                     }
                     if let forced = appEnvironment.launchArguments.forcedProductSurfaceMode {
@@ -146,9 +150,13 @@ class FirstReleaseFeatureGatingAuditTests(unittest.TestCase):
                     }
                     return isRunningTests ? .beta : .release
                 }
+                var internalBuildConfiguration: InternalBuildConfiguration? {
+                    guard appEnvironment.supportsInternalBuildControls else { return nil }
+                    return InternalBuildConfiguration()
+                }
                 var featureAccessSnapshot: FeatureAccessSnapshot {
                     FeatureAccessSnapshot(
-                        internalSettings: appEnvironment.isInternalBuild ? .enabled : .hidden
+                        internalSettings: appEnvironment.supportsInternalBuildControls ? .enabled : .hidden
                     )
                 }
             }
@@ -208,7 +216,7 @@ class FirstReleaseFeatureGatingAuditTests(unittest.TestCase):
 
         self.assertEqual(completed.returncode, 5)
         result = json.loads(completed.stdout)
-        self.assertFalse(result["gates"]["release_channel_uses_internal_distribution_proof"])
+        self.assertFalse(result["gates"]["release_channel_uses_distribution_proof"])
         self.assertIn(
             "Bundle.main.appStoreReceiptURL",
             result["facts"]["forbidden_direct_receipt_tokens"],
@@ -220,8 +228,8 @@ class FirstReleaseFeatureGatingAuditTests(unittest.TestCase):
             self.write_fixture_repo(
                 root,
                 product_surface_text=self.default_product_surface_text().replace(
-                    "guard appEnvironment.isInternalBuild else",
-                    "if appEnvironment.isInternalBuild",
+                    "guard appEnvironment.supportsInternalBuildControls else",
+                    "if appEnvironment.supportsInternalBuildControls",
                 ),
             )
 
@@ -229,7 +237,24 @@ class FirstReleaseFeatureGatingAuditTests(unittest.TestCase):
 
         self.assertEqual(completed.returncode, 5)
         result = json.loads(completed.stdout)
-        self.assertFalse(result["gates"]["release_surface_for_non_internal_channel"])
+        self.assertFalse(result["gates"]["release_surface_for_public_channel"])
+
+    def test_internal_settings_without_distribution_gate_fails(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.write_fixture_repo(
+                root,
+                product_surface_text=self.default_product_surface_text().replace(
+                    "internalSettings: appEnvironment.supportsInternalBuildControls ? .enabled : .hidden",
+                    "internalSettings: .enabled",
+                ),
+            )
+
+            completed = run_audit_for_repo(root, "--require-pass")
+
+        self.assertEqual(completed.returncode, 5)
+        result = json.loads(completed.stdout)
+        self.assertFalse(result["gates"]["internal_settings_are_distribution_scoped"])
 
     def test_beta_runner_without_internal_rejection_fails(self) -> None:
         with tempfile.TemporaryDirectory() as temp:

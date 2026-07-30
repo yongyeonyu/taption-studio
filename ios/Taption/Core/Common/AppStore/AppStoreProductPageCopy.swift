@@ -12,9 +12,9 @@ enum AppStoreSubmissionMetadata {
     static let inAppPurchase = "None for first public release"
     static let privacyLabel = "Data Not Collected"
 
-    static let marketingURL = "https://github.com/yongyeonyu/taption-support"
-    static let supportURL = "https://github.com/yongyeonyu/taption-support"
-    static let privacyPolicyURL = "https://amenable-pizza-5d4.notion.site/Privacy-Policy-37b046cfee7f8115bc65c4121bb11aaf"
+    static let marketingURL = "https://yongyeonyu.github.io/taption-support/"
+    static let supportURL = "https://yongyeonyu.github.io/taption-support/"
+    static let privacyPolicyURL = "https://yongyeonyu.github.io/taption-support/#privacy"
 }
 
 enum AppStoreMetadataLimits {

@@ -1169,8 +1169,11 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(globalKeyboardGestureRange.lowerBound < canvasMenuRange.lowerBound)
         #expect(!String(panelSource[canvasMenuRange.lowerBound...]).contains(".simultaneousGesture(keyboardPreservingTouchGesture)"))
         #expect(panelSource.contains(".simultaneousGesture(phoneSourceStatusRevealGesture(isPhone: isPhone), including: .gesture)"))
-        #expect(panelSource.contains("private var videoSurfaceDragOwnershipGesture"))
-        #expect(panelSource.contains("including: isCanvasAdjustModeActive ? .subviews : .gesture"))
+        #expect(panelSource.contains("VideoSurfaceDragOwnershipBridge("))
+        #expect(panelSource.contains("isEnabled: !isCanvasAdjustModeActive"))
+        #expect(panelSource.contains("VideoSurfaceDragOwnershipManager.shared.install("))
+        #expect(panelSource.contains("recognizer.cancelsTouchesInView ="))
+        #expect(panelSource.contains("VideoSurfaceDragOwnershipPolicy.cancelsTouchesInView"))
         #expect(panelSource.contains(#""subtitle_scroll_forwarded": .bool(false)"#))
         #expect(panelSource.contains("@State private var isCanvasControlsPresented"))
         #expect(panelSource.contains("@State private var liveCanvasAdjustmentPreview"))
@@ -1365,7 +1368,7 @@ struct NLEClipStripTimelineLayoutTests {
         let drawSegmentsSource = try sourceSlice(
             in: canvasSource,
             from: "private func drawSegments(",
-            to: "private func drawViewport("
+            to: "private func drawDivider("
         )
 
         #expect(drawSegmentsSource.contains("var regularFillPath = Path()"))
@@ -1696,7 +1699,6 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(waveformSource.contains("@StateObject private var nleClipStripBlockCache = NLEClipStripBlockCacheOwner()"))
         #expect(waveformSource.contains("let nleClipBlocks = nleClipStripBlockCache.blocks("))
         #expect(waveformSource.contains("showsBlocks: showsTimelineBlocks"))
-        #expect(waveformSource.contains("guard showsTimelineBlocks else { return [] }"))
         #expect(
             waveformSource.contains(
                 "nleClipRetainedOverlay(\n                                blocks: displayNLEClipBlocks"

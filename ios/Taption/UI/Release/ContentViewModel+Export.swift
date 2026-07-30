@@ -545,7 +545,11 @@ extension ContentViewModel {
 
         func completeSRTSaveSuccess(to url: URL, mode: String) {
             let saveAction = pendingSRTSaveAction ?? .save
-            let voiceScriptExportBaseName = voiceScriptSaveBaseName
+            let savedSRTBaseName = url.deletingPathExtension().lastPathComponent
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            let voiceScriptExportBaseName = savedSRTBaseName.isEmpty
+                ? voiceScriptSaveBaseName
+                : savedSRTBaseName
             statusMessage = AppUIStrings.srtExportCompletedMessage(url.lastPathComponent)
             srtExportStatusBeforeRequest = nil
             pendingSRTSaveAction = nil

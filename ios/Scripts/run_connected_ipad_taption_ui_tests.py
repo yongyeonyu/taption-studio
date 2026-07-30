@@ -20,6 +20,14 @@ DEFAULT_TEST_FILTERS = [
     "TaptionUITests/TaptionUITests/testEditorAutomationIdentifiersExist",
 ]
 
+DEFAULT_SKIP_TEST_FILTERS = [
+    # This harness owns only TaptionUITests. Under a Release configuration the
+    # unit-test target's @testable import otherwise forces the Release app
+    # module to be rebuilt with ENABLE_TESTABILITY and can fail before the
+    # requested physical UI test starts.
+    "TaptionTests",
+]
+
 
 def load_real_touch_filters() -> list[str]:
     """Import LANE A filters from lib/test_lane_manifest.py (pure, device-free)."""
@@ -471,6 +479,56 @@ def summarize_test_results(log_text: str, filters: list[str]) -> dict[str, Any]:
     return {"counts": counts, "per_test": per_test}
 
 
+def classify_xcodebuild_outcome(
+    exit_code: int,
+    log_text: str,
+    test_summary: dict[str, Any] | None,
+) -> dict[str, Any]:
+    counts = (test_summary or {}).get("counts", {})
+    executed_count = sum(
+        int(counts.get(key, 0))
+        for key in ("passed", "failed", "skipped")
+    )
+    if exit_code == 0:
+        return {
+            "category": "passed",
+            "reason": "xcodebuild_and_requested_tests_passed",
+            "requested_tests_executed": executed_count > 0,
+            "executed_test_count": executed_count,
+            "product_verdict": "passed",
+            "recovery": None,
+        }
+    if "Timed out while enabling automation mode." in log_text:
+        return {
+            "category": "device_ui_automation_prerequisite",
+            "reason": "timed_out_enabling_device_ui_automation",
+            "requested_tests_executed": False,
+            "executed_test_count": executed_count,
+            "product_verdict": "not_evaluated",
+            "recovery": (
+                "On the iPad enable Settings > Developer > Enable UI Automation, "
+                "keep the device unlocked, then rerun this harness."
+            ),
+        }
+    if "Testing cancelled because the build failed." in log_text:
+        return {
+            "category": "build_failure",
+            "reason": "test_bundle_build_failed_before_execution",
+            "requested_tests_executed": executed_count > 0,
+            "executed_test_count": executed_count,
+            "product_verdict": "not_evaluated",
+            "recovery": "Resolve the build error and rerun the same requested filters.",
+        }
+    return {
+        "category": "test_or_harness_failure",
+        "reason": "xcodebuild_failed_without_known_prerequisite_signature",
+        "requested_tests_executed": executed_count > 0,
+        "executed_test_count": executed_count,
+        "product_verdict": "failed" if executed_count > 0 else "not_evaluated",
+        "recovery": "Inspect the xcresult and xcodebuild log before assigning a product verdict.",
+    }
+
+
 def current_git_sha(repo_root: Path) -> str:
     result = run_command(["git", "-C", str(repo_root), "rev-parse", "HEAD"], repo_root)
     return result["stdout"].strip() if result["exit_code"] == 0 else ""
@@ -490,13 +548,20 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--device-list-json", type=Path)
     parser.add_argument("--device-id", default=os.environ.get("DEVICE_ID"))
     parser.add_argument("--xcode-destination-id")
-    parser.add_argument("--scheme", default=os.environ.get("SCHEME", "Taption"))
+    parser.add_argument(
+        "--scheme",
+        default=os.environ.get("SCHEME", "TaptionPhysicalUITests"),
+    )
     parser.add_argument("--configuration", default=os.environ.get("CONFIGURATION", "Debug"))
     parser.add_argument("--derived-data-path", type=Path)
     parser.add_argument("--result-bundle-path", type=Path)
     parser.add_argument("--xcodebuild-log-path", type=Path)
     parser.add_argument("--test-filter", action="append", default=[])
-    parser.add_argument("--skip-test-filter", action="append", default=[])
+    parser.add_argument(
+        "--skip-test-filter",
+        action="append",
+        default=list(DEFAULT_SKIP_TEST_FILTERS),
+    )
     parser.add_argument(
         "--lane",
         choices=["default", "real-touch"],
@@ -573,12 +638,20 @@ def main() -> int:
                 exit_code = int(xcode_result["exit_code"])
 
     test_summary: dict[str, Any] | None = None
+    xcodebuild_outcome: dict[str, Any] | None = None
     if xcode_result is not None:
-        test_summary = summarize_test_results(read_text(xcodebuild_log_path), args.test_filter)
+        xcodebuild_log = read_text(xcodebuild_log_path)
+        test_summary = summarize_test_results(xcodebuild_log, args.test_filter)
+        xcodebuild_outcome = classify_xcodebuild_outcome(
+            int(xcode_result["exit_code"]),
+            xcodebuild_log,
+            test_summary,
+        )
         write_json(report_dir / "real-touch-lane-summary.json", {
             "lane": lane,
             "run_id": run_id,
             "status": status,
+            "xcodebuild_outcome": xcodebuild_outcome,
             **test_summary,
         })
 
@@ -598,6 +671,7 @@ def main() -> int:
         "test_filters": args.test_filter,
         "skip_test_filters": args.skip_test_filter,
         "test_summary": test_summary,
+        "xcodebuild_outcome": xcodebuild_outcome,
         "device_list": {
             "status": device_list["status"],
             "exit_code": device_list["exit_code"],

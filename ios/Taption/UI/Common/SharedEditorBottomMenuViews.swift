@@ -211,7 +211,6 @@ struct BottomMenuBarView: View {
     var selectedMenuID: BottomMenuItemID?
     let onHelp: () -> Void
     let onExit: () -> Void
-    @Environment(\.appUILocalization) private var appUILocalization
 
     var body: some View {
         Group {

@@ -15,9 +15,9 @@ struct AppStoreProductPageCopyTests {
         #expect(AppStoreSubmissionMetadata.priceTier == "Paid upfront")
         #expect(AppStoreSubmissionMetadata.inAppPurchase == "None for first public release")
         #expect(AppStoreSubmissionMetadata.privacyLabel == "Data Not Collected")
-        #expect(AppStoreSubmissionMetadata.marketingURL == "https://github.com/yongyeonyu/taption-support")
-        #expect(AppStoreSubmissionMetadata.supportURL == "https://github.com/yongyeonyu/taption-support")
-        #expect(AppStoreSubmissionMetadata.privacyPolicyURL == "https://amenable-pizza-5d4.notion.site/Privacy-Policy-37b046cfee7f8115bc65c4121bb11aaf")
+        #expect(AppStoreSubmissionMetadata.marketingURL == "https://yongyeonyu.github.io/taption-support/")
+        #expect(AppStoreSubmissionMetadata.supportURL == "https://yongyeonyu.github.io/taption-support/")
+        #expect(AppStoreSubmissionMetadata.privacyPolicyURL == "https://yongyeonyu.github.io/taption-support/#privacy")
     }
 
     @Test func productPageCopyStaysInsideMetadataBudgets() async throws {

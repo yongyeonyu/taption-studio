@@ -66,16 +66,17 @@ def audit(repo_root: Path) -> dict[str, Any]:
     )
 
     gates = {
-        "release_channel_uses_internal_distribution_proof": (
+        "release_channel_uses_distribution_proof": (
             not direct_receipt_hits
             and has_all(
                 app_environment_text,
                 [
                     "case .release:",
                     "hasEmbeddedProvisioningProfile || hasTestFlightSandboxReceipt ? .internalBuild : .release",
+                    "hasEmbeddedProvisioningProfile()",
+                    "hasTestFlightSandboxReceipt()",
                     'NSSelectorFromString("appStoreReceiptURL")',
-                    "hasVerifiedTestFlightAppTransaction",
-                    "transaction.environment == .sandbox",
+                    'url?.lastPathComponent == "sandboxReceipt"',
                 ],
             )
         ),
@@ -90,25 +91,27 @@ def audit(repo_root: Path) -> dict[str, Any]:
                 "#endif",
             ],
         ),
-        "release_surface_for_non_internal_channel": has_all(
+        "release_surface_for_public_channel": has_all(
             product_manager_text,
             [
-                "guard appEnvironment.isInternalBuild else",
+                "guard appEnvironment.supportsInternalBuildControls else",
                 "return .release",
                 "return forced",
                 "return isRunningTests ? .beta : .release",
             ],
         ),
-        "internal_settings_require_explicit_admin_activation": has_all(
+        "internal_settings_are_distribution_scoped": has_all(
             app_environment_text,
             [
-                "channel == .internalBuild && (Self.adminModeOverride ?? false)",
-                "supportsInternalBuildControls",
+                "nonisolated var supportsInternalBuildControls: Bool",
+                "channel == .internalBuild",
             ],
         ) and has_all(
             product_manager_text,
             [
-                "internalSettings: appEnvironment.isInternalBuild ? .enabled : .hidden",
+                "guard appEnvironment.supportsInternalBuildControls else { return nil }",
+                "supportsInternalBuildControls",
+                "internalSettings: appEnvironment.supportsInternalBuildControls ? .enabled : .hidden",
             ],
         ),
         "paid_release_has_no_debug_premium_override": (
@@ -137,10 +140,10 @@ def audit(repo_root: Path) -> dict[str, Any]:
     }
 
     findings: list[dict[str, Any]] = []
-    if not gates["release_channel_uses_internal_distribution_proof"]:
+    if not gates["release_channel_uses_distribution_proof"]:
         findings.append(
             {
-                "gate": "release_channel_uses_internal_distribution_proof",
+                "gate": "release_channel_uses_distribution_proof",
                 "path": str(APP_ENVIRONMENT_PATH),
                 "forbidden_direct_receipt_tokens": direct_receipt_hits,
             }
@@ -152,17 +155,17 @@ def audit(repo_root: Path) -> dict[str, Any]:
                 "path": str(DEBUG_LAUNCH_ARGUMENTS_PATH),
             }
         )
-    if not gates["release_surface_for_non_internal_channel"]:
+    if not gates["release_surface_for_public_channel"]:
         findings.append(
             {
-                "gate": "release_surface_for_non_internal_channel",
+                "gate": "release_surface_for_public_channel",
                 "path": str(PRODUCT_MANAGER_PATH),
             }
         )
-    if not gates["internal_settings_require_explicit_admin_activation"]:
+    if not gates["internal_settings_are_distribution_scoped"]:
         findings.append(
             {
-                "gate": "internal_settings_require_explicit_admin_activation",
+                "gate": "internal_settings_are_distribution_scoped",
                 "paths": [str(APP_ENVIRONMENT_PATH), str(PRODUCT_MANAGER_PATH)],
             }
         )

@@ -118,8 +118,14 @@ class AppStoreTextSubmissionPacketWriterTests(unittest.TestCase):
         self.assertFalse(packet["account_probe_matches_target"])
         self.assertIsNone(packet["delivery_uuid"])
         self.assertEqual(packet["bundle_id"], "com.taption.app")
-        self.assertEqual(packet["metadata"]["marketing_url"], "https://github.com/yongyeonyu/taption-support")
-        self.assertEqual(packet["metadata"]["support_url"], "https://github.com/yongyeonyu/taption-support")
+        self.assertEqual(
+            packet["metadata"]["marketing_url"],
+            "https://yongyeonyu.github.io/taption-support/",
+        )
+        self.assertEqual(
+            packet["metadata"]["support_url"],
+            "https://yongyeonyu.github.io/taption-support/",
+        )
         self.assertEqual(packet["pricing_privacy"]["price_tier"], "Paid upfront")
         self.assertEqual(packet["pricing_privacy"]["privacy_label"], "Data Not Collected")
         self.assertTrue(packet["ready_for_account_entry"])

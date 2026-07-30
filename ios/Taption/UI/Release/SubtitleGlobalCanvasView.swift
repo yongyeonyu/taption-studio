@@ -570,37 +570,6 @@ struct SubtitleGlobalCanvasView: View, Equatable {
         }
     }
 
-    /// Vector fallback for the viewport box (contract 15-1) and playhead line
-    /// (15-2). The retained `SubtitleGlobalCanvasViewportOverlay` owns the live
-    /// chrome so a pinch never republishes this `Canvas`; both paths resolve the
-    /// identical geometry through `SubtitleGlobalCanvasFrameGeometry`, so they
-    /// can never disagree about which frame the red line sits on.
-    private func drawViewport(
-        snapshot: SubtitleGlobalCanvasSnapshot,
-        in rect: CGRect,
-        context: GraphicsContext
-    ) {
-        let box = SubtitleGlobalCanvasFrameGeometry.viewportBox(
-            startFrame: snapshot.viewportStartFrame,
-            endFrame: snapshot.viewportEndFrame,
-            canvasBounds: rect,
-            totalFrames: snapshot.totalFrames
-        )
-        context.stroke(
-            Path(box.pathRect),
-            with: .color(editorInterfaceSettings.palette.accentPrimaryStroke),
-            lineWidth: SubtitleGlobalCanvasFrameGeometry.viewportBoxLineWidth
-        )
-        if showsPlayheadIndicator {
-            drawPlayheadIndicator(
-                snapshot: snapshot,
-                canvasRect: rect,
-                viewportRect: box.pathRect,
-                context: context
-            )
-        }
-    }
-
     private func drawDivider(y: CGFloat, in rect: CGRect, strokeColor: Color, context: GraphicsContext) {
         var path = Path()
         path.move(to: CGPoint(x: rect.minX, y: y))
@@ -630,36 +599,6 @@ struct SubtitleGlobalCanvasView: View, Equatable {
         .opacity(0.98)
     }
 
-    private func drawPlayheadIndicator(
-        snapshot: SubtitleGlobalCanvasSnapshot,
-        canvasRect: CGRect,
-        viewportRect: CGRect,
-        context: GraphicsContext
-    ) {
-        guard viewportRect.width > 0, viewportRect.height > 0 else { return }
-        // Contract 15-2: X comes from the playhead frame alone. Multiplying a
-        // relative fraction by the already-inset box rect displaced the line by
-        // up to one point wherever the playhead was not exactly at the box
-        // centre (52.7 frames on 30 min @ 30 fps at a 1024 pt mini-map).
-        let playheadX = SubtitleGlobalCanvasFrameGeometry.playheadX(
-            playheadFrame: snapshot.playheadFrame,
-            canvasBounds: canvasRect,
-            totalFrames: snapshot.totalFrames
-        )
-        var path = Path()
-        path.move(to: CGPoint(x: playheadX, y: viewportRect.minY))
-        path.addLine(to: CGPoint(x: playheadX, y: viewportRect.maxY))
-        context.stroke(
-            path,
-            with: .color(
-                (editorInterfaceSettings.whiteModeEnabled
-                    ? editorInterfaceSettings.palette.accentAlert
-                    : editorInterfaceSettings.palette.destructiveAccent)
-                .opacity(0.96)
-            ),
-            lineWidth: SubtitleGlobalCanvasFrameGeometry.playheadLineWidth
-        )
-    }
 }
 
 private struct SubtitleGlobalCanvasViewportOverlay: UIViewRepresentable {

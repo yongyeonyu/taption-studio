@@ -18,16 +18,11 @@ skills. Delete an item when it is complete.
 - Preserve first/final trim controls, live destination previews, one
   document/undo/save commit on release and restored cut-delete controls after
   reopen.
-- Fix subtitle text becoming soft after pinch settles while it remains crisp
-  during the gesture; investigate canonical-width rescaling without stretching
-  retained glyphs.
 - Stop video-panel scrolling from leaking into the subtitle editor while
   preserving each panel's intended scroll and gesture ownership.
 
 ### Large-project decoder and presentation
 
-- Determine why a release lane still reaches `awaited_active_seek` without
-  reusing a completed seek after a newer preview request.
 - Repeat 0%, repeated 50% and 100% lanes in both directions with
   `terminalScrubReuseRejection` classification enabled.
 - Prove exact immediate frame commit, visible presentation and decoder settle
@@ -85,25 +80,11 @@ skills. Delete an item when it is complete.
 
 ### App Store closeout
 
-- Publish the current Help/support page without removed VLC/FFmpeg claims and
-  with current codec/audio notices.
-- Replace the public privacy page's free-version, Remove Ads and Google Ads
-  wording; resolve legal entity and effective-date fields.
 - Capture accepted-size, no-alpha, clean current-build screenshot families for
   both iPad and iPhone from the representative subtitle project.
 - Rerun the submission packet with `--require-ready`, then verify saved
   screenshots, review notes, paid-upfront price, no first-release IAP and Data
   Not Collected in App Store Connect.
-
-## P2 — retained feature work
-
-- Re-evaluate archived features against current `main` one at a time; never
-  merge stale branches wholesale.
-- Candidate order: lasso → Batch Studio → `.taptionproj` → iCloud sync → TTS →
-  Chatterbox.
-- If Chatterbox is selected, follow
-  `.agents/skills/taption-speech-ai/references/chatterbox.md`.
-- Decide user-selected companion-directory naming for Script recording export.
 
 ## Acceptance
 

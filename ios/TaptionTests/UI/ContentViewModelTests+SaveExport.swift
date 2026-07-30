@@ -611,7 +611,7 @@ extension ContentViewModelTests {
         #expect(saved.contains("<font color=\"#75C76B\">Line 2</font>"))
     }
 
-    @Test func directSaveExportsVoiceScriptRecordingsToSiblingFolder() async throws {
+    @Test func completedSRTSaveUsesChosenFilenameForVoiceRecordingSiblingFolder() async throws {
         let recorder = AutomationEventRecorder()
         let transcriber = VoiceSegmentSpeechTranscriberProbe()
         let model = ContentViewModel(
@@ -634,7 +634,8 @@ extension ContentViewModelTests {
         transcriber.emit(.finalTranscript("Recorded line", sourceLabel: "Apple Speech Legacy (ko-KR)"))
         model.confirmVoiceInputSpeechSession()
 
-        model.requestSRTExport()
+        model.selectedVideoURL = fixture.directory.appendingPathComponent("different-video-name.mp4")
+        model.completeSRTSaveSuccess(to: fixture.srtURL, mode: "direct")
         await waitForViewModelTasks()
 
         let outputDirectory = fixture.directory.appending(path: "voice_export", directoryHint: .isDirectory)
