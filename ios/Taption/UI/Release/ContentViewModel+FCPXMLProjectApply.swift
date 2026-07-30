@@ -23,6 +23,7 @@ extension ContentViewModel {
         let clips = healingStaleApplicationContainerDocumentsClips(plan.clips)
         let assetState = plan.assetState
         let projectUserSettings = plan.projectUserSettings
+        let activeEditorInterfaceSettings = editorInterfaceSettings.normalized
         let totalFrames = max(0, clips.map(\.timelineEndFrame).max() ?? 0)
         let editEnvironment = assetState?.editEnvironment
         let restoredWorkspace = editEnvironment?.editor?.workspace
@@ -89,7 +90,6 @@ extension ContentViewModel {
             if let projectUserSettings {
                 subtitleStyleSettings = projectUserSettings.subtitleStyle.normalized
                 videoCanvasDisplaySettings = projectUserSettings.videoCanvasDisplaySettings
-                editorInterfaceSettings = projectUserSettings.editorInterfaceSettings.normalized
                 clipAnalysisPrecisionStep = projectUserSettings.clipAnalysisPrecisionStep
                 autoCutBoundaryDuringVADEnabled =
                     projectUserSettings.autoCutBoundaryDuringVADEnabled
@@ -100,17 +100,33 @@ extension ContentViewModel {
                 // project-settings asset existed.
                 subtitleStyleSettings = assetState.subtitleStyle.normalized
                 videoCanvasDisplaySettings = assetState.videoCanvasDisplaySettings
-                var restoredSettings = editorInterfaceSettings
-                restoredSettings.waveformVADEnabled = assetState.waveformVADEnabled
-                restoredSettings.waveformVADNoiseSuppressionEnabled =
-                    assetState.waveformVADNoiseSuppressionEnabled
-                restoredSettings.waveformVADPresetLevel =
-                    WaveformVADSensitivitySettings.presetLevel(
-                        matching: assetState.waveformVADSettings
-                    ) ?? WaveformVADSensitivitySettings.defaultPresetLevel
-                editorInterfaceSettings = restoredSettings.normalized
             }
         }
+        // Home and normal mode share one active interface-settings owner.
+        // Project assets still restore document-owned subtitle/canvas/analysis
+        // values above, but an older project must never overwrite the live
+        // theme, controls, speech preferences or any other Home setting.
+        if editorInterfaceSettings != activeEditorInterfaceSettings {
+            editorInterfaceSettings = activeEditorInterfaceSettings
+        }
+        var settingsResolutionFields = editorInterfaceSettingsAutomationFields(
+            for: editorInterfaceSettings,
+            status: "ok"
+        )
+        settingsResolutionFields["source"] =
+            .string("active_application_settings")
+        settingsResolutionFields["settings_preserved"] =
+            .bool(editorInterfaceSettings == activeEditorInterfaceSettings)
+        settingsResolutionFields["project_settings_present"] =
+            .bool(projectUserSettings != nil)
+        settingsResolutionFields["project_accent_theme"] = .string(
+            projectUserSettings?.editorInterfaceSettings.accentTheme.rawValue
+                ?? ""
+        )
+        logAutomation(
+            "editor_settings_project_open_resolved",
+            fields: settingsResolutionFields
+        )
         phaseStartedUptime = logProjectOpenMainActorPhase(
             "apply_timeline_and_settings",
             source: "fcpxml_project_apply",

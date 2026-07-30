@@ -335,11 +335,11 @@ struct TimelineSegmentFlatGeometryProjectionTests {
                 second: "let segment = visibilityOrderedSegments[index]"
             )
         )
-        // The retained-node diff write and the ownership gate stay untouched.
-        // The gate now reads its predicate from the shared lane-owner policy
-        // (665 blank-lane fix) instead of restating it, so the window itself is
-        // pinned in `SubtitleLaneBasePresentationOwnerPolicyTests`.
-        #expect(host.contains("if let previousRect, previousRect == rect {"))
+        // The retained-node diff write and the ownership gate stay intact.
+        // Base ownership is now persistent, while the shared policy still
+        // provides the fail-closed feature-off fallback.
+        #expect(host.contains("let arrowPresentationChanged ="))
+        #expect(host.contains("previousRect == rect,"))
         #expect(host.contains("guard ownsPresentation else {"))
         #expect(
             host.contains(
@@ -350,7 +350,7 @@ struct TimelineSegmentFlatGeometryProjectionTests {
             SubtitleLaneBasePresentationOwnerPolicy.vectorScenePresents(
                 isPinchActive: false,
                 isCommitMaterializationPending: false
-            ) == false
+            )
         )
     }
 

@@ -131,13 +131,9 @@ struct TimelineSegmentVectorSurfaceCostCurveTests {
         }
     }
 
-    /// Since 663 the retained vector scene presents only while it owns
-    /// presentation (the settled SwiftUI subtitle page is hidden for pinch);
-    /// an ordinary drag input is seeded but painted by the SwiftUI page alone.
-    /// This harness measures the per-input projection cost of N visible nodes,
-    /// which is the same code inside that window, so it keeps driving the
-    /// surface directly through the DEBUG override instead of asserting a
-    /// second normal-mode owner.
+    /// Measures the shipping persistent vector base at ordinary drag/playback
+    /// cadence. The DEBUG override keeps the harness deterministic if an
+    /// external test environment explicitly turns the A/B flag off.
     private func makeHost() -> TimelineSegmentSurfaceHostUIView {
         TimelineSegmentSurfaceHostUIView
             .presentsOutsideOwnershipForTesting = true

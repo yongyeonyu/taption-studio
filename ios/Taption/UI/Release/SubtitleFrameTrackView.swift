@@ -698,6 +698,7 @@ nonisolated enum SubtitleFrameTrackDynamicChromePolicy {
 
 private struct SubtitleFrameTrackDynamicOverlayLayer: View {
     let dynamicFillPrimitives: [SubtitleFrameTrackDynamicFillOverlayPrimitive]
+    let drawsFills: Bool
     let activeSubtitleID: UUID?
     let selectedSubtitleID: UUID?
     let editingSubtitleID: UUID?
@@ -711,13 +712,16 @@ private struct SubtitleFrameTrackDynamicOverlayLayer: View {
         ZStack(alignment: .topLeading) {
             ForEach(dynamicFillPrimitives) { primitive in
                 ZStack {
-                    SegmentTimelineDynamicFillOverlayView(
-                        segment: primitive.segment,
-                        activeSubtitleID: activeSubtitleID,
-                        selectedSubtitleID: selectedSubtitleID,
-                        editingSubtitleID: editingSubtitleID,
-                        mergePreviewCandidateSegmentIDs: mergePreviewCandidateSegmentIDs
-                    )
+                    if drawsFills {
+                        SegmentTimelineDynamicFillOverlayView(
+                            segment: primitive.segment,
+                            activeSubtitleID: activeSubtitleID,
+                            selectedSubtitleID: selectedSubtitleID,
+                            editingSubtitleID: editingSubtitleID,
+                            mergePreviewCandidateSegmentIDs:
+                                mergePreviewCandidateSegmentIDs
+                        )
+                    }
                     if drawsChrome {
                         SegmentTimelineChromeOverlayView(
                             segment: primitive.segment,
@@ -820,6 +824,7 @@ private struct SubtitleFrameTrackLocalizedPlaybackVisualLayer: UIViewRepresentab
     let initialActiveSubtitleID: UUID?
     let selectedSubtitleID: UUID?
     let isEnabled: Bool
+    let drawsFills: Bool
     let overlappingSubtitleIDs: Set<UUID>
     let boundaryDragAdjustedSegmentIDs: Set<UUID>
     let longPressSelectedSegmentIDs: Set<UUID>
@@ -832,6 +837,7 @@ private struct SubtitleFrameTrackLocalizedPlaybackVisualLayer: UIViewRepresentab
         initialActiveSubtitleID: UUID?,
         selectedSubtitleID: UUID?,
         isEnabled: Bool,
+        drawsFills: Bool,
         overlappingSubtitleIDs: Set<UUID>,
         boundaryDragAdjustedSegmentIDs: Set<UUID>,
         longPressSelectedSegmentIDs: Set<UUID>,
@@ -846,6 +852,7 @@ private struct SubtitleFrameTrackLocalizedPlaybackVisualLayer: UIViewRepresentab
         self.initialActiveSubtitleID = initialActiveSubtitleID
         self.selectedSubtitleID = selectedSubtitleID
         self.isEnabled = isEnabled
+        self.drawsFills = drawsFills
         self.overlappingSubtitleIDs = overlappingSubtitleIDs
         self.boundaryDragAdjustedSegmentIDs = boundaryDragAdjustedSegmentIDs
         self.longPressSelectedSegmentIDs = longPressSelectedSegmentIDs
@@ -895,17 +902,21 @@ private struct SubtitleFrameTrackLocalizedPlaybackVisualLayer: UIViewRepresentab
                 rect: primitive.rect,
                 neutralStyle: Self.style(
                     neutralResolvedStyle,
-                    drawsFill: true
+                    drawsFill: drawsFills
                 ),
                 activeStyle: Self.style(
                     activeResolvedStyle,
-                    drawsFill: SegmentTimelineDynamicFillOverlayPolicy.shouldDrawDynamicFill(
-                        segment: primitive.segment,
-                        activeSubtitleID: primitive.id,
-                        selectedSubtitleID: primitive.id,
-                        editingSubtitleID: nil,
-                        mergePreviewCandidateSegmentIDs: mergePreviewCandidateSegmentIDs
-                    )
+                    drawsFill:
+                        drawsFills
+                        && SegmentTimelineDynamicFillOverlayPolicy
+                            .shouldDrawDynamicFill(
+                                segment: primitive.segment,
+                                activeSubtitleID: primitive.id,
+                                selectedSubtitleID: primitive.id,
+                                editingSubtitleID: nil,
+                                mergePreviewCandidateSegmentIDs:
+                                    mergePreviewCandidateSegmentIDs
+                            )
                 )
             )
         }
@@ -2618,6 +2629,12 @@ struct SubtitleFrameTrackView: View, Equatable {
                     return CGRect(x: startX, y: stripY, width: max(1, endX - startX), height: stripHeight)
                 }
             }()
+            let swiftUIPageBuildsBaseArtwork =
+                SubtitleLaneBasePresentationOwnerPolicy
+                    .swiftUIPageBuildsBaseArtwork(
+                        vectorSceneEnabled:
+                            TimelineSegmentSurfaceLayerPolicy.isEnabled
+                    )
             ZStack(alignment: .topLeading) {
                 // Keep truly empty subtitle-lane space navigable too. Segment
                 // bodies use the UIKit/SwiftUI arbitration above; this
@@ -2669,19 +2686,12 @@ struct SubtitleFrameTrackView: View, Equatable {
                     )
                     .offset(x: viewportLayerOriginX)
                 }
-                // 664 regression fix. This layer used to stand down whenever the
-                // vector segment surface *existed*
-                // (`!TimelineSegmentSurfaceLayerPolicy.isEnabled`). That was only
-                // safe while the vector scene presented on every input; once it
-                // was correctly narrowed to its pinch/commit ownership window,
-                // nothing painted subtitle fills outside pinch and the owner's
-                // lane showed a single selected block on an empty row.
-                //
-                // The page now always builds its base artwork; it is the pinch
-                // coordinator's `layer.opacity = 0` that removes it from the
-                // screen while the vector scene stands in, so there is still
-                // exactly one visible owner and never two.
-                if SubtitleLaneBasePresentationOwnerPolicy.swiftUIPageBuildsBaseArtwork {
+                // The retained vector scene owns shipping fill, text, current
+                // highlight and arrow pixels at rest, during playback/drag and
+                // during pinch. The rasterized SwiftUI fill page is kept only
+                // as the fail-closed A/B-off fallback. Interaction and editing
+                // chrome below remain mounted above the vector base.
+                if swiftUIPageBuildsBaseArtwork {
                     SubtitleSegmentTrackViewportStaticCanvasLayer(
                         renderBlocks: viewportRenderBlocks,
                         surfaces: viewportStaticFillSurfaces,
@@ -2702,6 +2712,7 @@ struct SubtitleFrameTrackView: View, Equatable {
                 }
                 SubtitleFrameTrackDynamicOverlayLayer(
                     dynamicFillPrimitives: viewportDynamicFillOverlayPrimitives,
+                    drawsFills: swiftUIPageBuildsBaseArtwork,
                     activeSubtitleID: renderedActiveSubtitleID,
                     selectedSubtitleID: renderedSelectedSubtitleID,
                     editingSubtitleID: renderedEditingHighlightSubtitleID,
@@ -2726,6 +2737,7 @@ struct SubtitleFrameTrackView: View, Equatable {
                     initialActiveSubtitleID: context.activeSubtitleID,
                     selectedSubtitleID: context.selectedSubtitleID,
                     isEnabled: usesLocalizedPlaybackVisualTransaction,
+                    drawsFills: swiftUIPageBuildsBaseArtwork,
                     overlappingSubtitleIDs: renderedOverlapSegmentIDs,
                     boundaryDragAdjustedSegmentIDs: renderedBoundaryDragAdjustedSegmentIDsForDisplay,
                     longPressSelectedSegmentIDs: renderedLongPressSelectionIDs,
@@ -2735,10 +2747,10 @@ struct SubtitleFrameTrackView: View, Equatable {
                 .frame(width: viewportLayerWidth, height: size.height)
                 .clipped()
                 .offset(x: viewportLayerOriginX)
-                // Same 664 ownership fix as the fill layer above: subtitle text
-                // must exist on the settled page, because the vector scene that
-                // used to supply it is no longer presenting outside pinch.
-                if SubtitleLaneBasePresentationOwnerPolicy.swiftUIPageBuildsBaseArtwork {
+                // Same mutually exclusive ownership as the fill layer above.
+                // Shipping text stays in retained CATextLayer glyphs after the
+                // pinch settles; c116/c119 raster text is fallback-only.
+                if swiftUIPageBuildsBaseArtwork {
                     SubtitleSegmentTrackStaticTextLayer(
                         tiles: viewportStaticTextTiles,
                         surfaces: viewportStaticTextSurfaces,
@@ -2819,13 +2831,12 @@ struct SubtitleFrameTrackView: View, Equatable {
                         isOverlappingSegment: isOverlappingSegmentBlock,
                         isBoundaryDragAdjustedSegment: isBoundaryDragAdjustedSegmentBlock,
                         staticDisplayLines: resolvedTextLayoutPass.displayLinesBySegmentID[segmentID],
-                        // 664: a block may only defer its own text when a
-                        // retained tile for THAT segment actually exists.
-                        // Deferring merely because a vector scene exists left
-                        // every non-tiled block textless once that scene stopped
-                        // presenting outside pinch.
+                        // The persistent vector base owns shipping static text.
+                        // With the A/B flag off, only segments backed by a c116
+                        // tile defer their per-block SwiftUI text.
                         usesRetainedStaticTextLayer:
-                            c116StaticTextLayerSegmentIDs
+                            TimelineSegmentSurfaceLayerPolicy.isEnabled
+                            || c116StaticTextLayerSegmentIDs
                                 .contains(segmentID),
                         suppressesTextForFocusLOD: textFocusRenderingIDs.map { !$0.contains(segmentID) } ?? false,
                         isSelectionMoveParticipant: isSelectionMoveParticipant,
@@ -3340,6 +3351,10 @@ struct SubtitleFrameTrackView: View, Equatable {
                         touchTargetHeight: startArrowTouchLayout.touchTargetHeight,
                         visualOffsetY: startArrowTouchLayout.visualOffsetY,
                         isExteriorPlacement: usesExteriorBoundaryArrows,
+                        // The retained vector scene owns every visible arrow
+                        // before, during and after pinch. Keep this SwiftUI
+                        // handle mounted only as the full-size touch target.
+                        showsVisual: swiftUIPageBuildsBaseArtwork,
                         preservesKeyboardOnTouch: preservesKeyboardOnTouch,
                         isPlaying: context.isPlaying,
                         onTouchBegan: callbacks.onKeyboardNavigationTouchBegan,
@@ -3465,6 +3480,8 @@ struct SubtitleFrameTrackView: View, Equatable {
                         touchTargetHeight: endArrowTouchLayout.touchTargetHeight,
                         visualOffsetY: endArrowTouchLayout.visualOffsetY,
                         isExteriorPlacement: usesExteriorBoundaryArrows,
+                        // Same single-owner rule as the start edge above.
+                        showsVisual: swiftUIPageBuildsBaseArtwork,
                         preservesKeyboardOnTouch: preservesKeyboardOnTouch,
                         isPlaying: context.isPlaying,
                         onTouchBegan: callbacks.onKeyboardNavigationTouchBegan,

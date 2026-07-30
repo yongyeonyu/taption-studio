@@ -2029,8 +2029,10 @@ extension TimelineRetainedContentHostingController:
     }
 
     private var usesVectorPinchReplacement: Bool {
-        surfaceRole == "subtitle_frame_track"
-            || surfaceRole == "waveform_clip_overlay"
+        if surfaceRole == "subtitle_frame_track" {
+            return TimelineSegmentSurfaceLayerPolicy.isEnabled
+        }
+        return surfaceRole == "waveform_clip_overlay"
     }
 
     private func restoreVectorReplacementPageVisibility() {
@@ -3405,6 +3407,10 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         /// only on zoom, configuration or content changes. Skipping a write
         /// whose value is already current cannot change presented pixels.
         private var appliedRect: CGRect?
+        /// Whether this node's fixed vector boundary arrows belong to the
+        /// current presentation. Shipping keeps them on in every phase; the
+        /// cached bit still permits the A/B fallback and exact write skipping.
+        private var appliedShowsBoundaryArrows: Bool?
         var visibilityGeneration = -1
 
         init(parentLayer: CALayer) {
@@ -3452,6 +3458,10 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         }
 
         #if DEBUG
+        var isHighlightedForTesting: Bool {
+            !rootLayer.isHidden && isHighlighted
+        }
+
         var visibleWidthForTesting: CGFloat {
             rootLayer.isHidden ? 0 : rootLayer.bounds.width
         }
@@ -3620,6 +3630,7 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             // size-derived child geometry is no longer valid for the currently
             // applied rect. The next `apply` must write the full set.
             appliedRect = nil
+            appliedShowsBoundaryArrows = nil
         }
 
         /// Grows the line-layer pool to `count` layers, styling each new one.
@@ -3672,6 +3683,7 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             screenRect: CGRect,
             config: TimelineSegmentSurfaceLayerConfig,
             isHighlighted: Bool,
+            showsBoundaryArrows: Bool,
             configurationGeneration: Int,
             textLayoutGeneration: Int
         ) {
@@ -3700,9 +3712,12 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             #else
             let previousRect = wasHidden ? nil : appliedRect
             #endif
+            let arrowPresentationChanged =
+                appliedShowsBoundaryArrows != showsBoundaryArrows
             if let previousRect,
                previousRect == rect,
-               appliedTextLayoutGeneration == textLayoutGeneration {
+               appliedTextLayoutGeneration == textLayoutGeneration,
+               !arrowPresentationChanged {
                 #if DEBUG
                 Self.skippedApplyCount &+= 1
                 #endif
@@ -3710,8 +3725,10 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             }
             let resizes = previousRect?.size != rect.size
                 || appliedTextLayoutGeneration != textLayoutGeneration
+                || arrowPresentationChanged
             appliedTextLayoutGeneration = textLayoutGeneration
             appliedRect = rect
+            appliedShowsBoundaryArrows = showsBoundaryArrows
             if wasHidden {
                 rootLayer.isHidden = false
             }
@@ -3733,7 +3750,8 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             )
 
             let showsArrows =
-                !isGap
+                showsBoundaryArrows
+                && !isGap
                 && SubtitleSegmentArrowVisibilityPolicy.showsArrows(
                     segmentWidth: rect.width,
                     arrowWidth: config.arrowWidth,
@@ -4159,6 +4177,14 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         }
     }
 
+    var highlightedVisibleNodeCountForTesting: Int {
+        visibleNodes.reduce(into: 0) { count, node in
+            if node.isHighlightedForTesting {
+                count += 1
+            }
+        }
+    }
+
     /// Text-line frames of the first visible node, in the node's own space.
     var firstVisibleNodeTextLineFramesForTesting: [CGRect] {
         visibleNodes.first?.presentedTextLineFramesForTesting ?? []
@@ -4181,10 +4207,9 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             .joined(separator: ";")
     }
 
-    /// Nodes still allocated and prepared for this document. Presentation
-    /// ownership may stop (the SwiftUI page is visible again), but the resident
-    /// scene must never be torn down — the next pinch begin has to project
-    /// without allocating inside the gesture.
+    /// Nodes still allocated and prepared for this document. The resident scene
+    /// must never be torn down at release — the next input and pinch begin have
+    /// to project without allocating inside the gesture.
     var residentNodeCountForTesting: Int {
         nodesBySegmentID.count
     }
@@ -4212,12 +4237,9 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
 
     /// Cost-curve harness only.
     ///
-    /// The shipped surface presents exclusively inside its ownership window
-    /// (`ownsPresentation`), so an ordinary drag input paints nothing. The
-    /// node-count cost curve still has to measure the per-input projection of N
-    /// visible nodes, and it does that through this override rather than by
-    /// reintroducing a second normal-mode owner. It is DEBUG-only, defaults to
-    /// false, and no ownership test may set it.
+    /// Keeps the node-count harness deterministic even when a test process
+    /// explicitly disables the shipping vector feature through its A/B flag.
+    /// It is DEBUG-only and defaults to false.
     static var presentsOutsideOwnershipForTesting = false
     #endif
 
@@ -4406,41 +4428,25 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         activeScaleX = 1
         activeProjectFrame = -1
         activeBaseContentWidth = nil
-        // IMPORTANT!! Release never clears the resident segment scene. The nodes
-        // stay allocated and prepared; the settle only stops presenting them
-        // once the SwiftUI page is visible again in this same transaction.
+        // Release never clears or changes the resident segment scene. The same
+        // vector fill, text, highlight and arrow pixels remain visible after
+        // the transparent SwiftUI interaction page returns.
         renderCurrentGeometryIfNeeded()
     }
 
-    /// Whether this retained page — not the settled SwiftUI subtitle page — is
-    /// the visible owner right now.
+    /// Whether this retained scene owns the subtitle lane's base pixels.
     ///
-    /// IMPORTANT!! This surface is the stand-in that replaces the SwiftUI page
-    /// while it is hidden for pinch (`beginTimelinePinchPresentation` sets that
-    /// page's `layer.opacity = 0`, and `resetTimelinePinchGeometry` runs in the
-    /// same coordinated transaction that restores it). Outside that window the
-    /// SwiftUI page owns the pixels AND the touches, so presenting here paints a
-    /// second, non-interactive copy of every block, text and boundary arrow.
+    /// The scene presents persistently. It owns vector fills and CATextLayer
+    /// glyphs, current-frame highlight and fixed-size arrows at rest, during
+    /// playback/drag and during pinch. The SwiftUI page above it keeps
+    /// transparent interaction targets plus editing chrome; its raster base is
+    /// mutually exclusive and exists only when this feature is disabled.
     ///
-    /// Owner device evidence (663 screenshot 2732x2048, arrow row y=1181px):
-    /// every boundary carried TWO arrow pairs — the SwiftUI
-    /// `SubtitleBoundaryArrowHandleView` fill rgb(136,136,136) at boundary ±18pt
-    /// and this scene's white-0.56 arrows at +6/+40.7pt — and every block stroke
-    /// appeared twice, the second translated by a constant +22.5…25.75pt with no
-    /// scale change (block-to-block spacing preserved within 1.6pt across
-    /// 1195pt). At that zoom (170.6 pt/s at 60 fps = 2.843 pt/frame) the shift is
-    /// ~8 frames: while paused the SwiftUI page lays out from the settled
-    /// `renderFrame` and this scene from the render clock's last
-    /// `TimelineFrameInput`, and 663's field records already proved those two
-    /// clocks holding different anchors. The same copy also shimmered against the
-    /// clip lane during drag, because the clip strip and waveform move by one
-    /// continuous container transform while these nodes re-snap on every input
-    /// (`SegmentTimelineStaticFillRectPolicy` pixel-aligns minX and maxX
-    /// independently, so position and width both step by up to half a point).
-    ///
-    /// Presenting only inside the ownership window removes all three symptoms
-    /// and touches nothing in the pinch projection, which uses the coordinator's
-    /// exact touch frame rather than the clock's.
+    /// Keeping arrows vector-owned outside pinch prevents the release-time
+    /// all-arrows-to-current-arrow swap without doubling hit-tested pixels.
+    /// Build 673 device evidence showed the reason to keep this scene alive:
+    /// its pinch-time glyphs were crisp, while the settled c116 -> c119 -> Canvas
+    /// bitmap chain remained blurred after a render-quality rebuild.
     private var ownsPresentation: Bool {
         #if DEBUG
         if Self.presentsOutsideOwnershipForTesting { return true }
@@ -4449,6 +4455,8 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         // presents" and "the SwiftUI page is hidden" can never drift apart again
         // and leave the lane with no owner (the 664 blank-lane regression).
         return SubtitleLaneBasePresentationOwnerPolicy.vectorScenePresents(
+            vectorSceneEnabled:
+                TimelineSegmentSurfaceLayerPolicy.isEnabled,
             isPinchActive: isPinchActive,
             isCommitMaterializationPending: isCommitMaterializationPending
         )
@@ -4517,7 +4525,13 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             viewportWidth: frameInput.viewportWidth,
             projectFrame: projectFrame,
             topY: config.topY,
-            height: config.height
+            height: config.height,
+            // Outside pinch, consume the exact published translation used by
+            // the retained SwiftUI interaction page above this vector base.
+            // Pinch instead derives the scaled fixed-center anchor from the
+            // coordinator's one shared project frame.
+            sharedContentOffsetX:
+                isPinchActive ? nil : frameInput.contentOffsetX
         )
         var visibleIndex = 0
         var visibleTextCount = 0
@@ -4594,8 +4608,7 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                 // questions. The `Segment` is loaded once, below, and only for a
                 // node that is actually presented.
                 let isHighlighted =
-                    isPinchActive
-                    && !flatGeometry.isGap(at: index)
+                    !flatGeometry.isGap(at: index)
                     && TimelineVectorSurfaceHighlightPolicy.contains(
                         projectFrame: projectFrame,
                         startFrame: flatGeometry.startFrame(at: index),
@@ -4621,12 +4634,15 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                 node.apply(
                     screenRect: geometry.screenRect,
                     config: config,
-                    // IMPORTANT!! The settled SwiftUI dynamic overlay is the
-                    // sole normal-mode highlight owner. While that page is
-                    // hidden for pinch, the vector surface derives exactly one
-                    // highlight from the shared project frame. It never keeps
-                    // the pre-drag selection painted beside the live target.
+                    // The vector surface is the single fill owner at rest,
+                    // during drag/playback and during pinch. Derive exactly one
+                    // highlight from the same shared project frame in every
+                    // phase so releasing a pinch cannot change text contrast.
                     isHighlighted: isHighlighted,
+                    // Keep every non-gap segment's fixed-size vector arrows
+                    // visible across pinch release. SwiftUI retains only the
+                    // transparent full-size interaction targets above them.
+                    showsBoundaryArrows: true,
                     configurationGeneration: configurationGeneration,
                     textLayoutGeneration: textLayoutGeneration
                 )
@@ -4732,8 +4748,14 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         documentSegmentCount: Int
     ) {
         densityStripEvaluationCount &+= 1
-        let ownership: SubtitleDensityStripPresentationOwnership =
-            isPinchActive ? .pinch : .commitSettle
+        let ownership: SubtitleDensityStripPresentationOwnership
+        if isCommitMaterializationPending {
+            ownership = .commitSettle
+        } else if isPinchActive {
+            ownership = .pinch
+        } else {
+            ownership = .settled
+        }
         let changed =
             lastDensityStripDecision?.presentation != decision.presentation
             || lastDensityStripDecision?.reason != decision.reason

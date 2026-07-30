@@ -1,3 +1,4 @@
+import QuartzCore
 import XCTest
 @testable import Taption
 
@@ -454,6 +455,71 @@ final class TimelineRenderSpineTests: XCTestCase {
     }
 
     // MARK: - Owner contract 8: one shared value every surface can name
+
+    /// Normal mode mounts clip and subtitle retained surfaces in separate
+    /// canvases. The common position publish must keep all synchronous
+    /// subscribers inside one outer Core Animation transaction so their nested
+    /// layer commits cannot land on alternating display frames.
+    func testInputFramePresentationTransactionBatchesSynchronousSubscribers() {
+        let coordinator = TimelineInputFramePresentationTransaction.shared
+        let startingGeneration = coordinator.generation
+        var observedGenerations: [UInt64?] = []
+
+        coordinator.perform {
+            observedGenerations.append(coordinator.activeGeneration)
+            XCTAssertTrue(CATransaction.disableActions())
+
+            // Re-entrant publication stays in the current batch instead of
+            // creating a commit boundary inside the subscriber fan-out.
+            coordinator.perform {
+                observedGenerations.append(coordinator.activeGeneration)
+                XCTAssertTrue(CATransaction.disableActions())
+            }
+        }
+
+        XCTAssertEqual(
+            observedGenerations,
+            [startingGeneration &+ 1, startingGeneration &+ 1]
+        )
+        XCTAssertEqual(coordinator.generation, startingGeneration &+ 1)
+        XCTAssertNil(coordinator.activeGeneration)
+    }
+
+    func testLivePositionPublisherUsesTheSharedPresentationTransaction()
+        throws {
+        let source = try sourceText(
+            "Taption/UI/Release/ContentViewModel+Playback.swift"
+        )
+        let functionStart = try XCTUnwrap(
+            source.range(of: "func publishLivePlaybackPosition(")
+        )
+        let nextFunction = try XCTUnwrap(
+            source.range(
+                of: "func syncSelectedNLEClipWithPlayhead(",
+                range: functionStart.upperBound ..< source.endIndex
+            )
+        )
+        let body = String(
+            source[functionStart.lowerBound ..< nextFunction.lowerBound]
+        )
+        let transaction = try XCTUnwrap(
+            body.range(
+                of: "TimelineInputFramePresentationTransaction.shared.perform"
+            )
+        )
+        let send = try XCTUnwrap(
+            body.range(of: "playTimePublisher.send((")
+        )
+
+        XCTAssertLessThan(transaction.lowerBound, send.lowerBound)
+        XCTAssertEqual(
+            body.components(
+                separatedBy:
+                    "TimelineInputFramePresentationTransaction.shared.perform"
+            ).count - 1,
+            1
+        )
+    }
 
     /// The packet generation a POD-consuming retained lane is driven by must be
     /// readable from the clock DURING that lane's callback, and must equal the
@@ -4197,6 +4263,14 @@ final class TimelineRenderSpineTests: XCTestCase {
                 isGPUSceneReady: true,
                 cacheIsEmpty: true
             )
+        )
+        XCTAssertTrue(
+            TimelineWaveformGPUScenePlan
+                .shouldKeepLegacyWaveformResident(
+                    isGPUSceneEnabled: true,
+                    isGPUSceneReady: true,
+                    cacheIsEmpty: false
+                )
         )
     }
 

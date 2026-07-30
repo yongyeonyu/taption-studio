@@ -222,6 +222,7 @@ extension ContentViewModel {
         func applyEditorInterfaceSettings(_ settings: EditorInterfaceSettings) {
             let normalized = settings.normalized
             guard editorInterfaceSettings != normalized else { return }
+            let settingsSurface = isHomeScreen ? "home" : "editor"
             let previousVADEnabled = editorInterfaceSettings.waveformVADEnabled
             let previousVADNoiseSuppressionEnabled = editorInterfaceSettings.waveformVADNoiseSuppressionEnabled
             let previousVADSettings = editorInterfaceSettings.effectiveWaveformVADSettings
@@ -239,35 +240,15 @@ extension ContentViewModel {
                 reloadWaveformSpeechRegionsForCurrentMedia(reason: .settingsChange)
             }
             statusMessage = AppUIStrings.settingsAppliedMessage
+            var fields = editorInterfaceSettingsAutomationFields(
+                for: normalized,
+                status: "ok"
+            )
+            fields["source"] = .string("live_apply")
+            fields["surface"] = .string(settingsSurface)
             logAutomation(
                 "editor_settings_updated",
-                fields: [
-                    "playhead_slice_action": .string(normalized.playheadSliceAction.rawValue),
-                    "invert_trackpad_direction": .bool(normalized.invertsTrackpadDirection),
-                    "trackpad_horizontal_sensitivity_step": .double(normalized.trackpadHorizontalSensitivityStep),
-                    "trackpad_horizontal_sensitivity_multiplier": .double(
-                        Double(normalized.trackpadHorizontalSensitivityMultiplier)
-                    ),
-                    "trackpad_tool_column_side": .string(normalized.trackpadToolColumnSide.rawValue),
-                    "playback_widget_position": .string(normalized.playbackWidgetPosition.rawValue),
-                    "text_size_step": .int(normalized.textSizeStep),
-                    "text_scale_factor": .double(Double(normalized.textScaleFactor)),
-                    "recording_quality": .string(normalized.recordingQuality.rawValue),
-                    "recording_format": .string(normalized.recordingFormat.rawValue),
-                    "voice_input_microphone_gain_db": .double(normalized.voiceInputMicrophoneGainDecibels),
-                    "video_export_format": .string(normalized.videoExportFormat.rawValue),
-                    "subtitle_save_format": .string(normalized.subtitleSaveFormat.rawValue),
-                    "waveform_floor_percent": .int(normalized.waveformFloorPercent),
-                    "waveform_height_percent": .int(normalized.waveformHeightPercent),
-                    "waveform_vad_enabled": .bool(normalized.waveformVADEnabled),
-                    "waveform_vad_noise_suppression_enabled": .bool(normalized.waveformVADNoiseSuppressionEnabled),
-                    "waveform_vad_preset_level": .int(normalized.waveformVADPresetLevel),
-                    "silence_removal_threshold_sec": .double(normalized.silenceRemovalThreshold),
-                    "voice_input_locale_identifier": .string(
-                        normalized.voiceInputLocaleIdentifier ?? AppUIStrings.settingsVoiceInputLanguageAutomaticTitle
-                    ),
-                    "status": .string("ok")
-                ]
+                fields: fields
             )
         }
 
@@ -303,9 +284,10 @@ extension ContentViewModel {
             subtitleStyleSettings = subtitleStyleUserSettingsStore
                 .load(defaultSettings: .desktopDefault)
                 .normalized
-            editorInterfaceSettings = editorInterfaceUserSettingsStore
-                .load(defaultSettings: EditorInterfaceSettings())
-                .normalized
+            // Editor-interface settings are application/session state. The
+            // Home screen and the normal editor are two surfaces over the same
+            // model, so opening a project must not replace the live Home
+            // settings with an older saved default or project snapshot.
             videoCanvasDisplaySettings = .default
             clipAnalysisPrecisionStep = ClipAnalysisSettingsStore.loadPrecisionStep()
             autoCutBoundaryDuringVADEnabled = ClipAnalysisSettingsStore.loadAutoCutEnabled()
@@ -367,6 +349,8 @@ extension ContentViewModel {
         ) -> [String: AutomationLogValue] {
             let normalized = settings.normalized
             return [
+                "accent_theme": .string(normalized.accentTheme.rawValue),
+                "white_mode_enabled": .bool(normalized.whiteModeEnabled),
                 "invert_trackpad_direction": .bool(normalized.invertsTrackpadDirection),
                 "trackpad_horizontal_sensitivity_step": .double(normalized.trackpadHorizontalSensitivityStep),
                 "trackpad_horizontal_sensitivity_multiplier": .double(
@@ -374,6 +358,12 @@ extension ContentViewModel {
                 ),
                 "trackpad_tool_column_side": .string(normalized.trackpadToolColumnSide.rawValue),
                 "playback_widget_position": .string(normalized.playbackWidgetPosition.rawValue),
+                "portrait_keyboard_position": .string(
+                    normalized.portraitKeyboardPosition.rawValue
+                ),
+                "zoom_window_duration_seconds": .double(
+                    normalized.zoomWindowDurationSeconds
+                ),
                 "text_size_step": .int(normalized.textSizeStep),
                 "text_scale_factor": .double(Double(normalized.textScaleFactor)),
                 "recording_quality": .string(normalized.recordingQuality.rawValue),
@@ -381,11 +371,62 @@ extension ContentViewModel {
                 "voice_input_microphone_gain_db": .double(normalized.voiceInputMicrophoneGainDecibels),
                 "video_export_format": .string(normalized.videoExportFormat.rawValue),
                 "subtitle_save_format": .string(normalized.subtitleSaveFormat.rawValue),
+                "shows_time_frame_widget": .bool(
+                    normalized.showsTimeFrameWidget
+                ),
+                "time_frame_widget_location": .string(
+                    normalized.timeFrameWidgetLocation.rawValue
+                ),
+                "shows_subtitle_preview_widget": .bool(
+                    normalized.showsSubtitlePreviewWidget
+                ),
                 "waveform_floor_percent": .int(normalized.waveformFloorPercent),
                 "waveform_height_percent": .int(normalized.waveformHeightPercent),
                 "waveform_vad_enabled": .bool(normalized.waveformVADEnabled),
                 "waveform_vad_noise_suppression_enabled": .bool(normalized.waveformVADNoiseSuppressionEnabled),
                 "waveform_vad_preset_level": .int(normalized.waveformVADPresetLevel),
+                "enable_magnet_snapping": .bool(
+                    normalized.enableMagnetSnapping
+                ),
+                "magnet_snapping_strength_step": .int(
+                    normalized.magnetSnappingStrengthStep
+                ),
+                "playhead_slice_action": .string(
+                    normalized.playheadSliceAction.rawValue
+                ),
+                "shows_subtitle_start_time": .bool(
+                    normalized.showsSubtitleStartTime
+                ),
+                "shows_subtitle_end_time": .bool(
+                    normalized.showsSubtitleEndTime
+                ),
+                "subtitle_time_display_format": .string(
+                    normalized.subtitleTimeDisplayFormat.rawValue
+                ),
+                "special_button_placement_count": .int(
+                    normalized.specialButtonPlacements.count
+                ),
+                "special_button_placements": .string(
+                    normalized.specialButtonPlacements
+                        .map(\.rawValue)
+                        .joined(separator: ",")
+                ),
+                "special_button_key_binding_count": .int(
+                    normalized.specialButtonKeyBindings.count
+                ),
+                "special_button_key_bindings": .string(
+                    normalized.specialButtonKeyBindings
+                        .map {
+                            "\($0.action.rawValue)=\($0.chord.displayString)"
+                        }
+                        .joined(separator: ",")
+                ),
+                "speaker_recognition_enabled": .bool(
+                    normalized.speakerRecognitionEnabled
+                ),
+                "speaker_learning_enabled": .bool(
+                    normalized.speakerLearningEnabled
+                ),
                 "silence_removal_threshold_sec": .double(normalized.silenceRemovalThreshold),
                 "voice_input_locale_identifier": .string(
                     normalized.voiceInputLocaleIdentifier ?? AppUIStrings.settingsVoiceInputLanguageAutomaticTitle

@@ -1050,10 +1050,16 @@ extension ContentViewModel {
             return
         }
         lastLivePlaybackPositionPublishFrame = frame
-        playTimePublisher.send((
-            currentTime: state.currentTime,
-            currentFrame: frame
-        ))
+        // Normal mode owns the waveform/clip lane and subtitle lane in
+        // separate canvases. Their synchronous subscribers may keep separate
+        // snapshots and clocks, but every retained CALayer mutation for this
+        // one input frame must reach Core Animation in one atomic submission.
+        TimelineInputFramePresentationTransaction.shared.perform {
+            playTimePublisher.send((
+                currentTime: state.currentTime,
+                currentFrame: frame
+            ))
+        }
     }
 
     /// Clip interaction chrome follows explicit stopped-position and scrub

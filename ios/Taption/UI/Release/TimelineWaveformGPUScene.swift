@@ -6,9 +6,10 @@ import UIKit
 
 /// Launch-frozen escape hatch for the persistent waveform scene.
 ///
-/// The legacy SwiftUI Canvas remains mounted until the first Metal frame is
-/// submitted successfully. A device without Metal therefore keeps the proven
-/// presentation path instead of exposing an empty timeline.
+/// The legacy SwiftUI Canvas remains mounted underneath Metal after the first
+/// frame so non-pinch touch navigation can use its transaction-synchronous
+/// retained translation. A device without Metal also keeps that proven path
+/// instead of exposing an empty timeline.
 nonisolated enum TimelineWaveformGPUScenePolicy {
     nonisolated static let defaultIsEnabled = true
 
@@ -792,6 +793,53 @@ nonisolated enum TimelineWaveformGPUScenePlan {
     ) -> Bool {
         cacheIsEmpty || !isGPUSceneEnabled || !isGPUSceneReady
     }
+
+    /// Keeps the proven retained Canvas resident underneath the opaque Metal
+    /// layer after the first GPU frame is ready.
+    ///
+    /// `CAMetalLayer` immediate presentation is intentionally asynchronous to
+    /// the Core Animation transaction that moves the ruler, clip and subtitle
+    /// lanes. A fast paused drag can therefore show the Metal waveform one
+    /// display frame behind even though every lane consumed the same packet.
+    /// The retained Canvas costs no per-input rebuild: its four-viewport page
+    /// is already translated by the shared render clock. Keeping it warm lets
+    /// the Metal host hide only its own asynchronous pixels during a non-pinch
+    /// interaction, then restore them after the latest drawable is confirmed
+    /// presented.
+    static func shouldKeepLegacyWaveformResident(
+        isGPUSceneEnabled: Bool,
+        isGPUSceneReady: Bool,
+        cacheIsEmpty: Bool
+    ) -> Bool {
+        shouldUseLegacyWaveform(
+            isGPUSceneEnabled: isGPUSceneEnabled,
+            isGPUSceneReady: isGPUSceneReady,
+            cacheIsEmpty: cacheIsEmpty
+        ) || (
+            isGPUSceneEnabled
+                && isGPUSceneReady
+                && !cacheIsEmpty
+        )
+    }
+}
+
+nonisolated enum TimelineWaveformInteractionFallbackPolicy {
+    /// Pinch keeps the vector Metal path. Scaling the retained Canvas would
+    /// stretch its rasterized waveform and violate the fixed-screen geometry
+    /// contract. Paused pan/scrub/trim instead uses the already-resident Canvas
+    /// because its CALayer translation lands in the same transaction as every
+    /// other retained lane.
+    static func presentsRetainedCanvas(
+        isInteractionActive: Bool,
+        isPinchActive: Bool,
+        isGPUSceneReady: Bool,
+        cacheIsEmpty: Bool
+    ) -> Bool {
+        isInteractionActive
+            && !isPinchActive
+            && isGPUSceneReady
+            && !cacheIsEmpty
+    }
 }
 
 @MainActor
@@ -817,6 +865,7 @@ struct TimelineWaveformGPUSceneHostView: UIViewRepresentable {
         }
         view.onDismantle = { [renderClock, weak view] in
             guard let view else { return }
+            view.dismantle()
             TimelinePinchSurfaceCoordinator.shared
                 .unregisterGeometrySurface(view)
             renderClock.removeSceneConsumer(owner: view)
@@ -963,6 +1012,15 @@ final class TimelineWaveformGPUSceneUIView: UIView,
     private var pinchBaseContentWidth: CGFloat?
     private var activeScaleX: CGFloat = 1
     private var activeProjectFrame = -1
+    /// During a paused non-pinch interaction, the retained Canvas underneath
+    /// this layer is the visible waveform. It shares the exact Core Animation
+    /// transaction used by the ruler, clip and subtitle lanes, while this
+    /// immediate-present Metal layer cannot.
+    private var isInteractionFallbackActive = false
+    private var interactionFallbackBeganAt: CFTimeInterval?
+    private var pendingInteractionFallbackExitGeneration: UInt64?
+    private var pendingInteractionFallbackExitProjectFrame: Int?
+    private var interactionFallbackExitTask: Task<Void, Never>?
     private(set) var lastVisiblePeakCount = 0
     var onReadinessChanged: ((Bool) -> Void)?
     var onDismantle: (() -> Void)?
@@ -1111,7 +1169,7 @@ final class TimelineWaveformGPUSceneUIView: UIView,
         lastScene = scene
         lastPacket = packet
         guard !isPinchActive else { return }
-        render(scene: scene, packet: packet)
+        present(scene: scene, packet: packet)
     }
 
     func apply(
@@ -1127,7 +1185,14 @@ final class TimelineWaveformGPUSceneUIView: UIView,
             }
             return
         }
-        render(scene: scene, packet: packet)
+        present(scene: scene, packet: packet)
+    }
+
+    func dismantle() {
+        interactionFallbackExitTask?.cancel()
+        interactionFallbackExitTask = nil
+        pendingInteractionFallbackExitGeneration = nil
+        pendingInteractionFallbackExitProjectFrame = nil
     }
 
     func notifyReadiness(_ ready: Bool) {
@@ -1162,6 +1227,7 @@ final class TimelineWaveformGPUSceneUIView: UIView,
     ) {
         if !isPinchActive {
             pinchBaseContentWidth = lastPacket?.contentWidth
+            restoreMetalForPinchIfNeeded()
         }
         isPinchActive = true
         applyTimelinePinchGeometry(
@@ -1313,8 +1379,143 @@ final class TimelineWaveformGPUSceneUIView: UIView,
                     : lastPacket.projectFrame
             )
         } else {
-            render(scene: lastScene, packet: lastPacket)
+            present(scene: lastScene, packet: lastPacket)
         }
+    }
+
+    /// Chooses the visible presentation owner before entering the Metal draw.
+    ///
+    /// The interaction gate remains active through the terminal touch callback,
+    /// so the final packet can arrive before `touchesEnded` clears the gate.
+    /// `armInteractionFallbackExitCheck()` waits for that exact lifecycle edge
+    /// and replays `lastPacket`; no release publish or guessed delay is needed.
+    private func present(
+        scene: TimelineSceneSnapshot,
+        packet: TimelinePresentationPacket
+    ) {
+        let presentsRetainedCanvas =
+            TimelineWaveformInteractionFallbackPolicy
+                .presentsRetainedCanvas(
+                    isInteractionActive:
+                        BackgroundAnalysisInteractionGate.shared
+                            .isInteractionActive,
+                    isPinchActive: isPinchActive,
+                    isGPUSceneReady: isReady,
+                    cacheIsEmpty: configuration?.cache.isEmpty ?? true
+                )
+        if presentsRetainedCanvas {
+            beginInteractionFallback(packet: packet)
+            return
+        }
+        if isInteractionFallbackActive {
+            pendingInteractionFallbackExitGeneration = packet.generation
+            pendingInteractionFallbackExitProjectFrame = packet.projectFrame
+        }
+        render(scene: scene, packet: packet)
+    }
+
+    private func beginInteractionFallback(
+        packet: TimelinePresentationPacket
+    ) {
+        pendingInteractionFallbackExitGeneration = nil
+        pendingInteractionFallbackExitProjectFrame = nil
+        if !isInteractionFallbackActive {
+            isInteractionFallbackActive = true
+            interactionFallbackBeganAt = CACurrentMediaTime()
+            setMetalLayerHidden(true)
+            AutomationLogger.shared.log(
+                "timeline_gpu_waveform_interaction_fallback",
+                fields: [
+                    "generation": .int(
+                        Int(clamping: packet.generation)
+                    ),
+                    "project_frame": .int(packet.projectFrame),
+                    "status": .string("retained_canvas_presented")
+                ]
+            )
+        }
+        armInteractionFallbackExitCheck()
+    }
+
+    private func armInteractionFallbackExitCheck() {
+        guard interactionFallbackExitTask == nil else { return }
+        interactionFallbackExitTask = Task { @MainActor [weak self] in
+            await BackgroundAnalysisInteractionGate.shared
+                .waitUntilInteractionEnds()
+            guard !Task.isCancelled, let self else { return }
+            self.interactionFallbackExitTask = nil
+            self.renderLastPresentation()
+        }
+    }
+
+    private func finishInteractionFallbackIfPossible(
+        presentedGeneration: UInt64,
+        presentedProjectFrame: Int
+    ) {
+        guard isInteractionFallbackActive,
+              pendingInteractionFallbackExitGeneration
+                == presentedGeneration,
+              pendingInteractionFallbackExitProjectFrame
+                == presentedProjectFrame,
+              lastPacket?.generation == presentedGeneration,
+              !BackgroundAnalysisInteractionGate.shared
+                .isInteractionActive,
+              !isPinchActive else {
+            return
+        }
+        pendingInteractionFallbackExitGeneration = nil
+        pendingInteractionFallbackExitProjectFrame = nil
+        isInteractionFallbackActive = false
+        let now = CACurrentMediaTime()
+        let fallbackDurationMilliseconds =
+            interactionFallbackBeganAt.map { (now - $0) * 1_000 } ?? 0
+        interactionFallbackBeganAt = nil
+        setMetalLayerHidden(false)
+        metalLayerVisibleSince = now
+        AutomationLogger.shared.log(
+            "timeline_gpu_waveform_interaction_fallback",
+            fields: [
+                "fallback_duration_ms": .double(
+                    fallbackDurationMilliseconds
+                ),
+                "generation": .int(
+                    Int(clamping: presentedGeneration)
+                ),
+                "project_frame": .int(presentedProjectFrame),
+                "status": .string("latest_metal_drawable_presented")
+            ]
+        )
+    }
+
+    /// A two-finger zoom must keep the vector Metal geometry path. If its first
+    /// contact follows a non-pinch interaction before that interaction's final
+    /// drawable acknowledgement, do not leave the raster Canvas exposed and
+    /// scaled by the pinch coordinator.
+    private func restoreMetalForPinchIfNeeded() {
+        guard isInteractionFallbackActive else { return }
+        interactionFallbackExitTask?.cancel()
+        interactionFallbackExitTask = nil
+        pendingInteractionFallbackExitGeneration = nil
+        pendingInteractionFallbackExitProjectFrame = nil
+        isInteractionFallbackActive = false
+        interactionFallbackBeganAt = nil
+        setMetalLayerHidden(false)
+        metalLayerVisibleSince = CACurrentMediaTime()
+        AutomationLogger.shared.log(
+            "timeline_gpu_waveform_interaction_fallback",
+            fields: [
+                "project_frame": .int(lastPacket?.projectFrame ?? 0),
+                "status": .string("metal_restored_for_pinch")
+            ]
+        )
+    }
+
+    private func setMetalLayerHidden(_ hidden: Bool) {
+        guard metalLayer.isHidden != hidden else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        metalLayer.isHidden = hidden
+        CATransaction.commit()
     }
 
     private func render(
@@ -1597,6 +1798,14 @@ final class TimelineWaveformGPUSceneUIView: UIView,
         }
         let readinessCommitRevision: UInt64? =
             needsPresentedRevisionCommit ? readinessRevision : nil
+        let interactionFallbackExitGeneration =
+            pendingInteractionFallbackExitGeneration == packet.generation
+                ? packet.generation
+                : nil
+        let interactionFallbackExitProjectFrame =
+            interactionFallbackExitGeneration == nil
+                ? nil
+                : packet.projectFrame
         #if !targetEnvironment(simulator)
         // The iOS Simulator SDK does not declare this MTLDrawable member, so
         // presentation acknowledgement is a physical-device measurement.
@@ -1618,9 +1827,24 @@ final class TimelineWaveformGPUSceneUIView: UIView,
                     : CACurrentMediaTime(),
                 encodeEndedHostTime: encodeEndedAt
             )
-            guard needsCoalescedPresentation else { return }
+            guard needsCoalescedPresentation
+                    || interactionFallbackExitGeneration != nil else {
+                return
+            }
             DispatchQueue.main.async { [weak self] in
-                self?.renderLastPresentation()
+                guard let self else { return }
+                if let interactionFallbackExitGeneration,
+                   let interactionFallbackExitProjectFrame {
+                    self.finishInteractionFallbackIfPossible(
+                        presentedGeneration:
+                            interactionFallbackExitGeneration,
+                        presentedProjectFrame:
+                            interactionFallbackExitProjectFrame
+                    )
+                }
+                if needsCoalescedPresentation {
+                    self.renderLastPresentation()
+                }
             }
         }
         #endif
@@ -1650,6 +1874,22 @@ final class TimelineWaveformGPUSceneUIView: UIView,
                         packet: packet
                     )
                 }
+                #if targetEnvironment(simulator)
+                if didComplete,
+                   let interactionFallbackExitGeneration,
+                   let interactionFallbackExitProjectFrame {
+                    // The Simulator SDK exposes no drawable presented handler.
+                    // Completion is sufficient for simulator-only visual
+                    // continuity; physical devices always wait for the actual
+                    // display acknowledgement above.
+                    self.finishInteractionFallbackIfPossible(
+                        presentedGeneration:
+                            interactionFallbackExitGeneration,
+                        presentedProjectFrame:
+                            interactionFallbackExitProjectFrame
+                    )
+                }
+                #endif
                 if needsCoalescedPresentation {
                     self.renderLastPresentation()
                 }

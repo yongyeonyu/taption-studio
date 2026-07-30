@@ -228,9 +228,10 @@ nonisolated enum SubtitleDensityStripActivationPolicy {
 /// `timeline_vector_surface_budget` rows for `subtitle_segment_vector_geometry`
 /// and zero strip rows, so "the strip never activated", "the strip activated and
 /// cost nothing" and "the surface never ran" were indistinguishable. The cause
-/// was the ownership window added by the retained-scene fix: outside pinch and
-/// the commit settle the subtitle vector scene does not present, so it also
-/// never reaches the sampled budget row.
+/// was the earlier ownership window: outside pinch and the commit settle the
+/// subtitle vector scene did not present, so it also never reached the sampled
+/// budget row. The shipping scene is now persistent, but the `notOwned` state
+/// remains useful for fail-closed diagnostics and A/B coverage.
 ///
 /// A surface that does not run must therefore say so. `ownership` separates
 /// "did not own the lane" from "owned it and chose blocks" from "owned it and
@@ -243,6 +244,8 @@ nonisolated enum SubtitleDensityStripPresentationOwnership: String, Equatable, S
     case pinch
     /// Post-pinch commit, before the SwiftUI page materializes.
     case commitSettle = "commit_settle"
+    /// Persistent vector-base presentation outside pinch.
+    case settled
 }
 
 nonisolated enum SubtitleDensityStripDiagnostics {

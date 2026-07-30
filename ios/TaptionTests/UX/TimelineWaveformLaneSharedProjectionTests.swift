@@ -29,12 +29,13 @@ import Testing
 /// because the clip-lane hole was a *new* surface that nobody added to the set,
 /// not a surface anybody removed.
 ///
-/// IMPORTANT!! What these tests deliberately do NOT claim: they say nothing
-/// about when the waveform's Metal pixels reach the screen. The retained page
-/// roles below translate inside the Core Animation transaction; the waveform
-/// bars are presented by `CAMetalLayer` with `presentsWithTransaction = false`
-/// (see `waveformPixelPresentationIsNotCarriedByTheCATransaction`), which is a
-/// separate, measured, still-open asymmetry.
+/// IMPORTANT!! The Metal pixels remain asynchronous to Core Animation, so the
+/// projection tests alone do not prove visible synchronization. Build 676
+/// video showed the retained lanes and Metal waveform alternating by one
+/// display frame despite frame-exact ledger values. The interaction-fallback
+/// tests below therefore keep the transaction-synchronous retained Canvas
+/// visible during non-pinch touch navigation and require an actual drawable
+/// acknowledgement before Metal becomes visible again.
 @MainActor
 struct TimelineWaveformLaneSharedProjectionTests {
     private let totalFrames = 101_557
@@ -222,7 +223,7 @@ struct TimelineWaveformLaneSharedProjectionTests {
         }
     }
 
-    // MARK: - The asymmetry this arm does NOT close
+    // MARK: - Asynchronous Metal presentation shield
 
     /// Named so it cannot be forgotten: the waveform is the only timeline lane
     /// whose visible pixels are not delivered by the Core Animation transaction
@@ -237,9 +238,10 @@ struct TimelineWaveformLaneSharedProjectionTests {
     /// single 546-generation drag, and each denial is one input frame on which
     /// the waveform did not move while every CA lane did.
     ///
-    /// Flipping the default is a physical-device A/B (`AISS_METAL_PRESENT_MODE`
-    /// already selects it without a rebuild), so this test fixes the current
-    /// contract rather than guessing at a new one.
+    /// Flipping the default is not the fix: transaction mode already failed its
+    /// physical-device budget. Immediate mode remains the idle/playback path,
+    /// while paused non-pinch interaction temporarily exposes the retained
+    /// Canvas underneath it.
     @Test func waveformPixelPresentationIsNotCarriedByTheCATransaction() {
         #expect(
             TimelineWaveformGPUScenePresentMode.transaction
@@ -262,6 +264,86 @@ struct TimelineWaveformLaneSharedProjectionTests {
         )
     }
 
+    @Test func nonPinchInteractionUsesTheResidentCanvasOnlyWhenItCan() {
+        #expect(
+            TimelineWaveformInteractionFallbackPolicy
+                .presentsRetainedCanvas(
+                    isInteractionActive: true,
+                    isPinchActive: false,
+                    isGPUSceneReady: true,
+                    cacheIsEmpty: false
+                )
+        )
+        #expect(
+            !TimelineWaveformInteractionFallbackPolicy
+                .presentsRetainedCanvas(
+                    isInteractionActive: false,
+                    isPinchActive: false,
+                    isGPUSceneReady: true,
+                    cacheIsEmpty: false
+                )
+        )
+        #expect(
+            !TimelineWaveformInteractionFallbackPolicy
+                .presentsRetainedCanvas(
+                    isInteractionActive: true,
+                    isPinchActive: true,
+                    isGPUSceneReady: true,
+                    cacheIsEmpty: false
+                )
+        )
+        #expect(
+            !TimelineWaveformInteractionFallbackPolicy
+                .presentsRetainedCanvas(
+                    isInteractionActive: true,
+                    isPinchActive: false,
+                    isGPUSceneReady: false,
+                    cacheIsEmpty: false
+                )
+        )
+        #expect(
+            !TimelineWaveformInteractionFallbackPolicy
+                .presentsRetainedCanvas(
+                    isInteractionActive: true,
+                    isPinchActive: false,
+                    isGPUSceneReady: true,
+                    cacheIsEmpty: true
+                )
+        )
+    }
+
+    @Test func interactionFallbackKeepsCanvasWarmAndWaitsForPresentation()
+        throws {
+        #expect(
+            TimelineWaveformGPUScenePlan
+                .shouldKeepLegacyWaveformResident(
+                    isGPUSceneEnabled: true,
+                    isGPUSceneReady: true,
+                    cacheIsEmpty: false
+                )
+        )
+        let source = try sourceText(
+            "Taption/UI/Release/TimelineWaveformGPUScene.swift"
+        )
+        #expect(source.contains("beginInteractionFallback(packet: packet)"))
+        #expect(
+            source.contains(
+                "drawable.addPresentedHandler { [telemetry, weak self] presented in"
+            )
+        )
+        #expect(
+            source.contains(
+                "self.finishInteractionFallbackIfPossible("
+            )
+        )
+        #expect(
+            source.contains(
+                "pendingInteractionFallbackExitGeneration"
+            )
+        )
+        #expect(source.contains("restoreMetalForPinchIfNeeded()"))
+    }
+
     /// The drawable gate stays non-blocking and bounded one below the pool, and
     /// a denied frame is replayed rather than dropped. Both are prerequisites
     /// for the waveform ever catching up within one refresh.
@@ -282,10 +364,13 @@ struct TimelineWaveformLaneSharedProjectionTests {
         )
         #expect(source.contains("hasPendingCoalescedPresentation = true"))
         // ...and the presentation acknowledgement is what fires it.
+        #expect(source.contains("guard needsCoalescedPresentation"))
         #expect(
-            source.contains("guard needsCoalescedPresentation else { return }")
+            source.contains(
+                "|| interactionFallbackExitGeneration != nil"
+            )
         )
-        #expect(source.contains("self?.renderLastPresentation()"))
+        #expect(source.contains("self.renderLastPresentation()"))
     }
 
     // MARK: - Helpers

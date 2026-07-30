@@ -1431,11 +1431,11 @@ struct TimelineViewportCanvas<Content: View>: View {
             )
             ZStack(alignment: .topLeading) {
                 if TimelineRenderSpinePolicy.isEnabled, let spineSegmentSurface {
-                    // IMPORTANT!! Pinch-only retained vector subtitle nodes.
-                    // The host is below the settled SwiftUI page; while pinch
-                    // is active that old page is hidden and these nodes redraw
-                    // segment bounds, fixed-size text and fixed-size arrows
-                    // from the same project frame on every input callback.
+                    // Persistent retained vector subtitle base. The host stays
+                    // below the transparent SwiftUI interaction/editing page
+                    // and owns segment fills, fixed-size CATextLayer glyphs,
+                    // current-frame highlight and every fixed-size arrow at
+                    // rest, during playback/drag and during pinch.
                     TimelineSegmentSurfaceHostView(
                         renderClock: spineRenderClock,
                         config: spineSegmentSurface,
@@ -1516,8 +1516,9 @@ struct TimelineViewportCanvas<Content: View>: View {
                     // IMPORTANT!! The waveform is one persistent CAMetalLayer.
                     // Drag/playback/pinch only replace uniforms derived from
                     // the shared presentation packet; peak buffers survive
-                    // every zoom frame and the legacy Canvas stays underneath
-                    // until the first Metal frame is ready.
+                    // every zoom frame. The legacy Canvas stays resident
+                    // underneath so paused non-pinch interaction can use its
+                    // transaction-synchronous retained translation.
                     TimelineWaveformGPUSceneHostView(
                         renderClock: spineRenderClock,
                         configuration: spineWaveformSurface,

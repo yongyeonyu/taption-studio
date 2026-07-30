@@ -2,39 +2,39 @@ import Foundation
 
 /// Who paints the subtitle lane's base artwork (block fills and static text).
 ///
-/// ## The 664 regression this exists to make impossible
+/// ## The ownership failures this prevents
 ///
 /// Two surfaces can draw subtitle blocks:
 ///
-/// 1. the SwiftUI subtitle page (`SubtitleFrameTrackView`), whose static fill and
-///    static text layers are the settled artwork, and
-/// 2. the retained vector scene (`TimelineSegmentSurfaceHostUIView`), which
-///    stands in for that page while it is hidden for pinch.
+/// 1. the SwiftUI subtitle page (`SubtitleFrameTrackView`), whose static fill
+///    and text layers are the fallback when the vector scene is disabled, and
+/// 2. the retained vector scene (`TimelineSegmentSurfaceHostUIView`), which is
+///    the shipping base owner at rest, during playback/drag and during pinch.
 ///
-/// Historically the vector scene presented on *every* input, so the SwiftUI page
-/// was made to stand its base layers down unconditionally
-/// (`if !TimelineSegmentSurfaceLayerPolicy.isEnabled`) to avoid double-drawing
-/// translucent fills. The retained-scene ownership fix then narrowed the vector
-/// scene to `isPinchActive || isCommitMaterializationPending` — correctly, since
-/// presenting outside that window painted a second copy of every block and arrow.
+/// Build 664 proved that merely enabling a vector scene is not enough: if that
+/// scene presents only during pinch while the SwiftUI base stands down, the lane
+/// is blank outside pinch. The opposite overlap paints doubled arrows and a
+/// translated ghost copy.
 ///
-/// The two changes composed into a hole: **outside pinch, neither surface drew
-/// the base artwork.** On the 664 device the lane showed only the selected
-/// block — which survives because its border/arrows come from the per-block
-/// interactive view — and every neighbouring subtitle was invisible, while the
-/// session logged zero `subtitle_segment_vector_geometry` rows.
+/// Build 673 physical evidence exposed the remaining text-owner swap. The
+/// pinch-time `CATextLayer` glyphs are crisp, while the settled
+/// c116 -> c119 -> Canvas bitmap chain stays visibly blurred after a fresh
+/// render-quality rebuild and with `drawingGroup` disabled.
 ///
 /// ## The contract
 ///
-/// - The SwiftUI page **always builds** its base artwork. Its *visibility* is
-///   controlled by the pinch coordinator (`layer.opacity = 0`), which can flip
-///   inside a single transaction; artwork that was never built cannot appear
-///   when it flips back.
-/// - The retained vector scene presents **only** inside its ownership window,
-///   which is exactly the window in which the SwiftUI page is hidden.
+/// - When the retained vector scene is enabled, it owns base fills, text,
+///   current-frame highlight and every boundary-arrow pixel at all times. The
+///   SwiftUI page keeps transparent arrow hit targets plus selection and
+///   editing chrome above it.
+/// - When the vector scene is disabled by its A/B flag, the SwiftUI page builds
+///   the complete fallback base so the lane cannot go blank.
+/// - The pinch coordinator hides the complete SwiftUI page only during the
+///   pinch/commit handoff. Persistent vector base ownership does not hide the
+///   interactive page at rest.
 ///
-/// Therefore exactly one of them is visible at any moment: never two (the
-/// double-render this replaced) and never zero (the 664 blank lane).
+/// Therefore exactly one surface owns base pixels at every moment: never two
+/// and never zero.
 nonisolated enum SubtitleLaneBasePresentationOwner: String, Equatable, Sendable, CaseIterable {
     case swiftUIPage = "swiftui_page"
     case retainedVectorScene = "retained_vector_scene"
@@ -43,43 +43,47 @@ nonisolated enum SubtitleLaneBasePresentationOwner: String, Equatable, Sendable,
 nonisolated enum SubtitleLaneBasePresentationOwnerPolicy {
     /// Whether the retained vector scene presents subtitle nodes right now.
     ///
-    /// This is the ownership window introduced by the retained-scene fix and is
-    /// deliberately unchanged: presenting outside it is what produced doubled
-    /// arrows, the constant-offset ghost copy and the drag shimmer.
+    /// A mounted scene is the persistent base owner. The page's fallback base
+    /// is mutually exclusive, so presenting outside pinch cannot double it.
     static func vectorScenePresents(
+        vectorSceneEnabled: Bool = true,
         isPinchActive: Bool,
         isCommitMaterializationPending: Bool
     ) -> Bool {
-        isPinchActive || isCommitMaterializationPending
+        _ = isPinchActive
+        _ = isCommitMaterializationPending
+        return vectorSceneEnabled
     }
 
-    /// Whether the SwiftUI page is hidden because the vector scene stands in for
-    /// it. Identical predicate by construction — one definition, two readers.
-    static func swiftUIPageIsHiddenForVectorScene(
-        isPinchActive: Bool,
-        isCommitMaterializationPending: Bool
-    ) -> Bool {
-        vectorScenePresents(
-            isPinchActive: isPinchActive,
-            isCommitMaterializationPending: isCommitMaterializationPending
-        )
-    }
-
-    /// The SwiftUI page always builds block fills and static text.
+    /// Whether the complete interactive SwiftUI page is hidden for the
+    /// pinch-time vector replacement.
     ///
-    /// IMPORTANT!! This is a constant on purpose. Making it conditional on the
-    /// vector-surface feature flag is exactly the 664 regression: the flag says
-    /// "a vector scene exists", not "the vector scene is painting this frame".
-    /// The page's contribution is gated by its own opacity, which the pinch
-    /// coordinator owns.
-    static let swiftUIPageBuildsBaseArtwork = true
+    /// Outside pinch the transparent interaction/selection/editing overlays
+    /// remain mounted above the persistent vector base.
+    static func swiftUIPageIsHiddenForVectorScene(
+        vectorSceneEnabled: Bool = true,
+        isPinchActive: Bool,
+        isCommitMaterializationPending: Bool
+    ) -> Bool {
+        vectorSceneEnabled
+            && (isPinchActive || isCommitMaterializationPending)
+    }
+
+    /// The SwiftUI base is a fail-closed fallback for the vector A/B-off lane.
+    static func swiftUIPageBuildsBaseArtwork(
+        vectorSceneEnabled: Bool
+    ) -> Bool {
+        !vectorSceneEnabled
+    }
 
     /// The surface whose pixels the user sees.
     static func visibleOwner(
+        vectorSceneEnabled: Bool = true,
         isPinchActive: Bool,
         isCommitMaterializationPending: Bool
     ) -> SubtitleLaneBasePresentationOwner {
         vectorScenePresents(
+            vectorSceneEnabled: vectorSceneEnabled,
             isPinchActive: isPinchActive,
             isCommitMaterializationPending: isCommitMaterializationPending
         ) ? .retainedVectorScene : .swiftUIPage
@@ -88,14 +92,18 @@ nonisolated enum SubtitleLaneBasePresentationOwnerPolicy {
     /// Number of surfaces contributing visible base pixels. The invariant is
     /// that this is always exactly 1.
     static func visibleBaseOwnerCount(
+        vectorSceneEnabled: Bool = true,
         isPinchActive: Bool,
         isCommitMaterializationPending: Bool
     ) -> Int {
         let vectorPresents = vectorScenePresents(
+            vectorSceneEnabled: vectorSceneEnabled,
             isPinchActive: isPinchActive,
             isCommitMaterializationPending: isCommitMaterializationPending
         )
-        let swiftUIVisible = swiftUIPageBuildsBaseArtwork && !vectorPresents
+        let swiftUIVisible = swiftUIPageBuildsBaseArtwork(
+            vectorSceneEnabled: vectorSceneEnabled
+        )
         return (vectorPresents ? 1 : 0) + (swiftUIVisible ? 1 : 0)
     }
 
@@ -107,11 +115,13 @@ nonisolated enum SubtitleLaneBasePresentationOwnerPolicy {
     /// though selection chrome still paints one block.
     static func drawsVisibleSubtitleBlocks(
         visibleSubtitleCount: Int,
+        vectorSceneEnabled: Bool = true,
         isPinchActive: Bool,
         isCommitMaterializationPending: Bool
     ) -> Bool {
         guard visibleSubtitleCount > 0 else { return false }
         return visibleBaseOwnerCount(
+            vectorSceneEnabled: vectorSceneEnabled,
             isPinchActive: isPinchActive,
             isCommitMaterializationPending: isCommitMaterializationPending
         ) == 1

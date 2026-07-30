@@ -93,9 +93,10 @@ struct WaveformPanelView: View {
     // the extractor posts (~1%/250ms); reset whenever the request changes.
     @State private var loadingWaveformProgressPercent: Int?
     @State private var loadingWaveformProgressRequestID: UUID?
-    /// The proven Canvas remains visible until Metal submits its first complete
-    /// resident frame. Afterwards the Canvas becomes a zero-work clear leaf;
-    /// the persistent GPU scene stays mounted across every zoom value.
+    /// The proven Canvas remains resident underneath Metal after the first
+    /// complete GPU frame. It is normally covered by the opaque Metal layer,
+    /// but becomes the synchronous visible waveform during paused non-pinch
+    /// interactions; the persistent GPU scene stays mounted across every zoom.
     @State private var gpuWaveformReady = false
     /// Editor mode used ONLY to decide whether the `?` badge shows.
     ///
@@ -483,7 +484,7 @@ struct WaveformPanelView: View {
                             retainedPixelWindow: retainedPixelWindow,
                             usesLegacyWaveform:
                                 TimelineWaveformGPUScenePlan
-                                    .shouldUseLegacyWaveform(
+                                    .shouldKeepLegacyWaveformResident(
                                         isGPUSceneEnabled:
                                             TimelineWaveformGPUScenePolicy
                                                 .isEnabled,

@@ -47,6 +47,9 @@ struct SubtitleBoundaryArrowHandleView: View {
     /// and the touch target grows away from the block — while every size stays
     /// on `BoundaryHandleInteractionTuning`. Drag routing is unchanged.
     var isExteriorPlacement: Bool = false
+    /// The retained vector subtitle scene can own the arrow pixels while this
+    /// SwiftUI view remains mounted as the complete interactive hit target.
+    var showsVisual: Bool = true
     let preservesKeyboardOnTouch: Bool
     let isPlaying: Bool
     let onTouchBegan: () -> Void
@@ -87,17 +90,19 @@ struct SubtitleBoundaryArrowHandleView: View {
 
         ZStack {
             Rectangle().fill(Color.clear)
-            SubtitleBoundaryArrowShape(edge: glyphEdge)
-                .fill(Color(arrowVisualState.fill))
-                .overlay(
-                    SubtitleBoundaryArrowShape(edge: glyphEdge)
-                        .stroke(Color.black.opacity(0.94), lineWidth: isInteractionActive ? 1.4 : 1)
-                )
-                .frame(
-                    width: BoundaryHandleInteractionTuning.arrowVisibleWidth,
-                    height: BoundaryHandleInteractionTuning.arrowVisibleHeight
-                )
-                .offset(x: arrowOffsetX, y: visualOffsetY)
+            if showsVisual {
+                SubtitleBoundaryArrowShape(edge: glyphEdge)
+                    .fill(Color(arrowVisualState.fill))
+                    .overlay(
+                        SubtitleBoundaryArrowShape(edge: glyphEdge)
+                            .stroke(Color.black.opacity(0.94), lineWidth: isInteractionActive ? 1.4 : 1)
+                    )
+                    .frame(
+                        width: BoundaryHandleInteractionTuning.arrowVisibleWidth,
+                        height: BoundaryHandleInteractionTuning.arrowVisibleHeight
+                    )
+                    .offset(x: arrowOffsetX, y: visualOffsetY)
+            }
         }
         .frame(
             width: expandedWidth,

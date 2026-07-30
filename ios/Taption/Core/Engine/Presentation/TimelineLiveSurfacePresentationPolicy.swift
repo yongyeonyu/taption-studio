@@ -1,5 +1,57 @@
 import CoreGraphics
 import Foundation
+import QuartzCore
+
+/// One outer Core Animation transaction for a model-rate timeline position
+/// publish.
+///
+/// Normal mode mounts the waveform/clip lane and subtitle lane in separate
+/// `TimelineViewportCanvas` instances. Each canvas owns an independent render
+/// clock and each retained surface opens its own nested transaction. Without
+/// one common outer transaction, Core Animation may submit the first canvas
+/// before the second canvas finishes the same synchronous Combine publish,
+/// which presents a one-display-frame clip/subtitle phase split during a fast
+/// paused drag. Nested transactions do not reach the render server until this
+/// outermost transaction commits, so every synchronous subscriber presents the
+/// same input generation atomically.
+///
+/// This coordinator deliberately owns presentation submission only. Each
+/// canvas keeps its own document snapshot and render clock; merging those
+/// clocks would overwrite the clip-only and subtitle-only snapshots.
+@MainActor
+final class TimelineInputFramePresentationTransaction {
+    static let shared = TimelineInputFramePresentationTransaction()
+
+    private(set) var generation: UInt64 = 0
+    private(set) var activeGeneration: UInt64?
+    private var nestingDepth = 0
+
+    private init() {}
+
+    @discardableResult
+    func perform<Result>(
+        _ updates: () throws -> Result
+    ) rethrows -> Result {
+        // A nested position publish belongs to the same indivisible input
+        // generation. Starting a second outer transaction here would let its
+        // commit boundary split synchronous subscribers again.
+        if nestingDepth > 0 {
+            return try updates()
+        }
+
+        generation &+= 1
+        activeGeneration = generation
+        nestingDepth = 1
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer {
+            CATransaction.commit()
+            nestingDepth = 0
+            activeGeneration = nil
+        }
+        return try updates()
+    }
+}
 
 /// Single owner for the performance-critical retained timeline presentation
 /// decisions.

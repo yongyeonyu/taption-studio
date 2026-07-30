@@ -61,6 +61,185 @@ extension ContentViewModelTests {
         #expect(model.subtitles.first?.text == "hi")
     }
 
+    @Test func projectOpenPreservesEveryActiveHomeEditorInterfaceSetting() async throws {
+        let fileManager = FileManager.default
+        let directory = fileManager.temporaryDirectory
+            .appendingPathComponent(
+                "FCPXMLHomeSettings-\(UUID().uuidString)",
+                isDirectory: true
+            )
+        try fileManager.createDirectory(
+            at: directory,
+            withIntermediateDirectories: true
+        )
+        defer { try? fileManager.removeItem(at: directory) }
+
+        let videoURL = directory.appendingPathComponent("home-settings.mov")
+        try await makeTinyNLEVideo(at: videoURL, frameCount: 60)
+        let video = FinalCutProjectExportVideo(
+            fileURL: videoURL,
+            displayName: videoURL.lastPathComponent,
+            duration: 2,
+            fps: 30,
+            width: 160,
+            height: 90
+        )
+        let clips = [
+            FinalCutProjectExportClip(
+                fileURL: videoURL,
+                displayName: "Home settings clip",
+                timelineStart: 0,
+                sourceStart: 0,
+                duration: 2
+            )
+        ]
+        let subtitles = [
+            SubtitleSegment(
+                index: 1,
+                start: 0,
+                end: 1,
+                text: "Home settings stay active"
+            )
+        ]
+
+        var activeHomeSettings = EditorInterfaceSettings(
+            invertsTrackpadDirection: false,
+            trackpadHorizontalSensitivityStep: 4.5,
+            textSizeStep: 1,
+            recordingQuality: .high,
+            recordingFormat: .m4a,
+            voiceInputMicrophoneGainDecibels: 6,
+            videoExportFormat: .mov,
+            waveformFloor: 0.42,
+            waveformHeightScale: 1.35,
+            silenceRemovalThreshold: 0.8,
+            voiceInputLocaleIdentifier: "ko-KR",
+            trackpadToolColumnSide: .left,
+            playbackWidgetPosition: .bottomOfTouchpad,
+            portraitKeyboardPosition: .aboveTrackpad,
+            zoomWindowDurationSeconds: 17,
+            subtitleSaveFormat: .speakerColorTags,
+            timeFrameWidgetLocation: .videoWidget,
+            showsSubtitlePreviewWidget: false,
+            waveformVADEnabled: false,
+            waveformVADNoiseSuppressionEnabled: true,
+            waveformVADPresetLevel: 3,
+            enableMagnetSnapping: false,
+            magnetSnappingStrengthStep: -4,
+            playheadSliceAction: .subtitle,
+            showsSubtitleStartTime: false,
+            showsSubtitleEndTime: false,
+            subtitleTimeDisplayFormat: .frame,
+            specialButtonPlacements: [
+                .microphone,
+                .saveProject,
+                .editMode,
+                .stepFrames,
+                .spellCorrection,
+                .translateEnglish
+            ],
+            specialButtonKeyBindings: [
+                SpecialButtonKeyBinding(
+                    action: .microphone,
+                    chord: SpecialButtonKeyChord(
+                        keyInput: "m",
+                        modifiers: [.command, .shift]
+                    )
+                )
+            ],
+            accentTheme: .amberShieldLight
+        )
+        activeHomeSettings.speakerRecognitionEnabled = true
+        activeHomeSettings.speakerLearningEnabled = true
+        activeHomeSettings = activeHomeSettings.normalized
+
+        let persistedProjectSettings = EditorInterfaceSettings(
+            invertsTrackpadDirection: true,
+            trackpadHorizontalSensitivityStep: -3,
+            textSizeStep: -4,
+            voiceInputLocaleIdentifier: "en-US",
+            zoomWindowDurationSeconds: 6,
+            waveformVADEnabled: true,
+            enableMagnetSnapping: true,
+            playheadSliceAction: .clip,
+            accentTheme: .blue
+        )
+        let projectUserSettings = TaptionProjectUserSettingsAsset(
+            subtitleStyle: .desktopDefault,
+            editorInterfaceSettings: persistedProjectSettings,
+            videoCanvasDisplaySettings: .default,
+            clipAnalysisPrecisionStep: 2,
+            autoCutBoundaryDuringVADEnabled: true,
+            subtitleAutoSnapToCutEnabled: false
+        )
+        let projectURL = directory.appendingPathComponent(
+            "HomeSettings.fcpxml"
+        )
+        _ = try TaptionFCPXMLProjectWriter().write(
+            to: projectURL,
+            video: video,
+            subtitles: subtitles,
+            clips: clips,
+            environment: .empty,
+            styleSettings: .desktopDefault,
+            projectUserSettings: projectUserSettings
+        )
+
+        let recorder = AutomationEventRecorder()
+        let model = ContentViewModel(
+            previewMode: false,
+            automationLogger: { event, fields in
+                recorder.append(event, fields: fields)
+            }
+        )
+        #expect(model.isHomeScreen)
+        model.applyEditorInterfaceSettings(activeHomeSettings)
+
+        #expect(model.loadFCPXMLProject(from: projectURL))
+
+        #expect(model.editorInterfaceSettings == activeHomeSettings)
+        #expect(model.editorInterfaceSettings.accentTheme == .amberShieldLight)
+        #expect(model.editorInterfaceSettings.whiteModeEnabled)
+        #expect(
+            model.editorInterfaceSettings.specialButtonPlacements
+                == activeHomeSettings.specialButtonPlacements
+        )
+        #expect(
+            model.editorInterfaceSettings.specialButtonKeyBindings
+                == activeHomeSettings.specialButtonKeyBindings
+        )
+        #expect(model.clipAnalysisPrecisionStep == 2)
+        #expect(model.autoCutBoundaryDuringVADEnabled)
+        #expect(!model.subtitleAutoSnapToCutEnabled)
+
+        let resolution = try #require(
+            recorder.events.last {
+                $0.0 == "editor_settings_project_open_resolved"
+            }
+        )
+        #expect(
+            resolution.1["accent_theme"]
+                == .string(EditorAccentTheme.amberShieldLight.rawValue)
+        )
+        #expect(
+            resolution.1["project_accent_theme"]
+                == .string(EditorAccentTheme.blue.rawValue)
+        )
+        #expect(resolution.1["settings_preserved"] == .bool(true))
+        #expect(resolution.1["project_settings_present"] == .bool(true))
+        #expect(
+            resolution.1["special_button_placements"]
+                == .string(
+                    "microphone,saveProject,editMode,stepFrames,"
+                        + "spellCorrection,translateEnglish"
+                )
+        )
+        #expect(
+            resolution.1["special_button_key_bindings"]
+                == .string("microphone=⌘⇧M")
+        )
+    }
+
     @Test func loadFCPXMLProjectRestoresEditStatusFromSidecar() async throws {
         let fm = FileManager.default
         let dir = fm.temporaryDirectory
