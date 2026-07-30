@@ -3,71 +3,90 @@ import XCTest
 final class AppStoreScreenshotCaptureUITests: XCTestCase {
     override func setUpWithError() throws {
         continueAfterFailure = false
-        XCUIDevice.shared.orientation = .landscapeLeft
+        let screenSize = XCUIScreen.main.screenshot().image.size
+        let aspectRatio = max(screenSize.width, screenSize.height)
+            / max(1, min(screenSize.width, screenSize.height))
+        XCUIDevice.shared.orientation = aspectRatio > 1.8 ? .portrait : .landscapeLeft
     }
 
     @MainActor
-    func testCaptureCurrentPublicIPadScreens() throws {
+    func testCaptureCurrentPublicScreens() throws {
         let app = launchStagedFixture()
 
-        let editor = app.descendants(matching: .any)["panel.global_canvas"].firstMatch
-        let filename = app.descendants(matching: .any)["label.video.filename"].firstMatch
-        XCTAssertTrue(editor.waitForExistence(timeout: 20), "Missing iPad editor")
-        XCTAssertTrue(filename.waitForExistence(timeout: 20), "Staged video did not load")
+        waitForEditor(in: app, context: "main capture")
+        waitForWaveformLoadingToFinish(in: app)
         attachScreen(named: "app-store-01-editor")
+        terminate(app)
 
-        let projectButton = app.buttons["Project"].firstMatch
-        XCTAssertTrue(projectButton.waitForExistence(timeout: 5), "Missing Project button")
-        projectButton.tap()
-        let projectBrowser = app.descendants(matching: .any)["sheet.project_browser"].firstMatch
-        XCTAssertTrue(projectBrowser.waitForExistence(timeout: 8), "Project browser did not open")
-        attachScreen(named: "app-store-02-project-browser")
-        let projectCancel = app.buttons["Cancel"].firstMatch
-        XCTAssertTrue(projectCancel.waitForExistence(timeout: 3), "Missing project browser Cancel")
-        projectCancel.tap()
+        let analysisApp = launchStagedFixture(
+            extraEnvironment: ["AISS_FORCE_VIDEO_ANALYSIS_POPUP": "1"]
+        )
+        waitForEditor(in: analysisApp, context: "Video Analysis capture")
+        let analysisPopup = analysisApp.descendants(matching: .any)["popup.waveform_vad_run"].firstMatch
+        XCTAssertTrue(analysisPopup.waitForExistence(timeout: 8), "Video Analysis popup did not open")
+        attachScreen(named: "app-store-02-video-analysis")
+        terminate(analysisApp)
 
-        let captionButton = app.buttons["Caption"].firstMatch
-        XCTAssertTrue(captionButton.waitForExistence(timeout: 5), "Missing Caption button")
-        captionButton.tap()
-        let stylePanel = app.descendants(matching: .any)["panel.subtitle_style"].firstMatch
+        let textStyleApp = launchStagedFixture(
+            extraEnvironment: ["AISS_FORCE_SUBTITLE_STYLE_POPUP": "1"]
+        )
+        waitForEditor(in: textStyleApp, context: "text style capture")
+        let stylePanel = textStyleApp.descendants(matching: .any)["panel.subtitle_style"].firstMatch
         XCTAssertTrue(stylePanel.waitForExistence(timeout: 8), "Subtitle style panel did not open")
         attachScreen(named: "app-store-03-caption-style-text")
+        terminate(textStyleApp)
 
-        let backgroundTab = app.buttons["button.subtitle_style.tab.background"].firstMatch
-        XCTAssertTrue(backgroundTab.waitForExistence(timeout: 3), "Missing Background style tab")
-        backgroundTab.tap()
+        let backgroundStyleApp = launchStagedFixture(
+            extraEnvironment: [
+                "AISS_FORCE_SUBTITLE_STYLE_POPUP": "1",
+                "AISS_FORCE_SUBTITLE_STYLE_POPUP_TAB": "background",
+            ]
+        )
+        waitForEditor(in: backgroundStyleApp, context: "background style capture")
+        let backgroundStylePanel = backgroundStyleApp
+            .descendants(matching: .any)["panel.subtitle_style"]
+            .firstMatch
+        XCTAssertTrue(
+            backgroundStylePanel.waitForExistence(timeout: 8),
+            "Background subtitle style panel did not open"
+        )
         attachScreen(named: "app-store-04-caption-style-background")
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.04, dy: 0.08)).tap()
-        XCTAssertFalse(stylePanel.waitForExistence(timeout: 2), "Subtitle style panel did not dismiss")
+        terminate(backgroundStyleApp)
 
-        let settingsButton = app.buttons["Settings"].firstMatch
-        XCTAssertTrue(settingsButton.waitForExistence(timeout: 5), "Missing Settings button")
-        settingsButton.tap()
-        let settingsPanel = app.descendants(matching: .any)["panel.settings"].firstMatch
-        XCTAssertTrue(settingsPanel.waitForExistence(timeout: 8), "Settings panel did not open")
-        attachScreen(named: "app-store-05-settings")
-        app.terminate()
+        let exportStyleApp = launchStagedFixture(
+            extraEnvironment: [
+                "AISS_FORCE_SUBTITLE_STYLE_POPUP": "1",
+                "AISS_FORCE_SUBTITLE_STYLE_POPUP_TAB": "export",
+            ]
+        )
+        waitForEditor(in: exportStyleApp, context: "export style capture")
+        let exportStylePanel = exportStyleApp
+            .descendants(matching: .any)["panel.subtitle_style"]
+            .firstMatch
+        XCTAssertTrue(exportStylePanel.waitForExistence(timeout: 8), "Export style panel did not open")
+        attachScreen(named: "app-store-05-export")
+        terminate(exportStyleApp)
 
-        let helpApp = launchStagedFixture()
-        let helpEditor = helpApp.descendants(matching: .any)["panel.global_canvas"].firstMatch
-        XCTAssertTrue(helpEditor.waitForExistence(timeout: 20), "Editor did not relaunch for Help capture")
-        let helpButton = helpApp.buttons["Help"].firstMatch
-        XCTAssertTrue(helpButton.waitForExistence(timeout: 5), "Missing Help button")
-        helpButton.tap()
+        let helpApp = launchStagedFixture(
+            extraEnvironment: ["AISS_FORCE_HELP_SCREEN": "1"]
+        )
         let helpTopics = helpApp.descendants(matching: .any)["panel.help.topic_list"].firstMatch
         let helpDetail = helpApp.descendants(matching: .any)["panel.help.topic_detail"].firstMatch
         XCTAssertTrue(helpTopics.waitForExistence(timeout: 8), "Help topic list did not open")
         XCTAssertTrue(helpDetail.waitForExistence(timeout: 3), "Help detail did not open")
         attachScreen(named: "app-store-06-help")
+        terminate(helpApp)
     }
 
-    private func launchStagedFixture() -> XCUIApplication {
+    private func launchStagedFixture(
+        extraEnvironment: [String: String] = [:]
+    ) -> XCUIApplication {
         let app = XCUIApplication()
         app.launchEnvironment["AISS_DEBUG_PREMIUM_OVERRIDE"] = "premium"
         app.launchEnvironment["AISS_FORCE_LAUNCH_AD_MODE"] = "0"
         app.launchEnvironment["AISS_SUPPRESS_STARTUP_FOLDER_ACCESS_PROMPT"] = "1"
         app.launchEnvironment["AISS_APP_CHANNEL"] = "internal"
-        app.launchEnvironment["AISS_PRODUCT_SURFACE"] = "beta"
+        app.launchEnvironment["AISS_PRODUCT_SURFACE"] = "release"
         app.launchEnvironment["AISS_DISABLE_PLAYER_FOR_UI_TESTS"] = "0"
         app.launchEnvironment["TAPTION_XCUI_STAGED_FIXTURE"] = "1"
         app.launchEnvironment["TAPTION_XCUI_STAGED_MEDIA_FILENAME"] =
@@ -83,9 +102,50 @@ final class AppStoreScreenshotCaptureUITests: XCTestCase {
         app.launchEnvironment["TAPTION_BETA_DEVICE_TEST_LOG_FILENAME"] =
             "beta-device-test-app-store-screenshots.jsonl"
         app.launchEnvironment["TAPTION_BETA_DEVICE_TEST_DIRECTORY"] = "Documents/test"
+        for (key, value) in extraEnvironment {
+            app.launchEnvironment[key] = value
+        }
         app.launchArguments.append(contentsOf: ["-AppleLanguages", "(en)", "-AppleLocale", "en_US"])
         app.launch()
         return app
+    }
+
+    private func waitForEditor(
+        in app: XCUIApplication,
+        context: String
+    ) {
+        let editor = app.descendants(matching: .any)["panel.global_canvas"].firstMatch
+        XCTAssertTrue(
+            editor.waitForExistence(timeout: 20),
+            "Editor did not render for \(context)"
+        )
+    }
+
+    private func waitForWaveformLoadingToFinish(in app: XCUIApplication) {
+        let status = app.descendants(matching: .any)["label.status_log"].firstMatch
+        let minimumRenderDeadline = Date().addingTimeInterval(12)
+        while Date() < minimumRenderDeadline {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.25))
+        }
+
+        let deadline = Date().addingTimeInterval(8)
+        while status.exists,
+              status.label.localizedCaseInsensitiveContains("Loading waveform"),
+              Date() < deadline {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.25))
+        }
+        XCTAssertFalse(
+            status.exists && status.label.localizedCaseInsensitiveContains("Loading waveform"),
+            "Waveform loading was still visible at screenshot time"
+        )
+    }
+
+    private func terminate(_ app: XCUIApplication) {
+        app.terminate()
+        XCTAssertTrue(
+            app.wait(for: .notRunning, timeout: 5),
+            "Previous screenshot app instance did not terminate"
+        )
     }
 
     private func attachScreen(named name: String) {

@@ -1498,4 +1498,190 @@ final class BasicInteractionCoverageUITests: XCTestCase {
 
         attachFailureContext(app, step: "rail-final-state")
     }
+
+    /// Owner 682 regression: a vertical drag that starts on the visible video
+    /// stage belongs to that stage alone. It must not move the subtitle editor
+    /// contents or seek the shared timeline.
+    func testPhysicalVideoVerticalPanDoesNotScrollSubtitleEditor() throws {
+        let app = launchFixture()
+        waitForEditorReady(app)
+        let subtitleEditor = app.descendants(matching: .any)[
+            "panel.subtitle_editor"
+        ].firstMatch
+        XCTAssertTrue(
+            subtitleEditor.waitForExistence(timeout: 8),
+            "Harness precondition unmet — subtitle editor is unavailable"
+        )
+        let rowQuery = app.descendants(matching: .any).matching(
+            NSPredicate(format: "identifier BEGINSWITH %@", "row.subtitle_segment.")
+        )
+        func visibleRowFrames() -> [String: CGRect] {
+            var frames: [String: CGRect] = [:]
+            for row in rowQuery.allElementsBoundByIndex {
+                let frame = row.frame
+                guard !frame.isEmpty,
+                      frame.intersects(subtitleEditor.frame),
+                      frames[row.identifier] == nil
+                else {
+                    continue
+                }
+                frames[row.identifier] = frame
+            }
+            return frames
+        }
+        let visibleRowOutcome = waitForHarnessCondition(timeout: 10) {
+            !visibleRowFrames().isEmpty
+        }
+        XCTAssertTrue(
+            visibleRowOutcome.satisfied,
+            "Harness precondition unmet — no visible subtitle row is available"
+        )
+        let volumeSlider = app.descendants(matching: .any)[
+            "slider.video_panel.volume"
+        ].firstMatch
+        XCTAssertTrue(
+            volumeSlider.waitForExistence(timeout: 8),
+            "Harness precondition unmet — video volume slider is unavailable"
+        )
+
+        // Let initial fixture/layout virtualization settle before establishing
+        // the scroll-position baseline.
+        RunLoop.current.run(until: Date().addingTimeInterval(0.6))
+        let beforeRows = visibleRowFrames()
+        XCTAssertFalse(
+            beforeRows.isEmpty,
+            "Harness precondition unmet — visible subtitle rows disappeared before the gesture"
+        )
+        let beforePlayheadFrame = currentPlayheadFrame(app)
+        let appFrame = app.frame
+        let videoPointX = max(
+            appFrame.minX + 24,
+            volumeSlider.frame.minX - max(96, appFrame.width * 0.10)
+        )
+        let verticalTravel = max(80, min(150, volumeSlider.frame.height * 0.65))
+        let startY = volumeSlider.frame.midY + verticalTravel * 0.5
+        let endY = volumeSlider.frame.midY - verticalTravel * 0.5
+        let normalizedX = (videoPointX - appFrame.minX) / max(1, appFrame.width)
+        let normalizedStartY = (startY - appFrame.minY) / max(1, appFrame.height)
+        let normalizedEndY = (endY - appFrame.minY) / max(1, appFrame.height)
+        let start = app.coordinate(
+            withNormalizedOffset: CGVector(dx: normalizedX, dy: normalizedStartY)
+        )
+        let end = app.coordinate(
+            withNormalizedOffset: CGVector(dx: normalizedX, dy: normalizedEndY)
+        )
+        start.press(forDuration: 0.08, thenDragTo: end)
+        RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+
+        let immediateRows = visibleRowFrames()
+        RunLoop.current.run(until: Date().addingTimeInterval(0.8))
+        let settledRows = visibleRowFrames()
+        let afterPlayheadFrame = currentPlayheadFrame(app)
+        let immediateCommonIDs = Set(beforeRows.keys).intersection(immediateRows.keys)
+        let settledCommonIDs = Set(beforeRows.keys).intersection(settledRows.keys)
+        let immediateDeltas = immediateCommonIDs.compactMap { id -> CGFloat? in
+            guard let before = beforeRows[id], let after = immediateRows[id] else { return nil }
+            return abs(after.minY - before.minY)
+        }
+        let settledDeltas = settledCommonIDs.compactMap { id -> CGFloat? in
+            guard let before = beforeRows[id], let after = settledRows[id] else { return nil }
+            return abs(after.minY - before.minY)
+        }
+        let maximumImmediateDelta = immediateDeltas.max() ?? .infinity
+        let maximumSettledDelta = settledDeltas.max() ?? .infinity
+        let geometry = XCTAttachment(
+            string: [
+                "video_drag_x=\(videoPointX)",
+                "video_drag_start_y=\(startY)",
+                "video_drag_end_y=\(endY)",
+                "volume_frame=\(NSCoder.string(for: volumeSlider.frame))",
+                "before_row_ids=\(beforeRows.keys.sorted().joined(separator: ","))",
+                "immediate_row_ids=\(immediateRows.keys.sorted().joined(separator: ","))",
+                "settled_row_ids=\(settledRows.keys.sorted().joined(separator: ","))",
+                "immediate_common_count=\(immediateCommonIDs.count)",
+                "settled_common_count=\(settledCommonIDs.count)",
+                "maximum_immediate_delta_y=\(maximumImmediateDelta)",
+                "maximum_settled_delta_y=\(maximumSettledDelta)",
+                "playhead_before=\(beforePlayheadFrame.map(String.init) ?? "unreadable")",
+                "playhead_after=\(afterPlayheadFrame.map(String.init) ?? "unreadable")",
+            ].joined(separator: "\n")
+        )
+        geometry.name = "video-vertical-pan-exclusivity"
+        geometry.lifetime = .keepAlways
+        add(geometry)
+
+        XCTAssertFalse(
+            immediateCommonIDs.isEmpty,
+            "Video vertical pan replaced every visible subtitle row"
+        )
+        XCTAssertFalse(
+            settledCommonIDs.isEmpty,
+            "Video vertical pan left no common visible subtitle row after settling"
+        )
+        XCTAssertLessThanOrEqual(
+            maximumImmediateDelta,
+            1.0,
+            "Video vertical pan moved the subtitle editor during the gesture"
+        )
+        XCTAssertLessThanOrEqual(
+            maximumSettledDelta,
+            1.0,
+            "Video vertical pan left the subtitle editor at a different offset"
+        )
+        XCTAssertEqual(
+            afterPlayheadFrame,
+            beforePlayheadFrame,
+            "Video vertical pan changed the shared timeline frame"
+        )
+
+        // The guard is scoped to touches that start in the video stage. Prove
+        // the subtitle panel's own vertical drag remains live after the video
+        // recognizer resets and restores the competing scroll surfaces.
+        let panelFrame = subtitleEditor.frame
+        let panelX = panelFrame.midX
+        let panelStartY = panelFrame.maxY - max(80, panelFrame.height * 0.20)
+        let panelEndY = panelFrame.minY + max(80, panelFrame.height * 0.20)
+        let panelStart = app.coordinate(
+            withNormalizedOffset: CGVector(
+                dx: (panelX - appFrame.minX) / max(1, appFrame.width),
+                dy: (panelStartY - appFrame.minY) / max(1, appFrame.height)
+            )
+        )
+        let panelEnd = app.coordinate(
+            withNormalizedOffset: CGVector(
+                dx: (panelX - appFrame.minX) / max(1, appFrame.width),
+                dy: (panelEndY - appFrame.minY) / max(1, appFrame.height)
+            )
+        )
+        panelStart.press(forDuration: 0.08, thenDragTo: panelEnd)
+        let subtitleScrollOutcome = waitForHarnessCondition(timeout: 3) {
+            let rows = visibleRowFrames()
+            let commonIDs = Set(settledRows.keys).intersection(rows.keys)
+            if commonIDs.count != settledRows.count {
+                return true
+            }
+            return commonIDs.contains { id in
+                guard let before = settledRows[id], let after = rows[id] else {
+                    return true
+                }
+                return abs(after.minY - before.minY) > 1
+            }
+        }
+        let panelGeometry = XCTAttachment(
+            string: [
+                "subtitle_drag_x=\(panelX)",
+                "subtitle_drag_start_y=\(panelStartY)",
+                "subtitle_drag_end_y=\(panelEndY)",
+                "subtitle_scroll_satisfied=\(subtitleScrollOutcome.satisfied)",
+                "subtitle_scroll_waited_seconds=\(subtitleScrollOutcome.waitedSeconds)",
+            ].joined(separator: "\n")
+        )
+        panelGeometry.name = "subtitle-panel-scroll-preserved"
+        panelGeometry.lifetime = .keepAlways
+        add(panelGeometry)
+        XCTAssertTrue(
+            subtitleScrollOutcome.satisfied,
+            "Video drag ownership left the subtitle editor unable to scroll"
+        )
+    }
 }

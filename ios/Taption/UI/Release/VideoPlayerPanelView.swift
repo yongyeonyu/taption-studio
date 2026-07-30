@@ -136,6 +136,27 @@ nonisolated enum VideoSurfaceDragOwnershipPolicy {
     }
 }
 
+private final class VideoSurfacePanGestureRecognizer: UIPanGestureRecognizer {
+    var onReset: (() -> Void)?
+
+    override func reset() {
+        super.reset()
+        onReset?()
+    }
+}
+
+private final class VideoSurfaceSuppressedScrollState {
+    weak var scrollView: UIScrollView?
+    let contentOffset: CGPoint
+    let wasScrollEnabled: Bool
+
+    init(_ scrollView: UIScrollView) {
+        self.scrollView = scrollView
+        self.contentOffset = scrollView.contentOffset
+        self.wasScrollEnabled = scrollView.isScrollEnabled
+    }
+}
+
 @MainActor
 private final class VideoSurfaceDragOwnershipManager: NSObject {
     static let shared = VideoSurfaceDragOwnershipManager()
@@ -146,6 +167,9 @@ private final class VideoSurfaceDragOwnershipManager: NSObject {
     private var isEnabled = false
     private var trailingExclusionWidth: CGFloat = 0
     private var bottomCornerExclusionSize: CGFloat = 0
+    private var lastReportedStageFrame = CGRect.null
+    private var suppressedScrollStates:
+        [VideoSurfaceSuppressedScrollState] = []
     private(set) var ownerToken: UUID?
 
     func install(
@@ -173,11 +197,31 @@ private final class VideoSurfaceDragOwnershipManager: NSObject {
         self.trailingExclusionWidth = max(0, trailingExclusionWidth)
         self.bottomCornerExclusionSize = max(0, bottomCornerExclusionSize)
 
+        let stageFrame = ownerView.convert(ownerView.bounds, to: window).integral
+        if stageFrame != lastReportedStageFrame {
+            lastReportedStageFrame = stageFrame
+            AutomationLogger.shared.log(
+                "video_surface_drag_ownership_geometry_updated",
+                fields: [
+                    "stage_x": .double(Double(stageFrame.minX)),
+                    "stage_y": .double(Double(stageFrame.minY)),
+                    "stage_width": .double(Double(stageFrame.width)),
+                    "stage_height": .double(Double(stageFrame.height)),
+                    "is_enabled": .bool(isEnabled)
+                ]
+            )
+        }
+
         guard panGestureRecognizer == nil else { return }
-        let recognizer = UIPanGestureRecognizer(
+        let recognizer = VideoSurfacePanGestureRecognizer(
             target: self,
             action: #selector(handleWindowPan(_:))
         )
+        recognizer.onReset = { [weak self] in
+            self?.restoreSuppressedScrollViews(
+                reason: "recognizer_reset"
+            )
+        }
         recognizer.maximumNumberOfTouches = 1
         recognizer.cancelsTouchesInView =
             VideoSurfaceDragOwnershipPolicy.cancelsTouchesInView
@@ -204,6 +248,7 @@ private final class VideoSurfaceDragOwnershipManager: NSObject {
         ownerToken = nil
         ownerView = nil
         isEnabled = false
+        lastReportedStageFrame = .null
         removeInstalledRecognizer()
         AutomationLogger.shared.log(
             "video_surface_drag_ownership_uninstalled",
@@ -212,11 +257,87 @@ private final class VideoSurfaceDragOwnershipManager: NSObject {
     }
 
     private func removeInstalledRecognizer() {
+        restoreSuppressedScrollViews(reason: "recognizer_removed")
         if let recognizer = panGestureRecognizer {
             recognizer.view?.removeGestureRecognizer(recognizer)
         }
         panGestureRecognizer = nil
         installedWindow = nil
+    }
+
+    private func suppressCompetingScrollViews(in window: UIWindow) {
+        guard suppressedScrollStates.isEmpty else { return }
+        var scrollViewsByID: [ObjectIdentifier: UIScrollView] = [:]
+        func visit(_ view: UIView) {
+            if let scrollView = view as? UIScrollView,
+               !(scrollView is UITextView) {
+                scrollViewsByID[ObjectIdentifier(scrollView)] = scrollView
+            }
+            for subview in view.subviews {
+                visit(subview)
+            }
+        }
+        visit(window)
+
+        var states: [VideoSurfaceSuppressedScrollState] = []
+        var offsets: [String] = []
+        var frames: [String] = []
+        for scrollView in scrollViewsByID.values {
+            let state = VideoSurfaceSuppressedScrollState(scrollView)
+            states.append(state)
+            offsets.append(
+                "\(String(format: "%.3f", state.contentOffset.x)),"
+                    + "\(String(format: "%.3f", state.contentOffset.y))"
+            )
+            let frame = scrollView.convert(scrollView.bounds, to: window)
+            frames.append(
+                "\(NSStringFromClass(type(of: scrollView)))@"
+                    + "\(Int(frame.minX)),\(Int(frame.minY)),"
+                    + "\(Int(frame.width)),\(Int(frame.height))"
+            )
+            // SwiftUI can route a touch into a scroll bridge before UIKit asks
+            // the window pan recognizer whether it should begin. Freeze every
+            // live scroll surface at touch-down when that touch starts inside
+            // the video stage, then restore the exact sampled state on reset.
+            scrollView.layer.removeAllAnimations()
+            scrollView.setContentOffset(state.contentOffset, animated: false)
+            scrollView.isScrollEnabled = false
+        }
+        suppressedScrollStates = states
+        if !states.isEmpty {
+            AutomationLogger.shared.log(
+                "video_surface_drag_ownership_scrolls_suppressed",
+                fields: [
+                    "scroll_view_count": .int(states.count),
+                    "content_offsets": .string(offsets.joined(separator: ";")),
+                    "scroll_view_frames": .string(frames.joined(separator: ";"))
+                ]
+            )
+        }
+    }
+
+    private func restoreSuppressedScrollViews(reason: String) {
+        guard !suppressedScrollStates.isEmpty else { return }
+        let states = suppressedScrollStates
+        suppressedScrollStates.removeAll(keepingCapacity: true)
+        var restoredCount = 0
+        for state in states {
+            guard let scrollView = state.scrollView else { continue }
+            scrollView.layer.removeAllAnimations()
+            scrollView.setContentOffset(state.contentOffset, animated: false)
+            scrollView.isScrollEnabled = state.wasScrollEnabled
+            // Re-apply after enabling because UIScrollView can reconcile its
+            // presentation offset when the pan recognizer is reset.
+            scrollView.setContentOffset(state.contentOffset, animated: false)
+            restoredCount += 1
+        }
+        AutomationLogger.shared.log(
+            "video_surface_drag_ownership_scrolls_restored",
+            fields: [
+                "restored_scroll_view_count": .int(restoredCount),
+                "reason": .string(reason)
+            ]
+        )
     }
 
     @objc private func handleWindowPan(_ recognizer: UIPanGestureRecognizer) {
@@ -235,6 +356,9 @@ private final class VideoSurfaceDragOwnershipManager: NSObject {
                 ]
             )
         case .ended, .cancelled, .failed:
+            restoreSuppressedScrollViews(
+                reason: recognizer.state == .ended ? "ended" : "cancelled"
+            )
             AutomationLogger.shared.log(
                 "video_surface_drag_ownership",
                 fields: [
@@ -282,10 +406,11 @@ extension VideoSurfaceDragOwnershipManager: UIGestureRecognizerDelegate {
             >= VideoSurfaceDragOwnershipPolicy.minimumDirectionalComponent
             ? translation
             : recognizer.velocity(in: window)
-        return VideoSurfaceDragOwnershipPolicy.ownsPan(
+        let ownsPan = VideoSurfaceDragOwnershipPolicy.ownsPan(
             translation: direction,
             isEnabled: isEnabled
         )
+        return ownsPan
     }
 
     func gestureRecognizer(
@@ -300,7 +425,27 @@ extension VideoSurfaceDragOwnershipManager: UIGestureRecognizerDelegate {
         shouldReceive touch: UITouch
     ) -> Bool {
         PencilInputPolicy.noteTouches([touch])
-        return touch.type == .direct
+        guard touch.type == .direct,
+              gestureRecognizer === panGestureRecognizer,
+              isEnabled,
+              let ownerView,
+              let window = installedWindow,
+              ownerView.window === window
+        else {
+            return false
+        }
+        let windowPoint = touch.location(in: window)
+        let localPoint = ownerView.convert(windowPoint, from: window)
+        guard VideoSurfaceDragOwnershipPolicy.ownsStartPoint(
+            localPoint,
+            in: ownerView.bounds,
+            trailingExclusionWidth: trailingExclusionWidth,
+            bottomCornerExclusionSize: bottomCornerExclusionSize
+        ) else {
+            return false
+        }
+        suppressCompetingScrollViews(in: window)
+        return true
     }
 }
 
@@ -667,6 +812,14 @@ struct VideoPlayerPanelView: View {
                             bottomCornerExclusionSize:
                                 EditorLayoutSplitHandleMetrics.handleSize + 14
                         )
+                        // UIViewRepresentable otherwise keeps its 1×1 ideal
+                        // size inside a SwiftUI background on device. The
+                        // window recognizer then rejects every real video
+                        // touch because its ownership bounds never cover the
+                        // stage. Force the probe to consume the full proposed
+                        // video rectangle so the exclusive vertical-pan gate
+                        // uses the same surface the user sees.
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                         .allowsHitTesting(false)
                     }
                     .position(x: safeVideoRect.midX, y: safeVideoRect.midY)
