@@ -1,0 +1,4 @@
+interface:
+  display_name: "Taption Speech and AI"
+  short_description: "Implement licensed speech AI and voice features safely"
+  default_prompt: "Use $taption-speech-ai to implement or review this Taption speech or AI feature."

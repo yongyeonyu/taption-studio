@@ -1,0 +1,4 @@
+interface:
+  display_name: "Taption Documentation"
+  short_description: "Keep Taption docs current concise and verifiable"
+  default_prompt: "Use $taption-maintain-docs to update the Taption development documentation."

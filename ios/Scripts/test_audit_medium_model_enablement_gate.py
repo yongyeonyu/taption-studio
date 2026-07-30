@@ -80,7 +80,10 @@ class MediumModelEnablementGateAuditTests(unittest.TestCase):
             ),
             encoding="utf-8",
         )
-        evidence_path = root / "docs/speech_stt/model_lifecycle_manifest_checksum_storage_20260702.json"
+        evidence_path = (
+            root
+            / ".agents/skills/taption-speech-ai/references/model-lifecycle-acceptance.json"
+        )
         evidence_path.parent.mkdir(parents=True, exist_ok=True)
         evidence_path.write_text(
             json.dumps(

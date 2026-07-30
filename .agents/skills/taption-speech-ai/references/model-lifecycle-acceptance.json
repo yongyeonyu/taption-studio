@@ -1,0 +1,14 @@
+{
+  "schema": "taption.model_lifecycle_manifest_checksum_storage.v1",
+  "status": "accepted",
+  "manifest": {
+    "connected_ipad_manifest_accepted_download_proof_present": true,
+    "taption_controlled_manifest_entry_present": true,
+    "expected_checksum_proof_present": true,
+    "expected_byte_count_proof_present": true,
+    "local_manifest_acceptance_code_proof_present": true
+  },
+  "device": {
+    "post_relaunch_small_medium_large_connected_ipad_proof_present": true
+  }
+}

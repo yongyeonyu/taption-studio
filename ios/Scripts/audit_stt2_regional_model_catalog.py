@@ -10,7 +10,9 @@ import sys
 from typing import Any
 
 
-DEFAULT_CATALOG = Path("docs/speech_stt/STT2_REGIONAL_MODEL_CATALOG.json")
+DEFAULT_CATALOG = Path(
+    ".agents/skills/taption-speech-ai/references/stt2-regional-model-catalog.json"
+)
 EXPECTED_SCHEMA = "taption.stt2_regional_model_catalog.v1"
 EXPECTED_REQUIRED_PROOF_KEYS = [
     "commercial_use_license",

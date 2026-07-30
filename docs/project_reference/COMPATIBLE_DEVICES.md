@@ -11,14 +11,6 @@
   `Taption Tests` target is iPad-only (`= 2`).
 - Algorithms, project format, editing semantics, analysis and export behavior
   are shared. Only layout and resource tuning may differ.
-- Current connected baselines, confirmed from `devicectl` output in
-  `ios/Reports/` (local, git-ignored): iPad Pro 12.9-inch 6th generation
-  (`iPad14,6`, iPadOS 26.5.2, build 23F84) and iPhone 14 Pro (`iPhone15,2`,
-  iOS 26.5.2) — see `ios/Reports/device-details-ipad-20260727.json` and
-  `ios/Reports/Devices/device-list-601.json`. Each proof run still records the
-  device it actually used.
-- Simulator baseline for the shared destination is iPad Air 11-inch (M4); see
-  `docs/quality_validation/VALIDATION.md` for the canonical command.
 
 ## Supported iPad families
 
@@ -72,13 +64,3 @@ under `ios/Taption/Core/Release/Media/`. See `CODEMAP.md`, MediaCodecRouteOwner.
 
 STT2 and other large models must be optional, removable and loaded
 sequentially. Disabling a model must not delete saved subtitles or projects.
-
-## Change gate
-
-Before changing deployment target, required SDK, codec route, background
-execution, ML model, GPU requirement or device-specific layout:
-
-1. inspect the affected `DeviceResourceManager` path;
-2. run focused tests and the relevant physical-device proof;
-3. update this file and the release note if support changes;
-4. tell the owner before dropping any listed device.

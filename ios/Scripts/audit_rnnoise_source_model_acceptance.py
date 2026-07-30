@@ -114,7 +114,7 @@ def audit(evidence_path: Path, repo_root: Path) -> dict[str, Any]:
     )
     artifact_review_report = load_json(artifact_review_report_path) if artifact_review_report_path else {}
     policy_text = read_text(
-        repo_root / "docs/product_behavior/RNNOISE_AUDIO_NOISE_REDUCTION_REVIEW.md"
+        repo_root / ".agents/skills/taption-speech-ai/references/rnnoise-review.md"
     )
     normalized_policy_text = " ".join(policy_text.split())
     missing_update_policy_phrases = sorted(

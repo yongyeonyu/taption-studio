@@ -1,81 +1,56 @@
-# Versioning
+# Taption version contract
 
-## Source of truth
+Use `$taption-release-version` for the bump workflow. This document defines the
+facts that must agree.
 
-- App version: `ios/Taption/Core/Common/AppVersion.swift`
-  (`AppVersion.current`; `releaseTag`/`documentVersion` derive from it)
-- App build number: `AppVersion.initialBuildNumber`
-- Xcode app version: `MARKETING_VERSION` (8 occurrences — every target
-  configuration — in `ios/taption.xcodeproj/project.pbxproj`)
-- Xcode build: `CURRENT_PROJECT_VERSION` (the same 8 configurations)
-- Release-version tripwire test: `ios/TaptionTests/TaptionTests.swift`,
-  `versionMatchesCurrentReleaseCheckpoint()`
-- Release note: `docs/release_notes/RELEASE_v<version>.md`
+## Sources of truth
 
-Engine contract version (`ios/Taption/Core/Engine/EngineVersion.swift`) is
-independent of the app version and must appear exactly once under
-`ios/Taption`. `validate_version.sh` enforces both facts.
+- App version and build:
+  `ios/Taption/Core/Common/AppVersion.swift`
+- Xcode app version/build:
+  `ios/taption.xcodeproj/project.pbxproj`
+- Release checkpoint:
+  `ios/TaptionTests/TaptionTests.swift`
+- Candidate metadata and gates:
+  `docs/release_notes/RELEASE_v<version>.md`
 
-Do not copy a current version number into index or planning documents.
+`EngineVersion.current` is independent from the app version.
+`docs/release_notes/` contains only the note matching `AppVersion.current`;
+older candidates remain in Git history.
 
-## Bump checklist
+## Agreement contract
 
-Every site below must move together. `validate_version.sh` does **not** cover
-site 2, so a bump that skips it builds and validates cleanly and then fails
-exactly one test.
+A physical-device candidate with changed app code advances patch and build
+together. The same version/build must appear in:
 
-1. `ios/Taption/Core/Common/AppVersion.swift` — 2 literals:
-   `current` and `initialBuildNumber`.
-2. `ios/TaptionTests/TaptionTests.swift` —
-   `versionMatchesCurrentReleaseCheckpoint()`, **4 literals**:
-   `AppVersion.current`, `AppVersion.releaseTag` (`v`-prefixed),
-   `AppVersion.documentVersion` (`-ios`-suffixed) and
-   `AppVersion.initialBuildNumber`. Not checked by `validate_version.sh`;
-   this is the step most often missed.
-3. `ios/taption.xcodeproj/project.pbxproj` — `MARKETING_VERSION` in all 8
-   target build configurations and `CURRENT_PROJECT_VERSION` in the same 8.
-   (The file holds 10 configurations; the project-level Debug/Release pair
-   carries neither key. `validate_version.sh` compares the unique values, so a
-   partial edit fails the script.) Add with the lower-case path
-   `ios/taption.xcodeproj/project.pbxproj`.
-4. `docs/release_notes/RELEASE_v<version>.md` — a new note carrying the exact
-   lines `Release app version: \`<version>\``,
-   `Document version: \`<version>-ios\`` and
-   `App build number: \`<build>\`` (or `TestFlight build number: \`<build>\``).
+- `AppVersion.current` and `AppVersion.initialBuildNumber`;
+- every app-target `MARKETING_VERSION` and `CURRENT_PROJECT_VERSION`;
+- all four literals in `versionMatchesCurrentReleaseCheckpoint()`;
+- the release-note filename, title, release/document/build metadata and
+  `## Evidence status`.
 
-## Increment rule
+The tracked Xcode project path is lower-case
+`ios/taption.xcodeproj/project.pbxproj`. A capitalized staging path can silently
+miss it on a case-insensitive filesystem.
 
-- Installing changed Taption app code on a physical device increments the patch
-  version and build number together.
-- A changed physical-device candidate receives a matching release note.
-- Re-running unchanged tests or reinstalling only a test runner does not create
-  another app version.
-- TestFlight/App Store submissions use the exact validated source version and
-  build; do not restamp after validation without rerunning the affected gates.
+Re-running unchanged tests or reinstalling only a test runner does not create a
+new app version. Code added after a candidate bump is not installed under that
+old label.
 
-## Validation
+Do not copy the live version into index or planning documents.
 
-```bash
-cd ios
-Scripts/validate_version.sh
-```
+## Mechanical validator
 
-The script confirms:
+`ios/Scripts/validate_version.sh` verifies:
 
-- `AppVersion.current` matches every `MARKETING_VERSION`, and the format is
-  `NN.NN.NN`;
-- `CURRENT_PROJECT_VERSION` is present and matches the release note's build
-  number;
-- the release note for the current version exists and carries the exact
-  version/document-version lines;
-- `EngineVersion.current` exists, is well-formed and its literal appears
-  exactly once under `ios/Taption`;
-- the five engine layers (`Frame`, `Presentation`, `Policy`, `Waveform`,
-  `Sync`) exist and no file under `ios/Taption/Core/Engine` imports
-  UIKit/SwiftUI/AppKit.
+- app/Xcode version and build agreement;
+- checkpoint literals;
+- release-note title, metadata and Evidence status;
+- exactly one active release note;
+- engine version uniqueness and format;
+- required engine layers and UI-framework import boundary.
 
-It does **not** check `TaptionTests.swift`. Prove that separately by running
-`versionMatchesCurrentReleaseCheckpoint()` — with parentheses in the selector,
-or the run executes 0 tests and falsely passes.
+The script performs static checks. It does not prove checkpoint-test execution,
+build, install, readback or runtime behavior.
 
 Commit, push, merge and release actions require the owner's explicit request.

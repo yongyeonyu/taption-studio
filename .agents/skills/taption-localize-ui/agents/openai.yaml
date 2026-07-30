@@ -1,0 +1,4 @@
+interface:
+  display_name: "Taption UI Localization"
+  short_description: "Add Taption UI copy through the localization pipeline"
+  default_prompt: "Use $taption-localize-ui to add or change this Taption user-facing text."

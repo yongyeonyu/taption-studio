@@ -1,0 +1,4 @@
+interface:
+  display_name: "Taption Validation"
+  short_description: "Select and run evidence-based Taption validation"
+  default_prompt: "Use $taption-validate-change to validate this Taption change with the right proof."

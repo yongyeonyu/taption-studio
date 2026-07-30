@@ -1,0 +1,89 @@
+{
+  "schema": "taption.recognition_backend_alternatives.v1",
+  "description": "WhisperKit stays primary until an alternative has complete release proof.",
+  "primary_backend": {
+    "id": "whisperkit",
+    "name": "WhisperKit progressive on-device runtime",
+    "status": "active_primary"
+  },
+  "required_release_candidate_proof_keys": [
+    "korean_english_quality",
+    "speed_latency",
+    "memory",
+    "battery",
+    "thermal",
+    "storage",
+    "privacy_app_review",
+    "timestamp_alignment",
+    "cancellation",
+    "playback_edit_responsiveness",
+    "taption_subtitle_packaging",
+    "connected_ipad_proof",
+    "simulator_noise_separated"
+  ],
+  "candidates": [
+    {
+      "id": "apple_speech_analyzer_transcriber",
+      "name": "Apple SpeechAnalyzer / SpeechTranscriber",
+      "status": "research_only",
+      "release_candidate": false,
+      "sends_source_media_by_default": false,
+      "release_blocker": "No complete connected-device Taption release proof.",
+      "proof": {}
+    },
+    {
+      "id": "apple_sfspeechrecognizer_on_device",
+      "name": "Apple SFSpeechRecognizer on-device",
+      "status": "research_only",
+      "release_candidate": false,
+      "sends_source_media_by_default": false,
+      "release_blocker": "No complete connected-device Taption release proof.",
+      "proof": {}
+    },
+    {
+      "id": "whisper_cpp",
+      "name": "whisper.cpp",
+      "status": "research_only",
+      "release_candidate": false,
+      "sends_source_media_by_default": false,
+      "release_blocker": "No complete iOS package, model-lifecycle and connected-device proof.",
+      "proof": {}
+    },
+    {
+      "id": "sherpa_onnx_ncnn",
+      "name": "sherpa-onnx / sherpa-ncnn",
+      "status": "research_only",
+      "release_candidate": false,
+      "sends_source_media_by_default": false,
+      "release_blocker": "No complete model, license and connected-device proof.",
+      "proof": {}
+    },
+    {
+      "id": "vosk",
+      "name": "Vosk",
+      "status": "research_only",
+      "release_candidate": false,
+      "sends_source_media_by_default": false,
+      "release_blocker": "No complete Korean/English quality and iOS lifecycle proof.",
+      "proof": {}
+    },
+    {
+      "id": "speech_swift_soniqo",
+      "name": "Speech Swift / Soniqo",
+      "status": "research_only",
+      "release_candidate": false,
+      "sends_source_media_by_default": false,
+      "release_blocker": "No complete provider, package, license and device proof.",
+      "proof": {}
+    },
+    {
+      "id": "picovoice_leopard_cheetah",
+      "name": "Picovoice Leopard / Cheetah",
+      "status": "research_only",
+      "release_candidate": false,
+      "sends_source_media_by_default": false,
+      "release_blocker": "No complete product, licensing, privacy and device proof.",
+      "proof": {}
+    }
+  ]
+}

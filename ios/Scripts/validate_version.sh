@@ -7,20 +7,25 @@ APP_VERSION_FILE="$ROOT_DIR/Taption/Core/Common/AppVersion.swift"
 ENGINE_VERSION_FILE="$ROOT_DIR/Taption/Core/Engine/EngineVersion.swift"
 
 APP_VERSION="$(sed -n 's/.*static let current = "\(.*\)".*/\1/p' "$APP_VERSION_FILE" | head -n 1)"
+APP_BUILD="$(sed -n 's/.*static let initialBuildNumber = "\(.*\)".*/\1/p' "$APP_VERSION_FILE" | head -n 1)"
 ENGINE_VERSION="$(sed -n 's/.*static let current = "\(.*\)".*/\1/p' "$ENGINE_VERSION_FILE" | head -n 1)"
 MARKETING_VERSIONS="$(sed -n 's/.*MARKETING_VERSION = \(.*\);/\1/p' "$PROJECT_FILE" | sort -u)"
 BUILD_VERSIONS="$(sed -n 's/.*CURRENT_PROJECT_VERSION = \(.*\);/\1/p' "$PROJECT_FILE" | sort -u)"
 RELEASE_DOC="$ROOT_DIR/../docs/release_notes/RELEASE_v${APP_VERSION}.md"
 
-if [[ ! -f "$RELEASE_DOC" ]]; then
-  LEGACY_RELEASE_DOC="$ROOT_DIR/RELEASE_v${APP_VERSION}.md"
-  if [[ -f "$LEGACY_RELEASE_DOC" ]]; then
-    RELEASE_DOC="$LEGACY_RELEASE_DOC"
-  fi
-fi
-
 if [[ -z "$APP_VERSION" ]]; then
   echo "AppVersion.current not found" >&2
+  exit 1
+fi
+
+RELEASE_NOTE_COUNT="$(
+  find "$ROOT_DIR/../docs/release_notes" -maxdepth 1 -type f \
+    -name 'RELEASE_v*.md' | wc -l | tr -d ' '
+)"
+if [[ "$RELEASE_NOTE_COUNT" != "1" ]]; then
+  echo "Expected exactly one active release note, found $RELEASE_NOTE_COUNT" >&2
+  find "$ROOT_DIR/../docs/release_notes" -maxdepth 1 -type f \
+    -name 'RELEASE_v*.md' -print >&2
   exit 1
 fi
 
@@ -42,8 +47,28 @@ if [[ -z "$BUILD_VERSIONS" ]]; then
   exit 1
 fi
 
+if [[ -z "$APP_BUILD" ]]; then
+  echo "AppVersion.initialBuildNumber not found" >&2
+  exit 1
+fi
+
+if [[ "$BUILD_VERSIONS" != "$APP_BUILD" ]]; then
+  echo "Build number mismatch" >&2
+  echo "AppVersion.initialBuildNumber: $APP_BUILD" >&2
+  echo "CURRENT_PROJECT_VERSION values:" >&2
+  echo "$BUILD_VERSIONS" >&2
+  exit 1
+fi
+
 if [[ ! -f "$RELEASE_DOC" ]]; then
   echo "Missing release note: $(basename "$RELEASE_DOC")" >&2
+  exit 1
+fi
+
+EXPECTED_RELEASE_HEADER="# Taption $APP_VERSION ($APP_BUILD)"
+if [[ "$(head -n 1 "$RELEASE_DOC")" != "$EXPECTED_RELEASE_HEADER" ]]; then
+  echo "Release note header mismatch in $(basename "$RELEASE_DOC")" >&2
+  echo "Expected: $EXPECTED_RELEASE_HEADER" >&2
   exit 1
 fi
 
@@ -57,11 +82,16 @@ if ! grep -Fq "Document version: \`$APP_VERSION-ios\`" "$RELEASE_DOC"; then
   exit 1
 fi
 
-if ! grep -Fq "App build number: \`$BUILD_VERSIONS\`" "$RELEASE_DOC" &&
-  ! grep -Fq "TestFlight build number: \`$BUILD_VERSIONS\`" "$RELEASE_DOC"; then
+if ! grep -Fq "App build number: \`$APP_BUILD\`" "$RELEASE_DOC" &&
+  ! grep -Fq "TestFlight build number: \`$APP_BUILD\`" "$RELEASE_DOC"; then
   echo "Release note build number mismatch in $(basename "$RELEASE_DOC")" >&2
   echo "CURRENT_PROJECT_VERSION values:" >&2
   echo "$BUILD_VERSIONS" >&2
+  exit 1
+fi
+
+if ! grep -Fxq "## Evidence status" "$RELEASE_DOC"; then
+  echo "Release note is missing an exact '## Evidence status' heading in $(basename "$RELEASE_DOC")" >&2
   exit 1
 fi
 
@@ -114,13 +144,12 @@ if [[ ! -f "$CHECKPOINT_FILE" ]]; then
   exit 1
 fi
 
-CHECKPOINT_BUILD="$(printf '%s' "$BUILD_VERSIONS" | head -n 1)"
 CHECKPOINT_MISSING=""
 for EXPECTED in \
   "AppVersion.current == \"$APP_VERSION\"" \
   "AppVersion.releaseTag == \"v$APP_VERSION\"" \
   "AppVersion.documentVersion == \"$APP_VERSION-ios\"" \
-  "AppVersion.initialBuildNumber == \"$CHECKPOINT_BUILD\""; do
+  "AppVersion.initialBuildNumber == \"$APP_BUILD\""; do
   if ! grep -Fq "$EXPECTED" "$CHECKPOINT_FILE"; then
     CHECKPOINT_MISSING="$CHECKPOINT_MISSING\n  $EXPECTED"
   fi
@@ -134,5 +163,7 @@ if [[ -n "$CHECKPOINT_MISSING" ]]; then
 fi
 
 echo "Version OK: $APP_VERSION"
+echo "Build OK: $APP_BUILD"
+echo "Release note contract OK: one active note, header, metadata, Evidence status"
 echo "Engine contract OK: $ENGINE_VERSION"
 echo "Release checkpoint OK: 4 literals match" 

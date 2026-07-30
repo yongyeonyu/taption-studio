@@ -84,7 +84,7 @@ struct WhisperRecognitionSTT2SelectionPlannerTests {
     }
 
     @Test func decodesRealisticCatalogAndFailsClosedForEveryLanguage() throws {
-        // Mirrors docs/speech_stt/STT2_REGIONAL_MODEL_CATALOG.json: all slots blocked.
+        // Mirrors the speech skill catalog: all regional slots are blocked.
         let json = """
         {
           "default_fallback_model_id": "large_multilingual",

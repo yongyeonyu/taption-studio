@@ -13,7 +13,9 @@ from audit_stt2_regional_model_catalog import analyze_catalog
 
 
 DEFAULT_PROOF = Path("ios/Reports/ValidationEvidence/whisper_ensemble_mode_proof.json")
-DEFAULT_STT2_REGIONAL_CATALOG = Path("docs/speech_stt/STT2_REGIONAL_MODEL_CATALOG.json")
+DEFAULT_STT2_REGIONAL_CATALOG = Path(
+    ".agents/skills/taption-speech-ai/references/stt2-regional-model-catalog.json"
+)
 
 
 def load_json(path: Path) -> dict[str, Any]:

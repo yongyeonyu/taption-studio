@@ -11,7 +11,9 @@ import sys
 from typing import Any, Sequence
 
 
-DEFAULT_MANIFEST = Path("docs/speech_stt/whisper_vad_benchmark_20260703.json")
+DEFAULT_MANIFEST = Path(
+    ".agents/skills/taption-speech-ai/references/whisper-vad-benchmark-gate.json"
+)
 REQUIRED_VARIANTS = (
     "baseline_no_vad_windows",
     "vad_raw_windows",

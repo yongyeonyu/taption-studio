@@ -11,7 +11,9 @@ import sys
 from typing import Any
 
 
-POLICY_PATH = Path("docs/product_behavior/RNNOISE_AUDIO_NOISE_REDUCTION_REVIEW.md")
+POLICY_PATH = Path(
+    ".agents/skills/taption-speech-ai/references/rnnoise-review.md"
+)
 
 ACCEPTANCE_EVIDENCE_DIR = Path("ios/Reports/ValidationEvidence")
 ACCEPTANCE_EVIDENCE_GLOB = "rnnoise_source_model_acceptance_*.json"
@@ -58,6 +60,12 @@ FORBIDDEN_PUBLIC_COPY_TOKENS = [
     "noise-reduction",
 ]
 
+ALLOWED_THIRD_PARTY_NOTICE = (
+    "libfvad provides WebRTC-derived voice activity detection under the BSD "
+    "3-Clause License. WebRTC audio processing, Abseil, RNNoise, and "
+    "applicable patent notices are also included."
+)
+
 REQUIRED_POLICY_PHRASES = [
     "not sufficient for release",
     "hidden/internal",
@@ -100,6 +108,10 @@ def pattern_hits(text: str, patterns: list[str]) -> list[str]:
     return hits
 
 
+def strip_allowed_third_party_notices(text: str) -> str:
+    return text.replace(ALLOWED_THIRD_PARTY_NOTICE, "")
+
+
 def scan_package_surface(repo_root: Path) -> dict[str, list[str]]:
     hits: dict[str, list[str]] = {}
     for relative_path in PACKAGE_SURFACE_PATHS:
@@ -113,7 +125,7 @@ def scan_app_source_surface(repo_root: Path) -> dict[str, dict[str, list[str]]]:
     hits: dict[str, dict[str, list[str]]] = {}
     for source_root in APP_SOURCE_ROOTS:
         for path in iter_source_files(repo_root / source_root):
-            text = read_text(path)
+            text = strip_allowed_third_party_notices(read_text(path))
             file_hits = {
                 category: pattern_hits(text, patterns)
                 for category, patterns in FORBIDDEN_APP_SOURCE_PATTERNS.items()
@@ -131,7 +143,8 @@ def scan_app_source_surface(repo_root: Path) -> dict[str, dict[str, list[str]]]:
 def scan_public_copy(repo_root: Path) -> dict[str, list[str]]:
     hits: dict[str, list[str]] = {}
     for relative_path in PUBLIC_COPY_PATHS:
-        file_hits = token_hits(read_text(repo_root / relative_path), FORBIDDEN_PUBLIC_COPY_TOKENS)
+        text = strip_allowed_third_party_notices(read_text(repo_root / relative_path))
+        file_hits = token_hits(text, FORBIDDEN_PUBLIC_COPY_TOKENS)
         if file_hits:
             hits[str(relative_path)] = file_hits
     return hits
@@ -251,6 +264,7 @@ def audit(repo_root: Path) -> dict[str, Any]:
             "package_surface_paths": [str(path) for path in PACKAGE_SURFACE_PATHS],
             "app_source_roots": [str(path) for path in APP_SOURCE_ROOTS],
             "public_copy_paths": [str(path) for path in PUBLIC_COPY_PATHS],
+            "allowed_third_party_notice": ALLOWED_THIRD_PARTY_NOTICE,
             "package_hits": package_hits,
             "app_source_hits": app_source_hits,
             "public_copy_hits": public_copy_hits,

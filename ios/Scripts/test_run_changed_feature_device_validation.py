@@ -1199,7 +1199,7 @@ class ChangedFeatureDeviceValidationTests(unittest.TestCase):
         groups = [group["group"] for group in payload["matched_groups"]]
         self.assertIn("validation_infra", groups)
 
-    def test_stt_release_matrix_docs_map_as_validation_infra(self) -> None:
+    def test_documentation_validator_maps_as_validation_infra(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             manifest = Path(temp) / "manifest.json"
             result = self.run_script(
@@ -1207,11 +1207,32 @@ class ChangedFeatureDeviceValidationTests(unittest.TestCase):
                 "--manifest-path",
                 str(manifest),
                 "--changed-file",
-                "docs/speech_stt/recognition_backend_alternatives_matrix.json",
+                "ios/Scripts/validate_documentation.py",
                 "--changed-file",
-                "docs/speech_stt/model_lifecycle_manifest_checksum_storage_20260702.json",
+                "ios/Scripts/test_validate_documentation.py",
+            )
+            self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+            payload = json.loads(manifest.read_text(encoding="utf-8"))
+        self.assertEqual(payload["unmapped_files"], [])
+        self.assertEqual(payload["selected_plans"], [])
+        groups = [group["group"] for group in payload["matched_groups"]]
+        self.assertIn("validation_infra", groups)
+
+    def test_speech_policy_references_map_as_validation_infra(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            manifest = Path(temp) / "manifest.json"
+            result = self.run_script(
+                "--dry-run",
+                "--manifest-path",
+                str(manifest),
                 "--changed-file",
-                "docs/speech_stt/STT_RELEASE_QUALITY_MATRIX.json",
+                ".agents/skills/taption-speech-ai/references/recognition-backend-alternatives.json",
+                "--changed-file",
+                ".agents/skills/taption-speech-ai/references/model-lifecycle-acceptance.json",
+                "--changed-file",
+                ".agents/skills/taption-speech-ai/references/whisper-vad-benchmark-gate.json",
+                "--changed-file",
+                ".agents/skills/taption-speech-ai/references/stt2-regional-model-catalog.json",
             )
             self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
             payload = json.loads(manifest.read_text(encoding="utf-8"))
@@ -1221,7 +1242,7 @@ class ChangedFeatureDeviceValidationTests(unittest.TestCase):
         self.assertIn("validation_infra", groups)
         self.assertNotIn("recognition_stt", groups)
 
-    def test_whisper_stt_design_doc_still_maps_to_runtime_proof(self) -> None:
+    def test_speech_skill_contract_still_maps_to_runtime_proof(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             manifest = Path(temp) / "manifest.json"
             result = self.run_script(
@@ -1229,7 +1250,7 @@ class ChangedFeatureDeviceValidationTests(unittest.TestCase):
                 "--manifest-path",
                 str(manifest),
                 "--changed-file",
-                "docs/speech_stt/Whisper_STT.md",
+                ".agents/skills/taption-speech-ai/SKILL.md",
             )
             self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
             payload = json.loads(manifest.read_text(encoding="utf-8"))
@@ -1237,7 +1258,7 @@ class ChangedFeatureDeviceValidationTests(unittest.TestCase):
         groups = [group["group"] for group in payload["matched_groups"]]
         self.assertIn("recognition_stt", groups)
 
-    def test_rnnoise_review_doc_maps_as_validation_infra(self) -> None:
+    def test_rnnoise_reference_maps_as_validation_infra(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             manifest = Path(temp) / "manifest.json"
             result = self.run_script(
@@ -1245,7 +1266,7 @@ class ChangedFeatureDeviceValidationTests(unittest.TestCase):
                 "--manifest-path",
                 str(manifest),
                 "--changed-file",
-                "docs/product_behavior/RNNOISE_AUDIO_NOISE_REDUCTION_REVIEW.md",
+                ".agents/skills/taption-speech-ai/references/rnnoise-review.md",
             )
             self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
             payload = json.loads(manifest.read_text(encoding="utf-8"))
@@ -1315,6 +1336,25 @@ class ChangedFeatureDeviceValidationTests(unittest.TestCase):
                 str(manifest),
                 "--changed-file",
                 "docs/quality_validation/VALIDATION.md",
+            )
+            self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+            payload = json.loads(manifest.read_text(encoding="utf-8"))
+        self.assertEqual(payload["unmapped_files"], [])
+        self.assertEqual(payload["selected_plans"], [])
+        groups = [group["group"] for group in payload["matched_groups"]]
+        self.assertIn("planning_docs", groups)
+
+    def test_repository_skill_maps_as_planning_only(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            manifest = Path(temp) / "manifest.json"
+            result = self.run_script(
+                "--dry-run",
+                "--manifest-path",
+                str(manifest),
+                "--changed-file",
+                ".agents/skills/taption-validate-change/SKILL.md",
+                "--changed-file",
+                ".claude/agents/taption-verify.md",
             )
             self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
             payload = json.loads(manifest.read_text(encoding="utf-8"))

@@ -13,7 +13,7 @@ import unittest
 SCRIPT = Path(__file__).with_name("analyze_recognition_backend_alternatives.py")
 CURRENT_MATRIX = (
     Path(__file__).resolve().parents[2]
-    / "docs/speech_stt/recognition_backend_alternatives_matrix.json"
+    / ".agents/skills/taption-speech-ai/references/recognition-backend-alternatives.json"
 )
 CANONICAL_PROOF_KEYS = [
     "korean_english_quality",

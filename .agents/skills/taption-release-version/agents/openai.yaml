@@ -1,0 +1,4 @@
+interface:
+  display_name: "Taption Release Version"
+  short_description: "Safely bump and verify Taption release versions"
+  default_prompt: "Use $taption-release-version to prepare the next Taption version and build."

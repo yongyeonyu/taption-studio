@@ -1,0 +1,33 @@
+{
+  "schema_version": "taption.whisper_vad_benchmark.v1",
+  "status": "blocked_missing_current_transcript_grounded_proof",
+  "selected_default_variant": "baseline_no_vad_windows",
+  "reference": {
+    "status": "missing",
+    "path": "",
+    "sha256": ""
+  },
+  "tolerances": {
+    "max_wer_regression": 0.0,
+    "max_cer_regression": 0.0,
+    "max_timestamp_drift_p95_regression_sec": 0.0,
+    "max_timestamp_drift_max_regression_sec": 0.0,
+    "max_missed_speech_range_regression": 0.0,
+    "max_speech_coverage_regression": 0.0,
+    "timestamp_drift_max_ceiling_sec": 0.12
+  },
+  "variants": {
+    "baseline_no_vad_windows": {
+      "status": "blocked",
+      "vad_policy": "disabled"
+    },
+    "vad_raw_windows": {
+      "status": "blocked",
+      "vad_policy": "raw"
+    },
+    "vad_overlap_merge_windows": {
+      "status": "blocked",
+      "vad_policy": "overlap_merge"
+    }
+  }
+}

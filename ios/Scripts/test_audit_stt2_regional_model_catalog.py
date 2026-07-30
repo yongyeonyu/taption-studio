@@ -11,7 +11,10 @@ import unittest
 
 
 SCRIPT = Path(__file__).with_name("audit_stt2_regional_model_catalog.py")
-CATALOG = Path(__file__).resolve().parents[2] / "docs/speech_stt/STT2_REGIONAL_MODEL_CATALOG.json"
+CATALOG = (
+    Path(__file__).resolve().parents[2]
+    / ".agents/skills/taption-speech-ai/references/stt2-regional-model-catalog.json"
+)
 REQUIRED_PROOF = [
     "commercial_use_license",
     "model_artifact_checksum",

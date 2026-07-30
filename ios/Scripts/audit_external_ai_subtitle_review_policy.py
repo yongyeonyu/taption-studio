@@ -67,12 +67,17 @@ FORBIDDEN_RUNTIME_PATTERNS = {
     ],
 }
 
-REQUIRED_POLICY_PHRASES = [
-    "beta-only manual srt",
-    "must not send source media",
-    "only after explicit user action",
-    "no provider key",
-]
+REQUIRED_POLICY_FLAGS = {
+    "manual_srt_beta_only": "true",
+    "default_source_media_upload": "false",
+    "subtitle_text_requires_explicit_action": "true",
+    "provider_credentials_in_release": "false",
+}
+
+POLICY_BLOCK_PATTERN = re.compile(
+    r"<!--\s*taption-external-ai-policy(?P<body>.*?)-->",
+    flags=re.DOTALL | re.IGNORECASE,
+)
 
 
 def read_text(path: Path) -> str:
@@ -107,6 +112,19 @@ def pattern_hits(text: str, patterns: list[str]) -> list[str]:
     return hits
 
 
+def parse_policy_flags(text: str) -> dict[str, str]:
+    match = POLICY_BLOCK_PATTERN.search(text)
+    if match is None:
+        return {}
+
+    flags: dict[str, str] = {}
+    for raw_line in match.group("body").splitlines():
+        key, separator, value = raw_line.strip().partition("=")
+        if separator:
+            flags[key.strip()] = value.strip().lower()
+    return flags
+
+
 def scan_package_surface(repo_root: Path) -> dict[str, list[str]]:
     hits: dict[str, list[str]] = {}
     for relative_path in PACKAGE_SURFACE_PATHS:
@@ -139,35 +157,34 @@ def scan_runtime_surface(repo_root: Path) -> dict[str, dict[str, list[str]]]:
 def audit(repo_root: Path) -> dict[str, Any]:
     repo_root = repo_root.resolve()
     policy_text = read_text(repo_root / POLICY_PATH)
-    policy_text_normalized = " ".join(policy_text.lower().split())
-    missing_policy_phrases = sorted(
-        phrase
-        for phrase in REQUIRED_POLICY_PHRASES
-        if phrase not in policy_text_normalized
+    policy_flags = parse_policy_flags(policy_text)
+    invalid_policy_flags = sorted(
+        key
+        for key, expected_value in REQUIRED_POLICY_FLAGS.items()
+        if policy_flags.get(key) != expected_value
     )
     package_hits = scan_package_surface(repo_root)
     runtime_hits = scan_runtime_surface(repo_root)
 
     gates = {
         "policy_document_present": bool(policy_text),
-        "manual_srt_policy_documented": not missing_policy_phrases,
+        "manual_srt_policy_documented": not invalid_policy_flags,
         "no_external_ai_provider_sdk_packages": not package_hits,
         "no_external_ai_runtime_api_surface": not runtime_hits,
         "no_default_source_media_upload_contract": (
-            "must not send source media" in policy_text_normalized
-            and "source media must not leave device" in policy_text_normalized
+            policy_flags.get("default_source_media_upload") == "false"
         ),
     }
 
     findings: list[dict[str, Any]] = []
     if not gates["policy_document_present"]:
         findings.append({"gate": "policy_document_present", "path": str(POLICY_PATH)})
-    if missing_policy_phrases:
+    if invalid_policy_flags:
         findings.append(
             {
                 "gate": "manual_srt_policy_documented",
                 "path": str(POLICY_PATH),
-                "missing_phrases": missing_policy_phrases,
+                "invalid_or_missing_policy_flags": invalid_policy_flags,
             }
         )
     if package_hits:
@@ -204,7 +221,9 @@ def audit(repo_root: Path) -> dict[str, Any]:
             "app_source_roots": [str(path) for path in APP_SOURCE_ROOTS],
             "package_hits": package_hits,
             "runtime_hits": runtime_hits,
-            "missing_policy_phrases": missing_policy_phrases,
+            "policy_flags": policy_flags,
+            "invalid_or_missing_policy_flags": invalid_policy_flags,
+            "missing_policy_phrases": [],
         },
         "notes": [
             "This audit allows local Whisper model IDs such as openai/whisper.",

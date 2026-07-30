@@ -39,7 +39,7 @@ class RNNoiseReleaseSurfaceAuditTests(unittest.TestCase):
         acceptance_status: str = "blocked",
         acceptance_integration_allowed: bool = False,
     ) -> None:
-        policy_path = root / "docs/product_behavior/RNNOISE_AUDIO_NOISE_REDUCTION_REVIEW.md"
+        policy_path = root / ".agents/skills/taption-speech-ai/references/rnnoise-review.md"
         policy_path.parent.mkdir(parents=True, exist_ok=True)
         policy_path.write_text(policy_text or self.default_policy_text(), encoding="utf-8")
 
@@ -90,9 +90,10 @@ class RNNoiseReleaseSurfaceAuditTests(unittest.TestCase):
             """\
             # RNNoise Audio Noise Reduction Review
 
-            RNNoise is not release-ready and must stay hidden/internal.
-            The future local wrapper spike must not run on the playback/editor hot path.
-            The app must not fetch model files at app runtime.
+            Standalone RNNoise is not sufficient for release and stays hidden/internal.
+            Keep the future local wrapper spike outside the app target.
+            Do not put RNNoise on the playback/editor hot path.
+            Do not fetch RNNoise model files at app runtime.
             """
         )
 
@@ -161,6 +162,23 @@ class RNNoiseReleaseSurfaceAuditTests(unittest.TestCase):
         result = json.loads(completed.stdout)
         self.assertFalse(result["gates"]["no_rnnoise_public_copy_surface"])
 
+    def test_exact_third_party_notice_is_not_a_feature_surface(self) -> None:
+        notice = (
+            "libfvad provides WebRTC-derived voice activity detection under the BSD "
+            "3-Clause License. WebRTC audio processing, Abseil, RNNoise, and "
+            "applicable patent notices are also included."
+        )
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self.write_fixture_repo(root, public_copy=notice)
+
+            completed = run_audit_for_repo(root, "--require-pass")
+
+        self.assertEqual(completed.returncode, 0, completed.stderr + completed.stdout)
+        result = json.loads(completed.stdout)
+        self.assertTrue(result["gates"]["no_rnnoise_app_target_runtime_surface"])
+        self.assertTrue(result["gates"]["no_rnnoise_public_copy_surface"])
+
     def test_missing_hidden_internal_policy_fails(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
@@ -202,10 +220,11 @@ class RNNoiseReleaseSurfaceAuditTests(unittest.TestCase):
 
             completed = run_audit_for_repo(root, "--require-pass")
 
-        self.assertEqual(completed.returncode, 5)
+        self.assertEqual(completed.returncode, 0, completed.stderr + completed.stdout)
         result = json.loads(completed.stdout)
         self.assertTrue(result["gates"]["rnnoise_acceptance_evidence_blocked"])
         self.assertEqual(result["facts"]["acceptance_evidence_files"], [])
+        self.assertTrue(result["rnnoise_release_surface_ready"])
 
     def test_leaked_token_still_fails_with_blocked_evidence(self) -> None:
         with tempfile.TemporaryDirectory() as temp:

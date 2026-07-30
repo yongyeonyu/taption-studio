@@ -1,189 +1,111 @@
-# MOV Subtitle Burn-In Export Design
+# Subtitle video export contract
 
-> **현행 상태(2026-07-30 코드 재확인):** 번인 export는 설계 단계를 지나 구현되어
-> 있고 **사용자에게 노출돼 있다** — Style 패널의 export 버튼
-> (`ios/Taption/UI/Release/SubtitleStylePanelView+Export.swift:19,46`), 진행/취소 팝업
-> (`ios/Taption/UI/Common/SubtitleVideoExportProgressPopupView.swift`, 취소 버튼
-> `button.subtitle_video_export_progress.cancel`), 실행 경로
-> `ios/Taption/UI/Release/ContentViewModel+ExportVideo.swift`의
-> `requestVideoWithSubtitlesExport(styleSettings:)`.
-> 따라서 아래 본문의 `Future ...` 제목은 **역사적 표현**이며, 지금 구현할 일이 아니다.
->
-> 소스 오너는 `ios/Taption/Core/Release/Export/`의 `BurnedSubtitleVideoExportRenderer.swift`,
-> `SubtitleVideoExportRenderer.swift`, `SubtitleVideoExportFrameAppendPlan.swift`,
-> `HEVCExportSettingsBuilder.swift`, `HEVCExportBitratePolicy.swift`다.
->
-> **알려진 함정 3개 — 재작성 시 반드시 유지할 것 (전부 실측 확인):**
->
-> 1. **video/audio 인터리브 필수.** `AVAssetReader`+`AVAssetWriter` 경로에서
->    "비디오 전부 쓰고 그다음 오디오 전부" 방식은 **약 49프레임에서 데드락**한다
->    (실제 버그였음). 두 입력을 번갈아 채워야 한다 —
->    `BurnedSubtitleVideoExportRenderer.swift:532`의 주석과 `:542`의 결합 루프.
-> 2. **시뮬레이터에는 HEVC 인코더가 없다.** `VTCompressionSessionCreate`로 실제 세션
->    생성을 시도해 감지하고 **H.264로 폴백**한다
->    (`:696` `#if targetEnvironment(simulator)` 단축, `:700` 세션 생성 검사,
->    `:422`/`:722` `h264FallbackVideoOutputSettings`).
->    주의: `VTCopyVideoEncoderList`는 *capability 카탈로그*라 시뮬레이터에서도 HEVC를
->    보고하므로 판정 근거로 쓰면 안 된다.
-> 3. **writer 루프는 bounded여야 한다** — `:542`의 `while !(videoFinished && audioFinished)`.
->    무한 대기 조건을 만들지 말 것.
->
-> HEVC 코덱 실동작과 시각적 orientation은 기기 전용 검증 항목이다.
-> 아래 본문은 설계 근거·계약의 기록이다.
+This document contains only the shipping product contract.
 
-## Purpose
-- Define the mobile design for subtitle+video export after SRT export is stable.
-- Keep the first implementation Apple-platform native, App Store friendly, and aligned with the desktop AI Subtitle Studio export behavior.
-- Separate this design from the next implementation checks for `AVAssetExportSession`, `AVAssetWriter`, cancellation, retry, and Help/App Store copy.
+## User surface
 
-## Desktop Reference
-- Desktop source of truth (all four paths verified present 2026-07-29; they live
-  outside this repo, so treat them as an external reference that can disappear):
-  - `/Users/u_mo_c/Downloads/ai_subtitle_studio/core/renderer.py`
-  - `/Users/u_mo_c/Downloads/ai_subtitle_studio/ui/dialogs/export_dialog.py`
-  - `/Users/u_mo_c/Downloads/ai_subtitle_studio/tests/test_renderer_overlay.py`
-  - `/Users/u_mo_c/Downloads/ai_subtitle_studio/tests/test_export_dialog_controls.py`
-- Desktop lesson:
-  - Direct FFmpeg `subtitles=` burn-in was brittle because path quoting/filter availability could fail.
-  - The stable desktop fallback is to render a transparent subtitle overlay MOV first, then overlay that MOV on the source video.
-  - Desktop `render_subtitle_overlay_video_gpu()` proves this route by asserting `overlay=` is used and `subtitles=` is not used.
-  - Desktop subtitle+video output defaults to a new file named with the source basename plus `_자막입힘.mp4`.
-
-## Mobile V1 Product Decision
-- Mobile should not port the FFmpeg `subtitles=` filter path.
-- Mobile should not bundle GPL, AGPL, or LGPL video encoders for v1.
-- Mobile v1 burn-in should use AVFoundation first:
-  - Fast/compatible path: `AVAssetExportSession` with an `AVMutableVideoComposition`.
-  - Max-quality path: `AVAssetReader` + `AVAssetWriter` with per-frame subtitle compositing.
-- The export clock must remain frame based. Subtitle start/end times, active subtitle lookup, style sampling, and progress should be derived from frame numbers, then converted to seconds only at AVFoundation boundaries.
-
-## Export Modes
-
-### Existing SRT Save
-- Current SRT export remains the default save path.
-- Monetization: see `MONETIZATION_AND_HELP_POLICY.md` — that document is the single
-  source for the paid-upfront / no-ad contract. Export adds no exception to it.
-
-### Future Subtitle Overlay MOV
-- This is the mobile equivalent of the desktop transparent subtitle MOV source.
-- It can be an internal intermediate for QA or a future advanced export option.
-- It should carry alpha where the platform path supports it.
-- It should use the same `SubtitleStyleSettings` model as the live video preview and Style panel.
-
-### Future Subtitle + Video Burn-In
-- This creates a normal video file where subtitles are permanently composited onto the image.
-- The output should preserve source audio when possible.
-- The output should keep source orientation, dimensions, duration, and FPS unless the user explicitly chooses a different output profile later.
-- The default user-facing output name should follow the desktop intent, using the original basename plus a subtitle-video suffix. The exact localized filename suffix can be decided in the implementation item.
-
-## Rendering Architecture
-
-### Shared Inputs
-- Source video URL from the loaded `MediaAsset`.
-- Editable final subtitle array, excluding gap rows.
-- `SubtitleStyleSettings` from the bottom Style panel.
-- Frame clock from `VideoPresentationState.normalizedFPS`.
-- Output destination selected through the iOS document/share flow.
-
-### Subtitle Overlay Renderer
-- Implemented. The renderers live under `ios/Taption/Core/Release/Export/` — not the
-  `Core/Export/` or `Core/Media/Export/` locations this design originally proposed.
-- Input: frame number, output video size, style settings, and active subtitle text.
-- Output: a composited overlay layer or pixel buffer for that frame.
-- The renderer must reuse current text wrapping, border, shadow, background, vertical position, and alignment rules from `SubtitleStyleSettings`.
-- Empty frames render transparent overlay content and must not invent subtitles from silence/gap rows.
-
-### Fast Path: AVAssetExportSession
-- Build an `AVMutableComposition` with source video and audio tracks.
-- Attach an `AVMutableVideoComposition`.
-- Use a subtitle overlay layer via `AVVideoCompositionCoreAnimationTool` if the layer approach proves stable on iPad/iPhone.
-- Prefer compatible presets that keep quality close to source while avoiding unexpected codec failures.
-- Use this path for normal paid-upfront users once feasibility is proven.
-
-#### Feasibility Check Result
-- Owner: `ios/Taption/Core/Release/Export/AVAssetExportSessionFeasibility.swift`.
-- Unit proof: a generated tiny MP4 can be exported through `AVAssetExportSession` with a compatible preset.
-- Unit proof: a CoreAnimation subtitle overlay `AVMutableVideoComposition` can be built with deterministic render size, frame duration, instructions, and animation tool.
-- Limitation found: combining `AVAssetExportSession` with the CoreAnimation subtitle composition in the iOS simulator caused a VideoToolbox process restart during actual burn-in export. Do not make this the default subtitle+video export path until it passes real iPad/iPhone device validation.
-- Current conclusion: `AVAssetExportSession` remains a possible fast/compatible path for plain video export and for subtitle overlay composition setup, but max-quality `AVAssetReader` + `AVAssetWriter` validation remains necessary before selecting the final mobile burn-in engine.
-
-### Max-Quality Path: AVAssetReader + AVAssetWriter
-- Read frames from the source asset.
-- Composite subtitle pixels into each output frame at the exact frame index.
-- Write video and audio with `AVAssetWriter`.
-- This gives the most control for quality, progress, cancellation, and device-specific fallback.
-- This path is heavier and must be verified separately on low-end iPad/iPhone before becoming a default or Pro-grade option.
-
-#### Selected Route (2026-07-30)
-- This is the shipping route. The feasibility probe
-  (`AVAssetWriterFeasibility.swift`) no longer exists because the production
-  renderer replaced it: `BurnedSubtitleVideoExportRenderer.swift` plus
-  `SubtitleVideoExportRenderer.swift`,
-  `SubtitleVideoExportFrameAppendPlan.swift` and
-  `SubtitleVideoExportRenderBuffers.swift`.
-- Audio pass-through is connected through the interleaved writer loop, so the
-  earlier "video-only proof" limitation no longer applies.
-- The overlay renderer mutates the destination pixel buffer before encoding,
-  which is why this path avoids the simulator instability seen when
-  `AVAssetExportSession` directly owns the CoreAnimation subtitle burn-in.
-
-## Monetization Policy
-
-Owned by `MONETIZATION_AND_HELP_POLICY.md`. Only the export-specific consequence
-is restated here: SRT save, video export, and subtitle+video export show no
-banner, interstitial, rewarded, consent, or purchase surface.
-
-## Export State Contract
-
-The separate `ExportStateModel` sketch was deleted from the source tree
-(2026-07-30: no such file, no such tests). The shipping export UI owns its own
-progress/cancel state, and these properties are the contract that state must
-keep:
-
-- Progress is stored as `currentFrame / totalFrames`; seconds are only a
-  boundary conversion for AVFoundation calls.
-- Cancellation must reach the writer loop and leave no partial output advertised
-  to the user.
-- Cancelled or failed exports do not advertise an output filename; a failure
-  reason must survive long enough for the user to retry without losing edit
+- The Style panel exposes subtitle-overlay and subtitle-burned video export.
+- `SubtitleVideoExportProgressPopupView` presents progress and cancellation.
+- `ContentViewModel+ExportVideo.swift` owns request, save and user-facing result
   state.
+- User-visible strings and accessibility labels are owned by the matching
+  `Language/screens/*.json` files.
+- SRT save remains available and follows the monetization contract in
+  `MONETIZATION_AND_HELP_POLICY.md`.
 
-## Logging And Privacy
-- Logs use stable, machine-readable event names and remain free of user media
-  content.
-- Shipping event names (`ContentViewModel+ExportVideo.swift`, verified
-  2026-07-30) are two parallel families — `subtitle_video_export_*` for the
-  overlay-only output and `video_with_subtitles_export_*` for burn-in — each with
-  `requested`, `start`, `rendered`, `saved_to_photos`, `completed`, `failed` and
-  `end`. The generic `export_state_changed` / `export_progress_updated` names in
-  the original sketch were never adopted; do not reintroduce them.
-- Logs must record filename tails or generic labels only, not full user file paths.
-- Logs should include output mode, current frame, total frames, codec/preset summary when available, and failure category.
+## Product behavior
 
-## Verification Gates
-- Unit tests:
-  - Export policy exposes no ad or purchase gate for SRT, video export, and
-    subtitle+video export.
-  - Subtitle lookup for export is frame based and excludes gap rows.
-  - Style settings normalize to deterministic renderer input.
-- Integration tests:
-  - Tiny local fixture exports a short subtitle+video file.
-  - Output duration is close to source duration.
-  - Output contains audio when the source contains audio.
-  - First visible subtitle appears on the expected frame window.
-  - Cancellation leaves no corrupt final output advertised to the user.
-- Device checks:
-  - Low-end iPad/iPhone render does not block the editor UI before rendering starts.
-  - Export progress remains responsive enough to cancel.
+- Subtitle+video export permanently composites the current editable subtitles
+  onto a normal video.
+- Overlay-only export produces the subtitle render surface without changing the
+  subtitle document.
+- The export uses the current `SubtitleStyleSettings`, including text wrapping,
+  font, border, shadow, background, position and alignment.
+- Gap rows and empty frames never invent subtitle text.
+- Source orientation, dimensions, duration, FPS and audio are preserved unless
+  a future explicit output profile says otherwise.
+- Subtitle lookup, progress and render timing remain frame based. Conversion to
+  seconds occurs only at AVFoundation boundaries.
+- Export never mutates subtitle timing, text, selection, project history or the
+  editor's current frame.
 
-## Out Of Scope
+## Burn-in pipeline
 
-- Choosing final App Store wording.
-- Adding ad SDKs (banned permanently) or real App Store Connect products.
-- Defining a Pro subscription.
-- Rewriting project JSON for export metadata.
+The shipping burn-in route uses `AVAssetReader` and `AVAssetWriter` with
+per-frame subtitle compositing.
 
-## Remaining Implementation Items
-- Re-test `AVAssetExportSession` CoreAnimation subtitle burn-in on a real iPad/iPhone before enabling it as a default path (the simulator VideoToolbox restart above is still the only evidence).
-- Prove HEVC codec behavior and visual orientation on a physical device; both are device-only facts and the simulator falls back to H.264.
-- Update Help and App Store copy — the feature is already user visible, so this is now overdue rather than conditional.
+- Video and audio writer inputs advance through one bounded interleaved loop.
+  Never drain the entire video track before servicing audio.
+- The loop terminates when both available inputs finish or when cancellation,
+  writer failure or the bounded progress guard fires.
+- The renderer composites into the destination pixel buffer before encoding.
+- Audio is retained whenever the source contains a readable audio track.
+- The final frame is appended according to
+  `SubtitleVideoExportFrameAppendPlan`; duration and subtitle boundaries remain
+  exact.
+
+## Codec contract
+
+- HEVC is preferred only when a real `VTCompressionSessionCreate` capability
+  check succeeds for the selected settings.
+- Encoder catalog presence alone is not capability proof.
+- H.264 is the required fallback when HEVC session creation is unavailable,
+  including simulator execution.
+- Codec choice must not change geometry, subtitle timing, audio inclusion or
+  cancellation semantics.
+- HEVC encoder behavior and output orientation require physical-device proof.
+
+## Progress, cancellation and failure
+
+- Progress is `currentFrame / totalFrames`.
+- Cancellation reaches the active render/writer loop and removes or withholds
+  incomplete output.
+- A cancelled or failed export never advertises a final filename or a successful
+  save.
+- The failure category remains available for retry without discarding editor
+  state.
+- UI progress stays responsive enough for the user to cancel.
+
+## Logging and privacy
+
+- Burn-in events use the `video_with_subtitles_export_*` family.
+- Overlay-only events use the `subtitle_video_export_*` family.
+- Each family may report `requested`, `start`, `rendered`, `saved_to_photos`,
+  `completed`, `failed` and `end` as applicable.
+- Logs may include output mode, frame counts, codec summary, duration and
+  failure category.
+- Logs never contain subtitle text, media contents or full user file paths.
+
+## Monetization
+
+`MONETIZATION_AND_HELP_POLICY.md` is the sole monetization source. SRT, video,
+overlay and burned-subtitle export add no ad, consent, purchase or subscription
+surface.
+
+## Validation
+
+Focused tests must prove:
+
+- frame-based subtitle lookup excludes gap rows;
+- style normalization is deterministic;
+- the append plan reaches the exact final frame;
+- audio/video interleaving terminates;
+- HEVC failure selects H.264;
+- cancellation does not publish partial output.
+
+A representative integration export must prove:
+
+- output duration and FPS match the source within the frame contract;
+- source audio remains audible;
+- first, middle and last subtitle frames contain the expected styled text;
+- orientation and dimensions match the selected source;
+- cancel and retry leave the project unchanged.
+
+Physical iPad and iPhone checks must prove HEVC/H.264 selection, orientation,
+audible audio, visual subtitle quality, responsive cancellation, peak memory
+and thermal behavior. Build or simulator success cannot close those gates.
+
+## Maintenance
+
+Open release work belongs in `docs/planning_queue/ACTION_ITEMS.md`. Update this
+file only when the shipping export contract changes.

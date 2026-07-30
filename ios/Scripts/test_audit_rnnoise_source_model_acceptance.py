@@ -237,7 +237,7 @@ class RNNoiseSourceModelAcceptanceAuditTests(unittest.TestCase):
     def test_missing_source_notice_doc_keeps_fixture_unaccepted(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            policy = root / "docs/product_behavior/RNNOISE_AUDIO_NOISE_REDUCTION_REVIEW.md"
+            policy = root / ".agents/skills/taption-speech-ai/references/rnnoise-review.md"
             policy.parent.mkdir(parents=True, exist_ok=True)
             policy.write_text(
                 "\n".join(
@@ -271,7 +271,7 @@ class RNNoiseSourceModelAcceptanceAuditTests(unittest.TestCase):
     def test_missing_app_review_privacy_wording_doc_keeps_fixture_unaccepted(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
-            policy = root / "docs/product_behavior/RNNOISE_AUDIO_NOISE_REDUCTION_REVIEW.md"
+            policy = root / ".agents/skills/taption-speech-ai/references/rnnoise-review.md"
             policy.parent.mkdir(parents=True, exist_ok=True)
             policy.write_text(
                 "\n".join(

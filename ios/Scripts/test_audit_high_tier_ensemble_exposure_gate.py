@@ -176,7 +176,7 @@ class HighTierEnsembleExposureGateTests(unittest.TestCase):
             json.dumps(proof),
         )
         write(
-            root / "docs/speech_stt/STT2_REGIONAL_MODEL_CATALOG.json",
+            root / ".agents/skills/taption-speech-ai/references/stt2-regional-model-catalog.json",
             json.dumps(stt2_regional_catalog()),
         )
         guard = (
@@ -298,7 +298,10 @@ class HighTierEnsembleExposureGateTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             self.make_repo(root)
-            catalog_path = root / "docs/speech_stt/STT2_REGIONAL_MODEL_CATALOG.json"
+            catalog_path = (
+                root
+                / ".agents/skills/taption-speech-ai/references/stt2-regional-model-catalog.json"
+            )
             catalog = json.loads(catalog_path.read_text(encoding="utf-8"))
             catalog["candidate_slots"][0]["download_enabled"] = True
             catalog_path.write_text(json.dumps(catalog), encoding="utf-8")

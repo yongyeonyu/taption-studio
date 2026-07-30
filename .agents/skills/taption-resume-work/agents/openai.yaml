@@ -1,0 +1,4 @@
+interface:
+  display_name: "Taption Resume Work"
+  short_description: "Resume unfinished Taption work from repository truth"
+  default_prompt: "Use $taption-resume-work to continue the current unfinished Taption task."

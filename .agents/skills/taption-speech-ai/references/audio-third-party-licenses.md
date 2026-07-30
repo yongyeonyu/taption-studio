@@ -1,0 +1,63 @@
+# VAD and audio third-party license boundary
+
+이 문서는 현재 출시 코드에 실제로 링크된 VAD·오디오 third-party 경계와, 그 경계를
+유지하기 위해 지켜야 할 notice 규칙을 서술한다. 후보 비교와 backend 선택은 종결됐고
+(standalone WebRTC-family BSD VAD 고정) 그 이력은 Git에 있다.
+
+## 현재 링크된 경계 (코드 대조)
+
+- **standalone VAD:** `ios/Taption/Core/Release/Speech/ThirdParty/libfvad/`로 vendored 된
+  WebRTC-family BSD VAD subset. 래퍼는 `VoiceInputWebRTCVADBridge.h/.c` +
+  `VoiceInputWebRTCVAD.swift`. full WebRTC stack은 가져오지 않는다.
+  - detector label `WebRTC VAD (BSD)`, 기본 aggressiveness mode `2`, 기본 frame window
+    `20ms`, 지원 sample rate `8000/16000/32000/48000`
+    (`VoiceInputWebRTCVADBackend`). 값의 진실은 코드이며 여기 수치는 참고다.
+  - live microphone path(`VoiceInputLiveVADCapture.swift`)와 미디어 파일 path
+    (`ios/Taption/Core/Release/Media/AudioSpeechRegionExtractor.swift`,
+    `AudioWaveformExtractor.swift`)가 같은 `VoiceInputWebRTCVADStream`과
+    `WaveformVADSensitivitySettings` 프레이밍을 공유한다.
+- **WebRTC Audio Processing Module:** `ios/ThirdParty/WebRTCAPM/`
+  (`TaptionWebRTCAPM.xcframework`, upstream `webrtc-audio-processing` `v2.1`,
+  commit `846fe90a289f58b7c9303a635142aa2c7caa93e5`, 바이너리 SHA-256은
+  `ios/ThirdParty/WebRTCAPM/SOURCE.md`에 pin). Swift 래퍼는
+  `ios/Taption/Core/Release/Speech/WebRTCAPMNoiseSuppressor.swift`이고 VAD 분석 입력
+  전처리(노이즈 감소)에만 opt-in으로 쓰인다(원본 오디오 미변경). 사용자 표면은
+  `Noise Reduction (WebRTC APM)`(`AppUIStrings`, `WaveformVADRunPopupView`, Help).
+  - 라이선스 범위: WebRTC BSD + PATENTS, Abseil Apache-2.0, APM 내부에 포함된 upstream
+    RNNoise RNN VAD 코드/가중치의 BSD notice. 즉 packaged 오디오 third-party 경계는
+    VAD 하나가 아니라 둘이며, 유료·클로즈드소스 배포 판정은 동일(BSD/Apache-2.0,
+    copyleft 없음)하다.
+
+## 유지해야 할 notice 규칙
+
+- vendored 소스 트리에는 `LICENSE` + `PATENTS` + `AUTHORS`를 함께 보존한다
+  (libfvad 트리에 3개 모두 존재).
+- 앱 번들 동봉 notice: `ios/Taption/Resources/ThirdPartyNotices/`의
+  `libfvad-BSD-3-Clause.txt`, `libfvad-PATENTS.txt`(libfvad) 및
+  `WebRTCAPM-LICENSE.txt`, `WebRTCAPM-PATENTS.txt`, `WebRTCAPM-Abseil-LICENSE.txt`,
+  `WebRTCAPM-RNNoise-LICENSE.txt`(APM 4종). `AUTHORS`는 소스 트리 보존만.
+- 릴리즈 게이트 `ios/Scripts/audit_software_codec_release_gate.py`가 notice 파일 존재를
+  검사한다. 새 오디오 third-party를 추가하면 notice 파일과 이 게이트를 함께 갱신한다.
+- 새 backend를 검토할 때는 코드 라이선스와 모델 가중치 라이선스를 **각각** 확인하고 출처
+  URL을 기록한다. GPL/AGPL은 불가, LGPL은 오너 승인 없이는 불가.
+
+## 책임 경계
+
+- VAD는 `speech / non-speech` frame decision만 낸다. hangover/smoothing, 최소 segment
+  길이, merge/split, `SubtitleSegment` 생성, Apple Speech session handoff는 Swift owner
+  (`ios/Taption/Core/Release/Speech/`)가 처리한다.
+- UI는 raw VAD frame loop를 소유하지 않고, `ContentViewModel`은 최종 boundary 결과와
+  transcription 결과만 받는다.
+
+## 미해결
+
+- vendored libfvad 트리에 upstream commit/tag를 적은 pin 파일(`SOURCE.md` 류)이 **없다**
+  (대조: APM은 tag·commit·바이너리 SHA-256을 pin). 어떤 upstream snapshot인지 미확인.
+- vendored source를 계속 Xcode target source로 둘지, Swift package로 정리할지 미결정.
+
+## 참고 소스
+
+- WebRTC software license: [webrtc.github.io/webrtc-org/license/software](https://webrtc.github.io/webrtc-org/license/software/)
+- WebRTC patents grant: [webrtc.github.io/webrtc-org/license/additional-ip-grant](https://webrtc.github.io/webrtc-org/license/additional-ip-grant/)
+- `libfvad` repository: [github.com/dpirch/libfvad](https://github.com/dpirch/libfvad)
+- `libfvad` public header: [github.com/dpirch/libfvad/blob/master/include/fvad.h](https://github.com/dpirch/libfvad/blob/master/include/fvad.h)

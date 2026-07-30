@@ -13,7 +13,10 @@ import unittest
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = REPO_ROOT / "ios/Scripts/audit_whisper_vad_benchmark.py"
-CURRENT_MANIFEST = REPO_ROOT / "docs/speech_stt/whisper_vad_benchmark_20260703.json"
+CURRENT_MANIFEST = (
+    REPO_ROOT
+    / ".agents/skills/taption-speech-ai/references/whisper-vad-benchmark-gate.json"
+)
 VARIANTS = (
     "baseline_no_vad_windows",
     "vad_raw_windows",

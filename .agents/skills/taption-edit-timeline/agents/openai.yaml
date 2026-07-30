@@ -1,0 +1,4 @@
+interface:
+  display_name: "Taption Timeline Editing"
+  short_description: "Implement safe timeline and subtitle editor changes"
+  default_prompt: "Use $taption-edit-timeline to implement this Taption editor behavior safely."

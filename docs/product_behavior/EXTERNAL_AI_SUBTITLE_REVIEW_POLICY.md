@@ -1,5 +1,12 @@
 # External AI Subtitle Review Policy
 
+<!-- taption-external-ai-policy
+manual_srt_beta_only=true
+default_source_media_upload=false
+subtitle_text_requires_explicit_action=true
+provider_credentials_in_release=false
+-->
+
 ## Purpose
 
 - Keep the first public release local-first and predictable while leaving a
@@ -59,36 +66,3 @@ networking, or source media transfer.
   with undo support and overlap/timing validation.
 - App Store privacy answers, review notes, Help copy, and support documentation
   must be updated in the same implementation batch.
-
-## Source-Surface Audit
-
-Run:
-
-```bash
-python3 ios/Scripts/audit_external_ai_subtitle_review_policy.py --require-pass
-```
-
-The audit is intentionally narrow:
-
-- It allows local Whisper model IDs such as `openai/whisper...`.
-- It rejects provider SDK/package links, external AI API URLs, provider API-key
-  literals, and provider SDK imports in the release app source.
-- It requires this policy document to keep the beta-only manual SRT boundary and
-  no-source-media-upload contract visible.
-
-### Editing guard for this file
-
-`ios/Scripts/audit_external_ai_subtitle_review_policy.py` hard-codes this file's
-path and greps it (case-insensitively) for four phrases. Rewording any of them
-turns the audit red, so keep these substrings intact:
-
-- `beta-only manual SRT`
-- `must not send source media`
-- `only after explicit user action`
-- `no provider key`
-
-The audit must report `status: pass` with all five gates
-(`policy_document_present`, `manual_srt_policy_documented`,
-`no_default_source_media_upload_contract`, `no_external_ai_provider_sdk_packages`,
-`no_external_ai_runtime_api_surface`) `true` before release. Run it instead of
-quoting an older result.

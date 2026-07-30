@@ -60,11 +60,14 @@ class ExternalAISubtitleReviewPolicyAuditTests(unittest.TestCase):
             """\
             # External AI Subtitle Review Policy
 
-            The first experiment is a beta-only manual SRT round trip.
-            Taption must not send source media to any external AI provider.
-            Subtitle text may leave the device only after explicit user action.
-            There is no provider key in the release app.
-            Source media must not leave device in the default mode.
+            <!-- taption-external-ai-policy
+            manual_srt_beta_only=true
+            default_source_media_upload=false
+            subtitle_text_requires_explicit_action=true
+            provider_credentials_in_release=false
+            -->
+
+            The prose can be reworded without changing the machine policy.
             """
         )
 
@@ -127,7 +130,7 @@ class ExternalAISubtitleReviewPolicyAuditTests(unittest.TestCase):
         result = json.loads(completed.stdout)
         self.assertTrue(result["external_ai_subtitle_review_policy_ready"])
 
-    def test_missing_manual_srt_policy_fails(self) -> None:
+    def test_missing_machine_readable_policy_fails(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)
             self.write_fixture_repo(

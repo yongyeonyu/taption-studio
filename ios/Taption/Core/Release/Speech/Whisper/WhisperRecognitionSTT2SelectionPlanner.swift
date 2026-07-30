@@ -3,7 +3,7 @@ import Foundation
 /// Fail-closed, app-language-aware STT2 model selection
 /// (`high-tier-stt1-stt2-vad-ensemble`, item #14, next-impl item 2).
 ///
-/// Mirrors `docs/speech_stt/STT2_REGIONAL_MODEL_CATALOG.json`. A regional STT2
+/// Mirrors the speech skill's `references/stt2-regional-model-catalog.json`. A regional STT2
 /// slot (e.g. Korean / German specialized) is only ever chosen when it is fully
 /// proven — release candidate, download-enabled, a selected artifact, and every
 /// required acceptance proof key present. Until then — which is the case for

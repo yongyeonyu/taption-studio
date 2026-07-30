@@ -194,7 +194,7 @@ def parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "--matrix",
-        default="docs/speech_stt/recognition_backend_alternatives_matrix.json",
+        default=".agents/skills/taption-speech-ai/references/recognition-backend-alternatives.json",
         help="Backend alternatives matrix JSON",
     )
     return parser.parse_args()

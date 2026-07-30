@@ -11,7 +11,9 @@ import sys
 from typing import Any
 
 
-DEFAULT_EVIDENCE_PATH = Path("docs/speech_stt/model_lifecycle_manifest_checksum_storage_20260702.json")
+DEFAULT_EVIDENCE_PATH = Path(
+    ".agents/skills/taption-speech-ai/references/model-lifecycle-acceptance.json"
+)
 MODEL_CATALOG_PATH = Path("ios/Taption/Core/Release/Speech/Whisper/WhisperRecognitionModelCatalogStore.swift")
 
 
