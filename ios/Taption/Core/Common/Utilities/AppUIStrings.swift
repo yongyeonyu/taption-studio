@@ -4,7 +4,6 @@ enum AppUIStrings {
     static let editorTitle = "taption"
     static let previewStatusMessage = "iPad preview sample."
     static let defaultStatusMessage = "Sample iPad UI inside the red frame."
-    static let defaultVideoName = "Sample Video.mp4"
     static let openFilesMenuTitle = "File"
     static let openVideoMenuTitle = "Video"
     static let openProjectMenuTitle = "Project"
@@ -66,9 +65,7 @@ enum AppUIStrings {
     static let settingsMenuTitle = "Settings"
     static let speakerMenuTitle = "Speaker"
     static let videoMenuTitle = "Video"
-    static let subtitlesMenuTitle = "Subtitles"
     static let voiceMenuTitle = "Voice"
-    static let restartMenuTitle = "Restart"
     static let saveMenuTitle = "Save"
     static let fcpxmlExportMenuTitle = "FCPXML"
     // "프로젝트" menu + 프로젝트 내보내기 popup (owner 2026-07-21). English defaults;
@@ -626,9 +623,6 @@ enum AppUIStrings {
     static let fcpxmlExportPhotosUnsupportedMessage = "FCPXML export needs a Files video so Final Cut Pro can access the media path."
     static let fcpxmlExportNoSubtitleMessage = "Add at least one subtitle before exporting FCPXML."
     static let fcpxmlExportCancelledMessage = "FCPXML export cancelled."
-    static func videoWithSubtitlesExportReadyMessage(_ filename: String) -> String {
-        "Video with subtitles ready: \(filename)"
-    }
     static func videoWithSubtitlesExportCompletedMessage(_ filename: String) -> String {
         "Video with subtitles saved: \(filename)"
     }
@@ -674,23 +668,8 @@ enum AppUIStrings {
         diagnosticsLogPackageFailedTemplate.replacingOccurrences(of: "{reason}", with: reason)
     }
     static let premiumFeatureUnlockTitle = "Unlock Premium"
-    static let premiumFeatureDismissTitle = "Not Now"
-    static let premiumFeatureSpeakerTitle = "Speaker Settings"
-    static let premiumFeatureSpeakerDetail = "Custom speaker prefixes and avatar icons are available in Premium."
     static let premiumFeatureSpeechTitle = "Voice Input"
     static let premiumFeatureSpeechDetail = "Voice Input, Script mode recording, and Live VAD are available in Premium."
-    static let premiumFeatureSubtitleVideoExportTitle = "Subtitle Video Export"
-    static let premiumFeatureSubtitleVideoExportDetail = "UHD subtitle video export is available in Premium."
-    static let premiumFeatureVideoWithSubtitlesExportTitle = "Video with Subtitles Export"
-    static let premiumFeatureVideoWithSubtitlesExportDetail = "Exporting the loaded video with burned-in subtitles is available in Premium."
-    static let premiumFeatureFCPXMLExportTitle = "Final Cut Pro Project Export"
-    static let premiumFeatureFCPXMLExportDetail = "Exporting an FCPXML project with the loaded video and subtitle captions is available in Premium."
-    static let premiumFeatureLumaToolsTitle = "LumaFusion Tools"
-    static let premiumFeatureLumaToolsDetail = "Adding subtitles to an existing LumaFusion project or creating a new LumaFusion project is available in Beta Premium."
-    static let premiumFeatureCustomFontImportTitle = "Custom Font Import"
-    static let premiumFeatureCustomFontImportDetail = "Importing custom .ttf and .otf subtitle fonts is available in Premium."
-    static let premiumFeatureProcessingPurchaseTitle = "Processing purchase..."
-    static let premiumFeatureRestoringTitle = "Restoring Premium..."
     static let subtitleSaveCurrentFileTitle = "Current file"
     static let exportCurrentFileFallback = "New file"
     static let subtitleSpeakerSavePromptTitle = "Save Speaker Colors?"
@@ -706,10 +685,6 @@ enum AppUIStrings {
         "SRT save failed: \(reason)"
     }
 
-    static func subtitleVideoExportReadyMessage(_ filename: String) -> String {
-        "Subtitle video ready: \(filename)"
-    }
-
     static func subtitleVideoExportCompletedMessage(_ filename: String) -> String {
         "Subtitle video exported: \(filename)"
     }
@@ -721,23 +696,15 @@ enum AppUIStrings {
         "Subtitle video export failed: \(reason)"
     }
     static let newSubtitleText = "New subtitle"
-    static let previousCutTitle = "Previous Cut"
-    static let previousFrameTitle = "Previous Frame"
-    static let playTitle = "Play"
-    static let pauseTitle = "Pause"
-    static let nextFrameTitle = "Next Frame"
-    static let nextCutTitle = "Next Cut"
     static let seekZeroTitle = "Zero"
     static let frameJumpTitle = "Go to Frame"
     static let frameJumpInputPlaceholder = "Frame"
     static let frameJumpOKTitle = "OK"
     static let frameJumpClearTitle = "Clear"
-    static let frameJumpDeleteTitle = "Delete"
     static let subtitleTimeEditTitle = "Edit Subtitle Time"
     static let subtitleTimeEditStartTitle = "Start"
     static let subtitleTimeEditEndTitle = "End"
     static let subtitleTimeEditApplyTitle = "Apply"
-    static let subtitleTimeEditCancelTitle = "Cancel"
     static let subtitleTimeEditRippleToggleTitle = "Move all subsequent subtitles"
     static let subtitleTimeEditTimeModeTitle = "Time"
     static let subtitleTimeEditFrameModeTitle = "Frame"

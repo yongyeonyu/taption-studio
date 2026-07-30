@@ -24,12 +24,10 @@ extension EditorCanvasView {
 
         return WaveformPanelView(
             presentationStore: waveformPresentationStore,
-            speechRegionLoadState: waveformSpeechRegionLoadState,
             speechRanges: waveformSpeechRanges,
             isPlayheadSnapped: isPlayheadSnapped,
             videoState: videoState,
             timelineTotalFrames: timelineTotalFrames,
-            timelineDuration: timelineDuration,
             isPlaying: playbackClockIsPlaying,
             followsPlaybackCentered: playbackClockIsPlaying,
             followsPlayheadClipHighlightDuringPlayback:

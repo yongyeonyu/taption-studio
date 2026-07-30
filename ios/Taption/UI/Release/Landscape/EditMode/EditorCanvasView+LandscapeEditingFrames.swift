@@ -272,12 +272,10 @@ extension EditorCanvasView {
             VStack(alignment: .leading, spacing: 0) {
                 WaveformPanelView(
                     presentationStore: waveformPresentationStore,
-                    speechRegionLoadState: waveformSpeechRegionLoadState,
                     speechRanges: waveformSpeechRanges,
                     isPlayheadSnapped: isPlayheadSnapped,
                     videoState: videoState,
                     timelineTotalFrames: timelineTotalFrames,
-                    timelineDuration: timelineDuration,
                     isPlaying: isPlaying,
                     followsPlaybackCentered: isPlaying,
                     followsPlayheadClipHighlightDuringPlayback:

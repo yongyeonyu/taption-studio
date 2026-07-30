@@ -17,12 +17,10 @@ struct WaveformPanelView: View {
 
     @Environment(\.appUILocalization) private var appUILocalization
     @ObservedObject var presentationStore: WaveformPresentationStore
-    let speechRegionLoadState: WaveformSpeechRegionLoadState
     let speechRanges: [WaveformSpeechRange]
     let isPlayheadSnapped: Bool
     let videoState: VideoPresentationState
     let timelineTotalFrames: Int
-    let timelineDuration: TimeInterval
     let isPlaying: Bool
     let followsPlaybackCentered: Bool
     var followsPlayheadClipHighlightDuringPlayback = false

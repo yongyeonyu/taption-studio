@@ -325,37 +325,6 @@ extension SubtitleFrameTrackView {
         ProcessInfo.processInfo.environment["AISS_FORCE_SEGMENT_SELECTION_MOVE"] == "1"
     }
 
-    func revealMovingSegment(
-        targetStartFrame: Int,
-        durationFrames: Int,
-        totalFrames: Int,
-        layout: TimelineViewportLayout,
-        requestedStartFrame: Int? = nil
-    ) {
-        guard !context.zoomState.wrappedValue.isFitToView else { return }
-        let safeTotalFrames = max(totalFrames, 1)
-        let safeDurationFrames = max(1, durationFrames)
-        let previewStartFrame = requestedStartFrame ?? targetStartFrame
-        let previewEndFrame = previewStartFrame + safeDurationFrames
-        let previewStartContentX = SubtitleSegmentDragPreviewPolicy.unclampedContentX(
-            frame: previewStartFrame,
-            totalFrames: safeTotalFrames,
-            contentWidth: layout.contentWidth
-        )
-        let previewEndContentX = SubtitleSegmentDragPreviewPolicy.unclampedContentX(
-            frame: previewEndFrame,
-            totalFrames: safeTotalFrames,
-            contentWidth: layout.contentWidth
-        )
-        context.viewportState.wrappedValue.revealContentRange(
-            viewportWidth: layout.viewportWidth,
-            contentWidth: layout.contentWidth,
-            startContentX: previewStartContentX,
-            endContentX: previewEndContentX,
-            edgeInset: 120
-        )
-    }
-
     func timelineBlocks(
         for subtitles: [SubtitleSegment],
         totalFrames: Int,

@@ -37,8 +37,6 @@ extension EditorFrameLayout {
     // the control rail — it only guarantees enough room for the full width.
     nonisolated static let landscapeEditingMainPlaybackHalfWidth: CGFloat = 20
     nonisolated static let landscapeEditingMainPlaybackMaxY: CGFloat = 18
-    nonisolated static let landscapeEditingMinimumVideoHeight: CGFloat = 44
-    nonisolated static let landscapeEditingMinimumSubtitleEditorHeight: CGFloat = 96
 
     // With the redundant edit-mode top band removed, the timeline starts at
     // the safe-area content top. Its global-canvas bottom leaves the remaining
@@ -379,25 +377,6 @@ extension EditorFrameLayout {
         landscapeEditingDefaultVideoStartX
     }
 
-    nonisolated static func padLandscapePreference(
-        forLandscapeEditingVideoStartX videoStartX: CGFloat,
-        layout: EditorPadLandscapeLayout
-    ) -> EditorWidgetLayoutPreference {
-        let clampedVideoStartX = clampedLandscapeEditingVideoStartX(videoStartX)
-        let deltaPercent = clampedVideoStartX - landscapeEditingDefaultVideoStartX
-        let targetVideoPlayerMinX = defaultPadLandscapeVideoPlayerMinX(for: layout)
-            + (deltaPercent / 100) * layout.canvasSize.width
-        let targetSubtitleWidth = targetVideoPlayerMinX - layout.topHorizontalInset - layout.splitHandleReservedWidth
-        let clampedSubtitleWidth = min(
-            max(targetSubtitleWidth, layout.minSubtitleWidth),
-            layout.maxSubtitleWidth
-        )
-        return EditorWidgetLayoutPreference(
-            subtitleWidthFraction: Double(clampedSubtitleWidth / max(1, layout.topContentWidth)),
-            topHeightFraction: layout.preference.topHeightFraction
-        )
-    }
-
     nonisolated static func landscapeEditingVisibleKeyboardHeight(
         from keyboardHeight: CGFloat
     ) -> CGFloat {
@@ -411,13 +390,4 @@ extension EditorFrameLayout {
         #endif
     }
 
-    private nonisolated static func defaultPadLandscapeVideoPlayerMinX(
-        for layout: EditorPadLandscapeLayout
-    ) -> CGFloat {
-        let defaultSubtitleWidth = min(
-            max(layout.topContentWidth * 0.60, layout.minSubtitleWidth),
-            layout.maxSubtitleWidth
-        )
-        return layout.topHorizontalInset + defaultSubtitleWidth + layout.splitHandleReservedWidth
-    }
 }
