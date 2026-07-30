@@ -105,7 +105,6 @@ extension EditorCanvasView {
         containerHeight: CGFloat
     ) -> CGRect? {
         widgetFrame(for: .subtitleSegments, from: specs, topReservedHeight: topReservedHeight).map { frame in
-            let waveformFrame = widgetFrame(for: .waveform, from: specs, topReservedHeight: topReservedHeight)
             return KeyboardNavigationOverlayPolicy.subtitleSegmentsKeyboardLiftedFrame(
                 frame,
                 topReservedHeight: topReservedHeight,
@@ -113,7 +112,6 @@ extension EditorCanvasView {
                 keyboardHeight: keyboardHeight,
                 focusedVisibleHeight: subtitleSegmentKeyboardLiftVisibleHeight(
                     forPanelHeight: frame.height,
-                    waveformHeight: waveformFrame?.height ?? 0,
                     isLandscape: frame.width > containerHeight
                 ),
                 isSubtitleEditorTextFocused: isSubtitleEditorTextFocused,
@@ -126,7 +124,6 @@ extension EditorCanvasView {
 
     func subtitleSegmentKeyboardLiftVisibleHeight(
         forPanelHeight panelHeight: CGFloat,
-        waveformHeight: CGFloat = 0,
         isLandscape: Bool = false
     ) -> CGFloat {
         let segmentBlockHeight = EditorTextScaleMetrics.timelineSegmentBlockHeight(

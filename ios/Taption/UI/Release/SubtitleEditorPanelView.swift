@@ -138,7 +138,6 @@ struct SubtitleEditorPanelView: View {
     let allowsActiveAutoScroll: Bool
     let scrollFollowSource: SubtitleEditorScrollFollowSource
     let keyboardNavigationController: EditorTextInputNavigationController
-    let editorLayoutForScrollbarResize: EditorPadLandscapeLayout?
     let onDismissEditingTouch: () -> Void
     let onBeginTextEditing: (UUID) -> Void
     let onTextFocusChanged: (UUID, Bool) -> Void

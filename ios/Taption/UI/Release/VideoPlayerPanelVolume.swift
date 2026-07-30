@@ -483,7 +483,6 @@ struct VerticalVolumeSlider: View {
             VolumeSliderTrackRepresentable(
                 volume: $volume,
                 trackHeight: volumeTrackHeight,
-                horizontalPadding: volumeSliderTrackHorizontalPadding,
                 verticalPadding: volumeSliderTrackVerticalPadding,
                 onDragBegan: {
                     applyVolumeInteractionStart()

@@ -868,7 +868,6 @@ struct EditorCanvasView: View {
                                             for: spec.kind,
                                             editorUIMode: editorUIMode,
                                             padLandscapeLayout: padLandscapeLayout,
-                                            specs: specs,
                                             renderedSpecs: widgetSpecs,
                                             topReservedHeight: topReservedHeight,
                                             containerHeight: proxy.size.height
@@ -914,7 +913,6 @@ struct EditorCanvasView: View {
                             waveformWidgetFrame: waveformWidgetFrame,
                             subtitleSegmentsWidgetFrame: subtitleSegmentsWidgetFrame,
                             bottomMenuWidgetFrame: bottomMenuWidgetFrame,
-                            editorUIMode: editorUIMode,
                             padLandscapeLayout: padLandscapeLayout,
                             topReservedHeight: topReservedHeight,
                             containerHeight: proxy.size.height

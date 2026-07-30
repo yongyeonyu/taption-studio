@@ -53,7 +53,6 @@ enum BottomMenuItemPresentation {
     }
 
     static func foregroundColor(
-        isEnabled: Bool,
         isSelected: Bool,
         isPressed: Bool = false,
         whiteModeEnabled: Bool

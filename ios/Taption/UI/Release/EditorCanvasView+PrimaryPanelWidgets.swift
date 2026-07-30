@@ -115,7 +115,6 @@ extension EditorCanvasView {
             allowsActiveAutoScroll: subtitleListAllowsActiveAutoScroll,
             scrollFollowSource: subtitleEditorEffectiveScrollFollowSource,
             keyboardNavigationController: textInputNavigationController,
-            editorLayoutForScrollbarResize: padLandscapeLayout,
             onDismissEditingTouch: {
                 if playbackEditingSuspensionID != nil {
                     logEditorInteractionTrace(

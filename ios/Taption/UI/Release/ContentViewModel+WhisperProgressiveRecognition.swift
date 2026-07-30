@@ -92,7 +92,6 @@ nonisolated struct WhisperRecognitionSharedClipAudioCache: Sendable {
 }
 
 nonisolated struct WhisperRecognitionSharedClipAudioCacheLease: Sendable {
-    let id: UUID
     let key: String
     let cache: WhisperRecognitionSharedClipAudioCache
     let cacheHit: Bool
@@ -135,7 +134,6 @@ actor WhisperRecognitionSharedClipAudioCacheStore {
             entry.referenceCount += 1
             entries[resolvedKey] = entry
             return WhisperRecognitionSharedClipAudioCacheLease(
-                id: UUID(),
                 key: resolvedKey,
                 cache: entry.cache,
                 cacheHit: true,
@@ -167,7 +165,6 @@ actor WhisperRecognitionSharedClipAudioCacheStore {
                 entry.referenceCount += 1
                 entries[resolvedKey] = entry
                 return WhisperRecognitionSharedClipAudioCacheLease(
-                    id: UUID(),
                     key: resolvedKey,
                     cache: entry.cache,
                     cacheHit: true,
@@ -181,7 +178,6 @@ actor WhisperRecognitionSharedClipAudioCacheStore {
                 cleanupTask: nil
             )
             return WhisperRecognitionSharedClipAudioCacheLease(
-                id: UUID(),
                 key: resolvedKey,
                 cache: cache,
                 cacheHit: false,
@@ -426,7 +422,6 @@ extension ContentViewModel {
             packet: packet,
             selectedBefore: selectedBefore,
             playheadFrameBefore: playheadFrameBefore,
-            now: now,
             preparationElapsed: 0,
             applyMode: "inline_main_actor"
         )
@@ -607,7 +602,6 @@ extension ContentViewModel {
             packet: packet,
             selectedBefore: selectedBefore,
             playheadFrameBefore: playheadFrameBefore,
-            now: now,
             preparationElapsed: preparationElapsed,
             applyMode: "detached_worker"
         )
@@ -618,7 +612,6 @@ extension ContentViewModel {
         packet: WhisperRecognitionProgressiveSnapshotPacket,
         selectedBefore: UUID?,
         playheadFrameBefore: Int,
-        now: TimeInterval,
         preparationElapsed: TimeInterval,
         applyMode: String
     ) {

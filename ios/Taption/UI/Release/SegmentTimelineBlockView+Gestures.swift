@@ -348,7 +348,7 @@ enum SegmentTimelineBlockChromeLayoutPolicy {
         diamondSize: CGFloat
     ) -> SegmentTimelineBlockChromeLayout {
         let width = max(2, endX - startX)
-        let horizontalInset = segmentVisualInset(width: width, diamondSize: diamondSize)
+        let horizontalInset = segmentVisualInset()
         let arrowLayout = SubtitleBoundaryArrowLayoutPolicy.resolve(
             width: width,
             arrowWidth: arrowWidth
@@ -363,7 +363,7 @@ enum SegmentTimelineBlockChromeLayoutPolicy {
         )
     }
 
-    private static func segmentVisualInset(width: CGFloat, diamondSize: CGFloat) -> CGFloat {
+    private static func segmentVisualInset() -> CGFloat {
         0
     }
 }

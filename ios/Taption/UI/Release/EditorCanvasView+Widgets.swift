@@ -6,7 +6,6 @@ extension EditorCanvasView {
         waveformWidgetFrame: CGRect?,
         subtitleSegmentsWidgetFrame: CGRect?,
         bottomMenuWidgetFrame: CGRect?,
-        editorUIMode: EditorUIMode?,
         padLandscapeLayout: EditorPadLandscapeLayout?,
         topReservedHeight: CGFloat,
         containerHeight: CGFloat
@@ -166,7 +165,6 @@ extension EditorCanvasView {
                     for: kind,
                     editorUIMode: editorUIMode,
                     padLandscapeLayout: padLandscapeLayout,
-                    specs: specs,
                     renderedSpecs: renderedSpecs,
                     topReservedHeight: topReservedHeight,
                     containerHeight: containerHeight
@@ -190,7 +188,6 @@ extension EditorCanvasView {
                     for: kind,
                     editorUIMode: editorUIMode,
                     padLandscapeLayout: padLandscapeLayout,
-                    specs: specs,
                     renderedSpecs: renderedSpecs,
                     topReservedHeight: topReservedHeight,
                     containerHeight: containerHeight,
@@ -208,7 +205,6 @@ extension EditorCanvasView {
                 for: kind,
                 editorUIMode: editorUIMode,
                 padLandscapeLayout: padLandscapeLayout,
-                specs: specs,
                 renderedSpecs: renderedSpecs,
                 topReservedHeight: topReservedHeight,
                 containerHeight: containerHeight
@@ -221,7 +217,6 @@ extension EditorCanvasView {
         for kind: EditorWidgetKind,
         editorUIMode: EditorUIMode?,
         padLandscapeLayout: EditorPadLandscapeLayout?,
-        specs: [EditorWidgetSpec],
         renderedSpecs: [EditorWidgetSpec],
         topReservedHeight: CGFloat,
         containerHeight: CGFloat,

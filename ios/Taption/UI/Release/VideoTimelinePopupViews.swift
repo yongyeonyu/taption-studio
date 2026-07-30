@@ -118,7 +118,7 @@ struct VideoInfoDetailPopupView: View {
                 Text(uiText(row.value))
                     .font(.system(size: 12, weight: .bold, design: valueFontDesign(for: row)))
                     .foregroundStyle(editorInterfaceSettings.palette.primaryText.opacity(0.92))
-                    .lineLimit(allowsWrappedValue(for: row) ? 2 : 1)
+                    .lineLimit(allowsWrappedValue() ? 2 : 1)
                     .minimumScaleFactor(0.72)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityIdentifier("label.video.info.\(row.id)")
@@ -135,7 +135,7 @@ struct VideoInfoDetailPopupView: View {
         ["file", "camera", "codec", "audio", "audio_format", "hdr"].contains(row.id) ? .default : .monospaced
     }
 
-    private func allowsWrappedValue(for row: VideoInfoDetailRow) -> Bool {
+    private func allowsWrappedValue() -> Bool {
         // 삭제 금지: video info values should wrap to two lines at most so the popup stays compact.
         true
     }

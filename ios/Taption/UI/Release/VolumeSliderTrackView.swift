@@ -41,7 +41,7 @@ final class VolumeSliderTrackUIView: UIView {
         isUserInteractionEnabled = true
     }
 
-    func setVolume(_ volume: Float, animated: Bool = false) {
+    func setVolume(_ volume: Float) {
         currentVolume = min(1, max(0, volume))
     }
 
@@ -281,7 +281,6 @@ extension VolumeSliderTrackUIView: UIGestureRecognizerDelegate {
 struct VolumeSliderTrackRepresentable: UIViewRepresentable {
     @Binding var volume: Float
     let trackHeight: CGFloat
-    let horizontalPadding: CGFloat
     let verticalPadding: CGFloat
     var onDragBegan: () -> Void
     var onDragEnded: (Float) -> Void

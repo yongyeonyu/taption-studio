@@ -187,7 +187,7 @@ nonisolated enum BetaDeviceTestMediaFixture {
             }
         }
         if !fileManager.fileExists(atPath: url.path) {
-            writePlaceholder(at: url, fileManager: fileManager)
+            writePlaceholder(at: url)
         }
     }
 
@@ -247,7 +247,7 @@ nonisolated enum BetaDeviceTestMediaFixture {
     /// even where real encoding is unavailable. Not playable — existence is what
     /// the media-requiring plans gate on; fix #2 keeps a non-playable fixture from
     /// hanging recognition.
-    private static func writePlaceholder(at url: URL, fileManager: FileManager) {
+    private static func writePlaceholder(at url: URL) {
         // `ftyp` box: size(0x18) + 'ftyp' + major brand 'isom' + minor version 0
         // + compatible brands 'isom','mp42'.
         let bytes: [UInt8] = [

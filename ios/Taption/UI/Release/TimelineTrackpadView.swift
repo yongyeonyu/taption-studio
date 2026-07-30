@@ -189,8 +189,7 @@ struct TimelineTrackpadView: View {
                     onPlayheadDragBegan: { location in
                         beginPlayheadDrag(
                             at: location,
-                            touchSurfaceWidth: touchSurfaceWidth,
-                            layout: layout
+                            touchSurfaceWidth: touchSurfaceWidth
                         )
                     },
                     onPlayheadDragChanged: { location in
@@ -547,8 +546,7 @@ struct TimelineTrackpadView: View {
 
     private func beginPlayheadDrag(
         at location: CGPoint,
-        touchSurfaceWidth: CGFloat,
-        layout: TimelineViewportLayout
+        touchSurfaceWidth: CGFloat
     ) {
         onUserNavigationStarted()
         viewportState.releasePlaybackFollow()

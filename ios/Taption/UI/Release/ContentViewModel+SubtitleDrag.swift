@@ -1201,8 +1201,6 @@ private extension ContentViewModel {
         lookupContext: SubtitleBoundaryDragContext
     ) -> TabTimingTarget? {
         if let attachedTarget = closestAttachedTabTimingTarget(
-            rows: rows,
-            ranges: ranges,
             playheadFrame: playheadFrame,
             fps: fps,
             lookupContext: lookupContext
@@ -1231,7 +1229,6 @@ private extension ContentViewModel {
 
         return nearestSegmentTabTimingTarget(
             rows: rows,
-            ranges: ranges,
             playheadFrame: playheadFrame,
             fps: fps,
             lookupContext: lookupContext
@@ -1239,8 +1236,6 @@ private extension ContentViewModel {
     }
 
     static func closestAttachedTabTimingTarget(
-        rows: [SubtitleSegment],
-        ranges: [UUID: SubtitleBoundaryFrameRange],
         playheadFrame: Int,
         fps: Double,
         lookupContext: SubtitleBoundaryDragContext
@@ -1370,7 +1365,6 @@ private extension ContentViewModel {
 
     static func nearestSegmentTabTimingTarget(
         rows: [SubtitleSegment],
-        ranges: [UUID: SubtitleBoundaryFrameRange],
         playheadFrame: Int,
         fps: Double,
         lookupContext: SubtitleBoundaryDragContext

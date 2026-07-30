@@ -46,7 +46,6 @@ extension ContentViewModel {
 
     struct NLEFullSourceExtractionTarget {
         let sourceKey: String
-        let clipID: String
         let asset: AVAsset?
         let fps: Double
         let sourceMediaDuration: TimeInterval
@@ -159,7 +158,6 @@ extension ContentViewModel {
             targets.append(
                 NLEFullSourceExtractionTarget(
                     sourceKey: key,
-                    clipID: clip.id,
                     asset: asset,
                     fps: sourceFPS,
                     sourceMediaDuration: sourceMediaDuration

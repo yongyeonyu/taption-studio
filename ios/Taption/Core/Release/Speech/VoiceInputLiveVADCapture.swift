@@ -30,9 +30,7 @@ enum VoiceInputLiveVADFailure: String, Error, Equatable, Codable, Sendable {
 struct VoiceInputLiveVADSessionState: Equatable, Sendable {
     var detectorLabel: String
     var detectedSegmentCount: Int
-    var durationText: String
     var phase: VoiceInputLiveVADPhase
-    var sourceLabel: String?
     var failure: VoiceInputLiveVADFailure?
 }
 

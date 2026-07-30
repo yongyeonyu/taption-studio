@@ -29,8 +29,6 @@ struct PadBottomMenuBarView: View {
     let onSettings: () -> Void
     let isVoiceEnabled: Bool
     let showsVoiceMenu: Bool
-    let showsFCPXMLMenu: Bool
-    let showsLumaMenu: Bool
     let isVoiceScriptModeActive: Bool
     let isVoiceScriptRecordingActive: Bool
     let isVideoLoaded: Bool
@@ -53,7 +51,6 @@ struct PadBottomMenuBarView: View {
     var onEraseClipSegment: (() -> Void)? = nil
     var onEraseSubtitleSegment: (() -> Void)? = nil
     let onSaveSRT: () -> Void
-    let onExportLuma: () -> Void
     var onShowChapterList: () -> Void = {}
     let onStyle: () -> Void
     let isPremiumActive: Bool
@@ -233,7 +230,6 @@ struct PadBottomMenuBarView: View {
             )
                 .foregroundStyle(
                     BottomMenuItemPresentation.foregroundColor(
-                        isEnabled: true,
                         isSelected: selectedMenuID == .youTubeChapters,
                         whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled
                     )
@@ -260,7 +256,6 @@ struct PadBottomMenuBarView: View {
             )
                 .foregroundStyle(
                     BottomMenuItemPresentation.foregroundColor(
-                        isEnabled: true,
                         isSelected: selectedMenuID == .openProject,
                         whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled
                     )

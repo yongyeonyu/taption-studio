@@ -1180,7 +1180,6 @@ extension EditorCanvasView {
                     onDownloadModelID: onDownloadWhisperRecognitionModelID,
                     onUpdateModelID: onUpdateWhisperRecognitionModelID,
                     onDeleteModelID: onDeleteWhisperRecognitionModelID,
-                    onToggleSTT2Candidate: onToggleWhisperRecognitionSTT2Candidate,
                     onToggleSTT2FullComparison: onToggleWhisperRecognitionSTT2FullComparison,
                     canAlignCutsAndGaps: isVideoLoaded
                         && timelineSubtitles.contains(where: { !$0.isGap })

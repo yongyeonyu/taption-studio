@@ -2642,7 +2642,6 @@ struct SubtitleFrameTrackView: View, Equatable {
                             if editModeSegmentPanAnchor == nil {
                                 beginSubtitleEditModeSegmentPan(
                                     at: value.startLocation,
-                                    layout: layout,
                                     totalFrames: totalFrames
                                 )
                             }
@@ -2657,7 +2656,6 @@ struct SubtitleFrameTrackView: View, Equatable {
                             if editModeSegmentPanAnchor == nil {
                                 beginSubtitleEditModeSegmentPan(
                                     at: value.startLocation,
-                                    layout: layout,
                                     totalFrames: totalFrames
                                 )
                             }
@@ -2900,7 +2898,6 @@ struct SubtitleFrameTrackView: View, Equatable {
                         onBeginSurfacePan: { location in
                             beginSubtitleEditModeSegmentPan(
                                 at: location,
-                                layout: layout,
                                 totalFrames: totalFrames
                             )
                         },
@@ -3089,7 +3086,6 @@ struct SubtitleFrameTrackView: View, Equatable {
                         onPanBegan: { contentX in
                             beginSubtitleEditModeSegmentPan(
                                 at: CGPoint(x: contentX, y: segmentCenterY),
-                                layout: layout,
                                 totalFrames: totalFrames
                             )
                         },

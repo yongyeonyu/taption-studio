@@ -147,7 +147,6 @@ extension EditorCanvasView {
                         for: .videoPlayer,
                         editorUIMode: .landscapeEditing,
                         padLandscapeLayout: nil,
-                        specs: specs,
                         renderedSpecs: renderedSpecs,
                         topReservedHeight: 0,
                         containerHeight: containerHeight
@@ -177,7 +176,6 @@ extension EditorCanvasView {
                 waveformWidgetFrame: renderedSpecs.first(where: { $0.kind == .waveform })?.frame,
                 subtitleSegmentsWidgetFrame: renderedSpecs.first(where: { $0.kind == .subtitleSegments })?.frame,
                 bottomMenuWidgetFrame: layout.slot(for: .mainPlayback)?.frame,
-                editorUIMode: .landscapeEditing,
                 padLandscapeLayout: nil,
                 topReservedHeight: 0,
                 containerHeight: containerHeight

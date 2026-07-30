@@ -605,10 +605,7 @@ struct TimelinePlayheadOverlayView: View {
         positionFrame: Int,
         layout: PlayheadInteractiveSliceLayout
     ) -> some View {
-        let targets = playheadSliceTargets(
-            playheadFrame: positionFrame,
-            fps: videoState.normalizedFPS
-        )
+        let targets = playheadSliceTargets(playheadFrame: positionFrame)
         let clipTarget = playheadClipSliceTarget(playheadFrame: positionFrame)
         let beanAnchor = selectionBeanAnchor(targets: targets, clipTarget: clipTarget, playheadFrame: positionFrame)
         // Owner (07-18, log 00:59): boundary "delete" is heal-join only —
@@ -933,8 +930,7 @@ struct TimelinePlayheadOverlayView: View {
     }
 
     private func playheadSliceTargets(
-        playheadFrame: Int,
-        fps: Double
+        playheadFrame: Int
     ) -> (slice: PlayheadSliceTarget?, silence: PlayheadSilenceTarget?)? {
         resolvedSubtitleIndex.targets(playheadFrame: playheadFrame)
     }

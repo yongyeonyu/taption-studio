@@ -17,11 +17,9 @@ extension ContentViewModel {
     }
 
     func performEditingLatencyRemainingCases(
-        segment: SubtitleSegment,
         sourceRows: [SubtitleSegment],
         totalFrames: Int,
         triangleZoomScale: Double,
-        viewportWidth: CGFloat,
         coldTierASamplesMS: [Double],
         keyboardTierASamplesMS: [Double],
         projectLoadElapsedMS: Double,

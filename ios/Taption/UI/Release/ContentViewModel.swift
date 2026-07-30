@@ -406,7 +406,6 @@ final class ContentViewModel: ObservableObject {
                 ? ProcessInfo.processInfo.systemUptime
                 : 0
             let timelineSpliceInstalled = installTimelineTimingSpliceAfterCommit(
-                before: oldValue,
                 previousTimelineCache: previousTimelineCache,
                 editScript: timelineEditScript
             )

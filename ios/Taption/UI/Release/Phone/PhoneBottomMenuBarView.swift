@@ -119,12 +119,6 @@ struct PhoneBottomMenuBarView: View {
     let onSTTRecognitionMenu: () -> Void
     let onVADMenu: () -> Void
     var isVideoAnalysisRunning = false
-    /// Determinate clip-analysis progress, forwarded from the shared bottom bar
-    /// for parity with the iPad layout. The phone surfaces Video Analysis inside
-    /// the overflow menu (as it does Auto Caption), so there is no inline button
-    /// to host a bar; `isVideoAnalysisRunning` drives the blue menu-icon tint
-    /// instead.
-    var clipAnalysisProgress: Double? = nil
     let onVoice: () -> Void
     let onSettings: () -> Void
     let isVoiceEnabled: Bool
