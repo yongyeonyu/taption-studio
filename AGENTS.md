@@ -21,8 +21,11 @@
 - Work directly in this repository. Parallel tracks are allowed only for
   independent work with disjoint file ownership (owner decision 2026-07-29);
   timeline-core surgery stays single-track. Builds must serialize through
-  the `/tmp/.taption-build.lock` mkdir spin lock. Do not create recurring
-  coordination machinery.
+  `ios/Scripts/build_lock.sh` (`taption_build_lock_acquire`; the lock records
+  `owner.pid` and dead owners are safely reclaimed — do not reintroduce a
+  bare mkdir lock). Clean your own DerivedData after building: concurrent
+  builds have filled the volume and put every shell into an ENOSPC deadlock.
+  Do not create recurring coordination machinery.
 - Do not read historical Git content unless the current task cannot be solved
   from current code, current logs and the core documents below.
 
@@ -48,9 +51,11 @@ for a pasted chat summary:
 
 1. Run `git status --short --branch`, then record `HEAD`, `origin/main` and the
    live `AppVersion.current`. Dirty files are active user work; preserve them.
-2. Read unfinished work from `ACTION_ITEMS.md`, then the closest current owner
-   and focused tests from `CODEMAP.md`. Read `VALIDATION.md` only for the proof
-   required by that item and the release note matching the live version.
+2. Read unfinished work from `KPD_OWNER_DIRECTIVES.md` (live tracker: present =
+   unfinished, completed items are deleted on commit) and `ACTION_ITEMS.md`,
+   then the closest current owner and focused tests from `CODEMAP.md`. Read
+   `VALIDATION.md` only for the proof required by that item and the release
+   note matching the live version.
 3. Inspect the newest relevant evidence by modification time under
    `ios/Reports/`. For device-log work, also locate the newest iCloud log using
    the command in this file. Never treat an older report as current because its
@@ -69,7 +74,27 @@ for a pasted chat summary:
    readback and observed physical behavior as separate facts.
 
 This protocol is the only new-chat handoff mechanism. Do not create per-chat
-handoff files, summaries, ledgers or agent prompts in `docs/`.
+handoff files, summaries, ledgers or agent prompts in `docs/`. The standing
+KPD ↔ Dex coordination files live at the repository root (see next section)
+and are not per-chat artifacts.
+
+## KPD ↔ Dex verification handoff
+
+Two sessions share this repository: KPD implements, commits and pushes from
+the main tree; Dex verifies on device from its own worktree and never touches
+source. The contract lives in `DEX_HANDOFF_PROTOCOL.md` (roles, channels,
+bump checklist, verdict discipline, shared-resource rules, shift handover);
+Dex-lane operational detail and dated KPD→Dex messages live in
+`DEX_HANDOFF_PROMPT.md`. Evidence flows back through `handoff/<version>-
+<build>-<UTC>/summary.md`. Non-negotiables, restated because they have each
+caused a real incident:
+
+- Only a version-bump commit triggers an install cycle. Code pushed after a
+  bump must never be installed under the old label — bump again first.
+- `handoff/.last_tested_sha` is written only after a successful, verified
+  install.
+- Regression calls compare against the known full-suite baseline (~14
+  standing failures); source-scanning suites run on the simulator lane.
 
 ## Core documents
 
@@ -209,6 +234,14 @@ app version/build and session time.
 - Installing changed app code on a physical device requires patch `+1` and
   build `+1`, plus a matching release note. Re-running unchanged test bundles
   does not.
+- A bump touches four places: `AppVersion.swift`, the project file, the four
+  checkpoint literals in `ios/TaptionTests/TaptionTests.swift`, and the
+  release note (`# Taption <version> (<build>)` header plus three backtick
+  bullets). `Scripts/validate_version.sh` checks all of them.
+- The project file's tracked path is lowercase
+  `ios/taption.xcodeproj/project.pbxproj`. `git add` with a capitalized path
+  silently no-ops on this case-insensitive filesystem and ships a stale
+  version — always stage the lowercase path and grep the committed content.
 - Validate with `cd ios && Scripts/validate_version.sh`.
 - Commit, push, merge, branch deletion and worktree cleanup require the user's
   explicit request.
