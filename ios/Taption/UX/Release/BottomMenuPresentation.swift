@@ -255,8 +255,23 @@ nonisolated enum BottomMenuStatusPresentation {
         // substitutions.
         guard replacements.isEmpty else { return statusMessage }
         // A pre-filled message (the ~280 legacy `statusMessage` callers) needs
-        // its numbers erased before two ticks look alike.
-        return String(statusMessage.map { $0.isNumber ? "#" : $0 })
+        // its numbers erased before two ticks look alike. Collapse each whole
+        // digit run to one placeholder so "4 draft rows" and "91 draft rows"
+        // still identify the same operation.
+        var key = ""
+        var previousWasNumber = false
+        for character in statusMessage {
+            if character.isNumber {
+                if !previousWasNumber {
+                    key.append("#")
+                }
+                previousWasNumber = true
+            } else {
+                key.append(character)
+                previousWasNumber = false
+            }
+        }
+        return key
     }
 }
 

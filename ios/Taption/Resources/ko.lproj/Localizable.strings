@@ -1514,10 +1514,6 @@
 "Whisper large" = "Whisper large";
 "emptySubtitlesMessage" = "자막이 없습니다.";
 "No Captions" = "자막이 없습니다.";
-"literal_speakerassignmentviews_32_5f48c507" = "{value1} 지정";
-"Assign {value1}" = "{value1} 지정";
-"literal_speakerassignmentviews_79_2fa52d82" = "{value1}번째 줄 {value2} 지정";
-"Assign line {value1} {value2}" = "{value1}번째 줄 {value2} 지정";
 "literal_subtitlelearninghostview_100_38b3c27c" = "교정 다시 적용";
 "Re-apply Corrections" = "교정 다시 적용";
 "literal_subtitlelearninghostview_102_0fbdad81" = "교정 노트";

@@ -7832,7 +7832,9 @@ final class TaptionUITests: XCTestCase {
 
     @MainActor
     func testPlayButtonAdvancesVideoClock() throws {
-        let app = launchAppWithLocalFixture()
+        let app = launchAppWithLocalFixture(
+            extraEnvironment: ["AISS_DISABLE_PLAYER_FOR_UI_TESTS": "0"]
+        )
 
         let timeLabel = waitForPlayheadTimeLabel(
             app,

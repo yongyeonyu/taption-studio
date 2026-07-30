@@ -238,10 +238,11 @@ struct BottomMenuPresentationTests {
         #expect(state.entries.count == BottomMenuStatusPresentation.maximumVisibleEntryCount)
         #expect(state.entries.contains { $0.message == AppUIStrings.autosaveFailedMessage })
 
-        // Routine lines expire at 8s; the failure is still there at 15s.
-        state.prune(now: 26)
+        // Routine lines expire at 8s; the failure is still there just before
+        // its doubled 16s dwell expires.
+        state.prune(now: 25.99)
         #expect(state.entries.map(\.message) == [AppUIStrings.autosaveFailedMessage])
-        state.prune(now: 26.1)
+        state.prune(now: 26)
         #expect(state.entries.isEmpty)
     }
 

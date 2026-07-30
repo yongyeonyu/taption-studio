@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "signature": "4277cfdc263cc2023c34ad3c",
+  "signature": "3a29f668a6f27154119fe21d",
   "languageFields": [
     "eng",
     "kor",
@@ -12371,40 +12371,6 @@
       "por": "N/A",
       "hin": "N/A",
       "zho": "N/A",
-      "screen": "subtitles"
-    },
-    {
-      "variable": "literal_speakerassignmentviews_32_5f48c507",
-      "source": "Assign {value1}",
-      "eng": "Assign {value1}",
-      "kor": "{value1} 지정",
-      "jpn": "N/A",
-      "spa": "N/A",
-      "fra": "N/A",
-      "deu": "N/A",
-      "por": "N/A",
-      "hin": "N/A",
-      "zho": "N/A",
-      "sourceFile": "ios/Taption/UI/Release/SpeakerAssignmentViews.swift",
-      "sourceLine": 32,
-      "template": true,
-      "screen": "subtitles"
-    },
-    {
-      "variable": "literal_speakerassignmentviews_79_2fa52d82",
-      "source": "Assign line {value1} {value2}",
-      "eng": "Assign line {value1} {value2}",
-      "kor": "{value1}번째 줄 {value2} 지정",
-      "jpn": "N/A",
-      "spa": "N/A",
-      "fra": "N/A",
-      "deu": "N/A",
-      "por": "N/A",
-      "hin": "N/A",
-      "zho": "N/A",
-      "sourceFile": "ios/Taption/UI/Release/SpeakerAssignmentViews.swift",
-      "sourceLine": 79,
-      "template": true,
       "screen": "subtitles"
     },
     {

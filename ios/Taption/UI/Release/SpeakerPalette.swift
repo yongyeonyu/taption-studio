@@ -7,9 +7,8 @@ import SwiftUI
 /// speaker-assign button that nothing ever instantiated (the shipping row badge
 /// is built inline in `SubtitleEditorRowComponents`). It was deleted with the
 /// `UI/Beta` folder on 2026-07-29; it was dead, and its accessibility label
-/// interpolated values *before* the catalog lookup
-/// (`appUILocalization.text("Assign line \(n) \(name)")`), so it could never
-/// match a catalog key and never localized.
+/// interpolated the line number and speaker name *before* the catalog lookup,
+/// so it could never match a catalog key and never localized.
 enum SpeakerPalette {
     static var unassignedGlyphColor: Color {
         SpeakerSlotChromePalette.unassignedGlyph(

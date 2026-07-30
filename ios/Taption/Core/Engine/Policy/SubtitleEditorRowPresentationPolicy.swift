@@ -293,7 +293,7 @@ nonisolated enum EditorSourceTitleTypography {
     /// 32pt rail band (growing the band would move the editor viewport and its
     /// fixed-center clamp), so a long project name is fitted by shrinking rather
     /// than by an ellipsis. The owner's longest known name,
-    /// `How-to-Filter-Your-Ideal-Type-A-Married-Person-s-Guide-mp4.srt` (61
+    /// `How-to-Filter-Your-Ideal-Type-A-Married-Person-s-Guide-mp4.srt` (62
     /// characters), still renders whole inside the free rail width at this
     /// floor — see `subtitleEditorFilenameFitsWholeName(...)`.
     static let subtitleEditorFilenameMinimumScaleFactor: CGFloat = 0.35

@@ -17,8 +17,10 @@ import XCTest
 /// provenance row.
 ///
 /// Seam note: consumes ONLY already-existing a11y seams (`panel.global_canvas`
-/// as the editor-ready seam, `label.video.frame` rendering "F <frame> / <total>",
-/// `button.video.playPause`). No app-side change.
+/// as the editor-ready seam, the live "F <frame> / <total>" playhead text —
+/// `label.video.frame` when the time/frame widget sits on the video, otherwise
+/// the playhead widget's own static text — and `button.video.playPause`). No
+/// app-side change.
 ///
 /// Blocker flagged for review: a fully real project-BROWSER open flow (tap a
 /// saved entry in `projectBrowserSheet`) has no owner-free launch env that seeds
@@ -68,8 +70,12 @@ final class ProjectOpenVideoLoadUITests: XCTestCase {
         XCTAssertTrue(editorReady.waitForExistence(timeout: 15), "Editor not ready: panel.global_canvas missing")
         attachLifecycle(stage: "editor_ready", app: app)
 
-        let frameLabel = app.descendants(matching: .any)["label.video.frame"].firstMatch
-        XCTAssertTrue(frameLabel.waitForExistence(timeout: 12), "Missing label.video.frame after project open")
+        let frameLabel = resolveVideoFrameLabel(in: app)
+        XCTAssertTrue(
+            frameLabel.waitForExistence(timeout: 12),
+            "Missing playhead frame seam after project open "
+                + "(label.video.frame or the \"F <current> / <total>\" playhead widget text)"
+        )
 
         // Video LOADED proof: the frame badge reports a positive total.
         let totalFrames = waitForPositiveTotalFrames(frameLabel, timeout: 12)
@@ -222,8 +228,8 @@ final class ProjectOpenVideoLoadUITests: XCTestCase {
 
         let editorReady = app.descendants(matching: .any)["panel.global_canvas"].firstMatch
         XCTAssertTrue(editorReady.waitForExistence(timeout: 15), "Editor did not become ready after browser row tap")
-        let frameLabel = app.descendants(matching: .any)["label.video.frame"].firstMatch
-        XCTAssertTrue(frameLabel.waitForExistence(timeout: 12), "Video frame label missing after browser row tap")
+        let frameLabel = resolveVideoFrameLabel(in: app)
+        XCTAssertTrue(frameLabel.waitForExistence(timeout: 12), "Video frame seam missing after browser row tap")
         let totalFrames = waitForPositiveTotalFrames(frameLabel, timeout: 12)
         XCTAssertNotNil(totalFrames, "Saved project media did not attach after browser row tap")
 
@@ -922,8 +928,8 @@ final class ProjectOpenVideoLoadUITests: XCTestCase {
 
         let editorReady = app.descendants(matching: .any)["panel.global_canvas"].firstMatch
         XCTAssertTrue(editorReady.waitForExistence(timeout: 20), "Photos project did not reach the editor")
-        let frameLabel = app.descendants(matching: .any)["label.video.frame"].firstMatch
-        XCTAssertTrue(frameLabel.waitForExistence(timeout: 12), "Photos project frame label is missing")
+        let frameLabel = resolveVideoFrameLabel(in: app)
+        XCTAssertTrue(frameLabel.waitForExistence(timeout: 12), "Photos project frame seam is missing")
         let totalFrames = waitForPositiveTotalFrames(frameLabel, timeout: 15)
         XCTAssertNotNil(totalFrames, "Photos-backed project media did not reattach")
 
@@ -1001,8 +1007,8 @@ final class ProjectOpenVideoLoadUITests: XCTestCase {
         RunLoop.current.run(until: Date().addingTimeInterval(1.2))
         let editorReady = app.descendants(matching: .any)["panel.global_canvas"].firstMatch
         XCTAssertTrue(editorReady.waitForExistence(timeout: 15), "Renamed project did not reach the editor")
-        let frameLabel = app.descendants(matching: .any)["label.video.frame"].firstMatch
-        XCTAssertTrue(frameLabel.waitForExistence(timeout: 12), "Renamed project frame label missing")
+        let frameLabel = resolveVideoFrameLabel(in: app)
+        XCTAssertTrue(frameLabel.waitForExistence(timeout: 12), "Renamed project frame seam missing")
         XCTAssertNotNil(
             waitForPositiveTotalFrames(frameLabel, timeout: 12),
             "Renamed project media did not attach — asset paths may be broken after rename"
@@ -1496,6 +1502,21 @@ final class ProjectOpenVideoLoadUITests: XCTestCase {
             return nil
         }
         return (current, total)
+    }
+
+    /// Resolves the live "F <current> / <total>" seam for either supported
+    /// time/frame-widget placement.
+    private func resolveVideoFrameLabel(
+        in app: XCUIApplication,
+        identifierTimeout: TimeInterval = 2
+    ) -> XCUIElement {
+        let identified = app.descendants(matching: .any)["label.video.frame"].firstMatch
+        if identified.waitForExistence(timeout: identifierTimeout) {
+            return identified
+        }
+        return app.staticTexts.matching(
+            NSPredicate(format: "label MATCHES %@", "F [0-9]+ / [0-9]+")
+        ).firstMatch
     }
 
     /// "F <current> / <total>" -> current.

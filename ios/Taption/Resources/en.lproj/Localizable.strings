@@ -1653,10 +1653,6 @@
 "Whisper large" = "Whisper large";
 "emptySubtitlesMessage" = "No Captions";
 "No Captions" = "No Captions";
-"literal_speakerassignmentviews_32_5f48c507" = "Assign {value1}";
-"Assign {value1}" = "Assign {value1}";
-"literal_speakerassignmentviews_79_2fa52d82" = "Assign line {value1} {value2}";
-"Assign line {value1} {value2}" = "Assign line {value1} {value2}";
 "literal_subtitlelearninghostview_100_38b3c27c" = "Re-apply Corrections";
 "Re-apply Corrections" = "Re-apply Corrections";
 "literal_subtitlelearninghostview_102_0fbdad81" = "Correction Note";

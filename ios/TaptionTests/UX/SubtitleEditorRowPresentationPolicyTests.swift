@@ -384,7 +384,7 @@ struct SubtitleEditorRowPresentationPolicyTests {
     /// could not have held it.
     @Test func SubtitleFilenameShowsTheWholeLongProjectName() {
         let ownerName = "How-to-Filter-Your-Ideal-Type-A-Married-Person-s-Guide-mp4.srt"
-        #expect(ownerName.count == 61)
+        #expect(ownerName.count == 62)
 
         // Default pad-landscape editor panel (the split the owner runs):
         // ~60% of a 1366pt canvas, minus the leading inset and the trailing
@@ -404,7 +404,7 @@ struct SubtitleEditorRowPresentationPolicyTests {
         )
 
         // The retired fixed box was 220pt wide at a 0.68 floor — 10pt * 0.68 =
-        // 6.8pt glyphs, needing ~241pt for this name, so it truncated. The
+        // 6.8pt glyphs, needing ~245pt for this name, so it truncated. The
         // helper still reports "does not fit" for any width that tight.
         #expect(
             !EditorSourceTitleTypography.subtitleEditorFilenameFitsWholeName(
