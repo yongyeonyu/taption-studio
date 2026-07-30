@@ -24,13 +24,10 @@ extension EditorCanvasView {
 
         return WaveformPanelView(
             presentationStore: waveformPresentationStore,
-            speechRegionLoadState: waveformSpeechRegionLoadState,
-            speechRegionDisplayProgress: waveformSpeechRegionDisplayProgress,
             speechRanges: waveformSpeechRanges,
             isPlayheadSnapped: isPlayheadSnapped,
             videoState: videoState,
             timelineTotalFrames: timelineTotalFrames,
-            timelineDuration: timelineDuration,
             isPlaying: playbackClockIsPlaying,
             followsPlaybackCentered: playbackClockIsPlaying,
             followsPlayheadClipHighlightDuringPlayback:
@@ -52,7 +49,6 @@ extension EditorCanvasView {
             playTimePublisher: playTimePublisher,
             canonicalLaneViewportWidth: currentWaveformFrame?.width,
             verticalScale: verticalScale,
-            sliceEditTarget: timelineSliceEditTarget,
             onClipSliceEditTargetActivated: {
                 activateClipSliceEditTarget(source: "nle_clip_strip")
             },
@@ -128,18 +124,7 @@ extension EditorCanvasView {
         return SubtitleSegmentsPanelView(
             context: timelineContext,
             callbacks: timelineInteractionCallbacks(route: .embeddedWidget),
-            canonicalLaneViewportWidth: canonicalLaneViewportWidth,
-            whisperMenuState: whisperRecognitionMenuState,
-            onSelectWhisperModel: onSelectWhisperRecognitionModel,
-            onDownloadWhisperModel: onDownloadWhisperRecognitionModel,
-            onUpdateWhisperModel: onUpdateWhisperRecognitionModel,
-            onDeleteWhisperModel: onDeleteWhisperRecognitionModel,
-            onDownloadWhisperSTT2TurboModel: onDownloadWhisperRecognitionSTT2TurboModel,
-            onDeleteWhisperSTT2TurboModel: onDeleteWhisperRecognitionSTT2TurboModel,
-            onToggleWhisperSTT2Candidate: onToggleWhisperRecognitionSTT2Candidate,
-            onToggleWhisperSTT2FullComparison: onToggleWhisperRecognitionSTT2FullComparison,
-            onStartWhisperRecognition: onStartWhisperRecognition,
-            onStopWhisperRecognition: onStopWhisperRecognition
+            canonicalLaneViewportWidth: canonicalLaneViewportWidth
         )
         .zIndex(timelineContext.keepsTouchWidgetVisibleDuringEditing ? 2 : 0)
         .environment(\.editorInterfaceSettings, editorInterfaceSettings)

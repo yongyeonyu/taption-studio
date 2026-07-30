@@ -171,30 +171,6 @@ extension SubtitleFrameTrackGestureManager {
         clearSegmentLongPressMerge()
     }
 
-    func selectionDragKey(for selection: SubtitleSegmentSelectionActionState) -> String {
-        "\(selection.anchorSegmentID.uuidString)-selection"
-    }
-
-    func updateSegmentLongPressSelectionAction(_ selection: SubtitleSegmentSelectionActionState?) {
-        guard selection != activeSegmentLongPressSelectionAction else { return }
-        if let selection {
-            AutomationLogger.shared.log(
-                "subtitle_segment_long_press_selection_state_updated",
-                fields: AutomationLogger.selectionFields(prefix: "selection", selection: selection)
-            )
-        } else if let previous = activeSegmentLongPressSelectionAction {
-            AutomationLogger.shared.log(
-                "subtitle_segment_long_press_selection_state_cleared",
-                fields: AutomationLogger.selectionFields(prefix: "selection", selection: previous)
-            )
-        }
-        var transaction = Transaction(animation: nil)
-        transaction.disablesAnimations = true
-        withTransaction(transaction) {
-            activeSegmentLongPressSelectionAction = selection
-        }
-    }
-
     func clearSegmentLongPressMerge() {
         if let selection = activeSegmentLongPressSelectionAction {
             AutomationLogger.shared.log(

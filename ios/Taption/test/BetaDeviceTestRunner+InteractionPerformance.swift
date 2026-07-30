@@ -1142,7 +1142,6 @@ extension ContentViewModel {
             scrubRange: (totalFrames / 4)..<(totalFrames * 3 / 4),
             totalFrames: totalFrames,
             viewportWidth: viewportWidth,
-            configuration: configuration,
             proofLogger: proofLogger
         )
         if !d3ZoomSweep.passed {
@@ -1161,11 +1160,9 @@ extension ContentViewModel {
             proofLogger: proofLogger
         )
         let matrixResult = await performEditingLatencyRemainingCases(
-            segment: dragSegment,
             sourceRows: sourceRows,
             totalFrames: totalFrames,
             triangleZoomScale: zoomScales.first ?? timelineZoomScale,
-            viewportWidth: viewportWidth,
             coldTierASamplesMS: coldTimelineSamples,
             keyboardTierASamplesMS: keyboardResult.samplesMS,
             projectLoadElapsedMS: projectLoadElapsedMS,
@@ -3035,7 +3032,6 @@ extension ContentViewModel {
             scrubRange: (totalFrames / 4)..<(totalFrames * 3 / 4),
             totalFrames: totalFrames,
             viewportWidth: viewportWidth,
-            configuration: configuration,
             proofLogger: proofLogger
         )
         let passed = viewportPanBenchmark.passed && d3ZoomSweep.passed
@@ -3708,7 +3704,6 @@ extension ContentViewModel {
         scrubRange: Range<Int>,
         totalFrames: Int,
         viewportWidth: CGFloat,
-        configuration: BetaDeviceTestConfiguration,
         proofLogger: BetaDeviceTestFileEventLogger
     ) async -> D3RetainedPlayheadZoomSweepResult {
         let intermediateTickCount = 36

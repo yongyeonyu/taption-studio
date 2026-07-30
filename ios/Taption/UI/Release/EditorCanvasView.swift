@@ -92,14 +92,11 @@ struct EditorCanvasView: View {
     let onUpdateWhisperRecognitionModel: () -> Void
     let onCancelWhisperRecognitionModelDownload: () -> Void
     let onDeleteWhisperRecognitionModel: () -> Void
-    let onDownloadWhisperRecognitionSTT2TurboModel: () -> Void
-    let onDeleteWhisperRecognitionSTT2TurboModel: () -> Void
     /// Per-model file actions for the unified Auto Caption model list. Defaulted
     /// so existing construction sites stay source-compatible.
     var onDownloadWhisperRecognitionModelID: ((WhisperRecognitionModelID) -> Void)?
     var onUpdateWhisperRecognitionModelID: ((WhisperRecognitionModelID) -> Void)?
     var onDeleteWhisperRecognitionModelID: ((WhisperRecognitionModelID) -> Void)?
-    let onToggleWhisperRecognitionSTT2Candidate: (Bool) -> Void
     let onToggleWhisperRecognitionSTT2FullComparison: (Bool) -> Void
     let onPrewarmWhisperRecognitionModel: () -> Void
     let onAlignSubtitleCutsAndGaps: () -> Void
@@ -122,12 +119,10 @@ struct EditorCanvasView: View {
     var onResetLearnedSpeakerProfiles: () -> Void = {}
     let onSelectSubtitle: (UUID) -> Void
     let onSelectSubtitleWithPlayhead: (UUID, Int?) -> Void
-    let onAssignNextSpeaker: (UUID, Int?, Int?) -> Void
     let onEditSubtitleText: (UUID, String) -> Void
     // Owner M: the trailing Bool requests a ripple ("move all subsequent") edit.
     let onEditSubtitleTiming: (UUID, String, String, Bool) -> Void
     var onReorderSubtitleRow: (UUID, UUID) -> Bool = { _, _ in false }
-    let onAddSubtitleRow: () -> Void
     let onDeleteSubtitleRow: (UUID) -> Void
     let onDeleteSilenceSegment: (SubtitleSegment) -> Void
     let onSplitSilenceSegment: (SubtitleSegment) -> Void
@@ -196,7 +191,6 @@ struct EditorCanvasView: View {
     let onStepForwardFrame: () -> Void
     let onStepFrames: (Int) -> Void
     let onJumpForward: () -> Void
-    let onJumpToSelectedClipEdge: (NLEClipTransportJumpEdge) -> Void
     let onSeekZero: () -> Void
     let onPreviewFrameJump: (Int) -> Void
     let onCancelPreviewedFrameJump: (Int) -> Void
@@ -259,7 +253,6 @@ struct EditorCanvasView: View {
     var latestEditorInterfaceSettings: (() -> EditorInterfaceSettings)? = nil
     /// Model-level scissors toggle (call-time read; see ContentViewModel).
     var onTogglePlayheadSliceAction: (() -> Void)? = nil
-    let onRefreshEditorInterfaceUserSettings: () -> Void
     let onLoadEditorInterfaceUserSettings: () -> Void
     let onSaveEditorInterfaceUserSettings: (EditorInterfaceSettings) -> Void
     let onApplyWordCorrections: (String?) -> Void
@@ -511,10 +504,6 @@ struct EditorCanvasView: View {
         )
     }
 
-    var onCreateTemporaryVoiceInputSegment: (Int, Int) -> Bool {
-        editorCanvasActions.onCreateTemporaryVoiceInputSegment
-    }
-
     var onPresentVoiceInputSpeechSession: (UUID) -> Void {
         editorCanvasActions.onPresentVoiceInputSpeechSession
     }
@@ -523,28 +512,12 @@ struct EditorCanvasView: View {
         editorCanvasActions.onPresentVoiceInputLiveVADSession
     }
 
-    var onStartVoiceInputSpeechSession: () -> Void {
-        editorCanvasActions.onStartVoiceInputSpeechSession
-    }
-
-    var onStopVoiceInputSpeechSession: () -> Void {
-        editorCanvasActions.onStopVoiceInputSpeechSession
-    }
-
     var onConfirmVoiceInputSpeechSession: () -> Void {
         editorCanvasActions.onConfirmVoiceInputSpeechSession
     }
 
     var onCancelVoiceInputSpeechSession: () -> Void {
         editorCanvasActions.onCancelVoiceInputSpeechSession
-    }
-
-    var onStartVoiceInputLiveVADSession: () -> Void {
-        editorCanvasActions.onStartVoiceInputLiveVADSession
-    }
-
-    var onStopVoiceInputLiveVADSession: () -> Void {
-        editorCanvasActions.onStopVoiceInputLiveVADSession
     }
 
     var onCancelVoiceInputLiveVADSession: () -> Void {
@@ -607,10 +580,6 @@ struct EditorCanvasView: View {
         editorCanvasActions.onOverwriteSubtitleSelection
     }
 
-    var onRequestSubtitleSelectionActionFromDrag: (SubtitleSegmentSelectionActionState) -> Void {
-        editorCanvasActions.onRequestSubtitleSelectionActionFromDrag
-    }
-
     var onBeginSubtitleSelectionMove: (SubtitleSegmentSelectionActionState) -> Void {
         editorCanvasActions.onBeginSubtitleSelectionMove
     }
@@ -633,10 +602,6 @@ struct EditorCanvasView: View {
 
     var voiceInputPresentationState: VoiceInputPresentationState {
         voiceInputMenuContext.presentationState
-    }
-
-    var voiceInputRangeOverlapsExistingSubtitle: Bool {
-        voiceInputMenuContext.overlapsExistingSubtitle
     }
 
     var voiceInputMenuState: VoiceInputMenuState {
@@ -852,7 +817,6 @@ struct EditorCanvasView: View {
                     TimelineInteractionReader(store: timelineInteraction) {
                         landscapeEditingFrameSurface(
                             layout: landscapeEditingFrameLayout,
-                            specs: specs,
                             containerHeight: proxy.size.height,
                             timelineStackHeights: landscapeEditingTimelineStackHeights
                         )
@@ -879,7 +843,6 @@ struct EditorCanvasView: View {
                                         for: spec.kind,
                                         editorUIMode: editorUIMode,
                                         padLandscapeLayout: padLandscapeLayout,
-                                        specs: specs,
                                         renderedSpecs: widgetSpecs,
                                         topReservedHeight: topReservedHeight,
                                         containerHeight: proxy.size.height
@@ -895,7 +858,6 @@ struct EditorCanvasView: View {
                                             for: spec.kind,
                                             editorUIMode: editorUIMode,
                                             padLandscapeLayout: padLandscapeLayout,
-                                            specs: specs,
                                             renderedSpecs: widgetSpecs,
                                             topReservedHeight: topReservedHeight,
                                             containerHeight: proxy.size.height
@@ -941,7 +903,6 @@ struct EditorCanvasView: View {
                             waveformWidgetFrame: waveformWidgetFrame,
                             subtitleSegmentsWidgetFrame: subtitleSegmentsWidgetFrame,
                             bottomMenuWidgetFrame: bottomMenuWidgetFrame,
-                            editorUIMode: editorUIMode,
                             padLandscapeLayout: padLandscapeLayout,
                             topReservedHeight: topReservedHeight,
                             containerHeight: proxy.size.height

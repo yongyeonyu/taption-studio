@@ -1307,7 +1307,6 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(spineBranch.contains("TimelineSegmentSurfaceHostView("))
         #expect(spineBranch.contains("layout.isPlayheadVisible, showsPlayheadMarker"))
         #expect(spineBranch.contains("TimelineViewportLocalizedPlayheadView("))
-        #expect(spineBranch.contains("showsMarker: true"))
         #expect(spineBranch.contains("showsLine: false"))
     }
 
@@ -1627,7 +1626,6 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(editorCanvasSource.contains("timelineDuration: timelineSnapshot.timelineDurationFrameTime"))
         #expect(editorCanvasSource.contains("activeSubtitleSegment: activeSubtitleSegment"))
         #expect(viewModelSource.contains("func activeSubtitleID(using cache: TimelineCache) -> UUID?"))
-        #expect(viewModelSource.contains("func activeSubtitleSegment(using cache: TimelineCache) -> SubtitleSegment?"))
         #expect(viewModelSource.contains("func activeSubtitleSegment(using cache: TimelineCache, activeSubtitleID: UUID?) -> SubtitleSegment?"))
         #expect(viewModelSource.contains("cache.displayedSubtitleFrameIndex.segment(id: activeID)"))
         #expect(canvasSource.contains("let activeSubtitleSegment: SubtitleSegment?"))
@@ -1853,7 +1851,7 @@ struct NLEClipStripTimelineLayoutTests {
         let actionSourceForSplit = try sourceSlice(
             in: actionSource,
             from: "func requestNLEClipSplitFromPlayhead(",
-            to: "func requestPlayheadSliceActionMenu("
+            to: "private static var isTrackpadTwoFingerSliceReplayContextActive"
         )
         #expect(actionSourceForSplit.contains("let didSplit = onSplitNLEClip"))
         #expect(actionSourceForSplit.contains("if didSplit"))

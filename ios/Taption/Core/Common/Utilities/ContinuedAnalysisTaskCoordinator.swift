@@ -158,19 +158,6 @@ final class ContinuedAnalysisTaskCoordinator {
         completeSession(success: componentFailures.isEmpty)
     }
 
-    func cancelAll(reason: String) {
-        guard isActive else { return }
-        AutomationLogger.shared.log(
-            "continued_analysis_cancelled",
-            fields: [
-                "reason": .string(reason),
-                "pending_components": .string(componentList(pendingComponents)),
-                "status": .string("cancelled")
-            ]
-        )
-        completeSession(success: false)
-    }
-
     #if os(iOS)
     @available(iOS 26.0, *)
     private func attach(_ task: BGTask) {

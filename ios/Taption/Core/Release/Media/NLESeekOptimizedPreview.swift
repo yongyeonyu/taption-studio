@@ -531,22 +531,6 @@ nonisolated enum NLESeekOptimizedPreviewVideoComposition {
 }
 
 nonisolated enum NLESeekOptimizedPreviewService {
-    static func generateAndStore(
-        asset: AVAsset,
-        sourceKey: String,
-        sourceFPS: Double,
-        sourceTotalFrames: Int,
-        plan: NLESeekOptimizedPreviewPlan
-    ) async throws -> URL {
-        try await generateArtifactAndStore(
-            asset: asset,
-            sourceKey: sourceKey,
-            sourceFPS: sourceFPS,
-            sourceTotalFrames: sourceTotalFrames,
-            plan: plan
-        ).url
-    }
-
     static func generateArtifactAndStore(
         asset: AVAsset,
         sourceKey: String,

@@ -142,14 +142,6 @@ nonisolated enum FrameTimeQuantizer {
         )
     }
 
-    static func quantizedFrameValue(
-        for time: TimeInterval,
-        fps: Double,
-        mode: FrameRoundingMode = .nearest
-    ) -> Double {
-        Double(frame(for: time, fps: fps, mode: mode))
-    }
-
     /// Quantizes an already frame-domain value without converting it through
     /// seconds. Retained for frame geometry, tests and import paths that have
     /// already performed their time-to-frame mapping.

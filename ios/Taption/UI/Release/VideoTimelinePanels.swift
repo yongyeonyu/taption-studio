@@ -125,25 +125,12 @@ nonisolated enum NLEClipEdgeAutoScrollProbePolicy {
 }
 
 struct SubtitleSegmentsPanelView: View {
-    fileprivate static let subtitlePlayheadLineEndY: CGFloat = 126
-
     let context: TimelinePresentationContext
     let callbacks: TimelineInteractionCallbacks
     /// Detailed subtitle projection must use the same viewport width as the
     /// ruler/waveform lane. The global canvas keeps its overview scale but
     /// shares this panel's physical leading/trailing bounds.
     let canonicalLaneViewportWidth: CGFloat?
-    let whisperMenuState: WhisperRecognitionMenuState
-    let onSelectWhisperModel: (WhisperRecognitionModelID) -> Void
-    let onDownloadWhisperModel: () -> Void
-    let onUpdateWhisperModel: () -> Void
-    let onDeleteWhisperModel: () -> Void
-    let onDownloadWhisperSTT2TurboModel: () -> Void
-    let onDeleteWhisperSTT2TurboModel: () -> Void
-    let onToggleWhisperSTT2Candidate: (Bool) -> Void
-    let onToggleWhisperSTT2FullComparison: (Bool) -> Void
-    let onStartWhisperRecognition: () -> Void
-    let onStopWhisperRecognition: () -> Void
 
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.displayScale) private var displayScale
@@ -157,33 +144,11 @@ struct SubtitleSegmentsPanelView: View {
     init(
         context: TimelinePresentationContext,
         callbacks: TimelineInteractionCallbacks,
-        canonicalLaneViewportWidth: CGFloat? = nil,
-        whisperMenuState: WhisperRecognitionMenuState = WhisperRecognitionMenuState(),
-        onSelectWhisperModel: @escaping (WhisperRecognitionModelID) -> Void = { _ in },
-        onDownloadWhisperModel: @escaping () -> Void = {},
-        onUpdateWhisperModel: @escaping () -> Void = {},
-        onDeleteWhisperModel: @escaping () -> Void = {},
-        onDownloadWhisperSTT2TurboModel: @escaping () -> Void = {},
-        onDeleteWhisperSTT2TurboModel: @escaping () -> Void = {},
-        onToggleWhisperSTT2Candidate: @escaping (Bool) -> Void = { _ in },
-        onToggleWhisperSTT2FullComparison: @escaping (Bool) -> Void = { _ in },
-        onStartWhisperRecognition: @escaping () -> Void = {},
-        onStopWhisperRecognition: @escaping () -> Void = {}
+        canonicalLaneViewportWidth: CGFloat? = nil
     ) {
         self.context = context
         self.callbacks = callbacks
         self.canonicalLaneViewportWidth = canonicalLaneViewportWidth
-        self.whisperMenuState = whisperMenuState
-        self.onSelectWhisperModel = onSelectWhisperModel
-        self.onDownloadWhisperModel = onDownloadWhisperModel
-        self.onUpdateWhisperModel = onUpdateWhisperModel
-        self.onDeleteWhisperModel = onDeleteWhisperModel
-        self.onDownloadWhisperSTT2TurboModel = onDownloadWhisperSTT2TurboModel
-        self.onDeleteWhisperSTT2TurboModel = onDeleteWhisperSTT2TurboModel
-        self.onToggleWhisperSTT2Candidate = onToggleWhisperSTT2Candidate
-        self.onToggleWhisperSTT2FullComparison = onToggleWhisperSTT2FullComparison
-        self.onStartWhisperRecognition = onStartWhisperRecognition
-        self.onStopWhisperRecognition = onStopWhisperRecognition
     }
 
     /// Whether the `?` badges show at all. Owner: normal mode only, iPad only,
@@ -511,7 +476,6 @@ struct SubtitleSegmentsPanelView: View {
             viewportWidth: viewportWidth,
             oldContentWidth: oldViewport.contentWidth,
             oldPlayheadContentX: oldViewport.playheadContentX,
-            oldPlayheadScreenX: oldViewport.playheadScreenX,
             forceCenterPlayhead: forceCenterPlayhead
         )
         logTrackpadToolInteraction(tool)
@@ -589,7 +553,6 @@ struct SubtitleSegmentsPanelView: View {
                 TimelineTrackpadView(
                     videoState: context.videoState,
                     totalFrames: context.timelineTotalFrames,
-                    followsPlaybackCentered: context.followsPlaybackCentered,
                 viewportWidthOverride: totalWidth,
                 showsBorder: false,
                 isPlaying: context.isPlaying,
@@ -626,15 +589,6 @@ struct SubtitleSegmentsPanelView: View {
                     dismissPortraitEditingForTouchpadInput()
                     callbacks.onTrackpadTwoFingerSliceTriggered()
                 },
-                onTwoFingerTapTriggered: {
-                    guard TimelineTrackpadGesturePolicy.shouldRouteTwoFingerSliceCallbacks(
-                        isEditingSubtitle: context.isTimelineTextEditingOrPreservingKeyboard
-                    ) else {
-                        return
-                    }
-                    dismissPortraitEditingForTouchpadInput()
-                    callbacks.onTrackpadTwoFingerTapTriggered("trackpad_two_finger_tap")
-                },
                 onTwoFingerSliceVisualOffsetChanged: { offset in
                     guard TimelineTrackpadGesturePolicy.shouldRouteTwoFingerSliceCallbacks(
                         isEditingSubtitle: context.isTimelineTextEditingOrPreservingKeyboard
@@ -664,7 +618,6 @@ struct SubtitleSegmentsPanelView: View {
                 // replace the special button column again.
                 VoiceInputSpeechPanelView(
                     session: voiceInputSpeechSessionState,
-                    onStartListening: callbacks.onStartVoiceInputSpeechSession,
                     onConfirm: callbacks.onConfirmVoiceInputSpeechSession,
                     layoutStyle: .touchWidgetCompact
                 )
@@ -716,7 +669,6 @@ struct SubtitleSegmentsPanelView: View {
                     isVideoLoaded: context.isVideoLoaded,
                     isPlaying: context.isPlaying,
                     isSelectedSubtitleLoopPlaybackActive: context.isSelectedSubtitleLoopPlaybackActive,
-                    isBetaMode: context.isBetaMode,
                     mode: voiceSurfaceState.specialMode,
                     showsRecordPremiumBadge: !context.isPremiumActive,
                     isEnabled: routesSpecialNavigationToTextEditing || voiceSurfaceState.specialAreaRemainsEnabled,
@@ -997,7 +949,6 @@ struct SubtitleSegmentsPanelView: View {
             isVideoLoaded: context.isVideoLoaded,
             isPlaying: context.isPlaying,
             isSelectedSubtitleLoopPlaybackActive: context.isSelectedSubtitleLoopPlaybackActive,
-            isBetaMode: context.isBetaMode,
             mode: voiceSurfaceState.specialMode,
             showsRecordPremiumBadge: !context.isPremiumActive,
             isEnabled: routesSpecialNavigationToTextEditing || voiceSurfaceState.specialAreaRemainsEnabled,
@@ -1102,18 +1053,6 @@ struct SubtitleSegmentsPanelView: View {
         }
     }
 
-    private func moveKeyboardNavigationUpFromControlColumn() {
-        dismissPortraitEditingForTouchpadInput()
-        callbacks.onKeyboardNavigationMoveUp()
-        logTrackpadSpecialAction("edit_previous")
-    }
-
-    private func moveKeyboardNavigationDownFromControlColumn() {
-        dismissPortraitEditingForTouchpadInput()
-        callbacks.onKeyboardNavigationMoveDown()
-        logTrackpadSpecialAction("edit_next")
-    }
-
     private func triggerSpecialPrevious() {
         dismissPortraitEditingForTouchpadInput()
         if shouldRouteSpecialPreviousNextToTextEditing {
@@ -1171,7 +1110,6 @@ struct SubtitleSegmentsPanelView: View {
         viewportWidth: CGFloat,
         oldContentWidth: CGFloat,
         oldPlayheadContentX: CGFloat,
-        oldPlayheadScreenX: CGFloat,
         forceCenterPlayhead: Bool = false
     ) {
         guard !context.zoomState.wrappedValue.isFitToView else {
@@ -1398,218 +1336,4 @@ struct SubtitleSegmentsPanelView: View {
             "\(prefix)_height": .double(Double(rect.size.height))
         ]
     }
-}
-private struct WhisperRecognitionMenuButton: View {
-    let state: WhisperRecognitionMenuState
-    var showsSTT2CandidateControls = false
-    let onSelectModel: (WhisperRecognitionModelID) -> Void
-    let onDownloadModel: () -> Void
-    let onUpdateModel: () -> Void
-    let onDeleteModel: () -> Void
-    let onToggleSTT2Candidate: (Bool) -> Void
-    let onStartRecognition: () -> Void
-    let onStopRecognition: () -> Void
-
-    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
-    @Environment(\.appUILocalization) private var appUILocalization
-
-    private var selectedDescriptor: WhisperRecognitionModelDescriptor? {
-        WhisperRecognitionModelCatalog.descriptor(for: state.selectedModelID)
-    }
-
-    private var selectedModelCanDownload: Bool {
-        WhisperRecognitionMenuPresentation.canDownloadModel(state.selectedModelID)
-    }
-
-    private var selectedModelCanDelete: Bool {
-        WhisperRecognitionMenuPresentation.canDeleteModel(state.selectedModelID)
-    }
-
-    private var canStartRecognition: Bool {
-        WhisperRecognitionMenuPresentation.canStartRecognition(state)
-    }
-
-    private var isModelOperationBusy: Bool {
-        switch state.phase {
-        case .downloading, .deleting:
-            return true
-        case .recognizing, .idle, .installed, .cancelled, .failed:
-            return false
-        }
-    }
-
-    private var visibleProgressFraction: Double? {
-        // Owner: model download progress lives on the popup's model row (the
-        // whole box fills) — this mini bar shows recognition only.
-        if state.isRecognitionRunning {
-            return min(max(state.progressFraction, 0.12), 1)
-        }
-        return nil
-    }
-
-    private var progressTint: Color {
-        state.phase == .downloading
-            ? editorInterfaceSettings.palette.menuSelectionAccent
-            : editorInterfaceSettings.palette.accentPrimary
-    }
-
-    private var iconTint: Color {
-        if state.phase == .downloading {
-            return editorInterfaceSettings.palette.menuSelectionAccent
-        }
-        return state.isRecognitionRunning
-            ? editorInterfaceSettings.palette.accentPrimary
-            : editorInterfaceSettings.palette.primaryText
-    }
-
-    var body: some View {
-        Menu {
-            Section(appUILocalization.text("Recognition Model")) {
-                ForEach(WhisperRecognitionModelCatalog.unifiedDescriptors, id: \.id) { descriptor in
-                    Button {
-                        onSelectModel(descriptor.id)
-                    } label: {
-                        Label(
-                            modelTitle(for: descriptor),
-                            systemImage: state.slot(for: descriptor.id) != nil
-                                ? "checkmark.circle.fill"
-                                : "circle"
-                        )
-                    }
-                    .disabled(
-                        !WhisperRecognitionMenuPresentation.isModelSelectable(descriptor.id)
-                    )
-                }
-            }
-            Section(appUILocalization.text("Model Files")) {
-                Button {
-                    onDownloadModel()
-                } label: {
-                    Label(appUILocalization.text("Download Model"), systemImage: "arrow.down.circle")
-                }
-                .disabled(
-                    !selectedModelCanDownload
-                        || isModelOperationBusy
-                        || state.isRecognitionRunning
-                        || state.isSelectedModelInstalled
-                )
-
-                if state.isSelectedModelUpdateAvailable {
-                    Button {
-                        onUpdateModel()
-                    } label: {
-                        Label(appUILocalization.text("Update Model"), systemImage: "arrow.triangle.2.circlepath")
-                    }
-                    .disabled(!selectedModelCanDownload || isModelOperationBusy || state.isRecognitionRunning)
-                }
-
-                Button(role: .destructive) {
-                    onDeleteModel()
-                } label: {
-                    Label(appUILocalization.text("Delete Model"), systemImage: "trash")
-                }
-                .disabled(!selectedModelCanDelete || isModelOperationBusy || state.isRecognitionRunning)
-            }
-            Section(appUILocalization.text("Auto Caption")) {
-                if showsSTT2CandidateControls {
-                    Toggle(
-                        appUILocalization.text("Use STT2"),
-                        isOn: Binding(
-                            get: { state.usesSTT2Candidate },
-                            set: onToggleSTT2Candidate
-                        )
-                    )
-                    .disabled(state.phase.isBusy)
-                }
-
-                Button {
-                    onStartRecognition()
-                } label: {
-                    Label(appUILocalization.text("Start Auto Caption"), systemImage: "waveform.badge.mic")
-                }
-                .disabled(!canStartRecognition)
-
-                Button {
-                    onStopRecognition()
-                } label: {
-                    Label(appUILocalization.text("Stop Auto Caption"), systemImage: "stop.circle")
-                }
-                .disabled(!state.isRecognitionRunning)
-            }
-            Section {
-                Text(appUILocalization.text(selectedModelStatusText))
-                if let modelVersionStatusText {
-                    Text(appUILocalization.text(modelVersionStatusText))
-                }
-                Text(appUILocalization.text(state.detailText))
-                if showsSTT2CandidateControls {
-                    Text(appUILocalization.text(state.compactEnsembleStatusText))
-                }
-                if state.isRecognitionRunning {
-                    Text("\(Int((state.progressFraction * 100).rounded()))%")
-                }
-            }
-        } label: {
-            ZStack(alignment: .bottom) {
-                Image(systemName: state.isRecognitionRunning ? "waveform.badge.mic" : "waveform")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(iconTint)
-                    .frame(width: 32, height: 28)
-                    .background(
-                        Circle()
-                            .fill(editorInterfaceSettings.palette.panelBackground.opacity(0.92))
-                    )
-                    .overlay(
-                        Circle()
-                            .stroke(editorInterfaceSettings.palette.primaryText.opacity(0.22), lineWidth: 1)
-                    )
-                if let visibleProgressFraction {
-                    ProgressView(value: visibleProgressFraction)
-                        .progressViewStyle(.linear)
-                        .tint(progressTint)
-                        .frame(width: 30)
-                        .accessibilityIdentifier("progress.stt_recognition")
-                }
-            }
-            .frame(width: 38, height: 38)
-        }
-        .menuStyle(.button)
-        .buttonStyle(.plain)
-        .accessibilityLabel(appUILocalization.text("Auto Caption"))
-        .accessibilityValue(accessibilityValue)
-        .accessibilityIdentifier("button.subtitle_track.whisper_menu")
-    }
-
-    private var accessibilityValue: String {
-        var values = [
-            selectedDescriptor?.displayName ?? state.selectedModelID.rawValue,
-            state.phase.rawValue,
-            state.detailText
-        ]
-        if showsSTT2CandidateControls {
-            values.insert(state.compactEnsembleStatusText, at: 2)
-        }
-        return values.joined(separator: " | ")
-    }
-
-    private func modelTitle(for descriptor: WhisperRecognitionModelDescriptor) -> String {
-        WhisperRecognitionMenuPresentation.modelTitle(for: descriptor, state: state)
-    }
-
-    private var selectedModelStatusText: String {
-        WhisperRecognitionMenuPresentation.selectedModelStatusText(
-            state: state,
-            descriptor: selectedDescriptor
-        )
-    }
-
-    private var modelVersionStatusText: String? {
-        guard let info = state.selectedModelInstallInfo else { return nil }
-        let sizeSuffix = info.installedSizeText.map { " · \($0)" } ?? ""
-        if info.isUpdateAvailable {
-            return "Version \(info.installedVersion) · update \(info.availableVersion)\(sizeSuffix)"
-        }
-        return "Version \(info.installedVersion)\(sizeSuffix)"
-    }
-
 }

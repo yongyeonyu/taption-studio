@@ -12,7 +12,6 @@ struct TimelineLandscapeEditingTouchpadFrameView: View {
                 TimelineTrackpadView(
                     videoState: context.videoState,
                     totalFrames: context.timelineTotalFrames,
-                    followsPlaybackCentered: context.isPlaying,
                     viewportWidthOverride: proxy.size.width,
                     showsBorder: false,
                     isPlaying: context.isPlaying,
@@ -33,14 +32,6 @@ struct TimelineLandscapeEditingTouchpadFrameView: View {
                             return
                         }
                         callbacks.onTrackpadTwoFingerSliceTriggered()
-                    },
-                    onTwoFingerTapTriggered: {
-                        guard TimelineTrackpadGesturePolicy.shouldRouteTwoFingerSliceCallbacks(
-                            isEditingSubtitle: context.isTimelineTextEditingOrPreservingKeyboard
-                        ) else {
-                            return
-                        }
-                        callbacks.onTrackpadTwoFingerTapTriggered("landscape_trackpad_two_finger_tap")
                     },
                     onTwoFingerSliceVisualOffsetChanged: { offset in
                         guard TimelineTrackpadGesturePolicy.shouldRouteTwoFingerSliceCallbacks(
@@ -298,7 +289,6 @@ struct TimelineLandscapeEditingSpecialButtonsFrameView: View {
             isVideoLoaded: context.isVideoLoaded,
             isPlaying: context.isPlaying,
             isSelectedSubtitleLoopPlaybackActive: context.isSelectedSubtitleLoopPlaybackActive,
-            isBetaMode: context.isBetaMode,
             mode: .playback,
             showsRecordPremiumBadge: false,
             isEnabled: true,

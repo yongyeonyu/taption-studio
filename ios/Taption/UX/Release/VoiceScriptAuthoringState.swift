@@ -386,7 +386,7 @@ nonisolated struct VoiceScriptAuthoringState: Equatable, Sendable {
             fileManager: fileManager
         )
         try? fileManager.removeItem(at: outputURL)
-        let presetNames = chooseExportPresets(for: fileType)
+        let presetNames = chooseExportPresets()
 
         guard let exportSession = exportSession(
             for: composition,
@@ -474,7 +474,7 @@ nonisolated struct VoiceScriptAuthoringState: Equatable, Sendable {
             }
             return [.m4a, .wav]
         }()
-        let presets = chooseExportPresets(for: nil)
+        let presets = chooseExportPresets()
 
         for candidate in candidateFileTypes {
             for preset in presets {
@@ -488,7 +488,7 @@ nonisolated struct VoiceScriptAuthoringState: Equatable, Sendable {
         return .m4a
     }
 
-    private func chooseExportPresets(for fileType: AVFileType?) -> [String] {
+    private func chooseExportPresets() -> [String] {
         var presets: [String] = [
             AVAssetExportPresetAppleM4A,
             AVAssetExportPresetMediumQuality,

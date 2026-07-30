@@ -15,10 +15,6 @@ extension ContentViewModel {
             )
         }
 
-        func reloadWaveformSpeechRegionsForCurrentMedia() {
-            reloadWaveformSpeechRegionsForCurrentMedia(reason: .settingsChange)
-        }
-
         func reloadWaveformSpeechRegionsForCurrentMedia(reason: WaveformSpeechRegionReloadReason) {
             waveformSpeechRanges = []
             waveformSpeechRegionSession.cancel(resetRequestID: true)

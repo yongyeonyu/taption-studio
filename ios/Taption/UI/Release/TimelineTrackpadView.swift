@@ -16,7 +16,6 @@ struct TimelineTrackpadView: View {
 
     let videoState: VideoPresentationState
     let totalFrames: Int
-    let followsPlaybackCentered: Bool
     let viewportWidthOverride: CGFloat?
     var showsBorder = true
     let isPlaying: Bool
@@ -31,7 +30,6 @@ struct TimelineTrackpadView: View {
     let onTrackpadFocusFrameChanged: (Int, Bool) -> Void
     let onTrackpadDoubleTap: (Int) -> Void
     let onTwoFingerSliceTriggered: () -> Void
-    let onTwoFingerTapTriggered: () -> Void
     let onTwoFingerSliceVisualOffsetChanged: (CGFloat) -> Void
     let onPlayheadDragFrame: (Int, Bool) -> Void
     let onPlayheadMovementModeChanged: (Bool) -> Void
@@ -178,7 +176,7 @@ struct TimelineTrackpadView: View {
                     },
                     onTwoFingerSliceVisualOffsetChanged: onTwoFingerSliceVisualOffsetChanged,
                     onPinchBegan: {
-                        beginPinch(layout: layout)
+                        beginPinch()
                     },
                     onPinchChanged: { magnification in
                         updatePinch(magnification, layout: layout)
@@ -189,8 +187,7 @@ struct TimelineTrackpadView: View {
                     onPlayheadDragBegan: { location in
                         beginPlayheadDrag(
                             at: location,
-                            touchSurfaceWidth: touchSurfaceWidth,
-                            layout: layout
+                            touchSurfaceWidth: touchSurfaceWidth
                         )
                     },
                     onPlayheadDragChanged: { location in
@@ -482,7 +479,7 @@ struct TimelineTrackpadView: View {
         TimelineDragPerformanceTrace.end(trace)
     }
 
-    private func beginPinch(layout: TimelineViewportLayout) {
+    private func beginPinch() {
         let baseScale = zoomState.scale
         viewportState.releasePlaybackFollow()
         zoomState.beginPinch()
@@ -547,8 +544,7 @@ struct TimelineTrackpadView: View {
 
     private func beginPlayheadDrag(
         at location: CGPoint,
-        touchSurfaceWidth: CGFloat,
-        layout: TimelineViewportLayout
+        touchSurfaceWidth: CGFloat
     ) {
         onUserNavigationStarted()
         viewportState.releasePlaybackFollow()

@@ -371,9 +371,7 @@ extension ContentViewModel {
         voiceInputLiveVADSessionState = VoiceInputLiveVADSessionState(
             detectorLabel: AppUIStrings.voiceInputLiveVADDetectorDefaultLabel,
             detectedSegmentCount: 0,
-            durationText: Self.voiceInputLiveVADDurationText(for: 0),
             phase: .ready,
-            sourceLabel: nil,
             failure: nil
         )
     }
@@ -385,7 +383,6 @@ extension ContentViewModel {
         session.phase = .requestingPermissions
         session.failure = nil
         session.detectedSegmentCount = 0
-        session.durationText = Self.voiceInputLiveVADDurationText(for: 0)
         voiceInputLiveVADSessionState = session
         logAutomation(
             "voice_input_live_vad_started",
@@ -541,15 +538,12 @@ extension ContentViewModel {
         guard var session = voiceInputLiveVADSessionState else { return }
 
         switch event {
-        case let .listening(detectorLabel, sourceLabel):
+        case let .listening(detectorLabel, _):
             session.phase = .listening
             session.detectorLabel = detectorLabel
-            session.sourceLabel = sourceLabel
-            session.failure = nil
             voiceInputLiveVADSessionState = session
-        case let .progress(detectedSegmentCount, elapsedTime):
+        case let .progress(detectedSegmentCount, _):
             session.detectedSegmentCount = detectedSegmentCount
-            session.durationText = Self.voiceInputLiveVADDurationText(for: elapsedTime)
             voiceInputLiveVADSessionState = session
         case let .completed(transcriptions, detectorLabel, sourceLabel):
             let insertedCount = applyVoiceInputVADTranscriptions(
@@ -870,14 +864,6 @@ extension ContentViewModel {
             indexByID: indexByID
         )
         return segments
-    }
-
-    static func voiceInputLiveVADDurationText(for elapsedTime: TimeInterval) -> String {
-        let clamped = max(0, elapsedTime.isFinite ? elapsedTime : 0)
-        let roundedSeconds = Int(clamped.rounded(.down))
-        let minutes = roundedSeconds / 60
-        let seconds = roundedSeconds % 60
-        return String(format: "%02d:%02d", minutes, seconds)
     }
 
     func createPreloadedVoiceInputPlaceholderIfNeeded() {

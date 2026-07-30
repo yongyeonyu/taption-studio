@@ -130,9 +130,7 @@ extension SubtitleBoundaryAdjustment {
         if let previewContext,
            previewContext.matches(selection: selection, totalFrames: totalFrames) {
             return resolvedPreparedSelectionFrameMove(
-                selection: selection,
                 targetStartFrame: targetStartFrame,
-                fps: fps,
                 previewContext: previewContext,
                 enableMagnetSnapping: enableMagnetSnapping,
                 magnetSnappingStrengthStep: magnetSnappingStrengthStep
@@ -302,9 +300,7 @@ extension SubtitleBoundaryAdjustment {
     }
 
     private static func resolvedPreparedSelectionFrameMove(
-        selection: SubtitleSegmentSelectionActionState,
         targetStartFrame: Int,
-        fps: Double,
         previewContext: SubtitleSelectionMovePreviewContext,
         enableMagnetSnapping: Bool,
         magnetSnappingStrengthStep: Int

@@ -993,9 +993,7 @@ extension ContentViewModel {
                 lastPlaybackBoundaryPositionSuppressionTime = state.currentTime
             }
         } else if shouldCoalescePlaybackPositionPublish(
-            state,
-            activeSubtitleChanged: activeSubtitleChanged,
-            isBoundaryTransaction: isBoundaryTransaction
+            state
         ) {
             playbackPositionPublishCoalescedCount += 1
             if isBoundaryTransaction {
@@ -1126,9 +1124,7 @@ extension ContentViewModel {
     }
 
     func shouldCoalescePlaybackPositionPublish(
-        _ state: VideoPresentationState,
-        activeSubtitleChanged: Bool,
-        isBoundaryTransaction: Bool
+        _ state: VideoPresentationState
     ) -> Bool {
         guard isPlaying,
               activeTimelineScrubPreviewFrame == nil,

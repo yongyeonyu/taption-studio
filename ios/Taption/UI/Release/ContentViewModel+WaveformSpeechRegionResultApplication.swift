@@ -38,7 +38,7 @@ extension ContentViewModel {
                     rangeCount: waveformSpeechRanges.count,
                     detectorLabel: result.extraction.detectorLabel
                 )
-            finishWaveformSpeechRegionDisplayProgress(requestID: result.requestID)
+            finishWaveformSpeechRegionDisplayProgress()
             WaveformTimelineCoverageDiagnostics.record(
                 reason: "vad_loaded",
                 peaks: waveformPeaks,

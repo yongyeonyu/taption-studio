@@ -58,15 +58,6 @@ extension EditorCanvasView {
         )
     }
 
-    var shouldCaptureVideoWidgetTouchForEditingDismiss: Bool {
-        TimelineTrackpadGesturePolicy.shouldConsumeVideoWidgetTouchForSubtitleEditorDismiss(
-            isSubtitleEditorTextFocused: isSubtitleEditorTextFocused,
-            editingSubtitleEditorID: editingSubtitleEditorID,
-            isTimelineSubtitleTextFocused: isTimelineSubtitleTextFocused,
-            editingTimelineSubtitleID: editingTimelineSubtitleID
-        )
-    }
-
     /// Owner (07-18, KEYBOARD_INPUT_SCENES.md): the four input scenes,
     /// resolved from hardware-keyboard presence and the active editing
     /// session. Every keyboard-adjacent gate answers through this.

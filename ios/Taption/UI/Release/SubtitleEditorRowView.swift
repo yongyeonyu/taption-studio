@@ -81,9 +81,7 @@ struct SubtitleEditorRowView: View, Equatable {
     /// edit mode, so it paints the in-place untruncated text overlay.
     let showsHighlightFullTextOverlay: Bool
     let onSelectRow: (UUID) -> Void
-    let onAssignNextSpeaker: (UUID, Int?, Int?) -> Void
     let onEditText: (UUID, String) -> Void
-    let onEditTiming: (UUID, String, String) -> Void
     let onRequestTimeTagEdit: (SubtitleSegment) -> Void
     let onDeleteRow: (UUID) -> Void
     let onDeleteSilenceSegment: (SubtitleSegment) -> Void
@@ -177,9 +175,7 @@ struct SubtitleEditorRowView: View, Equatable {
         usesEditModeRowPresentation: Bool = false,
         showsHighlightFullTextOverlay: Bool = false,
         onSelectRow: @escaping (UUID) -> Void,
-        onAssignNextSpeaker: @escaping (UUID, Int?, Int?) -> Void,
         onEditText: @escaping (UUID, String) -> Void,
-        onEditTiming: @escaping (UUID, String, String) -> Void,
         onRequestTimeTagEdit: @escaping (SubtitleSegment) -> Void,
         onDeleteRow: @escaping (UUID) -> Void,
         onDeleteSilenceSegment: @escaping (SubtitleSegment) -> Void,
@@ -222,9 +218,7 @@ struct SubtitleEditorRowView: View, Equatable {
         self.usesEditModeRowPresentation = usesEditModeRowPresentation
         self.showsHighlightFullTextOverlay = showsHighlightFullTextOverlay
         self.onSelectRow = onSelectRow
-        self.onAssignNextSpeaker = onAssignNextSpeaker
         self.onEditText = onEditText
-        self.onEditTiming = onEditTiming
         self.onRequestTimeTagEdit = onRequestTimeTagEdit
         self.onDeleteRow = onDeleteRow
         self.onDeleteSilenceSegment = onDeleteSilenceSegment
@@ -571,14 +565,6 @@ struct SubtitleEditorRowView: View, Equatable {
 
     var showsIdleSilenceRow: Bool {
         segment.isGap && !isEditingText && activeEditingSubtitleEditorID != segment.id
-    }
-
-    func selectRowPreservingEditingIfNeeded() {
-        if hasActiveEditingSessionOnAnotherRow {
-            onBeginTextEditing(segment.id)
-        } else {
-            onSelectRow(segment.id)
-        }
     }
 
     func handleTimeTagTap() {

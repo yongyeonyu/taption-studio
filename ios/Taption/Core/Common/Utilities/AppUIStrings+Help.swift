@@ -37,7 +37,6 @@ extension AppUIStrings {
     static let subtitleRowMarkerFlagTitle = "Marker"
     // Owner P5': playhead knob long-press action popup.
     static let playheadKnobActionTitle = "Playhead Actions"
-    static let playheadKnobMemoTitle = "Memo"
     static let playheadKnobAddMarkerMemoTitle = "Add Marker & Memo"
     static let playheadKnobEditMarkerMemoTitle = "Edit Marker & Memo"
     static let playheadKnobReRecognizeSubtitlesTitle = "Re-recognize subtitles from here"

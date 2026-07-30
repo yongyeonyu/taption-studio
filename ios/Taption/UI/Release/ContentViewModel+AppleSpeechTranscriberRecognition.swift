@@ -80,7 +80,6 @@ extension ContentViewModel {
         whisperProgressiveRecognitionDuration = duration
         whisperProgressiveRecognitionStartUptime = startedUptime
         whisperProgressivePlaceholderInstalledUptime = nil
-        whisperProgressiveLastAppliedSnapshotUptime = nil
         whisperProgressiveLatestRuntimeMetricFields = [:]
         whisperProgressiveLatestVADMetricFields = [:]
         pendingSpeechAutoCaptionReplacement = nil

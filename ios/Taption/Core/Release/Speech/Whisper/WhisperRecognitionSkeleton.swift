@@ -3004,13 +3004,6 @@ nonisolated enum WhisperSubtitlePackagingPolicy {
     }
 }
 
-nonisolated struct WhisperSpeakerID: RawRepresentable, Hashable, Codable, Sendable {
-    let rawValue: String
-
-    init(rawValue: String) {
-        self.rawValue = rawValue
-    }
-}
 nonisolated struct WhisperDesktopProfilePackManifest: Equatable, Sendable {
     let schemaVersion: Int
     let sourceVersion: String

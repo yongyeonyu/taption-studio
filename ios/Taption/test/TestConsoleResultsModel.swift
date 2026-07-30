@@ -144,8 +144,6 @@ nonisolated enum TestConsoleResultsModel {
     static let workflowSuffix = "_completed"
     static let terminalCompletedEvent = "beta_device_test_completed"
     static let terminalFailedEvent = "beta_device_test_failed"
-    static let terminalRequestedEvent = "beta_device_test_requested"
-
     struct ExecutionTally: Equatable, Sendable {
         var assertionCount = 0
         var workflowCompletedCount = 0

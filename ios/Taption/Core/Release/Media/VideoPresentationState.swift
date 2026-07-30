@@ -803,15 +803,6 @@ struct VideoPresentationState: Equatable {
         )
     }
 
-    private func frameRangeText(startFrame: Int, endFrame: Int, fps: Double) -> String {
-        let normalizedFPS = FrameClockSync.normalizeFPS(fps)
-        let start = max(0, startFrame)
-        let end = max(start, endFrame)
-        let startClock = FrameClockSync.clockText(frame: start, fps: normalizedFPS)
-        let endClock = FrameClockSync.clockText(frame: end, fps: normalizedFPS)
-        return "\(startClock) | F \(start) - \(endClock) | F \(end)"
-    }
-
     private func durationText(seconds: TimeInterval, frameCount: Int, fps: Double) -> String {
         let normalizedFPS = FrameClockSync.normalizeFPS(fps)
         let resolvedSeconds = seconds.isFinite && seconds > 0

@@ -199,18 +199,10 @@ enum GlobalKeyboardShortcutRoutePhase: Equatable {
 /// This mirrors the exact branch structure that `handleShortcutKeyBegan`
 /// used to inline, so the key -> route mapping can be exercised in tests
 /// without instantiating `GlobalKeyboardShortcutResponder`.
-///
-/// `activeRepeatKey` is part of the begin-handler's input surface (the
-/// responder consults it to decide whether an arrow press should fire and
-/// (re)start its repeat timer). The pure route decision is intentionally
-/// invariant to it -- a held arrow still classifies as the same route -- so
-/// the responder keeps the stateful repeat gating as a side effect while the
-/// route name stays verifiable here.
 nonisolated enum GlobalKeyboardShortcutRouteClassifier {
     static func route(
         input: GlobalKeyboardShortcutRouteInput,
-        isEditing: Bool,
-        activeRepeatKey: UIKeyboardHIDUsage?
+        isEditing: Bool
     ) -> GlobalKeyboardShortcutDispatchResult {
         let keyCode = input.keyCode
         let modifiers = input.modifiers
@@ -745,8 +737,7 @@ final class GlobalKeyboardShortcutResponder: UIView {
                 keyCode: keyCode,
                 modifiers: modifiers
             ),
-            isEditing: isEditingText,
-            activeRepeatKey: activeArrowKey
+            isEditing: isEditingText
         )
 
         if isEditingText {

@@ -68,8 +68,6 @@ struct SubtitleEditorScrubTranscriptRowPresentation {
     let timeDividerColor: UIColor
     let textLines: [String]
     let textColor: UIColor
-    let editLogText: String?
-    let editLogColor: UIColor
     let fontSize: CGFloat
     let lineHeight: CGFloat
     let showsLowConfidenceUnderline: Bool
@@ -94,7 +92,6 @@ struct SubtitleEditorScrubTranscriptRowPresentation {
 /// no SwiftUI host is created or diffed on a boundary frame.
 struct SubtitleEditorScrubTranscriptView: UIViewRepresentable {
     let sourceName: String
-    let subtitlesRevision: Int
     let subtitles: [SubtitleSegment]
     let layoutKey: SubtitleEditorScrubTranscriptLayoutKey
     let panelBackground: UIColor
@@ -699,33 +696,6 @@ private final class SubtitleEditorScrubTranscriptRowDrawingView: UIView {
         )
     }
 
-    /// Owner (07-29) 1-C: the source label is right-aligned inside its fixed
-    /// trailing column on both surfaces.
-    private func drawTrailingText(
-        _ text: String,
-        color: UIColor,
-        font: UIFont,
-        in frame: CGRect
-    ) {
-        let paragraph = NSMutableParagraphStyle()
-        paragraph.alignment = .right
-        paragraph.lineBreakMode = .byTruncatingTail
-        let drawFrame = CGRect(
-            x: frame.minX,
-            y: frame.midY - font.lineHeight / 2,
-            width: frame.width,
-            height: font.lineHeight
-        )
-        (text as NSString).draw(
-            in: drawFrame,
-            withAttributes: [
-                .font: font,
-                .foregroundColor: color,
-                .paragraphStyle: paragraph
-            ]
-        )
-    }
-
 
     /// Draws `image` at its natural symbol size, centered inside the reserved
     /// column. `frame` is the column, not the glyph box: stretching the glyph
@@ -851,10 +821,6 @@ final class SubtitleEditorScrubTranscriptHostView:
     /// Owner C-2 (remaining): the editor's static surface is this retained row
     /// packet set. Instrumentation only — no visual or layout effect.
     private static let staticSurfaceLedger = SegmentTimelineStaticSurfaceRebuildLedger.shared
-
-    var presentedRowCount: Int {
-        presentations.count
-    }
 
     var restsVisibleForTesting: Bool {
         alpha == 1

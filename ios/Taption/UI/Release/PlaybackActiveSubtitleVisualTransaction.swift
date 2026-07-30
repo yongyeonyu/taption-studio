@@ -23,7 +23,6 @@ struct PlaybackActiveSubtitleVisualTransaction {
     let activeSubtitleID: UUID?
     let activeSubtitleText: String
     let activeSubtitleSegment: SubtitleSegment?
-    let isBoundaryTransaction: Bool
 }
 
 enum PlaybackActiveSubtitleVisualTransactionBus {

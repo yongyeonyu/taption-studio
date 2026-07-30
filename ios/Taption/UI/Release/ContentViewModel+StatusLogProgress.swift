@@ -59,11 +59,6 @@ extension ContentViewModel {
         return bucket * step
     }
 
-    func clearStatusLogProgress(operation: StatusLogProgressOperation) {
-        statusLogProgressBucketByOperation[operation.rawValue] = nil
-        statusLogProgressRequestIDByOperation[operation.rawValue] = nil
-    }
-
     // MARK: - Waveform extraction
 
     func reportWaveformExtractionProgress(requestID: UUID, fraction: Double) {

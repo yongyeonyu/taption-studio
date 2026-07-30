@@ -104,7 +104,6 @@ struct PhoneBottomMenuBarView: View {
         static let caption = "menu.caption"
         static let settings = "menu.settings"
         static let help = "menu.help"
-        static let exit = "menu.exit"
         static let home = "menu.home"
     }
 
@@ -114,17 +113,9 @@ struct PhoneBottomMenuBarView: View {
     let onOpenProjectFile: () -> Void
     var onImportProjectFile: () -> Void = {}
     var onPresentProjectExport: () -> Void = {}
-    let whisperRecognitionMenuState: WhisperRecognitionMenuState
-    let showsSTT2CandidateControls: Bool
     let onSTTRecognitionMenu: () -> Void
     let onVADMenu: () -> Void
     var isVideoAnalysisRunning = false
-    /// Determinate clip-analysis progress, forwarded from the shared bottom bar
-    /// for parity with the iPad layout. The phone surfaces Video Analysis inside
-    /// the overflow menu (as it does Auto Caption), so there is no inline button
-    /// to host a bar; `isVideoAnalysisRunning` drives the blue menu-icon tint
-    /// instead.
-    var clipAnalysisProgress: Double? = nil
     let onVoice: () -> Void
     let onSettings: () -> Void
     let isVoiceEnabled: Bool
@@ -157,7 +148,6 @@ struct PhoneBottomMenuBarView: View {
     let onExportLuma: () -> Void
     var onShowChapterList: () -> Void = {}
     let onStyle: () -> Void
-    let isPremiumActive: Bool
     let transportLiftAdjustment: CGFloat
     var prospectiveTopTransportLiftAdjustment: CGFloat = 0
     var onCommitPlaybackWidgetPosition: ((EditorInterfaceSettings.PlaybackWidgetPosition) -> Void)? = nil
@@ -432,17 +422,6 @@ struct PhoneBottomMenuBarView: View {
         }
         .accessibilityLabel(uiText(AppUIStrings.openFilesMenuTitle, key: MainMenuTranslationKey.file))
         .accessibilityIdentifier(AppUIStrings.openFilesMenuTitle)
-    }
-
-    private func sttRecognitionMenuButton(compact: Bool) -> some View {
-        STTRecognitionMenuButton(
-            state: whisperRecognitionMenuState,
-            showsSTT2CandidateControls: showsSTT2CandidateControls,
-            selectedMenuID: selectedMenuID,
-            compact: compact,
-            showsInlineProgress: BottomMenuProgressPresentation.showsInlineSTTProgress(isPhone: true),
-            onPresentMenu: onSTTRecognitionMenu
-        )
     }
 
     private var footerExitButton: some View {

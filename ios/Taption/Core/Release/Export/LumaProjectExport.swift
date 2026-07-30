@@ -201,7 +201,7 @@ enum LumaProjectExport {
         targetTrack["clips"] = generatedClips
         tracks[targetIndex] = targetTrack
         payload["tracks"] = tracks
-        updateTopLevelProjectMetadata(&payload, namespace: namespace, trackIDs: tracks.compactMap { $0["trackID"] as? String })
+        updateTopLevelProjectMetadata(&payload, trackIDs: tracks.compactMap { $0["trackID"] as? String })
 
         try saveArchive(payload, to: workingProjectURL)
         _ = trackOffset
@@ -351,7 +351,6 @@ enum LumaProjectExport {
 
     private nonisolated static func updateTopLevelProjectMetadata(
         _ payload: inout JSONObject,
-        namespace: String,
         trackIDs: [String]
     ) {
         var attributes = (payload["attributes"] as? JSONObject) ?? [:]

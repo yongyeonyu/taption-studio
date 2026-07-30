@@ -172,24 +172,12 @@ extension EditorCanvasView {
                 commitAndExitSubtitleEditing(source: "editing_dismiss_touch")
             },
             onAddSubtitleFromSilenceSegment: onAddSubtitleFromSilenceSegment,
-            onRequestSilencePlayheadAdd: requestSilencePlayheadAdd,
             onBeginSubtitleTextEditing: beginTimelineSubtitleTextEditing,
             onEditSubtitleText: onEditSubtitleText,
             onTimelineTextFocusChanged: handleTimelineTextFocusChanged,
-            onRequestSubtitleSplit: requestSubtitleSplit,
             onCancelSubtitleSplit: cancelSubtitleSplitPopup,
-            onSubtitleSplitCursorChanged: updateSubtitleSplitCursor,
-            onConfirmSubtitleSplit: confirmSubtitleSplit,
             onCancelSilencePlayheadAdd: cancelSilencePlayheadAddPopup,
-            onConfirmSilencePlayheadAdd: confirmSilencePlayheadAdd,
-            onCancelSubtitleMergeProposal: cancelSubtitleMergeProposalPopup,
-            onConfirmSubtitleMerge: confirmSubtitleMergeProposal,
-            onConfirmSubtitleOverwrite: confirmSubtitleOverwriteProposal,
-            onConfirmDeleteSubtitleMergeProposal: confirmDeleteSubtitleMergeProposal,
             onCancelSubtitleSelectionAction: cancelSubtitleSelectionActionPopup,
-            onConfirmSubtitleSelectionMerge: confirmSubtitleSelectionMerge,
-            onConfirmSubtitleSelectionOverwrite: confirmSubtitleSelectionOverwrite,
-            onConfirmDeleteSubtitleSelection: confirmDeleteSubtitleSelection,
             onRequestSubtitleSelectionActionFromDrag: requestSubtitleSelectionAction,
             onBeginSubtitleBoundaryDrag: beginSubtitleBoundaryDragFromTimeline,
             onFinishSubtitleBoundaryDrag: finishSubtitleBoundaryDragFromTimeline,
@@ -200,9 +188,6 @@ extension EditorCanvasView {
             onFinishSubtitleSelectionMove: onFinishSubtitleSelectionMove,
             onBeginSubtitleSegmentMove: onBeginSubtitleSegmentMove,
             onFinishSubtitleSegmentMove: onFinishSubtitleSegmentMove,
-            onAssignNextSpeaker: { segmentID in
-                onAssignNextSpeaker(segmentID, nil, nil)
-            },
             onJumpToTimelineMarker: { marker in
                 scrubGlobalCanvasTimelineNavigation(
                     toFrame: marker.frame,
@@ -241,7 +226,6 @@ extension EditorCanvasView {
             onSelectNLEClip: onSelectNLEClip,
             onMoveNLEClip: onMoveNLEClip,
             onAdjustSelectedNLEClip: requestSelectedNLEClipAdjustment,
-            onCloseSelectedNLEClipPreviousGap: onCloseSelectedNLEClipPreviousGap,
             onRequestNLEClipMergeProposal: requestSelectedNLEClipMergeProposal,
             onDeleteNLEClipCutBoundary: { deleteNLEClipCutBoundary(atSeamFrame: $0) },
             onTrackpadPlayheadMovementModeChanged: { isPlayheadMovementVisualActive = $0 },
@@ -249,7 +233,6 @@ extension EditorCanvasView {
             onTimelineInteractionAnchorFrame: onTimelineInteractionAnchorFrame,
             onKeyboardNavigationTouchBegan: beginKeyboardNavigationInteraction,
             onKeyboardNavigationTouchEnded: endKeyboardNavigationInteraction,
-            onKeyboardNavigationEnter: pressKeyboardNavigationEnter,
             onKeyboardNavigationMoveUp: moveKeyboardNavigationUp,
             onKeyboardNavigationMoveDown: moveKeyboardNavigationDown,
             onKeyboardNavigationMoveLeft: moveKeyboardNavigationLeft,
@@ -258,20 +241,7 @@ extension EditorCanvasView {
             onKeyboardReturnCommit: {
                 commitAndExitSubtitleEditing(source: route.returnCommitSource)
             },
-            onTogglePortraitKeyboardPosition: {
-                onApplyEditorInterfaceSettings(editorInterfaceSettings.toggledPortraitKeyboardPosition())
-            },
-            onOpenVideoFromVoicePanel: openVideoFromVoicePanel,
-            onMarkVoiceInputBoundaryStart: markVoiceInputBoundaryStart,
-            onStartVoiceInputLiveVADPanel: presentVoiceInputLiveVADPanel,
-            onStartVoiceInputLiveVADCapture: onStartVoiceInputLiveVADSession,
-            onStopVoiceInputLiveVADCapture: onStopVoiceInputLiveVADSession,
-            onStartVoiceScriptAuthoringFromPanel: startVoiceScriptAuthoringFromVoicePanel,
-            onCreateTemporaryVoiceInputSegment: createTemporaryVoiceInputSegment,
-            onStartVoiceInputSpeechSession: onStartVoiceInputSpeechSession,
-            onStopVoiceInputSpeechSession: onStopVoiceInputSpeechSession,
             onConfirmVoiceInputSpeechSession: onConfirmVoiceInputSpeechSession,
-            onCancelVoiceInputPanels: cancelVoiceInputPanels,
             onPlayheadSnapChanged: onPlayheadSnapChanged,
             onCommitTrackpadToolColumnSide: { side in
                 onApplyEditorInterfaceSettings(

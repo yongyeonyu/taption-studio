@@ -92,7 +92,6 @@ nonisolated struct WhisperRecognitionSharedClipAudioCache: Sendable {
 }
 
 nonisolated struct WhisperRecognitionSharedClipAudioCacheLease: Sendable {
-    let id: UUID
     let key: String
     let cache: WhisperRecognitionSharedClipAudioCache
     let cacheHit: Bool
@@ -135,7 +134,6 @@ actor WhisperRecognitionSharedClipAudioCacheStore {
             entry.referenceCount += 1
             entries[resolvedKey] = entry
             return WhisperRecognitionSharedClipAudioCacheLease(
-                id: UUID(),
                 key: resolvedKey,
                 cache: entry.cache,
                 cacheHit: true,
@@ -167,7 +165,6 @@ actor WhisperRecognitionSharedClipAudioCacheStore {
                 entry.referenceCount += 1
                 entries[resolvedKey] = entry
                 return WhisperRecognitionSharedClipAudioCacheLease(
-                    id: UUID(),
                     key: resolvedKey,
                     cache: entry.cache,
                     cacheHit: true,
@@ -181,7 +178,6 @@ actor WhisperRecognitionSharedClipAudioCacheStore {
                 cleanupTask: nil
             )
             return WhisperRecognitionSharedClipAudioCacheLease(
-                id: UUID(),
                 key: resolvedKey,
                 cache: cache,
                 cacheHit: false,
@@ -362,7 +358,6 @@ extension ContentViewModel {
         _ packet: WhisperRecognitionProgressiveSnapshotPacket,
         sourceLabel: String = ContentViewModel.whisperProgressiveRecognitionSourceLabel
     ) {
-        let now = ProcessInfo.processInfo.systemUptime
         latestWhisperProgressiveSnapshot = (packet: packet, sourceLabel: sourceLabel)
         if let dragSession = timelineDragSession {
             let replacedPending = pendingWhisperProgressiveSnapshot != nil
@@ -384,7 +379,7 @@ extension ContentViewModel {
             )
             return
         }
-        if shouldCoalesceWhisperProgressiveSnapshotDuringPlayback(packet: packet, now: now) {
+        if shouldCoalesceWhisperProgressiveSnapshotDuringPlayback() {
             let replacedPending = pendingWhisperProgressiveSnapshot != nil
             pendingWhisperProgressiveSnapshot = (packet: packet, sourceLabel: sourceLabel)
             logAutomation(
@@ -426,7 +421,6 @@ extension ContentViewModel {
             packet: packet,
             selectedBefore: selectedBefore,
             playheadFrameBefore: playheadFrameBefore,
-            now: now,
             preparationElapsed: 0,
             applyMode: "inline_main_actor"
         )
@@ -438,7 +432,6 @@ extension ContentViewModel {
         bypassPlaybackCoalescing: Bool = false,
         requiresLatestSnapshotMatch: Bool = false
     ) async {
-        let now = ProcessInfo.processInfo.systemUptime
         if requiresLatestSnapshotMatch {
             guard isLatestWhisperProgressiveSnapshot(packet, sourceLabel: sourceLabel) else {
                 logStaleWhisperProgressiveSnapshotDropped(
@@ -471,7 +464,7 @@ extension ContentViewModel {
             )
             return
         }
-        if !bypassPlaybackCoalescing && shouldCoalesceWhisperProgressiveSnapshotDuringPlayback(packet: packet, now: now) {
+        if !bypassPlaybackCoalescing && shouldCoalesceWhisperProgressiveSnapshotDuringPlayback() {
             let replacedPending = pendingWhisperProgressiveSnapshot != nil
             pendingWhisperProgressiveSnapshot = (packet: packet, sourceLabel: sourceLabel)
             logAutomation(
@@ -539,7 +532,7 @@ extension ContentViewModel {
             )
             return
         }
-        if !bypassPlaybackCoalescing && shouldCoalesceWhisperProgressiveSnapshotDuringPlayback(packet: packet, now: ProcessInfo.processInfo.systemUptime) {
+        if !bypassPlaybackCoalescing && shouldCoalesceWhisperProgressiveSnapshotDuringPlayback() {
             let replacedPending = pendingWhisperProgressiveSnapshot != nil
             pendingWhisperProgressiveSnapshot = (packet: packet, sourceLabel: sourceLabel)
             logAutomation(
@@ -607,7 +600,6 @@ extension ContentViewModel {
             packet: packet,
             selectedBefore: selectedBefore,
             playheadFrameBefore: playheadFrameBefore,
-            now: now,
             preparationElapsed: preparationElapsed,
             applyMode: "detached_worker"
         )
@@ -618,7 +610,6 @@ extension ContentViewModel {
         packet: WhisperRecognitionProgressiveSnapshotPacket,
         selectedBefore: UUID?,
         playheadFrameBefore: Int,
-        now: TimeInterval,
         preparationElapsed: TimeInterval,
         applyMode: String
     ) {
@@ -722,7 +713,6 @@ extension ContentViewModel {
             publishPatch: publishPatch,
             playheadFrame: playheadFrameAtApply
         )
-        whisperProgressiveLastAppliedSnapshotUptime = now
     }
 
     /// Emits the per-window `stt_window_accuracy_probe` record for the Whisper
@@ -985,10 +975,7 @@ extension ContentViewModel {
         return fields
     }
 
-    private func shouldCoalesceWhisperProgressiveSnapshotDuringPlayback(
-        packet: WhisperRecognitionProgressiveSnapshotPacket,
-        now: TimeInterval
-    ) -> Bool {
+    private func shouldCoalesceWhisperProgressiveSnapshotDuringPlayback() -> Bool {
         false
     }
 
@@ -1171,7 +1158,6 @@ extension ContentViewModel {
     func cleanupWhisperProgressiveTemporaryRows(reason: String) -> Int {
         pendingWhisperProgressiveSnapshot = nil
         latestWhisperProgressiveSnapshot = nil
-        whisperProgressiveLastAppliedSnapshotUptime = nil
         let activeDragSession = timelineDragSession.map(Self.whisperProgressiveDragSessionName)
         let beforeCount = subtitles.count
         let candidateIDs = whisperProgressiveRecognizingSegmentIDs
@@ -1253,15 +1239,6 @@ extension ContentViewModel {
         ]
         logAutomation("whisper_progressive_placeholder_timeline_installed", fields: fields)
         return fields
-    }
-
-    func markWhisperProgressiveSegmentEditedIfNeeded(segmentID: UUID) {
-        guard let segment = subtitle(for: segmentID),
-              segment.source == Self.whisperProgressiveRecognitionSourceLabel
-        else {
-            return
-        }
-        protectWhisperProgressiveSegment(segment, reason: "direct_edit")
     }
 
     func syncWhisperProgressiveProtectedRanges(afterUserEditFrom before: [SubtitleSegment]) {

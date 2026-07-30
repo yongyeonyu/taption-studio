@@ -240,7 +240,7 @@ extension ContentViewModel {
         else {
             return nil
         }
-        let savedInstallInfo = readWhisperMenuModelInstallInfo(modelURL: modelURL, fileManager: fileManager)
+        let savedInstallInfo = readWhisperMenuModelInstallInfo(modelURL: modelURL)
         let installInfo = whisperMenuModelInstallInfo(
             for: modelID,
             modelURL: modelURL,
@@ -280,7 +280,7 @@ extension ContentViewModel {
                 restored.checksumUnreadableModelIDs.insert(descriptor.id)
                 continue
             }
-            let savedInstallInfo = readWhisperMenuModelInstallInfo(modelURL: modelURL, fileManager: fileManager)
+            let savedInstallInfo = readWhisperMenuModelInstallInfo(modelURL: modelURL)
             if let savedChecksum = savedInstallInfo?.checksum,
                !savedChecksum.isEmpty,
                savedChecksum != actualChecksum {
@@ -401,8 +401,7 @@ extension ContentViewModel {
     }
 
     nonisolated static func readWhisperMenuModelInstallInfo(
-        modelURL: URL,
-        fileManager: FileManager
+        modelURL: URL
     ) -> WhisperRecognitionModelInstallInfo? {
         let infoURL = modelURL.appendingPathComponent(whisperMenuModelInstallInfoFilename, isDirectory: false)
         guard let data = try? Data(contentsOf: infoURL) else { return nil }

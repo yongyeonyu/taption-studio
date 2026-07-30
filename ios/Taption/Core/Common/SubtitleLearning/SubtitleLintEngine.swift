@@ -44,10 +44,6 @@ public nonisolated struct SubtitleLintFinding: Equatable, Sendable {
         SubtitleWarningDetailFactory.detail(for: self)
     }
 
-    /// English rendering of `warningDetail`, for the status line and logs.
-    var warningMessage: String {
-        warningDetail.englishText
-    }
 }
 
 public nonisolated enum SubtitleLintEngine {

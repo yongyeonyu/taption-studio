@@ -4,7 +4,6 @@ import UIKit
 extension EditorCanvasView {
     func subtitleEditorWidgetView(
         editorUIMode: EditorUIMode?,
-        padLandscapeLayout: EditorPadLandscapeLayout?,
         topReservedHeight: CGFloat,
         timelineEditingGateOverride: Bool?
     ) -> some View {
@@ -92,14 +91,9 @@ extension EditorCanvasView {
                     selectSubtitleFromEditor(segmentID)
                 }
             },
-            onAssignNextSpeaker: onAssignNextSpeaker,
             onEditText: onEditSubtitleText,
-            onEditTiming: { segmentID, startText, endText in
-                onEditSubtitleTiming(segmentID, startText, endText, false)
-            },
             onReorderRow: onReorderSubtitleRow,
             onRequestTimeTagEdit: requestSubtitleTimeEdit,
-            onAddRow: onAddSubtitleRow,
             onDeleteRow: onDeleteSubtitleRow,
             onDeleteSilenceSegment: onDeleteSilenceSegment,
             onSplitSilenceSegment: onSplitSilenceSegment,
@@ -116,10 +110,6 @@ extension EditorCanvasView {
             allowsActiveAutoScroll: subtitleListAllowsActiveAutoScroll,
             scrollFollowSource: subtitleEditorEffectiveScrollFollowSource,
             keyboardNavigationController: textInputNavigationController,
-            editorLayoutForScrollbarResize: padLandscapeLayout,
-            onEditorLayoutResizePreferenceChanged: { preference in
-                activeEditorLayoutPreference = preference
-            },
             onDismissEditingTouch: {
                 if playbackEditingSuspensionID != nil {
                     logEditorInteractionTrace(

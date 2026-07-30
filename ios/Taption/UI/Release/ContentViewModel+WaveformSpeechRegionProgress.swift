@@ -31,7 +31,7 @@ extension ContentViewModel {
             }
         }
 
-        func finishWaveformSpeechRegionDisplayProgress(requestID: UUID) {
+        func finishWaveformSpeechRegionDisplayProgress() {
             waveformSpeechRegionDisplayProgressTask?.cancel()
             waveformSpeechRegionDisplayProgressTask = Task { @MainActor [weak self] in
                 guard let self else { return }

@@ -122,12 +122,9 @@ struct SubtitleEditorPanelView: View {
     /// preview popup for the highlighted subtitle.
     var timelineMarkers: [TimelineMarker] = []
     let onSelectSubtitle: (UUID) -> Void
-    let onAssignNextSpeaker: (UUID, Int?, Int?) -> Void
     let onEditText: (UUID, String) -> Void
-    let onEditTiming: (UUID, String, String) -> Void
     var onReorderRow: (UUID, UUID) -> Bool = { _, _ in false }
     let onRequestTimeTagEdit: (SubtitleSegment) -> Void
-    let onAddRow: () -> Void
     let onDeleteRow: (UUID) -> Void
     let onDeleteSilenceSegment: (SubtitleSegment) -> Void
     let onSplitSilenceSegment: (SubtitleSegment) -> Void
@@ -139,8 +136,6 @@ struct SubtitleEditorPanelView: View {
     let allowsActiveAutoScroll: Bool
     let scrollFollowSource: SubtitleEditorScrollFollowSource
     let keyboardNavigationController: EditorTextInputNavigationController
-    let editorLayoutForScrollbarResize: EditorPadLandscapeLayout?
-    let onEditorLayoutResizePreferenceChanged: (EditorWidgetLayoutPreference) -> Void
     let onDismissEditingTouch: () -> Void
     let onBeginTextEditing: (UUID) -> Void
     let onTextFocusChanged: (UUID, Bool) -> Void
@@ -467,7 +462,6 @@ struct SubtitleEditorPanelView: View {
                                             ) {
                                             SubtitleEditorScrubTranscriptView(
                                                 sourceName: sourceName,
-                                                subtitlesRevision: subtitlesRevision,
                                                 subtitles: subtitles,
                                                 layoutKey: SubtitleEditorScrubTranscriptLayoutKey(
                                                     subtitlesRevision: subtitlesRevision,
@@ -1000,18 +994,6 @@ struct SubtitleEditorPanelView: View {
             && !segment.isGap
             && !isOverlapping
             && !hasUnsavedTextChange
-        let editLogText: String? = {
-            guard !segment.isGap,
-                  let sourceText = SubtitleEditLogDisplayPolicy.displayText(
-                    forSource: segment.detail,
-                    hasUnsavedTimingChange: hasUnsavedTimingChange,
-                    hasUnsavedTextChange: hasUnsavedTextChange
-                  ) else {
-                return nil
-            }
-            return appUILocalization.text(sourceText)
-        }()
-
         return SubtitleEditorScrubTranscriptRowPresentation(
             id: segment.id,
             rowHeight: rowHeight,
@@ -1049,13 +1031,6 @@ struct SubtitleEditorPanelView: View {
                         : UIColor.white.withAlphaComponent(0.45)
                 )
                 : scrubTranscriptUIColor(for: textRole, segment: segment),
-            editLogText: editLogText,
-            editLogColor: UIColor(
-                isOverlapping
-                    ? editorInterfaceSettings.palette.destructiveAccent
-                        .opacity(0.86)
-                    : editorInterfaceSettings.palette.chromeInk(0.62)
-            ),
             fontSize: fontSize,
             lineHeight: SubtitleEditorSpeakerLaneLayout.subtitleLineHeight(
                 fontSize: fontSize
@@ -1186,9 +1161,7 @@ struct SubtitleEditorPanelView: View {
                 showsHighlightFullTextOverlay:
                     segment.id == highlightFullTextOverlaySubtitleID,
                 onSelectRow: onSelectSubtitle,
-                onAssignNextSpeaker: onAssignNextSpeaker,
                 onEditText: onEditText,
-                onEditTiming: onEditTiming,
                 onRequestTimeTagEdit: onRequestTimeTagEdit,
                 onDeleteRow: onDeleteRow,
                 onDeleteSilenceSegment: onDeleteSilenceSegment,

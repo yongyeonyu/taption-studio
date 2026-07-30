@@ -46,7 +46,6 @@ struct EditModeSubtitleOverlayView: View, Equatable {
     var onSplitAtCursor: (UUID, Int, String) -> Bool = { _, _, _ in false }
     var onMergeWithPrevious: (UUID) -> Bool = { _ in false }
     var onEscapePressed: () -> Void = {}
-    var onReturnCommit: () -> Void = {}
 
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.appUILocalization) private var appUILocalization

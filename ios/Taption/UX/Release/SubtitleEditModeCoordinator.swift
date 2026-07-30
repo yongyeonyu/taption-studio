@@ -425,7 +425,6 @@ extension EditorCanvasView {
 extension SubtitleFrameTrackView {
     func beginSubtitleEditModeSegmentPan(
         at location: CGPoint,
-        layout: TimelineViewportLayout,
         totalFrames: Int
     ) {
         callbacks.onUserNavigationStarted()

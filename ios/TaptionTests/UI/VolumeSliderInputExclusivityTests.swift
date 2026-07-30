@@ -37,8 +37,6 @@ struct VolumeSliderInputExclusivityTests {
     ) {
         VolumeSliderWindowOverlayManager.shared.install(
             frame: CGRect(x: 376, y: 73, width: 26, height: 148),
-            trackHeight: 104,
-            verticalPadding: 6,
             currentVolume: 0.5,
             owner: owner,
             claimsOwnership: claimsOwnership,

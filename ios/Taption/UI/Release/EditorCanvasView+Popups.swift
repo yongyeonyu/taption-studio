@@ -808,14 +808,6 @@ extension EditorCanvasView {
         pendingSilencePlayheadAddDraft = nil
     }
 
-    func confirmSilencePlayheadAdd(direction: SilencePlayheadAddDirection) {
-        guard let draft = pendingSilencePlayheadAddDraft else { return }
-        if let segment = draft.subtitleSegment(direction: direction) {
-            onAddSubtitleFromSilenceSegment(segment)
-        }
-        pendingSilencePlayheadAddDraft = nil
-    }
-
     func cancelSubtitleMergeProposalPopup() {
         if let proposal = pendingSubtitleMergeProposal {
             AutomationLogger.shared.log(
@@ -1099,11 +1091,9 @@ extension EditorCanvasView {
                     whisperModelStorageSummary: whisperModelStorageSummary,
                     onDeleteUnusedWhisperModels: onDeleteUnusedWhisperModels,
                     onResetLearnedSpeakerProfiles: onResetLearnedSpeakerProfiles,
-                    waveformSpeechRegionLoadState: waveformSpeechRegionLoadState,
                     initialCategory: editorSettingsInitialCategory,
                     onChange: onApplyEditorInterfaceSettings,
                     latestSettings: latestEditorInterfaceSettings,
-                    onRefreshUserDefault: onRefreshEditorInterfaceUserSettings,
                     onLoadUserDefault: onLoadEditorInterfaceUserSettings,
                     onSaveUserDefault: onSaveEditorInterfaceUserSettings,
                     onRequestPremiumFeature: { _ in },
@@ -1188,7 +1178,6 @@ extension EditorCanvasView {
                     onDownloadModelID: onDownloadWhisperRecognitionModelID,
                     onUpdateModelID: onUpdateWhisperRecognitionModelID,
                     onDeleteModelID: onDeleteWhisperRecognitionModelID,
-                    onToggleSTT2Candidate: onToggleWhisperRecognitionSTT2Candidate,
                     onToggleSTT2FullComparison: onToggleWhisperRecognitionSTT2FullComparison,
                     canAlignCutsAndGaps: isVideoLoaded
                         && timelineSubtitles.contains(where: { !$0.isGap })

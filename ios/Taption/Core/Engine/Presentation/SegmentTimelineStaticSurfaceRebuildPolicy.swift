@@ -421,7 +421,7 @@ nonisolated final class SegmentTimelineStaticSurfaceRebuildLedger: @unchecked Se
             expectedDriver: "editor_layout_key_changed"
         ),
         // Audited 2026-07-29: the widget/button chrome (EditorWidgetHostView,
-        // SpecialButtonRailView/PaletteView, SegmentTimelineChromeLayers) holds
+        // PaletteView, SegmentTimelineChromeLayers) holds
         // no retained raster and no cache — `SegmentTimelineChromeStyleResolver`
         // returns colors per evaluation, and the only rasterizers in
         // `Taption/UI` belong to the subtitle track and the video overlay. There

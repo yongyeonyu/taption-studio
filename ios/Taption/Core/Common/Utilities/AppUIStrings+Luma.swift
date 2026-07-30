@@ -5,7 +5,6 @@ extension AppUIStrings {
     static let lumaProjectReadyMessage = "Luma project ready."
     static let lumaProjectInjectedMessage = "Luma subtitles injected."
     static let lumaProjectUnavailableMessage = "Luma is hidden in the current product surface."
-    static let lumaProjectPremiumRequiredMessage = "Luma is available in the paid beta surface."
     static let lumaProjectUnsupportedMessage = "Choose a LumaFusion backup file."
     static let lumaProjectInvalidMessage = "That LumaFusion project could not be read."
     static let lumaProjectNoSubtitleMessage = "Add subtitles before sending to Luma."

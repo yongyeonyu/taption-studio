@@ -275,15 +275,6 @@ extension SegmentTimelineBlockView {
         lastLongPressUpdateDirection = nil
     }
 
-    func targetStartFrame(for value: DragGesture.Value) -> Int {
-        return SubtitleSegmentDragPreviewPolicy.wholeSegmentMoveTargetStartFrame(
-            originalStartFrame: bodyMoveAnchorStartFrame ?? block.startFrame,
-            translationX: value.translation.width,
-            totalFrames: totalFrames,
-            contentWidth: contentWidth
-        )
-    }
-
     func unclampedTargetStartFrame(for value: DragGesture.Value) -> Int {
         return SubtitleSegmentDragPreviewPolicy.wholeSegmentMoveUnclampedTargetStartFrame(
             originalStartFrame: bodyMoveAnchorStartFrame ?? block.startFrame,
@@ -319,85 +310,6 @@ enum SegmentBodyDragMode {
     case move
 }
 
-struct SilencePlayheadInlineArrowView: View {
-    let draft: SilencePlayheadAddDraftState
-    let xPosition: CGFloat
-    let restingY: CGFloat
-    let contentWidth: CGFloat
-    let onCancel: () -> Void
-    let onAdd: (SilencePlayheadAddDirection) -> Void
-
-    var body: some View {
-        ZStack(alignment: .topLeading) {
-            Color.black.opacity(0.001)
-                .contentShape(Rectangle())
-                .onTapGesture(perform: onCancel)
-                .accessibilityHidden(true)
-
-            inlineArrow(direction: .previous)
-                .position(
-                    x: SilencePlayheadInlineArrowPresentation.centerX(
-                        playheadX: xPosition,
-                        direction: .previous,
-                        contentWidth: contentWidth
-                    ),
-                    y: restingY
-                )
-
-            inlineArrow(direction: .next)
-                .position(
-                    x: SilencePlayheadInlineArrowPresentation.centerX(
-                        playheadX: xPosition,
-                        direction: .next,
-                        contentWidth: contentWidth
-                    ),
-                    y: restingY
-                )
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(AppUIStrings.silencePlayheadAddTitle)
-        .accessibilityIdentifier("popup.silence_playhead_add")
-    }
-
-    private func inlineArrow(direction: SilencePlayheadAddDirection) -> some View {
-        let isEnabled = draft.subtitleSegment(direction: direction) != nil
-        let edge: SubtitleBoundaryEdge = direction == .previous ? .start : .end
-        let label = direction == .previous
-            ? AppUIStrings.silencePlayheadPreviousTitle
-            : AppUIStrings.silencePlayheadNextTitle
-        let identifier = direction == .previous
-            ? "button.silence_playhead_add.previous"
-            : "button.silence_playhead_add.next"
-
-        return Button {
-            onAdd(direction)
-        } label: {
-            SubtitleBoundaryArrowShape(edge: edge)
-                .fill(
-                    EditorAccentThemeRuntime.currentTheme.menuSelectionAccent
-                        .opacity(isEnabled ? 0.98 : 0.24)
-                )
-                .overlay(
-                    SubtitleBoundaryArrowShape(edge: edge)
-                        .stroke(Color.black.opacity(0.94), lineWidth: 1.2)
-                )
-                .frame(
-                    width: SilencePlayheadInlineArrowPresentation.arrowWidth,
-                    height: SilencePlayheadInlineArrowPresentation.arrowHeight
-                )
-                .frame(
-                    width: SilencePlayheadInlineArrowPresentation.touchTargetSize,
-                    height: SilencePlayheadInlineArrowPresentation.touchTargetSize
-                )
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .disabled(!isEnabled)
-        .accessibilityLabel(label)
-        .accessibilityIdentifier(identifier)
-    }
-}
-
 struct SubtitleBoundaryArrowLayout: Equatable, Sendable {
     let inset: CGFloat
     let stackOffset: CGFloat
@@ -423,11 +335,10 @@ enum SegmentTimelineBlockChromeLayoutPolicy {
     static func resolve(
         startX: CGFloat,
         endX: CGFloat,
-        arrowWidth: CGFloat,
-        diamondSize: CGFloat
+        arrowWidth: CGFloat
     ) -> SegmentTimelineBlockChromeLayout {
         let width = max(2, endX - startX)
-        let horizontalInset = segmentVisualInset(width: width, diamondSize: diamondSize)
+        let horizontalInset = segmentVisualInset()
         let arrowLayout = SubtitleBoundaryArrowLayoutPolicy.resolve(
             width: width,
             arrowWidth: arrowWidth
@@ -442,7 +353,7 @@ enum SegmentTimelineBlockChromeLayoutPolicy {
         )
     }
 
-    private static func segmentVisualInset(width: CGFloat, diamondSize: CGFloat) -> CGFloat {
+    private static func segmentVisualInset() -> CGFloat {
         0
     }
 }

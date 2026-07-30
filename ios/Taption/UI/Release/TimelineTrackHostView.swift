@@ -230,10 +230,6 @@ final class TimelinePinchSurfaceCoordinator {
     /// Invalidates a scheduled settle deadline whenever the session changes.
     private var settleSessionToken: UInt64 = 0
 
-    var currentScaleX: CGFloat {
-        activeSourceRole == nil ? 1 : activeScaleX
-    }
-
     var isPinchPresentationActive: Bool {
         activeSourceRole != nil
     }
@@ -2183,7 +2179,6 @@ final class TimelineRetainedLaneFrameSyncLedger {
     private var seekSettleSkippedWhilePlayingCount = 0
     private var seekSettleLaneSpanMax = -1
     private var seekSettleLaneMsMax: Double = -1
-    private var lastSeekSettleLaneMs: Double = -1
 
     init() {}
 
@@ -2494,16 +2489,12 @@ final class TimelineRetainedLaneFrameSyncLedger {
         case .settled:
             seekSettleSettledCount += 1
             seekSettleLaneMsMax = max(seekSettleLaneMsMax, laneMs)
-            lastSeekSettleLaneMs = laneMs
         case .timedOut:
             seekSettleTimeoutCount += 1
-            lastSeekSettleLaneMs = -1
         case .superseded:
             seekSettleSupersededCount += 1
-            lastSeekSettleLaneMs = -1
         case .alreadyAtTarget:
             seekSettleAlreadyAtTargetCount += 1
-            lastSeekSettleLaneMs = -1
         }
         seekSettleLaneSpanMax = max(seekSettleLaneSpanMax, span)
         AutomationLogger.shared.log(
@@ -2689,7 +2680,6 @@ final class TimelineRetainedLaneFrameSyncLedger {
         seekSettleSkippedWhilePlayingCount = 0
         seekSettleLaneSpanMax = -1
         seekSettleLaneMsMax = -1
-        lastSeekSettleLaneMs = -1
     }
 
     /// A-2 verification readout for the on-device harness. Counters only: the

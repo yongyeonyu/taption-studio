@@ -406,7 +406,6 @@ final class ContentViewModel: ObservableObject {
                 ? ProcessInfo.processInfo.systemUptime
                 : 0
             let timelineSpliceInstalled = installTimelineTimingSpliceAfterCommit(
-                before: oldValue,
                 previousTimelineCache: previousTimelineCache,
                 editScript: timelineEditScript
             )
@@ -779,7 +778,6 @@ final class ContentViewModel: ObservableObject {
     var bilingualSubtitlePreparationTask: Task<Void, Never>? = nil
     var preparedBilingualCaptions: [BilingualCaption] = []
     var preparedBilingualSourceRevision: Int?
-    var preparedBilingualTargetLanguage: String?
     var hasRunSubtitleLearningDeviceProbe = false
     var suppressCorrectionSuggestionRecording = false
     var activeAV1TranscodeService: AV1HEVCTranscodingService? = nil
@@ -1107,7 +1105,6 @@ final class ContentViewModel: ObservableObject {
     var projectBrowserPrefetchModifiedAt: Date?
     var projectBrowserPrefetchedResult: AISSProjectEditableTrackLoadResult?
     var projectOpenTimingTrace: ProjectOpenTimingTrace?
-    var photoLibraryProjectRestoreTraceContext: ProjectOpenTraceContext?
     var cutBoundaryDetectionLastStatus = "idle"
     var cutBoundaryDetectionLastSampleCount = 0
     var playbackPerformanceMonitor = PlaybackPerformanceMonitor()
@@ -1236,7 +1233,6 @@ final class ContentViewModel: ObservableObject {
     var whisperProgressiveRecognitionDuration: TimeInterval?
     var whisperProgressiveRecognitionStartUptime: TimeInterval?
     var whisperProgressivePlaceholderInstalledUptime: TimeInterval?
-    var whisperProgressiveLastAppliedSnapshotUptime: TimeInterval?
     var whisperProgressiveLatestRuntimeMetricFields: [String: AutomationLogValue] = [:]
     var whisperProgressiveLatestVADMetricFields: [String: AutomationLogValue] = [:]
     var whisperProgressiveInteractiveEditActiveUntilUptime: TimeInterval?
@@ -1692,11 +1688,6 @@ final class ContentViewModel: ObservableObject {
         }
     }
 
-    static func scriptEditableSegmentsSignature(for subtitles: [SubtitleSegment]) -> Int {
-        let editableSubtitles = subtitles.filter { !$0.isGap }
-        return timelineSourceFingerprint(for: editableSubtitles)
-    }
-
     func scriptEditableSegmentIndex(for segmentID: UUID) -> Int? {
         _ = scriptEditableSegments
         return scriptEditableSegmentsCache?.indexByID[segmentID]
@@ -2045,10 +2036,6 @@ final class ContentViewModel: ObservableObject {
         return activeSubtitleText(using: cache, activeSubtitleID: activeSubtitleID(using: cache))
     }
 
-    func activeSubtitleText(using cache: TimelineCache) -> String {
-        return activeSubtitleText(using: cache, activeSubtitleID: activeSubtitleID(using: cache))
-    }
-
     func activeSubtitleText(using cache: TimelineCache, activeSubtitleID: UUID?) -> String {
         PlaybackSubtitleSync.activeSubtitleText(
             in: cache.displayedSubtitleFrameIndex,
@@ -2105,10 +2092,6 @@ final class ContentViewModel: ObservableObject {
                 currentFrame: playheadFrame
             )
         )
-    }
-
-    func activeSubtitleSegment(using cache: TimelineCache) -> SubtitleSegment? {
-        return activeSubtitleSegment(using: cache, activeSubtitleID: activeSubtitleID(using: cache))
     }
 
     func activeSubtitleSegment(using cache: TimelineCache, activeSubtitleID: UUID?) -> SubtitleSegment? {

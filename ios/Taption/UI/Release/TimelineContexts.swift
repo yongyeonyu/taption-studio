@@ -344,24 +344,12 @@ struct TimelineInteractionCallbacks {
     let onSelectSubtitleSegment: (UUID, Int?) -> Void
     let onDismissEditingTouch: () -> Void
     let onAddSubtitleFromSilenceSegment: (SubtitleSegment) -> Void
-    let onRequestSilencePlayheadAdd: (SubtitleSegment, Int) -> Void
     let onBeginSubtitleTextEditing: (UUID) -> Void
     let onEditSubtitleText: (UUID, String) -> Void
     let onTimelineTextFocusChanged: (UUID, Bool) -> Void
-    let onRequestSubtitleSplit: (UUID, Int) -> Void
     let onCancelSubtitleSplit: () -> Void
-    let onSubtitleSplitCursorChanged: (Int) -> Void
-    let onConfirmSubtitleSplit: (String, String) -> Void
     let onCancelSilencePlayheadAdd: () -> Void
-    let onConfirmSilencePlayheadAdd: (SilencePlayheadAddDirection) -> Void
-    let onCancelSubtitleMergeProposal: () -> Void
-    let onConfirmSubtitleMerge: (SubtitleMergeStyle) -> Void
-    let onConfirmSubtitleOverwrite: () -> Void
-    let onConfirmDeleteSubtitleMergeProposal: () -> Void
     let onCancelSubtitleSelectionAction: () -> Void
-    let onConfirmSubtitleSelectionMerge: (SubtitleMergeStyle) -> Void
-    let onConfirmSubtitleSelectionOverwrite: () -> Void
-    let onConfirmDeleteSubtitleSelection: () -> Void
     let onRequestSubtitleSelectionActionFromDrag: (SubtitleSegmentSelectionActionState) -> Void
     let onBeginSubtitleBoundaryDrag: (UUID, SubtitleBoundaryEdge, SubtitleBoundaryDragBehavior) -> Void
     let onFinishSubtitleBoundaryDrag: (UUID, SubtitleBoundaryEdge, SubtitleBoundaryDragBehavior, Int) -> Void
@@ -372,7 +360,6 @@ struct TimelineInteractionCallbacks {
     let onFinishSubtitleSelectionMove: (SubtitleSegmentSelectionActionState, Int) -> Void
     let onBeginSubtitleSegmentMove: (UUID) -> Void
     let onFinishSubtitleSegmentMove: (UUID, Int) -> Void
-    let onAssignNextSpeaker: (UUID) -> Void
     let onJumpToTimelineMarker: (TimelineMarker) -> Void
     let onScrubToFrame: (Int, Bool) -> Void
     let onTogglePlaybackNormal: () -> Void
@@ -396,7 +383,6 @@ struct TimelineInteractionCallbacks {
         NLEMulticlipTimelinePlanner.ClipAdjustmentDirection,
         Int
     ) -> Bool
-    let onCloseSelectedNLEClipPreviousGap: (String) -> Bool
     let onRequestNLEClipMergeProposal: (
         NLEMulticlipTimelinePlanner.ClipAdjustmentEdge,
         Int?
@@ -408,25 +394,13 @@ struct TimelineInteractionCallbacks {
     let onTimelineInteractionAnchorFrame: () -> Int
     let onKeyboardNavigationTouchBegan: () -> Void
     let onKeyboardNavigationTouchEnded: () -> Void
-    let onKeyboardNavigationEnter: () -> Void
     let onKeyboardNavigationMoveUp: () -> Void
     let onKeyboardNavigationMoveDown: () -> Void
     let onKeyboardNavigationMoveLeft: () -> Void
     let onKeyboardNavigationMoveRight: () -> Void
     let onKeyboardEscapePressed: () -> Void
     var onKeyboardReturnCommit: () -> Void = {}
-    let onTogglePortraitKeyboardPosition: () -> Void
-    let onOpenVideoFromVoicePanel: () -> Void
-    let onMarkVoiceInputBoundaryStart: () -> Void
-    let onStartVoiceInputLiveVADPanel: () -> Void
-    let onStartVoiceInputLiveVADCapture: () -> Void
-    let onStopVoiceInputLiveVADCapture: () -> Void
-    let onStartVoiceScriptAuthoringFromPanel: () -> Void
-    let onCreateTemporaryVoiceInputSegment: () -> Void
-    let onStartVoiceInputSpeechSession: () -> Void
-    let onStopVoiceInputSpeechSession: () -> Void
     let onConfirmVoiceInputSpeechSession: () -> Void
-    let onCancelVoiceInputPanels: () -> Void
     let onPlayheadSnapChanged: (Bool) -> Void
     /// Owner 07-29: commits the control column (zoom widget + special buttons)
     /// to the swiped side. Defaulted so existing construction sites — including

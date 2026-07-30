@@ -297,8 +297,7 @@ final class TimelineRenderClockInstanceLifecycleTests: XCTestCase {
             videoState: .empty,
             zoomState: .constant(TimelineZoomState()),
             viewportState: .constant(TimelineViewportState()),
-            followsPlaybackCentered: false,
-            circleY: 0
+            followsPlaybackCentered: false
         ) { _, _ in
             EmptyView()
         }
@@ -348,7 +347,6 @@ final class TimelineRenderClockInstanceLifecycleTests: XCTestCase {
             requestNLEClipBoundaryDelete: { _ in },
             requestSubtitleDelete: { _ in },
             requestSilenceDelete: { _ in },
-            requestSubtitleTimingAlignment: {},
             onSliceDragOffsetChanged: { _ in },
             onRequestFrameJump: {}
         )

@@ -120,14 +120,6 @@ struct TouchWidgetEditPopupLayer: View {
     let onConfirmNLEClipMerge: () -> Void
     let onConfirmDeleteNLEClipMergeProposal: () -> Void
 
-    var isPresented: Bool {
-        subtitleSplitDraft != nil
-            || subtitleMergeProposal != nil
-            || subtitleSelectionActionState != nil
-            || playheadSliceActionState != nil
-            || nleClipMergeProposal != nil
-    }
-
     var body: some View {
         if let draft = subtitleSplitDraft {
             TouchWidgetPopupContainer(

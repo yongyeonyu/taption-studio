@@ -83,21 +83,6 @@ final class WordCorrectionNoteEditorViewModel: ObservableObject {
         dismissSuggestionKey(rule)
     }
 
-    func exportJSON() -> Data? {
-        try? note.exportedJSON()
-    }
-
-    func importJSON(_ data: Data) {
-        do {
-            note = try store.importMerging(from: data)
-            rules = note.rules
-            lastMessage = "Import complete (\(note.rules.count) rules)."
-            refreshSuggestions()
-        } catch {
-            lastMessage = "Import failed — invalid format."
-        }
-    }
-
     @discardableResult
     private func persist() -> Bool {
         do {

@@ -92,7 +92,6 @@ struct ContentView: View {
     private var helpScreenCover: some View {
         HelpScreenView(
             language: currentAppLanguage,
-            isPremiumActive: PaidPublicReleasePolicy.isPaidUpfrontApp,
             isBetaMode: model.surfaceMode == .beta
         ) {
             isHelpPresented = false
@@ -804,12 +803,6 @@ struct ContentView: View {
             onDeleteWhisperRecognitionModel: {
                 model.deleteSelectedWhisperRecognitionModel()
             },
-            onDownloadWhisperRecognitionSTT2TurboModel: {
-                model.downloadWhisperRecognitionSTT2TurboModel()
-            },
-            onDeleteWhisperRecognitionSTT2TurboModel: {
-                model.deleteWhisperRecognitionSTT2TurboModel()
-            },
             onDownloadWhisperRecognitionModelID: { modelID in
                 model.downloadWhisperRecognitionModel(modelID)
             },
@@ -818,9 +811,6 @@ struct ContentView: View {
             },
             onDeleteWhisperRecognitionModelID: { modelID in
                 model.deleteWhisperRecognitionModel(modelID)
-            },
-            onToggleWhisperRecognitionSTT2Candidate: { enabled in
-                model.setWhisperRecognitionSTT2CandidateEnabled(enabled)
             },
             onToggleWhisperRecognitionSTT2FullComparison: { enabled in
                 model.setWhisperRecognitionSTT2FullComparisonEnabled(enabled)
@@ -872,9 +862,6 @@ struct ContentView: View {
             onSelectSubtitleWithPlayhead: { segmentID, preferredFrame in
                 model.selectSubtitleAndSyncPlayback(segmentID, preferredFrame: preferredFrame)
             },
-            onAssignNextSpeaker: { segmentID, lineIndex, lineCount in
-                model.assignNextSpeaker(to: segmentID, lineIndex: lineIndex, lineCount: lineCount)
-            },
             onEditSubtitleText: { segmentID, newText in
                 model.updateSubtitleText(for: segmentID, to: newText)
             },
@@ -888,9 +875,6 @@ struct ContentView: View {
             },
             onReorderSubtitleRow: { movingID, targetID in
                 model.reorderSubtitleEditorRow(movingID: movingID, targetID: targetID)
-            },
-            onAddSubtitleRow: {
-                model.addSubtitleRow()
             },
             onDeleteSubtitleRow: { segmentID in
                 model.deleteSubtitleRow(for: segmentID)
@@ -1004,7 +988,6 @@ struct ContentView: View {
             onStepForwardFrame: { model.stepFrame(1) },
             onStepFrames: { steps in model.stepFrame(steps) },
             onJumpForward: { model.jumpToNextBoundary() },
-            onJumpToSelectedClipEdge: { edge in model.jumpToSelectedNLEClipEdge(edge) },
             onSeekZero: { model.seekZero() },
             onPreviewFrameJump: { frame in model.previewFrameJump(to: frame) },
             onCancelPreviewedFrameJump: { frame in model.rollbackPreviewedFrameJump(to: frame) },
@@ -1133,9 +1116,6 @@ struct ContentView: View {
             },
             latestEditorInterfaceSettings: { model.editorInterfaceSettings },
             onTogglePlayheadSliceAction: { model.togglePlayheadSliceAction() },
-            onRefreshEditorInterfaceUserSettings: {
-                model.refreshEditorInterfaceUserSettingsForSettingsEntry()
-            },
             onLoadEditorInterfaceUserSettings: {
                 model.loadEditorInterfaceUserSettingsFromSavedDefault()
             },

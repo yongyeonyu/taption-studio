@@ -159,7 +159,7 @@ struct ChapterMenuDiscoverabilityTests {
         // overflow menu. Owner asked for 음성 오른쪽 on both.
         for (start, end) in [
             ("struct PhoneVideoOverlayMainMenuButton: View {", "private func text(_ source: String"),
-            ("private var overflowMenuButton: some View {", "private func sttRecognitionMenuButton(")
+            ("private var overflowMenuButton: some View {", "private var footerExitButton: some View {")
         ] {
             let slice = try sourceSlice(in: source, from: start, to: end)
             let voice = try #require(slice.range(of: "AppUIStrings.voiceMenuTitle"), Comment(rawValue: start))

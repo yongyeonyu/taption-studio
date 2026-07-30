@@ -12,7 +12,6 @@ struct KeyboardConfig {
     let forceSubtitleSplitPopup: Bool
     let forceSilencePlayheadAddPopup: Bool
     let forceSubtitleMergePopup: Bool
-    let forceNLEMulticlipFixture: Bool
     let forceNLEClipMergePopup: Bool
     let forceSegmentLongPressMergePopup: Bool
     let forceSegmentSelectionPopup: Bool
@@ -38,7 +37,6 @@ struct KeyboardConfig {
         self.forceSubtitleSplitPopup = KeyboardConfig.boolFlag("AISS_FORCE_SUBTITLE_SPLIT_POPUP", in: env)
         self.forceSilencePlayheadAddPopup = KeyboardConfig.boolFlag("AISS_FORCE_SILENCE_PLAYHEAD_ADD_POPUP", in: env)
         self.forceSubtitleMergePopup = KeyboardConfig.boolFlag("AISS_FORCE_SUBTITLE_MERGE_POPUP", in: env)
-        self.forceNLEMulticlipFixture = KeyboardConfig.boolFlag("AISS_FORCE_NLE_MULTICLIP_FIXTURE", in: env)
         self.forceNLEClipMergePopup = KeyboardConfig.boolFlag("AISS_FORCE_NLE_CLIP_MERGE_POPUP", in: env)
         self.forceSegmentLongPressMergePopup = KeyboardConfig.boolFlag("AISS_FORCE_SEGMENT_LONG_PRESS_MERGE_POPUP", in: env)
         self.forceSegmentSelectionPopup = KeyboardConfig.boolFlag("AISS_FORCE_SEGMENT_SELECTION_POPUP", in: env)

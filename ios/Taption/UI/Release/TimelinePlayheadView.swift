@@ -12,7 +12,7 @@ struct PlayheadWidgetWidthPreferenceKey: PreferenceKey {
 struct PlayheadSubtitleMeasurementPolicy {
     static let fallbackWidth: CGFloat = 240
 
-    static func acceptsWidthMeasurement(_ width: CGFloat, isPlaying: Bool) -> Bool {
+    static func acceptsWidthMeasurement(_ width: CGFloat) -> Bool {
         width.isFinite && width > 0
     }
 }
@@ -51,19 +51,6 @@ struct PlayheadUnifiedOverlayPlacement: Equatable {
 }
 
 struct PlayheadPlacementTransactionDiagnostics: Equatable {
-    static let zero = PlayheadPlacementTransactionDiagnostics(
-        lineX: 0,
-        handleCenterX: 0,
-        handleCenterY: 0,
-        gripCenterX: 0,
-        gripCenterY: 0,
-        gripRestingCenterY: 0,
-        handleTouchCenterY: 0,
-        expectedRailMinY: 0,
-        expectedRailMaxY: 0,
-        dragIntent: "unknown"
-    )
-
     let lineX: CGFloat
     let handleCenterX: CGFloat
     let handleCenterY: CGFloat
@@ -427,7 +414,7 @@ struct PlayheadSubtitleWidget: View {
                 }
             }
             .onPreferenceChange(PlayheadWidgetWidthPreferenceKey.self) { width in
-                if PlayheadSubtitleMeasurementPolicy.acceptsWidthMeasurement(width, isPlaying: isPlaying) {
+                if PlayheadSubtitleMeasurementPolicy.acceptsWidthMeasurement(width) {
                     onWidthMeasured(width)
                 }
             }
@@ -721,18 +708,12 @@ struct PlayheadUnifiedOverlayView: View {
 // TimelineViewportPlayheadView (웨이브폼 영역에서 플레이헤드 마커 + 라인 + 프리뷰 팝업 렌더링)
 struct TimelineViewportPlayheadView: View {
     let xPosition: CGFloat
-    let circleY: CGFloat
-    let showsMarker: Bool
     let showsLine: Bool
     let lineEndY: CGFloat?
     let lineOpacity: CGFloat
     let visualState: PlayheadVisualState
     let isPlayheadSnapped: Bool
     let whiteModeEnabled: Bool
-    
-    // 신규 추가: 시간/프레임 및 실시간 자막 프리뷰 연동을 위한 프로퍼티
-    let videoState: VideoPresentationState
-    let activeSubtitleText: String
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
     /// Help-screenshot force-state seam. DEBUG + internal-channel gated so release
@@ -789,7 +770,6 @@ struct PlayheadInteractiveSliceOverlay: View {
     let clipTopY: CGFloat
     let clipBottomY: CGFloat
     let segmentTopY: CGFloat
-    let segmentKnobCenterY: CGFloat
     let segmentBlockHeight: CGFloat
     let subtitleBottomY: CGFloat
     let externalSliceDragOffsetY: CGFloat

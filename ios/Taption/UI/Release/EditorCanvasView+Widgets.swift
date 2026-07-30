@@ -6,7 +6,6 @@ extension EditorCanvasView {
         waveformWidgetFrame: CGRect?,
         subtitleSegmentsWidgetFrame: CGRect?,
         bottomMenuWidgetFrame: CGRect?,
-        editorUIMode: EditorUIMode?,
         padLandscapeLayout: EditorPadLandscapeLayout?,
         topReservedHeight: CGFloat,
         containerHeight: CGFloat
@@ -118,9 +117,6 @@ extension EditorCanvasView {
                         guard !isPlayheadOnSegmentBoundary(playheadFrame, segment: silence) else { return }
                         onDeleteSilenceSegment(silence)
                     },
-                    requestSubtitleTimingAlignment: {
-                        requestTrackpadTabTiming(source: "playhead_handle_single_finger_slice")
-                    },
                     onSliceDragOffsetChanged: { offset in
                         updateTrackpadSliceVisualOffset(offset)
                     },
@@ -154,7 +150,6 @@ extension EditorCanvasView {
         for kind: EditorWidgetKind,
         editorUIMode: EditorUIMode?,
         padLandscapeLayout: EditorPadLandscapeLayout?,
-        specs: [EditorWidgetSpec],
         renderedSpecs: [EditorWidgetSpec],
         topReservedHeight: CGFloat,
         containerHeight: CGFloat
@@ -166,7 +161,6 @@ extension EditorCanvasView {
                     for: kind,
                     editorUIMode: editorUIMode,
                     padLandscapeLayout: padLandscapeLayout,
-                    specs: specs,
                     renderedSpecs: renderedSpecs,
                     topReservedHeight: topReservedHeight,
                     containerHeight: containerHeight
@@ -190,7 +184,6 @@ extension EditorCanvasView {
                     for: kind,
                     editorUIMode: editorUIMode,
                     padLandscapeLayout: padLandscapeLayout,
-                    specs: specs,
                     renderedSpecs: renderedSpecs,
                     topReservedHeight: topReservedHeight,
                     containerHeight: containerHeight,
@@ -208,7 +201,6 @@ extension EditorCanvasView {
                 for: kind,
                 editorUIMode: editorUIMode,
                 padLandscapeLayout: padLandscapeLayout,
-                specs: specs,
                 renderedSpecs: renderedSpecs,
                 topReservedHeight: topReservedHeight,
                 containerHeight: containerHeight
@@ -221,7 +213,6 @@ extension EditorCanvasView {
         for kind: EditorWidgetKind,
         editorUIMode: EditorUIMode?,
         padLandscapeLayout: EditorPadLandscapeLayout?,
-        specs: [EditorWidgetSpec],
         renderedSpecs: [EditorWidgetSpec],
         topReservedHeight: CGFloat,
         containerHeight: CGFloat,
@@ -231,7 +222,6 @@ extension EditorCanvasView {
         case .subtitleEditor:
             subtitleEditorWidgetView(
                 editorUIMode: editorUIMode,
-                padLandscapeLayout: padLandscapeLayout,
                 topReservedHeight: topReservedHeight,
                 timelineEditingGateOverride: timelineEditingGateOverride
             )

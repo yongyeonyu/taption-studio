@@ -72,13 +72,11 @@ struct EditorSettingsPopupView: View {
     /// Owner forget button for 화자학습. Defaulted so existing call sites that do
     /// not surface the action keep compiling.
     var onResetLearnedSpeakerProfiles: () -> Void = {}
-    let waveformSpeechRegionLoadState: WaveformSpeechRegionLoadState
     let initialCategory: SettingsCategory
     let onChange: (EditorInterfaceSettings) -> Void
     /// Call-time read of the model's settings (stale-prop immunity for
     /// save/dismiss). nil falls back to the view prop.
     var latestSettings: (() -> EditorInterfaceSettings)? = nil
-    let onRefreshUserDefault: () -> Void
     let onLoadUserDefault: () -> Void
     let onSaveUserDefault: (EditorInterfaceSettings) -> Void
     let onRequestPremiumFeature: (PremiumFeature) -> Void

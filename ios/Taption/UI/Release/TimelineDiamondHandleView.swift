@@ -22,34 +22,6 @@ struct DiamondGuideLineView: View {
     }
 }
 
-struct SubtitleBoundaryArrowView: View {
-    let edge: SubtitleBoundaryEdge
-
-    var body: some View {
-        SubtitleBoundaryArrowShape(edge: edge)
-            .fill(
-                (
-                    EditorAccentThemeRuntime.currentTheme.prefersLightAppearance
-                        ? Color.black
-                        : Color.white
-                ).opacity(0.56)
-            )
-            .overlay(
-                SubtitleBoundaryArrowShape(edge: edge)
-                    .stroke(
-                        (
-                            EditorAccentThemeRuntime.currentTheme.prefersLightAppearance
-                                ? Color.white
-                                : Color.black
-                        ).opacity(0.92),
-                        lineWidth: 1
-                    )
-            )
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
-}
-
 struct SubtitleBoundaryArrowHandleView: View {
     let segmentID: UUID
     let edge: SubtitleBoundaryEdge
@@ -353,7 +325,6 @@ struct SubtitleBoundaryArrowHandleView: View {
 
     private func resetInteractionState() {
         let shouldLogReset = BoundaryHandleLifecycleDiagnosticsPolicy.shouldLogReset(
-            isPlaying: isPlaying,
             hadInteractionState: hasActiveInteractionState
         )
         longPressWorkItem?.cancel()
@@ -726,7 +697,6 @@ struct DiamondHandleView: View {
 
     private func resetInteractionState() {
         let shouldLogReset = BoundaryHandleLifecycleDiagnosticsPolicy.shouldLogReset(
-            isPlaying: isPlaying,
             hadInteractionState: hasActiveInteractionState
         )
         dragTouchOffsetX = nil
@@ -875,7 +845,7 @@ nonisolated enum BoundaryHandleLifecycleDiagnosticsPolicy {
     /// (94-100 per millisecond) in the 01.00.71 owner log, freezing the main
     /// thread (edit-mode lag) and terminating the app mid-drag. State-free
     /// resets carry no diagnostic value; every meaningful reset still logs.
-    static func shouldLogReset(isPlaying: Bool, hadInteractionState: Bool) -> Bool {
+    static func shouldLogReset(hadInteractionState: Bool) -> Bool {
         hadInteractionState
     }
 }

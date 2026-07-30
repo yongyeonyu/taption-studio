@@ -37,9 +37,6 @@ extension EditorFrameLayout {
     // the control rail — it only guarantees enough room for the full width.
     nonisolated static let landscapeEditingMainPlaybackHalfWidth: CGFloat = 20
     nonisolated static let landscapeEditingMainPlaybackMaxY: CGFloat = 18
-    nonisolated static let landscapeEditingVideoCompactWidthThreshold: CGFloat = 520
-    nonisolated static let landscapeEditingMinimumVideoHeight: CGFloat = 44
-    nonisolated static let landscapeEditingMinimumSubtitleEditorHeight: CGFloat = 96
 
     // With the redundant edit-mode top band removed, the timeline starts at
     // the safe-area content top. Its global-canvas bottom leaves the remaining
@@ -92,17 +89,6 @@ extension EditorFrameLayout {
             max(1, scaled),
             max(1, timelineStackHeight - LandscapeEditingTimelineStackHeightPolicy.minimumSubtitleTrackHeight)
         )
-    }
-
-    /// The percent-space approximation of the waveform-bottom line, retained only
-    /// to seed the initial `videoPlayer`/`specialButtons`/`zoomWidget` percent
-    /// rects. The final frames are re-anchored in `landscapeEditing(...)` to the
-    /// exact pixel line above, so this approximation never reaches the rendered
-    /// video-widget bottom.
-    nonisolated static var landscapeEditingSegmentStripTopY: CGFloat {
-        landscapeEditingTimelineTopY
-            - landscapeEditingWaveformHeightFraction
-                * (landscapeEditingTimelineTopY - landscapeEditingTimelineBottomY)
     }
 
     // Owner 2026-07-29 spec 1: the edit-mode subtitle editor panel is gone. A
@@ -348,31 +334,6 @@ extension EditorFrameLayout {
         ]
     }
 
-    /// Sizes the left-anchored edit-mode video panel so the loaded source fills
-    /// the stage without a black letterbox or crop. Software-keyboard edit mode
-    /// hides the video top menu, so the complete panel height participates in
-    /// the source-aspect width.
-    nonisolated static func landscapeEditingAspectMatchedVideoStartX(
-        containerSize: CGSize,
-        frameTopY: CGFloat,
-        keyboardTopY: CGFloat,
-        sourceAspectRatio: CGFloat
-    ) -> CGFloat {
-        guard containerSize.width.isFinite,
-              containerSize.width > 1,
-              sourceAspectRatio.isFinite,
-              sourceAspectRatio > 0 else {
-            return landscapeEditingDefaultVideoStartX
-        }
-        let frameHeight = max(1, keyboardTopY - frameTopY)
-        let timelineBottomY = keyboardTopY
-            - (landscapeEditingTimelineBottomY / 100) * frameHeight
-        let panelHeight = max(1, timelineBottomY - frameTopY)
-        let panelWidth = panelHeight * sourceAspectRatio
-        let trailingEdgeX = -50 + (panelWidth / containerSize.width) * 100
-        return clampedLandscapeEditingVideoStartX(trailingEdgeX)
-    }
-
     nonisolated static func clampedLandscapeEditingVideoStartX(_ value: CGFloat) -> CGFloat {
         clampedLandscapeEditingVideoStartX(
             value,
@@ -410,45 +371,10 @@ extension EditorFrameLayout {
     /// the rendered transport cannot disagree.
     nonisolated static let landscapeEditingMainPlaybackReservedWidth: CGFloat = 646 * 0.7
 
-    nonisolated static func clampedLandscapeEditingVideoBottomY(
-        _ value: CGFloat,
-        frameTopY: CGFloat,
-        keyboardTopY: CGFloat
-    ) -> CGFloat {
-        let maximumBottomY = max(
-            frameTopY + 1,
-            keyboardTopY - landscapeEditingMinimumSubtitleEditorHeight
-        )
-        let minimumBottomY = min(
-            maximumBottomY,
-            frameTopY + landscapeEditingMinimumVideoHeight
-        )
-        return min(max(value, minimumBottomY), maximumBottomY)
-    }
-
     nonisolated static func landscapeEditingVideoStartX(
         from layout: EditorPadLandscapeLayout
     ) -> CGFloat {
         landscapeEditingDefaultVideoStartX
-    }
-
-    nonisolated static func padLandscapePreference(
-        forLandscapeEditingVideoStartX videoStartX: CGFloat,
-        layout: EditorPadLandscapeLayout
-    ) -> EditorWidgetLayoutPreference {
-        let clampedVideoStartX = clampedLandscapeEditingVideoStartX(videoStartX)
-        let deltaPercent = clampedVideoStartX - landscapeEditingDefaultVideoStartX
-        let targetVideoPlayerMinX = defaultPadLandscapeVideoPlayerMinX(for: layout)
-            + (deltaPercent / 100) * layout.canvasSize.width
-        let targetSubtitleWidth = targetVideoPlayerMinX - layout.topHorizontalInset - layout.splitHandleReservedWidth
-        let clampedSubtitleWidth = min(
-            max(targetSubtitleWidth, layout.minSubtitleWidth),
-            layout.maxSubtitleWidth
-        )
-        return EditorWidgetLayoutPreference(
-            subtitleWidthFraction: Double(clampedSubtitleWidth / max(1, layout.topContentWidth)),
-            topHeightFraction: layout.preference.topHeightFraction
-        )
     }
 
     nonisolated static func landscapeEditingVisibleKeyboardHeight(
@@ -464,13 +390,4 @@ extension EditorFrameLayout {
         #endif
     }
 
-    private nonisolated static func defaultPadLandscapeVideoPlayerMinX(
-        for layout: EditorPadLandscapeLayout
-    ) -> CGFloat {
-        let defaultSubtitleWidth = min(
-            max(layout.topContentWidth * 0.60, layout.minSubtitleWidth),
-            layout.maxSubtitleWidth
-        )
-        return layout.topHorizontalInset + defaultSubtitleWidth + layout.splitHandleReservedWidth
-    }
 }

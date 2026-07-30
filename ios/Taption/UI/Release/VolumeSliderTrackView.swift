@@ -10,7 +10,6 @@ import UIKit
 
 final class VolumeSliderTrackUIView: UIView {
     var trackHeight: CGFloat = 180
-    var horizontalPadding: CGFloat = 10
     var verticalPadding: CGFloat = 6
 
     /// 현재 볼륨 (0~1). 외부에서 읽기용.
@@ -42,7 +41,7 @@ final class VolumeSliderTrackUIView: UIView {
         isUserInteractionEnabled = true
     }
 
-    func setVolume(_ volume: Float, animated: Bool = false) {
+    func setVolume(_ volume: Float) {
         currentVolume = min(1, max(0, volume))
     }
 
@@ -282,7 +281,6 @@ extension VolumeSliderTrackUIView: UIGestureRecognizerDelegate {
 struct VolumeSliderTrackRepresentable: UIViewRepresentable {
     @Binding var volume: Float
     let trackHeight: CGFloat
-    let horizontalPadding: CGFloat
     let verticalPadding: CGFloat
     var onDragBegan: () -> Void
     var onDragEnded: (Float) -> Void
@@ -290,7 +288,6 @@ struct VolumeSliderTrackRepresentable: UIViewRepresentable {
     func makeUIView(context: Context) -> VolumeSliderTrackUIView {
         let view = VolumeSliderTrackUIView()
         view.trackHeight = trackHeight
-        view.horizontalPadding = horizontalPadding
         view.verticalPadding = verticalPadding
         view.setVolume(volume)
         view.onVolumeChanged = { newVolume in

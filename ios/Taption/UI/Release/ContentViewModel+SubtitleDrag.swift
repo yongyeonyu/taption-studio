@@ -447,10 +447,6 @@ extension ContentViewModel {
         return nil
     }
 
-    func subtitleBoundaryDragSource(segmentID: UUID, edge: SubtitleBoundaryEdge) -> [SubtitleSegment] {
-        subtitleBoundaryDragSource(segmentID: segmentID, edge: edge, behavior: .pairedBoundary)
-    }
-
     func subtitleBoundaryDragSource(
         segmentID: UUID,
         edge: SubtitleBoundaryEdge,
@@ -565,24 +561,6 @@ extension ContentViewModel {
             moveContext: moveContext
         ))
         return source
-    }
-
-    func movedSubtitleRows(
-        from source: [SubtitleSegment],
-        segmentID: UUID,
-        targetStartFrame: Int
-    ) -> [SubtitleSegment] {
-        let useWholeSegmentMoveMagnets = editorInterfaceSettings.enableMagnetSnapping
-        return SubtitleBoundaryAdjustment.movedRows(
-            from: source,
-            segmentID: segmentID,
-            targetStartFrame: targetStartFrame,
-            fps: videoState.normalizedFPS,
-            totalFrames: subtitleSegmentMoveTotalFrames(from: source, segmentID: segmentID),
-            context: timelineDragSession?.segmentMove?.moveContext,
-            enableMagnetSnapping: useWholeSegmentMoveMagnets,
-            magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep
-        )
     }
 
     func finishedSubtitleSegmentMoveRows(
@@ -1219,8 +1197,6 @@ private extension ContentViewModel {
         lookupContext: SubtitleBoundaryDragContext
     ) -> TabTimingTarget? {
         if let attachedTarget = closestAttachedTabTimingTarget(
-            rows: rows,
-            ranges: ranges,
             playheadFrame: playheadFrame,
             fps: fps,
             lookupContext: lookupContext
@@ -1249,7 +1225,6 @@ private extension ContentViewModel {
 
         return nearestSegmentTabTimingTarget(
             rows: rows,
-            ranges: ranges,
             playheadFrame: playheadFrame,
             fps: fps,
             lookupContext: lookupContext
@@ -1257,8 +1232,6 @@ private extension ContentViewModel {
     }
 
     static func closestAttachedTabTimingTarget(
-        rows: [SubtitleSegment],
-        ranges: [UUID: SubtitleBoundaryFrameRange],
         playheadFrame: Int,
         fps: Double,
         lookupContext: SubtitleBoundaryDragContext
@@ -1388,7 +1361,6 @@ private extension ContentViewModel {
 
     static func nearestSegmentTabTimingTarget(
         rows: [SubtitleSegment],
-        ranges: [UUID: SubtitleBoundaryFrameRange],
         playheadFrame: Int,
         fps: Double,
         lookupContext: SubtitleBoundaryDragContext

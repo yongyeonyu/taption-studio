@@ -26,27 +26,6 @@ enum ProductFeature: String, CaseIterable, Sendable {
 typealias PremiumFeature = ProductFeature
 
 extension ProductFeature {
-    var symbolName: String {
-        switch self {
-        case .speakerSettings:
-            return "person.crop.circle.badge.plus"
-        case .speechRecognition:
-            return "waveform.and.mic"
-        case .subtitleVideoExport:
-            return "film.stack"
-        case .videoWithSubtitlesExport:
-            return "film"
-        case .finalCutProjectExport:
-            return "square.and.arrow.up.on.square"
-        case .lumaTools:
-            return "square.stack.3d.up"
-        case .customFontImport:
-            return "textformat"
-        default:
-            return "questionmark.circle"
-        }
-    }
-
     var accessibilityIdentifier: String {
         "popup.premium.\(rawValue)"
     }

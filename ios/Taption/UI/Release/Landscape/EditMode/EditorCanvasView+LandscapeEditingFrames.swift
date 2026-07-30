@@ -38,33 +38,6 @@ nonisolated enum LandscapeEditingMainPlaybackFrameHealthPolicy {
 }
 
 extension EditorCanvasView {
-    func syncPadLandscapePreferenceFromLandscapeEditingVideoStartX(
-        _ videoStartX: CGFloat?,
-        padLandscapeLayout: EditorPadLandscapeLayout?,
-        editorUIMode: EditorUIMode?
-    ) {
-        guard editorUIMode == .landscapeEditing,
-              KeyboardConfig.shared.forcedEditorLayoutPreference == nil,
-              let padLandscapeLayout else {
-            return
-        }
-        let resolvedVideoStartX = videoStartX
-            ?? EditorFrameLayout.landscapeEditingVideoStartX(from: padLandscapeLayout)
-        let mappedPreference = EditorFrameLayout.padLandscapePreference(
-            forLandscapeEditingVideoStartX: resolvedVideoStartX,
-            layout: padLandscapeLayout
-        )
-        let currentPreference = activeEditorLayoutPreference ?? padLandscapeLayout.preference
-        guard abs(currentPreference.subtitleWidthFraction - mappedPreference.subtitleWidthFraction) > 0.0005 else {
-            return
-        }
-        var transaction = Transaction(animation: nil)
-        transaction.disablesAnimations = true
-        withTransaction(transaction) {
-            activeEditorLayoutPreference = mappedPreference
-        }
-    }
-
     func clearLandscapeEditingVideoStartXIfNeeded(
         previousMode: EditorUIMode?,
         currentMode: EditorUIMode?
@@ -86,7 +59,6 @@ extension EditorCanvasView {
     @ViewBuilder
     func landscapeEditingFrameSurface(
         layout: EditorFrameLayout,
-        specs: [EditorWidgetSpec],
         containerHeight: CGFloat,
         timelineStackHeights: LandscapeEditingTimelineStackHeightPolicy.Heights? = nil
     ) -> some View {
@@ -150,8 +122,7 @@ extension EditorCanvasView {
                             onMergeWithPrevious: { segmentID in
                                 mergeSubtitleWithPreviousFromOverlay(segmentID: segmentID)
                             },
-                            onEscapePressed: callbacks.onKeyboardEscapePressed,
-                            onReturnCommit: callbacks.onKeyboardReturnCommit
+                            onEscapePressed: callbacks.onKeyboardEscapePressed
                         )
                         // Spec 10 budget: skip the body entirely unless the
                         // resolved window identity actually changed.
@@ -175,7 +146,6 @@ extension EditorCanvasView {
                         for: .videoPlayer,
                         editorUIMode: .landscapeEditing,
                         padLandscapeLayout: nil,
-                        specs: specs,
                         renderedSpecs: renderedSpecs,
                         topReservedHeight: 0,
                         containerHeight: containerHeight
@@ -205,7 +175,6 @@ extension EditorCanvasView {
                 waveformWidgetFrame: renderedSpecs.first(where: { $0.kind == .waveform })?.frame,
                 subtitleSegmentsWidgetFrame: renderedSpecs.first(where: { $0.kind == .subtitleSegments })?.frame,
                 bottomMenuWidgetFrame: layout.slot(for: .mainPlayback)?.frame,
-                editorUIMode: .landscapeEditing,
                 padLandscapeLayout: nil,
                 topReservedHeight: 0,
                 containerHeight: containerHeight
@@ -303,13 +272,10 @@ extension EditorCanvasView {
             VStack(alignment: .leading, spacing: 0) {
                 WaveformPanelView(
                     presentationStore: waveformPresentationStore,
-                    speechRegionLoadState: waveformSpeechRegionLoadState,
-                    speechRegionDisplayProgress: waveformSpeechRegionDisplayProgress,
                     speechRanges: waveformSpeechRanges,
                     isPlayheadSnapped: isPlayheadSnapped,
                     videoState: videoState,
                     timelineTotalFrames: timelineTotalFrames,
-                    timelineDuration: timelineDuration,
                     isPlaying: isPlaying,
                     followsPlaybackCentered: isPlaying,
                     followsPlayheadClipHighlightDuringPlayback:
@@ -331,7 +297,6 @@ extension EditorCanvasView {
                     playTimePublisher: playTimePublisher,
                     canonicalLaneViewportWidth: canonicalLaneViewportWidth,
                     verticalScale: 1,
-                    sliceEditTarget: timelineSliceEditTarget,
                     onClipSliceEditTargetActivated: {
                         activateClipSliceEditTarget(source: "nle_clip_strip")
                     },
@@ -355,18 +320,7 @@ extension EditorCanvasView {
                 SubtitleSegmentsPanelView(
                     context: context,
                     callbacks: callbacks,
-                    canonicalLaneViewportWidth: canonicalLaneViewportWidth,
-                    whisperMenuState: whisperRecognitionMenuState,
-                    onSelectWhisperModel: onSelectWhisperRecognitionModel,
-                    onDownloadWhisperModel: onDownloadWhisperRecognitionModel,
-                    onUpdateWhisperModel: onUpdateWhisperRecognitionModel,
-                    onDeleteWhisperModel: onDeleteWhisperRecognitionModel,
-                    onDownloadWhisperSTT2TurboModel: onDownloadWhisperRecognitionSTT2TurboModel,
-                    onDeleteWhisperSTT2TurboModel: onDeleteWhisperRecognitionSTT2TurboModel,
-                    onToggleWhisperSTT2Candidate: onToggleWhisperRecognitionSTT2Candidate,
-                    onToggleWhisperSTT2FullComparison: onToggleWhisperRecognitionSTT2FullComparison,
-                    onStartWhisperRecognition: onStartWhisperRecognition,
-                    onStopWhisperRecognition: onStopWhisperRecognition
+                    canonicalLaneViewportWidth: canonicalLaneViewportWidth
                 )
                 // The zoom/special rail now begins below this entire strip, so
                 // the subtitle-segment/global-canvas surface can reach the

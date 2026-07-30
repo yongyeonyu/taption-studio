@@ -4,7 +4,6 @@ import UIKit
 
 nonisolated struct WhisperMenuSTT2PostpassResult: Sendable {
     let laneStatus: WhisperRecognitionEnsembleLaneStatus
-    let runtimeStatus: String
     let fields: [String: AutomationLogValue]
 }
 
@@ -443,18 +442,6 @@ extension ContentViewModel {
         downloadWhisperRecognitionModel(whisperRecognitionMenuState.selectedModelID)
     }
 
-    func downloadWhisperRecognitionSTT2TurboModel() {
-        guard showsWhisperSTT2CandidateControls else {
-            rejectWhisperMenuAction(
-                "download_stt2_turbo",
-                modelID: .largeV3TurboSTT2,
-                reason: "internal_only"
-            )
-            return
-        }
-        downloadWhisperRecognitionModel(.largeV3TurboSTT2)
-    }
-
     func downloadWhisperRecognitionModel(_ modelID: WhisperRecognitionModelID) {
         guard canRunWhisperMenuModelOperation else { return }
         if let modelURL = installedWhisperMenuModelURL(for: modelID) {
@@ -605,19 +592,6 @@ extension ContentViewModel {
 
     func deleteSelectedWhisperRecognitionModel() {
         deleteWhisperRecognitionModel(whisperRecognitionMenuState.selectedModelID)
-    }
-
-    func deleteWhisperRecognitionSTT2TurboModel() {
-        guard showsWhisperSTT2CandidateControls else {
-            rejectWhisperMenuAction(
-                "delete_stt2_turbo",
-                modelID: .largeV3TurboSTT2,
-                reason: "internal_only"
-            )
-            return
-        }
-        setWhisperRecognitionSTT2CandidateEnabled(false)
-        deleteWhisperRecognitionModel(.largeV3TurboSTT2)
     }
 
     func deleteWhisperRecognitionModel(_ modelID: WhisperRecognitionModelID) {

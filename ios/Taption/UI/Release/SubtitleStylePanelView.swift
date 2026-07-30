@@ -12,8 +12,6 @@ struct SubtitleStylePopupView: View {
     let showsIconAlignment: Bool
     let isSubtitleVideoExportInProgress: Bool
     let subtitleVideoExportOperation: SubtitleVideoExportProgressOperation?
-    let onPurchase: () -> Void
-    let onRestore: () -> Void
     let onCancel: () -> Void
     let onRequestPremiumFeature: (PremiumFeature) -> Void
     let onExportSubtitleVideo: (SubtitleStyleSettings, SubtitleVideoExportWidthMode, Int?) -> Void
@@ -61,8 +59,6 @@ struct SubtitleStylePopupView: View {
         isSubtitleVideoExportInProgress: Bool = false,
         subtitleVideoExportOperation: SubtitleVideoExportProgressOperation? = nil,
         showsUHD: Bool? = nil,
-        onPurchase: @escaping () -> Void = {},
-        onRestore: @escaping () -> Void = {},
         onCancel: @escaping () -> Void,
         onRequestPremiumFeature: @escaping (PremiumFeature) -> Void = { _ in },
         onExportSubtitleVideo: @escaping (SubtitleStyleSettings, SubtitleVideoExportWidthMode, Int?) -> Void = { _, _, _ in },
@@ -89,8 +85,6 @@ struct SubtitleStylePopupView: View {
         self.showsIconAlignment = showsIconAlignment
         self.isSubtitleVideoExportInProgress = isSubtitleVideoExportInProgress
         self.subtitleVideoExportOperation = subtitleVideoExportOperation
-        self.onPurchase = onPurchase
-        self.onRestore = onRestore
         self.onCancel = onCancel
         self.onRequestPremiumFeature = onRequestPremiumFeature
         self.onExportSubtitleVideo = onExportSubtitleVideo

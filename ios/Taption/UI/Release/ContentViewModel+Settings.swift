@@ -338,31 +338,6 @@ extension ContentViewModel {
             )
         }
     
-        func refreshEditorInterfaceUserSettingsForSettingsEntry() {
-            guard let saved = editorInterfaceUserSettingsStore.loadSavedSettings(),
-                  saved != editorInterfaceSettings else {
-                return
-            }
-            let previousVADEnabled = editorInterfaceSettings.waveformVADEnabled
-            let previousVADNoiseSuppressionEnabled = editorInterfaceSettings.waveformVADNoiseSuppressionEnabled
-            let previousVADSettings = editorInterfaceSettings.effectiveWaveformVADSettings
-            let normalized = saved.normalized
-            editorInterfaceSettings = normalized
-            editorInterfaceSettingsStore.save(normalized)
-            if previousVADEnabled != normalized.waveformVADEnabled
-                || previousVADNoiseSuppressionEnabled != normalized.waveformVADNoiseSuppressionEnabled
-                || (
-                    normalized.waveformVADEnabled
-                    && previousVADSettings != normalized.effectiveWaveformVADSettings
-                ) {
-                reloadWaveformSpeechRegionsForCurrentMedia(reason: .settingsChange)
-            }
-            logAutomation(
-                "editor_settings_user_default_applied_on_entry",
-                fields: editorInterfaceSettingsAutomationFields(for: normalized, status: "ok")
-            )
-        }
-    
         func saveEditorInterfaceUserSettings(_ settings: EditorInterfaceSettings) {
             let normalized = settings.normalized
             do {

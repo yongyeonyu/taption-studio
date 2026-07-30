@@ -352,7 +352,6 @@ struct TimelinePlayheadOverlayView: View {
     let requestNLEClipBoundaryDelete: (Int) -> Void
     let requestSubtitleDelete: (UUID) -> Void
     let requestSilenceDelete: (SubtitleSegment) -> Void
-    let requestSubtitleTimingAlignment: () -> Void
     let onSliceDragOffsetChanged: (CGFloat) -> Void
     let onRequestFrameJump: () -> Void
     // Owner P5': knob long-press opens the playhead action popup (marker /
@@ -605,10 +604,7 @@ struct TimelinePlayheadOverlayView: View {
         positionFrame: Int,
         layout: PlayheadInteractiveSliceLayout
     ) -> some View {
-        let targets = playheadSliceTargets(
-            playheadFrame: positionFrame,
-            fps: videoState.normalizedFPS
-        )
+        let targets = playheadSliceTargets(playheadFrame: positionFrame)
         let clipTarget = playheadClipSliceTarget(playheadFrame: positionFrame)
         let beanAnchor = selectionBeanAnchor(targets: targets, clipTarget: clipTarget, playheadFrame: positionFrame)
         // Owner (07-18, log 00:59): boundary "delete" is heal-join only —
@@ -648,7 +644,6 @@ struct TimelinePlayheadOverlayView: View {
                 clipTopY: layout.clipTopY,
                 clipBottomY: layout.clipBottomY,
                 segmentTopY: layout.segmentTopY,
-                segmentKnobCenterY: layout.segmentKnobCenterY,
                 segmentBlockHeight: layout.segmentBlockHeight,
                 subtitleBottomY: layout.subtitleBottomY,
                 externalSliceDragOffsetY: geometricTrackpadSliceOffsetY(layout: layout),
@@ -933,8 +928,7 @@ struct TimelinePlayheadOverlayView: View {
     }
 
     private func playheadSliceTargets(
-        playheadFrame: Int,
-        fps: Double
+        playheadFrame: Int
     ) -> (slice: PlayheadSliceTarget?, silence: PlayheadSilenceTarget?)? {
         resolvedSubtitleIndex.targets(playheadFrame: playheadFrame)
     }

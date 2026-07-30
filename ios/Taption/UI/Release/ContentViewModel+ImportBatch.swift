@@ -125,11 +125,9 @@ extension ContentViewModel {
         let standaloneSubtitles: [URL]
 
         var videoCount: Int { videos.count }
-        var srtCount: Int { srts.count }
         var textCount: Int { textDocuments.count }
         // FCPXML projects count as project opens (same as `.aissproj`).
         var projectCount: Int { projectURLs.count + fcpxmlURLs.count + lumaProjectURLs.count }
-        var pairCount: Int { pairedVideoSubtitles.count }
         var hasMediaOrTextImports: Bool {
             !videos.isEmpty || !srts.isEmpty || !textDocuments.isEmpty
         }

@@ -17,13 +17,10 @@ struct WaveformPanelView: View {
 
     @Environment(\.appUILocalization) private var appUILocalization
     @ObservedObject var presentationStore: WaveformPresentationStore
-    let speechRegionLoadState: WaveformSpeechRegionLoadState
-    let speechRegionDisplayProgress: Double
     let speechRanges: [WaveformSpeechRange]
     let isPlayheadSnapped: Bool
     let videoState: VideoPresentationState
     let timelineTotalFrames: Int
-    let timelineDuration: TimeInterval
     let isPlaying: Bool
     let followsPlaybackCentered: Bool
     var followsPlayheadClipHighlightDuringPlayback = false
@@ -40,7 +37,6 @@ struct WaveformPanelView: View {
     /// this with a lane-local GeometryReader width in a composed editor stack.
     var canonicalLaneViewportWidth: CGFloat?
     var verticalScale: CGFloat = 1
-    var sliceEditTarget: TimelineSliceEditTarget = .clip
     var onClipSliceEditTargetActivated: () -> Void = {}
     var onClipSliceEditTargetFocusedAtFrame: (Int?) -> Void = { _ in }
     var nleTimelineClips: [AISSProjectMappedClip] = []
@@ -165,11 +161,6 @@ struct WaveformPanelView: View {
                     1,
                     proxy.size.height - rulerHeight - rulerDividerHeight
                 )
-                let waveformPlayheadCenterY = TimelineWaveformPlayheadMetrics.waveformHandleCenterY(
-                    canvasHeight: waveformPanelHeight,
-                    lineEndY: nil,
-                    verticalScale: verticalScale
-                ) + rulerHeight + rulerDividerHeight
                 let nleClipBlocks = nleClipStripBlockCache.blocks(
                     for: nleTimelineClips,
                     totalFrames: totalFrames,
@@ -317,7 +308,6 @@ struct WaveformPanelView: View {
                     viewportState: $viewportState,
                     followsPlaybackCentered: followsPlaybackCentered,
                     isActuallyPlaying: isPlaying,
-                    circleY: waveformPlayheadCenterY,
                     // One-finger navigation stays on the frame-exact scrub
                     // overlay below. The shared UIKit pinch recognizer must
                     // remain active across the ruler, waveform and clip rail
@@ -856,8 +846,6 @@ struct WaveformPanelView: View {
                         sourceName: videoState.sourceName,
                         isPlaying: isPlaying,
                         usesResidentStaticSurface: true,
-                        followsPlayheadClipHighlightDuringPlayback:
-                            followsPlayheadClipHighlightDuringPlayback,
                         playTimePublisher: playTimePublisher
                     )
                     .frame(width: renderWindow.width, height: waveformHeight)
@@ -877,8 +865,6 @@ struct WaveformPanelView: View {
                         sourceName: videoState.sourceName,
                         isPlaying: isPlaying,
                         usesResidentStaticSurface: false,
-                        followsPlayheadClipHighlightDuringPlayback:
-                            followsPlayheadClipHighlightDuringPlayback,
                         playTimePublisher: playTimePublisher
                     )
                     .frame(width: layout.viewportWidth, height: waveformHeight)
@@ -987,7 +973,6 @@ struct WaveformPanelView: View {
                 NLEClipStripView(
                     blocks: mergeDisplayGatedBlocks(blocks),
                     selectedAvailability: availability.selectedAvailability,
-                    moveAvailability: availability.moveAvailability,
                     totalFrames: resolvedTotalFrames,
                     layout: layout,
                     viewportState: $viewportState,
@@ -1688,15 +1673,8 @@ final class NLEClipAvailabilityCacheOwner: ObservableObject {
                 minimumFrameCount: minimumFrameCount
             )
         }
-        let moveAvailability = selectedClipID.flatMap { clipID in
-            NLEMulticlipTimelinePlanner.moveAvailability(
-                for: clipID,
-                in: clips
-            )
-        }
         let result = NLEClipAvailabilityCacheResult(
-            selectedAvailability: selectedAvailability,
-            moveAvailability: moveAvailability
+            selectedAvailability: selectedAvailability
         )
         cachedSignature = signature
         cachedAvailability = result
@@ -1714,12 +1692,10 @@ final class NLEClipAvailabilityCacheOwner: ObservableObject {
 
 nonisolated struct NLEClipAvailabilityCacheResult: Equatable, Sendable {
     static let empty = NLEClipAvailabilityCacheResult(
-        selectedAvailability: nil,
-        moveAvailability: nil
+        selectedAvailability: nil
     )
 
     let selectedAvailability: NLEMulticlipTimelinePlanner.ClipAdjustmentAvailability?
-    let moveAvailability: NLEMulticlipTimelinePlanner.ClipMoveAvailability?
 }
 
 private nonisolated struct NLEClipAvailabilityCacheSignature: Hashable, Sendable {
@@ -1892,7 +1868,6 @@ private struct WaveformPlaybackHighlightedDetailView: View {
     let sourceName: String
     let isPlaying: Bool
     let usesResidentStaticSurface: Bool
-    let followsPlayheadClipHighlightDuringPlayback: Bool
     let playTimePublisher: PassthroughSubject<(currentTime: TimeInterval, currentFrame: Int), Never>
 
     @State private var livePlaybackFrame: Int?

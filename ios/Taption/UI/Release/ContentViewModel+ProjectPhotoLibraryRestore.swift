@@ -17,7 +17,6 @@ extension ContentViewModel {
             .nilIfEmpty ?? AutomationLogger.pathTail(projectURL)
         let requestID = UUID()
         let traceContext = currentProjectOpenTraceContext()
-        photoLibraryProjectRestoreTraceContext = traceContext
         photoLibraryVideoLoadRequestID = requestID
         mediaOpenPreparationTask?.cancel()
         mediaOpenPreparationTask = nil
@@ -84,7 +83,6 @@ extension ContentViewModel {
         projectURL: URL,
         projectOpenTraceContext: ProjectOpenTraceContext?
     ) {
-        photoLibraryProjectRestoreTraceContext = projectOpenTraceContext
         playbackController.clear()
         player = nil
         setPlaybackActive(false)

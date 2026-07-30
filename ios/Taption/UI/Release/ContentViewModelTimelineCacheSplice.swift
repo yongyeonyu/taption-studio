@@ -887,7 +887,6 @@ extension ContentViewModel {
     /// simply leave the cache invalidated for the legacy full rebuild.
     @discardableResult
     func installTimelineTimingSpliceAfterCommit(
-        before: [SubtitleSegment],
         previousTimelineCache: TimelineCache?,
         editScript: TimelineSpliceEditScript
     ) -> Bool {

@@ -275,8 +275,8 @@ extension ContentViewModel {
     }
 
     /// Save-action entry that saves the current video/NLE project as the native
-    /// FCPXML (the default project format). Mirrors `saveCurrentLocalProjectForSaveAction`'s
-    /// post-save cleanup; `saveProjectAsFCPXML` already resets the save baseline.
+    /// FCPXML (the default project format). Applies the common post-save cleanup;
+    /// `saveProjectAsFCPXML` already resets the save baseline.
     @discardableResult
     func saveCurrentProjectAsFCPXMLForSaveAction(reason: String) async -> Bool {
         guard await saveProjectAsFCPXML(to: fcpxmlProjectSaveURL(), reason: reason) else {

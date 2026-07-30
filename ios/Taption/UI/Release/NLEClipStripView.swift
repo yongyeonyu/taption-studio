@@ -171,7 +171,6 @@ struct NLEClipStripView: View {
 
     let blocks: [NLEMulticlipTimelinePlanner.ClipStripBlock]
     let selectedAvailability: NLEMulticlipTimelinePlanner.ClipAdjustmentAvailability?
-    let moveAvailability: NLEMulticlipTimelinePlanner.ClipMoveAvailability?
     let totalFrames: Int
     let layout: TimelineViewportLayout
     @Binding var viewportState: TimelineViewportState
@@ -1969,7 +1968,6 @@ struct NLEClipCutBoundaryDeleteControl: UIViewRepresentable {
                 .resolvedColor(with: control.traitCollection),
             accessibilityIdentifier:
                 "button.nle_clip.delete_cut_boundary.\(seamFrame)",
-            seamFrame: seamFrame,
             isArmed: isArmed
         )
     }
@@ -2066,7 +2064,6 @@ final class NLEClipCutBoundaryDeleteUIKitControl: UIControl,
     private var trackingStartPoint: CGPoint?
     private var peakTrackingTravel: CGFloat = 0
     private var isArmedForDelete = true
-    private var seamFrame: Int?
 
     init(compensatesParentPinchScale: Bool) {
         self.compensatesParentPinchScale = compensatesParentPinchScale
@@ -2144,12 +2141,10 @@ final class NLEClipCutBoundaryDeleteUIKitControl: UIControl,
     func update(
         fillColor: UIColor,
         accessibilityIdentifier: String,
-        seamFrame: Int,
         isArmed: Bool = true
     ) {
         circleLayer.fillColor = fillColor.cgColor
         self.accessibilityIdentifier = accessibilityIdentifier
-        self.seamFrame = seamFrame
         // Disarmed look: the seam's ✕ stays visible (discoverable) but reads as
         // inert. Hit-testing is decided live in `point(inside:with:)` from the
         // arming store, so a missed re-render can never leave a dead control.

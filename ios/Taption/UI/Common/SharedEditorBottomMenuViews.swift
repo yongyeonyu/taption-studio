@@ -203,11 +203,6 @@ struct BottomMenuBarView: View {
     let onHelp: () -> Void
     let onExit: () -> Void
     @Environment(\.appUILocalization) private var appUILocalization
-    @State private var voiceBlinkActive = false
-    @State private var voiceBlinkTimer: Timer?
-    private let compactTransportHorizontalSpacing: CGFloat = 5 * 0.7
-    private let expandedTransportHorizontalSpacing: CGFloat = 6 * 0.7
-    private let footerSideButtonSize: CGFloat = 30
 
     var body: some View {
         Group {
@@ -229,8 +224,6 @@ struct BottomMenuBarView: View {
                     onSettings: onSettings,
                     isVoiceEnabled: isVoiceEnabled,
                     showsVoiceMenu: showsVoiceMenu,
-                    showsFCPXMLMenu: showsFCPXMLMenu,
-                    showsLumaMenu: showsLumaMenu,
                     isVoiceScriptModeActive: isVoiceScriptModeActive,
                     isVoiceScriptRecordingActive: isVoiceScriptRecordingActive,
                     isVideoLoaded: isVideoLoaded,
@@ -253,8 +246,6 @@ struct BottomMenuBarView: View {
                     onEraseClipSegment: onEraseClipSegment,
                     onEraseSubtitleSegment: onEraseSubtitleSegment,
                     onSaveSRT: onSaveSRT,
-                    onExportFCPXML: onExportFCPXML,
-                    onExportLuma: onExportLuma,
                     onShowChapterList: onShowChapterList,
                     onStyle: onStyle,
                     isPremiumActive: isPremiumActive,
@@ -274,12 +265,9 @@ struct BottomMenuBarView: View {
                     onOpenProjectFile: onOpenProjectFile,
                     onImportProjectFile: onImportProjectFile,
                     onPresentProjectExport: onPresentProjectExport,
-                    whisperRecognitionMenuState: whisperRecognitionMenuState,
-                    showsSTT2CandidateControls: showsSTT2CandidateControls,
                     onSTTRecognitionMenu: onSTTRecognitionMenu,
                     onVADMenu: onVADMenu,
                     isVideoAnalysisRunning: isVideoAnalysisRunning,
-                    clipAnalysisProgress: clipAnalysisProgress,
                     onVoice: onVoice,
                     onSettings: onSettings,
                     isVoiceEnabled: isVoiceEnabled,
@@ -312,7 +300,6 @@ struct BottomMenuBarView: View {
                     onExportLuma: onExportLuma,
                     onShowChapterList: onShowChapterList,
                     onStyle: onStyle,
-                    isPremiumActive: isPremiumActive,
                     transportLiftAdjustment: transportLiftAdjustment,
                     prospectiveTopTransportLiftAdjustment: prospectiveTopTransportLiftAdjustment,
                     onCommitPlaybackWidgetPosition: onCommitPlaybackWidgetPosition,
@@ -424,7 +411,6 @@ struct STTRecognitionPopupView: View {
     var onDownloadModelID: ((WhisperRecognitionModelID) -> Void)?
     var onUpdateModelID: ((WhisperRecognitionModelID) -> Void)?
     var onDeleteModelID: ((WhisperRecognitionModelID) -> Void)?
-    let onToggleSTT2Candidate: (Bool) -> Void
     var onToggleSTT2FullComparison: (Bool) -> Void = { _ in }
     var canAlignCutsAndGaps = false
     var onAlignCutsAndGaps: () -> Void = {}
@@ -1059,43 +1045,6 @@ private struct STTPopupCommandButton: View {
     }
 }
 
-struct FooterMenuIconLabel: View {
-    let symbolName: String
-    let isSelected: Bool
-    let accentColor: Color?
-    let size: CGFloat
-    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
-
-    var body: some View {
-        Image(systemName: symbolName)
-            .font(.system(size: 17, weight: .bold))
-            .foregroundStyle(iconColor)
-            .frame(width: size, height: size)
-            .overlay(
-                RoundedRectangle(cornerRadius: min(12, size * 0.28), style: .continuous)
-                    .stroke(strokeColor, lineWidth: 1)
-            )
-    }
-
-    private var iconColor: Color {
-        if let accentColor {
-            return accentColor
-        }
-        return BottomMenuItemPresentation.foregroundColor(
-            isEnabled: true,
-            isSelected: isSelected,
-            whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled
-        )
-    }
-
-    private var strokeColor: Color {
-        if editorInterfaceSettings.whiteModeEnabled {
-            return editorInterfaceSettings.palette.border.opacity(0.82)
-        }
-        return Color.white.opacity(0.16)
-    }
-}
-
 struct FooterVideoTransportControlsView: View {
     let isVideoLoaded: Bool
     let isPlaying: Bool
@@ -1151,7 +1100,6 @@ struct FooterVideoTransportControlsView: View {
                 isEnabled: isVideoLoaded,
                 accentColor: NLEClipStripVisualStyle.selectedClipBoxStroke,
                 showsAccent: true,
-                compact: compact,
                 size: size ?? (compact ? 30 : 32),
                 iconFontSize: iconFontSize,
                 iconScale: 0.62,
@@ -1162,7 +1110,6 @@ struct FooterVideoTransportControlsView: View {
                 symbolName: "chevron.left",
                 accessibilityID: "button.video.prevFrame",
                 isEnabled: isVideoLoaded,
-                compact: compact,
                 size: size ?? (compact ? 30 : 32),
                 iconFontSize: iconFontSize,
                 iconScale: 0.66,
@@ -1181,7 +1128,6 @@ struct FooterVideoTransportControlsView: View {
                 // re-renders regardless of which ancestor re-evaluated.
                 showsAccent: true,
                 tintFollowsPlayheadSliceAction: true,
-                compact: compact,
                 size: size ?? (compact ? 30 : 32),
                 iconFontSize: iconFontSize,
                 iconScale: 0.64,
@@ -1191,7 +1137,6 @@ struct FooterVideoTransportControlsView: View {
             VideoTransportEraseMenuButton(
                 isClipDeleteEnabled: isEraseClipActionEnabled,
                 isSubtitleDeleteEnabled: isEraseSubtitleActionEnabled,
-                compact: compact,
                 size: size ?? (compact ? 30 : 32),
                 iconFontSize: iconFontSize,
                 iconScale: 0.64,
@@ -1207,7 +1152,6 @@ struct FooterVideoTransportControlsView: View {
                     ? editorInterfaceSettings.palette.playbackStopAccent
                     : editorInterfaceSettings.palette.playbackPlayAccent,
                 showsAccent: true,
-                compact: compact,
                 size: size ?? (compact ? 30 : 32),
                 iconFontSize: iconFontSize,
                 iconScale: 0.70,
@@ -1225,7 +1169,6 @@ struct FooterVideoTransportControlsView: View {
                 isEnabled: isEditActionEnabled,
                 accentColor: editorInterfaceSettings.palette.accentAlert,
                 showsAccent: isEditModeActive,
-                compact: compact,
                 size: size ?? (compact ? 30 : 32),
                 iconFontSize: iconFontSize,
                 iconScale: 0.66,
@@ -1242,7 +1185,6 @@ struct FooterVideoTransportControlsView: View {
                     whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled
                 ),
                 showsAccent: false,
-                compact: compact,
                 size: size ?? (compact ? 30 : 32),
                 iconFontSize: iconFontSize,
                 iconScale: 0.72,
@@ -1253,7 +1195,6 @@ struct FooterVideoTransportControlsView: View {
                 symbolName: "chevron.right",
                 accessibilityID: "button.video.nextFrame",
                 isEnabled: isVideoLoaded,
-                compact: compact,
                 size: size ?? (compact ? 30 : 32),
                 iconFontSize: iconFontSize,
                 iconScale: 0.66,
@@ -1267,7 +1208,6 @@ struct FooterVideoTransportControlsView: View {
                 isEnabled: isVideoLoaded,
                 accentColor: NLEClipStripVisualStyle.selectedClipBoxStroke,
                 showsAccent: true,
-                compact: compact,
                 size: size ?? (compact ? 30 : 32),
                 iconFontSize: iconFontSize,
                 iconScale: 0.62,
@@ -1455,7 +1395,6 @@ struct VideoTransportButton: View {
     /// (scissors: playheadSliceAction → blue/yellow) so the tint tracks
     /// settings changes even when an ancestor's body did not re-evaluate.
     var tintFollowsPlayheadSliceAction = false
-    let compact: Bool
     let size: CGFloat
     let iconFontSize: CGFloat
     var iconScale: CGFloat = 1
@@ -1711,7 +1650,6 @@ struct VideoTransportButton: View {
 struct VideoTransportEraseMenuButton: View {
     let isClipDeleteEnabled: Bool
     let isSubtitleDeleteEnabled: Bool
-    let compact: Bool
     let size: CGFloat
     let iconFontSize: CGFloat
     var iconScale: CGFloat = 1
@@ -1961,7 +1899,6 @@ private struct BottomMenuTextButtonStyle: ButtonStyle {
         configuration.label
             .foregroundStyle(
                 (overrideColor ?? BottomMenuItemPresentation.foregroundColor(
-                    isEnabled: isEnabled,
                     isSelected: isSelected,
                     isPressed: configuration.isPressed,
                     whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled

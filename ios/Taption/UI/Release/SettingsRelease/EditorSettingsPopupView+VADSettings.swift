@@ -72,50 +72,6 @@ extension EditorSettingsPopupView {
         )
     }
 
-    func waveformCompactStepper(
-        title: String,
-        detail: String,
-        valueText: String,
-        decreaseAccessibilityID: String,
-        increaseAccessibilityID: String,
-        isDecreaseEnabled: Bool,
-        isIncreaseEnabled: Bool,
-        onDecrease: @escaping () -> Void,
-        onIncrease: @escaping () -> Void
-    ) -> some View {
-        VStack(alignment: .leading, spacing: Metrics.rowSpacing) {
-            settingHeader(title: title, detail: detail)
-
-            HStack(spacing: 8) {
-                sizeStepButton(
-                    title: "-",
-                    accessibilityID: decreaseAccessibilityID,
-                    isEnabled: isDecreaseEnabled,
-                    action: onDecrease
-                )
-
-                Text(valueText)
-                    .font(.system(size: 12, weight: .bold, design: .monospaced))
-                    .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-                    .frame(minWidth: 52, minHeight: Metrics.valueBadgeHeight)
-                    .background(editorInterfaceSettings.palette.badgeBackground)
-                    .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
-
-                sizeStepButton(
-                    title: "+",
-                    accessibilityID: increaseAccessibilityID,
-                    isEnabled: isIncreaseEnabled,
-                    action: onIncrease
-                )
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    var waveformVADPresetDisplayValue: String {
-        "\(settings.waveformVADPresetLevel)"
-    }
-
     func restoreWaveformVADDraft(from settings: EditorInterfaceSettings) {
         waveformVADDraftEnabled = settings.waveformVADEnabled
         waveformVADDraftPresetLevel = settings.waveformVADPresetLevel
@@ -128,9 +84,4 @@ extension EditorSettingsPopupView {
         return copy.normalized
     }
 
-    func commitWaveformVADDraftChanges() {
-        let applied = settingsApplyingWaveformVADDraft(to: settings)
-        guard applied.normalized != settings.normalized else { return }
-        onChange(applied)
-    }
 }

@@ -4,12 +4,10 @@ struct PadBottomMenuBarView: View {
     private enum MainMenuTranslationKey {
         static let file = "menu.file"
         static let video = "menu.video"
-        static let project = "menu.project"
         static let save = "menu.save"
         static let caption = "menu.caption"
         static let settings = "menu.settings"
         static let help = "menu.help"
-        static let exit = "menu.exit"
         static let home = "menu.home"
     }
 
@@ -29,8 +27,6 @@ struct PadBottomMenuBarView: View {
     let onSettings: () -> Void
     let isVoiceEnabled: Bool
     let showsVoiceMenu: Bool
-    let showsFCPXMLMenu: Bool
-    let showsLumaMenu: Bool
     let isVoiceScriptModeActive: Bool
     let isVoiceScriptRecordingActive: Bool
     let isVideoLoaded: Bool
@@ -53,8 +49,6 @@ struct PadBottomMenuBarView: View {
     var onEraseClipSegment: (() -> Void)? = nil
     var onEraseSubtitleSegment: (() -> Void)? = nil
     let onSaveSRT: () -> Void
-    let onExportFCPXML: (FinalCutProjectExportVideoMode) -> Void
-    let onExportLuma: () -> Void
     var onShowChapterList: () -> Void = {}
     let onStyle: () -> Void
     let isPremiumActive: Bool
@@ -234,7 +228,6 @@ struct PadBottomMenuBarView: View {
             )
                 .foregroundStyle(
                     BottomMenuItemPresentation.foregroundColor(
-                        isEnabled: true,
                         isSelected: selectedMenuID == .youTubeChapters,
                         whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled
                     )
@@ -261,7 +254,6 @@ struct PadBottomMenuBarView: View {
             )
                 .foregroundStyle(
                     BottomMenuItemPresentation.foregroundColor(
-                        isEnabled: true,
                         isSelected: selectedMenuID == .openProject,
                         whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled
                     )
@@ -271,52 +263,6 @@ struct PadBottomMenuBarView: View {
         }
         .accessibilityLabel(uiText(AppUIStrings.projectMenuTitle))
         .accessibilityIdentifier("button.project_menu")
-    }
-
-    private var fcpxmlMenu: some View {
-        Menu {
-            Button(uiText(AppUIStrings.fcpxmlExportIPadMenuTitle)) {
-                onExportFCPXML(.ipad)
-            }
-            Button(uiText(AppUIStrings.fcpxmlExportMacBookMenuTitle)) {
-                onExportFCPXML(.macbook)
-            }
-            Button(uiText(AppUIStrings.fcpxmlExportExcludeVideoMenuTitle)) {
-                onExportFCPXML(.excludeVideo)
-            }
-        } label: {
-            BottomMenuTextLabel(
-                title: uiText(AppUIStrings.fcpxmlExportMenuTitle),
-                fontSize: 16,
-                minWidth: 44,
-                minHeight: 34,
-                showsPremiumBadge: !isPremiumActive
-            )
-                .foregroundStyle(
-                    BottomMenuItemPresentation.foregroundColor(
-                        isEnabled: true,
-                        isSelected: selectedMenuID == .fcpxml,
-                        whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled
-                    )
-                    .opacity(BottomMenuItemPresentation.enabledTextOpacity)
-                )
-                .offset(y: BottomMenuItemPresentation.loweredTextOffsetY(forControlHeight: 34))
-        }
-        .accessibilityLabel(uiText(AppUIStrings.fcpxmlExportMenuTitle))
-        .accessibilityIdentifier("button.fcpxml")
-    }
-
-    private var lumaMenu: some View {
-        BottomMenuTextButton(
-            itemID: .luma,
-            title: uiText(AppUIStrings.lumaMenuTitle),
-            showsPremiumBadge: !isPremiumActive,
-            selectedMenuID: selectedMenuID,
-            accessibilityID: "button.luma",
-            compactMenuFontSize: 16,
-            minHeight: 34,
-            action: onExportLuma
-        )
     }
 
     private var rightMenuGroup: some View {

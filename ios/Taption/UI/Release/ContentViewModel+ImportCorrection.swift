@@ -28,27 +28,6 @@ extension ContentViewModel {
         )
     }
 
-    func confirmSubtitleImportRepair() {
-        let repaired = repairedImportedSubtitleErrors(
-            in: subtitles,
-            fps: currentImportedSubtitleNormalizationFPS
-        )
-        subtitleImportRepairPrompt = nil
-        dismissedSubtitleImportRepairFingerprint = nil
-        guard repaired != subtitles else { return }
-        subtitles = repaired
-        applyFrameQuantizationOverlapCorrectionIfNeeded(context: "subtitle_import_repair")
-        resetSubtitleEditHistory()
-        resetSubtitleSaveBaseline()
-        statusMessage = AppUIStrings.subtitleImportRepairAppliedMessage
-        refreshSubtitleImportRepairPromptIfNeeded()
-    }
-
-    func cancelSubtitleImportRepairPrompt() {
-        dismissedSubtitleImportRepairFingerprint = Self.timelineSourceFingerprint(for: subtitles)
-        subtitleImportRepairPrompt = nil
-    }
-
     func dismissSubtitleImportRepairInfo() {
         dismissedSubtitleImportRepairFingerprint = Self.timelineSourceFingerprint(for: subtitles)
         subtitleImportRepairPrompt = nil

@@ -140,7 +140,6 @@ final class EditorTextInputNavigationController: ObservableObject {
     private(set) var boundaryDragKeyboardPreservationSequence = 0
     private(set) var boundaryDragKeyboardPreservationReleaseSequence = 0
     private(set) var boundaryDragKeyboardPreservationStartedUptime: TimeInterval = 0
-    private(set) var boundaryDragKeyboardPreservationReleaseScheduledUptime: TimeInterval = 0
     private(set) var lastKeyboardPreservingTouchSegmentID: UUID?
     private(set) var lastKeyboardPreservingTouchUptime: TimeInterval = 0
     private(set) var lastSubtitleListScrollUptime: TimeInterval = 0
@@ -825,7 +824,6 @@ final class EditorTextInputNavigationController: ObservableObject {
         let releaseSequence = boundaryDragKeyboardPreservationReleaseSequence
         let preservationSequence = boundaryDragKeyboardPreservationSequence
         let scheduledUptime = ProcessInfo.processInfo.systemUptime
-        boundaryDragKeyboardPreservationReleaseScheduledUptime = scheduledUptime
         logLifecycle(
             phase: "boundary_drag_keyboard_preservation_end_scheduled",
             fields: [
@@ -2045,7 +2043,6 @@ final class EditorTextInputNavigationController: ObservableObject {
         boundaryDragKeyboardPreservationEdge = nil
         boundaryDragKeyboardPreservationBehavior = nil
         boundaryDragKeyboardPreservationStartedUptime = 0
-        boundaryDragKeyboardPreservationReleaseScheduledUptime = 0
     }
 
     private func scheduleFocusAcquisitionShieldReleaseIfNeeded(for segmentID: UUID) {

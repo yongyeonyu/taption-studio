@@ -35,13 +35,6 @@ enum EditorTextScaleMetrics {
         max(58, ceil(timelineFontSize(for: settings) * 2 + 40))
     }
 
-    static func editorTextInputMaxHeight(for settings: EditorInterfaceSettings, multiline: Bool) -> CGFloat {
-        let rowHeight = multiline
-            ? editorMultiLineRowHeight(for: settings)
-            : editorSingleLineRowHeight(for: settings)
-        return max(20, rowHeight - 12)
-    }
-
     static func editorTextInputMaxHeight(for settings: EditorInterfaceSettings, lineCount: Int) -> CGFloat {
         guard lineCount > 1 else {
             return max(20, editorSingleLineRowHeight(for: settings) - 12)

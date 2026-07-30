@@ -118,7 +118,6 @@ final class SubtitleTimelineStaticTextRasterCache: ObservableObject {
     /// Bytes currently held by this cache (active + retained inactive).
     /// Measurement input only; not part of any render decision.
     private(set) var residentByteCount = 0
-    var residentEntryCount: Int { cache.count }
 
     init(
         inactiveByteBudget: Int = SubtitleTimelineStaticRasterRetentionPolicy
@@ -436,7 +435,6 @@ final class SubtitleTimelineStaticTextSurfaceCache: ObservableObject {
     /// Bytes currently held by this cache (active + retained inactive).
     /// Measurement input only; not part of any render decision.
     private(set) var residentByteCount = 0
-    var residentEntryCount: Int { cache.count }
 
     init(
         inactiveByteBudget: Int = SubtitleTimelineStaticRasterRetentionPolicy

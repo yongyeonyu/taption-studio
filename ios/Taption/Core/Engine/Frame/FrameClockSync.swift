@@ -527,10 +527,6 @@ enum FrameClockSync {
         FrameTimeQuantizer.clampedFrame(frame, totalFrames: totalFrames)
     }
 
-    nonisolated static func snappedTime(_ time: TimeInterval, fps: Double) -> TimeInterval {
-        FrameTimeQuantizer.snappedTime(time, fps: fps)
-    }
-
     nonisolated static func segmentFrameRange(for segment: SubtitleSegment, fps: Double) -> ClosedRange<Int> {
         let startFrame = frame(for: segment.start, fps: fps, mode: .nearest)
         let endFrame = max(startFrame + 1, frame(for: segment.end, fps: fps, mode: .nearest))

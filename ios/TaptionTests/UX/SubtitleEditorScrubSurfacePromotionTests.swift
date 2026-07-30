@@ -270,8 +270,7 @@ struct SubtitleEditorScrubSurfacePromotionTests {
                 previousSubtitleID: nil,
                 activeSubtitleID: fixture.segments[1].id,
                 activeSubtitleText: fixture.segments[1].text,
-                activeSubtitleSegment: fixture.segments[1],
-                isBoundaryTransaction: true
+                activeSubtitleSegment: fixture.segments[1]
             )
         )
         // The bus hops through `receive(on: DispatchQueue.main)`. The main
@@ -475,8 +474,6 @@ private final class HostFixture {
             timeDividerColor: .gray,
             textLines: [segment.text],
             textColor: .white,
-            editLogText: nil,
-            editLogColor: .gray,
             fontSize: 15,
             lineHeight: 20,
             showsLowConfidenceUnderline: false,

@@ -218,55 +218,6 @@ extension SubtitleFrameTrackView {
         return UUID(uuidString: String(key.prefix(36)))
     }
 
-    func visibleTimelineBlocks(
-        _ blocks: [SegmentTimelineBlock],
-        blockLookup: [UUID: SegmentTimelineBlock],
-        pinnedIDs: Set<UUID>,
-        layout: TimelineViewportLayout,
-        totalFrames: Int,
-        renderFrameRange overrideRenderFrameRange: ClosedRange<Int>? = nil
-    ) -> [SegmentTimelineBlock] {
-        guard !blocks.isEmpty else { return [] }
-        let renderFrameRange = overrideRenderFrameRange ?? SubtitleSegmentRenderWindow.frameRange(
-            for: layout,
-            totalFrames: totalFrames
-        )
-        let visibleRange = SubtitleSegmentRenderWindow.visibleBlockIndexRange(
-            count: blocks.count,
-            lowerBoundFrame: renderFrameRange.lowerBound,
-            upperBoundFrame: renderFrameRange.upperBound,
-            startFrameAt: { blocks[$0].startFrame },
-            endFrameAt: { blocks[$0].endFrame }
-        )
-        var visible: [SegmentTimelineBlock] = []
-        if let visibleRange {
-            visible.reserveCapacity(visibleRange.count)
-            visible.append(contentsOf: blocks[visibleRange])
-        }
-
-        guard !pinnedIDs.isEmpty else {
-            return visible
-        }
-
-        var visibleIDs = Set<UUID>()
-        visibleIDs.reserveCapacity(visible.count)
-        for block in visible {
-            visibleIDs.insert(block.segment.id)
-        }
-
-        for pinnedID in pinnedIDs where !visibleIDs.contains(pinnedID) {
-            if let pinnedBlock = blockLookup[pinnedID] {
-                insertPinnedBlock(
-                    pinnedBlock,
-                    into: &visible,
-                    visibleIDs: &visibleIDs
-                )
-            }
-        }
-
-        return visible
-    }
-
     func frameSpan(of ranges: [ClosedRange<Int>]) -> (min: Int, max: Int) {
         var minFrame = Int.max
         var maxFrame = Int.min
@@ -374,37 +325,6 @@ extension SubtitleFrameTrackView {
         ProcessInfo.processInfo.environment["AISS_FORCE_SEGMENT_SELECTION_MOVE"] == "1"
     }
 
-    func revealMovingSegment(
-        targetStartFrame: Int,
-        durationFrames: Int,
-        totalFrames: Int,
-        layout: TimelineViewportLayout,
-        requestedStartFrame: Int? = nil
-    ) {
-        guard !context.zoomState.wrappedValue.isFitToView else { return }
-        let safeTotalFrames = max(totalFrames, 1)
-        let safeDurationFrames = max(1, durationFrames)
-        let previewStartFrame = requestedStartFrame ?? targetStartFrame
-        let previewEndFrame = previewStartFrame + safeDurationFrames
-        let previewStartContentX = SubtitleSegmentDragPreviewPolicy.unclampedContentX(
-            frame: previewStartFrame,
-            totalFrames: safeTotalFrames,
-            contentWidth: layout.contentWidth
-        )
-        let previewEndContentX = SubtitleSegmentDragPreviewPolicy.unclampedContentX(
-            frame: previewEndFrame,
-            totalFrames: safeTotalFrames,
-            contentWidth: layout.contentWidth
-        )
-        context.viewportState.wrappedValue.revealContentRange(
-            viewportWidth: layout.viewportWidth,
-            contentWidth: layout.contentWidth,
-            startContentX: previewStartContentX,
-            endContentX: previewEndContentX,
-            edgeInset: 120
-        )
-    }
-
     func timelineBlocks(
         for subtitles: [SubtitleSegment],
         totalFrames: Int,
@@ -471,43 +391,4 @@ extension SubtitleFrameTrackView {
         )
     }
 
-    func insertPinnedBlock(
-        _ pinnedBlock: SegmentTimelineBlock,
-        into visible: inout [SegmentTimelineBlock],
-        visibleIDs: inout Set<UUID>
-    ) {
-        guard !visibleIDs.contains(pinnedBlock.segment.id) else { return }
-        let insertionIndex = insertionIndexForBlock(pinnedBlock, in: visible)
-        visible.insert(pinnedBlock, at: insertionIndex)
-        visibleIDs.insert(pinnedBlock.segment.id)
-    }
-
-    func insertionIndexForBlock(
-        _ candidate: SegmentTimelineBlock,
-        in visible: [SegmentTimelineBlock]
-    ) -> Int {
-        guard !visible.isEmpty else { return 0 }
-        var low = 0
-        var high = visible.count
-        while low < high {
-            let mid = (low + high) / 2
-            let current = visible[mid]
-            if shouldOrderBlock(current, before: candidate) {
-                low = mid + 1
-            } else {
-                high = mid
-            }
-        }
-        return low
-    }
-
-    func shouldOrderBlock(
-        _ lhs: SegmentTimelineBlock,
-        before rhs: SegmentTimelineBlock
-    ) -> Bool {
-        if lhs.startFrame == rhs.startFrame {
-            return lhs.segment.index < rhs.segment.index
-        }
-        return lhs.startFrame < rhs.startFrame
-    }
 }

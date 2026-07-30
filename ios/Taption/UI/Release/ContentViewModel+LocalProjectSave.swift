@@ -86,22 +86,6 @@ extension ContentViewModel {
 #endif
     }
 
-    @discardableResult
-    func saveCurrentLocalProjectForSaveAction(reason: String) -> Bool {
-        guard saveCurrentLocalProjectSnapshot(reason: reason, updatesStatus: true) != nil else {
-            return false
-        }
-        isSRTExportPresented = false
-        srtExportStatusBeforeRequest = nil
-        pendingSRTSaveAction = nil
-        pendingSRTSaveFormat = nil
-        subtitleSpeakerSavePrompt = nil
-        removeAutosaveBackupIfPossible(reason: .explicitSave)
-        resetSubtitleSaveBaseline()
-        refreshPlaybackAfterExternalPresentation(reason: "local_project_save_success")
-        return true
-    }
-
     var canSaveLocalProjectSnapshot: Bool {
         !correctedSubtitlesForCurrentFPS().isEmpty
             || selectedVideoURL != nil

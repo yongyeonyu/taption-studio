@@ -128,10 +128,6 @@ final class NLEClipAvailabilityCacheTests: XCTestCase {
                 in: clips,
                 timelineFPS: timelineFPS,
                 minimumFrameCount: 1
-            ),
-            moveAvailability: NLEMulticlipTimelinePlanner.moveAvailability(
-                for: selectedClipID,
-                in: clips
             )
         )
     }

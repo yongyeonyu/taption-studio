@@ -17,11 +17,10 @@ struct PlayheadVisualStateTests {
 
     @Test func subtitleWidgetWidthMeasurementCanRecoverDuringPlayback() {
         #expect(PlayheadSubtitleMeasurementPolicy.fallbackWidth == 240)
-        #expect(PlayheadSubtitleMeasurementPolicy.acceptsWidthMeasurement(120, isPlaying: false))
-        #expect(PlayheadSubtitleMeasurementPolicy.acceptsWidthMeasurement(120, isPlaying: true))
-        #expect(!PlayheadSubtitleMeasurementPolicy.acceptsWidthMeasurement(0, isPlaying: false))
-        #expect(!PlayheadSubtitleMeasurementPolicy.acceptsWidthMeasurement(-12, isPlaying: false))
-        #expect(!PlayheadSubtitleMeasurementPolicy.acceptsWidthMeasurement(.nan, isPlaying: false))
+        #expect(PlayheadSubtitleMeasurementPolicy.acceptsWidthMeasurement(120))
+        #expect(!PlayheadSubtitleMeasurementPolicy.acceptsWidthMeasurement(0))
+        #expect(!PlayheadSubtitleMeasurementPolicy.acceptsWidthMeasurement(-12))
+        #expect(!PlayheadSubtitleMeasurementPolicy.acceptsWidthMeasurement(.nan))
     }
 
     @Test func subtitleWidgetTextLayoutKeepsSingleLineUnwrappedAndTwoLineWrapped() {

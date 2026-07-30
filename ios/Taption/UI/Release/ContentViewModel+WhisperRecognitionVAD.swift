@@ -6,19 +6,6 @@ extension ContentViewModel {
     func prepareWhisperRecognitionVADWindowPlan(
         mediaURL: URL,
         duration: TimeInterval,
-        vadWindowPolicy: WhisperRecognitionVADWindowPolicyID = .productionDefault
-    ) async -> WhisperRecognitionVADWindowPlan {
-        await prepareWhisperRecognitionVADWindowPlan(
-            mediaURL: mediaURL,
-            duration: duration,
-            sharedClipAudioCache: nil,
-            vadWindowPolicy: vadWindowPolicy
-        )
-    }
-
-    func prepareWhisperRecognitionVADWindowPlan(
-        mediaURL: URL,
-        duration: TimeInterval,
         sharedClipAudioCache: WhisperRecognitionSharedClipAudioCache? = nil,
         vadWindowPolicy: WhisperRecognitionVADWindowPolicyID = .productionDefault
     ) async -> WhisperRecognitionVADWindowPlan {
@@ -232,4 +219,3 @@ extension ContentViewModel {
         ]
     }
 }
-

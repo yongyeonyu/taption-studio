@@ -85,8 +85,6 @@ nonisolated enum SubtitleEditorPlaybackHighlightPolicy {
 
 nonisolated enum SubtitleEditorScrollFollowPolicy {
     nonisolated static let trackpadKeepVisiblePadding: CGFloat = 18
-    nonisolated static let editingTopPadding: CGFloat = 0
-
     nonisolated static func visibleTarget(
         editingTimelineSubtitleID: UUID?,
         editingSubtitleEditorID: UUID?,

@@ -32,7 +32,6 @@ extension ContentViewModel {
         previousID: UUID?,
         projection: FrameClockSegmentProjection?,
         currentFrame: Int,
-        isBoundaryTransaction: Bool,
         localizesBoundaryVisualTransaction: Bool,
         presentationSource: ActiveSubtitleVisualTransactionSource = .playback,
         isFinal: Bool = false
@@ -63,8 +62,7 @@ extension ContentViewModel {
                     previousSubtitleID: previousID,
                     activeSubtitleID: nextID,
                     activeSubtitleText: playbackLocalizedActiveSubtitleText(activeSegment),
-                    activeSubtitleSegment: activeSegment,
-                    isBoundaryTransaction: isBoundaryTransaction
+                    activeSubtitleSegment: activeSegment
                 )
             )
             if presentationSource == .playback {
@@ -140,8 +138,7 @@ extension ContentViewModel {
                 previousSubtitleID: lastPlaybackActiveSubtitleID,
                 activeSubtitleID: projection?.id,
                 activeSubtitleText: playbackLocalizedActiveSubtitleText(activeSegment),
-                activeSubtitleSegment: activeSegment,
-                isBoundaryTransaction: false
+                activeSubtitleSegment: activeSegment
             )
         )
     }
@@ -220,7 +217,6 @@ extension ContentViewModel {
                 previousID: previousID,
                 projection: projection,
                 currentFrame: currentFrame,
-                isBoundaryTransaction: isBoundaryTransaction,
                 localizesBoundaryVisualTransaction: localizesActiveSubtitleVisualTransaction,
                 presentationSource: presentationSource
             )

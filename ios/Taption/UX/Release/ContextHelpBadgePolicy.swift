@@ -249,10 +249,9 @@ nonisolated enum ContextHelpBadgePolicy {
     /// ⚠️ REQUIRED, not optional. The timeline canvas installs a `.highPriority`
     /// UIKit scrub recognizer across the WHOLE lane, ruler included, so a SwiftUI
     /// button drawn on top still never sees the touch unless its real geometry is
-    /// registered here — the same trap `nleClipTrimHandleScrubExclusionRects` and
-    /// `PlayheadCutBoundaryArrowsView.scrubExclusionRects` already document. Move
-    /// the badge and this rect must move in lockstep, which is why both come from
-    /// `timelineSegmentsBadgeRect`.
+    /// registered here — the same trap as
+    /// `nleClipTrimHandleScrubExclusionRects`. Move the badge and this rect must
+    /// move in lockstep, which is why both come from `timelineSegmentsBadgeRect`.
     nonisolated static func timelineSegmentsBadgeScrubExclusionRects(
         viewportWidth: CGFloat,
         rulerHeight: CGFloat,

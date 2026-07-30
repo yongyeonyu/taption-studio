@@ -1029,7 +1029,6 @@ struct TimelineViewportCanvas<Content: View>: View {
     /// so the fixed-center timeline translates during playback in overview,
     /// fit-to-view, editable and read-only modes alike.
     let isActuallyPlaying: Bool
-    let circleY: CGFloat
     let allowsPan: Bool
     let allowsPinch: Bool
     let showsPlayheadMarker: Bool
@@ -1110,7 +1109,6 @@ struct TimelineViewportCanvas<Content: View>: View {
         viewportState: Binding<TimelineViewportState>,
         followsPlaybackCentered: Bool,
         isActuallyPlaying: Bool = false,
-        circleY: CGFloat,
         allowsPan: Bool = true,
         allowsPinch: Bool = true,
         showsPlayheadMarker: Bool = true,
@@ -1159,7 +1157,6 @@ struct TimelineViewportCanvas<Content: View>: View {
         self._viewportState = viewportState
         self.followsPlaybackCentered = followsPlaybackCentered
         self.isActuallyPlaying = isActuallyPlaying
-        self.circleY = circleY
         self.allowsPan = allowsPan
         self.allowsPinch = allowsPinch
         self.showsPlayheadMarker = showsPlayheadMarker
@@ -1697,16 +1694,12 @@ struct TimelineViewportCanvas<Content: View>: View {
                     if videoState.totalFrames > 0, layout.isPlayheadVisible, showsPlayheadMarker {
                         TimelineViewportLocalizedPlayheadView(
                             xPosition: layout.playheadScreenX,
-                            circleY: circleY,
-                            showsMarker: true,
                             showsLine: false,
                             lineEndY: playheadLineEndY,
                             lineOpacity: playheadLineOpacity,
                             visualState: isPlayheadScrubbing ? .moving : playheadVisualState,
                             isPlayheadSnapped: isPlayheadSnapped,
                             whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled,
-                            videoState: videoState,
-                            activeSubtitleText: activeSubtitleText,
                             sourceName: videoState.sourceName,
                             localizesPlaybackBoundary: followsPlaybackCentered
                         )
@@ -1715,16 +1708,12 @@ struct TimelineViewportCanvas<Content: View>: View {
                 } else if videoState.totalFrames > 0, layout.isPlayheadVisible {
                     TimelineViewportLocalizedPlayheadView(
                         xPosition: layout.playheadScreenX,
-                        circleY: circleY,
-                        showsMarker: showsPlayheadMarker,
                         showsLine: showsPlayheadLine,
                         lineEndY: playheadLineEndY,
                         lineOpacity: playheadLineOpacity,
                         visualState: isPlayheadScrubbing ? .moving : playheadVisualState,
                         isPlayheadSnapped: isPlayheadSnapped,
                         whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled,
-                        videoState: videoState,
-                        activeSubtitleText: activeSubtitleText,
                         sourceName: videoState.sourceName,
                         localizesPlaybackBoundary: followsPlaybackCentered
                     )
@@ -2139,16 +2128,12 @@ struct TimelineViewportCanvas<Content: View>: View {
 
 private struct TimelineViewportLocalizedPlayheadView: View {
     let xPosition: CGFloat
-    let circleY: CGFloat
-    let showsMarker: Bool
     let showsLine: Bool
     let lineEndY: CGFloat?
     let lineOpacity: CGFloat
     let visualState: PlayheadVisualState
     let isPlayheadSnapped: Bool
     let whiteModeEnabled: Bool
-    let videoState: VideoPresentationState
-    let activeSubtitleText: String
     let sourceName: String
     let localizesPlaybackBoundary: Bool
 
@@ -2157,16 +2142,12 @@ private struct TimelineViewportLocalizedPlayheadView: View {
     var body: some View {
         TimelineViewportPlayheadView(
             xPosition: xPosition,
-            circleY: circleY,
-            showsMarker: showsMarker,
             showsLine: showsLine,
             lineEndY: lineEndY,
             lineOpacity: lineOpacity,
             visualState: visualState,
             isPlayheadSnapped: isPlayheadSnapped,
-            whiteModeEnabled: whiteModeEnabled,
-            videoState: videoState,
-            activeSubtitleText: localizedActiveSubtitleText ?? activeSubtitleText
+            whiteModeEnabled: whiteModeEnabled
         )
         .onReceive(PlaybackActiveSubtitleVisualTransactionBus.publisher) { transaction in
             guard transaction.sourceName == sourceName else { return }
