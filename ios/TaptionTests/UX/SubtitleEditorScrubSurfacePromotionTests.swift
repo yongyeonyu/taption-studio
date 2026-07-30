@@ -270,8 +270,7 @@ struct SubtitleEditorScrubSurfacePromotionTests {
                 previousSubtitleID: nil,
                 activeSubtitleID: fixture.segments[1].id,
                 activeSubtitleText: fixture.segments[1].text,
-                activeSubtitleSegment: fixture.segments[1],
-                isBoundaryTransaction: true
+                activeSubtitleSegment: fixture.segments[1]
             )
         )
         // The bus hops through `receive(on: DispatchQueue.main)`. The main

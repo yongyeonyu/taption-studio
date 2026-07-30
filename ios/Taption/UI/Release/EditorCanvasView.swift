@@ -582,10 +582,6 @@ struct EditorCanvasView: View {
         editorCanvasActions.onOverwriteSubtitleSelection
     }
 
-    var onRequestSubtitleSelectionActionFromDrag: (SubtitleSegmentSelectionActionState) -> Void {
-        editorCanvasActions.onRequestSubtitleSelectionActionFromDrag
-    }
-
     var onBeginSubtitleSelectionMove: (SubtitleSegmentSelectionActionState) -> Void {
         editorCanvasActions.onBeginSubtitleSelectionMove
     }

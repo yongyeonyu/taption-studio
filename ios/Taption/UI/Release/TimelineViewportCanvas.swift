@@ -1697,16 +1697,12 @@ struct TimelineViewportCanvas<Content: View>: View {
                     if videoState.totalFrames > 0, layout.isPlayheadVisible, showsPlayheadMarker {
                         TimelineViewportLocalizedPlayheadView(
                             xPosition: layout.playheadScreenX,
-                            circleY: circleY,
-                            showsMarker: true,
                             showsLine: false,
                             lineEndY: playheadLineEndY,
                             lineOpacity: playheadLineOpacity,
                             visualState: isPlayheadScrubbing ? .moving : playheadVisualState,
                             isPlayheadSnapped: isPlayheadSnapped,
                             whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled,
-                            videoState: videoState,
-                            activeSubtitleText: activeSubtitleText,
                             sourceName: videoState.sourceName,
                             localizesPlaybackBoundary: followsPlaybackCentered
                         )
@@ -1715,16 +1711,12 @@ struct TimelineViewportCanvas<Content: View>: View {
                 } else if videoState.totalFrames > 0, layout.isPlayheadVisible {
                     TimelineViewportLocalizedPlayheadView(
                         xPosition: layout.playheadScreenX,
-                        circleY: circleY,
-                        showsMarker: showsPlayheadMarker,
                         showsLine: showsPlayheadLine,
                         lineEndY: playheadLineEndY,
                         lineOpacity: playheadLineOpacity,
                         visualState: isPlayheadScrubbing ? .moving : playheadVisualState,
                         isPlayheadSnapped: isPlayheadSnapped,
                         whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled,
-                        videoState: videoState,
-                        activeSubtitleText: activeSubtitleText,
                         sourceName: videoState.sourceName,
                         localizesPlaybackBoundary: followsPlaybackCentered
                     )
@@ -2139,16 +2131,12 @@ struct TimelineViewportCanvas<Content: View>: View {
 
 private struct TimelineViewportLocalizedPlayheadView: View {
     let xPosition: CGFloat
-    let circleY: CGFloat
-    let showsMarker: Bool
     let showsLine: Bool
     let lineEndY: CGFloat?
     let lineOpacity: CGFloat
     let visualState: PlayheadVisualState
     let isPlayheadSnapped: Bool
     let whiteModeEnabled: Bool
-    let videoState: VideoPresentationState
-    let activeSubtitleText: String
     let sourceName: String
     let localizesPlaybackBoundary: Bool
 

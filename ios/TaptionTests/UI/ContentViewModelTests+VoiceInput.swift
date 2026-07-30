@@ -494,7 +494,7 @@ extension ContentViewModelTests {
         #expect(model.waveformSpeechRegionDisplayProgress > 0)
         #expect(model.waveformSpeechRegionDisplayProgress <= 0.95)
 
-        model.finishWaveformSpeechRegionDisplayProgress(requestID: requestID)
+        model.finishWaveformSpeechRegionDisplayProgress()
 
         await waitForViewModelTasks {
             model.waveformSpeechRegionDisplayProgress >= 1.0

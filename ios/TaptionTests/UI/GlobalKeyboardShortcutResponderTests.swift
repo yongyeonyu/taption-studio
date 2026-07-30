@@ -879,14 +879,6 @@ struct GlobalKeyboardShortcutResponderTests {
         #expect(classify(.keyboardA) == .ignored)
         #expect(classify(.keyboardReturnOrEnter) == .ignored)
 
-        // Repeat-key state never changes the route decision (repeat gating is a responder side effect).
-        #expect(classify(.keyboardLeftArrow, activeRepeatKey: .keyboardLeftArrow) == .handled("step_frame_left"))
-        #expect(classify(.keyboardLeftArrow, activeRepeatKey: .keyboardRightArrow) == .handled("step_frame_left"))
-        #expect(classify(.keyboardRightArrow, activeRepeatKey: .keyboardRightArrow) == .handled("step_frame_right"))
-        #expect(classify(.keyboardUpArrow, activeRepeatKey: .keyboardUpArrow) == .handled("move_up"))
-        #expect(classify(.keyboardDownArrow, activeRepeatKey: .keyboardDownArrow) == .handled("move_down"))
-        #expect(classify(.keyboardLeftArrow, [.control], activeRepeatKey: .keyboardLeftArrow) == .handled("adjust_start_pull"))
-
         // Editing mode keeps document history shortcuts but suppresses global
         // transport/edit routes.
         #expect(classify(.keyboardZ, [.command], isEditing: true) == .handled("undo_subtitle_edit"))
@@ -901,7 +893,6 @@ struct GlobalKeyboardShortcutResponderTests {
         #expect(classify(.keyboardRightArrow, [.control], isEditing: true) == .ignored)
         #expect(classify(.keyboardUpArrow, isEditing: true) == .ignored)
         #expect(classify(.keyboardDownArrow, isEditing: true) == .ignored)
-        #expect(classify(.keyboardLeftArrow, isEditing: true, activeRepeatKey: .keyboardLeftArrow) == .ignored)
     }
 
     @Test func touchFrameStepHoldAcceleratesMonotonicallyAndResetsPerPress() {
@@ -972,7 +963,6 @@ struct GlobalKeyboardShortcutResponderTests {
         _ keyCode: UIKeyboardHIDUsage,
         _ modifiers: UIKeyModifierFlags = [],
         isEditing: Bool = false,
-        activeRepeatKey: UIKeyboardHIDUsage? = nil,
         keyName: String = "key"
     ) -> GlobalKeyboardShortcutDispatchResult {
         GlobalKeyboardShortcutRouteClassifier.route(
@@ -981,8 +971,7 @@ struct GlobalKeyboardShortcutResponderTests {
                 keyCode: keyCode,
                 modifiers: modifiers
             ),
-            isEditing: isEditing,
-            activeRepeatKey: activeRepeatKey
+            isEditing: isEditing
         )
     }
 

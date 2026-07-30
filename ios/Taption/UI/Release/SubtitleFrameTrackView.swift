@@ -667,8 +667,7 @@ private final class SubtitleFrameTrackVisibleLayoutCache: ObservableObject {
         let chromeLayout = SegmentTimelineBlockChromeLayoutPolicy.resolve(
             startX: startX,
             endX: endX,
-            arrowWidth: arrowSize.width,
-            diamondSize: diamondSize
+            arrowWidth: arrowSize.width
         )
         return SubtitleFrameTrackView.VisibleBlockLayout(
             id: block.id,

@@ -92,7 +92,6 @@ struct ContentView: View {
     private var helpScreenCover: some View {
         HelpScreenView(
             language: currentAppLanguage,
-            isPremiumActive: PaidPublicReleasePolicy.isPaidUpfrontApp,
             isBetaMode: model.surfaceMode == .beta
         ) {
             isHelpPresented = false

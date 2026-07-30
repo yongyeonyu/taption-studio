@@ -122,9 +122,7 @@ struct SubtitleEditorPanelView: View {
     /// preview popup for the highlighted subtitle.
     var timelineMarkers: [TimelineMarker] = []
     let onSelectSubtitle: (UUID) -> Void
-    let onAssignNextSpeaker: (UUID, Int?, Int?) -> Void
     let onEditText: (UUID, String) -> Void
-    let onEditTiming: (UUID, String, String) -> Void
     var onReorderRow: (UUID, UUID) -> Bool = { _, _ in false }
     let onRequestTimeTagEdit: (SubtitleSegment) -> Void
     let onDeleteRow: (UUID) -> Void

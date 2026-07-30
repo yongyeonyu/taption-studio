@@ -23,8 +23,7 @@ struct SubtitleBoundaryArrowLayoutPolicyTests {
         let layout = SegmentTimelineBlockChromeLayoutPolicy.resolve(
             startX: 12,
             endX: 36,
-            arrowWidth: 18,
-            diamondSize: 16
+            arrowWidth: 18
         )
 
         #expect(layout.width == 24)
@@ -39,8 +38,7 @@ struct SubtitleBoundaryArrowLayoutPolicyTests {
         let layout = SegmentTimelineBlockChromeLayoutPolicy.resolve(
             startX: 40,
             endX: 40.5,
-            arrowWidth: 18,
-            diamondSize: 16
+            arrowWidth: 18
         )
 
         #expect(layout.width == 2)

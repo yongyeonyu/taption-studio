@@ -1683,15 +1683,8 @@ final class NLEClipAvailabilityCacheOwner: ObservableObject {
                 minimumFrameCount: minimumFrameCount
             )
         }
-        let moveAvailability = selectedClipID.flatMap { clipID in
-            NLEMulticlipTimelinePlanner.moveAvailability(
-                for: clipID,
-                in: clips
-            )
-        }
         let result = NLEClipAvailabilityCacheResult(
-            selectedAvailability: selectedAvailability,
-            moveAvailability: moveAvailability
+            selectedAvailability: selectedAvailability
         )
         cachedSignature = signature
         cachedAvailability = result
@@ -1709,12 +1702,10 @@ final class NLEClipAvailabilityCacheOwner: ObservableObject {
 
 nonisolated struct NLEClipAvailabilityCacheResult: Equatable, Sendable {
     static let empty = NLEClipAvailabilityCacheResult(
-        selectedAvailability: nil,
-        moveAvailability: nil
+        selectedAvailability: nil
     )
 
     let selectedAvailability: NLEMulticlipTimelinePlanner.ClipAdjustmentAvailability?
-    let moveAvailability: NLEMulticlipTimelinePlanner.ClipMoveAvailability?
 }
 
 private nonisolated struct NLEClipAvailabilityCacheSignature: Hashable, Sendable {

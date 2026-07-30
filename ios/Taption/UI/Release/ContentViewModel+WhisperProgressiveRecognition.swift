@@ -358,7 +358,6 @@ extension ContentViewModel {
         _ packet: WhisperRecognitionProgressiveSnapshotPacket,
         sourceLabel: String = ContentViewModel.whisperProgressiveRecognitionSourceLabel
     ) {
-        let now = ProcessInfo.processInfo.systemUptime
         latestWhisperProgressiveSnapshot = (packet: packet, sourceLabel: sourceLabel)
         if let dragSession = timelineDragSession {
             let replacedPending = pendingWhisperProgressiveSnapshot != nil
@@ -380,7 +379,7 @@ extension ContentViewModel {
             )
             return
         }
-        if shouldCoalesceWhisperProgressiveSnapshotDuringPlayback(packet: packet, now: now) {
+        if shouldCoalesceWhisperProgressiveSnapshotDuringPlayback() {
             let replacedPending = pendingWhisperProgressiveSnapshot != nil
             pendingWhisperProgressiveSnapshot = (packet: packet, sourceLabel: sourceLabel)
             logAutomation(
@@ -433,7 +432,6 @@ extension ContentViewModel {
         bypassPlaybackCoalescing: Bool = false,
         requiresLatestSnapshotMatch: Bool = false
     ) async {
-        let now = ProcessInfo.processInfo.systemUptime
         if requiresLatestSnapshotMatch {
             guard isLatestWhisperProgressiveSnapshot(packet, sourceLabel: sourceLabel) else {
                 logStaleWhisperProgressiveSnapshotDropped(
@@ -466,7 +464,7 @@ extension ContentViewModel {
             )
             return
         }
-        if !bypassPlaybackCoalescing && shouldCoalesceWhisperProgressiveSnapshotDuringPlayback(packet: packet, now: now) {
+        if !bypassPlaybackCoalescing && shouldCoalesceWhisperProgressiveSnapshotDuringPlayback() {
             let replacedPending = pendingWhisperProgressiveSnapshot != nil
             pendingWhisperProgressiveSnapshot = (packet: packet, sourceLabel: sourceLabel)
             logAutomation(
@@ -534,7 +532,7 @@ extension ContentViewModel {
             )
             return
         }
-        if !bypassPlaybackCoalescing && shouldCoalesceWhisperProgressiveSnapshotDuringPlayback(packet: packet, now: ProcessInfo.processInfo.systemUptime) {
+        if !bypassPlaybackCoalescing && shouldCoalesceWhisperProgressiveSnapshotDuringPlayback() {
             let replacedPending = pendingWhisperProgressiveSnapshot != nil
             pendingWhisperProgressiveSnapshot = (packet: packet, sourceLabel: sourceLabel)
             logAutomation(
@@ -977,10 +975,7 @@ extension ContentViewModel {
         return fields
     }
 
-    private func shouldCoalesceWhisperProgressiveSnapshotDuringPlayback(
-        packet: WhisperRecognitionProgressiveSnapshotPacket,
-        now: TimeInterval
-    ) -> Bool {
+    private func shouldCoalesceWhisperProgressiveSnapshotDuringPlayback() -> Bool {
         false
     }
 

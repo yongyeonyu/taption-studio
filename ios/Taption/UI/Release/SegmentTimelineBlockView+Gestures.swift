@@ -275,15 +275,6 @@ extension SegmentTimelineBlockView {
         lastLongPressUpdateDirection = nil
     }
 
-    func targetStartFrame(for value: DragGesture.Value) -> Int {
-        return SubtitleSegmentDragPreviewPolicy.wholeSegmentMoveTargetStartFrame(
-            originalStartFrame: bodyMoveAnchorStartFrame ?? block.startFrame,
-            translationX: value.translation.width,
-            totalFrames: totalFrames,
-            contentWidth: contentWidth
-        )
-    }
-
     func unclampedTargetStartFrame(for value: DragGesture.Value) -> Int {
         return SubtitleSegmentDragPreviewPolicy.wholeSegmentMoveUnclampedTargetStartFrame(
             originalStartFrame: bodyMoveAnchorStartFrame ?? block.startFrame,
@@ -344,8 +335,7 @@ enum SegmentTimelineBlockChromeLayoutPolicy {
     static func resolve(
         startX: CGFloat,
         endX: CGFloat,
-        arrowWidth: CGFloat,
-        diamondSize: CGFloat
+        arrowWidth: CGFloat
     ) -> SegmentTimelineBlockChromeLayout {
         let width = max(2, endX - startX)
         let horizontalInset = segmentVisualInset()

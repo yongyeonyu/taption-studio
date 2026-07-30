@@ -299,9 +299,3 @@ extension ContentViewModel {
         }
     }
 }
-
-private extension String {
-    nonisolated var nilIfEmpty: String? {
-        isEmpty ? nil : self
-    }
-}

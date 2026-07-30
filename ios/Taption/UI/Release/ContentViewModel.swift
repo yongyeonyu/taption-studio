@@ -2036,10 +2036,6 @@ final class ContentViewModel: ObservableObject {
         return activeSubtitleText(using: cache, activeSubtitleID: activeSubtitleID(using: cache))
     }
 
-    func activeSubtitleText(using cache: TimelineCache) -> String {
-        return activeSubtitleText(using: cache, activeSubtitleID: activeSubtitleID(using: cache))
-    }
-
     func activeSubtitleText(using cache: TimelineCache, activeSubtitleID: UUID?) -> String {
         PlaybackSubtitleSync.activeSubtitleText(
             in: cache.displayedSubtitleFrameIndex,
@@ -2096,10 +2092,6 @@ final class ContentViewModel: ObservableObject {
                 currentFrame: playheadFrame
             )
         )
-    }
-
-    func activeSubtitleSegment(using cache: TimelineCache) -> SubtitleSegment? {
-        return activeSubtitleSegment(using: cache, activeSubtitleID: activeSubtitleID(using: cache))
     }
 
     func activeSubtitleSegment(using cache: TimelineCache, activeSubtitleID: UUID?) -> SubtitleSegment? {

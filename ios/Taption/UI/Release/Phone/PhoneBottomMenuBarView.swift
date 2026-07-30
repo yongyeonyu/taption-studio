@@ -104,7 +104,6 @@ struct PhoneBottomMenuBarView: View {
         static let caption = "menu.caption"
         static let settings = "menu.settings"
         static let help = "menu.help"
-        static let exit = "menu.exit"
         static let home = "menu.home"
     }
 
@@ -425,17 +424,6 @@ struct PhoneBottomMenuBarView: View {
         }
         .accessibilityLabel(uiText(AppUIStrings.openFilesMenuTitle, key: MainMenuTranslationKey.file))
         .accessibilityIdentifier(AppUIStrings.openFilesMenuTitle)
-    }
-
-    private func sttRecognitionMenuButton(compact: Bool) -> some View {
-        STTRecognitionMenuButton(
-            state: whisperRecognitionMenuState,
-            showsSTT2CandidateControls: showsSTT2CandidateControls,
-            selectedMenuID: selectedMenuID,
-            compact: compact,
-            showsInlineProgress: BottomMenuProgressPresentation.showsInlineSTTProgress(isPhone: true),
-            onPresentMenu: onSTTRecognitionMenu
-        )
     }
 
     private var footerExitButton: some View {

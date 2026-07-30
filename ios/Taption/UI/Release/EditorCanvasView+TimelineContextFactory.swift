@@ -188,9 +188,6 @@ extension EditorCanvasView {
             onFinishSubtitleSelectionMove: onFinishSubtitleSelectionMove,
             onBeginSubtitleSegmentMove: onBeginSubtitleSegmentMove,
             onFinishSubtitleSegmentMove: onFinishSubtitleSegmentMove,
-            onAssignNextSpeaker: { segmentID in
-                onAssignNextSpeaker(segmentID, nil, nil)
-            },
             onJumpToTimelineMarker: { marker in
                 scrubGlobalCanvasTimelineNavigation(
                     toFrame: marker.frame,

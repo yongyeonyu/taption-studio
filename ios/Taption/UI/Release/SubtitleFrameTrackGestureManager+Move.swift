@@ -502,8 +502,7 @@ extension SubtitleFrameTrackGestureManager {
             selection: selection,
             targetStartFrame: selection.startFrame,
             totalFrames: videoState.totalFrames,
-            targetCursorFrame: initialCursorFrame,
-            videoState: videoState
+            targetCursorFrame: initialCursorFrame
         ))
         var fields = AutomationLogger.selectionFields(prefix: "selection", selection: selection)
         fields["source_count"] = .int(subtitles.count)
@@ -804,8 +803,7 @@ extension SubtitleFrameTrackGestureManager {
         selection: SubtitleSegmentSelectionActionState,
         targetStartFrame: Int,
         totalFrames: Int,
-        targetCursorFrame: Int,
-        videoState: VideoPresentationState
+        targetCursorFrame: Int
     ) -> SubtitleBoundaryFrameRange {
         let durationFrames = max(1, selection.endFrame - selection.startFrame)
         let direction: SubtitleSegmentDragPreviewPolicy.MoveCursorDirection =

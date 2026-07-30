@@ -1169,7 +1169,6 @@ extension ContentViewModel {
             logAutomation("whisper_menu_stt2_postpass_skipped", fields: fields)
             return WhisperMenuSTT2PostpassResult(
                 laneStatus: laneStatus,
-                runtimeStatus: "blocked",
                 fields: fields
             )
         }
@@ -1178,7 +1177,6 @@ extension ContentViewModel {
             logAutomation("whisper_menu_stt2_postpass_skipped", fields: fields)
             return WhisperMenuSTT2PostpassResult(
                 laneStatus: .failed,
-                runtimeStatus: "missing_stt1_final",
                 fields: fields
             )
         }
@@ -1188,7 +1186,6 @@ extension ContentViewModel {
             logAutomation("whisper_menu_stt2_postpass_skipped", fields: fields)
             return WhisperMenuSTT2PostpassResult(
                 laneStatus: .blocked,
-                runtimeStatus: "same_model_as_stt1",
                 fields: fields
             )
         }
@@ -1205,7 +1202,6 @@ extension ContentViewModel {
             logAutomation("whisper_menu_stt2_postpass_skipped", fields: fields)
             return WhisperMenuSTT2PostpassResult(
                 laneStatus: .blocked,
-                runtimeStatus: unavailability.rawValue,
                 fields: fields
             )
         }
@@ -1214,7 +1210,6 @@ extension ContentViewModel {
             logAutomation("whisper_menu_stt2_postpass_skipped", fields: fields)
             return WhisperMenuSTT2PostpassResult(
                 laneStatus: .blocked,
-                runtimeStatus: "model_not_installed",
                 fields: fields
             )
         }
@@ -1292,7 +1287,6 @@ extension ContentViewModel {
                     logAutomation("whisper_menu_stt2_postpass_completed", fields: fields)
                     return WhisperMenuSTT2PostpassResult(
                         laneStatus: .complete,
-                        runtimeStatus: "no_ranges",
                         fields: fields
                     )
                 }
@@ -1355,7 +1349,6 @@ extension ContentViewModel {
             logAutomation("whisper_menu_stt2_postpass_completed", fields: fields)
             return WhisperMenuSTT2PostpassResult(
                 laneStatus: .complete,
-                runtimeStatus: "completed",
                 fields: fields
             )
         } catch is CancellationError {
@@ -1369,7 +1362,6 @@ extension ContentViewModel {
             logAutomation("whisper_menu_stt2_postpass_failed", fields: fields)
             return WhisperMenuSTT2PostpassResult(
                 laneStatus: .failed,
-                runtimeStatus: "failed",
                 fields: fields
             )
         }

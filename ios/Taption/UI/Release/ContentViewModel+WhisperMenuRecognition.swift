@@ -4,7 +4,6 @@ import UIKit
 
 nonisolated struct WhisperMenuSTT2PostpassResult: Sendable {
     let laneStatus: WhisperRecognitionEnsembleLaneStatus
-    let runtimeStatus: String
     let fields: [String: AutomationLogValue]
 }
 

@@ -91,11 +91,7 @@ extension EditorCanvasView {
                     selectSubtitleFromEditor(segmentID)
                 }
             },
-            onAssignNextSpeaker: onAssignNextSpeaker,
             onEditText: onEditSubtitleText,
-            onEditTiming: { segmentID, startText, endText in
-                onEditSubtitleTiming(segmentID, startText, endText, false)
-            },
             onReorderRow: onReorderSubtitleRow,
             onRequestTimeTagEdit: requestSubtitleTimeEdit,
             onDeleteRow: onDeleteSubtitleRow,

@@ -1968,7 +1968,6 @@ struct NLEClipCutBoundaryDeleteControl: UIViewRepresentable {
                 .resolvedColor(with: control.traitCollection),
             accessibilityIdentifier:
                 "button.nle_clip.delete_cut_boundary.\(seamFrame)",
-            seamFrame: seamFrame,
             isArmed: isArmed
         )
     }
@@ -2142,7 +2141,6 @@ final class NLEClipCutBoundaryDeleteUIKitControl: UIControl,
     func update(
         fillColor: UIColor,
         accessibilityIdentifier: String,
-        seamFrame: Int,
         isArmed: Bool = true
     ) {
         circleLayer.fillColor = fillColor.cgColor

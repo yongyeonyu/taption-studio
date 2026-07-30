@@ -4,12 +4,10 @@ struct PadBottomMenuBarView: View {
     private enum MainMenuTranslationKey {
         static let file = "menu.file"
         static let video = "menu.video"
-        static let project = "menu.project"
         static let save = "menu.save"
         static let caption = "menu.caption"
         static let settings = "menu.settings"
         static let help = "menu.help"
-        static let exit = "menu.exit"
         static let home = "menu.home"
     }
 

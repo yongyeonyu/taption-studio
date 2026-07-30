@@ -40,7 +40,6 @@ struct HelpScreenView: View {
         topics: [HelpTopic] = HelpContent.topics,
         versionLabel: String = HelpContent.versionLabel,
         language: HelpLanguage = .resolved(forVoiceInputLocaleIdentifier: nil),
-        isPremiumActive: Bool,
         isBetaMode: Bool = true,
         onClose: @escaping () -> Void
     ) {
@@ -210,7 +209,6 @@ struct HelpScreenView: View {
             }
 
             let plan = Self.translationTaskCompletionPlan(
-                for: language,
                 topics: sourceTopics,
                 translatedValues: translatedValues
             )
@@ -287,7 +285,6 @@ struct HelpScreenView: View {
     }
 
     static func translationTaskCompletionPlan(
-        for language: HelpLanguage,
         topics: [HelpTopic],
         translatedValues: [String: String]
     ) -> HelpTranslationDisplayPlan {

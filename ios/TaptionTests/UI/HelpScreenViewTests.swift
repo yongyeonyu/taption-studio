@@ -116,7 +116,6 @@ struct HelpScreenViewTests {
 
     @Test func translationTaskSuccessPromotesDisplayedTopicsToTranslatedResult() {
         let plan = HelpScreenView.translationTaskCompletionPlan(
-            for: .japanese,
             topics: sampleTopics,
             translatedValues: [
                 "topic.quick-start.title": "빠른 시작",

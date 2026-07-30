@@ -447,10 +447,6 @@ extension ContentViewModel {
         return nil
     }
 
-    func subtitleBoundaryDragSource(segmentID: UUID, edge: SubtitleBoundaryEdge) -> [SubtitleSegment] {
-        subtitleBoundaryDragSource(segmentID: segmentID, edge: edge, behavior: .pairedBoundary)
-    }
-
     func subtitleBoundaryDragSource(
         segmentID: UUID,
         edge: SubtitleBoundaryEdge,

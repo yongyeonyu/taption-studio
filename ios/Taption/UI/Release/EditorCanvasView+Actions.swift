@@ -911,20 +911,6 @@ extension EditorCanvasView {
         )
     }
 
-    func canSplitSelectedNLEClipAtPlayhead(playheadFrame: Int) -> Bool {
-        guard !nleTimelineClips.isEmpty else { return false }
-        let selectedSplitClipID = selectedNLEClipID.flatMap { clipID in
-            splittableNLEClipID(clipID, playheadFrame: playheadFrame)
-        }
-        if selectedSplitClipID != nil { return true }
-        return NLEMulticlipTimelinePlanner.syncedClipID(
-            at: playheadFrame,
-            in: nleTimelineClips
-        ).flatMap { clipID in
-            splittableNLEClipID(clipID, playheadFrame: playheadFrame)
-        } != nil
-    }
-
     private func logNLEClipSplitIgnored(
         playheadFrame: Int,
         reason: String,
@@ -991,32 +977,6 @@ extension EditorCanvasView {
             }
         }
         return didSplit
-    }
-
-    func requestPlayheadSliceActionMenu(segmentID: UUID, playheadFrame: Int, source: String) {
-        onPausePlaybackForTimelineInteraction()
-        handleTimelineUserNavigationStarted()
-        cancelSubtitleSplitPopup()
-        cancelSilencePlayheadAddPopup()
-        cancelSubtitleMergeProposalPopup()
-        cancelSubtitleSelectionActionPopup()
-        cancelNLEClipMergeProposalPopup()
-        pendingPlayheadSliceAction = PlayheadSliceActionState(
-            segmentID: segmentID,
-            playheadFrame: playheadFrame,
-            canSplitClip: canSplitSelectedNLEClipAtPlayhead(playheadFrame: playheadFrame)
-        )
-        logEditorInteractionTrace(
-            action: "playhead_slice_action_menu",
-            phase: "presented",
-            source: source,
-            fields: [
-                "target_segment_id": .string(segmentID.uuidString),
-                "playhead_frame": .int(playheadFrame),
-                "can_split_clip": .bool(canSplitSelectedNLEClipAtPlayhead(playheadFrame: playheadFrame))
-            ],
-            flush: true
-        )
     }
 
     private static var isTrackpadTwoFingerSliceReplayContextActive: Bool {
