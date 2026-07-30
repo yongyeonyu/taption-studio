@@ -97,7 +97,6 @@ struct EditorCanvasView: View {
     var onDownloadWhisperRecognitionModelID: ((WhisperRecognitionModelID) -> Void)?
     var onUpdateWhisperRecognitionModelID: ((WhisperRecognitionModelID) -> Void)?
     var onDeleteWhisperRecognitionModelID: ((WhisperRecognitionModelID) -> Void)?
-    let onToggleWhisperRecognitionSTT2Candidate: (Bool) -> Void
     let onToggleWhisperRecognitionSTT2FullComparison: (Bool) -> Void
     let onPrewarmWhisperRecognitionModel: () -> Void
     let onAlignSubtitleCutsAndGaps: () -> Void
@@ -193,7 +192,6 @@ struct EditorCanvasView: View {
     let onStepForwardFrame: () -> Void
     let onStepFrames: (Int) -> Void
     let onJumpForward: () -> Void
-    let onJumpToSelectedClipEdge: (NLEClipTransportJumpEdge) -> Void
     let onSeekZero: () -> Void
     let onPreviewFrameJump: (Int) -> Void
     let onCancelPreviewedFrameJump: (Int) -> Void
@@ -825,7 +823,6 @@ struct EditorCanvasView: View {
                     TimelineInteractionReader(store: timelineInteraction) {
                         landscapeEditingFrameSurface(
                             layout: landscapeEditingFrameLayout,
-                            specs: specs,
                             containerHeight: proxy.size.height,
                             timelineStackHeights: landscapeEditingTimelineStackHeights
                         )
@@ -852,7 +849,6 @@ struct EditorCanvasView: View {
                                         for: spec.kind,
                                         editorUIMode: editorUIMode,
                                         padLandscapeLayout: padLandscapeLayout,
-                                        specs: specs,
                                         renderedSpecs: widgetSpecs,
                                         topReservedHeight: topReservedHeight,
                                         containerHeight: proxy.size.height

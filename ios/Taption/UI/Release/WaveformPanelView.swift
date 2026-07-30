@@ -856,8 +856,6 @@ struct WaveformPanelView: View {
                         sourceName: videoState.sourceName,
                         isPlaying: isPlaying,
                         usesResidentStaticSurface: true,
-                        followsPlayheadClipHighlightDuringPlayback:
-                            followsPlayheadClipHighlightDuringPlayback,
                         playTimePublisher: playTimePublisher
                     )
                     .frame(width: renderWindow.width, height: waveformHeight)
@@ -877,8 +875,6 @@ struct WaveformPanelView: View {
                         sourceName: videoState.sourceName,
                         isPlaying: isPlaying,
                         usesResidentStaticSurface: false,
-                        followsPlayheadClipHighlightDuringPlayback:
-                            followsPlayheadClipHighlightDuringPlayback,
                         playTimePublisher: playTimePublisher
                     )
                     .frame(width: layout.viewportWidth, height: waveformHeight)
@@ -987,7 +983,6 @@ struct WaveformPanelView: View {
                 NLEClipStripView(
                     blocks: mergeDisplayGatedBlocks(blocks),
                     selectedAvailability: availability.selectedAvailability,
-                    moveAvailability: availability.moveAvailability,
                     totalFrames: resolvedTotalFrames,
                     layout: layout,
                     viewportState: $viewportState,
@@ -1892,7 +1887,6 @@ private struct WaveformPlaybackHighlightedDetailView: View {
     let sourceName: String
     let isPlaying: Bool
     let usesResidentStaticSurface: Bool
-    let followsPlayheadClipHighlightDuringPlayback: Bool
     let playTimePublisher: PassthroughSubject<(currentTime: TimeInterval, currentFrame: Int), Never>
 
     @State private var livePlaybackFrame: Int?

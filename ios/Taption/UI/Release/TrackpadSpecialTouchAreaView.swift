@@ -128,7 +128,6 @@ struct TrackpadSpecialTouchAreaView: View {
     let isVideoLoaded: Bool
     let isPlaying: Bool
     let isSelectedSubtitleLoopPlaybackActive: Bool
-    let isBetaMode: Bool
     let mode: TrackpadSpecialTouchMode
     let showsRecordPremiumBadge: Bool
     let isEnabled: Bool

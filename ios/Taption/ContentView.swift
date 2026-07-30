@@ -813,9 +813,6 @@ struct ContentView: View {
             onDeleteWhisperRecognitionModelID: { modelID in
                 model.deleteWhisperRecognitionModel(modelID)
             },
-            onToggleWhisperRecognitionSTT2Candidate: { enabled in
-                model.setWhisperRecognitionSTT2CandidateEnabled(enabled)
-            },
             onToggleWhisperRecognitionSTT2FullComparison: { enabled in
                 model.setWhisperRecognitionSTT2FullComparisonEnabled(enabled)
             },
@@ -995,7 +992,6 @@ struct ContentView: View {
             onStepForwardFrame: { model.stepFrame(1) },
             onStepFrames: { steps in model.stepFrame(steps) },
             onJumpForward: { model.jumpToNextBoundary() },
-            onJumpToSelectedClipEdge: { edge in model.jumpToSelectedNLEClipEdge(edge) },
             onSeekZero: { model.seekZero() },
             onPreviewFrameJump: { frame in model.previewFrameJump(to: frame) },
             onCancelPreviewedFrameJump: { frame in model.rollbackPreviewedFrameJump(to: frame) },

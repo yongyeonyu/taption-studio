@@ -2908,9 +2908,6 @@ struct SubtitleFrameTrackView: View, Equatable {
                                 layout: layout,
                                 totalFrames: totalFrames
                             )
-                        },
-                        onAssignNextSpeaker: {
-                            callbacks.onAssignNextSpeaker(segmentID)
                         }
                     )
                     .equatable()

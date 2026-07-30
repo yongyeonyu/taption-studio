@@ -91,14 +91,6 @@ extension ContentViewModel {
         )
     }
 
-    /// Applies the stored word-correction note to the current subtitles for the
-    /// given language (nil = language-agnostic rules only). Registers one undo
-    /// step and returns how many segments changed; a no-op makes no mutation.
-    @discardableResult
-    func applyWordCorrections(language: String? = nil) -> Int {
-        applyWordCorrections(note: wordCorrectionNoteStore.load(), language: language)
-    }
-
     /// Loads and evaluates a full-document correction note away from the main
     /// actor, then installs one canonical mutation only if the source revision
     /// still matches the snapshot used for calculation.
@@ -117,13 +109,6 @@ extension ContentViewModel {
         guard !Task.isCancelled, subtitleSourceRevision == sourceRevision else {
             return 0
         }
-        return installWordCorrectionOutcome(outcome, before: before, language: language)
-    }
-
-    @discardableResult
-    func applyWordCorrections(note: WordCorrectionNote, language: String?) -> Int {
-        let before = subtitles
-        let outcome = WordCorrectionSubtitleApplier.apply(note, to: before, language: language)
         return installWordCorrectionOutcome(outcome, before: before, language: language)
     }
 

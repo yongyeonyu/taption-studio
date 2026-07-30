@@ -554,7 +554,6 @@ struct SubtitleSegmentsPanelView: View {
                 TimelineTrackpadView(
                     videoState: context.videoState,
                     totalFrames: context.timelineTotalFrames,
-                    followsPlaybackCentered: context.followsPlaybackCentered,
                 viewportWidthOverride: totalWidth,
                 showsBorder: false,
                 isPlaying: context.isPlaying,
@@ -590,15 +589,6 @@ struct SubtitleSegmentsPanelView: View {
                     }
                     dismissPortraitEditingForTouchpadInput()
                     callbacks.onTrackpadTwoFingerSliceTriggered()
-                },
-                onTwoFingerTapTriggered: {
-                    guard TimelineTrackpadGesturePolicy.shouldRouteTwoFingerSliceCallbacks(
-                        isEditingSubtitle: context.isTimelineTextEditingOrPreservingKeyboard
-                    ) else {
-                        return
-                    }
-                    dismissPortraitEditingForTouchpadInput()
-                    callbacks.onTrackpadTwoFingerTapTriggered("trackpad_two_finger_tap")
                 },
                 onTwoFingerSliceVisualOffsetChanged: { offset in
                     guard TimelineTrackpadGesturePolicy.shouldRouteTwoFingerSliceCallbacks(
@@ -680,7 +670,6 @@ struct SubtitleSegmentsPanelView: View {
                     isVideoLoaded: context.isVideoLoaded,
                     isPlaying: context.isPlaying,
                     isSelectedSubtitleLoopPlaybackActive: context.isSelectedSubtitleLoopPlaybackActive,
-                    isBetaMode: context.isBetaMode,
                     mode: voiceSurfaceState.specialMode,
                     showsRecordPremiumBadge: !context.isPremiumActive,
                     isEnabled: routesSpecialNavigationToTextEditing || voiceSurfaceState.specialAreaRemainsEnabled,
@@ -961,7 +950,6 @@ struct SubtitleSegmentsPanelView: View {
             isVideoLoaded: context.isVideoLoaded,
             isPlaying: context.isPlaying,
             isSelectedSubtitleLoopPlaybackActive: context.isSelectedSubtitleLoopPlaybackActive,
-            isBetaMode: context.isBetaMode,
             mode: voiceSurfaceState.specialMode,
             showsRecordPremiumBadge: !context.isPremiumActive,
             isEnabled: routesSpecialNavigationToTextEditing || voiceSurfaceState.specialAreaRemainsEnabled,

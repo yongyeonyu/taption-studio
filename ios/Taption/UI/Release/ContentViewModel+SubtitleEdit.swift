@@ -113,10 +113,6 @@ extension ContentViewModel {
         return subtitle(for: segmentID)
     }
 
-    func hasEditableSubtitleID(_ segmentID: UUID) -> Bool {
-        return subtitle(for: segmentID) != nil
-    }
-
     func prioritizeErrorSegmentsForPanelDisplay(
         _ segments: [SubtitleSegment],
         overlappingSubtitleIDs: Set<UUID>

@@ -22,7 +22,6 @@ struct HelpTranslationDisplayPlan: Equatable {
 
 struct HelpScreenView: View {
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
-    let topics: [HelpTopic]
     let versionLabel: String
     let language: HelpLanguage
     let onClose: () -> Void
@@ -52,7 +51,6 @@ struct HelpScreenView: View {
                 }
                 return true
             }
-        self.topics = filteredTopics
         self.versionLabel = versionLabel
         self.language = language
         self.onClose = onClose
@@ -70,7 +68,6 @@ struct HelpScreenView: View {
 
             VStack(spacing: 0) {
                 HelpHeaderView(
-                    language: selectedLanguage,
                     versionLabel: versionLabel,
                     onClose: onClose
                 )
@@ -114,7 +111,6 @@ struct HelpScreenView: View {
         HStack(spacing: 0) {
             HelpTopicListView(
                 topics: displayedTopics,
-                language: selectedLanguage,
                 selectedTopicID: $selectedTopicID,
                 isCompact: false,
                 onShowKeyboardShortcuts: {
@@ -145,7 +141,6 @@ struct HelpScreenView: View {
         VStack(spacing: 0) {
             HelpTopicListView(
                 topics: displayedTopics,
-                language: selectedLanguage,
                 selectedTopicID: $selectedTopicID,
                 isCompact: true,
                 onShowKeyboardShortcuts: {
@@ -341,7 +336,6 @@ struct HelpScreenView: View {
 private struct HelpHeaderView: View {
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.appUILocalization) private var appUILocalization
-    let language: HelpLanguage
     let versionLabel: String
     let onClose: () -> Void
 
@@ -393,7 +387,6 @@ private struct HelpTopicListView: View {
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.appUILocalization) private var appUILocalization
     let topics: [HelpTopic]
-    let language: HelpLanguage
     @Binding var selectedTopicID: String
     let isCompact: Bool
     let onShowKeyboardShortcuts: () -> Void

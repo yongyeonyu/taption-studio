@@ -203,11 +203,6 @@ struct BottomMenuBarView: View {
     let onHelp: () -> Void
     let onExit: () -> Void
     @Environment(\.appUILocalization) private var appUILocalization
-    @State private var voiceBlinkActive = false
-    @State private var voiceBlinkTimer: Timer?
-    private let compactTransportHorizontalSpacing: CGFloat = 5 * 0.7
-    private let expandedTransportHorizontalSpacing: CGFloat = 6 * 0.7
-    private let footerSideButtonSize: CGFloat = 30
 
     var body: some View {
         Group {
@@ -307,7 +302,6 @@ struct BottomMenuBarView: View {
                     onExportLuma: onExportLuma,
                     onShowChapterList: onShowChapterList,
                     onStyle: onStyle,
-                    isPremiumActive: isPremiumActive,
                     transportLiftAdjustment: transportLiftAdjustment,
                     prospectiveTopTransportLiftAdjustment: prospectiveTopTransportLiftAdjustment,
                     onCommitPlaybackWidgetPosition: onCommitPlaybackWidgetPosition,

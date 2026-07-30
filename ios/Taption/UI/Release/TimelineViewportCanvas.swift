@@ -2157,16 +2157,12 @@ private struct TimelineViewportLocalizedPlayheadView: View {
     var body: some View {
         TimelineViewportPlayheadView(
             xPosition: xPosition,
-            circleY: circleY,
-            showsMarker: showsMarker,
             showsLine: showsLine,
             lineEndY: lineEndY,
             lineOpacity: lineOpacity,
             visualState: visualState,
             isPlayheadSnapped: isPlayheadSnapped,
-            whiteModeEnabled: whiteModeEnabled,
-            videoState: videoState,
-            activeSubtitleText: localizedActiveSubtitleText ?? activeSubtitleText
+            whiteModeEnabled: whiteModeEnabled
         )
         .onReceive(PlaybackActiveSubtitleVisualTransactionBus.publisher) { transaction in
             guard transaction.sourceName == sourceName else { return }

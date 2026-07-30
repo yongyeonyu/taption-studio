@@ -59,7 +59,6 @@ extension EditorCanvasView {
     @ViewBuilder
     func landscapeEditingFrameSurface(
         layout: EditorFrameLayout,
-        specs: [EditorWidgetSpec],
         containerHeight: CGFloat,
         timelineStackHeights: LandscapeEditingTimelineStackHeightPolicy.Heights? = nil
     ) -> some View {

@@ -866,14 +866,6 @@ extension ContentViewModel {
         return segments
     }
 
-    static func voiceInputLiveVADDurationText(for elapsedTime: TimeInterval) -> String {
-        let clamped = max(0, elapsedTime.isFinite ? elapsedTime : 0)
-        let roundedSeconds = Int(clamped.rounded(.down))
-        let minutes = roundedSeconds / 60
-        let seconds = roundedSeconds % 60
-        return String(format: "%02d:%02d", minutes, seconds)
-    }
-
     func createPreloadedVoiceInputPlaceholderIfNeeded() {
         let env = ProcessInfo.processInfo.environment
         guard env["AISS_PRELOAD_VOICE_INPUT_PLACEHOLDER"] == "1",

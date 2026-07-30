@@ -151,7 +151,6 @@ struct PhoneBottomMenuBarView: View {
     let onExportLuma: () -> Void
     var onShowChapterList: () -> Void = {}
     let onStyle: () -> Void
-    let isPremiumActive: Bool
     let transportLiftAdjustment: CGFloat
     var prospectiveTopTransportLiftAdjustment: CGFloat = 0
     var onCommitPlaybackWidgetPosition: ((EditorInterfaceSettings.PlaybackWidgetPosition) -> Void)? = nil

@@ -348,7 +348,6 @@ final class TimelineRenderClockInstanceLifecycleTests: XCTestCase {
             requestNLEClipBoundaryDelete: { _ in },
             requestSubtitleDelete: { _ in },
             requestSilenceDelete: { _ in },
-            requestSubtitleTimingAlignment: {},
             onSliceDragOffsetChanged: { _ in },
             onRequestFrameJump: {}
         )

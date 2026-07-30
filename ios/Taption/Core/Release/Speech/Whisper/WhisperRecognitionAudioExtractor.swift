@@ -608,5 +608,4 @@ nonisolated private struct WhisperRecognitionAssetWriterBox: @unchecked Sendable
 nonisolated enum WhisperRecognitionAudioExtractionError: Error, Equatable, Sendable {
     case noAudioTrack
     case exportFailed
-    case exportCancelled
 }

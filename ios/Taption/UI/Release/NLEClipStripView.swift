@@ -171,7 +171,6 @@ struct NLEClipStripView: View {
 
     let blocks: [NLEMulticlipTimelinePlanner.ClipStripBlock]
     let selectedAvailability: NLEMulticlipTimelinePlanner.ClipAdjustmentAvailability?
-    let moveAvailability: NLEMulticlipTimelinePlanner.ClipMoveAvailability?
     let totalFrames: Int
     let layout: TimelineViewportLayout
     @Binding var viewportState: TimelineViewportState

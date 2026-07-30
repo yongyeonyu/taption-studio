@@ -78,7 +78,6 @@ struct SegmentTimelineBlockView: View, Equatable {
     let onFinishSegmentMove: (Int) -> Void
     let onBeginSurfacePan: (CGPoint) -> Void
     let onUpdateSurfacePan: (CGPoint, Bool) -> Void
-    let onAssignNextSpeaker: () -> Void
     @State private var draftText: String
     @State var bodyDragMode: SegmentBodyDragMode?
     @State var lastBodyMoveFrame: Int?
@@ -147,8 +146,7 @@ struct SegmentTimelineBlockView: View, Equatable {
         onUpdateSegmentMove: @escaping (Int, Int) -> Int = { targetFrame, _ in targetFrame },
         onFinishSegmentMove: @escaping (Int) -> Void = { _ in },
         onBeginSurfacePan: @escaping (CGPoint) -> Void = { _ in },
-        onUpdateSurfacePan: @escaping (CGPoint, Bool) -> Void = { _, _ in },
-        onAssignNextSpeaker: @escaping () -> Void
+        onUpdateSurfacePan: @escaping (CGPoint, Bool) -> Void = { _, _ in }
     ) {
         self.block = block
         self.accentTheme = accentTheme
@@ -200,7 +198,6 @@ struct SegmentTimelineBlockView: View, Equatable {
         self.onFinishSegmentMove = onFinishSegmentMove
         self.onBeginSurfacePan = onBeginSurfacePan
         self.onUpdateSurfacePan = onUpdateSurfacePan
-        self.onAssignNextSpeaker = onAssignNextSpeaker
         _draftText = State(initialValue: block.segment.text)
         _isTextFocused = State(
             initialValue: isTextEditing && !suppressesTextFocusAcquisition

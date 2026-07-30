@@ -1183,9 +1183,7 @@ struct SubtitleEditorPanelView: View {
                 showsHighlightFullTextOverlay:
                     segment.id == highlightFullTextOverlaySubtitleID,
                 onSelectRow: onSelectSubtitle,
-                onAssignNextSpeaker: onAssignNextSpeaker,
                 onEditText: onEditText,
-                onEditTiming: onEditTiming,
                 onRequestTimeTagEdit: onRequestTimeTagEdit,
                 onDeleteRow: onDeleteRow,
                 onDeleteSilenceSegment: onDeleteSilenceSegment,

@@ -166,16 +166,8 @@ nonisolated struct WhisperRecognitionMenuState: Equatable, Sendable {
         phase == .recognizing
     }
 
-    var isSelectedModelInstalled: Bool {
-        installedModelIDs.contains(selectedModelID)
-    }
-
     var selectedModelInstallInfo: WhisperRecognitionModelInstallInfo? {
         modelInstallInfosByID[selectedModelID]
-    }
-
-    var isSelectedModelUpdateAvailable: Bool {
-        selectedModelInstallInfo?.isUpdateAvailable == true
     }
 
     var isSTT2TurboInstalled: Bool {

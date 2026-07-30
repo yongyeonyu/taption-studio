@@ -16,7 +16,6 @@ struct TimelineTrackpadView: View {
 
     let videoState: VideoPresentationState
     let totalFrames: Int
-    let followsPlaybackCentered: Bool
     let viewportWidthOverride: CGFloat?
     var showsBorder = true
     let isPlaying: Bool
@@ -31,7 +30,6 @@ struct TimelineTrackpadView: View {
     let onTrackpadFocusFrameChanged: (Int, Bool) -> Void
     let onTrackpadDoubleTap: (Int) -> Void
     let onTwoFingerSliceTriggered: () -> Void
-    let onTwoFingerTapTriggered: () -> Void
     let onTwoFingerSliceVisualOffsetChanged: (CGFloat) -> Void
     let onPlayheadDragFrame: (Int, Bool) -> Void
     let onPlayheadMovementModeChanged: (Bool) -> Void

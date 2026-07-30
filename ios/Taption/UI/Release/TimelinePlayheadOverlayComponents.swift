@@ -352,7 +352,6 @@ struct TimelinePlayheadOverlayView: View {
     let requestNLEClipBoundaryDelete: (Int) -> Void
     let requestSubtitleDelete: (UUID) -> Void
     let requestSilenceDelete: (SubtitleSegment) -> Void
-    let requestSubtitleTimingAlignment: () -> Void
     let onSliceDragOffsetChanged: (CGFloat) -> Void
     let onRequestFrameJump: () -> Void
     // Owner P5': knob long-press opens the playhead action popup (marker /
@@ -645,7 +644,6 @@ struct TimelinePlayheadOverlayView: View {
                 clipTopY: layout.clipTopY,
                 clipBottomY: layout.clipBottomY,
                 segmentTopY: layout.segmentTopY,
-                segmentKnobCenterY: layout.segmentKnobCenterY,
                 segmentBlockHeight: layout.segmentBlockHeight,
                 subtitleBottomY: layout.subtitleBottomY,
                 externalSliceDragOffsetY: geometricTrackpadSliceOffsetY(layout: layout),

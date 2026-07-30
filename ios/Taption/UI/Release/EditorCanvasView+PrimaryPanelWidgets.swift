@@ -4,7 +4,6 @@ import UIKit
 extension EditorCanvasView {
     func subtitleEditorWidgetView(
         editorUIMode: EditorUIMode?,
-        padLandscapeLayout: EditorPadLandscapeLayout?,
         topReservedHeight: CGFloat,
         timelineEditingGateOverride: Bool?
     ) -> some View {
