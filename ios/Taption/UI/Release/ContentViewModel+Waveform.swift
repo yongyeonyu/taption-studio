@@ -92,25 +92,4 @@ extension ContentViewModel {
             }
         }
 
-        func resolvedWaveformPriorityFrameWindow(
-            minimumVisibleSeconds: TimeInterval = 8
-        ) -> AudioWaveformExtractor.PriorityFrameWindow? {
-            let totalFrames = max(videoState.totalFrames, nleTimelineTotalFrames)
-            let fps = videoState.normalizedFPS
-            let priorityDuration = max(
-                minimumVisibleSeconds,
-                editorInterfaceSettings.zoomWindowDurationSeconds * 2
-            )
-            let priorityFrameCount = FrameTimeQuantizer.frameCount(
-                duration: priorityDuration,
-                fps: fps
-            )
-            return AudioWaveformExtractor.priorityFrameWindow(
-                centerFrame: videoState.currentFrame,
-                totalFrames: totalFrames,
-                framesPerSecond: fps,
-                windowFrameCount: priorityFrameCount
-            )
-        }
-
 }

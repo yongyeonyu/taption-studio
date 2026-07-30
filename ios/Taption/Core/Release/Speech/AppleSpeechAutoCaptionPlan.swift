@@ -226,14 +226,6 @@ enum SpeechPermissionService {
         await cache.requestMicrophonePermission()
     }
 
-    #if DEBUG
-    static func resetPermissionCaches() {
-        Task { @MainActor in
-            await cache.reset()
-        }
-    }
-    #endif
-
     private actor PermissionCache {
         #if canImport(Speech)
         private var speechAuthorizationStatus: SFSpeechRecognizerAuthorizationStatus?

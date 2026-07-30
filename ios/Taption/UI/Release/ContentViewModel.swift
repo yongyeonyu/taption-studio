@@ -1692,11 +1692,6 @@ final class ContentViewModel: ObservableObject {
         }
     }
 
-    static func scriptEditableSegmentsSignature(for subtitles: [SubtitleSegment]) -> Int {
-        let editableSubtitles = subtitles.filter { !$0.isGap }
-        return timelineSourceFingerprint(for: editableSubtitles)
-    }
-
     func scriptEditableSegmentIndex(for segmentID: UUID) -> Int? {
         _ = scriptEditableSegments
         return scriptEditableSegmentsCache?.indexByID[segmentID]

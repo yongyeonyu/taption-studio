@@ -63,27 +63,6 @@ extension ContentViewModel {
         )
     }
 
-    /// Drops a marker at the current playhead (or removes the one already
-    /// sitting there — a toggle), then flags the edit for autosave.
-    func toggleMarkerAtPlayhead() {
-        let frame = videoState.currentFrame
-        let totalFrames = max(1, videoState.totalFrames)
-        let markersBeforeEdit = timelineMarkers.markers
-        if let existing = timelineMarkers.nearestMarker(to: frame, maximumDistance: 0) {
-            timelineMarkers = timelineMarkers.removing(id: existing.id)
-            logAutomation("timeline_marker_removed", fields: ["frame": .int(frame)])
-        } else {
-            timelineMarkers = timelineMarkers.adding(
-                frame: frame,
-                id: "marker-\(UUID().uuidString.lowercased())",
-                totalFrames: totalFrames
-            )
-            logAutomation("timeline_marker_added", fields: ["frame": .int(frame)])
-        }
-        registerMarkerEdit(before: markersBeforeEdit)
-        refreshMarkerUnsavedChanges()
-    }
-
     /// Adds a marker at an explicit frame (e.g. a segment start) if one is not
     /// already there. Used by the segment context menu.
     func addMarker(atFrame frame: Int) {

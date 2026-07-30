@@ -230,10 +230,6 @@ final class TimelinePinchSurfaceCoordinator {
     /// Invalidates a scheduled settle deadline whenever the session changes.
     private var settleSessionToken: UInt64 = 0
 
-    var currentScaleX: CGFloat {
-        activeSourceRole == nil ? 1 : activeScaleX
-    }
-
     var isPinchPresentationActive: Bool {
         activeSourceRole != nil
     }

@@ -117,13 +117,6 @@ extension ContentViewModel {
         return subtitle(for: segmentID) != nil
     }
 
-    func hasAnyEditableSegmentID(in segmentIDs: Set<UUID>) -> Bool {
-        for segmentID in segmentIDs where hasEditableSubtitleID(segmentID) {
-            return true
-        }
-        return false
-    }
-
     func prioritizeErrorSegmentsForPanelDisplay(
         _ segments: [SubtitleSegment],
         overlappingSubtitleIDs: Set<UUID>
@@ -145,11 +138,6 @@ extension ContentViewModel {
             }
             return lhs.id.uuidString < rhs.id.uuidString
         }
-    }
-
-    func displayedSubtitle(for segmentID: UUID) -> SubtitleSegment? {
-        let cached = timelineDerivedState()
-        return cached.displayedSubtitleFrameIndex.segment(id: segmentID)
     }
 
     @discardableResult

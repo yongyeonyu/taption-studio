@@ -25,7 +25,6 @@ enum PlayheadCutBoundaryArrowMetrics {
     /// Semi-transparent so it reads as a preview, wide enough to stay clearly
     /// visible over the waveform.
     static let ghostOpacity: CGFloat = 0.45
-    static let ghostLineWidth: CGFloat = 3
     /// The original boundary's from-marker while the ghost is showing.
     static let originMarkerOpacity: CGFloat = 0.3
 

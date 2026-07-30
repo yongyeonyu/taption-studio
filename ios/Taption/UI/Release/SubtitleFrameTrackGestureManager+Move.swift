@@ -751,41 +751,6 @@ extension SubtitleFrameTrackGestureManager {
         return FrameClockSync.segmentFrameRange(for: segment, fps: videoState.normalizedFPS).lowerBound
     }
 
-    func segmentMoveCursorFrame(
-        segmentID: UUID,
-        source: [SubtitleSegment],
-        targetStartFrame: Int,
-        videoState: VideoPresentationState,
-        totalFrames: Int,
-        enableMagnetSnapping: Bool = true
-    ) -> Int {
-        guard let segment = source.first(where: { $0.id == segmentID }) else {
-            return FrameClockSync.clampedFrame(targetStartFrame, totalFrames: totalFrames)
-        }
-        let originalRange = FrameClockSync.segmentFrameRange(for: segment, fps: videoState.normalizedFPS)
-        let insertionCursorFrame = SubtitleSegmentDragPreviewPolicy.wholeSegmentMoveInsertionCursorFrame(
-            originalStartFrame: originalRange.lowerBound,
-            durationFrames: originalRange.upperBound - originalRange.lowerBound,
-            targetStartFrame: targetStartFrame,
-            totalFrames: totalFrames
-        )
-
-        guard enableMagnetSnapping else {
-            return FrameClockSync.clampedFrame(insertionCursorFrame, totalFrames: totalFrames)
-        }
-
-        return SubtitleSegmentDragPreviewPolicy.constrainedMoveCursorFrame(
-            cursorFrame: insertionCursorFrame,
-            direction: targetStartFrame < originalRange.lowerBound
-                ? .left
-                : (targetStartFrame > originalRange.lowerBound ? .right : .none),
-            source: source.filter { !$0.isGap || $0.id == segmentID },
-            fps: videoState.normalizedFPS,
-            totalFrames: totalFrames,
-            excluding: [segmentID]
-        )
-    }
-
     func segmentMoveInsertionCursorRange(
         segmentID: UUID,
         source: [SubtitleSegment],
@@ -943,18 +908,6 @@ extension SubtitleFrameTrackGestureManager {
     ) -> Int? {
         let minStartFrame = ranges.values.map(\.startFrame).min()
         return minStartFrame
-    }
-
-    func segmentMovePauseSignature(
-        segmentID: UUID,
-        snapFeedback: SubtitleBoundarySnapFeedback?
-    ) -> String? {
-        guard let snapFeedback,
-              snapFeedback.segmentID == segmentID,
-              snapFeedback.candidateKind != "timeline" else {
-            return nil
-        }
-        return "segment-move|\(segmentID.uuidString)|\(snapFeedback.edge.rawValue)|\(snapFeedback.snapFrame)"
     }
 
     func selectionMovePauseSignature(

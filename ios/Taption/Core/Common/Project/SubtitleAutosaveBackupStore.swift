@@ -197,41 +197,6 @@ struct SubtitleAutosaveBackupStore: Sendable {
         return removed
     }
 
-    func latestBackup() throws -> SubtitleAutosaveBackupSnapshot? {
-        let fileManager = FileManager.default
-        guard fileManager.fileExists(atPath: baseDirectoryURL.path) else {
-            return nil
-        }
-
-        let directoryURLs = try fileManager.contentsOfDirectory(
-            at: baseDirectoryURL,
-            includingPropertiesForKeys: nil,
-            options: [.skipsHiddenFiles]
-        )
-        let metadataURLs = directoryURLs.filter {
-            $0.pathExtension == "json" && $0.lastPathComponent.hasSuffix(".autosave.json")
-        }
-
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-
-        var latestSnapshot: SubtitleAutosaveBackupSnapshot?
-
-        for metadataURL in metadataURLs {
-            guard let snapshot = try latestSnapshotIfReadable(
-                metadataURL: metadataURL,
-                decoder: decoder
-            ) else {
-                continue
-            }
-            if latestSnapshot == nil || snapshot.metadata.savedAt > latestSnapshot!.metadata.savedAt {
-                latestSnapshot = snapshot
-            }
-        }
-
-        return latestSnapshot
-    }
-
     func backupMetadata(for context: SubtitleAutosaveBackupContext) throws -> SubtitleAutosaveBackupMetadata? {
         let fileSet = fileSet(for: context)
         guard FileManager.default.fileExists(atPath: fileSet.metadataURL.path),

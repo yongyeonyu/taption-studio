@@ -1255,15 +1255,6 @@ extension ContentViewModel {
         return fields
     }
 
-    func markWhisperProgressiveSegmentEditedIfNeeded(segmentID: UUID) {
-        guard let segment = subtitle(for: segmentID),
-              segment.source == Self.whisperProgressiveRecognitionSourceLabel
-        else {
-            return
-        }
-        protectWhisperProgressiveSegment(segment, reason: "direct_edit")
-    }
-
     func syncWhisperProgressiveProtectedRanges(afterUserEditFrom before: [SubtitleSegment]) {
         guard !subtitles.isEmpty else {
             whisperProgressiveProtectedRanges.removeAll()

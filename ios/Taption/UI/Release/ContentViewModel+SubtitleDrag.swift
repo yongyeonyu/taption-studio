@@ -567,24 +567,6 @@ extension ContentViewModel {
         return source
     }
 
-    func movedSubtitleRows(
-        from source: [SubtitleSegment],
-        segmentID: UUID,
-        targetStartFrame: Int
-    ) -> [SubtitleSegment] {
-        let useWholeSegmentMoveMagnets = editorInterfaceSettings.enableMagnetSnapping
-        return SubtitleBoundaryAdjustment.movedRows(
-            from: source,
-            segmentID: segmentID,
-            targetStartFrame: targetStartFrame,
-            fps: videoState.normalizedFPS,
-            totalFrames: subtitleSegmentMoveTotalFrames(from: source, segmentID: segmentID),
-            context: timelineDragSession?.segmentMove?.moveContext,
-            enableMagnetSnapping: useWholeSegmentMoveMagnets,
-            magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep
-        )
-    }
-
     func finishedSubtitleSegmentMoveRows(
         from source: [SubtitleSegment],
         segmentID: UUID,

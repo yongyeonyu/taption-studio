@@ -38,33 +38,6 @@ nonisolated enum LandscapeEditingMainPlaybackFrameHealthPolicy {
 }
 
 extension EditorCanvasView {
-    func syncPadLandscapePreferenceFromLandscapeEditingVideoStartX(
-        _ videoStartX: CGFloat?,
-        padLandscapeLayout: EditorPadLandscapeLayout?,
-        editorUIMode: EditorUIMode?
-    ) {
-        guard editorUIMode == .landscapeEditing,
-              KeyboardConfig.shared.forcedEditorLayoutPreference == nil,
-              let padLandscapeLayout else {
-            return
-        }
-        let resolvedVideoStartX = videoStartX
-            ?? EditorFrameLayout.landscapeEditingVideoStartX(from: padLandscapeLayout)
-        let mappedPreference = EditorFrameLayout.padLandscapePreference(
-            forLandscapeEditingVideoStartX: resolvedVideoStartX,
-            layout: padLandscapeLayout
-        )
-        let currentPreference = activeEditorLayoutPreference ?? padLandscapeLayout.preference
-        guard abs(currentPreference.subtitleWidthFraction - mappedPreference.subtitleWidthFraction) > 0.0005 else {
-            return
-        }
-        var transaction = Transaction(animation: nil)
-        transaction.disablesAnimations = true
-        withTransaction(transaction) {
-            activeEditorLayoutPreference = mappedPreference
-        }
-    }
-
     func clearLandscapeEditingVideoStartXIfNeeded(
         previousMode: EditorUIMode?,
         currentMode: EditorUIMode?

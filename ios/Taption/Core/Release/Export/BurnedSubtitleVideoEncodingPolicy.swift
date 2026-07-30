@@ -149,10 +149,6 @@ enum BurnedSubtitleVideoEncodingPolicy {
         )
     }
 
-    nonisolated static func openSourceNoticeRequiredForEncodingPath() -> Bool {
-        false
-    }
-
     nonisolated static func hevcPresetCandidates(
         renderWidth: Int,
         renderHeight: Int

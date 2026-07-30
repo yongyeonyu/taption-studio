@@ -347,17 +347,6 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
         }
     }
 
-    func isPlayheadSnapFeedback(
-        _ feedback: SubtitleBoundarySnapFeedback?,
-        segmentID: UUID,
-        edge: SubtitleBoundaryEdge
-    ) -> Bool {
-        guard let feedback else { return false }
-        return feedback.segmentID == segmentID
-            && feedback.edge == edge
-            && feedback.candidateKind == "playhead"
-    }
-
     func forcedBoundarySnapFeedback(
         in blocks: [SegmentTimelineBlock],
         totalFrames: Int

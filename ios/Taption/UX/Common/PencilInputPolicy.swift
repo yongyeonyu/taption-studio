@@ -44,15 +44,6 @@ nonisolated enum PencilInputPolicy {
             < armingWindowSeconds
     }
 
-    /// Arms/refreshes the policy from proximity rather than contact (hover on
-    /// M2 iPad Pro and later — the palm physically lands before the tip, so
-    /// contact-only arming is one contact too late for the opening stroke).
-    /// Currently unwired at runtime; kept as the seam a future hover layer
-    /// calls when it lands.
-    static func notePencilProximity() {
-        lastPencilActivityUptime = ProcessInfo.processInfo.systemUptime
-    }
-
     /// Refreshes the policy on every observed Pencil touch. Safe to call from
     /// every `touchesBegan` — refreshing (not just first-arming) is what makes
     /// the window track the whole Pencil session instead of only its start.

@@ -50,15 +50,6 @@ final class NLEClipCutBoundaryDeleteArmingStore: ObservableObject {
         }
     }
 
-    /// Clears the recorded cut (e.g. the boundary was removed anyway).
-    func clearRecordedCut() {
-        guard lastCreatedSeamFrame != nil || lastCreatedAt != nil else { return }
-        lastCreatedSeamFrame = nil
-        lastCreatedAt = nil
-        graceExpiryToken = UUID()
-        armingGeneration &+= 1
-    }
-
     func isDeleteArmed(
         seamFrame: Int,
         now: TimeInterval = ProcessInfo.processInfo.systemUptime

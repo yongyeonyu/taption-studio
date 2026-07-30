@@ -27,26 +27,3 @@ extension LearnedSubtitleStatisticsAggregator {
         aggregate(segments.learningTimedTexts)
     }
 }
-
-extension CustomPolicyTrainer {
-    /// Full loop from `(video, subtitle)`-derived segments: extract the user's
-    /// target captions, train, and persist. Returns the trained bundle (nil if
-    /// ineligible). A not-yet-validated bundle is still persisted so the UI can
-    /// show "trained — validating"; the resolver ignores it until `isActive`.
-    static func trainAndStoreLora(
-        targetSegments: [SubtitleSegment],
-        language: String,
-        store: CustomSubtitlePolicyStore,
-        tuning: SubtitlePackagingPolicyFitter.Tuning = .init()
-    ) throws -> CustomSubtitlePolicyBundle? {
-        guard let bundle = trainLora(
-            from: targetSegments.learningTimedTexts,
-            language: language,
-            tuning: tuning
-        ) else {
-            return nil
-        }
-        try store.store(bundle)
-        return bundle
-    }
-}

@@ -125,8 +125,6 @@ nonisolated enum NLEClipEdgeAutoScrollProbePolicy {
 }
 
 struct SubtitleSegmentsPanelView: View {
-    fileprivate static let subtitlePlayheadLineEndY: CGFloat = 126
-
     let context: TimelinePresentationContext
     let callbacks: TimelineInteractionCallbacks
     /// Detailed subtitle projection must use the same viewport width as the
@@ -1100,18 +1098,6 @@ struct SubtitleSegmentsPanelView: View {
                 routesSpecialNavigationToTextEditing: routesSpecialNavigationToTextEditing
             )
         }
-    }
-
-    private func moveKeyboardNavigationUpFromControlColumn() {
-        dismissPortraitEditingForTouchpadInput()
-        callbacks.onKeyboardNavigationMoveUp()
-        logTrackpadSpecialAction("edit_previous")
-    }
-
-    private func moveKeyboardNavigationDownFromControlColumn() {
-        dismissPortraitEditingForTouchpadInput()
-        callbacks.onKeyboardNavigationMoveDown()
-        logTrackpadSpecialAction("edit_next")
     }
 
     private func triggerSpecialPrevious() {

@@ -273,52 +273,6 @@ struct PadBottomMenuBarView: View {
         .accessibilityIdentifier("button.project_menu")
     }
 
-    private var fcpxmlMenu: some View {
-        Menu {
-            Button(uiText(AppUIStrings.fcpxmlExportIPadMenuTitle)) {
-                onExportFCPXML(.ipad)
-            }
-            Button(uiText(AppUIStrings.fcpxmlExportMacBookMenuTitle)) {
-                onExportFCPXML(.macbook)
-            }
-            Button(uiText(AppUIStrings.fcpxmlExportExcludeVideoMenuTitle)) {
-                onExportFCPXML(.excludeVideo)
-            }
-        } label: {
-            BottomMenuTextLabel(
-                title: uiText(AppUIStrings.fcpxmlExportMenuTitle),
-                fontSize: 16,
-                minWidth: 44,
-                minHeight: 34,
-                showsPremiumBadge: !isPremiumActive
-            )
-                .foregroundStyle(
-                    BottomMenuItemPresentation.foregroundColor(
-                        isEnabled: true,
-                        isSelected: selectedMenuID == .fcpxml,
-                        whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled
-                    )
-                    .opacity(BottomMenuItemPresentation.enabledTextOpacity)
-                )
-                .offset(y: BottomMenuItemPresentation.loweredTextOffsetY(forControlHeight: 34))
-        }
-        .accessibilityLabel(uiText(AppUIStrings.fcpxmlExportMenuTitle))
-        .accessibilityIdentifier("button.fcpxml")
-    }
-
-    private var lumaMenu: some View {
-        BottomMenuTextButton(
-            itemID: .luma,
-            title: uiText(AppUIStrings.lumaMenuTitle),
-            showsPremiumBadge: !isPremiumActive,
-            selectedMenuID: selectedMenuID,
-            accessibilityID: "button.luma",
-            compactMenuFontSize: 16,
-            minHeight: 34,
-            action: onExportLuma
-        )
-    }
-
     private var rightMenuGroup: some View {
         HStack(spacing: 14) {
             if showsVoiceMenu {

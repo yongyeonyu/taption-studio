@@ -638,38 +638,6 @@ final class SubtitleMultilineUITextView: UITextView {
         super.pressesCancelled(presses, with: event)
     }
 
-    func isCursorOnFirstLine() -> Bool {
-        let range = self.selectedRange
-        guard range.location != NSNotFound else { return true }
-        let index = range.location
-        let totalLength = ((self.text ?? "") as NSString).length
-        guard totalLength > 0 else { return true }
-        guard index > 0 else { return true }
-        
-        let safeIndex = min(index, totalLength - 1)
-        let glyphIndex = self.layoutManager.glyphIndexForCharacter(at: safeIndex)
-        var lineRange = NSRange()
-        _ = self.layoutManager.lineFragmentRect(forGlyphAt: glyphIndex, effectiveRange: &lineRange)
-        
-        return lineRange.location == 0
-    }
-
-    func isCursorOnLastLine() -> Bool {
-        let range = self.selectedRange
-        guard range.location != NSNotFound else { return true }
-        let index = range.location
-        let totalLength = ((self.text ?? "") as NSString).length
-        guard totalLength > 0 else { return true }
-        guard index < totalLength else { return true }
-        
-        let safeIndex = min(index, totalLength - 1)
-        let glyphIndex = self.layoutManager.glyphIndexForCharacter(at: safeIndex)
-        var lineRange = NSRange()
-        _ = self.layoutManager.lineFragmentRect(forGlyphAt: glyphIndex, effectiveRange: &lineRange)
-        
-        return (lineRange.location + lineRange.length) >= totalLength
-    }
-
     override func becomeFirstResponder() -> Bool {
         let _ = logKeyboardLifecycleFunction()
         let result = super.becomeFirstResponder()

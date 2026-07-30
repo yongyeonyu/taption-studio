@@ -11,38 +11,8 @@ import SwiftUI
 /// (`appUILocalization.text("Assign line \(n) \(name)")`), so it could never
 /// match a catalog key and never localized.
 enum SpeakerPalette {
-    /// Speaker color as it must render in editor CHROME (row badge, picker,
-    /// speaker lane). White mode substitutes the darkened same-family variant
-    /// owned by `SpeakerSlotChromePalette` so the badge stays visible on a
-    /// light panel. Never use this for subtitle STYLE — `color(hex:)` is the
-    /// user's own data and must stay byte-exact.
-    ///
-    /// Reads the process-wide theme mirror because these call sites are static
-    /// tint contexts without the SwiftUI environment, the same escape hatch
-    /// `ScissorsTintPolicy` and `PlayheadVisualColor` already use.
-    static func chromeColor(hex: String) -> Color {
-        color(
-            hex: SpeakerSlotChromePalette.chromeHex(
-                for: hex,
-                isWhiteModeEnabled: EditorAccentThemeRuntime.currentTheme.prefersLightAppearance
-            )
-        )
-    }
-
-    static var unassignedChromeColor: Color {
-        SpeakerSlotChromePalette.unassignedChrome(
-            isWhiteModeEnabled: EditorAccentThemeRuntime.currentTheme.prefersLightAppearance
-        )
-    }
-
     static var unassignedGlyphColor: Color {
         SpeakerSlotChromePalette.unassignedGlyph(
-            isWhiteModeEnabled: EditorAccentThemeRuntime.currentTheme.prefersLightAppearance
-        )
-    }
-
-    static var unmappedSpeakerChromeColor: Color {
-        SpeakerSlotChromePalette.unmappedSpeakerChrome(
             isWhiteModeEnabled: EditorAccentThemeRuntime.currentTheme.prefersLightAppearance
         )
     }
