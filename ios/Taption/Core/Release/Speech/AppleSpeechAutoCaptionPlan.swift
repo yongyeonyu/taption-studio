@@ -446,6 +446,40 @@ enum SpeechAutoCaptionSegmentMapper {
         }
     }
 
+    /// Maps the system-managed engine's post-pass result into the common STT2
+    /// candidate shape. Timing still passes through the shared subtitle
+    /// packaging policy, while confidence is restored from the overlapping
+    /// Apple chunks so the selective assembly can make the same evidence-based
+    /// replacement decision it makes for a Whisper candidate.
+    static func stt2DraftRows(
+        from chunks: [AppleSpeechTranscriptionChunk],
+        minimumDuration: TimeInterval = 0.1,
+        speechRanges: [RecognitionTimeRange] = [],
+        framesPerSecond: Double? = nil,
+        jobID: UUID = UUID()
+    ) -> [WhisperRecognitionDraftRow] {
+        let segments = refinedSubtitleSegments(
+            from: chunks,
+            minimumDuration: minimumDuration,
+            speechRanges: speechRanges,
+            framesPerSecond: framesPerSecond,
+            jobID: jobID,
+            recordsProbe: false
+        )
+        return segments.map { segment in
+            WhisperRecognitionDraftRow(
+                id: segment.id,
+                start: segment.start,
+                end: segment.end,
+                text: segment.text,
+                speakerID: segment.speaker,
+                confidence: overlappingConfidence(for: segment, in: chunks),
+                state: .stableDraft,
+                sourceWindowID: jobID
+            )
+        }
+    }
+
     /// The locale that produced most of the transcript, used to pick the
     /// packaging profile and the NaturalLanguage language. Ties resolve on the
     /// identifier so the choice is deterministic.
@@ -496,5 +530,27 @@ enum SpeechAutoCaptionSegmentMapper {
         guard let speaker else { return nil }
         let trimmed = speaker.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? nil : trimmed
+    }
+
+    private static func overlappingConfidence(
+        for segment: SubtitleSegment,
+        in chunks: [AppleSpeechTranscriptionChunk]
+    ) -> Double? {
+        var weightedTotal: Double = 0
+        var totalWeight: Double = 0
+        for chunk in chunks {
+            guard chunk.isFinal,
+                  let confidence = chunk.confidence,
+                  confidence.isFinite else { continue }
+            let overlap = max(
+                0,
+                min(segment.end, chunk.endTime) - max(segment.start, chunk.startTime)
+            )
+            guard overlap > 0 else { continue }
+            weightedTotal += min(1, max(0, confidence)) * overlap
+            totalWeight += overlap
+        }
+        guard totalWeight > 0 else { return nil }
+        return weightedTotal / totalWeight
     }
 }

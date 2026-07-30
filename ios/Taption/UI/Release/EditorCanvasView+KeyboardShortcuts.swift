@@ -191,7 +191,7 @@ extension EditorCanvasView {
 
     private func moveUpForKeyboardShortcut() {
         if editorMode.isEditing {
-            movePlayheadToEditingSubtitleBoundaryForKeyboardShortcut(start: true)
+            applySubtitleEditModeVerticalNavigation(.up)
             return
         } else if movePlayheadToCurrentSilenceBoundaryForKeyboardShortcut(start: true) {
             return
@@ -202,58 +202,13 @@ extension EditorCanvasView {
 
     private func moveDownForKeyboardShortcut() {
         if editorMode.isEditing {
-            movePlayheadToEditingSubtitleBoundaryForKeyboardShortcut(start: false)
+            applySubtitleEditModeVerticalNavigation(.down)
             return
         } else if movePlayheadToCurrentSilenceBoundaryForKeyboardShortcut(start: false) {
             return
         } else {
             selectAdjacentSubtitle(direction: .down)
         }
-    }
-
-    private func movePlayheadToEditingSubtitleBoundaryForKeyboardShortcut(
-        start: Bool
-    ) {
-        let editingSegmentID =
-            editingTimelineSubtitleID
-            ?? editingSubtitleEditorID
-            ?? selectedSubtitleID
-            ?? activeSubtitleID
-        let subtitles = timelineSubtitles.isEmpty
-            ? editorSubtitles
-            : timelineSubtitles
-        guard let editingSegmentID,
-              let segment = subtitles.first(where: { $0.id == editingSegmentID })
-        else {
-            logEditorInteractionTrace(
-                action: "keyboard_navigation",
-                phase: "editing_boundary_missing_target",
-                source: start ? "keyboard_up" : "keyboard_down",
-                flush: true
-            )
-            return
-        }
-
-        let currentFrame = videoState.currentFrame
-        let range = FrameClockSync.segmentFrameRange(
-            for: segment,
-            fps: videoState.normalizedFPS
-        )
-        let targetFrame = start ? range.lowerBound : range.upperBound
-        onStepFrames(targetFrame - currentFrame)
-        logEditorInteractionTrace(
-            action: "keyboard_navigation",
-            phase: start
-                ? "editing_segment_start_selected"
-                : "editing_segment_end_selected",
-            source: start ? "keyboard_up" : "keyboard_down",
-            fields: [
-                "segment_id": .string(editingSegmentID.uuidString),
-                "origin_frame": .int(currentFrame),
-                "target_frame": .int(targetFrame)
-            ],
-            flush: true
-        )
     }
 
     private func movePlayheadToCurrentSilenceBoundaryForKeyboardShortcut(start: Bool) -> Bool {

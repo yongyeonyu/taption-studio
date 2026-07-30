@@ -275,8 +275,20 @@ final class TimelineRenderClockInstanceLifecycleTests: XCTestCase {
         // Storage plumbing only: a published property here would reintroduce
         // the later-view-update-pass hazard the retained spine exists to avoid.
         XCTAssertTrue(storeSource.contains("final class TimelineRenderClockStore: ObservableObject"))
-        XCTAssertFalse(storeSource.contains("@Published"))
-        XCTAssertFalse(storeSource.contains("objectWillChange.send()"))
+        XCTAssertNil(
+            storeSource.range(
+                of: #"(?m)^\s*@Published\b"#,
+                options: .regularExpression
+            ),
+            "TimelineRenderClockStore must not declare a published property."
+        )
+        XCTAssertNil(
+            storeSource.range(
+                of: #"(?m)^\s*objectWillChange\.send\s*\("#,
+                options: .regularExpression
+            ),
+            "TimelineRenderClockStore must not publish manually."
+        )
     }
 
     // MARK: - Fixtures

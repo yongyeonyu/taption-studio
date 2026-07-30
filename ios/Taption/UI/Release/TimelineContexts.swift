@@ -72,6 +72,10 @@ struct TimelinePresentationContext {
     /// Resolved iPad UI mode. Nil means the phone/fallback layout path is active.
     let editorUIMode: EditorUIMode?
 
+    /// Stable text-input ownership derived from the mounted timeline surface
+    /// route, not from keyboard height or an animated UI-mode transition.
+    let hostsEditModeSubtitleOverlayEditor: Bool
+
     /// Portrait integrated edit mode keeps the touch widget visible beside the software keyboard.
     let keepsTouchWidgetVisibleDuringEditing: Bool
 
@@ -282,6 +286,7 @@ extension TimelinePresentationContext: Equatable {
             lhs.focusedEditingSubtitleID == rhs.focusedEditingSubtitleID &&
             lhs.unsavedSubtitleChanges == rhs.unsavedSubtitleChanges &&
             lhs.editorUIMode == rhs.editorUIMode &&
+            lhs.hostsEditModeSubtitleOverlayEditor == rhs.hostsEditModeSubtitleOverlayEditor &&
             lhs.keepsTouchWidgetVisibleDuringEditing == rhs.keepsTouchWidgetVisibleDuringEditing &&
             lhs.isSoftwareKeyboardVisibleDuringEditing == rhs.isSoftwareKeyboardVisibleDuringEditing &&
             lhs.keyboardNavigationMode == rhs.keyboardNavigationMode &&

@@ -63,8 +63,8 @@ nonisolated enum SpecialButtonCatalog: String, CaseIterable, Codable, Sendable, 
         .playPause,
         .cutSubtitle,
         .cutClip,
+        .lassoSelection,
         .undo,
-        .redo,
     ]
 
     /// How the button activates. `.directional` buttons render a paired

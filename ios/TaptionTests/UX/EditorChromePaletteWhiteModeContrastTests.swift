@@ -380,8 +380,8 @@ struct EditorChromePaletteWhiteModeContrastTests {
         }
     }
 
-    @Test func floatingPopupsKeepTheExactDarkSurfaceInDarkMode() {
-        for theme in Self.darkThemes {
+    @Test func preExistingDarkThemesKeepTheirExactFloatingPopupSurfaces() {
+        for theme in Self.preExistingDarkThemes {
             let palette = Self.palette(theme)
             #expect(
                 ContrastMath.hexString(palette.floatingPopupSurface) == "#3A3A3A",
@@ -390,7 +390,7 @@ struct EditorChromePaletteWhiteModeContrastTests {
             #expect(
                 ContrastMath.hexString(
                     palette.floatingPopupSurface(replacingDark: Color(red: 0.08, green: 0.09, blue: 0.11))
-                ) == "#141719",
+                ) == "#14171C",
                 "\(theme.rawValue) one-off popup literal was not returned untouched"
             )
 
@@ -407,6 +407,16 @@ struct EditorChromePaletteWhiteModeContrastTests {
                 #expect(min(outline.red, outline.green, outline.blue) > 0.99)
             }
         }
+
+        let lowBlue = Self.palette(.amberShieldDark)
+        #expect(ContrastMath.hexString(lowBlue.floatingPopupSurface) == "#423C34")
+        #expect(
+            ContrastMath.hexString(
+                lowBlue.floatingPopupSurface(
+                    replacingDark: Color(red: 0.08, green: 0.09, blue: 0.11)
+                )
+            ) == "#423C34"
+        )
     }
 
     /// Mutation detection for the migration: no popup file may hold a bare
@@ -415,7 +425,6 @@ struct EditorChromePaletteWhiteModeContrastTests {
         let files = [
             "Taption/UI/Release/PlayheadKnobActionPopupView.swift",
             "Taption/UI/Release/ChapterNavigationListPanelView.swift",
-            "Taption/UI/Release/ChapterExportShareSheet.swift",
             "Taption/UI/Common/SharedEditorPopupViews.swift",
             "Taption/UI/Release/TouchWidgetPopupViews.swift",
             "Taption/UI/Release/VoiceInputPanelComponents.swift",
@@ -482,6 +491,26 @@ struct EditorChromePaletteWhiteModeContrastTests {
                 #expect(
                     LowBlueChromeContract.satisfies(red: c.red, green: c.green, blue: c.blue),
                     "\(theme.rawValue).\(role) = \(ContrastMath.hexString(color)) breaks the low-blue contract"
+                )
+            }
+
+            let handles = theme.boundaryHandleColors
+            for (role, color) in [
+                ("arrowIdle", handles.arrowIdle),
+                ("diamondIdle", handles.diamondIdle),
+                ("arrowSelected", handles.arrowSelected),
+                ("diamondSelected", handles.diamondSelected),
+                ("mergePreview", handles.mergePreview),
+                ("moving", handles.moving),
+                ("error", handles.error)
+            ] {
+                #expect(
+                    LowBlueChromeContract.satisfies(
+                        red: color.red,
+                        green: color.green,
+                        blue: color.blue
+                    ),
+                    "\(theme.rawValue).boundaryHandleColors.\(role) breaks the low-blue contract"
                 )
             }
         }
@@ -769,7 +798,6 @@ struct EditorChromePaletteWhiteModeContrastTests {
             "Taption/UI/Release/SettingsRelease/EditorSettingsPopupView.swift",
             "Taption/UI/Release/VideoPlayerPanelOverlays.swift",
             "Taption/UI/Release/ChapterNavigationListPanelView.swift",
-            "Taption/UI/Release/ChapterExportShareSheet.swift",
             "Taption/UI/Release/Components/Help/HelpScreenView.swift",
             "Taption/UI/Release/VideoTimelinePopupViews.swift",
             "Taption/UI/Common/SharedEditorHomeViews.swift",

@@ -107,19 +107,6 @@ nonisolated enum EditModeSubtitleOverlayWindowPolicy {
     /// Kept as a named policy so the reversal is a single reviewable value.
     static let allowsHitTesting = true
 
-    /// Which surface materializes the one and only
-    /// `SubtitleMultilineTextInputView` for the segment being edited.
-    ///
-    /// In landscape edit mode that is the overlay, not the timeline block —
-    /// `KeyboardNavigationOverlayPolicy.shouldRenderTimelineTextInput` documents
-    /// why a second suppressed text view is not merely redundant but actively
-    /// steals the software keyboard. Deriving it from the already-plumbed
-    /// `editorUIMode` keeps the two surfaces provably exclusive without adding
-    /// another field to `TimelinePresentationContext`.
-    static func hostsSubtitleTextEditor(editorUIMode: EditorUIMode?) -> Bool {
-        editorUIMode == .landscapeEditing
-    }
-
     /// Spec 2: the delete "X" that normal-mode rows carry is dropped, because
     /// the overlay is view-only.
     static let showsDeleteControl = false

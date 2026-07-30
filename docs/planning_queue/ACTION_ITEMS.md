@@ -36,12 +36,8 @@ skills. Delete an item when it is complete.
 - Correlate open, pan, zoom, playback, cut and trim measurements to one source,
   revision and session.
 
-### Keyboard gaps
+### Keyboard gap
 
-- Decide and implement edit-mode `↑/↓` subtitle-row navigation; its existing
-  route is not invoked.
-- Confirm whether plain Delete/Backspace remains the intended wider contract or
-  should require the documented modifier.
 - Prove explicit software-keyboard hide stays hidden until deliberate re-entry.
 
 ## P1 — release gates
@@ -101,8 +97,6 @@ skills. Delete an item when it is complete.
 
 ## P2 — retained feature work
 
-- Complete lasso range selection and expose it through
-  `SpecialButtonCatalog.defaultPlacements`.
 - Re-evaluate archived features against current `main` one at a time; never
   merge stale branches wholesale.
 - Candidate order: lasso → Batch Studio → `.taptionproj` → iCloud sync → TTS →

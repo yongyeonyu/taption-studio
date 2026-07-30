@@ -802,6 +802,47 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
         #expect(shortcutSource.contains(".taptionSubtitleUndoRequested"))
         #expect(shortcutSource.contains(".taptionSubtitleRedoRequested"))
         #expect(shortcutSource.contains(".taptionNLEClipKeyboardCommandRequested"))
+        #expect(
+            shortcutSource.contains(
+                """
+                if editorMode.isEditing {
+                            applySubtitleEditModeVerticalNavigation(.up)
+                """
+            )
+        )
+        #expect(
+            shortcutSource.contains(
+                """
+                if editorMode.isEditing {
+                            applySubtitleEditModeVerticalNavigation(.down)
+                """
+            )
+        )
+        #expect(
+            !shortcutSource.contains(
+                "movePlayheadToEditingSubtitleBoundaryForKeyboardShortcut"
+            )
+        )
+
+        let textViewSource = try sourceFile(
+            "Taption/UI/Release/SubtitleMultilineUITextView.swift"
+        )
+        #expect(
+            textViewSource.contains(
+                """
+                if key.keyCode == .keyboardUpArrow {
+                            onMoveUp?()
+                """
+            )
+        )
+        #expect(
+            textViewSource.contains(
+                """
+                if key.keyCode == .keyboardDownArrow {
+                            onMoveDown?()
+                """
+            )
+        )
     }
 
     @Test func editorInteractionTraceSchemaHasDedicatedDiagnosticsOwner() throws {

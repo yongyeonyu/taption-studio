@@ -713,7 +713,14 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         let subtitleTimeDisplayFormat = try container.decodeIfPresent(SubtitleTimeDisplayFormat.self, forKey: .subtitleTimeDisplayFormat) ?? .clock
         let specialButtonPlacements = try container.decodeIfPresent([SpecialButtonCatalog].self, forKey: .specialButtonPlacements) ?? Self.defaultSpecialButtonPlacements
         let specialButtonKeyBindings = try container.decodeIfPresent([SpecialButtonKeyBinding].self, forKey: .specialButtonKeyBindings) ?? Self.defaultSpecialButtonKeyBindings
-        let accentTheme = try container.decodeIfPresent(EditorAccentTheme.self, forKey: .accentTheme) ?? .blue
+        // Theme catalogs are append-only, but a user can still open settings
+        // written by a newer build in an older one (TestFlight rollback,
+        // restored iCloud project, or two devices on different versions).
+        // Decoding the enum directly would throw for an unknown raw value and
+        // make the settings store reset every unrelated preference. Preserve
+        // the payload by falling back only this field to the stable blue theme.
+        let rawAccentTheme = try container.decodeIfPresent(String.self, forKey: .accentTheme)
+        let accentTheme = rawAccentTheme.flatMap(EditorAccentTheme.init(rawValue:)) ?? .blue
         // Settings written before the speaker-recognition gate shipped have no
         // key here; they decode to the off default, so an upgrade never starts
         // diarization behind the owner's back.

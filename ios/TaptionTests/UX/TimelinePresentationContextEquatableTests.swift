@@ -21,6 +21,7 @@ struct TimelinePresentationContextEquatableTests {
         activeSubtitleID: UUID? = nil,
         selectedSubtitleID: UUID? = nil,
         editingSubtitleID: UUID? = nil,
+        hostsEditModeSubtitleOverlayEditor: Bool = false,
         trackpadSliceVisualOffsetY: CGFloat = 0,
         zoomScale: Double = 1,
         contentOffsetX: CGFloat = 0,
@@ -55,6 +56,7 @@ struct TimelinePresentationContextEquatableTests {
             editingSubtitleID: editingSubtitleID,
             focusedEditingSubtitleID: nil,
             editorUIMode: nil,
+            hostsEditModeSubtitleOverlayEditor: hostsEditModeSubtitleOverlayEditor,
             keepsTouchWidgetVisibleDuringEditing: false,
             isSoftwareKeyboardVisibleDuringEditing: false,
             keyboardNavigationMode: nil,
@@ -131,6 +133,13 @@ struct TimelinePresentationContextEquatableTests {
         #expect(makeContext(selectedSubtitleID: nil) != makeContext(selectedSubtitleID: id))
         #expect(makeContext(activeSubtitleID: nil) != makeContext(activeSubtitleID: id))
         #expect(makeContext(editingSubtitleID: nil) != makeContext(editingSubtitleID: id))
+    }
+
+    @Test func caretHostRouteChangeIsUnequal() {
+        #expect(
+            makeContext(hostsEditModeSubtitleOverlayEditor: false)
+                != makeContext(hostsEditModeSubtitleOverlayEditor: true)
+        )
     }
 
     @Test func zoomAndViewportChangesAreUnequal() {

@@ -13,6 +13,15 @@ nonisolated enum EditorTimelineSurfaceRoute: Equatable, Sendable {
         self == .landscapeEditing
     }
 
+    /// The caret host follows the surface that is actually mounted, never the
+    /// keyboard-height-derived UI mode. During the keyboard rise animation the
+    /// UI mode can cross its presentation threshold while the embedded
+    /// timeline is still being replaced; deriving ownership from that value
+    /// makes the text view resign and reacquire in opposite hosts.
+    var hostsEditModeSubtitleOverlayEditor: Bool {
+        self == .landscapeEditing
+    }
+
     var commitsActiveEditingSessionOnDismiss: Bool {
         self == .embeddedWidget
     }
@@ -113,6 +122,7 @@ extension EditorCanvasView {
             editingSubtitleID: editingTimelineSubtitleID ?? editingSubtitleEditorID,
             focusedEditingSubtitleID: focusedTimelineSubtitleID,
             editorUIMode: editorUIMode,
+            hostsEditModeSubtitleOverlayEditor: route.hostsEditModeSubtitleOverlayEditor,
             keepsTouchWidgetVisibleDuringEditing: isPortraitIntegratedEditMode,
             // Owner 667: derived from the resolved UI mode, not re-measured, so
             // `layout_mode == landscape_keyboard_editing` can never be logged

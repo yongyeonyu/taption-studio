@@ -2809,9 +2809,7 @@ struct SubtitleFrameTrackView: View, Equatable {
                             segmentID: segmentID,
                             keyboardNavigationMode: context.keyboardNavigationMode,
                             hostsEditModeSubtitleOverlayEditor:
-                                EditModeSubtitleOverlayWindowPolicy.hostsSubtitleTextEditor(
-                                    editorUIMode: context.editorUIMode
-                                )
+                                context.hostsEditModeSubtitleOverlayEditor
                         )
                     let hasUnsavedTextChangeBlock = context.unsavedSubtitleChanges.hasTextChange(for: segmentID)
                     let isLongPressSelectedBlock = renderedLongPressSelectionIDs.contains(segmentID)
@@ -3750,9 +3748,7 @@ struct SubtitleFrameTrackView: View, Equatable {
                     segmentID: segment.id,
                     keyboardNavigationMode: context.keyboardNavigationMode,
                     hostsEditModeSubtitleOverlayEditor:
-                        EditModeSubtitleOverlayWindowPolicy.hostsSubtitleTextEditor(
-                            editorUIMode: context.editorUIMode
-                        )
+                        context.hostsEditModeSubtitleOverlayEditor
                 )
             let shouldRenderText = TimelineSubtitleSegmentContentVisibilityPolicy.shouldRenderText(
                 blockDisplayWidth: Double(displayWidth),
@@ -4148,9 +4144,7 @@ struct SubtitleFrameTrackView: View, Equatable {
                     segmentID: segment.id,
                     keyboardNavigationMode: context.keyboardNavigationMode,
                     hostsEditModeSubtitleOverlayEditor:
-                        EditModeSubtitleOverlayWindowPolicy.hostsSubtitleTextEditor(
-                            editorUIMode: context.editorUIMode
-                        )
+                        context.hostsEditModeSubtitleOverlayEditor
                 )
             let shouldRenderText = TimelineSubtitleSegmentContentVisibilityPolicy.shouldRenderText(
                 blockDisplayWidth: Double(displayWidth),

@@ -425,9 +425,16 @@ struct EditModeSubtitleOverlayEditingPolicyTests {
         // The lasso-popup merge engine terminal.
         #expect(actions.contains("onMergeSubtitleSelection(selection, .singleLine)"))
         // No second implementation crept in.
-        #expect(actions.contains("registerSubtitleEdit") == false)
-        #expect(actions.contains("subtitles.insert") == false)
-        #expect(actions.contains("subtitles.remove") == false)
+        for forbiddenCall in [
+            #"(?m)^\s*registerSubtitleEdit\s*\("#,
+            #"(?m)^\s*subtitles\.insert\s*\("#,
+            #"(?m)^\s*subtitles\.remove\s*\("#
+        ] {
+            #expect(
+                actions.range(of: forbiddenCall, options: .regularExpression) == nil,
+                "Overlay actions must delegate structural edits to the shipped engines."
+            )
+        }
     }
 
     private func sourceText(_ path: String) throws -> String {

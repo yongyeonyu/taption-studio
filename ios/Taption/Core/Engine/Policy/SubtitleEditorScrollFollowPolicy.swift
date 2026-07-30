@@ -258,6 +258,32 @@ struct SubtitleEditorScrubTranscriptVisualStateKey:
     let timelineMarkersFPS: Double
     let interfaceSettings: EditorInterfaceSettings
     let showsSpeakerIcon: Bool
+    let subtitleStyleSettings: SubtitleStyleSettings
+    let isPremiumActive: Bool
+
+    init(
+        overlappingSubtitleIDs: Set<UUID>,
+        subtitleLintFindings: [UUID: [SubtitleLintFinding]],
+        lowConfidenceSubtitleIDs: Set<UUID>,
+        unsavedSubtitleChanges: SubtitleUnsavedChangeSet,
+        timelineMarkerFrames: [Int],
+        timelineMarkersFPS: Double,
+        interfaceSettings: EditorInterfaceSettings,
+        showsSpeakerIcon: Bool,
+        subtitleStyleSettings: SubtitleStyleSettings = SubtitleStyleSettings(),
+        isPremiumActive: Bool = false
+    ) {
+        self.overlappingSubtitleIDs = overlappingSubtitleIDs
+        self.subtitleLintFindings = subtitleLintFindings
+        self.lowConfidenceSubtitleIDs = lowConfidenceSubtitleIDs
+        self.unsavedSubtitleChanges = unsavedSubtitleChanges
+        self.timelineMarkerFrames = timelineMarkerFrames
+        self.timelineMarkersFPS = timelineMarkersFPS
+        self.interfaceSettings = interfaceSettings
+        self.showsSpeakerIcon = showsSpeakerIcon
+        self.subtitleStyleSettings = subtitleStyleSettings
+        self.isPremiumActive = isPremiumActive
+    }
 }
 
 /// Contract 16 — the subtitle editor is centre-locked with different behaviour

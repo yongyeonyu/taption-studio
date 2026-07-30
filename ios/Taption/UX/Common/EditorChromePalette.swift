@@ -701,14 +701,19 @@ struct EditorChromePalette {
     /// light is exactly the "one surface that is far too dark" the report was
     /// about, just one layer up.
     ///
-    /// Dark keeps the shipped #3A3A3A for EVERY theme, so this is not
+    /// Pre-existing dark themes keep the shipped #3A3A3A, so this is not
     /// `popupBackground`: that token resolves to `neutralElevatedBackground`,
     /// which is #3A3A3A only for the blue theme and drifts for
-    /// orange/green/yellow/aurora. White mode lands on the same light elevated
-    /// surface every other popup already uses.
+    /// orange/green/yellow/aurora. The later low-blue dark theme must use its
+    /// own warm elevated surface; neutral #3A3A3A has equal RGB channels and
+    /// violates the theme's explicit blue-smallest contract. White mode lands
+    /// on the same light elevated surface every other popup already uses.
     var floatingPopupSurface: Color {
-        isWhiteModeEnabled
-            ? lightElevatedBackground
+        if isWhiteModeEnabled {
+            return lightElevatedBackground
+        }
+        return accentTheme == .amberShieldDark
+            ? neutralElevatedBackground
             : Self.darkPopupSurface
     }
 
@@ -717,8 +722,11 @@ struct EditorChromePalette {
     /// style-panel save confirmation, the frame-jump sheet). The caller hands
     /// back its own literal so dark stays byte-identical per call site.
     func floatingPopupSurface(replacingDark darkSurface: Color) -> Color {
-        isWhiteModeEnabled
-            ? lightElevatedBackground
+        if isWhiteModeEnabled {
+            return lightElevatedBackground
+        }
+        return accentTheme == .amberShieldDark
+            ? neutralElevatedBackground
             : darkSurface
     }
 
@@ -993,7 +1001,7 @@ struct EditorChromePalette {
     /// within a hair of the panel, so the outline identifies the control.
     var subtleControlStroke: Color {
         isWhiteModeEnabled
-            ? Color(red: 0.427, green: 0.459, blue: 0.514) // #6D7583
+            ? Color(red: 107.0 / 255.0, green: 115.0 / 255.0, blue: 128.0 / 255.0) // #6B7380
             : Color.white.opacity(0.22)
     }
 

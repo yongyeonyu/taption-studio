@@ -7,19 +7,20 @@ import SwiftUI
 /// theme actually drives a distinct primary accent.
 @MainActor
 struct EditorAccentThemePaletteTests {
-    @Test func tenEditorPalettesInStableMigrationSafeOrder() {
+    @Test func twelveEditorPalettesInStableMigrationSafeOrder() {
         #expect(
             EditorAccentTheme.allCases == [
                 .blue, .orange, .green, .yellow,
                 .arcticBlue, .rosePaper, .sageStudio, .warmSand,
-                .auroraContrast, .monoContrast
+                .auroraContrast, .monoContrast,
+                .amberShieldLight, .amberShieldDark
             ]
         )
-        #expect(EditorAccentTheme.allCases.count == 10)
+        #expect(EditorAccentTheme.allCases.count == 12)
         #expect(Array(EditorAccentTheme.allCases.prefix(4)).map(\.rawValue) == ["blue", "orange", "green", "yellow"])
     }
 
-    @Test func palettesIncludeFourFixedDarkFourFixedLightAndTwoContrastChoices() {
+    @Test func palettesIncludeFixedContrastAndLowBlueChoices() {
         let darkThemesAreDark = [EditorAccentTheme.blue, .orange, .green, .yellow]
             .allSatisfy { !$0.prefersLightAppearance }
         let lightThemesAreLight = [EditorAccentTheme.arcticBlue, .rosePaper, .sageStudio, .warmSand]
@@ -31,6 +32,10 @@ struct EditorAccentThemePaletteTests {
         #expect([EditorAccentTheme.blue, .orange, .green, .yellow].allSatisfy { $0.appearanceFamily == .dark })
         #expect([EditorAccentTheme.arcticBlue, .rosePaper, .sageStudio, .warmSand].allSatisfy { $0.appearanceFamily == .light })
         #expect([EditorAccentTheme.auroraContrast, .monoContrast].allSatisfy { $0.appearanceFamily == .contrast })
+        #expect(EditorAccentTheme.amberShieldLight.prefersLightAppearance)
+        #expect(EditorAccentTheme.amberShieldLight.appearanceFamily == .light)
+        #expect(!EditorAccentTheme.amberShieldDark.prefersLightAppearance)
+        #expect(EditorAccentTheme.amberShieldDark.appearanceFamily == .dark)
     }
 
     @Test func defaultAccentThemeIsBlue() {
@@ -124,8 +129,8 @@ struct EditorAccentThemePaletteTests {
             return "\(palette.waveformAccent)|\(palette.inactiveWaveformAccent)"
         }
 
-        #expect(Set(handleSignatures).count == 10)
-        #expect(Set(waveformSignatures).count == 10)
+        #expect(Set(handleSignatures).count == EditorAccentTheme.allCases.count)
+        #expect(Set(waveformSignatures).count == EditorAccentTheme.allCases.count)
     }
 
     @Test func codableRoundTripPreservesAccentTheme() throws {

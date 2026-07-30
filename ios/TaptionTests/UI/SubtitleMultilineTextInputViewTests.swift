@@ -125,7 +125,7 @@ struct SubtitleMultilineTextInputViewTests {
     }
 
     @MainActor
-    @Test func verticalHardwareArrowsMoveToCurrentDocumentStartAndEnd() {
+    @Test func documentBoundaryHelpersRemainAvailableForShiftSelectionPolicy() {
         let textView = SubtitleMultilineUITextView(frame: CGRect(x: 0, y: 0, width: 320, height: 80))
         textView.text = "가나다\n라마바"
         textView.selectedRange = NSRange(location: 3, length: 1)

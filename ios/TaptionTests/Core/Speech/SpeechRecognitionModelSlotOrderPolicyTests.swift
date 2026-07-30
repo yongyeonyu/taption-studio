@@ -218,11 +218,12 @@ struct SpeechRecognitionModelSlotOrderPolicyTests {
             stt1ModelID: .smallMultilingual,
             stt2ModelID: nil
         ) == nil)
-        // System-managed engine parked in STT2 has no post-pass entry point.
+        // Apple SpeechTranscriber now executes through the system-managed STT2
+        // post-pass over the shared audio.
         #expect(Capability.stt2Unavailability(
             stt1ModelID: .smallMultilingual,
             stt2ModelID: .appleSpeechTranscriber
-        ) == .systemManagedEngineHasNoPostPass)
+        ) == nil)
         // System-managed STT1 routes to an entry point with no post-pass stage.
         #expect(Capability.stt2Unavailability(
             stt1ModelID: .appleSpeechTranscriber,
@@ -375,18 +376,17 @@ struct SpeechRecognitionModelSlotOrderPolicyTests {
         ) == .startRecognition)
     }
 
-    /// The panel tells the user when an assignable STT2 pair cannot execute.
+    /// The panel tells the user only when an assignable STT2 pair cannot
+    /// execute. Apple now drives STT2 behind Whisper, while Apple as STT1 still
+    /// lacks a secondary post-pass stage.
     @Test func panelAnnouncesAnUnexecutableSTT2LaneInsteadOfFailingSilently() {
         let appleInSTT2 = WhisperRecognitionMenuState(
             modelSelectionOrder: [.smallMultilingual, .appleSpeechTranscriber],
             installedModelIDs: [.smallMultilingual]
         )
         #expect(appleInSTT2.slot(for: .appleSpeechTranscriber) == .stt2)
-        #expect(appleInSTT2.stt2LaneUnavailability == .systemManagedEngineHasNoPostPass)
-        #expect(
-            WhisperRecognitionMenuPresentation.stt2LaneNoticeText(state: appleInSTT2)
-                == AppUIStrings.autoCaptionSTT2SystemEngineUnsupportedNotice
-        )
+        #expect(appleInSTT2.stt2LaneUnavailability == nil)
+        #expect(WhisperRecognitionMenuPresentation.stt2LaneNoticeText(state: appleInSTT2) == nil)
 
         let appleInSTT1 = WhisperRecognitionMenuState(
             modelSelectionOrder: [.appleSpeechTranscriber, .largeV3TurboSTT2],
@@ -405,8 +405,8 @@ struct SpeechRecognitionModelSlotOrderPolicyTests {
         )
         #expect(WhisperRecognitionMenuPresentation.stt2LaneNoticeText(state: whisperPair) == nil)
 
-        // Assignment still succeeded in every unexecutable case — the slot is
-        // occupied, the lane is merely reported as blocked.
+        // Assignment still succeeds in both cases. Only the remaining
+        // Apple-as-STT1 runtime gap reports a blocked lane.
         #expect(appleInSTT2.usesSTT2Candidate)
         #expect(appleInSTT1.usesSTT2Candidate)
     }

@@ -149,8 +149,18 @@ extension EditorAccentTheme {
                 arrowSelected: .hex(0x6B21A8), diamondSelected: .hex(0xB91C1C),
                 mergePreview: .hex(0x047857), moving: .hex(0xB45309), error: .hex(0xB91C1C)
             )
-        case .amberShieldLight, .amberShieldDark:
-            return .legacyBlue
+        case .amberShieldLight:
+            return .init(
+                arrowIdle: .hex(0x7A6650), diamondIdle: .hex(0x8A7258),
+                arrowSelected: .hex(0x9A3412), diamondSelected: .hex(0xB91C18),
+                mergePreview: .hex(0x4D7C0F), moving: .hex(0xA16207), error: .hex(0xB91C18)
+            )
+        case .amberShieldDark:
+            return .init(
+                arrowIdle: .hex(0xB89A72), diamondIdle: .hex(0xC8AA78),
+                arrowSelected: .hex(0xF0A868), diamondSelected: .hex(0xE88A6A),
+                mergePreview: .hex(0xA8C36A), moving: .hex(0xE8C06A), error: .hex(0xF08A6A)
+            )
         }
     }
 }

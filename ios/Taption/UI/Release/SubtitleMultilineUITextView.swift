@@ -590,12 +590,12 @@ final class SubtitleMultilineUITextView: UITextView {
         }
 
         if key.keyCode == .keyboardUpArrow {
-            moveCursorToDocumentStart()
+            onMoveUp?()
             return
         }
 
         if key.keyCode == .keyboardDownArrow {
-            moveCursorToDocumentEnd()
+            onMoveDown?()
             return
         }
 

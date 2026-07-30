@@ -49,6 +49,9 @@ struct SubtitleEditorScrubTranscriptSpeakerBadge {
     let label: String
     let color: UIColor
     let isAssigned: Bool
+    let avatarImage: UIImage?
+    let avatarCropMode: SpeakerAvatarCropMode
+    let avatarUsesTemplateTint: Bool
 }
 
 struct SubtitleEditorScrubTranscriptRowPresentation {
@@ -506,18 +509,93 @@ private final class SubtitleEditorScrubTranscriptRowDrawingView: UIView {
                 path.setLineDash(dash, count: dash.count, phase: 0)
                 path.stroke()
             }
-            drawCenteredText(
-                badge.label,
-                color: badge.isAssigned
-                    ? badge.color
-                    : UIColor(SpeakerPalette.unassignedGlyphColor),
-                font: .monospacedSystemFont(
-                    ofSize: max(8, min(11, iconWidth * 0.36)),
-                    weight: .black
-                ),
-                in: badgeFrame
+            if let avatarImage = badge.avatarImage {
+                drawSpeakerAvatar(
+                    avatarImage,
+                    cropMode: badge.avatarCropMode,
+                    usesTemplateTint: badge.avatarUsesTemplateTint,
+                    tintColor: badge.color,
+                    in: badgeFrame.insetBy(dx: 1, dy: 1)
+                )
+            } else {
+                drawCenteredText(
+                    badge.label,
+                    color: badge.isAssigned
+                        ? badge.color
+                        : UIColor(SpeakerPalette.unassignedGlyphColor),
+                    font: .monospacedSystemFont(
+                        ofSize: max(8, min(11, iconWidth * 0.36)),
+                        weight: .black
+                    ),
+                    in: badgeFrame
+                )
+            }
+        }
+    }
+
+    private func drawSpeakerAvatar(
+        _ sourceImage: UIImage,
+        cropMode: SpeakerAvatarCropMode,
+        usesTemplateTint: Bool,
+        tintColor: UIColor,
+        in frame: CGRect
+    ) {
+        guard frame.width > 0, frame.height > 0 else { return }
+        let image = usesTemplateTint
+            ? sourceImage.withTintColor(tintColor, renderingMode: .alwaysOriginal)
+            : sourceImage
+        guard image.size.width > 0, image.size.height > 0,
+              let context = UIGraphicsGetCurrentContext() else { return }
+        context.saveGState()
+        let targetFrame: CGRect
+        switch cropMode {
+        case .circle:
+            let side = min(frame.width, frame.height)
+            let clipFrame = CGRect(
+                x: frame.midX - side / 2,
+                y: frame.midY - side / 2,
+                width: side,
+                height: side
+            )
+            context.addEllipse(in: clipFrame)
+            context.clip()
+            let scale = max(
+                clipFrame.width / image.size.width,
+                clipFrame.height / image.size.height
+            )
+            let scaledSize = CGSize(
+                width: image.size.width * scale,
+                height: image.size.height * scale
+            )
+            targetFrame = CGRect(
+                x: clipFrame.midX - scaledSize.width / 2,
+                y: clipFrame.midY - scaledSize.height / 2,
+                width: scaledSize.width,
+                height: scaledSize.height
+            )
+        case .original:
+            UIBezierPath(
+                roundedRect: frame,
+                cornerRadius: 3
+            ).addClip()
+            let scale = min(
+                frame.width / image.size.width,
+                frame.height / image.size.height
+            )
+            let scaledSize = CGSize(
+                width: image.size.width * scale,
+                height: image.size.height * scale
+            )
+            targetFrame = CGRect(
+                x: frame.midX - scaledSize.width / 2,
+                y: frame.midY - scaledSize.height / 2,
+                width: scaledSize.width,
+                height: scaledSize.height
             )
         }
+        context.interpolationQuality = usesTemplateTint ? .high : .medium
+        image.draw(in: targetFrame)
+        context.restoreGState()
     }
 
     private func drawSubtitleText(

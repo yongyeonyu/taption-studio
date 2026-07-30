@@ -364,6 +364,23 @@ struct SubtitleEditorPanelView: View {
                                         }
                                         .onChange(of: geometry.size.height) { _, height in
                                             scrollViewportHeight = height
+                                            guard !scrollDriver.isManualScrollActive else {
+                                                return
+                                            }
+                                            if let requiredEditingFocusRowID {
+                                                scrollTo(
+                                                    id: requiredEditingFocusRowID,
+                                                    animated: false,
+                                                    source: effectiveScrollFollowSource,
+                                                    behaviorOverride: .center,
+                                                    viewportHeightOverride: height
+                                                )
+                                            } else {
+                                                scrollToVisibleTarget(
+                                                    animated: false,
+                                                    viewportHeightOverride: height
+                                                )
+                                            }
                                         }
                                         .onChange(of: geometry.size.width) { _, width in
                                             scrollViewportWidth = width
@@ -495,7 +512,11 @@ struct SubtitleEditorPanelView: View {
                                                             interfaceSettings:
                                                                 editorInterfaceSettings,
                                                             showsSpeakerIcon:
-                                                                showsSpeakerIcon
+                                                                showsSpeakerIcon,
+                                                            subtitleStyleSettings:
+                                                                subtitleStyleSettings,
+                                                            isPremiumActive:
+                                                                isPremiumActive
                                                         )
                                                 ),
                                                 // The scrub transcript is a
@@ -903,15 +924,24 @@ struct SubtitleEditorPanelView: View {
                 )
             ).map { speakerID in
                 let slot = SpeakerPresentation.slotIfKnown(for: speakerID)
-                // Owner request (이름·이모지 기억): this retained transcript
-                // surface draws badges as plain text glyphs, so only a bare
-                // emoji token (not a `builtin:`/`asset:` image token) can
-                // substitute for the "S1" letter code here without adding
-                // image decode/layer work to the drag-synchronized surface.
-                let emojiToken = isPremiumActive
+                // Resolve the avatar once while the retained row packet is
+                // rebuilt. The draw path then consumes the cached UIImage and
+                // performs no file decode during drag/playback frames.
+                let avatarToken = isPremiumActive
                     ? subtitleStyleSettings.speakerAvatarToken(forSpeakerID: speakerID)
-                        .flatMap { SpeakerAvatarCatalog.isEmojiToken($0) ? $0 : nil }
                     : nil
+                let emojiToken = avatarToken.flatMap {
+                    SpeakerAvatarCatalog.isEmojiToken($0) ? $0 : nil
+                }
+                let catalogImage = avatarToken.flatMap {
+                    SpeakerAvatarCatalog.resolvedImage(for: $0)
+                }
+                let symbolImage = avatarToken.flatMap {
+                    catalogImage == nil ? UIImage(systemName: $0) : nil
+                }
+                let slotIndex = SubtitleStyleSettings.slotIndex(
+                    forSpeakerID: speakerID
+                )
                 return SubtitleEditorScrubTranscriptSpeakerBadge(
                     label: emojiToken ?? slot?.shortLabel ?? "--",
                     color: slot.map {
@@ -921,7 +951,12 @@ struct SubtitleEditorPanelView: View {
                             )
                         )
                     } ?? UIColor(editorInterfaceSettings.palette.speakerSlotUnassignedChrome),
-                    isAssigned: slot != nil
+                    isAssigned: slot != nil,
+                    avatarImage: catalogImage ?? symbolImage,
+                    avatarCropMode: slotIndex.map {
+                        subtitleStyleSettings.speakerAvatarCropMode(for: $0)
+                    } ?? .circle,
+                    avatarUsesTemplateTint: symbolImage != nil
                 )
             }
         } else {
@@ -1737,7 +1772,10 @@ struct SubtitleEditorPanelView: View {
         searchQuery = ""
     }
 
-    private func scrollToVisibleTarget(animated: Bool) {
+    private func scrollToVisibleTarget(
+        animated: Bool,
+        viewportHeightOverride: CGFloat? = nil
+    ) {
         if let reason = visibleTarget?.reason,
            SubtitleEditorFocusCenteringPolicy.preservesCurrentScrollPosition(
                reason: reason,
@@ -1756,7 +1794,8 @@ struct SubtitleEditorPanelView: View {
         scrollTo(
             id: targetID,
             animated: animated,
-            source: effectiveScrollFollowSource
+            source: effectiveScrollFollowSource,
+            viewportHeightOverride: viewportHeightOverride
         )
     }
 
@@ -1764,7 +1803,8 @@ struct SubtitleEditorPanelView: View {
         id: UUID,
         animated: Bool,
         source: SubtitleEditorScrollFollowSource,
-        behaviorOverride: SubtitleEditorSelectionFollowBehavior? = nil
+        behaviorOverride: SubtitleEditorSelectionFollowBehavior? = nil,
+        viewportHeightOverride: CGFloat? = nil
     ) {
         let targetReason = visibleTarget?.id == id ? visibleTarget?.reason : nil
         let followBehavior = behaviorOverride
@@ -1776,9 +1816,18 @@ struct SubtitleEditorPanelView: View {
         case .center:
             guard let rowRange = rowVerticalRange(for: id) else { return }
             let centerY = (rowRange.minY + rowRange.maxY) / 2
+            let viewportHeight = max(
+                0,
+                viewportHeightOverride ?? scrollViewportHeight
+            )
             scrollToContentOffset(
-                centerY - scrollViewportHeight / 2,
-                animated: animated
+                SubtitleEditorBoundaryFocusPolicy.contentOffset(
+                    rowCenterY: centerY,
+                    contentHeight: viewportWindowCache.contentHeight,
+                    viewportHeight: viewportHeight
+                ),
+                animated: animated,
+                viewportHeightOverride: viewportHeight
             )
         case let .top(padding):
             guard let rowRange = rowVerticalRange(for: id) else { return }
@@ -1817,10 +1866,18 @@ struct SubtitleEditorPanelView: View {
         viewportWindowCache.verticalRange(for: id)
     }
 
-    private func scrollToContentOffset(_ targetOffsetY: CGFloat, animated: Bool) {
+    private func scrollToContentOffset(
+        _ targetOffsetY: CGFloat,
+        animated: Bool,
+        viewportHeightOverride: CGFloat? = nil
+    ) {
+        let viewportHeight = max(
+            0,
+            viewportHeightOverride ?? scrollViewportHeight
+        )
         let scaledMaximumOffsetY = max(
             0,
-            viewportWindowCache.contentHeight - scrollViewportHeight
+            viewportWindowCache.contentHeight - viewportHeight
         )
         let clampedTarget = min(max(0, targetOffsetY), scaledMaximumOffsetY)
         scrollOffsetY = clampedTarget

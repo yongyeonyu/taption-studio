@@ -131,19 +131,16 @@ nonisolated enum SpeechRecognitionModelSlotOrderPolicy {
 /// restriction is real, not a policy choice:
 ///
 /// - The STT2 lane is implemented as a post-pass over the already-extracted
-///   audio, driven by the WhisperKit runtime against an installed model folder
-///   (`ContentViewModel.performWhisperMenuSTT2Postpass`). Apple
-///   SpeechTranscriber is system-managed: it ships no model folder and exposes
-///   no post-pass entry point, so it cannot drive that lane yet.
+///   audio. Whisper models use their installed model folder; Apple
+///   SpeechTranscriber uses the system-managed runtime against the same shared
+///   audio (or the bounded selective ranges).
 /// - When Apple SpeechTranscriber holds STT1, `startWhisperRecognition()`
 ///   hands off to `startAppleSpeechTranscriberRecognition()`, which has no
 ///   post-pass stage at all, so no model can run STT2 behind it yet.
 ///
-/// Both gaps are runtime wiring, not product policy. The user may still make
-/// the selection; the lane reports itself blocked with an accurate reason
+/// The Apple-STT1 gap is runtime wiring, not product policy. The user may still
+/// make the selection; the lane reports itself blocked with an accurate reason
 /// instead of silently doing nothing or claiming the model is not installed.
-/// Deleting this type once the Apple post-pass runtime lands is the intended
-/// end state.
 nonisolated enum SpeechRecognitionEngineLaneCapability {
     nonisolated enum STT2Unavailability: String, Equatable, Sendable {
         /// The model parked in STT2 is system-managed and has no post-pass lane.
@@ -174,10 +171,7 @@ nonisolated enum SpeechRecognitionEngineLaneCapability {
         stt1ModelID: WhisperRecognitionModelID?,
         stt2ModelID: WhisperRecognitionModelID?
     ) -> STT2Unavailability? {
-        guard let stt2ModelID else { return nil }
-        if isSystemManagedEngine(stt2ModelID) {
-            return .systemManagedEngineHasNoPostPass
-        }
+        guard stt2ModelID != nil else { return nil }
         if let stt1ModelID, isSystemManagedEngine(stt1ModelID) {
             return .systemManagedSTT1RunsWithoutPostPass
         }

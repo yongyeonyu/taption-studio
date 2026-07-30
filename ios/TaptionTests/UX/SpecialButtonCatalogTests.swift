@@ -76,6 +76,7 @@ struct SpecialButtonCatalogTests {
         #expect(SpecialButtonCatalog.placementColumnCount * SpecialButtonCatalog.placementRowCount == SpecialButtonCatalog.placementSlotCount)
         #expect(SpecialButtonCatalog.defaultPlacements.count <= SpecialButtonCatalog.placementSlotCount)
         #expect(Set(SpecialButtonCatalog.defaultPlacements).count == SpecialButtonCatalog.defaultPlacements.count)
+        #expect(SpecialButtonCatalog.defaultPlacements.contains(.lassoSelection))
     }
 
     @Test func suggestedKeyChordsMatchExpectedDefaults() {

@@ -468,6 +468,21 @@ struct EditorInterfaceSettingsTests {
         #expect(jsonObject["waveformVADCustomSettings"] == nil)
     }
 
+    @Test func unknownFutureAccentThemeFallsBackWithoutResettingOtherSettings() throws {
+        let futureData = try #require(
+            #"{"accentTheme":"future-split-theme","textSizeStep":2,"trackpadHorizontalSensitivityStep":7.5,"waveformVADPresetLevel":7,"showsSubtitleStartTime":false}"#
+                .data(using: .utf8)
+        )
+
+        let decoded = try JSONDecoder().decode(EditorInterfaceSettings.self, from: futureData)
+
+        #expect(decoded.accentTheme == .blue)
+        #expect(decoded.textSizeStep == 2)
+        #expect(decoded.trackpadHorizontalSensitivityStep == 7.5)
+        #expect(decoded.waveformVADPresetLevel == 7)
+        #expect(decoded.showsSubtitleStartTime == false)
+    }
+
     @Test func waveformVADTogglePersistsInNormalizedSettings() {
         let base = EditorInterfaceSettings()
         let disabled = base.updatingWaveformVADEnabled(false)

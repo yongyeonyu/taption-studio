@@ -148,18 +148,9 @@ struct EditModeSubtitleOverlayPolicyTests {
         )
     }
 
-    @Test func onlyLandscapeEditModeHostsTheOverlayTextEditor() {
-        #expect(
-            EditModeSubtitleOverlayWindowPolicy.hostsSubtitleTextEditor(
-                editorUIMode: .landscapeEditing
-            )
-        )
-        for mode in [EditorUIMode.landscapeNormal, .portraitNormal, .portraitEditing] {
-            #expect(
-                EditModeSubtitleOverlayWindowPolicy.hostsSubtitleTextEditor(editorUIMode: mode) == false
-            )
-        }
-        #expect(EditModeSubtitleOverlayWindowPolicy.hostsSubtitleTextEditor(editorUIMode: nil) == false)
+    @Test func onlyTheMountedLandscapeEditingRouteHostsTheOverlayTextEditor() {
+        #expect(EditorTimelineSurfaceRoute.landscapeEditing.hostsEditModeSubtitleOverlayEditor)
+        #expect(!EditorTimelineSurfaceRoute.embeddedWidget.hostsEditModeSubtitleOverlayEditor)
     }
 
     @Test func emphasisFollowsTheKeyboardEditSessionOnly() {

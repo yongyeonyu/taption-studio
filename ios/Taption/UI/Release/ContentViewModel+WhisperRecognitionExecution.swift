@@ -2,6 +2,17 @@
 import Foundation
 import UIKit
 
+nonisolated struct AppleSpeechTranscriberSTT2PostpassOutput: Sendable {
+    let rows: [WhisperRecognitionDraftRow]
+    let elapsed: TimeInterval
+    let preparedRangeCount: Int
+    let transcriptionChunkCount: Int
+    let producedChunkCount: Int
+    let analyzedDurationSeconds: TimeInterval
+    let resolvedLocaleIdentifiers: [String]
+    let installedAssetsDuringRecognition: Bool
+}
+
 extension ContentViewModel {
     func startWhisperRecognition() {
         guard canRunWhisperMenuModelOperation else { return }
@@ -1100,13 +1111,19 @@ extension ContentViewModel {
         // stays the previously fixed Turbo candidate.
         let stt2ModelID = whisperRecognitionMenuState.stt2ModelID ?? candidate.runtimeModelID
         let stt2Descriptor = WhisperRecognitionModelCatalog.descriptor(for: stt2ModelID)
-        let stt2ModelURL = installedWhisperMenuModelURL(for: stt2ModelID)
+        let isAppleSpeechSTT2 = stt2ModelID == .appleSpeechTranscriber
+        let stt2ModelURL = isAppleSpeechSTT2
+            ? nil
+            : installedWhisperMenuModelURL(for: stt2ModelID)
+        let stt2RuntimeReady = isAppleSpeechSTT2
+            ? whisperMenuModelIsReadyForRecognition(stt2ModelID)
+            : stt2ModelURL != nil
         let shouldReleasePrimaryBeforeSTT2Gate =
             WhisperRecognitionSTT2LaneHandoffPolicy.shouldReleasePrimaryCacheBeforeResourceGate(
                 stt2Enabled: whisperRecognitionMenuState.usesSTT2Candidate,
                 primaryModelID: primaryModelID,
                 candidateModelID: stt2ModelID,
-                candidateInstalled: stt2ModelURL != nil
+                candidateInstalled: stt2RuntimeReady
             )
         if shouldReleasePrimaryBeforeSTT2Gate {
             // STT1 and Turbo must never be resident together on mobile. Sample
@@ -1144,6 +1161,7 @@ extension ContentViewModel {
             "stt2_runtime_variant": .string(
                 stt2Descriptor?.runtimeVariant ?? candidate.runtimeVariant
             ),
+            "stt2_system_managed_runtime": .bool(isAppleSpeechSTT2),
             "stt2_slot_source": .string(
                 whisperRecognitionMenuState.stt2ModelID == nil
                     ? "fixed_candidate_fallback"
@@ -1189,11 +1207,10 @@ extension ContentViewModel {
                 fields: fields
             )
         }
-        // Owner 2026-07-30: the STT2 slot accepts every model, but this
-        // post-pass is a WhisperKit pass over an installed model folder. A
-        // system-managed engine has no such folder and no post-pass entry
-        // point, so report that precisely instead of the misleading
-        // "model_not_installed" a nil folder would otherwise produce.
+        // Owner 2026-07-30: Apple Speech is now a first-class STT2 runtime.
+        // Keep the capability gate before the runtime split so unsupported
+        // system-managed combinations are reported precisely, while the
+        // installed-folder requirement below remains Whisper-only.
         if let unavailability = SpeechRecognitionEngineLaneCapability.stt2Unavailability(
             stt1ModelID: primaryModelID,
             stt2ModelID: stt2ModelID
@@ -1205,7 +1222,7 @@ extension ContentViewModel {
                 fields: fields
             )
         }
-        guard let stt2ModelURL else {
+        if !isAppleSpeechSTT2, stt2ModelURL == nil {
             fields["stt2_runtime_status"] = .string("model_not_installed")
             logAutomation("whisper_menu_stt2_postpass_skipped", fields: fields)
             return WhisperMenuSTT2PostpassResult(
@@ -1235,7 +1252,60 @@ extension ContentViewModel {
             let stt2Rows: [WhisperRecognitionDraftRow]
             let recheckPlan: WhisperRecognitionSTT2RecheckPlan
             let elapsed: TimeInterval
-            if decision.mode == .fullComparison {
+            if isAppleSpeechSTT2 {
+                if decision.mode == .fullComparison {
+                    recheckPlan = WhisperRecognitionSTT2RecheckPlan(
+                        ranges: [],
+                        rawRangeCount: 0,
+                        totalAudioDuration: duration
+                    )
+                } else {
+                    recheckPlan = WhisperRecognitionSelectiveSTT2Planner.plan(
+                        stt1Rows: stt1FinalPacket.snapshot.rows,
+                        vadRanges: vadPlan.speechRanges,
+                        mediaDuration: duration
+                    )
+                    fields["stt2_raw_range_count"] = .int(recheckPlan.rawRangeCount)
+                    fields["stt2_range_count"] = .int(recheckPlan.ranges.count)
+                    fields["stt2_range_audio_sec"] = .double(recheckPlan.totalAudioDuration)
+                    guard !recheckPlan.ranges.isEmpty else {
+                        fields["stt2_runtime_status"] = .string("no_ranges")
+                        logAutomation("whisper_menu_stt2_postpass_completed", fields: fields)
+                        return WhisperMenuSTT2PostpassResult(
+                            laneStatus: .complete,
+                            fields: fields
+                        )
+                    }
+                }
+                let output = try await performAppleSpeechTranscriberSTT2Postpass(
+                    sourceAudioURL: sharedClipAudioCache.audioResult.audioURL,
+                    scratchDirectory: scratchDirectory,
+                    duration: duration,
+                    recheckPlan: recheckPlan,
+                    mode: decision.mode
+                )
+                stt2Rows = output.rows
+                elapsed = output.elapsed
+                fields["stt2_prepared_range_count"] = .int(output.preparedRangeCount)
+                fields["stt2_transcription_chunk_count"] = .int(output.transcriptionChunkCount)
+                fields["stt2_produced_chunk_count"] = .int(output.producedChunkCount)
+                fields["stt2_analyzed_duration_sec"] = .double(output.analyzedDurationSeconds)
+                fields["stt2_resolved_locales"] = .string(
+                    output.resolvedLocaleIdentifiers.joined(separator: ",")
+                )
+                fields["stt2_apple_assets_installed_during_run"] = .bool(
+                    output.installedAssetsDuringRecognition
+                )
+                fields["stt2_execution_scope"] = .string(
+                    decision.mode == .fullComparison
+                        ? "whole_file_system_managed"
+                        : "bounded_selective_ranges_system_managed"
+                )
+            } else if decision.mode == .fullComparison {
+                guard let stt2ModelURL else {
+                    fields["stt2_runtime_status"] = .string("model_not_installed")
+                    return WhisperMenuSTT2PostpassResult(laneStatus: .blocked, fields: fields)
+                }
                 recheckPlan = WhisperRecognitionSTT2RecheckPlan(
                     ranges: [],
                     rawRangeCount: 0,
@@ -1273,6 +1343,10 @@ extension ContentViewModel {
                 stt2Rows = lastSTT2Packet?.snapshot.rows ?? []
                 elapsed = max(0, ProcessInfo.processInfo.systemUptime - started)
             } else {
+                guard let stt2ModelURL else {
+                    fields["stt2_runtime_status"] = .string("model_not_installed")
+                    return WhisperMenuSTT2PostpassResult(laneStatus: .blocked, fields: fields)
+                }
                 recheckPlan = WhisperRecognitionSelectiveSTT2Planner.plan(
                     stt1Rows: stt1FinalPacket.snapshot.rows,
                     vadRanges: vadPlan.speechRanges,
@@ -1344,20 +1418,26 @@ extension ContentViewModel {
             fields["stt2_final_publish_count"] = .int(
                 assembly.replacedRowCount > 0 || assembly.insertedRowCount > 0 ? 1 : 0
             )
-            await whisperSTT2CandidatePrewarmRuntime.clearCachedModel(at: stt2ModelURL)
-            fields["stt2_runtime_cache_released"] = .bool(true)
+            if let stt2ModelURL {
+                await whisperSTT2CandidatePrewarmRuntime.clearCachedModel(at: stt2ModelURL)
+            }
+            fields["stt2_runtime_cache_released"] = .bool(stt2ModelURL != nil)
             logAutomation("whisper_menu_stt2_postpass_completed", fields: fields)
             return WhisperMenuSTT2PostpassResult(
                 laneStatus: .complete,
                 fields: fields
             )
         } catch is CancellationError {
-            await whisperSTT2CandidatePrewarmRuntime.clearCachedModel(at: stt2ModelURL)
+            if let stt2ModelURL {
+                await whisperSTT2CandidatePrewarmRuntime.clearCachedModel(at: stt2ModelURL)
+            }
             throw CancellationError()
         } catch {
-            await whisperSTT2CandidatePrewarmRuntime.clearCachedModel(at: stt2ModelURL)
+            if let stt2ModelURL {
+                await whisperSTT2CandidatePrewarmRuntime.clearCachedModel(at: stt2ModelURL)
+            }
             fields["stt2_runtime_status"] = .string("failed")
-            fields["stt2_runtime_cache_released"] = .bool(true)
+            fields["stt2_runtime_cache_released"] = .bool(stt2ModelURL != nil)
             fields["stt2_error"] = .string(String(describing: error))
             logAutomation("whisper_menu_stt2_postpass_failed", fields: fields)
             return WhisperMenuSTT2PostpassResult(
@@ -1365,6 +1445,120 @@ extension ContentViewModel {
                 fields: fields
             )
         }
+    }
+
+    private func performAppleSpeechTranscriberSTT2Postpass(
+        sourceAudioURL: URL,
+        scratchDirectory: URL,
+        duration: TimeInterval,
+        recheckPlan: WhisperRecognitionSTT2RecheckPlan,
+        mode: WhisperRecognitionSTT2ExecutionMode
+    ) async throws -> AppleSpeechTranscriberSTT2PostpassOutput {
+        guard await SpeechPermissionService.requestSpeechRecognitionPermission() else {
+            throw AppleSpeechTranscriberRecognitionError.permissionDenied
+        }
+        try Task.checkCancellation()
+
+        let started = ProcessInfo.processInfo.systemUptime
+        let localeIdentifier = whisperRecognitionResolvedLocaleIdentifier()
+        let probeJobID = UUID()
+        defer { STTWindowAccuracyProbe.shared.finish(jobID: probeJobID) }
+        let extractor = WhisperRecognitionMediaAudioExtractor()
+        var temporaryAudioURLs: [URL] = []
+        defer {
+            for url in temporaryAudioURLs where FileManager.default.fileExists(atPath: url.path) {
+                try? FileManager.default.removeItem(at: url)
+            }
+        }
+
+        let requestedRanges: [WhisperRecognitionSTT2RecheckRange]
+        if mode == .fullComparison {
+            requestedRanges = [
+                WhisperRecognitionSTT2RecheckRange(
+                    start: 0,
+                    end: duration,
+                    reasons: [],
+                    sourceRowIDs: [],
+                    primaryConfidence: nil
+                )
+            ]
+        } else {
+            requestedRanges = recheckPlan.ranges
+        }
+
+        var collectedChunks: [AppleSpeechTranscriptionChunk] = []
+        var resolvedLocales = Set<String>()
+        var producedChunkCount = 0
+        var analyzedDurationSeconds: TimeInterval = 0
+        var installedAssetsDuringRecognition = false
+
+        for range in requestedRanges {
+            try Task.checkCancellation()
+            let sourceForRecognition: URL
+            let timeOffset: TimeInterval
+            if mode == .fullComparison, range.start <= 0, range.end >= duration {
+                sourceForRecognition = sourceAudioURL
+                timeOffset = 0
+            } else {
+                let extraction = try await extractor.extractAudio(
+                    request: WhisperRecognitionAudioExtractionRequest(
+                        sourceMediaURL: sourceAudioURL,
+                        outputDirectory: scratchDirectory
+                            .appendingPathComponent("AppleSpeechSTT2", isDirectory: true),
+                        maximumDuration: range.duration,
+                        startTime: range.start,
+                        preprocessingMode: .filterOff
+                    )
+                )
+                temporaryAudioURLs.append(contentsOf: extraction.temporaryAudioURLs)
+                sourceForRecognition = extraction.audioURL
+                timeOffset = range.start
+            }
+            let output = try await appleSpeechTranscriberRecognitionRuntime.transcribe(
+                audioURL: sourceForRecognition,
+                requestedLocaleIdentifier: localeIdentifier,
+                jobID: probeJobID,
+                mediaDurationSeconds: range.duration
+            )
+            try Task.checkCancellation()
+            resolvedLocales.insert(output.resolvedLocaleIdentifier)
+            producedChunkCount += output.producedChunkCount
+            analyzedDurationSeconds += output.analyzedDurationSeconds
+            installedAssetsDuringRecognition =
+                installedAssetsDuringRecognition || output.installedAssetsDuringRecognition
+            collectedChunks.append(contentsOf: output.chunks.map { chunk in
+                AppleSpeechTranscriptionChunk(
+                    startTime: timeOffset + chunk.startTime,
+                    endTime: timeOffset + chunk.endTime,
+                    text: chunk.text,
+                    isFinal: chunk.isFinal,
+                    confidence: chunk.confidence,
+                    speaker: chunk.speaker,
+                    backend: chunk.backend,
+                    localeIdentifier: chunk.localeIdentifier
+                )
+            })
+        }
+
+        let rows = SpeechAutoCaptionSegmentMapper.stt2DraftRows(
+            from: collectedChunks,
+            minimumDuration: max(0.1, 1 / max(1, videoState.normalizedFPS)),
+            speechRanges: mode == .fullComparison ? [] : recheckPlan.ranges.map {
+                RecognitionTimeRange(start: $0.start, end: $0.end)
+            },
+            framesPerSecond: nleTimelinePrimaryFPS > 0 ? nleTimelinePrimaryFPS : nil,
+            jobID: probeJobID
+        )
+        return AppleSpeechTranscriberSTT2PostpassOutput(
+            rows: rows,
+            elapsed: max(0, ProcessInfo.processInfo.systemUptime - started),
+            preparedRangeCount: requestedRanges.count,
+            transcriptionChunkCount: collectedChunks.count,
+            producedChunkCount: producedChunkCount,
+            analyzedDurationSeconds: analyzedDurationSeconds,
+            resolvedLocaleIdentifiers: resolvedLocales.sorted(),
+            installedAssetsDuringRecognition: installedAssetsDuringRecognition
+        )
     }
 
     nonisolated static func prepareWhisperRecognitionSharedClipAudioCache(

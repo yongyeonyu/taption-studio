@@ -192,7 +192,7 @@ struct KeyboardAccessibilitySentinel: View {
     var body: some View {
         Text(label)
             .font(.system(size: 1, weight: .regular))
-            .foregroundStyle(Color.white.opacity(0.01))
+            .foregroundStyle(Color.clear)
             .lineLimit(1)
             .frame(width: 1, height: 1)
             .clipped()

@@ -165,12 +165,14 @@ struct EditorCanvasActionsTests {
         let embedded = EditorTimelineSurfaceRoute.embeddedWidget
         #expect(embedded.showsEmbeddedTouchControls)
         #expect(!embedded.includesRetainedSoftwareKeyboardContext)
+        #expect(!embedded.hostsEditModeSubtitleOverlayEditor)
         #expect(embedded.commitsActiveEditingSessionOnDismiss)
         #expect(embedded.returnCommitSource == "return_key_embedded_timeline")
 
         let landscape = EditorTimelineSurfaceRoute.landscapeEditing
         #expect(!landscape.showsEmbeddedTouchControls)
         #expect(landscape.includesRetainedSoftwareKeyboardContext)
+        #expect(landscape.hostsEditModeSubtitleOverlayEditor)
         #expect(!landscape.commitsActiveEditingSessionOnDismiss)
         #expect(landscape.returnCommitSource == "return_key_timeline")
     }

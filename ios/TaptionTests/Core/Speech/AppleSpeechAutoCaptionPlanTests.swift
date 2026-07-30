@@ -189,6 +189,36 @@ struct AppleSpeechAutoCaptionPlanTests {
         #expect(segments[0].text == "short")
     }
 
+    @Test func stt2MapperPreservesOverlappingAppleConfidenceAfterSharedTimingPackaging() {
+        let rows = SpeechAutoCaptionSegmentMapper.stt2DraftRows(
+            from: [
+                AppleSpeechTranscriptionChunk(
+                    startTime: 1,
+                    endTime: 2,
+                    text: "first",
+                    confidence: 0.8,
+                    backend: .speechTranscriber,
+                    localeIdentifier: "en-US"
+                ),
+                AppleSpeechTranscriptionChunk(
+                    startTime: 2,
+                    endTime: 3,
+                    text: "second",
+                    confidence: 0.6,
+                    backend: .speechTranscriber,
+                    localeIdentifier: "en-US"
+                )
+            ],
+            framesPerSecond: 30,
+            jobID: UUID()
+        )
+
+        #expect(!rows.isEmpty)
+        #expect(rows.allSatisfy { $0.state == .stableDraft })
+        #expect(rows.allSatisfy { $0.sourceWindowID != nil })
+        #expect(rows.compactMap(\.confidence).allSatisfy { $0 >= 0.6 && $0 <= 0.8 })
+    }
+
     @Test func runtimeFinalizationSortsAndDeduplicatesFinalChunks() {
         let duplicate = AppleSpeechTranscriptionChunk(
             startTime: 2,

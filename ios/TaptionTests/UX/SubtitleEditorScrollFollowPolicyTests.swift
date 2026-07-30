@@ -1,6 +1,7 @@
 import Foundation
 import CoreGraphics
 import Testing
+import UIKit
 @testable import Taption
 
 struct SubtitleEditorScrollFollowPolicyTests {
@@ -373,6 +374,55 @@ struct SubtitleEditorScrollFollowPolicyTests {
         #expect(base != changed)
     }
 
+    @Test func retainedScrubTranscriptInvalidatesImageAvatarAndPremiumPresentation() {
+        let base = SubtitleEditorScrubTranscriptVisualStateKey(
+            overlappingSubtitleIDs: [],
+            subtitleLintFindings: [:],
+            lowConfidenceSubtitleIDs: [],
+            unsavedSubtitleChanges: .empty,
+            timelineMarkerFrames: [],
+            timelineMarkersFPS: 60,
+            interfaceSettings: EditorInterfaceSettings(),
+            showsSpeakerIcon: true
+        )
+        let avatarStyle = SubtitleStyleSettings(
+            speakerS1Image: SpeakerAvatarCatalog.builtInToken(
+                for: "male_01_square"
+            )
+        )
+        let avatar = SubtitleEditorScrubTranscriptVisualStateKey(
+            overlappingSubtitleIDs: [],
+            subtitleLintFindings: [:],
+            lowConfidenceSubtitleIDs: [],
+            unsavedSubtitleChanges: .empty,
+            timelineMarkerFrames: [],
+            timelineMarkersFPS: 60,
+            interfaceSettings: EditorInterfaceSettings(),
+            showsSpeakerIcon: true,
+            subtitleStyleSettings: avatarStyle,
+            isPremiumActive: true
+        )
+
+        #expect(base != avatar)
+    }
+
+    @Test @MainActor
+    func retainedScrubSpeakerBadgeCarriesPredecodedImageAndCropMetadata() throws {
+        let image = try #require(UIImage(systemName: "person.fill"))
+        let badge = SubtitleEditorScrubTranscriptSpeakerBadge(
+            label: "S1",
+            color: .systemBlue,
+            isAssigned: true,
+            avatarImage: image,
+            avatarCropMode: .original,
+            avatarUsesTemplateTint: true
+        )
+
+        #expect(badge.avatarImage != nil)
+        #expect(badge.avatarCropMode == .original)
+        #expect(badge.avatarUsesTemplateTint)
+    }
+
     @Test func scrubTranscriptCentersMiddleRowAndClampsDocumentEdges() {
         #expect(
             SubtitleEditorScrubTranscriptFollowPolicy.centeredContentOffset(
@@ -468,6 +518,46 @@ struct SubtitleEditorScrollFollowPolicyTests {
                 )
             )
         }
+    }
+
+    @Test func editorViewportHeightTransitionRecomputesTheCentreInTheSameFrame() {
+        let rowCenterY: CGFloat = 900
+        let contentHeight: CGFloat = 2_000
+        let oldViewportHeight: CGFloat = 360
+        let newViewportHeight: CGFloat = 180
+        let oldOffset = SubtitleEditorBoundaryFocusPolicy.contentOffset(
+            rowCenterY: rowCenterY,
+            contentHeight: contentHeight,
+            viewportHeight: oldViewportHeight
+        )
+
+        // This is the exact device failure shape: applying the new viewport
+        // height to the old offset moves the ratio from 0.5 to 1.0.
+        #expect(
+            SubtitleEditorBoundaryFocusPolicy.focusYRatio(
+                rowCenterY: rowCenterY,
+                contentOffsetY: oldOffset,
+                viewportHeight: newViewportHeight
+            ) == 1
+        )
+
+        let newOffset = SubtitleEditorBoundaryFocusPolicy.contentOffset(
+            rowCenterY: rowCenterY,
+            contentHeight: contentHeight,
+            viewportHeight: newViewportHeight
+        )
+        let newRatio = SubtitleEditorBoundaryFocusPolicy.focusYRatio(
+            rowCenterY: rowCenterY,
+            contentOffsetY: newOffset,
+            viewportHeight: newViewportHeight
+        )
+        #expect(newRatio == 0.5)
+        #expect(
+            !SubtitleEditorBoundaryFocusPolicy.isCenterViolation(
+                zone: .centerLocked,
+                focusYRatio: newRatio
+            )
+        )
     }
 
     @Test func editorCentreViolationOnlyFiresInsideTheCentreLockedZone() {
