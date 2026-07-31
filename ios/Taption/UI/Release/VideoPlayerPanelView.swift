@@ -1476,8 +1476,17 @@ private struct VideoCanvasAdjustModeButton: View {
             .padding(.horizontal, compact ? 8 : 10)
             .frame(height: compact ? 22 : 24)
             .background(backgroundColor)
+            .clipShape(
+                RoundedRectangle(
+                    cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                    style: .continuous
+                )
+            )
             .overlay(
-                RoundedRectangle(cornerRadius: 0)
+                RoundedRectangle(
+                    cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                    style: .continuous
+                )
                     .stroke(borderColor, lineWidth: 1)
             )
             .frame(height: compact ? 22 : 24, alignment: .leading)

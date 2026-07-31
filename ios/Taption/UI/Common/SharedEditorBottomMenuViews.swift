@@ -443,7 +443,7 @@ struct STTRecognitionPopupView: View {
 
     var body: some View {
         ZStack {
-            Color.black.opacity(0.58)
+            editorInterfaceSettings.palette.overlayScrim
                 .ignoresSafeArea()
                 .onTapGesture(perform: onDismiss)
 
@@ -466,11 +466,25 @@ struct STTRecognitionPopupView: View {
             .padding(horizontalSizeClass == .compact ? 14 : 18)
             .frame(width: popupWidth, alignment: .topLeading)
             .background(editorInterfaceSettings.palette.popupBackground)
+            .clipShape(
+                RoundedRectangle(
+                    cornerRadius: TaptionDesignMetrics.popupCornerRadius,
+                    style: .continuous
+                )
+            )
             .overlay(
-                RoundedRectangle(cornerRadius: 0)
+                RoundedRectangle(
+                    cornerRadius: TaptionDesignMetrics.popupCornerRadius,
+                    style: .continuous
+                )
                     .stroke(editorInterfaceSettings.palette.popupBorder, lineWidth: 1)
             )
-            .shadow(color: editorInterfaceSettings.palette.badgeShadow, radius: 22, x: 0, y: 12)
+            .shadow(
+                color: editorInterfaceSettings.palette.badgeShadow,
+                radius: TaptionDesignMetrics.popupShadowRadius,
+                x: 0,
+                y: TaptionDesignMetrics.popupShadowOffsetY
+            )
             .padding(.horizontal, 18)
         }
         .accessibilityElement(children: .contain)
@@ -503,7 +517,10 @@ struct STTRecognitionPopupView: View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(appUILocalization.text(key: "menu.stt", source: AppUIStrings.sttMenuTitle))
-                    .font(.system(size: 17, weight: .bold))
+                    .font(.system(
+                        size: TaptionTypographyMetrics.screenTitleFontSize,
+                        weight: .semibold
+                    ))
                     .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                 Text(appUILocalization.text(selectedModelStatusText))
                     .font(.system(size: 11, weight: .semibold))
@@ -514,9 +531,15 @@ struct STTRecognitionPopupView: View {
             Spacer(minLength: 8)
             Button(action: onDismiss) {
                 Image(systemName: "xmark")
-                    .font(.system(size: 13, weight: .bold))
+                    .font(.system(
+                        size: TaptionTypographyMetrics.standardIconSize,
+                        weight: .semibold
+                    ))
                     .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-                    .frame(width: 30, height: 30)
+                    .frame(
+                        width: TaptionControlMetrics.minimumTouchTargetHeight,
+                        height: TaptionControlMetrics.minimumTouchTargetHeight
+                    )
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -625,7 +648,10 @@ struct STTRecognitionPopupView: View {
             .accessibilityIdentifier("toggle.stt_popup.full_stt2_comparison")
         }
         .toggleStyle(.switch)
-        .font(.system(size: 12, weight: .bold))
+        .font(.system(
+            size: TaptionTypographyMetrics.bodyFontSize,
+            weight: .regular
+        ))
         .foregroundStyle(editorInterfaceSettings.palette.primaryText)
         .disabled(state.phase.isBusy)
     }
@@ -695,7 +721,11 @@ struct STTRecognitionPopupView: View {
             }
             if let modelVersionStatusText {
                 Text(appUILocalization.text(modelVersionStatusText))
-                    .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                    .font(.system(
+                        size: TaptionTypographyMetrics.timecodeFontSize,
+                        weight: .semibold,
+                        design: .monospaced
+                    ))
                     .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)
@@ -706,22 +736,38 @@ struct STTRecognitionPopupView: View {
                     .tint(editorInterfaceSettings.palette.accentPrimary)
                     .accessibilityIdentifier("progress.stt_popup_recognition")
                 Text("\(Int((state.progressFraction * 100).rounded()))%")
-                    .font(.system(size: 11, weight: .bold))
+                    .font(.system(
+                        size: TaptionTypographyMetrics.timecodeFontSize,
+                        weight: .semibold,
+                        design: .monospaced
+                    ))
                     .foregroundStyle(editorInterfaceSettings.palette.accentPrimary)
             }
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color.black.opacity(editorInterfaceSettings.whiteModeEnabled ? 0.05 : 0.25))
+        .clipShape(
+            RoundedRectangle(
+                cornerRadius: TaptionDesignMetrics.cardCornerRadius,
+                style: .continuous
+            )
+        )
         .overlay(
-            RoundedRectangle(cornerRadius: 0)
+            RoundedRectangle(
+                cornerRadius: TaptionDesignMetrics.cardCornerRadius,
+                style: .continuous
+            )
                 .stroke(editorInterfaceSettings.palette.popupBorder.opacity(0.65), lineWidth: 1)
         )
     }
 
     private func sectionTitle(_ title: String) -> some View {
         Text(title)
-            .font(.system(size: 11, weight: .bold))
+            .font(.system(
+                size: TaptionTypographyMetrics.metadataFontSize,
+                weight: .semibold
+            ))
             .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
             .textCase(.uppercase)
     }
@@ -886,24 +932,45 @@ private struct STTManagedModelRow: View {
             Button(action: onSelect) {
                 HStack(spacing: 8) {
                     Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                        .font(.system(size: 14, weight: .bold))
+                        .font(.system(
+                            size: TaptionTypographyMetrics.standardIconSize,
+                            weight: .semibold
+                        ))
                         .foregroundStyle(isSelected ? editorInterfaceSettings.palette.accentPrimary : editorInterfaceSettings.palette.secondaryText)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(appUILocalization.text(title))
-                            .font(.system(size: 12, weight: .bold))
+                            .font(.system(
+                                size: TaptionTypographyMetrics.bodyFontSize,
+                                weight: .medium
+                            ))
                             .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                         Text(appUILocalization.text(subtitle))
-                            .font(.system(size: 9, weight: .medium))
+                            .font(.system(
+                                size: TaptionTypographyMetrics.metadataFontSize,
+                                weight: .regular
+                            ))
                             .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
                     }
                     if let slotBadge {
                         Text(slotBadge)
-                            .font(.system(size: 9, weight: .heavy, design: .monospaced))
+                            .font(.system(
+                                size: TaptionTypographyMetrics.metadataFontSize,
+                                weight: .semibold
+                            ))
                             .foregroundStyle(editorInterfaceSettings.palette.accentPrimary)
                             .padding(.horizontal, 5)
                             .padding(.vertical, 2)
+                            .clipShape(
+                                RoundedRectangle(
+                                    cornerRadius: TaptionDesignMetrics.microCornerRadius,
+                                    style: .continuous
+                                )
+                            )
                             .overlay(
-                                RoundedRectangle(cornerRadius: 0)
+                                RoundedRectangle(
+                                    cornerRadius: TaptionDesignMetrics.microCornerRadius,
+                                    style: .continuous
+                                )
                                     .stroke(
                                         editorInterfaceSettings.palette.accentPrimary.opacity(0.85),
                                         lineWidth: 1
@@ -914,7 +981,10 @@ private struct STTManagedModelRow: View {
                     Spacer(minLength: 2)
                     if let trailingText {
                         Text(appUILocalization.text(trailingText))
-                            .font(.system(size: 9, weight: .bold))
+                            .font(.system(
+                                size: TaptionTypographyMetrics.metadataFontSize,
+                                weight: .semibold
+                            ))
                             .foregroundStyle(editorInterfaceSettings.palette.accentPrimary)
                             .lineLimit(1)
                     }
@@ -947,8 +1017,14 @@ private struct STTManagedModelRow: View {
             )
         }
         .padding(.horizontal, 9)
-        .frame(height: 46)
+        .frame(minHeight: 54)
         .background(isSelected ? editorInterfaceSettings.palette.accentPrimary.opacity(0.13) : editorInterfaceSettings.palette.chromeWash(0.035))
+        .clipShape(
+            RoundedRectangle(
+                cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                style: .continuous
+            )
+        )
         .background(
             GeometryReader { proxy in
                 if isDownloading, let downloadProgress {
@@ -963,7 +1039,10 @@ private struct STTManagedModelRow: View {
             }
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 0)
+            RoundedRectangle(
+                cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                style: .continuous
+            )
                 .stroke(
                     isSelected ? editorInterfaceSettings.palette.accentPrimary.opacity(0.82) : editorInterfaceSettings.palette.popupBorder.opacity(0.55),
                     lineWidth: 1
@@ -982,18 +1061,31 @@ private struct STTManagedModelRow: View {
         Button(action: action) {
             VStack(spacing: 1) {
                 Image(systemName: systemImage)
-                    .font(.system(size: 12, weight: .bold))
+                    .font(.system(size: 14, weight: .semibold))
                 Text(title)
-                    .font(.system(size: 8, weight: .bold))
+                    .font(.system(
+                        size: TaptionTypographyMetrics.metadataFontSize,
+                        weight: .semibold
+                    ))
             }
             .foregroundStyle(
                 enabled
                     ? (destructive ? editorInterfaceSettings.palette.destructiveAccent : editorInterfaceSettings.palette.primaryText)
                     : editorInterfaceSettings.palette.mutedText.opacity(0.58)
             )
-            .frame(width: 50, height: 32)
+            .frame(width: 54)
+            .frame(minHeight: TaptionControlMetrics.minimumTouchTargetHeight)
+            .clipShape(
+                RoundedRectangle(
+                    cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                    style: .continuous
+                )
+            )
             .overlay(
-                RoundedRectangle(cornerRadius: 0)
+                RoundedRectangle(
+                    cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                    style: .continuous
+                )
                     .stroke(editorInterfaceSettings.palette.popupBorder.opacity(enabled ? 0.65 : 0.28), lineWidth: 1)
             )
         }
@@ -1017,15 +1109,27 @@ private struct STTPopupCommandButton: View {
     var body: some View {
         Button(action: action) {
             Label(appUILocalization.text(title), systemImage: systemImage)
-                .font(.system(size: 12, weight: .bold))
+                .font(.system(
+                    size: TaptionTypographyMetrics.buttonFontSize,
+                    weight: .semibold
+                ))
                 .lineLimit(1)
                 .minimumScaleFactor(0.82)
                 .foregroundStyle(foregroundColor)
                 .frame(maxWidth: .infinity)
-                .frame(height: 34)
+                .frame(minHeight: TaptionControlMetrics.minimumTouchTargetHeight)
                 .background(editorInterfaceSettings.palette.chromeWash(isEnabled ? 0.06 : 0.025))
+                .clipShape(
+                    RoundedRectangle(
+                        cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                        style: .continuous
+                    )
+                )
                 .overlay(
-                    RoundedRectangle(cornerRadius: 0)
+                    RoundedRectangle(
+                        cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                        style: .continuous
+                    )
                         .stroke(borderColor, lineWidth: 1)
                 )
         }
@@ -1456,7 +1560,10 @@ struct VideoTransportButton: View {
                         .font(.system(size: iconFontSize * iconScale, weight: .semibold))
                 } else {
                     Text(title)
-                        .font(.system(size: iconFontSize * iconScale, weight: .bold, design: .monospaced))
+                        .font(.system(
+                            size: iconFontSize * iconScale,
+                            weight: .semibold
+                        ))
                 }
             }
             .foregroundStyle(iconColor)

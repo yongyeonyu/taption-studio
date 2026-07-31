@@ -1,9 +1,10 @@
 import CoreGraphics
+import SwiftUI
 
 /// Shared visible sizing for textual app actions. The visible control stays
 /// compact while callers keep a 44-point outer hit region where space allows.
 enum TaptionControlMetrics {
-    static let popupTitleFontSize: CGFloat = 16
+    static let popupTitleFontSize: CGFloat = TaptionTypographyMetrics.screenTitleFontSize
     static let textButtonFontSize: CGFloat = 14
     static let textButtonVisibleHeight: CGFloat = 36
     static let minimumTouchTargetHeight: CGFloat = 44
@@ -43,4 +44,43 @@ nonisolated enum TaptionDesignMetrics {
     static let cardShadowOffsetY: CGFloat = 1
     static let popupShadowRadius: CGFloat = 18
     static let popupShadowOffsetY: CGFloat = 10
+
+    /// True modal work is separated from the editor by a restrained scrim.
+    /// Contextual controls such as subtitle split deliberately render without
+    /// this layer so the surrounding editor stays interactive.
+    static let modalScrimOpacity: Double = 0.26
+}
+
+extension View {
+    func taptionSoftControlChrome(border: Color) -> some View {
+        clipShape(
+            RoundedRectangle(
+                cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                style: .continuous
+            )
+        )
+        .overlay(
+            RoundedRectangle(
+                cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                style: .continuous
+            )
+            .stroke(border, lineWidth: 1)
+        )
+    }
+
+    func taptionSoftCardChrome(border: Color) -> some View {
+        clipShape(
+            RoundedRectangle(
+                cornerRadius: TaptionDesignMetrics.cardCornerRadius,
+                style: .continuous
+            )
+        )
+        .overlay(
+            RoundedRectangle(
+                cornerRadius: TaptionDesignMetrics.cardCornerRadius,
+                style: .continuous
+            )
+            .stroke(border, lineWidth: 1)
+        )
+    }
 }

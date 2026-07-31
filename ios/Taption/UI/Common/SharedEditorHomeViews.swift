@@ -350,7 +350,10 @@ struct ProjectBrowserView: View {
     private var header: some View {
         HStack(alignment: .center, spacing: 12) {
             Image(systemName: "folder.fill")
-                .font(.system(size: 22, weight: .semibold))
+                .font(.system(
+                    size: TaptionTypographyMetrics.standardIconSize,
+                    weight: .semibold
+                ))
                 .foregroundStyle(editorInterfaceSettings.palette.accentPrimary.opacity(0.95))
                 .frame(width: 32, height: 32)
 
@@ -367,31 +370,57 @@ struct ProjectBrowserView: View {
     }
 
     private var emptyState: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(uiText(AppUIStrings.projectBrowserEmptyTitle))
-                .font(.system(size: 15, weight: .semibold))
-                .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-            Text(uiText(AppUIStrings.projectBrowserEmptyDetail))
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
-                .fixedSize(horizontal: false, vertical: true)
+        HStack(alignment: .center, spacing: TaptionDesignMetrics.standardSpacing) {
+            Image(systemName: "tray")
+                .font(.system(
+                    size: TaptionTypographyMetrics.standardIconSize,
+                    weight: .semibold
+                ))
+                .foregroundStyle(editorInterfaceSettings.palette.accentPrimary)
+                .frame(
+                    width: TaptionControlMetrics.minimumTouchTargetHeight,
+                    height: TaptionControlMetrics.minimumTouchTargetHeight
+                )
+                .background(
+                    editorInterfaceSettings.palette.accentPrimary.opacity(0.10)
+                )
+                .clipShape(
+                    RoundedRectangle(
+                        cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                        style: .continuous
+                    )
+                )
+                .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 4) {
+                Text(uiText(AppUIStrings.projectBrowserEmptyTitle))
+                    .font(.system(
+                        size: TaptionTypographyMetrics.panelTitleFontSize,
+                        weight: .semibold
+                    ))
+                    .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                Text(uiText(AppUIStrings.projectBrowserEmptyDetail))
+                    .font(.system(
+                        size: TaptionTypographyMetrics.metadataFontSize,
+                        weight: .regular
+                    ))
+                    .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            Spacer(minLength: 0)
         }
-        .padding(TaptionDesignMetrics.standardSpacing)
+        .padding(TaptionDesignMetrics.standardPadding)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(editorInterfaceSettings.palette.cardBackground)
+        .background(editorInterfaceSettings.palette.cardBackground.opacity(0.74))
         .clipShape(
             RoundedRectangle(
                 cornerRadius: TaptionDesignMetrics.cardCornerRadius,
                 style: .continuous
             )
         )
-        .overlay(
-            RoundedRectangle(
-                cornerRadius: TaptionDesignMetrics.cardCornerRadius,
-                style: .continuous
-            )
-            .stroke(editorInterfaceSettings.palette.cardBorder, lineWidth: 1)
-        )
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("panel.project_browser.empty_state")
     }
 
     private var entryList: some View {
@@ -607,7 +636,10 @@ struct CompactPhoneHomeView: View {
                 VStack(alignment: .leading, spacing: TaptionDesignMetrics.popupCornerRadius) {
                     VStack(alignment: .leading, spacing: 8) {
                         Text(AppUIStrings.editorTitle)
-                            .font(.system(size: 24, weight: .semibold))
+                            .font(.system(
+                                size: TaptionTypographyMetrics.screenTitleFontSize,
+                                weight: .semibold
+                            ))
                             .foregroundStyle(editorInterfaceSettings.palette.primaryText)
 
                         Text(uiText(AppUIStrings.helpScreenSubtitle))
@@ -697,7 +729,10 @@ struct CompactPhoneHomeView: View {
                 Spacer(minLength: 10)
 
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(.system(
+                        size: TaptionTypographyMetrics.standardIconSize,
+                        weight: .semibold
+                    ))
                     .foregroundStyle(editorInterfaceSettings.palette.mutedText)
             }
             .padding(.horizontal, TaptionDesignMetrics.standardPadding)

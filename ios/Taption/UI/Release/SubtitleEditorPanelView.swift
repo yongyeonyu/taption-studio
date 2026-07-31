@@ -960,7 +960,8 @@ struct SubtitleEditorPanelView: View {
                     fillColor: nil,
                     strokeColor: UIColor(
                         editorInterfaceSettings.palette.destructiveAccent
-                    )
+                    ),
+                    usesLeadingAccent: false
                 )
         } else if segment.isGap {
             selectionAppearance =
@@ -970,7 +971,8 @@ struct SubtitleEditorPanelView: View {
                     ),
                     strokeColor: UIColor(
                         editorInterfaceSettings.palette.selectedGapStroke
-                    )
+                    ),
+                    usesLeadingAccent: false
                 )
         } else {
             selectionAppearance =
@@ -981,7 +983,8 @@ struct SubtitleEditorPanelView: View {
                     strokeColor: UIColor(
                         editorInterfaceSettings.palette.accentPrimary
                             .opacity(0.95)
-                    )
+                    ),
+                    usesLeadingAccent: true
                 )
         }
 

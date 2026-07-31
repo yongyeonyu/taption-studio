@@ -188,15 +188,18 @@ struct EditorSettingsPopupView: View {
                                 VStack(spacing: 4) {
                                     Text(cat.localLabel(using: appUILocalization))
                                         .font(.system(
-                                            size: 13,
-                                            weight: activeCategory == cat ? .semibold : .medium
+                                            size: TaptionTypographyMetrics.buttonFontSize,
+                                            weight: activeCategory == cat ? .semibold : .regular
                                         ))
                                         .foregroundStyle(
                                             activeCategory == cat
                                                 ? chromeStyle.primaryText
                                                 : chromeStyle.mutedText
                                         )
-                                        .frame(maxWidth: .infinity, minHeight: 32)
+                                        .frame(
+                                            maxWidth: .infinity,
+                                            minHeight: TaptionControlMetrics.minimumTouchTargetHeight
+                                        )
                                         .background(
                                             activeCategory == cat
                                                 ? chromeStyle.selectedControlFill
@@ -272,7 +275,7 @@ struct EditorSettingsPopupView: View {
             }
             if isSaveConfirmationPresented {
                 ZStack {
-                    Color.black.opacity(0.4)
+                    chromeStyle.overlayScrim
                         .ignoresSafeArea()
                         .onTapGesture {
                             cancelAndDismiss()
@@ -280,7 +283,10 @@ struct EditorSettingsPopupView: View {
 
                     VStack(spacing: 20) {
                         Text(uiText("Save changes?"))
-                            .font(.system(size: 16, weight: .semibold))
+                            .font(.system(
+                                size: TaptionTypographyMetrics.screenTitleFontSize,
+                                weight: .semibold
+                            ))
                             .foregroundStyle(chromeStyle.primaryText)
 
                         Button(action: {

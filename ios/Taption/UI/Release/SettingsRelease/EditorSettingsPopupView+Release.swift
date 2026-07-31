@@ -112,9 +112,12 @@ extension EditorSettingsPopupView {
                     )
                     .overlay(alignment: .bottomTrailing) {
                         Image(systemName: appearanceBadgeSystemName(for: theme))
-                            .font(.system(size: 8, weight: .black))
+                            .font(.system(
+                                size: TaptionTypographyMetrics.metadataFontSize,
+                                weight: .semibold
+                            ))
                             .foregroundStyle(appearanceBadgeForeground(for: theme))
-                            .frame(width: 13, height: 13)
+                            .frame(width: 16, height: 16)
                             .background(appearanceBadgeBackground(for: theme))
                             .clipShape(Circle())
                             .overlay(Circle().stroke(palette.border, lineWidth: 0.5))
@@ -337,35 +340,52 @@ extension EditorSettingsPopupView {
 
                 VStack(alignment: .trailing, spacing: 2) {
                     Text(temporaryStorageUsageDisplayText)
-                        .font(.system(size: 13, weight: .bold, design: .monospaced))
+                        .font(.system(
+                            size: TaptionTypographyMetrics.timecodeFontSize,
+                            weight: .semibold,
+                            design: .monospaced
+                        ))
                         .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                         .accessibilityIdentifier("label.settings.temporary_storage.usage")
                     Text(temporaryStorageFileCountText)
-                        .font(.system(size: 10, weight: .medium))
+                        .font(.system(
+                            size: TaptionTypographyMetrics.metadataFontSize,
+                            weight: .regular
+                        ))
                         .foregroundStyle(editorInterfaceSettings.palette.mutedText)
                         .accessibilityIdentifier("label.settings.temporary_storage.file_count")
                 }
 
                 Button(action: onRefreshTemporaryWorkspaceUsage) {
                     Text(uiText(AppUIStrings.settingsTemporaryStorageRefreshTitle))
-                        .font(.system(size: 12, weight: .bold))
+                        .font(.system(
+                            size: TaptionTypographyMetrics.buttonFontSize,
+                            weight: .semibold
+                        ))
                         .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                         .padding(.horizontal, 8)
                         .frame(height: Metrics.footerButtonHeight)
                         .background(editorInterfaceSettings.palette.subtleControlFill)
-                        .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
+                        .taptionSoftControlChrome(
+                            border: editorInterfaceSettings.palette.border
+                        )
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("button.settings.temporary_storage.refresh")
 
                 Button(action: onClearTemporaryWorkspace) {
                     Text(uiText(AppUIStrings.clearCacheMenuTitle))
-                        .font(.system(size: 12, weight: .bold))
+                        .font(.system(
+                            size: TaptionTypographyMetrics.buttonFontSize,
+                            weight: .semibold
+                        ))
                         .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                         .padding(.horizontal, 8)
                         .frame(height: Metrics.footerButtonHeight)
                         .background(editorInterfaceSettings.palette.subtleControlFill)
-                        .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
+                        .taptionSoftControlChrome(
+                            border: editorInterfaceSettings.palette.border
+                        )
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("button.settings.temporary_storage.clear")
@@ -389,18 +409,28 @@ extension EditorSettingsPopupView {
 
                 VStack(alignment: .trailing, spacing: 2) {
                     Text(modelStorageUsageDisplayText)
-                        .font(.system(size: 13, weight: .bold, design: .monospaced))
+                        .font(.system(
+                            size: TaptionTypographyMetrics.timecodeFontSize,
+                            weight: .semibold,
+                            design: .monospaced
+                        ))
                         .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                         .accessibilityIdentifier("label.settings.model_storage.usage")
                     Text(appUILocalization.text(AppUIStrings.settingsModelStorageInstalledTemplate, replacements: ["{count}": "\(whisperModelStorageSummary.installedModelCount)"]))
-                        .font(.system(size: 10, weight: .medium))
+                        .font(.system(
+                            size: TaptionTypographyMetrics.metadataFontSize,
+                            weight: .regular
+                        ))
                         .foregroundStyle(editorInterfaceSettings.palette.mutedText)
                         .accessibilityIdentifier("label.settings.model_storage.installed_count")
                 }
 
                 Button(action: onDeleteUnusedWhisperModels) {
                     Text(uiText(AppUIStrings.settingsModelStorageDeleteUnusedTitle))
-                        .font(.system(size: 12, weight: .bold))
+                        .font(.system(
+                            size: TaptionTypographyMetrics.buttonFontSize,
+                            weight: .semibold
+                        ))
                         .foregroundStyle(
                             whisperModelStorageSummary.unusedModelIDs.isEmpty
                                 ? editorInterfaceSettings.palette.mutedText
@@ -409,7 +439,9 @@ extension EditorSettingsPopupView {
                         .padding(.horizontal, 8)
                         .frame(height: Metrics.footerButtonHeight)
                         .background(editorInterfaceSettings.palette.subtleControlFill)
-                        .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
+                        .taptionSoftControlChrome(
+                            border: editorInterfaceSettings.palette.border
+                        )
                 }
                 .buttonStyle(.plain)
                 .disabled(whisperModelStorageSummary.unusedModelIDs.isEmpty)
@@ -436,17 +468,25 @@ extension EditorSettingsPopupView {
                     Button(action: onPrepareDiagnosticsLogPackage) {
                         HStack(spacing: 10) {
                             Image(systemName: "square.and.arrow.up")
-                                .font(.system(size: 16, weight: .semibold))
+                                .font(.system(
+                                    size: TaptionTypographyMetrics.standardIconSize,
+                                    weight: .semibold
+                                ))
                                 .foregroundStyle(editorInterfaceSettings.palette.accentPrimaryStroke)
 
                             Text(uiText(AppUIStrings.settingsDiagnosticsLogExportActionTitle))
-                                .font(.system(size: 14, weight: .bold))
+                                .font(.system(
+                                    size: TaptionTypographyMetrics.buttonFontSize,
+                                    weight: .semibold
+                                ))
                                 .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                         }
                         .padding(.horizontal, 10)
                         .frame(height: 32)
                         .background(editorInterfaceSettings.palette.subtleControlFill)
-                        .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
+                        .taptionSoftControlChrome(
+                            border: editorInterfaceSettings.palette.border
+                        )
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("button.settings.send_logs")
@@ -463,16 +503,24 @@ extension EditorSettingsPopupView {
             Button(action: onOpenSubtitleLearning) {
                 HStack(spacing: 10) {
                     Image(systemName: "text.badge.checkmark")
-                        .font(.system(size: 16, weight: .semibold))
+                        .font(.system(
+                            size: TaptionTypographyMetrics.standardIconSize,
+                            weight: .semibold
+                        ))
                         .foregroundStyle(editorInterfaceSettings.palette.accentPrimaryStroke)
                     Text(uiText("Open"))
-                        .font(.system(size: 14, weight: .bold))
+                        .font(.system(
+                            size: TaptionTypographyMetrics.buttonFontSize,
+                            weight: .semibold
+                        ))
                         .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                 }
                 .padding(.horizontal, 10)
                 .frame(height: 32)
                 .background(editorInterfaceSettings.palette.subtleControlFill)
-                .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
+                .taptionSoftControlChrome(
+                    border: editorInterfaceSettings.palette.border
+                )
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("button.settings.subtitle_learning")
@@ -538,18 +586,26 @@ extension EditorSettingsPopupView {
             } label: {
                 HStack {
                     Text(uiText(selectedVoiceInputLocaleOption.label))
-                        .font(.system(size: 13, weight: .bold))
+                        .font(.system(
+                            size: TaptionTypographyMetrics.bodyFontSize,
+                            weight: .medium
+                        ))
                         .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                     Spacer()
                     Image(systemName: "chevron.down")
-                        .font(.system(size: 11, weight: .bold))
+                        .font(.system(
+                            size: TaptionTypographyMetrics.metadataFontSize,
+                            weight: .semibold
+                        ))
                         .foregroundStyle(editorInterfaceSettings.palette.mutedText)
                 }
                 .padding(.horizontal, 10)
                 .frame(width: 168)
                 .frame(height: Metrics.valueBadgeHeight)
                 .background(editorInterfaceSettings.palette.badgeBackground)
-                .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
+                .taptionSoftControlChrome(
+                    border: editorInterfaceSettings.palette.border
+                )
             }
             .accessibilityIdentifier("picker.settings.voice_input_locale")
         }

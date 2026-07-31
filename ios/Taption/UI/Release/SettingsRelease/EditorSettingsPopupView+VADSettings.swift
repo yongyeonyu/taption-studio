@@ -54,11 +54,17 @@ extension EditorSettingsPopupView {
                     }
 
                     Text("\(waveformVADDraftPresetLevel)")
-                        .font(.system(size: 12, weight: .bold, design: .monospaced))
+                        .font(.system(
+                            size: TaptionTypographyMetrics.timecodeFontSize,
+                            weight: .semibold,
+                            design: .monospaced
+                        ))
                         .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                         .frame(minWidth: 40, minHeight: Metrics.valueBadgeHeight)
                         .background(editorInterfaceSettings.palette.badgeBackground)
-                        .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
+                        .taptionSoftControlChrome(
+                            border: editorInterfaceSettings.palette.border
+                        )
 
                     sizeStepButton(
                         title: "+",

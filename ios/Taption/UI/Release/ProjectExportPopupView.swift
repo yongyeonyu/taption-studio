@@ -19,7 +19,10 @@ struct ProjectExportPopupView: View {
                     .font(.system(size: 18, weight: .semibold))
                     .foregroundStyle(editorInterfaceSettings.palette.accentPrimary)
                 Text(text(AppUIStrings.projectExportPopupTitle))
-                    .font(.system(size: 18, weight: .bold))
+                    .font(.system(
+                        size: TaptionTypographyMetrics.screenTitleFontSize,
+                        weight: .semibold
+                    ))
                     .foregroundStyle(editorInterfaceSettings.palette.primaryText)
             }
 
@@ -57,19 +60,34 @@ struct ProjectExportPopupView: View {
             .padding(14)
             .background(editorInterfaceSettings.palette.toolbarBackground)
             .overlay(
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .stroke(editorInterfaceSettings.palette.border, lineWidth: 1)
+                RoundedRectangle(
+                    cornerRadius: TaptionDesignMetrics.cardCornerRadius,
+                    style: .continuous
+                )
+                .stroke(editorInterfaceSettings.palette.cardBorder, lineWidth: 1)
             )
         }
         .padding(24)
         .frame(maxWidth: 440)
         .background(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
+            RoundedRectangle(
+                cornerRadius: TaptionDesignMetrics.popupCornerRadius,
+                style: .continuous
+            )
                 .fill(editorInterfaceSettings.palette.popupBackground)
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
+            RoundedRectangle(
+                cornerRadius: TaptionDesignMetrics.popupCornerRadius,
+                style: .continuous
+            )
                 .stroke(editorInterfaceSettings.palette.accentPrimaryBorder, lineWidth: 1)
+        )
+        .shadow(
+            color: editorInterfaceSettings.palette.badgeShadow,
+            radius: TaptionDesignMetrics.popupShadowRadius,
+            x: 0,
+            y: TaptionDesignMetrics.popupShadowOffsetY
         )
         .accessibilityIdentifier("popup.project_export")
     }
@@ -81,24 +99,44 @@ struct ProjectExportPopupView: View {
     ) -> some View {
         HStack(spacing: 12) {
             Text(text(title))
-                .font(.system(size: 15, weight: .semibold))
+                .font(.system(
+                    size: TaptionTypographyMetrics.bodyFontSize,
+                    weight: .medium
+                ))
                 .foregroundStyle(editorInterfaceSettings.palette.primaryText)
             Spacer(minLength: 12)
             Button(text(AppUIStrings.projectExportOutputButton), action: action)
                 .buttonStyle(.plain)
-                .font(.system(size: 14, weight: .bold))
+                .font(.system(
+                    size: TaptionTypographyMetrics.buttonFontSize,
+                    weight: .semibold
+                ))
                 .foregroundStyle(editorInterfaceSettings.palette.accentOnPrimary)
                 .padding(.horizontal, 18)
-                .frame(height: 36)
+                .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
                 .background(editorInterfaceSettings.palette.accentPrimaryStrongFill)
-                .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                .clipShape(
+                    RoundedRectangle(
+                        cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                        style: .continuous
+                    )
+                )
                 .accessibilityIdentifier(accessibilityIdentifier)
         }
         .padding(14)
         .background(editorInterfaceSettings.palette.toolbarBackground)
+        .clipShape(
+            RoundedRectangle(
+                cornerRadius: TaptionDesignMetrics.cardCornerRadius,
+                style: .continuous
+            )
+        )
         .overlay(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .stroke(editorInterfaceSettings.palette.border, lineWidth: 1)
+            RoundedRectangle(
+                cornerRadius: TaptionDesignMetrics.cardCornerRadius,
+                style: .continuous
+            )
+            .stroke(editorInterfaceSettings.palette.cardBorder, lineWidth: 1)
         )
     }
 

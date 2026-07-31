@@ -43,6 +43,7 @@ typealias SubtitleEditorScrubTranscriptRowPresentationProvider =
 struct SubtitleEditorScrubTranscriptSelectionAppearance {
     let fillColor: UIColor?
     let strokeColor: UIColor
+    let usesLeadingAccent: Bool
 }
 
 struct SubtitleEditorScrubTranscriptSpeakerBadge {
@@ -231,12 +232,25 @@ private final class SubtitleEditorScrubTranscriptRowDrawingView: UIView {
             if presentation.selectionAppearance.fillColor != nil {
                 context.fill(chromeFrame)
             }
-            stroke(
-                chromeFrame,
-                color: presentation.selectionAppearance.strokeColor,
-                lineWidth:
-                    SubtitleEditorPanelLayoutMetrics.selectionChromeStrokeWidth
-            )
+            if presentation.selectionAppearance.usesLeadingAccent {
+                presentation.selectionAppearance.strokeColor.setFill()
+                context.fill(
+                    CGRect(
+                        x: chromeFrame.minX,
+                        y: chromeFrame.minY,
+                        width: SubtitleEditorPanelLayoutMetrics
+                            .selectionLeadingAccentWidth,
+                        height: chromeFrame.height
+                    )
+                )
+            } else {
+                stroke(
+                    chromeFrame,
+                    color: presentation.selectionAppearance.strokeColor,
+                    lineWidth:
+                        SubtitleEditorPanelLayoutMetrics.selectionChromeStrokeWidth
+                )
+            }
         } else if let overlapStroke =
                     presentation.unselectedOverlapStrokeColor {
             stroke(

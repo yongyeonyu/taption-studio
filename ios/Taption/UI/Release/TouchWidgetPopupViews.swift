@@ -209,6 +209,7 @@ private struct TouchWidgetPopupContainer<Content: View>: View {
     let logsLayout: Bool
     let onCancel: () -> Void
     @ViewBuilder let content: () -> Content
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
     var body: some View {
         GeometryReader { proxy in
@@ -221,7 +222,7 @@ private struct TouchWidgetPopupContainer<Content: View>: View {
 
             ZStack(alignment: .top) {
                 if kind != "split" {
-                    Color.black.opacity(0.58)
+                    editorInterfaceSettings.palette.overlayScrim
                         .contentShape(Rectangle())
                         .onTapGesture(perform: onCancel)
                 }
@@ -353,7 +354,10 @@ struct SubtitleSplitPopupView: View {
                     moveCursor(by: -1)
                 }
                 .buttonStyle(.plain)
-                .font(.system(size: TaptionControlMetrics.textButtonFontSize, weight: .bold, design: .monospaced))
+                .font(.system(
+                    size: TaptionTypographyMetrics.buttonFontSize,
+                    weight: .semibold
+                ))
                 .foregroundStyle(editorInterfaceSettings.palette.chromeInk(canMoveLeft ? 0.92 : 0.26))
                 .frame(width: 44, height: TaptionControlMetrics.textButtonVisibleHeight)
                 .background(editorInterfaceSettings.palette.subtleControlFill)
@@ -377,7 +381,10 @@ struct SubtitleSplitPopupView: View {
                     moveCursor(by: 1)
                 }
                 .buttonStyle(.plain)
-                .font(.system(size: TaptionControlMetrics.textButtonFontSize, weight: .bold, design: .monospaced))
+                .font(.system(
+                    size: TaptionTypographyMetrics.buttonFontSize,
+                    weight: .semibold
+                ))
                 .foregroundStyle(editorInterfaceSettings.palette.chromeInk(canMoveRight ? 0.92 : 0.26))
                 .frame(width: 44, height: TaptionControlMetrics.textButtonVisibleHeight)
                 .background(editorInterfaceSettings.palette.subtleControlFill)
@@ -592,7 +599,10 @@ private struct SubtitleSelectionRangeStepButton: View {
     var body: some View {
         Button(action: performAction) {
             Image(systemName: systemName)
-                .font(.system(size: TaptionControlMetrics.textButtonFontSize, weight: .bold))
+                .font(.system(
+                    size: TaptionTypographyMetrics.standardIconSize,
+                    weight: .semibold
+                ))
                 .frame(width: 56)
                 .frame(height: TaptionControlMetrics.textButtonVisibleHeight)
         }
@@ -840,7 +850,10 @@ struct SubtitleSelectionActionPopupView: View {
                         replacements: ["{count}": String(selection.selectionCount)]
                     )
                 )
-                .font(.system(size: TaptionControlMetrics.textButtonFontSize, weight: .bold))
+                .font(.system(
+                    size: TaptionTypographyMetrics.bodyFontSize,
+                    weight: .semibold
+                ))
                 .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
@@ -1109,13 +1122,19 @@ struct SubtitleTimeEditPopupView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(appUILocalization.text(AppUIStrings.subtitleTimeEditTitle))
-                .font(.system(size: 16, weight: .semibold))
+                .font(.system(
+                    size: TaptionTypographyMetrics.screenTitleFontSize,
+                    weight: .semibold
+                ))
                 .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
                 .padding(.bottom, 2)
 
             if let segmentIndex = draft.segmentIndex {
                 Text("\(appUILocalization.text(AppUIStrings.voiceInputSpeechSegmentTitle)) #\(segmentIndex)")
-                    .font(.system(size: 12, weight: .medium, design: .monospaced))
+                    .font(.system(
+                        size: TaptionTypographyMetrics.metadataFontSize,
+                        weight: .regular
+                    ))
                     .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.76))
             }
 
@@ -1187,10 +1206,16 @@ struct SubtitleTimeEditPopupView: View {
             } label: {
                 HStack(spacing: 8) {
                     Image(systemName: movesFollowingSegments ? "checkmark.square.fill" : "square")
-                        .font(.system(size: 15, weight: .semibold))
+                        .font(.system(
+                            size: TaptionTypographyMetrics.standardIconSize,
+                            weight: .semibold
+                        ))
                         .foregroundStyle(movesFollowingSegments ? editorInterfaceSettings.palette.accentPrimary : editorInterfaceSettings.palette.chromeInk(0.6))
                     Text(appUILocalization.text(AppUIStrings.subtitleTimeEditRippleToggleTitle))
-                        .font(.system(size: 12, weight: .medium))
+                        .font(.system(
+                            size: TaptionTypographyMetrics.bodyFontSize,
+                            weight: .regular
+                        ))
                         .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.86))
                     Spacer(minLength: 0)
                 }
@@ -1207,11 +1232,20 @@ struct SubtitleTimeEditPopupView: View {
                     apply()
                 }
                 .buttonStyle(.plain)
-                .font(.system(size: 14, weight: .bold))
+                .font(.system(
+                    size: TaptionTypographyMetrics.buttonFontSize,
+                    weight: .semibold
+                ))
                 .foregroundStyle(editorInterfaceSettings.palette.accentOnPrimary)
                 .frame(maxWidth: .infinity)
-                .frame(height: 36)
+                .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
                 .background(editorInterfaceSettings.palette.accentPrimary.opacity(0.96))
+                .clipShape(
+                    RoundedRectangle(
+                        cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                        style: .continuous
+                    )
+                )
             }
         }
         .padding(14)
@@ -1249,18 +1283,27 @@ struct SubtitleTimeEditPopupView: View {
             switchDisplayFormat(to: format)
         } label: {
             Text(title)
-                .font(.system(size: 12, weight: .bold))
+                .font(.system(
+                    size: TaptionTypographyMetrics.buttonFontSize,
+                    weight: .semibold
+                ))
                 .foregroundStyle(
                     displayFormat == format
                         ? editorInterfaceSettings.palette.accentOnPrimary
                         : editorInterfaceSettings.palette.chromeInk(0.78)
                 )
                 .frame(maxWidth: .infinity)
-                .frame(height: 30)
+                .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
                 .background(
                     displayFormat == format
                         ? editorInterfaceSettings.palette.accentPrimary
                         : editorInterfaceSettings.palette.chromeWash(0.055)
+                )
+                .clipShape(
+                    RoundedRectangle(
+                        cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                        style: .continuous
+                    )
                 )
                 .overlay(
                     Rectangle()
@@ -1383,14 +1426,23 @@ struct SubtitleTimeEditPopupView: View {
             RepeatingStepperButton(systemName: "chevron.up", action: onIncrease)
 
             TextField(title, text: valueText)
-                .font(.system(size: 12, weight: .bold, design: .monospaced))
+                .font(.system(
+                    size: TaptionTypographyMetrics.timecodeFontSize,
+                    weight: .semibold,
+                    design: .monospaced
+                ))
                 .foregroundStyle(editorInterfaceSettings.palette.accentPrimary.opacity(0.96))
                 .multilineTextAlignment(.center)
                 .keyboardType(.numberPad)
                 .textFieldStyle(.plain)
-                .frame(width: 48, height: 34)
+                .frame(
+                    width: 56,
+                    height: TaptionControlMetrics.minimumTouchTargetHeight
+                )
                 .background(editorInterfaceSettings.palette.chromeWash(0.045))
-                .overlay(Rectangle().stroke(editorInterfaceSettings.palette.accentPrimary.opacity(0.24), lineWidth: 1))
+                .taptionSoftControlChrome(
+                    border: editorInterfaceSettings.palette.accentPrimary.opacity(0.24)
+                )
                 .onChange(of: valueText.wrappedValue) { _, newValue in
                     valueText.wrappedValue = Self.filterNumericInput(newValue, maxDigits: maxDigits)
                 }
@@ -1398,7 +1450,10 @@ struct SubtitleTimeEditPopupView: View {
             RepeatingStepperButton(systemName: "chevron.down", action: onDecrease)
 
             Text(title)
-                .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                .font(.system(
+                    size: TaptionTypographyMetrics.metadataFontSize,
+                    weight: .regular
+                ))
                 .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.68))
                 .frame(height: 12)
         }
@@ -1559,11 +1614,19 @@ private struct RepeatingStepperButton: View {
 
     var body: some View {
         Image(systemName: systemName)
-            .font(.system(size: 11, weight: .bold))
+            .font(.system(
+                size: TaptionTypographyMetrics.standardIconSize,
+                weight: .semibold
+            ))
             .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
-            .frame(width: 34, height: 24)
+            .frame(
+                width: TaptionControlMetrics.minimumTouchTargetHeight,
+                height: TaptionControlMetrics.minimumTouchTargetHeight
+            )
             .background(isPressed ? editorInterfaceSettings.palette.chromeWash(0.18) : Color.clear)
-            .overlay(Rectangle().stroke(editorInterfaceSettings.palette.chromeOutline(0.24), lineWidth: 1))
+            .taptionSoftControlChrome(
+                border: editorInterfaceSettings.palette.chromeOutline(0.24)
+            )
             .contentShape(Rectangle())
             .scaleEffect(isPressed ? 0.95 : 1.0)
             .animation(.easeOut(duration: 0.1), value: isPressed)

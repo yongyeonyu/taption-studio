@@ -317,18 +317,22 @@ struct SubtitleEditorRowView: View, Equatable {
         )
         .background {
             if selectionChromeRole == .selected {
-                RoundedRectangle(
-                    cornerRadius: TaptionDesignMetrics.controlCornerRadius,
-                    style: .continuous
-                )
-                    .fill(
-                        segment.isGap
-                            ? editorInterfaceSettings.palette.selectedGapFill
-                            : editorInterfaceSettings.palette.rowSelectionFill
+                if segment.isGap {
+                    RoundedRectangle(
+                        cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                        style: .continuous
                     )
+                    .fill(editorInterfaceSettings.palette.selectedGapFill)
                     .padding(.leading, -SubtitleEditorPanelLayoutMetrics.selectionChromeLeadingOverflow)
                     .padding(.horizontal, SubtitleEditorPanelLayoutMetrics.selectionSafeHorizontalInset)
                     .padding(.vertical, SubtitleEditorPanelLayoutMetrics.selectionSafeVerticalInset)
+                } else {
+                    Rectangle()
+                        .fill(editorInterfaceSettings.palette.rowSelectionFill)
+                        .padding(.leading, -SubtitleEditorPanelLayoutMetrics.selectionChromeLeadingOverflow)
+                        .padding(.horizontal, SubtitleEditorPanelLayoutMetrics.selectionSafeHorizontalInset)
+                        .padding(.vertical, SubtitleEditorPanelLayoutMetrics.selectionSafeVerticalInset)
+                }
             }
         }
         .overlay {
@@ -344,7 +348,7 @@ struct SubtitleEditorRowView: View, Equatable {
                     .padding(.leading, -SubtitleEditorPanelLayoutMetrics.selectionChromeLeadingOverflow)
                     .padding(.horizontal, SubtitleEditorPanelLayoutMetrics.selectionSafeHorizontalInset)
                     .padding(.vertical, SubtitleEditorPanelLayoutMetrics.selectionSafeVerticalInset)
-            } else if selectionChromeRole == .selected {
+            } else if selectionChromeRole == .selected && segment.isGap {
                 RoundedRectangle(
                     cornerRadius: TaptionDesignMetrics.controlCornerRadius,
                     style: .continuous
@@ -358,6 +362,21 @@ struct SubtitleEditorRowView: View, Equatable {
                     .padding(.leading, -SubtitleEditorPanelLayoutMetrics.selectionChromeLeadingOverflow)
                     .padding(.horizontal, SubtitleEditorPanelLayoutMetrics.selectionSafeHorizontalInset)
                     .padding(.vertical, SubtitleEditorPanelLayoutMetrics.selectionSafeVerticalInset)
+            } else if selectionChromeRole == .selected {
+                Rectangle()
+                    .fill(editorInterfaceSettings.palette.accentPrimary)
+                    .frame(
+                        width: SubtitleEditorPanelLayoutMetrics
+                            .selectionLeadingAccentWidth
+                    )
+                    .padding(.vertical, SubtitleEditorPanelLayoutMetrics.selectionSafeVerticalInset)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(
+                        .leading,
+                        -SubtitleEditorPanelLayoutMetrics.selectionChromeLeadingOverflow
+                            + SubtitleEditorPanelLayoutMetrics
+                                .selectionSafeHorizontalInset
+                    )
             }
         }
         .overlay(alignment: .bottom) {

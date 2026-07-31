@@ -360,6 +360,10 @@ enum SubtitleEditorPanelLayoutMetrics {
     /// outside that stroke so the leading edge is never clipped by the panel.
     static let selectionChromeVisibleLeadingMargin: CGFloat = 1
     static let selectionChromeStrokeWidth: CGFloat = 2
+    /// Normal selected rows use a calm fill plus one leading accent instead of
+    /// enclosing the subtitle in another perimeter. Gap and overlap states
+    /// retain their existing borders because those edges communicate timing.
+    static let selectionLeadingAccentWidth: CGFloat = 3
     static let selectionSafeHorizontalInset: CGFloat =
         selectionChromeVisibleLeadingMargin + selectionChromeStrokeWidth / 2
     static let timeTagCellSpacing: CGFloat = 5

@@ -19,7 +19,7 @@ struct SubtitleVideoExportProgressPopupView: View {
         let chromeStyle = editorInterfaceSettings.palette
 
         ZStack {
-            Color.black.opacity(0.58)
+            chromeStyle.overlayScrim
                 .ignoresSafeArea()
 
             VStack(alignment: .leading, spacing: 14) {
@@ -29,12 +29,18 @@ struct SubtitleVideoExportProgressPopupView: View {
                         .tint(chromeStyle.accentPrimaryStroke)
 
                     Text(progressTitle)
-                        .font(.system(size: 18, weight: .bold))
+                        .font(.system(
+                            size: TaptionTypographyMetrics.screenTitleFontSize,
+                            weight: .semibold
+                        ))
                         .foregroundStyle(chromeStyle.primaryText)
                 }
 
                 Text(progressDetail)
-                    .font(.system(size: 12, weight: .medium))
+                    .font(.system(
+                        size: TaptionTypographyMetrics.metadataFontSize,
+                        weight: .regular
+                    ))
                     .foregroundStyle(chromeStyle.mutedText)
                     .fixedSize(horizontal: false, vertical: true)
 
@@ -45,7 +51,11 @@ struct SubtitleVideoExportProgressPopupView: View {
                     HStack {
                         Spacer()
                         Text(progressPercentLabel)
-                            .font(.system(size: 11, weight: .bold, design: .monospaced))
+                            .font(.system(
+                                size: TaptionTypographyMetrics.timecodeFontSize,
+                                weight: .semibold,
+                                design: .monospaced
+                            ))
                             .foregroundStyle(chromeStyle.accentPrimaryStroke)
                     }
                 }
@@ -53,11 +63,17 @@ struct SubtitleVideoExportProgressPopupView: View {
                 if showsFormatRow {
                     HStack(spacing: 8) {
                         Text(uiText(AppUIStrings.subtitleVideoExportProgressFormatTitle))
-                            .font(.system(size: 12, weight: .bold))
+                            .font(.system(
+                                size: TaptionTypographyMetrics.metadataFontSize,
+                                weight: .semibold
+                            ))
                             .foregroundStyle(chromeStyle.primaryText)
 
                         Text(formatTitle)
-                            .font(.system(size: 12, weight: .bold, design: .monospaced))
+                            .font(.system(
+                                size: TaptionTypographyMetrics.metadataFontSize,
+                                weight: .semibold
+                            ))
                             .foregroundStyle(chromeStyle.accentPrimaryStroke)
                     }
                 }
@@ -76,8 +92,25 @@ struct SubtitleVideoExportProgressPopupView: View {
             .padding(18)
             .frame(maxWidth: 320, alignment: .leading)
             .background(chromeStyle.popupBackground)
-            .overlay(RoundedRectangle(cornerRadius: 0).stroke(chromeStyle.popupBorder, lineWidth: 1))
-            .shadow(color: chromeStyle.badgeShadow, radius: 22, x: 0, y: 12)
+            .clipShape(
+                RoundedRectangle(
+                    cornerRadius: TaptionDesignMetrics.popupCornerRadius,
+                    style: .continuous
+                )
+            )
+            .overlay(
+                RoundedRectangle(
+                    cornerRadius: TaptionDesignMetrics.popupCornerRadius,
+                    style: .continuous
+                )
+                .stroke(chromeStyle.popupBorder, lineWidth: 1)
+            )
+            .shadow(
+                color: chromeStyle.badgeShadow,
+                radius: TaptionDesignMetrics.popupShadowRadius,
+                x: 0,
+                y: TaptionDesignMetrics.popupShadowOffsetY
+            )
             .padding(.horizontal, 18)
             .accessibilityIdentifier("popup.subtitle_video_export_progress")
         }

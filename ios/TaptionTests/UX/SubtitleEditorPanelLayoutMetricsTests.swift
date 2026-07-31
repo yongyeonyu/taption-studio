@@ -61,6 +61,7 @@ struct SubtitleEditorPanelLayoutMetricsTests {
         #expect(SubtitleEditorPanelLayoutMetrics.timeTagPairHorizontalInset == 7)
         #expect(SubtitleEditorPanelLayoutMetrics.selectionChromeVisibleLeadingMargin == 1)
         #expect(SubtitleEditorPanelLayoutMetrics.selectionChromeStrokeWidth == 2)
+        #expect(SubtitleEditorPanelLayoutMetrics.selectionLeadingAccentWidth == 3)
         #expect(
             SubtitleEditorPanelLayoutMetrics.selectionSafeHorizontalInset
                 - SubtitleEditorPanelLayoutMetrics.selectionChromeStrokeWidth / 2

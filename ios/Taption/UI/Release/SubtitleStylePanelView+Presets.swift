@@ -9,7 +9,7 @@ extension SubtitleStylePopupView {
         let presets = presetLibrary.presets
 
         return ZStack {
-            Color.black.opacity(0.52)
+            editorInterfaceSettings.palette.overlayScrim
                 .ignoresSafeArea()
                 .onTapGesture {
                     isPresetOverlayPresented = false
@@ -18,18 +18,30 @@ extension SubtitleStylePopupView {
             VStack(alignment: .leading, spacing: 12) {
                 HStack {
                     Text(uiText("Style Presets"))
-                        .font(.system(size: 16, weight: .bold))
+                        .font(.system(
+                            size: TaptionTypographyMetrics.screenTitleFontSize,
+                            weight: .semibold
+                        ))
                         .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
                     Spacer()
                     Button(uiText("Done")) {
                         isPresetOverlayPresented = false
                     }
                     .buttonStyle(.plain)
-                    .font(.system(size: 12, weight: .bold))
+                    .font(.system(
+                        size: TaptionTypographyMetrics.buttonFontSize,
+                        weight: .semibold
+                    ))
                     .foregroundStyle(editorInterfaceSettings.palette.accentOnPrimary)
-                    .frame(height: 30)
+                    .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
                     .padding(.horizontal, 12)
                     .background(editorInterfaceSettings.palette.accentPrimaryStrongFill)
+                    .clipShape(
+                        RoundedRectangle(
+                            cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                            style: .continuous
+                        )
+                    )
                     .accessibilityIdentifier("button.subtitle_style.presets.done")
                 }
 
@@ -37,13 +49,19 @@ extension SubtitleStylePopupView {
 
                 if let presetErrorMessage {
                     Text(uiText(presetErrorMessage))
-                        .font(.system(size: 11, weight: .medium))
+                        .font(.system(
+                            size: TaptionTypographyMetrics.metadataFontSize,
+                            weight: .regular
+                        ))
                         .foregroundStyle(editorInterfaceSettings.palette.destructiveAccent)
                 }
 
                 if presets.isEmpty {
                     Text(uiText("Save the current style as a preset to reuse it later. Tap a preset to apply it."))
-                        .font(.system(size: 11, weight: .medium))
+                        .font(.system(
+                            size: TaptionTypographyMetrics.metadataFontSize,
+                            weight: .regular
+                        ))
                         .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.6))
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.top, 4)
@@ -76,8 +94,28 @@ extension SubtitleStylePopupView {
                     replacingDark: Color(red: 0.05, green: 0.053, blue: 0.058)
                 )
             )
-            .overlay(Rectangle().stroke(editorInterfaceSettings.palette.accentPrimary.opacity(0.6), lineWidth: 1))
-            .shadow(color: Color.black.opacity(0.48), radius: 24, x: 0, y: 16)
+            .clipShape(
+                RoundedRectangle(
+                    cornerRadius: TaptionDesignMetrics.popupCornerRadius,
+                    style: .continuous
+                )
+            )
+            .overlay(
+                RoundedRectangle(
+                    cornerRadius: TaptionDesignMetrics.popupCornerRadius,
+                    style: .continuous
+                )
+                .stroke(
+                    editorInterfaceSettings.palette.accentPrimary.opacity(0.6),
+                    lineWidth: 1
+                )
+            )
+            .shadow(
+                color: editorInterfaceSettings.palette.badgeShadow,
+                radius: TaptionDesignMetrics.popupShadowRadius,
+                x: 0,
+                y: TaptionDesignMetrics.popupShadowOffsetY
+            )
             .padding(.horizontal, 18)
         }
         .accessibilityElement(children: .contain)
@@ -89,12 +127,17 @@ extension SubtitleStylePopupView {
         return HStack(spacing: 8) {
             TextField(uiText("Preset name"), text: $presetNameDraft)
                 .textFieldStyle(.plain)
-                .font(.system(size: 12, weight: .semibold))
+                .font(.system(
+                    size: TaptionTypographyMetrics.bodyFontSize,
+                    weight: .regular
+                ))
                 .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
                 .padding(.horizontal, 10)
-                .frame(height: 32)
+                .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
                 .background(editorInterfaceSettings.palette.chromeWash(0.05))
-                .overlay(Rectangle().stroke(editorInterfaceSettings.palette.chromeOutline(0.16), lineWidth: 1))
+                .taptionSoftControlChrome(
+                    border: editorInterfaceSettings.palette.chromeOutline(0.16)
+                )
                 .submitLabel(.done)
                 .onSubmit { saveCurrentStyleAsPreset() }
                 .accessibilityIdentifier("field.subtitle_style.presets.name")
@@ -103,11 +146,17 @@ extension SubtitleStylePopupView {
                 saveCurrentStyleAsPreset()
             }
             .buttonStyle(.plain)
-            .font(.system(size: 12, weight: .bold))
+            .font(.system(
+                size: TaptionTypographyMetrics.buttonFontSize,
+                weight: .semibold
+            ))
             .foregroundStyle(editorInterfaceSettings.palette.accentOnPrimary)
-            .frame(height: 32)
+            .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
             .padding(.horizontal, 14)
             .background(editorInterfaceSettings.palette.accentPrimaryStrongFill)
+            .taptionSoftControlChrome(
+                border: editorInterfaceSettings.palette.accentPrimary.opacity(0.32)
+            )
             .accessibilityIdentifier("button.subtitle_style.presets.save")
         }
     }
@@ -119,19 +168,27 @@ extension SubtitleStylePopupView {
             } label: {
                 HStack(spacing: 8) {
                     Text(preset.name)
-                        .font(.system(size: 12, weight: .bold))
+                        .font(.system(
+                            size: TaptionTypographyMetrics.bodyFontSize,
+                            weight: .medium
+                        ))
                         .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
                         .lineLimit(1)
                     Spacer(minLength: 0)
                     Text(uiText("Apply"))
-                        .font(.system(size: 10, weight: .bold, design: .monospaced))
+                        .font(.system(
+                            size: TaptionTypographyMetrics.buttonFontSize,
+                            weight: .semibold
+                        ))
                         .foregroundStyle(editorInterfaceSettings.palette.accentPrimary.opacity(0.9))
                 }
                 .padding(.horizontal, 12)
-                .frame(height: 34)
+                .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
                 .frame(maxWidth: .infinity)
                 .background(editorInterfaceSettings.palette.chromeWash(0.045))
-                .overlay(Rectangle().stroke(editorInterfaceSettings.palette.chromeOutline(0.14), lineWidth: 1))
+                .taptionSoftControlChrome(
+                    border: editorInterfaceSettings.palette.chromeOutline(0.14)
+                )
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -141,10 +198,18 @@ extension SubtitleStylePopupView {
                 deletePreset(id: preset.id)
             } label: {
                 Image(systemName: "trash")
-                    .font(.system(size: 12, weight: .bold))
+                    .font(.system(
+                        size: TaptionTypographyMetrics.standardIconSize,
+                        weight: .semibold
+                    ))
                     .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.72))
-                    .frame(width: 34, height: 34)
-                    .overlay(Rectangle().stroke(editorInterfaceSettings.palette.chromeOutline(0.14), lineWidth: 1))
+                    .frame(
+                        width: TaptionControlMetrics.minimumTouchTargetHeight,
+                        height: TaptionControlMetrics.minimumTouchTargetHeight
+                    )
+                    .taptionSoftControlChrome(
+                        border: editorInterfaceSettings.palette.chromeOutline(0.14)
+                    )
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)

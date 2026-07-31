@@ -425,8 +425,17 @@ struct VideoCanvasControlsMenuView: View {
             .padding(.horizontal, compact ? 8 : 10)
             .frame(height: compact ? 22 : 24)
             .background(editorInterfaceSettings.palette.chromeChipSurface(darkBlackWash: 0.50))
+            .clipShape(
+                RoundedRectangle(
+                    cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                    style: .continuous
+                )
+            )
             .overlay(
-                RoundedRectangle(cornerRadius: 0)
+                RoundedRectangle(
+                    cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                    style: .continuous
+                )
                     .stroke(
                         editorInterfaceSettings.palette.chromeControlBorder(darkBorderWash: 1),
                         lineWidth: 1
@@ -451,9 +460,24 @@ struct VideoCanvasControlsMenuView: View {
         }
         .frame(width: resolvedPopoverWidth, height: resolvedPopoverHeight)
         .background(editorInterfaceSettings.palette.panelBackground)
+        .clipShape(
+            RoundedRectangle(
+                cornerRadius: TaptionDesignMetrics.popupCornerRadius,
+                style: .continuous
+            )
+        )
         .overlay(
-            RoundedRectangle(cornerRadius: 0)
+            RoundedRectangle(
+                cornerRadius: TaptionDesignMetrics.popupCornerRadius,
+                style: .continuous
+            )
                 .stroke(editorInterfaceSettings.palette.border, lineWidth: 1)
+        )
+        .shadow(
+            color: editorInterfaceSettings.palette.floatingCardShadow,
+            radius: TaptionDesignMetrics.popupShadowRadius,
+            x: 0,
+            y: TaptionDesignMetrics.popupShadowOffsetY
         )
         .zIndex(10_001)
     }
@@ -476,8 +500,17 @@ struct VideoCanvasControlsMenuView: View {
                     .padding(.horizontal, compact ? 7 : 9)
                     .frame(height: compact ? 26 : 28)
                     .background(editorInterfaceSettings.palette.accentPrimaryStroke.opacity(0.18))
+                    .clipShape(
+                        RoundedRectangle(
+                            cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                            style: .continuous
+                        )
+                    )
                     .overlay(
-                        RoundedRectangle(cornerRadius: 0)
+                        RoundedRectangle(
+                            cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                            style: .continuous
+                        )
                             .stroke(editorInterfaceSettings.palette.accentPrimaryStroke.opacity(0.72), lineWidth: 1)
                     )
             }
@@ -573,8 +606,17 @@ struct VideoCanvasControlsMenuView: View {
         }
         .padding(compact ? 7 : 8)
         .background(editorInterfaceSettings.palette.chromeWellSurface(darkBlackWash: 0.26))
+        .clipShape(
+            RoundedRectangle(
+                cornerRadius: TaptionDesignMetrics.cardCornerRadius,
+                style: .continuous
+            )
+        )
         .overlay(
-            RoundedRectangle(cornerRadius: 0)
+            RoundedRectangle(
+                cornerRadius: TaptionDesignMetrics.cardCornerRadius,
+                style: .continuous
+            )
                 .stroke(
                     editorInterfaceSettings.palette.chromeControlBorder(darkBorderWash: 0.9),
                     lineWidth: 1
@@ -623,8 +665,17 @@ struct VideoCanvasControlsMenuView: View {
                 .padding(.horizontal, compact ? 6 : 8)
                 .frame(height: compact ? 24 : 26)
                 .background(editorInterfaceSettings.palette.accentPrimaryStroke.opacity(0.16))
+                .clipShape(
+                    RoundedRectangle(
+                        cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                        style: .continuous
+                    )
+                )
                 .overlay(
-                    RoundedRectangle(cornerRadius: 0)
+                    RoundedRectangle(
+                        cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                        style: .continuous
+                    )
                         .stroke(editorInterfaceSettings.palette.accentPrimaryStroke.opacity(0.66), lineWidth: 1)
                 )
         }
@@ -643,8 +694,17 @@ struct VideoCanvasControlsMenuView: View {
                 .frame(height: compact ? 25 : 27)
                 .frame(maxWidth: .infinity)
                 .background(editorInterfaceSettings.palette.accentPrimaryStroke.opacity(0.18))
+                .clipShape(
+                    RoundedRectangle(
+                        cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                        style: .continuous
+                    )
+                )
                 .overlay(
-                    RoundedRectangle(cornerRadius: 0)
+                    RoundedRectangle(
+                        cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                        style: .continuous
+                    )
                         .stroke(editorInterfaceSettings.palette.accentPrimaryStroke.opacity(0.72), lineWidth: 1)
                 )
         }
@@ -668,8 +728,17 @@ struct VideoCanvasControlsMenuView: View {
                 .padding(.horizontal, 5)
                 .frame(height: compact ? 24 : 26)
                 .background(editorInterfaceSettings.palette.chromeChipSurface(darkBlackWash: 0.34))
+                .clipShape(
+                    RoundedRectangle(
+                        cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                        style: .continuous
+                    )
+                )
                 .overlay(
-                    RoundedRectangle(cornerRadius: 0)
+                    RoundedRectangle(
+                        cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                        style: .continuous
+                    )
                         .stroke(
                             editorInterfaceSettings.palette.chromeControlBorder(darkBorderWash: 0.86),
                             lineWidth: 1
@@ -837,8 +906,17 @@ struct PlaybackPositionBadgeView: View {
         .padding(.vertical, 3)
         .fixedSize()
         .background(editorInterfaceSettings.palette.badgeBackground.opacity(0.96))
+        .clipShape(
+            RoundedRectangle(
+                cornerRadius: TaptionDesignMetrics.microCornerRadius,
+                style: .continuous
+            )
+        )
         .overlay(
-            RoundedRectangle(cornerRadius: 0)
+            RoundedRectangle(
+                cornerRadius: TaptionDesignMetrics.microCornerRadius,
+                style: .continuous
+            )
                 .stroke(editorInterfaceSettings.palette.accentPrimaryOutline, lineWidth: 1)
         )
         .accessibilityElement(children: .contain)

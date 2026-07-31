@@ -139,8 +139,25 @@ struct WaveformVADRunPopupView: View {
             // absorbs the remainder.
             .frame(width: 390, height: 540, alignment: .top)
             .background(editorInterfaceSettings.palette.popupBackground)
-            .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.popupBorder, lineWidth: 1))
-            .shadow(color: editorInterfaceSettings.palette.badgeShadow, radius: 22, x: 0, y: 12)
+            .clipShape(
+                RoundedRectangle(
+                    cornerRadius: TaptionDesignMetrics.popupCornerRadius,
+                    style: .continuous
+                )
+            )
+            .overlay(
+                RoundedRectangle(
+                    cornerRadius: TaptionDesignMetrics.popupCornerRadius,
+                    style: .continuous
+                )
+                .stroke(editorInterfaceSettings.palette.popupBorder, lineWidth: 1)
+            )
+            .shadow(
+                color: editorInterfaceSettings.palette.badgeShadow,
+                radius: TaptionDesignMetrics.popupShadowRadius,
+                x: 0,
+                y: TaptionDesignMetrics.popupShadowOffsetY
+            )
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("popup.waveform_vad_run")
@@ -158,10 +175,16 @@ struct WaveformVADRunPopupView: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(uiText(AppUIStrings.videoAnalysisMenuTitle))
-                .font(.system(size: 16, weight: .bold))
+                .font(.system(
+                    size: TaptionTypographyMetrics.screenTitleFontSize,
+                    weight: .semibold
+                ))
                 .foregroundStyle(editorInterfaceSettings.palette.primaryText)
             Text(uiText(AppUIStrings.videoAnalysisPopupSubtitle))
-                .font(.system(size: 11, weight: .medium))
+                .font(.system(
+                    size: TaptionTypographyMetrics.metadataFontSize,
+                    weight: .regular
+                ))
                 .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -180,7 +203,10 @@ struct WaveformVADRunPopupView: View {
             selectedTab = tab
         } label: {
             Text(title)
-                .font(.system(size: 13, weight: .bold))
+                .font(.system(
+                    size: TaptionTypographyMetrics.buttonFontSize,
+                    weight: .semibold
+                ))
                 .foregroundStyle(selectedTab == tab
                     ? editorInterfaceSettings.palette.accentOnPrimary
                     : editorInterfaceSettings.palette.primaryText)
@@ -188,7 +214,19 @@ struct WaveformVADRunPopupView: View {
                 .background(selectedTab == tab
                     ? editorInterfaceSettings.palette.accentPrimaryStrongFill
                     : editorInterfaceSettings.palette.panelBackgroundAlt)
-                .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
+                .clipShape(
+                    RoundedRectangle(
+                        cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                        style: .continuous
+                    )
+                )
+                .overlay(
+                    RoundedRectangle(
+                        cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                        style: .continuous
+                    )
+                    .stroke(editorInterfaceSettings.palette.border, lineWidth: 1)
+                )
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier(accessibilityID)
@@ -251,10 +289,16 @@ struct WaveformVADRunPopupView: View {
         HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(uiText(AppUIStrings.settingsWaveformVADPresetTitle))
-                    .font(.system(size: 13, weight: .bold))
+                    .font(.system(
+                        size: TaptionTypographyMetrics.panelTitleFontSize,
+                        weight: .semibold
+                    ))
                     .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                 Text(uiText(AppUIStrings.settingsWaveformVADPresetDetail))
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.system(
+                        size: TaptionTypographyMetrics.metadataFontSize,
+                        weight: .regular
+                    ))
                     .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
             }
             Spacer(minLength: 8)
@@ -266,11 +310,27 @@ struct WaveformVADRunPopupView: View {
                 draftPresetLevel -= 1
             }
             Text("\(draftPresetLevel)")
-                .font(.system(size: 12, weight: .bold, design: .monospaced))
+                .font(.system(
+                    size: TaptionTypographyMetrics.timecodeFontSize,
+                    weight: .semibold,
+                    design: .monospaced
+                ))
                 .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                 .frame(minWidth: 40, minHeight: 30)
                 .background(editorInterfaceSettings.palette.badgeBackground)
-                .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
+                .clipShape(
+                    RoundedRectangle(
+                        cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                        style: .continuous
+                    )
+                )
+                .overlay(
+                    RoundedRectangle(
+                        cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                        style: .continuous
+                    )
+                    .stroke(editorInterfaceSettings.palette.border, lineWidth: 1)
+                )
             stepButton(
                 title: "+",
                 accessibilityID: "button.waveform_vad_run.preset.increase",
@@ -281,7 +341,19 @@ struct WaveformVADRunPopupView: View {
         }
         .padding(10)
         .background(editorInterfaceSettings.palette.panelBackgroundAlt)
-        .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
+        .clipShape(
+            RoundedRectangle(
+                cornerRadius: TaptionDesignMetrics.cardCornerRadius,
+                style: .continuous
+            )
+        )
+        .overlay(
+            RoundedRectangle(
+                cornerRadius: TaptionDesignMetrics.cardCornerRadius,
+                style: .continuous
+            )
+            .stroke(editorInterfaceSettings.palette.border, lineWidth: 1)
+        )
     }
 
     private var vadFooter: some View {
@@ -313,10 +385,16 @@ struct WaveformVADRunPopupView: View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(uiText(AppUIStrings.cutAnalysisSectionTitle))
-                    .font(.system(size: 13, weight: .bold))
+                    .font(.system(
+                        size: TaptionTypographyMetrics.panelTitleFontSize,
+                        weight: .semibold
+                    ))
                     .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                 Text(uiText(AppUIStrings.cutAnalysisSectionDetail))
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.system(
+                        size: TaptionTypographyMetrics.metadataFontSize,
+                        weight: .regular
+                    ))
                     .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -333,10 +411,16 @@ struct WaveformVADRunPopupView: View {
         HStack(spacing: 8) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(uiText(AppUIStrings.cutAnalysisPrecisionTitle))
-                    .font(.system(size: 13, weight: .bold))
+                    .font(.system(
+                        size: TaptionTypographyMetrics.panelTitleFontSize,
+                        weight: .semibold
+                    ))
                     .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                 Text(uiText(AppUIStrings.cutAnalysisPrecisionDetail))
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.system(
+                        size: TaptionTypographyMetrics.metadataFontSize,
+                        weight: .regular
+                    ))
                     .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -349,11 +433,27 @@ struct WaveformVADRunPopupView: View {
                 onChangePrecision(ClipAnalysisSettingsStore.clampedPrecisionStep(precisionStep - 1))
             }
             Text("\(precisionStep > 0 ? "+" : "")\(precisionStep)")
-                .font(.system(size: 12, weight: .bold, design: .monospaced))
+                .font(.system(
+                    size: TaptionTypographyMetrics.timecodeFontSize,
+                    weight: .semibold,
+                    design: .monospaced
+                ))
                 .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                 .frame(minWidth: 44, minHeight: 30)
                 .background(editorInterfaceSettings.palette.badgeBackground)
-                .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
+                .clipShape(
+                    RoundedRectangle(
+                        cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                        style: .continuous
+                    )
+                )
+                .overlay(
+                    RoundedRectangle(
+                        cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                        style: .continuous
+                    )
+                    .stroke(editorInterfaceSettings.palette.border, lineWidth: 1)
+                )
             stepButton(
                 title: "+",
                 accessibilityID: "button.clip_analysis.precision.increase",
@@ -364,7 +464,19 @@ struct WaveformVADRunPopupView: View {
         }
         .padding(10)
         .background(editorInterfaceSettings.palette.panelBackgroundAlt)
-        .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
+        .clipShape(
+            RoundedRectangle(
+                cornerRadius: TaptionDesignMetrics.cardCornerRadius,
+                style: .continuous
+            )
+        )
+        .overlay(
+            RoundedRectangle(
+                cornerRadius: TaptionDesignMetrics.cardCornerRadius,
+                style: .continuous
+            )
+            .stroke(editorInterfaceSettings.palette.border, lineWidth: 1)
+        )
     }
 
     private var subtitleAutoSnapRow: some View {
@@ -384,11 +496,18 @@ struct WaveformVADRunPopupView: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Text(uiText(AppUIStrings.cutAnalysisAnalyzingTitle))
-                    .font(.system(size: 12, weight: .bold))
+                    .font(.system(
+                        size: TaptionTypographyMetrics.metadataFontSize,
+                        weight: .semibold
+                    ))
                     .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                 Spacer()
                 Text("\(Int((progress * 100).rounded()))%")
-                    .font(.system(size: 12, weight: .bold, design: .monospaced))
+                    .font(.system(
+                        size: TaptionTypographyMetrics.timecodeFontSize,
+                        weight: .semibold,
+                        design: .monospaced
+                    ))
                     .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
             }
             GeometryReader { geometry in
@@ -401,11 +520,28 @@ struct WaveformVADRunPopupView: View {
                 }
             }
             .frame(height: 8)
-            .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
+            .clipShape(
+                RoundedRectangle(
+                    cornerRadius: TaptionDesignMetrics.microCornerRadius,
+                    style: .continuous
+                )
+            )
         }
         .padding(10)
         .background(editorInterfaceSettings.palette.panelBackgroundAlt)
-        .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
+        .clipShape(
+            RoundedRectangle(
+                cornerRadius: TaptionDesignMetrics.cardCornerRadius,
+                style: .continuous
+            )
+        )
+        .overlay(
+            RoundedRectangle(
+                cornerRadius: TaptionDesignMetrics.cardCornerRadius,
+                style: .continuous
+            )
+            .stroke(editorInterfaceSettings.palette.border, lineWidth: 1)
+        )
         .accessibilityIdentifier("progress.clip_analysis")
     }
 
@@ -430,37 +566,76 @@ struct WaveformVADRunPopupView: View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(uiText(AppUIStrings.speakerRecognitionSectionTitle))
-                    .font(.system(size: 13, weight: .bold))
+                    .font(.system(
+                        size: TaptionTypographyMetrics.panelTitleFontSize,
+                        weight: .semibold
+                    ))
                     .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                 Text(uiText(AppUIStrings.speakerRecognitionSectionDetail))
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.system(
+                        size: TaptionTypographyMetrics.metadataFontSize,
+                        weight: .regular
+                    ))
                     .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .padding(10)
             .background(editorInterfaceSettings.palette.panelBackgroundAlt)
-            .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
+            .clipShape(
+                RoundedRectangle(
+                    cornerRadius: TaptionDesignMetrics.cardCornerRadius,
+                    style: .continuous
+                )
+            )
+            .overlay(
+                RoundedRectangle(
+                    cornerRadius: TaptionDesignMetrics.cardCornerRadius,
+                    style: .continuous
+                )
+                .stroke(editorInterfaceSettings.palette.border, lineWidth: 1)
+            )
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(uiText(AppUIStrings.speakerRecognitionPrivacyDetail))
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.system(
+                        size: TaptionTypographyMetrics.metadataFontSize,
+                        weight: .regular
+                    ))
                     .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
                     .fixedSize(horizontal: false, vertical: true)
                 if !isSpeakerRecognitionEnabled {
                     Text(uiText(AppUIStrings.speakerRecognitionDisabledDetail))
-                        .font(.system(size: 11, weight: .bold))
+                        .font(.system(
+                            size: TaptionTypographyMetrics.metadataFontSize,
+                            weight: .semibold
+                        ))
                         .foregroundStyle(editorInterfaceSettings.palette.accentWarning)
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("text.video_analysis.speaker_recognition.disabled")
                 } else if !canStartSpeakerRecognition {
                     Text(uiText(AppUIStrings.speakerRecognitionNeedsSubtitlesDetail))
-                        .font(.system(size: 11, weight: .bold))
+                        .font(.system(
+                            size: TaptionTypographyMetrics.metadataFontSize,
+                            weight: .semibold
+                        ))
                         .foregroundStyle(editorInterfaceSettings.palette.accentWarning)
                 }
             }
             .padding(10)
             .background(editorInterfaceSettings.palette.panelBackgroundAlt)
-            .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
+            .clipShape(
+                RoundedRectangle(
+                    cornerRadius: TaptionDesignMetrics.cardCornerRadius,
+                    style: .continuous
+                )
+            )
+            .overlay(
+                RoundedRectangle(
+                    cornerRadius: TaptionDesignMetrics.cardCornerRadius,
+                    style: .continuous
+                )
+                .stroke(editorInterfaceSettings.palette.border, lineWidth: 1)
+            )
 
             if let progress = speakerDiarizationProgress {
                 speakerProgressRow(progress: progress)
@@ -486,11 +661,18 @@ struct WaveformVADRunPopupView: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Text(uiText(AppUIStrings.speakerRecognitionAnalyzingTitle))
-                    .font(.system(size: 12, weight: .bold))
+                    .font(.system(
+                        size: TaptionTypographyMetrics.metadataFontSize,
+                        weight: .semibold
+                    ))
                     .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                 Spacer()
                 Text("\(Int((progress * 100).rounded()))%")
-                    .font(.system(size: 12, weight: .bold, design: .monospaced))
+                    .font(.system(
+                        size: TaptionTypographyMetrics.timecodeFontSize,
+                        weight: .semibold,
+                        design: .monospaced
+                    ))
                     .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
             }
             GeometryReader { geometry in
@@ -502,11 +684,28 @@ struct WaveformVADRunPopupView: View {
                 }
             }
             .frame(height: 8)
-            .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
+            .clipShape(
+                RoundedRectangle(
+                    cornerRadius: TaptionDesignMetrics.microCornerRadius,
+                    style: .continuous
+                )
+            )
         }
         .padding(10)
         .background(editorInterfaceSettings.palette.panelBackgroundAlt)
-        .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
+        .clipShape(
+            RoundedRectangle(
+                cornerRadius: TaptionDesignMetrics.cardCornerRadius,
+                style: .continuous
+            )
+        )
+        .overlay(
+            RoundedRectangle(
+                cornerRadius: TaptionDesignMetrics.cardCornerRadius,
+                style: .continuous
+            )
+            .stroke(editorInterfaceSettings.palette.border, lineWidth: 1)
+        )
         .accessibilityIdentifier("progress.speaker_recognition")
     }
 
@@ -522,11 +721,17 @@ struct WaveformVADRunPopupView: View {
         HStack(spacing: 10) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(title)
-                    .font(.system(size: 13, weight: .bold))
+                    .font(.system(
+                        size: TaptionTypographyMetrics.panelTitleFontSize,
+                        weight: .semibold
+                    ))
                     .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                 if let detail {
                     Text(detail)
-                        .font(.system(size: 11, weight: .medium))
+                        .font(.system(
+                            size: TaptionTypographyMetrics.metadataFontSize,
+                            weight: .regular
+                        ))
                         .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -555,7 +760,19 @@ struct WaveformVADRunPopupView: View {
         }
         .padding(10)
         .background(editorInterfaceSettings.palette.panelBackgroundAlt)
-        .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
+        .clipShape(
+            RoundedRectangle(
+                cornerRadius: TaptionDesignMetrics.cardCornerRadius,
+                style: .continuous
+            )
+        )
+        .overlay(
+            RoundedRectangle(
+                cornerRadius: TaptionDesignMetrics.cardCornerRadius,
+                style: .continuous
+            )
+            .stroke(editorInterfaceSettings.palette.border, lineWidth: 1)
+        )
     }
 
     private func stepButton(
@@ -566,7 +783,11 @@ struct WaveformVADRunPopupView: View {
     ) -> some View {
         Button(action: action) {
             Text(title)
-                .font(.system(size: 14, weight: .bold, design: .monospaced))
+                .font(.system(
+                    size: TaptionTypographyMetrics.buttonFontSize,
+                    weight: .semibold,
+                    design: .monospaced
+                ))
                 .foregroundStyle(isEnabled ? editorInterfaceSettings.palette.primaryText : editorInterfaceSettings.palette.mutedText)
                 .frame(width: 32, height: 30)
                 .background(
@@ -574,7 +795,24 @@ struct WaveformVADRunPopupView: View {
                         ? editorInterfaceSettings.palette.subtleControlFill
                         : editorInterfaceSettings.palette.subtleControlFill.opacity(0.65)
                 )
-                .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border.opacity(isEnabled ? 1 : 0.6), lineWidth: 1))
+                .clipShape(
+                    RoundedRectangle(
+                        cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                        style: .continuous
+                    )
+                )
+                .overlay(
+                    RoundedRectangle(
+                        cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                        style: .continuous
+                    )
+                    .stroke(
+                        editorInterfaceSettings.palette.border.opacity(
+                            isEnabled ? 1 : 0.6
+                        ),
+                        lineWidth: 1
+                    )
+                )
         }
         .buttonStyle(.plain)
         .disabled(!isEnabled)
@@ -590,7 +828,10 @@ struct WaveformVADRunPopupView: View {
     ) -> some View {
         Button(action: action) {
             Text(title)
-                .font(.system(size: 14, weight: .bold))
+                .font(.system(
+                    size: TaptionTypographyMetrics.buttonFontSize,
+                    weight: .semibold
+                ))
                 .foregroundStyle(isEnabled ? editorInterfaceSettings.palette.primaryText : editorInterfaceSettings.palette.mutedText)
                 .frame(height: 34)
                 .padding(.horizontal, 12)
@@ -599,7 +840,19 @@ struct WaveformVADRunPopupView: View {
                         ? editorInterfaceSettings.palette.badgeBackground
                         : editorInterfaceSettings.palette.subtleControlFill
                 )
-                .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
+                .clipShape(
+                    RoundedRectangle(
+                        cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                        style: .continuous
+                    )
+                )
+                .overlay(
+                    RoundedRectangle(
+                        cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                        style: .continuous
+                    )
+                    .stroke(editorInterfaceSettings.palette.border, lineWidth: 1)
+                )
         }
         .buttonStyle(.plain)
         .disabled(!isEnabled)

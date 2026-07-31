@@ -13,7 +13,10 @@ extension SubtitleStylePopupView {
     var exportControls: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text(uiText(AppUIStrings.subtitleVideoExportTitle))
-                .font(.system(size: 14, weight: .bold))
+                .font(.system(
+                    size: TaptionTypographyMetrics.panelTitleFontSize,
+                    weight: .semibold
+                ))
                 .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
 
             Button {
@@ -31,13 +34,18 @@ extension SubtitleStylePopupView {
                             .tint(editorInterfaceSettings.palette.accentOnPrimary)
                     }
                     Text(uiText(AppUIStrings.subtitleVideoExportButtonTitle))
-                        .font(.system(size: 14, weight: .bold))
+                        .font(.system(
+                            size: TaptionTypographyMetrics.buttonFontSize,
+                            weight: .semibold
+                        ))
                         .foregroundStyle(editorInterfaceSettings.palette.accentOnPrimary)
                     Spacer()
                 }
-                .frame(height: 38)
+                .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
                 .background(editorInterfaceSettings.palette.accentPrimaryStrongFill)
-                .overlay(Rectangle().stroke(editorInterfaceSettings.palette.chromeOutline(0.14), lineWidth: 1))
+                .taptionSoftControlChrome(
+                    border: editorInterfaceSettings.palette.chromeOutline(0.14)
+                )
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("button.subtitle_style.export_subtitle_video")
@@ -58,13 +66,18 @@ extension SubtitleStylePopupView {
                                 .tint(editorInterfaceSettings.palette.accentOnPrimary)
                         }
                         Text(uiText(AppUIStrings.videoWithSubtitlesExportButtonTitle))
-                            .font(.system(size: 14, weight: .bold))
+                            .font(.system(
+                                size: TaptionTypographyMetrics.buttonFontSize,
+                                weight: .semibold
+                            ))
                             .foregroundStyle(editorInterfaceSettings.palette.accentOnPrimary)
                         Spacer()
                     }
-                    .frame(height: 38)
+                    .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
                     .background(editorInterfaceSettings.palette.accentPrimaryStrongFill)
-                    .overlay(Rectangle().stroke(editorInterfaceSettings.palette.chromeOutline(0.14), lineWidth: 1))
+                    .taptionSoftControlChrome(
+                        border: editorInterfaceSettings.palette.chromeOutline(0.14)
+                    )
                     .overlay(alignment: .topLeading) {
                         if !isPremiumActive {
                             PremiumCrownBadgeView(compact: true)

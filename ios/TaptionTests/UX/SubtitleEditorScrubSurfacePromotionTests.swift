@@ -462,7 +462,8 @@ private final class HostFixture {
             rowOverlayColor: nil,
             selectionAppearance: SubtitleEditorScrubTranscriptSelectionAppearance(
                 fillColor: nil,
-                strokeColor: .white
+                strokeColor: .white,
+                usesLeadingAccent: true
             ),
             unselectedOverlapStrokeColor: nil,
             startTimeText: "00:00",

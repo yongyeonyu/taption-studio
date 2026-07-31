@@ -134,7 +134,11 @@ extension EditorSettingsPopupView {
                 )
 
                 Text(valueText)
-                    .font(.system(size: 13, weight: .bold, design: .monospaced))
+                    .font(.system(
+                        size: TaptionTypographyMetrics.timecodeFontSize,
+                        weight: .semibold,
+                        design: .monospaced
+                    ))
                     .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                     .frame(minWidth: valueMinWidth, minHeight: Metrics.valueBadgeHeight)
                     .background(editorInterfaceSettings.palette.badgeBackground)
@@ -182,7 +186,10 @@ extension EditorSettingsPopupView {
                 Spacer(minLength: 8)
 
                 Text(minLabel)
-                    .font(.system(size: 10, weight: .medium))
+                    .font(.system(
+                        size: TaptionTypographyMetrics.metadataFontSize,
+                        weight: .regular
+                    ))
                     .foregroundStyle(editorInterfaceSettings.palette.mutedText)
                     .frame(width: 28, alignment: .trailing)
 
@@ -192,12 +199,19 @@ extension EditorSettingsPopupView {
                     .frame(maxWidth: 140)
 
                 Text(maxLabel)
-                    .font(.system(size: 10, weight: .medium))
+                    .font(.system(
+                        size: TaptionTypographyMetrics.metadataFontSize,
+                        weight: .regular
+                    ))
                     .foregroundStyle(editorInterfaceSettings.palette.mutedText)
                     .frame(width: 32, alignment: .leading)
 
                 Text(valueText)
-                    .font(.system(size: 13, weight: .bold, design: .monospaced))
+                    .font(.system(
+                        size: TaptionTypographyMetrics.timecodeFontSize,
+                        weight: .semibold,
+                        design: .monospaced
+                    ))
                     .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                     .frame(width: valueWidth, height: Metrics.valueBadgeHeight)
                     .background(editorInterfaceSettings.palette.badgeBackground)

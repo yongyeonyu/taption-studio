@@ -80,7 +80,25 @@ struct ContextHelpPopupView: View {
             .frame(width: panelWidth)
             .frame(maxHeight: 560)
             .background(palette.panelBackground)
-            .overlay(Rectangle().stroke(palette.border, lineWidth: 1))
+            .clipShape(
+                RoundedRectangle(
+                    cornerRadius: TaptionDesignMetrics.popupCornerRadius,
+                    style: .continuous
+                )
+            )
+            .overlay(
+                RoundedRectangle(
+                    cornerRadius: TaptionDesignMetrics.popupCornerRadius,
+                    style: .continuous
+                )
+                .stroke(palette.popupBorder, lineWidth: 1)
+            )
+            .shadow(
+                color: palette.badgeShadow,
+                radius: TaptionDesignMetrics.popupShadowRadius,
+                x: 0,
+                y: TaptionDesignMetrics.popupShadowOffsetY
+            )
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier(surface.popupAccessibilityIdentifier)
         }
@@ -92,7 +110,10 @@ struct ContextHelpPopupView: View {
                 key: surface.accessibilityLabelKey,
                 source: surface.accessibilityLabelFallback
             ))
-            .font(.system(size: TaptionControlMetrics.popupTitleFontSize, weight: .bold))
+            .font(.system(
+                size: TaptionTypographyMetrics.screenTitleFontSize,
+                weight: .semibold
+            ))
             .foregroundStyle(palette.primaryText)
             .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
@@ -106,9 +127,9 @@ struct ContextHelpPopupView: View {
                 .font(.system(size: TaptionControlMetrics.textButtonFontSize, weight: .semibold))
                 .foregroundStyle(palette.accentPrimaryStroke)
                 .padding(.horizontal, 12)
-                .frame(height: TaptionControlMetrics.textButtonVisibleHeight)
+                .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
                 .background(palette.subtleControlFill)
-                .overlay(Rectangle().stroke(palette.border, lineWidth: 1))
+                .taptionSoftControlChrome(border: palette.border)
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("button.context_help.done")

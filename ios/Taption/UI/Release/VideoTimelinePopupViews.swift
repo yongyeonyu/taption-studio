@@ -20,7 +20,10 @@ struct VideoInfoDetailPopupView: View {
 
                 VStack(alignment: .leading, spacing: 10) {
                     Text(uiText(AppUIStrings.videoInfoTitle))
-                        .font(.system(size: 18, weight: .bold))
+                        .font(.system(
+                            size: TaptionTypographyMetrics.screenTitleFontSize,
+                            weight: .semibold
+                        ))
                         .foregroundStyle(editorInterfaceSettings.palette.primaryText)
 
                     ScrollView {
@@ -28,7 +31,10 @@ struct VideoInfoDetailPopupView: View {
                             ForEach(videoInfoSections) { section in
                                 VStack(alignment: .leading, spacing: 0) {
                                     Text(uiText(section.title))
-                                        .font(.system(size: 11, weight: .semibold))
+                                        .font(.system(
+                                            size: TaptionTypographyMetrics.metadataFontSize,
+                                            weight: .semibold
+                                        ))
                                         .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
                                         .padding(.bottom, 4)
                                     VStack(spacing: 0) {
@@ -63,8 +69,28 @@ struct VideoInfoDetailPopupView: View {
                 .padding(12)
                 .frame(maxWidth: 620, alignment: .leading)
                 .background(editorInterfaceSettings.palette.popupBackground)
-                .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.popupBorder.opacity(0.6), lineWidth: 1))
-                .shadow(color: editorInterfaceSettings.palette.badgeShadow, radius: 18, x: 0, y: 10)
+                .clipShape(
+                    RoundedRectangle(
+                        cornerRadius: TaptionDesignMetrics.popupCornerRadius,
+                        style: .continuous
+                    )
+                )
+                .overlay(
+                    RoundedRectangle(
+                        cornerRadius: TaptionDesignMetrics.popupCornerRadius,
+                        style: .continuous
+                    )
+                    .stroke(
+                        editorInterfaceSettings.palette.popupBorder.opacity(0.6),
+                        lineWidth: 1
+                    )
+                )
+                .shadow(
+                    color: editorInterfaceSettings.palette.badgeShadow,
+                    radius: TaptionDesignMetrics.popupShadowRadius,
+                    x: 0,
+                    y: TaptionDesignMetrics.popupShadowOffsetY
+                )
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("popup.video.info")
                 .padding(.horizontal, 16)
@@ -103,7 +129,10 @@ struct VideoInfoDetailPopupView: View {
         HStack(alignment: .top, spacing: 6) {
             if let iconName = leadingIconName(for: row) {
                 Image(systemName: iconName)
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(.system(
+                        size: TaptionTypographyMetrics.standardIconSize,
+                        weight: .semibold
+                    ))
                     .foregroundStyle(editorInterfaceSettings.palette.accentPrimaryStroke)
                     .frame(width: 14, height: 14, alignment: .center)
                     .accessibilityHidden(true)
@@ -111,12 +140,19 @@ struct VideoInfoDetailPopupView: View {
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(uiText(row.title))
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.system(
+                        size: TaptionTypographyMetrics.metadataFontSize,
+                        weight: .regular
+                    ))
                     .foregroundStyle(editorInterfaceSettings.palette.mutedText)
                     .lineLimit(1)
 
                 Text(uiText(row.value))
-                    .font(.system(size: 12, weight: .bold, design: valueFontDesign(for: row)))
+                    .font(.system(
+                        size: TaptionTypographyMetrics.bodyFontSize,
+                        weight: .medium,
+                        design: valueFontDesign(for: row)
+                    ))
                     .foregroundStyle(editorInterfaceSettings.palette.primaryText.opacity(0.92))
                     .lineLimit(allowsWrappedValue() ? 2 : 1)
                     .minimumScaleFactor(0.72)
@@ -168,7 +204,7 @@ struct VideoFrameJumpPopupView: View {
 
     var body: some View {
         ZStack {
-            Color.black.opacity(0.58)
+            editorInterfaceSettings.palette.overlayScrim
                 .ignoresSafeArea()
                 .onTapGesture {
                     onCancel(draft.originalFrame)
@@ -176,7 +212,10 @@ struct VideoFrameJumpPopupView: View {
 
             VStack(alignment: .leading, spacing: 14) {
                 Text(appUILocalization.text(AppUIStrings.frameJumpTitle))
-                    .font(.system(size: 18, weight: .bold))
+                    .font(.system(
+                        size: TaptionTypographyMetrics.screenTitleFontSize,
+                        weight: .semibold
+                    ))
                     .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
 
                 Text(AppUIStrings.frameJumpRangeTitle(draft.frameRangeText))
@@ -199,7 +238,11 @@ struct VideoFrameJumpPopupView: View {
                 }
 
                 Text("\(draft.timeText) | F \(draft.displayFrame) / \(draft.totalFrames)")
-                    .font(.system(size: 12, weight: .bold, design: .monospaced))
+                    .font(.system(
+                        size: TaptionTypographyMetrics.timecodeFontSize,
+                        weight: .semibold,
+                        design: .monospaced
+                    ))
                     .foregroundStyle(editorInterfaceSettings.palette.accentPrimary.opacity(0.92))
                     .accessibilityIdentifier("label.video.frame_jump_preview")
 
@@ -230,7 +273,28 @@ struct VideoFrameJumpPopupView: View {
             .padding(18)
             .frame(width: 360)
             .background(editorInterfaceSettings.palette.floatingPopupSurface(replacingDark: Color.black.opacity(0.96)))
-            .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.accentPrimary.opacity(0.34), lineWidth: 1))
+            .clipShape(
+                RoundedRectangle(
+                    cornerRadius: TaptionDesignMetrics.popupCornerRadius,
+                    style: .continuous
+                )
+            )
+            .overlay(
+                RoundedRectangle(
+                    cornerRadius: TaptionDesignMetrics.popupCornerRadius,
+                    style: .continuous
+                )
+                .stroke(
+                    editorInterfaceSettings.palette.accentPrimary.opacity(0.34),
+                    lineWidth: 1
+                )
+            )
+            .shadow(
+                color: editorInterfaceSettings.palette.badgeShadow,
+                radius: TaptionDesignMetrics.popupShadowRadius,
+                x: 0,
+                y: TaptionDesignMetrics.popupShadowOffsetY
+            )
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("popup.video.frame_jump")
         }
@@ -267,12 +331,25 @@ struct FrameJumpValueDisplayView: View {
             : editorInterfaceSettings.palette.accentPrimary.opacity(0.42)
 
         return Text(displayText)
-            .font(.system(size: 24, weight: .bold, design: .monospaced))
+            .font(.system(
+                size: TaptionTypographyMetrics.screenTitleFontSize,
+                weight: .semibold,
+                design: .monospaced
+            ))
             .foregroundStyle(foreground)
             .frame(width: 168, height: 44)
             .background(background)
+            .clipShape(
+                RoundedRectangle(
+                    cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                    style: .continuous
+                )
+            )
             .overlay(
-                RoundedRectangle(cornerRadius: 0)
+                RoundedRectangle(
+                    cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                    style: .continuous
+                )
                     .stroke(strokeColor, lineWidth: 1)
             )
             .accessibilityLabel(appUILocalization.text(AppUIStrings.frameJumpTitle))
@@ -347,7 +424,22 @@ struct FrameJumpNumericPadButton: View {
                 .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
                 .frame(maxWidth: .infinity, minHeight: 40)
                 .background(editorInterfaceSettings.palette.chromeWash(0.05))
-                .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.chromeOutline(0.18), lineWidth: 1))
+                .clipShape(
+                    RoundedRectangle(
+                        cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                        style: .continuous
+                    )
+                )
+                .overlay(
+                    RoundedRectangle(
+                        cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                        style: .continuous
+                    )
+                    .stroke(
+                        editorInterfaceSettings.palette.chromeOutline(0.18),
+                        lineWidth: 1
+                    )
+                )
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier(accessibilityID)
@@ -366,11 +458,30 @@ struct RepeatingFrameStepButton: View {
 
     var body: some View {
         Text(title)
-            .font(.system(size: 18, weight: .heavy, design: .monospaced))
+            .font(.system(
+                size: TaptionTypographyMetrics.standardIconSize,
+                weight: .semibold,
+                design: .monospaced
+            ))
             .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
             .frame(width: 46, height: 44)
             .background(editorInterfaceSettings.palette.chromeWash(isPressed ? 0.12 : 0.045))
-            .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.chromeOutline(0.22), lineWidth: 1))
+            .clipShape(
+                RoundedRectangle(
+                    cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                    style: .continuous
+                )
+            )
+            .overlay(
+                RoundedRectangle(
+                    cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                    style: .continuous
+                )
+                .stroke(
+                    editorInterfaceSettings.palette.chromeOutline(0.22),
+                    lineWidth: 1
+                )
+            )
             .contentShape(Rectangle())
             .gesture(
                 DragGesture(minimumDistance: 0)
@@ -409,7 +520,10 @@ struct FrameJumpActionButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: TaptionControlMetrics.textButtonFontSize, weight: .bold))
+            .font(.system(
+                size: TaptionTypographyMetrics.buttonFontSize,
+                weight: .semibold
+            ))
             .foregroundStyle(accented ? EditorChromePalette.runtimeMirror.accentOnPrimary : EditorChromePalette.runtimeMirror.chromeInk(0.92))
             .frame(width: 82, height: TaptionControlMetrics.textButtonVisibleHeight)
             // A ButtonStyle is not a View, so @Environment is never populated here;
@@ -420,6 +534,23 @@ struct FrameJumpActionButtonStyle: ButtonStyle {
                         .opacity(configuration.isPressed ? 0.72 : 0.92)
                     : EditorChromePalette.runtimeMirror.chromeWash(configuration.isPressed ? 0.12 : 0.04)
             )
-            .overlay(RoundedRectangle(cornerRadius: 0).stroke(EditorChromePalette.runtimeMirror.chromeOutline(accented ? 0.08 : 0.22), lineWidth: 1))
+            .clipShape(
+                RoundedRectangle(
+                    cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                    style: .continuous
+                )
+            )
+            .overlay(
+                RoundedRectangle(
+                    cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                    style: .continuous
+                )
+                .stroke(
+                    EditorChromePalette.runtimeMirror.chromeOutline(
+                        accented ? 0.08 : 0.22
+                    ),
+                    lineWidth: 1
+                )
+            )
     }
 }

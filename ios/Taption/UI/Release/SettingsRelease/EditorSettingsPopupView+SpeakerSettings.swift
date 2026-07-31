@@ -74,12 +74,17 @@ extension EditorSettingsPopupView {
                         onResetLearnedSpeakerProfiles()
                     }
                     .buttonStyle(.plain)
-                    .font(.system(size: 11, weight: .bold))
+                    .font(.system(
+                        size: TaptionTypographyMetrics.metadataFontSize,
+                        weight: .semibold
+                    ))
                     .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                     .frame(height: 28)
                     .padding(.horizontal, 10)
                     .background(editorInterfaceSettings.palette.subtleControlFill)
-                    .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
+                    .taptionSoftControlChrome(
+                        border: editorInterfaceSettings.palette.border
+                    )
                     .accessibilityIdentifier("button.settings.speaker_learning.reset")
                 }
             }
@@ -121,7 +126,10 @@ extension EditorSettingsPopupView {
                     } label: {
                         HStack(spacing: 10) {
                             Text(uiText(AppUIStrings.settingsSubtitleSaveFormatPremiumLockedTitle))
-                                .font(.system(size: 13, weight: .bold))
+                                .font(.system(
+                                    size: TaptionTypographyMetrics.panelTitleFontSize,
+                                    weight: .semibold
+                                ))
                                 .foregroundStyle(editorInterfaceSettings.palette.accentPrimaryStroke)
 
                             PremiumCrownBadgeView(compact: true)
@@ -131,13 +139,18 @@ extension EditorSettingsPopupView {
                                     ? uiText(AppUIStrings.settingsSubtitleSaveFormatSpeakerColorsTitle)
                                     : uiText(AppUIStrings.settingsSubtitleSaveFormatPlainTitle)
                             )
-                            .font(.system(size: 12, weight: .bold))
+                            .font(.system(
+                                size: TaptionTypographyMetrics.metadataFontSize,
+                                weight: .medium
+                            ))
                             .foregroundStyle(editorInterfaceSettings.palette.mutedText)
                         }
                         .padding(.horizontal, 10)
-                        .frame(height: 32)
-                        .background(editorInterfaceSettings.palette.subtleControlFill)
-                        .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
+                            .frame(height: 32)
+                            .background(editorInterfaceSettings.palette.subtleControlFill)
+                            .taptionSoftControlChrome(
+                                border: editorInterfaceSettings.palette.border
+                            )
                     }
                     .buttonStyle(.plain)
                     .accessibilityIdentifier("button.settings.subtitle_save_format.locked")

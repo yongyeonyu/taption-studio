@@ -35,13 +35,19 @@ struct ChapterNavigationListPanelView: View {
 
             VStack(alignment: .leading, spacing: 12) {
                 Text(appUILocalization.text(AppUIStrings.chapterListTitle))
-                    .font(.system(size: TaptionControlMetrics.popupTitleFontSize, weight: .bold))
+                    .font(.system(
+                        size: TaptionTypographyMetrics.screenTitleFontSize,
+                        weight: .semibold
+                    ))
                     .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
 
                 if entries.isEmpty {
                     VStack(alignment: .leading, spacing: 14) {
                         Text(appUILocalization.text(AppUIStrings.chapterListEmptyMessage))
-                            .font(.system(size: 13, weight: .regular))
+                            .font(.system(
+                                size: TaptionTypographyMetrics.bodyFontSize,
+                                weight: .regular
+                            ))
                             .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.7))
                             .fixedSize(horizontal: false, vertical: true)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -54,13 +60,14 @@ struct ChapterNavigationListPanelView: View {
                             .buttonStyle(.plain)
                             .font(.system(size: TaptionControlMetrics.textButtonFontSize, weight: .semibold))
                             .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
-                            .frame(minWidth: 160, minHeight: TaptionControlMetrics.textButtonVisibleHeight)
+                            .frame(
+                                minWidth: 160,
+                                minHeight: TaptionControlMetrics.minimumTouchTargetHeight
+                            )
                             .background(editorInterfaceSettings.palette.clipEmphasisAccent.opacity(0.24))
-                            .overlay(
-                                Rectangle().stroke(
-                                    editorInterfaceSettings.palette.clipEmphasisAccent.opacity(0.72),
-                                    lineWidth: 1
-                                )
+                            .taptionSoftControlChrome(
+                                border: editorInterfaceSettings.palette
+                                    .clipEmphasisAccent.opacity(0.72)
                             )
                             .accessibilityIdentifier("button.chapters.add_at_playhead")
                     }
@@ -79,7 +86,12 @@ struct ChapterNavigationListPanelView: View {
                             replacingDark: editorInterfaceSettings.palette.chromeWash(0.055)
                         )
                     )
-                    .overlay(Rectangle().stroke(editorInterfaceSettings.palette.chromeOutline(0.16), lineWidth: 1))
+                    .clipShape(
+                        RoundedRectangle(
+                            cornerRadius: TaptionDesignMetrics.cardCornerRadius,
+                            style: .continuous
+                        )
+                    )
                     .accessibilityElement(children: .contain)
                     .accessibilityIdentifier("list.chapters")
                 }
@@ -91,16 +103,28 @@ struct ChapterNavigationListPanelView: View {
                     // "add chapter here" action sits directly above it.
                     Button(appUILocalization.text(AppUIStrings.chapterExportCopyTitle), action: onCopyChapters)
                         .buttonStyle(.plain)
-                        .font(.system(size: TaptionControlMetrics.textButtonFontSize, weight: .bold))
+                        .font(.system(
+                            size: TaptionTypographyMetrics.buttonFontSize,
+                            weight: .semibold
+                        ))
                         .foregroundStyle(
                             entries.isEmpty
                                 ? editorInterfaceSettings.palette.chromeInk(0.38)
                                 : editorInterfaceSettings.palette.accentOnPrimary
                         )
-                        .frame(minWidth: 82, minHeight: TaptionControlMetrics.textButtonVisibleHeight)
+                        .frame(
+                            minWidth: 82,
+                            minHeight: TaptionControlMetrics.minimumTouchTargetHeight
+                        )
                         .background(
                             editorInterfaceSettings.palette.clipEmphasisAccent
                                 .opacity(entries.isEmpty ? 0.22 : 1)
+                        )
+                        .clipShape(
+                            RoundedRectangle(
+                                cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                                style: .continuous
+                            )
                         )
                         .disabled(entries.isEmpty)
                         .accessibilityIdentifier("button.chapters.copy")
@@ -109,21 +133,41 @@ struct ChapterNavigationListPanelView: View {
                         .buttonStyle(.plain)
                         .font(.system(size: TaptionControlMetrics.textButtonFontSize, weight: .semibold))
                         .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.86))
-                        .frame(minWidth: 82, minHeight: TaptionControlMetrics.textButtonVisibleHeight)
-                        .overlay(Rectangle().stroke(editorInterfaceSettings.palette.chromeOutline(0.20), lineWidth: 1))
+                        .frame(
+                            minWidth: 82,
+                            minHeight: TaptionControlMetrics.minimumTouchTargetHeight
+                        )
+                        .taptionSoftControlChrome(
+                            border: editorInterfaceSettings.palette.chromeOutline(0.20)
+                        )
                         .accessibilityIdentifier("button.chapters.list_close")
                 }
             }
             .padding(16)
             .frame(maxWidth: 460)
             .background(editorInterfaceSettings.palette.floatingPopupSurface)
+            .clipShape(
+                RoundedRectangle(
+                    cornerRadius: TaptionDesignMetrics.popupCornerRadius,
+                    style: .continuous
+                )
+            )
             .overlay(
-                Rectangle().stroke(
+                RoundedRectangle(
+                    cornerRadius: TaptionDesignMetrics.popupCornerRadius,
+                    style: .continuous
+                )
+                .stroke(
                     editorInterfaceSettings.palette.clipEmphasisAccent.opacity(0.72),
                     lineWidth: 1
                 )
             )
-            .shadow(color: Color.black.opacity(0.52), radius: 26, x: 0, y: 16)
+            .shadow(
+                color: editorInterfaceSettings.palette.badgeShadow,
+                radius: TaptionDesignMetrics.popupShadowRadius,
+                x: 0,
+                y: TaptionDesignMetrics.popupShadowOffsetY
+            )
             .padding(.horizontal, 20)
         }
         .accessibilityElement(children: .contain)
@@ -138,7 +182,11 @@ struct ChapterNavigationListPanelView: View {
         } label: {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Text(entry.timestamp)
-                    .font(.system(size: 13, weight: .semibold, design: .monospaced))
+                    .font(.system(
+                        size: TaptionTypographyMetrics.timecodeFontSize,
+                        weight: .semibold,
+                        design: .monospaced
+                    ))
                     .foregroundStyle(
                         isCurrent
                             ? editorInterfaceSettings.palette.clipEmphasisAccent
@@ -147,7 +195,10 @@ struct ChapterNavigationListPanelView: View {
                     .frame(minWidth: 62, alignment: .leading)
 
                 Text(entry.title)
-                    .font(.system(size: 14, weight: isCurrent ? .bold : .regular))
+                    .font(.system(
+                        size: TaptionTypographyMetrics.bodyFontSize,
+                        weight: isCurrent ? .semibold : .regular
+                    ))
                     .foregroundStyle(editorInterfaceSettings.palette.chromeInk(isCurrent ? 1.0 : 0.88))
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)

@@ -58,14 +58,25 @@ extension SubtitleStylePopupView {
                             Text(fontDisplayTitle(for: draft.fontFamily))
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.72)
-                            Text("v")
-                                .font(.system(size: 10, weight: .black, design: .monospaced))
+                            Image(systemName: "chevron.down")
+                                .font(.system(
+                                    size: TaptionTypographyMetrics.metadataFontSize,
+                                    weight: .semibold
+                                ))
                         }
-                        .font(.system(size: 12, weight: .bold))
+                        .font(.system(
+                            size: TaptionTypographyMetrics.bodyFontSize,
+                            weight: .medium
+                        ))
                         .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.86))
-                        .frame(width: horizontalSizeClass == .compact ? 112 : 168, height: 30)
+                        .frame(
+                            width: horizontalSizeClass == .compact ? 112 : 168,
+                            height: TaptionControlMetrics.minimumTouchTargetHeight
+                        )
                         .background(editorInterfaceSettings.palette.chromeWash(0.045))
-                        .overlay(Rectangle().stroke(editorInterfaceSettings.palette.chromeOutline(0.14), lineWidth: 1))
+                        .taptionSoftControlChrome(
+                            border: editorInterfaceSettings.palette.chromeOutline(0.14)
+                        )
                     }
                     .accessibilityIdentifier("button.subtitle_style.font_menu")
 
@@ -79,11 +90,19 @@ extension SubtitleStylePopupView {
                             isCustomFontImporterPresented = true
                         } label: {
                             Text(uiText(AppUIStrings.subtitleStyleFontAddTitle))
-                                .font(.system(size: 12, weight: .bold))
+                                .font(.system(
+                                    size: TaptionTypographyMetrics.buttonFontSize,
+                                    weight: .semibold
+                                ))
                                 .foregroundStyle(isPremiumActive ? editorInterfaceSettings.palette.accentOnPrimary : editorInterfaceSettings.palette.chromeInk(0.86))
-                                .frame(width: 54, height: 30)
+                                .frame(
+                                    width: 64,
+                                    height: TaptionControlMetrics.minimumTouchTargetHeight
+                                )
                                 .background(isPremiumActive ? editorInterfaceSettings.palette.accentPrimaryStrongFill : editorInterfaceSettings.palette.chromeWash(0.045))
-                                .overlay(Rectangle().stroke(editorInterfaceSettings.palette.chromeOutline(0.14), lineWidth: 1))
+                                .taptionSoftControlChrome(
+                                    border: editorInterfaceSettings.palette.chromeOutline(0.14)
+                                )
                                 .overlay(alignment: .topTrailing) {
                                     if !isPremiumActive {
                                         PremiumCrownBadgeView(compact: true)
@@ -101,7 +120,10 @@ extension SubtitleStylePopupView {
                let customFontImportMessage,
                !customFontImportMessage.isEmpty {
                 Text(customFontImportMessage)
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.system(
+                        size: TaptionTypographyMetrics.metadataFontSize,
+                        weight: .regular
+                    ))
                     .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.66))
                     .padding(.leading, horizontalSizeClass == .compact ? 124 : 182)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -117,11 +139,19 @@ extension SubtitleStylePopupView {
                         draft.alignment = alignment
                     }
                     .buttonStyle(.plain)
-                    .font(.system(size: 12, weight: .bold))
+                    .font(.system(
+                        size: TaptionTypographyMetrics.buttonFontSize,
+                        weight: .semibold
+                    ))
                     .foregroundStyle(draft.alignment == alignment ? editorInterfaceSettings.palette.accentOnPrimary : editorInterfaceSettings.palette.chromeInk(0.78))
-                    .frame(width: 70, height: 30)
+                    .frame(
+                        width: 76,
+                        height: TaptionControlMetrics.minimumTouchTargetHeight
+                    )
                     .background(draft.alignment == alignment ? editorInterfaceSettings.palette.accentPrimaryStrongFill : editorInterfaceSettings.palette.chromeWash(0.045))
-                    .overlay(Rectangle().stroke(editorInterfaceSettings.palette.chromeOutline(0.14), lineWidth: 1))
+                    .taptionSoftControlChrome(
+                        border: editorInterfaceSettings.palette.chromeOutline(0.14)
+                    )
                     .accessibilityIdentifier("button.subtitle_style.align.\(alignment.rawValue)")
                 }
             }

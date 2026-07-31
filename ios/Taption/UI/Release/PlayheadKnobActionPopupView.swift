@@ -15,7 +15,7 @@ struct PlayheadKnobActionPopupView: View {
 
     var body: some View {
         ZStack {
-            Color.black.opacity(0.58)
+            editorInterfaceSettings.palette.overlayScrim
                 .ignoresSafeArea()
                 .contentShape(Rectangle())
                 .onTapGesture(perform: onDismiss)
@@ -23,14 +23,24 @@ struct PlayheadKnobActionPopupView: View {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 10) {
                     Image(systemName: TimelineMarker.iconSystemName)
-                        .font(.system(size: 16, weight: .bold))
-                        .foregroundStyle(editorInterfaceSettings.palette.destructiveAccent)
+                        .font(.system(
+                            size: TaptionTypographyMetrics.standardIconSize,
+                            weight: .semibold
+                        ))
+                        .foregroundStyle(editorInterfaceSettings.palette.markerInformationAccent)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(appUILocalization.text(AppUIStrings.playheadKnobActionTitle))
-                            .font(.system(size: TaptionControlMetrics.popupTitleFontSize, weight: .bold))
+                            .font(.system(
+                                size: TaptionTypographyMetrics.panelTitleFontSize,
+                                weight: .semibold
+                            ))
                             .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
                         Text(appUILocalization.text("Frame \(frame)"))
-                            .font(.system(size: 11, weight: .medium, design: .monospaced))
+                            .font(.system(
+                                size: TaptionTypographyMetrics.timecodeFontSize,
+                                weight: .semibold,
+                                design: .monospaced
+                            ))
                             .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.62))
                     }
                     Spacer(minLength: 0)
@@ -59,8 +69,25 @@ struct PlayheadKnobActionPopupView: View {
             .padding(16)
             .frame(maxWidth: 340)
             .background(editorInterfaceSettings.palette.floatingPopupSurface)
-            .overlay(Rectangle().stroke(editorInterfaceSettings.palette.accentWarning.opacity(0.72), lineWidth: 1))
-            .shadow(color: Color.black.opacity(0.52), radius: 26, x: 0, y: 16)
+            .clipShape(
+                RoundedRectangle(
+                    cornerRadius: TaptionDesignMetrics.popupCornerRadius,
+                    style: .continuous
+                )
+            )
+            .overlay(
+                RoundedRectangle(
+                    cornerRadius: TaptionDesignMetrics.popupCornerRadius,
+                    style: .continuous
+                )
+                .stroke(editorInterfaceSettings.palette.popupBorder, lineWidth: 1)
+            )
+            .shadow(
+                color: editorInterfaceSettings.palette.badgeShadow,
+                radius: TaptionDesignMetrics.popupShadowRadius,
+                x: 0,
+                y: TaptionDesignMetrics.popupShadowOffsetY
+            )
             .padding(.horizontal, 20)
         }
         .accessibilityElement(children: .contain)
@@ -104,7 +131,10 @@ struct PlayheadKnobActionPopupView: View {
                 .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.32))
             Spacer(minLength: 0)
             Text(appUILocalization.text(AppUIStrings.playheadKnobReRecognizeUnavailableHint))
-                .font(.system(size: 10, weight: .semibold))
+                .font(.system(
+                    size: TaptionTypographyMetrics.metadataFontSize,
+                    weight: .regular
+                ))
                 .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.28))
         }
         .padding(.vertical, 8)

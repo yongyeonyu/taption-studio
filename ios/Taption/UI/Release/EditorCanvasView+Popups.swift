@@ -1290,8 +1290,11 @@ extension EditorCanvasView {
                 let displayProgress = max(progress, waveformSpeechRegionDisplayProgress)
                 VStack(alignment: .leading, spacing: 8) {
                     Text(appUILocalization.text(AppUIStrings.settingsWaveformVADTitle))
-                        .font(.system(size: 13, weight: .bold))
-                        .foregroundStyle(Color.white)
+                        .font(.system(
+                            size: TaptionTypographyMetrics.panelTitleFontSize,
+                            weight: .semibold
+                        ))
+                        .foregroundStyle(editorInterfaceSettings.palette.primaryText)
 
                     ProgressView(value: displayProgress, total: 1.0)
                         .progressViewStyle(.linear)
@@ -1300,12 +1303,26 @@ extension EditorCanvasView {
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 12)
-                .background(Color.black.opacity(0.76))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 0)
-                        .stroke(Color.white.opacity(0.12), lineWidth: 1)
+                .background(editorInterfaceSettings.palette.popupBackground)
+                .clipShape(
+                    RoundedRectangle(
+                        cornerRadius: TaptionDesignMetrics.cardCornerRadius,
+                        style: .continuous
+                    )
                 )
-                .shadow(color: Color.black.opacity(0.35), radius: 12, x: 0, y: 8)
+                .overlay(
+                    RoundedRectangle(
+                        cornerRadius: TaptionDesignMetrics.cardCornerRadius,
+                        style: .continuous
+                    )
+                        .stroke(editorInterfaceSettings.palette.cardBorder, lineWidth: 1)
+                )
+                .shadow(
+                    color: editorInterfaceSettings.palette.floatingCardShadow,
+                    radius: TaptionDesignMetrics.cardShadowRadius,
+                    x: 0,
+                    y: TaptionDesignMetrics.cardShadowOffsetY
+                )
                 .accessibilityIdentifier("popup.waveform_vad_progress")
             }
             if let draft = pendingVideoFrameJumpDraft {
@@ -1335,7 +1352,7 @@ extension EditorCanvasView {
             }
             if let draft = pendingSubtitleTimeEditDraft {
                 ZStack {
-                    Color.black.opacity(0.58)
+                    editorInterfaceSettings.palette.overlayScrim
                         .contentShape(Rectangle())
                         .onTapGesture(perform: cancelSubtitleTimeEditPopup)
 
@@ -1357,7 +1374,7 @@ extension EditorCanvasView {
             }
             if let speakerSavePrompt = subtitleSpeakerSavePrompt {
                 ZStack {
-                    Color.black.opacity(0.58)
+                    editorInterfaceSettings.palette.overlayScrim
                         .contentShape(Rectangle())
                         .onTapGesture(perform: onCancelSpeakerTaggedSRTSave)
 
@@ -1378,7 +1395,7 @@ extension EditorCanvasView {
             }
             if let repairPrompt = subtitleImportRepairPrompt {
                 ZStack {
-                    Color.black.opacity(0.58)
+                    editorInterfaceSettings.palette.overlayScrim
                         .contentShape(Rectangle())
                         .onTapGesture(perform: onCancelSubtitleImportRepair)
 
@@ -1393,7 +1410,7 @@ extension EditorCanvasView {
             }
             if let av1TranscodingPrompt {
                 ZStack {
-                    Color.black.opacity(0.58)
+                    editorInterfaceSettings.palette.overlayScrim
                         .contentShape(Rectangle())
                         .onTapGesture(perform: onCancelAV1Transcoding)
 
@@ -1410,7 +1427,7 @@ extension EditorCanvasView {
             if isAV1TranscodingInProgress {
                 let visibleProgress = min(max(av1TranscodingProgress, 0.0), 1.0)
                 ZStack {
-                    Color.black.opacity(0.65)
+                    editorInterfaceSettings.palette.overlayScrim
                         .contentShape(Rectangle())
 
                     VStack(spacing: 20) {

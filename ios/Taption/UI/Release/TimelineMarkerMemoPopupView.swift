@@ -37,7 +37,7 @@ struct TimelineMarkerMemoPopupView: View {
             let availableRect = placementPolicy.availableRect
 
             ZStack(alignment: .top) {
-                palette.overlayScrim.opacity(0.55)
+                palette.overlayScrim
                     .ignoresSafeArea()
                     .contentShape(Rectangle())
                     .onTapGesture(perform: onCancel)

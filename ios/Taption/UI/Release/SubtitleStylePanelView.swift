@@ -162,7 +162,7 @@ struct SubtitleStylePopupView: View {
                 ) - (isViewportConstrained ? 20 : 0)
             )
             ZStack {
-            Color.black.opacity(0.58)
+            editorInterfaceSettings.palette.overlayScrim
                 .ignoresSafeArea()
                 .onTapGesture {
                     let changed = draft.normalized != settings.normalized
@@ -210,12 +210,26 @@ struct SubtitleStylePopupView: View {
                             .accessibilityIdentifier("panel.subtitle_style")
                     }
             }
+            .clipShape(
+                RoundedRectangle(
+                    cornerRadius: TaptionDesignMetrics.popupCornerRadius,
+                    style: .continuous
+                )
+            )
             .overlay(
-                RoundedRectangle(cornerRadius: 0)
+                RoundedRectangle(
+                    cornerRadius: TaptionDesignMetrics.popupCornerRadius,
+                    style: .continuous
+                )
                     .stroke(editorInterfaceSettings.palette.popupBorder, lineWidth: 1)
             )
             .clipped()
-            .shadow(color: Color.black.opacity(0.55), radius: 28, x: 0, y: 18)
+            .shadow(
+                color: editorInterfaceSettings.palette.badgeShadow,
+                radius: TaptionDesignMetrics.popupShadowRadius,
+                x: 0,
+                y: TaptionDesignMetrics.popupShadowOffsetY
+            )
             .padding(.horizontal, 18)
 
             if let activeAvatarLibrarySpeakerIndex {
@@ -229,7 +243,7 @@ struct SubtitleStylePopupView: View {
 
             if isSaveConfirmationPresented {
                 ZStack {
-                    Color.black.opacity(0.4)
+                    editorInterfaceSettings.palette.overlayScrim
                         .ignoresSafeArea()
                         .onTapGesture {
                             cancelAndDismiss()
@@ -237,7 +251,10 @@ struct SubtitleStylePopupView: View {
 
                     VStack(spacing: 20) {
                         Text(uiText("Save changes?"))
-                            .font(.system(size: 16, weight: .bold))
+                            .font(.system(
+                                size: TaptionTypographyMetrics.panelTitleFontSize,
+                                weight: .semibold
+                            ))
                             .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
 
                         Button(action: {
@@ -247,19 +264,48 @@ struct SubtitleStylePopupView: View {
                             onCancel()
                         }) {
                             Text(uiText("Save"))
-                                .font(.system(size: 14, weight: .bold))
+                                .font(.system(
+                                    size: TaptionTypographyMetrics.buttonFontSize,
+                                    weight: .semibold
+                                ))
                                 .foregroundStyle(editorInterfaceSettings.palette.accentOnPrimary)
                                 .frame(maxWidth: .infinity)
-                                .frame(height: 38)
+                                .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
                                 .background(editorInterfaceSettings.palette.accentPrimary)
+                                .clipShape(
+                                    RoundedRectangle(
+                                        cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                                        style: .continuous
+                                    )
+                                )
                         }
                         .buttonStyle(.plain)
                     }
                     .padding(20)
                     .frame(width: 240)
                     .background(editorInterfaceSettings.palette.floatingPopupSurface(replacingDark: Color(red: 0.08, green: 0.09, blue: 0.11)))
-                    .border(editorInterfaceSettings.palette.chromeOutline(0.12), width: 1)
-                    .shadow(color: Color.black.opacity(0.5), radius: 12, x: 0, y: 6)
+                    .clipShape(
+                        RoundedRectangle(
+                            cornerRadius: TaptionDesignMetrics.popupCornerRadius,
+                            style: .continuous
+                        )
+                    )
+                    .overlay(
+                        RoundedRectangle(
+                            cornerRadius: TaptionDesignMetrics.popupCornerRadius,
+                            style: .continuous
+                        )
+                        .stroke(
+                            editorInterfaceSettings.palette.popupBorder,
+                            lineWidth: 1
+                        )
+                    )
+                    .shadow(
+                        color: editorInterfaceSettings.palette.badgeShadow,
+                        radius: TaptionDesignMetrics.popupShadowRadius,
+                        x: 0,
+                        y: TaptionDesignMetrics.popupShadowOffsetY
+                    )
                 }
                 .zIndex(100)
             }
@@ -293,7 +339,10 @@ struct SubtitleStylePopupView: View {
     private var header: some View {
         HStack {
             Text(uiText(AppUIStrings.subtitleStyleTitle))
-                .font(.system(size: 18, weight: .bold))
+                .font(.system(
+                    size: TaptionTypographyMetrics.screenTitleFontSize,
+                    weight: .semibold
+                ))
                 .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
             Spacer()
         }
@@ -310,12 +359,17 @@ struct SubtitleStylePopupView: View {
             isPresetOverlayPresented = true
         }
         .buttonStyle(.plain)
-        .font(.system(size: 12, weight: .bold))
+        .font(.system(
+            size: TaptionTypographyMetrics.buttonFontSize,
+            weight: .semibold
+        ))
         .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.86))
-        .frame(height: 34)
+        .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
         .padding(.horizontal, 12)
         .background(editorInterfaceSettings.palette.chromeWash(0.05))
-        .overlay(Rectangle().stroke(editorInterfaceSettings.palette.chromeOutline(0.16), lineWidth: 1))
+        .taptionSoftControlChrome(
+            border: editorInterfaceSettings.palette.chromeOutline(0.16)
+        )
         .accessibilityIdentifier("button.subtitle_style.presets")
     }
 
@@ -331,21 +385,33 @@ struct SubtitleStylePopupView: View {
                     selectedTab = tab
                 }
                 .buttonStyle(.plain)
-                .font(.system(size: 12, weight: .bold, design: .monospaced))
+                .font(.system(
+                    size: TaptionTypographyMetrics.buttonFontSize,
+                    weight: .semibold
+                ))
                 .foregroundStyle(
                     selectedTab == tab
                         ? editorInterfaceSettings.palette.accentOnPrimary
                         : editorInterfaceSettings.palette.chromeInk(0.78)
                 )
                 .frame(maxWidth: .infinity)
-                .frame(height: 34)
+                .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
                 .background(
                     selectedTab == tab
                         ? editorInterfaceSettings.palette.accentPrimaryStrongFill
                         : editorInterfaceSettings.palette.chromeWash(0.035)
                 )
+                .clipShape(
+                    RoundedRectangle(
+                        cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                        style: .continuous
+                    )
+                )
                 .overlay(
-                    Rectangle()
+                    RoundedRectangle(
+                        cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                        style: .continuous
+                    )
                         .stroke(
                             selectedTab == tab
                                 ? editorInterfaceSettings.palette.accentPrimaryBorder
@@ -387,7 +453,9 @@ struct SubtitleStylePopupView: View {
         }
         .frame(height: horizontalSizeClass == .compact ? 92 : 126)
         .clipped()
-        .overlay(Rectangle().stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
+        .taptionSoftCardChrome(
+            border: editorInterfaceSettings.palette.border
+        )
     }
 
     @ViewBuilder
@@ -432,7 +500,11 @@ struct SubtitleStylePopupView: View {
                 .accessibilityIdentifier("picker.subtitle_style.color.palette")
 
                 Text(selection.wrappedValue.uppercased())
-                    .font(.system(size: 10, weight: .bold, design: .monospaced))
+                    .font(.system(
+                        size: TaptionTypographyMetrics.timecodeFontSize,
+                        weight: .semibold,
+                        design: .monospaced
+                    ))
                     .foregroundStyle(SpeakerPalette.color(hex: selection.wrappedValue))
                     .frame(width: 70, alignment: .leading)
                     .lineLimit(1)
@@ -446,7 +518,28 @@ struct SubtitleStylePopupView: View {
                             } label: {
                                 SpeakerPalette.color(hex: hex)
                                     .frame(width: 28, height: 28)
-                                    .overlay(Rectangle().stroke(editorInterfaceSettings.palette.chromeOutline(selection.wrappedValue.uppercased() == hex.uppercased() ? 0.92 : 0.22), lineWidth: selection.wrappedValue.uppercased() == hex.uppercased() ? 2 : 1))
+                                    .clipShape(
+                                        RoundedRectangle(
+                                            cornerRadius: TaptionDesignMetrics.microCornerRadius,
+                                            style: .continuous
+                                        )
+                                    )
+                                    .overlay(
+                                        RoundedRectangle(
+                                            cornerRadius: TaptionDesignMetrics.microCornerRadius,
+                                            style: .continuous
+                                        )
+                                        .stroke(
+                                            editorInterfaceSettings.palette.chromeOutline(
+                                                selection.wrappedValue.uppercased() == hex.uppercased()
+                                                    ? 0.92
+                                                    : 0.22
+                                            ),
+                                            lineWidth: selection.wrappedValue.uppercased() == hex.uppercased()
+                                                ? 2
+                                                : 1
+                                        )
+                                    )
                             }
                             .buttonStyle(.plain)
                             .accessibilityIdentifier("button.subtitle_style.color.\(hex.replacingOccurrences(of: "#", with: ""))")
@@ -474,7 +567,10 @@ struct SubtitleStylePopupView: View {
     ) -> some View {
         HStack(spacing: 12) {
             Text(title)
-                .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                .font(.system(
+                    size: TaptionTypographyMetrics.metadataFontSize,
+                    weight: .regular
+                ))
                 .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.62))
                 .frame(width: horizontalSizeClass == .compact ? 112 : 170, alignment: .leading)
             content()
@@ -500,22 +596,32 @@ struct SubtitleStylePopupView: View {
                 draft = SubtitleStyleSettings.desktopDefault.normalized
             }
             .buttonStyle(.plain)
-            .font(.system(size: 13, weight: .bold))
+            .font(.system(
+                size: TaptionTypographyMetrics.buttonFontSize,
+                weight: .semibold
+            ))
             .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.8))
-            .frame(height: 34)
+            .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
             .padding(.horizontal, 14)
-            .overlay(Rectangle().stroke(editorInterfaceSettings.palette.chromeOutline(0.14), lineWidth: 1))
+            .taptionSoftControlChrome(
+                border: editorInterfaceSettings.palette.chromeOutline(0.14)
+            )
             .accessibilityIdentifier("button.subtitle_style.reset")
 
             Button(uiText(key: "subtitle_style.load_saved_default", source: AppUIStrings.subtitleStyleLoadUserDefaultTitle)) {
                 draft = onLoadUserDefault().normalized
             }
             .buttonStyle(.plain)
-            .font(.system(size: 13, weight: .bold))
+            .font(.system(
+                size: TaptionTypographyMetrics.buttonFontSize,
+                weight: .semibold
+            ))
             .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.8))
-            .frame(height: 34)
+            .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
             .padding(.horizontal, 14)
-            .overlay(Rectangle().stroke(editorInterfaceSettings.palette.chromeOutline(0.14), lineWidth: 1))
+            .taptionSoftControlChrome(
+                border: editorInterfaceSettings.palette.chromeOutline(0.14)
+            )
             .accessibilityIdentifier("button.subtitle_style.load")
 
             Spacer()
@@ -524,12 +630,17 @@ struct SubtitleStylePopupView: View {
                 onSaveUserDefault(draft.normalized)
             }
             .buttonStyle(.plain)
-            .font(.system(size: 13, weight: .bold))
+            .font(.system(
+                size: TaptionTypographyMetrics.buttonFontSize,
+                weight: .semibold
+            ))
             .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.86))
-            .frame(height: 34)
+            .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
             .padding(.horizontal, 14)
             .background(editorInterfaceSettings.palette.chromeWash(0.045))
-            .overlay(Rectangle().stroke(editorInterfaceSettings.palette.chromeOutline(0.16), lineWidth: 1))
+            .taptionSoftControlChrome(
+                border: editorInterfaceSettings.palette.chromeOutline(0.16)
+            )
             .accessibilityIdentifier("button.subtitle_style.save_user_default")
         }
     }
@@ -639,26 +750,48 @@ struct SubtitleStylePopupView: View {
                     value.wrappedValue = max(range.lowerBound, value.wrappedValue - step)
                 }
                 .buttonStyle(.plain)
-                .font(.system(size: 15, weight: .bold, design: .monospaced))
+                .font(.system(
+                    size: TaptionTypographyMetrics.buttonFontSize,
+                    weight: .semibold
+                ))
                 .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
-                .frame(width: 34, height: 30)
-                .overlay(Rectangle().stroke(editorInterfaceSettings.palette.chromeOutline(0.16), lineWidth: 1))
+                .frame(
+                    width: TaptionControlMetrics.minimumTouchTargetHeight,
+                    height: TaptionControlMetrics.minimumTouchTargetHeight
+                )
+                .taptionSoftControlChrome(
+                    border: editorInterfaceSettings.palette.chromeOutline(0.16)
+                )
 
                 Text(valueLabel?(value.wrappedValue) ?? "\(value.wrappedValue)")
-                    .font(.system(size: 13, weight: .bold, design: .monospaced))
+                    .font(.system(
+                        size: TaptionTypographyMetrics.timecodeFontSize,
+                        weight: .semibold,
+                        design: .monospaced
+                    ))
                     .foregroundStyle(editorInterfaceSettings.palette.accentPrimary.opacity(0.9))
-                    .frame(width: 46, height: 30)
+                    .frame(width: 52, height: TaptionControlMetrics.minimumTouchTargetHeight)
                     .background(editorInterfaceSettings.palette.chromeWash(0.035))
-                    .overlay(Rectangle().stroke(editorInterfaceSettings.palette.accentPrimary.opacity(0.18), lineWidth: 1))
+                    .taptionSoftControlChrome(
+                        border: editorInterfaceSettings.palette.accentPrimary.opacity(0.18)
+                    )
 
                 Button("+") {
                     value.wrappedValue = min(range.upperBound, value.wrappedValue + step)
                 }
                 .buttonStyle(.plain)
-                .font(.system(size: 15, weight: .bold, design: .monospaced))
+                .font(.system(
+                    size: TaptionTypographyMetrics.buttonFontSize,
+                    weight: .semibold
+                ))
                 .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
-                .frame(width: 34, height: 30)
-                .overlay(Rectangle().stroke(editorInterfaceSettings.palette.chromeOutline(0.16), lineWidth: 1))
+                .frame(
+                    width: TaptionControlMetrics.minimumTouchTargetHeight,
+                    height: TaptionControlMetrics.minimumTouchTargetHeight
+                )
+                .taptionSoftControlChrome(
+                    border: editorInterfaceSettings.palette.chromeOutline(0.16)
+                )
             }
         }
     }
@@ -673,7 +806,10 @@ struct SubtitleStylePopupView: View {
         controlRow(title: title) {
             HStack(spacing: 8) {
                 Text("\(range.lowerBound)")
-                    .font(.system(size: 10))
+                    .font(.system(
+                        size: TaptionTypographyMetrics.metadataFontSize,
+                        weight: .regular
+                    ))
                     .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.5))
 
                 Slider(
@@ -687,15 +823,24 @@ struct SubtitleStylePopupView: View {
                 .tint(editorInterfaceSettings.palette.accentPrimary)
 
                 Text("\(range.upperBound)")
-                    .font(.system(size: 10))
+                    .font(.system(
+                        size: TaptionTypographyMetrics.metadataFontSize,
+                        weight: .regular
+                    ))
                     .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.5))
 
                 Text(valueLabel?(value.wrappedValue) ?? "\(value.wrappedValue)")
-                    .font(.system(size: 13, weight: .bold, design: .monospaced))
+                    .font(.system(
+                        size: TaptionTypographyMetrics.timecodeFontSize,
+                        weight: .semibold,
+                        design: .monospaced
+                    ))
                     .foregroundStyle(editorInterfaceSettings.palette.accentPrimary.opacity(0.9))
-                    .frame(width: 46, height: 30)
+                    .frame(width: 52, height: TaptionControlMetrics.minimumTouchTargetHeight)
                     .background(editorInterfaceSettings.palette.chromeWash(0.035))
-                    .overlay(Rectangle().stroke(editorInterfaceSettings.palette.accentPrimary.opacity(0.18), lineWidth: 1))
+                    .taptionSoftControlChrome(
+                        border: editorInterfaceSettings.palette.accentPrimary.opacity(0.18)
+                    )
             }
         }
     }
@@ -726,11 +871,16 @@ struct SubtitleStylePopupView: View {
             draft.iconAlignmentMode = mode
         }
         .buttonStyle(.plain)
-        .font(.system(size: 12, weight: .bold))
+        .font(.system(
+            size: TaptionTypographyMetrics.buttonFontSize,
+            weight: .semibold
+        ))
         .foregroundStyle(draft.iconAlignmentMode == mode ? editorInterfaceSettings.palette.accentOnPrimary : editorInterfaceSettings.palette.chromeInk(0.78))
-        .frame(width: width, height: 30)
+        .frame(width: width, height: TaptionControlMetrics.minimumTouchTargetHeight)
         .background(draft.iconAlignmentMode == mode ? editorInterfaceSettings.palette.accentPrimaryStrongFill : editorInterfaceSettings.palette.chromeWash(0.045))
-        .overlay(Rectangle().stroke(editorInterfaceSettings.palette.chromeOutline(0.14), lineWidth: 1))
+        .taptionSoftControlChrome(
+            border: editorInterfaceSettings.palette.chromeOutline(0.14)
+        )
         .accessibilityIdentifier("button.subtitle_style.icon_alignment.\(mode.rawValue)")
     }
 

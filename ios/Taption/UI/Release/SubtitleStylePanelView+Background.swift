@@ -74,19 +74,27 @@ extension SubtitleStylePopupView {
             draft.backgroundWidthMode = mode
         }
         .buttonStyle(.plain)
-        .font(.system(size: 12, weight: .bold))
+        .font(.system(
+            size: TaptionTypographyMetrics.buttonFontSize,
+            weight: .semibold
+        ))
         .foregroundStyle(
             draft.backgroundWidthMode == mode
                 ? editorInterfaceSettings.palette.accentOnPrimary
                 : editorInterfaceSettings.palette.chromeInk(0.78)
         )
-        .frame(width: width, height: 30)
+        .frame(
+            width: width,
+            height: TaptionControlMetrics.minimumTouchTargetHeight
+        )
         .background(
             draft.backgroundWidthMode == mode
                 ? editorInterfaceSettings.palette.accentPrimaryStrongFill
                 : editorInterfaceSettings.palette.chromeWash(0.045)
         )
-        .overlay(Rectangle().stroke(editorInterfaceSettings.palette.chromeOutline(0.14), lineWidth: 1))
+        .taptionSoftControlChrome(
+            border: editorInterfaceSettings.palette.chromeOutline(0.14)
+        )
         .accessibilityIdentifier("button.subtitle_style.background_width_mode.\(mode.rawValue)")
     }
 }

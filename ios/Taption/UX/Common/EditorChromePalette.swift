@@ -680,9 +680,7 @@ struct EditorChromePalette {
     }
 
     var overlayScrim: Color {
-        isWhiteModeEnabled
-            ? Color.black.opacity(0.20)
-            : Color.black.opacity(0.58)
+        Color.black.opacity(TaptionDesignMetrics.modalScrimOpacity)
     }
 
     var popupBackground: Color {

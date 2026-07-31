@@ -4,24 +4,30 @@ extension EditorSettingsPopupView {
     @ViewBuilder
     func infoPopupOverlay(_ info: SettingsInfoPopupContent) -> some View {
         ZStack {
-            editorInterfaceSettings.palette.overlayScrim.opacity(0.75)
+            editorInterfaceSettings.palette.overlayScrim
                 .ignoresSafeArea()
                 .onTapGesture { activeInfoPopup = nil }
 
             VStack(alignment: .leading, spacing: 14) {
                 HStack(alignment: .center, spacing: 10) {
                     Text(info.title)
-                        .font(.system(size: 16, weight: .semibold))
+                        .font(.system(
+                            size: TaptionTypographyMetrics.screenTitleFontSize,
+                            weight: .semibold
+                        ))
                         .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                     Spacer()
                     Button {
                         activeInfoPopup = nil
                     } label: {
                         Text(uiText(AppUIStrings.helpCloseTitle))
-                            .font(.system(size: 13, weight: .semibold))
+                            .font(.system(
+                                size: TaptionTypographyMetrics.buttonFontSize,
+                                weight: .semibold
+                            ))
                             .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                             .padding(.horizontal, 10)
-                            .frame(height: 32)
+                            .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
                             .background(editorInterfaceSettings.palette.subtleControlFill)
                             .clipShape(
                                 RoundedRectangle(
@@ -42,7 +48,10 @@ extension EditorSettingsPopupView {
                 }
 
                 Text(info.detail)
-                    .font(.system(size: 13, weight: .medium))
+                    .font(.system(
+                        size: TaptionTypographyMetrics.bodyFontSize,
+                        weight: .regular
+                    ))
                     .foregroundStyle(editorInterfaceSettings.palette.mutedText)
                     .fixedSize(horizontal: false, vertical: true)
             }

@@ -9,15 +9,24 @@ extension SubtitleStylePopupView {
                 VStack(spacing: 12) {
                     HStack(spacing: 8) {
                         Image(systemName: "sparkles")
-                            .font(.system(size: 20, weight: .bold))
+                            .font(.system(
+                                size: TaptionTypographyMetrics.standardIconSize,
+                                weight: .semibold
+                            ))
                             .foregroundStyle(editorInterfaceSettings.palette.accentPrimary)
                         Text(uiText(AppUIStrings.subtitleStyleSpeakerCustomizationTitle))
-                            .font(.system(size: 15, weight: .bold))
+                            .font(.system(
+                                size: TaptionTypographyMetrics.panelTitleFontSize,
+                                weight: .semibold
+                            ))
                             .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
                     }
 
                     Text(uiText(AppUIStrings.subtitleStyleSpeakerCustomizationDetail))
-                        .font(.system(size: 12, weight: .medium))
+                        .font(.system(
+                            size: TaptionTypographyMetrics.bodyFontSize,
+                            weight: .regular
+                        ))
                         .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.7))
                         .multilineTextAlignment(.center)
                         .padding(.horizontal, 10)
@@ -27,7 +36,10 @@ extension SubtitleStylePopupView {
                         onRequestPremiumFeature(.speakerSettings)
                     }) {
                         Text(uiText(AppUIStrings.premiumFeatureUnlockTitle))
-                            .font(.system(size: 14, weight: .bold))
+                            .font(.system(
+                                size: TaptionTypographyMetrics.buttonFontSize,
+                                weight: .semibold
+                            ))
                             .foregroundStyle(editorInterfaceSettings.palette.accentOnPrimary)
                             .frame(maxWidth: .infinity)
                             .frame(height: 38)
@@ -39,7 +51,22 @@ extension SubtitleStylePopupView {
                 }
                 .padding(14)
                 .background(editorInterfaceSettings.palette.chromeWash(0.03))
-                .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.chromeOutline(0.12), lineWidth: 1))
+                .clipShape(
+                    RoundedRectangle(
+                        cornerRadius: TaptionDesignMetrics.cardCornerRadius,
+                        style: .continuous
+                    )
+                )
+                .overlay(
+                    RoundedRectangle(
+                        cornerRadius: TaptionDesignMetrics.cardCornerRadius,
+                        style: .continuous
+                    )
+                    .stroke(
+                        editorInterfaceSettings.palette.chromeOutline(0.12),
+                        lineWidth: 1
+                    )
+                )
                 .padding(.top, 4)
             } else {
                 VStack(alignment: .leading, spacing: 16) {
@@ -57,13 +84,19 @@ extension SubtitleStylePopupView {
                                     .fill(SpeakerPalette.color(hex: draft.speakerColorHex(for: index)))
                                     .frame(width: 8, height: 8)
                                 Text(slotName)
-                                    .font(.system(size: 13, weight: .bold))
+                                    .font(.system(
+                                        size: TaptionTypographyMetrics.panelTitleFontSize,
+                                        weight: .semibold
+                                    ))
                                     .foregroundStyle(SpeakerPalette.color(hex: draft.speakerColorHex(for: index)))
                             }
 
                             HStack(spacing: 12) {
                                 Text(uiText(AppUIStrings.subtitleStyleSpeakerPrefixTitle))
-                                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                                    .font(.system(
+                                        size: TaptionTypographyMetrics.metadataFontSize,
+                                        weight: .regular
+                                    ))
                                     .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.62))
                                     .frame(width: 50, alignment: .leading)
 
@@ -72,17 +105,25 @@ extension SubtitleStylePopupView {
                                     set: { draft.setSpeakerPrefix($0, for: index) }
                                 ))
                                 .textFieldStyle(.plain)
-                                .font(.system(size: 12))
+                                .font(.system(
+                                    size: TaptionTypographyMetrics.bodyFontSize,
+                                    weight: .regular
+                                ))
                                 .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
                                 .padding(.horizontal, 10)
-                                .frame(height: 30)
+                                .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
                                 .background(editorInterfaceSettings.palette.chromeWash(0.045))
-                                .overlay(Rectangle().stroke(editorInterfaceSettings.palette.chromeOutline(0.14), lineWidth: 1))
+                                .taptionSoftControlChrome(
+                                    border: editorInterfaceSettings.palette.chromeOutline(0.14)
+                                )
                             }
 
                             HStack(spacing: 12) {
                                 Text(uiText(AppUIStrings.subtitleStyleSpeakerAvatarTitle))
-                                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                                    .font(.system(
+                                        size: TaptionTypographyMetrics.metadataFontSize,
+                                        weight: .regular
+                                    ))
                                     .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.62))
                                     .frame(width: 50, alignment: .leading)
 
@@ -106,7 +147,10 @@ extension SubtitleStylePopupView {
 
                             HStack(spacing: 8) {
                                 Text(uiText(AppUIStrings.subtitleStyleSpeakerAvatarFavoritesTitle))
-                                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                                    .font(.system(
+                                        size: TaptionTypographyMetrics.metadataFontSize,
+                                        weight: .regular
+                                    ))
                                     .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.62))
                                     .frame(width: 50, alignment: .leading)
 
@@ -115,29 +159,43 @@ extension SubtitleStylePopupView {
                                         activeAvatarLibrarySpeakerIndex = index
                                     }
                                     .buttonStyle(.plain)
-                                    .font(.system(size: 11, weight: .bold))
+                                    .font(.system(
+                                        size: TaptionTypographyMetrics.buttonFontSize,
+                                        weight: .semibold
+                                    ))
                                     .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
-                                    .frame(height: 28)
+                                    .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
                                     .padding(.horizontal, 10)
                                     .background(editorInterfaceSettings.palette.chromeWash(0.045))
-                                    .overlay(Rectangle().stroke(editorInterfaceSettings.palette.chromeOutline(0.14), lineWidth: 1))
+                                    .taptionSoftControlChrome(
+                                        border: editorInterfaceSettings.palette.chromeOutline(0.14)
+                                    )
 
                                     Button(uiText(AppUIStrings.subtitleStyleSpeakerAvatarImportTitle)) {
                                         pendingAvatarImportSpeakerIndex = index
                                         isAvatarImporterPresented = true
                                     }
                                     .buttonStyle(.plain)
-                                    .font(.system(size: 11, weight: .bold))
+                                    .font(.system(
+                                        size: TaptionTypographyMetrics.buttonFontSize,
+                                        weight: .semibold
+                                    ))
                                     .foregroundStyle(editorInterfaceSettings.palette.accentOnPrimary)
-                                    .frame(height: 28)
+                                    .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
                                     .padding(.horizontal, 10)
                                     .background(editorInterfaceSettings.palette.accentPrimaryStrongFill)
+                                    .taptionSoftControlChrome(
+                                        border: editorInterfaceSettings.palette.accentPrimary.opacity(0.32)
+                                    )
                                 }
                             }
 
                             HStack(spacing: 12) {
                                 Text(uiText(AppUIStrings.subtitleStyleSpeakerAvatarCropTitle))
-                                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                                    .font(.system(
+                                        size: TaptionTypographyMetrics.metadataFontSize,
+                                        weight: .regular
+                                    ))
                                     .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.62))
                                     .frame(width: 50, alignment: .leading)
 
@@ -157,7 +215,10 @@ extension SubtitleStylePopupView {
 
                             HStack(spacing: 12) {
                                 Text(uiText(AppUIStrings.subtitleStyleSpeakerAvatarBorderTitle))
-                                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                                    .font(.system(
+                                        size: TaptionTypographyMetrics.metadataFontSize,
+                                        weight: .regular
+                                    ))
                                     .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.62))
                                     .frame(width: 50, alignment: .leading)
 
@@ -177,7 +238,10 @@ extension SubtitleStylePopupView {
 
                             if let avatarImportMessage, !avatarImportMessage.isEmpty {
                                 Text(avatarImportMessage)
-                                    .font(.system(size: 11, weight: .medium))
+                                    .font(.system(
+                                        size: TaptionTypographyMetrics.metadataFontSize,
+                                        weight: .regular
+                                    ))
                                     .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.66))
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     .padding(.top, 2)
@@ -185,17 +249,25 @@ extension SubtitleStylePopupView {
                         }
                         .padding(10)
                         .background(editorInterfaceSettings.palette.chromeWash(0.015))
-                        .overlay(Rectangle().stroke(editorInterfaceSettings.palette.chromeOutline(0.06), lineWidth: 1))
+                        .taptionSoftCardChrome(
+                            border: editorInterfaceSettings.palette.chromeOutline(0.06)
+                        )
                         .accessibilityIdentifier("card.subtitle_style.speaker.\(slot.id)")
                     }
 
                     VStack(alignment: .leading, spacing: 10) {
                         Text(uiText(AppUIStrings.subtitleStyleSpeakerColorMappingTitle))
-                            .font(.system(size: 13, weight: .bold))
+                            .font(.system(
+                                size: TaptionTypographyMetrics.panelTitleFontSize,
+                                weight: .semibold
+                            ))
                             .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
 
                         Text(uiText(AppUIStrings.subtitleStyleSpeakerColorMappingDetail))
-                            .font(.system(size: 11, weight: .medium))
+                            .font(.system(
+                                size: TaptionTypographyMetrics.metadataFontSize,
+                                weight: .regular
+                            ))
                             .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.62))
                             .fixedSize(horizontal: false, vertical: true)
 
@@ -205,7 +277,10 @@ extension SubtitleStylePopupView {
                         // say so instead of losing a speaker quietly on reopen.
                         if draft.hasDuplicateSpeakerColors {
                             Text(uiText(AppUIStrings.subtitleStyleSpeakerColorMappingDuplicateDetail))
-                                .font(.system(size: 11, weight: .semibold))
+                                .font(.system(
+                                    size: TaptionTypographyMetrics.metadataFontSize,
+                                    weight: .semibold
+                                ))
                                 .foregroundStyle(editorInterfaceSettings.palette.accentWarning)
                                 .fixedSize(horizontal: false, vertical: true)
                                 .accessibilityIdentifier("text.subtitle_style.speaker_color.duplicate_warning")
@@ -223,7 +298,9 @@ extension SubtitleStylePopupView {
                         }
                         .padding(10)
                         .background(editorInterfaceSettings.palette.chromeWash(0.02))
-                        .overlay(Rectangle().stroke(editorInterfaceSettings.palette.chromeOutline(0.08), lineWidth: 1))
+                        .taptionSoftCardChrome(
+                            border: editorInterfaceSettings.palette.chromeOutline(0.08)
+                        )
                     }
 
                     speakerVoiceLearningSection
@@ -243,17 +320,26 @@ extension SubtitleStylePopupView {
     var speakerVoiceLearningSection: some View {
         VStack(alignment: .leading, spacing: 10) {
             Text(uiText(AppUIStrings.subtitleStyleSpeakerLearningTitle))
-                .font(.system(size: 13, weight: .bold))
+                .font(.system(
+                    size: TaptionTypographyMetrics.panelTitleFontSize,
+                    weight: .semibold
+                ))
                 .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
 
             Text(uiText(AppUIStrings.subtitleStyleSpeakerLearningDetail))
-                .font(.system(size: 11, weight: .medium))
+                .font(.system(
+                    size: TaptionTypographyMetrics.metadataFontSize,
+                    weight: .regular
+                ))
                 .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.62))
                 .fixedSize(horizontal: false, vertical: true)
 
             if !isSpeakerRecognitionEnabled {
                 Text(uiText(AppUIStrings.subtitleStyleSpeakerLearningRequiresRecognitionDetail))
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.system(
+                        size: TaptionTypographyMetrics.metadataFontSize,
+                        weight: .semibold
+                    ))
                     .foregroundStyle(editorInterfaceSettings.palette.accentWarning)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("text.subtitle_style.speaker_learning.requires_recognition")
@@ -275,18 +361,25 @@ extension SubtitleStylePopupView {
                     onForgetLearnedSpeakerVoices()
                 }
                 .buttonStyle(.plain)
-                .font(.system(size: 11, weight: .bold))
+                .font(.system(
+                    size: TaptionTypographyMetrics.buttonFontSize,
+                    weight: .semibold
+                ))
                 .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
-                .frame(height: 28)
+                .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
                 .padding(.horizontal, 10)
                 .background(editorInterfaceSettings.palette.chromeWash(0.045))
-                .overlay(Rectangle().stroke(editorInterfaceSettings.palette.chromeOutline(0.14), lineWidth: 1))
+                .taptionSoftControlChrome(
+                    border: editorInterfaceSettings.palette.chromeOutline(0.14)
+                )
                 .accessibilityIdentifier("button.subtitle_style.speaker_learning.forget")
             }
         }
         .padding(10)
         .background(editorInterfaceSettings.palette.chromeWash(0.02))
-        .overlay(Rectangle().stroke(editorInterfaceSettings.palette.chromeOutline(0.08), lineWidth: 1))
+        .taptionSoftCardChrome(
+            border: editorInterfaceSettings.palette.chromeOutline(0.08)
+        )
         .accessibilityIdentifier("section.subtitle_style.speaker_learning")
     }
 
@@ -296,11 +389,19 @@ extension SubtitleStylePopupView {
             onSetSpeakerLearningEnabled(enabled)
         }
         .buttonStyle(.plain)
-        .font(.system(size: 11, weight: .bold))
+        .font(.system(
+            size: TaptionTypographyMetrics.buttonFontSize,
+            weight: .semibold
+        ))
         .foregroundStyle(isSelected ? editorInterfaceSettings.palette.accentOnPrimary : editorInterfaceSettings.palette.chromeInk(0.78))
-        .frame(width: 64, height: 28)
+        .frame(
+            width: 72,
+            height: TaptionControlMetrics.minimumTouchTargetHeight
+        )
         .background(isSelected ? editorInterfaceSettings.palette.accentPrimaryStrongFill : editorInterfaceSettings.palette.chromeWash(0.045))
-        .overlay(Rectangle().stroke(editorInterfaceSettings.palette.chromeOutline(0.14), lineWidth: 1))
+        .taptionSoftControlChrome(
+            border: editorInterfaceSettings.palette.chromeOutline(0.14)
+        )
         .disabled(!isSpeakerRecognitionEnabled)
         .opacity(isSpeakerRecognitionEnabled ? 1 : 0.4)
         .accessibilityIdentifier("button.subtitle_style.speaker_learning.\(enabled ? "on" : "off")")
@@ -366,7 +467,10 @@ extension SubtitleStylePopupView {
                     )
                 } else {
                     Text(uiText(AppUIStrings.subtitleStyleSpeakerAvatarNoneTitle))
-                        .font(.system(size: 9, weight: .bold))
+                        .font(.system(
+                            size: TaptionTypographyMetrics.metadataFontSize,
+                            weight: .semibold
+                        ))
                         .foregroundStyle(isSelected ? editorInterfaceSettings.palette.accentOnPrimary : editorInterfaceSettings.palette.chromeInk(0.74))
                         .frame(width: 26, height: 26)
                         .background(isSelected ? editorInterfaceSettings.palette.accentPrimaryStrongFill : editorInterfaceSettings.palette.chromeWash(0.045))
@@ -380,9 +484,17 @@ extension SubtitleStylePopupView {
             .padding(2)
             .frame(minWidth: 30, minHeight: 30)
             .background(isSelected && token != nil ? editorInterfaceSettings.palette.accentPrimaryStrongFill : Color.clear)
-            .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+            .clipShape(
+                RoundedRectangle(
+                    cornerRadius: TaptionDesignMetrics.microCornerRadius,
+                    style: .continuous
+                )
+            )
             .overlay(
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
+                RoundedRectangle(
+                    cornerRadius: TaptionDesignMetrics.microCornerRadius,
+                    style: .continuous
+                )
                     .stroke(editorInterfaceSettings.palette.chromeOutline(isSelected && token != nil ? 0.92 : 0.14), lineWidth: token == nil ? 0 : 1)
             )
         }
@@ -399,11 +511,19 @@ extension SubtitleStylePopupView {
             setSpeakerAvatarCropMode(mode, for: speakerIndex)
         }
         .buttonStyle(.plain)
-        .font(.system(size: 11, weight: .bold))
+        .font(.system(
+            size: TaptionTypographyMetrics.buttonFontSize,
+            weight: .semibold
+        ))
         .foregroundStyle(isSelected ? editorInterfaceSettings.palette.accentOnPrimary : editorInterfaceSettings.palette.chromeInk(0.78))
-        .frame(width: 86, height: 28)
+        .frame(
+            width: 92,
+            height: TaptionControlMetrics.minimumTouchTargetHeight
+        )
         .background(isSelected ? editorInterfaceSettings.palette.accentPrimaryStrongFill : editorInterfaceSettings.palette.chromeWash(0.045))
-        .overlay(Rectangle().stroke(editorInterfaceSettings.palette.chromeOutline(0.14), lineWidth: 1))
+        .taptionSoftControlChrome(
+            border: editorInterfaceSettings.palette.chromeOutline(0.14)
+        )
     }
 
     func speakerAvatarBorderButton(
@@ -416,11 +536,19 @@ extension SubtitleStylePopupView {
             setSpeakerAvatarShowsBorder(showsBorder, for: speakerIndex)
         }
         .buttonStyle(.plain)
-        .font(.system(size: 11, weight: .bold))
+        .font(.system(
+            size: TaptionTypographyMetrics.buttonFontSize,
+            weight: .semibold
+        ))
         .foregroundStyle(isSelected ? editorInterfaceSettings.palette.accentOnPrimary : editorInterfaceSettings.palette.chromeInk(0.78))
-        .frame(width: 86, height: 28)
+        .frame(
+            width: 92,
+            height: TaptionControlMetrics.minimumTouchTargetHeight
+        )
         .background(isSelected ? editorInterfaceSettings.palette.accentPrimaryStrongFill : editorInterfaceSettings.palette.chromeWash(0.045))
-        .overlay(Rectangle().stroke(editorInterfaceSettings.palette.chromeOutline(0.14), lineWidth: 1))
+        .taptionSoftControlChrome(
+            border: editorInterfaceSettings.palette.chromeOutline(0.14)
+        )
     }
 
     @ViewBuilder
@@ -430,7 +558,7 @@ extension SubtitleStylePopupView {
         let selectedToken = speakerImage(for: speakerIndex)
         let importedAssets = avatarLibrarySnapshot.normalized.importedAssets
 
-        Color.black.opacity(0.52)
+        editorInterfaceSettings.palette.overlayScrim
             .ignoresSafeArea()
             .onTapGesture {
                 activeAvatarLibrarySpeakerIndex = nil
@@ -440,10 +568,16 @@ extension SubtitleStylePopupView {
             HStack {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(uiText(AppUIStrings.subtitleStyleSpeakerAvatarLibraryTitle))
-                        .font(.system(size: 16, weight: .bold))
+                        .font(.system(
+                            size: TaptionTypographyMetrics.screenTitleFontSize,
+                            weight: .semibold
+                        ))
                         .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
                     Text(displaySpeakerName(for: speakerIndex, slot: slot))
-                        .font(.system(size: 12, weight: .bold))
+                        .font(.system(
+                            size: TaptionTypographyMetrics.bodyFontSize,
+                            weight: .semibold
+                        ))
                         .foregroundStyle(accentColor)
                 }
                 Spacer()
@@ -451,15 +585,27 @@ extension SubtitleStylePopupView {
                     activeAvatarLibrarySpeakerIndex = nil
                 }
                 .buttonStyle(.plain)
-                .font(.system(size: 12, weight: .bold))
+                .font(.system(
+                    size: TaptionTypographyMetrics.buttonFontSize,
+                    weight: .semibold
+                ))
                 .foregroundStyle(editorInterfaceSettings.palette.accentOnPrimary)
-                .frame(height: 30)
+                .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
                 .padding(.horizontal, 12)
                 .background(editorInterfaceSettings.palette.accentPrimaryStrongFill)
+                .clipShape(
+                    RoundedRectangle(
+                        cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                        style: .continuous
+                    )
+                )
             }
 
             Text(uiText(AppUIStrings.subtitleStyleSpeakerAvatarLibraryDetail))
-                .font(.system(size: 11, weight: .medium))
+                .font(.system(
+                    size: TaptionTypographyMetrics.metadataFontSize,
+                    weight: .regular
+                ))
                 .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.64))
 
             ScrollView(.vertical, showsIndicators: false) {
@@ -505,12 +651,18 @@ extension SubtitleStylePopupView {
 
                     VStack(alignment: .leading, spacing: 8) {
                         Text(uiText(AppUIStrings.subtitleStyleSpeakerAvatarImportedTitle))
-                            .font(.system(size: 12, weight: .bold))
+                            .font(.system(
+                                size: TaptionTypographyMetrics.panelTitleFontSize,
+                                weight: .semibold
+                            ))
                             .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.86))
 
                         if importedAssets.isEmpty {
                             Text(uiText(AppUIStrings.subtitleStyleSpeakerAvatarImportedEmptyDetail))
-                                .font(.system(size: 11, weight: .medium))
+                                .font(.system(
+                                    size: TaptionTypographyMetrics.metadataFontSize,
+                                    weight: .regular
+                                ))
                                 .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.52))
                         } else {
                             LazyVGrid(columns: avatarLibraryColumns, alignment: .leading, spacing: 10) {
@@ -534,23 +686,37 @@ extension SubtitleStylePopupView {
                     activeAvatarLibrarySpeakerIndex = nil
                 }
                 .buttonStyle(.plain)
-                .font(.system(size: 11, weight: .bold))
+                .font(.system(
+                    size: TaptionTypographyMetrics.buttonFontSize,
+                    weight: .semibold
+                ))
                 .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.82))
-                .frame(height: 30)
+                .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
                 .padding(.horizontal, 12)
                 .background(editorInterfaceSettings.palette.chromeWash(0.045))
-                .overlay(Rectangle().stroke(editorInterfaceSettings.palette.chromeOutline(0.14), lineWidth: 1))
+                .taptionSoftControlChrome(
+                    border: editorInterfaceSettings.palette.chromeOutline(0.14)
+                )
 
                 Button(uiText(AppUIStrings.subtitleStyleSpeakerAvatarImportTitle)) {
                     pendingAvatarImportSpeakerIndex = speakerIndex
                     isAvatarImporterPresented = true
                 }
                 .buttonStyle(.plain)
-                .font(.system(size: 12, weight: .bold))
+                .font(.system(
+                    size: TaptionTypographyMetrics.buttonFontSize,
+                    weight: .semibold
+                ))
                 .foregroundStyle(editorInterfaceSettings.palette.accentOnPrimary)
-                .frame(height: 30)
+                .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
                 .padding(.horizontal, 12)
                 .background(editorInterfaceSettings.palette.accentPrimaryStrongFill)
+                .clipShape(
+                    RoundedRectangle(
+                        cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                        style: .continuous
+                    )
+                )
             }
         }
         .padding(16)
@@ -562,8 +728,28 @@ extension SubtitleStylePopupView {
                 replacingDark: Color(red: 0.05, green: 0.053, blue: 0.058)
             )
         )
-        .overlay(Rectangle().stroke(editorInterfaceSettings.palette.accentPrimary.opacity(0.6), lineWidth: 1))
-        .shadow(color: Color.black.opacity(0.48), radius: 24, x: 0, y: 16)
+        .clipShape(
+            RoundedRectangle(
+                cornerRadius: TaptionDesignMetrics.popupCornerRadius,
+                style: .continuous
+            )
+        )
+        .overlay(
+            RoundedRectangle(
+                cornerRadius: TaptionDesignMetrics.popupCornerRadius,
+                style: .continuous
+            )
+            .stroke(
+                editorInterfaceSettings.palette.accentPrimary.opacity(0.6),
+                lineWidth: 1
+            )
+        )
+        .shadow(
+            color: editorInterfaceSettings.palette.badgeShadow,
+            radius: TaptionDesignMetrics.popupShadowRadius,
+            x: 0,
+            y: TaptionDesignMetrics.popupShadowOffsetY
+        )
         .padding(.horizontal, 18)
     }
 
@@ -574,7 +760,10 @@ extension SubtitleStylePopupView {
     ) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(title)
-                .font(.system(size: 12, weight: .bold))
+                .font(.system(
+                    size: TaptionTypographyMetrics.panelTitleFontSize,
+                    weight: .semibold
+                ))
                 .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.86))
 
             LazyVGrid(columns: avatarLibraryColumns, alignment: .leading, spacing: 10) {
@@ -611,7 +800,10 @@ extension SubtitleStylePopupView {
                         showsBorder: speakerAvatarShowsBorder(for: speakerIndex)
                     )
                     Text(label)
-                        .font(.system(size: 9, weight: .bold))
+                        .font(.system(
+                            size: TaptionTypographyMetrics.metadataFontSize,
+                            weight: .medium
+                        ))
                         .foregroundStyle(isSelected ? editorInterfaceSettings.palette.accentOnPrimary : editorInterfaceSettings.palette.chromeInk(0.78))
                         .lineLimit(2)
                         .multilineTextAlignment(.center)
@@ -621,7 +813,11 @@ extension SubtitleStylePopupView {
                 .padding(.vertical, 8)
                 .frame(maxWidth: .infinity, minHeight: 86)
                 .background(isSelected ? editorInterfaceSettings.palette.accentPrimaryStrongFill : editorInterfaceSettings.palette.chromeWash(0.04))
-                .overlay(Rectangle().stroke(editorInterfaceSettings.palette.chromeOutline(isSelected ? 0.88 : 0.14), lineWidth: 1))
+                .taptionSoftCardChrome(
+                    border: editorInterfaceSettings.palette.chromeOutline(
+                        isSelected ? 0.88 : 0.14
+                    )
+                )
             }
             .buttonStyle(.plain)
 
@@ -630,7 +826,10 @@ extension SubtitleStylePopupView {
                 persistAvatarLibrarySnapshot()
             } label: {
                 Image(systemName: isFavorite ? "checkmark.square.fill" : "square")
-                    .font(.system(size: 15, weight: .bold))
+                    .font(.system(
+                        size: TaptionTypographyMetrics.standardIconSize,
+                        weight: .semibold
+                    ))
                     .foregroundStyle(
                         isFavorite
                             ? editorInterfaceSettings.palette.accentWarning.opacity(0.96)
@@ -638,7 +837,12 @@ extension SubtitleStylePopupView {
                     )
                     .frame(width: 22, height: 22)
                     .background(editorInterfaceSettings.palette.chromeChipSurface(darkBlackWash: 0.58))
-                    .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+                    .clipShape(
+                        RoundedRectangle(
+                            cornerRadius: TaptionDesignMetrics.microCornerRadius,
+                            style: .continuous
+                        )
+                    )
             }
             .buttonStyle(.plain)
             .accessibilityLabel(

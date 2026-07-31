@@ -44,8 +44,24 @@ struct KeyboardShortcutsHelpView: View {
             .frame(width: panelWidth)
             .frame(maxHeight: 520)
             .background(palette.panelBackground)
+            .clipShape(
+                RoundedRectangle(
+                    cornerRadius: TaptionDesignMetrics.popupCornerRadius,
+                    style: .continuous
+                )
+            )
             .overlay(
-                Rectangle().stroke(palette.border, lineWidth: 1)
+                RoundedRectangle(
+                    cornerRadius: TaptionDesignMetrics.popupCornerRadius,
+                    style: .continuous
+                )
+                .stroke(palette.popupBorder, lineWidth: 1)
+            )
+            .shadow(
+                color: palette.badgeShadow,
+                radius: TaptionDesignMetrics.popupShadowRadius,
+                x: 0,
+                y: TaptionDesignMetrics.popupShadowOffsetY
             )
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("popup.keyboard_shortcuts")
@@ -55,7 +71,10 @@ struct KeyboardShortcutsHelpView: View {
     private var customShortcutSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(loc("shortcuts.section.custom", "Custom shortcuts").uppercased())
-                .font(.system(size: 11, weight: .heavy))
+                .font(.system(
+                    size: TaptionTypographyMetrics.metadataFontSize,
+                    weight: .semibold
+                ))
                 .tracking(0.8)
                 .foregroundStyle(palette.accentPrimaryStroke)
 
@@ -72,7 +91,10 @@ struct KeyboardShortcutsHelpView: View {
                             source: binding.action.fallbackLabel
                         )
                     )
-                    .font(.system(size: 13, weight: .medium))
+                    .font(.system(
+                        size: TaptionTypographyMetrics.bodyFontSize,
+                        weight: .regular
+                    ))
                     .foregroundStyle(palette.primaryText)
                     .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
@@ -84,7 +106,10 @@ struct KeyboardShortcutsHelpView: View {
     private var header: some View {
         HStack {
             Text("⌨️ \(loc(AppUIStrings.shortcutsHelpTitleKey, AppUIStrings.shortcutsHelpTitle))")
-                .font(.system(size: TaptionControlMetrics.popupTitleFontSize, weight: .bold))
+                .font(.system(
+                    size: TaptionTypographyMetrics.screenTitleFontSize,
+                    weight: .semibold
+                ))
                 .foregroundStyle(palette.primaryText)
             Spacer()
             Button(action: onDismiss) {
@@ -92,9 +117,9 @@ struct KeyboardShortcutsHelpView: View {
                     .font(.system(size: TaptionControlMetrics.textButtonFontSize, weight: .semibold))
                     .foregroundStyle(palette.accentPrimaryStroke)
                     .padding(.horizontal, 12)
-                    .frame(height: TaptionControlMetrics.textButtonVisibleHeight)
+                    .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
                     .background(palette.subtleControlFill)
-                    .overlay(Rectangle().stroke(palette.border, lineWidth: 1))
+                    .taptionSoftControlChrome(border: palette.border)
             }
             .buttonStyle(.plain)
             .accessibilityIdentifier("button.keyboard_shortcuts.done")
@@ -106,7 +131,10 @@ struct KeyboardShortcutsHelpView: View {
     private func sectionView(_ section: KeyboardShortcutReference.Section) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(loc(section.localizationKey, section.fallbackTitle).uppercased())
-                .font(.system(size: 11, weight: .heavy))
+                .font(.system(
+                    size: TaptionTypographyMetrics.metadataFontSize,
+                    weight: .semibold
+                ))
                 .tracking(0.8)
                 .foregroundStyle(palette.accentPrimaryStroke)
             ForEach(section.entries) { entry in
@@ -125,7 +153,10 @@ struct KeyboardShortcutsHelpView: View {
             .frame(width: 124, alignment: .leading)
 
             Text(loc(entry.localizationKey, entry.fallbackLabel))
-                .font(.system(size: 13, weight: .medium))
+                .font(.system(
+                    size: TaptionTypographyMetrics.bodyFontSize,
+                    weight: .regular
+                ))
                 .foregroundStyle(palette.primaryText)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
@@ -134,12 +165,21 @@ struct KeyboardShortcutsHelpView: View {
 
     private func keyCap(_ key: String) -> some View {
         Text(key)
-            .font(.system(size: 12, weight: .bold, design: .monospaced))
+            .font(.system(
+                size: TaptionTypographyMetrics.timecodeFontSize,
+                weight: .semibold,
+                design: .monospaced
+            ))
             .foregroundStyle(palette.primaryText)
             .padding(.horizontal, 7)
             .frame(minWidth: 26, minHeight: 26)
             .background(palette.subtleControlFill)
-            .overlay(Rectangle().stroke(palette.border, lineWidth: 1))
+            .clipShape(
+                RoundedRectangle(
+                    cornerRadius: TaptionDesignMetrics.microCornerRadius,
+                    style: .continuous
+                )
+            )
     }
 
     private func loc(_ key: String, _ fallback: String) -> String {
