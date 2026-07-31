@@ -40,8 +40,7 @@ extension EditorWidgetLayoutBuilder {
             let availableHeight = max(1, visibleBottom - topReservedHeight)
             let bottomHeight = min(bottomMenuFrame.height, max(36, availableHeight * 0.06))
             let waveformHeight = waveformFrame.height
-            let minimumSegmentsHeight: CGFloat = 130
-            let preferredTopHeight = max(180, availableHeight * 0.45)
+            let minimumSegmentsHeight: CGFloat = 1
             let maximumTopHeight = max(
                 1,
                 visibleBottom
@@ -51,7 +50,22 @@ extension EditorWidgetLayoutBuilder {
                     - EditorWaveformLayoutMetrics.subtitleSegmentsTopSpacing
                     - minimumSegmentsHeight
             )
-            let topHeight = min(max(1, preferredTopHeight), maximumTopHeight)
+            // Portrait keyboard presentation must not resize the upper editor
+            // or video surface while there is room to preserve it. Recomputing
+            // this height from the keyboard-visible viewport made the upper
+            // surface grow/shrink during the keyboard animation; the subtitle
+            // list then temporarily rendered an empty editing row even though
+            // the selected segment and its text were still present.
+            //
+            // Keep the keyboard-free portrait frame as the canonical frame and
+            // consume space from the subtitle-segment panel first. Only an
+            // unusually tall keyboard that leaves no segment row at all may
+            // compress the upper surface.
+            let canonicalTopHeight = min(
+                subtitleEditorFrame.height,
+                videoPlayerFrame.height
+            )
+            let topHeight = min(max(1, canonicalTopHeight), maximumTopHeight)
             let segmentsY = topReservedHeight + topHeight + waveformHeight + EditorWaveformLayoutMetrics.subtitleSegmentsTopSpacing
             let segmentsHeight = max(1, visibleBottom - bottomHeight - segmentsY)
             return [

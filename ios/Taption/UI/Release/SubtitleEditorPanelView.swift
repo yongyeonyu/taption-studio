@@ -249,8 +249,10 @@ struct SubtitleEditorPanelView: View {
             VStack(spacing: 0) {
                 if !hidesTopActions {
                     // Non-scrolling reservation for the floating search/close
-                    // rail. Edit mode hides the entire rail and reservation so
-                    // the first subtitle row starts directly below the video.
+                    // rail. Landscape keyboard editing hides the entire rail
+                    // and reservation; portrait keeps this canonical top
+                    // boundary so opening the keyboard cannot shift the list
+                    // under the system status area.
                     Rectangle()
                         .fill(editorInterfaceSettings.palette.topMenuBarBackground)
                         .frame(

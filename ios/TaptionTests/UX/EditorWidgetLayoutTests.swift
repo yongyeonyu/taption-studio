@@ -524,7 +524,9 @@ struct EditorWidgetLayoutTests {
         let adjustedSegments = try #require(frames[.subtitleSegments])
         let adjustedBottomMenu = try #require(frames[.bottomMenu])
 
-        #expect(adjustedEditor.height == adjustedVideo.height)
+        #expect(adjustedEditor == subtitleEditorFrame)
+        #expect(adjustedVideo == videoPlayerFrame)
+        #expect(adjustedWaveform == waveformFrame)
         // T1: portrait mode must not apply the landscape density waveform scale;
         // usesLandscapeEditingDensity defaults to false, so scale must remain 1.0.
         #expect(adjustedWaveform.height == waveformFrame.height, "Portrait waveform height must not be scaled (landscape density must not activate)")

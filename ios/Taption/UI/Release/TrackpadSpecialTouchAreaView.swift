@@ -992,6 +992,14 @@ nonisolated struct TouchWidgetDraftDismissPolicy {
 }
 
 nonisolated struct TimelineTrackpadControlColumnPolicy {
+    nonisolated static func usesFloatingPortraitControlColumn(
+        editorUIMode: EditorUIMode?,
+        keepsTouchWidgetVisibleDuringEditing: Bool
+    ) -> Bool {
+        editorUIMode?.isPortrait == true
+            || keepsTouchWidgetVisibleDuringEditing
+    }
+
     nonisolated static func speechPanelWidth(
         specialAreaWidth: CGFloat,
         mainTrackpadWidth: CGFloat

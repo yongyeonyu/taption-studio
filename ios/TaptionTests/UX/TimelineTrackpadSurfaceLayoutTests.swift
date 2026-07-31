@@ -77,6 +77,27 @@ struct TimelineTrackpadSurfaceLayoutTests {
         )
     }
 
+    @Test func portraitControlColumnFloatsOverFullTrackpadInNormalAndEditingModes() {
+        #expect(
+            TimelineTrackpadControlColumnPolicy.usesFloatingPortraitControlColumn(
+                editorUIMode: .portraitNormal,
+                keepsTouchWidgetVisibleDuringEditing: false
+            )
+        )
+        #expect(
+            TimelineTrackpadControlColumnPolicy.usesFloatingPortraitControlColumn(
+                editorUIMode: .portraitEditing,
+                keepsTouchWidgetVisibleDuringEditing: true
+            )
+        )
+        #expect(
+            !TimelineTrackpadControlColumnPolicy.usesFloatingPortraitControlColumn(
+                editorUIMode: .landscapeNormal,
+                keepsTouchWidgetVisibleDuringEditing: false
+            )
+        )
+    }
+
     @Test func topPlaybackModeExtendsTrackpadBorderAndTransportLiftTogether() {
         #expect(
             TimelineTrackpadSurfaceLayout.bottomBorderExtension(

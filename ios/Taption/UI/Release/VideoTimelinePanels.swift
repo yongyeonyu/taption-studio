@@ -517,7 +517,16 @@ struct SubtitleSegmentsPanelView: View {
             forceRightForLandscapeTextEditing: forceRightControlColumnForLandscapeTextEditing
         )
         let navigationWidgetAlignment: Alignment = showsControlColumnOnLeft ? .topLeading : .topTrailing
-        let usesFloatingPortraitControlColumn = showsControlColumn && context.keepsTouchWidgetVisibleDuringEditing
+        // The compact zoom + special card owns only its visible 155pt column.
+        // In portrait, overlay that card on the full-width trackpad instead of
+        // reserving its width through the entire (often 600pt+) touch surface.
+        // The card still intercepts its own touches; the blank area below it is
+        // now part of the main drag surface.
+        let usesFloatingPortraitControlColumn = showsControlColumn
+            && TimelineTrackpadControlColumnPolicy.usesFloatingPortraitControlColumn(
+                editorUIMode: context.editorUIMode,
+                keepsTouchWidgetVisibleDuringEditing: context.keepsTouchWidgetVisibleDuringEditing
+            )
         let mainTrackpadWidth =
             showsControlColumn && !usesFloatingPortraitControlColumn
             ? layout.mainTrackpadSize.width

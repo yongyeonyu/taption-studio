@@ -13,14 +13,14 @@ enum EditorViewportWindowingFeature {
 
 nonisolated enum SubtitleEditorEditingChromePolicy {
     static func hidesTopMenu(editorUIMode: EditorUIMode?) -> Bool {
-        editorUIMode?.isEditing == true
+        editorUIMode == .landscapeEditing
     }
 
     static func hidesAuxiliaryChrome(
         editorUIMode: EditorUIMode?,
         keyboardHeight: CGFloat
     ) -> Bool {
-        editorUIMode?.isEditing == true && keyboardHeight > 80
+        editorUIMode == .landscapeEditing && keyboardHeight > 80
     }
 
     /// Owner (07-29): edit mode switches the subtitle rows to their edit-mode

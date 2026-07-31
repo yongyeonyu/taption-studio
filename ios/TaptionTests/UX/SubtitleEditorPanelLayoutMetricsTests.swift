@@ -3,18 +3,25 @@ import Testing
 @testable import Taption
 
 struct SubtitleEditorPanelLayoutMetricsTests {
-    @Test func everyEditingModeHidesTheSubtitleEditorTopMenu() {
+    @Test func portraitEditingKeepsCanonicalTopMenuWhileLandscapeEditingCompactsIt() {
         #expect(SubtitleEditorEditingChromePolicy.hidesTopMenu(
             editorUIMode: .landscapeEditing
+        ))
+        #expect(!SubtitleEditorEditingChromePolicy.hidesTopMenu(
+            editorUIMode: .portraitEditing
         ))
         #expect(!SubtitleEditorEditingChromePolicy.hidesTopMenu(
             editorUIMode: .landscapeNormal
         ))
     }
 
-    @Test func softwareKeyboardEditingHidesAuxiliaryEditorChromeOnly() {
+    @Test func softwareKeyboardCompactsAuxiliaryChromeOnlyInLandscape() {
         #expect(SubtitleEditorEditingChromePolicy.hidesAuxiliaryChrome(
             editorUIMode: .landscapeEditing,
+            keyboardHeight: 320
+        ))
+        #expect(!SubtitleEditorEditingChromePolicy.hidesAuxiliaryChrome(
+            editorUIMode: .portraitEditing,
             keyboardHeight: 320
         ))
         #expect(!SubtitleEditorEditingChromePolicy.hidesAuxiliaryChrome(
