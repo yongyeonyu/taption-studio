@@ -28,6 +28,7 @@ struct TimelineTrackpadTouchSurface: UIViewRepresentable {
     let isPlaying: Bool
     let onTwoFingerSliceTriggered: () -> Void
     let onTwoFingerTapTriggered: () -> Void
+    let onHistoryActionTriggered: (TimelineTrackpadHistoryAction) -> Bool
     let onTwoFingerSliceVisualOffsetChanged: (CGFloat) -> Void
     let onPinchBegan: () -> Void
     let onPinchChanged: (CGFloat) -> Void
@@ -74,6 +75,7 @@ struct TimelineTrackpadTouchSurface: UIViewRepresentable {
         view.isPlaying = isPlaying
         view.onTwoFingerSliceTriggered = onTwoFingerSliceTriggered
         view.onTwoFingerTapTriggered = onTwoFingerTapTriggered
+        view.onHistoryActionTriggered = onHistoryActionTriggered
         view.onTwoFingerSliceVisualOffsetChanged = onTwoFingerSliceVisualOffsetChanged
         view.onPinchBegan = onPinchBegan
         view.onPinchChanged = onPinchChanged
@@ -182,6 +184,7 @@ final class TimelineTrackpadUIView: UIView {
     var isPlaying = false
     var onTwoFingerSliceTriggered: () -> Void = {}
     var onTwoFingerTapTriggered: () -> Void = {}
+    var onHistoryActionTriggered: (TimelineTrackpadHistoryAction) -> Bool = { _ in false }
     var onTwoFingerSliceVisualOffsetChanged: (CGFloat) -> Void = { _ in }
     var onPinchBegan: () -> Void = {}
     var onPinchChanged: (CGFloat) -> Void = { _ in }
@@ -215,6 +218,15 @@ final class TimelineTrackpadUIView: UIView {
     private var lastMultiTouchInteractionTimestamp: CFTimeInterval?
     private var lastTwoFingerTapTimestamp: CFTimeInterval = 0
     private var lastTwoFingerTapCentroid: CGPoint = .zero
+    private var pendingTwoFingerUndoWorkItem: DispatchWorkItem?
+    private var pendingTwoFingerUndoToken: UUID?
+    private var maximumTouchCountInSequence = 0
+    private var multiFingerTapStartSample: TwoFingerTouchSample?
+    private var multiFingerTapLatestSample: TwoFingerTouchSample?
+    private var multiFingerTapStartTimestamp: CFTimeInterval = 0
+    private var multiFingerTapRemainsEligible = false
+    private var multiFingerSequenceStartTouchPoints: [UITouch: CGPoint] = [:]
+    private var multiFingerMaximumTouchTravelSquared: CGFloat = 0
     private var suppressedTouchSequence: SuppressedTouchSequence = .none
     private var isKeyboardPreservingTouchActive = false
     private var lastPublishedTouchPoints: [TimelineTrackpadTouchPoint] = []
@@ -260,6 +272,7 @@ final class TimelineTrackpadUIView: UIView {
         singleFingerPlayheadHoldWorkItem?.cancel()
         singleFingerMarkerHoldWorkItem?.cancel()
         pendingSingleTapWorkItem?.cancel()
+        pendingTwoFingerUndoWorkItem?.cancel()
         BackgroundAnalysisInteractionGate.shared.setActive(
             false,
             for: .scrub,
@@ -491,11 +504,16 @@ final class TimelineTrackpadUIView: UIView {
             suppressedTouchSequence = .none
         }
         let beginsNewTouchSequence = activeTouches.isEmpty
+        if beginsNewTouchSequence {
+            resetCurrentMultiFingerTapTracking()
+        }
         for touch in editingTouches {
             let point = touch.location(in: self)
             activeTouches[touch] = point
             startTouchPoints[touch] = point
+            multiFingerSequenceStartTouchPoints[touch] = point
         }
+        recordMultiFingerTouchCountAndSampleIfNeeded()
         if beginsNewTouchSequence, !activeTouches.isEmpty {
             BackgroundAnalysisInteractionGate.shared.setActive(
                 true,
@@ -544,6 +562,7 @@ final class TimelineTrackpadUIView: UIView {
         for touch in editingTouches {
             activeTouches[touch] = touch.location(in: self)
         }
+        recordMultiFingerTapTravelAndSample()
         projectedSingleFingerVisualPoint = projectedSingleFingerPoint(for: editingTouches, event: event)
         projectedTwoFingerVisualSample = projectedTwoFingerSample(for: editingTouches, event: event)
         measuredSingleFingerDecisionPoints = measuredSingleFingerPoints(for: editingTouches, event: event)
@@ -637,10 +656,11 @@ final class TimelineTrackpadUIView: UIView {
         finishCurrentMode()
         cancelSingleFingerPlayheadHoldLock()
         cancelSingleFingerMarkerHold()
-        cancelTwoFingerTapCandidate()
+        multiFingerTapRemainsEligible = false
+        clearTwoFingerDoubleTapCandidate()
         mode = .pinch
         lastMultiTouchInteractionTimestamp = CACurrentMediaTime()
-        EditorMultiFingerUndoRedoGestureSuppression.suppressUndoForCurrentPinchSession()
+        TimelineTrackpadGestureSuppression.suppressHistoryForCurrentPinchSession()
         resetStartPoints()
         let sample = currentTwoFingerTouchSample()
         pinchStartDistance = max(1, sample.distance)
@@ -653,8 +673,8 @@ final class TimelineTrackpadUIView: UIView {
         guard mode != .twoFingerPending else { return }
         finishCurrentMode()
         cancelSingleFingerMarkerHold()
-        EditorMultiFingerUndoRedoGestureSuppression
-            .suppressUndoForTrackpadMultiTouchSession()
+        TimelineTrackpadGestureSuppression
+            .suppressHistoryForTrackpadMultiTouchSession()
         mode = .twoFingerPending
         lastMultiTouchInteractionTimestamp = CACurrentMediaTime()
         resetStartPoints()
@@ -673,6 +693,8 @@ final class TimelineTrackpadUIView: UIView {
     private func beginTwoFingerSliceFromPending(initialVisualCentroid: CGPoint? = nil) {
         guard mode == .twoFingerPending else { return }
         finishCurrentMode()
+        multiFingerTapRemainsEligible = false
+        clearTwoFingerDoubleTapCandidate()
         mode = .twoFingerSlice
         setPlayheadMovementModeActive(false)
         logTouchMode("two_finger_slice", flush: true)
@@ -684,8 +706,10 @@ final class TimelineTrackpadUIView: UIView {
             ensurePinchMode()
             return
         }
+        multiFingerTapRemainsEligible = false
+        clearTwoFingerDoubleTapCandidate()
         mode = .pinch
-        EditorMultiFingerUndoRedoGestureSuppression.suppressUndoForCurrentPinchSession()
+        TimelineTrackpadGestureSuppression.suppressHistoryForCurrentPinchSession()
         lastPinchMagnification = currentPinchMagnification()
         logTouchMode("pinch")
         onPinchBegan()
@@ -888,6 +912,7 @@ final class TimelineTrackpadUIView: UIView {
         for touch in editingTouches {
             activeTouches[touch] = touch.location(in: self)
         }
+        recordMultiFingerTapTravelAndSample()
         markMultiTouchInteractionTimestampIfNeeded(now: now)
         // A double tap recognized on the second touch-down is already latched
         // as a suppressed sequence. Tear it down before consulting UIKit's
@@ -911,7 +936,10 @@ final class TimelineTrackpadUIView: UIView {
         // editingTouches is a subset of activeTouches by construction above, so the
         // counts alone settle whether the whole gesture is lifting.
         let endingAllActiveTouches = editingTouches.count >= activeTouches.count
-        finishCurrentMode(endingAllActiveTouches: endingAllActiveTouches)
+        if recognizesTap, endingAllActiveTouches {
+            finishMultiFingerTapIfNeeded()
+        }
+        finishCurrentMode()
         for touch in editingTouches {
             activeTouches.removeValue(forKey: touch)
             startTouchPoints.removeValue(forKey: touch)
@@ -930,6 +958,7 @@ final class TimelineTrackpadUIView: UIView {
             lastPinchMagnification = 1
             setPlayheadMovementModeActive(false)
             finishTouchLatencySequence(phase: phase)
+            resetCurrentMultiFingerTapTracking()
             return
         }
         mode = .none
@@ -1029,6 +1058,7 @@ final class TimelineTrackpadUIView: UIView {
                 source: backgroundAnalysisInteractionGateSource
             )
             endKeyboardPreservingTouchIfNeeded()
+            resetCurrentMultiFingerTapTracking()
         }
         cancelSingleFingerPlayheadHoldLock()
         cancelSingleFingerMarkerHold()
@@ -1125,7 +1155,7 @@ final class TimelineTrackpadUIView: UIView {
         lastSingleTapLocation = .zero
     }
 
-    private func finishCurrentMode(endingAllActiveTouches: Bool = true) {
+    private func finishCurrentMode() {
         switch mode {
         case .pan:
             cancelSingleFingerMarkerHold()
@@ -1151,14 +1181,14 @@ final class TimelineTrackpadUIView: UIView {
             }
             setPlayheadMovementModeActive(false)
         case .pinch:
-            cancelTwoFingerTapCandidate()
+            clearTwoFingerDoubleTapCandidate()
             let actualMagnification = currentPinchMagnification()
             lastPinchMagnification = actualMagnification
             onPinchEnded(actualMagnification)
             recordModelCommitCallback()
             setPlayheadMovementModeActive(false)
         case .twoFingerSlice:
-            cancelTwoFingerTapCandidate()
+            clearTwoFingerDoubleTapCandidate()
             twoFingerLatestCentroid = currentTwoFingerTouchSample().centroid
             let finalVisualOffset = emitTwoFingerSliceVisualOffset(
                 currentCentroid: twoFingerLatestCentroid
@@ -1176,9 +1206,6 @@ final class TimelineTrackpadUIView: UIView {
             cancelSingleFingerMarkerHold()
             setPlayheadMovementModeActive(false)
         case .twoFingerPending:
-            if endingAllActiveTouches {
-                finishTwoFingerTapIfNeeded()
-            }
             resetTwoFingerSliceVisualOffset()
             setPlayheadMovementModeActive(false)
         case .none:
@@ -1187,38 +1214,114 @@ final class TimelineTrackpadUIView: UIView {
         }
     }
 
-    private func finishTwoFingerTapIfNeeded() {
-        guard allowsTwoFingerSlice else { return }
-        let sample = currentTwoFingerTouchSample()
-        let elapsedTime = max(0, CACurrentMediaTime() - twoFingerStartTimestamp)
-        guard TimelineTrackpadGesturePolicy.isTwoFingerTap(
-            startCentroid: twoFingerStartCentroid,
-            currentCentroid: sample.centroid,
-            startDistance: pinchStartDistance,
-            currentDistance: sample.distance,
-            elapsedTime: elapsedTime
-        ) else {
+    private func finishMultiFingerTapIfNeeded() {
+        guard multiFingerTapRemainsEligible,
+              maximumTouchCountInSequence == 2 || maximumTouchCountInSequence == 3,
+              let startSample = multiFingerTapStartSample,
+              let latestSample = multiFingerTapLatestSample else {
             return
         }
         let now = CACurrentMediaTime()
-        let isDoubleTap = TimelineTrackpadGesturePolicy.isDoubleTwoFingerTap(
-            currentTime: now,
-            lastTapTime: lastTwoFingerTapTimestamp,
-            currentCentroid: sample.centroid,
-            lastTapCentroid: lastTwoFingerTapCentroid
-        )
-        if isDoubleTap {
-            cancelTwoFingerTapCandidate()
+        let elapsedTime = max(0, now - multiFingerTapStartTimestamp)
+        let maximumTravel = TimelineTrackpadGesturePolicy.twoFingerTapMaximumCentroidTravel
+        let isTap: Bool
+        if maximumTouchCountInSequence == 2 {
+            isTap = TimelineTrackpadGesturePolicy.isTwoFingerTap(
+                startCentroid: startSample.centroid,
+                currentCentroid: latestSample.centroid,
+                startDistance: startSample.distance,
+                currentDistance: latestSample.distance,
+                elapsedTime: elapsedTime
+            )
+                && multiFingerMaximumTouchTravelSquared <= maximumTravel * maximumTravel
+        } else {
+            isTap = elapsedTime <= TimelineTrackpadGesturePolicy.twoFingerTapMaximumDuration
+                && multiFingerMaximumTouchTravelSquared <= maximumTravel * maximumTravel
+        }
+        guard isTap else { return }
+
+        let isSecondNearbyTwoFingerTap = maximumTouchCountInSequence == 2
+            && TimelineTrackpadGesturePolicy.isDoubleTwoFingerTap(
+                currentTime: now,
+                lastTapTime: lastTwoFingerTapTimestamp,
+                currentCentroid: latestSample.centroid,
+                lastTapCentroid: lastTwoFingerTapCentroid
+            )
+        switch TimelineTrackpadGesturePolicy.multiFingerTapResolution(
+            touchCount: maximumTouchCountInSequence,
+            isSecondNearbyTwoFingerTap: isSecondNearbyTwoFingerTap,
+            allowsTabTiming: allowsTwoFingerSlice
+        ) {
+        case .none:
+            return
+        case .scheduleUndo:
+            // A non-matching second tap is a second undo, not a replacement for
+            // the first. Preserve chronological action order before starting
+            // this tap's double-tap discrimination window.
+            performPendingTwoFingerUndoIfNeeded()
+            lastTwoFingerTapTimestamp = now
+            lastTwoFingerTapCentroid = latestSample.centroid
+            scheduleTwoFingerUndo()
+            logTouchMode("two_finger_undo_pending", flush: true)
+        case .redo:
+            performPendingTwoFingerUndoIfNeeded()
+            clearTwoFingerDoubleTapCandidate()
+            if performHistoryAction(.redo) {
+                logTouchMode("three_finger_redo", flush: true)
+            }
+        case .tabTiming:
+            cancelPendingTwoFingerUndo()
+            clearTwoFingerDoubleTapCandidate()
             TimelineTrackpadAutomationProofContext.withPhysicalUITouchCallback {
                 onTwoFingerTapTriggered()
             }
             logTouchMode("two_finger_double_tap", flush: true)
             recordModelCommitCallback()
-        } else {
-            lastTwoFingerTapTimestamp = now
-            lastTwoFingerTapCentroid = sample.centroid
-            logTouchMode("two_finger_tap_candidate", flush: true)
         }
+    }
+
+    private func scheduleTwoFingerUndo() {
+        let token = UUID()
+        pendingTwoFingerUndoWorkItem?.cancel()
+        pendingTwoFingerUndoToken = token
+        let workItem = DispatchWorkItem { [weak self] in
+            guard let self, self.pendingTwoFingerUndoToken == token else { return }
+            self.performPendingTwoFingerUndoIfNeeded()
+        }
+        pendingTwoFingerUndoWorkItem = workItem
+        DispatchQueue.main.asyncAfter(
+            deadline: .now() + TimelineTrackpadGesturePolicy.doubleTapInterval,
+            execute: workItem
+        )
+    }
+
+    private func performPendingTwoFingerUndoIfNeeded() {
+        guard pendingTwoFingerUndoToken != nil else { return }
+        pendingTwoFingerUndoWorkItem?.cancel()
+        pendingTwoFingerUndoWorkItem = nil
+        pendingTwoFingerUndoToken = nil
+        clearTwoFingerDoubleTapCandidate()
+        if performHistoryAction(.undo) {
+            logTouchMode("two_finger_undo", flush: true)
+        }
+    }
+
+    private func cancelPendingTwoFingerUndo() {
+        pendingTwoFingerUndoWorkItem?.cancel()
+        pendingTwoFingerUndoWorkItem = nil
+        pendingTwoFingerUndoToken = nil
+    }
+
+    @discardableResult
+    private func performHistoryAction(_ action: TimelineTrackpadHistoryAction) -> Bool {
+        var didMutate = false
+        TimelineTrackpadAutomationProofContext.withPhysicalUITouchCallback {
+            didMutate = onHistoryActionTriggered(action)
+        }
+        if didMutate {
+            recordModelCommitCallback()
+        }
+        return didMutate
     }
 
     @discardableResult
@@ -1318,9 +1421,43 @@ final class TimelineTrackpadUIView: UIView {
         singleFingerMarkerHoldWorkItem = nil
     }
 
-    private func cancelTwoFingerTapCandidate() {
+    private func clearTwoFingerDoubleTapCandidate() {
         lastTwoFingerTapTimestamp = 0
         lastTwoFingerTapCentroid = .zero
+    }
+
+    private func resetCurrentMultiFingerTapTracking() {
+        maximumTouchCountInSequence = 0
+        multiFingerTapStartSample = nil
+        multiFingerTapLatestSample = nil
+        multiFingerTapStartTimestamp = 0
+        multiFingerTapRemainsEligible = false
+        multiFingerSequenceStartTouchPoints.removeAll(keepingCapacity: true)
+        multiFingerMaximumTouchTravelSquared = 0
+    }
+
+    private func recordMultiFingerTouchCountAndSampleIfNeeded() {
+        maximumTouchCountInSequence = max(maximumTouchCountInSequence, activeTouches.count)
+        guard activeTouches.count >= 2 else { return }
+        let sample = currentTwoFingerTouchSample()
+        if multiFingerTapStartSample == nil {
+            multiFingerTapStartSample = sample
+            multiFingerTapStartTimestamp = CACurrentMediaTime()
+            multiFingerTapRemainsEligible = true
+        }
+        multiFingerTapLatestSample = sample
+    }
+
+    private func recordMultiFingerTapTravelAndSample() {
+        for (touch, point) in activeTouches {
+            guard let startPoint = multiFingerSequenceStartTouchPoints[touch] else { continue }
+            multiFingerMaximumTouchTravelSquared = max(
+                multiFingerMaximumTouchTravelSquared,
+                startPoint.squaredDistance(to: point)
+            )
+        }
+        guard activeTouches.count >= 2 else { return }
+        multiFingerTapLatestSample = currentTwoFingerTouchSample()
     }
 
     private func setPlayheadMovementModeActive(_ isActive: Bool) {

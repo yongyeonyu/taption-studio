@@ -8,8 +8,11 @@ description: Resume unfinished Taption work from repository truth, live trackers
 ## Restore current facts
 
 1. Run `git status --short --branch`.
-2. Record `HEAD`, `origin/main`, and the live values in
+2. Fetch `origin/main` without changing the worktree, then record `HEAD`,
+   `origin/main`, and the live values in
    `ios/Taption/Core/Common/AppVersion.swift`.
+   If fetch is unavailable, label the local remote-tracking ref as potentially
+   stale instead of treating it as current.
 3. Treat every dirty file as active user work. Do not discard, rewrite, stage or
    clean it unless the current request requires that exact file.
 4. Read `KPD_OWNER_DIRECTIVES.md` for immediate shift work and version-label
@@ -28,7 +31,10 @@ item is unfinished; completed items should already be absent.
 
 - Select the newest relevant artifact by modification time under `ios/Reports/`.
 - For device work, inspect the newest completed `handoff/*/summary.md`; treat a
-  cycle without its final summary as incomplete.
+  cycle without its final summary as incomplete. If no completed handoff cycle
+  exists, use the matching release note and newest
+  `ios/Reports/*device-app-readback.json` instead; do not recreate historical
+  handoff folders.
 - For current device logs, use the collection rule in `VALIDATION.md`.
 - Treat filenames, remembered counts and older reports as routing hints only.
 - Keep source/build, install, readback, named-test execution and visible
@@ -50,6 +56,10 @@ Identify remembered context as memory-derived until reverified.
 
 - Do not repeat completed work unless source changed, evidence belongs to
   another revision/session, or the acceptance gate was never proved.
+- When `HEAD == origin/main`, the worktree is clean and installed readback
+  matches the live candidate, continue with the next unproved physical
+  behavior. Do not bump, rebuild or reinstall unchanged code merely to resume
+  a chat.
 - Preserve established UI and data contracts during diagnosis.
 - Use `$taption-edit-timeline` for timeline/editor interaction work.
 - Use `$taption-validate-change` before making a PASS or behavior claim.

@@ -1,5 +1,70 @@
 import Foundation
 import CoreGraphics
+import QuartzCore
+
+nonisolated enum TimelineTrackpadHistoryAction: Equatable, Sendable {
+    case undo
+    case redo
+}
+
+nonisolated enum TimelineTrackpadMultiFingerTapResolution: Equatable, Sendable {
+    case none
+    case scheduleUndo
+    case redo
+    case tabTiming
+}
+
+/// One UX owner for touch-widget gesture classification, history shortcuts,
+/// and the conflict window shared with the editor-wide recognizers.
+///
+/// UI surfaces only collect UIKit samples and forward the resolved action.
+/// They must not independently redefine which finger count means undo/redo or
+/// how a two-finger single tap coexists with the shipped double-tap `I` action.
+enum TimelineTrackpadGestureSuppression {
+    static let historyTapSuppressionDuration: TimeInterval = 0.45
+
+    private static var historyTapSuppressedUntil: CFTimeInterval = 0
+
+    static func suppressHistoryForCurrentPinchSession(
+        currentTime: CFTimeInterval = CACurrentMediaTime(),
+        duration: TimeInterval = historyTapSuppressionDuration
+    ) {
+        suppressHistoryTap(currentTime: currentTime, duration: duration)
+    }
+
+    /// The touch widget owns its multi-finger sequence from first contact while
+    /// it classifies slice, pinch, history tap, or the double-tap timing action.
+    /// Suppress only the duplicate window-level recognizers; the widget routes
+    /// the resolved action itself.
+    static func suppressHistoryForTrackpadMultiTouchSession(
+        currentTime: CFTimeInterval = CACurrentMediaTime(),
+        duration: TimeInterval = historyTapSuppressionDuration
+    ) {
+        suppressHistoryTap(currentTime: currentTime, duration: duration)
+    }
+
+    private static func suppressHistoryTap(
+        currentTime: CFTimeInterval,
+        duration: TimeInterval
+    ) {
+        historyTapSuppressedUntil = max(
+            historyTapSuppressedUntil,
+            currentTime + max(0, duration)
+        )
+    }
+
+    static func shouldSuppressHistoryTap(
+        touchCount: Int,
+        currentTime: CFTimeInterval = CACurrentMediaTime()
+    ) -> Bool {
+        guard touchCount == 2 || touchCount == 3 else { return false }
+        return currentTime < historyTapSuppressedUntil
+    }
+
+    static func resetForTesting() {
+        historyTapSuppressedUntil = 0
+    }
+}
 
 nonisolated enum TimelineTrackpadSingleFingerGestureDecision: Equatable {
     case pending
@@ -63,6 +128,51 @@ nonisolated enum TimelineTrackpadGesturePolicy {
     static let doubleTapInterval: TimeInterval = 0.35
     static let doubleTapMaximumDistance: CGFloat = 24
     static let trackpadFocusCommandMinimumFrameDelta = 2
+
+    static func historyAction(forTapTouchCount touchCount: Int) -> TimelineTrackpadHistoryAction? {
+        switch touchCount {
+        case 2:
+            return .undo
+        case 3:
+            return .redo
+        default:
+            return nil
+        }
+    }
+
+    /// Two-finger single tap waits only long enough to distinguish the shipped
+    /// two-finger double-tap timing action. Three-finger redo has no competing
+    /// gesture and is therefore immediate.
+    static func multiFingerTapResolution(
+        touchCount: Int,
+        isSecondNearbyTwoFingerTap: Bool,
+        allowsTabTiming: Bool = true
+    ) -> TimelineTrackpadMultiFingerTapResolution {
+        switch touchCount {
+        case 2:
+            return isSecondNearbyTwoFingerTap && allowsTabTiming
+                ? .tabTiming
+                : .scheduleUndo
+        case 3:
+            return .redo
+        default:
+            return .none
+        }
+    }
+
+    @MainActor
+    static func shouldHandleWindowHistoryTap(
+        forTapTouchCount touchCount: Int,
+        currentTime: CFTimeInterval = CACurrentMediaTime()
+    ) -> Bool {
+        guard historyAction(forTapTouchCount: touchCount) != nil else {
+            return false
+        }
+        return !TimelineTrackpadGestureSuppression.shouldSuppressHistoryTap(
+            touchCount: touchCount,
+            currentTime: currentTime
+        )
+    }
 
     static func shouldConsumeTouchForEditingDismiss(
         isSubtitleEditorTextFocused: Bool,

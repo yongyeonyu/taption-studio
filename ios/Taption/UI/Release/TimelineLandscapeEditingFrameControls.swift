@@ -32,6 +32,7 @@ struct TimelineLandscapeEditingTouchpadFrameView: View {
                     onTrackpadDoubleTap: callbacks.onTrackpadDoubleTap,
                     onTrackpadLongPressMarkerMemo: callbacks.onTrackpadLongPressMarkerMemo,
                     onTrackpadTwoFingerTapTriggered: callbacks.onTrackpadTwoFingerTapTriggered,
+                    onTrackpadHistoryAction: callbacks.onTrackpadHistoryAction,
                     onTwoFingerSliceTriggered: {
                         guard TimelineTrackpadGesturePolicy.shouldRouteTwoFingerSliceCallbacks(
                             isEditingSubtitle: context.isTimelineTextEditingOrPreservingKeyboard

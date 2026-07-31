@@ -3,64 +3,92 @@ import Testing
 
 struct EditorMultiFingerUndoRedoGesturePolicyTests {
     @Test func twoFingerTapMapsToUndoAndThreeFingerTapMapsToRedo() {
-        #expect(EditorMultiFingerUndoRedoGesturePolicy.action(forTapTouchCount: 2) == .undo)
-        #expect(EditorMultiFingerUndoRedoGesturePolicy.action(forTapTouchCount: 3) == .redo)
+        #expect(TimelineTrackpadGesturePolicy.historyAction(forTapTouchCount: 2) == .undo)
+        #expect(TimelineTrackpadGesturePolicy.historyAction(forTapTouchCount: 3) == .redo)
     }
 
     @Test func otherTouchCountsDoNotTriggerEditHistory() {
-        #expect(EditorMultiFingerUndoRedoGesturePolicy.action(forTapTouchCount: 1) == nil)
-        #expect(EditorMultiFingerUndoRedoGesturePolicy.action(forTapTouchCount: 4) == nil)
+        #expect(TimelineTrackpadGesturePolicy.historyAction(forTapTouchCount: 1) == nil)
+        #expect(TimelineTrackpadGesturePolicy.historyAction(forTapTouchCount: 4) == nil)
     }
 
-    @Test func pinchSuppressionBlocksBothTwoFingerUndoAndThreeFingerRedoDuringTheGuardWindow() {
-        EditorMultiFingerUndoRedoGestureSuppression.resetForTesting()
-        defer { EditorMultiFingerUndoRedoGestureSuppression.resetForTesting() }
+    @Test func touchpadSingleAndDoubleTapConflictResolvesWithoutLosingUndo() {
+        #expect(
+            TimelineTrackpadGesturePolicy.multiFingerTapResolution(
+                touchCount: 2,
+                isSecondNearbyTwoFingerTap: false
+            ) == .scheduleUndo
+        )
+        #expect(
+            TimelineTrackpadGesturePolicy.multiFingerTapResolution(
+                touchCount: 2,
+                isSecondNearbyTwoFingerTap: true
+            ) == .tabTiming
+        )
+        #expect(
+            TimelineTrackpadGesturePolicy.multiFingerTapResolution(
+                touchCount: 2,
+                isSecondNearbyTwoFingerTap: true,
+                allowsTabTiming: false
+            ) == .scheduleUndo
+        )
+        #expect(
+            TimelineTrackpadGesturePolicy.multiFingerTapResolution(
+                touchCount: 3,
+                isSecondNearbyTwoFingerTap: false
+            ) == .redo
+        )
+    }
 
-        EditorMultiFingerUndoRedoGestureSuppression.suppressUndoForCurrentPinchSession(
+    @Test @MainActor func pinchSuppressionBlocksBothTwoFingerUndoAndThreeFingerRedoDuringTheGuardWindow() {
+        TimelineTrackpadGestureSuppression.resetForTesting()
+        defer { TimelineTrackpadGestureSuppression.resetForTesting() }
+
+        TimelineTrackpadGestureSuppression.suppressHistoryForCurrentPinchSession(
             currentTime: 10,
             duration: 0.45
         )
 
         #expect(
-            !EditorMultiFingerUndoRedoGesturePolicy.shouldHandleTap(
+            !TimelineTrackpadGesturePolicy.shouldHandleWindowHistoryTap(
                 forTapTouchCount: 2,
                 currentTime: 10.10
             )
         )
         #expect(
-            !EditorMultiFingerUndoRedoGesturePolicy.shouldHandleTap(
+            !TimelineTrackpadGesturePolicy.shouldHandleWindowHistoryTap(
                 forTapTouchCount: 3,
                 currentTime: 10.10
             )
         )
         #expect(
-            EditorMultiFingerUndoRedoGesturePolicy.shouldHandleTap(
+            TimelineTrackpadGesturePolicy.shouldHandleWindowHistoryTap(
                 forTapTouchCount: 2,
                 currentTime: 10.50
             )
         )
         #expect(
-            EditorMultiFingerUndoRedoGesturePolicy.shouldHandleTap(
+            TimelineTrackpadGesturePolicy.shouldHandleWindowHistoryTap(
                 forTapTouchCount: 3,
                 currentTime: 10.50
             )
         )
     }
 
-    @Test func trackpadTwoFingerClassificationSuppressesTheFirstTapUndo() {
-        EditorMultiFingerUndoRedoGestureSuppression.resetForTesting()
-        defer { EditorMultiFingerUndoRedoGestureSuppression.resetForTesting() }
+    @Test @MainActor func trackpadTwoFingerClassificationSuppressesTheFirstTapUndo() {
+        TimelineTrackpadGestureSuppression.resetForTesting()
+        defer { TimelineTrackpadGestureSuppression.resetForTesting() }
 
-        EditorMultiFingerUndoRedoGestureSuppression.suppressUndoForTrackpadMultiTouchSession(
+        TimelineTrackpadGestureSuppression.suppressHistoryForTrackpadMultiTouchSession(
             currentTime: 20,
             duration: 0.45
         )
 
-        #expect(!EditorMultiFingerUndoRedoGesturePolicy.shouldHandleTap(
+        #expect(!TimelineTrackpadGesturePolicy.shouldHandleWindowHistoryTap(
             forTapTouchCount: 2,
             currentTime: 20.1
         ))
-        #expect(EditorMultiFingerUndoRedoGesturePolicy.shouldHandleTap(
+        #expect(TimelineTrackpadGesturePolicy.shouldHandleWindowHistoryTap(
             forTapTouchCount: 2,
             currentTime: 20.5
         ))

@@ -1882,8 +1882,8 @@ struct NLEClipStripTimelineLayoutTests {
         let touchSurfaceSource = try sourceText("Taption/UI/Release/TimelineTrackpadTouchSurface.swift")
         let finishModeSource = try sourceSlice(
             in: touchSurfaceSource,
-            from: "private func finishCurrentMode(endingAllActiveTouches: Bool = true)",
-            to: "private func finishTwoFingerTapIfNeeded()"
+            from: "private func finishCurrentMode()",
+            to: "private func finishMultiFingerTapIfNeeded()"
         )
         let touchReleaseSource = try sourceSlice(
             in: String(finishModeSource),

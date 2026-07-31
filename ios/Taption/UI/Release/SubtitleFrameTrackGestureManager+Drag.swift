@@ -402,6 +402,10 @@ extension SubtitleFrameTrackGestureManager {
         guard previewFrameRanges != boundaryDragPreviewFrameRanges else { return }
         recordBoundaryPreviewFrameRangesChanged()
         recordBoundaryDragPreviewSchedule(rangeCount: previewFrameRanges.count)
+        // The visible preview is an input-frame contract, not a display-clock
+        // optimization. Publish before this main-actor input callback returns;
+        // the clock remains only as the terminal-sample buffer used on release.
+        applyBoundaryPreviewFrameRanges(previewFrameRanges)
         dragPreviewClock.scheduleBoundaryFrameRanges(previewFrameRanges)
     }
 

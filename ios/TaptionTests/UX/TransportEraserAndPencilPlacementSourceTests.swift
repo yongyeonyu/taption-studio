@@ -77,6 +77,11 @@ struct TransportEraserAndPencilPlacementSourceTests {
         #expect(icon.contains("let leftTip = width * 0.36"))
         #expect(icon.contains("let rightTip = width * 0.64"))
         #expect(icon.contains("width * 0.50"))
+        #expect(icon.contains("let centerStrokeHalfHeight = height * 0.325"))
+        #expect(icon.contains("centerY - centerStrokeHalfHeight"))
+        #expect(icon.contains("centerY + centerStrokeHalfHeight"))
+        #expect(!icon.contains("height * 0.25"))
+        #expect(!icon.contains("height * 0.75"))
         #expect(icon.contains("Path { path in"))
         #expect(!icon.contains("Text("))
 

@@ -34,6 +34,7 @@ struct TimelineTrackpadView: View {
     let onTrackpadDoubleTap: (Int) -> Void
     let onTrackpadLongPressMarkerMemo: () -> Void
     let onTrackpadTwoFingerTapTriggered: (String) -> Void
+    let onTrackpadHistoryAction: (TimelineTrackpadHistoryAction) -> Bool
     let onTwoFingerSliceTriggered: () -> Void
     let onTwoFingerSliceVisualOffsetChanged: (CGFloat) -> Void
     let onCanonicalPreciseScrubFrame: (Int, Bool) -> Void
@@ -186,6 +187,7 @@ struct TimelineTrackpadView: View {
                         onUserNavigationStarted()
                         onTrackpadTwoFingerTapTriggered("trackpad_two_finger_double_tap")
                     },
+                    onHistoryActionTriggered: onTrackpadHistoryAction,
                     onTwoFingerSliceVisualOffsetChanged: onTwoFingerSliceVisualOffsetChanged,
                     onPinchBegan: {
                         guard !interactionState.routesTrackpadToIsolatedSubtitleSplit else {

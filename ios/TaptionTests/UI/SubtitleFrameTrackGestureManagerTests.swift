@@ -340,6 +340,9 @@ struct SubtitleFrameTrackGestureManagerTests {
             totalFrames: 120,
             enableMagnetSnapping: false
         )
+        // The delivered input sample must be visible before update returns;
+        // a CADisplayLink tick or the terminal release cannot be the publisher.
+        #expect(manager.boundaryDragPreviewFrameRanges?[current.id]?.endFrame == 45)
         manager.finishBoundaryDrag(
             segmentID: current.id,
             edge: .end,

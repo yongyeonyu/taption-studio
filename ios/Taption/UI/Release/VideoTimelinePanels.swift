@@ -574,6 +574,7 @@ struct SubtitleSegmentsPanelView: View {
                 },
                 onTrackpadLongPressMarkerMemo: callbacks.onTrackpadLongPressMarkerMemo,
                 onTrackpadTwoFingerTapTriggered: callbacks.onTrackpadTwoFingerTapTriggered,
+                onTrackpadHistoryAction: callbacks.onTrackpadHistoryAction,
                 onTwoFingerSliceTriggered: {
                     guard TimelineTrackpadGesturePolicy.shouldRouteTwoFingerSliceCallbacks(
                         isEditingSubtitle: context.isTimelineTextEditingOrPreservingKeyboard

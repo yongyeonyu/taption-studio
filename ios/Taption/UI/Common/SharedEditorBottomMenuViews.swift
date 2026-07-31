@@ -1439,12 +1439,18 @@ private struct TransportTabTimingIcon: View {
                 path.move(to: CGPoint(x: rightTip, y: centerY))
                 path.addLine(to: CGPoint(x: width * 0.75, y: height * 0.66))
 
-                path.move(to: CGPoint(x: width * 0.50, y: height * 0.25))
-                path.addLine(to: CGPoint(x: width * 0.50, y: height * 0.75))
-                path.move(to: CGPoint(x: width * 0.44, y: height * 0.25))
-                path.addLine(to: CGPoint(x: width * 0.56, y: height * 0.25))
-                path.move(to: CGPoint(x: width * 0.44, y: height * 0.75))
-                path.addLine(to: CGPoint(x: width * 0.56, y: height * 0.75))
+                // Original center stroke was 0.50h. A centered 30% increase is
+                // 0.65h, so each end moves outward by 0.075h. Arrow geometry,
+                // gaps, stroke width, icon bounds, and hit target stay fixed.
+                let centerStrokeHalfHeight = height * 0.325
+                let centerStrokeTop = centerY - centerStrokeHalfHeight
+                let centerStrokeBottom = centerY + centerStrokeHalfHeight
+                path.move(to: CGPoint(x: width * 0.50, y: centerStrokeTop))
+                path.addLine(to: CGPoint(x: width * 0.50, y: centerStrokeBottom))
+                path.move(to: CGPoint(x: width * 0.44, y: centerStrokeTop))
+                path.addLine(to: CGPoint(x: width * 0.56, y: centerStrokeTop))
+                path.move(to: CGPoint(x: width * 0.44, y: centerStrokeBottom))
+                path.addLine(to: CGPoint(x: width * 0.56, y: centerStrokeBottom))
             }
             .stroke(style: StrokeStyle(
                 lineWidth: lineWidth,

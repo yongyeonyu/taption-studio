@@ -225,6 +225,14 @@ extension EditorCanvasView {
             onTrackpadLongPressMarkerMemo: presentPlayheadKnobActionPopup,
             onTrackpadTwoFingerSliceTriggered: requestTrackpadTwoFingerSlice,
             onTrackpadTwoFingerTapTriggered: requestTrackpadTabTiming,
+            onTrackpadHistoryAction: { action in
+                switch action {
+                case .undo:
+                    return onUndoSubtitleEdit()
+                case .redo:
+                    return onRedoSubtitleEdit()
+                }
+            },
             onTrackpadTwoFingerSliceVisualOffsetChanged: updateTrackpadSliceVisualOffset,
             onTrackpadPlayheadScrubToFrame: scrubTrackpadPlayheadTimelineNavigation,
             onSubtitleSplitDividerScrubToFrame: { frame, finished in

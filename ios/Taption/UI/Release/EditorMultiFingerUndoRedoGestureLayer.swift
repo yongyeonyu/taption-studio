@@ -244,7 +244,9 @@ struct EditorMultiFingerUndoRedoGestureLayer: UIViewRepresentable {
             }
             let touchCount = tapRecognizer.numberOfTouchesRequired
             // Pinch suppression check must occur before triggering haptics or recognizing
-            guard EditorMultiFingerUndoRedoGesturePolicy.shouldHandleTap(forTapTouchCount: touchCount) else {
+            guard TimelineTrackpadGesturePolicy.shouldHandleWindowHistoryTap(
+                forTapTouchCount: touchCount
+            ) else {
                 return false
             }
             // Early reject if stack is empty (vibration prevention)
@@ -269,10 +271,10 @@ struct EditorMultiFingerUndoRedoGestureLayer: UIViewRepresentable {
 
         @objc private func handleUndoTap(_ recognizer: UITapGestureRecognizer) {
             guard recognizer.state == .ended,
-                  EditorMultiFingerUndoRedoGesturePolicy.shouldHandleTap(
+                  TimelineTrackpadGesturePolicy.shouldHandleWindowHistoryTap(
                     forTapTouchCount: recognizer.numberOfTouchesRequired
                   ),
-                  EditorMultiFingerUndoRedoGesturePolicy.action(
+                  TimelineTrackpadGesturePolicy.historyAction(
                     forTapTouchCount: recognizer.numberOfTouchesRequired
                   ) == .undo,
                   canUndo else { return }
@@ -283,10 +285,10 @@ struct EditorMultiFingerUndoRedoGestureLayer: UIViewRepresentable {
 
         @objc private func handleRedoTap(_ recognizer: UITapGestureRecognizer) {
             guard recognizer.state == .ended,
-                  EditorMultiFingerUndoRedoGesturePolicy.shouldHandleTap(
+                  TimelineTrackpadGesturePolicy.shouldHandleWindowHistoryTap(
                     forTapTouchCount: recognizer.numberOfTouchesRequired
                   ),
-                  EditorMultiFingerUndoRedoGesturePolicy.action(
+                  TimelineTrackpadGesturePolicy.historyAction(
                     forTapTouchCount: recognizer.numberOfTouchesRequired
                   ) == .redo,
                   canRedo else { return }

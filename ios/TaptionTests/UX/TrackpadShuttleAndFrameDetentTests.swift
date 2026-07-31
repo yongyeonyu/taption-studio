@@ -125,7 +125,7 @@ struct TrackpadShuttleAndFrameDetentTests {
 
     @Test func twoFingerDoubleTapAloneRoutesToTheTransportIAction() throws {
         let surface = try Self.sourceText("Taption/UI/Release/TimelineTrackpadTouchSurface.swift")
-        let completion = try #require(surface.range(of: "private func finishTwoFingerTapIfNeeded()"))
+        let completion = try #require(surface.range(of: "private func finishMultiFingerTapIfNeeded()"))
         let completionEnd = try #require(
             surface.range(
                 of: "private func emitTwoFingerSliceVisualOffset",
@@ -133,17 +133,29 @@ struct TrackpadShuttleAndFrameDetentTests {
             )
         )
         let body = surface[completion.lowerBound..<completionEnd.lowerBound]
-        #expect(body.contains("let isDoubleTap = TimelineTrackpadGesturePolicy.isDoubleTwoFingerTap"))
-        #expect(body.contains("if isDoubleTap {"))
+        #expect(body.contains("TimelineTrackpadGesturePolicy.isDoubleTwoFingerTap("))
+        #expect(body.contains("case .tabTiming:"))
         #expect(body.contains("onTwoFingerTapTriggered()"))
         #expect(body.contains("lastTwoFingerTapTimestamp = now"))
+        #expect(body.contains("case .scheduleUndo:"))
+        #expect(body.contains("case .redo:"))
+        #expect(body.contains("scheduleTwoFingerUndo()"))
+        #expect(body.contains("performHistoryAction(.undo)"))
+        #expect(body.contains("performHistoryAction(.redo)"))
+        #expect(surface.contains(
+            "onHistoryActionTriggered: (TimelineTrackpadHistoryAction) -> Bool"
+        ))
 
         let trackpad = try Self.sourceText("Taption/UI/Release/TimelineTrackpadView.swift")
         #expect(trackpad.contains(
             "onTrackpadTwoFingerTapTriggered(\"trackpad_two_finger_double_tap\")"
         ))
+        #expect(trackpad.contains("onHistoryActionTriggered: onTrackpadHistoryAction"))
         let factory = try Self.sourceText("Taption/UI/Release/EditorCanvasView+TimelineContextFactory.swift")
         #expect(factory.contains("onTrackpadTwoFingerTapTriggered: requestTrackpadTabTiming"))
+        #expect(factory.contains("onTrackpadHistoryAction: { action in"))
+        #expect(factory.contains("return onUndoSubtitleEdit()"))
+        #expect(factory.contains("return onRedoSubtitleEdit()"))
     }
 
     @Test func stationaryTrackpadHoldUsesTheExistingPlayheadMarkerPopup() throws {
@@ -247,8 +259,8 @@ struct TrackpadShuttleAndFrameDetentTests {
     }
 
     @Test func multiFingerUndoRedoTapsAreUnchanged() {
-        #expect(EditorMultiFingerUndoRedoGesturePolicy.action(forTapTouchCount: 2) == .undo)
-        #expect(EditorMultiFingerUndoRedoGesturePolicy.action(forTapTouchCount: 3) == .redo)
+        #expect(TimelineTrackpadGesturePolicy.historyAction(forTapTouchCount: 2) == .undo)
+        #expect(TimelineTrackpadGesturePolicy.historyAction(forTapTouchCount: 3) == .redo)
     }
 
     // MARK: - Shuttle speed ladder (owner Q2/Q3)
