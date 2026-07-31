@@ -18,10 +18,10 @@ extension EnvironmentValues {
 /// body keeps a slightly wider inner inset, while the title's existing
 /// middle-truncation continues to handle names that are still too long.
 nonisolated enum ProjectBrowserCardMetrics {
-    static let rowOuterHorizontalMargin: CGFloat = 8
-    static let rowVerticalMargin: CGFloat = 4
-    static let cardHorizontalPadding: CGFloat = 14
-    static let cardVerticalPadding: CGFloat = 10
+    static let rowOuterHorizontalMargin: CGFloat = TaptionDesignMetrics.compactSpacing
+    static let rowVerticalMargin: CGFloat = 5
+    static let cardHorizontalPadding: CGFloat = TaptionDesignMetrics.cardCornerRadius
+    static let cardVerticalPadding: CGFloat = 12
 }
 
 struct HomeRecentProjectsView: View {
@@ -34,13 +34,16 @@ struct HomeRecentProjectsView: View {
     var body: some View {
         let visibleEntries = Array(entries.prefix(5).enumerated())
 
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: TaptionDesignMetrics.compactSpacing) {
             Text(appUILocalization.text(AppUIStrings.recentProjectsTitle))
-                .font(.system(size: 13, weight: .bold, design: .monospaced))
-                .foregroundStyle(editorInterfaceSettings.palette.primaryText.opacity(0.88))
+                .font(.system(
+                    size: TaptionTypographyMetrics.panelTitleFontSize,
+                    weight: .semibold
+                ))
+                .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                 .lineLimit(1)
 
-            VStack(spacing: 6) {
+            VStack(spacing: TaptionDesignMetrics.compactSpacing) {
                 ForEach(visibleEntries, id: \.element.id) { index, entry in
                     HomeRecentProjectRow(
                         entry: entry,
@@ -51,9 +54,26 @@ struct HomeRecentProjectsView: View {
                 }
             }
         }
-        .padding(12)
-        .background(editorInterfaceSettings.palette.panelBackground.opacity(0.86))
-        .overlay(RoundedRectangle(cornerRadius: 6).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
+        .padding(TaptionDesignMetrics.standardSpacing)
+        .background(editorInterfaceSettings.palette.panelBackground.opacity(0.92))
+        .clipShape(
+            RoundedRectangle(
+                cornerRadius: TaptionDesignMetrics.cardCornerRadius,
+                style: .continuous
+            )
+        )
+        .overlay(
+            RoundedRectangle(
+                cornerRadius: TaptionDesignMetrics.cardCornerRadius,
+                style: .continuous
+            )
+            .stroke(editorInterfaceSettings.palette.cardBorder, lineWidth: 1)
+        )
+        .shadow(
+            color: editorInterfaceSettings.palette.floatingCardShadow,
+            radius: TaptionDesignMetrics.cardShadowRadius,
+            y: TaptionDesignMetrics.cardShadowOffsetY
+        )
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("panel.recent_projects")
     }
@@ -70,8 +90,8 @@ nonisolated enum HomeRecentProjectRowMetrics {
     /// the same box.
     static let height: CGFloat = 62
     static let thumbnailSize = CGSize(width: 66, height: 38)
-    static let thumbnailCornerRadius: CGFloat = 4
-    static let cornerRadius: CGFloat = 6
+    static let thumbnailCornerRadius: CGFloat = TaptionDesignMetrics.controlCornerRadius
+    static let cornerRadius: CGFloat = TaptionDesignMetrics.cardCornerRadius
 }
 
 private struct HomeRecentProjectRow: View {
@@ -98,7 +118,7 @@ private struct HomeRecentProjectRow: View {
         Button {
             onOpenProject(entry)
         } label: {
-            HStack(spacing: 10) {
+            HStack(spacing: TaptionDesignMetrics.standardSpacing) {
                 ProjectCardThumbnailView(
                     videoPath: resolved.videoPath,
                     photoLibraryIdentifier: resolved.photoLibraryIdentifier,
@@ -113,8 +133,11 @@ private struct HomeRecentProjectRow: View {
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(entry.displayName)
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(palette.primaryText.opacity(0.92))
+                        .font(.system(
+                            size: TaptionTypographyMetrics.panelTitleFontSize,
+                            weight: .semibold
+                        ))
+                        .foregroundStyle(palette.primaryText)
                         .lineLimit(1)
                         .truncationMode(.middle)
 
@@ -131,15 +154,35 @@ private struct HomeRecentProjectRow: View {
 
                 Spacer(minLength: 6)
             }
-            .padding(.horizontal, 10)
+            .padding(.horizontal, TaptionDesignMetrics.standardSpacing)
             .frame(height: HomeRecentProjectRowMetrics.height)
-            .background(palette.toolbarBackground)
+            .background(
+                isMostRecent
+                    ? palette.selectedControlFill
+                    : palette.cardBackground
+            )
+            .clipShape(
+                RoundedRectangle(
+                    cornerRadius: HomeRecentProjectRowMetrics.cornerRadius,
+                    style: .continuous
+                )
+            )
             .overlay(
-                RoundedRectangle(cornerRadius: HomeRecentProjectRowMetrics.cornerRadius)
+                RoundedRectangle(
+                    cornerRadius: HomeRecentProjectRowMetrics.cornerRadius,
+                    style: .continuous
+                )
                     .stroke(
-                        palette.accentPrimary.opacity(isMostRecent ? 0.55 : 0.22),
+                        isMostRecent
+                            ? palette.accentPrimary.opacity(0.58)
+                            : palette.cardBorder,
                         lineWidth: 1
                     )
+            )
+            .shadow(
+                color: palette.floatingCardShadow,
+                radius: TaptionDesignMetrics.cardShadowRadius,
+                y: TaptionDesignMetrics.cardShadowOffsetY
             )
         }
         .buttonStyle(
@@ -182,7 +225,10 @@ private struct HomeRecentProjectRow: View {
                 ]
             )
         )
-        .font(.system(size: 9, weight: .medium, design: .monospaced))
+        .font(.system(
+            size: TaptionTypographyMetrics.metadataFontSize,
+            weight: .regular
+        ))
         .foregroundStyle(editorInterfaceSettings.palette.mutedText)
         .lineLimit(1)
         .truncationMode(.middle)
@@ -244,8 +290,17 @@ struct ProjectBrowserView: View {
         .padding(18)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(editorInterfaceSettings.palette.popupBackground)
+        .clipShape(
+            RoundedRectangle(
+                cornerRadius: TaptionDesignMetrics.popupCornerRadius,
+                style: .continuous
+            )
+        )
         .overlay(
-            Rectangle()
+            RoundedRectangle(
+                cornerRadius: TaptionDesignMetrics.popupCornerRadius,
+                style: .continuous
+            )
                 .stroke(editorInterfaceSettings.palette.accentPrimaryBorder, lineWidth: 1)
         )
         .accessibilityElement(children: .contain)
@@ -300,7 +355,10 @@ struct ProjectBrowserView: View {
                 .frame(width: 32, height: 32)
 
             Text(uiText(AppUIStrings.projectBrowserTitle))
-                .font(.system(size: 18, weight: .bold))
+                .font(.system(
+                    size: TaptionTypographyMetrics.screenTitleFontSize,
+                    weight: .semibold
+                ))
                 .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                 .lineLimit(1)
 
@@ -311,17 +369,29 @@ struct ProjectBrowserView: View {
     private var emptyState: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(uiText(AppUIStrings.projectBrowserEmptyTitle))
-                .font(.system(size: 15, weight: .bold))
+                .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(editorInterfaceSettings.palette.primaryText)
             Text(uiText(AppUIStrings.projectBrowserEmptyDetail))
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .padding(12)
+        .padding(TaptionDesignMetrics.standardSpacing)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(editorInterfaceSettings.palette.toolbarBackground)
-        .overlay(Rectangle().stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
+        .background(editorInterfaceSettings.palette.cardBackground)
+        .clipShape(
+            RoundedRectangle(
+                cornerRadius: TaptionDesignMetrics.cardCornerRadius,
+                style: .continuous
+            )
+        )
+        .overlay(
+            RoundedRectangle(
+                cornerRadius: TaptionDesignMetrics.cardCornerRadius,
+                style: .continuous
+            )
+            .stroke(editorInterfaceSettings.palette.cardBorder, lineWidth: 1)
+        )
     }
 
     private var entryList: some View {
@@ -334,7 +404,7 @@ struct ProjectBrowserView: View {
                 }
                 .buttonStyle(
                     ProjectCardPressedFeedbackButtonStyle(
-                        cornerRadius: 8,
+                        cornerRadius: TaptionDesignMetrics.cardCornerRadius,
                         tint: editorInterfaceSettings.palette.accentPrimary,
                         onPressStarted: {
                             projectOpenRowTouchDownHandler(entry, "project_browser")
@@ -399,7 +469,10 @@ struct ProjectBrowserView: View {
             )
 
             Text(entry.displayName)
-                .font(.system(size: 15, weight: .semibold))
+                .font(.system(
+                    size: TaptionTypographyMetrics.panelTitleFontSize,
+                    weight: .semibold
+                ))
                 .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                 .lineLimit(1)
                 .truncationMode(.middle)
@@ -419,7 +492,10 @@ struct ProjectBrowserView: View {
 
             if let temporarySaveText = entry.lastTemporarySaveDisplayText {
                 Text(AppUIStrings.recentProjectTemporarySaveDetail(temporarySaveText))
-                    .font(.system(size: 10, weight: .medium, design: .monospaced))
+                    .font(.system(
+                        size: TaptionTypographyMetrics.metadataFontSize,
+                        weight: .medium
+                    ))
                     .foregroundStyle(editorInterfaceSettings.palette.accentPrimary)
                     .lineLimit(1)
                     .truncationMode(.middle)
@@ -428,11 +504,24 @@ struct ProjectBrowserView: View {
         .padding(.horizontal, ProjectBrowserCardMetrics.cardHorizontalPadding)
         .padding(.vertical, ProjectBrowserCardMetrics.cardVerticalPadding)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(editorInterfaceSettings.palette.toolbarBackground)
-        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .background(editorInterfaceSettings.palette.cardBackground)
+        .clipShape(
+            RoundedRectangle(
+                cornerRadius: TaptionDesignMetrics.cardCornerRadius,
+                style: .continuous
+            )
+        )
         .overlay(
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .stroke(editorInterfaceSettings.palette.accentPrimary.opacity(0.22), lineWidth: 1)
+            RoundedRectangle(
+                cornerRadius: TaptionDesignMetrics.cardCornerRadius,
+                style: .continuous
+            )
+                .stroke(editorInterfaceSettings.palette.cardBorder, lineWidth: 1)
+        )
+        .shadow(
+            color: editorInterfaceSettings.palette.floatingCardShadow,
+            radius: TaptionDesignMetrics.cardShadowRadius,
+            y: TaptionDesignMetrics.cardShadowOffsetY
         )
     }
 
@@ -447,7 +536,10 @@ struct ProjectBrowserView: View {
             )
         )
         .foregroundStyle(editorInterfaceSettings.palette.mutedText)
-        .font(.system(size: 10, weight: .medium, design: .monospaced))
+        .font(.system(
+            size: TaptionTypographyMetrics.metadataFontSize,
+            weight: .regular
+        ))
         .lineLimit(1)
         .truncationMode(.middle)
     }
@@ -504,33 +596,30 @@ struct CompactPhoneHomeView: View {
     let onOpenProject: (RecentProjectEntry) -> Void
 
     @Environment(\.appUILocalization) private var appUILocalization
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
     var body: some View {
         ZStack {
-            LinearGradient(
-                colors: [
-                    Color(red: 0.04, green: 0.05, blue: 0.07),
-                    Color(red: 0.02, green: 0.02, blue: 0.03)
-                ],
-                startPoint: .top,
-                endPoint: .bottom
-            )
+            editorInterfaceSettings.palette.appBackground
             .ignoresSafeArea()
 
             ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 18) {
+                VStack(alignment: .leading, spacing: TaptionDesignMetrics.popupCornerRadius) {
                     VStack(alignment: .leading, spacing: 8) {
                         Text(AppUIStrings.editorTitle)
-                            .font(.system(size: 34, weight: .bold, design: .rounded))
-                            .foregroundStyle(Color.white.opacity(0.96))
+                            .font(.system(size: 24, weight: .semibold))
+                            .foregroundStyle(editorInterfaceSettings.palette.primaryText)
 
                         Text(uiText(AppUIStrings.helpScreenSubtitle))
-                            .font(.system(size: 14, weight: .medium))
-                            .foregroundStyle(Color.white.opacity(0.64))
+                            .font(.system(
+                                size: TaptionTypographyMetrics.bodyFontSize,
+                                weight: .regular
+                            ))
+                            .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
                             .fixedSize(horizontal: false, vertical: true)
                     }
 
-                    VStack(spacing: 12) {
+                    VStack(spacing: TaptionDesignMetrics.standardSpacing) {
                         compactHomeActionButton(
                             title: uiText(AppUIStrings.openFilesMenuTitle),
                             systemImage: "folder.fill",
@@ -562,8 +651,7 @@ struct CompactPhoneHomeView: View {
                         compactHomeActionButton(
                             title: uiText(AppUIStrings.exitMenuTitle),
                             systemImage: "xmark.circle.fill",
-                            accent: Color.white.opacity(0.72),
-                            background: Color.white.opacity(0.05),
+                            accent: editorInterfaceSettings.palette.secondaryText,
                             action: onExit
                         )
                     }
@@ -586,32 +674,52 @@ struct CompactPhoneHomeView: View {
         title: String,
         systemImage: String,
         accent: Color,
-        background: Color = Color.white.opacity(0.05),
+        background: Color? = nil,
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
-            HStack(spacing: 14) {
+            HStack(spacing: TaptionDesignMetrics.cardCornerRadius) {
                 Image(systemName: systemImage)
-                    .font(.system(size: 18, weight: .semibold))
+                    .font(.system(
+                        size: TaptionTypographyMetrics.standardIconSize,
+                        weight: .medium
+                    ))
                     .foregroundStyle(accent)
                     .frame(width: 30, height: 30)
 
                 Text(title)
-                    .font(.system(size: 16, weight: .semibold))
-                    .foregroundStyle(Color.white.opacity(0.92))
+                    .font(.system(
+                        size: TaptionTypographyMetrics.bodyFontSize,
+                        weight: .semibold
+                    ))
+                    .foregroundStyle(editorInterfaceSettings.palette.primaryText)
 
                 Spacer(minLength: 10)
 
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 13, weight: .bold))
-                    .foregroundStyle(Color.white.opacity(0.36))
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(editorInterfaceSettings.palette.mutedText)
             }
-            .padding(.horizontal, 16)
+            .padding(.horizontal, TaptionDesignMetrics.standardPadding)
             .frame(height: 60)
-            .background(background)
+            .background(background ?? editorInterfaceSettings.palette.cardBackground)
+            .clipShape(
+                RoundedRectangle(
+                    cornerRadius: TaptionDesignMetrics.cardCornerRadius,
+                    style: .continuous
+                )
+            )
             .overlay(
-                RoundedRectangle(cornerRadius: 10)
-                    .stroke(accent.opacity(0.5), lineWidth: 1)
+                RoundedRectangle(
+                    cornerRadius: TaptionDesignMetrics.cardCornerRadius,
+                    style: .continuous
+                )
+                    .stroke(editorInterfaceSettings.palette.cardBorder, lineWidth: 1)
+            )
+            .shadow(
+                color: editorInterfaceSettings.palette.floatingCardShadow,
+                radius: TaptionDesignMetrics.cardShadowRadius,
+                y: TaptionDesignMetrics.cardShadowOffsetY
             )
         }
         .buttonStyle(.plain)

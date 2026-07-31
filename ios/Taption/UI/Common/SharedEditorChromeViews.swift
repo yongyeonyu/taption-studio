@@ -86,7 +86,11 @@ struct BorderPanel<Content: View>: View {
         .overlay(
             Group {
                 if drawsBorder {
-                    Rectangle().stroke(chromeStyle.border, lineWidth: 1)
+                    RoundedRectangle(
+                        cornerRadius: TaptionDesignMetrics.cardCornerRadius,
+                        style: .continuous
+                    )
+                    .stroke(chromeStyle.cardBorder, lineWidth: 1)
                 }
             }
         )
@@ -118,7 +122,23 @@ struct OutlineButton: View {
                 .padding(.horizontal, isCompact ? 9 : 14)
                 .padding(.vertical, isCompact ? 8 : 10)
                 .frame(maxHeight: fillsAvailableHeight ? .infinity : nil)
-                .overlay(RoundedRectangle(cornerRadius: 0).stroke(chromeStyle.border.opacity(isEnabled ? 1 : 0.6), lineWidth: 1))
+                .background(chromeStyle.subtleControlFill)
+                .clipShape(
+                    RoundedRectangle(
+                        cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                        style: .continuous
+                    )
+                )
+                .overlay(
+                    RoundedRectangle(
+                        cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                        style: .continuous
+                    )
+                    .stroke(
+                        chromeStyle.cardBorder.opacity(isEnabled ? 1 : 0.6),
+                        lineWidth: 1
+                    )
+                )
         }
         .buttonStyle(.plain)
         .disabled(!isEnabled)

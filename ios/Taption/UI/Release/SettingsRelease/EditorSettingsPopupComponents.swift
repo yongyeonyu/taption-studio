@@ -11,21 +11,30 @@ extension EditorSettingsPopupView {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(alignment: .center, spacing: 10) {
                     Text(info.title)
-                        .font(.system(size: 16, weight: .bold))
+                        .font(.system(size: 16, weight: .semibold))
                         .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                     Spacer()
                     Button {
                         activeInfoPopup = nil
                     } label: {
                         Text(uiText(AppUIStrings.helpCloseTitle))
-                            .font(.system(size: 13, weight: .bold))
+                            .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                             .padding(.horizontal, 10)
                             .frame(height: 32)
                             .background(editorInterfaceSettings.palette.subtleControlFill)
+                            .clipShape(
+                                RoundedRectangle(
+                                    cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                                    style: .continuous
+                                )
+                            )
                             .overlay(
-                                RoundedRectangle(cornerRadius: 0)
-                                    .stroke(editorInterfaceSettings.palette.border, lineWidth: 1)
+                                RoundedRectangle(
+                                    cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                                    style: .continuous
+                                )
+                                    .stroke(editorInterfaceSettings.palette.cardBorder, lineWidth: 1)
                             )
                     }
                     .buttonStyle(.plain)
@@ -37,14 +46,28 @@ extension EditorSettingsPopupView {
                     .foregroundStyle(editorInterfaceSettings.palette.mutedText)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            .padding(10)
+            .padding(TaptionDesignMetrics.standardPadding)
             .frame(maxWidth: min(horizontalSizeClass == .compact ? 320 : 420, 420), alignment: .leading)
             .background(editorInterfaceSettings.palette.popupBackground)
-            .overlay(
-                RoundedRectangle(cornerRadius: 0)
-                    .stroke(editorInterfaceSettings.palette.popupBorder, lineWidth: 1)
+            .clipShape(
+                RoundedRectangle(
+                    cornerRadius: TaptionDesignMetrics.popupCornerRadius,
+                    style: .continuous
+                )
             )
-            .shadow(color: editorInterfaceSettings.palette.badgeShadow, radius: 18, x: 0, y: 8)
+            .overlay(
+                RoundedRectangle(
+                    cornerRadius: TaptionDesignMetrics.popupCornerRadius,
+                    style: .continuous
+                )
+                    .stroke(editorInterfaceSettings.palette.cardBorder, lineWidth: 1)
+            )
+            .shadow(
+                color: editorInterfaceSettings.palette.floatingCardShadow,
+                radius: TaptionDesignMetrics.popupShadowRadius,
+                x: 0,
+                y: TaptionDesignMetrics.popupShadowOffsetY
+            )
             .padding(.horizontal, 28)
         }
         .zIndex(10)

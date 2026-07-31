@@ -317,7 +317,10 @@ struct SubtitleEditorRowView: View, Equatable {
         )
         .background {
             if selectionChromeRole == .selected {
-                RoundedRectangle(cornerRadius: 0)
+                RoundedRectangle(
+                    cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                    style: .continuous
+                )
                     .fill(
                         segment.isGap
                             ? editorInterfaceSettings.palette.selectedGapFill
@@ -330,7 +333,10 @@ struct SubtitleEditorRowView: View, Equatable {
         }
         .overlay {
             if selectionChromeRole == .overlapDimmed || selectionChromeRole == .overlapSelected {
-                RoundedRectangle(cornerRadius: 0)
+                RoundedRectangle(
+                    cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                    style: .continuous
+                )
                     .stroke(
                         overlapAccent.opacity(selectionChromeRole == .overlapSelected ? 1.0 : 0.5),
                         lineWidth: SubtitleEditorPanelLayoutMetrics.selectionChromeStrokeWidth
@@ -339,7 +345,10 @@ struct SubtitleEditorRowView: View, Equatable {
                     .padding(.horizontal, SubtitleEditorPanelLayoutMetrics.selectionSafeHorizontalInset)
                     .padding(.vertical, SubtitleEditorPanelLayoutMetrics.selectionSafeVerticalInset)
             } else if selectionChromeRole == .selected {
-                RoundedRectangle(cornerRadius: 0)
+                RoundedRectangle(
+                    cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                    style: .continuous
+                )
                     .stroke(
                         segment.isGap
                             ? editorInterfaceSettings.palette.selectedGapStroke
@@ -350,6 +359,12 @@ struct SubtitleEditorRowView: View, Equatable {
                     .padding(.horizontal, SubtitleEditorPanelLayoutMetrics.selectionSafeHorizontalInset)
                     .padding(.vertical, SubtitleEditorPanelLayoutMetrics.selectionSafeVerticalInset)
             }
+        }
+        .overlay(alignment: .bottom) {
+            Rectangle()
+                .fill(editorInterfaceSettings.palette.decorativeDivider)
+                .frame(height: 1)
+                .padding(.leading, -SubtitleEditorPanelLayoutMetrics.selectionChromeLeadingOverflow)
         }
         // Owner (07-29) 1-B: the in-place full-text overlay. It is attached
         // after the row's own chrome so it paints over the truncated lines,

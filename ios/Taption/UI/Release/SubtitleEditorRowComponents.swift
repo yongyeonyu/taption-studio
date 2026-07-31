@@ -248,16 +248,16 @@ extension SubtitleEditorRowView {
             )
             HStack(spacing: 2) {
                 Image(systemName: TimelineMarker.iconSystemName)
-                    .font(.system(size: 13, weight: .bold))
-                    .foregroundStyle(editorInterfaceSettings.palette.destructiveAccent)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(editorInterfaceSettings.palette.markerInformationAccent)
                 if let badgeCount {
                     Text("\(badgeCount)")
-                        .font(.system(size: 10, weight: .bold, design: .rounded))
+                        .font(.system(size: 10, weight: .semibold, design: .rounded))
                         .monospacedDigit()
                         .foregroundStyle(Color.white)
                         .padding(.horizontal, 4)
                         .padding(.vertical, 1)
-                        .background(Capsule().fill(editorInterfaceSettings.palette.destructiveAccent))
+                        .background(Capsule().fill(editorInterfaceSettings.palette.markerInformationAccent))
                 }
             }
             // The flag owns the same fixed trailing column as the overlap/lint
@@ -731,7 +731,7 @@ extension SubtitleEditorRowView {
 
     var subtitleTextFontWeight: Font.Weight {
         SubtitleEditorEditModeRowEmphasisPolicy.rendersBoldText(editModeRowEmphasis)
-            ? .bold
+            ? .semibold
             : .regular
     }
 

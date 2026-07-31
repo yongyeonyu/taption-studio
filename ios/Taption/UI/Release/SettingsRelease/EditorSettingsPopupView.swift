@@ -9,9 +9,9 @@ struct SettingsInfoPopupContent: Identifiable, Equatable {
 
 struct EditorSettingsPopupView: View {
     enum Metrics {
-        static let panelPadding: CGFloat = 5
-        static let rowSpacing: CGFloat = 5
-        static let titleFontSize: CGFloat = 12
+        static let panelPadding: CGFloat = 8
+        static let rowSpacing: CGFloat = TaptionDesignMetrics.compactSpacing
+        static let titleFontSize: CGFloat = TaptionTypographyMetrics.panelTitleFontSize
         static let detailButtonSize: CGFloat = 16
         static let stepButtonWidth: CGFloat = 32
         static let stepButtonHeight: CGFloat = 24
@@ -187,12 +187,27 @@ struct EditorSettingsPopupView: View {
                             }) {
                                 VStack(spacing: 4) {
                                     Text(cat.localLabel(using: appUILocalization))
-                                        .font(.system(size: 13, weight: activeCategory == cat ? .bold : .medium))
-                                        .foregroundStyle(activeCategory == cat ? chromeStyle.accentPrimary : chromeStyle.mutedText)
-
-                                    Rectangle()
-                                        .fill(activeCategory == cat ? chromeStyle.accentPrimary : Color.clear)
-                                        .frame(height: 2)
+                                        .font(.system(
+                                            size: 13,
+                                            weight: activeCategory == cat ? .semibold : .medium
+                                        ))
+                                        .foregroundStyle(
+                                            activeCategory == cat
+                                                ? chromeStyle.primaryText
+                                                : chromeStyle.mutedText
+                                        )
+                                        .frame(maxWidth: .infinity, minHeight: 32)
+                                        .background(
+                                            activeCategory == cat
+                                                ? chromeStyle.selectedControlFill
+                                                : Color.clear
+                                        )
+                                        .clipShape(
+                                            RoundedRectangle(
+                                                cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                                                style: .continuous
+                                            )
+                                        )
                                 }
                             }
                             .buttonStyle(.plain)
@@ -232,8 +247,25 @@ struct EditorSettingsPopupView: View {
             }
             .frame(width: panelSize.width, height: panelSize.height, alignment: .topLeading)
             .background(chromeStyle.popupBackground)
-            .overlay(RoundedRectangle(cornerRadius: 0).stroke(chromeStyle.popupBorder, lineWidth: 1))
-            .shadow(color: chromeStyle.badgeShadow, radius: 22, x: 0, y: 12)
+            .clipShape(
+                RoundedRectangle(
+                    cornerRadius: TaptionDesignMetrics.popupCornerRadius,
+                    style: .continuous
+                )
+            )
+            .overlay(
+                RoundedRectangle(
+                    cornerRadius: TaptionDesignMetrics.popupCornerRadius,
+                    style: .continuous
+                )
+                .stroke(chromeStyle.cardBorder, lineWidth: 1)
+            )
+            .shadow(
+                color: chromeStyle.floatingCardShadow,
+                radius: TaptionDesignMetrics.popupShadowRadius,
+                x: 0,
+                y: TaptionDesignMetrics.popupShadowOffsetY
+            )
 
             if let activeInfoPopup {
                 infoPopupOverlay(activeInfoPopup)
@@ -248,27 +280,52 @@ struct EditorSettingsPopupView: View {
 
                     VStack(spacing: 20) {
                         Text(uiText("Save changes?"))
-                            .font(.system(size: 16, weight: .bold))
-                            .foregroundStyle(Color.white)
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(chromeStyle.primaryText)
 
                         Button(action: {
                             applyDraftSettingsAndDismiss()
                             isSaveConfirmationPresented = false
                         }) {
                             Text(uiText("Save"))
-                                .font(.system(size: 14, weight: .bold))
-                                .foregroundStyle(Color.black)
+                                .font(.system(
+                                    size: TaptionTypographyMetrics.buttonFontSize,
+                                    weight: .semibold
+                                ))
+                                .foregroundStyle(chromeStyle.accentOnPrimary)
                                 .frame(maxWidth: .infinity)
                                 .frame(height: 38)
-                                .background(editorInterfaceSettings.palette.accentPrimary)
+                                .background(chromeStyle.accentPrimaryStrongFill)
+                                .clipShape(
+                                    RoundedRectangle(
+                                        cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                                        style: .continuous
+                                    )
+                                )
                         }
                         .buttonStyle(.plain)
                     }
                     .padding(20)
                     .frame(width: 240)
-                    .background(Color(red: 0.08, green: 0.09, blue: 0.11))
-                    .border(Color.white.opacity(0.12), width: 1)
-                    .shadow(color: Color.black.opacity(0.5), radius: 12, x: 0, y: 6)
+                    .background(chromeStyle.floatingPopupSurface)
+                    .clipShape(
+                        RoundedRectangle(
+                            cornerRadius: TaptionDesignMetrics.popupCornerRadius,
+                            style: .continuous
+                        )
+                    )
+                    .overlay(
+                        RoundedRectangle(
+                            cornerRadius: TaptionDesignMetrics.popupCornerRadius,
+                            style: .continuous
+                        )
+                        .stroke(chromeStyle.cardBorder, lineWidth: 1)
+                    )
+                    .shadow(
+                        color: chromeStyle.floatingCardShadow,
+                        radius: TaptionDesignMetrics.popupShadowRadius,
+                        y: TaptionDesignMetrics.popupShadowOffsetY
+                    )
                 }
                 .zIndex(100)
             }
@@ -318,7 +375,10 @@ struct EditorSettingsPopupView: View {
     var header: some View {
         HStack {
             Text(uiText(AppUIStrings.settingsPanelTitle))
-                .font(.system(size: 16, weight: .bold))
+                .font(.system(
+                    size: TaptionTypographyMetrics.screenTitleFontSize,
+                    weight: .semibold
+                ))
                 .foregroundStyle(editorInterfaceSettings.palette.primaryText)
             Spacer()
         }

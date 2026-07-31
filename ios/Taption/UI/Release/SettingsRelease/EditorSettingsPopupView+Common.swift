@@ -16,7 +16,7 @@ extension EditorSettingsPopupView {
     func settingHeader(title: String, detail: String) -> some View {
         HStack(alignment: .center, spacing: 6) {
             Text(title)
-                .font(.system(size: Metrics.titleFontSize, weight: .bold))
+                .font(.system(size: Metrics.titleFontSize, weight: .semibold))
                 .foregroundStyle(editorInterfaceSettings.palette.primaryText)
 
             Button {
@@ -50,8 +50,20 @@ extension EditorSettingsPopupView {
         content()
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(Metrics.panelPadding)
-            .background(editorInterfaceSettings.palette.panelBackgroundAlt)
-            .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
+            .background(editorInterfaceSettings.palette.cardBackground)
+            .clipShape(
+                RoundedRectangle(
+                    cornerRadius: TaptionDesignMetrics.cardCornerRadius,
+                    style: .continuous
+                )
+            )
+            .overlay(
+                RoundedRectangle(
+                    cornerRadius: TaptionDesignMetrics.cardCornerRadius,
+                    style: .continuous
+                )
+                .stroke(editorInterfaceSettings.palette.cardBorder, lineWidth: 1)
+            )
     }
 
     func settingToggleRow(
@@ -126,7 +138,19 @@ extension EditorSettingsPopupView {
                     .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                     .frame(minWidth: valueMinWidth, minHeight: Metrics.valueBadgeHeight)
                     .background(editorInterfaceSettings.palette.badgeBackground)
-                    .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
+                    .clipShape(
+                        RoundedRectangle(
+                            cornerRadius: TaptionDesignMetrics.microCornerRadius,
+                            style: .continuous
+                        )
+                    )
+                    .overlay(
+                        RoundedRectangle(
+                            cornerRadius: TaptionDesignMetrics.microCornerRadius,
+                            style: .continuous
+                        )
+                        .stroke(editorInterfaceSettings.palette.cardBorder, lineWidth: 1)
+                    )
 
                 sizeStepButton(
                     title: "+",
@@ -177,7 +201,19 @@ extension EditorSettingsPopupView {
                     .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                     .frame(width: valueWidth, height: Metrics.valueBadgeHeight)
                     .background(editorInterfaceSettings.palette.badgeBackground)
-                    .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
+                    .clipShape(
+                        RoundedRectangle(
+                            cornerRadius: TaptionDesignMetrics.microCornerRadius,
+                            style: .continuous
+                        )
+                    )
+                    .overlay(
+                        RoundedRectangle(
+                            cornerRadius: TaptionDesignMetrics.microCornerRadius,
+                            style: .continuous
+                        )
+                        .stroke(editorInterfaceSettings.palette.cardBorder, lineWidth: 1)
+                    )
             }
         }
     }
@@ -190,7 +226,11 @@ extension EditorSettingsPopupView {
     ) -> some View {
         Button(action: action) {
             Text(title)
-                .font(.system(size: 14, weight: .bold, design: .monospaced))
+                .font(.system(
+                    size: TaptionTypographyMetrics.buttonFontSize,
+                    weight: .semibold,
+                    design: .monospaced
+                ))
                 .foregroundStyle(isEnabled ? editorInterfaceSettings.palette.primaryText : editorInterfaceSettings.palette.mutedText)
                 .frame(width: Metrics.stepButtonWidth, height: Metrics.stepButtonHeight)
                 .background(
@@ -198,7 +238,22 @@ extension EditorSettingsPopupView {
                         ? editorInterfaceSettings.palette.subtleControlFill
                         : editorInterfaceSettings.palette.subtleControlFill.opacity(0.65)
                 )
-                .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.border.opacity(isEnabled ? 1 : 0.6), lineWidth: 1))
+                .clipShape(
+                    RoundedRectangle(
+                        cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                        style: .continuous
+                    )
+                )
+                .overlay(
+                    RoundedRectangle(
+                        cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                        style: .continuous
+                    )
+                    .stroke(
+                        editorInterfaceSettings.palette.cardBorder.opacity(isEnabled ? 1 : 0.6),
+                        lineWidth: 1
+                    )
+                )
         }
         .buttonStyle(.plain)
         .disabled(!isEnabled)
@@ -213,7 +268,10 @@ extension EditorSettingsPopupView {
     ) -> some View {
         Button(action: action) {
             Text(title)
-                .font(.system(size: 14, weight: .bold))
+                .font(.system(
+                    size: TaptionTypographyMetrics.buttonFontSize,
+                    weight: .semibold
+                ))
                 .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                 .frame(height: Metrics.footerButtonHeight)
                 .padding(.horizontal, 10)
@@ -222,9 +280,18 @@ extension EditorSettingsPopupView {
                         ? editorInterfaceSettings.palette.badgeBackground
                         : editorInterfaceSettings.palette.subtleControlFill
                 )
+                .clipShape(
+                    RoundedRectangle(
+                        cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                        style: .continuous
+                    )
+                )
                 .overlay(
-                    RoundedRectangle(cornerRadius: 0)
-                        .stroke(editorInterfaceSettings.palette.border, lineWidth: 1)
+                    RoundedRectangle(
+                        cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                        style: .continuous
+                    )
+                        .stroke(editorInterfaceSettings.palette.cardBorder, lineWidth: 1)
                 )
         }
         .buttonStyle(.plain)
@@ -236,36 +303,52 @@ extension EditorSettingsPopupView {
         options: [SettingsSegmentedOption<Value>],
         accessibilityID: String
     ) -> some View {
-        HStack(spacing: 0) {
+        HStack(spacing: 2) {
             ForEach(Array(options.enumerated()), id: \.element.id) { index, option in
                 let isSelected = selection.wrappedValue == option.value
                 Button {
                     selection.wrappedValue = option.value
                 } label: {
                     Text(option.title)
-                        .font(.system(size: 12, weight: .bold))
+                        .font(.system(
+                            size: 12,
+                            weight: isSelected ? .semibold : .medium
+                        ))
                         .foregroundStyle(
                             isSelected
-                                ? editorInterfaceSettings.palette.accentOnPrimary
+                                ? editorInterfaceSettings.palette.primaryText
                                 : editorInterfaceSettings.palette.primaryText
                         )
                         .frame(maxWidth: .infinity)
                         .frame(minHeight: 32)
                         .background(
                             isSelected
-                                ? editorInterfaceSettings.palette.accentPrimaryStrongFill
+                                ? editorInterfaceSettings.palette.selectedControlFill
                                 : editorInterfaceSettings.palette.subtleControlFill
                         )
                         .overlay(
-                            Rectangle()
-                                .stroke(editorInterfaceSettings.palette.border, lineWidth: 1)
+                            RoundedRectangle(
+                                cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                                style: .continuous
+                            )
+                                .stroke(
+                                    isSelected
+                                        ? editorInterfaceSettings.palette.accentPrimaryBorder
+                                        : editorInterfaceSettings.palette.cardBorder,
+                                    lineWidth: 1
+                                )
                         )
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("\(accessibilityID).\(index)")
             }
         }
-        .clipShape(Rectangle())
+        .clipShape(
+            RoundedRectangle(
+                cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                style: .continuous
+            )
+        )
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier(accessibilityID)
     }

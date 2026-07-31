@@ -28,6 +28,7 @@ struct TimelineMarkerMemoPopupView: View {
 
     var body: some View {
         let _ = logKeyboardLifecycleFunction()
+        let palette = editorInterfaceSettings.palette
         GeometryReader { proxy in
             let placementPolicy = TouchWidgetPopupPlacementPolicy(
                 containerSize: proxy.size,
@@ -36,7 +37,7 @@ struct TimelineMarkerMemoPopupView: View {
             let availableRect = placementPolicy.availableRect
 
             ZStack(alignment: .top) {
-                Color.black.opacity(0.58)
+                palette.overlayScrim.opacity(0.55)
                     .ignoresSafeArea()
                     .contentShape(Rectangle())
                     .onTapGesture(perform: onCancel)
@@ -46,15 +47,18 @@ struct TimelineMarkerMemoPopupView: View {
                         markerIcon
                         VStack(alignment: .leading, spacing: 2) {
                             Text(appUILocalization.text(AppUIStrings.markerMemoTitle))
-                                .font(.system(size: TaptionControlMetrics.popupTitleFontSize, weight: .bold))
-                                .foregroundStyle(Color.white)
+                                .font(.system(
+                                    size: TaptionControlMetrics.popupTitleFontSize,
+                                    weight: .semibold
+                                ))
+                                .foregroundStyle(palette.primaryText)
                             Text(
                                 appUILocalization.text(
                                     "Frame \(marker.frame)"
                                 )
                             )
                                 .font(.system(size: 11, weight: .medium, design: .monospaced))
-                                .foregroundStyle(Color.white.opacity(0.62))
+                                .foregroundStyle(palette.mutedText)
                         }
                     }
 
@@ -64,17 +68,29 @@ struct TimelineMarkerMemoPopupView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(appUILocalization.text(AppUIStrings.markerChapterFieldTitle))
                             .font(.system(size: 12, weight: .semibold))
-                            .foregroundStyle(Color.white.opacity(0.72))
+                            .foregroundStyle(palette.secondaryText)
                         TextField(
                             appUILocalization.text(AppUIStrings.markerChapterPlaceholder),
                             text: $chapterTitle
                         )
                         .font(.system(size: 14, weight: .regular))
-                        .foregroundStyle(Color.white)
+                        .foregroundStyle(palette.primaryText)
                         .padding(.horizontal, 8)
                         .padding(.vertical, 8)
-                        .background(Color.white.opacity(0.055))
-                        .overlay(Rectangle().stroke(Color.white.opacity(0.16), lineWidth: 1))
+                        .background(palette.subtleControlFill)
+                        .clipShape(
+                            RoundedRectangle(
+                                cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                                style: .continuous
+                            )
+                        )
+                        .overlay(
+                            RoundedRectangle(
+                                cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                                style: .continuous
+                            )
+                            .stroke(palette.cardBorder, lineWidth: 1)
+                        )
                         .onChange(of: chapterTitle) { _, value in
                             guard value.count > 200 else { return }
                             chapterTitle = String(value.prefix(200))
@@ -84,20 +100,20 @@ struct TimelineMarkerMemoPopupView: View {
 
                     Text(appUILocalization.text(AppUIStrings.markerKindMemoTitle))
                         .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(Color.white.opacity(0.72))
+                        .foregroundStyle(palette.secondaryText)
 
                     ZStack(alignment: .topLeading) {
                         if memo.isEmpty {
                             Text(appUILocalization.text(AppUIStrings.markerMemoPlaceholder))
                                 .font(.system(size: 14, weight: .regular))
-                                .foregroundStyle(Color.white.opacity(0.36))
+                                .foregroundStyle(palette.mutedText)
                                 .padding(.horizontal, 8)
                                 .padding(.vertical, 10)
                                 .allowsHitTesting(false)
                         }
                         TextEditor(text: $memo)
                             .font(.system(size: 14, weight: .regular))
-                            .foregroundStyle(Color.white)
+                            .foregroundStyle(palette.primaryText)
                             .scrollContentBackground(.hidden)
                             .background(Color.clear)
                             .focused($isMemoFocused)
@@ -110,27 +126,61 @@ struct TimelineMarkerMemoPopupView: View {
                     }
                     .frame(minHeight: 112, maxHeight: 170)
                     .padding(4)
-                    .background(Color.white.opacity(0.055))
-                    .overlay(Rectangle().stroke(Color.white.opacity(0.16), lineWidth: 1))
+                    .background(palette.subtleControlFill)
+                    .clipShape(
+                        RoundedRectangle(
+                            cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                            style: .continuous
+                        )
+                    )
+                    .overlay(
+                        RoundedRectangle(
+                            cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                            style: .continuous
+                        )
+                        .stroke(palette.cardBorder, lineWidth: 1)
+                    )
 
                     HStack(spacing: 10) {
                         Spacer(minLength: 0)
                         Button(appUILocalization.text(AppUIStrings.markerMemoCancelTitle), action: onCancel)
                             .buttonStyle(.plain)
                             .font(.system(size: TaptionControlMetrics.textButtonFontSize, weight: .semibold))
-                            .foregroundStyle(Color.white.opacity(0.86))
+                            .foregroundStyle(palette.primaryText)
                             .frame(minWidth: 82, minHeight: TaptionControlMetrics.textButtonVisibleHeight)
-                            .overlay(Rectangle().stroke(Color.white.opacity(0.20), lineWidth: 1))
+                            .background(palette.subtleControlFill)
+                            .clipShape(
+                                RoundedRectangle(
+                                    cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                                    style: .continuous
+                                )
+                            )
+                            .overlay(
+                                RoundedRectangle(
+                                    cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                                    style: .continuous
+                                )
+                                .stroke(palette.cardBorder, lineWidth: 1)
+                            )
                             .accessibilityIdentifier("button.timeline_marker.memo.cancel")
 
                         Button {
                             onSave(memo, chapterTitle)
                         } label: {
                             Text(appUILocalization.text(AppUIStrings.markerMemoSaveTitle))
-                                .font(.system(size: TaptionControlMetrics.textButtonFontSize, weight: .bold))
-                                .foregroundStyle(Color.black)
+                                .font(.system(
+                                    size: TaptionControlMetrics.textButtonFontSize,
+                                    weight: .semibold
+                                ))
+                                .foregroundStyle(palette.accentOnPrimary)
                                 .frame(minWidth: 82, minHeight: TaptionControlMetrics.textButtonVisibleHeight)
-                                .background(editorInterfaceSettings.palette.accentWarning)
+                                .background(palette.accentPrimaryStrongFill)
+                                .clipShape(
+                                    RoundedRectangle(
+                                        cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                                        style: .continuous
+                                    )
+                                )
                         }
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("button.timeline_marker.memo.save")
@@ -138,9 +188,26 @@ struct TimelineMarkerMemoPopupView: View {
                 }
                 .padding(16)
                 .frame(maxWidth: 420)
-                .background(EditorChromePalette.darkPopupSurface)
-                .overlay(Rectangle().stroke(editorInterfaceSettings.palette.accentWarning.opacity(0.72), lineWidth: 1))
-                .shadow(color: Color.black.opacity(0.52), radius: 26, x: 0, y: 16)
+                .background(palette.floatingPopupSurface)
+                .clipShape(
+                    RoundedRectangle(
+                        cornerRadius: TaptionDesignMetrics.popupCornerRadius,
+                        style: .continuous
+                    )
+                )
+                .overlay(
+                    RoundedRectangle(
+                        cornerRadius: TaptionDesignMetrics.popupCornerRadius,
+                        style: .continuous
+                    )
+                    .stroke(palette.cardBorder, lineWidth: 1)
+                )
+                .shadow(
+                    color: palette.floatingCardShadow,
+                    radius: TaptionDesignMetrics.popupShadowRadius,
+                    x: 0,
+                    y: TaptionDesignMetrics.popupShadowOffsetY
+                )
                 .padding(.horizontal, 20)
                 .frame(
                     width: availableRect.width,
@@ -164,8 +231,11 @@ struct TimelineMarkerMemoPopupView: View {
         // Owner P6: same checkered-flag glyph as the ruler pin / editor-row
         // flag; P1 keeps the tint red.
         Image(systemName: TimelineMarker.iconSystemName)
-            .font(.system(size: 18, weight: .bold))
-            .foregroundStyle(editorInterfaceSettings.palette.destructiveAccent)
+            .font(.system(
+                size: TaptionTypographyMetrics.standardIconSize,
+                weight: .semibold
+            ))
+            .foregroundStyle(editorInterfaceSettings.palette.markerInformationAccent)
             .frame(width: 30, height: 30)
     }
 }

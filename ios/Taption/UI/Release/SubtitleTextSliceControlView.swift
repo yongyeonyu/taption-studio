@@ -83,7 +83,19 @@ struct SubtitleTextSliceControlView: View {
             }
             .frame(width: width, height: height)
             .background(editorInterfaceSettings.palette.chromeWash(0.035))
-            .overlay(RoundedRectangle(cornerRadius: 0).stroke(editorInterfaceSettings.palette.chromeOutline(0.16), lineWidth: 1))
+            .clipShape(
+                RoundedRectangle(
+                    cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                    style: .continuous
+                )
+            )
+            .overlay(
+                RoundedRectangle(
+                    cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                    style: .continuous
+                )
+                .stroke(editorInterfaceSettings.palette.cardBorder, lineWidth: 1)
+            )
             .contentShape(Rectangle())
             .gesture(
                 DragGesture(minimumDistance: 0, coordinateSpace: .local)

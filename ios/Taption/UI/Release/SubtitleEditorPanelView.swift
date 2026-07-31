@@ -1487,7 +1487,7 @@ struct SubtitleEditorPanelView: View {
             Text(appUILocalization.text(subtitleSourceFilename))
                 .font(.system(
                     size: EditorSourceTitleTypography.subtitleEditorFilenameFontSize,
-                    weight: .bold,
+                    weight: .semibold,
                     design: .default
                 ))
                 .foregroundStyle(

@@ -1224,13 +1224,19 @@ struct FooterVideoTransportControlsView: View {
                 action: onJumpForward
             )
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 4)
+        .padding(.horizontal, TaptionDesignMetrics.compactSpacing)
+        .padding(.vertical, 5)
         .background(
-            RoundedRectangle(cornerRadius: 8)
+            RoundedRectangle(
+                cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                style: .continuous
+            )
                 .fill(editorInterfaceSettings.palette.toolbarBackground)
                 .overlay(
-                    RoundedRectangle(cornerRadius: 8)
+                    RoundedRectangle(
+                        cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                        style: .continuous
+                    )
                         .stroke(
                             isRepositionActive
                                 // The activated border is the mode indicator, so
@@ -1241,6 +1247,11 @@ struct FooterVideoTransportControlsView: View {
                             lineWidth: isRepositionActive ? 2 : 1
                         )
                 )
+        )
+        .shadow(
+            color: editorInterfaceSettings.palette.floatingCardShadow,
+            radius: TaptionDesignMetrics.cardShadowRadius,
+            y: TaptionDesignMetrics.cardShadowOffsetY
         )
         .overlay {
             if isRepositionActive, let plan = repositionPlan {
@@ -1451,8 +1462,28 @@ struct VideoTransportButton: View {
             .foregroundStyle(iconColor)
             .frame(width: size, height: size)
             .contentShape(Rectangle())
+            .background(
+                RoundedRectangle(
+                    cornerRadius: min(
+                        TaptionDesignMetrics.controlCornerRadius,
+                        size * 0.28
+                    ),
+                    style: .continuous
+                )
+                .fill(
+                    showsAccent
+                        ? editorInterfaceSettings.palette.selectedControlFill
+                        : editorInterfaceSettings.palette.subtleControlFill
+                )
+            )
             .overlay(
-                RoundedRectangle(cornerRadius: min(12, size * 0.28), style: .continuous)
+                RoundedRectangle(
+                    cornerRadius: min(
+                        TaptionDesignMetrics.controlCornerRadius,
+                        size * 0.28
+                    ),
+                    style: .continuous
+                )
                     .stroke(strokeColor, lineWidth: 1)
             )
             .accessibilityIdentifier(accessibilityID)
@@ -1749,14 +1780,14 @@ struct BottomMenuTextLabel: View {
         // masked to the visible fill fraction, so the glyphs fill blue as the
         // work progresses.
         Text(title)
-            .font(.system(size: fontSize, weight: .bold))
+            .font(.system(size: fontSize, weight: .semibold))
             .lineLimit(1)
             .minimumScaleFactor(0.78)
             .overlay(alignment: .leading) {
                 if let progressFraction {
                     GeometryReader { proxy in
                         Text(title)
-                            .font(.system(size: fontSize, weight: .bold))
+                            .font(.system(size: fontSize, weight: .semibold))
                             .lineLimit(1)
                             .minimumScaleFactor(0.78)
                             .foregroundStyle(progressTint)
@@ -1832,13 +1863,19 @@ struct BottomMenuTextButton: View {
             )
             .background {
                 if let backgroundColor {
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    RoundedRectangle(
+                        cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                        style: .continuous
+                    )
                         .fill(backgroundColor)
                 }
             }
             .overlay {
                 if let borderColor {
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    RoundedRectangle(
+                        cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                        style: .continuous
+                    )
                         .stroke(borderColor, lineWidth: 1)
                 }
             }
@@ -1915,6 +1952,19 @@ private struct BottomMenuTextButtonStyle: ButtonStyle {
                 ))
                 .opacity(BottomMenuItemPresentation.foregroundOpacity(isEnabled: isEnabled))
             )
+            .background {
+                if isSelected || configuration.isPressed {
+                    RoundedRectangle(
+                        cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                        style: .continuous
+                    )
+                    .fill(
+                        isSelected
+                            ? editorInterfaceSettings.palette.selectedControlFill
+                            : editorInterfaceSettings.palette.subtleControlFill
+                    )
+                }
+            }
             .offset(y: textOffsetY)
     }
 }

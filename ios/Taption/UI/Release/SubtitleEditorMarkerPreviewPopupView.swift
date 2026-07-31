@@ -7,8 +7,8 @@ import SwiftUI
 ///
 /// Visual language is lifted from the playhead subtitle preview widget
 /// (`widget.playhead.subtitle_preview`) — the component the owner named — so
-/// the two read as the same family: recessed surface at 0.92, 4pt corner,
-/// 1pt border, the same drop shadow.
+/// the two read as the same family: raised card surface, compact radius,
+/// low-emphasis border and the same drop shadow.
 ///
 /// It never takes touches; the tap-driven `TimelineMarkerMemoPopupView` keeps
 /// owning marker editing.
@@ -34,15 +34,25 @@ struct SubtitleEditorMarkerPreviewPopupView: View {
             width: SubtitleEditorMarkerPreviewPopupPolicy.popupWidth,
             alignment: .leading
         )
-        .background(settings.palette.popupBackground.opacity(0.96))
-        .cornerRadius(SubtitleEditorMarkerPreviewPopupPolicy.popupCornerRadius)
+        .background(settings.palette.cardBackground.opacity(0.98))
+        .clipShape(
+            RoundedRectangle(
+                cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                style: .continuous
+            )
+        )
         .overlay(
             RoundedRectangle(
-                cornerRadius: SubtitleEditorMarkerPreviewPopupPolicy.popupCornerRadius
+                cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                style: .continuous
             )
-            .stroke(settings.palette.destructiveAccent.opacity(0.72), lineWidth: 1)
+            .stroke(settings.palette.cardBorder, lineWidth: 1)
         )
-        .shadow(color: Color.black.opacity(0.35), radius: 3, y: 1)
+        .shadow(
+            color: settings.palette.floatingCardShadow,
+            radius: TaptionDesignMetrics.cardShadowRadius,
+            y: TaptionDesignMetrics.cardShadowOffsetY
+        )
         .allowsHitTesting(false)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("popup.subtitle_editor_marker_preview")
@@ -53,8 +63,8 @@ struct SubtitleEditorMarkerPreviewPopupView: View {
     private func fieldLine(systemImage: String, value: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 4) {
             Image(systemName: systemImage)
-                .font(.system(size: 9, weight: .bold))
-                .foregroundStyle(settings.palette.destructiveAccent)
+                .font(.system(size: 9, weight: .semibold))
+                .foregroundStyle(settings.palette.markerInformationAccent)
                 .frame(width: 12)
             Text(normalized(value))
                 .font(.system(size: 10, weight: .medium))

@@ -18,10 +18,22 @@ struct SegmentToolButtonStyle: ButtonStyle {
         configuration.label
             .foregroundStyle(accentColor.opacity(editorInterfaceSettings.whiteModeEnabled ? 0.88 : 0.96))
             .frame(width: size, height: size)
-            .background(editorInterfaceSettings.palette.subtleControlFill)
-            .clipShape(RoundedRectangle(cornerRadius: 6))
+            .background(
+                isPressed
+                    ? editorInterfaceSettings.palette.selectedControlFill
+                    : editorInterfaceSettings.palette.subtleControlFill
+            )
+            .clipShape(
+                RoundedRectangle(
+                    cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                    style: .continuous
+                )
+            )
             .overlay(
-                RoundedRectangle(cornerRadius: 6)
+                RoundedRectangle(
+                    cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                    style: .continuous
+                )
                     .stroke(
                         isPressed
                             ? editorInterfaceSettings.palette.accentPrimaryStroke
@@ -29,8 +41,18 @@ struct SegmentToolButtonStyle: ButtonStyle {
                         lineWidth: isPressed ? 1.5 : 1
                     )
             )
-            .shadow(color: isPressed ? editorInterfaceSettings.palette.accentPrimaryStroke.opacity(0.8) : Color.clear, radius: isPressed ? 3 : 0)
-            .contentShape(RoundedRectangle(cornerRadius: 6))
+            .shadow(
+                color: isPressed
+                    ? editorInterfaceSettings.palette.floatingCardShadow
+                    : Color.clear,
+                radius: isPressed ? TaptionDesignMetrics.cardShadowRadius : 0
+            )
+            .contentShape(
+                RoundedRectangle(
+                    cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                    style: .continuous
+                )
+            )
     }
 }
 
@@ -109,7 +131,7 @@ struct SegmentTextToolButton: View {
     var body: some View {
         Button(action: action) {
             Text(title)
-                .font(.system(size: fontSize, weight: .heavy, design: .monospaced))
+                .font(.system(size: fontSize, weight: .semibold, design: .monospaced))
         }
         .buttonStyle(SegmentToolButtonStyle(
             editorInterfaceSettings: editorInterfaceSettings,

@@ -1015,6 +1015,51 @@ struct EditorChromePalette {
         .clear
     }
 
+    // MARK: - Taption Studio Soft decorative surfaces
+
+    /// Raised card material for Home, settings groups and non-modal editor
+    /// chrome. It stays inside the selected theme family; accents and semantic
+    /// warning colors remain unchanged.
+    var cardBackground: Color {
+        isWhiteModeEnabled
+            ? lightPanelBackground
+            : neutralElevatedBackground.opacity(0.96)
+    }
+
+    /// Low-emphasis outline used only where shape needs separation. Functional
+    /// focus, selection and warning borders continue to use their stronger
+    /// semantic tokens.
+    var cardBorder: Color {
+        isWhiteModeEnabled
+            ? Color.black.opacity(0.10)
+            : Color.white.opacity(0.10)
+    }
+
+    /// Decorative separator for cards and control islands. Timeline boundaries
+    /// deliberately continue to use `border`, `divider` and segment strokes.
+    var decorativeDivider: Color {
+        isWhiteModeEnabled
+            ? Color.black.opacity(0.09)
+            : Color.white.opacity(0.09)
+    }
+
+    /// Filled selected state for segmented controls and compact tool buttons.
+    var selectedControlFill: Color {
+        isWhiteModeEnabled
+            ? accentPrimary.opacity(0.14)
+            : accentPrimary.opacity(0.18)
+    }
+
+    /// Marker previews are informational chrome; destructive red remains
+    /// reserved for delete and error actions.
+    var markerInformationAccent: Color {
+        infoAccentColor
+    }
+
+    var floatingCardShadow: Color {
+        Color.black.opacity(isWhiteModeEnabled ? 0.12 : 0.30)
+    }
+
     // MARK: - Legacy white-on-dark chrome
 
     /// Chrome written before the palette existed reads `Color.white.opacity(x)`
