@@ -59,8 +59,10 @@ for portrait subtitle editing and subtitle splitting.
   candidate therefore introduced zero new isolated failures.
 - The serialized generic iOS Release build passed, and its app bundle read back
   `01.06.56 (688)`.
-- Commit/push and iPad install/readback remain separate acceptance facts until
-  this candidate completes each gate.
+- Candidate source commit `0fd776712` was pushed to `origin/main` before
+  installation.
+- The connected iPad installed and launched `com.taption.app`; device app
+  inventory read back version `01.06.56` and bundle version `688`.
 - Physical touch and visual behavior remain unproved until the owner directly
   checks the installed candidate with representative project media and
   subtitles.
