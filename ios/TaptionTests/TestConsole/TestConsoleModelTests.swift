@@ -37,13 +37,14 @@ struct TestConsoleModelTests {
         "codec_transcode_cancel",
         "preview_proxy",
         "av1_route",
-        "av1_cancel_cleanup"
+        "av1_cancel_cleanup",
+        "burned_subtitle_export"
     ]
 
     // MARK: - Catalog completeness
 
     @Test func catalogListsAllPlans() {
-        #expect(TestConsoleCatalog.allPlans.count == 24)
+        #expect(TestConsoleCatalog.allPlans.count == 25)
         #expect(Set(TestConsoleCatalog.allPlans.map(\.rawValue)) == Self.canonicalPlanRawValues)
         // Every canonical raw value round-trips to a real plan case.
         for raw in Self.canonicalPlanRawValues {
@@ -52,7 +53,7 @@ struct TestConsoleModelTests {
     }
 
     @Test func planItemsCoverEveryPlanExactlyOnce() {
-        #expect(TestConsoleCatalog.planItems.count == 24)
+        #expect(TestConsoleCatalog.planItems.count == 25)
         let itemPlans = TestConsoleCatalog.planItems.map(\.plan.rawValue)
         #expect(Set(itemPlans) == Self.canonicalPlanRawValues)
         #expect(itemPlans.count == Set(itemPlans).count) // no duplicates
@@ -61,9 +62,9 @@ struct TestConsoleModelTests {
         }
     }
 
-    @Test func noCurrentPlanRequiresPhotos() {
-        // Confirms the Info.plist decision: no console-run plan reaches Photos.
-        #expect(TestConsoleCatalog.planItems.allSatisfy { $0.usesPhotos == false })
+    @Test func onlyBurnedExportPlanRequiresPhotos() {
+        let photoPlans = TestConsoleCatalog.planItems.filter(\.usesPhotos).map(\.plan)
+        #expect(photoPlans == [.burnedSubtitleExport])
     }
 
     @Test func macLaneFlowsAreListedHonestly() {

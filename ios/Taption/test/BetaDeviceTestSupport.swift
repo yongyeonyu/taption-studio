@@ -31,6 +31,7 @@ nonisolated enum BetaDeviceTestPlan: String {
     case previewProxy = "preview_proxy"
     case av1Route = "av1_route"
     case av1CancelCleanup = "av1_cancel_cleanup"
+    case burnedSubtitleExport = "burned_subtitle_export"
     case interactionPerformance = "interaction_performance"
     case interactionGlobalDragPerformance = "interaction_global_drag_performance"
     case interactionProjectDragPerformance = "interaction_project_drag_performance"

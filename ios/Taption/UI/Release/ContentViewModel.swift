@@ -1138,6 +1138,9 @@ final class ContentViewModel: ObservableObject {
     var companionImportSession = CompanionImportSession()
     var didForceVideoWithSubtitlesExport = false
     var didForceSubtitleOnlyExport = false
+    #if DEBUG
+    var betaDeviceTestForcedExportCopyURL: URL?
+    #endif
     var didForceFCPXMLExport = false
     var didForceSeekToFirstSubtitle = false
     var didForceAV1TranscodeConfirmation = false

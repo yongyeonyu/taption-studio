@@ -61,6 +61,12 @@ extension ContentViewModel {
                         displayName: displayName
                     )
                 }
+                guard Self.shouldPublishAV1TranscodeCompletion(
+                    taskIsCancelled: Task.isCancelled,
+                    isTranscodingInProgress: self.isAV1TranscodingInProgress
+                ) else {
+                    throw CancellationError()
+                }
                 let outputURL = transcodeResult.outputURL
 
                 self.isAV1TranscodingInProgress = false
@@ -152,6 +158,13 @@ extension ContentViewModel {
             }
         }
         activeAV1TranscodeTask = transcodeTask
+    }
+
+    nonisolated static func shouldPublishAV1TranscodeCompletion(
+        taskIsCancelled: Bool,
+        isTranscodingInProgress: Bool
+    ) -> Bool {
+        !taskIsCancelled && isTranscodingInProgress
     }
 
     @MainActor

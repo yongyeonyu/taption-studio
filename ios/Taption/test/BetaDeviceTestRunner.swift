@@ -560,6 +560,11 @@ extension ContentViewModel {
                 configuration: configuration,
                 proofLogger: proofLogger
             )
+        case .burnedSubtitleExport:
+            await performBurnedSubtitleExportBetaDeviceTest(
+                configuration: configuration,
+                proofLogger: proofLogger
+            )
         case .interactionPerformance:
             await performInteractionPerformanceBetaDeviceTest(
                 configuration: configuration,

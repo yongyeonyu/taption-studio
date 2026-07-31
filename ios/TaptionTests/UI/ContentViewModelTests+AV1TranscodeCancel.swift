@@ -19,4 +19,25 @@ extension ContentViewModelTests {
         #expect(model.activeAV1TranscodeTask == nil)
         #expect(model.activeAV1TranscodeService == nil)
     }
+
+    @Test func cancelledAV1TranscodeCannotPublishLateCompletion() {
+        #expect(
+            ContentViewModel.shouldPublishAV1TranscodeCompletion(
+                taskIsCancelled: false,
+                isTranscodingInProgress: true
+            )
+        )
+        #expect(
+            !ContentViewModel.shouldPublishAV1TranscodeCompletion(
+                taskIsCancelled: true,
+                isTranscodingInProgress: true
+            )
+        )
+        #expect(
+            !ContentViewModel.shouldPublishAV1TranscodeCompletion(
+                taskIsCancelled: false,
+                isTranscodingInProgress: false
+            )
+        )
+    }
 }

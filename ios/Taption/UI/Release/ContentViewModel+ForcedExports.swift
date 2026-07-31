@@ -468,12 +468,17 @@ extension ContentViewModel {
     }
 
     func copyForcedPreparedExportIfNeeded(sourceURL: URL, operation: SubtitleVideoExportProgressOperation) {
-        guard let rawPath = ProcessInfo.processInfo.environment["AISS_FORCE_EXPORT_COPY_PATH"],
-              !rawPath.isEmpty else {
+        #if DEBUG
+        let betaDeviceTestURL = betaDeviceTestForcedExportCopyURL
+        #else
+        let betaDeviceTestURL: URL? = nil
+        #endif
+        let environmentURL = ProcessInfo.processInfo.environment["AISS_FORCE_EXPORT_COPY_PATH"]
+            .flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0) }
+        guard let destinationURL = betaDeviceTestURL ?? environmentURL else {
             return
         }
 
-        let destinationURL = URL(fileURLWithPath: rawPath)
         do {
             let parentURL = destinationURL.deletingLastPathComponent()
             try FileManager.default.createDirectory(at: parentURL, withIntermediateDirectories: true)

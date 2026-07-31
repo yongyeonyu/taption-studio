@@ -89,7 +89,8 @@ nonisolated enum TestConsoleCatalog {
         .codecTranscodeCancel,
         .previewProxy,
         .av1Route,
-        .av1CancelCleanup
+        .av1CancelCleanup,
+        .burnedSubtitleExport
     ]
 
     /// The descriptor for a plan, or nil if the plan is not catalogued (which
@@ -292,6 +293,14 @@ nonisolated enum TestConsoleCatalog {
             summary: "Cancel an AV1 transcode and verify the intermediate artifacts are cleaned up.",
             group: .media,
             usesPhotos: false,
+            requiresStagedMedia: true
+        ),
+        PlanItem(
+            plan: .burnedSubtitleExport,
+            title: "Burned subtitle export",
+            summary: "Render styled subtitles into staged video, preserve audio and metadata, then verify cancellation cleanup.",
+            group: .media,
+            usesPhotos: true,
             requiresStagedMedia: true
         )
     ]
