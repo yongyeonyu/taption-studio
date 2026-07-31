@@ -449,8 +449,8 @@
 "Ruler, Playhead and Segment Stack" = "룰러·플레이헤드·세그먼트 뭉치";
 "helpTopicsTitle" = "주제";
 "Topics" = "주제";
-"helpTouchWidgetSlide1" = "터치 위젯 — 위를 드래그하면 플레이헤드가 움직입니다. 자체 중앙 정렬 뷰포트를 쓰기 때문에 짧게 끌어도 타임라인 전체를 오갑니다. 두 손가락 제스처로 자르고 합치며, 두 손가락 더블 탭은 플레이헤드 위치의 타이밍을 적용합니다.";
-"Touch widget — drag anywhere on it to move the playhead. It keeps its own centered viewport, so a short drag covers the whole timeline. Two-finger gestures slice and merge, and a two-finger double tap applies the timing at the playhead." = "터치 위젯 — 위를 드래그하면 플레이헤드가 움직입니다. 자체 중앙 정렬 뷰포트를 쓰기 때문에 짧게 끌어도 타임라인 전체를 오갑니다. 두 손가락 제스처로 자르고 합치며, 두 손가락 더블 탭은 플레이헤드 위치의 타이밍을 적용합니다.";
+"helpTouchWidgetSlide1" = "터치 위젯 — 위를 드래그하면 플레이헤드가 움직입니다. 자체 중앙 정렬 뷰포트를 쓰기 때문에 짧게 끌어도 타임라인 전체를 오갑니다. 한 손가락 더블 탭은 마커 및 메모를 엽니다. 두 손가락 제스처로 자르고 합치며, 두 손가락 더블 탭은 플레이헤드 위치의 타이밍을 적용합니다.";
+"Touch widget — drag anywhere on it to move the playhead. It keeps its own centered viewport, so a short drag covers the whole timeline. A one-finger double tap opens Marker & Memo. Two-finger gestures slice and merge, and a two-finger double tap applies the timing at the playhead." = "터치 위젯 — 위를 드래그하면 플레이헤드가 움직입니다. 자체 중앙 정렬 뷰포트를 쓰기 때문에 짧게 끌어도 타임라인 전체를 오갑니다. 한 손가락 더블 탭은 마커 및 메모를 엽니다. 두 손가락 제스처로 자르고 합치며, 두 손가락 더블 탭은 플레이헤드 위치의 타이밍을 적용합니다.";
 "helpTouchWidgetSlide2" = "메인 재생 메뉴 — 재생·일시정지와 이동 버튼이 있는 줄입니다. 설정에서 터치 위젯의 위나 아래로 옮길 수 있습니다.";
 "Main playback menu — the transport row with play/pause and the jump controls. Settings can place it above or below the touch widget." = "메인 재생 메뉴 — 재생·일시정지와 이동 버튼이 있는 줄입니다. 설정에서 터치 위젯의 위나 아래로 옮길 수 있습니다.";
 "helpTouchWidgetSlide3" = "스페셜 버튼 — 제어 열에 있는, 기능을 지정할 수 있는 버튼 묶음입니다. 설정에서 이 열 전체를 반대쪽으로 옮길 수 있으며, 이 ? 아이콘은 항상 그 반대쪽 아래 모서리로 이동합니다.";
@@ -1892,8 +1892,8 @@
 "Waveform" = "파형";
 "timelineTrackpadFrameDetentHint" = "길게 누른 뒤 밀면 걸림 한 번에 한 프레임씩 이동합니다";
 "Press and hold, then drag to step one frame per detent" = "길게 누른 뒤 밀면 걸림 한 번에 한 프레임씩 이동합니다";
-"timelineTrackpadHint" = "한 손가락으로 이동, 두 번 탭으로 선택한 자막 편집, 길게 눌러 재생헤드 이동 활성화, 오므려서 확대/축소";
-"One finger pans, double tap edits the selected subtitle, press and hold to arm playhead movement, or pinch zoom" = "한 손가락으로 이동, 두 번 탭으로 선택한 자막 편집, 길게 눌러 재생헤드 이동 활성화, 오므려서 확대/축소";
+"timelineTrackpadHint" = "한 손가락으로 이동, 두 번 탭으로 마커 및 메모 열기, 길게 눌러 재생헤드 이동 활성화, 오므려서 확대/축소";
+"One finger pans, double tap opens Marker & Memo, press and hold to arm playhead movement, or pinch zoom" = "한 손가락으로 이동, 두 번 탭으로 마커 및 메모 열기, 길게 눌러 재생헤드 이동 활성화, 오므려서 확대/축소";
 "timelineTrackpadPlayheadLockedHint" = "재생헤드 이동이 활성화되었습니다. 끌어서 재생헤드를 옮기세요. 확대/축소는 일시 중지됨";
 "Playhead move armed. Drag to move the playhead. Pinch zoom paused" = "재생헤드 이동이 활성화되었습니다. 끌어서 재생헤드를 옮기세요. 확대/축소는 일시 중지됨";
 "timelineTrackpadSegmentLoopStartedMessage" = "선택한 자막 반복을 시작했습니다.";

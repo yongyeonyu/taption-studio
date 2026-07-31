@@ -471,8 +471,8 @@
 "Ruler, Playhead and Segment Stack" = "Ruler, Playhead and Segment Stack";
 "helpTopicsTitle" = "Topics";
 "Topics" = "Topics";
-"helpTouchWidgetSlide1" = "Touch widget — drag anywhere on it to move the playhead. It keeps its own centered viewport, so a short drag covers the whole timeline. Two-finger gestures slice and merge, and a two-finger double tap applies the timing at the playhead.";
-"Touch widget — drag anywhere on it to move the playhead. It keeps its own centered viewport, so a short drag covers the whole timeline. Two-finger gestures slice and merge, and a two-finger double tap applies the timing at the playhead." = "Touch widget — drag anywhere on it to move the playhead. It keeps its own centered viewport, so a short drag covers the whole timeline. Two-finger gestures slice and merge, and a two-finger double tap applies the timing at the playhead.";
+"helpTouchWidgetSlide1" = "Touch widget — drag anywhere on it to move the playhead. It keeps its own centered viewport, so a short drag covers the whole timeline. A one-finger double tap opens Marker & Memo. Two-finger gestures slice and merge, and a two-finger double tap applies the timing at the playhead.";
+"Touch widget — drag anywhere on it to move the playhead. It keeps its own centered viewport, so a short drag covers the whole timeline. A one-finger double tap opens Marker & Memo. Two-finger gestures slice and merge, and a two-finger double tap applies the timing at the playhead." = "Touch widget — drag anywhere on it to move the playhead. It keeps its own centered viewport, so a short drag covers the whole timeline. A one-finger double tap opens Marker & Memo. Two-finger gestures slice and merge, and a two-finger double tap applies the timing at the playhead.";
 "helpTouchWidgetSlide2" = "Main playback menu — the transport row with play/pause and the jump controls. Settings can place it above or below the touch widget.";
 "Main playback menu — the transport row with play/pause and the jump controls. Settings can place it above or below the touch widget." = "Main playback menu — the transport row with play/pause and the jump controls. Settings can place it above or below the touch widget.";
 "helpTouchWidgetSlide3" = "Special buttons — the assignable button block in the control column. Settings flips the whole column to the other side, and this ? badge always moves to the opposite bottom corner.";
@@ -2071,8 +2071,8 @@
 "Waveform" = "Waveform";
 "timelineTrackpadFrameDetentHint" = "Press and hold, then drag to step one frame per detent";
 "Press and hold, then drag to step one frame per detent" = "Press and hold, then drag to step one frame per detent";
-"timelineTrackpadHint" = "One finger pans, double tap edits the selected subtitle, press and hold to arm playhead movement, or pinch zoom";
-"One finger pans, double tap edits the selected subtitle, press and hold to arm playhead movement, or pinch zoom" = "One finger pans, double tap edits the selected subtitle, press and hold to arm playhead movement, or pinch zoom";
+"timelineTrackpadHint" = "One finger pans, double tap opens Marker & Memo, press and hold to arm playhead movement, or pinch zoom";
+"One finger pans, double tap opens Marker & Memo, press and hold to arm playhead movement, or pinch zoom" = "One finger pans, double tap opens Marker & Memo, press and hold to arm playhead movement, or pinch zoom";
 "timelineTrackpadPlayheadLockedHint" = "Playhead move armed. Drag to move the playhead. Pinch zoom paused";
 "Playhead move armed. Drag to move the playhead. Pinch zoom paused" = "Playhead move armed. Drag to move the playhead. Pinch zoom paused";
 "timelineTrackpadSegmentLoopStartedMessage" = "Selected subtitle loop started.";

@@ -215,14 +215,16 @@ extension EditorCanvasView {
                 guard pendingSubtitleSplitDraft != nil else { return }
                 cancelSubtitleSplitPopup()
             },
-            // Owner (07-18, KEYBOARD_INPUT_SCENES.md): double-tap
-            // editing entry retired — pencil button / F2 only. While the split
-            // draft owns the touch widget, the same double tap confirms it.
+            // Owner: a completed one-finger double tap opens Marker & Memo.
+            // While a split draft owns the touch widget, the same gesture keeps
+            // its existing confirm meaning instead.
             onTrackpadDoubleTap: { _ in
-                guard pendingSubtitleSplitDraft != nil else { return }
-                confirmPendingSubtitleSplitFromKeyboard()
+                if pendingSubtitleSplitDraft != nil {
+                    confirmPendingSubtitleSplitFromKeyboard()
+                } else {
+                    presentPlayheadKnobActionPopup()
+                }
             },
-            onTrackpadLongPressMarkerMemo: presentPlayheadKnobActionPopup,
             onTrackpadTwoFingerSliceTriggered: requestTrackpadTwoFingerSlice,
             onTrackpadTwoFingerTapTriggered: requestTrackpadTabTiming,
             onTrackpadHistoryAction: { action in

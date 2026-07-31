@@ -376,7 +376,6 @@ struct TimelineInteractionCallbacks {
     let onTrackpadTouchShouldDismissEditing: () -> Bool
     let onTrackpadSingleTap: () -> Void
     let onTrackpadDoubleTap: (Int) -> Void
-    let onTrackpadLongPressMarkerMemo: () -> Void
     let onTrackpadTwoFingerSliceTriggered: () -> Void
     let onTrackpadTwoFingerTapTriggered: (String) -> Void
     let onTrackpadHistoryAction: (TimelineTrackpadHistoryAction) -> Bool

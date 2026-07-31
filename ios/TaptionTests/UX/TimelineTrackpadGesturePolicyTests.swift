@@ -454,13 +454,19 @@ struct TimelineTrackpadGesturePolicyTests {
         ))
     }
 
-    @Test func markerMemoHoldKeepsASeparateStationaryTolerance() {
-        #expect(TimelineTrackpadGesturePolicy.markerMemoLongPressDelay == 0.55)
-        #expect(TimelineTrackpadGesturePolicy.markerMemoLongPressMaximumDistance == 10)
-        #expect(
-            TimelineTrackpadGesturePolicy.markerMemoLongPressDelay
-                > TimelineTrackpadGesturePolicy.singleFingerPlayheadHoldDelay
-        )
+    @Test func simpleDoubleTapActionRequiresReleaseWithoutShuttle() {
+        #expect(TimelineTrackpadGesturePolicy.completesSingleFingerDoubleTapAction(
+            recognizesTap: true,
+            didEngageShuttle: false
+        ))
+        #expect(!TimelineTrackpadGesturePolicy.completesSingleFingerDoubleTapAction(
+            recognizesTap: false,
+            didEngageShuttle: false
+        ))
+        #expect(!TimelineTrackpadGesturePolicy.completesSingleFingerDoubleTapAction(
+            recognizesTap: true,
+            didEngageShuttle: true
+        ))
     }
 
     @Test func modestTwoFingerScaleChangeNowStartsPinchSooner() {

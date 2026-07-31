@@ -32,7 +32,6 @@ struct TimelineTrackpadView: View {
     let onSubtitleSplitDividerFrameChanged: (Int, Bool) -> Void
     let onTrackpadSingleTap: () -> Void
     let onTrackpadDoubleTap: (Int) -> Void
-    let onTrackpadLongPressMarkerMemo: () -> Void
     let onTrackpadTwoFingerTapTriggered: (String) -> Void
     let onTrackpadHistoryAction: (TimelineTrackpadHistoryAction) -> Bool
     let onTwoFingerSliceTriggered: () -> Void
@@ -150,10 +149,6 @@ struct TimelineTrackpadView: View {
                                 surface: .widgetPlayheadDrag
                             )
                         )
-                    },
-                    allowsMarkerMemoLongPress: interactionState == .idle,
-                    onLongPress: {
-                        onTrackpadLongPressMarkerMemo()
                     },
                     onShuttleBegan: {
                         beginShuttle(totalFrames: resolvedTotalFrames)
@@ -409,8 +404,8 @@ struct TimelineTrackpadView: View {
         )
     }
 
-    /// Shuttle engagement. The double-tap seek that started this sequence has
-    /// already run; this only claims the held tail.
+    /// Shuttle engagement claims the held tail of a double tap. A completed
+    /// shuttle suppresses the Marker & Memo action that a simple release owns.
     ///
     /// `onUserNavigationStarted()` is the same entry the pan and precise-scrub
     /// paths use and is what pauses playback, so the shuttle cannot leave a
@@ -675,7 +670,7 @@ struct TimelineTrackpadView: View {
         // Owner 668: "정밀모드에서도 설정에 트랙패드 반대방향이면 거기에 맞춰서
         // 방향 반전해줘". The precise scrub used to derive its translation from
         // `viewportX`, whose `isInverted` argument is ignored (it is a position
-        // map, and the double-tap seek depends on that), so this mode ran
+        // map, and the double-tap marker action depends on that), so this mode ran
         // OPPOSITE to panning whenever the setting was on — which is the
         // default. It now consumes the exact same signed translation function
         // as `navigateTrackpadLikeGlobalCanvas`, so the two can never split

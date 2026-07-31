@@ -528,7 +528,7 @@ struct TrackpadShuttleAudioAndKnobShapeTests {
             #expect(body.contains("TimelineTrackpadPanDirection.viewportDelta("))
             #expect(body.contains("isInverted: editorInterfaceSettings.invertsTrackpadDirection"))
         }
-        // The position map that the double-tap seek depends on is untouched by
+        // The position map that the double-tap marker action depends on is untouched by
         // this change (its `isInverted` argument has always been ignored).
         #expect(!scrub.contains("TimelineTrackpadPanDirection.viewportX("))
     }

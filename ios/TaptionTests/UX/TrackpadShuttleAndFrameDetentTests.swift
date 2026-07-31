@@ -8,7 +8,7 @@ import Testing
 ///
 /// The first five suites are TRIPWIRES. The shuttle claims a previously
 /// discarded gesture tail on a surface that already owns pan, precise scrub,
-/// double-tap seek, slice, pinch and the window-level undo/redo taps. If any of
+/// double-tap Marker & Memo, slice, pinch and the window-level undo/redo taps. If any of
 /// those arbitration constants move, these fail before the behaviour ships.
 struct TrackpadShuttleAndFrameDetentTests {
 
@@ -75,9 +75,9 @@ struct TrackpadShuttleAndFrameDetentTests {
         )
     }
 
-    // MARK: - Invariant 3: double-tap seek still works
+    // MARK: - Invariant 3: double-tap Marker & Memo still works
 
-    @Test func doubleTapSeekSurvivesTheShuttle() {
+    @Test func doubleTapMarkerMemoSurvivesTheShuttle() {
         #expect(TimelineTrackpadGesturePolicy.doubleTapInterval == 0.35)
         #expect(TimelineTrackpadGesturePolicy.doubleTapMaximumDistance == 24)
         #expect(TimelineTrackpadGesturePolicy.allowsDoubleTap(
@@ -158,25 +158,27 @@ struct TrackpadShuttleAndFrameDetentTests {
         #expect(factory.contains("return onRedoSubtitleEdit()"))
     }
 
-    @Test func stationaryTrackpadHoldUsesTheExistingPlayheadMarkerPopup() throws {
+    @Test func completedTrackpadDoubleTapUsesTheExistingPlayheadMarkerPopup() throws {
         let surface = try Self.sourceText("Taption/UI/Release/TimelineTrackpadTouchSurface.swift")
-        #expect(surface.contains("scheduleSingleFingerMarkerHold()"))
-        #expect(surface.contains("onLongPress()"))
-        #expect(surface.contains("suppressedTouchSequence = .longPress"))
+        #expect(!surface.contains("scheduleSingleFingerMarkerHold"))
+        #expect(!surface.contains("onLongPress"))
+        #expect(!surface.contains("case longPress"))
+        #expect(surface.contains("completesSingleFingerDoubleTapAction("))
+        #expect(surface.contains("didDoubleTapShuttleEngage"))
+        #expect(surface.contains("onDoubleTap(actionLocation)"))
 
-        let trackpad = try Self.sourceText("Taption/UI/Release/TimelineTrackpadView.swift")
-        #expect(trackpad.contains("allowsMarkerMemoLongPress: interactionState == .idle"))
-        #expect(trackpad.contains("onTrackpadLongPressMarkerMemo()"))
         let factory = try Self.sourceText("Taption/UI/Release/EditorCanvasView+TimelineContextFactory.swift")
-        #expect(factory.contains("onTrackpadLongPressMarkerMemo: presentPlayheadKnobActionPopup"))
+        #expect(factory.contains("if pendingSubtitleSplitDraft != nil"))
+        #expect(factory.contains("confirmPendingSubtitleSplitFromKeyboard()"))
+        #expect(factory.contains("presentPlayheadKnobActionPopup()"))
     }
 
     @Test func aSlippedDoubleTapDoesNotEngageTheShuttle() {
         // The whole risk of this entry point: the finger drifts a little at the
-        // end of a seek. Everything inside the double tap's own 24pt tolerance
-        // must stay a plain seek.
+        // end of a tap. Everything inside the double tap's own 24pt tolerance
+        // must stay a simple Marker & Memo action.
         // The dead zone is DERIVED from the double-tap recognizer's own
-        // positional tolerance, so a drift the seek already accepted as "the
+        // positional tolerance, so a drift the tap already accepted as "the
         // same spot" can never also mean "shuttle".
         #expect(
             TrackpadShuttleGesturePolicy.engagementDeadZone

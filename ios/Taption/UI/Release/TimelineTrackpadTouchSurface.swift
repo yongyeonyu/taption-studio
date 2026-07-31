@@ -17,10 +17,9 @@ struct TimelineTrackpadTouchSurface: UIViewRepresentable {
     let onPanEnded: (CGFloat, CGPoint) -> Void
     let onSingleTap: (CGPoint) -> Void
     let onDoubleTap: (CGPoint) -> Void
-    let allowsMarkerMemoLongPress: Bool
-    let onLongPress: () -> Void
-    /// Shuttle claims ONLY the tail of a double tap that never lifted; the
-    /// double-tap seek above still fires first and unchanged.
+    /// Shuttle claims the held-and-dragged tail of a double tap. A simple
+    /// double tap fires `onDoubleTap` only when the second finger lifts, so it
+    /// can open Marker & Memo without racing the shuttle.
     var onShuttleBegan: () -> Void = {}
     var onShuttleChanged: (CGFloat) -> Void = { _ in }
     var onShuttleEnded: () -> Void = {}
@@ -66,8 +65,6 @@ struct TimelineTrackpadTouchSurface: UIViewRepresentable {
         view.onPanEnded = onPanEnded
         view.onSingleTap = onSingleTap
         view.onDoubleTap = onDoubleTap
-        view.allowsMarkerMemoLongPress = allowsMarkerMemoLongPress
-        view.onLongPress = onLongPress
         view.onShuttleBegan = onShuttleBegan
         view.onShuttleChanged = onShuttleChanged
         view.onShuttleEnded = onShuttleEnded
@@ -114,7 +111,6 @@ final class TimelineTrackpadUIView: UIView {
         case none
         case doubleTap
         case editingDismiss
-        case longPress
         // A resting palm arrives as several `.direct` touches, which this
         // surface's count-based branching reads as a deliberate two-finger
         // slice. Latching the sequence keeps it out of every mode.
@@ -175,8 +171,6 @@ final class TimelineTrackpadUIView: UIView {
     var onPanEnded: (CGFloat, CGPoint) -> Void = { _, _ in }
     var onSingleTap: (CGPoint) -> Void = { _ in }
     var onDoubleTap: (CGPoint) -> Void = { _ in }
-    var allowsMarkerMemoLongPress = true
-    var onLongPress: () -> Void = {}
     var onShuttleBegan: () -> Void = {}
     var onShuttleChanged: (CGFloat) -> Void = { _ in }
     var onShuttleEnded: () -> Void = {}
@@ -208,7 +202,6 @@ final class TimelineTrackpadUIView: UIView {
     private var twoFingerStartTimestamp: CFTimeInterval = 0
     private var singleFingerStartTimestamp: CFTimeInterval = 0
     private var singleFingerPlayheadHoldWorkItem: DispatchWorkItem?
-    private var singleFingerMarkerHoldWorkItem: DispatchWorkItem?
     private var lastPlayheadDragLocation: CGPoint = .zero
     private var didEmitPlayheadDragChange = false
     private var isPlayheadMovementModeActive = false
@@ -253,9 +246,11 @@ final class TimelineTrackpadUIView: UIView {
     private var measuredSingleFingerDecisionPoints: [CGPoint] = []
     private var projectedTwoFingerVisualSample: TwoFingerTouchSample?
     private var lastAutomationTwoFingerSliceReplayToken = 0
-    /// X of the double tap that latched `SuppressedTouchSequence.doubleTap`.
-    /// `nil` whenever no held double tap is in flight.
+    /// State of the second tap while it arbitrates a simple Marker & Memo
+    /// action against a held horizontal shuttle.
     private var shuttleAnchorX: CGFloat?
+    private var doubleTapActionLocation: CGPoint?
+    private var didDoubleTapShuttleEngage = false
     private var isShuttleActive = false
 
     override init(frame: CGRect) {
@@ -270,7 +265,6 @@ final class TimelineTrackpadUIView: UIView {
 
     deinit {
         singleFingerPlayheadHoldWorkItem?.cancel()
-        singleFingerMarkerHoldWorkItem?.cancel()
         pendingSingleTapWorkItem?.cancel()
         pendingTwoFingerUndoWorkItem?.cancel()
         BackgroundAnalysisInteractionGate.shared.setActive(
@@ -541,10 +535,9 @@ final class TimelineTrackpadUIView: UIView {
     }
 
     override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
-        // A double tap whose finger never lifted is the ONLY free single-finger
-        // slot on this surface: the seek already fired on touch-down and every
-        // event after it used to be discarded here. Claim that tail for the
-        // shuttle, and nothing else about the latch changes.
+        // A double tap whose second finger remains down reserves its horizontal
+        // tail for the shuttle. The simple Marker & Memo action waits for release
+        // and is suppressed if this tail crosses the shuttle dead zone.
         if suppressedTouchSequence == .doubleTap {
             handleShuttleMove(touches)
             return
@@ -634,14 +627,12 @@ final class TimelineTrackpadUIView: UIView {
         didEmitPlayheadDragChange = false
         logTouchMode("single_finger_pending")
         scheduleSingleFingerPlayheadHoldLock()
-        scheduleSingleFingerMarkerHold()
     }
 
     private func ensurePanMode() {
         guard mode != .pan else { return }
         finishCurrentMode()
         cancelSingleFingerPlayheadHoldLock()
-        cancelSingleFingerMarkerHold()
         mode = .pan
         resetStartPoints()
         lastPanTranslationX = 0
@@ -655,7 +646,6 @@ final class TimelineTrackpadUIView: UIView {
         guard mode != .pinch else { return }
         finishCurrentMode()
         cancelSingleFingerPlayheadHoldLock()
-        cancelSingleFingerMarkerHold()
         multiFingerTapRemainsEligible = false
         clearTwoFingerDoubleTapCandidate()
         mode = .pinch
@@ -672,7 +662,6 @@ final class TimelineTrackpadUIView: UIView {
     private func ensureTwoFingerPendingMode() {
         guard mode != .twoFingerPending else { return }
         finishCurrentMode()
-        cancelSingleFingerMarkerHold()
         TimelineTrackpadGestureSuppression
             .suppressHistoryForTrackpadMultiTouchSession()
         mode = .twoFingerPending
@@ -724,7 +713,6 @@ final class TimelineTrackpadUIView: UIView {
             return
         }
         cancelSingleFingerPlayheadHoldLock()
-        cancelSingleFingerMarkerHold()
         mode = .pan
         // Keep only the overflow beyond the dead zone so drag starts immediately
         // without snapping backward on the next move event.
@@ -767,7 +755,6 @@ final class TimelineTrackpadUIView: UIView {
     private func handleSingleFingerMove() {
         switch mode {
         case .pan:
-            cancelSingleFingerMarkerHold()
             let translation = resolvedPanVisualTranslationX()
             lastPanTranslationX = translation
             lastPanLocation = currentSingleFingerVisualPoint() ?? lastPanLocation
@@ -781,11 +768,6 @@ final class TimelineTrackpadUIView: UIView {
             recordVisualDragCallback()
         case .singleFingerPlayheadDrag:
             guard let point = currentSingleFingerVisualPoint() else { return }
-            if currentSingleFingerTravelDistanceSquared()
-                > TimelineTrackpadGesturePolicy.markerMemoLongPressMaximumDistance
-                    * TimelineTrackpadGesturePolicy.markerMemoLongPressMaximumDistance {
-                cancelSingleFingerMarkerHold()
-            }
             lastPlayheadDragLocation = point
             didEmitPlayheadDragChange = true
             logFirstPreviewLatencyIfNeeded(kind: "playhead_drag_changed")
@@ -919,7 +901,10 @@ final class TimelineTrackpadUIView: UIView {
         // terminal tapCount fallback, otherwise the same double tap can fire
         // once on touch-down and again on touch-up.
         if suppressedTouchSequence != .none {
-            finishSuppressedTap(editingTouches)
+            finishSuppressedTap(
+                editingTouches,
+                recognizesTap: recognizesTap
+            )
             logTouchInput(phase: phase, touches: editingTouches, event: event, flush: true)
             return
         }
@@ -994,12 +979,13 @@ final class TimelineTrackpadUIView: UIView {
         if isDoubleTap {
             cancelPendingSingleTapCandidate()
             finishCurrentMode()
-            // Anchor first, then seek. The seek callback is the shipped
-            // behaviour and must not observe any shuttle state.
+            // Latch the second tap but do not publish its action until release.
+            // A held horizontal drag may still claim the tail as a shuttle.
             shuttleAnchorX = location.x
+            doubleTapActionLocation = location
+            didDoubleTapShuttleEngage = false
             isShuttleActive = false
-            onDoubleTap(location)
-            logTouchMode("double_tap", flush: true)
+            logTouchMode("double_tap_began", flush: true)
         }
         return isDoubleTap
     }
@@ -1008,7 +994,7 @@ final class TimelineTrackpadUIView: UIView {
     ///
     /// Engagement is deliberately conservative: below
     /// `TrackpadShuttleGesturePolicy.engagementDeadZone` the sequence behaves
-    /// exactly as it shipped (a seek and nothing more), so an involuntary slip
+    /// as a simple Marker & Memo action, so an involuntary slip
     /// at the end of a tap cannot start moving the timeline.
     private func handleShuttleMove(_ touches: Set<UITouch>) {
         guard let shuttleAnchorX else { return }
@@ -1027,6 +1013,7 @@ final class TimelineTrackpadUIView: UIView {
                 return
             }
             isShuttleActive = true
+            didDoubleTapShuttleEngage = true
             logTouchMode("shuttle", flush: true)
             onShuttleBegan()
         }
@@ -1043,7 +1030,16 @@ final class TimelineTrackpadUIView: UIView {
         onShuttleEnded()
     }
 
-    private func finishSuppressedTap(_ touches: Set<UITouch>) {
+    private func finishSuppressedTap(
+        _ touches: Set<UITouch>,
+        recognizesTap: Bool
+    ) {
+        let shouldPerformDoubleTapAction = suppressedTouchSequence == .doubleTap
+            && TimelineTrackpadGesturePolicy.completesSingleFingerDoubleTapAction(
+                recognizesTap: recognizesTap,
+                didEngageShuttle: didDoubleTapShuttleEngage
+            )
+        let actionLocation = doubleTapActionLocation
         endShuttleIfNeeded()
         cancelPendingSingleTapCandidate()
         for touch in touches {
@@ -1061,12 +1057,19 @@ final class TimelineTrackpadUIView: UIView {
             resetCurrentMultiFingerTapTracking()
         }
         cancelSingleFingerPlayheadHoldLock()
-        cancelSingleFingerMarkerHold()
         suppressedTouchSequence = .none
         mode = .none
         lastPanTranslationX = 0
         lastPinchMagnification = 1
         setPlayheadMovementModeActive(false)
+        doubleTapActionLocation = nil
+        didDoubleTapShuttleEngage = false
+        if shouldPerformDoubleTapAction, let actionLocation {
+            TimelineTrackpadAutomationProofContext.withPhysicalUITouchCallback {
+                onDoubleTap(actionLocation)
+            }
+            logTouchMode("double_tap", flush: true)
+        }
     }
 
     private func handleSystemDoubleTap(_ touches: Set<UITouch>, currentTime: CFTimeInterval) -> Bool {
@@ -1094,7 +1097,6 @@ final class TimelineTrackpadUIView: UIView {
         }
         refreshTouchPoints()
         cancelSingleFingerPlayheadHoldLock()
-        cancelSingleFingerMarkerHold()
         suppressedTouchSequence = .none
         mode = .none
         lastPanTranslationX = 0
@@ -1106,7 +1108,10 @@ final class TimelineTrackpadUIView: UIView {
             for: .scrub,
             source: backgroundAnalysisInteractionGateSource
         )
-        onDoubleTap(location)
+        TimelineTrackpadAutomationProofContext.withPhysicalUITouchCallback {
+            onDoubleTap(location)
+        }
+        logTouchMode("double_tap", flush: true)
         return true
     }
 
@@ -1158,7 +1163,6 @@ final class TimelineTrackpadUIView: UIView {
     private func finishCurrentMode() {
         switch mode {
         case .pan:
-            cancelSingleFingerMarkerHold()
             let actualTranslation = resolvedPanTranslationX()
             let actualLocation = currentSingleTouchPoint() ?? lastPanLocation
             lastPanTranslationX = actualTranslation
@@ -1172,7 +1176,6 @@ final class TimelineTrackpadUIView: UIView {
             recordModelCommitCallback()
             panTranslationCarryoverX = 0
         case .singleFingerPlayheadDrag:
-            cancelSingleFingerMarkerHold()
             if didEmitPlayheadDragChange {
                 let actualLocation = currentSingleTouchPoint() ?? lastPlayheadDragLocation
                 lastPlayheadDragLocation = actualLocation
@@ -1203,7 +1206,6 @@ final class TimelineTrackpadUIView: UIView {
             setPlayheadMovementModeActive(false)
         case .singleFingerPending:
             cancelSingleFingerPlayheadHoldLock()
-            cancelSingleFingerMarkerHold()
             setPlayheadMovementModeActive(false)
         case .twoFingerPending:
             resetTwoFingerSliceVisualOffset()
@@ -1368,57 +1370,9 @@ final class TimelineTrackpadUIView: UIView {
         )
     }
 
-    /// A stationary hold opens the same marker action as the timeline knob.
-    /// The existing 0.18 s precise-scrub lock remains: movement keeps precise
-    /// scrub, while staying inside the knob's 10 pt tolerance until 0.55 s
-    /// claims the marker action.
-    private func scheduleSingleFingerMarkerHold() {
-        cancelSingleFingerMarkerHold()
-        guard allowsMarkerMemoLongPress else { return }
-        let workItem = DispatchWorkItem { [weak self] in
-            guard let self,
-                  self.activeTouches.count == 1,
-                  self.mode == .singleFingerPending
-                    || self.mode == .singleFingerPlayheadDrag,
-                  self.currentSingleFingerTravelDistanceSquared()
-                    <= TimelineTrackpadGesturePolicy.markerMemoLongPressMaximumDistance
-                        * TimelineTrackpadGesturePolicy.markerMemoLongPressMaximumDistance else {
-                return
-            }
-            self.singleFingerMarkerHoldWorkItem = nil
-            self.cancelPendingSingleTapCandidate()
-            self.cancelSingleFingerPlayheadHoldLock()
-            if self.mode == .singleFingerPlayheadDrag {
-                let location = self.currentSingleTouchPoint() ?? self.lastPlayheadDragLocation
-                self.onPlayheadDragEnded(location)
-                if self.didEmitPlayheadDragChange {
-                    self.recordModelCommitCallback()
-                }
-            }
-            self.didEmitPlayheadDragChange = false
-            self.setPlayheadMovementModeActive(false)
-            self.mode = .none
-            self.suppressedTouchSequence = .longPress
-            TimelineTrackpadAutomationProofContext.withPhysicalUITouchCallback {
-                self.onLongPress()
-            }
-            self.logTouchMode("marker_memo_long_press", flush: true)
-        }
-        singleFingerMarkerHoldWorkItem = workItem
-        DispatchQueue.main.asyncAfter(
-            deadline: .now() + TimelineTrackpadGesturePolicy.markerMemoLongPressDelay,
-            execute: workItem
-        )
-    }
-
     private func cancelSingleFingerPlayheadHoldLock() {
         singleFingerPlayheadHoldWorkItem?.cancel()
         singleFingerPlayheadHoldWorkItem = nil
-    }
-
-    private func cancelSingleFingerMarkerHold() {
-        singleFingerMarkerHoldWorkItem?.cancel()
-        singleFingerMarkerHoldWorkItem = nil
     }
 
     private func clearTwoFingerDoubleTapCandidate() {

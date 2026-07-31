@@ -116,8 +116,6 @@ nonisolated enum TimelineTrackpadGesturePolicy {
     static let twoFingerTapMaximumDuration: TimeInterval = 0.30
     static let twoFingerTapMaximumCentroidTravel: CGFloat = 10
     static let twoFingerTapMaximumDistanceDelta: CGFloat = 8
-    static let markerMemoLongPressDelay: TimeInterval = 0.55
-    static let markerMemoLongPressMaximumDistance: CGFloat = 10
     static let postMultiTouchDoubleTapSuppressionWindow: TimeInterval = 0.32
     static let singleFingerPanHighVelocityThreshold: CGFloat = 24
     static let singleFingerPlayheadHoldDeadZone: CGFloat = 12
@@ -128,6 +126,15 @@ nonisolated enum TimelineTrackpadGesturePolicy {
     static let doubleTapInterval: TimeInterval = 0.35
     static let doubleTapMaximumDistance: CGFloat = 24
     static let trackpadFocusCommandMinimumFrameDelta = 2
+
+    /// A simple one-finger double tap opens Marker & Memo on release. A
+    /// cancelled sequence or a held horizontal shuttle owns no marker action.
+    static func completesSingleFingerDoubleTapAction(
+        recognizesTap: Bool,
+        didEngageShuttle: Bool
+    ) -> Bool {
+        recognizesTap && !didEngageShuttle
+    }
 
     static func historyAction(forTapTouchCount touchCount: Int) -> TimelineTrackpadHistoryAction? {
         switch touchCount {

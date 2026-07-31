@@ -30,7 +30,6 @@ struct TimelineLandscapeEditingTouchpadFrameView: View {
                     onSubtitleSplitDividerFrameChanged: callbacks.onSubtitleSplitDividerScrubToFrame,
                     onTrackpadSingleTap: callbacks.onTrackpadSingleTap,
                     onTrackpadDoubleTap: callbacks.onTrackpadDoubleTap,
-                    onTrackpadLongPressMarkerMemo: callbacks.onTrackpadLongPressMarkerMemo,
                     onTrackpadTwoFingerTapTriggered: callbacks.onTrackpadTwoFingerTapTriggered,
                     onTrackpadHistoryAction: callbacks.onTrackpadHistoryAction,
                     onTwoFingerSliceTriggered: {

@@ -572,7 +572,6 @@ struct SubtitleSegmentsPanelView: View {
                     dismissPortraitEditingForTouchpadInput()
                     callbacks.onTrackpadDoubleTap(frame)
                 },
-                onTrackpadLongPressMarkerMemo: callbacks.onTrackpadLongPressMarkerMemo,
                 onTrackpadTwoFingerTapTriggered: callbacks.onTrackpadTwoFingerTapTriggered,
                 onTrackpadHistoryAction: callbacks.onTrackpadHistoryAction,
                 onTwoFingerSliceTriggered: {

@@ -1136,9 +1136,9 @@
     },
     {
       "variable": "timelineTrackpadHint",
-      "source": "One finger pans, double tap edits the selected subtitle, press and hold to arm playhead movement, or pinch zoom",
-      "eng": "One finger pans, double tap edits the selected subtitle, press and hold to arm playhead movement, or pinch zoom",
-      "kor": "한 손가락으로 이동, 두 번 탭으로 선택한 자막 편집, 길게 눌러 재생헤드 이동 활성화, 오므려서 확대/축소",
+      "source": "One finger pans, double tap opens Marker & Memo, press and hold to arm playhead movement, or pinch zoom",
+      "eng": "One finger pans, double tap opens Marker & Memo, press and hold to arm playhead movement, or pinch zoom",
+      "kor": "한 손가락으로 이동, 두 번 탭으로 마커 및 메모 열기, 길게 눌러 재생헤드 이동 활성화, 오므려서 확대/축소",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",
