@@ -1071,6 +1071,9 @@ struct TimelineViewportCanvas<Content: View>: View {
     let spineSegments: [TimelineSnapshot.Segment]
     let spineClips: [TimelineSnapshot.Clip]
     let spineDocumentVersion: UInt64
+    let spineCommittedSubtitleRevision: Int?
+    let committedSubtitlePresentationCoordinator:
+        SubtitleTimelineCommittedPresentationCoordinator?
     let spineSegmentSurface: TimelineSegmentSurfaceLayerConfig?
     let spineClipSurface: TimelineClipSurfaceLayerConfig?
     /// Persistent Metal waveform presentation. It receives the same immutable
@@ -1143,6 +1146,9 @@ struct TimelineViewportCanvas<Content: View>: View {
         spineSegments: [TimelineSnapshot.Segment] = [],
         spineClips: [TimelineSnapshot.Clip] = [],
         spineDocumentVersion: UInt64 = 0,
+        spineCommittedSubtitleRevision: Int? = nil,
+        committedSubtitlePresentationCoordinator:
+            SubtitleTimelineCommittedPresentationCoordinator? = nil,
         spineSegmentSurface: TimelineSegmentSurfaceLayerConfig? = nil,
         spineClipSurface: TimelineClipSurfaceLayerConfig? = nil,
         spineWaveformSurface:
@@ -1190,6 +1196,9 @@ struct TimelineViewportCanvas<Content: View>: View {
         self.spineSegments = spineSegments
         self.spineClips = spineClips
         self.spineDocumentVersion = spineDocumentVersion
+        self.spineCommittedSubtitleRevision = spineCommittedSubtitleRevision
+        self.committedSubtitlePresentationCoordinator =
+            committedSubtitlePresentationCoordinator
         self.spineSegmentSurface = spineSegmentSurface
         self.spineClipSurface = spineClipSurface
         self.spineWaveformSurface = spineWaveformSurface
@@ -1440,6 +1449,10 @@ struct TimelineViewportCanvas<Content: View>: View {
                         renderClock: spineRenderClock,
                         config: spineSegmentSurface,
                         initialSnapshot: makeSpineSnapshot(),
+                        initialCommittedSubtitleRevision:
+                            spineCommittedSubtitleRevision,
+                        committedSubtitlePresentationCoordinator:
+                            committedSubtitlePresentationCoordinator,
                         initialFrameInput: TimelineFrameInput(
                             playheadTime: videoState.currentTime,
                             playheadFrame: FrameClockSync.clampedFrame(

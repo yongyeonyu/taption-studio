@@ -1582,6 +1582,9 @@ struct SubtitleFrameTrackView: View, Equatable {
             playTimePublisher: context.playTimePublisher,
             spineSegments: spineSegments,
             spineDocumentVersion: spineSegmentVersion,
+            spineCommittedSubtitleRevision: context.subtitlesRevision,
+            committedSubtitlePresentationCoordinator:
+                context.committedSubtitlePresentationCoordinator,
             spineSegmentSurface: spineSegmentSurfaceConfig
         ) { layout, size in
             let segmentBlockHeight = EditorTextScaleMetrics.timelineSegmentBlockHeight(for: editorInterfaceSettings)

@@ -1,0 +1,130 @@
+import Foundation
+import Testing
+
+@testable import Taption
+
+@MainActor
+struct SubtitleCommittedPresentationCoordinatorTests {
+    private final class ProbeConsumer:
+        SubtitleTimelineCommittedPresentationConsumer {
+        var setterHasReturned = false
+        private(set) var appliedBeforeSetterReturn = true
+        private(set) var packets: [
+            SubtitleTimelineCommittedPresentationPacket
+        ] = []
+
+        func applyCommittedSubtitlePresentation(
+            _ packet: SubtitleTimelineCommittedPresentationPacket
+        ) -> SubtitleTimelineCommittedPresentationReceipt {
+            appliedBeforeSetterReturn =
+                appliedBeforeSetterReturn && !setterHasReturned
+            packets.append(packet)
+            return SubtitleTimelineCommittedPresentationReceipt(
+                applied: true,
+                revision: packet.revision,
+                elapsedMilliseconds: 0.01,
+                visibleNodeCount: packet.snapshot.segments.count
+            )
+        }
+    }
+
+    @Test func coordinatorPublishesEveryMountedConsumerInline() {
+        let coordinator = SubtitleTimelineCommittedPresentationCoordinator()
+        let first = ProbeConsumer()
+        let second = ProbeConsumer()
+        coordinator.register(first)
+        coordinator.register(second)
+        let segmentID = UUID()
+        let packet = SubtitleTimelineCommittedPresentationPacket(
+            revision: 7,
+            mutationID: "subtitle-r7",
+            mutationKind: "timing_only",
+            createdUptime: ProcessInfo.processInfo.systemUptime,
+            snapshot: TimelineSnapshot(
+                documentVersion: 7,
+                totalFrames: 300,
+                fps: 30,
+                segments: [
+                    .init(
+                        id: segmentID,
+                        startFrame: 30,
+                        endFrame: 90,
+                        isGap: false,
+                        text: "Immediate"
+                    )
+                ],
+                clips: []
+            )
+        )
+
+        let summary = coordinator.publish(packet)
+
+        #expect(summary.consumerCount == 2)
+        #expect(summary.appliedConsumerCount == 2)
+        #expect(summary.allMountedConsumersApplied)
+        #expect(first.packets.map(\.revision) == [7])
+        #expect(second.packets.map(\.revision) == [7])
+    }
+
+    @Test func modelRetimeMoveAndDeleteReachPresentationBeforeSetterReturns() {
+        let model = ContentViewModel(
+            previewMode: true,
+            automationLogger: { _, _ in }
+        )
+        let consumer = ProbeConsumer()
+        model.committedSubtitlePresentationCoordinator.register(consumer)
+        let original = model.subtitles
+        let targetID = original[0].id
+
+        var retimed = original
+        retimed[0] = original[0].updatingTiming(
+            start: original[0].start,
+            end: original[0].end + 0.5
+        )
+        consumer.setterHasReturned = false
+        model.subtitles = retimed
+        consumer.setterHasReturned = true
+        let retimePacket = try? #require(consumer.packets.last)
+        #expect(retimePacket?.revision == model.subtitleSourceRevision)
+        #expect(
+            retimePacket?.snapshot.segments.first(where: { $0.id == targetID })?
+                .endFrame
+                == FrameClockSync.frame(
+                    for: retimed[0].end,
+                    fps: model.canvasVideoState.normalizedFPS,
+                    mode: .ceil
+                )
+        )
+
+        var moved = retimed
+        moved[0] = retimed[0].updatingTiming(
+            start: retimed[0].start + 1,
+            end: retimed[0].end + 1
+        )
+        consumer.setterHasReturned = false
+        model.subtitles = moved
+        consumer.setterHasReturned = true
+        let movePacket = try? #require(consumer.packets.last)
+        #expect(movePacket?.revision == model.subtitleSourceRevision)
+        #expect(
+            movePacket?.snapshot.segments.first(where: { $0.id == targetID })?
+                .startFrame
+                == FrameClockSync.frame(
+                    for: moved[0].start,
+                    fps: model.canvasVideoState.normalizedFPS,
+                    mode: .floor
+                )
+        )
+
+        consumer.setterHasReturned = false
+        model.subtitles = Array(moved.dropFirst())
+        consumer.setterHasReturned = true
+        let deletePacket = try? #require(consumer.packets.last)
+        #expect(deletePacket?.revision == model.subtitleSourceRevision)
+        #expect(
+            deletePacket?.snapshot.segments.contains(where: { $0.id == targetID })
+                == false
+        )
+        #expect(consumer.appliedBeforeSetterReturn)
+    }
+}

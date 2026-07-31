@@ -51,6 +51,8 @@ private struct EditorHardwareKeyboardObserverModifier: ViewModifier {
 
 struct EditorCanvasView: View {
     let playTimePublisher: PassthroughSubject<(currentTime: TimeInterval, currentFrame: Int), Never>
+    let committedSubtitlePresentationCoordinator:
+        SubtitleTimelineCommittedPresentationCoordinator
     let statusMessage: String
     let subtitleSourceFilename: String
     let editorSubtitles: [SubtitleSegment]

@@ -44,6 +44,35 @@ include:
 Deferred work must be cancellable when a newer input supersedes it and must
 never overwrite newer logical state.
 
+## Retained surface publication
+
+When shipping pixels are owned by a mounted UIKit, Core Animation or Metal
+surface, `@Published`, `objectWillChange`, SwiftUI body invalidation and a render
+clock are reconciliation mechanisms only. They do not count as publication of
+the mutation because each can wait for a later screen transaction.
+
+The canonical mutation owner must synchronously hand the post-cache document
+snapshot or exact transient delta to the mounted retained-surface consumer and
+the consumer must apply it before the owning main-actor input callback returns.
+This applies equally to retime, resize, move, split, merge, add, delete,
+undo/redo and text changes. At gesture end, the terminal preview remains visible
+until the same committed revision has been applied; clearing a preview merely
+because SwiftUI observed the array is not sufficient.
+
+Device diagnostics for this handoff must correlate one mutation ID and revision
+across both sides:
+
+- `subtitle_committed_presentation_published` records the post-cache revision,
+  mounted/applied consumer counts and synchronous publish time before the
+  subtitle property observer returns;
+- `subtitle_segment_surface_commit_applied` records the same mutation ID,
+  revision, packet age and retained-surface apply time from inside that
+  synchronous call.
+
+For a mounted surface, the publication passes only when both records report the
+same revision and every mounted consumer applied it synchronously. A later
+static-surface rebuild log or screenshot cannot replace this proof.
+
 ## Regression proof
 
 Focused tests invoke or inspect the owning callback and assert the expected

@@ -12,6 +12,8 @@ import Testing
 struct TimelinePresentationContextEquatableTests {
     private static let sharedPlayTimePublisher = PassthroughSubject<(currentTime: TimeInterval, currentFrame: Int), Never>()
     private static let sharedKeyboardNavigationController = EditorTextInputNavigationController()
+    private static let sharedCommittedSubtitlePresentationCoordinator =
+        SubtitleTimelineCommittedPresentationCoordinator()
 
     private func makeContext(
         subtitlesRevision: Int = 7,
@@ -39,6 +41,8 @@ struct TimelinePresentationContextEquatableTests {
             subtitlesRevision: subtitlesRevision,
             videoState: videoState,
             playTimePublisher: resolvedPlayTimePublisher,
+            committedSubtitlePresentationCoordinator:
+                Self.sharedCommittedSubtitlePresentationCoordinator,
             timelineTotalFrames: 1800,
             isVideoLoaded: true,
             isPremiumActive: false,

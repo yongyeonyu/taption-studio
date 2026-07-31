@@ -752,6 +752,8 @@ struct ContentView: View {
 
         EditorCanvasView(
             playTimePublisher: model.playTimePublisher,
+            committedSubtitlePresentationCoordinator:
+                model.committedSubtitlePresentationCoordinator,
             statusMessage: model.statusMessage,
             subtitleSourceFilename: model.subtitleEditorFilename,
             editorSubtitles: timelineSnapshot.editorSubtitles,

@@ -354,6 +354,8 @@ final class ContentViewModel: ObservableObject {
     let previewMode: Bool
     let subtitleEditHapticProvider: HapticFeedbackProviding
     let playTimePublisher = PassthroughSubject<(currentTime: TimeInterval, currentFrame: Int), Never>()
+    let committedSubtitlePresentationCoordinator =
+        SubtitleTimelineCommittedPresentationCoordinator()
 
     @Published var player: AVPlayer?
     @Published var selectedVideoURL: URL?
@@ -412,6 +414,15 @@ final class ContentViewModel: ObservableObject {
             let timelineSpliceFinishedAt = profilesTimingCommit
                 ? ProcessInfo.processInfo.systemUptime
                 : 0
+            // Presentation is the first post-cache responsibility of this
+            // observer. Correction learning, lint and bilingual invalidation
+            // are follow-up work and must never sit between a completed input
+            // mutation and its retained shipping pixels.
+            publishCommittedSubtitlePresentation(
+                revision: subtitleSourceRevision,
+                editScript: timelineEditScript,
+                timelineSpliceInstalled: timelineSpliceInstalled
+            )
             recordCorrectionSuggestionsFromLocalEdit(
                 before: oldValue,
                 after: subtitles,
@@ -423,7 +434,6 @@ final class ContentViewModel: ObservableObject {
                 editScript: timelineEditScript
             )
             invalidatePreparedBilingualTrackIfNeeded()
-            publishCommittedSubtitlePresentation(revision: subtitleSourceRevision)
             if profilesTimingCommit {
                 latestSubtitleTimingCommitProfile = SubtitleTimingCommitProfile(
                     revision: subtitleSourceRevision,
@@ -1676,12 +1686,68 @@ final class ContentViewModel: ObservableObject {
 
     /// `@Published` emits before `subtitles` is assigned, while the timeline
     /// splice and editor-row derived caches are installed from this property's
-    /// `didSet`. Publish again synchronously after those caches are committed,
-    /// so split/delete is visible before the responsible main-actor input
-    /// callback returns and never waits for a later drag or tap.
-    private func publishCommittedSubtitlePresentation(revision: Int) {
+    /// `didSet`. A second SwiftUI invalidation still only schedules a later view
+    /// transaction, so it is not sufficient for the retained Core Animation
+    /// subtitle surface that owns shipping pixels.
+    ///
+    /// Resolve the post-cache timeline rows and hand them directly to every
+    /// mounted retained surface before returning. SwiftUI then reconciles the
+    /// same revision as a follow-up instead of being the primary publisher.
+    private func publishCommittedSubtitlePresentation(
+        revision: Int,
+        editScript: TimelineSpliceEditScript,
+        timelineSpliceInstalled: Bool
+    ) {
         guard subtitleSourceRevision == revision else { return }
+        let cache = timelineDerivedState()
+        let normalizedFPS = canvasVideoState.normalizedFPS
+        let mutationID = "subtitle-r\(revision)"
+        let snapshot = TimelineSnapshot.build(
+            documentVersion: UInt64(max(1, revision)),
+            subtitles: cache.timelineSubtitles,
+            clips: [],
+            totalFrames: cache.timelineTotalFrames,
+            fps: normalizedFPS
+        )
+        let packet = SubtitleTimelineCommittedPresentationPacket(
+            revision: revision,
+            mutationID: mutationID,
+            mutationKind: editScript.committedPresentationMutationKind,
+            createdUptime: ProcessInfo.processInfo.systemUptime,
+            snapshot: snapshot
+        )
+        let publishSummary = committedSubtitlePresentationCoordinator.publish(packet)
         objectWillChange.send()
+        logAutomation(
+            "subtitle_committed_presentation_published",
+            fields: [
+                "mutation_id": .string(mutationID),
+                "mutation_kind": .string(packet.mutationKind),
+                "subtitles_revision": .int(revision),
+                "timeline_cache_revision": .int(cache.signature.sourceFingerprint),
+                "snapshot_document_version": .string(String(snapshot.documentVersion)),
+                "timeline_segment_count": .int(snapshot.segments.count),
+                "timeline_total_frames": .int(snapshot.totalFrames),
+                "timeline_splice_installed": .bool(timelineSpliceInstalled),
+                "mounted_consumer_count": .int(publishSummary.consumerCount),
+                "applied_consumer_count": .int(publishSummary.appliedConsumerCount),
+                "maximum_surface_apply_ms": .double(
+                    publishSummary.maximumConsumerMilliseconds
+                ),
+                "synchronous_publish_ms": .double(
+                    publishSummary.elapsedMilliseconds
+                ),
+                "all_mounted_consumers_applied": .bool(
+                    publishSummary.allMountedConsumersApplied
+                ),
+                "publication_phase": .string("before_subtitles_did_set_return"),
+                "status": .string(
+                    publishSummary.allMountedConsumersApplied
+                        ? "presented_synchronously"
+                        : "consumer_rejected"
+                )
+            ]
+        )
     }
 
     func scriptEditableSegmentIndex(for segmentID: UUID) -> Int? {

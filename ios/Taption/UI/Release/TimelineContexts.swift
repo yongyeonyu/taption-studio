@@ -21,6 +21,11 @@ struct TimelinePresentationContext {
 
     let playTimePublisher: PassthroughSubject<(currentTime: TimeInterval, currentFrame: Int), Never>
 
+    /// Synchronous post-cache publication path for the mounted retained
+    /// subtitle surface. SwiftUI context refresh is reconciliation only.
+    let committedSubtitlePresentationCoordinator:
+        SubtitleTimelineCommittedPresentationCoordinator
+
     /// The total duration of the timeline measured in frames
     let timelineTotalFrames: Int
 
@@ -253,6 +258,8 @@ extension TimelinePresentationContext: Equatable {
         lhs.subtitlesRevision == rhs.subtitlesRevision &&
             isPlaybackTickInsensitiveVideoStateEqual(lhs, rhs) &&
             lhs.playTimePublisher === rhs.playTimePublisher &&
+            lhs.committedSubtitlePresentationCoordinator
+                === rhs.committedSubtitlePresentationCoordinator &&
             lhs.timelineTotalFrames == rhs.timelineTotalFrames &&
             lhs.isVideoLoaded == rhs.isVideoLoaded &&
             lhs.isPremiumActive == rhs.isPremiumActive &&

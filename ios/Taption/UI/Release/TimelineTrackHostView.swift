@@ -3254,7 +3254,29 @@ struct TimelineSegmentSurfaceHostView: UIViewRepresentable {
     let renderClock: TimelineRenderClock
     let config: TimelineSegmentSurfaceLayerConfig
     let initialSnapshot: TimelineSnapshot
+    let initialCommittedSubtitleRevision: Int?
+    let committedSubtitlePresentationCoordinator:
+        SubtitleTimelineCommittedPresentationCoordinator?
     let initialFrameInput: TimelineFrameInput
+
+    init(
+        renderClock: TimelineRenderClock,
+        config: TimelineSegmentSurfaceLayerConfig,
+        initialSnapshot: TimelineSnapshot,
+        initialCommittedSubtitleRevision: Int? = nil,
+        committedSubtitlePresentationCoordinator:
+            SubtitleTimelineCommittedPresentationCoordinator? = nil,
+        initialFrameInput: TimelineFrameInput
+    ) {
+        self.renderClock = renderClock
+        self.config = config
+        self.initialSnapshot = initialSnapshot
+        self.initialCommittedSubtitleRevision =
+            initialCommittedSubtitleRevision
+        self.committedSubtitlePresentationCoordinator =
+            committedSubtitlePresentationCoordinator
+        self.initialFrameInput = initialFrameInput
+    }
 
     func makeUIView(context: Context) -> TimelineSegmentSurfaceHostUIView {
         let view = TimelineSegmentSurfaceHostUIView()
@@ -3262,7 +3284,11 @@ struct TimelineSegmentSurfaceHostView: UIViewRepresentable {
         view.configure(config)
         view.applyFrame(
             snapshot: initialSnapshot,
-            frameInput: initialFrameInput
+            frameInput: initialFrameInput,
+            committedSubtitleRevision: initialCommittedSubtitleRevision
+        )
+        view.bindCommittedSubtitlePresentationCoordinator(
+            committedSubtitlePresentationCoordinator
         )
         TimelinePinchSurfaceCoordinator.shared.registerGeometrySurface(view)
         renderClock.setSegmentSurfaceConsumer(owner: view) { [weak view] snapshot, frameInput in
@@ -3284,7 +3310,11 @@ struct TimelineSegmentSurfaceHostView: UIViewRepresentable {
         view.configure(config)
         view.applyFrame(
             snapshot: initialSnapshot,
-            frameInput: initialFrameInput
+            frameInput: initialFrameInput,
+            committedSubtitleRevision: initialCommittedSubtitleRevision
+        )
+        view.bindCommittedSubtitlePresentationCoordinator(
+            committedSubtitlePresentationCoordinator
         )
         synchronizeRenderClockGeometry()
     }
@@ -3342,13 +3372,15 @@ struct TimelineSegmentSurfaceHostView: UIViewRepresentable {
     }
 
     static func dismantleUIView(_ view: TimelineSegmentSurfaceHostUIView, coordinator: ()) {
+        view.bindCommittedSubtitlePresentationCoordinator(nil)
         view.onDismantle?()
     }
 }
 
 @MainActor
 final class TimelineSegmentSurfaceHostUIView: UIView,
-    TimelinePinchGeometrySurfaceParticipant {
+    TimelinePinchGeometrySurfaceParticipant,
+    SubtitleTimelineCommittedPresentationConsumer {
     private final class SegmentNode {
         /// Style the line layers are (re)built with. Captured at configure
         /// cadence so growing a line layer mid-gesture never has to look
@@ -4119,6 +4151,9 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
     private var configurationGeneration = 0
     private var lastSnapshot: TimelineSnapshot?
     private var lastFrameInput: TimelineFrameInput?
+    private weak var committedSubtitlePresentationCoordinator:
+        SubtitleTimelineCommittedPresentationCoordinator?
+    private var lastCommittedSubtitleRevision = -1
     private var visibilityOrderedSegments: [TimelineSnapshot.Segment] = []
     /// Whole-document flat geometry columns. Owner directive 2026-07-29:
     /// "계산은 전량, 반영은 차분".
@@ -4214,6 +4249,14 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         nodesBySegmentID.count
     }
 
+    var lastCommittedSubtitleRevisionForTesting: Int {
+        lastCommittedSubtitleRevision
+    }
+
+    var lastSnapshotForTesting: TimelineSnapshot? {
+        lastSnapshot
+    }
+
     /// D-1 write accounting: `position` is the translation-only fast path,
     /// `resize` is the full size-derived write set, `skipped` is an input whose
     /// pixel-aligned geometry was already presented.
@@ -4270,6 +4313,17 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             prepareNodesIfNeeded(snapshot: lastSnapshot)
         }
         renderCurrentGeometryIfNeeded()
+    }
+
+    func bindCommittedSubtitlePresentationCoordinator(
+        _ coordinator: SubtitleTimelineCommittedPresentationCoordinator?
+    ) {
+        guard committedSubtitlePresentationCoordinator !== coordinator else {
+            return
+        }
+        committedSubtitlePresentationCoordinator?.unregister(self)
+        committedSubtitlePresentationCoordinator = coordinator
+        coordinator?.register(self)
     }
 
     func seed(
@@ -4336,8 +4390,15 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
     /// the video instead of freezing the zoom overlay at gesture start.
     func applyFrame(
         snapshot: TimelineSnapshot,
-        frameInput: TimelineFrameInput
+        frameInput: TimelineFrameInput,
+        committedSubtitleRevision: Int? = nil
     ) {
+        if let committedSubtitleRevision {
+            guard committedSubtitleRevision >= lastCommittedSubtitleRevision else {
+                return
+            }
+            lastCommittedSubtitleRevision = committedSubtitleRevision
+        }
         seed(snapshot: snapshot, frameInput: frameInput)
         if isPinchActive, frameInput.isPlaying {
             TimelinePinchSurfaceCoordinator.shared.applyPlaybackProjectFrame(
@@ -4351,6 +4412,70 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         // Paused gestures are driven only by the synchronous input
         // coordinator. A settling/model clock tick may carry a stale frame and
         // must never overwrite the exact touch frame after that callback.
+    }
+
+    func applyCommittedSubtitlePresentation(
+        _ packet: SubtitleTimelineCommittedPresentationPacket
+    ) -> SubtitleTimelineCommittedPresentationReceipt {
+        let startedAt = ProcessInfo.processInfo.systemUptime
+        let previousRevision = lastCommittedSubtitleRevision
+        guard packet.revision >= previousRevision,
+              let frameInput = lastFrameInput else {
+            return SubtitleTimelineCommittedPresentationReceipt(
+                applied: false,
+                revision: packet.revision,
+                elapsedMilliseconds: max(
+                    0,
+                    ProcessInfo.processInfo.systemUptime - startedAt
+                ) * 1_000,
+                visibleNodeCount: visibleNodeCount
+            )
+        }
+
+        applyFrame(
+            snapshot: packet.snapshot,
+            frameInput: frameInput,
+            committedSubtitleRevision: packet.revision
+        )
+        let elapsedMilliseconds = max(
+            0,
+            ProcessInfo.processInfo.systemUptime - startedAt
+        ) * 1_000
+        let applied = lastCommittedSubtitleRevision == packet.revision
+            && lastSnapshot?.documentVersion == packet.snapshot.documentVersion
+        AutomationLogger.shared.log(
+            "subtitle_segment_surface_commit_applied",
+            fields: [
+                "mutation_id": .string(packet.mutationID),
+                "mutation_kind": .string(packet.mutationKind),
+                "subtitles_revision": .int(packet.revision),
+                "previous_subtitles_revision": .int(previousRevision),
+                "snapshot_document_version": .string(
+                    String(packet.snapshot.documentVersion)
+                ),
+                "timeline_segment_count": .int(packet.snapshot.segments.count),
+                "visible_node_count": .int(visibleNodeCount),
+                "surface_apply_ms": .double(elapsedMilliseconds),
+                "packet_age_ms": .double(
+                    max(
+                        0,
+                        ProcessInfo.processInfo.systemUptime
+                            - packet.createdUptime
+                    ) * 1_000
+                ),
+                "publication_phase": .string(
+                    "inside_subtitles_did_set_before_callback_return"
+                ),
+                "applied_synchronously": .bool(applied),
+                "status": .string(applied ? "presented" : "rejected")
+            ]
+        )
+        return SubtitleTimelineCommittedPresentationReceipt(
+            applied: applied,
+            revision: packet.revision,
+            elapsedMilliseconds: elapsedMilliseconds,
+            visibleNodeCount: visibleNodeCount
+        )
     }
 
     var timelinePinchGeometrySurfaceRole: String {

@@ -91,6 +91,8 @@ extension EditorCanvasView {
             subtitlesRevision: subtitleSourceRevision,
             videoState: videoState,
             playTimePublisher: playTimePublisher,
+            committedSubtitlePresentationCoordinator:
+                committedSubtitlePresentationCoordinator,
             timelineTotalFrames: timelineTotalFrames,
             isVideoLoaded: isVideoLoaded,
             isPremiumActive: isPremiumActive,

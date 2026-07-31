@@ -256,6 +256,93 @@ struct TimelineSegmentSurfaceHostTests {
         #expect(host.residentNodeCountForTesting == 1)
     }
 
+    /// A committed retime/delete is applied to the shipping vector pixels by
+    /// the model's synchronous coordinator. Waiting for a SwiftUI update or a
+    /// render-clock tick is forbidden at action end.
+    @Test func committedSubtitleMutationAppliesBeforeCoordinatorReturns() {
+        let segmentID = UUID()
+        let initialSnapshot = TimelineSnapshot(
+            documentVersion: 1,
+            totalFrames: 1_000,
+            fps: 30,
+            segments: [
+                .init(
+                    id: segmentID,
+                    startFrame: 400,
+                    endFrame: 600,
+                    isGap: false,
+                    text: "Committed"
+                )
+            ],
+            clips: []
+        )
+        let host = TimelineSegmentSurfaceHostUIView(
+            frame: CGRect(x: 0, y: 0, width: 400, height: 80)
+        )
+        host.configure(config(subtitleFill: .systemBlue))
+        host.applyFrame(
+            snapshot: initialSnapshot,
+            frameInput: pausedFrameInput,
+            committedSubtitleRevision: 1
+        )
+        let initialDigest = host.visibleNodeGeometryDigestForTesting
+        let coordinator = SubtitleTimelineCommittedPresentationCoordinator()
+        host.bindCommittedSubtitlePresentationCoordinator(coordinator)
+
+        let retimedSnapshot = TimelineSnapshot(
+            documentVersion: 2,
+            totalFrames: 1_000,
+            fps: 30,
+            segments: [
+                .init(
+                    id: segmentID,
+                    startFrame: 400,
+                    endFrame: 700,
+                    isGap: false,
+                    text: "Committed"
+                )
+            ],
+            clips: []
+        )
+        let retimeSummary = coordinator.publish(
+            SubtitleTimelineCommittedPresentationPacket(
+                revision: 2,
+                mutationID: "subtitle-r2",
+                mutationKind: "timing_only",
+                createdUptime: ProcessInfo.processInfo.systemUptime,
+                snapshot: retimedSnapshot
+            )
+        )
+
+        #expect(retimeSummary.allMountedConsumersApplied)
+        #expect(host.lastCommittedSubtitleRevisionForTesting == 2)
+        #expect(host.lastSnapshotForTesting == retimedSnapshot)
+        #expect(host.visibleNodeGeometryDigestForTesting != initialDigest)
+
+        let deletedSnapshot = TimelineSnapshot(
+            documentVersion: 3,
+            totalFrames: 1_000,
+            fps: 30,
+            segments: [],
+            clips: []
+        )
+        let deleteSummary = coordinator.publish(
+            SubtitleTimelineCommittedPresentationPacket(
+                revision: 3,
+                mutationID: "subtitle-r3",
+                mutationKind: "replacement",
+                createdUptime: ProcessInfo.processInfo.systemUptime,
+                snapshot: deletedSnapshot
+            )
+        )
+
+        #expect(deleteSummary.allMountedConsumersApplied)
+        #expect(host.lastCommittedSubtitleRevisionForTesting == 3)
+        #expect(host.lastSnapshotForTesting == deletedSnapshot)
+        #expect(host.visibleNodeCount == 0)
+        host.bindCommittedSubtitlePresentationCoordinator(nil)
+    }
+
     /// The retained scene keeps every arrow visible across ordinary drag,
     /// pinch and release while SwiftUI contributes only transparent hit targets.
     @Test func retainedSubtitleSceneKeepsAllBoundaryArrowsAcrossPinchRelease() {
