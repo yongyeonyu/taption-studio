@@ -65,6 +65,7 @@ extension ContentViewModel {
                     taskIsCancelled: Task.isCancelled,
                     isTranscodingInProgress: self.isAV1TranscodingInProgress
                 ) else {
+                    Self.removeStaleAV1TranscodeOutput(transcodeResult.outputURL)
                     throw CancellationError()
                 }
                 let outputURL = transcodeResult.outputURL
@@ -165,6 +166,13 @@ extension ContentViewModel {
         isTranscodingInProgress: Bool
     ) -> Bool {
         !taskIsCancelled && isTranscodingInProgress
+    }
+
+    nonisolated static func removeStaleAV1TranscodeOutput(
+        _ outputURL: URL,
+        fileManager: FileManager = .default
+    ) {
+        try? fileManager.removeItem(at: outputURL)
     }
 
     @MainActor

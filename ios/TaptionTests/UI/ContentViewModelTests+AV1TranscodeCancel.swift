@@ -40,4 +40,20 @@ extension ContentViewModelTests {
             )
         )
     }
+
+    @Test func cancelledAV1LateCompletionRemovesItsOutput() throws {
+        let directory = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let outputURL = directory.appendingPathComponent("late-completion.mp4")
+        try FileManager.default.createDirectory(
+            at: directory,
+            withIntermediateDirectories: true
+        )
+        try Data("late output".utf8).write(to: outputURL)
+        defer { try? FileManager.default.removeItem(at: directory) }
+
+        ContentViewModel.removeStaleAV1TranscodeOutput(outputURL)
+
+        #expect(!FileManager.default.fileExists(atPath: outputURL.path))
+    }
 }
