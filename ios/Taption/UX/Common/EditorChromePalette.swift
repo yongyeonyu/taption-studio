@@ -16,6 +16,9 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
     case warmSand = "warm-sand"
     case auroraContrast = "aurora-contrast"
     case monoContrast = "mono-contrast"
+    case roseSplit = "rose-split"
+    case sageSplit = "sage-split"
+    case sandSplit = "sand-split"
     // Owner (666 follow-up): eye-strain palettes. Every surface, ink and
     // accent in these two is drawn from the warm half of the wheel
     // (0-90 degrees), so the blue channel is always the smallest of the three
@@ -38,7 +41,7 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
             return .dark
         case .arcticBlue, .rosePaper, .sageStudio, .warmSand:
             return .light
-        case .auroraContrast, .monoContrast:
+        case .auroraContrast, .monoContrast, .roseSplit, .sageSplit, .sandSplit:
             return .contrast
         case .amberShieldLight:
             return .light
@@ -51,11 +54,29 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
     /// high-contrast palette in each appearance.
     var prefersLightAppearance: Bool {
         switch self {
-        case .arcticBlue, .rosePaper, .sageStudio, .warmSand, .monoContrast, .amberShieldLight:
+        case .arcticBlue, .rosePaper, .sageStudio, .warmSand,
+             .auroraContrast, .monoContrast, .roseSplit, .sageSplit, .sandSplit,
+             .amberShieldLight:
             return true
-        case .blue, .orange, .green, .yellow, .auroraContrast, .amberShieldDark:
+        case .blue, .orange, .green, .yellow, .amberShieldDark:
             return false
         }
+    }
+
+    static let darkThemes: [Self] = [
+        .blue, .orange, .green, .yellow, .amberShieldDark
+    ]
+
+    static let lightThemes: [Self] = [
+        .arcticBlue, .rosePaper, .sageStudio, .warmSand, .amberShieldLight
+    ]
+
+    static let splitThemes: [Self] = [
+        .auroraContrast, .monoContrast, .roseSplit, .sageSplit, .sandSplit
+    ]
+
+    var usesDarkTouchWidgetAppearance: Bool {
+        appearanceFamily == .contrast
     }
 
     /// Primary hue that drives selection chrome in either appearance.
@@ -71,9 +92,12 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
         // preserved; lightness lowered only as far as the bar requires.
         case .arcticBlue: return Color(red: 62.0 / 255.0, green: 99.0 / 255.0, blue: 221.0 / 255.0) // #3E63DD
         case .rosePaper: return Color(red: 212.0 / 255.0, green: 38.0 / 255.0, blue: 103.0 / 255.0) // #D42667
+        case .roseSplit: return Color(red: 159.0 / 255.0, green: 18.0 / 255.0, blue: 87.0 / 255.0) // #9F1257
         case .sageStudio: return Color(red: 23.0 / 255.0, green: 127.0 / 255.0, blue: 83.0 / 255.0) // #177F53
+        case .sageSplit: return Color(red: 4.0 / 255.0, green: 120.0 / 255.0, blue: 87.0 / 255.0) // #047857
         case .warmSand: return Color(red: 180.0 / 255.0, green: 83.0 / 255.0, blue: 9.0 / 255.0) // #B45309
-        case .auroraContrast: return Color(red: 34.0 / 255.0, green: 211.0 / 255.0, blue: 238.0 / 255.0) // #22D3EE
+        case .sandSplit: return Color(red: 161.0 / 255.0, green: 98.0 / 255.0, blue: 7.0 / 255.0) // #A16207
+        case .auroraContrast: return Color(red: 14.0 / 255.0, green: 116.0 / 255.0, blue: 144.0 / 255.0) // #0E7490
         case .monoContrast: return Color(red: 29.0 / 255.0, green: 78.0 / 255.0, blue: 216.0 / 255.0) // #1D4ED8
         case .amberShieldLight: return Color(red: 154.0 / 255.0, green: 52.0 / 255.0, blue: 18.0 / 255.0) // #9A3412
         case .amberShieldDark: return Color(red: 240.0 / 255.0, green: 168.0 / 255.0, blue: 104.0 / 255.0) // #F0A868
@@ -92,14 +116,13 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
         case .orange: return Color(red: 125.0 / 255.0, green: 207.0 / 255.0, blue: 255.0 / 255.0) // #7DCFFF sky
         case .green:  return Color(red: 187.0 / 255.0, green: 154.0 / 255.0, blue: 247.0 / 255.0) // #BB9AF7 violet
         case .yellow: return Color(red: 122.0 / 255.0, green: 162.0 / 255.0, blue: 247.0 / 255.0) // #7AA2F7 blue
-        case .auroraContrast: return Color(red: 245.0 / 255.0, green: 158.0 / 255.0, blue: 11.0 / 255.0) // #F59E0B
-        // Split out of the aurora case: aurora is a dark theme and keeps
-        // #F59E0B, while arctic renders on a light panel where that amber is
-        // 1.55:1. Same amber family, darkened to clear the 3:1 graphic bar.
+        case .auroraContrast: return Color(red: 180.0 / 255.0, green: 83.0 / 255.0, blue: 9.0 / 255.0) // #B45309
+        // Split/surface themes render global chrome on light panels, so their
+        // amber is darkened to clear the 3:1 graphic bar.
         case .arcticBlue: return Color(red: 180.0 / 255.0, green: 83.0 / 255.0, blue: 9.0 / 255.0) // #B45309
-        case .rosePaper: return Color(red: 37.0 / 255.0, green: 99.0 / 255.0, blue: 235.0 / 255.0) // #2563EB
-        case .sageStudio: return Color(red: 124.0 / 255.0, green: 58.0 / 255.0, blue: 237.0 / 255.0) // #7C3AED
-        case .warmSand: return Color(red: 79.0 / 255.0, green: 70.0 / 255.0, blue: 229.0 / 255.0) // #4F46E5
+        case .rosePaper, .roseSplit: return Color(red: 37.0 / 255.0, green: 99.0 / 255.0, blue: 235.0 / 255.0) // #2563EB
+        case .sageStudio, .sageSplit: return Color(red: 124.0 / 255.0, green: 58.0 / 255.0, blue: 237.0 / 255.0) // #7C3AED
+        case .warmSand, .sandSplit: return Color(red: 79.0 / 255.0, green: 70.0 / 255.0, blue: 229.0 / 255.0) // #4F46E5
         case .monoContrast: return Color(red: 180.0 / 255.0, green: 83.0 / 255.0, blue: 9.0 / 255.0) // #B45309
         case .amberShieldLight: return Color(red: 107.0 / 255.0, green: 107.0 / 255.0, blue: 8.0 / 255.0) // #6B6B08
         case .amberShieldDark: return Color(red: 217.0 / 255.0, green: 206.0 / 255.0, blue: 106.0 / 255.0) // #D9CE6A
@@ -115,9 +138,12 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
         // (darkest light) surface, so the light themes need >= 3:1 there.
         case .arcticBlue: return Color(red: 15.0 / 255.0, green: 118.0 / 255.0, blue: 110.0 / 255.0) // #0F766E
         case .rosePaper: return Color(red: 147.0 / 255.0, green: 51.0 / 255.0, blue: 234.0 / 255.0)
+        case .roseSplit: return Color(red: 126.0 / 255.0, green: 34.0 / 255.0, blue: 206.0 / 255.0)
         case .sageStudio: return Color(red: 15.0 / 255.0, green: 118.0 / 255.0, blue: 110.0 / 255.0)
+        case .sageSplit: return Color(red: 14.0 / 255.0, green: 116.0 / 255.0, blue: 144.0 / 255.0)
         case .warmSand: return Color(red: 3.0 / 255.0, green: 105.0 / 255.0, blue: 161.0 / 255.0) // #0369A1
-        case .auroraContrast: return Color(red: 96.0 / 255.0, green: 165.0 / 255.0, blue: 250.0 / 255.0)
+        case .sandSplit: return Color(red: 67.0 / 255.0, green: 56.0 / 255.0, blue: 202.0 / 255.0) // #4338CA
+        case .auroraContrast: return Color(red: 29.0 / 255.0, green: 78.0 / 255.0, blue: 216.0 / 255.0)
         case .monoContrast: return Color(red: 55.0 / 255.0, green: 65.0 / 255.0, blue: 81.0 / 255.0)
         case .amberShieldLight: return Color(red: 77.0 / 255.0, green: 124.0 / 255.0, blue: 15.0 / 255.0) // #4D7C0F
         case .amberShieldDark: return Color(red: 168.0 / 255.0, green: 195.0 / 255.0, blue: 106.0 / 255.0) // #A8C36A
@@ -133,10 +159,10 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
         case .green:  return Color(red: 115.0 / 255.0, green: 218.0 / 255.0, blue: 202.0 / 255.0) // #73DACA aqua
         case .yellow: return Color(red: 255.0 / 255.0, green: 158.0 / 255.0, blue: 100.0 / 255.0) // #FF9E64 orange
         case .arcticBlue: return Color(red: 124.0 / 255.0, green: 58.0 / 255.0, blue: 237.0 / 255.0)
-        case .rosePaper: return Color(red: 109.0 / 255.0, green: 40.0 / 255.0, blue: 217.0 / 255.0)
-        case .sageStudio: return Color(red: 2.0 / 255.0, green: 132.0 / 255.0, blue: 199.0 / 255.0)
-        case .warmSand: return Color(red: 147.0 / 255.0, green: 51.0 / 255.0, blue: 234.0 / 255.0)
-        case .auroraContrast: return Color(red: 192.0 / 255.0, green: 132.0 / 255.0, blue: 252.0 / 255.0)
+        case .rosePaper, .roseSplit: return Color(red: 109.0 / 255.0, green: 40.0 / 255.0, blue: 217.0 / 255.0)
+        case .sageStudio, .sageSplit: return Color(red: 2.0 / 255.0, green: 132.0 / 255.0, blue: 199.0 / 255.0)
+        case .warmSand, .sandSplit: return Color(red: 147.0 / 255.0, green: 51.0 / 255.0, blue: 234.0 / 255.0)
+        case .auroraContrast: return Color(red: 126.0 / 255.0, green: 34.0 / 255.0, blue: 206.0 / 255.0)
         case .monoContrast: return Color(red: 107.0 / 255.0, green: 33.0 / 255.0, blue: 168.0 / 255.0)
         case .amberShieldLight: return Color(red: 133.0 / 255.0, green: 77.0 / 255.0, blue: 14.0 / 255.0) // #854D0E
         case .amberShieldDark: return Color(red: 224.0 / 255.0, green: 160.0 / 255.0, blue: 90.0 / 255.0) // #E0A05A
@@ -152,10 +178,10 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
         case .yellow: return Color(red: 42.0 / 255.0, green: 195.0 / 255.0, blue: 222.0 / 255.0) // #2AC3DE
         // Also drives `recognizedVoiceInputTextAccent`, which is TEXT, so the
         // light themes are held to 4.5:1 rather than the 3:1 graphic bar.
-        case .arcticBlue, .rosePaper: return Color(red: 3.0 / 255.0, green: 105.0 / 255.0, blue: 161.0 / 255.0) // #0369A1
-        case .sageStudio: return Color(red: 3.0 / 255.0, green: 105.0 / 255.0, blue: 161.0 / 255.0)
-        case .warmSand: return Color(red: 12.0 / 255.0, green: 107.0 / 255.0, blue: 130.0 / 255.0) // #0C6B82
-        case .auroraContrast: return Color(red: 45.0 / 255.0, green: 212.0 / 255.0, blue: 191.0 / 255.0)
+        case .arcticBlue, .rosePaper, .roseSplit: return Color(red: 3.0 / 255.0, green: 105.0 / 255.0, blue: 161.0 / 255.0) // #0369A1
+        case .sageStudio, .sageSplit: return Color(red: 3.0 / 255.0, green: 105.0 / 255.0, blue: 161.0 / 255.0)
+        case .warmSand, .sandSplit: return Color(red: 12.0 / 255.0, green: 107.0 / 255.0, blue: 130.0 / 255.0) // #0C6B82
+        case .auroraContrast: return Color(red: 15.0 / 255.0, green: 118.0 / 255.0, blue: 110.0 / 255.0)
         case .monoContrast: return Color(red: 3.0 / 255.0, green: 105.0 / 255.0, blue: 161.0 / 255.0)
         case .amberShieldLight: return Color(red: 122.0 / 255.0, green: 92.0 / 255.0, blue: 8.0 / 255.0) // #7A5C08
         case .amberShieldDark: return Color(red: 215.0 / 255.0, green: 192.0 / 255.0, blue: 119.0 / 255.0) // #D7C077
@@ -170,10 +196,10 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
         case .green:  return Color(red: 187.0 / 255.0, green: 154.0 / 255.0, blue: 247.0 / 255.0)
         case .yellow: return Color(red: 255.0 / 255.0, green: 158.0 / 255.0, blue: 100.0 / 255.0)
         case .arcticBlue: return Color(red: 219.0 / 255.0, green: 39.0 / 255.0, blue: 119.0 / 255.0)
-        case .rosePaper: return Color(red: 190.0 / 255.0, green: 18.0 / 255.0, blue: 60.0 / 255.0)
-        case .sageStudio: return Color(red: 192.0 / 255.0, green: 38.0 / 255.0, blue: 211.0 / 255.0)
-        case .warmSand: return Color(red: 219.0 / 255.0, green: 39.0 / 255.0, blue: 119.0 / 255.0)
-        case .auroraContrast: return Color(red: 244.0 / 255.0, green: 114.0 / 255.0, blue: 182.0 / 255.0)
+        case .rosePaper, .roseSplit: return Color(red: 190.0 / 255.0, green: 18.0 / 255.0, blue: 60.0 / 255.0)
+        case .sageStudio, .sageSplit: return Color(red: 192.0 / 255.0, green: 38.0 / 255.0, blue: 211.0 / 255.0)
+        case .warmSand, .sandSplit: return Color(red: 219.0 / 255.0, green: 39.0 / 255.0, blue: 119.0 / 255.0)
+        case .auroraContrast: return Color(red: 190.0 / 255.0, green: 24.0 / 255.0, blue: 93.0 / 255.0)
         case .monoContrast: return Color(red: 190.0 / 255.0, green: 18.0 / 255.0, blue: 60.0 / 255.0)
         case .amberShieldLight: return Color(red: 122.0 / 255.0, green: 31.0 / 255.0, blue: 18.0 / 255.0) // #7A1F12
         case .amberShieldDark: return Color(red: 232.0 / 255.0, green: 138.0 / 255.0, blue: 106.0 / 255.0) // #E88A6A
@@ -187,8 +213,8 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
         case .orange: return Color(red: 247.0 / 255.0, green: 118.0 / 255.0, blue: 142.0 / 255.0)
         case .green:  return Color(red: 255.0 / 255.0, green: 122.0 / 255.0, blue: 110.0 / 255.0)
         case .yellow: return Color(red: 214.0 / 255.0, green: 101.0 / 255.0, blue: 120.0 / 255.0)
-        case .arcticBlue, .rosePaper, .sageStudio, .warmSand: return Color(red: 220.0 / 255.0, green: 38.0 / 255.0, blue: 38.0 / 255.0)
-        case .auroraContrast: return Color(red: 251.0 / 255.0, green: 113.0 / 255.0, blue: 133.0 / 255.0)
+        case .arcticBlue, .rosePaper, .roseSplit, .sageStudio, .sageSplit, .warmSand, .sandSplit: return Color(red: 220.0 / 255.0, green: 38.0 / 255.0, blue: 38.0 / 255.0)
+        case .auroraContrast: return Color(red: 185.0 / 255.0, green: 28.0 / 255.0, blue: 28.0 / 255.0)
         case .monoContrast: return Color(red: 185.0 / 255.0, green: 28.0 / 255.0, blue: 28.0 / 255.0)
         case .amberShieldLight: return Color(red: 185.0 / 255.0, green: 28.0 / 255.0, blue: 24.0 / 255.0) // #B91C18
         case .amberShieldDark: return Color(red: 240.0 / 255.0, green: 138.0 / 255.0, blue: 106.0 / 255.0) // #F08A6A
@@ -205,10 +231,10 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
         // Drives the transport stop/pause glyph, so the light themes need the
         // 3:1 graphic bar on both panel and app surfaces.
         case .arcticBlue: return Color(red: 194.0 / 255.0, green: 65.0 / 255.0, blue: 12.0 / 255.0) // #C2410C
-        case .rosePaper: return Color(red: 194.0 / 255.0, green: 65.0 / 255.0, blue: 12.0 / 255.0) // #C2410C
-        case .sageStudio: return Color(red: 194.0 / 255.0, green: 65.0 / 255.0, blue: 12.0 / 255.0) // #C2410C
-        case .warmSand: return Color(red: 194.0 / 255.0, green: 65.0 / 255.0, blue: 12.0 / 255.0)
-        case .auroraContrast: return Color(red: 249.0 / 255.0, green: 115.0 / 255.0, blue: 22.0 / 255.0)
+        case .rosePaper, .roseSplit: return Color(red: 194.0 / 255.0, green: 65.0 / 255.0, blue: 12.0 / 255.0) // #C2410C
+        case .sageStudio, .sageSplit: return Color(red: 194.0 / 255.0, green: 65.0 / 255.0, blue: 12.0 / 255.0) // #C2410C
+        case .warmSand, .sandSplit: return Color(red: 194.0 / 255.0, green: 65.0 / 255.0, blue: 12.0 / 255.0)
+        case .auroraContrast: return Color(red: 194.0 / 255.0, green: 65.0 / 255.0, blue: 12.0 / 255.0)
         case .monoContrast: return Color(red: 194.0 / 255.0, green: 65.0 / 255.0, blue: 12.0 / 255.0)
         case .amberShieldLight: return Color(red: 194.0 / 255.0, green: 65.0 / 255.0, blue: 12.0 / 255.0) // #C2410C
         case .amberShieldDark: return Color(red: 240.0 / 255.0, green: 160.0 / 255.0, blue: 90.0 / 255.0) // #F0A05A
@@ -223,10 +249,10 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
         case .green:  return Color(red: 255.0 / 255.0, green: 196.0 / 255.0, blue: 104.0 / 255.0)
         case .yellow: return Color(red: 255.0 / 255.0, green: 202.0 / 255.0, blue: 113.0 / 255.0)
         case .arcticBlue: return Color(red: 180.0 / 255.0, green: 83.0 / 255.0, blue: 9.0 / 255.0)
-        case .rosePaper: return Color(red: 161.0 / 255.0, green: 98.0 / 255.0, blue: 7.0 / 255.0) // #A16207
-        case .sageStudio: return Color(red: 161.0 / 255.0, green: 98.0 / 255.0, blue: 7.0 / 255.0)
-        case .warmSand: return Color(red: 146.0 / 255.0, green: 64.0 / 255.0, blue: 14.0 / 255.0)
-        case .auroraContrast: return Color(red: 250.0 / 255.0, green: 204.0 / 255.0, blue: 21.0 / 255.0)
+        case .rosePaper, .roseSplit: return Color(red: 161.0 / 255.0, green: 98.0 / 255.0, blue: 7.0 / 255.0) // #A16207
+        case .sageStudio, .sageSplit: return Color(red: 161.0 / 255.0, green: 98.0 / 255.0, blue: 7.0 / 255.0)
+        case .warmSand, .sandSplit: return Color(red: 146.0 / 255.0, green: 64.0 / 255.0, blue: 14.0 / 255.0)
+        case .auroraContrast: return Color(red: 161.0 / 255.0, green: 98.0 / 255.0, blue: 7.0 / 255.0)
         case .monoContrast: return Color(red: 146.0 / 255.0, green: 64.0 / 255.0, blue: 14.0 / 255.0)
         case .amberShieldLight: return Color(red: 161.0 / 255.0, green: 98.0 / 255.0, blue: 7.0 / 255.0) // #A16207
         case .amberShieldDark: return Color(red: 232.0 / 255.0, green: 192.0 / 255.0, blue: 106.0 / 255.0) // #E8C06A
@@ -256,10 +282,10 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
         case .green:  return Color(red: 125.0 / 255.0, green: 207.0 / 255.0, blue: 255.0 / 255.0)
         case .yellow: return Color(red: 115.0 / 255.0, green: 218.0 / 255.0, blue: 202.0 / 255.0)
         case .arcticBlue: return Color(red: 124.0 / 255.0, green: 58.0 / 255.0, blue: 237.0 / 255.0)
-        case .rosePaper: return Color(red: 147.0 / 255.0, green: 51.0 / 255.0, blue: 234.0 / 255.0)
-        case .sageStudio: return Color(red: 109.0 / 255.0, green: 40.0 / 255.0, blue: 217.0 / 255.0)
-        case .warmSand: return Color(red: 124.0 / 255.0, green: 58.0 / 255.0, blue: 237.0 / 255.0)
-        case .auroraContrast: return Color(red: 232.0 / 255.0, green: 121.0 / 255.0, blue: 249.0 / 255.0)
+        case .rosePaper, .roseSplit: return Color(red: 147.0 / 255.0, green: 51.0 / 255.0, blue: 234.0 / 255.0)
+        case .sageStudio, .sageSplit: return Color(red: 109.0 / 255.0, green: 40.0 / 255.0, blue: 217.0 / 255.0)
+        case .warmSand, .sandSplit: return Color(red: 124.0 / 255.0, green: 58.0 / 255.0, blue: 237.0 / 255.0)
+        case .auroraContrast: return Color(red: 126.0 / 255.0, green: 34.0 / 255.0, blue: 206.0 / 255.0)
         case .monoContrast: return Color(red: 91.0 / 255.0, green: 33.0 / 255.0, blue: 182.0 / 255.0)
         case .amberShieldLight: return Color(red: 92.0 / 255.0, green: 111.0 / 255.0, blue: 12.0 / 255.0) // #5C6F0C
         case .amberShieldDark: return Color(red: 200.0 / 255.0, green: 206.0 / 255.0, blue: 114.0 / 255.0) // #C8CE72
@@ -274,10 +300,10 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
         case .green:  return Color(red: 115.0 / 255.0, green: 218.0 / 255.0, blue: 202.0 / 255.0)
         case .yellow: return Color(red: 42.0 / 255.0, green: 195.0 / 255.0, blue: 222.0 / 255.0)
         case .arcticBlue: return Color(red: 5.0 / 255.0, green: 150.0 / 255.0, blue: 105.0 / 255.0)
-        case .rosePaper: return Color(red: 13.0 / 255.0, green: 148.0 / 255.0, blue: 136.0 / 255.0)
-        case .sageStudio: return Color(red: 8.0 / 255.0, green: 145.0 / 255.0, blue: 178.0 / 255.0)
-        case .warmSand: return Color(red: 5.0 / 255.0, green: 150.0 / 255.0, blue: 105.0 / 255.0)
-        case .auroraContrast: return Color(red: 52.0 / 255.0, green: 211.0 / 255.0, blue: 153.0 / 255.0)
+        case .rosePaper, .roseSplit: return Color(red: 13.0 / 255.0, green: 148.0 / 255.0, blue: 136.0 / 255.0)
+        case .sageStudio, .sageSplit: return Color(red: 8.0 / 255.0, green: 145.0 / 255.0, blue: 178.0 / 255.0)
+        case .warmSand, .sandSplit: return Color(red: 5.0 / 255.0, green: 150.0 / 255.0, blue: 105.0 / 255.0)
+        case .auroraContrast: return Color(red: 4.0 / 255.0, green: 120.0 / 255.0, blue: 87.0 / 255.0)
         case .monoContrast: return Color(red: 4.0 / 255.0, green: 120.0 / 255.0, blue: 87.0 / 255.0)
         case .amberShieldLight: return Color(red: 63.0 / 255.0, green: 98.0 / 255.0, blue: 18.0 / 255.0) // #3F6212
         case .amberShieldDark: return Color(red: 168.0 / 255.0, green: 206.0 / 255.0, blue: 122.0 / 255.0) // #A8CE7A
@@ -441,7 +467,7 @@ struct EditorChromePalette {
         case .yellow: return Color(red: 40.0 / 255.0, green: 39.0 / 255.0, blue: 33.0 / 255.0)
         case .auroraContrast: return Color(red: 17.0 / 255.0, green: 24.0 / 255.0, blue: 39.0 / 255.0)
         case .amberShieldDark: return Color(red: 42.0 / 255.0, green: 38.0 / 255.0, blue: 34.0 / 255.0) // #2A2622
-        case .arcticBlue, .rosePaper, .sageStudio, .warmSand, .monoContrast, .amberShieldLight:
+        case .arcticBlue, .rosePaper, .roseSplit, .sageStudio, .sageSplit, .warmSand, .sandSplit, .monoContrast, .amberShieldLight:
             return Color(red: 37.0 / 255.0, green: 37.0 / 255.0, blue: 37.0 / 255.0)
         }
     }
@@ -454,7 +480,7 @@ struct EditorChromePalette {
         case .yellow: return Color(red: 50.0 / 255.0, green: 48.0 / 255.0, blue: 42.0 / 255.0)
         case .auroraContrast: return Color(red: 23.0 / 255.0, green: 32.0 / 255.0, blue: 51.0 / 255.0)
         case .amberShieldDark: return Color(red: 55.0 / 255.0, green: 50.0 / 255.0, blue: 44.0 / 255.0) // #37322C
-        case .arcticBlue, .rosePaper, .sageStudio, .warmSand, .monoContrast, .amberShieldLight:
+        case .arcticBlue, .rosePaper, .roseSplit, .sageStudio, .sageSplit, .warmSand, .sandSplit, .monoContrast, .amberShieldLight:
             return Color(red: 47.0 / 255.0, green: 47.0 / 255.0, blue: 47.0 / 255.0)
         }
     }
@@ -467,7 +493,7 @@ struct EditorChromePalette {
         case .yellow: return Color(red: 61.0 / 255.0, green: 58.0 / 255.0, blue: 49.0 / 255.0)
         case .auroraContrast: return Color(red: 32.0 / 255.0, green: 43.0 / 255.0, blue: 63.0 / 255.0)
         case .amberShieldDark: return Color(red: 66.0 / 255.0, green: 60.0 / 255.0, blue: 52.0 / 255.0) // #423C34
-        case .arcticBlue, .rosePaper, .sageStudio, .warmSand, .monoContrast, .amberShieldLight:
+        case .arcticBlue, .rosePaper, .roseSplit, .sageStudio, .sageSplit, .warmSand, .sandSplit, .monoContrast, .amberShieldLight:
             return Color(red: 58.0 / 255.0, green: 58.0 / 255.0, blue: 58.0 / 255.0)
         }
     }
@@ -480,7 +506,7 @@ struct EditorChromePalette {
         case .yellow: return Color(red: 32.0 / 255.0, green: 31.0 / 255.0, blue: 26.0 / 255.0)
         case .auroraContrast: return Color(red: 11.0 / 255.0, green: 18.0 / 255.0, blue: 32.0 / 255.0)
         case .amberShieldDark: return Color(red: 34.0 / 255.0, green: 31.0 / 255.0, blue: 27.0 / 255.0) // #221F1B
-        case .arcticBlue, .rosePaper, .sageStudio, .warmSand, .monoContrast, .amberShieldLight:
+        case .arcticBlue, .rosePaper, .roseSplit, .sageStudio, .sageSplit, .warmSand, .sandSplit, .monoContrast, .amberShieldLight:
             return Color(red: 30.0 / 255.0, green: 30.0 / 255.0, blue: 30.0 / 255.0)
         }
     }
@@ -493,7 +519,7 @@ struct EditorChromePalette {
         case .yellow: return Color(red: 45.0 / 255.0, green: 43.0 / 255.0, blue: 37.0 / 255.0)
         case .auroraContrast: return Color(red: 20.0 / 255.0, green: 29.0 / 255.0, blue: 45.0 / 255.0)
         case .amberShieldDark: return Color(red: 49.0 / 255.0, green: 43.0 / 255.0, blue: 37.0 / 255.0) // #312B25
-        case .arcticBlue, .rosePaper, .sageStudio, .warmSand, .monoContrast, .amberShieldLight:
+        case .arcticBlue, .rosePaper, .roseSplit, .sageStudio, .sageSplit, .warmSand, .sandSplit, .monoContrast, .amberShieldLight:
             return Color(red: 42.0 / 255.0, green: 42.0 / 255.0, blue: 42.0 / 255.0)
         }
     }
@@ -501,9 +527,9 @@ struct EditorChromePalette {
     private var lightAppBackground: Color {
         switch accentTheme {
         case .arcticBlue: return Color(red: 229.0 / 255.0, green: 234.0 / 255.0, blue: 242.0 / 255.0)
-        case .rosePaper: return Color(red: 239.0 / 255.0, green: 229.0 / 255.0, blue: 233.0 / 255.0)
-        case .sageStudio: return Color(red: 229.0 / 255.0, green: 237.0 / 255.0, blue: 232.0 / 255.0)
-        case .warmSand: return Color(red: 241.0 / 255.0, green: 233.0 / 255.0, blue: 219.0 / 255.0)
+        case .rosePaper, .roseSplit: return Color(red: 239.0 / 255.0, green: 229.0 / 255.0, blue: 233.0 / 255.0)
+        case .sageStudio, .sageSplit: return Color(red: 229.0 / 255.0, green: 237.0 / 255.0, blue: 232.0 / 255.0)
+        case .warmSand, .sandSplit: return Color(red: 241.0 / 255.0, green: 233.0 / 255.0, blue: 219.0 / 255.0)
         case .monoContrast: return Color(red: 236.0 / 255.0, green: 228.0 / 255.0, blue: 210.0 / 255.0) // #ECE4D2
         case .amberShieldLight: return Color(red: 240.0 / 255.0, green: 230.0 / 255.0, blue: 212.0 / 255.0) // #F0E6D4
         case .blue, .orange, .green, .yellow, .auroraContrast, .amberShieldDark:
@@ -514,9 +540,9 @@ struct EditorChromePalette {
     private var lightPanelBackground: Color {
         switch accentTheme {
         case .arcticBlue: return Color(red: 239.0 / 255.0, green: 243.0 / 255.0, blue: 249.0 / 255.0)
-        case .rosePaper: return Color(red: 247.0 / 255.0, green: 238.0 / 255.0, blue: 241.0 / 255.0)
-        case .sageStudio: return Color(red: 238.0 / 255.0, green: 245.0 / 255.0, blue: 240.0 / 255.0)
-        case .warmSand: return Color(red: 248.0 / 255.0, green: 241.0 / 255.0, blue: 229.0 / 255.0)
+        case .rosePaper, .roseSplit: return Color(red: 247.0 / 255.0, green: 238.0 / 255.0, blue: 241.0 / 255.0)
+        case .sageStudio, .sageSplit: return Color(red: 238.0 / 255.0, green: 245.0 / 255.0, blue: 240.0 / 255.0)
+        case .warmSand, .sandSplit: return Color(red: 248.0 / 255.0, green: 241.0 / 255.0, blue: 229.0 / 255.0)
         case .monoContrast: return Color(red: 246.0 / 255.0, green: 238.0 / 255.0, blue: 220.0 / 255.0) // #F6EEDC
         case .amberShieldLight: return Color(red: 248.0 / 255.0, green: 238.0 / 255.0, blue: 220.0 / 255.0) // #F8EEDC
         case .blue, .orange, .green, .yellow, .auroraContrast, .amberShieldDark:
@@ -527,9 +553,9 @@ struct EditorChromePalette {
     private var lightElevatedBackground: Color {
         switch accentTheme {
         case .arcticBlue: return Color(red: 218.0 / 255.0, green: 226.0 / 255.0, blue: 238.0 / 255.0)
-        case .rosePaper: return Color(red: 235.0 / 255.0, green: 219.0 / 255.0, blue: 225.0 / 255.0)
-        case .sageStudio: return Color(red: 216.0 / 255.0, green: 230.0 / 255.0, blue: 220.0 / 255.0)
-        case .warmSand: return Color(red: 238.0 / 255.0, green: 224.0 / 255.0, blue: 202.0 / 255.0)
+        case .rosePaper, .roseSplit: return Color(red: 235.0 / 255.0, green: 219.0 / 255.0, blue: 225.0 / 255.0)
+        case .sageStudio, .sageSplit: return Color(red: 216.0 / 255.0, green: 230.0 / 255.0, blue: 220.0 / 255.0)
+        case .warmSand, .sandSplit: return Color(red: 238.0 / 255.0, green: 224.0 / 255.0, blue: 202.0 / 255.0)
         case .monoContrast: return Color(red: 222.0 / 255.0, green: 212.0 / 255.0, blue: 190.0 / 255.0) // #DED4BE
         case .amberShieldLight: return Color(red: 233.0 / 255.0, green: 221.0 / 255.0, blue: 198.0 / 255.0) // #E9DDC6
         case .blue, .orange, .green, .yellow, .auroraContrast, .amberShieldDark:
@@ -540,9 +566,9 @@ struct EditorChromePalette {
     private var lightRecessedBackground: Color {
         switch accentTheme {
         case .arcticBlue: return Color(red: 211.0 / 255.0, green: 220.0 / 255.0, blue: 234.0 / 255.0)
-        case .rosePaper: return Color(red: 229.0 / 255.0, green: 213.0 / 255.0, blue: 220.0 / 255.0)
-        case .sageStudio: return Color(red: 209.0 / 255.0, green: 225.0 / 255.0, blue: 214.0 / 255.0)
-        case .warmSand: return Color(red: 232.0 / 255.0, green: 218.0 / 255.0, blue: 195.0 / 255.0)
+        case .rosePaper, .roseSplit: return Color(red: 229.0 / 255.0, green: 213.0 / 255.0, blue: 220.0 / 255.0)
+        case .sageStudio, .sageSplit: return Color(red: 209.0 / 255.0, green: 225.0 / 255.0, blue: 214.0 / 255.0)
+        case .warmSand, .sandSplit: return Color(red: 232.0 / 255.0, green: 218.0 / 255.0, blue: 195.0 / 255.0)
         case .monoContrast: return Color(red: 216.0 / 255.0, green: 205.0 / 255.0, blue: 180.0 / 255.0) // #D8CDB4
         case .amberShieldLight: return Color(red: 226.0 / 255.0, green: 213.0 / 255.0, blue: 188.0 / 255.0) // #E2D5BC
         case .blue, .orange, .green, .yellow, .auroraContrast, .amberShieldDark:
@@ -553,9 +579,9 @@ struct EditorChromePalette {
     private var lightToolbarBackground: Color {
         switch accentTheme {
         case .arcticBlue: return Color(red: 224.0 / 255.0, green: 231.0 / 255.0, blue: 241.0 / 255.0)
-        case .rosePaper: return Color(red: 240.0 / 255.0, green: 226.0 / 255.0, blue: 231.0 / 255.0)
-        case .sageStudio: return Color(red: 222.0 / 255.0, green: 234.0 / 255.0, blue: 226.0 / 255.0)
-        case .warmSand: return Color(red: 242.0 / 255.0, green: 229.0 / 255.0, blue: 209.0 / 255.0)
+        case .rosePaper, .roseSplit: return Color(red: 240.0 / 255.0, green: 226.0 / 255.0, blue: 231.0 / 255.0)
+        case .sageStudio, .sageSplit: return Color(red: 222.0 / 255.0, green: 234.0 / 255.0, blue: 226.0 / 255.0)
+        case .warmSand, .sandSplit: return Color(red: 242.0 / 255.0, green: 229.0 / 255.0, blue: 209.0 / 255.0)
         case .monoContrast: return Color(red: 232.0 / 255.0, green: 224.0 / 255.0, blue: 206.0 / 255.0) // #E8E0CE
         case .amberShieldLight: return Color(red: 242.0 / 255.0, green: 233.0 / 255.0, blue: 214.0 / 255.0) // #F2E9D6
         case .blue, .orange, .green, .yellow, .auroraContrast, .amberShieldDark:
@@ -608,7 +634,7 @@ struct EditorChromePalette {
         case .yellow: return Color(red: 36.0 / 255.0, green: 35.0 / 255.0, blue: 29.0 / 255.0)
         case .auroraContrast: return Color(red: 10.0 / 255.0, green: 16.0 / 255.0, blue: 28.0 / 255.0)
         case .amberShieldDark: return Color(red: 36.0 / 255.0, green: 32.0 / 255.0, blue: 25.0 / 255.0) // #242019
-        case .arcticBlue, .rosePaper, .sageStudio, .warmSand, .monoContrast, .amberShieldLight:
+        case .arcticBlue, .rosePaper, .roseSplit, .sageStudio, .sageSplit, .warmSand, .sandSplit, .monoContrast, .amberShieldLight:
             return Color(red: 33.0 / 255.0, green: 33.0 / 255.0, blue: 33.0 / 255.0)
         }
     }
@@ -857,13 +883,19 @@ struct EditorChromePalette {
     }
 
     var accentTrackpadTouchFill: Color {
-        isWhiteModeEnabled
+        if accentTheme.usesDarkTouchWidgetAppearance {
+            return accentPrimary.opacity(0.34)
+        }
+        return isWhiteModeEnabled
             ? accentPrimary.opacity(0.16)
             : darkAccent.opacity(0.22)
     }
 
     var accentTrackpadTouchStroke: Color {
-        isWhiteModeEnabled
+        if accentTheme.usesDarkTouchWidgetAppearance {
+            return accentPrimary.opacity(0.98)
+        }
+        return isWhiteModeEnabled
             ? accentPrimary
             : darkAccent.opacity(0.90)
     }
@@ -884,17 +916,18 @@ struct EditorChromePalette {
     /// every existing "clears the bar on appBackground" audit carry over to it
     /// unchanged (`whiteModeScrollSurfaceIsNeverDarkerThanTheAppBackground`).
     var touchWidgetBase: Color {
-        isWhiteModeEnabled
-            ? lightTouchSurface
-            : Color.white.opacity(0.018)
+        if accentTheme.usesDarkTouchWidgetAppearance {
+            return Color(red: 30.0 / 255.0, green: 30.0 / 255.0, blue: 32.0 / 255.0)
+        }
+        return isWhiteModeEnabled ? lightTouchSurface : Color.white.opacity(0.018)
     }
 
     private var lightTouchSurface: Color {
         switch accentTheme {
         case .arcticBlue: return Color(red: 235.0 / 255.0, green: 238.0 / 255.0, blue: 244.0 / 255.0) // #EBEEF4
-        case .rosePaper: return Color(red: 245.0 / 255.0, green: 233.0 / 255.0, blue: 235.0 / 255.0) // #F5E9EB
-        case .sageStudio: return Color(red: 235.0 / 255.0, green: 241.0 / 255.0, blue: 234.0 / 255.0) // #EBF1EA
-        case .warmSand: return Color(red: 247.0 / 255.0, green: 237.0 / 255.0, blue: 221.0 / 255.0) // #F7EDDD
+        case .rosePaper, .roseSplit: return Color(red: 245.0 / 255.0, green: 233.0 / 255.0, blue: 235.0 / 255.0) // #F5E9EB
+        case .sageStudio, .sageSplit: return Color(red: 235.0 / 255.0, green: 241.0 / 255.0, blue: 234.0 / 255.0) // #EBF1EA
+        case .warmSand, .sandSplit: return Color(red: 247.0 / 255.0, green: 237.0 / 255.0, blue: 221.0 / 255.0) // #F7EDDD
         case .monoContrast: return Color(red: 242.0 / 255.0, green: 232.0 / 255.0, blue: 212.0 / 255.0) // #F2E8D4
         case .amberShieldLight: return Color(red: 246.0 / 255.0, green: 234.0 / 255.0, blue: 214.0 / 255.0) // #F6EAD6
         case .blue, .orange, .green, .yellow, .auroraContrast, .amberShieldDark:
@@ -915,7 +948,8 @@ struct EditorChromePalette {
     /// byte-identical per call site. Pass `.clear` where the site inherits its
     /// background today.
     func scrollSurface(replacingDark darkSurface: Color) -> Color {
-        isWhiteModeEnabled ? touchWidgetBase : darkSurface
+        guard isWhiteModeEnabled else { return darkSurface }
+        return accentTheme.usesDarkTouchWidgetAppearance ? lightTouchSurface : touchWidgetBase
     }
 
     /// Owner (667): "화이트 모드에서 ㄴ 핸들은 전부 흰색으로 통일".
@@ -933,13 +967,19 @@ struct EditorChromePalette {
     }
 
     var touchWidgetBorder: Color {
-        isWhiteModeEnabled
+        if accentTheme.usesDarkTouchWidgetAppearance {
+            return Color.white.opacity(0.16)
+        }
+        return isWhiteModeEnabled
             ? Color(red: 0.620, green: 0.655, blue: 0.722) // #9EA7B8
             : Color.white.opacity(0.12)
     }
 
     var trackpadDot: Color {
-        isWhiteModeEnabled
+        if accentTheme.usesDarkTouchWidgetAppearance {
+            return Color(white: 0.82, opacity: 0.20)
+        }
+        return isWhiteModeEnabled
             ? Color(white: 0.34, opacity: 0.36)
             : Color(white: 0.76, opacity: 0.18)
     }

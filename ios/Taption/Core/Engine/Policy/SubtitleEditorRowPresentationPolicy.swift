@@ -36,10 +36,10 @@ nonisolated enum SubtitleEditorRowTrailingLanePolicy {
         .deleteControl
     ]
 
-    /// Gap between trailing-lane elements. The shipping row lays its trailing
-    /// controls out in an `HStack(spacing: 16)`; the scrub surface draws with
-    /// the same gap so nothing shifts sideways at handoff.
-    static let elementSpacing: CGFloat = 16
+    /// Gap between trailing-lane elements. Owner 2026-07-31 reduced the
+    /// marker/warning/delete gaps to half of the previous 16pt spacing so more
+    /// subtitle text remains visible.
+    static let elementSpacing: CGFloat = 8
 
     /// Assumption recorded for the owner: a subtitle with no source label
     /// keeps the warning triangle in this same trailing anchor (it simply

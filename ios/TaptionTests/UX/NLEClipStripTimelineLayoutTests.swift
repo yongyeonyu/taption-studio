@@ -4,7 +4,7 @@ import Testing
 @testable import Taption
 
 struct NLEClipStripTimelineLayoutTests {
-    @Test func subtitleSplitPopupKeepsWhiteTextAndLiveTrackpadRouting() throws {
+    @Test func subtitleSplitPopupKeepsWhiteTextAndIsolatesTrackpadRouting() throws {
         let sliceSource = try sourceText("Taption/UI/Release/SubtitleTextSliceControlView.swift")
         let navigationSource = try sourceText(
             "Taption/UI/Release/NormalMode/EditorCanvasView+NormalTimelineNavigation.swift"
@@ -18,14 +18,13 @@ struct NLEClipStripTimelineLayoutTests {
 
         #expect(sliceSource.components(separatedBy: "textColorOverride: .white").count == 3)
         #expect(navigationSource.contains(
-            "let targetFrame =\n            scrubSubtitleSplitDraftPlayhead(toFrame: frame"
+            "if scrubSubtitleSplitDraftPlayhead(toFrame: frame, finished: finished) != nil"
         ))
-        #expect(navigationSource.contains("onScrubTimelineNavigationToFrame(\n            targetFrame,"))
-        #expect(!navigationSource.contains(
-            "if scrubSubtitleSplitDraftPlayhead(toFrame: frame, finished: finished) {\n            return"
+        #expect(navigationSource.contains(
+            "Split mode owns an isolated preview playhead"
         ))
         #expect(popupSource.contains("if kind != \"split\""))
-        #expect(popupSource.contains("Color.black.opacity(0.58)"))
+        #expect(popupSource.contains("editorInterfaceSettings.palette.overlayScrim"))
         #expect(popupSource.contains(".position("))
         #expect(subtitleSplitPopupSource.contains("button.subtitle_split.cancel"))
         #expect(subtitleSplitPopupSource.contains("button.subtitle_split.confirm"))

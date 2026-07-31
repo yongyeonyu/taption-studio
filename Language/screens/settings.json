@@ -2028,6 +2028,84 @@
       "por": "N/A",
       "hin": "N/A",
       "zho": "N/A"
+    },
+    {
+      "variable": "settingsAccentThemeDarkGroupTitle",
+      "source": "Dark",
+      "eng": "Dark",
+      "kor": "다크",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "settingsAccentThemeLightGroupTitle",
+      "source": "White",
+      "eng": "White",
+      "kor": "화이트",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "settingsAccentThemeSplitGroupTitle",
+      "source": "Split",
+      "eng": "Split",
+      "kor": "반반",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "settingsAccentThemeRoseSplitTitle",
+      "source": "Rose Split",
+      "eng": "Rose Split",
+      "kor": "로즈 반반",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "settingsAccentThemeSageSplitTitle",
+      "source": "Sage Split",
+      "eng": "Sage Split",
+      "kor": "세이지 반반",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "settingsAccentThemeSandSplitTitle",
+      "source": "Sand Split",
+      "eng": "Sand Split",
+      "kor": "샌드 반반",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
     }
   ]
 }

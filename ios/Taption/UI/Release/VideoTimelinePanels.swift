@@ -527,10 +527,10 @@ struct SubtitleSegmentsPanelView: View {
                 editorUIMode: context.editorUIMode,
                 keepsTouchWidgetVisibleDuringEditing: context.keepsTouchWidgetVisibleDuringEditing
             )
-        let mainTrackpadWidth =
-            showsControlColumn && !usesFloatingPortraitControlColumn
-            ? layout.mainTrackpadSize.width
-            : totalWidth
+        // The gesture surface always spans the full touch-widget width. The
+        // zoom/special card is overlaid above it and owns only its visible
+        // controls, so the empty column below the card remains trackpad input.
+        let mainTrackpadWidth = totalWidth
         let specialAreaHeight = specialColumnLayout.specialAreaFrame.height
         let shouldHideLandscapeEditingBoundary = forceRightControlColumnForLandscapeTextEditing
 
@@ -560,6 +560,9 @@ struct SubtitleSegmentsPanelView: View {
                     // overview path intentionally defers selection at fit zoom
                     // and therefore must not own this surface.
                     callbacks.onTrackpadPlayheadScrubToFrame(frame, finished)
+                },
+                onTrackpadSingleTap: {
+                    callbacks.onTrackpadSingleTap()
                 },
                 onTrackpadDoubleTap: { frame in
                     dismissPortraitEditingForTouchpadInput()
@@ -719,7 +722,6 @@ struct SubtitleSegmentsPanelView: View {
         // top inset instead of hugging the screen edge.
         .padding(.trailing, TimelineTrackpadSurfaceLayout.controlColumnTrailingInset)
         .frame(width: specialColumnLayout.controlColumnFrame.width, height: specialColumnHeight, alignment: .top)
-        .background(editorInterfaceSettings.palette.panelBackground)
         // Owner 07-29: the activated border wraps the WHOLE column — zoom widget
         // included ("줌위젯까지 하이라이트"), which is already one
         // `controlColumnFrame` with the special buttons.
@@ -730,7 +732,6 @@ struct SubtitleSegmentsPanelView: View {
                     .allowsHitTesting(false)
             }
         }
-        .contentShape(Rectangle())
         // Portrait integrated edit mode extends this control column over the
         // subtitle track edge. Keep it above boundary handles so `<<` / `>>`
         // taps do not get rerouted into the selected segment's drag affordances.
@@ -749,25 +750,14 @@ struct SubtitleSegmentsPanelView: View {
         ].joined(separator: "|")
 
         return ZStack(alignment: .topLeading) {
-            if usesFloatingPortraitControlColumn {
-                trackpadMainArea
-                if showsControlColumn {
-                    trackpadControlColumn
-                        .frame(maxHeight: .infinity, alignment: .top)
-                        .frame(maxWidth: .infinity, alignment: showsControlColumnOnLeft ? .topLeading : .topTrailing)
-                }
-            } else {
-                HStack(alignment: .top, spacing: 0) {
-                    if showsControlColumn, showsControlColumnOnLeft {
-                        trackpadControlColumn
-                        trackpadMainArea
-                    } else if showsControlColumn {
-                        trackpadMainArea
-                        trackpadControlColumn
-                    } else {
-                        trackpadMainArea
-                    }
-                }
+            trackpadMainArea
+            if showsControlColumn {
+                trackpadControlColumn
+                    .frame(maxHeight: .infinity, alignment: .top)
+                    .frame(
+                        maxWidth: .infinity,
+                        alignment: showsControlColumnOnLeft ? .topLeading : .topTrailing
+                    )
             }
 
             if TouchWidgetDraftDismissPolicy.showsSilenceDraftDismissOverlay(

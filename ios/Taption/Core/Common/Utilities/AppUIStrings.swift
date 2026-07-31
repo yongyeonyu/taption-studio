@@ -107,6 +107,9 @@ enum AppUIStrings {
     static let settingsTrackpadHorizontalSensitivityDetail = "Adjust one-finger horizontal timeline movement. 0 is 1.00x; negative values are slower and positive values are faster."
     static let settingsAccentThemeTitle = "Accent Theme"
     static let settingsAccentThemeDetail = "Choose a complete editor palette for surfaces, timeline handles, arrows, waveforms, and active controls."
+    static let settingsAccentThemeDarkGroupTitle = "Dark"
+    static let settingsAccentThemeLightGroupTitle = "White"
+    static let settingsAccentThemeSplitGroupTitle = "Split"
     static let settingsAccentThemeBlueTitle = "Blue"
     static let settingsAccentThemeOrangeTitle = "Orange"
     static let settingsAccentThemeGreenTitle = "Green"
@@ -119,6 +122,9 @@ enum AppUIStrings {
     // Owner: this light theme is the neutral one, so warming it is a pure
     // temperature change with no hue to fight; its ramp is now a warm white.
     static let settingsAccentThemeMonoContrastTitle = "Mono Contrast"
+    static let settingsAccentThemeRoseSplitTitle = "Rose Split"
+    static let settingsAccentThemeSageSplitTitle = "Sage Split"
+    static let settingsAccentThemeSandSplitTitle = "Sand Split"
     // Low-blue (eye strain) pair. English-only until the localisation JSON
     // picks these keys up.
     static let settingsAccentThemeAmberShieldLightTitle = "Amber Shield Light (Low Blue)"

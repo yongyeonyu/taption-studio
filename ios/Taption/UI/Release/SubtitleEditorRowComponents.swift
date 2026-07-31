@@ -220,17 +220,19 @@ extension SubtitleEditorRowView {
             // The scrub transcript surface drops it in the same commit —
             // dropping it on one surface only would re-open mismatch #9b, where
             // releasing a drag made the label appear out of nowhere.
-            markerFlagBadge
+            HStack(spacing: SubtitleEditorRowTrailingLanePolicy.elementSpacing) {
+                markerFlagBadge
 
-            subtitleWarningTriangleButton
+                subtitleWarningTriangleButton
 
-            SubtitleEditorCircularDeleteButton(
-                isEnabled: selectionChromeRole == .selected || selectionChromeRole == .overlapSelected,
-                accessibilityID: "button.subtitle_segment_delete.\(displayIndex)",
-                action: {
-                    onDeleteRow(segment.id)
-                }
-            )
+                SubtitleEditorCircularDeleteButton(
+                    isEnabled: selectionChromeRole == .selected || selectionChromeRole == .overlapSelected,
+                    accessibilityID: "button.subtitle_segment_delete.\(displayIndex)",
+                    action: {
+                        onDeleteRow(segment.id)
+                    }
+                )
+            }
             .padding(.trailing, 2)
         }
     }

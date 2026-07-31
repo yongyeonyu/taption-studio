@@ -15,6 +15,7 @@ struct TimelineTrackpadTouchSurface: UIViewRepresentable {
     let onPanBegan: (CGPoint) -> Void
     let onPanChanged: (CGFloat, CGPoint) -> Void
     let onPanEnded: (CGFloat, CGPoint) -> Void
+    let onSingleTap: (CGPoint) -> Void
     let onDoubleTap: (CGPoint) -> Void
     /// Shuttle claims ONLY the tail of a double tap that never lifted; the
     /// double-tap seek above still fires first and unchanged.
@@ -60,6 +61,7 @@ struct TimelineTrackpadTouchSurface: UIViewRepresentable {
         view.onPanBegan = onPanBegan
         view.onPanChanged = onPanChanged
         view.onPanEnded = onPanEnded
+        view.onSingleTap = onSingleTap
         view.onDoubleTap = onDoubleTap
         view.onShuttleBegan = onShuttleBegan
         view.onShuttleChanged = onShuttleChanged
@@ -164,6 +166,7 @@ final class TimelineTrackpadUIView: UIView {
     var onPanBegan: (CGPoint) -> Void = { _ in }
     var onPanChanged: (CGFloat, CGPoint) -> Void = { _, _ in }
     var onPanEnded: (CGFloat, CGPoint) -> Void = { _, _ in }
+    var onSingleTap: (CGPoint) -> Void = { _ in }
     var onDoubleTap: (CGPoint) -> Void = { _ in }
     var onShuttleBegan: () -> Void = {}
     var onShuttleChanged: (CGFloat) -> Void = { _ in }
@@ -200,6 +203,7 @@ final class TimelineTrackpadUIView: UIView {
     private var isPlayheadMovementModeActive = false
     private var lastSingleTapTimestamp: CFTimeInterval = 0
     private var lastSingleTapLocation: CGPoint = .zero
+    private var pendingSingleTapWorkItem: DispatchWorkItem?
     private var lastMultiTouchInteractionTimestamp: CFTimeInterval?
     private var suppressedTouchSequence: SuppressedTouchSequence = .none
     private var isKeyboardPreservingTouchActive = false
@@ -246,6 +250,7 @@ final class TimelineTrackpadUIView: UIView {
 
     deinit {
         singleFingerPlayheadHoldWorkItem?.cancel()
+        pendingSingleTapWorkItem?.cancel()
         twoFingerSliceTemporalPromotionWorkItem?.cancel()
         BackgroundAnalysisInteractionGate.shared.setActive(
             false,
@@ -914,6 +919,8 @@ final class TimelineTrackpadUIView: UIView {
             && location.squaredDistance(to: lastSingleTapLocation) <= Self.doubleTapMaximumDistance * Self.doubleTapMaximumDistance
         suppressedTouchSequence = isDoubleTap ? .doubleTap : .none
         if isDoubleTap {
+            pendingSingleTapWorkItem?.cancel()
+            pendingSingleTapWorkItem = nil
             finishCurrentMode()
             lastSingleTapTimestamp = 0
             lastSingleTapLocation = .zero
@@ -1021,6 +1028,8 @@ final class TimelineTrackpadUIView: UIView {
         lastPinchMagnification = 1
         lastSingleTapTimestamp = 0
         lastSingleTapLocation = .zero
+        pendingSingleTapWorkItem?.cancel()
+        pendingSingleTapWorkItem = nil
         setPlayheadMovementModeActive(false)
         BackgroundAnalysisInteractionGate.shared.setActive(
             false,
@@ -1050,6 +1059,23 @@ final class TimelineTrackpadUIView: UIView {
         }
         lastSingleTapTimestamp = CACurrentMediaTime()
         lastSingleTapLocation = location
+        pendingSingleTapWorkItem?.cancel()
+        let expectedTimestamp = lastSingleTapTimestamp
+        let workItem = DispatchWorkItem { [weak self] in
+            guard let self,
+                  self.lastSingleTapTimestamp == expectedTimestamp else {
+                return
+            }
+            self.lastSingleTapTimestamp = 0
+            self.lastSingleTapLocation = .zero
+            self.pendingSingleTapWorkItem = nil
+            self.onSingleTap(location)
+        }
+        pendingSingleTapWorkItem = workItem
+        DispatchQueue.main.asyncAfter(
+            deadline: .now() + Self.doubleTapInterval,
+            execute: workItem
+        )
     }
 
     private func finishCurrentMode(endingAllActiveTouches: Bool = true) {

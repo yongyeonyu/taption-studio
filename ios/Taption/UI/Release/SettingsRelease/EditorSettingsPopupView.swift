@@ -179,45 +179,16 @@ struct EditorSettingsPopupView: View {
                 VStack(alignment: .leading, spacing: isViewportConstrained ? 4 : 8) {
                     header
 
-                    // Category Tab Selector
-                    HStack(spacing: Metrics.categoryTabSpacing) {
-                        ForEach(visibleCategories) { cat in
-                            Button(action: {
-                                selectedCategory = cat
-                            }) {
-                                VStack(spacing: 4) {
-                                    Text(cat.localLabel(using: appUILocalization))
-                                        .font(.system(
-                                            size: TaptionTypographyMetrics.buttonFontSize,
-                                            weight: activeCategory == cat ? .semibold : .regular
-                                        ))
-                                        .foregroundStyle(
-                                            activeCategory == cat
-                                                ? chromeStyle.primaryText
-                                                : chromeStyle.mutedText
-                                        )
-                                        .frame(
-                                            maxWidth: .infinity,
-                                            minHeight: TaptionControlMetrics.minimumTouchTargetHeight
-                                        )
-                                        .background(
-                                            activeCategory == cat
-                                                ? chromeStyle.selectedControlFill
-                                                : Color.clear
-                                        )
-                                        .clipShape(
-                                            RoundedRectangle(
-                                                cornerRadius: TaptionDesignMetrics.controlCornerRadius,
-                                                style: .continuous
-                                            )
-                                        )
-                                }
-                            }
-                            .buttonStyle(.plain)
-                            .frame(minWidth: Metrics.categoryTabMinWidth, maxWidth: .infinity)
-                            .accessibilityIdentifier("button.settings.category.\(cat.rawValue)")
-                        }
-                    }
+                    CompactPopupSegmentedControl(
+                        items: visibleCategories,
+                        selectedItem: activeCategory,
+                        title: { $0.localLabel(using: appUILocalization) },
+                        showsPremiumBadge: { _ in false },
+                        accessibilityIdentifier: {
+                            "button.settings.category.\($0.rawValue)"
+                        },
+                        onSelect: { selectedCategory = $0 }
+                    )
                     .frame(maxWidth: .infinity, alignment: .center)
                     .padding(.bottom, 4)
 

@@ -374,6 +374,7 @@ struct TimelineInteractionCallbacks {
     let onToggleVoiceScriptRecording: () -> Void
     let onFocusViewportCenterFrame: (Int, Bool) -> Void
     let onTrackpadTouchShouldDismissEditing: () -> Bool
+    let onTrackpadSingleTap: () -> Void
     let onTrackpadDoubleTap: (Int) -> Void
     let onTrackpadTwoFingerSliceTriggered: () -> Void
     let onTrackpadTwoFingerTapTriggered: (String) -> Void

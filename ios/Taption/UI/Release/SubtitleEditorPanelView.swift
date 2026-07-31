@@ -1270,6 +1270,22 @@ struct SubtitleEditorPanelView: View {
         )
     }
 
+    private var markerPreviewPopupWarningDetails: [SubtitleWarningDetail] {
+        guard let activeID = effectiveActiveSubtitleID,
+              let segment = subtitles.first(where: { $0.id == activeID }) else {
+            return []
+        }
+        return warningDetails(
+            for: segment.id,
+            isOverlapping: overlappingSubtitleIDs.contains(segment.id),
+            isLowConfidence: lowConfidenceSubtitleIDs.contains(segment.id),
+            hasUnsavedTimingChange:
+                unsavedSubtitleChanges.hasTimingHighlight(for: segment.id),
+            hasUnsavedTextChange:
+                unsavedSubtitleChanges.hasTextChange(for: segment.id)
+        )
+    }
+
     /// Vertical anchor for the 1-E popup.
     ///
     /// Basis: the shipping list's own geometry — `viewportWindowCache` row
@@ -1337,13 +1353,22 @@ struct SubtitleEditorPanelView: View {
             isDismissedByScrub: markerPreviewIsDismissedByScrub
         ), let marker = markers.first,
            let topOffset = markerPreviewPopupTopOffset {
-            SubtitleEditorMarkerPreviewPopupView(marker: marker)
+            SubtitleEditorMarkerPreviewPopupView(
+                marker: marker,
+                warningDetails: markerPreviewPopupWarningDetails,
+                isCriticalWarning: effectiveActiveSubtitleID.map {
+                    overlappingSubtitleIDs.contains($0)
+                } ?? false,
+                onTap: {
+                    onMarkerFlagTap(marker.frame)
+                }
+            )
             .offset(
                 x: SubtitleEditorMarkerPreviewPopupPolicy.popupWidth
                     + SubtitleEditorMarkerPreviewPopupPolicy.outerMargin,
                 y: max(0, topOffset)
             )
-            .allowsHitTesting(false)
+            .allowsHitTesting(true)
             .zIndex(58)
         }
     }

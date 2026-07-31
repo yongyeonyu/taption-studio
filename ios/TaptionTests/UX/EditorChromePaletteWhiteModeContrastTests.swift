@@ -27,6 +27,14 @@ struct EditorChromePaletteWhiteModeContrastTests {
         EditorAccentTheme.allCases.filter { !$0.prefersLightAppearance }
     }
 
+    private static var standardLightThemes: [EditorAccentTheme] {
+        lightThemes.filter { !$0.usesDarkTouchWidgetAppearance }
+    }
+
+    private static var splitThemes: [EditorAccentTheme] {
+        lightThemes.filter(\.usesDarkTouchWidgetAppearance)
+    }
+
     /// Dark themes that shipped before the low-blue pair. The neutral-gray ink
     /// pins below are "nothing moved" assertions about the shipped look, and
     /// `amber-shield-dark` deliberately substitutes a warm ink (a neutral gray
@@ -193,8 +201,20 @@ struct EditorChromePaletteWhiteModeContrastTests {
                 ("popupBorder", palette.popupBorder, [palette.popupBackground, palette.appBackground]),
                 ("accentPrimaryBorder", palette.accentPrimaryBorder, [palette.panelBackground, palette.appBackground]),
                 ("accentPrimaryOutline", palette.accentPrimaryOutline, [palette.panelBackground, palette.appBackground]),
-                ("touchWidgetBorder", palette.touchWidgetBorder, [palette.touchWidgetBase, palette.appBackground]),
-                ("trackpadDot", palette.trackpadDot, [palette.surfaceRecessed])
+                (
+                    "touchWidgetBorder",
+                    palette.touchWidgetBorder,
+                    theme.usesDarkTouchWidgetAppearance
+                        ? [palette.touchWidgetBase]
+                        : [palette.touchWidgetBase, palette.appBackground]
+                ),
+                (
+                    "trackpadDot",
+                    palette.trackpadDot,
+                    [theme.usesDarkTouchWidgetAppearance
+                        ? palette.touchWidgetBase
+                        : palette.surfaceRecessed]
+                )
             ]
             for (role, color, surfaces) in cases {
                 for surface in surfaces {
@@ -553,16 +573,19 @@ struct EditorChromePaletteWhiteModeContrastTests {
     /// keeps its exact identity, so no existing user's editor changes colour
     /// on update — except `mono-contrast`, whose surface ramp the owner asked
     /// to move to a warm white (its accents and ink are untouched).
-    @Test func lowBlueThemesAreAdditiveAndOnlyMonoContrastSurfacesMoved() {
-        #expect(EditorAccentTheme.allCases.count == 12)
+    @Test func lowBlueAndSplitThemesAreAdditive() {
+        #expect(EditorAccentTheme.allCases.count == 15)
         #expect(EditorAccentTheme(rawValue: "amber-shield-light") == .amberShieldLight)
         #expect(EditorAccentTheme(rawValue: "amber-shield-dark") == .amberShieldDark)
+        #expect(EditorAccentTheme(rawValue: "rose-split") == .roseSplit)
+        #expect(EditorAccentTheme(rawValue: "sage-split") == .sageSplit)
+        #expect(EditorAccentTheme(rawValue: "sand-split") == .sandSplit)
 
         // Identity of every pre-existing theme.
         let shipped: [(EditorAccentTheme, String)] = [
             (.blue, "#7AA2F7"), (.orange, "#FF9E64"), (.green, "#9ECE6A"), (.yellow, "#E0AF68"),
             (.arcticBlue, "#3E63DD"), (.rosePaper, "#D42667"), (.sageStudio, "#177F53"),
-            (.warmSand, "#B45309"), (.auroraContrast, "#22D3EE"), (.monoContrast, "#1D4ED8")
+            (.warmSand, "#B45309"), (.monoContrast, "#1D4ED8")
         ]
         for (theme, hex) in shipped {
             #expect(ContrastMath.hexString(theme.darkAccent) == hex, "\(theme.rawValue) accent moved")
@@ -662,8 +685,8 @@ struct EditorChromePaletteWhiteModeContrastTests {
     /// surface resolves to exactly the color the timeline trackpad paints
     /// (`TimelineTrackpadView` fills `touchWidgetBase`), whatever the call
     /// site used to sit on.
-    @Test func whiteModeScrollSurfacesAreExactlyTheTrackpadSurface() {
-        for theme in Self.lightThemes {
+    @Test func standardWhiteModeScrollSurfacesAreExactlyTheTrackpadSurface() {
+        for theme in Self.standardLightThemes {
             let palette = Self.palette(theme)
             let shippedCallSiteDarks: [(String, Color)] = [
                 ("inherited", Color.clear),
@@ -681,6 +704,26 @@ struct EditorChromePaletteWhiteModeContrastTests {
                 let alpha = ContrastMath.components(resolved).alpha
                 #expect(abs(alpha - 1.0) < 0.005, "\(theme.rawValue) scroll surface from \(role) is translucent")
             }
+        }
+    }
+
+    @Test func splitModeKeepsOnlyTheTouchWidgetDark() {
+        for theme in Self.splitThemes {
+            let palette = Self.palette(theme)
+            let scrollSurface = palette.scrollSurface(replacingDark: .clear)
+            #expect(palette.isWhiteModeEnabled)
+            #expect(
+                ContrastMath.relativeLuminance(palette.touchWidgetBase) < 0.03,
+                "\(theme.rawValue) touch widget is not dark"
+            )
+            #expect(
+                ContrastMath.relativeLuminance(palette.appBackground) > 0.65,
+                "\(theme.rawValue) app surface is not light"
+            )
+            #expect(
+                ContrastMath.relativeLuminance(scrollSurface) > 0.65,
+                "\(theme.rawValue) scroll surface inherited the dark touch widget"
+            )
         }
     }
 
@@ -716,7 +759,9 @@ struct EditorChromePaletteWhiteModeContrastTests {
     @Test func whiteModeScrollSurfaceIsNeverDarkerThanTheAppBackground() {
         for theme in Self.lightThemes {
             let palette = Self.palette(theme)
-            let scroll = ContrastMath.relativeLuminance(palette.touchWidgetBase)
+            let scroll = ContrastMath.relativeLuminance(
+                palette.scrollSurface(replacingDark: .clear)
+            )
             let app = ContrastMath.relativeLuminance(palette.appBackground)
             #expect(
                 scroll >= app,
@@ -730,7 +775,7 @@ struct EditorChromePaletteWhiteModeContrastTests {
     @Test func whiteModeInkClearsTheBarOnTheScrollSurface() {
         for theme in Self.lightThemes {
             let palette = Self.palette(theme)
-            let surface = palette.touchWidgetBase
+            let surface = palette.scrollSurface(replacingDark: .clear)
             for (role, ink) in [
                 ("primaryText", palette.primaryText),
                 ("secondaryText", palette.secondaryText),
@@ -758,10 +803,16 @@ struct EditorChromePaletteWhiteModeContrastTests {
     /// `amber-shield-light` would repaint most of the editor cool.
     @Test func whiteModeScrollSurfaceBelongsToItsOwnThemeFamily() {
         var seen = Set<String>()
-        for theme in Self.lightThemes {
-            seen.insert(ContrastMath.hexString(Self.palette(theme).touchWidgetBase))
+        for theme in Self.standardLightThemes {
+            let palette = Self.palette(theme)
+            seen.insert(
+                ContrastMath.hexString(palette.scrollSurface(replacingDark: .clear))
+            )
         }
-        #expect(seen.count == Self.lightThemes.count, "light themes share a scroll surface: \(seen)")
+        #expect(
+            seen.count == Self.standardLightThemes.count,
+            "standard light themes share a scroll surface: \(seen)"
+        )
 
         // The shipped default does not move.
         #expect(ContrastMath.hexString(Self.palette(.arcticBlue).touchWidgetBase) == "#EBEEF4")
@@ -769,7 +820,9 @@ struct EditorChromePaletteWhiteModeContrastTests {
         // The warm themes are warm here too...
         for theme in [EditorAccentTheme.warmSand, .monoContrast, .amberShieldLight] {
             let palette = Self.palette(theme)
-            let c = ContrastMath.components(palette.touchWidgetBase)
+            let c = ContrastMath.components(
+                palette.scrollSurface(replacingDark: .clear)
+            )
             #expect(
                 c.blue < c.red,
                 "\(theme.rawValue) scroll surface is cool: \(ContrastMath.hexString(palette.touchWidgetBase))"
@@ -852,11 +905,6 @@ struct EditorChromePaletteWhiteModeContrastTests {
     /// The retune must be confined to white mode. Dark palettes are the shipped
     /// look and stay byte-identical.
     @Test func darkPalettesAreUntouchedByTheWhiteModeRetune() {
-        #expect(
-            ContrastMath.hexString(EditorAccentTheme.auroraContrast.clipEmphasis) == "#F59E0B",
-            "splitting the arctic/aurora clipEmphasis case must not move the dark aurora amber"
-        )
-
         for theme in Self.darkThemes {
             let palette = Self.palette(theme)
             #expect(!palette.isWhiteModeEnabled)

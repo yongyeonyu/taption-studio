@@ -211,9 +211,17 @@ extension EditorCanvasView {
             },
             onFocusViewportCenterFrame: scrubGlobalCanvasTimelineNavigation,
             onTrackpadTouchShouldDismissEditing: endInlineTextEditingForTouchWidgetTouch,
+            onTrackpadSingleTap: {
+                guard pendingSubtitleSplitDraft != nil else { return }
+                cancelSubtitleSplitPopup()
+            },
             // Owner (07-18, KEYBOARD_INPUT_SCENES.md): double-tap
-            // editing entry retired — pencil button / F2 only.
-            onTrackpadDoubleTap: { _ in },
+            // editing entry retired — pencil button / F2 only. While the split
+            // draft owns the touch widget, the same double tap confirms it.
+            onTrackpadDoubleTap: { _ in
+                guard pendingSubtitleSplitDraft != nil else { return }
+                confirmPendingSubtitleSplitFromKeyboard()
+            },
             onTrackpadTwoFingerSliceTriggered: requestTrackpadTwoFingerSlice,
             onTrackpadTwoFingerTapTriggered: requestTrackpadTabTiming,
             onTrackpadTwoFingerSliceVisualOffsetChanged: updateTrackpadSliceVisualOffset,

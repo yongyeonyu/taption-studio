@@ -10,12 +10,17 @@ import SwiftUI
 /// the two read as the same family: raised card surface, compact radius,
 /// low-emphasis border and the same drop shadow.
 ///
-/// It never takes touches; the tap-driven `TimelineMarkerMemoPopupView` keeps
-/// owning marker editing.
+/// Tapping the compact preview opens the marker memo popup. The popup itself
+/// decides when a field receives focus, so opening this preview never summons
+/// the software keyboard.
 struct SubtitleEditorMarkerPreviewPopupView: View {
     let marker: TimelineMarker
+    let warningDetails: [SubtitleWarningDetail]
+    let isCriticalWarning: Bool
+    let onTap: () -> Void
 
     @Environment(\.editorInterfaceSettings) private var settings
+    @Environment(\.appUILocalization) private var appUILocalization
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
@@ -27,6 +32,9 @@ struct SubtitleEditorMarkerPreviewPopupView: View {
                 systemImage: "note.text",
                 value: marker.label
             )
+            ForEach(Array(warningDetails.enumerated()), id: \.offset) { _, detail in
+                diagnosticLine(detail)
+            }
         }
         .padding(.horizontal, 6)
         .padding(.vertical, 3)
@@ -53,7 +61,8 @@ struct SubtitleEditorMarkerPreviewPopupView: View {
             radius: TaptionDesignMetrics.cardShadowRadius,
             y: TaptionDesignMetrics.cardShadowOffsetY
         )
-        .allowsHitTesting(false)
+        .contentShape(Rectangle())
+        .onTapGesture(perform: onTap)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("popup.subtitle_editor_marker_preview")
     }
@@ -72,6 +81,30 @@ struct SubtitleEditorMarkerPreviewPopupView: View {
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func diagnosticLine(_ detail: SubtitleWarningDetail) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 4) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.system(size: 9, weight: .bold))
+                .foregroundStyle(
+                    isCriticalWarning
+                        ? settings.palette.destructiveAccent
+                        : settings.palette.clipEmphasisAccent
+                )
+                .frame(width: 12)
+            Text(
+                appUILocalization.text(
+                    detail.source,
+                    replacements: detail.replacements
+                )
+            )
+            .font(.system(size: 10, weight: .medium))
+            .foregroundStyle(settings.palette.primaryText)
+            .lineLimit(1)
+            .truncationMode(.tail)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
 

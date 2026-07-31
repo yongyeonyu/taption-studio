@@ -219,12 +219,6 @@ struct TimelineMarkerMemoPopupView: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("popup.timeline_marker.memo")
-        .onAppear {
-            Task { @MainActor in
-                await Task.yield()
-                isMemoFocused = true
-            }
-        }
     }
 
     private var markerIcon: some View {

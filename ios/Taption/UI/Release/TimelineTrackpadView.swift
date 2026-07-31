@@ -28,6 +28,7 @@ struct TimelineTrackpadView: View {
     let touchPointEdgeInset: CGFloat
     let onTouchShouldDismissEditing: () -> Bool
     let onTrackpadFocusFrameChanged: (Int, Bool) -> Void
+    let onTrackpadSingleTap: () -> Void
     let onTrackpadDoubleTap: (Int) -> Void
     let onTwoFingerSliceTriggered: () -> Void
     let onTwoFingerSliceVisualOffsetChanged: (CGFloat) -> Void
@@ -125,6 +126,9 @@ struct TimelineTrackpadView: View {
                             touchSurfaceWidth: touchSurfaceWidth,
                             layout: layout
                         )
+                    },
+                    onSingleTap: { _ in
+                        onTrackpadSingleTap()
                     },
                     onDoubleTap: { location in
                         let viewportX = TimelineTrackpadPanDirection.viewportX(

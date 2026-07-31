@@ -245,9 +245,13 @@ extension EditorCanvasView {
         // A split draft owns the pending edit boundary but not a separate
         // visual playhead. Clamp to its segment, then keep using the canonical
         // full-surface navigation path so every editor surface follows live.
-        let targetFrame =
-            scrubSubtitleSplitDraftPlayhead(toFrame: frame, finished: finished)
-            ?? frame
+        if scrubSubtitleSplitDraftPlayhead(toFrame: frame, finished: finished) != nil {
+            // Split mode owns an isolated preview playhead. The touch widget
+            // must not seek the canonical project playhead or move the ruler,
+            // waveform, clips, subtitle lanes, editor selection, or video.
+            return
+        }
+        let targetFrame = frame
         // Owner (07-18 final): touch-widget scrubbing preserves the active
         // editing session and software keyboard.
         if editorMode.isEditing {

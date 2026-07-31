@@ -1,5 +1,82 @@
 import SwiftUI
 
+/// Shared compact selector for popup-level navigation. Settings and Caption
+/// deliberately use the same single container so a tab set reads as one
+/// control instead of a row of independent bordered buttons.
+struct CompactPopupSegmentedControl<Item: Hashable>: View {
+    let items: [Item]
+    let selectedItem: Item
+    let title: (Item) -> String
+    let showsPremiumBadge: (Item) -> Bool
+    let accessibilityIdentifier: (Item) -> String
+    let onSelect: (Item) -> Void
+
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(items, id: \.self) { item in
+                let isSelected = selectedItem == item
+                Button {
+                    onSelect(item)
+                } label: {
+                    Text(title(item))
+                        .font(.system(
+                            size: TaptionTypographyMetrics.buttonFontSize,
+                            weight: isSelected ? .semibold : .regular
+                        ))
+                        .foregroundStyle(
+                            isSelected
+                                ? editorInterfaceSettings.palette.accentOnPrimary
+                                : editorInterfaceSettings.palette.chromeInk(0.72)
+                        )
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.78)
+                        .frame(maxWidth: .infinity)
+                        .frame(minHeight: TaptionControlMetrics.minimumTouchTargetHeight)
+                        .background(
+                            isSelected
+                                ? editorInterfaceSettings.palette.accentPrimaryStrongFill
+                                : Color.clear
+                        )
+                        .clipShape(
+                            RoundedRectangle(
+                                cornerRadius: TaptionDesignMetrics.controlCornerRadius - 2,
+                                style: .continuous
+                            )
+                        )
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .frame(maxWidth: .infinity)
+                .overlay(alignment: .topLeading) {
+                    if showsPremiumBadge(item) {
+                        PremiumCrownBadgeView(compact: true)
+                            .offset(x: 4, y: 4)
+                    }
+                }
+                .accessibilityAddTraits(isSelected ? [.isSelected] : [])
+                .accessibilityIdentifier(accessibilityIdentifier(item))
+            }
+        }
+        .padding(3)
+        .background(editorInterfaceSettings.palette.subtleControlFill)
+        .clipShape(
+            RoundedRectangle(
+                cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                style: .continuous
+            )
+        )
+        .overlay(
+            RoundedRectangle(
+                cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                style: .continuous
+            )
+            .stroke(editorInterfaceSettings.palette.subtleControlStroke, lineWidth: 1)
+        )
+    }
+}
+
 
 struct SubtitleImportRepairPopupView: View {
     let prompt: SubtitleImportRepairPromptState

@@ -70,21 +70,43 @@ extension EditorSettingsPopupView {
                 title: uiText(AppUIStrings.settingsAccentThemeTitle),
                 detail: uiText(AppUIStrings.settingsAccentThemeDetail)
             ) {
-                LazyVGrid(
-                    columns: Array(
-                        repeating: GridItem(.fixed(48), spacing: 6),
-                        count: 5
-                    ),
-                    spacing: 4
-                ) {
-                    ForEach(EditorAccentTheme.allCases, id: \.self) { theme in
-                        accentThemeSwatch(theme)
-                    }
+                VStack(alignment: .leading, spacing: 6) {
+                    accentThemeGroup(
+                        title: uiText(AppUIStrings.settingsAccentThemeDarkGroupTitle),
+                        themes: EditorAccentTheme.darkThemes
+                    )
+                    accentThemeGroup(
+                        title: uiText(AppUIStrings.settingsAccentThemeLightGroupTitle),
+                        themes: EditorAccentTheme.lightThemes
+                    )
+                    accentThemeGroup(
+                        title: uiText(AppUIStrings.settingsAccentThemeSplitGroupTitle),
+                        themes: EditorAccentTheme.splitThemes
+                    )
                 }
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("picker.settings.accent_theme")
             }
         )
+    }
+
+    private func accentThemeGroup(
+        title: String,
+        themes: [EditorAccentTheme]
+    ) -> some View {
+        HStack(spacing: 6) {
+            Text(title)
+                .font(.system(
+                    size: TaptionTypographyMetrics.metadataFontSize,
+                    weight: .semibold
+                ))
+                .foregroundStyle(editorInterfaceSettings.palette.mutedText)
+                .frame(width: 42, alignment: .leading)
+
+            ForEach(themes, id: \.self) { theme in
+                accentThemeSwatch(theme)
+            }
+        }
     }
 
     private func accentThemeSwatch(_ theme: EditorAccentTheme) -> AnyView {
@@ -173,6 +195,9 @@ extension EditorSettingsPopupView {
         case .warmSand: return AppUIStrings.settingsAccentThemeWarmSandTitle
         case .auroraContrast: return AppUIStrings.settingsAccentThemeAuroraContrastTitle
         case .monoContrast: return AppUIStrings.settingsAccentThemeMonoContrastTitle
+        case .roseSplit: return AppUIStrings.settingsAccentThemeRoseSplitTitle
+        case .sageSplit: return AppUIStrings.settingsAccentThemeSageSplitTitle
+        case .sandSplit: return AppUIStrings.settingsAccentThemeSandSplitTitle
         case .amberShieldLight: return AppUIStrings.settingsAccentThemeAmberShieldLightTitle
         case .amberShieldDark: return AppUIStrings.settingsAccentThemeAmberShieldDarkTitle
         }

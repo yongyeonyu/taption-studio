@@ -4,6 +4,7 @@ import SwiftUI
 // SubtitleLearningViewModel + the pure status model.
 struct SubtitleLearningView: View {
     @Environment(\.appUILocalization) private var appUILocalization
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @ObservedObject private var model: SubtitleLearningViewModel
     /// Supplies the current document's captions for a given language when the
     /// user taps train (injected by the host so this view stays document-free).
@@ -24,30 +25,82 @@ struct SubtitleLearningView: View {
     }
 
     var body: some View {
-        List {
-            Section(appUILocalization.text("Word Correction Note")) {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 10) {
                 Button(action: onEditCorrectionNote) {
                     HStack {
-                        Text(appUILocalization.text("Correction Rules"))
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(appUILocalization.text("Word Correction Note"))
+                                .font(.system(
+                                    size: TaptionTypographyMetrics.panelTitleFontSize,
+                                    weight: .semibold
+                                ))
+                            Text(appUILocalization.text("Correction Rules"))
+                                .font(.system(
+                                    size: TaptionTypographyMetrics.metadataFontSize,
+                                    weight: .regular
+                                ))
+                                .foregroundStyle(editorInterfaceSettings.palette.mutedText)
+                        }
                         Spacer()
-                        Text("\(model.correctionRuleCount)").foregroundStyle(.secondary)
+                        Text("\(model.correctionRuleCount)")
+                            .font(.system(
+                                size: TaptionTypographyMetrics.metadataFontSize,
+                                weight: .semibold
+                            ))
+                            .foregroundStyle(editorInterfaceSettings.palette.mutedText)
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(editorInterfaceSettings.palette.mutedText)
                     }
+                    .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                    .padding(12)
+                    .background(editorInterfaceSettings.palette.chromeWash(0.035))
+                    .clipShape(
+                        RoundedRectangle(
+                            cornerRadius: TaptionDesignMetrics.cardCornerRadius,
+                            style: .continuous
+                        )
+                    )
                 }
+                .buttonStyle(.plain)
                 .accessibilityIdentifier("button.subtitle_learning.correction_note")
-            }
 
-            Section(appUILocalization.text("Subtitle Learning by Language")) {
+                Text(appUILocalization.text("Subtitle Learning by Language"))
+                    .font(.system(
+                        size: TaptionTypographyMetrics.panelTitleFontSize,
+                        weight: .semibold
+                    ))
+                    .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+
                 ForEach(model.statuses) { status in
                     languageRow(status)
                         .disabled(model.isTraining(status.language))
                 }
-            }
 
-            if let message = model.lastMessage {
-                Section { Text(appUILocalization.text(message)).font(.footnote).foregroundStyle(.secondary) }
+                if let message = model.lastMessage {
+                    Text(appUILocalization.text(message))
+                        .font(.system(
+                            size: TaptionTypographyMetrics.metadataFontSize,
+                            weight: .regular
+                        ))
+                        .foregroundStyle(editorInterfaceSettings.palette.mutedText)
+                        .padding(10)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(editorInterfaceSettings.palette.chromeWash(0.025))
+                        .clipShape(
+                            RoundedRectangle(
+                                cornerRadius: TaptionDesignMetrics.cardCornerRadius,
+                                style: .continuous
+                            )
+                        )
+                }
             }
+            .padding(.vertical, 2)
         }
-        .navigationTitle(appUILocalization.text("Subtitle Learning"))
+        .background(
+            editorInterfaceSettings.palette.scrollSurface(replacingDark: Color.clear)
+        )
         .accessibilityIdentifier("screen.subtitle_learning")
         .onAppear { model.observeSourceRevision(sourceRevision) }
         .onChange(of: sourceRevision) { _, revision in
@@ -97,10 +150,20 @@ struct SubtitleLearningView: View {
                     targets: captionsForTraining(status.language).learningTimedTexts
                 ).detail
             )
-            .font(.footnote)
-            .foregroundStyle(.secondary)
+            .font(.system(
+                size: TaptionTypographyMetrics.metadataFontSize,
+                weight: .regular
+            ))
+            .foregroundStyle(editorInterfaceSettings.palette.mutedText)
         }
-        .padding(.vertical, 4)
+        .padding(12)
+        .background(editorInterfaceSettings.palette.chromeWash(0.035))
+        .clipShape(
+            RoundedRectangle(
+                cornerRadius: TaptionDesignMetrics.cardCornerRadius,
+                style: .continuous
+            )
+        )
     }
 
     @ViewBuilder
@@ -118,15 +181,23 @@ struct SubtitleLearningView: View {
             HStack {
                 Text(title).font(.subheadline)
                 Spacer()
-                Text(Self.sourceLabel(resolved)).font(.caption).foregroundStyle(.secondary)
+                Text(appUILocalization.text(Self.sourceLabel(resolved)))
+                    .font(.caption)
+                    .foregroundStyle(editorInterfaceSettings.palette.mutedText)
             }
             if customTrained {
-                Toggle("Use My Training", isOn: Binding(get: { customActive }, set: setCustomEnabled))
-                    .font(.caption)
+                Toggle(
+                    appUILocalization.text("Use My Training"),
+                    isOn: Binding(get: { customActive }, set: setCustomEnabled)
+                )
+                .font(.caption)
             }
             if canDisableBuiltin {
-                Toggle("Use Built-in Policy", isOn: Binding(get: { useBuiltin }, set: setUseBuiltin))
-                    .font(.caption)
+                Toggle(
+                    appUILocalization.text("Use Built-in Policy"),
+                    isOn: Binding(get: { useBuiltin }, set: setUseBuiltin)
+                )
+                .font(.caption)
             }
         }
     }

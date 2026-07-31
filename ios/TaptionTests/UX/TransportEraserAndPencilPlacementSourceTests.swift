@@ -21,8 +21,8 @@ struct TransportEraserAndPencilPlacementSourceTests {
         // << , < , scissors, eraser, play, pencil, tab-timing, > , >>
         try expect("button.video.prevCut", before: "button.video.prevFrame", in: rowBody)
         try expect("button.video.prevFrame", before: "button.video.slice", in: rowBody)
-        try expect("button.video.slice", before: "VideoTransportEraseMenuButton(", in: rowBody)
-        try expect("VideoTransportEraseMenuButton(", before: "button.video.playPause", in: rowBody)
+        try expect("button.video.slice", before: "button.video.erase", in: rowBody)
+        try expect("button.video.erase", before: "button.video.playPause", in: rowBody)
         try expect("button.video.playPause", before: "button.video.editSubtitle", in: rowBody)
         try expect("button.video.editSubtitle", before: "button.video.tabTiming", in: rowBody)
         try expect("button.video.tabTiming", before: "button.video.nextFrame", in: rowBody)
@@ -66,23 +66,29 @@ struct TransportEraserAndPencilPlacementSourceTests {
         #expect(landscapeSource.contains(#"handleEditModeTogglePressed(source: "landscape_transport_pencil")"#))
     }
 
-    @Test func eraserMenuOffersBothDeletesWithAccessibilityAndLocalizedTitles() throws {
+    @Test func eraserUsesLongPressModeToggleAndCompositeTargetGlyphs() throws {
         let source = try sourceFile("Taption/UI/Common/SharedEditorBottomMenuViews.swift")
-        let menuBody = try sourceSlice(
+        let rowBody = try sourceSlice(
             source,
-            from: "struct VideoTransportEraseMenuButton",
+            from: "struct FooterVideoTransportControlsView",
+            to: "struct VideoTransportButton"
+        )
+        #expect(rowBody.contains(#"accessibilityID: "button.video.erase""#))
+        #expect(rowBody.contains("eraserTarget: eraseTarget"))
+        #expect(rowBody.contains("longPressToggle:"))
+        #expect(rowBody.contains("eraseTarget = eraseTarget.toggled"))
+        #expect(rowBody.contains("onEraseClipSegment?()"))
+        #expect(rowBody.contains("onEraseSubtitleSegment?()"))
+
+        let iconBody = try sourceSlice(
+            source,
+            from: "private struct TransportEraserModeIcon",
             to: "struct BottomMenuTextLabel"
         )
-        #expect(menuBody.contains(#"accessibilityIdentifier("button.video.erase")"#))
-        #expect(menuBody.contains(#"accessibilityIdentifier("button.video.erase.clip")"#))
-        #expect(menuBody.contains(#"accessibilityIdentifier("button.video.erase.subtitle")"#))
-        #expect(menuBody.contains("AppUIStrings.videoTransportEraserMenuTitle"))
-        #expect(menuBody.contains("AppUIStrings.eraserDeleteClipSegmentTitle"))
-        #expect(menuBody.contains("AppUIStrings.eraserDeleteSubtitleSegmentTitle"))
-        #expect(menuBody.contains("Button(role: .destructive, action: onDeleteClipSegment)"))
-        #expect(menuBody.contains("Button(role: .destructive, action: onDeleteSubtitleSegment)"))
-        #expect(menuBody.contains(".disabled(!isClipDeleteEnabled)"))
-        #expect(menuBody.contains(".disabled(!isSubtitleDeleteEnabled)"))
+        #expect(iconBody.contains("TransportFilmCutTargetGlyph()"))
+        #expect(iconBody.contains(#"Text(verbatim: "A")"#))
+        #expect(iconBody.contains(#"Image(systemName: "eraser")"#))
+        #expect(!source.contains("struct VideoTransportEraseMenuButton"))
     }
 
     @Test func eraserActionsOnlyWireExistingDeleteCommands() throws {

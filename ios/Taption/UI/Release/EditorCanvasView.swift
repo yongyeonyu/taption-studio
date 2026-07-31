@@ -1198,6 +1198,7 @@ struct EditorCanvasView: View {
                 onInstallBilingualTrack: onInstallBilingualSubtitleTrack,
                 onDismiss: { isSubtitleLearningPresented = false }
             )
+            .presentationBackground(.clear)
         }
         .accessibilityElement(children: .contain)
         .accessibilityValue(editorAccessibilityValue)

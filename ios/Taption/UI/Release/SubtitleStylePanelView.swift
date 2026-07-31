@@ -374,60 +374,24 @@ struct SubtitleStylePopupView: View {
     }
 
     private var styleTabs: some View {
-        HStack(spacing: 0) {
-            ForEach(Self.availableTabs(showsSpeakerSettings: showsSpeakerSettings), id: \.self) { tab in
-                let gatedFeature = premiumFeature(for: tab)
-                Button(uiText(tab.title)) {
-                    if let gatedFeature, !isPremiumActive {
-                        onRequestPremiumFeature(gatedFeature)
-                        return
-                    }
-                    selectedTab = tab
+        CompactPopupSegmentedControl(
+            items: Self.availableTabs(showsSpeakerSettings: showsSpeakerSettings),
+            selectedItem: selectedTab,
+            title: { uiText($0.title) },
+            showsPremiumBadge: {
+                premiumFeature(for: $0) != nil && !isPremiumActive
+            },
+            accessibilityIdentifier: {
+                "button.subtitle_style.tab.\($0.rawValue)"
+            },
+            onSelect: { tab in
+                if let gatedFeature = premiumFeature(for: tab), !isPremiumActive {
+                    onRequestPremiumFeature(gatedFeature)
+                    return
                 }
-                .buttonStyle(.plain)
-                .font(.system(
-                    size: TaptionTypographyMetrics.buttonFontSize,
-                    weight: .semibold
-                ))
-                .foregroundStyle(
-                    selectedTab == tab
-                        ? editorInterfaceSettings.palette.accentOnPrimary
-                        : editorInterfaceSettings.palette.chromeInk(0.78)
-                )
-                .frame(maxWidth: .infinity)
-                .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
-                .background(
-                    selectedTab == tab
-                        ? editorInterfaceSettings.palette.accentPrimaryStrongFill
-                        : editorInterfaceSettings.palette.chromeWash(0.035)
-                )
-                .clipShape(
-                    RoundedRectangle(
-                        cornerRadius: TaptionDesignMetrics.controlCornerRadius,
-                        style: .continuous
-                    )
-                )
-                .overlay(
-                    RoundedRectangle(
-                        cornerRadius: TaptionDesignMetrics.controlCornerRadius,
-                        style: .continuous
-                    )
-                        .stroke(
-                            selectedTab == tab
-                                ? editorInterfaceSettings.palette.accentPrimaryBorder
-                                : editorInterfaceSettings.palette.chromeOutline(0.14),
-                            lineWidth: 1
-                        )
-                )
-                .overlay(alignment: .topLeading) {
-                    if gatedFeature != nil && !isPremiumActive {
-                        PremiumCrownBadgeView(compact: true)
-                            .offset(x: 4, y: 4)
-                    }
-                }
-                .accessibilityIdentifier("button.subtitle_style.tab.\(tab.rawValue)")
+                selectedTab = tab
             }
-        }
+        )
         .zIndex(1)
     }
 

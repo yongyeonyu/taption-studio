@@ -1290,6 +1290,18 @@
 "Zoom Window Duration" = "줌 구간 길이";
 "temporaryStorageClearedTemplate" = "임시 파일과 최근 프로젝트를 지웠습니다. 파일 {count}개, {bytes}.";
 "Temporary files and recent projects cleared: {bytes} across {count} files." = "임시 파일과 최근 프로젝트를 지웠습니다. 파일 {count}개, {bytes}.";
+"settingsAccentThemeDarkGroupTitle" = "다크";
+"Dark" = "다크";
+"settingsAccentThemeLightGroupTitle" = "화이트";
+"White" = "화이트";
+"settingsAccentThemeSplitGroupTitle" = "반반";
+"Split" = "반반";
+"settingsAccentThemeRoseSplitTitle" = "로즈 반반";
+"Rose Split" = "로즈 반반";
+"settingsAccentThemeSageSplitTitle" = "세이지 반반";
+"Sage Split" = "세이지 반반";
+"settingsAccentThemeSandSplitTitle" = "샌드 반반";
+"Sand Split" = "샌드 반반";
 
 /* Screen: subtitle_style */
 "styleMenuTitle" = "자막";
@@ -1600,7 +1612,6 @@
 "Show subtitle warnings" = "자막 경고 표시";
 "splitSubtitleCancelTitle" = "취소";
 "splitSubtitleConfirmTitle" = "분할";
-"Split" = "분할";
 "splitSubtitleFirstTitle" = "앞";
 "First" = "앞";
 "splitSubtitleOriginalTitle" = "원본";

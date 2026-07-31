@@ -7,17 +7,21 @@ import SwiftUI
 /// theme actually drives a distinct primary accent.
 @MainActor
 struct EditorAccentThemePaletteTests {
-    @Test func twelveEditorPalettesInStableMigrationSafeOrder() {
+    @Test func fifteenEditorPalettesInStableMigrationSafeOrder() {
         #expect(
             EditorAccentTheme.allCases == [
                 .blue, .orange, .green, .yellow,
                 .arcticBlue, .rosePaper, .sageStudio, .warmSand,
                 .auroraContrast, .monoContrast,
+                .roseSplit, .sageSplit, .sandSplit,
                 .amberShieldLight, .amberShieldDark
             ]
         )
-        #expect(EditorAccentTheme.allCases.count == 12)
+        #expect(EditorAccentTheme.allCases.count == 15)
         #expect(Array(EditorAccentTheme.allCases.prefix(4)).map(\.rawValue) == ["blue", "orange", "green", "yellow"])
+        #expect(EditorAccentTheme.darkThemes.count == 5)
+        #expect(EditorAccentTheme.lightThemes.count == 5)
+        #expect(EditorAccentTheme.splitThemes.count == 5)
     }
 
     @Test func palettesIncludeFixedContrastAndLowBlueChoices() {
@@ -27,11 +31,15 @@ struct EditorAccentThemePaletteTests {
             .allSatisfy { $0.prefersLightAppearance }
         #expect(darkThemesAreDark)
         #expect(lightThemesAreLight)
-        #expect(!EditorAccentTheme.auroraContrast.prefersLightAppearance)
+        #expect(EditorAccentTheme.auroraContrast.prefersLightAppearance)
         #expect(EditorAccentTheme.monoContrast.prefersLightAppearance)
         #expect([EditorAccentTheme.blue, .orange, .green, .yellow].allSatisfy { $0.appearanceFamily == .dark })
         #expect([EditorAccentTheme.arcticBlue, .rosePaper, .sageStudio, .warmSand].allSatisfy { $0.appearanceFamily == .light })
-        #expect([EditorAccentTheme.auroraContrast, .monoContrast].allSatisfy { $0.appearanceFamily == .contrast })
+        #expect(EditorAccentTheme.splitThemes.allSatisfy {
+            $0.appearanceFamily == .contrast
+                && $0.prefersLightAppearance
+                && $0.usesDarkTouchWidgetAppearance
+        })
         #expect(EditorAccentTheme.amberShieldLight.prefersLightAppearance)
         #expect(EditorAccentTheme.amberShieldLight.appearanceFamily == .light)
         #expect(!EditorAccentTheme.amberShieldDark.prefersLightAppearance)

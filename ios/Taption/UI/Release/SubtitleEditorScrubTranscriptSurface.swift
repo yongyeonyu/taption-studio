@@ -157,9 +157,8 @@ private final class SubtitleEditorScrubTranscriptRowDrawingView: UIView {
         }
     }
 
-    /// Gap between the trailing-lane controls. The shipping SwiftUI row lays
-    /// its trailing controls out in an `HStack(spacing: 16)`; this surface
-    /// must use the same gap or the icons shift sideways at handoff.
+    /// Gap between the trailing-lane controls. This surface reads the same
+    /// reduced spacing as the shipping SwiftUI row so handoff stays fixed.
     private static let trailingLaneSpacing: CGFloat =
         SubtitleEditorRowTrailingLanePolicy.elementSpacing
 
@@ -296,7 +295,7 @@ private final class SubtitleEditorScrubTranscriptRowDrawingView: UIView {
         let deleteSize = SubtitleEditorDeleteControlVisualContract.hitTargetSize
         // Trailing lane geometry mirrors the shipping SwiftUI row: the delete
         // control's right edge sits at `W - rowContentTrailingPadding - 2`,
-        // and every gap in the lane is the row HStack's 16pt spacing.
+        // and every gap in the lane is the shared reduced trailing spacing.
         let deleteFrame = CGRect(
             x: rect.maxX
                 - SubtitleEditorPanelLayoutMetrics.rowContentTrailingPadding

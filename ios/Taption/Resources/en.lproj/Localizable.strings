@@ -1409,6 +1409,18 @@
 "Zoom Window Duration" = "Zoom Window Duration";
 "temporaryStorageClearedTemplate" = "Temporary files and recent projects cleared: {bytes} across {count} files.";
 "Temporary files and recent projects cleared: {bytes} across {count} files." = "Temporary files and recent projects cleared: {bytes} across {count} files.";
+"settingsAccentThemeDarkGroupTitle" = "Dark";
+"Dark" = "Dark";
+"settingsAccentThemeLightGroupTitle" = "White";
+"White" = "White";
+"settingsAccentThemeSplitGroupTitle" = "Split";
+"Split" = "Split";
+"settingsAccentThemeRoseSplitTitle" = "Rose Split";
+"Rose Split" = "Rose Split";
+"settingsAccentThemeSageSplitTitle" = "Sage Split";
+"Sage Split" = "Sage Split";
+"settingsAccentThemeSandSplitTitle" = "Sand Split";
+"Sand Split" = "Sand Split";
 
 /* Screen: subtitle_style */
 "derived_speakeravatarlibrary_231_eea53b2b" = "The selected file is not a supported image.";
@@ -1739,7 +1751,6 @@
 "Show subtitle warnings" = "Show subtitle warnings";
 "splitSubtitleCancelTitle" = "Cancel";
 "splitSubtitleConfirmTitle" = "Split";
-"Split" = "Split";
 "splitSubtitleFirstTitle" = "First";
 "First" = "First";
 "splitSubtitleOriginalTitle" = "Original";
