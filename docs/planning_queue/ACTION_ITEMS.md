@@ -4,43 +4,30 @@ Only durable unfinished outcomes belong here. Immediate shift work belongs in
 `KPD_OWNER_DIRECTIVES.md`; methods and acceptance rules belong in repository
 skills. Delete an item when it is complete.
 
-## P0 — editor correctness and responsiveness
+## P0 — owner-observed interaction closure
 
-### Timeline synchronization
-
-- On the representative long project, prove the fixed-center playhead and one
-  exact project frame across video, ruler, waveform, clips, subtitle blocks and
-  text, active editor, selection and highlights during playback, direct touch,
-  navigation-widget drag, pan, pinch and trim.
-- Cover every zoom step and gesture origin in normal, software-keyboard and real
-  external-keyboard edit modes on iPad and iPhone.
-- Keep the same frame transform before waveform peaks finish loading.
+- On the representative long project, finish the real-finger iPad/iPhone
+  session for direct touch, navigation-widget drag, pan, pinch and trim. Judge
+  the fixed-center playhead, video, ruler, waveform, clips, subtitle
+  blocks/text, active editor, selection border and highlights from one exact
+  project frame in normal, software-keyboard and real external-keyboard modes.
 - Preserve first/final trim controls, live destination previews, one
   document/undo/save commit on release and restored cut-delete controls after
   reopen.
 - Stop video-panel scrolling from leaking into the subtitle editor while
-  preserving each panel's intended scroll and gesture ownership.
-
-### Large-project decoder and presentation
-
-- Repeat 0%, repeated 50% and 100% lanes in both directions with
-  `terminalScrubReuseRejection` classification enabled.
-- Prove exact immediate frame commit, visible presentation and decoder settle
-  separately; require no blank subtitle text, missing clip coverage or lost
-  selection border.
-- Correlate open, pan, zoom, playback, cut and trim measurements to one source,
-  revision and session.
-
-### Keyboard gap
-
-- Prove explicit software-keyboard hide stays hidden until deliberate re-entry.
+  preserving each panel's intended scroll and gesture ownership; rerun the
+  physical UI selector after enabling iPad UI automation.
+- Prove explicit software-keyboard hide stays hidden for at least five seconds
+  and until deliberate re-entry.
+- Use a real decelerating-finger drag to compare
+  `AISS_RELEASE_SEEK_PRIMING` OFF/ON. The current 686 constant-velocity pair
+  passed 11/11 in both arms and proved reverse count zero, but issued no priming
+  request and therefore cannot decide this gate.
 
 ## P1 — release gates
 
 ### Current physical candidate
 
-- Confirm installed version/build, current SHA, representative media/subtitles,
-  device model/OS and session start before judging behavior.
 - Complete one owner-observed iPad/iPhone session covering:
   - `I` alignment and exact subtitle-boundary updates;
   - drag/playback/pinch synchronization and no textless segment;
@@ -53,10 +40,6 @@ skills. Delete an item when it is complete.
 
 ### Retained surface and harness
 
-- Run the physical A/B for `AISS_RELEASE_SEEK_PRIMING`
-  (`TimelineReleaseSeekPriming`, default off).
-- Require `retained_subtitle_transform_reverse_count = 0` while retained tick
-  and transform counts still match.
 - Exercise trim/retime resident-page changes through
   `TimelineRetainedLaneResidencyPolicy`.
 - Restore physical XCUITest startup or classify the current iPad automation
@@ -65,26 +48,30 @@ skills. Delete an item when it is complete.
 
 ### Compatibility and export
 
-- Open the current generated 30-minute/1,000-cue LumaFusion package in
-  LumaFusion and verify linked media plus first/middle/last editable text and
-  timing. Regenerate local reports under `ios/Reports/` when needed.
+- Do not ship a native LumaFusion-package compatibility claim yet. LumaFusion
+  5.5.1 launched on the iPad but rejected the current 30-minute/1,000-cue
+  synthesized `.lfpackage`; close this only with a vendor-documented schema or
+  an accepted user-owned sample, then prove linked media and first/middle/last
+  editable text/timing.
 - Export and reopen the current Taption project, then import its FCPXML/FCP
-  outputs in Final Cut Pro. Verify relink, single-track clip order/in-out and
-  first/middle/last editable caption text/timing.
-- On iPad and iPhone, prove subtitle-burned export codec selection, orientation,
-  duration/FPS, audible audio, styled first/middle/last captions, cancellation,
-  peak RSS and thermal behavior.
-- Approve the current codec/Whisper/VAD license packet. Legal approval,
-  binary-size approval, App Store dependency-risk approval, current-device AV1
-  proof and final release-ready intent remain open.
+  outputs in Final Cut Pro once that application is available. Verify relink,
+  single-track clip order/in-out and first/middle/last editable caption
+  text/timing.
+- Unlock the paired iPhone and repeat the completed iPad burned-subtitle export
+  proof for codec, orientation, duration/FPS, audible audio, styled
+  first/middle/last captions, cancellation, peak RSS and thermal behavior.
+- Approve the current codec packet: legal notice, binary size, App Store
+  dependency risk and final release-ready intent remain owner/account gates;
+  current-device AV1 proof is complete.
+- Supply an accepted reference transcript plus the required proof logs before
+  running and approving the Whisper/VAD benchmark gate.
 
 ### App Store closeout
 
-- Capture accepted-size, no-alpha, clean current-build screenshot families for
-  both iPad and iPhone from the representative subtitle project.
-- Rerun the submission packet with `--require-ready`, then verify saved
-  screenshots, review notes, paid-upfront price, no first-release IAP and Data
-  Not Collected in App Store Connect.
+- Sign in to App Store Connect, enter the prepared 686 metadata and screenshot
+  families, then verify saved screenshots, review notes, paid-upfront price, no
+  first-release IAP and Data Not Collected. Rerun the submission packet with
+  `--require-ready` only after the account-side probe matches 686.
 
 ## Acceptance
 

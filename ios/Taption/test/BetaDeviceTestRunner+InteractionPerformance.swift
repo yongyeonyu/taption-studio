@@ -2646,8 +2646,17 @@ extension ContentViewModel {
         // Build 653 reported this whole conjunction as one `false`, so the
         // report could not say WHICH half failed. Each term is now named and
         // the failing ones are listed in the record.
-        let playbackRequiredTransformCount = UInt64(
-            max(30, UIScreen.main.maximumFramesPerSecond)
+        // ProMotion reports its hardware ceiling through
+        // `maximumFramesPerSecond`, not the cadence iOS actually selected for
+        // this playback window. Requiring 120 transforms on a dynamically
+        // throttled 80/90 Hz interval therefore rejects a healthy surface.
+        //
+        // The separated counters provide the exact coverage invariant we
+        // need: every live retained-host tick must either apply a changed
+        // translation or explicitly skip a byte-identical offset. Keep a
+        // minimum observation window so a silent/short clock cannot pass.
+        let playbackRequiredLiveTickCount = UInt64(
+            min(60, max(30, Int(videoState.normalizedFPS.rounded())))
         )
         let playbackRequiredFrameDelta = max(
             1,
@@ -2661,19 +2670,6 @@ extension ContentViewModel {
         if playbackCommitFrameError > 1 {
             playbackFailedGateTerms.append("playback_commit_frame_error")
         }
-        if playbackPresentationSampleDelta < playbackRequiredTransformCount {
-            playbackFailedGateTerms.append("retained_transform_count")
-        }
-        if playbackPresentationOffsetDelta < 25 {
-            playbackFailedGateTerms.append("retained_transform_offset_delta")
-        }
-        if playbackPresentationReverseDelta != 0 {
-            playbackFailedGateTerms.append("retained_transform_reverse")
-        }
-        if playbackPresentationMismatchDelta != 0 {
-            playbackFailedGateTerms.append("retained_transform_layer_mismatch")
-        }
-        let playbackPresentationPassed = playbackFailedGateTerms.isEmpty
         // Which link actually moved the surface during playback. A live tick
         // count near the display rate with a live transform count near zero
         // means the clock ticked with an unchanged sampled offset; a live tick
@@ -2695,6 +2691,27 @@ extension ContentViewModel {
                 after: playbackPresentationAfter.unchangedOffsetSkipCount,
                 before: playbackPresentationBefore.unchangedOffsetSkipCount
             )
+        let playbackAccountedLiveTickCount =
+            playbackLiveTransformDelta + playbackUnchangedOffsetSkipDelta
+        if playbackLiveTickDelta < playbackRequiredLiveTickCount {
+            playbackFailedGateTerms.append("retained_live_tick_count")
+        }
+        if playbackAccountedLiveTickCount < playbackLiveTickDelta {
+            playbackFailedGateTerms.append("retained_live_tick_coverage")
+        }
+        if playbackPresentationSampleDelta < playbackLiveTransformDelta {
+            playbackFailedGateTerms.append("retained_transform_sample_count")
+        }
+        if playbackPresentationOffsetDelta < 25 {
+            playbackFailedGateTerms.append("retained_transform_offset_delta")
+        }
+        if playbackPresentationReverseDelta != 0 {
+            playbackFailedGateTerms.append("retained_transform_reverse")
+        }
+        if playbackPresentationMismatchDelta != 0 {
+            playbackFailedGateTerms.append("retained_transform_layer_mismatch")
+        }
+        let playbackPresentationPassed = playbackFailedGateTerms.isEmpty
         let playbackFields: [String: AutomationLogValue] = [
             "project_filename": .string(projectURL.lastPathComponent),
             "zoom_percent": .int(50),
@@ -2722,11 +2739,14 @@ extension ContentViewModel {
             "playback_presentation_failed_gate_terms": .string(
                 playbackFailedGateTerms.joined(separator: ",")
             ),
-            "playback_required_transform_count": .int(
-                Int(min(playbackRequiredTransformCount, UInt64(Int.max)))
+            "playback_required_live_tick_count": .int(
+                Int(min(playbackRequiredLiveTickCount, UInt64(Int.max)))
             ),
             "retained_subtitle_live_tick_call_count": .int(
                 Int(min(playbackLiveTickDelta, UInt64(Int.max)))
+            ),
+            "retained_subtitle_accounted_live_tick_count": .int(
+                Int(min(playbackAccountedLiveTickCount, UInt64(Int.max)))
             ),
             "retained_subtitle_live_transform_count": .int(
                 Int(min(playbackLiveTransformDelta, UInt64(Int.max)))

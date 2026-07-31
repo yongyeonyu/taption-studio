@@ -44,7 +44,24 @@ video export.
 - Candidate 684 physical AV1 route passed 7/7. Candidate 685 blocked its late
   UI/cache publication but proved the decoder could still finish one temporary
   file after cancellation; 686 removes that stale output at the rejection gate.
+- Candidate 686 passed the physical iPad AV1 cancellation plan 7/7 with no
+  stale output. Its iPad burned-subtitle plan passed 8/8, and the recovered
+  HEVC output passed host orientation, duration/FPS, audio and
+  first/middle/last caption-pixel analysis. The paired iPhone remains locked,
+  so its burned-output run has not started.
 - Candidate 684 completed the representative long-project, selective STT2 and
-  Apple Speech device lanes; those reports remain prior-candidate evidence.
-- Serialized Release build, exact-commit device install/readback, physical AV1
-  cancellation and burned-export output analysis remain pending for 686.
+  Apple Speech device lanes. Timeline product source is unchanged in 686; the
+  current 686 long-project A/B also passed 11/11 in both seek-priming arms with
+  retained reverse count zero. The constant-velocity bench issued zero priming
+  requests, so a real decelerating-finger comparison remains open.
+- The serialized 686 Release build and archive passed. `01.06.54 (686)` from
+  product commit `bf0c1b101` was installed and read back on both the connected
+  iPad and iPhone.
+- Physical XCUITest attempted both the video vertical-swipe and explicit
+  keyboard-hide selectors, but iPad UI automation could not be enabled by the
+  runner; zero tests executed and no product verdict was assigned.
+- Six clean no-alpha, accepted-size screenshots for each device family and the
+  local 686 submission packet are ready. App Store Connect entry remains
+  blocked on account login.
+- LumaFusion 5.5.1 launched on the iPad but did not import the synthesized
+  30-minute/1,000-cue `.lfpackage`; native-package compatibility is not claimed.

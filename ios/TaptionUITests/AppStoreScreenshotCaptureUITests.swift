@@ -11,8 +11,12 @@ final class AppStoreScreenshotCaptureUITests: XCTestCase {
 
     @MainActor
     func testCaptureCurrentPublicScreens() throws {
-        let app = launchStagedFixture()
+        let warmupApp = launchStagedFixture()
+        waitForEditor(in: warmupApp, context: "waveform cache warmup")
+        waitForWaveformLoadingToFinish(in: warmupApp)
+        terminate(warmupApp)
 
+        let app = launchStagedFixture()
         waitForEditor(in: app, context: "main capture")
         waitForWaveformLoadingToFinish(in: app)
         attachScreen(named: "app-store-01-editor")
@@ -122,22 +126,23 @@ final class AppStoreScreenshotCaptureUITests: XCTestCase {
     }
 
     private func waitForWaveformLoadingToFinish(in app: XCUIApplication) {
-        let status = app.descendants(matching: .any)["label.status_log"].firstMatch
         let minimumRenderDeadline = Date().addingTimeInterval(12)
         while Date() < minimumRenderDeadline {
             RunLoop.current.run(until: Date().addingTimeInterval(0.25))
         }
 
-        let deadline = Date().addingTimeInterval(8)
-        while status.exists,
-              status.label.localizedCaseInsensitiveContains("Loading waveform"),
-              Date() < deadline {
+        let loadingText = app.staticTexts
+            .containing(NSPredicate(format: "label CONTAINS[c] %@", "Loading waveform"))
+            .firstMatch
+        let deadline = Date().addingTimeInterval(180)
+        while loadingText.exists, Date() < deadline {
             RunLoop.current.run(until: Date().addingTimeInterval(0.25))
         }
         XCTAssertFalse(
-            status.exists && status.label.localizedCaseInsensitiveContains("Loading waveform"),
+            loadingText.exists,
             "Waveform loading was still visible at screenshot time"
         )
+        RunLoop.current.run(until: Date().addingTimeInterval(1))
     }
 
     private func terminate(_ app: XCUIApplication) {
