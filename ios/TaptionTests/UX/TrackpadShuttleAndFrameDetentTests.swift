@@ -90,6 +90,39 @@ struct TrackpadShuttleAndFrameDetentTests {
         ))
     }
 
+    @Test func tapCompletionRejectsCancellationAndConsumesLatchedDoubleTapOnce() throws {
+        let source = try Self.sourceText(
+            "Taption/UI/Release/TimelineTrackpadTouchSurface.swift"
+        )
+        #expect(source.contains(
+            "phase: \"cancelled\",\n            recognizesTap: false"
+        ))
+        #expect(source.contains(
+            "phase: \"ended\",\n            recognizesTap: true"
+        ))
+
+        let completionStart = try #require(
+            source.range(of: "private func finishEndedTouches(")
+        )
+        let completionEnd = try #require(
+            source.range(
+                of: "private func handlePossibleDoubleTap(",
+                range: completionStart.upperBound..<source.endIndex
+            )
+        )
+        let completion = source[completionStart.lowerBound..<completionEnd.lowerBound]
+        let suppressed = try #require(
+            completion.range(of: "if suppressedTouchSequence != .none")
+        )
+        let terminalFallback = try #require(
+            completion.range(of: "handleSystemDoubleTap")
+        )
+        #expect(suppressed.lowerBound < terminalFallback.lowerBound)
+        #expect(completion.contains(
+            "if recognizesTap {\n            updateSingleTapCandidateIfNeeded()\n        } else {\n            cancelPendingSingleTapCandidate()"
+        ))
+    }
+
     @Test func aSlippedDoubleTapDoesNotEngageTheShuttle() {
         // The whole risk of this entry point: the finger drifts a little at the
         // end of a seek. Everything inside the double tap's own 24pt tolerance
@@ -479,5 +512,17 @@ struct TrackpadShuttleAndFrameDetentTests {
         #expect(haptics.lightFeedbackCount == 0)
         emitter.note(frame: 901)
         #expect(haptics.lightFeedbackCount == 1)
+    }
+
+    private static func sourceText(_ path: String) throws -> String {
+        let testFile = URL(fileURLWithPath: #filePath)
+        let iosDirectory = testFile
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        return try String(
+            contentsOf: iosDirectory.appendingPathComponent(path),
+            encoding: .utf8
+        )
     }
 }

@@ -3,6 +3,7 @@ import SwiftUI
 // SwiftUI editor for the versioned Word Correction Note.
 struct WordCorrectionNoteEditorView: View {
     @Environment(\.appUILocalization) private var appUILocalization
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @ObservedObject private var model: WordCorrectionNoteEditorViewModel
     @State private var newFrom = ""
     @State private var newTo = ""
@@ -88,7 +89,11 @@ struct WordCorrectionNoteEditorView: View {
                 Section { Text(appUILocalization.text(message)).font(.footnote).foregroundStyle(.secondary) }
             }
         }
+        .scrollContentBackground(.hidden)
+        .background(editorInterfaceSettings.palette.popupBackground)
+        .tint(editorInterfaceSettings.palette.accentPrimary)
         .navigationTitle(appUILocalization.text("Word Correction Note"))
+        .navigationBarTitleDisplayMode(.inline)
         .accessibilityIdentifier("screen.word_correction_note")
     }
 

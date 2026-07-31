@@ -36,7 +36,7 @@ struct EditorAccentThemePaletteTests {
         #expect([EditorAccentTheme.blue, .orange, .green, .yellow].allSatisfy { $0.appearanceFamily == .dark })
         #expect([EditorAccentTheme.arcticBlue, .rosePaper, .sageStudio, .warmSand].allSatisfy { $0.appearanceFamily == .light })
         #expect(EditorAccentTheme.splitThemes.allSatisfy {
-            $0.appearanceFamily == .contrast
+            $0.appearanceFamily == .split
                 && $0.prefersLightAppearance
                 && $0.usesDarkTouchWidgetAppearance
         })
@@ -104,17 +104,32 @@ struct EditorAccentThemePaletteTests {
         }
     }
 
-    @Test func lightPalettesUseBlackTextAndSubduedNonWhiteSurfaces() {
+    @Test func lightPalettesUseReadableInkAndSubduedNonWhiteSurfaces() {
         let lightThemes = EditorAccentTheme.allCases.filter(\.prefersLightAppearance)
 
         for theme in lightThemes {
             let palette = EditorInterfaceSettings().updatingAccentTheme(theme).palette
-            #expect(palette.primaryText == Color.black)
-            #expect(palette.rowBaseText == Color.black)
+            #expect(palette.rowBaseText == palette.primaryText)
             #expect(palette.appBackground != Color.white)
             #expect(palette.panelBackground != Color.white)
             #expect(palette.toolbarBackground != Color.white)
             #expect(palette.badgeBackground != Color.black)
+            for surface in [palette.appBackground, palette.panelBackground, palette.popupBackground] {
+                #expect(ContrastMath.ratio(of: palette.primaryText, on: surface) >= 4.5)
+                #expect(ContrastMath.ratio(of: palette.secondaryText, on: surface) >= 4.5)
+                #expect(ContrastMath.ratio(of: palette.mutedText, on: surface) >= 4.5)
+            }
+        }
+    }
+
+    @Test func themeSwatchesPreviewSurfaceHierarchyAndAccent() {
+        for theme in EditorAccentTheme.allCases {
+            let palette = EditorInterfaceSettings().updatingAccentTheme(theme).palette
+            #expect(theme.previewColors.count == 3)
+            #expect(theme.previewColors[2] == palette.accentPrimary)
+            if theme.usesDarkTouchWidgetAppearance {
+                #expect(theme.previewColors[1] == palette.touchWidgetBase)
+            }
         }
     }
 

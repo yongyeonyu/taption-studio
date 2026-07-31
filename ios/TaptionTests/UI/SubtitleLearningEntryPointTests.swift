@@ -1,3 +1,4 @@
+import Foundation
 import SwiftUI
 import Testing
 import UIKit
@@ -150,6 +151,31 @@ struct SubtitleLearningEntryPointTests {
         let hostedView = window.rootViewController?.view
         #expect(hostedView != nil)
         #expect(hostedView?.subviews.isEmpty == false)
+    }
+
+    @Test func correctionNoteDestinationRestoresNavigationAndUsesPopupPalette() throws {
+        let testFile = URL(fileURLWithPath: #filePath)
+        let iosDirectory = testFile
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let hostSource = try String(
+            contentsOf: iosDirectory.appendingPathComponent(
+                "Taption/UI/Release/SubtitleLearning/SubtitleLearningHostView.swift"
+            ),
+            encoding: .utf8
+        )
+        let editorSource = try String(
+            contentsOf: iosDirectory.appendingPathComponent(
+                "Taption/UI/Release/SubtitleLearning/WordCorrectionNoteEditorView.swift"
+            ),
+            encoding: .utf8
+        )
+
+        #expect(hostSource.contains(".toolbar(.hidden, for: .navigationBar)"))
+        #expect(hostSource.contains(".toolbar(.visible, for: .navigationBar)"))
+        #expect(editorSource.contains(".scrollContentBackground(.hidden)"))
+        #expect(editorSource.contains("palette.popupBackground"))
     }
 
     // MARK: - Entry point 4: special buttons

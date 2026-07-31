@@ -1,5 +1,60 @@
 import SwiftUI
 
+/// Mode-aware surface ramp for one editor theme.
+///
+/// The layers are semantic rather than opacity-based: base canvas, content
+/// panel, raised popup, recessed work area, toolbar, top rail, light scroll
+/// surface and touch-widget surface. Dark, light and split appearances can
+/// therefore change elevation without inverting one another or leaking a
+/// hard-coded neutral from a different theme.
+fileprivate struct EditorThemeSurfaceDesign {
+    let app: Color
+    let panel: Color
+    let elevated: Color
+    let recessed: Color
+    let toolbar: Color
+    let topRail: Color
+    let scroll: Color
+    let touchWidget: Color
+    let primaryInk: Color
+    let secondaryInk: Color
+    let mutedInk: Color
+
+    init(
+        app: UInt32,
+        panel: UInt32,
+        elevated: UInt32,
+        recessed: UInt32,
+        toolbar: UInt32,
+        topRail: UInt32,
+        scroll: UInt32,
+        touchWidget: UInt32,
+        primaryInk: UInt32,
+        secondaryInk: UInt32,
+        mutedInk: UInt32
+    ) {
+        self.app = Self.color(app)
+        self.panel = Self.color(panel)
+        self.elevated = Self.color(elevated)
+        self.recessed = Self.color(recessed)
+        self.toolbar = Self.color(toolbar)
+        self.topRail = Self.color(topRail)
+        self.scroll = Self.color(scroll)
+        self.touchWidget = Self.color(touchWidget)
+        self.primaryInk = Self.color(primaryInk)
+        self.secondaryInk = Self.color(secondaryInk)
+        self.mutedInk = Self.color(mutedInk)
+    }
+
+    private static func color(_ hex: UInt32) -> Color {
+        Color(
+            red: Double((hex >> 16) & 0xFF) / 255.0,
+            green: Double((hex >> 8) & 0xFF) / 255.0,
+            blue: Double(hex & 0xFF) / 255.0
+        )
+    }
+}
+
 /// User-selectable semantic color palettes for the editor chrome.
 ///
 /// The first four raw values are retained for settings written by older builds.
@@ -29,12 +84,11 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
     enum AppearanceFamily: String, Sendable {
         case dark
         case light
-        case contrast
+        case split
     }
 
-    /// Presentation family shown on the settings swatch. Contrast palettes are
-    /// intentionally called out separately instead of being visually mistaken
-    /// for another dark/light color dot.
+    /// Presentation family shown on the settings swatch. Split palettes keep
+    /// the editor light while drawing only the touch widget dark.
     var appearanceFamily: AppearanceFamily {
         switch self {
         case .blue, .orange, .green, .yellow:
@@ -42,7 +96,7 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
         case .arcticBlue, .rosePaper, .sageStudio, .warmSand:
             return .light
         case .auroraContrast, .monoContrast, .roseSplit, .sageSplit, .sandSplit:
-            return .contrast
+            return .split
         case .amberShieldLight:
             return .light
         case .amberShieldDark:
@@ -50,55 +104,155 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
         }
     }
 
-    /// Four fixed dark palettes, four fixed light palettes, plus one
-    /// high-contrast palette in each appearance.
+    /// The editor surface is light for both light and split families. Split
+    /// differs only in the touch-widget surface resolved below.
     var prefersLightAppearance: Bool {
-        switch self {
-        case .arcticBlue, .rosePaper, .sageStudio, .warmSand,
-             .auroraContrast, .monoContrast, .roseSplit, .sageSplit, .sandSplit,
-             .amberShieldLight:
-            return true
-        case .blue, .orange, .green, .yellow, .amberShieldDark:
-            return false
-        }
+        appearanceFamily != .dark
     }
 
-    static let darkThemes: [Self] = [
-        .blue, .orange, .green, .yellow, .amberShieldDark
-    ]
+    static let darkThemes = Self.allCases.filter { $0.appearanceFamily == .dark }
 
-    static let lightThemes: [Self] = [
-        .arcticBlue, .rosePaper, .sageStudio, .warmSand, .amberShieldLight
-    ]
+    static let lightThemes = Self.allCases.filter { $0.appearanceFamily == .light }
 
-    static let splitThemes: [Self] = [
-        .auroraContrast, .monoContrast, .roseSplit, .sageSplit, .sandSplit
-    ]
+    static let splitThemes = Self.allCases.filter { $0.appearanceFamily == .split }
 
     var usesDarkTouchWidgetAppearance: Bool {
-        appearanceFamily == .contrast
+        appearanceFamily == .split
+    }
+
+    /// Surface hierarchy tuned as one family. Light and split themes use a
+    /// soft near-white editor instead of pure white; split themes reserve the
+    /// dark surface exclusively for the touch widget.
+    fileprivate var surfaceDesign: EditorThemeSurfaceDesign {
+        switch self {
+        case .blue:
+            return EditorThemeSurfaceDesign(
+                app: 0x111827, panel: 0x1F2937, elevated: 0x293548,
+                recessed: 0x0B1220, toolbar: 0x182235, topRail: 0x0B1220,
+                scroll: 0x1F2937, touchWidget: 0x101827,
+                primaryInk: 0xF8FAFC, secondaryInk: 0xCBD5E1, mutedInk: 0x94A3B8
+            )
+        case .orange:
+            return EditorThemeSurfaceDesign(
+                app: 0x1B1613, panel: 0x27201B, elevated: 0x342A23,
+                recessed: 0x100D0B, toolbar: 0x211A16, topRail: 0x120E0C,
+                scroll: 0x27201B, touchWidget: 0x16110E,
+                primaryInk: 0xFCF7F2, secondaryInk: 0xD8C8BC, mutedInk: 0xAA9687
+            )
+        case .green:
+            return EditorThemeSurfaceDesign(
+                app: 0x111915, panel: 0x19251F, elevated: 0x243229,
+                recessed: 0x0B110E, toolbar: 0x152019, topRail: 0x0B130F,
+                scroll: 0x19251F, touchWidget: 0x0E1712,
+                primaryInk: 0xF2F8F4, secondaryInk: 0xC8D9CE, mutedInk: 0x94AA9B
+            )
+        case .yellow:
+            return EditorThemeSurfaceDesign(
+                app: 0x1B1810, panel: 0x272218, elevated: 0x342E20,
+                recessed: 0x100E09, toolbar: 0x211D13, topRail: 0x120F0A,
+                scroll: 0x272218, touchWidget: 0x16130C,
+                primaryInk: 0xFBF7EA, secondaryInk: 0xD6CFB8, mutedInk: 0xA99F82
+            )
+        case .arcticBlue:
+            return EditorThemeSurfaceDesign(
+                app: 0xF4F7FB, panel: 0xFBFCFE, elevated: 0xFCFDFE,
+                recessed: 0xE7EDF5, toolbar: 0xEEF3F8, topRail: 0xE9EFF6,
+                scroll: 0xF8FAFD, touchWidget: 0xF8FAFD,
+                primaryInk: 0x111827, secondaryInk: 0x475569, mutedInk: 0x5B6472
+            )
+        case .rosePaper:
+            return EditorThemeSurfaceDesign(
+                app: 0xF9F4F6, panel: 0xFFFBFC, elevated: 0xFFFDFE,
+                recessed: 0xF1E5EA, toolbar: 0xF6EDF1, topRail: 0xF0E5EA,
+                scroll: 0xFDF8FA, touchWidget: 0xFDF8FA,
+                primaryInk: 0x21161B, secondaryInk: 0x5F4A53, mutedInk: 0x6D5660
+            )
+        case .sageStudio:
+            return EditorThemeSurfaceDesign(
+                app: 0xF2F7F4, panel: 0xFAFDFA, elevated: 0xFCFDFC,
+                recessed: 0xE2ECE6, toolbar: 0xEAF2ED, topRail: 0xE4EEE8,
+                scroll: 0xF7FBF8, touchWidget: 0xF7FBF8,
+                primaryInk: 0x122119, secondaryInk: 0x40584A, mutedInk: 0x53695B
+            )
+        case .warmSand:
+            return EditorThemeSurfaceDesign(
+                app: 0xFAF6EF, panel: 0xFFFCF7, elevated: 0xFEFDF9,
+                recessed: 0xEFE4D4, toolbar: 0xF6EEE2, topRail: 0xF0E6D8,
+                scroll: 0xFDF9F3, touchWidget: 0xFDF9F3,
+                primaryInk: 0x241A10, secondaryInk: 0x5E4B37, mutedInk: 0x6D5943
+            )
+        case .auroraContrast:
+            return EditorThemeSurfaceDesign(
+                app: 0xF1F7F8, panel: 0xF9FCFC, elevated: 0xFCFEFE,
+                recessed: 0xDFEDEE, toolbar: 0xE8F3F4, topRail: 0xE3EFF1,
+                scroll: 0xF8FCFC, touchWidget: 0x10262C,
+                primaryInk: 0x102125, secondaryInk: 0x405B61, mutedInk: 0x526A70
+            )
+        case .monoContrast:
+            return EditorThemeSurfaceDesign(
+                app: 0xF4F5F7, panel: 0xFBFCFD, elevated: 0xFEFEFF,
+                recessed: 0xE5E7EB, toolbar: 0xEDEFF2, topRail: 0xE7E9ED,
+                scroll: 0xFAF9F8, touchWidget: 0x181B20,
+                primaryInk: 0x111318, secondaryInk: 0x454B55, mutedInk: 0x5B626D
+            )
+        case .roseSplit:
+            return EditorThemeSurfaceDesign(
+                app: 0xF9F4F6, panel: 0xFFFBFC, elevated: 0xFFFDFE,
+                recessed: 0xF1E5EA, toolbar: 0xF6EDF1, topRail: 0xF0E5EA,
+                scroll: 0xFDF8FA, touchWidget: 0x25151D,
+                primaryInk: 0x21161B, secondaryInk: 0x5F4A53, mutedInk: 0x6D5660
+            )
+        case .sageSplit:
+            return EditorThemeSurfaceDesign(
+                app: 0xF2F7F4, panel: 0xFAFDFA, elevated: 0xFCFDFC,
+                recessed: 0xE2ECE6, toolbar: 0xEAF2ED, topRail: 0xE4EEE8,
+                scroll: 0xF7FBF8, touchWidget: 0x102219,
+                primaryInk: 0x122119, secondaryInk: 0x40584A, mutedInk: 0x53695B
+            )
+        case .sandSplit:
+            return EditorThemeSurfaceDesign(
+                app: 0xFAF6EF, panel: 0xFFFCF7, elevated: 0xFEFDF9,
+                recessed: 0xEFE4D4, toolbar: 0xF6EEE2, topRail: 0xF0E6D8,
+                scroll: 0xFDF9F3, touchWidget: 0x251A0F,
+                primaryInk: 0x241A10, secondaryInk: 0x5E4B37, mutedInk: 0x6D5943
+            )
+        case .amberShieldLight:
+            return EditorThemeSurfaceDesign(
+                app: 0xF0E6D4, panel: 0xF8EEDC, elevated: 0xF3E5CE,
+                recessed: 0xE2D5BC, toolbar: 0xF2E9D6, topRail: 0xE9DDC6,
+                scroll: 0xF6EAD6, touchWidget: 0xF6EAD6,
+                primaryInk: 0x211A12, secondaryInk: 0x5F5140, mutedInk: 0x695A47
+            )
+        case .amberShieldDark:
+            return EditorThemeSurfaceDesign(
+                app: 0x2A2622, panel: 0x37322C, elevated: 0x423C34,
+                recessed: 0x221F1B, toolbar: 0x312B25, topRail: 0x242019,
+                scroll: 0x37322C, touchWidget: 0x221F1B,
+                primaryInk: 0xEAE0CC, secondaryInk: 0xB5AC9C, mutedInk: 0xB0A89A
+            )
+        }
     }
 
     /// Primary hue that drives selection chrome in either appearance.
     var darkAccent: Color {
         switch self {
-        case .blue:   return Color(red: 122.0 / 255.0, green: 162.0 / 255.0, blue: 247.0 / 255.0) // #7AA2F7
-        case .orange: return Color(red: 255.0 / 255.0, green: 158.0 / 255.0, blue: 100.0 / 255.0) // #FF9E64
-        case .green:  return Color(red: 158.0 / 255.0, green: 206.0 / 255.0, blue: 106.0 / 255.0) // #9ECE6A
-        case .yellow: return Color(red: 224.0 / 255.0, green: 175.0 / 255.0, blue: 104.0 / 255.0) // #E0AF68
+        case .blue:   return Color(red: 96.0 / 255.0, green: 165.0 / 255.0, blue: 250.0 / 255.0) // #60A5FA
+        case .orange: return Color(red: 251.0 / 255.0, green: 146.0 / 255.0, blue: 60.0 / 255.0) // #FB923C
+        case .green:  return Color(red: 52.0 / 255.0, green: 211.0 / 255.0, blue: 153.0 / 255.0) // #34D399
+        case .yellow: return Color(red: 251.0 / 255.0, green: 191.0 / 255.0, blue: 36.0 / 255.0) // #FBBF24
         // Light-appearance themes are always white mode (`whiteModeEnabled ==
         // prefersLightAppearance`), so their accents are white-mode values and
         // must clear 3:1 against the light panel/recessed surfaces. Hue family
         // preserved; lightness lowered only as far as the bar requires.
-        case .arcticBlue: return Color(red: 62.0 / 255.0, green: 99.0 / 255.0, blue: 221.0 / 255.0) // #3E63DD
-        case .rosePaper: return Color(red: 212.0 / 255.0, green: 38.0 / 255.0, blue: 103.0 / 255.0) // #D42667
-        case .roseSplit: return Color(red: 159.0 / 255.0, green: 18.0 / 255.0, blue: 87.0 / 255.0) // #9F1257
-        case .sageStudio: return Color(red: 23.0 / 255.0, green: 127.0 / 255.0, blue: 83.0 / 255.0) // #177F53
-        case .sageSplit: return Color(red: 4.0 / 255.0, green: 120.0 / 255.0, blue: 87.0 / 255.0) // #047857
+        case .arcticBlue: return Color(red: 37.0 / 255.0, green: 99.0 / 255.0, blue: 235.0 / 255.0) // #2563EB
+        case .rosePaper: return Color(red: 190.0 / 255.0, green: 24.0 / 255.0, blue: 93.0 / 255.0) // #BE185D
+        case .roseSplit: return Color(red: 157.0 / 255.0, green: 23.0 / 255.0, blue: 77.0 / 255.0) // #9D174D
+        case .sageStudio: return Color(red: 4.0 / 255.0, green: 120.0 / 255.0, blue: 87.0 / 255.0) // #047857
+        case .sageSplit: return Color(red: 6.0 / 255.0, green: 95.0 / 255.0, blue: 70.0 / 255.0) // #065F46
         case .warmSand: return Color(red: 180.0 / 255.0, green: 83.0 / 255.0, blue: 9.0 / 255.0) // #B45309
-        case .sandSplit: return Color(red: 161.0 / 255.0, green: 98.0 / 255.0, blue: 7.0 / 255.0) // #A16207
+        case .sandSplit: return Color(red: 146.0 / 255.0, green: 64.0 / 255.0, blue: 14.0 / 255.0) // #92400E
         case .auroraContrast: return Color(red: 14.0 / 255.0, green: 116.0 / 255.0, blue: 144.0 / 255.0) // #0E7490
-        case .monoContrast: return Color(red: 29.0 / 255.0, green: 78.0 / 255.0, blue: 216.0 / 255.0) // #1D4ED8
+        case .monoContrast: return Color(red: 51.0 / 255.0, green: 65.0 / 255.0, blue: 85.0 / 255.0) // #334155
         case .amberShieldLight: return Color(red: 154.0 / 255.0, green: 52.0 / 255.0, blue: 18.0 / 255.0) // #9A3412
         case .amberShieldDark: return Color(red: 240.0 / 255.0, green: 168.0 / 255.0, blue: 104.0 / 255.0) // #F0A868
         }
@@ -312,7 +466,10 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
 
     /// Three-token preview used by the settings swatch.
     var previewColors: [Color] {
-        [darkAccent, clipEmphasis, silenceLane]
+        if usesDarkTouchWidgetAppearance {
+            return [surfaceDesign.panel, surfaceDesign.touchWidget, darkAccent]
+        }
+        return [surfaceDesign.app, surfaceDesign.panel, darkAccent]
     }
 
     var playheadMovingAccent: Color {
@@ -447,167 +604,8 @@ struct EditorChromePalette {
         )
     }
 
-    /// Dark-appearance surface for the floating popups (touch-widget menus,
-    /// marker memo, playhead knob actions, subtitle style panel, voice panel,
-    /// chapter list, share sheets). Retuned from the legacy near-black #090A0B
-    /// to the Claude-tone ramp.
-    ///
-    /// Read it through `floatingPopupSurface`, never directly: the owner
-    /// removed the "popups stay dark in white mode" exception, so a bare
-    /// reference to this constant is now a white-mode defect by construction.
-    static let darkPopupSurface = Color(red: 58.0 / 255.0, green: 58.0 / 255.0, blue: 58.0 / 255.0) // #3A3A3A
-
-    // MARK: - Warm graphite dark base ("Claude tone", owner-confirmed C1 Base A)
-
-    private var neutralAppBackground: Color {
-        switch accentTheme {
-        case .blue:   return Color(red: 37.0 / 255.0, green: 37.0 / 255.0, blue: 37.0 / 255.0)
-        case .orange: return Color(red: 40.0 / 255.0, green: 37.0 / 255.0, blue: 35.0 / 255.0)
-        case .green:  return Color(red: 36.0 / 255.0, green: 40.0 / 255.0, blue: 36.0 / 255.0)
-        case .yellow: return Color(red: 40.0 / 255.0, green: 39.0 / 255.0, blue: 33.0 / 255.0)
-        case .auroraContrast: return Color(red: 17.0 / 255.0, green: 24.0 / 255.0, blue: 39.0 / 255.0)
-        case .amberShieldDark: return Color(red: 42.0 / 255.0, green: 38.0 / 255.0, blue: 34.0 / 255.0) // #2A2622
-        case .arcticBlue, .rosePaper, .roseSplit, .sageStudio, .sageSplit, .warmSand, .sandSplit, .monoContrast, .amberShieldLight:
-            return Color(red: 37.0 / 255.0, green: 37.0 / 255.0, blue: 37.0 / 255.0)
-        }
-    }
-
-    private var neutralPanelBackground: Color {
-        switch accentTheme {
-        case .blue:   return Color(red: 47.0 / 255.0, green: 47.0 / 255.0, blue: 47.0 / 255.0)
-        case .orange: return Color(red: 50.0 / 255.0, green: 46.0 / 255.0, blue: 43.0 / 255.0)
-        case .green:  return Color(red: 45.0 / 255.0, green: 50.0 / 255.0, blue: 46.0 / 255.0)
-        case .yellow: return Color(red: 50.0 / 255.0, green: 48.0 / 255.0, blue: 42.0 / 255.0)
-        case .auroraContrast: return Color(red: 23.0 / 255.0, green: 32.0 / 255.0, blue: 51.0 / 255.0)
-        case .amberShieldDark: return Color(red: 55.0 / 255.0, green: 50.0 / 255.0, blue: 44.0 / 255.0) // #37322C
-        case .arcticBlue, .rosePaper, .roseSplit, .sageStudio, .sageSplit, .warmSand, .sandSplit, .monoContrast, .amberShieldLight:
-            return Color(red: 47.0 / 255.0, green: 47.0 / 255.0, blue: 47.0 / 255.0)
-        }
-    }
-
-    private var neutralElevatedBackground: Color {
-        switch accentTheme {
-        case .blue:   return Color(red: 58.0 / 255.0, green: 58.0 / 255.0, blue: 58.0 / 255.0)
-        case .orange: return Color(red: 61.0 / 255.0, green: 55.0 / 255.0, blue: 51.0 / 255.0)
-        case .green:  return Color(red: 55.0 / 255.0, green: 61.0 / 255.0, blue: 56.0 / 255.0)
-        case .yellow: return Color(red: 61.0 / 255.0, green: 58.0 / 255.0, blue: 49.0 / 255.0)
-        case .auroraContrast: return Color(red: 32.0 / 255.0, green: 43.0 / 255.0, blue: 63.0 / 255.0)
-        case .amberShieldDark: return Color(red: 66.0 / 255.0, green: 60.0 / 255.0, blue: 52.0 / 255.0) // #423C34
-        case .arcticBlue, .rosePaper, .roseSplit, .sageStudio, .sageSplit, .warmSand, .sandSplit, .monoContrast, .amberShieldLight:
-            return Color(red: 58.0 / 255.0, green: 58.0 / 255.0, blue: 58.0 / 255.0)
-        }
-    }
-
-    private var neutralRecessedBackground: Color {
-        switch accentTheme {
-        case .blue:   return Color(red: 30.0 / 255.0, green: 30.0 / 255.0, blue: 30.0 / 255.0)
-        case .orange: return Color(red: 32.0 / 255.0, green: 29.0 / 255.0, blue: 27.0 / 255.0)
-        case .green:  return Color(red: 28.0 / 255.0, green: 32.0 / 255.0, blue: 29.0 / 255.0)
-        case .yellow: return Color(red: 32.0 / 255.0, green: 31.0 / 255.0, blue: 26.0 / 255.0)
-        case .auroraContrast: return Color(red: 11.0 / 255.0, green: 18.0 / 255.0, blue: 32.0 / 255.0)
-        case .amberShieldDark: return Color(red: 34.0 / 255.0, green: 31.0 / 255.0, blue: 27.0 / 255.0) // #221F1B
-        case .arcticBlue, .rosePaper, .roseSplit, .sageStudio, .sageSplit, .warmSand, .sandSplit, .monoContrast, .amberShieldLight:
-            return Color(red: 30.0 / 255.0, green: 30.0 / 255.0, blue: 30.0 / 255.0)
-        }
-    }
-
-    private var neutralToolbarBackground: Color {
-        switch accentTheme {
-        case .blue:   return Color(red: 42.0 / 255.0, green: 42.0 / 255.0, blue: 42.0 / 255.0)
-        case .orange: return Color(red: 45.0 / 255.0, green: 41.0 / 255.0, blue: 38.0 / 255.0)
-        case .green:  return Color(red: 41.0 / 255.0, green: 45.0 / 255.0, blue: 41.0 / 255.0)
-        case .yellow: return Color(red: 45.0 / 255.0, green: 43.0 / 255.0, blue: 37.0 / 255.0)
-        case .auroraContrast: return Color(red: 20.0 / 255.0, green: 29.0 / 255.0, blue: 45.0 / 255.0)
-        case .amberShieldDark: return Color(red: 49.0 / 255.0, green: 43.0 / 255.0, blue: 37.0 / 255.0) // #312B25
-        case .arcticBlue, .rosePaper, .roseSplit, .sageStudio, .sageSplit, .warmSand, .sandSplit, .monoContrast, .amberShieldLight:
-            return Color(red: 42.0 / 255.0, green: 42.0 / 255.0, blue: 42.0 / 255.0)
-        }
-    }
-
-    private var lightAppBackground: Color {
-        switch accentTheme {
-        case .arcticBlue: return Color(red: 229.0 / 255.0, green: 234.0 / 255.0, blue: 242.0 / 255.0)
-        case .rosePaper, .roseSplit: return Color(red: 239.0 / 255.0, green: 229.0 / 255.0, blue: 233.0 / 255.0)
-        case .sageStudio, .sageSplit: return Color(red: 229.0 / 255.0, green: 237.0 / 255.0, blue: 232.0 / 255.0)
-        case .warmSand, .sandSplit: return Color(red: 241.0 / 255.0, green: 233.0 / 255.0, blue: 219.0 / 255.0)
-        case .monoContrast: return Color(red: 236.0 / 255.0, green: 228.0 / 255.0, blue: 210.0 / 255.0) // #ECE4D2
-        case .amberShieldLight: return Color(red: 240.0 / 255.0, green: 230.0 / 255.0, blue: 212.0 / 255.0) // #F0E6D4
-        case .blue, .orange, .green, .yellow, .auroraContrast, .amberShieldDark:
-            return Color(red: 229.0 / 255.0, green: 234.0 / 255.0, blue: 242.0 / 255.0)
-        }
-    }
-
-    private var lightPanelBackground: Color {
-        switch accentTheme {
-        case .arcticBlue: return Color(red: 239.0 / 255.0, green: 243.0 / 255.0, blue: 249.0 / 255.0)
-        case .rosePaper, .roseSplit: return Color(red: 247.0 / 255.0, green: 238.0 / 255.0, blue: 241.0 / 255.0)
-        case .sageStudio, .sageSplit: return Color(red: 238.0 / 255.0, green: 245.0 / 255.0, blue: 240.0 / 255.0)
-        case .warmSand, .sandSplit: return Color(red: 248.0 / 255.0, green: 241.0 / 255.0, blue: 229.0 / 255.0)
-        case .monoContrast: return Color(red: 246.0 / 255.0, green: 238.0 / 255.0, blue: 220.0 / 255.0) // #F6EEDC
-        case .amberShieldLight: return Color(red: 248.0 / 255.0, green: 238.0 / 255.0, blue: 220.0 / 255.0) // #F8EEDC
-        case .blue, .orange, .green, .yellow, .auroraContrast, .amberShieldDark:
-            return Color(red: 239.0 / 255.0, green: 243.0 / 255.0, blue: 249.0 / 255.0)
-        }
-    }
-
-    private var lightElevatedBackground: Color {
-        switch accentTheme {
-        case .arcticBlue: return Color(red: 218.0 / 255.0, green: 226.0 / 255.0, blue: 238.0 / 255.0)
-        case .rosePaper, .roseSplit: return Color(red: 235.0 / 255.0, green: 219.0 / 255.0, blue: 225.0 / 255.0)
-        case .sageStudio, .sageSplit: return Color(red: 216.0 / 255.0, green: 230.0 / 255.0, blue: 220.0 / 255.0)
-        case .warmSand, .sandSplit: return Color(red: 238.0 / 255.0, green: 224.0 / 255.0, blue: 202.0 / 255.0)
-        case .monoContrast: return Color(red: 222.0 / 255.0, green: 212.0 / 255.0, blue: 190.0 / 255.0) // #DED4BE
-        case .amberShieldLight: return Color(red: 233.0 / 255.0, green: 221.0 / 255.0, blue: 198.0 / 255.0) // #E9DDC6
-        case .blue, .orange, .green, .yellow, .auroraContrast, .amberShieldDark:
-            return Color(red: 218.0 / 255.0, green: 226.0 / 255.0, blue: 238.0 / 255.0)
-        }
-    }
-
-    private var lightRecessedBackground: Color {
-        switch accentTheme {
-        case .arcticBlue: return Color(red: 211.0 / 255.0, green: 220.0 / 255.0, blue: 234.0 / 255.0)
-        case .rosePaper, .roseSplit: return Color(red: 229.0 / 255.0, green: 213.0 / 255.0, blue: 220.0 / 255.0)
-        case .sageStudio, .sageSplit: return Color(red: 209.0 / 255.0, green: 225.0 / 255.0, blue: 214.0 / 255.0)
-        case .warmSand, .sandSplit: return Color(red: 232.0 / 255.0, green: 218.0 / 255.0, blue: 195.0 / 255.0)
-        case .monoContrast: return Color(red: 216.0 / 255.0, green: 205.0 / 255.0, blue: 180.0 / 255.0) // #D8CDB4
-        case .amberShieldLight: return Color(red: 226.0 / 255.0, green: 213.0 / 255.0, blue: 188.0 / 255.0) // #E2D5BC
-        case .blue, .orange, .green, .yellow, .auroraContrast, .amberShieldDark:
-            return Color(red: 211.0 / 255.0, green: 220.0 / 255.0, blue: 234.0 / 255.0)
-        }
-    }
-
-    private var lightToolbarBackground: Color {
-        switch accentTheme {
-        case .arcticBlue: return Color(red: 224.0 / 255.0, green: 231.0 / 255.0, blue: 241.0 / 255.0)
-        case .rosePaper, .roseSplit: return Color(red: 240.0 / 255.0, green: 226.0 / 255.0, blue: 231.0 / 255.0)
-        case .sageStudio, .sageSplit: return Color(red: 222.0 / 255.0, green: 234.0 / 255.0, blue: 226.0 / 255.0)
-        case .warmSand, .sandSplit: return Color(red: 242.0 / 255.0, green: 229.0 / 255.0, blue: 209.0 / 255.0)
-        case .monoContrast: return Color(red: 232.0 / 255.0, green: 224.0 / 255.0, blue: 206.0 / 255.0) // #E8E0CE
-        case .amberShieldLight: return Color(red: 242.0 / 255.0, green: 233.0 / 255.0, blue: 214.0 / 255.0) // #F2E9D6
-        case .blue, .orange, .green, .yellow, .auroraContrast, .amberShieldDark:
-            return Color(red: 224.0 / 255.0, green: 231.0 / 255.0, blue: 241.0 / 255.0)
-        }
-    }
-
-    /// Dark-appearance ink. Every pre-existing dark theme keeps the exact
-    /// neutral gray it shipped; only the low-blue theme substitutes a warm ink,
-    /// because a neutral gray has `B == R` and would break its own contract.
-    private var neutralPrimaryText: Color {
-        accentTheme == .amberShieldDark
-            ? Color(red: 234.0 / 255.0, green: 224.0 / 255.0, blue: 204.0 / 255.0) // #EAE0CC
-            : Color(red: 232.0 / 255.0, green: 232.0 / 255.0, blue: 232.0 / 255.0) // #E8E8E8
-    }
-
-    private var neutralSecondaryText: Color {
-        accentTheme == .amberShieldDark
-            ? Color(red: 181.0 / 255.0, green: 172.0 / 255.0, blue: 156.0 / 255.0) // #B5AC9C
-            : Color(red: 179.0 / 255.0, green: 179.0 / 255.0, blue: 179.0 / 255.0) // #B3B3B3
-    }
-
-    private var neutralMutedText: Color {
-        accentTheme == .amberShieldDark
-            ? Color(red: 154.0 / 255.0, green: 148.0 / 255.0, blue: 136.0 / 255.0) // #9A9488
-            : Color(red: 133.0 / 255.0, green: 133.0 / 255.0, blue: 133.0 / 255.0) // #858585
+    private var surfaceDesign: EditorThemeSurfaceDesign {
+        accentTheme.surfaceDesign
     }
 
     /// Active dark-mode accent hue (drives primary/selection chrome + derived fills).
@@ -615,62 +613,29 @@ struct EditorChromePalette {
         accentTheme.darkAccent
     }
 
-    var appBackground: Color {
-        isWhiteModeEnabled
-            ? lightAppBackground
-            : neutralAppBackground
-    }
+    var appBackground: Color { surfaceDesign.app }
 
-    /// Owner: the top menu-bar band is ONE unified slightly-darker gray
-    /// across the whole width (no second wash over the video panel).
-    var topMenuBarBackground: Color {
-        if isWhiteModeEnabled {
-            return lightElevatedBackground
-        }
-        switch accentTheme {
-        case .blue:   return Color(red: 33.0 / 255.0, green: 33.0 / 255.0, blue: 33.0 / 255.0)
-        case .orange: return Color(red: 36.0 / 255.0, green: 32.0 / 255.0, blue: 30.0 / 255.0)
-        case .green:  return Color(red: 31.0 / 255.0, green: 36.0 / 255.0, blue: 32.0 / 255.0)
-        case .yellow: return Color(red: 36.0 / 255.0, green: 35.0 / 255.0, blue: 29.0 / 255.0)
-        case .auroraContrast: return Color(red: 10.0 / 255.0, green: 16.0 / 255.0, blue: 28.0 / 255.0)
-        case .amberShieldDark: return Color(red: 36.0 / 255.0, green: 32.0 / 255.0, blue: 25.0 / 255.0) // #242019
-        case .arcticBlue, .rosePaper, .roseSplit, .sageStudio, .sageSplit, .warmSand, .sandSplit, .monoContrast, .amberShieldLight:
-            return Color(red: 33.0 / 255.0, green: 33.0 / 255.0, blue: 33.0 / 255.0)
-        }
-    }
+    /// One continuous top rail across the subtitle and video panels.
+    var topMenuBarBackground: Color { surfaceDesign.topRail }
 
-    var panelBackground: Color {
-        isWhiteModeEnabled
-            ? lightPanelBackground
-            : neutralPanelBackground
-    }
+    var panelBackground: Color { surfaceDesign.panel }
 
     /// Recessed working wells (global mini-map, trackpad touch surface) sit a
     /// step darker than the app base so they read as carved-in, never black.
-    var surfaceRecessed: Color {
-        isWhiteModeEnabled
-            ? lightRecessedBackground
-            : neutralRecessedBackground
-    }
+    var surfaceRecessed: Color { surfaceDesign.recessed }
 
     /// Floating control strips (transport pill, zoom toolbar, keyboard edit
     /// bar) sit between panel and popup so the chrome keeps tonal variety.
-    var toolbarBackground: Color {
-        isWhiteModeEnabled
-            ? lightToolbarBackground
-            : neutralToolbarBackground
-    }
+    var toolbarBackground: Color { surfaceDesign.toolbar }
 
     var panelBackgroundAlt: Color {
-        isWhiteModeEnabled
-            ? Color(red: 0.982, green: 0.986, blue: 0.992)
-            : Color.white.opacity(0.018)
+        isWhiteModeEnabled ? surfaceDesign.app : surfaceDesign.toolbar
     }
 
     var border: Color {
         isWhiteModeEnabled
-            ? Color(red: 0.463, green: 0.494, blue: 0.549) // #767E8C, >= 3:1 on every light surface
-            : Color.white.opacity(0.16)
+            ? Color(red: 0.420, green: 0.451, blue: 0.502) // #6B7380
+            : Color.white.opacity(0.48)
     }
 
     var divider: Color {
@@ -680,79 +645,39 @@ struct EditorChromePalette {
     }
 
     var primaryText: Color {
-        isWhiteModeEnabled
-            ? Color.black
-            : neutralPrimaryText
+        surfaceDesign.primaryInk
     }
 
     var secondaryText: Color {
-        isWhiteModeEnabled
-            ? Color.black.opacity(0.72)
-            : neutralSecondaryText
+        surfaceDesign.secondaryInk
     }
 
     var mutedText: Color {
-        isWhiteModeEnabled
-            ? Color.black.opacity(0.62) // 4.47:1 -> 5.56:1 on the light panel
-            : neutralMutedText
+        surfaceDesign.mutedInk
     }
 
     /// Placeholder / hint text. Still the faintest text step, but now above the
     /// 4.5:1 text bar instead of 2.7:1.
     var faintText: Color {
-        isWhiteModeEnabled
-            ? Color(red: 0.369, green: 0.400, blue: 0.459) // #5E6675
-            : Color.white.opacity(0.55)
+        surfaceDesign.mutedInk
     }
 
     var overlayScrim: Color {
         Color.black.opacity(TaptionDesignMetrics.modalScrimOpacity)
     }
 
-    var popupBackground: Color {
-        isWhiteModeEnabled
-            ? lightElevatedBackground
-            : neutralElevatedBackground
-    }
+    var popupBackground: Color { surfaceDesign.elevated }
 
     var popupBorder: Color {
         accentPrimaryBorder
     }
 
-    /// Surface for the floating popups that used to render dark chrome in both
-    /// appearances (`darkPopupSurface`). Owner, 666 follow-up: that exception
-    /// is removed — a popup that stays dark while the rest of the chrome went
-    /// light is exactly the "one surface that is far too dark" the report was
-    /// about, just one layer up.
-    ///
-    /// Pre-existing dark themes keep the shipped #3A3A3A, so this is not
-    /// `popupBackground`: that token resolves to `neutralElevatedBackground`,
-    /// which is #3A3A3A only for the blue theme and drifts for
-    /// orange/green/yellow/aurora. The later low-blue dark theme must use its
-    /// own warm elevated surface; neutral #3A3A3A has equal RGB channels and
-    /// violates the theme's explicit blue-smallest contract. White mode lands
-    /// on the same light elevated surface every other popup already uses.
-    var floatingPopupSurface: Color {
-        if isWhiteModeEnabled {
-            return lightElevatedBackground
-        }
-        return accentTheme == .amberShieldDark
-            ? neutralElevatedBackground
-            : Self.darkPopupSurface
-    }
+    /// Floating chrome always uses the theme's raised surface.
+    var floatingPopupSurface: Color { popupBackground }
 
-    /// Same rule for the handful of one-off popups that never adopted
-    /// `darkPopupSurface` and carry their own hardcoded dark literal (the
-    /// style-panel save confirmation, the frame-jump sheet). The caller hands
-    /// back its own literal so dark stays byte-identical per call site.
-    func floatingPopupSurface(replacingDark darkSurface: Color) -> Color {
-        if isWhiteModeEnabled {
-            return lightElevatedBackground
-        }
-        return accentTheme == .amberShieldDark
-            ? neutralElevatedBackground
-            : darkSurface
-    }
+    /// Legacy call sites may still provide their old dark literal; the semantic
+    /// raised surface intentionally replaces it in every appearance.
+    func floatingPopupSurface(replacingDark _: Color) -> Color { popupBackground }
 
     var accentPrimary: Color {
         darkAccent
@@ -854,21 +779,15 @@ struct EditorChromePalette {
     /// background both drops the fill under 3:1 and drops the `accentOnPrimary`
     /// label on top of it under 4.5:1.
     var accentPrimaryStrongFill: Color {
-        isWhiteModeEnabled
-            ? accentPrimary
-            : darkAccent.opacity(0.95)
+        accentPrimary
     }
 
     var accentPrimaryBorder: Color {
-        isWhiteModeEnabled
-            ? accentPrimary.opacity(0.62)
-            : darkAccent.opacity(0.74)
+        accentPrimary
     }
 
     var accentPrimaryStroke: Color {
-        isWhiteModeEnabled
-            ? accentPrimary
-            : darkAccent.opacity(0.95)
+        accentPrimary
     }
 
     var selectedGapStroke: Color {
@@ -879,7 +798,7 @@ struct EditorChromePalette {
     var accentPrimaryOutline: Color {
         isWhiteModeEnabled
             ? accentPrimary.opacity(0.38)
-            : darkAccent.opacity(0.18)
+            : darkAccent.opacity(0.34)
     }
 
     var accentTrackpadTouchFill: Color {
@@ -900,56 +819,21 @@ struct EditorChromePalette {
             : darkAccent.opacity(0.90)
     }
 
-    /// The timeline trackpad's working surface, and — since the owner's 667
-    /// pass — the surface every scrollable working area shares with it (read
-    /// it through `scrollSurface(replacingDark:)` from a scroll view).
-    ///
-    /// White mode used to be one hardcoded cool gray for all six light themes.
-    /// That was invisible while the trackpad was the only consumer; once the
-    /// scroll surfaces adopt it, a cool gray would repaint most of the editor
-    /// and break `warm-sand`, `mono-contrast` and the low-blue
-    /// `amber-shield-light` in their own largest surface. So it is now one
-    /// step off each theme's own `appBackground`, in that theme's own hue
-    /// family, keeping `arctic-blue` at exactly the shipped #EBEEF4.
-    ///
-    /// Always at or above `appBackground` in luminance, which is what lets
-    /// every existing "clears the bar on appBackground" audit carry over to it
-    /// unchanged (`whiteModeScrollSurfaceIsNeverDarkerThanTheAppBackground`).
-    var touchWidgetBase: Color {
-        if accentTheme.usesDarkTouchWidgetAppearance {
-            return Color(red: 30.0 / 255.0, green: 30.0 / 255.0, blue: 32.0 / 255.0)
-        }
-        return isWhiteModeEnabled ? lightTouchSurface : Color.white.opacity(0.018)
-    }
-
-    private var lightTouchSurface: Color {
-        switch accentTheme {
-        case .arcticBlue: return Color(red: 235.0 / 255.0, green: 238.0 / 255.0, blue: 244.0 / 255.0) // #EBEEF4
-        case .rosePaper, .roseSplit: return Color(red: 245.0 / 255.0, green: 233.0 / 255.0, blue: 235.0 / 255.0) // #F5E9EB
-        case .sageStudio, .sageSplit: return Color(red: 235.0 / 255.0, green: 241.0 / 255.0, blue: 234.0 / 255.0) // #EBF1EA
-        case .warmSand, .sandSplit: return Color(red: 247.0 / 255.0, green: 237.0 / 255.0, blue: 221.0 / 255.0) // #F7EDDD
-        case .monoContrast: return Color(red: 242.0 / 255.0, green: 232.0 / 255.0, blue: 212.0 / 255.0) // #F2E8D4
-        case .amberShieldLight: return Color(red: 246.0 / 255.0, green: 234.0 / 255.0, blue: 214.0 / 255.0) // #F6EAD6
-        case .blue, .orange, .green, .yellow, .auroraContrast, .amberShieldDark:
-            return Color(red: 235.0 / 255.0, green: 238.0 / 255.0, blue: 244.0 / 255.0) // #EBEEF4
-        }
-    }
+    /// Trackpad surface. Split themes intentionally diverge here: the editor
+    /// stays light while this one interaction surface stays dark.
+    var touchWidgetBase: Color { surfaceDesign.touchWidget }
 
     /// Owner (667): "스크롤 배경은 터치패드 배경으로 전부 변경" — every
     /// scrollable working surface reads as the same material as the timeline
     /// trackpad instead of picking up whatever panel/popup/wash it happened to
     /// sit on.
     ///
-    /// White mode unifies onto `touchWidgetBase`. Dark hands back the call
-    /// site's own shipped surface, because the dark trackpad base is a 1.8%
-    /// white wash designed to sit ON a panel — it is not a standalone surface
-    /// and a scroll view painted with it would simply go transparent. Same
-    /// shape as `floatingPopupSurface(replacingDark:)`, so dark stays
-    /// byte-identical per call site. Pass `.clear` where the site inherits its
-    /// background today.
+    /// Light and split scroll areas use the light surface in their theme ramp.
+    /// Dark call sites retain their local surface so established timeline
+    /// layering remains intact.
     func scrollSurface(replacingDark darkSurface: Color) -> Color {
         guard isWhiteModeEnabled else { return darkSurface }
-        return accentTheme.usesDarkTouchWidgetAppearance ? lightTouchSurface : touchWidgetBase
+        return surfaceDesign.scroll
     }
 
     /// Owner (667): "화이트 모드에서 ㄴ 핸들은 전부 흰색으로 통일".
@@ -968,11 +852,11 @@ struct EditorChromePalette {
 
     var touchWidgetBorder: Color {
         if accentTheme.usesDarkTouchWidgetAppearance {
-            return Color.white.opacity(0.16)
+            return Color.white.opacity(0.48)
         }
         return isWhiteModeEnabled
-            ? Color(red: 0.620, green: 0.655, blue: 0.722) // #9EA7B8
-            : Color.white.opacity(0.12)
+            ? border
+            : Color.white.opacity(0.48)
     }
 
     var trackpadDot: Color {
@@ -985,29 +869,21 @@ struct EditorChromePalette {
     }
 
     var rowAlternateFill: Color {
-        isWhiteModeEnabled
-            ? Color(red: 0.960, green: 0.970, blue: 0.986)
-            : Color.white.opacity(0.03)
+        isWhiteModeEnabled ? toolbarBackground : panelBackgroundAlt
     }
 
     var rowSelectionFill: Color {
         selectedSubtitleSegmentFill
     }
 
-    var rowBaseText: Color {
-        isWhiteModeEnabled
-            ? Color.black
-            : Color.white.opacity(0.9)
-    }
+    var rowBaseText: Color { primaryText }
 
     var gapStroke: Color {
         Color.black
     }
 
     var inactiveSegmentFill: Color {
-        isWhiteModeEnabled
-            ? Color(red: 0.914, green: 0.932, blue: 0.962)
-            : Color.white.opacity(0.015)
+        isWhiteModeEnabled ? surfaceRecessed : toolbarBackground
     }
 
     /// High-contrast subtitle fill used at low zoom (whole timeline visible) where
@@ -1016,37 +892,27 @@ struct EditorChromePalette {
     /// opaque-enough bar to read as aggregated blocks against the dim gaps.
     /// On-device tuning value. White mode already uses a visible opaque fill.
     var lowZoomAggregatedSubtitleFill: Color {
-        isWhiteModeEnabled
-            ? Color(red: 0.914, green: 0.932, blue: 0.962)
-            : Color.white.opacity(0.14)
+        isWhiteModeEnabled ? surfaceRecessed : border.opacity(0.36)
     }
 
     /// The inactive subtitle-segment fill is almost the background, so this
     /// stroke is the only thing that delimits a subtitle block: 3:1 applies.
     var inactiveSegmentStroke: Color {
-        isWhiteModeEnabled
-            ? Color(red: 0.443, green: 0.475, blue: 0.533) // #717988
-            : Color.white.opacity(0.18)
+        border
     }
 
     var subtleControlFill: Color {
-        isWhiteModeEnabled
-            ? Color(red: 0.918, green: 0.936, blue: 0.966)
-            : Color.white.opacity(0.045)
+        toolbarBackground
     }
 
     /// Same argument as `inactiveSegmentStroke`: the subtle control's fill is
     /// within a hair of the panel, so the outline identifies the control.
     var subtleControlStroke: Color {
-        isWhiteModeEnabled
-            ? Color(red: 107.0 / 255.0, green: 115.0 / 255.0, blue: 128.0 / 255.0) // #6B7380
-            : Color.white.opacity(0.22)
+        border
     }
 
     var badgeBackground: Color {
-        isWhiteModeEnabled
-            ? Color(red: 0.905, green: 0.928, blue: 0.964)
-            : Color.white.opacity(0.035)
+        toolbarBackground
     }
 
     var badgeShadow: Color {
@@ -1059,9 +925,7 @@ struct EditorChromePalette {
     /// chrome. It stays inside the selected theme family; accents and semantic
     /// warning colors remain unchanged.
     var cardBackground: Color {
-        isWhiteModeEnabled
-            ? lightPanelBackground
-            : neutralElevatedBackground.opacity(0.96)
+        popupBackground
     }
 
     /// Low-emphasis outline used only where shape needs separation. Functional
@@ -1139,61 +1003,27 @@ struct EditorChromePalette {
         min(1.0, max(0.0, darkWashOpacity) * 0.72 + 0.22)
     }
 
-    // MARK: - Legacy black-on-dark chrome surfaces
-    //
-    // Owner report (666, white theme): the video top rail's `Canvas` chip was
-    // "the only thing that is far too dark". Its background was written before
-    // the palette existed as a literal `Color.black.opacity(0.50)`, which is
-    // correct on the dark rail and an isolated near-black box on the light one.
-    // `chromeWash` cannot serve these: it maps a WHITE wash onto black ink, so
-    // feeding it a black literal would keep the surface dark. The static
-    // `subtleControlFill` / `surfaceRecessed` tokens already carry exactly the
-    // right white-mode value, but their DARK values (`Color.white.opacity(...)`
-    // / #1E1E1E) are not what these call sites ship today — adopting them
-    // outright would move dark pixels, the one thing this pass must not do.
-    // So the white side reuses the existing tokens and the dark side returns
-    // the shipped literal unchanged, byte for byte.
+    // MARK: - Legacy chrome adapters
 
     /// A chip-shaped control that sits ON editor chrome (the video top rail) or
     /// inside a palette-backed panel: `Canvas`, `Adjust`, the canvas numeric
-    /// fields. White mode renders it as a raised light chip; the 1pt
-    /// `border` stroke is what delimits it in both appearances.
-    func chromeChipSurface(darkBlackWash: Double) -> Color {
-        isWhiteModeEnabled
-            ? subtleControlFill
-            : Color.black.opacity(darkBlackWash)
-    }
+    /// fields. The old opacity argument is retained at call sites while every
+    /// appearance now resolves through the semantic toolbar surface.
+    func chromeChipSurface(darkBlackWash _: Double) -> Color { subtleControlFill }
 
     /// A nested well inside a palette-backed panel (the canvas-size editor
     /// group). Reads as carved-in against the light panel instead of as a hole.
-    func chromeWellSurface(darkBlackWash: Double) -> Color {
-        isWhiteModeEnabled
-            ? surfaceRecessed
-            : Color.black.opacity(darkBlackWash)
-    }
+    func chromeWellSurface(darkBlackWash _: Double) -> Color { surfaceRecessed }
 
     /// The 1pt outline of a `chromeChipSurface` / `chromeWellSurface`. Those
     /// fills sit within a hair of their host surface in white mode, so the
     /// outline is the only thing that identifies the control and the 3:1
-    /// graphic bar applies to it. Dark returns the shipped `border` wash
-    /// unchanged; white mode drops the extra alpha (dark-mode tuning that
-    /// pushed `border` down to 2.4-2.6:1 on the light surfaces) and uses the
-    /// control stroke, which clears 3:1 on rail, panel, chip and well alike.
-    func chromeControlBorder(darkBorderWash: Double) -> Color {
-        isWhiteModeEnabled
-            ? subtleControlStroke
-            : border.opacity(darkBorderWash)
-    }
+    /// graphic bar applies to it. The semantic stroke already clears that bar
+    /// on both light and dark surface ramps.
+    func chromeControlBorder(darkBorderWash _: Double) -> Color { subtleControlStroke }
 
-    /// Active/selected state of a chrome chip. Dark keeps the shipped 0.72
-    /// accent wash; white mode needs the full-strength fill for the same reason
-    /// `accentPrimaryStrongFill` documents — a wash toward a light rail drops
-    /// the white label on top of it under 4.5:1.
-    var chromeChipActiveSurface: Color {
-        isWhiteModeEnabled
-            ? accentPrimaryStrongFill
-            : accentPrimary.opacity(0.72)
-    }
+    /// Active/selected chips use the full semantic accent in every mode.
+    var chromeChipActiveSurface: Color { accentPrimaryStrongFill }
 
     /// Subtitle/clip boundary arrows are a white body with a black rim. On a
     /// light lane that reads inverted, so white mode swaps the pair and keeps

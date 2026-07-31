@@ -53,6 +53,7 @@ struct CompactPopupSegmentedControl<Item: Hashable>: View {
                     if showsPremiumBadge(item) {
                         PremiumCrownBadgeView(compact: true)
                             .offset(x: 4, y: 4)
+                            .allowsHitTesting(false)
                     }
                 }
                 .accessibilityAddTraits(isSelected ? [.isSelected] : [])

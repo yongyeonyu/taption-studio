@@ -112,14 +112,24 @@ extension EditorSettingsPopupView {
     private func accentThemeSwatch(_ theme: EditorAccentTheme) -> AnyView {
         let isSelected = settings.accentTheme == theme
         let palette = editorInterfaceSettings.palette
+        let preview = theme.previewColors
         return AnyView(
             Button {
                 onChange(settings.updatingAccentTheme(theme))
             } label: {
-                HStack(spacing: 0) {
-                    ForEach(Array(theme.previewColors.enumerated()), id: \.offset) { _, color in
-                        Rectangle().fill(color)
-                    }
+                ZStack(alignment: .trailing) {
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .fill(preview[0])
+
+                    Rectangle()
+                        .fill(preview[1])
+                        .frame(width: 15)
+
+                    Circle()
+                        .fill(preview[2])
+                        .frame(width: 11, height: 11)
+                        .overlay(Circle().stroke(Color.white.opacity(0.78), lineWidth: 1))
+                        .padding(.trailing, 2)
                 }
                     .frame(width: 36, height: 24)
                     .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
@@ -160,7 +170,7 @@ extension EditorSettingsPopupView {
         switch theme.appearanceFamily {
         case .dark: return "moon.fill"
         case .light: return "sun.max.fill"
-        case .contrast: return "circle.lefthalf.filled"
+        case .split: return "circle.lefthalf.filled"
         }
     }
 
@@ -168,7 +178,7 @@ extension EditorSettingsPopupView {
         switch theme.appearanceFamily {
         case .dark: return .white
         case .light: return .black
-        case .contrast: return theme.prefersLightAppearance ? .black : .white
+        case .split: return theme.prefersLightAppearance ? .black : .white
         }
     }
 
@@ -176,7 +186,7 @@ extension EditorSettingsPopupView {
         switch theme.appearanceFamily {
         case .dark: return Color.black.opacity(0.88)
         case .light: return Color.white.opacity(0.94)
-        case .contrast:
+        case .split:
             return theme.prefersLightAppearance
                 ? Color.white.opacity(0.94)
                 : Color.black.opacity(0.88)

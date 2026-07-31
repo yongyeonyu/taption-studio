@@ -117,6 +117,7 @@ struct SubtitleLearningHostView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
+            .toolbar(.hidden, for: .navigationBar)
             .navigationDestination(isPresented: $showsCorrectionNote) {
                 WordCorrectionNoteEditorView(
                     model: WordCorrectionNoteEditorViewModel(
@@ -124,9 +125,9 @@ struct SubtitleLearningHostView: View {
                         language: SubtitleLearningRuntime.languageKey(for: currentLanguageTag)
                     )
                 )
+                .toolbar(.visible, for: .navigationBar)
             }
         }
-        .toolbar(.hidden, for: .navigationBar)
         .translationTask(translationConfiguration) { session in
             await translatePendingCaptions(with: session)
         }
@@ -153,7 +154,7 @@ struct SubtitleLearningHostView: View {
 
             learningHeaderButton(
                 title: appUILocalization.text("Correction Note"),
-                accessibilityID: "button.subtitle_learning.correction_note"
+                accessibilityID: "button.subtitle_learning.correction_note.header"
             ) {
                 showsCorrectionNote = true
             }

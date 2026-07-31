@@ -35,15 +35,6 @@ struct EditorChromePaletteWhiteModeContrastTests {
         lightThemes.filter(\.usesDarkTouchWidgetAppearance)
     }
 
-    /// Dark themes that shipped before the low-blue pair. The neutral-gray ink
-    /// pins below are "nothing moved" assertions about the shipped look, and
-    /// `amber-shield-dark` deliberately substitutes a warm ink (a neutral gray
-    /// has `B == R` and would break its own low-blue contract), so it is a new
-    /// theme rather than a retune and is excluded from them.
-    private static var preExistingDarkThemes: [EditorAccentTheme] {
-        darkThemes.filter { $0 != .amberShieldDark }
-    }
-
     private static func palette(_ theme: EditorAccentTheme) -> EditorChromePalette {
         EditorChromePalette(isWhiteModeEnabled: theme.prefersLightAppearance, accentTheme: theme)
     }
@@ -400,43 +391,30 @@ struct EditorChromePaletteWhiteModeContrastTests {
         }
     }
 
-    @Test func preExistingDarkThemesKeepTheirExactFloatingPopupSurfaces() {
-        for theme in Self.preExistingDarkThemes {
+    @Test func darkFloatingPopupsUseEachThemesRaisedSurface() {
+        var surfaces = Set<String>()
+        for theme in Self.darkThemes {
             let palette = Self.palette(theme)
+            surfaces.insert(ContrastMath.hexString(palette.floatingPopupSurface))
             #expect(
-                ContrastMath.hexString(palette.floatingPopupSurface) == "#3A3A3A",
-                "\(theme.rawValue) floating popup moved off the shipped #3A3A3A"
+                ContrastMath.hexString(palette.floatingPopupSurface)
+                    == ContrastMath.hexString(palette.popupBackground),
+                "\(theme.rawValue) floating popup is not the raised theme surface"
             )
             #expect(
                 ContrastMath.hexString(
                     palette.floatingPopupSurface(replacingDark: Color(red: 0.08, green: 0.09, blue: 0.11))
-                ) == "#14171C",
-                "\(theme.rawValue) one-off popup literal was not returned untouched"
+                ) == ContrastMath.hexString(palette.popupBackground),
+                "\(theme.rawValue) one-off popup bypassed the raised theme surface"
             )
 
-            for weight in [0.045, 0.12, 0.5, 0.92, 1.0] {
-                let ink = ContrastMath.components(palette.chromeInk(weight))
-                #expect(abs(ink.alpha - weight) < 0.005, "\(theme.rawValue) chromeInk(\(weight)) alpha is \(ink.alpha)")
-                #expect(min(ink.red, ink.green, ink.blue) > 0.99, "\(theme.rawValue) chromeInk is no longer a white wash")
-
-                let wash = ContrastMath.components(palette.chromeWash(weight))
-                #expect(abs(wash.alpha - weight) < 0.005, "\(theme.rawValue) chromeWash(\(weight)) alpha is \(wash.alpha)")
-
-                let outline = ContrastMath.components(palette.chromeOutline(weight))
-                #expect(abs(outline.alpha - weight) < 0.005, "\(theme.rawValue) chromeOutline(\(weight)) alpha is \(outline.alpha)")
-                #expect(min(outline.red, outline.green, outline.blue) > 0.99)
+            for ink in [palette.primaryText, palette.secondaryText, palette.mutedText] {
+                #expect(
+                    ContrastMath.ratio(of: ink, on: palette.floatingPopupSurface) >= Self.textMinimum
+                )
             }
         }
-
-        let lowBlue = Self.palette(.amberShieldDark)
-        #expect(ContrastMath.hexString(lowBlue.floatingPopupSurface) == "#423C34")
-        #expect(
-            ContrastMath.hexString(
-                lowBlue.floatingPopupSurface(
-                    replacingDark: Color(red: 0.08, green: 0.09, blue: 0.11)
-                )
-            ) == "#423C34"
-        )
+        #expect(surfaces.count == Self.darkThemes.count)
     }
 
     /// Mutation detection for the migration: no popup file may hold a bare
@@ -470,6 +448,10 @@ struct EditorChromePaletteWhiteModeContrastTests {
                 #expect(!source.contains(role), "\(file) still uses \(role)")
             }
         }
+
+        let canvas = try Self.sourceText("Taption/UI/Release/EditorCanvasView.swift")
+        #expect(!canvas.contains("EditorChromePalette.darkPopupSurface"))
+        #expect(canvas.contains("editorInterfaceSettings.palette.floatingPopupSurface"))
     }
 
     // MARK: - Owner: low-blue (eye strain) palettes
@@ -569,50 +551,13 @@ struct EditorChromePaletteWhiteModeContrastTests {
         }
     }
 
-    /// The two low-blue themes are ADDITIVE. Every previously shipped theme
-    /// keeps its exact identity, so no existing user's editor changes colour
-    /// on update — except `mono-contrast`, whose surface ramp the owner asked
-    /// to move to a warm white (its accents and ink are untouched).
-    @Test func lowBlueAndSplitThemesAreAdditive() {
+    @Test func lowBlueAndSplitThemePersistenceValuesStayMigrationSafe() {
         #expect(EditorAccentTheme.allCases.count == 15)
         #expect(EditorAccentTheme(rawValue: "amber-shield-light") == .amberShieldLight)
         #expect(EditorAccentTheme(rawValue: "amber-shield-dark") == .amberShieldDark)
         #expect(EditorAccentTheme(rawValue: "rose-split") == .roseSplit)
         #expect(EditorAccentTheme(rawValue: "sage-split") == .sageSplit)
         #expect(EditorAccentTheme(rawValue: "sand-split") == .sandSplit)
-
-        // Identity of every pre-existing theme.
-        let shipped: [(EditorAccentTheme, String)] = [
-            (.blue, "#7AA2F7"), (.orange, "#FF9E64"), (.green, "#9ECE6A"), (.yellow, "#E0AF68"),
-            (.arcticBlue, "#3E63DD"), (.rosePaper, "#D42667"), (.sageStudio, "#177F53"),
-            (.warmSand, "#B45309"), (.monoContrast, "#1D4ED8")
-        ]
-        for (theme, hex) in shipped {
-            #expect(ContrastMath.hexString(theme.darkAccent) == hex, "\(theme.rawValue) accent moved")
-        }
-
-        // Owner: one white theme becomes warm white. `mono-contrast` is the
-        // only achromatic light theme, so warming it is a pure temperature
-        // change with no hue to fight.
-        let warm = Self.palette(.monoContrast)
-        for (role, color) in [
-            ("appBackground", warm.appBackground),
-            ("panelBackground", warm.panelBackground),
-            ("popupBackground", warm.popupBackground),
-            ("surfaceRecessed", warm.surfaceRecessed),
-            ("toolbarBackground", warm.toolbarBackground)
-        ] {
-            let c = ContrastMath.components(color)
-            #expect(
-                LowBlueChromeContract.satisfies(red: c.red, green: c.green, blue: c.blue),
-                "mono-contrast.\(role) = \(ContrastMath.hexString(color)) is not a warm white"
-            )
-        }
-        // ...and the contrast theme is still a contrast theme.
-        #expect(ContrastMath.ratio(of: warm.primaryText, on: warm.panelBackground) >= 12)
-
-        // Every other light theme keeps its shipped cool/tinted surfaces.
-        #expect(ContrastMath.hexString(Self.palette(.arcticBlue).panelBackground) == "#EFF3F9")
     }
 
     // MARK: - Owner (667): the "ㄴ" layout handles
@@ -814,8 +759,8 @@ struct EditorChromePaletteWhiteModeContrastTests {
             "standard light themes share a scroll surface: \(seen)"
         )
 
-        // The shipped default does not move.
-        #expect(ContrastMath.hexString(Self.palette(.arcticBlue).touchWidgetBase) == "#EBEEF4")
+        // Cool default remains a soft near-white, never a glowing pure white.
+        #expect(ContrastMath.hexString(Self.palette(.arcticBlue).touchWidgetBase) == "#F8FAFD")
 
         // The warm themes are warm here too...
         for theme in [EditorAccentTheme.warmSand, .monoContrast, .amberShieldLight] {
@@ -902,92 +847,64 @@ struct EditorChromePaletteWhiteModeContrastTests {
         )
     }
 
-    /// The retune must be confined to white mode. Dark palettes are the shipped
-    /// look and stay byte-identical.
-    @Test func darkPalettesAreUntouchedByTheWhiteModeRetune() {
+    @Test func darkPalettesUseLayeredSurfacesAndReadableInk() {
         for theme in Self.darkThemes {
             let palette = Self.palette(theme)
             #expect(!palette.isWhiteModeEnabled)
 
-            let accent = ContrastMath.components(theme.darkAccent)
-            let alphaPinned: [(String, Color, Double)] = [
-                ("accentPrimaryStroke", palette.accentPrimaryStroke, 0.95),
-                ("accentPrimaryStrongFill", palette.accentPrimaryStrongFill, 0.95),
-                ("accentPrimaryBorder", palette.accentPrimaryBorder, 0.74),
-                ("accentPrimaryOutline", palette.accentPrimaryOutline, 0.18),
-                ("accentTrackpadTouchStroke", palette.accentTrackpadTouchStroke, 0.90)
-            ]
-            for (role, color, alpha) in alphaPinned {
-                let c = ContrastMath.components(color)
-                #expect(abs(c.alpha - alpha) < 0.005, "\(theme.rawValue).\(role) alpha is \(c.alpha)")
-                #expect(abs(c.red - accent.red) < 0.005, "\(theme.rawValue).\(role) hue drifted")
-                #expect(abs(c.green - accent.green) < 0.005, "\(theme.rawValue).\(role) hue drifted")
-                #expect(abs(c.blue - accent.blue) < 0.005, "\(theme.rawValue).\(role) hue drifted")
+            let recessed = ContrastMath.relativeLuminance(palette.surfaceRecessed)
+            let app = ContrastMath.relativeLuminance(palette.appBackground)
+            let panel = ContrastMath.relativeLuminance(palette.panelBackground)
+            let popup = ContrastMath.relativeLuminance(palette.popupBackground)
+            #expect(recessed < app, "\(theme.rawValue) recessed surface is not below the base")
+            #expect(app < panel, "\(theme.rawValue) panel is not raised above the base")
+            #expect(panel < popup, "\(theme.rawValue) popup is not raised above the panel")
+
+            for surface in [
+                palette.appBackground,
+                palette.panelBackground,
+                palette.popupBackground,
+                palette.surfaceRecessed,
+                palette.toolbarBackground,
+                palette.topMenuBarBackground
+            ] {
+                for (role, ink) in [
+                    ("primaryText", palette.primaryText),
+                    ("secondaryText", palette.secondaryText),
+                    ("mutedText", palette.mutedText)
+                ] {
+                    let ratio = ContrastMath.ratio(of: ink, on: surface)
+                    #expect(ratio >= Self.textMinimum, "\(theme.rawValue).\(role) is \(ratio):1")
+                }
             }
 
-            let gapStroke = ContrastMath.components(palette.selectedGapStroke)
-            #expect(abs(gapStroke.alpha - 0.98) < 0.005, "\(theme.rawValue).selectedGapStroke alpha is \(gapStroke.alpha)")
-
-            let whiteWashes: [(String, Color, Double)] = [
-                ("border", palette.border, 0.16),
-                ("divider", palette.divider, 0.14),
-                ("touchWidgetBorder", palette.touchWidgetBorder, 0.12),
-                ("inactiveSegmentStroke", palette.inactiveSegmentStroke, 0.18),
-                ("subtleControlStroke", palette.subtleControlStroke, 0.22),
-                ("faintText", palette.faintText, 0.55)
+            let graphics: [(String, Color, Color)] = [
+                ("border", palette.border, palette.panelBackground),
+                ("touchWidgetBorder", palette.touchWidgetBorder, palette.touchWidgetBase),
+                ("inactiveSegmentStroke", palette.inactiveSegmentStroke, palette.inactiveSegmentFill),
+                ("subtleControlStroke", palette.subtleControlStroke, palette.subtleControlFill)
             ]
-            for (role, color, alpha) in whiteWashes {
-                let c = ContrastMath.components(color)
-                #expect(abs(c.alpha - alpha) < 0.005, "\(theme.rawValue).\(role) alpha is \(c.alpha)")
-                #expect(min(c.red, c.green, c.blue) > 0.99, "\(theme.rawValue).\(role) is no longer a white wash")
+            for (role, stroke, surface) in graphics {
+                let ratio = ContrastMath.ratio(of: stroke, on: surface)
+                #expect(ratio >= Self.graphicMinimum, "\(theme.rawValue).\(role) is \(ratio):1")
             }
-
-            let dot = ContrastMath.components(palette.trackpadDot)
-            #expect(abs(dot.alpha - 0.18) < 0.005)
-            #expect(abs(dot.red - 0.76) < 0.005)
-
-            guard Self.preExistingDarkThemes.contains(theme) else { continue }
-            let muted = ContrastMath.components(palette.mutedText)
-            #expect(abs(muted.alpha - 1.0) < 0.005)
-            #expect(abs(muted.red - 133.0 / 255.0) < 0.005, "\(theme.rawValue).mutedText drifted")
         }
     }
 
-    /// Dark-mode regression pin for the video-canvas chrome tokens: every one
-    /// of them must reproduce the exact literal its call site shipped before
-    /// this pass, so no dark pixel moves.
-    @Test func darkModeKeepsTheExactVideoCanvasChromeLiterals() {
+    @Test func videoCanvasChromeUsesSemanticSurfacesInEveryMode() {
         for theme in Self.darkThemes {
             let palette = Self.palette(theme)
-
-            let blackWashes: [(String, Color, Double)] = [
-                ("canvas chip", palette.chromeChipSurface(darkBlackWash: 0.50), 0.50),
-                ("canvas field", palette.chromeChipSurface(darkBlackWash: 0.34), 0.34),
-                ("canvas well", palette.chromeWellSurface(darkBlackWash: 0.26), 0.26)
-            ]
-            for (role, color, alpha) in blackWashes {
-                let c = ContrastMath.components(color)
-                #expect(abs(c.alpha - alpha) < 0.005, "\(theme.rawValue) \(role) alpha is \(c.alpha)")
-                #expect(
-                    max(c.red, c.green, c.blue) < 0.005,
-                    "\(theme.rawValue) \(role) is no longer black"
-                )
-            }
-
-            // `border` is `Color.white.opacity(0.16)`; the call sites multiply.
-            let borderWashes: [(Double, Double)] = [(1, 0.16), (0.9, 0.144), (0.86, 0.1376)]
-            for (wash, expected) in borderWashes {
-                let c = ContrastMath.components(palette.chromeControlBorder(darkBorderWash: wash))
-                #expect(abs(c.alpha - expected) < 0.005, "\(theme.rawValue) outline \(wash) alpha is \(c.alpha)")
-                #expect(min(c.red, c.green, c.blue) > 0.99, "\(theme.rawValue) outline is no longer a white wash")
-            }
-
-            let accent = ContrastMath.components(theme.darkAccent)
-            let active = ContrastMath.components(palette.chromeChipActiveSurface)
-            #expect(abs(active.alpha - 0.72) < 0.005, "\(theme.rawValue) active chip alpha is \(active.alpha)")
-            #expect(abs(active.red - accent.red) < 0.005, "\(theme.rawValue) active chip hue drifted")
-            #expect(abs(active.green - accent.green) < 0.005, "\(theme.rawValue) active chip hue drifted")
-            #expect(abs(active.blue - accent.blue) < 0.005, "\(theme.rawValue) active chip hue drifted")
+            #expect(palette.chromeChipSurface(darkBlackWash: 0.50) == palette.subtleControlFill)
+            #expect(palette.chromeChipSurface(darkBlackWash: 0.34) == palette.subtleControlFill)
+            #expect(palette.chromeWellSurface(darkBlackWash: 0.26) == palette.surfaceRecessed)
+            #expect(palette.chromeControlBorder(darkBorderWash: 0.9) == palette.subtleControlStroke)
+            #expect(palette.chromeChipActiveSurface == palette.accentPrimaryStrongFill)
+            #expect(
+                ContrastMath.ratio(
+                    of: palette.accentOnPrimary,
+                    on: palette.chromeChipActiveSurface
+                ) >= Self.textMinimum
+            )
         }
     }
 }

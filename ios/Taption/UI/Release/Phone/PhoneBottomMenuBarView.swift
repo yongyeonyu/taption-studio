@@ -173,7 +173,7 @@ struct PhoneBottomMenuBarView: View {
     private let compactMenuBottomPadding: CGFloat = 4 + 12
     private let expandedMenuBottomPadding: CGFloat = 4 + 12
     // Widened per button: 406/430 (6) -> 474/502 (7, scissors) -> 542/574
-    // (8, pencil — review C1) -> 610/646 (9, eraser menu).
+    // (8, pencil — review C1) -> 610/646 (9, eraser mode button).
     private let compactTransportReserveWidth: CGFloat = 610 * 0.7
     private let expandedTransportReserveWidth: CGFloat = 646 * 0.7
     private let compactTransportVerticalLift: CGFloat = 8 * 0.7 + 12

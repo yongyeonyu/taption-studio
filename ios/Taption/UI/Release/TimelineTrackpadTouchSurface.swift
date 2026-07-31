@@ -555,12 +555,22 @@ final class TimelineTrackpadUIView: UIView {
 
     override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
         let _ = logKeyboardLifecycleFunction()
-        finishEndedTouches(touches, phase: "ended", event: event)
+        finishEndedTouches(
+            touches,
+            phase: "ended",
+            recognizesTap: true,
+            event: event
+        )
     }
 
     override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
         let _ = logKeyboardLifecycleFunction()
-        finishEndedTouches(touches, phase: "cancelled", event: event)
+        finishEndedTouches(
+            touches,
+            phase: "cancelled",
+            recognizesTap: false,
+            event: event
+        )
     }
 
     private func beginModeIfNeeded() {
@@ -826,7 +836,12 @@ final class TimelineTrackpadUIView: UIView {
         }
     }
 
-    private func finishEndedTouches(_ touches: Set<UITouch>, phase: String, event: UIEvent?) {
+    private func finishEndedTouches(
+        _ touches: Set<UITouch>,
+        phase: String,
+        recognizesTap: Bool,
+        event: UIEvent?
+    ) {
         // Teardown answers to tracked-ness, never to the policy. PencilInputPolicy
         // arms mid-gesture, so a finger admitted while dormant reports itself
         // inadmissible by the time it lifts; releasing only what the policy still
@@ -853,16 +868,25 @@ final class TimelineTrackpadUIView: UIView {
             activeTouches[touch] = touch.location(in: self)
         }
         markMultiTouchInteractionTimestampIfNeeded(now: now)
-        if handleSystemDoubleTap(editingTouches, currentTime: now) {
-            logTouchInput(phase: phase, touches: editingTouches, event: event, flush: true)
-            return
-        }
+        // A double tap recognized on the second touch-down is already latched
+        // as a suppressed sequence. Tear it down before consulting UIKit's
+        // terminal tapCount fallback, otherwise the same double tap can fire
+        // once on touch-down and again on touch-up.
         if suppressedTouchSequence != .none {
             finishSuppressedTap(editingTouches)
             logTouchInput(phase: phase, touches: editingTouches, event: event, flush: true)
             return
         }
-        updateSingleTapCandidateIfNeeded()
+        if recognizesTap,
+           handleSystemDoubleTap(editingTouches, currentTime: now) {
+            logTouchInput(phase: phase, touches: editingTouches, event: event, flush: true)
+            return
+        }
+        if recognizesTap {
+            updateSingleTapCandidateIfNeeded()
+        } else {
+            cancelPendingSingleTapCandidate()
+        }
         // editingTouches is a subset of activeTouches by construction above, so the
         // counts alone settle whether the whole gesture is lifting.
         let endingAllActiveTouches = editingTouches.count >= activeTouches.count
@@ -897,8 +921,7 @@ final class TimelineTrackpadUIView: UIView {
             currentTime: now,
             lastMultiTouchInteractionTime: lastMultiTouchInteractionTimestamp
         ) else {
-            lastSingleTapTimestamp = 0
-            lastSingleTapLocation = .zero
+            cancelPendingSingleTapCandidate()
             suppressedTouchSequence = .none
             return false
         }
@@ -919,11 +942,8 @@ final class TimelineTrackpadUIView: UIView {
             && location.squaredDistance(to: lastSingleTapLocation) <= Self.doubleTapMaximumDistance * Self.doubleTapMaximumDistance
         suppressedTouchSequence = isDoubleTap ? .doubleTap : .none
         if isDoubleTap {
-            pendingSingleTapWorkItem?.cancel()
-            pendingSingleTapWorkItem = nil
+            cancelPendingSingleTapCandidate()
             finishCurrentMode()
-            lastSingleTapTimestamp = 0
-            lastSingleTapLocation = .zero
             // Anchor first, then seek. The seek callback is the shipped
             // behaviour and must not observe any shuttle state.
             shuttleAnchorX = location.x
@@ -975,6 +995,7 @@ final class TimelineTrackpadUIView: UIView {
 
     private func finishSuppressedTap(_ touches: Set<UITouch>) {
         endShuttleIfNeeded()
+        cancelPendingSingleTapCandidate()
         for touch in touches {
             activeTouches.removeValue(forKey: touch)
             startTouchPoints.removeValue(forKey: touch)
@@ -1001,8 +1022,7 @@ final class TimelineTrackpadUIView: UIView {
             currentTime: currentTime,
             lastMultiTouchInteractionTime: lastMultiTouchInteractionTimestamp
         ) else {
-            lastSingleTapTimestamp = 0
-            lastSingleTapLocation = .zero
+            cancelPendingSingleTapCandidate()
             return false
         }
         guard touches.count == 1,
@@ -1026,10 +1046,7 @@ final class TimelineTrackpadUIView: UIView {
         mode = .none
         lastPanTranslationX = 0
         lastPinchMagnification = 1
-        lastSingleTapTimestamp = 0
-        lastSingleTapLocation = .zero
-        pendingSingleTapWorkItem?.cancel()
-        pendingSingleTapWorkItem = nil
+        cancelPendingSingleTapCandidate()
         setPlayheadMovementModeActive(false)
         BackgroundAnalysisInteractionGate.shared.setActive(
             false,
@@ -1057,9 +1074,9 @@ final class TimelineTrackpadUIView: UIView {
         default:
             return
         }
+        cancelPendingSingleTapCandidate()
         lastSingleTapTimestamp = CACurrentMediaTime()
         lastSingleTapLocation = location
-        pendingSingleTapWorkItem?.cancel()
         let expectedTimestamp = lastSingleTapTimestamp
         let workItem = DispatchWorkItem { [weak self] in
             guard let self,
@@ -1076,6 +1093,13 @@ final class TimelineTrackpadUIView: UIView {
             deadline: .now() + Self.doubleTapInterval,
             execute: workItem
         )
+    }
+
+    private func cancelPendingSingleTapCandidate() {
+        pendingSingleTapWorkItem?.cancel()
+        pendingSingleTapWorkItem = nil
+        lastSingleTapTimestamp = 0
+        lastSingleTapLocation = .zero
     }
 
     private func finishCurrentMode(endingAllActiveTouches: Bool = true) {

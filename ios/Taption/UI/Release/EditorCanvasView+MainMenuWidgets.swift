@@ -170,7 +170,7 @@ extension EditorCanvasView {
             onToggleEditMode: {
                 handleEditModeTogglePressed(source: "transport_pencil")
             },
-            // Owner 2026-07-25: eraser menu right of the scissors — wires the
+            // Owner 2026-07-31: the long-press eraser mode button wires the
             // existing playhead-target delete commands only.
             isEraseClipActionEnabled: playheadEraseResolution.isClipDeleteEnabled,
             isEraseSubtitleActionEnabled: playheadEraseResolution.isSubtitleDeleteEnabled,

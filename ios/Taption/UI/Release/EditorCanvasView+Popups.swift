@@ -761,9 +761,9 @@ extension EditorCanvasView {
             segmentFrameRange: segmentRange
         )
         pendingSubtitleSplitDraft = updatedDraft
-        // The popup keeps ownership of the pending document edit, while the
-        // normal timeline navigation path below follows this clamped frame on
-        // every input update. Confirmation remains the only document commit.
+        // The popup owns both the pending document edit and its isolated
+        // preview playhead. The canonical timeline/playhead stays untouched;
+        // confirmation remains the only document commit.
         logEditorInteractionTrace(
             action: "subtitle_split_playhead_drag",
             phase: finished ? "ended" : "changed",
@@ -772,9 +772,9 @@ extension EditorCanvasView {
                 "segment_id": .string(draft.segmentID.uuidString),
                 "requested_frame": .int(frame),
                 "split_frame": .int(updatedDraft.splitFrame),
-                "global_playhead_frame_before_follow": .int(videoState.currentFrame),
-                "full_surface_target_frame": .int(updatedDraft.splitFrame),
-                "global_playhead_follow_required": .bool(true)
+                "global_playhead_frame": .int(videoState.currentFrame),
+                "split_preview_frame": .int(updatedDraft.splitFrame),
+                "routes_canonical_timeline": .bool(false)
             ],
             flush: finished
         )

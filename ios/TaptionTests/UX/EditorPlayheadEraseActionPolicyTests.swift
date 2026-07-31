@@ -20,15 +20,15 @@ struct EditorPlayheadEraseActionPolicyTests {
         let r = resolve(clip: true, subtitle: false)
         #expect(r.isClipDeleteEnabled)
         #expect(!r.isSubtitleDeleteEnabled)
-        #expect(r.isMenuEnabled)
+        #expect(r.hasAvailableAction)
     }
 
     @Test func clipDeleteDisabledOnSingleClipTimeline() {
         // Mirrors ContentViewModel+NLEClipDeletion: deleting the only clip is
-        // a no-op there, so the menu must not offer it.
+        // a no-op there, so clip-target erase must not offer it.
         let r = resolve(clipCount: 1, clip: true, subtitle: false)
         #expect(!r.isClipDeleteEnabled)
-        #expect(!r.isMenuEnabled)
+        #expect(!r.hasAvailableAction)
     }
 
     @Test func clipDeleteDisabledWhenNoClipAtPlayhead() {
@@ -39,7 +39,7 @@ struct EditorPlayheadEraseActionPolicyTests {
         let r = resolve(clip: false, subtitle: true)
         #expect(r.isSubtitleDeleteEnabled)
         #expect(!r.isClipDeleteEnabled)
-        #expect(r.isMenuEnabled)
+        #expect(r.hasAvailableAction)
     }
 
     @Test func subtitleDeleteIndependentOfClipCount() {
@@ -51,11 +51,11 @@ struct EditorPlayheadEraseActionPolicyTests {
         let r = resolve(loaded: false, clip: true, subtitle: true)
         #expect(!r.isClipDeleteEnabled)
         #expect(!r.isSubtitleDeleteEnabled)
-        #expect(!r.isMenuEnabled)
+        #expect(!r.hasAvailableAction)
     }
 
-    @Test func menuDisabledWhenNothingAtPlayhead() {
-        #expect(!resolve(clip: false, subtitle: false).isMenuEnabled)
+    @Test func noEraseActionAvailableWhenNothingAtPlayhead() {
+        #expect(!resolve(clip: false, subtitle: false).hasAvailableAction)
     }
 
     @Test func bothEnabledWhenBothTargetsPresent() {

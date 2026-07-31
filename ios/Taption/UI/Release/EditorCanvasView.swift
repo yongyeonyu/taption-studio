@@ -1055,11 +1055,16 @@ struct EditorCanvasView: View {
             if let message = centerToastMessage {
                 Text(appUILocalization.text(message))
                     .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(Color.white)
+                    .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                     .padding(.horizontal, 18)
                     .padding(.vertical, 10)
-                    .background(EditorChromePalette.darkPopupSurface.opacity(0.94))
-                    .overlay(Rectangle().stroke(Color.white.opacity(0.22), lineWidth: 1))
+                    .background(editorInterfaceSettings.palette.floatingPopupSurface.opacity(0.96))
+                    .overlay(
+                        Rectangle().stroke(
+                            editorInterfaceSettings.palette.popupBorder,
+                            lineWidth: 1
+                        )
+                    )
                     .transition(.opacity)
                     .allowsHitTesting(false)
                     .accessibilityIdentifier("toast.editor_center")

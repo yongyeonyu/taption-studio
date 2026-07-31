@@ -1185,9 +1185,9 @@ struct FooterVideoTransportControlsView: View {
     var isEditActionEnabled: Bool = false
     var isEditModeActive: Bool = false
     var onToggleEditMode: (() -> Void)? = nil
-    /// Owner 2026-07-25: eraser menu right of the scissors — two destructive
-    /// actions that only wire the existing playhead-target delete commands
-    /// (clip segment / subtitle segment); no new deletion logic.
+    /// Owner 2026-07-31: eraser button right of the scissors — tap deletes the
+    /// visible clip/subtitle target and a deliberate hold switches that target.
+    /// Both routes only wire existing playhead-target delete commands.
     var isEraseClipActionEnabled: Bool = false
     var isEraseSubtitleActionEnabled: Bool = false
     var onEraseClipSegment: (() -> Void)? = nil

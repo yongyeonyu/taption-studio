@@ -1,11 +1,11 @@
 import Foundation
 
-/// Decides which actions of the transport "eraser" menu (right of the
-/// scissors) are enabled, given what the playhead is on.
+/// Decides which target modes of the transport eraser button (right of the
+/// scissors) can run, given what the playhead is on.
 ///
 /// The menu offers two destructive one-shot actions — delete the NLE clip
 /// segment at the playhead, or delete the subtitle segment at the playhead.
-/// Each action only wires an existing delete command, so its availability
+/// Each target only wires an existing delete command, so its availability
 /// mirrors that command's own guards:
 /// - clip delete no-ops on a single-clip timeline
 ///   (`ContentViewModel+NLEClipDeletion`), so it needs `clipCount > 1`;
@@ -19,8 +19,8 @@ nonisolated enum EditorPlayheadEraseActionPolicy {
         /// Whether "delete subtitle segment" is offered enabled.
         let isSubtitleDeleteEnabled: Bool
 
-        /// The eraser menu button itself dims only when neither action can run.
-        var isMenuEnabled: Bool {
+        /// Whether at least one eraser target can run at the playhead.
+        var hasAvailableAction: Bool {
             isClipDeleteEnabled || isSubtitleDeleteEnabled
         }
     }

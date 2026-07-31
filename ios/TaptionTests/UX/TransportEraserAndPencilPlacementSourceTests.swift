@@ -5,8 +5,8 @@ import Testing
 /// 1. The pencil (edit-mode toggle) sits immediately RIGHT of the play button
 ///    in the shared transport row — which serves both the normal-mode bottom
 ///    bar and the landscape edit-mode playback frame.
-/// 2. An eraser menu sits immediately right of the scissors and only WIRES
-///    the existing delete commands (clip: ContentViewModel+NLEClipDeletion
+/// 2. A long-press mode eraser sits immediately right of the scissors and only
+///    WIRES the existing delete commands (clip: ContentViewModel+NLEClipDeletion
 ///    via onDeleteNLEClipFromVideoPlayer; subtitle: the existing row delete
 ///    via requestSubtitleDelete).
 struct TransportEraserAndPencilPlacementSourceTests {
