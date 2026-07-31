@@ -131,18 +131,3 @@ nonisolated enum LandscapeEditingZoomWidgetMetrics {
         return max(minimumButtonSize, min(widthDriven, heightDriven))
     }
 }
-
-nonisolated enum TimelineSpecialControlColumnExtensionPolicy {
-    static func bottomExtensionToKeyboardTop(
-        isPortraitIntegratedEditMode: Bool,
-        subtitleSegmentsFrame: CGRect?,
-        bottomMenuFrame: CGRect?
-    ) -> CGFloat {
-        guard isPortraitIntegratedEditMode,
-              let subtitleSegmentsFrame,
-              let bottomMenuFrame else {
-            return 0
-        }
-        return max(0, bottomMenuFrame.maxY - subtitleSegmentsFrame.maxY)
-    }
-}

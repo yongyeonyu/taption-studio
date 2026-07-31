@@ -115,11 +115,6 @@ struct DetailedWaveformView: View {
                       let waveformRect else {
                     return
                 }
-                // A zero-amplitude sample still owns real video frames. Draw
-                // the canonical frame-domain baseline through the exact media
-                // endpoint, then layer speech bands and one center-symmetric
-                // waveform envelope over it.
-                drawBaseline(in: waveformRect, context: context)
                 drawSpeechOverlayBands(
                     mergedSpeechRanges,
                     visibleStart: layout.sampleStart,
@@ -146,27 +141,6 @@ struct DetailedWaveformView: View {
             Rectangle()
                 .fill(Color.clear)
         }
-    }
-
-    private func drawBaseline(in rect: CGRect, context: GraphicsContext) {
-        let lineWidth: CGFloat = 1
-        let centerY = TimelineCanvasPixelAlignmentPolicy.pixelAlignedStrokeCenter(
-            rect.midY,
-            lineWidth: lineWidth,
-            displayScale: displayScale
-        )
-        var path = Path()
-        path.move(to: CGPoint(x: rect.minX, y: centerY))
-        path.addLine(to: CGPoint(x: rect.maxX, y: centerY))
-        context.stroke(
-            path,
-            with: .color(
-                editorInterfaceSettings.palette.inactiveWaveformAccent.opacity(
-                    editorInterfaceSettings.whiteModeEnabled ? 0.66 : 0.72
-                )
-            ),
-            lineWidth: lineWidth
-        )
     }
 
     private func drawSpeechOverlayBands(

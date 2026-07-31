@@ -220,14 +220,11 @@ private struct TouchWidgetPopupContainer<Content: View>: View {
             let contentMaxSize = policy.contentMaxSize(for: kind)
 
             ZStack(alignment: .top) {
-                Color.black.opacity(0.58)
-                    .contentShape(Rectangle())
-                    .onTapGesture(perform: onCancel)
-                    // Subtitle split follows the same modal contract as the
-                    // other edit popups: tapping anywhere outside the popup
-                    // cancels it. The previous split-only hit-test bypass let
-                    // the tap fall through to the editor and left the popup
-                    // open.
+                if kind != "split" {
+                    Color.black.opacity(0.58)
+                        .contentShape(Rectangle())
+                        .onTapGesture(perform: onCancel)
+                }
 
                 content()
                     .padding(.horizontal, TouchWidgetPopupPlacementPolicy.horizontalInset)
@@ -237,10 +234,9 @@ private struct TouchWidgetPopupContainer<Content: View>: View {
                         maxHeight: contentMaxSize.height
                     )
                     .clipped()
-                    .frame(
-                        width: availableRect.width,
-                        height: availableRect.height,
-                        alignment: .center
+                    .position(
+                        x: availableRect.midX,
+                        y: availableRect.midY
                     )
             }
             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .top)

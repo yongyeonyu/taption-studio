@@ -289,11 +289,12 @@ struct SubtitleEditorRowPresentationPolicyTests {
         )
     }
 
-    @Test func MarkerPreviewPopupStacksUpToFourCards() {
-        #expect(SubtitleEditorMarkerPreviewPopupPolicy.maximumStackedPopupCount == 4)
+    @Test func MarkerPreviewPopupShowsOneCompactCard() {
+        #expect(SubtitleEditorMarkerPreviewPopupPolicy.maximumStackedPopupCount == 1)
         #expect(SubtitleEditorMarkerPreviewPopupPolicy.stackedMarkerCount(0) == 0)
-        #expect(SubtitleEditorMarkerPreviewPopupPolicy.stackedMarkerCount(3) == 3)
-        #expect(SubtitleEditorMarkerPreviewPopupPolicy.stackedMarkerCount(9) == 4)
+        #expect(SubtitleEditorMarkerPreviewPopupPolicy.stackedMarkerCount(3) == 1)
+        #expect(SubtitleEditorMarkerPreviewPopupPolicy.stackedMarkerCount(9) == 1)
+        #expect(SubtitleEditorMarkerPreviewPopupPolicy.popupWidth == 176)
     }
 
     @Test func MarkerPreviewPopupHugsTheEditorFrameByOnePoint() {
@@ -333,34 +334,21 @@ struct SubtitleEditorRowPresentationPolicyTests {
         )
     }
 
-    /// Owner (07-30) "파일명 두 줄 줄바꿈": the single-line rail (32pt) grows by
-    /// exactly 16pt to 48pt so it can hold two 12pt lines, and the owner
-    /// explicitly accepted that the scrolling row viewport shrinks by the same
-    /// 16pt — this is the one number both sides of that trade derive from.
-    @Test func TopRailGrewByExactlySixteenPointsForTheTwoLineFilename() {
-        #expect(SubtitleEditorPanelLayoutMetrics.filenameTwoLineRailIncrease == 16)
+    /// The first subtitle row and the video stage share the same top content
+    /// line even when the filename wraps to two lines.
+    @Test func TopRailMatchesVideoPlayerContentLine() {
         let unliftedReservation = SubtitleEditorPanelLayoutMetrics.topActionRailReservation(
             topMenuRailLift: 0
         )
-        #expect(
-            unliftedReservation
-                == EditorTopChromePresentation.topMenuBarHeight
-                    + SubtitleEditorPanelLayoutMetrics.filenameTwoLineRailIncrease
-        )
-        #expect(unliftedReservation == 48)
+        #expect(unliftedReservation == EditorTopChromePresentation.topMenuBarHeight)
     }
 
-    /// A fully lifted rail drives the shared bar reservation to zero, but the
-    /// two-line increase still applies — the second line needs room whether or
-    /// not the single-line bar itself was credited back to an outer strip.
+    /// A fully lifted rail still gives the filename at least its line box.
     @Test func SubtitleFilenameBandNeverCollapsesBelowItsLineBox() {
         let band = SubtitleEditorPanelLayoutMetrics.subtitleFilenameBandHeight(
             topMenuRailLift: 999
         )
-        #expect(
-            band == SubtitleEditorPanelLayoutMetrics.filenameTwoLineRailIncrease
-        )
-        #expect(band > 0)
+        #expect(band == EditorSourceTitleTypography.subtitleEditorFilenameLineHeight)
     }
 
     /// "포인트 2포인트 키워줘" — and derived from the shared source-title size, so

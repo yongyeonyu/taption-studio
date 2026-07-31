@@ -86,7 +86,6 @@ struct TimelinePresentationContext {
     let keyboardNavigationMode: KeyboardNavigationOverlayMode?
 
     /// Extra vertical reach for the portrait special control column so it can end just above the software keyboard.
-    let portraitSpecialControlColumnBottomExtension: CGFloat
 
     /// Whether the timeline panel owns its touchpad, zoom, and special controls inline.
     let showsEmbeddedTouchControls: Bool
@@ -290,7 +289,6 @@ extension TimelinePresentationContext: Equatable {
             lhs.keepsTouchWidgetVisibleDuringEditing == rhs.keepsTouchWidgetVisibleDuringEditing &&
             lhs.isSoftwareKeyboardVisibleDuringEditing == rhs.isSoftwareKeyboardVisibleDuringEditing &&
             lhs.keyboardNavigationMode == rhs.keyboardNavigationMode &&
-            lhs.portraitSpecialControlColumnBottomExtension == rhs.portraitSpecialControlColumnBottomExtension &&
             lhs.showsEmbeddedTouchControls == rhs.showsEmbeddedTouchControls &&
             lhs.keyboardNavigationController === rhs.keyboardNavigationController &&
             lhs.suppressesInlineTextFocusAcquisition == rhs.suppressesInlineTextFocusAcquisition

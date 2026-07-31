@@ -14,66 +14,61 @@ import SwiftUI
 /// owning marker editing.
 struct SubtitleEditorMarkerPreviewPopupView: View {
     let marker: TimelineMarker
-    let index: Int
 
-    @Environment(\.appUILocalization) private var appUILocalization
     @Environment(\.editorInterfaceSettings) private var settings
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             fieldLine(
-                title: appUILocalization.text(AppUIStrings.markerChapterFieldTitle),
+                systemImage: TimelineMarker.iconSystemName,
                 value: marker.chapterTitle
             )
             fieldLine(
-                title: appUILocalization.text(AppUIStrings.markerKindMemoTitle),
+                systemImage: "note.text",
                 value: marker.label
             )
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 4)
+        .padding(.horizontal, 6)
+        .padding(.vertical, 3)
         .frame(
             width: SubtitleEditorMarkerPreviewPopupPolicy.popupWidth,
             alignment: .leading
         )
-        .background(settings.palette.surfaceRecessed.opacity(0.92))
+        .background(settings.palette.popupBackground.opacity(0.96))
         .cornerRadius(SubtitleEditorMarkerPreviewPopupPolicy.popupCornerRadius)
         .overlay(
             RoundedRectangle(
                 cornerRadius: SubtitleEditorMarkerPreviewPopupPolicy.popupCornerRadius
             )
-            .stroke(settings.palette.border, lineWidth: 1)
+            .stroke(settings.palette.destructiveAccent.opacity(0.72), lineWidth: 1)
         )
         .shadow(color: Color.black.opacity(0.35), radius: 3, y: 1)
         .allowsHitTesting(false)
         .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("popup.subtitle_editor_marker_preview.\(index)")
+        .accessibilityIdentifier("popup.subtitle_editor_marker_preview")
     }
 
-    /// Owner-fixed two-line template. The label is always rendered, even when
-    /// the field is empty:
-    /// ```
-    /// * Chapter :
-    /// * Memo    :
-    /// ```
-    private func fieldLine(title: String, value: String) -> some View {
+    /// Compact two-line preview beside the owning subtitle row. Empty values
+    /// keep their line with an em dash so the popup does not resize.
+    private func fieldLine(systemImage: String, value: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 4) {
-            Text(SubtitleEditorMarkerPreviewPopupPolicy.fieldLabel(title))
-                .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                .foregroundStyle(settings.palette.secondaryText)
-                .lineLimit(1)
-                // Fixed label column so both colons line up regardless of the
-                // localized label length.
-                .frame(
-                    width: SubtitleEditorMarkerPreviewPopupPolicy.fieldLabelColumnWidth,
-                    alignment: .leading
-                )
-            Text(value)
+            Image(systemName: systemImage)
+                .font(.system(size: 9, weight: .bold))
+                .foregroundStyle(settings.palette.destructiveAccent)
+                .frame(width: 12)
+            Text(normalized(value))
                 .font(.system(size: 10, weight: .medium))
                 .foregroundStyle(settings.palette.primaryText)
                 .lineLimit(1)
                 .truncationMode(.tail)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
+    }
+
+    private func normalized(_ value: String) -> String {
+        let text = value
+            .replacingOccurrences(of: "\n", with: " ")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return text.isEmpty ? "—" : text
     }
 }

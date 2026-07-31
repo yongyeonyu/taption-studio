@@ -935,7 +935,11 @@ struct EditorCanvasView: View {
                         entries: recentProjects,
                         onOpenProject: onOpenRecentProject
                     )
-                    .padding(.top, topReservedHeight + 44)
+                    .padding(
+                        .top,
+                        topReservedHeight
+                            + EditorTopChromePresentation.topMenuBarHeight
+                    )
                     .padding(.leading, 18)
                     .frame(maxWidth: min(390, proxy.size.width * 0.46), alignment: .leading)
                 }
@@ -1501,7 +1505,10 @@ struct EditorCanvasView: View {
             cancelDeferredSubtitleEditTextFocusForExplicitKeyboardHide()
             keyboardWasVisibleDuringTextEditingSession = false
             keyboardHeight = 0
-            dismissActiveSubtitleEditor()
+            commitAndExitSubtitleEditing(
+                source: "software_keyboard_hide",
+                keepsSoftwareKeyboardOverride: false
+            )
             logEditorInteractionTrace(
                 action: "keyboard_hide",
                 phase: "user_initiated_hide_forced_dismiss",
@@ -1758,7 +1765,10 @@ struct EditorCanvasView: View {
         guard shouldDismissEditing || focusedHideTreatedAsExplicit else {
             return
         }
-        dismissActiveSubtitleEditor()
+        commitAndExitSubtitleEditing(
+            source: "software_keyboard_hide",
+            keepsSoftwareKeyboardOverride: false
+        )
     }
 
     private func handleKeyboardWillShow(_ notification: Notification) {

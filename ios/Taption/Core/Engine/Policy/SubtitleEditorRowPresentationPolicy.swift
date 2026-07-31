@@ -179,14 +179,11 @@ nonisolated enum SubtitleEditorMarkerPreviewPopupPolicy {
     /// Owner: "1픽셀 마진으로 딱 붙여". The popup's inner edge sits exactly one
     /// point outside the editor panel's outer edge.
     static let outerMargin: CGFloat = 1
-    static let popupWidth: CGFloat = 208
-    static let popupCornerRadius: CGFloat = 6
-    static let popupSpacing: CGFloat = 4
-    /// Multiple markers in one segment stack downward, one two-line card each.
-    /// Four cards is the stack limit: beyond that the stack would routinely
-    /// run past the editor frame on the shortest supported layout, and a
-    /// scrollable stack would have to intercept touches (forbidden here).
-    static let maximumStackedPopupCount = 4
+    static let popupWidth: CGFloat = 176
+    static let popupCornerRadius: CGFloat = 4
+    /// The subtitle row owns one compact preview. Additional markers remain
+    /// available from the row flag's editor instead of duplicating cards.
+    static let maximumStackedPopupCount = 1
 
     static func showsPopup(
         usesEditModeRowPresentation: Bool,

@@ -641,7 +641,6 @@ struct TimelineWaveformGPUSceneConfiguration: Equatable {
     let backgroundColor: UIColor
     let inactiveWaveformColor: UIColor
     let activeWaveformColor: UIColor
-    let baselineColor: UIColor
     let speechFillColor: UIColor
     let speechStrokeColor: UIColor
     let whiteModeEnabled: Bool
@@ -956,12 +955,6 @@ final class TimelineWaveformGPUSceneUIView: UIView,
         var drawRange: SIMD4<UInt32>
     }
 
-    private struct SolidRectUniforms {
-        var pixelRect: SIMD4<Float>
-        var viewportAndScale: SIMD4<Float>
-        var color: SIMD4<Float>
-    }
-
     private struct SpeechUniforms {
         var viewportTransform: SIMD4<Float>
         var verticalAndMode: SIMD4<Float>
@@ -979,7 +972,6 @@ final class TimelineWaveformGPUSceneUIView: UIView,
     private let device: MTLDevice?
     private let commandQueue: MTLCommandQueue?
     private let waveformPipeline: MTLRenderPipelineState?
-    private let solidPipeline: MTLRenderPipelineState?
     private let speechPipeline: MTLRenderPipelineState?
     private let bufferQueue = DispatchQueue(
         label: "com.taption.timeline-waveform-gpu-buffer",
@@ -1041,13 +1033,6 @@ final class TimelineWaveformGPUSceneUIView: UIView,
                 ),
                 fragment: fragment
             )
-            solidPipeline = Self.makePipeline(
-                device: resolvedDevice,
-                vertex: library.makeFunction(
-                    name: "timelineGPUSolidRectVertex"
-                ),
-                fragment: fragment
-            )
             speechPipeline = Self.makePipeline(
                 device: resolvedDevice,
                 vertex: library.makeFunction(
@@ -1057,7 +1042,6 @@ final class TimelineWaveformGPUSceneUIView: UIView,
             )
         } else {
             waveformPipeline = nil
-            solidPipeline = nil
             speechPipeline = nil
         }
         super.init(frame: frame)
@@ -1135,7 +1119,6 @@ final class TimelineWaveformGPUSceneUIView: UIView,
             configurationGeneration &+= 1
         }
         guard waveformPipeline != nil,
-              solidPipeline != nil,
               speechPipeline != nil,
               commandQueue != nil,
               device != nil else {
@@ -1530,7 +1513,6 @@ final class TimelineWaveformGPUSceneUIView: UIView,
         }
         guard let commandQueue,
               let waveformPipeline,
-              let solidPipeline,
               let speechPipeline else {
             telemetry.recordExit(.pipelineUnavailable)
             return
@@ -1648,34 +1630,6 @@ final class TimelineWaveformGPUSceneUIView: UIView,
         let viewportWidth = Float(max(1, bounds.width))
         let viewportHeight = Float(max(1, bounds.height))
         let displayScale = Float(max(1, configuration.displayScale))
-        let baselineColor = configuration.baselineColor.metalRGBA
-        var baseline = SolidRectUniforms(
-            pixelRect: SIMD4<Float>(
-                0,
-                viewportHeight / 2 - 0.5 / displayScale,
-                viewportWidth,
-                1 / displayScale
-            ),
-            viewportAndScale: SIMD4<Float>(
-                viewportWidth,
-                viewportHeight,
-                displayScale,
-                0
-            ),
-            color: baselineColor
-        )
-        encoder.setRenderPipelineState(solidPipeline)
-        encoder.setVertexBytes(
-            &baseline,
-            length: MemoryLayout<SolidRectUniforms>.stride,
-            index: 0
-        )
-        encoder.drawPrimitives(
-            type: .triangle,
-            vertexStart: 0,
-            vertexCount: 6
-        )
-
         if let speechRangeBuffer, speechRangeCount > 0 {
             encoder.setRenderPipelineState(speechPipeline)
             encoder.setVertexBuffer(

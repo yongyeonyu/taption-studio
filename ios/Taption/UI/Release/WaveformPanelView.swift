@@ -285,11 +285,6 @@ struct WaveformPanelView: View {
                             activeWaveformColor: UIColor(
                                 NLEClipStripVisualStyle.playheadFill
                             ).resolvedColor(with: traits),
-                            baselineColor: UIColor(
-                                palette.inactiveWaveformAccent.opacity(
-                                    whiteModeEnabled ? 0.66 : 0.72
-                                )
-                            ).resolvedColor(with: traits),
                             speechFillColor: UIColor(
                                 palette.destructiveAccent.opacity(0.20)
                             ).resolvedColor(with: traits),

@@ -126,6 +126,10 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
         let textView = SubtitleMultilineUITextView()
         textView.tintColor = UIColor(EditorAccentThemeRuntime.currentTheme.alertAccent)
         textView.delegate = context.coordinator
+        textView.font = font
+        textView.textColor = UIColor(textColor)
+        textView.textAlignment = textAlignment
+        textView.text = SubtitleMultilineTextPolicy.clampedToMaxLines(text)
         textView.backgroundColor = .clear
         textView.isOpaque = false
         textView.isScrollEnabled = false

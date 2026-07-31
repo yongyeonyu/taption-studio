@@ -60,7 +60,6 @@ struct TimelinePresentationContextEquatableTests {
             keepsTouchWidgetVisibleDuringEditing: false,
             isSoftwareKeyboardVisibleDuringEditing: false,
             keyboardNavigationMode: nil,
-            portraitSpecialControlColumnBottomExtension: 0,
             showsEmbeddedTouchControls: false,
             splitPreview: nil,
             subtitleSplitDraft: nil,

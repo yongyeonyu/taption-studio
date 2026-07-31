@@ -832,4 +832,22 @@ struct SubtitleMultilineTextInputViewTests {
         #expect(focusedValue)
         #expect(textView.isFirstResponder)
     }
+
+    @Test func textViewIsSeededBeforeTheFirstRepresentableUpdate() throws {
+        let sourceURL = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent(
+                "Taption/UI/Release/SubtitleMultilineTextInputView.swift"
+            )
+        let source = try String(contentsOf: sourceURL, encoding: .utf8)
+        let makeStart = try #require(source.range(of: "func makeUIView(context: Context)"))
+        let updateStart = try #require(source.range(of: "func updateUIView("))
+        let makeBody = source[makeStart.lowerBound..<updateStart.lowerBound]
+
+        #expect(makeBody.contains("textView.font = font"))
+        #expect(makeBody.contains("textView.textColor = UIColor(textColor)"))
+        #expect(makeBody.contains("textView.text = SubtitleMultilineTextPolicy.clampedToMaxLines(text)"))
+    }
 }

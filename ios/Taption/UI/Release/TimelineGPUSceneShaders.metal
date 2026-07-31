@@ -17,12 +17,6 @@ struct TimelineGPUWaveformUniforms {
     uint4 drawRange;
 };
 
-struct TimelineGPUSolidRectUniforms {
-    float4 pixelRect;
-    float4 viewportAndScale;
-    float4 color;
-};
-
 struct TimelineGPUSpeechUniforms {
     float4 viewportTransform;
     float4 verticalAndMode;
@@ -140,23 +134,6 @@ vertex TimelineGPUVertexOutput timelineGPUWaveformVertex(
         viewportHeight
     );
     output.color = color;
-    return output;
-}
-
-vertex TimelineGPUVertexOutput timelineGPUSolidRectVertex(
-    uint vertexID [[vertex_id]],
-    constant TimelineGPUSolidRectUniforms &uniforms [[buffer(0)]]
-) {
-    float2 pixel =
-        uniforms.pixelRect.xy
-        + timelineGPUCorner(vertexID) * uniforms.pixelRect.zw;
-    TimelineGPUVertexOutput output;
-    output.position = timelineGPUPosition(
-        pixel,
-        uniforms.viewportAndScale.x,
-        uniforms.viewportAndScale.y
-    );
-    output.color = uniforms.color;
     return output;
 }
 

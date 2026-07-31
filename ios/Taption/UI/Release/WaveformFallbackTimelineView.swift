@@ -122,24 +122,6 @@ struct WaveformFallbackTimelineView: View {
     private func drawFallbackGrid(in rect: CGRect, context: GraphicsContext) {
         guard rect.width > 0, rect.height > 0 else { return }
 
-        let midY = TimelineCanvasPixelAlignmentPolicy.pixelAlignedStrokeCenter(
-            rect.midY,
-            lineWidth: 1,
-            displayScale: displayScale
-        )
-        var baseline = Path()
-        baseline.move(to: CGPoint(x: rect.minX, y: midY))
-        baseline.addLine(to: CGPoint(x: rect.maxX, y: midY))
-        context.stroke(
-            baseline,
-            with: .color(
-                editorInterfaceSettings.whiteModeEnabled
-                    ? editorInterfaceSettings.palette.accentWarning.opacity(0.30)
-                    : editorInterfaceSettings.palette.accentPrimary.opacity(0.28)
-            ),
-            lineWidth: 1
-        )
-
         drawFrameTicks(in: rect, context: context)
         drawSecondTicks(in: rect, context: context)
     }

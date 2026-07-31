@@ -24,8 +24,9 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(!navigationSource.contains(
             "if scrubSubtitleSplitDraftPlayhead(toFrame: frame, finished: finished) {\n            return"
         ))
-        #expect(!popupSource.contains(".allowsHitTesting(kind != \"split\")"))
-        #expect(popupSource.contains(".onTapGesture(perform: onCancel)"))
+        #expect(popupSource.contains("if kind != \"split\""))
+        #expect(popupSource.contains("Color.black.opacity(0.58)"))
+        #expect(popupSource.contains(".position("))
         #expect(subtitleSplitPopupSource.contains("button.subtitle_split.cancel"))
         #expect(subtitleSplitPopupSource.contains("button.subtitle_split.confirm"))
         #expect(!subtitleSplitPopupSource.contains("Image(systemName: \"xmark\")"))
@@ -36,6 +37,20 @@ struct NLEClipStripTimelineLayoutTests {
                 second: "button.subtitle_split.confirm"
             )
         )
+    }
+
+    @Test func waveformSurfacesDoNotDrawAHorizontalCenterLine() throws {
+        let detailed = try sourceText("Taption/UI/Release/DetailedWaveformView.swift")
+        let fallback = try sourceText("Taption/UI/Release/WaveformFallbackTimelineView.swift")
+        let gpu = try sourceText("Taption/UI/Release/TimelineWaveformGPUScene.swift")
+        let shaders = try sourceText("Taption/UI/Release/TimelineGPUSceneShaders.metal")
+
+        #expect(!detailed.contains("drawBaseline"))
+        #expect(!fallback.contains("var baseline = Path()"))
+        #expect(!gpu.contains("baselineColor"))
+        #expect(!gpu.contains("SolidRectUniforms"))
+        #expect(!shaders.contains("timelineGPUSolidRectVertex"))
+        #expect(!shaders.contains("TimelineGPUSolidRectUniforms"))
     }
 
     @Test func clipStripMaterializesOnlyPaddedVisibleWindow() {

@@ -73,20 +73,6 @@ extension EditorCanvasView {
         )
         let isPortraitIntegratedEditMode = editorUIMode == .portraitEditing
             || (editorUIMode == nil && policyPortraitIntegratedEditMode)
-        let portraitSpecialControlColumnBottomExtension = TimelineSpecialControlColumnExtensionPolicy.bottomExtensionToKeyboardTop(
-            isPortraitIntegratedEditMode: isPortraitIntegratedEditMode,
-            subtitleSegmentsFrame: widgetFrame(
-                for: .subtitleSegments,
-                from: renderedSpecs,
-                topReservedHeight: topReservedHeight
-            ),
-            bottomMenuFrame: widgetFrame(
-                for: .bottomMenu,
-                from: renderedSpecs,
-                topReservedHeight: topReservedHeight
-            )
-        )
-
         let suppressesInlineTextFocusAcquisition = suppressTimelineInlineTextFocusDuringUserNavigation
             || isPlaying
             || editingSubtitleEditorID != nil
@@ -133,7 +119,6 @@ extension EditorCanvasView {
                 hasKeyboardNavigationContext: hasKeyboardNavigationContext
             ),
             keyboardNavigationMode: hasKeyboardNavigationContext ? resolvedKeyboardNavigationMode : nil,
-            portraitSpecialControlColumnBottomExtension: portraitSpecialControlColumnBottomExtension,
             showsEmbeddedTouchControls: route.showsEmbeddedTouchControls,
             splitPreview: pendingSubtitleSplitDraft?.preview,
             subtitleSplitDraft: pendingSubtitleSplitDraft,

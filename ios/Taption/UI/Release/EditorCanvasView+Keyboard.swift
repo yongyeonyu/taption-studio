@@ -1192,7 +1192,10 @@ extension EditorCanvasView {
             cancelDeferredSubtitleEditTextFocusForExplicitKeyboardHide()
             keyboardWasVisibleDuringTextEditingSession = false
             keyboardHeight = 0
-            dismissActiveSubtitleEditor()
+            commitAndExitSubtitleEditing(
+                source: "software_keyboard_frame_hide",
+                keepsSoftwareKeyboardOverride: false
+            )
             return
         }
         if dismissEmptyTimelineEditingOnKeyboardHideIfNeeded(
@@ -1299,7 +1302,10 @@ extension EditorCanvasView {
             )
             cancelDeferredSubtitleEditTextFocusForExplicitKeyboardHide()
         }
-        dismissActiveSubtitleEditor()
+        commitAndExitSubtitleEditing(
+            source: "software_keyboard_frame_hide",
+            keepsSoftwareKeyboardOverride: false
+        )
     }
 
     @discardableResult
@@ -1338,7 +1344,10 @@ extension EditorCanvasView {
             ],
             flush: true
         )
-        dismissActiveSubtitleEditor()
+        commitAndExitSubtitleEditing(
+            source: source,
+            keepsSoftwareKeyboardOverride: false
+        )
         return true
     }
 
@@ -1392,7 +1401,10 @@ extension EditorCanvasView {
             ],
             flush: true
         )
-        dismissActiveSubtitleEditor()
+        commitAndExitSubtitleEditing(
+            source: source,
+            keepsSoftwareKeyboardOverride: false
+        )
         return true
     }
 
@@ -2047,7 +2059,10 @@ extension EditorCanvasView {
         keyboardHideBeganWithActiveTextInput = false
         keyboardWasVisibleDuringTextEditingSession = false
         keyboardHeight = 0
-        dismissActiveSubtitleEditor()
+        commitAndExitSubtitleEditing(
+            source: source,
+            keepsSoftwareKeyboardOverride: false
+        )
     }
 
     func handleKeyboardEscapePressed() {

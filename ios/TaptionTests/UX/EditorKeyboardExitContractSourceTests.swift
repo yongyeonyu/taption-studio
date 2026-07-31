@@ -102,9 +102,9 @@ struct EditorKeyboardExitContractSourceTests {
     }
 
     /// Direction A (keyboard MUST drop): the software keyboard's hide key is
-    /// the second terminal exit. It resigns directly and must never route
-    /// through the scene-resolved exit, which would now retain the keyboard.
-    @Test func softwareKeyboardHideKeyEndsEditingWithoutTheSceneResolvedExit() throws {
+    /// the second terminal exit. It commits pending text and explicitly
+    /// overrides retention so the keyboard and edit mode end together.
+    @Test func softwareKeyboardHideKeyCommitsAndEndsEditing() throws {
         let source = try sourceFile("Taption/UI/Release/EditorCanvasView+Keyboard.swift")
         let body = try sourceSlice(
             source,
@@ -114,9 +114,9 @@ struct EditorKeyboardExitContractSourceTests {
         #expect(body.contains("beginExplicitKeyboardHideRequest(for: targetID)"))
         #expect(body.contains("cancelDeferredSubtitleEditTextFocusForExplicitKeyboardHide()"))
         #expect(body.contains("keyboardHeight = 0"))
-        #expect(body.contains("dismissActiveSubtitleEditor()"))
-        #expect(!body.contains("commitAndExitSubtitleEditing"))
-        #expect(!body.contains("keepsSoftwareKeyboard: true"))
+        #expect(body.contains("commitAndExitSubtitleEditing("))
+        #expect(body.contains("keepsSoftwareKeyboardOverride: false"))
+        #expect(!body.contains("keepsSoftwareKeyboardOverride: true"))
     }
 
     /// The on-screen Return key is NOT a commit-and-exit: it reaches the

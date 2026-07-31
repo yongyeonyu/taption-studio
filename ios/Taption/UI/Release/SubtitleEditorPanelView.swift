@@ -152,7 +152,6 @@ struct SubtitleEditorPanelView: View {
     // frame ranges, plus the flag tap (jump) and long-press (delete) actions.
     var timelineMarkerFrames: [Int] = []
     var timelineMarkersFPS: Double = FrameClockSync.defaultFPS
-    var timelineMarkerPreview: TimelineMarker?
     var onMarkerFlagTap: (Int) -> Void = { _ in }
     var onDeleteMarkersInSegment: (SubtitleSegment) -> Void = { _ in }
     var topMenuRailLift: CGFloat = 0
@@ -602,18 +601,6 @@ struct SubtitleEditorPanelView: View {
         .overlay(alignment: .top) {
             if !hidesTopActions && isSearchPresented {
                 searchOverlay
-            }
-        }
-        .overlay(alignment: .topTrailing) {
-            if !hidesTopActions,
-               !isSearchPresented,
-               let timelineMarkerPreview {
-                TimelineMarkerEditorPreviewBubble(marker: timelineMarkerPreview)
-                    .padding(.top, SubtitleEditorPanelLayoutMetrics.topActionRailReservation(
-                        topMenuRailLift: topMenuRailLift
-                    ) + 6)
-                    .padding(.trailing, 8)
-                    .zIndex(55)
             }
         }
         // Owner (07-29) 1-E: normal-mode marker preview, pinned one point
@@ -1343,15 +1330,9 @@ struct SubtitleEditorPanelView: View {
             hasHighlightedSubtitle: effectiveActiveSubtitleID != nil,
             markerCount: markers.count,
             isDismissedByScrub: markerPreviewIsDismissedByScrub
-        ), let topOffset = markerPreviewPopupTopOffset {
-            VStack(
-                alignment: .leading,
-                spacing: SubtitleEditorMarkerPreviewPopupPolicy.popupSpacing
-            ) {
-                ForEach(Array(markers.enumerated()), id: \.element.id) { index, marker in
-                    SubtitleEditorMarkerPreviewPopupView(marker: marker, index: index)
-                }
-            }
+        ), let marker = markers.first,
+           let topOffset = markerPreviewPopupTopOffset {
+            SubtitleEditorMarkerPreviewPopupView(marker: marker)
             .offset(
                 x: SubtitleEditorMarkerPreviewPopupPolicy.popupWidth
                     + SubtitleEditorMarkerPreviewPopupPolicy.outerMargin,
@@ -1481,17 +1462,15 @@ struct SubtitleEditorPanelView: View {
     /// Owner (07-29, build 667): "자막 파일 이름이 잘리지 않고 전체가 나오게 해주고
     /// 글자 세로 가운데, 포인트 2포인트 키워줘".
     /// Owner (07-30): the single-line + shrink-to-fit approach is replaced by
-    /// a two-line wrap — the 12pt font is kept, and the rail that reserves
-    /// this band grows 32 → 48pt (`SubtitleEditorPanelLayoutMetrics
-    /// .filenameTwoLineRailIncrease`) so the scrolling row viewport below it
-    /// shrinks by the same 16pt, which the owner explicitly accepted.
+    /// a two-line wrap while the rail keeps the same top content line as the
+    /// video player.
     ///
     /// - Whole name: the label spans the panel width minus the trailing
     ///   action rail; two lines at 12pt hold roughly twice the characters the
     ///   old single line did before the minimum scale factor has to kick in.
-    /// - Vertically centered inside the reserved rail band — the band IS
-    ///   `topActionRailReservation`, so the editor viewport height and its
-    ///   fixed-center clamp derive from the same, now-taller, number.
+    /// - Vertically centered inside the shared rail band — the band IS
+    ///   `topActionRailReservation`, so the editor and video content keep the
+    ///   same top line.
     /// - Only a name that still does not fit on two lines at the 0.35 floor
     ///   tail-truncates — everything shorter renders whole across both lines.
     /// - Two points larger, derived from the shared `EditorSourceTitleTypography`
@@ -1928,57 +1907,4 @@ struct SubtitleEditorPanelView: View {
 
 
 
-}
-
-private struct TimelineMarkerEditorPreviewBubble: View {
-    let marker: TimelineMarker
-
-    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            previewLine(
-                systemImage: TimelineMarker.iconSystemName,
-                text: normalizedPreviewText(marker.chapterTitle)
-            )
-            previewLine(
-                systemImage: "note.text",
-                text: normalizedPreviewText(marker.label)
-            )
-        }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
-        .frame(width: 220, alignment: .leading)
-        .background(editorInterfaceSettings.palette.popupBackground.opacity(0.97))
-        .overlay(
-            Rectangle()
-                .stroke(editorInterfaceSettings.palette.destructiveAccent.opacity(0.72), lineWidth: 1)
-        )
-        .shadow(color: Color.black.opacity(0.42), radius: 10, x: 0, y: 5)
-        .allowsHitTesting(false)
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("popup.subtitle_editor.marker_preview")
-    }
-
-    private func previewLine(systemImage: String, text: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 6) {
-            Image(systemName: systemImage)
-                .font(.system(size: 10, weight: .bold))
-                .foregroundStyle(editorInterfaceSettings.palette.destructiveAccent)
-                .frame(width: 13)
-            Text(text)
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-                .lineLimit(1)
-                .truncationMode(.tail)
-                .frame(maxWidth: .infinity, alignment: .leading)
-        }
-    }
-
-    private func normalizedPreviewText(_ text: String) -> String {
-        let normalized = text
-            .replacingOccurrences(of: "\n", with: " ")
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-        return normalized.isEmpty ? "—" : normalized
-    }
 }

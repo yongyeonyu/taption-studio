@@ -439,7 +439,8 @@ struct EditorKeyboardSuppressionClockTests {
             to: "func handleKeyboardEscapePressed()"
         )
         #expect(handler.contains("beginExplicitKeyboardHideRequest(for: targetID)"))
-        #expect(handler.contains("dismissActiveSubtitleEditor()"))
+        #expect(handler.contains("commitAndExitSubtitleEditing("))
+        #expect(handler.contains("keepsSoftwareKeyboardOverride: false"))
     }
 
     /// Owner contract: the hide button is terminal. Nothing the hide itself

@@ -66,23 +66,14 @@ struct TimelineTrackpadSurfaceLayoutTests {
         #expect(layout.specialAreaFrame.minY == layout.zoomToolbarFrame.maxY + TimelineTrackpadSurfaceLayout.controlColumnSpacing)
     }
 
-    @Test func portraitSpecialControlColumnExtendsToKeyboardTop() {
-        let subtitleSegmentsFrame = CGRect(x: 0, y: 260, width: 768, height: 368)
-        let bottomMenuFrame = CGRect(x: 0, y: 628, width: 768, height: 36)
-
-        #expect(
-            TimelineSpecialControlColumnExtensionPolicy.bottomExtensionToKeyboardTop(
-                isPortraitIntegratedEditMode: true,
-                subtitleSegmentsFrame: subtitleSegmentsFrame,
-                bottomMenuFrame: bottomMenuFrame
-            ) == 36
+    @Test func portraitSpecialControlColumnKeepsLandscapeCompactHeight() {
+        let layout = TimelineTrackpadSurfaceLayout(
+            totalSize: CGSize(width: 768, height: 600),
+            stretchesSpecialArea: false
         )
         #expect(
-            TimelineSpecialControlColumnExtensionPolicy.bottomExtensionToKeyboardTop(
-                isPortraitIntegratedEditMode: false,
-                subtitleSegmentsFrame: subtitleSegmentsFrame,
-                bottomMenuFrame: bottomMenuFrame
-            ) == 0
+            layout.specialAreaFrame.height
+                == TimelineTrackpadSurfaceLayout.compactSpecialAreaHeight
         )
     }
 
@@ -191,30 +182,6 @@ struct TimelineTrackpadSurfaceLayoutTests {
         #expect(VideoTimelineModePresentationPolicy.layoutLogValue(editorUIMode: .portraitEditing, fallback: "normal") == "portrait_integrated")
         #expect(VideoTimelineModePresentationPolicy.uiModeLogValue(.portraitEditing) == "portrait_editing")
         #expect(VideoTimelineModePresentationPolicy.uiModeLogValue(nil) == "fallback")
-    }
-
-    @Test func textNavigationFloatsOnlyOutsidePortraitIntegratedEditing() {
-        #expect(
-            !TimelineTrackpadControlColumnPolicy.usesFloatingTextNavigationWidget(
-                routesSpecialNavigationToTextEditing: true,
-                showsControlColumn: true,
-                keepsTouchWidgetVisibleDuringEditing: true
-            )
-        )
-        #expect(
-            TimelineTrackpadControlColumnPolicy.usesFloatingTextNavigationWidget(
-                routesSpecialNavigationToTextEditing: true,
-                showsControlColumn: true,
-                keepsTouchWidgetVisibleDuringEditing: false
-            )
-        )
-        #expect(
-            !TimelineTrackpadControlColumnPolicy.usesFloatingTextNavigationWidget(
-                routesSpecialNavigationToTextEditing: true,
-                showsControlColumn: false,
-                keepsTouchWidgetVisibleDuringEditing: false
-            )
-        )
     }
 
     @Test func voiceSurfacePopupVisibilityMatchesVoiceAndPanelPresence() {
