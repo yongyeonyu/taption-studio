@@ -44,8 +44,6 @@ skills. Delete an item when it is complete.
   `ProjectOpenVideoLoadUITests/testPhysicalHowToFilterSubtitleRetimeDragLeavesViewportIndexEvidence`
   and audit its current-session JSONL through
   `TimelineRetainedLaneResidencyPolicy` for trim/retime resident-page changes.
-- Restore physical XCUITest startup or classify the current iPad automation
-  prerequisite; a host automation result is not iPad-state proof.
 
 ### Compatibility and export
 
