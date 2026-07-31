@@ -291,15 +291,11 @@ struct VolumeSliderTrackRepresentable: UIViewRepresentable {
         view.verticalPadding = verticalPadding
         view.setVolume(volume)
         view.onVolumeChanged = { newVolume in
-            DispatchQueue.main.async {
-                volume = newVolume
-            }
+            volume = newVolume
         }
         view.onDragBegan = onDragBegan
         view.onDragEnded = { finalVolume in
-            DispatchQueue.main.async {
-                onDragEnded(finalVolume)
-            }
+            onDragEnded(finalVolume)
         }
         return view
     }

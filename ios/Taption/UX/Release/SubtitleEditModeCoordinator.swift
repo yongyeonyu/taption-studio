@@ -139,8 +139,8 @@ extension EditorCanvasView {
         let _ = logKeyboardLifecycleFunction()
         pendingSubtitleEditTextFocusTask?.cancel()
         pendingSubtitleEditTextFocusTask = nil
-        pendingBoundaryJumpEditingSyncTask?.cancel()
-        pendingBoundaryJumpEditingSyncTask = nil
+        pendingBoundaryJumpFocusTask?.cancel()
+        pendingBoundaryJumpFocusTask = nil
     }
 
     func cancelDeferredSubtitleEditTextFocusForExplicitKeyboardHide() {
@@ -149,8 +149,8 @@ extension EditorCanvasView {
             pendingSubtitleEditTextFocusTask != nil || subtitleEditTextFocusTargetID != nil
         pendingSubtitleEditTextFocusTask?.cancel()
         pendingSubtitleEditTextFocusTask = nil
-        pendingBoundaryJumpEditingSyncTask?.cancel()
-        pendingBoundaryJumpEditingSyncTask = nil
+        pendingBoundaryJumpFocusTask?.cancel()
+        pendingBoundaryJumpFocusTask = nil
         subtitleEditTextFocusTargetID = nil
         guard hadDeferredFocus else {
             return

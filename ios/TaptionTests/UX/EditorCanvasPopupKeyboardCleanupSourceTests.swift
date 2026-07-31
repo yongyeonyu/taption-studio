@@ -143,12 +143,13 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
         #expect(body.contains(#""cleared_subtitle_edit_focus_target": .bool(true)"#))
     }
 
-    @Test func rapidBoundaryJumpArmsKeyboardNavigationAndCoalescesEditingTargetSync() throws {
+    @Test func rapidBoundaryJumpPublishesTargetNowAndCoalescesOnlyResponderFocus() throws {
         // ipad-boundary-jump-rapid-keyboard-loss: while editing, a << / >> jump
         // must arm the keyboard navigation interaction (so a late will-hide stays
-        // preserved) and coalesce the editing-target focus transfer through the
-        // debounced task (so a rapid burst does not thrash the text view and drop
-        // the keyboard). Explicit-hide/edit-exit cleanup must cancel that task.
+        // preserved), publish the logical editing target in the button callback,
+        // and coalesce only responder acquisition (so a rapid burst does not
+        // thrash the text view and drop the keyboard). Explicit-hide/edit-exit
+        // cleanup must cancel that focus task.
         let source = try sourceFile(
             "Taption/UI/Release/Landscape/EditMode/EditorCanvasView+LandscapeEditingFrames.swift"
         )
@@ -163,9 +164,25 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
         #expect(body.contains("EditingSubtitleTransportNavigationPolicy.target("))
         #expect(body.contains("onSelectSubtitleWithPlayhead(target.segmentID, targetFrame)"))
         #expect(body.contains(#""navigation_kind": .string("adjacent_subtitle")"#))
-        #expect(body.contains("scheduleBoundaryJumpEditingTargetSync(at: targetFrame)"))
-        #expect(source.contains("func scheduleBoundaryJumpEditingTargetSync(at frame: Int)"))
-        #expect(source.contains("pendingBoundaryJumpEditingSyncTask?.cancel()"))
+        try expect(
+            "publishBoundaryJumpEditingTarget(",
+            before: "scheduleBoundaryJumpFocusAcquisition(",
+            in: body
+        )
+        #expect(source.contains("private func publishBoundaryJumpEditingTarget("))
+        #expect(source.contains("private func scheduleBoundaryJumpFocusAcquisition("))
+        #expect(source.contains("pendingBoundaryJumpFocusTask?.cancel()"))
+
+        let publishBody = try sourceSlice(
+            source,
+            from: "private func publishBoundaryJumpEditingTarget(",
+            to: "private struct LandscapeEditingVideoCornerHandleView"
+        )
+        #expect(publishBody.contains("editorMode = editorMode"))
+        #expect(publishBody.contains("timelineNavigationFocusFrame ="))
+        #expect(publishBody.contains(#""logical_target_published_before_callback_return""#))
+        #expect(!publishBody.contains("Task.sleep"))
+        #expect(!publishBody.contains("DispatchQueue"))
 
         // The will-hide classifier must keep the keyboard for a grace window after
         // boundary-jump activity, since the OS will-hide for a rapid burst arrives
@@ -180,7 +197,7 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
             from: "func cancelDeferredSubtitleEditTextFocus()",
             to: "func cancelDeferredSubtitleEditTextFocusForExplicitKeyboardHide()"
         )
-        #expect(cleanupBody.contains("pendingBoundaryJumpEditingSyncTask?.cancel()"))
+        #expect(cleanupBody.contains("pendingBoundaryJumpFocusTask?.cancel()"))
     }
 
     @Test func mainBoundaryTransportStaysYellowAndDoesNotRouteThroughSelectedClip() throws {
@@ -200,7 +217,7 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
         let jumpBody = try sourceSlice(
             landscapeSource,
             from: "func handleEditingPlaybackBoundaryJump",
-            to: "private func scheduleBoundaryJumpEditingTargetSync"
+            to: "private func scheduleBoundaryJumpFocusAcquisition"
         )
         #expect(jumpBody.contains("landscapeEditingPlaybackBoundaryTargetFrame"))
         #expect(jumpBody.contains("action()"))

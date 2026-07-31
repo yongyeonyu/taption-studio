@@ -27,6 +27,7 @@ that boundary.
 | Waveform/VAD presentation | `ContentViewModel+Waveform*.swift`, `Core/Engine/Waveform/`, `WaveformAsyncLoader.swift` | waveform/VAD owner tests |
 | Subtitle/clip gesture | `SubtitleFrameTrackGestureManager*.swift`, `SubtitleBoundary*.swift`, `NLEClipTrimStagedInteractionPolicy.swift` | gesture, boundary and clip-trim tests |
 | Timeline document edits | `ContentViewModel+NLE*.swift`, `+Subtitle*.swift` | NLE edit and subtitle mutation tests |
+| Input callback visibility | owning input view/coordinator plus post-cache presentation owner | `EditorInputCallbackVisibilityContractTests`, nearest interaction test |
 | Keyboard/text focus | `EditorCanvasView+Keyboard*.swift`, `EditorTextInputNavigationController.swift`, `EditorInputScenePolicy.swift` | input-scene, navigation and shortcut tests |
 | Shuttle/playhead knob | `TrackpadShuttle*.swift`, `PlayheadKnobShapePolicy.swift`, `TimelinePlayheadKnobModeStore.swift` | shuttle, audio-policy and knob-shape tests |
 | Subtitle-video export | `Core/Release/Export/`, `ContentViewModel+Export*.swift` | export renderer/encoding tests |
@@ -74,7 +75,8 @@ line numbers or per-build behavior summaries here.
 - `UI/Release/ContentViewModel+NLETimeline*.swift`
 
 Use `$taption-edit-timeline` for the full-surface synchronization and
-measurement contract.
+measurement contract. The app-wide publication order is defined in
+`docs/product_behavior/EDITOR_INPUT_CALLBACK_VISIBILITY.md`.
 
 ## Project persistence
 
@@ -125,6 +127,7 @@ runtime-quality gates.
 | Playback | `PlaybackRefreshClockTests`, `PlaybackPerformanceMonitorTests`, `PlaybackSubtitleSyncTests`, `VideoPlaybackUXControllerTests` |
 | Render surface | `TimelineViewportLayoutTests`, `TimelineRenderSpineTests`, `WaveformRetainedRenderWindowPolicyTests`, `NLEClipStripTimelineLayoutTests` |
 | Gesture/edit | `SubtitleFrameTrackGestureManagerTests`, `NLEClipTrimStagedInteractionPolicyTests`, `TimelineTrackpadGesturePolicyTests`, `SubtitleTimelineRowsTests` |
+| Input callback visibility | `EditorInputCallbackVisibilityContractTests` plus the nearest gesture/action owner test |
 | Keyboard/focus | `EditorInputScenePolicyTests`, `EditorTextInputNavigationControllerTests`, `KeyboardShortcutCatalogTests`, `SubtitleEditHistoryFocusResolverTests` |
 | Export/codec | `BurnedSubtitleVideoEncodingPolicyTests`, `FinalCutProjectExportTests`, `VideoPlaybackCodecRegistrationTests` |
 | Auto Caption | tests under `ios/TaptionTests/Core/Speech/` plus `BottomMenuPresentationTests` |

@@ -552,7 +552,7 @@ extension EditorCanvasView {
         )
     }
 
-    static let boundaryJumpEditingSyncDebounceNanoseconds: UInt64 = 150_000_000
+    static let boundaryJumpFocusDebounceNanoseconds: UInt64 = 150_000_000
 
     static let boundaryJumpInputThrottleInterval: TimeInterval = 0.13
 
@@ -624,6 +624,16 @@ extension EditorCanvasView {
             // emits a keyboard 498 -> 0 -> 498 collapse.
             textInputNavigationController.prepareKeyboardRetentionForViewReplacement()
             onSelectSubtitleWithPlayhead(target.segmentID, targetFrame)
+            let requiresFocusAcquisition = publishBoundaryJumpEditingTarget(
+                target.segmentID,
+                at: targetFrame
+            )
+            if requiresFocusAcquisition {
+                scheduleBoundaryJumpFocusAcquisition(
+                    to: target.segmentID,
+                    at: targetFrame
+                )
+            }
             logEditorInteractionTrace(
                 action: "edit_mode_subtitle_transport",
                 phase: "adjacent_subtitle_selected",
@@ -641,13 +651,6 @@ extension EditorCanvasView {
             targetFrame = landscapeEditingPlaybackBoundaryTargetFrame(direction: direction)
             action()
         }
-        if editorMode.isEditing {
-            // Coalesce the editing-target focus transfer so an accepted burst settles
-            // once (keyboard already armed above, so a mid-burst will-hide is kept).
-            scheduleBoundaryJumpEditingTargetSync(at: targetFrame)
-        } else {
-            syncEditingBoundaryJumpEditingTarget(at: targetFrame)
-        }
         if let layout {
             centerLandscapeEditingTimeline(
                 on: targetFrame,
@@ -658,15 +661,22 @@ extension EditorCanvasView {
         }
     }
 
-    private func scheduleBoundaryJumpEditingTargetSync(at frame: Int) {
+    private func scheduleBoundaryJumpFocusAcquisition(
+        to targetID: UUID,
+        at frame: Int
+    ) {
         let _ = logKeyboardLifecycleFunction()
-        pendingBoundaryJumpEditingSyncTask?.cancel()
-        pendingBoundaryJumpEditingSyncTask = Task { @MainActor in
+        pendingBoundaryJumpFocusTask?.cancel()
+        pendingBoundaryJumpFocusTask = Task { @MainActor in
             try? await Task.sleep(
-                nanoseconds: Self.boundaryJumpEditingSyncDebounceNanoseconds
+                nanoseconds: Self.boundaryJumpFocusDebounceNanoseconds
             )
-            guard !Task.isCancelled, editorMode.isEditing else { return }
-            pendingBoundaryJumpEditingSyncTask = nil
+            guard !Task.isCancelled,
+                  editorMode.isEditing,
+                  editingTimelineSubtitleID == targetID else {
+                return
+            }
+            pendingBoundaryJumpFocusTask = nil
             // Refresh the grace window at settle time too: the will-hide the OS
             // emits for the burst often arrives shortly after this final focus
             // transfer, not the last raw press.
@@ -676,12 +686,15 @@ extension EditorCanvasView {
             // transfer. Compare this count to video_jump_* press count in the log.
             logEditorInteractionTrace(
                 action: "nle_boundary_jump_editing_sync",
-                phase: "coalesced_settle",
+                phase: "coalesced_focus_acquisition",
                 source: "boundary_jump",
-                fields: ["settle_frame": .int(frame)],
+                fields: [
+                    "target_segment_id": .string(targetID.uuidString),
+                    "settle_frame": .int(frame)
+                ],
                 flush: true
             )
-            syncEditingBoundaryJumpEditingTarget(at: frame)
+            scheduleDeferredSubtitleEditTextFocus(to: targetID)
         }
     }
 
@@ -734,31 +747,17 @@ extension EditorCanvasView {
         }
     }
 
-    private func syncEditingBoundaryJumpEditingTarget(at frame: Int) {
+    /// Publishes every logical and visible boundary-jump state change before the
+    /// owning button callback returns. UIKit responder acquisition remains a
+    /// separately coalesced follow-up because the destination text view may not
+    /// be mounted until SwiftUI presents this state.
+    @discardableResult
+    private func publishBoundaryJumpEditingTarget(
+        _ targetID: UUID,
+        at frame: Int
+    ) -> Bool {
         let _ = logKeyboardLifecycleFunction()
-        guard editorMode.isEditing else { return }
-        let rows = timelineSubtitles.isEmpty ? editorSubtitles : timelineSubtitles
-        // C-4: reuse ContentViewModel's resident timeline-cache index when it is
-        // provably aligned with these rows. Fail-closed: any mismatch rebuilds
-        // the full-document index exactly as before.
-        let frameIndexResolveStartedAt = CACurrentMediaTime()
-        let residentIndex = EditorBoundaryJumpFrameIndexReusePolicy.residentIndex(
-            timelineSubtitleFrameIndex,
-            matching: rows
-        )
-        let index = residentIndex ?? FrameClockSegmentIndex(
-            subtitles: rows,
-            fps: videoState.normalizedFPS
-        )
-        let frameIndexElapsedMS =
-            max(0, CACurrentMediaTime() - frameIndexResolveStartedAt) * 1_000
-        guard let targetID = PlaybackSubtitleSync.boundaryJumpSelectionID(
-            in: index,
-            currentFrame: frame
-        ) else {
-            return
-        }
-
+        guard editorMode.isEditing else { return false }
         let sourceID = editingTimelineSubtitleID
             ?? editingSubtitleEditorID
             ?? selectedSubtitleID
@@ -769,7 +768,7 @@ extension EditorCanvasView {
         )
         cancelDeferredSubtitleEditTextFocus()
         subtitleEditTextFocusTargetID = nil
-        // v360 (device 20260718-163012 + owner): this settle moved only the
+        // v360 (device 20260718-163012 + owner): moving only the
         // editing-target id with .keyboardRetained and never armed a focus
         // acquisition, so after << / >> the caret (first responder) stayed on the
         // OUTGOING row — navigation looked applied in the controller but the
@@ -806,7 +805,6 @@ extension EditorCanvasView {
                 )
             }
             textInputNavigationController.prepareFastNavigationFocusAcquisition(to: targetID)
-            scheduleDeferredSubtitleEditTextFocus(to: targetID)
             editorMode = editorMode
                 .updatingEditingTarget(targetID, focusState: .pendingAcquisition)
                 .updatingKeyboardNavigation(
@@ -816,22 +814,13 @@ extension EditorCanvasView {
         logEditorInteractionTrace(
             action: "nle_boundary_jump_editing_sync",
             phase: targetHasFocusedRegistration
-                ? "settle_kept_focused_target"
-                : "settle_armed_focus_acquisition",
+                ? "logical_target_published_with_retained_focus"
+                : "logical_target_published_pending_focus",
             source: "boundary_jump",
             fields: [
                 "target_segment_id": .string(targetID.uuidString),
                 "settle_frame": .int(frame),
-                // C-4 budget evidence: which path produced the settle index and
-                // how long it took. A resident reuse is O(1); the fallback is
-                // the pre-C-4 whole-document build.
-                "frame_index_source": .string(
-                    EditorBoundaryJumpFrameIndexReusePolicy.measurementSource(
-                        reusedResidentIndex: residentIndex != nil
-                    )
-                ),
-                "frame_index_row_count": .int(rows.count),
-                "frame_index_elapsed_ms": .double(frameIndexElapsedMS),
+                "logical_target_published_before_callback_return": .bool(true),
                 "target_has_focused_registration": .bool(targetHasFocusedRegistration),
                 "caret_ownership": .string("\(playheadHighlightCaretOwnership)"),
                 "caret_requested_on_highlight": .bool(
@@ -846,6 +835,7 @@ extension EditorCanvasView {
             frame,
             totalFrames: timelineTotalFrames
         )
+        return !targetHasFocusedRegistration
     }
 }
 

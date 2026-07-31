@@ -14,6 +14,7 @@ description: Implement or diagnose Taption timeline, playback, subtitle-segment,
 4. For an unknown-cause bug, use:
    `reproduce -> competing hypotheses -> cheapest distinguishing measurement`.
 5. Read only the relevant product contract:
+   - all editor input: `docs/product_behavior/EDITOR_INPUT_CALLBACK_VISIBILITY.md`
    - subtitle segments: `docs/product_behavior/SUBTITLE_SEGMENT_UX_SCENARIO.md`
    - keyboard scenes: `docs/product_behavior/KEYBOARD_INPUT_SCENES.md`
    - performance method: `references/benchmarking.md`

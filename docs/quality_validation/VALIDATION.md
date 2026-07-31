@@ -35,6 +35,20 @@ Recheck the named source constant before reporting a changed value.
 Do not merge these metrics. Report p50, p95, maximum, invocation count,
 timeouts and display-link stalls separately.
 
+## Input callback visibility gate
+
+For every user-visible mutation, the post-callback assertion must pass without
+pumping the run loop: logical target, transient visible state and post-cache
+publication are current before the owning main-actor callback returns. A
+terminal gesture sample is published synchronously, while document, undo and
+save state commit once on release.
+
+Timers, tasks, dispatch hops and display links may perform only follow-up work
+after that publication. Responder acquisition may wait for a newly mounted
+view, but its logical editing target and caret intent may not. Use
+`EditorInputCallbackVisibilityContractTests` as the broad source guard and the
+nearest owner test for behavior. Physical motion remains a separate gate.
+
 ## Evidence boundaries
 
 ### Test execution

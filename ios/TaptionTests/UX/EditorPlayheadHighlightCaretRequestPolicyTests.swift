@@ -259,13 +259,13 @@ struct EditorPlayheadHighlightCaretRequestPolicyTests {
     /// `<<` / `>>` in edit mode is a STOPPED highlight change too: its settle
     /// armed a focus acquisition but never asked for the document end, so the
     /// caret landed wherever the outgoing row left it.
-    @Test func boundaryJumpSettleRequestsTheDocumentEndCaret() throws {
+    @Test func boundaryJumpPublicationRequestsTheDocumentEndCaret() throws {
         let source = try Self.sourceFile(
             "Taption/UI/Release/Landscape/EditMode/EditorCanvasView+LandscapeEditingFrames.swift"
         )
         let body = try Self.sourceSlice(
             source,
-            from: "private func syncEditingBoundaryJumpEditingTarget(",
+            from: "private func publishBoundaryJumpEditingTarget(",
             to: "private struct LandscapeEditingVideoCornerHandleView"
         )
 

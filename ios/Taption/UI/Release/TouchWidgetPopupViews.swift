@@ -555,9 +555,8 @@ struct SubtitleActionGridButton: View {
         withAnimation(.easeOut(duration: 0.08)) {
             isProcessing = true
         }
+        action()
         Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 45_000_000)
-            action()
             try? await Task.sleep(nanoseconds: 120_000_000)
             isProcessing = false
         }

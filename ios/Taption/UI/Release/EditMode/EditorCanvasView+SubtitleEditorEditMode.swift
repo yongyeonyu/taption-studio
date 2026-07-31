@@ -381,13 +381,12 @@ extension EditorCanvasView {
             // consumed by a gate instead. The user's press is the evidence, not
             // the zoom level — release first, then gate.
             textInputNavigationController.resumeTextEditingAfterExplicitKeyboardHide()
-            // Owner 2026-07-25: the pencil and F2 enter edit mode at every
-            // zoom level. A zoom below the editable window first zooms to the
-            // editable detail window (the device-probe preparation) and then
-            // re-runs this same toggle on the settled layout, so the entry
-            // side effects (pause, gap subtitle) still only run once the gate
-            // is open.
-            guard allowsSubtitleTimelineEditingAtCurrentZoom else {
+            // Owner input-callback visibility contract: the pencil and F2 enter
+            // edit mode at every zoom level. Preparing the editable detail
+            // window mutates TimelineZoomState synchronously, so this same input
+            // continues into edit entry instead of scheduling a second toggle on
+            // a later run-loop turn.
+            if !allowsSubtitleTimelineEditingAtCurrentZoom {
                 let duration = videoState.duration > 0
                     ? videoState.duration
                     : Double(max(timelineTotalFrames, 1)) / max(videoState.normalizedFPS, 0.001)
@@ -403,37 +402,16 @@ extension EditorCanvasView {
                     fields: ["input_scene": .string(editorInputScene.rawValue)],
                     flush: true
                 )
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.30) {
-                    // Owner contract: an explicit hide is terminal. The zoom
-                    // preparation re-runs this toggle 300ms later, and that
-                    // re-run enters `.enterEditing` — which clears the latch
-                    // before any gate. A hide taken inside that window would be
-                    // undone by a press the user already spent. The deferred
-                    // retry is not a new press, so it yields to the hide.
-                    guard !textInputNavigationController
-                        .isExplicitKeyboardHideSuppressionActive else {
-                        logEditorInteractionTrace(
-                            action: "edit_mode_toggle",
-                            phase: "zoom_retry_yielded_to_explicit_keyboard_hide",
-                            source: source,
-                            fields: ["input_scene": .string(editorInputScene.rawValue)],
-                            flush: true
-                        )
-                        return
-                    }
-                    guard allowsSubtitleTimelineEditingAtCurrentZoom else {
-                        logEditorInteractionTrace(
-                            action: "edit_mode_toggle",
-                            phase: "blocked_zoom_gate_after_preparation",
-                            source: source,
-                            fields: ["input_scene": .string(editorInputScene.rawValue)],
-                            flush: true
-                        )
-                        return
-                    }
-                    handleEditModeTogglePressed(source: source)
+                guard allowsSubtitleTimelineEditingAtCurrentZoom else {
+                    logEditorInteractionTrace(
+                        action: "edit_mode_toggle",
+                        phase: "blocked_zoom_gate_after_preparation",
+                        source: source,
+                        fields: ["input_scene": .string(editorInputScene.rawValue)],
+                        flush: true
+                    )
+                    return
                 }
-                return
             }
             if isPlaying {
                 // 재생 중 연필 = 일시정지 후 진입 (커서는 재생과 공존 금지).
