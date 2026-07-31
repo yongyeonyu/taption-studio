@@ -680,7 +680,7 @@ struct SubtitleSegmentArrowVisibilityPolicyTests {
         #expect(handleSource.contains("let placementSign: CGFloat = isExteriorPlacement ? -1 : 1"))
         #expect(handleSource.contains("SubtitleBoundaryArrowShape(edge: glyphEdge)"))
         // Same touch tuning, same drag callbacks.
-        #expect(handleSource.contains("let originalWidth = BoundaryHandleInteractionTuning.touchTargetSize"))
+        #expect(handleSource.contains("SubtitleBoundaryArrowHandleLayoutPolicy.touchTargetWidth"))
         #expect(handleSource.contains("onBeginDrag(localIsMovingMode ? .singleEdgeMove : .singleEdge)"))
     }
 

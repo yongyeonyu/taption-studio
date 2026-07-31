@@ -13,6 +13,34 @@ import Testing
 /// legacy projects never enter any of these paths.
 @MainActor
 struct ContentViewModelSourceSubtitleStructureTests {
+    private final class CommittedPresentationProbe:
+        SubtitleTimelineCommittedPresentationConsumer {
+        private(set) var packets: [SubtitleTimelineCommittedPresentationPacket] = []
+
+        func applyCommittedSubtitlePresentation(
+            _ packet: SubtitleTimelineCommittedPresentationPacket
+        ) -> SubtitleTimelineCommittedPresentationReceipt {
+            packets.append(packet)
+            return SubtitleTimelineCommittedPresentationReceipt(
+                applied: true,
+                revision: packet.revision,
+                elapsedMilliseconds: 0,
+                visibleNodeCount: packet.snapshot.segments.count
+            )
+        }
+
+        func applyLiveSubtitlePresentation(
+            _ packet: SubtitleTimelineLivePresentationPacket
+        ) -> SubtitleTimelineLivePresentationReceipt {
+            SubtitleTimelineLivePresentationReceipt(
+                applied: true,
+                generation: packet.generation,
+                elapsedMilliseconds: 0,
+                visibleNodeCount: packet.frameRanges.count
+            )
+        }
+    }
+
     private static let sourceKey = "canonical|source-structure.mov|10|20"
     private static let sourcePath = "/tmp/source-subtitle-structure/source.mov"
     private static let mediaFrameCount = 900
@@ -120,6 +148,48 @@ struct ContentViewModelSourceSubtitleStructureTests {
     }
 
     // MARK: - 편집 write-back: 수정본이 트림·재확장에도 유지
+
+    @Test
+    func boundaryReleasePublishesOnlyCanonicalSourceProjection() throws {
+        let first = NLESourceSubtitleEntry(
+            startFrame: 0,
+            endFrame: 30,
+            text: "첫 번째",
+            origin: .importedFile
+        )
+        let second = NLESourceSubtitleEntry(
+            startFrame: 60,
+            endFrame: 90,
+            text: "두 번째",
+            origin: .importedFile
+        )
+        let model = try Self.makeModel(
+            clips: [Self.clip(timeline: 0..<120, source: 0..<120)],
+            entries: [first, second]
+        )
+        let probe = CommittedPresentationProbe()
+        model.committedSubtitlePresentationCoordinator.register(probe)
+
+        model.beginSubtitleBoundaryDrag(
+            segmentID: first.id,
+            edge: .end,
+            behavior: .singleEdge
+        )
+        model.finishSubtitleBoundaryDrag(
+            segmentID: first.id,
+            edge: .end,
+            behavior: .singleEdge,
+            targetFrame: 45
+        )
+
+        #expect(probe.packets.count == 1)
+        #expect(model.subtitles.allSatisfy { !$0.isGap })
+        #expect(
+            probe.packets.last?.snapshot.segments.first(where: { $0.id == first.id })?
+                .endFrame == 45
+        )
+        #expect(Self.frameRange(of: try #require(model.subtitles.first)) == 0..<45)
+    }
 
     @Test
     func textEditSurvivesTrimAndReextend() throws {

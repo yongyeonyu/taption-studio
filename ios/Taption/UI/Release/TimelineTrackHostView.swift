@@ -4632,18 +4632,22 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         frameInput: TimelineFrameInput
     ) {
         if lastSnapshot?.documentVersion != snapshot.documentVersion {
+            let nextVisibilityOrderedSegments =
+                TimelineSegmentVectorSurfacePlan.orderedForVisibility(
+                    snapshot.segments
+                )
             let keepsSegmentStructure =
                 lastSnapshot?.segments.elementsEqual(
                     snapshot.segments,
                     by: { $0.id == $1.id }
                 ) == true
             if !keepsSegmentStructure {
-                recycleNodesForDocumentChange()
-            }
-            visibilityOrderedSegments =
-                TimelineSegmentVectorSurfacePlan.orderedForVisibility(
-                    snapshot.segments
+                reconcileNodesForDocumentChange(
+                    snapshot: snapshot,
+                    nextSegments: nextVisibilityOrderedSegments
                 )
+            }
+            visibilityOrderedSegments = nextVisibilityOrderedSegments
             rebuildDocumentGeometryColumns(snapshot: snapshot)
         }
         lastSnapshot = snapshot
@@ -4798,7 +4802,11 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             )
         }
 
-        restoreCanonicalLivePreviewRanges()
+        // The terminal live preview is already the newest visible truth. Never
+        // restore the previous canonical ranges during the live -> committed
+        // handoff; adopting the new snapshot below either rebuilds the exact
+        // canonical columns or confirms the same terminal geometry in place.
+        livePreviewSegmentIndices.removeAll(keepingCapacity: true)
         liveMergePreviewSegmentIDs = []
         liveMergePreviewOverridesConfig = false
         applyFrame(
@@ -5444,21 +5452,42 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         preparedDocumentVersion = snapshot.documentVersion
     }
 
-    private func recycleNodesForDocumentChange() {
+    /// Reconcile only the ids whose structure changed. Boundary edits commonly
+    /// add/remove one synthetic gap; recycling and reconfiguring all 1,298
+    /// retained nodes for that one-row delta made finger-up commits take
+    /// 5.8-11.4 ms on the connected iPad. Existing nodes remain resident and
+    /// lazily take the new document version when they next become visible.
+    private func reconcileNodesForDocumentChange(
+        snapshot: TimelineSnapshot,
+        nextSegments: [TimelineSnapshot.Segment]
+    ) {
+        let nextIDs = Set(nextSegments.map(\.id))
+        let removedIDs = nodesBySegmentID.keys.filter { !nextIDs.contains($0) }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        for node in nodesBySegmentID.values {
+        for segmentID in removedIDs {
+            guard let node = nodesBySegmentID.removeValue(forKey: segmentID)
+            else { continue }
             node.hide()
             reusableNodes.append(node)
         }
+        guard !usesDensityStrip, let config else {
+            CATransaction.commit()
+            preparedDocumentVersion = nil
+            return
+        }
+        for segment in nextSegments where nodesBySegmentID[segment.id] == nil {
+            let node = node(for: segment.id)
+            node.configureIfNeeded(
+                segment: segment,
+                documentVersion: snapshot.documentVersion,
+                config: config,
+                configurationGeneration: configurationGeneration
+            )
+            node.hide()
+        }
         CATransaction.commit()
-        nodesBySegmentID.removeAll(keepingCapacity: true)
-        segmentIndexByID.removeAll(keepingCapacity: true)
-        livePreviewSegmentIndices.removeAll(keepingCapacity: true)
-        visibilityOrderedSegments.removeAll(keepingCapacity: true)
-        visibleNodes.removeAll(keepingCapacity: true)
-        nextVisibleNodes.removeAll(keepingCapacity: true)
-        preparedDocumentVersion = nil
+        preparedDocumentVersion = snapshot.documentVersion
     }
 
     private func hideAllNodes() {

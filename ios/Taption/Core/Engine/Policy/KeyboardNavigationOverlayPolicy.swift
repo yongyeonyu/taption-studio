@@ -976,29 +976,30 @@ nonisolated enum KeyboardNavigationOverlayPolicy {
 
     static func shouldFinalizeEditingOnSoftwareKeyboardDidHide(
         isHardwareKeyboardActive: Bool = false,
-        isKeyboardRetentionActive: Bool,
-        isKeyboardPersistenceLocked: Bool,
-        hasPendingSubtitleEditorTransfer: Bool,
-        isBlockingFocusAcquisitionForKeyboardHide: Bool,
+        isKeyboardRetentionActive _: Bool,
+        isKeyboardPersistenceLocked _: Bool,
+        hasPendingSubtitleEditorTransfer _: Bool,
+        isBlockingFocusAcquisitionForKeyboardHide _: Bool,
         hasPendingExplicitKeyboardHide: Bool = false,
-        hasActiveTextInputRegistration: Bool,
-        keyboardHideBeganWithActiveTextInput: Bool,
-        keyboardWasVisibleDuringTextEditingSession: Bool = false,
+        hasActiveTextInputRegistration _: Bool,
+        keyboardHideBeganWithActiveTextInput _: Bool,
+        keyboardWasVisibleDuringTextEditingSession _: Bool = false,
+        hasEditingSession: Bool = false,
         editingSubtitleEditorID: UUID?,
         editingTimelineSubtitleID: UUID?
     ) -> Bool {
         let _ = logKeyboardLifecycleFunction()
-        return !isKeyboardPersistenceLocked
-            && !isKeyboardRetentionActive
-            && !hasPendingSubtitleEditorTransfer
-            && (!isBlockingFocusAcquisitionForKeyboardHide || hasPendingExplicitKeyboardHide)
-            && (!hasActiveTextInputRegistration || hasPendingExplicitKeyboardHide)
+        // Owner absolute contract (2026-08-01): a completed software-keyboard
+        // hide is itself the terminal edit-mode signal. Responder registration,
+        // retention, focus-transfer and persistence flags are stale bookkeeping
+        // once UIKit has confirmed `keyboardDidHide`; none may keep edit mode
+        // alive. A hardware-keyboard connection is the sole non-terminal hide
+        // notification unless the user explicitly requested the hide.
+        return (!isHardwareKeyboardActive || hasPendingExplicitKeyboardHide)
             && (
-                keyboardHideBeganWithActiveTextInput
-                || keyboardWasVisibleDuringTextEditingSession
-                || hasPendingExplicitKeyboardHide
+                hasEditingSession
+                || editingSubtitleEditorID != nil
+                || editingTimelineSubtitleID != nil
             )
-            && (!isHardwareKeyboardActive || hasPendingExplicitKeyboardHide)
-            && (editingSubtitleEditorID != nil || editingTimelineSubtitleID != nil)
     }
 }

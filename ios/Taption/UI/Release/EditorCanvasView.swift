@@ -1899,7 +1899,10 @@ struct EditorCanvasView: View {
                 ],
                 flush: true
             )
-            dismissActiveSubtitleEditor()
+            commitAndExitSubtitleEditing(
+                source: "software_keyboard_did_hide",
+                keepsSoftwareKeyboardOverride: false
+            )
             return
         }
         let hasEditingSessionAtDidHide =
@@ -1947,6 +1950,7 @@ struct EditorCanvasView: View {
             hasActiveTextInputRegistration: textInputNavigationController.hasAnyActiveTextInputRegistration,
             keyboardHideBeganWithActiveTextInput: keyboardHideBeganWithActiveTextInput,
             keyboardWasVisibleDuringTextEditingSession: keyboardWasVisibleDuringTextEditingSession,
+            hasEditingSession: hasEditingSessionAtDidHide,
             editingSubtitleEditorID: editingSubtitleEditorID,
             editingTimelineSubtitleID: editingTimelineSubtitleID
         )
@@ -2008,7 +2012,10 @@ struct EditorCanvasView: View {
         guard shouldFinalize else {
             return
         }
-        dismissActiveSubtitleEditor()
+        commitAndExitSubtitleEditing(
+            source: "software_keyboard_did_hide",
+            keepsSoftwareKeyboardOverride: false
+        )
     }
 
     func handleTabPressed(source: String) {

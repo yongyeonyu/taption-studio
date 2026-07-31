@@ -75,12 +75,11 @@ struct SubtitleBoundaryArrowHandleView: View {
     @State private var lastAcceptedTargetFrame: Int?
 
     var body: some View {
-        let originalWidth = BoundaryHandleInteractionTuning.touchTargetSize
-        let compactEditingWidth = BoundaryHandleInteractionTuning.arrowVisibleWidth + 4
-        let extraWidth: CGFloat = preservesKeyboardOnTouch ? 0 : 20
-        let expandedWidth = preservesKeyboardOnTouch
-            ? compactEditingWidth
-            : originalWidth + extraWidth
+        // Edit mode must use the exact normal-mode hit geometry. Keyboard
+        // preservation is an input-lifecycle concern, never a reason to shrink
+        // a 72-pt touch target down to the 16-pt arrow glyph.
+        let extraWidth = SubtitleBoundaryArrowHandleLayoutPolicy.extraTouchWidth
+        let expandedWidth = SubtitleBoundaryArrowHandleLayoutPolicy.touchTargetWidth
         // Interior handles grow their touch target toward the segment center;
         // an exterior handle mirrors that so the extra width lands outside the
         // block, keeping the two facing targets separable on a micro segment.
@@ -90,7 +89,11 @@ struct SubtitleBoundaryArrowHandleView: View {
 
         ZStack {
             Rectangle().fill(Color.clear)
-            if showsVisual {
+            // The retained vector lane owns the resting normal-mode glyph. The
+            // SwiftUI handle owns edit-mode/exterior pixels and transient press
+            // feedback so an opaque text editor cannot cover the arrows and a
+            // press still changes colour immediately.
+            if showsVisual || isExteriorPlacement || isInteractionActive {
                 SubtitleBoundaryArrowShape(edge: glyphEdge)
                     .fill(Color(arrowVisualState.fill))
                     .overlay(
@@ -849,6 +852,12 @@ enum BoundaryHandleInteractionTuning {
     static let releaseGraceDuration: TimeInterval = 0.18
     static let mergeProposalPauseDuration: TimeInterval = 0.60
     static let mergeProposalPauseSnapDistance: Int = 4
+}
+
+enum SubtitleBoundaryArrowHandleLayoutPolicy {
+    static let extraTouchWidth: CGFloat = 20
+    static let touchTargetWidth =
+        BoundaryHandleInteractionTuning.touchTargetSize + extraTouchWidth
 }
 
 nonisolated enum BoundaryHandleLifecycleDiagnosticsPolicy {

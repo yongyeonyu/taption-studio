@@ -1429,7 +1429,7 @@ struct KeyboardNavigationOverlayPolicyTests {
         )
     }
 
-    @Test func softwareKeyboardDidHideFinalizesEditingEvenIfFocusFlagHasNotBlurredYet() {
+    @Test func softwareKeyboardDidHideAlwaysFinalizesAnActiveEditingSession() {
         #expect(
             KeyboardNavigationOverlayPolicy.shouldFinalizeEditingOnSoftwareKeyboardDidHide(
                 isKeyboardRetentionActive: false,
@@ -1455,7 +1455,7 @@ struct KeyboardNavigationOverlayPolicyTests {
             )
         )
         #expect(
-            !KeyboardNavigationOverlayPolicy.shouldFinalizeEditingOnSoftwareKeyboardDidHide(
+            KeyboardNavigationOverlayPolicy.shouldFinalizeEditingOnSoftwareKeyboardDidHide(
                 isKeyboardRetentionActive: false,
                 isKeyboardPersistenceLocked: false,
                 hasPendingSubtitleEditorTransfer: false,
@@ -1467,7 +1467,7 @@ struct KeyboardNavigationOverlayPolicyTests {
             )
         )
         #expect(
-            !KeyboardNavigationOverlayPolicy.shouldFinalizeEditingOnSoftwareKeyboardDidHide(
+            KeyboardNavigationOverlayPolicy.shouldFinalizeEditingOnSoftwareKeyboardDidHide(
                 isKeyboardRetentionActive: true,
                 isKeyboardPersistenceLocked: false,
                 hasPendingSubtitleEditorTransfer: false,
@@ -1479,7 +1479,7 @@ struct KeyboardNavigationOverlayPolicyTests {
             )
         )
         #expect(
-            !KeyboardNavigationOverlayPolicy.shouldFinalizeEditingOnSoftwareKeyboardDidHide(
+            KeyboardNavigationOverlayPolicy.shouldFinalizeEditingOnSoftwareKeyboardDidHide(
                 isKeyboardRetentionActive: false,
                 isKeyboardPersistenceLocked: false,
                 hasPendingSubtitleEditorTransfer: true,
@@ -1503,7 +1503,20 @@ struct KeyboardNavigationOverlayPolicyTests {
             )
         )
         #expect(
-            !KeyboardNavigationOverlayPolicy.shouldFinalizeEditingOnSoftwareKeyboardDidHide(
+            KeyboardNavigationOverlayPolicy.shouldFinalizeEditingOnSoftwareKeyboardDidHide(
+                isKeyboardRetentionActive: true,
+                isKeyboardPersistenceLocked: true,
+                hasPendingSubtitleEditorTransfer: true,
+                isBlockingFocusAcquisitionForKeyboardHide: true,
+                hasActiveTextInputRegistration: false,
+                keyboardHideBeganWithActiveTextInput: false,
+                hasEditingSession: true,
+                editingSubtitleEditorID: nil,
+                editingTimelineSubtitleID: nil
+            )
+        )
+        #expect(
+            KeyboardNavigationOverlayPolicy.shouldFinalizeEditingOnSoftwareKeyboardDidHide(
                 isKeyboardRetentionActive: false,
                 isKeyboardPersistenceLocked: false,
                 hasPendingSubtitleEditorTransfer: false,
@@ -1515,7 +1528,7 @@ struct KeyboardNavigationOverlayPolicyTests {
             )
         )
         #expect(
-            !KeyboardNavigationOverlayPolicy.shouldFinalizeEditingOnSoftwareKeyboardDidHide(
+            KeyboardNavigationOverlayPolicy.shouldFinalizeEditingOnSoftwareKeyboardDidHide(
                 isKeyboardRetentionActive: false,
                 isKeyboardPersistenceLocked: false,
                 hasPendingSubtitleEditorTransfer: false,
@@ -1527,7 +1540,7 @@ struct KeyboardNavigationOverlayPolicyTests {
             )
         )
         #expect(
-            !KeyboardNavigationOverlayPolicy.shouldFinalizeEditingOnSoftwareKeyboardDidHide(
+            KeyboardNavigationOverlayPolicy.shouldFinalizeEditingOnSoftwareKeyboardDidHide(
                 isKeyboardRetentionActive: false,
                 isKeyboardPersistenceLocked: true,
                 hasPendingSubtitleEditorTransfer: false,
@@ -1588,7 +1601,7 @@ struct KeyboardNavigationOverlayPolicyTests {
         )
     }
 
-    @Test func softwareKeyboardDidHideFinalizesVisibleEditingSessionWithoutWillHideIntent() {
+    @Test func softwareKeyboardDidHideFinalizesDespiteRetainedResponderState() {
         #expect(
             KeyboardNavigationOverlayPolicy.shouldFinalizeEditingOnSoftwareKeyboardDidHide(
                 isKeyboardRetentionActive: false,
@@ -1604,11 +1617,11 @@ struct KeyboardNavigationOverlayPolicyTests {
         )
 
         #expect(
-            !KeyboardNavigationOverlayPolicy.shouldFinalizeEditingOnSoftwareKeyboardDidHide(
-                isKeyboardRetentionActive: false,
-                isKeyboardPersistenceLocked: false,
+            KeyboardNavigationOverlayPolicy.shouldFinalizeEditingOnSoftwareKeyboardDidHide(
+                isKeyboardRetentionActive: true,
+                isKeyboardPersistenceLocked: true,
                 hasPendingSubtitleEditorTransfer: false,
-                isBlockingFocusAcquisitionForKeyboardHide: false,
+                isBlockingFocusAcquisitionForKeyboardHide: true,
                 hasActiveTextInputRegistration: true,
                 keyboardHideBeganWithActiveTextInput: false,
                 keyboardWasVisibleDuringTextEditingSession: true,
@@ -1828,17 +1841,17 @@ struct KeyboardNavigationOverlayPolicyTests {
 
     /// Hand-transcribed mirror of `shouldFinalizeEditingOnSoftwareKeyboardDidHide`
     /// under the fixed baseline above. With `keyboardHideBeganWithActiveTextInput`
-    /// pinned true the "was editing" gate is always satisfied, so the result
-    /// reduces to: not retention, hardware only tolerated with an explicit hide,
-    /// and an active editing session present.
+    /// pinned true the result reduces to: hardware is tolerated only with an
+    /// explicit hide, and an active editing session must be present. Retention
+    /// is deliberately ignored after UIKit confirms the keyboard is hidden.
     private func expectedFinalize(
         isHardwareKeyboardActive: Bool,
         editing: Bool,
         isKeyboardRetentionActive: Bool,
         hasPendingExplicitKeyboardHide: Bool
     ) -> Bool {
-        !isKeyboardRetentionActive
-            && (!isHardwareKeyboardActive || hasPendingExplicitKeyboardHide)
+        _ = isKeyboardRetentionActive
+        return (!isHardwareKeyboardActive || hasPendingExplicitKeyboardHide)
             && editing
     }
 

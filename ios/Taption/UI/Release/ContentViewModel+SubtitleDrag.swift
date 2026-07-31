@@ -257,6 +257,37 @@ extension ContentViewModel {
         recordContentBoundaryAdjustedRows(startedAt: adjustedRowsStarted)
         timelineDragSession = nil
         selectedSubtitleID = segmentID
+        // A boundary release never has authority to delete a real subtitle.
+        // The gesture owner must resolve that state into a visible overwrite
+        // proposal first; only the proposal action may mutate covered rows.
+        // This model-level guard prevents a missed presentation route from
+        // silently applying the destructive adjustment (build 697 device log).
+        guard overwrittenSegmentIDs.isEmpty else {
+            logAutomation(
+                "subtitle_boundary_commit_rejected_missing_overwrite_proposal",
+                fields: [
+                    "segment_id": .string(segmentID.uuidString),
+                    "edge": .string(edge.rawValue),
+                    "behavior": .string(behavior.rawValue),
+                    "target_frame": .int(targetFrame),
+                    "adjusted_target_frame": .int(adjustedTargetFrame),
+                    "overwritten_segment_ids": .string(
+                        AutomationLogger.idList(overwrittenSegmentIDs)
+                    ),
+                    "status": .string("rejected")
+                ]
+            )
+            emitContentBoundaryAdjustmentSummary(
+                status: "overwrite_proposal_required"
+            )
+            flushPendingWhisperProgressiveSnapshotAfterDrag(
+                reason: "boundary_drag_overwrite_proposal_required"
+            )
+            flushPendingSpeechAutoCaptionSegmentsAfterDrag(
+                reason: "boundary_drag_overwrite_proposal_required"
+            )
+            return
+        }
         guard rows != before else {
             subtitles = before
             emitContentBoundaryAdjustmentSummary(status: "unchanged")
@@ -264,6 +295,10 @@ extension ContentViewModel {
             flushPendingSpeechAutoCaptionSegmentsAfterDrag(reason: "boundary_drag_unchanged")
             return
         }
+        defersNextTransientSourceSubtitlePresentation =
+            usesSourceSubtitleStructure
+            && latestSourceSubtitleProjection != nil
+            && rows.contains(where: \.isGap)
         subtitles = preservingSubtitlePersistentIndices(rows, basedOn: before)
         registerSubtitleEdit(before: before)
         statusMessage = AppUIStrings.segmentBoundaryAdjustedMessage

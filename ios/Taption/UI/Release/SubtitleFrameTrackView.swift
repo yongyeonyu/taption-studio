@@ -3196,6 +3196,9 @@ struct SubtitleFrameTrackView: View, Equatable {
                         isEditing: preservesKeyboardOnTouch,
                         allowsEditingBoundaryControls: preservesKeyboardOnTouch
                     )
+                    let ownsInlineEditingOverlay =
+                        preservesKeyboardOnTouch
+                        && context.editingSubtitleID == block.segment.id
                     // Owner directive 2026-07-25 + 2026-07-29: arrow visibility
                     // is geometry-based at every zoom level — a segment hides
                     // both arrows when its own pair would overlap, and hides
@@ -3312,7 +3315,9 @@ struct SubtitleFrameTrackView: View, Equatable {
                             isMergePreviewActive: gestureManager.isMergePreviewActive(segmentID: block.segment.id, edge: .start),
                             originX: startSnapBoundaryX,
                             contentWidth: layout.contentWidth,
-                            showsVisual: swiftUIPageBuildsBaseArtwork,
+                            showsVisual:
+                                swiftUIPageBuildsBaseArtwork
+                                || ownsInlineEditingOverlay,
                             dragViewportContentOffsetX: layout.contentOffsetX,
                             dragViewportWidth: layout.viewportWidth,
                             totalFrames: totalFrames,
@@ -3343,7 +3348,9 @@ struct SubtitleFrameTrackView: View, Equatable {
                             isMergePreviewActive: gestureManager.isMergePreviewActive(segmentID: block.segment.id, edge: .start),
                             originX: startSnapBoundaryX,
                             contentWidth: layout.contentWidth,
-                            showsVisual: swiftUIPageBuildsBaseArtwork,
+                            showsVisual:
+                                swiftUIPageBuildsBaseArtwork
+                                || ownsInlineEditingOverlay,
                             dragViewportContentOffsetX: layout.contentOffsetX,
                             dragViewportWidth: layout.viewportWidth,
                             totalFrames: totalFrames,
@@ -3390,7 +3397,10 @@ struct SubtitleFrameTrackView: View, Equatable {
                         // The retained vector scene owns every visible arrow
                         // before, during and after pinch. Keep this SwiftUI
                         // handle mounted only as the full-size touch target.
-                        showsVisual: swiftUIPageBuildsBaseArtwork,
+                        showsVisual:
+                            swiftUIPageBuildsBaseArtwork
+                            || ownsInlineEditingOverlay
+                            || usesExteriorBoundaryArrows,
                         preservesKeyboardOnTouch: preservesKeyboardOnTouch,
                         isPlaying: context.isPlaying,
                         onTouchBegan: callbacks.onKeyboardNavigationTouchBegan,
@@ -3444,7 +3454,9 @@ struct SubtitleFrameTrackView: View, Equatable {
                             isMergePreviewActive: gestureManager.isMergePreviewActive(segmentID: block.segment.id, edge: .end),
                             originX: endSnapBoundaryX,
                             contentWidth: layout.contentWidth,
-                            showsVisual: swiftUIPageBuildsBaseArtwork,
+                            showsVisual:
+                                swiftUIPageBuildsBaseArtwork
+                                || ownsInlineEditingOverlay,
                             dragViewportContentOffsetX: layout.contentOffsetX,
                             dragViewportWidth: layout.viewportWidth,
                             totalFrames: totalFrames,
@@ -3475,7 +3487,9 @@ struct SubtitleFrameTrackView: View, Equatable {
                             isMergePreviewActive: gestureManager.isMergePreviewActive(segmentID: block.segment.id, edge: .end),
                             originX: endSnapBoundaryX,
                             contentWidth: layout.contentWidth,
-                            showsVisual: swiftUIPageBuildsBaseArtwork,
+                            showsVisual:
+                                swiftUIPageBuildsBaseArtwork
+                                || ownsInlineEditingOverlay,
                             dragViewportContentOffsetX: layout.contentOffsetX,
                             dragViewportWidth: layout.viewportWidth,
                             totalFrames: totalFrames,
@@ -3519,7 +3533,10 @@ struct SubtitleFrameTrackView: View, Equatable {
                         visualOffsetY: endArrowTouchLayout.visualOffsetY,
                         isExteriorPlacement: usesExteriorBoundaryArrows,
                         // Same single-owner rule as the start edge above.
-                        showsVisual: swiftUIPageBuildsBaseArtwork,
+                        showsVisual:
+                            swiftUIPageBuildsBaseArtwork
+                            || ownsInlineEditingOverlay
+                            || usesExteriorBoundaryArrows,
                         preservesKeyboardOnTouch: preservesKeyboardOnTouch,
                         isPlaying: context.isPlaying,
                         onTouchBegan: callbacks.onKeyboardNavigationTouchBegan,

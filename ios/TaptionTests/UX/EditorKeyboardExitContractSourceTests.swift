@@ -119,6 +119,23 @@ struct EditorKeyboardExitContractSourceTests {
         #expect(!body.contains("keepsSoftwareKeyboardOverride: true"))
     }
 
+    /// UIKit's did-hide notification is the terminal fallback for the same
+    /// owner action. Stale retention/focus bookkeeping must not leave the
+    /// editor in timeline-edit mode after the keyboard is visibly gone.
+    @Test func softwareKeyboardDidHideCommitsAndReturnsToNormalMode() throws {
+        let source = try sourceFile("Taption/UI/Release/EditorCanvasView.swift")
+        let body = try sourceSlice(
+            source,
+            from: "private func finalizeKeyboardDismissIfNeeded()",
+            to: "func handleTabPressed(source: String)"
+        )
+
+        #expect(body.contains("shouldFinalizeEditingOnSoftwareKeyboardDidHide"))
+        #expect(body.contains(#"source: "software_keyboard_did_hide""#))
+        #expect(body.contains("keepsSoftwareKeyboardOverride: false"))
+        #expect(!body.contains("dismissActiveSubtitleEditor()"))
+    }
+
     /// The on-screen Return key is NOT a commit-and-exit: it reaches the
     /// delegate as a plain newline and keeps editing the same subtitle. Pinned
     /// because contract 1 depends on it — if this ever became a terminal exit

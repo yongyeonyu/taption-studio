@@ -20,7 +20,7 @@ struct SubtitleSegmentEditingPresentationPolicyTests {
         )
     }
 
-    @Test func boundaryArrowsHideOnlyWhileEditingForSubtitleSegments() {
+    @Test func editModeUsesNormalBoundaryArrowVisibilityForSubtitleSegments() {
         #expect(
             SubtitleSegmentEditingPresentationPolicy.showsBoundaryArrows(
                 arrowsVisible: true,
@@ -33,7 +33,7 @@ struct SubtitleSegmentEditingPresentationPolicyTests {
                 arrowsVisible: true,
                 isEditing: true,
                 isGap: false
-            ) == false
+            )
         )
         #expect(
             SubtitleSegmentEditingPresentationPolicy.showsBoundaryArrows(
@@ -52,12 +52,30 @@ struct SubtitleSegmentEditingPresentationPolicyTests {
         )
     }
 
+    @Test func editModeUsesNormalBoundaryHitTargetWidth() {
+        #expect(
+            SubtitleBoundaryArrowHandleLayoutPolicy.touchTargetWidth
+                == BoundaryHandleInteractionTuning.touchTargetSize + 20
+        )
+        #expect(
+            SubtitleBoundaryArrowHandleLayoutPolicy.touchTargetWidth
+                > BoundaryHandleInteractionTuning.arrowVisibleWidth
+        )
+    }
+
     @Test func gapSegmentsDoNotSupportDirectBoundaryEditingOrArrows() {
         #expect(
             SubtitleSegmentEditingPresentationPolicy.supportsDirectBoundaryEditing(isGap: false)
         )
         #expect(
             SubtitleSegmentEditingPresentationPolicy.supportsDirectBoundaryEditing(isGap: true) == false
+        )
+        #expect(
+            SubtitleSegmentEditingPresentationPolicy.supportsDirectBoundaryEditing(
+                isGap: false,
+                isEditing: true,
+                allowsEditingBoundaryControls: false
+            )
         )
         #expect(
             SubtitleSegmentEditingPresentationPolicy.supportsDirectBoundaryEditing(

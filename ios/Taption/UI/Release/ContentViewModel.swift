@@ -418,11 +418,34 @@ final class ContentViewModel: ObservableObject {
             // observer. Correction learning, lint and bilingual invalidation
             // are follow-up work and must never sit between a completed input
             // mutation and its retained shipping pixels.
-            publishCommittedSubtitlePresentation(
-                revision: subtitleSourceRevision,
-                editScript: timelineEditScript,
-                timelineSpliceInstalled: timelineSpliceInstalled
-            )
+            // Source-backed boundary edits briefly assign timeline rows that
+            // still contain virtual gaps, then synchronously reproject them to
+            // the canonical source rows inside `registerSubtitleEdit`. Publishing
+            // that transient array created two retained-surface commits for one
+            // finger-up (698 device log: r26 then r27) and pushed both past the
+            // 240-Hz budget. Keep the terminal live preview visible and publish
+            // only the immediately following gap-free canonical projection.
+            let isTransientSourceProjection =
+                defersNextTransientSourceSubtitlePresentation
+                && usesSourceSubtitleStructure
+                && subtitles.contains(where: \.isGap)
+            defersNextTransientSourceSubtitlePresentation = false
+            if isTransientSourceProjection {
+                logAutomation(
+                    "subtitle_committed_presentation_deferred_for_source_projection",
+                    fields: [
+                        "subtitles_revision": .int(subtitleSourceRevision),
+                        "timeline_segment_count": .int(subtitles.count),
+                        "status": .string("deferred")
+                    ]
+                )
+            } else {
+                publishCommittedSubtitlePresentation(
+                    revision: subtitleSourceRevision,
+                    editScript: timelineEditScript,
+                    timelineSpliceInstalled: timelineSpliceInstalled
+                )
+            }
             recordCorrectionSuggestionsFromLocalEdit(
                 before: oldValue,
                 after: subtitles,
@@ -1171,6 +1194,12 @@ final class ContentViewModel: ObservableObject {
     /// `subtitles` remains the single side-effect seam; this hint only avoids
     /// comparing all canonical rows to rediscover an already-known splice.
     var pendingSubtitleTimelineEditScript: TimelineSpliceEditScript?
+    /// One-shot boundary-release hint. Source-backed boundary adjustment first
+    /// produces timeline rows (including virtual gaps), then immediately writes
+    /// the real-row delta into the source overlay and reprojects canonical rows.
+    /// Suppress only that first transient presentation; every unrelated source
+    /// mutation must keep publishing through the normal `subtitles.didSet` seam.
+    var defersNextTransientSourceSubtitlePresentation = false
     /// Cause stamped by the invalidation seam, consumed by the next full
     /// rebuild. Plain (never `@Published`) so the diagnostic can never invalidate
     /// the editor root.
