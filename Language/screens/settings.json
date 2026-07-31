@@ -2106,6 +2106,45 @@
       "por": "N/A",
       "hin": "N/A",
       "zho": "N/A"
+    },
+    {
+      "variable": "settingsAccentThemeVioletNoirTitle",
+      "source": "Violet Noir",
+      "eng": "Violet Noir",
+      "kor": "바이올렛 누아르",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "settingsAccentThemeLavenderFogTitle",
+      "source": "Lavender Fog",
+      "eng": "Lavender Fog",
+      "kor": "라벤더 포그",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "settingsAccentThemeCobaltSplitTitle",
+      "source": "Cobalt Split",
+      "eng": "Cobalt Split",
+      "kor": "코발트 반반",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
     }
   ]
 }

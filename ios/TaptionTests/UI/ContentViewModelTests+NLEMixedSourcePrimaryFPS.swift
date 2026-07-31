@@ -8,9 +8,9 @@ import Testing
 /// mixing 30 fps and 60 fps sources must resolve `nleTimelinePrimaryFPS` to the
 /// HIGHEST source fps, not the first/primary clip's fps.
 ///
-/// These tests pin the resolution path end to end (media open ->
-/// `recomputeAutoCanvasResolution` -> `NLECanvasAutoResolutionPolicy`) rather
-/// than only the pure policy, which was already covered.
+/// These tests pin the clock path end to end (media open ->
+/// `refreshTimelinePrimaryFPS`) while also fencing the project-canvas rule:
+/// appending a new clip may not resize an established canvas.
 @MainActor
 extension ContentViewModelTests {
     @Test func mixedSourceTimelineResolvesPrimaryFPSToTheHighestSourceFPS() {
@@ -99,10 +99,7 @@ extension ContentViewModelTests {
         #expect(abs(model.videoState.duration - 2.5) < 0.001)
     }
 
-    /// Second known hole: `NLECanvasAutoResolutionPolicy.compute` returns nil
-    /// when no clip carries a usable size, so the fps promotion never runs and
-    /// the first clip's fps stays primary even though a faster source exists.
-    @Test func primaryFPSStaysAtTheFirstClipWhenNoClipCarriesAUsableSize() {
+    @Test func primaryFPSStillPromotesWhenClipsHaveNoUsableSize() {
         let model = ContentViewModel(previewMode: false)
         appendNLEMetadataClip(
             to: model,
@@ -120,6 +117,34 @@ extension ContentViewModelTests {
         )
 
         #expect(model.nleTimelineClips.count == 2)
-        #expect(model.nleTimelinePrimaryFPS == FrameClockSync.normalizeFPS(30))
+        #expect(model.nleTimelinePrimaryFPS == FrameClockSync.normalizeFPS(60))
+    }
+
+    @Test func albumAppendKeepsTheEstablishedProjectCanvas() {
+        let model = ContentViewModel(previewMode: false)
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "Landscape.mov",
+            duration: 3,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080)
+        )
+
+        var establishedCanvas = model.videoCanvasDisplaySettings
+        establishedCanvas.resolutionPreset = .custom
+        establishedCanvas.customWidth = 1920
+        establishedCanvas.customHeight = 1080
+        model.videoCanvasDisplaySettings = establishedCanvas
+
+        appendNLEMetadataClip(
+            to: model,
+            sourceName: "iPadRecording.mov",
+            duration: 2,
+            fps: 60,
+            resolution: CGSize(width: 2732, height: 2048)
+        )
+
+        #expect(model.videoCanvasDisplaySettings == establishedCanvas)
+        #expect(model.nleTimelinePrimaryFPS == FrameClockSync.normalizeFPS(60))
     }
 }

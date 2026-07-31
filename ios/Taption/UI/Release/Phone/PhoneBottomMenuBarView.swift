@@ -467,8 +467,7 @@ struct PhoneBottomMenuBarView: View {
         }
         guard let selectedMenuID, selectedMenuID != .exit else { return nil }
         return BottomMenuItemPresentation.selectedColor(
-            whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled
-                && !editorInterfaceSettings.palette.usesDarkControlAppearance
+            whiteModeEnabled: editorInterfaceSettings.palette.usesLightControlAppearance
         )
     }
 

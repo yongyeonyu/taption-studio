@@ -7,39 +7,37 @@ import SwiftUI
 /// theme actually drives a distinct primary accent.
 @MainActor
 struct EditorAccentThemePaletteTests {
-    @Test func fifteenEditorPalettesInStableMigrationSafeOrder() {
+    @Test func eighteenEditorPalettesInStableMigrationSafeOrder() {
         #expect(
             EditorAccentTheme.allCases == [
-                .blue, .orange, .green, .yellow,
-                .arcticBlue, .rosePaper, .sageStudio, .warmSand,
+                .blue, .orange, .green, .yellow, .violetNoir,
+                .arcticBlue, .rosePaper, .sageStudio, .warmSand, .lavenderFog,
                 .auroraContrast, .monoContrast,
-                .roseSplit, .sageSplit, .sandSplit,
+                .roseSplit, .sageSplit, .sandSplit, .cobaltSplit,
                 .amberShieldLight, .amberShieldDark
             ]
         )
-        #expect(EditorAccentTheme.allCases.count == 15)
+        #expect(EditorAccentTheme.allCases.count == 18)
         #expect(Array(EditorAccentTheme.allCases.prefix(4)).map(\.rawValue) == ["blue", "orange", "green", "yellow"])
-        #expect(EditorAccentTheme.darkThemes.count == 5)
-        #expect(EditorAccentTheme.lightThemes.count == 5)
-        #expect(EditorAccentTheme.splitThemes.count == 5)
+        #expect(EditorAccentTheme.darkThemes.count == 6)
+        #expect(EditorAccentTheme.lightThemes.count == 6)
+        #expect(EditorAccentTheme.splitThemes.count == 6)
     }
 
     @Test func palettesIncludeFixedContrastAndLowBlueChoices() {
-        let darkThemesAreDark = [EditorAccentTheme.blue, .orange, .green, .yellow]
+        let darkThemesAreDark = [EditorAccentTheme.blue, .orange, .green, .yellow, .violetNoir]
             .allSatisfy { !$0.prefersLightAppearance }
-        let lightThemesAreLight = [EditorAccentTheme.arcticBlue, .rosePaper, .sageStudio, .warmSand]
+        let lightThemesAreLight = [EditorAccentTheme.arcticBlue, .rosePaper, .sageStudio, .warmSand, .lavenderFog]
             .allSatisfy { $0.prefersLightAppearance }
         #expect(darkThemesAreDark)
         #expect(lightThemesAreLight)
         #expect(EditorAccentTheme.auroraContrast.prefersLightAppearance)
-        #expect(EditorAccentTheme.monoContrast.prefersLightAppearance)
-        #expect([EditorAccentTheme.blue, .orange, .green, .yellow].allSatisfy { $0.appearanceFamily == .dark })
-        #expect([EditorAccentTheme.arcticBlue, .rosePaper, .sageStudio, .warmSand].allSatisfy { $0.appearanceFamily == .light })
-        #expect(EditorAccentTheme.splitThemes.allSatisfy {
-            $0.appearanceFamily == .split
-                && $0.prefersLightAppearance
-                && $0.usesDarkTouchWidgetAppearance
-        })
+        #expect(!EditorAccentTheme.monoContrast.prefersLightAppearance)
+        #expect([EditorAccentTheme.blue, .orange, .green, .yellow, .violetNoir].allSatisfy { $0.appearanceFamily == .dark })
+        #expect([EditorAccentTheme.arcticBlue, .rosePaper, .sageStudio, .warmSand, .lavenderFog].allSatisfy { $0.appearanceFamily == .light })
+        #expect(EditorAccentTheme.splitThemes.allSatisfy { $0.appearanceFamily == .split })
+        #expect(EditorAccentTheme.splitThemes.filter(\.usesDarkTouchWidgetAppearance).count == 3)
+        #expect(EditorAccentTheme.splitThemes.filter { !$0.usesDarkTouchWidgetAppearance }.count == 3)
         #expect(EditorAccentTheme.amberShieldLight.prefersLightAppearance)
         #expect(EditorAccentTheme.amberShieldLight.appearanceFamily == .light)
         #expect(!EditorAccentTheme.amberShieldDark.prefersLightAppearance)
@@ -127,25 +125,45 @@ struct EditorAccentThemePaletteTests {
             let palette = EditorInterfaceSettings().updatingAccentTheme(theme).palette
             #expect(theme.previewColors.count == 3)
             #expect(theme.previewColors[2] == palette.accentPrimary)
-            if theme.usesDarkTouchWidgetAppearance {
+            if theme.appearanceFamily == .split {
                 #expect(theme.previewColors[1] == palette.touchWidgetBase)
             }
         }
     }
 
-    @Test func splitThemesUseDarkMaterialForEveryDirectControlIsland() {
+    @Test func splitThemesRouteEveryDirectControlIslandToTheOppositeLowerSurface() {
         for theme in EditorAccentTheme.splitThemes {
             let palette = EditorInterfaceSettings().updatingAccentTheme(theme).palette
-            #expect(palette.usesDarkControlAppearance)
+            #expect(palette.hasSplitControlAppearance)
+            #expect(palette.usesDarkControlAppearance == theme.usesDarkTouchWidgetAppearance)
             #expect(palette.bottomMenuBackground == palette.touchWidgetBase)
             #expect(palette.controlIslandBackground == palette.touchWidgetBase)
             #expect(palette.controlIslandPrimaryText != palette.primaryText)
         }
         for theme in EditorAccentTheme.darkThemes + EditorAccentTheme.lightThemes {
             let palette = EditorInterfaceSettings().updatingAccentTheme(theme).palette
+            #expect(!palette.hasSplitControlAppearance)
             #expect(!palette.usesDarkControlAppearance)
             #expect(palette.bottomMenuBackground == palette.panelBackground)
             #expect(palette.controlIslandBackground == palette.toolbarBackground)
+        }
+    }
+
+    @Test func splitThemesHaveThreePalettesInEachUpperLowerPolarity() {
+        let lightUpper = EditorAccentTheme.splitThemes.filter(\.prefersLightAppearance)
+        let darkUpper = EditorAccentTheme.splitThemes.filter { !$0.prefersLightAppearance }
+        #expect(lightUpper.count == 3)
+        #expect(darkUpper.count == 3)
+
+        for theme in lightUpper {
+            let palette = EditorInterfaceSettings().updatingAccentTheme(theme).palette
+            #expect(ContrastMath.relativeLuminance(palette.appBackground) > 0.65)
+            #expect(ContrastMath.relativeLuminance(palette.touchWidgetBase) < 0.08)
+        }
+        for theme in darkUpper {
+            let palette = EditorInterfaceSettings().updatingAccentTheme(theme).palette
+            #expect(ContrastMath.relativeLuminance(palette.appBackground) < 0.08)
+            #expect(ContrastMath.relativeLuminance(palette.touchWidgetBase) > 0.65)
         }
     }
 

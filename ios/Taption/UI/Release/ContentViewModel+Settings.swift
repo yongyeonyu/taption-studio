@@ -49,50 +49,25 @@ extension ContentViewModel {
             )
         }
 
-        /// Owner O1: re-derives the canvas resolution + fps from the highest
-        /// clip in the timeline. Invoked when clips are added or removed. The
-        /// resolution locks to a custom size equal to the max clip; `postsStatus`
-        /// controls whether the auto-update surfaces a status message (on for a
-        /// user add/remove, off for the initial batch load, which has its own
-        /// "loaded N clips" message).
-        func recomputeAutoCanvasResolution(source: String, postsStatus: Bool) {
+        /// Mixed-source playback keeps the highest source FPS while the project
+        /// canvas stays stable. Changing canvas size when Album appended a clip
+        /// changed a 16:9 project into the new clip's 4:3 size and pushed the
+        /// Taption subtitle overlay into the resulting bottom letterbox.
+        func refreshTimelinePrimaryFPS(source: String) {
             let videoClips = nleTimelineClips.filter {
                 $0.kind == .video || $0.timelineTrackType == "video"
             }
-            guard let result = NLECanvasAutoResolutionPolicy.compute(
-                clipSizes: videoClips.compactMap(\.sourceSize),
-                clipFPS: videoClips.map(\.fps),
-                fallbackFPS: nleTimelinePrimaryFPS
-            ) else { return }
+            let nextFPS = FrameClockSync.normalizeFPS(
+                videoClips.map(\.fps).filter { $0 > 0 }.max() ?? nleTimelinePrimaryFPS
+            )
+            guard nextFPS != FrameClockSync.normalizeFPS(nleTimelinePrimaryFPS) else { return }
 
-            let resolutionChanged = videoCanvasDisplaySettings.resolutionPreset != .custom
-                || videoCanvasDisplaySettings.customWidth != result.width
-                || videoCanvasDisplaySettings.customHeight != result.height
-            let fpsChanged = FrameClockSync.normalizeFPS(nleTimelinePrimaryFPS) != result.fps
-            guard resolutionChanged || fpsChanged else { return }
-
-            var next = videoCanvasDisplaySettings
-            next.resolutionPreset = .custom
-            next.customWidth = result.width
-            next.customHeight = result.height
-            videoCanvasDisplaySettings = next
-            nleTimelinePrimaryFPS = result.fps
-            refreshVideoCanvasDisplaySettingsUnsavedChanges()
-            if postsStatus {
-                statusMessage = AppUIStrings.videoCanvasAutoResolutionMessage(
-                    result.width,
-                    result.height,
-                    Int(result.fps.rounded())
-                )
-            }
+            nleTimelinePrimaryFPS = nextFPS
             logAutomation(
-                "nle_canvas_auto_resolution",
+                "nle_timeline_primary_fps_updated",
                 fields: [
                     "source": .string(source),
-                    "width": .int(result.width),
-                    "height": .int(result.height),
-                    "fps": .double(result.fps),
-                    "posts_status": .bool(postsStatus),
+                    "fps": .double(nextFPS),
                     "status": .string("ok")
                 ]
             )

@@ -1421,6 +1421,12 @@
 "Sage Split" = "Sage Split";
 "settingsAccentThemeSandSplitTitle" = "Sand Split";
 "Sand Split" = "Sand Split";
+"settingsAccentThemeVioletNoirTitle" = "Violet Noir";
+"Violet Noir" = "Violet Noir";
+"settingsAccentThemeLavenderFogTitle" = "Lavender Fog";
+"Lavender Fog" = "Lavender Fog";
+"settingsAccentThemeCobaltSplitTitle" = "Cobalt Split";
+"Cobalt Split" = "Cobalt Split";
 
 /* Screen: subtitle_style */
 "derived_speakeravatarlibrary_231_eea53b2b" = "The selected file is not a supported image.";
@@ -2245,8 +2251,6 @@
 "Source Aspect" = "Source Aspect";
 "videoCanvasAspectWidthTitle" = "Aspect W";
 "Aspect W" = "Aspect W";
-"videoCanvasAutoResolutionMessage" = "Canvas set to {value1}×{value2} · {value3}fps (highest clip).";
-"Canvas set to {value1}×{value2} · {value3}fps (highest clip)." = "Canvas set to {value1}×{value2} · {value3}fps (highest clip).";
 "videoCanvasCanvasSizeTitle" = "Canvas Size";
 "Canvas Size" = "Canvas Size";
 "videoCanvasCustomTitle" = "Custom";

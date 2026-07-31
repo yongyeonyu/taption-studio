@@ -113,6 +113,12 @@ extension EditorAccentTheme {
                 arrowSelected: .hex(0xFF9E64), diamondSelected: .hex(0xBB568F),
                 mergePreview: .hex(0x2AC3DE), moving: .hex(0xFFCA71), error: .hex(0xD66578)
             )
+        case .violetNoir:
+            return .init(
+                arrowIdle: .hex(0x9B86B4), diamondIdle: .hex(0xB39ACB),
+                arrowSelected: .hex(0x22D3EE), diamondSelected: .hex(0xF472B6),
+                mergePreview: .hex(0x4ADE80), moving: .hex(0xFDE047), error: .hex(0xFB7185)
+            )
         case .arcticBlue:
             return .init(
                 arrowIdle: .hex(0x64748B), diamondIdle: .hex(0x6B7A91),
@@ -136,6 +142,12 @@ extension EditorAccentTheme {
                 arrowIdle: .hex(0x7C7064), diamondIdle: .hex(0x7C6F5E),
                 arrowSelected: .hex(0x4F46E5), diamondSelected: .hex(0xDB2777),
                 mergePreview: .hex(0x047857), moving: .hex(0xB45309), error: .hex(0xDC2626)
+            )
+        case .lavenderFog:
+            return .init(
+                arrowIdle: .hex(0x766781), diamondIdle: .hex(0x81708D),
+                arrowSelected: .hex(0xBE185D), diamondSelected: .hex(0xC2410C),
+                mergePreview: .hex(0x0369A1), moving: .hex(0xA16207), error: .hex(0xDC2626)
             )
         case .auroraContrast:
             return .init(
@@ -166,6 +178,12 @@ extension EditorAccentTheme {
                 arrowIdle: .hex(0x716457), diamondIdle: .hex(0x796A59),
                 arrowSelected: .hex(0x4338CA), diamondSelected: .hex(0xBE185D),
                 mergePreview: .hex(0x047857), moving: .hex(0x92400E), error: .hex(0xB91C1C)
+            )
+        case .cobaltSplit:
+            return .init(
+                arrowIdle: .hex(0x91A0C4), diamondIdle: .hex(0xA6B4D4),
+                arrowSelected: .hex(0x0E7490), diamondSelected: .hex(0xC2410C),
+                mergePreview: .hex(0x047857), moving: .hex(0xA16207), error: .hex(0xDC2626)
             )
         case .amberShieldLight:
             return .init(

@@ -511,10 +511,8 @@ struct VideoCanvasControlsMenuView: View {
     private var canvasSettingsScrollContent: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: compact ? 8 : 10) {
-                // Owner O1: the resolution/fps picker is removed — the canvas now
-                // fixes automatically to the highest clip resolution and fps
-                // (see ContentViewModel.recomputeAutoCanvasResolution). Only the
-                // aspect-ratio and fit controls remain user-selectable.
+                // Canvas size stays project-owned when clips are appended.
+                // Aspect-ratio and fit controls remain user-selectable.
                 settingsSection(AppUIStrings.videoCanvasAspectSectionTitle) {
                     ForEach(VideoCanvasAspectRatioPreset.allCases) { preset in
                         if preset == .custom {

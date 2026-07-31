@@ -65,15 +65,18 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
     case orange
     case green
     case yellow
+    case violetNoir = "violet-noir"
     case arcticBlue = "arctic-blue"
     case rosePaper = "rose-paper"
     case sageStudio = "sage-studio"
     case warmSand = "warm-sand"
+    case lavenderFog = "lavender-fog"
     case auroraContrast = "aurora-contrast"
     case monoContrast = "mono-contrast"
     case roseSplit = "rose-split"
     case sageSplit = "sage-split"
     case sandSplit = "sand-split"
+    case cobaltSplit = "cobalt-split"
     // Owner (666 follow-up): eye-strain palettes. Every surface, ink and
     // accent in these two is drawn from the warm half of the wheel
     // (0-90 degrees), so the blue channel is always the smallest of the three
@@ -87,15 +90,20 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
         case split
     }
 
+    enum SplitArrangement: String, Sendable {
+        case lightUpperDarkLower
+        case darkUpperLightLower
+    }
+
     /// Presentation family shown on the settings swatch. Split palettes keep
     /// the editor light while drawing the touch and direct-control islands dark.
     var appearanceFamily: AppearanceFamily {
         switch self {
-        case .blue, .orange, .green, .yellow:
+        case .blue, .orange, .green, .yellow, .violetNoir:
             return .dark
-        case .arcticBlue, .rosePaper, .sageStudio, .warmSand:
+        case .arcticBlue, .rosePaper, .sageStudio, .warmSand, .lavenderFog:
             return .light
-        case .auroraContrast, .monoContrast, .roseSplit, .sageSplit, .sandSplit:
+        case .auroraContrast, .monoContrast, .roseSplit, .sageSplit, .sandSplit, .cobaltSplit:
             return .split
         case .amberShieldLight:
             return .light
@@ -104,10 +112,28 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
         }
     }
 
-    /// The editor surface is light for both light and split families. Split
-    /// differs in the touch-widget and direct-control surfaces resolved below.
+    var splitArrangement: SplitArrangement? {
+        switch self {
+        case .auroraContrast, .roseSplit, .sandSplit:
+            return .lightUpperDarkLower
+        case .monoContrast, .sageSplit, .cobaltSplit:
+            return .darkUpperLightLower
+        default:
+            return nil
+        }
+    }
+
+    /// Split palettes deliberately support both polarities. The upper editor
+    /// surface owns this value; the lower direct-control surface is the inverse.
     var prefersLightAppearance: Bool {
-        appearanceFamily != .dark
+        switch splitArrangement {
+        case .lightUpperDarkLower:
+            return true
+        case .darkUpperLightLower:
+            return false
+        case nil:
+            return appearanceFamily == .light
+        }
     }
 
     static let darkThemes = Self.allCases.filter { $0.appearanceFamily == .dark }
@@ -117,7 +143,7 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
     static let splitThemes = Self.allCases.filter { $0.appearanceFamily == .split }
 
     var usesDarkTouchWidgetAppearance: Bool {
-        appearanceFamily == .split
+        splitArrangement == .lightUpperDarkLower
     }
 
     /// Surface hierarchy tuned as one family. Light and split themes use a
@@ -153,6 +179,13 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
                 scroll: 0x272218, touchWidget: 0x16130C,
                 primaryInk: 0xFBF7EA, secondaryInk: 0xD6CFB8, mutedInk: 0xA99F82
             )
+        case .violetNoir:
+            return EditorThemeSurfaceDesign(
+                app: 0x171126, panel: 0x251A3A, elevated: 0x33244C,
+                recessed: 0x0F0A19, toolbar: 0x201532, topRail: 0x120B20,
+                scroll: 0x251A3A, touchWidget: 0x140C22,
+                primaryInk: 0xFAF5FF, secondaryInk: 0xD8C7E8, mutedInk: 0xAD96C2
+            )
         case .arcticBlue:
             return EditorThemeSurfaceDesign(
                 app: 0xF4F7FB, panel: 0xFBFCFE, elevated: 0xFCFDFE,
@@ -181,6 +214,13 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
                 scroll: 0xFDF9F3, touchWidget: 0xFDF9F3,
                 primaryInk: 0x241A10, secondaryInk: 0x5E4B37, mutedInk: 0x6D5943
             )
+        case .lavenderFog:
+            return EditorThemeSurfaceDesign(
+                app: 0xF6F3FB, panel: 0xFCFAFF, elevated: 0xFFFDFE,
+                recessed: 0xE9E1F2, toolbar: 0xF0EAF7, topRail: 0xEAE2F3,
+                scroll: 0xFAF7FD, touchWidget: 0xFAF7FD,
+                primaryInk: 0x241532, secondaryInk: 0x594467, mutedInk: 0x6E587A
+            )
         case .auroraContrast:
             return EditorThemeSurfaceDesign(
                 app: 0xF1F7F8, panel: 0xF9FCFC, elevated: 0xFCFEFE,
@@ -190,10 +230,10 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
             )
         case .monoContrast:
             return EditorThemeSurfaceDesign(
-                app: 0xF4F5F7, panel: 0xFBFCFD, elevated: 0xFEFEFF,
-                recessed: 0xE5E7EB, toolbar: 0xEDEFF2, topRail: 0xE7E9ED,
-                scroll: 0xFAF9F8, touchWidget: 0x181B20,
-                primaryInk: 0x111318, secondaryInk: 0x454B55, mutedInk: 0x5B626D
+                app: 0x181A1F, panel: 0x23262D, elevated: 0x30343D,
+                recessed: 0x101216, toolbar: 0x1E2127, topRail: 0x121419,
+                scroll: 0x23262D, touchWidget: 0xF5F4F1,
+                primaryInk: 0xF8F7F4, secondaryInk: 0xD0D1D3, mutedInk: 0xA3A6AC
             )
         case .roseSplit:
             return EditorThemeSurfaceDesign(
@@ -204,10 +244,10 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
             )
         case .sageSplit:
             return EditorThemeSurfaceDesign(
-                app: 0xF2F7F4, panel: 0xFAFDFA, elevated: 0xFCFDFC,
-                recessed: 0xE2ECE6, toolbar: 0xEAF2ED, topRail: 0xE4EEE8,
-                scroll: 0xF7FBF8, touchWidget: 0x102219,
-                primaryInk: 0x122119, secondaryInk: 0x40584A, mutedInk: 0x53695B
+                app: 0x102019, panel: 0x183026, elevated: 0x244235,
+                recessed: 0x09150F, toolbar: 0x14291F, topRail: 0x0B1812,
+                scroll: 0x183026, touchWidget: 0xF2F8F4,
+                primaryInk: 0xF1FAF4, secondaryInk: 0xC5DACB, mutedInk: 0x93B09D
             )
         case .sandSplit:
             return EditorThemeSurfaceDesign(
@@ -215,6 +255,13 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
                 recessed: 0xEFE4D4, toolbar: 0xF6EEE2, topRail: 0xF0E6D8,
                 scroll: 0xFDF9F3, touchWidget: 0x251A0F,
                 primaryInk: 0x241A10, secondaryInk: 0x5E4B37, mutedInk: 0x6D5943
+            )
+        case .cobaltSplit:
+            return EditorThemeSurfaceDesign(
+                app: 0x111936, panel: 0x1B2850, elevated: 0x273866,
+                recessed: 0x0A1025, toolbar: 0x172344, topRail: 0x0C132B,
+                scroll: 0x1B2850, touchWidget: 0xEEF3FF,
+                primaryInk: 0xF4F7FF, secondaryInk: 0xCBD6F2, mutedInk: 0x98A9D0
             )
         case .amberShieldLight:
             return EditorThemeSurfaceDesign(
@@ -240,6 +287,7 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
         case .orange: return Color(red: 251.0 / 255.0, green: 146.0 / 255.0, blue: 60.0 / 255.0) // #FB923C
         case .green:  return Color(red: 52.0 / 255.0, green: 211.0 / 255.0, blue: 153.0 / 255.0) // #34D399
         case .yellow: return Color(red: 251.0 / 255.0, green: 191.0 / 255.0, blue: 36.0 / 255.0) // #FBBF24
+        case .violetNoir: return Color(red: 192.0 / 255.0, green: 132.0 / 255.0, blue: 252.0 / 255.0) // #C084FC
         // Light-appearance themes are always white mode (`whiteModeEnabled ==
         // prefersLightAppearance`), so their accents are white-mode values and
         // must clear 3:1 against the light panel/recessed surfaces. Hue family
@@ -248,11 +296,13 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
         case .rosePaper: return Color(red: 190.0 / 255.0, green: 24.0 / 255.0, blue: 93.0 / 255.0) // #BE185D
         case .roseSplit: return Color(red: 157.0 / 255.0, green: 23.0 / 255.0, blue: 77.0 / 255.0) // #9D174D
         case .sageStudio: return Color(red: 4.0 / 255.0, green: 120.0 / 255.0, blue: 87.0 / 255.0) // #047857
-        case .sageSplit: return Color(red: 6.0 / 255.0, green: 95.0 / 255.0, blue: 70.0 / 255.0) // #065F46
+        case .sageSplit: return Color(red: 22.0 / 255.0, green: 101.0 / 255.0, blue: 52.0 / 255.0) // #166534
         case .warmSand: return Color(red: 180.0 / 255.0, green: 83.0 / 255.0, blue: 9.0 / 255.0) // #B45309
+        case .lavenderFog: return Color(red: 109.0 / 255.0, green: 40.0 / 255.0, blue: 217.0 / 255.0) // #6D28D9
         case .sandSplit: return Color(red: 146.0 / 255.0, green: 64.0 / 255.0, blue: 14.0 / 255.0) // #92400E
         case .auroraContrast: return Color(red: 14.0 / 255.0, green: 116.0 / 255.0, blue: 144.0 / 255.0) // #0E7490
-        case .monoContrast: return Color(red: 51.0 / 255.0, green: 65.0 / 255.0, blue: 85.0 / 255.0) // #334155
+        case .monoContrast: return Color(red: 15.0 / 255.0, green: 107.0 / 255.0, blue: 115.0 / 255.0) // #0F6B73
+        case .cobaltSplit: return Color(red: 67.0 / 255.0, green: 56.0 / 255.0, blue: 202.0 / 255.0) // #4338CA
         case .amberShieldLight: return Color(red: 154.0 / 255.0, green: 52.0 / 255.0, blue: 18.0 / 255.0) // #9A3412
         case .amberShieldDark: return Color(red: 240.0 / 255.0, green: 168.0 / 255.0, blue: 104.0 / 255.0) // #F0A868
         }
@@ -270,14 +320,17 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
         case .orange: return Color(red: 125.0 / 255.0, green: 207.0 / 255.0, blue: 255.0 / 255.0) // #7DCFFF sky
         case .green:  return Color(red: 187.0 / 255.0, green: 154.0 / 255.0, blue: 247.0 / 255.0) // #BB9AF7 violet
         case .yellow: return Color(red: 122.0 / 255.0, green: 162.0 / 255.0, blue: 247.0 / 255.0) // #7AA2F7 blue
+        case .violetNoir: return Color(red: 163.0 / 255.0, green: 230.0 / 255.0, blue: 53.0 / 255.0) // #A3E635
         case .auroraContrast: return Color(red: 180.0 / 255.0, green: 83.0 / 255.0, blue: 9.0 / 255.0) // #B45309
         // Split/surface themes render global chrome on light panels, so their
         // amber is darkened to clear the 3:1 graphic bar.
         case .arcticBlue: return Color(red: 180.0 / 255.0, green: 83.0 / 255.0, blue: 9.0 / 255.0) // #B45309
+        case .lavenderFog: return Color(red: 4.0 / 255.0, green: 120.0 / 255.0, blue: 87.0 / 255.0) // #047857
         case .rosePaper, .roseSplit: return Color(red: 37.0 / 255.0, green: 99.0 / 255.0, blue: 235.0 / 255.0) // #2563EB
         case .sageStudio, .sageSplit: return Color(red: 124.0 / 255.0, green: 58.0 / 255.0, blue: 237.0 / 255.0) // #7C3AED
         case .warmSand, .sandSplit: return Color(red: 79.0 / 255.0, green: 70.0 / 255.0, blue: 229.0 / 255.0) // #4F46E5
         case .monoContrast: return Color(red: 180.0 / 255.0, green: 83.0 / 255.0, blue: 9.0 / 255.0) // #B45309
+        case .cobaltSplit: return Color(red: 180.0 / 255.0, green: 83.0 / 255.0, blue: 9.0 / 255.0) // #B45309
         case .amberShieldLight: return Color(red: 107.0 / 255.0, green: 107.0 / 255.0, blue: 8.0 / 255.0) // #6B6B08
         case .amberShieldDark: return Color(red: 217.0 / 255.0, green: 206.0 / 255.0, blue: 106.0 / 255.0) // #D9CE6A
         }
@@ -291,6 +344,7 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
         // Drives `inactiveWaveformAccent`, which renders on the recessed
         // (darkest light) surface, so the light themes need >= 3:1 there.
         case .arcticBlue: return Color(red: 15.0 / 255.0, green: 118.0 / 255.0, blue: 110.0 / 255.0) // #0F766E
+        case .lavenderFog: return Color(red: 3.0 / 255.0, green: 105.0 / 255.0, blue: 161.0 / 255.0) // #0369A1
         case .rosePaper: return Color(red: 147.0 / 255.0, green: 51.0 / 255.0, blue: 234.0 / 255.0)
         case .roseSplit: return Color(red: 126.0 / 255.0, green: 34.0 / 255.0, blue: 206.0 / 255.0)
         case .sageStudio: return Color(red: 15.0 / 255.0, green: 118.0 / 255.0, blue: 110.0 / 255.0)
@@ -299,9 +353,10 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
         case .sandSplit: return Color(red: 67.0 / 255.0, green: 56.0 / 255.0, blue: 202.0 / 255.0) // #4338CA
         case .auroraContrast: return Color(red: 29.0 / 255.0, green: 78.0 / 255.0, blue: 216.0 / 255.0)
         case .monoContrast: return Color(red: 55.0 / 255.0, green: 65.0 / 255.0, blue: 81.0 / 255.0)
+        case .cobaltSplit: return Color(red: 14.0 / 255.0, green: 116.0 / 255.0, blue: 144.0 / 255.0) // #0E7490
         case .amberShieldLight: return Color(red: 77.0 / 255.0, green: 124.0 / 255.0, blue: 15.0 / 255.0) // #4D7C0F
         case .amberShieldDark: return Color(red: 168.0 / 255.0, green: 195.0 / 255.0, blue: 106.0 / 255.0) // #A8C36A
-        case .orange, .green, .yellow: return darkAccent
+        case .orange, .green, .yellow, .violetNoir: return darkAccent
         }
     }
 
@@ -312,12 +367,15 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
         case .orange: return Color(red: 247.0 / 255.0, green: 118.0 / 255.0, blue: 142.0 / 255.0) // #F7768E rose
         case .green:  return Color(red: 115.0 / 255.0, green: 218.0 / 255.0, blue: 202.0 / 255.0) // #73DACA aqua
         case .yellow: return Color(red: 255.0 / 255.0, green: 158.0 / 255.0, blue: 100.0 / 255.0) // #FF9E64 orange
+        case .violetNoir: return Color(red: 34.0 / 255.0, green: 211.0 / 255.0, blue: 238.0 / 255.0) // #22D3EE
         case .arcticBlue: return Color(red: 124.0 / 255.0, green: 58.0 / 255.0, blue: 237.0 / 255.0)
+        case .lavenderFog: return Color(red: 190.0 / 255.0, green: 24.0 / 255.0, blue: 93.0 / 255.0) // #BE185D
         case .rosePaper, .roseSplit: return Color(red: 109.0 / 255.0, green: 40.0 / 255.0, blue: 217.0 / 255.0)
         case .sageStudio, .sageSplit: return Color(red: 2.0 / 255.0, green: 132.0 / 255.0, blue: 199.0 / 255.0)
         case .warmSand, .sandSplit: return Color(red: 147.0 / 255.0, green: 51.0 / 255.0, blue: 234.0 / 255.0)
         case .auroraContrast: return Color(red: 126.0 / 255.0, green: 34.0 / 255.0, blue: 206.0 / 255.0)
         case .monoContrast: return Color(red: 107.0 / 255.0, green: 33.0 / 255.0, blue: 168.0 / 255.0)
+        case .cobaltSplit: return Color(red: 190.0 / 255.0, green: 24.0 / 255.0, blue: 93.0 / 255.0) // #BE185D
         case .amberShieldLight: return Color(red: 133.0 / 255.0, green: 77.0 / 255.0, blue: 14.0 / 255.0) // #854D0E
         case .amberShieldDark: return Color(red: 224.0 / 255.0, green: 160.0 / 255.0, blue: 90.0 / 255.0) // #E0A05A
         }
@@ -330,13 +388,15 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
         case .orange: return Color(red: 115.0 / 255.0, green: 218.0 / 255.0, blue: 202.0 / 255.0) // #73DACA
         case .green:  return Color(red: 125.0 / 255.0, green: 207.0 / 255.0, blue: 255.0 / 255.0) // #7DCFFF
         case .yellow: return Color(red: 42.0 / 255.0, green: 195.0 / 255.0, blue: 222.0 / 255.0) // #2AC3DE
+        case .violetNoir: return Color(red: 103.0 / 255.0, green: 232.0 / 255.0, blue: 249.0 / 255.0) // #67E8F9
         // Also drives `recognizedVoiceInputTextAccent`, which is TEXT, so the
         // light themes are held to 4.5:1 rather than the 3:1 graphic bar.
-        case .arcticBlue, .rosePaper, .roseSplit: return Color(red: 3.0 / 255.0, green: 105.0 / 255.0, blue: 161.0 / 255.0) // #0369A1
+        case .arcticBlue, .rosePaper, .roseSplit, .lavenderFog: return Color(red: 3.0 / 255.0, green: 105.0 / 255.0, blue: 161.0 / 255.0) // #0369A1
         case .sageStudio, .sageSplit: return Color(red: 3.0 / 255.0, green: 105.0 / 255.0, blue: 161.0 / 255.0)
         case .warmSand, .sandSplit: return Color(red: 12.0 / 255.0, green: 107.0 / 255.0, blue: 130.0 / 255.0) // #0C6B82
         case .auroraContrast: return Color(red: 15.0 / 255.0, green: 118.0 / 255.0, blue: 110.0 / 255.0)
         case .monoContrast: return Color(red: 3.0 / 255.0, green: 105.0 / 255.0, blue: 161.0 / 255.0)
+        case .cobaltSplit: return Color(red: 15.0 / 255.0, green: 118.0 / 255.0, blue: 110.0 / 255.0) // #0F766E
         case .amberShieldLight: return Color(red: 122.0 / 255.0, green: 92.0 / 255.0, blue: 8.0 / 255.0) // #7A5C08
         case .amberShieldDark: return Color(red: 215.0 / 255.0, green: 192.0 / 255.0, blue: 119.0 / 255.0) // #D7C077
         }
@@ -349,12 +409,15 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
         case .orange: return Color(red: 115.0 / 255.0, green: 218.0 / 255.0, blue: 202.0 / 255.0)
         case .green:  return Color(red: 187.0 / 255.0, green: 154.0 / 255.0, blue: 247.0 / 255.0)
         case .yellow: return Color(red: 255.0 / 255.0, green: 158.0 / 255.0, blue: 100.0 / 255.0)
+        case .violetNoir: return Color(red: 244.0 / 255.0, green: 114.0 / 255.0, blue: 182.0 / 255.0) // #F472B6
         case .arcticBlue: return Color(red: 219.0 / 255.0, green: 39.0 / 255.0, blue: 119.0 / 255.0)
+        case .lavenderFog: return Color(red: 8.0 / 255.0, green: 145.0 / 255.0, blue: 178.0 / 255.0) // #0891B2
         case .rosePaper, .roseSplit: return Color(red: 190.0 / 255.0, green: 18.0 / 255.0, blue: 60.0 / 255.0)
         case .sageStudio, .sageSplit: return Color(red: 192.0 / 255.0, green: 38.0 / 255.0, blue: 211.0 / 255.0)
         case .warmSand, .sandSplit: return Color(red: 219.0 / 255.0, green: 39.0 / 255.0, blue: 119.0 / 255.0)
         case .auroraContrast: return Color(red: 190.0 / 255.0, green: 24.0 / 255.0, blue: 93.0 / 255.0)
         case .monoContrast: return Color(red: 190.0 / 255.0, green: 18.0 / 255.0, blue: 60.0 / 255.0)
+        case .cobaltSplit: return Color(red: 194.0 / 255.0, green: 65.0 / 255.0, blue: 12.0 / 255.0) // #C2410C
         case .amberShieldLight: return Color(red: 122.0 / 255.0, green: 31.0 / 255.0, blue: 18.0 / 255.0) // #7A1F12
         case .amberShieldDark: return Color(red: 232.0 / 255.0, green: 138.0 / 255.0, blue: 106.0 / 255.0) // #E88A6A
         }
@@ -367,9 +430,11 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
         case .orange: return Color(red: 247.0 / 255.0, green: 118.0 / 255.0, blue: 142.0 / 255.0)
         case .green:  return Color(red: 255.0 / 255.0, green: 122.0 / 255.0, blue: 110.0 / 255.0)
         case .yellow: return Color(red: 214.0 / 255.0, green: 101.0 / 255.0, blue: 120.0 / 255.0)
-        case .arcticBlue, .rosePaper, .roseSplit, .sageStudio, .sageSplit, .warmSand, .sandSplit: return Color(red: 220.0 / 255.0, green: 38.0 / 255.0, blue: 38.0 / 255.0)
+        case .violetNoir: return Color(red: 251.0 / 255.0, green: 113.0 / 255.0, blue: 133.0 / 255.0) // #FB7185
+        case .arcticBlue, .rosePaper, .roseSplit, .sageStudio, .sageSplit, .warmSand, .sandSplit, .lavenderFog: return Color(red: 220.0 / 255.0, green: 38.0 / 255.0, blue: 38.0 / 255.0)
         case .auroraContrast: return Color(red: 185.0 / 255.0, green: 28.0 / 255.0, blue: 28.0 / 255.0)
         case .monoContrast: return Color(red: 185.0 / 255.0, green: 28.0 / 255.0, blue: 28.0 / 255.0)
+        case .cobaltSplit: return Color(red: 220.0 / 255.0, green: 38.0 / 255.0, blue: 38.0 / 255.0)
         case .amberShieldLight: return Color(red: 185.0 / 255.0, green: 28.0 / 255.0, blue: 24.0 / 255.0) // #B91C18
         case .amberShieldDark: return Color(red: 240.0 / 255.0, green: 138.0 / 255.0, blue: 106.0 / 255.0) // #F08A6A
         }
@@ -382,14 +447,17 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
         case .orange: return Color(red: 247.0 / 255.0, green: 118.0 / 255.0, blue: 142.0 / 255.0)
         case .green:  return Color(red: 255.0 / 255.0, green: 158.0 / 255.0, blue: 100.0 / 255.0)
         case .yellow: return Color(red: 187.0 / 255.0, green: 86.0 / 255.0, blue: 143.0 / 255.0)
+        case .violetNoir: return Color(red: 251.0 / 255.0, green: 146.0 / 255.0, blue: 60.0 / 255.0) // #FB923C
         // Drives the transport stop/pause glyph, so the light themes need the
         // 3:1 graphic bar on both panel and app surfaces.
         case .arcticBlue: return Color(red: 194.0 / 255.0, green: 65.0 / 255.0, blue: 12.0 / 255.0) // #C2410C
+        case .lavenderFog: return Color(red: 194.0 / 255.0, green: 65.0 / 255.0, blue: 12.0 / 255.0) // #C2410C
         case .rosePaper, .roseSplit: return Color(red: 194.0 / 255.0, green: 65.0 / 255.0, blue: 12.0 / 255.0) // #C2410C
         case .sageStudio, .sageSplit: return Color(red: 194.0 / 255.0, green: 65.0 / 255.0, blue: 12.0 / 255.0) // #C2410C
         case .warmSand, .sandSplit: return Color(red: 194.0 / 255.0, green: 65.0 / 255.0, blue: 12.0 / 255.0)
         case .auroraContrast: return Color(red: 194.0 / 255.0, green: 65.0 / 255.0, blue: 12.0 / 255.0)
         case .monoContrast: return Color(red: 194.0 / 255.0, green: 65.0 / 255.0, blue: 12.0 / 255.0)
+        case .cobaltSplit: return Color(red: 194.0 / 255.0, green: 65.0 / 255.0, blue: 12.0 / 255.0)
         case .amberShieldLight: return Color(red: 194.0 / 255.0, green: 65.0 / 255.0, blue: 12.0 / 255.0) // #C2410C
         case .amberShieldDark: return Color(red: 240.0 / 255.0, green: 160.0 / 255.0, blue: 90.0 / 255.0) // #F0A05A
         }
@@ -402,12 +470,15 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
         case .orange: return Color(red: 224.0 / 255.0, green: 175.0 / 255.0, blue: 104.0 / 255.0)
         case .green:  return Color(red: 255.0 / 255.0, green: 196.0 / 255.0, blue: 104.0 / 255.0)
         case .yellow: return Color(red: 255.0 / 255.0, green: 202.0 / 255.0, blue: 113.0 / 255.0)
+        case .violetNoir: return Color(red: 253.0 / 255.0, green: 224.0 / 255.0, blue: 71.0 / 255.0) // #FDE047
         case .arcticBlue: return Color(red: 180.0 / 255.0, green: 83.0 / 255.0, blue: 9.0 / 255.0)
+        case .lavenderFog: return Color(red: 161.0 / 255.0, green: 98.0 / 255.0, blue: 7.0 / 255.0) // #A16207
         case .rosePaper, .roseSplit: return Color(red: 161.0 / 255.0, green: 98.0 / 255.0, blue: 7.0 / 255.0) // #A16207
         case .sageStudio, .sageSplit: return Color(red: 161.0 / 255.0, green: 98.0 / 255.0, blue: 7.0 / 255.0)
         case .warmSand, .sandSplit: return Color(red: 146.0 / 255.0, green: 64.0 / 255.0, blue: 14.0 / 255.0)
         case .auroraContrast: return Color(red: 161.0 / 255.0, green: 98.0 / 255.0, blue: 7.0 / 255.0)
         case .monoContrast: return Color(red: 146.0 / 255.0, green: 64.0 / 255.0, blue: 14.0 / 255.0)
+        case .cobaltSplit: return Color(red: 161.0 / 255.0, green: 98.0 / 255.0, blue: 7.0 / 255.0) // #A16207
         case .amberShieldLight: return Color(red: 161.0 / 255.0, green: 98.0 / 255.0, blue: 7.0 / 255.0) // #A16207
         case .amberShieldDark: return Color(red: 232.0 / 255.0, green: 192.0 / 255.0, blue: 106.0 / 255.0) // #E8C06A
         }
@@ -435,12 +506,15 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
         case .orange: return Color(red: 187.0 / 255.0, green: 154.0 / 255.0, blue: 247.0 / 255.0)
         case .green:  return Color(red: 125.0 / 255.0, green: 207.0 / 255.0, blue: 255.0 / 255.0)
         case .yellow: return Color(red: 115.0 / 255.0, green: 218.0 / 255.0, blue: 202.0 / 255.0)
+        case .violetNoir: return Color(red: 45.0 / 255.0, green: 212.0 / 255.0, blue: 191.0 / 255.0) // #2DD4BF
         case .arcticBlue: return Color(red: 124.0 / 255.0, green: 58.0 / 255.0, blue: 237.0 / 255.0)
+        case .lavenderFog: return Color(red: 190.0 / 255.0, green: 24.0 / 255.0, blue: 93.0 / 255.0) // #BE185D
         case .rosePaper, .roseSplit: return Color(red: 147.0 / 255.0, green: 51.0 / 255.0, blue: 234.0 / 255.0)
         case .sageStudio, .sageSplit: return Color(red: 109.0 / 255.0, green: 40.0 / 255.0, blue: 217.0 / 255.0)
         case .warmSand, .sandSplit: return Color(red: 124.0 / 255.0, green: 58.0 / 255.0, blue: 237.0 / 255.0)
         case .auroraContrast: return Color(red: 126.0 / 255.0, green: 34.0 / 255.0, blue: 206.0 / 255.0)
         case .monoContrast: return Color(red: 91.0 / 255.0, green: 33.0 / 255.0, blue: 182.0 / 255.0)
+        case .cobaltSplit: return Color(red: 190.0 / 255.0, green: 24.0 / 255.0, blue: 93.0 / 255.0) // #BE185D
         case .amberShieldLight: return Color(red: 92.0 / 255.0, green: 111.0 / 255.0, blue: 12.0 / 255.0) // #5C6F0C
         case .amberShieldDark: return Color(red: 200.0 / 255.0, green: 206.0 / 255.0, blue: 114.0 / 255.0) // #C8CE72
         }
@@ -453,12 +527,15 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
         case .orange: return Color(red: 125.0 / 255.0, green: 207.0 / 255.0, blue: 255.0 / 255.0)
         case .green:  return Color(red: 115.0 / 255.0, green: 218.0 / 255.0, blue: 202.0 / 255.0)
         case .yellow: return Color(red: 42.0 / 255.0, green: 195.0 / 255.0, blue: 222.0 / 255.0)
+        case .violetNoir: return Color(red: 74.0 / 255.0, green: 222.0 / 255.0, blue: 128.0 / 255.0) // #4ADE80
         case .arcticBlue: return Color(red: 5.0 / 255.0, green: 150.0 / 255.0, blue: 105.0 / 255.0)
+        case .lavenderFog: return Color(red: 3.0 / 255.0, green: 105.0 / 255.0, blue: 161.0 / 255.0) // #0369A1
         case .rosePaper, .roseSplit: return Color(red: 13.0 / 255.0, green: 148.0 / 255.0, blue: 136.0 / 255.0)
         case .sageStudio, .sageSplit: return Color(red: 8.0 / 255.0, green: 145.0 / 255.0, blue: 178.0 / 255.0)
         case .warmSand, .sandSplit: return Color(red: 5.0 / 255.0, green: 150.0 / 255.0, blue: 105.0 / 255.0)
         case .auroraContrast: return Color(red: 4.0 / 255.0, green: 120.0 / 255.0, blue: 87.0 / 255.0)
         case .monoContrast: return Color(red: 4.0 / 255.0, green: 120.0 / 255.0, blue: 87.0 / 255.0)
+        case .cobaltSplit: return Color(red: 4.0 / 255.0, green: 120.0 / 255.0, blue: 87.0 / 255.0)
         case .amberShieldLight: return Color(red: 63.0 / 255.0, green: 98.0 / 255.0, blue: 18.0 / 255.0) // #3F6212
         case .amberShieldDark: return Color(red: 168.0 / 255.0, green: 206.0 / 255.0, blue: 122.0 / 255.0) // #A8CE7A
         }
@@ -466,7 +543,7 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
 
     /// Three-token preview used by the settings swatch.
     var previewColors: [Color] {
-        if usesDarkTouchWidgetAppearance {
+        if appearanceFamily == .split {
             return [surfaceDesign.panel, surfaceDesign.touchWidget, darkAccent]
         }
         return [surfaceDesign.app, surfaceDesign.panel, darkAccent]
@@ -755,7 +832,10 @@ struct EditorChromePalette {
     }
 
     var accentOnPrimary: Color {
-        isWhiteModeEnabled ? Color.white : Color.black
+        if accentTheme.splitArrangement == .darkUpperLightLower {
+            return Color.white
+        }
+        return isWhiteModeEnabled ? Color.white : Color.black
     }
 
     var accentPrimarySoftFill: Color {
@@ -802,8 +882,8 @@ struct EditorChromePalette {
     }
 
     var accentTrackpadTouchFill: Color {
-        if accentTheme.usesDarkTouchWidgetAppearance {
-            return accentPrimary.opacity(0.34)
+        if accentTheme.appearanceFamily == .split {
+            return accentPrimary.opacity(accentTheme.usesDarkTouchWidgetAppearance ? 0.34 : 0.16)
         }
         return isWhiteModeEnabled
             ? accentPrimary.opacity(0.16)
@@ -811,7 +891,7 @@ struct EditorChromePalette {
     }
 
     var accentTrackpadTouchStroke: Color {
-        if accentTheme.usesDarkTouchWidgetAppearance {
+        if accentTheme.appearanceFamily == .split {
             return accentPrimary.opacity(0.98)
         }
         return isWhiteModeEnabled
@@ -823,43 +903,65 @@ struct EditorChromePalette {
     /// stays light while this one interaction surface stays dark.
     var touchWidgetBase: Color { surfaceDesign.touchWidget }
 
-    /// Split mode keeps the editing canvas light, but every direct manipulation
-    /// control island shares the dark touch-widget material: bottom menu,
-    /// transport, zoom and special-button cards.
-    var usesDarkControlAppearance: Bool {
+    var hasSplitControlAppearance: Bool {
         accentTheme.appearanceFamily == .split
     }
 
+    /// True only for the three light-upper/dark-lower split palettes. Reverse
+    /// split palettes share the same direct-control routing with light ink.
+    var usesDarkControlAppearance: Bool {
+        accentTheme.usesDarkTouchWidgetAppearance
+    }
+
+    var usesLightControlAppearance: Bool {
+        hasSplitControlAppearance ? !usesDarkControlAppearance : isWhiteModeEnabled
+    }
+
     var bottomMenuBackground: Color {
-        usesDarkControlAppearance ? touchWidgetBase : panelBackground
+        hasSplitControlAppearance ? touchWidgetBase : panelBackground
     }
 
     var controlIslandBackground: Color {
-        usesDarkControlAppearance ? touchWidgetBase : toolbarBackground
+        hasSplitControlAppearance ? touchWidgetBase : toolbarBackground
     }
 
     var controlIslandPrimaryText: Color {
-        usesDarkControlAppearance ? Color.white.opacity(0.96) : primaryText
+        guard hasSplitControlAppearance else { return primaryText }
+        return usesDarkControlAppearance
+            ? Color.white.opacity(0.96)
+            : Color(red: 0.08, green: 0.11, blue: 0.18).opacity(0.96)
     }
 
     var controlIslandMutedText: Color {
-        usesDarkControlAppearance ? Color.white.opacity(0.42) : mutedText
+        guard hasSplitControlAppearance else { return mutedText }
+        return usesDarkControlAppearance
+            ? Color.white.opacity(0.42)
+            : Color.black.opacity(0.52)
     }
 
     var controlIslandDivider: Color {
-        usesDarkControlAppearance ? Color.white.opacity(0.16) : divider
+        guard hasSplitControlAppearance else { return divider }
+        return usesDarkControlAppearance
+            ? Color.white.opacity(0.16)
+            : Color.black.opacity(0.16)
     }
 
     var controlIslandSubtleFill: Color {
-        usesDarkControlAppearance ? Color.white.opacity(0.06) : subtleControlFill
+        guard hasSplitControlAppearance else { return subtleControlFill }
+        return usesDarkControlAppearance
+            ? Color.white.opacity(0.06)
+            : Color.black.opacity(0.05)
     }
 
     var controlIslandSubtleStroke: Color {
-        usesDarkControlAppearance ? Color.white.opacity(0.18) : subtleControlStroke
+        guard hasSplitControlAppearance else { return subtleControlStroke }
+        return usesDarkControlAppearance
+            ? Color.white.opacity(0.18)
+            : Color.black.opacity(0.18)
     }
 
     var controlIslandSelectedFill: Color {
-        usesDarkControlAppearance ? accentPrimary.opacity(0.22) : selectedControlFill
+        hasSplitControlAppearance ? accentPrimary.opacity(0.18) : selectedControlFill
     }
 
     /// Owner (667): "스크롤 배경은 터치패드 배경으로 전부 변경" — every
@@ -890,8 +992,10 @@ struct EditorChromePalette {
     }
 
     var touchWidgetBorder: Color {
-        if accentTheme.usesDarkTouchWidgetAppearance {
-            return Color.white.opacity(0.48)
+        if accentTheme.appearanceFamily == .split {
+            return accentTheme.usesDarkTouchWidgetAppearance
+                ? Color.white.opacity(0.48)
+                : Color.black.opacity(0.48)
         }
         return isWhiteModeEnabled
             ? border
@@ -899,8 +1003,10 @@ struct EditorChromePalette {
     }
 
     var trackpadDot: Color {
-        if accentTheme.usesDarkTouchWidgetAppearance {
-            return Color(white: 0.82, opacity: 0.20)
+        if accentTheme.appearanceFamily == .split {
+            return accentTheme.usesDarkTouchWidgetAppearance
+                ? Color(white: 0.82, opacity: 0.20)
+                : Color(white: 0.26, opacity: 0.26)
         }
         return isWhiteModeEnabled
             ? Color(white: 0.34, opacity: 0.36)

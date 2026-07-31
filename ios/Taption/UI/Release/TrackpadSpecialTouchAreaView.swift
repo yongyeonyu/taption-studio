@@ -17,7 +17,7 @@ struct SegmentToolButtonStyle: ButtonStyle {
         let resolvedBorderColor = borderColor
             ?? editorInterfaceSettings.palette.controlIslandSubtleStroke
         configuration.label
-            .foregroundStyle(accentColor.opacity(editorInterfaceSettings.whiteModeEnabled ? 0.88 : 0.96))
+            .foregroundStyle(accentColor.opacity(editorInterfaceSettings.palette.usesLightControlAppearance ? 0.88 : 0.96))
             .frame(width: size, height: size)
             .background(
                 isPressed
@@ -95,7 +95,7 @@ struct SegmentToolButton: View {
         if editorInterfaceSettings.palette.usesDarkControlAppearance {
             return editorInterfaceSettings.palette.controlIslandPrimaryText
         }
-        return editorInterfaceSettings.whiteModeEnabled
+        return editorInterfaceSettings.palette.usesLightControlAppearance
             ? editorInterfaceSettings.palette.accentPrimary
             : editorInterfaceSettings.palette.infoAccentColor
     }

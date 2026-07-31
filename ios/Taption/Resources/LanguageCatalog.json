@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "signature": "d77853544bb5f93d8d46e9b4",
+  "signature": "8b23fc049182f6e45f95efc8",
   "languageFields": [
     "eng",
     "kor",
@@ -10630,6 +10630,48 @@
       "screen": "settings"
     },
     {
+      "variable": "settingsAccentThemeVioletNoirTitle",
+      "source": "Violet Noir",
+      "eng": "Violet Noir",
+      "kor": "바이올렛 누아르",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "screen": "settings"
+    },
+    {
+      "variable": "settingsAccentThemeLavenderFogTitle",
+      "source": "Lavender Fog",
+      "eng": "Lavender Fog",
+      "kor": "라벤더 포그",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "screen": "settings"
+    },
+    {
+      "variable": "settingsAccentThemeCobaltSplitTitle",
+      "source": "Cobalt Split",
+      "eng": "Cobalt Split",
+      "kor": "코발트 반반",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "screen": "settings"
+    },
+    {
       "variable": "derived_speakeravatarlibrary_231_eea53b2b",
       "source": "The selected file is not a supported image.",
       "eng": "The selected file is not a supported image.",
@@ -17048,21 +17090,6 @@
       "por": "N/A",
       "hin": "N/A",
       "zho": "N/A",
-      "screen": "video"
-    },
-    {
-      "variable": "videoCanvasAutoResolutionMessage",
-      "source": "Canvas set to {value1}×{value2} · {value3}fps (highest clip).",
-      "eng": "Canvas set to {value1}×{value2} · {value3}fps (highest clip).",
-      "kor": "캔버스를 {value1}×{value2} · {value3}fps로 설정했습니다(가장 높은 클립 기준).",
-      "jpn": "N/A",
-      "spa": "N/A",
-      "fra": "N/A",
-      "deu": "N/A",
-      "por": "N/A",
-      "hin": "N/A",
-      "zho": "N/A",
-      "template": true,
       "screen": "video"
     },
     {

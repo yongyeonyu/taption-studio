@@ -117,8 +117,8 @@ extension ContentViewModel {
         selectedNLEClipID = result.focusedClipID
         registerNLETimelineEdit(before: editSnapshotBefore, beforeSubtitles: subtitlesBefore)
         refreshNLETimelineUnsavedChanges()
-        // Owner O1: re-derive the canvas from the remaining highest clip.
-        recomputeAutoCanvasResolution(source: "clip_delete", postsStatus: true)
+        // Removing a clip keeps the established project canvas as well.
+        refreshTimelinePrimaryFPS(source: "clip_delete")
         refreshNLETimelinePresentation(
             focusFrame: result.focusFrame,
             sourceName: result.focusedClipID.flatMap { id in

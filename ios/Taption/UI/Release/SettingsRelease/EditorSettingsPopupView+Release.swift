@@ -117,13 +117,11 @@ extension EditorSettingsPopupView {
             Button {
                 onChange(settings.updatingAccentTheme(theme))
             } label: {
-                ZStack(alignment: .trailing) {
-                    RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .fill(preview[0])
-
-                    Rectangle()
-                        .fill(preview[1])
-                        .frame(width: 15)
+                ZStack {
+                    VStack(spacing: 0) {
+                        Rectangle().fill(preview[0])
+                        Rectangle().fill(preview[1])
+                    }
 
                     Circle()
                         .fill(preview[2])
@@ -199,15 +197,18 @@ extension EditorSettingsPopupView {
         case .orange: return AppUIStrings.settingsAccentThemeOrangeTitle
         case .green: return AppUIStrings.settingsAccentThemeGreenTitle
         case .yellow: return AppUIStrings.settingsAccentThemeYellowTitle
+        case .violetNoir: return AppUIStrings.settingsAccentThemeVioletNoirTitle
         case .arcticBlue: return AppUIStrings.settingsAccentThemeArcticBlueTitle
         case .rosePaper: return AppUIStrings.settingsAccentThemeRosePaperTitle
         case .sageStudio: return AppUIStrings.settingsAccentThemeSageStudioTitle
         case .warmSand: return AppUIStrings.settingsAccentThemeWarmSandTitle
+        case .lavenderFog: return AppUIStrings.settingsAccentThemeLavenderFogTitle
         case .auroraContrast: return AppUIStrings.settingsAccentThemeAuroraContrastTitle
         case .monoContrast: return AppUIStrings.settingsAccentThemeMonoContrastTitle
         case .roseSplit: return AppUIStrings.settingsAccentThemeRoseSplitTitle
         case .sageSplit: return AppUIStrings.settingsAccentThemeSageSplitTitle
         case .sandSplit: return AppUIStrings.settingsAccentThemeSandSplitTitle
+        case .cobaltSplit: return AppUIStrings.settingsAccentThemeCobaltSplitTitle
         case .amberShieldLight: return AppUIStrings.settingsAccentThemeAmberShieldLightTitle
         case .amberShieldDark: return AppUIStrings.settingsAccentThemeAmberShieldDarkTitle
         }

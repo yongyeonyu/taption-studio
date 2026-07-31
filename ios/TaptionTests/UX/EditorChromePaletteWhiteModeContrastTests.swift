@@ -552,12 +552,15 @@ struct EditorChromePaletteWhiteModeContrastTests {
     }
 
     @Test func lowBlueAndSplitThemePersistenceValuesStayMigrationSafe() {
-        #expect(EditorAccentTheme.allCases.count == 15)
+        #expect(EditorAccentTheme.allCases.count == 18)
+        #expect(EditorAccentTheme(rawValue: "violet-noir") == .violetNoir)
+        #expect(EditorAccentTheme(rawValue: "lavender-fog") == .lavenderFog)
         #expect(EditorAccentTheme(rawValue: "amber-shield-light") == .amberShieldLight)
         #expect(EditorAccentTheme(rawValue: "amber-shield-dark") == .amberShieldDark)
         #expect(EditorAccentTheme(rawValue: "rose-split") == .roseSplit)
         #expect(EditorAccentTheme(rawValue: "sage-split") == .sageSplit)
         #expect(EditorAccentTheme(rawValue: "sand-split") == .sandSplit)
+        #expect(EditorAccentTheme(rawValue: "cobalt-split") == .cobaltSplit)
     }
 
     // MARK: - Owner (667): the "ㄴ" layout handles
@@ -773,7 +776,7 @@ struct EditorChromePaletteWhiteModeContrastTests {
         #expect(ContrastMath.hexString(Self.palette(.arcticBlue).touchWidgetBase) == "#F8FAFD")
 
         // The warm themes are warm here too...
-        for theme in [EditorAccentTheme.warmSand, .monoContrast, .amberShieldLight] {
+        for theme in [EditorAccentTheme.warmSand, .amberShieldLight] {
             let palette = Self.palette(theme)
             let c = ContrastMath.components(
                 palette.scrollSurface(replacingDark: .clear)
@@ -783,6 +786,11 @@ struct EditorChromePaletteWhiteModeContrastTests {
                 "\(theme.rawValue) scroll surface is cool: \(ContrastMath.hexString(palette.touchWidgetBase))"
             )
         }
+
+        // Mono Contrast is the inverse split: its upper editor remains dark,
+        // while the lower control/trackpad material is a warm porcelain.
+        let monoTouch = ContrastMath.components(Self.palette(.monoContrast).touchWidgetBase)
+        #expect(monoTouch.blue < monoTouch.red)
 
         // ...and the low-blue light theme satisfies its own numeric contract on
         // it. (The dark half of that pair is excluded by construction: its

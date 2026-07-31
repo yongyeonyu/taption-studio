@@ -1302,6 +1302,12 @@
 "Sage Split" = "세이지 반반";
 "settingsAccentThemeSandSplitTitle" = "샌드 반반";
 "Sand Split" = "샌드 반반";
+"settingsAccentThemeVioletNoirTitle" = "바이올렛 누아르";
+"Violet Noir" = "바이올렛 누아르";
+"settingsAccentThemeLavenderFogTitle" = "라벤더 포그";
+"Lavender Fog" = "라벤더 포그";
+"settingsAccentThemeCobaltSplitTitle" = "코발트 반반";
+"Cobalt Split" = "코발트 반반";
 
 /* Screen: subtitle_style */
 "styleMenuTitle" = "자막";
@@ -2030,8 +2036,6 @@
 "Source Aspect" = "원본 비율";
 "videoCanvasAspectWidthTitle" = "비율 W";
 "Aspect W" = "비율 W";
-"videoCanvasAutoResolutionMessage" = "캔버스를 {value1}×{value2} · {value3}fps로 설정했습니다(가장 높은 클립 기준).";
-"Canvas set to {value1}×{value2} · {value3}fps (highest clip)." = "캔버스를 {value1}×{value2} · {value3}fps로 설정했습니다(가장 높은 클립 기준).";
 "videoCanvasCanvasSizeTitle" = "캔버스 크기";
 "Canvas Size" = "캔버스 크기";
 "videoCanvasCustomTitle" = "사용자 지정";

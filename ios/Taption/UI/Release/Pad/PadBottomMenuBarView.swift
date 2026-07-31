@@ -233,8 +233,7 @@ struct PadBottomMenuBarView: View {
                 .foregroundStyle(
                     BottomMenuItemPresentation.foregroundColor(
                         isSelected: selectedMenuID == .youTubeChapters,
-                        whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled
-                            && !editorInterfaceSettings.palette.usesDarkControlAppearance
+                        whiteModeEnabled: editorInterfaceSettings.palette.usesLightControlAppearance
                     )
                     .opacity(BottomMenuItemPresentation.enabledTextOpacity)
                 )
@@ -260,8 +259,7 @@ struct PadBottomMenuBarView: View {
                 .foregroundStyle(
                     BottomMenuItemPresentation.foregroundColor(
                         isSelected: selectedMenuID == .openProject,
-                        whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled
-                            && !editorInterfaceSettings.palette.usesDarkControlAppearance
+                        whiteModeEnabled: editorInterfaceSettings.palette.usesLightControlAppearance
                     )
                     .opacity(BottomMenuItemPresentation.enabledTextOpacity)
                 )

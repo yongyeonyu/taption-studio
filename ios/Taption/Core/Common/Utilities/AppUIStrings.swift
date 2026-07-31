@@ -114,10 +114,12 @@ enum AppUIStrings {
     static let settingsAccentThemeOrangeTitle = "Orange"
     static let settingsAccentThemeGreenTitle = "Green"
     static let settingsAccentThemeYellowTitle = "Yellow"
+    static let settingsAccentThemeVioletNoirTitle = "Violet Noir"
     static let settingsAccentThemeArcticBlueTitle = "Arctic Blue"
     static let settingsAccentThemeRosePaperTitle = "Rose Paper"
     static let settingsAccentThemeSageStudioTitle = "Sage Studio"
     static let settingsAccentThemeWarmSandTitle = "Warm Sand"
+    static let settingsAccentThemeLavenderFogTitle = "Lavender Fog"
     static let settingsAccentThemeAuroraContrastTitle = "Aurora Contrast"
     // Owner: this light theme is the neutral one, so warming it is a pure
     // temperature change with no hue to fight; its ramp is now a warm white.
@@ -125,6 +127,7 @@ enum AppUIStrings {
     static let settingsAccentThemeRoseSplitTitle = "Rose Split"
     static let settingsAccentThemeSageSplitTitle = "Sage Split"
     static let settingsAccentThemeSandSplitTitle = "Sand Split"
+    static let settingsAccentThemeCobaltSplitTitle = "Cobalt Split"
     // Low-blue (eye strain) pair. English-only until the localisation JSON
     // picks these keys up.
     static let settingsAccentThemeAmberShieldLightTitle = "Amber Shield Light (Low Blue)"
@@ -337,9 +340,6 @@ enum AppUIStrings {
     static let videoTransportEraserMenuTitle = "Eraser"
     static let eraserDeleteClipSegmentTitle = "Delete Clip Segment"
     static let eraserDeleteSubtitleSegmentTitle = "Delete Subtitle Segment"
-    static func videoCanvasAutoResolutionMessage(_ width: Int, _ height: Int, _ fps: Int) -> String {
-        "Canvas set to \(width)×\(height) · \(fps)fps (highest clip)."
-    }
     static let timelinePanelTitle = "Waveform"
     static let subtitleSegmentsPanelTitle = "Subtitle Segments"
     static let editorLayoutVerticalResizeHandleTitle = "Resize subtitle and timeline"

@@ -1773,8 +1773,7 @@ struct VideoTransportButton: View {
                 return accentColor.opacity(0.45)
             }
         }
-        if editorInterfaceSettings.whiteModeEnabled
-            && !editorInterfaceSettings.palette.usesDarkControlAppearance {
+        if editorInterfaceSettings.palette.usesLightControlAppearance {
             return isEnabled
                 ? editorInterfaceSettings.palette.primaryText
                 : editorInterfaceSettings.palette.mutedText.opacity(0.55)
@@ -1783,8 +1782,7 @@ struct VideoTransportButton: View {
     }
 
     private var strokeColor: Color {
-        if editorInterfaceSettings.whiteModeEnabled
-            && !editorInterfaceSettings.palette.usesDarkControlAppearance {
+        if editorInterfaceSettings.palette.usesLightControlAppearance {
             return editorInterfaceSettings.palette.border.opacity(isEnabled ? 0.82 : 0.48)
         }
         return Color.white.opacity(isEnabled ? 0.16 : 0.08)
@@ -2009,8 +2007,7 @@ private struct BottomMenuTextButtonStyle: ButtonStyle {
                 (overrideColor ?? BottomMenuItemPresentation.foregroundColor(
                     isSelected: isSelected,
                     isPressed: configuration.isPressed,
-                    whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled
-                        && !editorInterfaceSettings.palette.usesDarkControlAppearance
+                    whiteModeEnabled: editorInterfaceSettings.palette.usesLightControlAppearance
                 ))
                 .opacity(BottomMenuItemPresentation.foregroundOpacity(isEnabled: isEnabled))
             )

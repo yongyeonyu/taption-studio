@@ -943,20 +943,6 @@
       "zho": "N/A"
     },
     {
-      "variable": "videoCanvasAutoResolutionMessage",
-      "source": "Canvas set to {value1}×{value2} · {value3}fps (highest clip).",
-      "eng": "Canvas set to {value1}×{value2} · {value3}fps (highest clip).",
-      "kor": "캔버스를 {value1}×{value2} · {value3}fps로 설정했습니다(가장 높은 클립 기준).",
-      "jpn": "N/A",
-      "spa": "N/A",
-      "fra": "N/A",
-      "deu": "N/A",
-      "por": "N/A",
-      "hin": "N/A",
-      "zho": "N/A",
-      "template": true
-    },
-    {
       "variable": "videoCanvasCanvasSizeTitle",
       "source": "Canvas Size",
       "eng": "Canvas Size",
