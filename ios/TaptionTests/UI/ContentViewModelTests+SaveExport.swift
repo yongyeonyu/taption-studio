@@ -739,6 +739,9 @@ extension ContentViewModelTests {
         #expect(model.canRedoSubtitleEdit == false)
         #expect(model.statusMessage == AppUIStrings.editorExitedMessage)
         #expect(model.isHomeScreen == true)
+        let homeTimeline = model.timelineDerivedState()
+        #expect(homeTimeline.editorSubtitles.isEmpty)
+        #expect(homeTimeline.timelineSubtitles.isEmpty)
     }
 
     // MARK: - rev430 atomic D: project-bundled canonical waveform peaks

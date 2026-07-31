@@ -242,11 +242,12 @@ extension EditorCanvasView {
     // 드래그 종료까지 기다리거나 선택이 둘로 보이는 경로로 바꾸지 않는다.
     func scrubTrackpadPlayheadTimelineNavigation(toFrame frame: Int, finished: Bool) {
         let _ = logKeyboardLifecycleFunction()
-        // ui15: an active split draft owns the playhead scrub — it is its own
-        // interaction mode, not a text-editing session, so it routes first.
-        if scrubSubtitleSplitDraftPlayhead(toFrame: frame, finished: finished) {
-            return
-        }
+        // A split draft owns the pending edit boundary but not a separate
+        // visual playhead. Clamp to its segment, then keep using the canonical
+        // full-surface navigation path so every editor surface follows live.
+        let targetFrame =
+            scrubSubtitleSplitDraftPlayhead(toFrame: frame, finished: finished)
+            ?? frame
         // Owner (07-18 final): touch-widget scrubbing preserves the active
         // editing session and software keyboard.
         if editorMode.isEditing {
@@ -276,7 +277,7 @@ extension EditorCanvasView {
             phase: finished ? "ended" : "changed",
             source: "timeline_trackpad",
             fields: [
-                "target_frame": .int(frame),
+                "target_frame": .int(targetFrame),
                 "finished": .bool(finished),
                 "uses_zoomed_viewport": .bool(!timelineZoomState.isFitToView),
                 "editing_session_preserved": .bool(editorMode.isEditing),
@@ -285,12 +286,12 @@ extension EditorCanvasView {
             ],
             flush: finished
         )
-        timelineNavigationFocusFrame = frame
+        timelineNavigationFocusFrame = targetFrame
         subtitleEditorScrollFollowSource = .timelineTrackpad
         // 삭제 금지: 터치 위젯 드래그의 단일 동기화 경로다. 플레이헤드는
         // 중앙에 고정되고 모든 타임라인 콘텐츠가 그 아래에서 함께 이동한다.
         onScrubTimelineNavigationToFrame(
-            frame,
+            targetFrame,
             finished,
             !timelineZoomState.isFitToView,
             true,
@@ -301,7 +302,7 @@ extension EditorCanvasView {
         // The visible first-responder hand-off is completed on release, which
         // preserves the software keyboard without focus flicker.
         if editorMode.isEditing,
-           let targetID = editableSubtitleID(at: frame) {
+           let targetID = editableSubtitleID(at: targetFrame) {
             // Same as the global canvas: a widget drag callback, whose release
             // commit below owns the single caret acquisition.
             _ = synchronizeTimelineEditingTargetDuringPlayheadNavigation(
@@ -312,7 +313,7 @@ extension EditorCanvasView {
         }
         logTimelineVisibleFollowSample(
             source: "timeline_trackpad",
-            targetFrame: frame,
+            targetFrame: targetFrame,
             finished: finished,
             callbackStartedUptime: followDispatchStarted,
             beforeVideoFrame: beforeVideoFrame,
@@ -330,7 +331,7 @@ extension EditorCanvasView {
                 // handoff. A physical drag release is not a keyboard-hide or
                 // editing-exit action even if the text view is remounting.
                 self.synchronizeTimelineEditingTargetAfterPlayheadScrub(
-                    committedFrame: frame,
+                    committedFrame: targetFrame,
                     source: "timeline_trackpad"
                 )
             }

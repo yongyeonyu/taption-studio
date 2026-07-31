@@ -51,7 +51,7 @@ struct SubtitleSplitDraftStateTests {
         #expect(updated.preview.rightText == "world again")
     }
 
-    @Test func popupPlayheadDragPreservesCapturedSplitFrame() {
+    @Test func popupPlayheadDragMovesAndClampsSplitFrameWithoutChangingTextPartition() {
         let segment = SubtitleSegment(index: 0, start: 2, end: 6, text: "Hello world")
         let draft = SubtitleSplitDraftState(
             segment: segment,
@@ -64,12 +64,12 @@ struct SubtitleSplitDraftStateTests {
             150,
             segmentFrameRange: 60...180
         )
-        #expect(moved.splitFrame == 90)
+        #expect(moved.splitFrame == 150)
         #expect(moved.segmentID == draft.segmentID)
         #expect(moved.textCursor == draft.textCursor)
         #expect(moved.id == draft.id)
-        #expect(draft.updatingSplitFrame(20, segmentFrameRange: 60...180).splitFrame == 90)
-        #expect(draft.updatingSplitFrame(300, segmentFrameRange: 60...180).splitFrame == 90)
+        #expect(draft.updatingSplitFrame(20, segmentFrameRange: 60...180).splitFrame == 60)
+        #expect(draft.updatingSplitFrame(300, segmentFrameRange: 60...180).splitFrame == 180)
     }
 
     @Test func latestEditingTextSeedsSplitPreviewImmediately() {

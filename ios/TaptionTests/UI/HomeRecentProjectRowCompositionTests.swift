@@ -223,6 +223,17 @@ import Testing
         #expect(row.contains("Color.white") == false)
     }
 
+    @Test func iPadHomeReplacesRetainedEditorSessionSurfaces() throws {
+        let source = try sourceText("Taption/ContentView.swift")
+        let editorCanvas = try sourceSlice(
+            in: source,
+            from: "private var editorCanvasView: some View",
+            to: "private struct CompanionFolderAccessPickerView"
+        )
+
+        #expect(editorCanvas.contains(".id(model.isHomeScreen)"))
+    }
+
     // MARK: - Helpers
 
     private func sourceText(_ path: String) throws -> String {

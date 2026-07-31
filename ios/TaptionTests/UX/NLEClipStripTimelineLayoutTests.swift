@@ -17,7 +17,13 @@ struct NLEClipStripTimelineLayoutTests {
         )
 
         #expect(sliceSource.components(separatedBy: "textColorOverride: .white").count == 3)
-        #expect(navigationSource.contains("scrubSubtitleSplitDraftPlayhead(toFrame: frame"))
+        #expect(navigationSource.contains(
+            "let targetFrame =\n            scrubSubtitleSplitDraftPlayhead(toFrame: frame"
+        ))
+        #expect(navigationSource.contains("onScrubTimelineNavigationToFrame(\n            targetFrame,"))
+        #expect(!navigationSource.contains(
+            "if scrubSubtitleSplitDraftPlayhead(toFrame: frame, finished: finished) {\n            return"
+        ))
         #expect(!popupSource.contains(".allowsHitTesting(kind != \"split\")"))
         #expect(popupSource.contains(".onTapGesture(perform: onCancel)"))
         #expect(subtitleSplitPopupSource.contains("button.subtitle_split.cancel"))

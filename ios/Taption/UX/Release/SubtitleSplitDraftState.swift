@@ -3,7 +3,7 @@ import Foundation
 struct SubtitleSplitDraftState: Identifiable, Equatable, Sendable {
     let id: UUID
     let segmentID: UUID
-    let splitFrame: Int
+    var splitFrame: Int
     let originalText: String
     var textCursor: Int
 
@@ -53,9 +53,11 @@ struct SubtitleSplitDraftState: Identifiable, Equatable, Sendable {
         _ frame: Int,
         segmentFrameRange: ClosedRange<Int>
     ) -> SubtitleSplitDraftState {
-        // The split frame is captured from the main playhead when the popup
-        // opens. Text-cursor or popup-playhead movement only chooses the text
-        // partition and must never move that captured timeline boundary.
-        self
+        var draft = self
+        draft.splitFrame = min(
+            max(frame, segmentFrameRange.lowerBound),
+            segmentFrameRange.upperBound
+        )
+        return draft
     }
 }

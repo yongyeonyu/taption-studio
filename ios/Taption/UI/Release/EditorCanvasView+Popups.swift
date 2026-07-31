@@ -745,12 +745,12 @@ extension EditorCanvasView {
         toFrame frame: Int,
         finished: Bool,
         source: String = "timeline_trackpad"
-    ) -> Bool {
+    ) -> Int? {
         guard let draft = pendingSubtitleSplitDraft,
               let segment = timelineSubtitles.first(where: {
                   $0.id == draft.segmentID && !$0.isGap
               }) else {
-            return false
+            return nil
         }
         let segmentRange = FrameClockSync.segmentFrameRange(
             for: segment,
@@ -761,9 +761,9 @@ extension EditorCanvasView {
             segmentFrameRange: segmentRange
         )
         pendingSubtitleSplitDraft = updatedDraft
-        // The split popup owns an independent draft playhead. Moving it must
-        // not seek the player or move the main timeline playhead behind the
-        // popup; confirmation commits only the draft split frame.
+        // The popup keeps ownership of the pending document edit, while the
+        // normal timeline navigation path below follows this clamped frame on
+        // every input update. Confirmation remains the only document commit.
         logEditorInteractionTrace(
             action: "subtitle_split_playhead_drag",
             phase: finished ? "ended" : "changed",
@@ -772,12 +772,13 @@ extension EditorCanvasView {
                 "segment_id": .string(draft.segmentID.uuidString),
                 "requested_frame": .int(frame),
                 "split_frame": .int(updatedDraft.splitFrame),
-                "global_playhead_frame": .int(videoState.currentFrame),
-                "global_playhead_preserved": .bool(true)
+                "global_playhead_frame_before_follow": .int(videoState.currentFrame),
+                "full_surface_target_frame": .int(updatedDraft.splitFrame),
+                "global_playhead_follow_required": .bool(true)
             ],
             flush: finished
         )
-        return true
+        return updatedDraft.splitFrame
     }
 
     func adjustSubtitleSplitPlayheadByKeyboard(_ delta: Int) {

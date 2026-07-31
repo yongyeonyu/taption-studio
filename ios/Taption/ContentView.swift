@@ -1199,6 +1199,11 @@ struct ContentView: View {
             },
             timelineInteraction: model.timelineInteraction
         )
+        // iPad Home intentionally retains the editor-shaped shell. Replace
+        // the editor subtree at the Home boundary so retained GPU/UIKit
+        // surfaces, selections and popup drafts cannot display the prior
+        // session after the model has cleared its document.
+        .id(model.isHomeScreen)
     }
 }
 
