@@ -171,6 +171,16 @@ final class TimelineDragPreviewClock: ObservableObject {
         stopIfIdle()
     }
 
+    /// Publishes the terminal input sample synchronously before a release
+    /// commit. The view then keeps that exact preview until the committed
+    /// subtitle revision replaces it, avoiding a one-frame flash of old data.
+    func flushBoundaryFrameRanges() {
+        guard let ranges = pendingBoundaryFrameRanges else { return }
+        pendingBoundaryFrameRanges = nil
+        onBoundaryFrameRanges?(ranges)
+        stopIfIdle()
+    }
+
     func stop() {
         displayLink?.invalidate()
         displayLink = nil

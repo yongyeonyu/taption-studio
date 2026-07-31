@@ -447,6 +447,26 @@ struct SubtitleEditorScrollFollowPolicyTests {
         )
     }
 
+    @Test func scrubTranscriptOffsetsStayOnPhysicalPixelsAcrossBoundaryChanges() {
+        let scale: CGFloat = 2
+        let before = SubtitleEditorScrubTranscriptFollowPolicy.centeredContentOffset(
+            rowCenterY: 680.24,
+            contentHeight: 2_000,
+            viewportHeight: 359.5,
+            displayScale: scale
+        )
+        let after = SubtitleEditorScrubTranscriptFollowPolicy.centeredContentOffset(
+            rowCenterY: 680.26,
+            contentHeight: 2_000,
+            viewportHeight: 359.5,
+            displayScale: scale
+        )
+
+        #expect(before == after)
+        #expect(before * scale == (before * scale).rounded())
+        #expect(after * scale == (after * scale).rounded())
+    }
+
     // MARK: - Contract 16: centre-locked editor with boundary behaviour
 
     @Test func editorHeadZoneStartsAtTopAndTailZoneLandsAtBottom() {

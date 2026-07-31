@@ -1,1 +1,33 @@
 /* Generated from Language/screens. Edit the JSON catalog, not this file. */
+
+/* Screen: common */
+"chapterCopiedForYouTubeMessage" = "已复制 YouTube 章节。";
+"chapters.copied" = "已复制 YouTube 章节。";
+"Chapters copied for YouTube." = "已复制 YouTube 章节。";
+"chapterDefaultTitlePrefix" = "章节";
+"chapters.default_title_prefix" = "章节";
+"chapterListAddAtPlayheadTitle" = "在此添加章节";
+"chapters.add_at_playhead" = "在此添加章节";
+"Add chapter here" = "在此添加章节";
+"chapterListEmptyMessage" = "还没有章节。章节是带标题的时间线标记。请在下方播放头位置添加一个，然后轻点时间线上的标记进行重命名。";
+"No chapters yet. A chapter is a timeline marker with a title. Add one at the playhead below, then tap the marker on the timeline to rename it." = "还没有章节。章节是带标题的时间线标记。请在下方播放头位置添加一个，然后轻点时间线上的标记进行重命名。";
+"chapterListTitle" = "章节列表";
+"chapters.list" = "章节列表";
+"Chapter List" = "章节列表";
+"youTubeChaptersMenuTitle" = "章节";
+"youtube.chapters" = "章节";
+"Chapters" = "章节";
+
+/* Screen: help */
+"helpTouchWidgetSlide1" = "触控组件——在任意位置拖动即可移动播放头。它会保持自身视图居中，因此短距离拖动也能覆盖整条时间线。双指手势用于分割和合并，双指双击会在播放头位置应用时间。";
+"Touch widget — drag anywhere on it to move the playhead. It keeps its own centered viewport, so a short drag covers the whole timeline. Two-finger gestures slice and merge, and a two-finger double tap applies the timing at the playhead." = "触控组件——在任意位置拖动即可移动播放头。它会保持自身视图居中，因此短距离拖动也能覆盖整条时间线。双指手势用于分割和合并，双指双击会在播放头位置应用时间。";
+"markerChapterFieldTitle" = "章节";
+"Chapter" = "章节";
+"markerChapterPlaceholder" = "YouTube 章节标题";
+"YouTube chapter title" = "YouTube 章节标题";
+
+/* Screen: import_export */
+"chapterExportCloseTitle" = "关闭";
+"Close" = "关闭";
+"chapterExportCopyTitle" = "复制";
+"Copy" = "复制";

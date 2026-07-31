@@ -171,6 +171,22 @@ struct HelpContentTests {
         #expect(text.contains("루프") || text.contains("이전") || text.contains("다음"))
     }
 
+    @Test func touchWidgetHelpNamesTheTwoFingerDoubleTapTimingShortcut() async throws {
+        let english = try #require(
+            HelpContent.topics.first(where: { $0.id == "help-touch-widget" })
+        )
+        let englishText = english.slides.map(\.description).joined(separator: " ").lowercased()
+        #expect(englishText.contains("two-finger double tap"))
+
+        let korean = try #require(
+            HelpLanguage.korean
+                .immediateLocalizedTopics(from: HelpContent.topics)
+                .first(where: { $0.id == "help-touch-widget" })
+        )
+        let koreanText = korean.slides.map(\.description).joined(separator: " ")
+        #expect(koreanText.contains("두 손가락 더블 탭"))
+    }
+
     @Test func helpSubtitleEditingMentionsColorsHandlesAndShortcuts() async throws {
         let text = topicText("help-subtitle-editing")
         #expect(text.contains("파란색") || text.contains("노란색") || text.contains("빨간색"))

@@ -303,6 +303,64 @@ struct SubtitleFrameTrackGestureManagerTests {
         #expect(finishedTargetFrame == 2100)
     }
 
+    @Test func boundaryReleaseKeepsTerminalPreviewUntilCommittedRowsArrive() {
+        var finishedTargetFrame: Int?
+        let manager = SubtitleFrameTrackGestureManager()
+        manager.configureDragPreviewClock()
+        manager.callbacks = Self.callbacks(
+            onFinishSubtitleBoundaryDrag: { _, _, _, targetFrame in
+                finishedTargetFrame = targetFrame
+            }
+        )
+        let current = SubtitleSegment(index: 1, start: 0, end: 1, text: "Current")
+        let videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 4,
+            currentFrame: 0,
+            totalFrames: 120,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "terminal-preview.mp4"
+        )
+
+        manager.beginBoundaryDrag(
+            segmentID: current.id,
+            edge: .end,
+            behavior: .singleEdge,
+            subtitles: [current],
+            videoState: videoState
+        )
+        manager.updateBoundaryDrag(
+            segmentID: current.id,
+            edge: .end,
+            behavior: .singleEdge,
+            targetFrame: 45,
+            subtitles: [current],
+            videoState: videoState,
+            totalFrames: 120,
+            enableMagnetSnapping: false
+        )
+        manager.finishBoundaryDrag(
+            segmentID: current.id,
+            edge: .end,
+            behavior: .singleEdge,
+            targetFrame: 45,
+            subtitles: [current],
+            videoState: videoState,
+            totalFrames: 120,
+            enableMagnetSnapping: false
+        )
+
+        #expect(finishedTargetFrame == 45)
+        #expect(manager.activeBoundaryDragKey == nil)
+        #expect(manager.boundaryCommitPreviewAwaitingModel)
+        #expect(manager.boundaryDragPreviewFrameRanges?[current.id]?.endFrame == 45)
+
+        manager.completeCommittedBoundaryPreviewIfNeeded()
+        #expect(!manager.boundaryCommitPreviewAwaitingModel)
+        #expect(manager.boundaryDragPreviewFrameRanges == nil)
+    }
+
     @Test func finishBoundaryDragAcrossSingleGapToNextSubtitleSnapsWithoutOverwritePopup() {
         // User scenario: extend a subtitle's end past the following silence gap
         // up to the next subtitle. The silence gap must be ignored and the edge

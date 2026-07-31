@@ -29,15 +29,13 @@ struct NLEClipStripTimelineLayoutTests {
         )
 
         #expect(sliceSource.components(separatedBy: "textColorOverride: .white").count == 3)
-        #expect(navigationSource.contains(
-            "if scrubSubtitleSplitDraftPlayhead(toFrame: frame, finished: finished) != nil"
-        ))
-        #expect(navigationSource.contains(
-            "Split mode owns an isolated preview playhead"
-        ))
+        #expect(!navigationSource.contains("scrubSubtitleSplitDraftPlayhead"))
         #expect(contextFactorySource.contains(
-            "pendingSubtitleSplitDraft?.splitFrame"
+            "onSubtitleSplitDividerScrubToFrame:"
         ))
+        #expect(trackpadSource.contains("case .subtitleSplitDivider:"))
+        #expect(trackpadSource.contains("onSubtitleSplitDividerFrameChanged(frame, finished)"))
+        #expect(trackpadSource.contains("guard let subtitleSplitDividerFrame else { return nil }"))
         #expect(trackpadSource.contains(
             "!interactionState.routesTrackpadToIsolatedSubtitleSplit"
         ))
@@ -279,7 +277,7 @@ struct NLEClipStripTimelineLayoutTests {
         )
         let panelCallback = try sourceSlice(
             in: panelSource,
-            from: "onTrackpadFocusFrameChanged: { frame, finished in",
+            from: "onCanonicalPlayheadFrameChanged: { frame, finished in",
             to: "onTrackpadDoubleTap:"
         )
 
@@ -287,9 +285,15 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(!panelCallback.contains("callbacks.onFocusViewportCenterFrame(frame, finished)"))
         #expect(
             landscapeSource.contains(
-                "onTrackpadFocusFrameChanged: callbacks.onTrackpadPlayheadScrubToFrame"
+                "onCanonicalPlayheadFrameChanged: callbacks.onTrackpadPlayheadScrubToFrame"
             )
         )
+        #expect(panelSource.contains(
+            "onSubtitleSplitDividerFrameChanged: callbacks.onSubtitleSplitDividerScrubToFrame"
+        ))
+        #expect(landscapeSource.contains(
+            "onSubtitleSplitDividerFrameChanged: callbacks.onSubtitleSplitDividerScrubToFrame"
+        ))
     }
 
     @Test func playheadUsesOneSharedLineFromClipThroughSubtitleSegments() throws {

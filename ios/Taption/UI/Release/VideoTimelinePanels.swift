@@ -549,11 +549,12 @@ struct SubtitleSegmentsPanelView: View {
                 // split-playhead movement plus single/double tap actions.
                 allowsTwoFingerSlice: context.subtitleSplitDraft == nil,
                 preservesKeyboardOnTouch: context.isTimelineTextEditingOrPreservingKeyboard,
+                subtitleSplitDividerFrame: context.subtitleSplitDraft?.splitFrame,
                 touchPointEdgeInset: shouldHideLandscapeEditingBoundary
                     ? 0
                     : TimelineTrackpadDotPattern.edgeInset,
                 onTouchShouldDismissEditing: callbacks.onTrackpadTouchShouldDismissEditing,
-                onTrackpadFocusFrameChanged: { frame, finished in
+                onCanonicalPlayheadFrameChanged: { frame, finished in
                     dismissPortraitEditingForTouchpadInput()
                     // The touch widget already centers its viewport locally.
                     // Route its playhead frame through the detailed trackpad
@@ -563,6 +564,7 @@ struct SubtitleSegmentsPanelView: View {
                     // and therefore must not own this surface.
                     callbacks.onTrackpadPlayheadScrubToFrame(frame, finished)
                 },
+                onSubtitleSplitDividerFrameChanged: callbacks.onSubtitleSplitDividerScrubToFrame,
                 onTrackpadSingleTap: {
                     callbacks.onTrackpadSingleTap()
                 },
@@ -570,6 +572,8 @@ struct SubtitleSegmentsPanelView: View {
                     dismissPortraitEditingForTouchpadInput()
                     callbacks.onTrackpadDoubleTap(frame)
                 },
+                onTrackpadLongPressMarkerMemo: callbacks.onTrackpadLongPressMarkerMemo,
+                onTrackpadTwoFingerTapTriggered: callbacks.onTrackpadTwoFingerTapTriggered,
                 onTwoFingerSliceTriggered: {
                     guard TimelineTrackpadGesturePolicy.shouldRouteTwoFingerSliceCallbacks(
                         isEditingSubtitle: context.isTimelineTextEditingOrPreservingKeyboard
@@ -588,7 +592,7 @@ struct SubtitleSegmentsPanelView: View {
                     dismissPortraitEditingForTouchpadInput()
                     callbacks.onTrackpadTwoFingerSliceVisualOffsetChanged(offset)
                 },
-                onPlayheadDragFrame: { frame, finished in
+                onCanonicalPreciseScrubFrame: { frame, finished in
                     dismissPortraitEditingForTouchpadInput()
                     callbacks.onTrackpadPlayheadScrubToFrame(frame, finished)
                 },

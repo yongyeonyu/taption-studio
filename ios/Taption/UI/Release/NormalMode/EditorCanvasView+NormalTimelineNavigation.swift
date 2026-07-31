@@ -242,15 +242,6 @@ extension EditorCanvasView {
     // 드래그 종료까지 기다리거나 선택이 둘로 보이는 경로로 바꾸지 않는다.
     func scrubTrackpadPlayheadTimelineNavigation(toFrame frame: Int, finished: Bool) {
         let _ = logKeyboardLifecycleFunction()
-        // A split draft owns the pending edit boundary but not a separate
-        // visual playhead. Clamp to its segment, then keep using the canonical
-        // full-surface navigation path so every editor surface follows live.
-        if scrubSubtitleSplitDraftPlayhead(toFrame: frame, finished: finished) != nil {
-            // Split mode owns an isolated preview playhead. The touch widget
-            // must not seek the canonical project playhead or move the ruler,
-            // waveform, clips, subtitle lanes, editor selection, or video.
-            return
-        }
         let targetFrame = frame
         // Owner (07-18 final): touch-widget scrubbing preserves the active
         // editing session and software keyboard.

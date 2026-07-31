@@ -10,6 +10,24 @@ enum EditorMultiFingerUndoRedoGestureSuppression {
         currentTime: CFTimeInterval = CACurrentMediaTime(),
         duration: TimeInterval = pinchUndoSuppressionDuration
     ) {
+        suppressMultiFingerHistoryTap(currentTime: currentTime, duration: duration)
+    }
+
+    /// The touch widget owns its two-finger sequence from first contact: slice,
+    /// pinch, or the owner's double-tap timing shortcut. Suppress the window-
+    /// level history recognizer while that sequence is being classified so
+    /// the first tap of a double tap cannot undo the document.
+    static func suppressUndoForTrackpadMultiTouchSession(
+        currentTime: CFTimeInterval = CACurrentMediaTime(),
+        duration: TimeInterval = pinchUndoSuppressionDuration
+    ) {
+        suppressMultiFingerHistoryTap(currentTime: currentTime, duration: duration)
+    }
+
+    private static func suppressMultiFingerHistoryTap(
+        currentTime: CFTimeInterval,
+        duration: TimeInterval
+    ) {
         pinchUndoSuppressedUntil = max(
             pinchUndoSuppressedUntil,
             currentTime + max(0, duration)

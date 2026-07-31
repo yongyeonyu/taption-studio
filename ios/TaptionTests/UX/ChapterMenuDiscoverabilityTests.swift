@@ -116,7 +116,7 @@ struct ChapterMenuDiscoverabilityTests {
         #expect(panel.contains("AppUIStrings.chapterExportCopyTitle"))
 
         let contentView = try sourceText("Taption/ContentView.swift")
-        #expect(contentView.contains("model.copyYouTubeChaptersToClipboard()"))
+        #expect(contentView.contains("model.copyYouTubeChaptersToClipboard("))
         // The popup path is fully unwired.
         #expect(!contentView.contains("chapterExportSharePresentation"))
         #expect(!contentView.contains("pendingChapterExportShare"))
@@ -127,13 +127,27 @@ struct ChapterMenuDiscoverabilityTests {
         let viewModel = try sourceText("Taption/UI/Release/ContentViewModel+ChapterExport.swift")
         let copyBody = try sourceSlice(
             in: viewModel,
-            from: "func copyYouTubeChaptersToClipboard() -> Bool {",
+            from: "func copyYouTubeChaptersToClipboard(",
             to: "        return true"
         )
-        #expect(copyBody.contains("youTubeChaptersExportText()"))
+        #expect(copyBody.contains("youTubeChaptersExportText(titlePrefix: titlePrefix)"))
         #expect(copyBody.contains("UIPasteboard.general.string = text"))
         #expect(copyBody.contains("statusMessage = AppUIStrings.chapterCopiedForYouTubeMessage"))
         #expect(!copyBody.contains("\"0:00\""), "the 0:00 format must not be re-implemented here")
+    }
+
+    @Test func chapterFallbackTitlesAndCopyUseTheSelectedInterfaceLanguage() throws {
+        let contentView = try sourceText("Taption/ContentView.swift")
+        let presentation = try sourceSlice(
+            in: contentView,
+            from: ".chapterNavigationListPresentation(",
+            to: ".alert("
+        )
+        #expect(presentation.contains(
+            "titlePrefix: appUILocalization.text(AppUIStrings.chapterDefaultTitlePrefix)"
+        ))
+        #expect(presentation.contains("model.chapterNavigationEntries("))
+        #expect(presentation.contains("model.copyYouTubeChaptersToClipboard("))
     }
 
     @Test func copyIsDisabledRatherThanHiddenWhileEmpty() throws {

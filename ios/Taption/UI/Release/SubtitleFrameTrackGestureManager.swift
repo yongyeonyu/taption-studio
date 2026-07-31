@@ -194,6 +194,7 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
     /// of committing a destination the user never saw.
     var boundaryDragRawTargetFrameSpan: ClosedRange<Int>?
     var lastBoundaryDragRawTargetFrame: Int?
+    var boundaryCommitPreviewAwaitingModel = false
 
     // Segment Move
     @Published var activeSegmentMoveDragKey: String?

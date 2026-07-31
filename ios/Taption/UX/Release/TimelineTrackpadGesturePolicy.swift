@@ -51,6 +51,8 @@ nonisolated enum TimelineTrackpadGesturePolicy {
     static let twoFingerTapMaximumDuration: TimeInterval = 0.30
     static let twoFingerTapMaximumCentroidTravel: CGFloat = 10
     static let twoFingerTapMaximumDistanceDelta: CGFloat = 8
+    static let markerMemoLongPressDelay: TimeInterval = 0.55
+    static let markerMemoLongPressMaximumDistance: CGFloat = 10
     static let postMultiTouchDoubleTapSuppressionWindow: TimeInterval = 0.32
     static let singleFingerPanHighVelocityThreshold: CGFloat = 24
     static let singleFingerPlayheadHoldDeadZone: CGFloat = 12
@@ -327,6 +329,26 @@ nonisolated enum TimelineTrackpadGesturePolicy {
         let maximumCentroidTravelSquared = maximumCentroidTravel * maximumCentroidTravel
         guard centroidTravelSquared <= maximumCentroidTravelSquared else { return false }
         return abs(currentDistance - startDistance) <= maximumDistanceDelta
+    }
+
+    /// A two-finger tap is inert until a second nearby tap completes. This
+    /// preserves the app-wide single-tap gesture while giving the editor an
+    /// explicit shortcut for the transport `I` action.
+    static func isDoubleTwoFingerTap(
+        currentTime: CFTimeInterval,
+        lastTapTime: CFTimeInterval,
+        currentCentroid: CGPoint,
+        lastTapCentroid: CGPoint,
+        maximumInterval: TimeInterval = Self.doubleTapInterval,
+        maximumDistance: CGFloat = Self.doubleTapMaximumDistance
+    ) -> Bool {
+        guard lastTapTime > 0,
+              currentTime >= lastTapTime,
+              currentTime - lastTapTime <= maximumInterval else {
+            return false
+        }
+        return currentCentroid.squaredDistance(to: lastTapCentroid)
+            <= maximumDistance * maximumDistance
     }
 
     static func panTranslationWhenPromotingFromPending(

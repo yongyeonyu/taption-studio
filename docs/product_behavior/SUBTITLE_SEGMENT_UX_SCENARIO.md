@@ -38,7 +38,12 @@ During a gesture:
 - multi-touch cooldown blocks accidental text-edit entry;
 - a held drag cannot trigger double-tap editing;
 - popups and Voice panels limit conflicting timeline gestures;
-- every preview frame preserves the full-surface synchronization contract;
+- every delivered input frame updates the visible transient state immediately
+  and preserves the full-surface synchronization contract;
+- release flushes the terminal input sample synchronously, and that preview
+  remains visible until the committed model revision is presented;
+- input-to-visible presentation never waits for a later drag, tap, timer,
+  document save or diagnostic flush;
 - document, undo and save state commit exactly once on release.
 
 ## Boundary arrows
@@ -156,6 +161,8 @@ Prove on the current representative project that:
 - snap, merge, overwrite and delete select the intended segment;
 - first/last arrows remain visible and touchable;
 - multi-selection moves exact frames without changing duration;
+- a boundary-length change is visible during the drag and remains at the
+  released frame without requiring another input;
 - block text remains present and correctly wrapped at every zoom;
 - edit-mode time tags, warnings and row emphasis remain correct;
 - Script import creates no empty segment and recording ripple stays contiguous;

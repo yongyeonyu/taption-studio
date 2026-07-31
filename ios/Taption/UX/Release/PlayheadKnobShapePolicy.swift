@@ -90,3 +90,15 @@ nonisolated enum PlayheadKnobShapePolicy {
         }
     }
 }
+
+nonisolated enum PlayheadShuttleRateLabelPolicy {
+    static func text(rate: Double, isShuttling: Bool) -> String? {
+        guard isShuttling, rate.isFinite, rate != 0 else { return nil }
+        let halfSteps = Int((abs(rate) * 2).rounded())
+        guard halfSteps > 0 else { return nil }
+        if halfSteps.isMultiple(of: 2) {
+            return "x\(halfSteps / 2)"
+        }
+        return "x\(halfSteps / 2).5"
+    }
+}

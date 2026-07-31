@@ -1,1 +1,33 @@
 /* Generated from Language/screens. Edit the JSON catalog, not this file. */
+
+/* Screen: common */
+"chapterCopiedForYouTubeMessage" = "Capítulos copiados para YouTube.";
+"chapters.copied" = "Capítulos copiados para YouTube.";
+"Chapters copied for YouTube." = "Capítulos copiados para YouTube.";
+"chapterDefaultTitlePrefix" = "Capítulo";
+"chapters.default_title_prefix" = "Capítulo";
+"chapterListAddAtPlayheadTitle" = "Añadir capítulo aquí";
+"chapters.add_at_playhead" = "Añadir capítulo aquí";
+"Add chapter here" = "Añadir capítulo aquí";
+"chapterListEmptyMessage" = "Aún no hay capítulos. Un capítulo es un marcador de la línea de tiempo con título. Añade uno en el cabezal de reproducción abajo y toca el marcador en la línea de tiempo para cambiarle el nombre.";
+"No chapters yet. A chapter is a timeline marker with a title. Add one at the playhead below, then tap the marker on the timeline to rename it." = "Aún no hay capítulos. Un capítulo es un marcador de la línea de tiempo con título. Añade uno en el cabezal de reproducción abajo y toca el marcador en la línea de tiempo para cambiarle el nombre.";
+"chapterListTitle" = "Lista de capítulos";
+"chapters.list" = "Lista de capítulos";
+"Chapter List" = "Lista de capítulos";
+"youTubeChaptersMenuTitle" = "Capítulos";
+"youtube.chapters" = "Capítulos";
+"Chapters" = "Capítulos";
+
+/* Screen: help */
+"helpTouchWidgetSlide1" = "Widget táctil: arrastra en cualquier parte para mover el cabezal de reproducción. Mantiene su propia vista centrada, por lo que un arrastre corto recorre toda la línea de tiempo. Los gestos con dos dedos dividen y unen, y un doble toque con dos dedos aplica el tiempo en el cabezal.";
+"Touch widget — drag anywhere on it to move the playhead. It keeps its own centered viewport, so a short drag covers the whole timeline. Two-finger gestures slice and merge, and a two-finger double tap applies the timing at the playhead." = "Widget táctil: arrastra en cualquier parte para mover el cabezal de reproducción. Mantiene su propia vista centrada, por lo que un arrastre corto recorre toda la línea de tiempo. Los gestos con dos dedos dividen y unen, y un doble toque con dos dedos aplica el tiempo en el cabezal.";
+"markerChapterFieldTitle" = "Capítulo";
+"Chapter" = "Capítulo";
+"markerChapterPlaceholder" = "Título del capítulo de YouTube";
+"YouTube chapter title" = "Título del capítulo de YouTube";
+
+/* Screen: import_export */
+"chapterExportCloseTitle" = "Cerrar";
+"Close" = "Cerrar";
+"chapterExportCopyTitle" = "Copiar";
+"Copy" = "Copiar";

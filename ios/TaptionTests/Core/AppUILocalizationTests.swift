@@ -14,6 +14,28 @@ struct AppUILocalizationTests {
         #expect(localization.text(AppUIStrings.helpMenuTitle) == "도움말")
     }
 
+    @Test func everySupportedInterfaceLanguageLocalizesTheChapterSurface() {
+        for language in HelpLanguage.allCases where language != .english {
+            let localization = AppUILocalization(language: language)
+            for source in [
+                AppUIStrings.youTubeChaptersMenuTitle,
+                AppUIStrings.chapterListTitle,
+                AppUIStrings.chapterListEmptyMessage,
+                AppUIStrings.chapterListAddAtPlayheadTitle,
+                AppUIStrings.chapterDefaultTitlePrefix,
+                AppUIStrings.chapterExportCopyTitle,
+                AppUIStrings.chapterExportCloseTitle,
+                AppUIStrings.markerChapterFieldTitle,
+                AppUIStrings.markerChapterPlaceholder
+            ] {
+                #expect(
+                    localization.text(source) != source,
+                    Comment(rawValue: "Missing chapter localization for \(language.rawValue): \(source)")
+                )
+            }
+        }
+    }
+
     @Test func emptyEditorMessagesUseShortEnglishAndKoreanCopy() {
         let korean = AppUILocalization(language: .korean)
 

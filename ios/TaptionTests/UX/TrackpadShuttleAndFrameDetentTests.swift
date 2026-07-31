@@ -123,6 +123,42 @@ struct TrackpadShuttleAndFrameDetentTests {
         ))
     }
 
+    @Test func twoFingerDoubleTapAloneRoutesToTheTransportIAction() throws {
+        let surface = try Self.sourceText("Taption/UI/Release/TimelineTrackpadTouchSurface.swift")
+        let completion = try #require(surface.range(of: "private func finishTwoFingerTapIfNeeded()"))
+        let completionEnd = try #require(
+            surface.range(
+                of: "private func emitTwoFingerSliceVisualOffset",
+                range: completion.upperBound..<surface.endIndex
+            )
+        )
+        let body = surface[completion.lowerBound..<completionEnd.lowerBound]
+        #expect(body.contains("let isDoubleTap = TimelineTrackpadGesturePolicy.isDoubleTwoFingerTap"))
+        #expect(body.contains("if isDoubleTap {"))
+        #expect(body.contains("onTwoFingerTapTriggered()"))
+        #expect(body.contains("lastTwoFingerTapTimestamp = now"))
+
+        let trackpad = try Self.sourceText("Taption/UI/Release/TimelineTrackpadView.swift")
+        #expect(trackpad.contains(
+            "onTrackpadTwoFingerTapTriggered(\"trackpad_two_finger_double_tap\")"
+        ))
+        let factory = try Self.sourceText("Taption/UI/Release/EditorCanvasView+TimelineContextFactory.swift")
+        #expect(factory.contains("onTrackpadTwoFingerTapTriggered: requestTrackpadTabTiming"))
+    }
+
+    @Test func stationaryTrackpadHoldUsesTheExistingPlayheadMarkerPopup() throws {
+        let surface = try Self.sourceText("Taption/UI/Release/TimelineTrackpadTouchSurface.swift")
+        #expect(surface.contains("scheduleSingleFingerMarkerHold()"))
+        #expect(surface.contains("onLongPress()"))
+        #expect(surface.contains("suppressedTouchSequence = .longPress"))
+
+        let trackpad = try Self.sourceText("Taption/UI/Release/TimelineTrackpadView.swift")
+        #expect(trackpad.contains("allowsMarkerMemoLongPress: interactionState == .idle"))
+        #expect(trackpad.contains("onTrackpadLongPressMarkerMemo()"))
+        let factory = try Self.sourceText("Taption/UI/Release/EditorCanvasView+TimelineContextFactory.swift")
+        #expect(factory.contains("onTrackpadLongPressMarkerMemo: presentPlayheadKnobActionPopup"))
+    }
+
     @Test func aSlippedDoubleTapDoesNotEngageTheShuttle() {
         // The whole risk of this entry point: the finger drifts a little at the
         // end of a seek. Everything inside the double tap's own 24pt tolerance
@@ -217,22 +253,17 @@ struct TrackpadShuttleAndFrameDetentTests {
 
     // MARK: - Shuttle speed ladder (owner Q2/Q3)
 
-    @Test func speedLadderIsSteppedAndCapsAtFourTimes() {
-        // Owner 07-30 redefined the whole ladder: "속도 셔틀을 0.5 단위로 하자.
-        // 1 -> 1.5 -> 2.0 -> 2.5 -> 3 -> 3.5 -> 4. 그래서 4배까지만 하자.
-        // 역방향도 마찬가지." Linear 0.5 spacing, 7 steps, capped at 4x, and the
-        // old sub-1x 0.25/0.5 steps are gone (the owner enumerated the whole
-        // ladder, so it is exhaustive).
-        #expect(TrackpadShuttleGesturePolicy.speedSteps == [1, 1.5, 2, 2.5, 3, 3.5, 4])
-        #expect(TrackpadShuttleGesturePolicy.maximumRate == 4)
-        #expect(TrackpadShuttleGesturePolicy.speedSteps.count == 7)
-        // Band width held at the shipped 26pt (owner asked for finer SPEED
-        // granularity, not shorter/longer finger travel), so 7 steps (6 bands
-        // past engagement) reach top speed at 24 + 6 * 26 = 180pt — farther
-        // than the old 6-step ladder's 154pt, which is expected: one more
-        // band was added to fit the extra step.
-        #expect(TrackpadShuttleGesturePolicy.maximumRateReachTravel == 180)
-        #expect(TrackpadShuttleGesturePolicy.stepBandWidth == 26)
+    @Test func speedLadderIsSteppedAndCapsAtSixTimes() {
+        #expect(
+            TrackpadShuttleGesturePolicy.speedSteps
+                == [1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 5.5, 6]
+        )
+        #expect(TrackpadShuttleGesturePolicy.maximumRate == 6)
+        #expect(TrackpadShuttleGesturePolicy.speedSteps.count == 11)
+        // Eleven steps remain reachable on the same trackpad face by using a
+        // 16pt band: 24 + 10 * 16 = 184pt.
+        #expect(TrackpadShuttleGesturePolicy.maximumRateReachTravel == 184)
+        #expect(TrackpadShuttleGesturePolicy.stepBandWidth == 16)
 
         let deadZone = TrackpadShuttleGesturePolicy.engagementDeadZone
         let band = TrackpadShuttleGesturePolicy.stepBandWidth
@@ -244,8 +275,8 @@ struct TrackpadShuttleAndFrameDetentTests {
             #expect(TrackpadShuttleGesturePolicy.rate(forDisplacement: -displacement) == -expected)
         }
         // Past the last band the rate saturates instead of running away.
-        #expect(TrackpadShuttleGesturePolicy.rate(forDisplacement: 10_000) == 4)
-        #expect(TrackpadShuttleGesturePolicy.rate(forDisplacement: -10_000) == -4)
+        #expect(TrackpadShuttleGesturePolicy.rate(forDisplacement: 10_000) == 6)
+        #expect(TrackpadShuttleGesturePolicy.rate(forDisplacement: -10_000) == -6)
     }
 
     @Test func everyStepBoundaryIsExactlyOneDetent() {
@@ -265,7 +296,7 @@ struct TrackpadShuttleAndFrameDetentTests {
             }
             displacement += 0.5
         }
-        // Engagement plus six band crossings (owner 07-30's 7-step ladder).
+        // Engagement plus every 0.5x band crossing.
         #expect(detents == TrackpadShuttleGesturePolicy.speedSteps.count)
     }
 
@@ -353,7 +384,7 @@ struct TrackpadShuttleAndFrameDetentTests {
         #expect(controller.deactivationCount == 0)
 
         controller.update(displacement: 200)
-        #expect(controller.rate == 4)
+        #expect(controller.rate == 6)
         #expect(detents == 1)
 
         controller.tickForTesting(deltaTime: 1.0 / 60.0)

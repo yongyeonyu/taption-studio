@@ -8,6 +8,7 @@ extension SubtitleFrameTrackGestureManager {
         subtitles: [SubtitleSegment],
         videoState: VideoPresentationState
     ) {
+        completeCommittedBoundaryPreviewIfNeeded()
         let isContinuingSameBoundaryDrag =
             dragSegmentID(from: activeBoundaryDragKey) == segmentID
             && activeBoundaryDragKey?.contains("-\(edge.rawValue)-") == true
@@ -675,13 +676,19 @@ extension SubtitleFrameTrackGestureManager {
             callbacks?.onRequestSubtitleMergeProposal(proposal)
             return
         }
+        // Publish UIKit's terminal sample before the model commit. SwiftUI may
+        // not present the resulting subtitle revision until the next render
+        // transaction, so this exact preview bridges that gap without ever
+        // showing the previous duration again.
+        dragPreviewClock.flushBoundaryFrameRanges()
+        boundaryCommitPreviewAwaitingModel = true
         callbacks?.onFinishSubtitleBoundaryDrag(segmentID, edge, behavior, finalTargetFrame)
         activeBoundaryDragFrame = nil
         emitBoundaryAdjustmentSummary(status: "finished")
-        clearBoundaryDragPreview()
+        clearBoundaryDragPreview(preservingTerminalPreview: true)
     }
 
-    func clearBoundaryDragPreview() {
+    func clearBoundaryDragPreview(preservingTerminalPreview: Bool = false) {
         let previousDragKey = activeBoundaryDragKey
         let previousSegmentMoveKey = activeSegmentMoveDragKey
         let previousSelectionMoveKey = activeSelectionMoveDragKey
@@ -700,7 +707,9 @@ extension SubtitleFrameTrackGestureManager {
             activeBoundarySnapFeedback = nil
             activeBoundaryDragFrame = nil
             boundaryDragOriginalSubtitles = nil
-            boundaryDragPreviewFrameRanges = nil
+            if !preservingTerminalPreview {
+                boundaryDragPreviewFrameRanges = nil
+            }
             boundaryDragContext = nil
             boundaryDragRealRowsContext = nil
             boundaryDragSnapCandidateCache = nil
@@ -713,7 +722,10 @@ extension SubtitleFrameTrackGestureManager {
             boundaryDragRawTargetFrameSpan = nil
             lastBoundaryDragRawTargetFrame = nil
         }
-        dragPreviewClock.clearBoundaryFrameRanges()
+        if !preservingTerminalPreview {
+            boundaryCommitPreviewAwaitingModel = false
+            dragPreviewClock.clearBoundaryFrameRanges()
+        }
         dragPreviewClock.endInteraction()
         boundaryDragFrameSmoother.reset()
         guard hadPreviewState else { return }
@@ -726,6 +738,23 @@ extension SubtitleFrameTrackGestureManager {
                 "previous_selection_move_key": .string(previousSelectionMoveKey ?? ""),
                 "status": .string("ok")
             ]
+        )
+    }
+
+    /// Clears a terminal drag preview only after the committed subtitle array
+    /// has reached the view. Until then the preview is the newest visible truth.
+    func completeCommittedBoundaryPreviewIfNeeded() {
+        guard boundaryCommitPreviewAwaitingModel else { return }
+        boundaryCommitPreviewAwaitingModel = false
+        var transaction = Transaction(animation: nil)
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            boundaryDragPreviewFrameRanges = nil
+        }
+        dragPreviewClock.clearBoundaryFrameRanges()
+        AutomationLogger.shared.log(
+            "subtitle_boundary_commit_preview_reconciled",
+            fields: ["status": .string("committed_revision_presented")]
         )
     }
 

@@ -897,6 +897,29 @@ struct PlayheadInteractiveSliceOverlay: View {
                 .zIndex(2.4)
                 .opacity(redKnobOpacity)
 
+            if let shuttleRateText = PlayheadShuttleRateLabelPolicy.text(
+                rate: knobModeStore.shuttleRate,
+                isShuttling: knobModeStore.isShuttling
+            ) {
+                Text(shuttleRateText)
+                    .font(.system(size: 9, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                    .padding(.horizontal, 3)
+                    .padding(.vertical, 1)
+                    .background(
+                        Capsule(style: .continuous)
+                            .fill(editorInterfaceSettings.palette.popupBackground)
+                    )
+                    .overlay(
+                        Capsule(style: .continuous)
+                            .stroke(editorInterfaceSettings.palette.popupBorder, lineWidth: 0.7)
+                    )
+                    .fixedSize()
+                    .position(x: xPosition + 15, y: redKnobCenterY)
+                    .allowsHitTesting(false)
+                    .zIndex(2.5)
+            }
+
             // "초록콩" remains visible whenever the current slice target is
             // actionable, but clip/subtitle selection no longer changes its
             // resting height: both start at the common playhead center.

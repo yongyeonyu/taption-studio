@@ -21,6 +21,15 @@ struct TouchWidgetPopupRoutingTests {
         #expect(!TouchWidgetPopupInteractionState.popupPresented.routesTrackpadToIsolatedSubtitleSplit)
     }
 
+    @Test func frameDestinationNeverFallsBackToCanonicalWhileSplitPopupIsPresented() {
+        #expect(TouchWidgetPopupInteractionState.idle.trackpadFrameDestination == .canonicalPlayhead)
+        #expect(
+            TouchWidgetPopupInteractionState.subtitleSplitPresented.trackpadFrameDestination
+                == .subtitleSplitDivider
+        )
+        #expect(TouchWidgetPopupInteractionState.popupPresented.trackpadFrameDestination == .none)
+    }
+
     @Test func popupStateAddsAccessibleTrackpadReason() {
         let value = TouchWidgetPopupInteractionState.popupPresented
             .trackpadAccessibilityValue(baseHint: AppUIStrings.timelineTrackpadHint)

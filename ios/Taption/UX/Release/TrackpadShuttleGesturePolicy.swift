@@ -20,15 +20,9 @@ nonisolated enum TrackpadShuttleGesturePolicy {
     /// Owner-confirmed ladder. Index 0 of `speedSteps` is the FIRST moving
     /// step; "stopped" is represented by `step == 0` and is not in this array.
     ///
-    /// Owner 07-30, after living with the 0.25/0.5/1/2/5/10 log-ish ladder:
-    /// "속도 셔틀을 0.5 단위로 하자. 1 -> 1.5 -> 2.0 -> 2.5 -> 3 -> 3.5 -> 4.
-    /// 그래서 4배까지만 하자. 역방향도 마찬가지." A linear 0.5-spaced ladder,
-    /// top speed lowered to 4x, and — because the owner enumerated the whole
-    /// ladder himself — the sub-1x steps (0.25/0.5) that used to precede 1x are
-    /// GONE. The first moving step is now 1x, not a slow crawl below it.
-    /// Reverse mirrors the same ladder (`rate(forDisplacement:)` already
-    /// mirrors by sign for any ladder, unchanged).
-    static let speedSteps: [Double] = [1, 1.5, 2, 2.5, 3, 3.5, 4]
+    /// The first moving step is 1x and every following detent adds 0.5x up to
+    /// the owner's current 6x ceiling. Reverse mirrors the same ladder.
+    static let speedSteps: [Double] = [1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5, 5.5, 6]
 
     static var maximumRate: Double { speedSteps.last ?? 1 }
 
@@ -51,20 +45,9 @@ nonisolated enum TrackpadShuttleGesturePolicy {
 
     /// Width of one speed band past the dead zone.
     ///
-    /// Owner 07-30's ladder has 7 steps (6 bands past engagement), so reach to
-    /// maximum speed is now 24 + 6 * 26 = 180pt at the shipped 26pt band width
-    /// — unchanged from the 07-29/668 ladders, which is deliberate. The owner
-    /// asked for FINER speed granularity (0.5x steps instead of the old
-    /// 0.25/0.5/1/2/5/10 spread), not a shorter or longer finger travel, so the
-    /// band width — the thing that controls how much drag each step actually
-    /// costs a finger — stays put. 180pt is still well inside the half-width of
-    /// the narrowest shipped trackpad face, so top speed remains reachable in
-    /// both directions without running out of glass. (A prior comment on this
-    /// constant flagged a 7-band ladder pushing reach to 180pt as an argument
-    /// AGAINST adding a band to the old 6x0.25–10 ladder; that reasoning no
-    /// longer applies now that the owner has directly specified a 7-step
-    /// ladder and 180pt has not been ruled out.)
-    static let stepBandWidth: CGFloat = 26
+    /// Keep the 6x step reachable at roughly the same physical travel as the
+    /// former 4x ceiling: 24 + 10 * 16 = 184 pt.
+    static let stepBandWidth: CGFloat = 16
 
     /// Travel from the engagement bar to the top step. Pinned by test.
     static var maximumRateReachTravel: CGFloat {

@@ -1835,7 +1835,8 @@ struct SubtitleEditorPanelView: View {
                 SubtitleEditorBoundaryFocusPolicy.contentOffset(
                     rowCenterY: centerY,
                     contentHeight: viewportWindowCache.contentHeight,
-                    viewportHeight: viewportHeight
+                    viewportHeight: viewportHeight,
+                    displayScale: displayScale
                 ),
                 animated: animated,
                 viewportHeightOverride: viewportHeight

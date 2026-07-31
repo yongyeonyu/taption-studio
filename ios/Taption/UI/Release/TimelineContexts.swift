@@ -376,10 +376,12 @@ struct TimelineInteractionCallbacks {
     let onTrackpadTouchShouldDismissEditing: () -> Bool
     let onTrackpadSingleTap: () -> Void
     let onTrackpadDoubleTap: (Int) -> Void
+    let onTrackpadLongPressMarkerMemo: () -> Void
     let onTrackpadTwoFingerSliceTriggered: () -> Void
     let onTrackpadTwoFingerTapTriggered: (String) -> Void
     let onTrackpadTwoFingerSliceVisualOffsetChanged: (CGFloat) -> Void
     let onTrackpadPlayheadScrubToFrame: (Int, Bool) -> Void
+    let onSubtitleSplitDividerScrubToFrame: (Int, Bool) -> Void
     let onSelectNLEClip: (String) -> Void
     let onMoveNLEClip: (String, Int) -> Bool
     let onAdjustSelectedNLEClip: (

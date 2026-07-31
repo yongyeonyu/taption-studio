@@ -1438,7 +1438,8 @@ final class SubtitleEditorScrubTranscriptHostView:
         let targetY = SubtitleEditorScrubTranscriptFollowPolicy.centeredContentOffset(
             rowCenterY: rowCenterY,
             contentHeight: contentHeight,
-            viewportHeight: collectionView.bounds.height
+            viewportHeight: collectionView.bounds.height,
+            displayScale: window?.screen.scale ?? traitCollection.displayScale
         )
         let target = CGPoint(x: 0, y: targetY)
         // Timeline input is authoritative for the same display frame. A

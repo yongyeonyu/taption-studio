@@ -47,6 +47,25 @@ struct EditorMultiFingerUndoRedoGesturePolicyTests {
         )
     }
 
+    @Test func trackpadTwoFingerClassificationSuppressesTheFirstTapUndo() {
+        EditorMultiFingerUndoRedoGestureSuppression.resetForTesting()
+        defer { EditorMultiFingerUndoRedoGestureSuppression.resetForTesting() }
+
+        EditorMultiFingerUndoRedoGestureSuppression.suppressUndoForTrackpadMultiTouchSession(
+            currentTime: 20,
+            duration: 0.45
+        )
+
+        #expect(!EditorMultiFingerUndoRedoGesturePolicy.shouldHandleTap(
+            forTapTouchCount: 2,
+            currentTime: 20.1
+        ))
+        #expect(EditorMultiFingerUndoRedoGesturePolicy.shouldHandleTap(
+            forTapTouchCount: 2,
+            currentTime: 20.5
+        ))
+    }
+
     @Test func mockHapticFeedbackProviderRecordsTriggersCorrectly() {
         let provider = MockHapticFeedbackProvider()
         #expect(provider.lightFeedbackCount == 0)

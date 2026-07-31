@@ -18,6 +18,17 @@ enum TouchWidgetPopupInteractionState: Equatable, Sendable {
         self == .subtitleSplitPresented
     }
 
+    var trackpadFrameDestination: TouchWidgetTrackpadFrameDestination {
+        switch self {
+        case .idle:
+            return .canonicalPlayhead
+        case .subtitleSplitPresented:
+            return .subtitleSplitDivider
+        case .popupPresented:
+            return .none
+        }
+    }
+
     func trackpadAccessibilityValue(baseHint: String) -> String {
         switch self {
         case .idle:
@@ -28,4 +39,10 @@ enum TouchWidgetPopupInteractionState: Equatable, Sendable {
             return "\(baseHint). Editing popup active"
         }
     }
+}
+
+enum TouchWidgetTrackpadFrameDestination: Equatable, Sendable {
+    case canonicalPlayhead
+    case subtitleSplitDivider
+    case none
 }

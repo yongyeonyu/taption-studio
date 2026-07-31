@@ -338,12 +338,14 @@ nonisolated enum SubtitleEditorBoundaryFocusPolicy {
     nonisolated static func contentOffset(
         rowCenterY: CGFloat,
         contentHeight: CGFloat,
-        viewportHeight: CGFloat
+        viewportHeight: CGFloat,
+        displayScale: CGFloat = 1
     ) -> CGFloat {
         SubtitleEditorScrubTranscriptFollowPolicy.centeredContentOffset(
             rowCenterY: rowCenterY,
             contentHeight: contentHeight,
-            viewportHeight: viewportHeight
+            viewportHeight: viewportHeight,
+            displayScale: displayScale
         )
     }
 
@@ -429,14 +431,18 @@ nonisolated enum SubtitleEditorScrubTranscriptFollowPolicy {
     static func centeredContentOffset(
         rowCenterY: CGFloat,
         contentHeight: CGFloat,
-        viewportHeight: CGFloat
+        viewportHeight: CGFloat,
+        displayScale: CGFloat = 1
     ) -> CGFloat {
         let resolvedViewportHeight = max(0, viewportHeight)
         let maximumOffset = max(0, contentHeight - resolvedViewportHeight)
-        return min(
+        let clampedOffset = min(
             max(0, rowCenterY - resolvedViewportHeight / 2),
             maximumOffset
         )
+        let resolvedScale = max(1, displayScale.isFinite ? displayScale : 1)
+        let pixelAlignedOffset = (clampedOffset * resolvedScale).rounded() / resolvedScale
+        return min(max(0, pixelAlignedOffset), maximumOffset)
     }
 
     /// The final project frame can remain inside the already-selected subtitle,

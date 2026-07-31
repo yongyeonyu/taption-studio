@@ -93,6 +93,9 @@ final class TrackpadShuttleController {
         let nextSignedStep = TrackpadShuttleGesturePolicy.signedStep(
             forDisplacement: self.displacement
         )
+        TimelinePlayheadKnobModeStore.shared.setShuttleRate(
+            TrackpadShuttleGesturePolicy.rate(forDisplacement: self.displacement)
+        )
         guard TrackpadShuttleGesturePolicy.crossesDetent(
             previousSignedStep: signedStep,
             currentSignedStep: nextSignedStep

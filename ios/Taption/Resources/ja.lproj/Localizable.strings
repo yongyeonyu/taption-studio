@@ -1,1 +1,33 @@
 /* Generated from Language/screens. Edit the JSON catalog, not this file. */
+
+/* Screen: common */
+"chapterCopiedForYouTubeMessage" = "YouTube用のチャプターをコピーしました。";
+"chapters.copied" = "YouTube用のチャプターをコピーしました。";
+"Chapters copied for YouTube." = "YouTube用のチャプターをコピーしました。";
+"chapterDefaultTitlePrefix" = "チャプター";
+"chapters.default_title_prefix" = "チャプター";
+"chapterListAddAtPlayheadTitle" = "ここにチャプターを追加";
+"chapters.add_at_playhead" = "ここにチャプターを追加";
+"Add chapter here" = "ここにチャプターを追加";
+"chapterListEmptyMessage" = "まだチャプターがありません。チャプターはタイトル付きのタイムラインマーカーです。下で再生ヘッド位置に追加し、タイムライン上のマーカーをタップして名前を変更してください。";
+"No chapters yet. A chapter is a timeline marker with a title. Add one at the playhead below, then tap the marker on the timeline to rename it." = "まだチャプターがありません。チャプターはタイトル付きのタイムラインマーカーです。下で再生ヘッド位置に追加し、タイムライン上のマーカーをタップして名前を変更してください。";
+"chapterListTitle" = "チャプターリスト";
+"chapters.list" = "チャプターリスト";
+"Chapter List" = "チャプターリスト";
+"youTubeChaptersMenuTitle" = "チャプター";
+"youtube.chapters" = "チャプター";
+"Chapters" = "チャプター";
+
+/* Screen: help */
+"helpTouchWidgetSlide1" = "タッチウィジェット — どこでもドラッグすると再生ヘッドが移動します。独自の中央表示を保つため、短いドラッグでタイムライン全体を移動できます。2本指ジェスチャーで分割と結合を行い、2本指のダブルタップで再生ヘッド位置にタイミングを合わせます。";
+"Touch widget — drag anywhere on it to move the playhead. It keeps its own centered viewport, so a short drag covers the whole timeline. Two-finger gestures slice and merge, and a two-finger double tap applies the timing at the playhead." = "タッチウィジェット — どこでもドラッグすると再生ヘッドが移動します。独自の中央表示を保つため、短いドラッグでタイムライン全体を移動できます。2本指ジェスチャーで分割と結合を行い、2本指のダブルタップで再生ヘッド位置にタイミングを合わせます。";
+"markerChapterFieldTitle" = "チャプター";
+"Chapter" = "チャプター";
+"markerChapterPlaceholder" = "YouTubeチャプターのタイトル";
+"YouTube chapter title" = "YouTubeチャプターのタイトル";
+
+/* Screen: import_export */
+"chapterExportCloseTitle" = "閉じる";
+"Close" = "閉じる";
+"chapterExportCopyTitle" = "コピー";
+"Copy" = "コピー";

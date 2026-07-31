@@ -7,10 +7,13 @@ skills. Delete an item when it is complete.
 ## P0 — owner-observed interaction closure
 
 - On the representative long project, finish the real-finger iPad/iPhone
-  session for direct touch, navigation-widget drag, pan, pinch and trim. Judge
-  the fixed-center playhead, video, ruler, waveform, clips, subtitle
-  blocks/text, active editor, selection border and highlights from one exact
-  project frame in normal, software-keyboard and real external-keyboard modes.
+  session for direct touch, navigation-widget drag, pan, pinch and trim. Confirm
+  every input frame updates its visible transient state without a later drag or
+  tap, while document, undo and save commits remain coalesced at interaction
+  completion. Judge the fixed-center playhead, video, ruler, waveform, clips,
+  subtitle blocks/text, active editor, selection border and highlights from one
+  exact project frame in normal, software-keyboard and real external-keyboard
+  modes.
 - Preserve first/final trim controls, live destination previews, one
   document/undo/save commit on release and restored cut-delete controls after
   reopen.

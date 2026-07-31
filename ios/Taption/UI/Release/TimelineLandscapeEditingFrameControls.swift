@@ -23,11 +23,15 @@ struct TimelineLandscapeEditingTouchpadFrameView: View {
                     // split-playhead movement plus single/double tap actions.
                     allowsTwoFingerSlice: context.subtitleSplitDraft == nil,
                     preservesKeyboardOnTouch: context.isTimelineTextEditingOrPreservingKeyboard,
+                    subtitleSplitDividerFrame: context.subtitleSplitDraft?.splitFrame,
                     touchPointEdgeInset: TimelineTrackpadDotPattern.edgeInset,
                     onTouchShouldDismissEditing: callbacks.onTrackpadTouchShouldDismissEditing,
-                    onTrackpadFocusFrameChanged: callbacks.onTrackpadPlayheadScrubToFrame,
+                    onCanonicalPlayheadFrameChanged: callbacks.onTrackpadPlayheadScrubToFrame,
+                    onSubtitleSplitDividerFrameChanged: callbacks.onSubtitleSplitDividerScrubToFrame,
                     onTrackpadSingleTap: callbacks.onTrackpadSingleTap,
                     onTrackpadDoubleTap: callbacks.onTrackpadDoubleTap,
+                    onTrackpadLongPressMarkerMemo: callbacks.onTrackpadLongPressMarkerMemo,
+                    onTrackpadTwoFingerTapTriggered: callbacks.onTrackpadTwoFingerTapTriggered,
                     onTwoFingerSliceTriggered: {
                         guard TimelineTrackpadGesturePolicy.shouldRouteTwoFingerSliceCallbacks(
                             isEditingSubtitle: context.isTimelineTextEditingOrPreservingKeyboard
@@ -44,7 +48,7 @@ struct TimelineLandscapeEditingTouchpadFrameView: View {
                         }
                         callbacks.onTrackpadTwoFingerSliceVisualOffsetChanged(offset)
                     },
-                    onPlayheadDragFrame: callbacks.onTrackpadPlayheadScrubToFrame,
+                    onCanonicalPreciseScrubFrame: callbacks.onTrackpadPlayheadScrubToFrame,
                     onPlayheadMovementModeChanged: callbacks.onTrackpadPlayheadMovementModeChanged,
                     onUserNavigationStarted: callbacks.onUserNavigationStarted,
                     onTimelineInteractionAnchorFrame: callbacks.onTimelineInteractionAnchorFrame,

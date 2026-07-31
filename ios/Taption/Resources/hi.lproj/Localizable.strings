@@ -1,1 +1,33 @@
 /* Generated from Language/screens. Edit the JSON catalog, not this file. */
+
+/* Screen: common */
+"chapterCopiedForYouTubeMessage" = "YouTube के लिए अध्याय कॉपी किए गए।";
+"chapters.copied" = "YouTube के लिए अध्याय कॉपी किए गए।";
+"Chapters copied for YouTube." = "YouTube के लिए अध्याय कॉपी किए गए।";
+"chapterDefaultTitlePrefix" = "अध्याय";
+"chapters.default_title_prefix" = "अध्याय";
+"chapterListAddAtPlayheadTitle" = "यहाँ अध्याय जोड़ें";
+"chapters.add_at_playhead" = "यहाँ अध्याय जोड़ें";
+"Add chapter here" = "यहाँ अध्याय जोड़ें";
+"chapterListEmptyMessage" = "अभी कोई अध्याय नहीं है। अध्याय शीर्षक वाला टाइमलाइन मार्कर होता है। नीचे प्लेहेड पर एक जोड़ें, फिर उसका नाम बदलने के लिए टाइमलाइन में मार्कर पर टैप करें।";
+"No chapters yet. A chapter is a timeline marker with a title. Add one at the playhead below, then tap the marker on the timeline to rename it." = "अभी कोई अध्याय नहीं है। अध्याय शीर्षक वाला टाइमलाइन मार्कर होता है। नीचे प्लेहेड पर एक जोड़ें, फिर उसका नाम बदलने के लिए टाइमलाइन में मार्कर पर टैप करें।";
+"chapterListTitle" = "अध्याय सूची";
+"chapters.list" = "अध्याय सूची";
+"Chapter List" = "अध्याय सूची";
+"youTubeChaptersMenuTitle" = "अध्याय";
+"youtube.chapters" = "अध्याय";
+"Chapters" = "अध्याय";
+
+/* Screen: help */
+"helpTouchWidgetSlide1" = "टच विजेट — प्लेहेड को चलाने के लिए इसमें कहीं भी ड्रैग करें। इसका दृश्य केंद्रित रहता है, इसलिए छोटा ड्रैग पूरी टाइमलाइन को कवर करता है। दो उंगली के जेस्चर विभाजित और मर्ज करते हैं, और दो उंगली का डबल टैप प्लेहेड पर टाइमिंग लागू करता है।";
+"Touch widget — drag anywhere on it to move the playhead. It keeps its own centered viewport, so a short drag covers the whole timeline. Two-finger gestures slice and merge, and a two-finger double tap applies the timing at the playhead." = "टच विजेट — प्लेहेड को चलाने के लिए इसमें कहीं भी ड्रैग करें। इसका दृश्य केंद्रित रहता है, इसलिए छोटा ड्रैग पूरी टाइमलाइन को कवर करता है। दो उंगली के जेस्चर विभाजित और मर्ज करते हैं, और दो उंगली का डबल टैप प्लेहेड पर टाइमिंग लागू करता है।";
+"markerChapterFieldTitle" = "अध्याय";
+"Chapter" = "अध्याय";
+"markerChapterPlaceholder" = "YouTube अध्याय शीर्षक";
+"YouTube chapter title" = "YouTube अध्याय शीर्षक";
+
+/* Screen: import_export */
+"chapterExportCloseTitle" = "बंद करें";
+"Close" = "बंद करें";
+"chapterExportCopyTitle" = "कॉपी करें";
+"Copy" = "कॉपी करें";

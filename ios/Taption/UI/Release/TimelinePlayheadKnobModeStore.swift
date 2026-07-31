@@ -20,21 +20,32 @@ import Foundation
 /// two Bools through the whole editor prop chain for flags that change twice per
 /// gesture would touch far more files than it is worth.
 ///
-/// Publishes twice per gesture (engage + release) — never per tick, never per
-/// input frame — so it costs nothing against the 240 Hz budget. Same shape as
+/// Shape state publishes on engage/release. The rate label publishes only when
+/// the finger crosses a 0.5x speed band (plus release), never on display-link
+/// ticks, so it stays outside the 240 Hz frame-advance path. Same shape as
 /// `NLEClipCutBoundaryDeleteArmingStore`.
 @MainActor
 final class TimelinePlayheadKnobModeStore: ObservableObject {
     static let shared = TimelinePlayheadKnobModeStore()
 
     @Published private(set) var isShuttling = false
+    @Published private(set) var shuttleRate: Double = 0
     @Published private(set) var isPreciseScrubbing = false
 
     private init() {}
 
     func setShuttling(_ isShuttling: Bool) {
+        if !isShuttling, shuttleRate != 0 {
+            shuttleRate = 0
+        }
         guard self.isShuttling != isShuttling else { return }
         self.isShuttling = isShuttling
+    }
+
+    func setShuttleRate(_ rate: Double) {
+        let resolvedRate = isShuttling && rate.isFinite ? rate : 0
+        guard shuttleRate != resolvedRate else { return }
+        shuttleRate = resolvedRate
     }
 
     func setPreciseScrubbing(_ isPreciseScrubbing: Bool) {

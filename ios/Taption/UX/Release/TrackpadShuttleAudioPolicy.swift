@@ -21,9 +21,8 @@ nonisolated enum TrackpadShuttleAudioPolicy {
     /// Owner 07-30 confirmed: literal "전 구간" (audible at every forward
     /// speed). Set to the ladder's own ceiling (`TrackpadShuttleGesturePolicy
     /// .maximumRate`), not a copied literal, so this tracks the ladder
-    /// automatically: the same-day 07-30 ladder redefinition (0.25...10 top
-    /// speed → 1...4 linear 0.5-step ladder) moved this from 10 to 4 with zero
-    /// edits here.
+    /// automatically. The current ladder is 1...6x in 0.5x steps, so every
+    /// forward step remains audible without copying `6` into this policy.
     ///
     /// Was `2` (audible 0.25–2, silent above) — that was the quiet-fails-safe
     /// default before the owner had used the shuttle at high speed on device.
@@ -62,15 +61,10 @@ nonisolated enum TrackpadShuttleAudioPolicy {
     /// whole ladder with the pitch preserved, which is what keeps words
     /// identifiable at the audible steps.
     ///
-    /// Owner 07-30 first raised `maximumAudibleRate` to the ladder ceiling
-    /// (making the old 10x top step audible), then — same day — redefined the
-    /// ladder itself down to a 1...4x linear range. The combination lowers the
-    /// `.spectral` A/B's urgency: 4x is a much gentler top speed than the old
-    /// 10x for `.timeDomain` speech intelligibility, so the whole audible range
-    /// is now more likely to already be usable. Still kept at `.timeDomain`
-    /// here (cheap, already shipped) and the A/B stays filed in
-    /// `handoff/pending-tests.md` as a lower-priority device check, not
-    /// decided in source.
+    /// `maximumAudibleRate` follows the ladder ceiling automatically. The
+    /// current 6x top step remains inside the algorithm's documented range.
+    /// `.timeDomain` stays the low-cost, speech-preserving choice while the
+    /// 240 Hz input path is active.
     static let pitchAlgorithm: AVAudioTimePitchAlgorithm = .timeDomain
 
     /// Documented envelope of the time-domain/spectral algorithms (1/32x...32x).

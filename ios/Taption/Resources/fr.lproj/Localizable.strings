@@ -1,1 +1,33 @@
 /* Generated from Language/screens. Edit the JSON catalog, not this file. */
+
+/* Screen: common */
+"chapterCopiedForYouTubeMessage" = "Chapitres copiés pour YouTube.";
+"chapters.copied" = "Chapitres copiés pour YouTube.";
+"Chapters copied for YouTube." = "Chapitres copiés pour YouTube.";
+"chapterDefaultTitlePrefix" = "Chapitre";
+"chapters.default_title_prefix" = "Chapitre";
+"chapterListAddAtPlayheadTitle" = "Ajouter un chapitre ici";
+"chapters.add_at_playhead" = "Ajouter un chapitre ici";
+"Add chapter here" = "Ajouter un chapitre ici";
+"chapterListEmptyMessage" = "Aucun chapitre pour le moment. Un chapitre est un marqueur de timeline avec un titre. Ajoutez-en un à la tête de lecture ci-dessous, puis touchez le marqueur sur la timeline pour le renommer.";
+"No chapters yet. A chapter is a timeline marker with a title. Add one at the playhead below, then tap the marker on the timeline to rename it." = "Aucun chapitre pour le moment. Un chapitre est un marqueur de timeline avec un titre. Ajoutez-en un à la tête de lecture ci-dessous, puis touchez le marqueur sur la timeline pour le renommer.";
+"chapterListTitle" = "Liste des chapitres";
+"chapters.list" = "Liste des chapitres";
+"Chapter List" = "Liste des chapitres";
+"youTubeChaptersMenuTitle" = "Chapitres";
+"youtube.chapters" = "Chapitres";
+"Chapters" = "Chapitres";
+
+/* Screen: help */
+"helpTouchWidgetSlide1" = "Widget tactile — faites glisser n’importe où pour déplacer la tête de lecture. Sa vue reste centrée, donc un court glissement parcourt toute la timeline. Les gestes à deux doigts scindent et fusionnent, et un double toucher à deux doigts applique le minutage à la tête de lecture.";
+"Touch widget — drag anywhere on it to move the playhead. It keeps its own centered viewport, so a short drag covers the whole timeline. Two-finger gestures slice and merge, and a two-finger double tap applies the timing at the playhead." = "Widget tactile — faites glisser n’importe où pour déplacer la tête de lecture. Sa vue reste centrée, donc un court glissement parcourt toute la timeline. Les gestes à deux doigts scindent et fusionnent, et un double toucher à deux doigts applique le minutage à la tête de lecture.";
+"markerChapterFieldTitle" = "Chapitre";
+"Chapter" = "Chapitre";
+"markerChapterPlaceholder" = "Titre du chapitre YouTube";
+"YouTube chapter title" = "Titre du chapitre YouTube";
+
+/* Screen: import_export */
+"chapterExportCloseTitle" = "Fermer";
+"Close" = "Fermer";
+"chapterExportCopyTitle" = "Copier";
+"Copy" = "Copier";

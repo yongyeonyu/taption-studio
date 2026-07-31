@@ -52,6 +52,7 @@ struct TransportEraserAndPencilPlacementSourceTests {
             to: #"accessibilityID: "button.video.nextFrame""#
         )
         #expect(tabTimingBlock.contains("firesActionOnTouchDown: true"))
+        #expect(tabTimingBlock.contains("showsTabTimingIcon: true"))
 
         // Both wiring sites keep the every-zoom enable condition and their
         // distinct trace sources.
@@ -64,6 +65,27 @@ struct TransportEraserAndPencilPlacementSourceTests {
         )
         #expect(landscapeSource.contains("isEditActionEnabled: isVideoLoaded || !editorSubtitles.isEmpty"))
         #expect(landscapeSource.contains(#"handleEditModeTogglePressed(source: "landscape_transport_pencil")"#))
+    }
+
+    @Test func tabTimingUsesTheInwardArrowVectorInsteadOfATextGlyph() throws {
+        let source = try sourceFile("Taption/UI/Common/SharedEditorBottomMenuViews.swift")
+        let icon = try sourceSlice(
+            source,
+            from: "private struct TransportTabTimingIcon",
+            to: "private struct TransportFilmCutTargetGlyph"
+        )
+        #expect(icon.contains("let leftTip = width * 0.36"))
+        #expect(icon.contains("let rightTip = width * 0.64"))
+        #expect(icon.contains("width * 0.50"))
+        #expect(icon.contains("Path { path in"))
+        #expect(!icon.contains("Text("))
+
+        let button = try sourceSlice(
+            source,
+            from: "struct VideoTransportButton",
+            to: "private struct TransportEraserModeIcon"
+        )
+        #expect(button.contains("TransportTabTimingIcon(size:"))
     }
 
     @Test func eraserUsesLongPressModeToggleAndCompositeTargetGlyphs() throws {

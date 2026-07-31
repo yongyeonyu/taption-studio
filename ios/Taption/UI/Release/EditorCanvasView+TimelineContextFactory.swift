@@ -222,10 +222,17 @@ extension EditorCanvasView {
                 guard pendingSubtitleSplitDraft != nil else { return }
                 confirmPendingSubtitleSplitFromKeyboard()
             },
+            onTrackpadLongPressMarkerMemo: presentPlayheadKnobActionPopup,
             onTrackpadTwoFingerSliceTriggered: requestTrackpadTwoFingerSlice,
             onTrackpadTwoFingerTapTriggered: requestTrackpadTabTiming,
             onTrackpadTwoFingerSliceVisualOffsetChanged: updateTrackpadSliceVisualOffset,
             onTrackpadPlayheadScrubToFrame: scrubTrackpadPlayheadTimelineNavigation,
+            onSubtitleSplitDividerScrubToFrame: { frame, finished in
+                _ = scrubSubtitleSplitDraftPlayhead(
+                    toFrame: frame,
+                    finished: finished
+                )
+            },
             onSelectNLEClip: onSelectNLEClip,
             onMoveNLEClip: onMoveNLEClip,
             onAdjustSelectedNLEClip: requestSelectedNLEClipAdjustment,
@@ -233,10 +240,7 @@ extension EditorCanvasView {
             onDeleteNLEClipCutBoundary: { deleteNLEClipCutBoundary(atSeamFrame: $0) },
             onTrackpadPlayheadMovementModeChanged: { isPlayheadMovementVisualActive = $0 },
             onUserNavigationStarted: handleTimelineUserNavigationStarted,
-            onTimelineInteractionAnchorFrame: {
-                pendingSubtitleSplitDraft?.splitFrame
-                    ?? onTimelineInteractionAnchorFrame()
-            },
+            onTimelineInteractionAnchorFrame: onTimelineInteractionAnchorFrame,
             onKeyboardNavigationTouchBegan: beginKeyboardNavigationInteraction,
             onKeyboardNavigationTouchEnded: endKeyboardNavigationInteraction,
             onKeyboardNavigationMoveUp: moveKeyboardNavigationUp,

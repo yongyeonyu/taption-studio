@@ -25,14 +25,18 @@ struct TimelineTrackpadView: View {
     let forcePlayheadMovementMode: Bool
     let allowsTwoFingerSlice: Bool
     let preservesKeyboardOnTouch: Bool
+    let subtitleSplitDividerFrame: Int?
     let touchPointEdgeInset: CGFloat
     let onTouchShouldDismissEditing: () -> Bool
-    let onTrackpadFocusFrameChanged: (Int, Bool) -> Void
+    let onCanonicalPlayheadFrameChanged: (Int, Bool) -> Void
+    let onSubtitleSplitDividerFrameChanged: (Int, Bool) -> Void
     let onTrackpadSingleTap: () -> Void
     let onTrackpadDoubleTap: (Int) -> Void
+    let onTrackpadLongPressMarkerMemo: () -> Void
+    let onTrackpadTwoFingerTapTriggered: (String) -> Void
     let onTwoFingerSliceTriggered: () -> Void
     let onTwoFingerSliceVisualOffsetChanged: (CGFloat) -> Void
-    let onPlayheadDragFrame: (Int, Bool) -> Void
+    let onCanonicalPreciseScrubFrame: (Int, Bool) -> Void
     let onPlayheadMovementModeChanged: (Bool) -> Void
     let onUserNavigationStarted: () -> Void
     let onTimelineInteractionAnchorFrame: () -> Int
@@ -146,6 +150,10 @@ struct TimelineTrackpadView: View {
                             )
                         )
                     },
+                    allowsMarkerMemoLongPress: interactionState == .idle,
+                    onLongPress: {
+                        onTrackpadLongPressMarkerMemo()
+                    },
                     onShuttleBegan: {
                         beginShuttle(totalFrames: resolvedTotalFrames)
                     },
@@ -176,7 +184,7 @@ struct TimelineTrackpadView: View {
                     onTwoFingerTapTriggered: {
                         guard allowsTwoFingerSlice else { return }
                         onUserNavigationStarted()
-                        // Two-finger taps are reserved for the app-wide undo gesture layer.
+                        onTrackpadTwoFingerTapTriggered("trackpad_two_finger_double_tap")
                     },
                     onTwoFingerSliceVisualOffsetChanged: onTwoFingerSliceVisualOffsetChanged,
                     onPinchBegan: {
@@ -297,12 +305,16 @@ struct TimelineTrackpadView: View {
                 }
             }
         }
-        .onChange(of: interactionState) { _, nextState in
+        .onChange(of: interactionState) { previousState, nextState in
             if !nextState.allowsTrackpadGestures {
                 // A popup can take the surface away mid-shuttle. Parking here
                 // keeps wake/park paired even when no touch ever ends.
                 if let settledFrame = shuttleController.end() {
-                    onTrackpadFocusFrameChanged(settledFrame, true)
+                    publishTrackpadFrame(
+                        settledFrame,
+                        finished: true,
+                        destination: previousState.trackpadFrameDestination
+                    )
                 }
                 frameDetentEmitter.end()
                 isPlayheadMovementModeActive = false
@@ -406,19 +418,19 @@ struct TimelineTrackpadView: View {
             onUserNavigationStarted()
             viewportState.releasePlaybackFollow()
         }
+        guard let anchorFrame = resolvedTrackpadInteractionAnchorFrame() else {
+            return
+        }
         shuttleController.configure(
             onAdvance: { frame in
-                // Same per-input full-surface synchronization command the pan
-                // and scrub paths use. `finished: false` keeps it preview-only;
-                // the single commit happens on release below.
-                onTrackpadFocusFrameChanged(frame, false)
+                publishTrackpadFrame(frame, finished: false)
             },
             onDetent: {
                 EditorHaptics.triggerLightFeedback()
             }
         )
         shuttleController.begin(
-            fromFrame: resolvedTimelineInteractionAnchorFrame(),
+            fromFrame: anchorFrame,
             fps: videoState.normalizedFPS,
             totalFrames: resolvedTotalFrames
         )
@@ -429,7 +441,7 @@ struct TimelineTrackpadView: View {
     /// last tick published, so the snap is already frame-exact.
     private func finishShuttle() {
         guard let settledFrame = shuttleController.end() else { return }
-        onTrackpadFocusFrameChanged(settledFrame, true)
+        publishTrackpadFrame(settledFrame, finished: true)
     }
 
     private func beginPan(
@@ -443,8 +455,12 @@ struct TimelineTrackpadView: View {
         }
         lastNotifiedFocusFrame = nil
         lastNotifiedFocusCommandFrame = nil
+        guard let anchorFrame = resolvedTrackpadInteractionAnchorFrame() else {
+            panGlobalCanvasAnchor = nil
+            return
+        }
         panGlobalCanvasAnchor = (
-            frame: resolvedTimelineInteractionAnchorFrame(),
+            frame: anchorFrame,
             x: trackpadGlobalCanvasX(
                 for: location,
                 touchSurfaceWidth: touchSurfaceWidth,
@@ -453,11 +469,33 @@ struct TimelineTrackpadView: View {
         )
     }
 
-    private func resolvedTimelineInteractionAnchorFrame() -> Int {
-        FrameClockSync.clampedFrame(
-            onTimelineInteractionAnchorFrame(),
-            totalFrames: max(totalFrames, 1)
-        )
+    private func resolvedTrackpadInteractionAnchorFrame() -> Int? {
+        let frame: Int
+        switch interactionState.trackpadFrameDestination {
+        case .canonicalPlayhead:
+            frame = onTimelineInteractionAnchorFrame()
+        case .subtitleSplitDivider:
+            guard let subtitleSplitDividerFrame else { return nil }
+            frame = subtitleSplitDividerFrame
+        case .none:
+            return nil
+        }
+        return FrameClockSync.clampedFrame(frame, totalFrames: max(totalFrames, 1))
+    }
+
+    private func publishTrackpadFrame(
+        _ frame: Int,
+        finished: Bool,
+        destination: TouchWidgetTrackpadFrameDestination? = nil
+    ) {
+        switch destination ?? interactionState.trackpadFrameDestination {
+        case .canonicalPlayhead:
+            onCanonicalPlayheadFrameChanged(frame, finished)
+        case .subtitleSplitDivider:
+            onSubtitleSplitDividerFrameChanged(frame, finished)
+        case .none:
+            break
+        }
     }
 
     private func updatePan(
@@ -567,7 +605,10 @@ struct TimelineTrackpadView: View {
             onUserNavigationStarted()
             viewportState.releasePlaybackFollow()
         }
-        let anchorFrame = resolvedTimelineInteractionAnchorFrame()
+        guard let anchorFrame = resolvedTrackpadInteractionAnchorFrame() else {
+            playheadDetailDragAnchor = nil
+            return
+        }
         playheadDetailDragAnchor = (
             frame: anchorFrame,
             x: Self.clampedTouchX(location.x, touchSurfaceWidth: touchSurfaceWidth)
@@ -622,10 +663,10 @@ struct TimelineTrackpadView: View {
     ) {
         let resolvedTotalFrames = max(totalFrames, 1)
         let touchX = Self.clampedTouchX(location.x, touchSurfaceWidth: touchSurfaceWidth)
-        let anchor = playheadDetailDragAnchor ?? (
-            frame: resolvedTimelineInteractionAnchorFrame(),
-            x: touchX
-        )
+        guard let resolvedAnchorFrame = resolvedTrackpadInteractionAnchorFrame() else {
+            return
+        }
+        let anchor = playheadDetailDragAnchor ?? (frame: resolvedAnchorFrame, x: touchX)
         if playheadDetailDragAnchor == nil {
             playheadDetailDragAnchor = anchor
         }
@@ -672,7 +713,11 @@ struct TimelineTrackpadView: View {
         // viewport translation, defer a surface until release, or move the
         // playhead independently.
         let filteredFrame = playheadDragFrameJitterFilter.filteredFrame(targetFrame, finished: finished)
-        onPlayheadDragFrame(filteredFrame, finished)
+        if interactionState.trackpadFrameDestination == .subtitleSplitDivider {
+            onSubtitleSplitDividerFrameChanged(filteredFrame, finished)
+        } else if interactionState.trackpadFrameDestination == .canonicalPlayhead {
+            onCanonicalPreciseScrubFrame(filteredFrame, finished)
+        }
         // One detent per frame boundary actually crossed, measured from the
         // published frame so the tick count can never drift from the frame
         // truth this surface just committed.
@@ -724,15 +769,16 @@ struct TimelineTrackpadView: View {
     ) {
         let trace = TimelineDragPerformanceTrace.begin("trackpad_navigate_global_canvas")
         let resolvedTotalFrames = max(totalFrames, 1)
-        let locationTargetX = trackpadGlobalCanvasX(
-            for: location,
-            touchSurfaceWidth: touchSurfaceWidth,
-            layout: layout
-        )
-        let anchor = panGlobalCanvasAnchor ?? (
-            frame: resolvedTimelineInteractionAnchorFrame(),
-            x: locationTargetX
-        )
+        guard let anchor = panGlobalCanvasAnchor else {
+            TimelineDragPerformanceTrace.end(
+                trace,
+                fields: [
+                    "finished": .bool(finished),
+                    "route_available": .bool(false)
+                ]
+            )
+            return
+        }
         let targetX = anchor.x + TimelineTrackpadPanDirection.viewportDelta(
             forTouchTranslation: touchTranslationX,
             touchWidth: touchSurfaceWidth,
@@ -755,7 +801,7 @@ struct TimelineTrackpadView: View {
             surface: .widgetPlayheadDrag
         )
         // IMPORTANT!! Visible full-surface movement is delivered below through
-        // `onTrackpadFocusFrameChanged` for every distinct input frame. This
+        // the destination-specific frame callback for every distinct input frame. This
         // separate viewport write only persists the settled release position;
         // treating it as the visual driver would violate the product contract.
         let shouldPersistViewportState =
@@ -784,12 +830,8 @@ struct TimelineTrackpadView: View {
             targetFrame: targetFrame,
             finished: finished
         ) {
-            // IMPORTANT!! This is the per-input full-surface synchronization
-            // command. It must update preview, ruler, waveform, clips,
-            // subtitle blocks/text, editor, selection and highlights before
-            // release. Only an exact duplicate project frame may be skipped.
             lastNotifiedFocusCommandFrame = targetFrame
-            onTrackpadFocusFrameChanged(targetFrame, finished)
+            publishTrackpadFrame(targetFrame, finished: finished)
         }
         if finished {
             panGlobalCanvasAnchor = nil

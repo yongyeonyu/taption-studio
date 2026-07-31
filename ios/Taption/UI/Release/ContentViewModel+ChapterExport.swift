@@ -6,10 +6,13 @@ extension ContentViewModel {
     /// chapter-kind markers (memo = chapter title, first marker pinned to
     /// 0:00), or `nil` when no marker is marked as a YouTube chapter. Plain
     /// memo markers never leave the editor.
-    func youTubeChaptersExportText() -> String? {
+    func youTubeChaptersExportText(
+        titlePrefix: String = YouTubeChapterExport.defaultTitlePrefix
+    ) -> String? {
         YouTubeChapterExport.chapterText(
             markers: YouTubeChapterExport.chapterMarkers(timelineMarkers.markers),
-            fps: nleTimelinePrimaryFPS
+            fps: nleTimelinePrimaryFPS,
+            titlePrefix: titlePrefix
         )
     }
 
@@ -35,10 +38,13 @@ extension ContentViewModel {
     /// Navigable chapter rows for the chapter list panel. Same marker source as
     /// the export; only the formatting differs (real timeline positions instead
     /// of the export's pinned `0:00` first line).
-    func chapterNavigationEntries() -> [ChapterNavigationEntry] {
+    func chapterNavigationEntries(
+        titlePrefix: String = YouTubeChapterExport.defaultTitlePrefix
+    ) -> [ChapterNavigationEntry] {
         ChapterNavigationList.entries(
             markers: YouTubeChapterExport.chapterMarkers(timelineMarkers.markers),
-            fps: nleTimelinePrimaryFPS
+            fps: nleTimelinePrimaryFPS,
+            titlePrefix: titlePrefix
         )
     }
 
@@ -116,8 +122,10 @@ extension ContentViewModel {
     /// re-implemented here, so there is only ever one definition of the
     /// `0:00 Title` block.
     @discardableResult
-    func copyYouTubeChaptersToClipboard() -> Bool {
-        guard let text = youTubeChaptersExportText() else {
+    func copyYouTubeChaptersToClipboard(
+        titlePrefix: String = YouTubeChapterExport.defaultTitlePrefix
+    ) -> Bool {
+        guard let text = youTubeChaptersExportText(titlePrefix: titlePrefix) else {
             // Reachable only if the button is tapped while disabled; the empty
             // panel already shows the "add a chapter here" action, so this
             // stays quiet rather than nagging.

@@ -3591,6 +3591,7 @@ struct SubtitleFrameTrackView: View, Equatable {
                 gestureManager.refreshSelectionResolutionContext(subtitles: context.subtitles, videoState: context.videoState)
             }
             .onChange(of: context.subtitles) { _, newSubtitles in
+                gestureManager.completeCommittedBoundaryPreviewIfNeeded()
                 gestureManager.refreshSelectionResolutionContext(subtitles: newSubtitles, videoState: context.videoState, force: true)
             }
             .onChange(of: allowsTimelineEditing) { _, isEditingAllowed in

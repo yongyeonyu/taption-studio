@@ -426,6 +426,43 @@ struct TimelineTrackpadGesturePolicyTests {
         )
     }
 
+    @Test func onlyASecondNearbyTwoFingerTapQualifiesForTabTiming() {
+        let firstCentroid = CGPoint(x: 120, y: 80)
+        #expect(!TimelineTrackpadGesturePolicy.isDoubleTwoFingerTap(
+            currentTime: 100,
+            lastTapTime: 0,
+            currentCentroid: firstCentroid,
+            lastTapCentroid: .zero
+        ))
+        #expect(TimelineTrackpadGesturePolicy.isDoubleTwoFingerTap(
+            currentTime: 100.25,
+            lastTapTime: 100,
+            currentCentroid: CGPoint(x: 126, y: 84),
+            lastTapCentroid: firstCentroid
+        ))
+        #expect(!TimelineTrackpadGesturePolicy.isDoubleTwoFingerTap(
+            currentTime: 100.5,
+            lastTapTime: 100,
+            currentCentroid: firstCentroid,
+            lastTapCentroid: firstCentroid
+        ))
+        #expect(!TimelineTrackpadGesturePolicy.isDoubleTwoFingerTap(
+            currentTime: 100.2,
+            lastTapTime: 100,
+            currentCentroid: CGPoint(x: 200, y: 180),
+            lastTapCentroid: firstCentroid
+        ))
+    }
+
+    @Test func markerMemoHoldKeepsASeparateStationaryTolerance() {
+        #expect(TimelineTrackpadGesturePolicy.markerMemoLongPressDelay == 0.55)
+        #expect(TimelineTrackpadGesturePolicy.markerMemoLongPressMaximumDistance == 10)
+        #expect(
+            TimelineTrackpadGesturePolicy.markerMemoLongPressDelay
+                > TimelineTrackpadGesturePolicy.singleFingerPlayheadHoldDelay
+        )
+    }
+
     @Test func modestTwoFingerScaleChangeNowStartsPinchSooner() {
         let decision = TimelineTrackpadGesturePolicy.twoFingerDecision(
             startCentroid: CGPoint(x: 120, y: 40),

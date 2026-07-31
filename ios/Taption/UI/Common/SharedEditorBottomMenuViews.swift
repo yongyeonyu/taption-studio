@@ -1285,6 +1285,7 @@ struct FooterVideoTransportControlsView: View {
                 accessibilityID: "button.video.tabTiming",
                 isEnabled: isVideoLoaded,
                 firesActionOnTouchDown: true,
+                showsTabTimingIcon: true,
                 accentColor: Color.playheadAccent(
                     for: .moving,
                     whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled
@@ -1409,6 +1410,53 @@ private struct TransportScissorsModeIcon: View {
     }
 }
 
+/// Timing alignment glyph drawn as inward arrows around a central `I`.
+/// It is a vector instead of text so every theme and device uses one stroke
+/// weight and the requested `-> I <-` direction remains unambiguous.
+private struct TransportTabTimingIcon: View {
+    let size: CGFloat
+
+    var body: some View {
+        GeometryReader { proxy in
+            let width = proxy.size.width
+            let height = proxy.size.height
+            let centerY = height / 2
+            let lineWidth = max(1.3, size * 0.09)
+            Path { path in
+                let leftTip = width * 0.36
+                path.move(to: CGPoint(x: width * 0.04, y: centerY))
+                path.addLine(to: CGPoint(x: leftTip, y: centerY))
+                path.move(to: CGPoint(x: leftTip, y: centerY))
+                path.addLine(to: CGPoint(x: width * 0.25, y: height * 0.34))
+                path.move(to: CGPoint(x: leftTip, y: centerY))
+                path.addLine(to: CGPoint(x: width * 0.25, y: height * 0.66))
+
+                let rightTip = width * 0.64
+                path.move(to: CGPoint(x: width * 0.96, y: centerY))
+                path.addLine(to: CGPoint(x: rightTip, y: centerY))
+                path.move(to: CGPoint(x: rightTip, y: centerY))
+                path.addLine(to: CGPoint(x: width * 0.75, y: height * 0.34))
+                path.move(to: CGPoint(x: rightTip, y: centerY))
+                path.addLine(to: CGPoint(x: width * 0.75, y: height * 0.66))
+
+                path.move(to: CGPoint(x: width * 0.50, y: height * 0.25))
+                path.addLine(to: CGPoint(x: width * 0.50, y: height * 0.75))
+                path.move(to: CGPoint(x: width * 0.44, y: height * 0.25))
+                path.addLine(to: CGPoint(x: width * 0.56, y: height * 0.25))
+                path.move(to: CGPoint(x: width * 0.44, y: height * 0.75))
+                path.addLine(to: CGPoint(x: width * 0.56, y: height * 0.75))
+            }
+            .stroke(style: StrokeStyle(
+                lineWidth: lineWidth,
+                lineCap: .round,
+                lineJoin: .round
+            ))
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+    }
+}
+
 private struct TransportFilmCutTargetGlyph: View {
     var body: some View {
         GeometryReader { proxy in
@@ -1505,6 +1553,7 @@ struct VideoTransportButton: View {
     let accessibilityID: String
     let isEnabled: Bool
     var firesActionOnTouchDown = false
+    var showsTabTimingIcon = false
     var accentColor: Color? = nil
     var showsAccent = false
     /// Resolve the accent from this button's own environment settings
@@ -1552,6 +1601,8 @@ struct VideoTransportButton: View {
                         target: eraserTarget,
                         size: iconFontSize * iconScale
                     )
+                } else if showsTabTimingIcon {
+                    TransportTabTimingIcon(size: iconFontSize * iconScale)
                 } else if let symbolName {
                     Image(systemName: symbolName)
                         .font(.system(size: iconFontSize * iconScale, weight: .semibold))

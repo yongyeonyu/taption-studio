@@ -495,7 +495,11 @@ struct ContentView: View {
                 }
                 .chapterNavigationListPresentation(
                     isPresented: $model.isChapterNavigationListPresented,
-                    entries: { model.chapterNavigationEntries() },
+                    entries: {
+                        model.chapterNavigationEntries(
+                            titlePrefix: appUILocalization.text(AppUIStrings.chapterDefaultTitlePrefix)
+                        )
+                    },
                     currentFrame: { model.videoState.currentFrame },
                     onSelect: { entry in model.jumpToChapter(entry) },
                     onAddChapterAtPlayhead: {
@@ -503,7 +507,11 @@ struct ContentView: View {
                             titlePrefix: appUILocalization.text(AppUIStrings.chapterDefaultTitlePrefix)
                         )
                     },
-                    onCopyChapters: { model.copyYouTubeChaptersToClipboard() }
+                    onCopyChapters: {
+                        model.copyYouTubeChaptersToClipboard(
+                            titlePrefix: appUILocalization.text(AppUIStrings.chapterDefaultTitlePrefix)
+                        )
+                    }
                 )
                 .alert(
                     appUILocalization.text(AppUIStrings.photoLibraryAccessDeniedAlertTitle),
