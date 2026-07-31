@@ -177,13 +177,12 @@ struct SubtitleSegmentMergeProposal: Identifiable, Equatable, Sendable {
             let coveredSegmentIDs = sourceRows
                 .map(\.id)
                 .filter { $0 != segmentID && previewRanges[$0] == nil }
-            guard !hasSilenceGapBetween(
-                segmentID: segmentID,
-                coveredSegmentIDs: coveredSegmentIDs,
-                rows: allSourceRows
-            ) else {
-                return nil
-            }
+            // STRICT OVERWRITE CONTRACT: a silence row may suppress the
+            // boundary-only gap-close snap, but it must never suppress a
+            // proposal after a real subtitle is fully covered. The gesture
+            // manager resolves the one-gap attachment before calling here.
+            // Returning nil at this point lets `adjustedRows` silently remove
+            // the covered real segment with no Merge/Overwrite/Delete popup.
             guard !coveredSegmentIDs.isEmpty,
                   let keepRange = previewRanges[segmentID] else {
                 return nil
@@ -299,33 +298,6 @@ struct SubtitleSegmentMergeProposal: Identifiable, Equatable, Sendable {
                 if lhs.start == rhs.start { return lhs.index < rhs.index }
                 return lhs.start < rhs.start
             }
-    }
-
-    private static func hasSilenceGapBetween(
-        segmentID: UUID,
-        coveredSegmentIDs: [UUID],
-        rows: [SubtitleSegment]
-    ) -> Bool {
-        guard !coveredSegmentIDs.isEmpty,
-              let draggedIndex = rows.firstIndex(where: { $0.id == segmentID }) else {
-            return false
-        }
-        let coveredIDSet = Set(coveredSegmentIDs)
-        var firstCoveredIndex = Int.max
-        var lastCoveredIndex = Int.min
-        for index in rows.indices where coveredIDSet.contains(rows[index].id) {
-            if index < firstCoveredIndex {
-                firstCoveredIndex = index
-            }
-            if index > lastCoveredIndex {
-                lastCoveredIndex = index
-            }
-        }
-        guard firstCoveredIndex != Int.max else { return false }
-        let lower = min(draggedIndex, firstCoveredIndex)
-        let upper = max(draggedIndex, lastCoveredIndex)
-        guard lower + 1 < upper else { return false }
-        return rows[(lower + 1)..<upper].contains(where: \.isGap)
     }
 
     private static func maxEndFrame(in ranges: [UUID: SubtitleBoundaryFrameRange]) -> Int {

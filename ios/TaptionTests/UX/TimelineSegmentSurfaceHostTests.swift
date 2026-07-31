@@ -343,6 +343,133 @@ struct TimelineSegmentSurfaceHostTests {
         host.bindCommittedSubtitlePresentationCoordinator(nil)
     }
 
+    /// Every drag sample bypasses SwiftUI/document materialization and mutates
+    /// the retained fill, text, arrows and attached diamonds before the input
+    /// callback's coordinator call returns.
+    @Test func liveBoundaryPreviewAppliesGeometryTextAndDiamondsInline() {
+        let firstID = UUID()
+        let secondID = UUID()
+        let canonicalSnapshot = TimelineSnapshot(
+            documentVersion: 11,
+            totalFrames: 1_000,
+            fps: 30,
+            segments: [
+                .init(
+                    id: firstID,
+                    startFrame: 300,
+                    endFrame: 500,
+                    isGap: false,
+                    text: "First live text"
+                ),
+                .init(
+                    id: secondID,
+                    startFrame: 500,
+                    endFrame: 700,
+                    isGap: false,
+                    text: "Second live text"
+                )
+            ],
+            clips: []
+        )
+        let fullLaneFrameInput = TimelineFrameInput(
+            playheadTime: 1,
+            playheadFrame: 500,
+            contentOffsetX: 0,
+            contentWidth: 1_000,
+            viewportWidth: 800,
+            isPlaying: false
+        )
+        let host = TimelineSegmentSurfaceHostUIView(
+            frame: CGRect(x: 0, y: 0, width: 800, height: 80)
+        )
+        host.configure(config(subtitleFill: .systemBlue))
+        host.applyFrame(
+            snapshot: canonicalSnapshot,
+            frameInput: fullLaneFrameInput
+        )
+        let canonicalDigest = host.visibleNodeGeometryDigestForTesting
+        #expect(host.fixedTextNodeCount == 2)
+        #expect(host.fixedDiamondNodeCount == 4)
+
+        let coordinator = SubtitleTimelineCommittedPresentationCoordinator()
+        host.bindCommittedSubtitlePresentationCoordinator(coordinator)
+        let summary = coordinator.publishLive(
+            phase: .changed,
+            frameRanges: [
+                firstID: SubtitleBoundaryFrameRange(
+                    startFrame: 300,
+                    endFrame: 620
+                ),
+                secondID: SubtitleBoundaryFrameRange(
+                    startFrame: 620,
+                    endFrame: 700
+                )
+            ],
+            mergePreviewSegmentIDs: [firstID, secondID]
+        )
+
+        #expect(summary.allMountedConsumersApplied)
+        #expect(host.lastLivePresentationGenerationForTesting == 1)
+        #expect(host.frameRangeForTesting(segmentID: firstID)?.endFrame == 620)
+        #expect(host.frameRangeForTesting(segmentID: secondID)?.startFrame == 620)
+        #expect(host.visibleNodeGeometryDigestForTesting != canonicalDigest)
+        #expect(host.fixedTextNodeCount == 2)
+        #expect(host.fixedDiamondNodeCount == 4)
+
+        // Simulator proxy for the synchronous hot path. Physical iPad logs
+        // remain the release gate, but this makes a return to snapshot/static
+        // materialization fail quickly in ordinary CI while exercising text
+        // and all four attached diamonds on every delivered sample.
+        var liveSampleMilliseconds: [Double] = []
+        liveSampleMilliseconds.reserveCapacity(240)
+        for sampleIndex in 0..<240 {
+            let sharedBoundary = 600 + sampleIndex % 2
+            let sample = coordinator.publishLive(
+                phase: .changed,
+                frameRanges: [
+                    firstID: SubtitleBoundaryFrameRange(
+                        startFrame: 300,
+                        endFrame: sharedBoundary
+                    ),
+                    secondID: SubtitleBoundaryFrameRange(
+                        startFrame: sharedBoundary,
+                        endFrame: 700
+                    )
+                ],
+                mergePreviewSegmentIDs: [firstID, secondID]
+            )
+            #expect(sample.allMountedConsumersApplied)
+            liveSampleMilliseconds.append(sample.elapsedMilliseconds)
+        }
+        let sortedSamples = liveSampleMilliseconds.sorted()
+        let p95Index = Int(
+            (Double(sortedSamples.count - 1) * 0.95).rounded()
+        )
+        let p95Milliseconds = sortedSamples[p95Index]
+        let maximumMilliseconds = sortedSamples.last ?? .infinity
+        print(
+            "subtitle_live_surface_240hz_proxy"
+                + " samples=\(sortedSamples.count)"
+                + " p95_ms=\(p95Milliseconds)"
+                + " max_ms=\(maximumMilliseconds)"
+                + " text_nodes=\(host.fixedTextNodeCount)"
+                + " diamond_nodes=\(host.fixedDiamondNodeCount)"
+        )
+        #expect(p95Milliseconds <= 4.167)
+        #expect(maximumMilliseconds <= 4.167)
+        #expect(host.fixedTextNodeCount == 2)
+        #expect(host.fixedDiamondNodeCount == 4)
+
+        _ = coordinator.publishLive(
+            phase: .cancelled,
+            frameRanges: [:]
+        )
+        #expect(host.frameRangeForTesting(segmentID: firstID)?.endFrame == 500)
+        #expect(host.frameRangeForTesting(segmentID: secondID)?.startFrame == 500)
+        #expect(host.visibleNodeGeometryDigestForTesting == canonicalDigest)
+        host.bindCommittedSubtitlePresentationCoordinator(nil)
+    }
+
     /// The retained scene keeps every arrow visible across ordinary drag,
     /// pinch and release while SwiftUI contributes only transparent hit targets.
     @Test func retainedSubtitleSceneKeepsAllBoundaryArrowsAcrossPinchRelease() {

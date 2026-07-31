@@ -676,7 +676,21 @@ extension SubtitleFrameTrackGestureManager {
             callbacks?.onCancelSubtitleBoundaryDrag()
             activeBoundaryDragFrame = nil
             emitBoundaryAdjustmentSummary(status: "merge_proposal_requested")
-            clearBoundaryDragPreview()
+            // The popup handoff is one 240 Hz surface transition. Do not first
+            // paint a canonical cancelled frame and then repaint the identical
+            // geometry with merge emphasis inside the same release callback.
+            clearBoundaryDragPreview(publishesLiveCancellation: false)
+            // The popup owns the next decision. Restore canonical geometry but
+            // keep the covered real subtitle highlighted synchronously; never
+            // let a later SwiftUI sheet transaction be the first indication
+            // that an overwrite is pending.
+            _ = livePresentationCoordinator?.publishLive(
+                phase: .mergeProposal,
+                frameRanges: [:],
+                mergePreviewSegmentIDs: Set(
+                    proposal.coveredSegmentIDs + [proposal.draggedSegmentID]
+                )
+            )
             callbacks?.onRequestSubtitleMergeProposal(proposal)
             return
         }
@@ -692,7 +706,10 @@ extension SubtitleFrameTrackGestureManager {
         clearBoundaryDragPreview(preservingTerminalPreview: true)
     }
 
-    func clearBoundaryDragPreview(preservingTerminalPreview: Bool = false) {
+    func clearBoundaryDragPreview(
+        preservingTerminalPreview: Bool = false,
+        publishesLiveCancellation: Bool = true
+    ) {
         let previousDragKey = activeBoundaryDragKey
         let previousSegmentMoveKey = activeSegmentMoveDragKey
         let previousSelectionMoveKey = activeSelectionMoveDragKey
@@ -729,6 +746,12 @@ extension SubtitleFrameTrackGestureManager {
         if !preservingTerminalPreview {
             boundaryCommitPreviewAwaitingModel = false
             dragPreviewClock.clearBoundaryFrameRanges()
+            if publishesLiveCancellation {
+                _ = livePresentationCoordinator?.publishLive(
+                    phase: .cancelled,
+                    frameRanges: [:]
+                )
+            }
         }
         dragPreviewClock.endInteraction()
         boundaryDragFrameSmoother.reset()

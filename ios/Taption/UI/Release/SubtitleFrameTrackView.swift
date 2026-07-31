@@ -1458,6 +1458,25 @@ struct SubtitleFrameTrackView: View, Equatable {
         let spineSegmentSurfaceConfig: TimelineSegmentSurfaceLayerConfig? = {
             guard TimelineSegmentSurfaceLayerPolicy.isEnabled else { return nil }
             let traitCollection = UITraitCollection.current
+            let handleColors = accentTheme.boundaryHandleColors
+            let presentationQuality = AdaptiveResourceGovernor.shared
+                .currentBudget.editorPresentationQuality
+            let uiColor: (SubtitleBoundaryHandleRGB) -> UIColor = { rgb in
+                UIColor(
+                    red: CGFloat(rgb.red),
+                    green: CGFloat(rgb.green),
+                    blue: CGFloat(rgb.blue),
+                    alpha: 1
+                ).resolvedColor(with: traitCollection)
+            }
+            let mergePreviewSegmentIDs = Set(
+                (gestureManager.activeBoundaryMergePreview?.coveredSegmentIDs ?? [])
+                    + (context.subtitleMergeProposal?.coveredSegmentIDs ?? [])
+                    + [
+                        gestureManager.activeBoundaryMergePreview?.draggedSegmentID,
+                        context.subtitleMergeProposal?.draggedSegmentID
+                    ].compactMap { $0 }
+            )
             return TimelineSegmentSurfaceLayerConfig(
                 topY: segmentTopY,
                 height: segmentBlockHeight,
@@ -1498,29 +1517,43 @@ struct SubtitleFrameTrackView: View, Equatable {
                 arrowWidth: BoundaryHandleInteractionTuning.arrowVisibleWidth,
                 arrowHeight: BoundaryHandleInteractionTuning.arrowVisibleHeight,
                 arrowInset: BoundaryHandleInteractionTuning.arrowInteriorInset,
-                displayScale: displayScale
+                displayScale: displayScale,
+                surfaceHeight: trackHeight,
+                diamondSize: 18,
+                diamondIdleFillColor: uiColor(handleColors.diamondIdle),
+                diamondSelectedFillColor: uiColor(handleColors.diamondSelected),
+                diamondMergeFillColor: uiColor(handleColors.mergePreview),
+                diamondStrokeColor: UIColor.black.withAlphaComponent(0.94),
+                diamondGuideColor: (editorInterfaceSettings.whiteModeEnabled
+                    ? UIColor.black
+                    : UIColor.white).withAlphaComponent(0.34),
+                diamondShadowsEnabled:
+                    presentationQuality.decorativeOverlayEffectsEnabled,
+                diamondShadowOpacityMultiplier:
+                    presentationQuality.shadowOpacityMultiplier,
+                selectedSegmentID: context.selectedSubtitleID,
+                mergePreviewSegmentIDs: mergePreviewSegmentIDs
             )
         }()
+        // STRICT 240-HZ CONTRACT: the retained surface receives drag geometry
+        // from `SubtitleTimelineCommittedPresentationCoordinator.publishLive`.
+        // Never bake `displayFrameRanges` into this document snapshot again:
+        // doing so rebuilt all subtitle text/fill nodes on every finger sample.
         let spineSegments: [TimelineSnapshot.Segment] =
             TimelineSegmentSurfaceLayerPolicy.isEnabled
                 && showsTimelineSegmentBlocks
             ? displaySubtitles.map { segment in
-                let previewRange = displayFrameRanges?[segment.id]
                 return TimelineSnapshot.Segment(
                     id: segment.id,
-                    startFrame:
-                        previewRange?.startFrame
-                        ?? FrameClockSync.frame(
-                            for: segment.start,
-                            fps: fps,
-                            mode: .floor
-                        ),
-                    endFrame:
-                        previewRange?.endFrame
-                        ?? FrameClockSync.frame(
-                            for: segment.end,
-                            fps: fps,
-                            mode: .ceil
+                    startFrame: FrameClockSync.frame(
+                        for: segment.start,
+                        fps: fps,
+                        mode: .floor
+                    ),
+                    endFrame: FrameClockSync.frame(
+                        for: segment.end,
+                        fps: fps,
+                        mode: .ceil
                     ),
                     isGap: segment.isGap,
                     text: segment.text,
@@ -3279,6 +3312,7 @@ struct SubtitleFrameTrackView: View, Equatable {
                             isMergePreviewActive: gestureManager.isMergePreviewActive(segmentID: block.segment.id, edge: .start),
                             originX: startSnapBoundaryX,
                             contentWidth: layout.contentWidth,
+                            showsVisual: swiftUIPageBuildsBaseArtwork,
                             dragViewportContentOffsetX: layout.contentOffsetX,
                             dragViewportWidth: layout.viewportWidth,
                             totalFrames: totalFrames,
@@ -3309,6 +3343,7 @@ struct SubtitleFrameTrackView: View, Equatable {
                             isMergePreviewActive: gestureManager.isMergePreviewActive(segmentID: block.segment.id, edge: .start),
                             originX: startSnapBoundaryX,
                             contentWidth: layout.contentWidth,
+                            showsVisual: swiftUIPageBuildsBaseArtwork,
                             dragViewportContentOffsetX: layout.contentOffsetX,
                             dragViewportWidth: layout.viewportWidth,
                             totalFrames: totalFrames,
@@ -3409,6 +3444,7 @@ struct SubtitleFrameTrackView: View, Equatable {
                             isMergePreviewActive: gestureManager.isMergePreviewActive(segmentID: block.segment.id, edge: .end),
                             originX: endSnapBoundaryX,
                             contentWidth: layout.contentWidth,
+                            showsVisual: swiftUIPageBuildsBaseArtwork,
                             dragViewportContentOffsetX: layout.contentOffsetX,
                             dragViewportWidth: layout.viewportWidth,
                             totalFrames: totalFrames,
@@ -3439,6 +3475,7 @@ struct SubtitleFrameTrackView: View, Equatable {
                             isMergePreviewActive: gestureManager.isMergePreviewActive(segmentID: block.segment.id, edge: .end),
                             originX: endSnapBoundaryX,
                             contentWidth: layout.contentWidth,
+                            showsVisual: swiftUIPageBuildsBaseArtwork,
                             dragViewportContentOffsetX: layout.contentOffsetX,
                             dragViewportWidth: layout.viewportWidth,
                             totalFrames: totalFrames,
@@ -3586,6 +3623,9 @@ struct SubtitleFrameTrackView: View, Equatable {
                     onUserNavigationStarted: callbacks.onUserNavigationStarted
                 )
                 gestureManager.configureCallbacks(callbacks)
+                gestureManager.configureLivePresentationCoordinator(
+                    context.committedSubtitlePresentationCoordinator
+                )
                 gestureManager.configureDragPreviewClock()
                 gestureManager.refreshSelectionResolutionContext(subtitles: context.subtitles, videoState: context.videoState, force: true)
                 enforceTimelineEditingAvailability(allowsTimelineEditing)

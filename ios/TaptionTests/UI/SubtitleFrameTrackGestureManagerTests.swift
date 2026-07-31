@@ -4,6 +4,35 @@ import Testing
 
 @MainActor
 struct SubtitleFrameTrackGestureManagerTests {
+    private final class LivePresentationProbe:
+        SubtitleTimelineCommittedPresentationConsumer {
+        private(set) var phases: [SubtitleTimelineLivePresentationPacket.Phase]
+            = []
+
+        func applyCommittedSubtitlePresentation(
+            _ packet: SubtitleTimelineCommittedPresentationPacket
+        ) -> SubtitleTimelineCommittedPresentationReceipt {
+            SubtitleTimelineCommittedPresentationReceipt(
+                applied: true,
+                revision: packet.revision,
+                elapsedMilliseconds: 0,
+                visibleNodeCount: 0
+            )
+        }
+
+        func applyLiveSubtitlePresentation(
+            _ packet: SubtitleTimelineLivePresentationPacket
+        ) -> SubtitleTimelineLivePresentationReceipt {
+            phases.append(packet.phase)
+            return SubtitleTimelineLivePresentationReceipt(
+                applied: true,
+                generation: packet.generation,
+                elapsedMilliseconds: 0,
+                visibleNodeCount: 0
+            )
+        }
+    }
+
     @Test func preparedMultiSelectionPreviewMatchesBaselineAcrossDenseThirtyMinuteTimeline() {
         let fps = 30.0
         let totalFrames = 54_000
@@ -435,6 +464,76 @@ struct SubtitleFrameTrackGestureManagerTests {
         #expect(didRequestMergeProposal == false)
         #expect(finishedEdge == .end)
         #expect(finishedTargetFrame == 2057)
+    }
+
+    @Test func finishBoundaryDragFullyCoveringSubtitleAcrossGapRequestsOverwritePopup() {
+        var finishedTargetFrame: Int?
+        var requestedProposal: SubtitleSegmentMergeProposal?
+        let manager = SubtitleFrameTrackGestureManager()
+        let coordinator = SubtitleTimelineCommittedPresentationCoordinator()
+        let liveProbe = LivePresentationProbe()
+        coordinator.register(liveProbe)
+        manager.configureLivePresentationCoordinator(coordinator)
+        manager.callbacks = Self.callbacks(
+            onFinishSubtitleBoundaryDrag: { _, _, _, targetFrame in
+                finishedTargetFrame = targetFrame
+            },
+            onRequestSubtitleMergeProposal: { proposal in
+                requestedProposal = proposal
+            }
+        )
+        let current = SubtitleSegment(index: 1, start: 0, end: 1, text: "Current")
+        let next = SubtitleSegment(index: 2, start: 2, end: 3, text: "Next")
+        let timelineRows = SubtitleTimelineRows.rows(
+            for: [current, next],
+            duration: 4,
+            fps: 30,
+            includeLeading: false,
+            includeTrailing: false
+        )
+        let videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 4,
+            currentFrame: 0,
+            totalFrames: 120,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "overwrite-across-gap.mp4"
+        )
+
+        manager.beginBoundaryDrag(
+            segmentID: current.id,
+            edge: .end,
+            behavior: .singleEdge,
+            subtitles: timelineRows,
+            videoState: videoState
+        )
+        manager.updateBoundaryDrag(
+            segmentID: current.id,
+            edge: .end,
+            behavior: .singleEdge,
+            targetFrame: 90,
+            subtitles: timelineRows,
+            videoState: videoState,
+            totalFrames: 120,
+            enableMagnetSnapping: false
+        )
+        manager.finishBoundaryDrag(
+            segmentID: current.id,
+            edge: .end,
+            behavior: .singleEdge,
+            targetFrame: 90,
+            subtitles: timelineRows,
+            videoState: videoState,
+            totalFrames: 120,
+            enableMagnetSnapping: false
+        )
+
+        #expect(finishedTargetFrame == nil)
+        #expect(requestedProposal?.coveredSegmentIDs == [next.id])
+        #expect(requestedProposal?.allowsOverwrite == true)
+        #expect(liveProbe.phases.last == .mergeProposal)
+        #expect(!liveProbe.phases.contains(.cancelled))
     }
 
     @Test func finishBoundaryDragDoesNotSnapOneFrameOvershootWhenMagnetSnappingIsDisabled() {

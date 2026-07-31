@@ -96,10 +96,16 @@ struct TimelineSegmentVectorSurfaceCostCurveTests {
         projectFrame: Int,
         contentWidth: CGFloat
     ) -> TimelineFrameInput {
-        TimelineFrameInput(
+        // The shipping retained lanes consume the render clock's published
+        // continuous translation. Advancing only `playheadFrame` while holding
+        // this value at zero leaves every subtitle at the same screen position
+        // and turns the motion-cost probe into an identical-frame probe.
+        let contentOffsetX = Self.viewportWidth / 2
+            - contentWidth * CGFloat(projectFrame) / CGFloat(totalFrames)
+        return TimelineFrameInput(
             playheadTime: Double(projectFrame) / 30.0,
             playheadFrame: projectFrame,
-            contentOffsetX: 0,
+            contentOffsetX: contentOffsetX,
             contentWidth: contentWidth,
             viewportWidth: Self.viewportWidth,
             isPlaying: false
@@ -212,7 +218,12 @@ struct TimelineSegmentVectorSurfaceCostCurveTests {
             TimelineSegmentSurfaceHostUIView
                 .presentsOutsideOwnershipForTesting = false
         }
-        let targets = [10, 50, 200, 500, 1_000]
+        // This curve measures the individual-block presentation only. Above
+        // the measured 224-node budget the shipping lane intentionally changes
+        // to `densityStrip`, where `visibleNodeCount == 0`; treating that
+        // protected resource alternative as a culling failure made this probe
+        // stale as soon as the density-strip contract shipped.
+        let targets = [10, 50, 100, 200]
         var dragCurve: [(Int, Distribution)] = []
         defer {
             TimelineSegmentSurfaceHostUIView

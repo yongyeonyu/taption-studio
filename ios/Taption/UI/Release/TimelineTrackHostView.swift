@@ -3146,6 +3146,77 @@ struct TimelineSegmentSurfaceLayerConfig: Equatable {
     let arrowHeight: CGFloat
     let arrowInset: CGFloat
     let displayScale: CGFloat
+    let surfaceHeight: CGFloat
+    let diamondSize: CGFloat
+    let diamondIdleFillColor: UIColor
+    let diamondSelectedFillColor: UIColor
+    let diamondMergeFillColor: UIColor
+    let diamondStrokeColor: UIColor
+    let diamondGuideColor: UIColor
+    let diamondShadowsEnabled: Bool
+    let diamondShadowOpacityMultiplier: Double
+    let selectedSegmentID: UUID?
+    let mergePreviewSegmentIDs: Set<UUID>
+
+    init(
+        topY: CGFloat,
+        height: CGFloat,
+        gapFillColor: UIColor,
+        subtitleFillColor: UIColor,
+        selectedFillColor: UIColor,
+        inactiveStrokeColor: UIColor,
+        selectedStrokeColor: UIColor,
+        textColor: UIColor,
+        warningTextColor: UIColor,
+        recognizedVoiceTextColor: UIColor,
+        arrowFillColor: UIColor,
+        arrowStrokeColor: UIColor,
+        fontSize: CGFloat,
+        arrowWidth: CGFloat,
+        arrowHeight: CGFloat,
+        arrowInset: CGFloat,
+        displayScale: CGFloat,
+        surfaceHeight: CGFloat = 80,
+        diamondSize: CGFloat = 18,
+        diamondIdleFillColor: UIColor = .lightGray,
+        diamondSelectedFillColor: UIColor = .systemPink,
+        diamondMergeFillColor: UIColor = .systemGreen,
+        diamondStrokeColor: UIColor = .black,
+        diamondGuideColor: UIColor = UIColor.white.withAlphaComponent(0.34),
+        diamondShadowsEnabled: Bool = true,
+        diamondShadowOpacityMultiplier: Double = 1,
+        selectedSegmentID: UUID? = nil,
+        mergePreviewSegmentIDs: Set<UUID> = []
+    ) {
+        self.topY = topY
+        self.height = height
+        self.gapFillColor = gapFillColor
+        self.subtitleFillColor = subtitleFillColor
+        self.selectedFillColor = selectedFillColor
+        self.inactiveStrokeColor = inactiveStrokeColor
+        self.selectedStrokeColor = selectedStrokeColor
+        self.textColor = textColor
+        self.warningTextColor = warningTextColor
+        self.recognizedVoiceTextColor = recognizedVoiceTextColor
+        self.arrowFillColor = arrowFillColor
+        self.arrowStrokeColor = arrowStrokeColor
+        self.fontSize = fontSize
+        self.arrowWidth = arrowWidth
+        self.arrowHeight = arrowHeight
+        self.arrowInset = arrowInset
+        self.displayScale = displayScale
+        self.surfaceHeight = surfaceHeight
+        self.diamondSize = diamondSize
+        self.diamondIdleFillColor = diamondIdleFillColor
+        self.diamondSelectedFillColor = diamondSelectedFillColor
+        self.diamondMergeFillColor = diamondMergeFillColor
+        self.diamondStrokeColor = diamondStrokeColor
+        self.diamondGuideColor = diamondGuideColor
+        self.diamondShadowsEnabled = diamondShadowsEnabled
+        self.diamondShadowOpacityMultiplier = diamondShadowOpacityMultiplier
+        self.selectedSegmentID = selectedSegmentID
+        self.mergePreviewSegmentIDs = mergePreviewSegmentIDs
+    }
 }
 
 /// Lightweight device-log evidence for the CPU-to-Core-Animation presentation
@@ -3168,7 +3239,10 @@ private final class TimelineVectorSurfaceBudgetAccumulator {
         beginUptime: TimeInterval,
         projectFrame: Int,
         visibleNodeCount: Int,
-        isPinchActive: Bool
+        isPinchActive: Bool,
+        fixedTextNodeCount: Int = 0,
+        fixedArrowNodeCount: Int = 0,
+        fixedDiamondNodeCount: Int = 0
     ) {
         let milliseconds =
             max(0, CACurrentMediaTime() - beginUptime) * 1_000
@@ -3193,6 +3267,9 @@ private final class TimelineVectorSurfaceBudgetAccumulator {
                 "surface_role": .string(surfaceRole),
                 "project_frame": .int(projectFrame),
                 "visible_node_count": .int(visibleNodeCount),
+                "fixed_text_node_count": .int(fixedTextNodeCount),
+                "fixed_arrow_node_count": .int(fixedArrowNodeCount),
+                "fixed_diamond_node_count": .int(fixedDiamondNodeCount),
                 "presentation_mode": .string(
                     isPinchActive ? "pinch" : "persistent"
                 ),
@@ -3403,6 +3480,12 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         private var overflowLineLayers: [CATextLayer] = []
         private let startArrowLayer = CAShapeLayer()
         private let endArrowLayer = CAShapeLayer()
+        private let startGuideLayer = CAShapeLayer()
+        private let endGuideLayer = CAShapeLayer()
+        private let startTopDiamondLayer = CAShapeLayer()
+        private let startBottomDiamondLayer = CAShapeLayer()
+        private let endTopDiamondLayer = CAShapeLayer()
+        private let endBottomDiamondLayer = CAShapeLayer()
         private var segmentID: UUID?
         private var documentVersion: UInt64?
         private var presentedSegment:
@@ -3443,16 +3526,33 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         /// current presentation. Shipping keeps them on in every phase; the
         /// cached bit still permits the A/B fallback and exact write skipping.
         private var appliedShowsBoundaryArrows: Bool?
+        private var appliedShowsStartDiamond: Bool?
+        private var appliedShowsEndDiamond: Bool?
+        private var appliedDiamondIsSelected: Bool?
+        private var appliedDiamondIsMergePreview: Bool?
         var visibilityGeneration = -1
 
         init(parentLayer: CALayer) {
             rootLayer.anchorPoint = .zero
-            rootLayer.masksToBounds = true
+            // Attached diamonds and their guide lines straddle the subtitle
+            // block. The host view remains clipped; the node itself must not
+            // clip fixed-size boundary chrome to its fill bounds.
+            rootLayer.masksToBounds = false
             rootLayer.isHidden = true
             rootLayer.actions = Self.disabledActions
             rootLayer.addSublayer(textLayer)
             rootLayer.addSublayer(startArrowLayer)
             rootLayer.addSublayer(endArrowLayer)
+            rootLayer.addSublayer(startGuideLayer)
+            rootLayer.addSublayer(endGuideLayer)
+            for diamondLayer in [
+                startTopDiamondLayer,
+                startBottomDiamondLayer,
+                endTopDiamondLayer,
+                endBottomDiamondLayer
+            ] {
+                rootLayer.addSublayer(diamondLayer)
+            }
             parentLayer.addSublayer(rootLayer)
 
             Self.prepareLineLayer(textLayer)
@@ -3462,6 +3562,23 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                 arrowLayer.lineCap = .round
                 arrowLayer.actions = Self.disabledActions
                 arrowLayer.setAffineTransform(.identity)
+            }
+            for guideLayer in [startGuideLayer, endGuideLayer] {
+                guideLayer.fillColor = nil
+                guideLayer.lineWidth = 0.7
+                guideLayer.lineCap = .round
+                guideLayer.lineDashPattern = [2, 4]
+                guideLayer.actions = Self.disabledActions
+            }
+            for diamondLayer in [
+                startTopDiamondLayer,
+                startBottomDiamondLayer,
+                endTopDiamondLayer,
+                endBottomDiamondLayer
+            ] {
+                diamondLayer.anchorPoint = CGPoint(x: 0.5, y: 0.5)
+                diamondLayer.lineJoin = .round
+                diamondLayer.actions = Self.disabledActions
             }
             textLayer.setAffineTransform(.identity)
         }
@@ -3476,6 +3593,16 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             guard !rootLayer.isHidden else { return 0 }
             return (startArrowLayer.isHidden ? 0 : 1)
                 + (endArrowLayer.isHidden ? 0 : 1)
+        }
+
+        var fixedDiamondNodeCount: Int {
+            guard !rootLayer.isHidden else { return 0 }
+            return [
+                startTopDiamondLayer,
+                startBottomDiamondLayer,
+                endTopDiamondLayer,
+                endBottomDiamondLayer
+            ].reduce(0) { $0 + ($1.isHidden ? 0 : 1) }
         }
 
         /// Every line layer shares one identity-transform, top-leading
@@ -3509,6 +3636,10 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                 }
                 && startArrowLayer.affineTransform().isIdentity
                 && endArrowLayer.affineTransform().isIdentity
+                && startTopDiamondLayer.affineTransform().isIdentity
+                && startBottomDiamondLayer.affineTransform().isIdentity
+                && endTopDiamondLayer.affineTransform().isIdentity
+                && endBottomDiamondLayer.affineTransform().isIdentity
         }
 
         /// Frames of the presented subtitle text lines, in line order, in the
@@ -3575,6 +3706,10 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                 + "|text=\(lineDigests)"
                 + "|start=\(layerDigest(startArrowLayer))"
                 + "|end=\(layerDigest(endArrowLayer))"
+                + "|startTopDiamond=\(layerDigest(startTopDiamondLayer))"
+                + "|startBottomDiamond=\(layerDigest(startBottomDiamondLayer))"
+                + "|endTopDiamond=\(layerDigest(endTopDiamondLayer))"
+                + "|endBottomDiamond=\(layerDigest(endBottomDiamondLayer))"
         }
         #endif
 
@@ -3584,15 +3719,16 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             config: TimelineSegmentSurfaceLayerConfig,
             configurationGeneration: Int
         ) {
-            // IMPORTANT!! Cheap identity first. `presentedSegment != segment`
-            // compares the whole value including its text, and it runs for
-            // every visible node on every input; `||` short-circuits, so the
-            // scalar identity checks in front of it keep the common unchanged
-            // case out of that comparison. Same predicate, same result.
-            guard segmentID != segment.id
-                    || self.documentVersion != documentVersion
-                    || self.configurationGeneration != configurationGeneration
-                    || presentedSegment != segment else {
+            // A revision is not itself visible content. Timing-only commits
+            // used to make all ~644 visible nodes rebuild text and arrow paths
+            // merely because `documentVersion` changed, producing the measured
+            // 5-8.5 ms commit samples. Reconfigure only when this node's actual
+            // segment/config changed; still adopt the revision for diagnostics.
+            let needsConfiguration = segmentID != segment.id
+                || self.configurationGeneration != configurationGeneration
+                || presentedSegment != segment
+            guard needsConfiguration else {
+                self.documentVersion = documentVersion
                 return
             }
             segmentID = segment.id
@@ -3658,11 +3794,39 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                 width: config.arrowWidth,
                 height: config.arrowHeight
             )
+            for guideLayer in [startGuideLayer, endGuideLayer] {
+                guideLayer.strokeColor = config.diamondGuideColor.cgColor
+                guideLayer.contentsScale = max(1, config.displayScale)
+            }
+            let diamondBounds = CGRect(
+                x: 0,
+                y: 0,
+                width: config.diamondSize,
+                height: config.diamondSize
+            )
+            let diamondPath = Self.diamondPath(in: diamondBounds)
+            for diamondLayer in [
+                startTopDiamondLayer,
+                startBottomDiamondLayer,
+                endTopDiamondLayer,
+                endBottomDiamondLayer
+            ] {
+                diamondLayer.bounds = diamondBounds
+                diamondLayer.path = diamondPath
+                diamondLayer.strokeColor = config.diamondStrokeColor.cgColor
+                diamondLayer.shadowPath = diamondPath
+                diamondLayer.shadowOffset = .zero
+                diamondLayer.contentsScale = max(1, config.displayScale)
+            }
             // Text presence, font metrics and arrow sizes just changed, so the
             // size-derived child geometry is no longer valid for the currently
             // applied rect. The next `apply` must write the full set.
             appliedRect = nil
             appliedShowsBoundaryArrows = nil
+            appliedShowsStartDiamond = nil
+            appliedShowsEndDiamond = nil
+            appliedDiamondIsSelected = nil
+            appliedDiamondIsMergePreview = nil
         }
 
         /// Grows the line-layer pool to `count` layers, styling each new one.
@@ -3716,6 +3880,10 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             config: TimelineSegmentSurfaceLayerConfig,
             isHighlighted: Bool,
             showsBoundaryArrows: Bool,
+            showsStartDiamond: Bool,
+            showsEndDiamond: Bool,
+            diamondIsSelected: Bool,
+            diamondIsMergePreview: Bool,
             configurationGeneration: Int,
             textLayoutGeneration: Int
         ) {
@@ -3746,10 +3914,16 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             #endif
             let arrowPresentationChanged =
                 appliedShowsBoundaryArrows != showsBoundaryArrows
+            let diamondPresentationChanged =
+                appliedShowsStartDiamond != showsStartDiamond
+                || appliedShowsEndDiamond != showsEndDiamond
+                || appliedDiamondIsSelected != diamondIsSelected
+                || appliedDiamondIsMergePreview != diamondIsMergePreview
             if let previousRect,
                previousRect == rect,
                appliedTextLayoutGeneration == textLayoutGeneration,
-               !arrowPresentationChanged {
+               !arrowPresentationChanged,
+               !diamondPresentationChanged {
                 #if DEBUG
                 Self.skippedApplyCount &+= 1
                 #endif
@@ -3758,9 +3932,14 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             let resizes = previousRect?.size != rect.size
                 || appliedTextLayoutGeneration != textLayoutGeneration
                 || arrowPresentationChanged
+                || diamondPresentationChanged
             appliedTextLayoutGeneration = textLayoutGeneration
             appliedRect = rect
             appliedShowsBoundaryArrows = showsBoundaryArrows
+            appliedShowsStartDiamond = showsStartDiamond
+            appliedShowsEndDiamond = showsEndDiamond
+            appliedDiamondIsSelected = diamondIsSelected
+            appliedDiamondIsMergePreview = diamondIsMergePreview
             if wasHidden {
                 rootLayer.isHidden = false
             }
@@ -3812,6 +3991,15 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                     y: rect.height / 2
                 )
             }
+
+            applyDiamonds(
+                showsStart: showsStartDiamond && !isGap,
+                showsEnd: showsEndDiamond && !isGap,
+                isSelected: diamondIsSelected,
+                isMergePreview: diamondIsMergePreview,
+                rect: rect,
+                config: config
+            )
 
             if isGap {
                 // Unchanged: the gap "+" is already the same centered
@@ -3881,8 +4069,84 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                 hideLineLayers(from: lineCount)
             }
             // IMPORTANT!! Root bounds change with the new time projection.
-            // Text and arrows remain identity-transform children: their glyph,
-            // stroke and physical size never inherit the zoom ratio.
+            // Text, arrows and diamonds remain fixed-size children: their
+            // glyph, stroke and physical size never inherit the zoom ratio.
+        }
+
+        private func applyDiamonds(
+            showsStart: Bool,
+            showsEnd: Bool,
+            isSelected: Bool,
+            isMergePreview: Bool,
+            rect: CGRect,
+            config: TimelineSegmentSurfaceLayerConfig
+        ) {
+            startGuideLayer.isHidden = !showsStart
+            endGuideLayer.isHidden = !showsEnd
+            for layer in [startTopDiamondLayer, startBottomDiamondLayer] {
+                layer.isHidden = !showsStart
+            }
+            for layer in [endTopDiamondLayer, endBottomDiamondLayer] {
+                layer.isHidden = !showsEnd
+            }
+            guard showsStart || showsEnd else { return }
+
+            // Match `SubtitleBoundaryHandleVisualState.resolve` exactly:
+            // selection owns the fill/0.7 opacity when selection and merge
+            // overlap, while merge still owns scale and shadow emphasis.
+            let fillColor = isSelected
+                ? config.diamondSelectedFillColor
+                : (isMergePreview
+                    ? config.diamondMergeFillColor
+                    : config.diamondIdleFillColor)
+            let scale: CGFloat = isMergePreview ? 1.36 : 1
+            let baseShadowOpacity = isMergePreview
+                ? 0.76
+                : (isSelected ? 0.28 : 0)
+            let shadowOpacity = config.diamondShadowsEnabled
+                ? baseShadowOpacity
+                    * max(0, config.diamondShadowOpacityMultiplier)
+                : 0
+            for layer in [
+                startTopDiamondLayer,
+                startBottomDiamondLayer,
+                endTopDiamondLayer,
+                endBottomDiamondLayer
+            ] {
+                layer.fillColor = fillColor.cgColor
+                layer.lineWidth = (isSelected || isMergePreview) ? 1.8 : 1.2
+                layer.opacity = isSelected ? 0.7 : 1
+                layer.shadowColor = fillColor.cgColor
+                layer.shadowOpacity = Float(min(1, shadowOpacity))
+                layer.shadowRadius = isMergePreview
+                    ? 8
+                    : (isSelected ? 3 : 0)
+                layer.setAffineTransform(
+                    CGAffineTransform(scaleX: scale, y: scale)
+                )
+            }
+            let guidePathStart = CGMutablePath()
+            guidePathStart.move(to: CGPoint(x: 0, y: -config.topY))
+            guidePathStart.addLine(
+                to: CGPoint(x: 0, y: config.surfaceHeight - config.topY)
+            )
+            startGuideLayer.path = guidePathStart
+            let guidePathEnd = CGMutablePath()
+            guidePathEnd.move(to: CGPoint(x: rect.width, y: -config.topY))
+            guidePathEnd.addLine(
+                to: CGPoint(
+                    x: rect.width,
+                    y: config.surfaceHeight - config.topY
+                )
+            )
+            endGuideLayer.path = guidePathEnd
+            startTopDiamondLayer.position = CGPoint(x: 0, y: 0)
+            startBottomDiamondLayer.position = CGPoint(x: 0, y: rect.height)
+            endTopDiamondLayer.position = CGPoint(x: rect.width, y: 0)
+            endBottomDiamondLayer.position = CGPoint(
+                x: rect.width,
+                y: rect.height
+            )
         }
 
         private func applyHighlight(
@@ -3965,6 +4229,20 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             let path = CGMutablePath()
             path.addLines(between: points)
             path.closeSubpath()
+            return path
+        }
+
+        private static func diamondPath(in rect: CGRect) -> CGPath {
+            let path = CGMutablePath()
+            path.move(to: CGPoint(x: rect.midX, y: rect.minY))
+            path.addLine(to: CGPoint(x: rect.maxX, y: rect.midY))
+            path.addLine(to: CGPoint(x: rect.midX, y: rect.maxY))
+            path.addLine(to: CGPoint(x: rect.minX, y: rect.midY))
+            path.closeSubpath()
+            // Match `DesktopLikeDiamondView`'s fixed black minus mark without
+            // adding another retained layer per handle.
+            path.move(to: CGPoint(x: rect.midX - 4, y: rect.midY))
+            path.addLine(to: CGPoint(x: rect.midX + 4, y: rect.midY))
             return path
         }
     }
@@ -4155,6 +4433,11 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         SubtitleTimelineCommittedPresentationCoordinator?
     private var lastCommittedSubtitleRevision = -1
     private var visibilityOrderedSegments: [TimelineSnapshot.Segment] = []
+    private var segmentIndexByID: [UUID: Int] = [:]
+    private var livePreviewSegmentIndices: [Int] = []
+    private var liveMergePreviewSegmentIDs: Set<UUID> = []
+    private var liveMergePreviewOverridesConfig = false
+    private var lastLivePresentationGeneration: UInt64 = 0
     /// Whole-document flat geometry columns. Owner directive 2026-07-29:
     /// "계산은 전량, 반영은 차분".
     private var flatGeometry = TimelineSegmentFlatGeometryBuffer()
@@ -4195,6 +4478,7 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
     private(set) var visibleNodeCount = 0
     private(set) var fixedTextNodeCount = 0
     private(set) var fixedArrowNodeCount = 0
+    private(set) var fixedDiamondNodeCount = 0
     var onDismantle: (() -> Void)?
 
     #if DEBUG
@@ -4257,6 +4541,18 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         lastSnapshot
     }
 
+    var lastLivePresentationGenerationForTesting: UInt64 {
+        lastLivePresentationGeneration
+    }
+
+    func frameRangeForTesting(segmentID: UUID) -> SubtitleBoundaryFrameRange? {
+        guard let index = segmentIndexByID[segmentID] else { return nil }
+        return SubtitleBoundaryFrameRange(
+            startFrame: flatGeometry.startFrame(at: index),
+            endFrame: flatGeometry.endFrame(at: index)
+        )
+    }
+
     /// D-1 write accounting: `position` is the translation-only fast path,
     /// `resize` is the full size-derived write set, `skipped` is an input whose
     /// pixel-aligned geometry was already presented.
@@ -4307,6 +4603,11 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
 
     func configure(_ config: TimelineSegmentSurfaceLayerConfig) {
         guard config != self.config else { return }
+        if self.config?.mergePreviewSegmentIDs
+            != config.mergePreviewSegmentIDs {
+            liveMergePreviewSegmentIDs = []
+            liveMergePreviewOverridesConfig = false
+        }
         self.config = config
         configurationGeneration &+= 1
         if !isPinchActive, let lastSnapshot {
@@ -4368,6 +4669,12 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             segments: visibilityOrderedSegments,
             documentVersion: snapshot.documentVersion
         )
+        segmentIndexByID.removeAll(keepingCapacity: true)
+        segmentIndexByID.reserveCapacity(visibilityOrderedSegments.count)
+        for (index, segment) in visibilityOrderedSegments.enumerated() {
+            segmentIndexByID[segment.id] = index
+        }
+        livePreviewSegmentIndices.removeAll(keepingCapacity: true)
         var runs: [ClosedRange<Int>] = []
         runs.reserveCapacity(visibilityOrderedSegments.count)
         for segment in visibilityOrderedSegments where !segment.isGap {
@@ -4414,6 +4721,65 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         // must never overwrite the exact touch frame after that callback.
     }
 
+    func applyLiveSubtitlePresentation(
+        _ packet: SubtitleTimelineLivePresentationPacket
+    ) -> SubtitleTimelineLivePresentationReceipt {
+        let startedAt = ProcessInfo.processInfo.systemUptime
+        guard packet.generation >= lastLivePresentationGeneration,
+              lastSnapshot != nil,
+              lastFrameInput != nil else {
+            return SubtitleTimelineLivePresentationReceipt(
+                applied: false,
+                generation: packet.generation,
+                elapsedMilliseconds: max(
+                    0,
+                    ProcessInfo.processInfo.systemUptime - startedAt
+                ) * 1_000,
+                visibleNodeCount: visibleNodeCount
+            )
+        }
+
+        restoreCanonicalLivePreviewRanges()
+        livePreviewSegmentIndices.reserveCapacity(packet.frameRanges.count)
+        for (segmentID, range) in packet.frameRanges {
+            guard let index = segmentIndexByID[segmentID] else { continue }
+            flatGeometry.updateFrameRange(
+                at: index,
+                startFrame: range.startFrame,
+                endFrame: range.endFrame
+            )
+            livePreviewSegmentIndices.append(index)
+        }
+        liveMergePreviewSegmentIDs = packet.mergePreviewSegmentIDs
+        liveMergePreviewOverridesConfig = true
+        lastLivePresentationGeneration = packet.generation
+        renderCurrentGeometryIfNeeded()
+        let elapsedMilliseconds = max(
+            0,
+            ProcessInfo.processInfo.systemUptime - startedAt
+        ) * 1_000
+        return SubtitleTimelineLivePresentationReceipt(
+            applied: true,
+            generation: packet.generation,
+            elapsedMilliseconds: elapsedMilliseconds,
+            visibleNodeCount: visibleNodeCount
+        )
+    }
+
+    private func restoreCanonicalLivePreviewRanges() {
+        guard !livePreviewSegmentIndices.isEmpty else { return }
+        for index in livePreviewSegmentIndices
+        where visibilityOrderedSegments.indices.contains(index) {
+            let segment = visibilityOrderedSegments[index]
+            flatGeometry.updateFrameRange(
+                at: index,
+                startFrame: segment.startFrame,
+                endFrame: segment.endFrame
+            )
+        }
+        livePreviewSegmentIndices.removeAll(keepingCapacity: true)
+    }
+
     func applyCommittedSubtitlePresentation(
         _ packet: SubtitleTimelineCommittedPresentationPacket
     ) -> SubtitleTimelineCommittedPresentationReceipt {
@@ -4432,6 +4798,9 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             )
         }
 
+        restoreCanonicalLivePreviewRanges()
+        liveMergePreviewSegmentIDs = []
+        liveMergePreviewOverridesConfig = false
         applyFrame(
             snapshot: packet.snapshot,
             frameInput: frameInput,
@@ -4661,6 +5030,7 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         var visibleIndex = 0
         var visibleTextCount = 0
         var visibleArrowCount = 0
+        var visibleDiamondCount = 0
         visibilityGeneration &+= 1
         nextVisibleNodes.removeAll(keepingCapacity: true)
         let ownsTransaction = !TimelinePinchSurfaceCoordinator.shared
@@ -4669,11 +5039,26 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             CATransaction.begin()
             CATransaction.setDisableActions(true)
         }
-        let candidateRange =
+        var candidateRange =
             TimelineSegmentVectorSurfacePlan.visibleSegmentIndexRange(
                 segments: visibilityOrderedSegments,
                 frameRange: projection.visibleFrameRange
             )
+        // A whole-segment move can carry an originally off-window segment into
+        // view. The visibility binary search is intentionally canonical, so
+        // widen its index span by the O(changed) preview indices instead of
+        // rebuilding/sorting the document on every input.
+        if let liveMinimum = livePreviewSegmentIndices.min(),
+           let liveMaximum = livePreviewSegmentIndices.max() {
+            if let existingRange = candidateRange {
+                candidateRange = (
+                    min(existingRange.lowerBound, liveMinimum)
+                        ... max(existingRange.upperBound, liveMaximum)
+                )
+            } else {
+                candidateRange = liveMinimum...liveMaximum
+            }
+        }
         // Owner directive 2026-07-29 "계산은 전량, 반영은 차분": geometry is produced
         // for the WHOLE document in one flat-array pass — no window limitation —
         // while the candidate range below still bounds what is *written* to Core
@@ -4724,6 +5109,10 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             legibleBlockWidth: legibleBlockWidth,
             documentSegmentCount: visibilityOrderedSegments.count
         )
+        let effectiveMergePreviewSegmentIDs =
+            liveMergePreviewOverridesConfig
+            ? liveMergePreviewSegmentIDs
+            : config.mergePreviewSegmentIDs
         if let candidateRange {
             for index in candidateRange {
                 // IMPORTANT!! The scan reads the POD columns only. Loading
@@ -4768,12 +5157,19 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                     // visible across pinch release. SwiftUI retains only the
                     // transparent full-size interaction targets above them.
                     showsBoundaryArrows: true,
+                    showsStartDiamond: showsAttachedStartDiamond(at: index),
+                    showsEndDiamond: showsAttachedEndDiamond(at: index),
+                    diamondIsSelected:
+                        segment.id == config.selectedSegmentID,
+                    diamondIsMergePreview:
+                        effectiveMergePreviewSegmentIDs.contains(segment.id),
                     configurationGeneration: configurationGeneration,
                     textLayoutGeneration: textLayoutGeneration
                 )
                 node.visibilityGeneration = visibilityGeneration
                 visibleTextCount += node.fixedTextNodeCount
                 visibleArrowCount += node.fixedArrowNodeCount
+                visibleDiamondCount += node.fixedDiamondNodeCount
                 nextVisibleNodes.append(node)
                 visibleIndex += 1
             }
@@ -4789,12 +5185,42 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         visibleNodeCount = visibleIndex
         fixedTextNodeCount = visibleTextCount
         fixedArrowNodeCount = visibleArrowCount
+        fixedDiamondNodeCount = visibleDiamondCount
         budgetAccumulator.record(
             beginUptime: beginUptime,
             projectFrame: projectFrame,
             visibleNodeCount: visibleNodeCount,
-            isPinchActive: isPinchActive
+            isPinchActive: isPinchActive,
+            fixedTextNodeCount: fixedTextNodeCount,
+            fixedArrowNodeCount: fixedArrowNodeCount,
+            fixedDiamondNodeCount: fixedDiamondNodeCount
         )
+    }
+
+    private func showsAttachedStartDiamond(at index: Int) -> Bool {
+        guard index > 0,
+              index < visibilityOrderedSegments.count,
+              !flatGeometry.isGap(at: index),
+              !flatGeometry.isGap(at: index - 1) else {
+            return false
+        }
+        return abs(
+            flatGeometry.endFrame(at: index - 1)
+                - flatGeometry.startFrame(at: index)
+        ) <= 1
+    }
+
+    private func showsAttachedEndDiamond(at index: Int) -> Bool {
+        guard index >= 0,
+              index + 1 < visibilityOrderedSegments.count,
+              !flatGeometry.isGap(at: index),
+              !flatGeometry.isGap(at: index + 1) else {
+            return false
+        }
+        return abs(
+            flatGeometry.startFrame(at: index + 1)
+                - flatGeometry.endFrame(at: index)
+        ) <= 1
     }
 
     private func node(for segmentID: UUID) -> SegmentNode {
@@ -5027,6 +5453,8 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         }
         CATransaction.commit()
         nodesBySegmentID.removeAll(keepingCapacity: true)
+        segmentIndexByID.removeAll(keepingCapacity: true)
+        livePreviewSegmentIndices.removeAll(keepingCapacity: true)
         visibilityOrderedSegments.removeAll(keepingCapacity: true)
         visibleNodes.removeAll(keepingCapacity: true)
         nextVisibleNodes.removeAll(keepingCapacity: true)
@@ -5052,6 +5480,7 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         visibleNodeCount = 0
         fixedTextNodeCount = 0
         fixedArrowNodeCount = 0
+        fixedDiamondNodeCount = 0
     }
 }
 

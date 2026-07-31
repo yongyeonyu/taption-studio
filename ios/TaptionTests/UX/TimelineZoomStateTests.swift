@@ -277,13 +277,13 @@ struct TimelineZoomStateTests {
         #expect(frameTicks.count == visibleRange.upperBound - visibleRange.lowerBound)
     }
 
-    @Test func oneFrameRulerScaleClampsToEffectiveContentWidthCap() {
+    @Test func oneFrameRulerScaleClampsToMaximumScale() {
         var state = TimelineZoomState()
 
         state.zoomToOneFrameRulerScale(totalFrames: 500_000, viewportWidth: 600)
 
-        #expect(state.scale == 1_600)
-        #expect(state.contentWidth(fitting: 600) == TimelineZoomState.maximumContentWidth)
+        #expect(state.scale == TimelineZoomState.maximumScale)
+        #expect(state.contentWidth(fitting: 600) == 2_880_000)
     }
 
     @Test func pinchInteractionFlagTracksGestureLifecycleAndSettlesOnDiscreteZoom() {
@@ -394,6 +394,27 @@ struct TimelineZoomStateTests {
         ])
         #expect(scales.first == TimelineZoomState.fitScale)
         #expect(scales.last == TimelineZoomState.maximumScale)
+    }
+
+    @Test func iPadZoomWidthContinuesChangingFromSeventySevenToOneHundredPercent() {
+        let viewportWidth: CGFloat = 1_366
+        var state = TimelineZoomState()
+        var widthsByPercent: [(percent: Int, width: CGFloat)] = []
+        while true {
+            if state.displayPercent >= 77 {
+                widthsByPercent.append(
+                    (state.displayPercent, state.contentWidth(fitting: viewportWidth))
+                )
+            }
+            guard state.scale < TimelineZoomState.maximumScale else { break }
+            state.zoomIn()
+        }
+
+        #expect(widthsByPercent.map(\.percent) == [77, 81, 86, 91, 96, 100])
+        for (previous, next) in zip(widthsByPercent, widthsByPercent.dropFirst()) {
+            #expect(next.width > previous.width)
+        }
+        #expect(widthsByPercent.last?.width == viewportWidth * 4_800)
     }
 
     @Test func exactBenchmarkPercentRoundTripsThroughDisplayedZoomContract() {

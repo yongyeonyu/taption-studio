@@ -182,6 +182,10 @@ extension SubtitleFrameTrackGestureManager {
         }
         dragPreviewClock.clearBoundaryFrameRanges()
         dragPreviewClock.endInteraction()
+        _ = livePresentationCoordinator?.publishLive(
+            phase: .cancelled,
+            frameRanges: [:]
+        )
         segmentMoveFrameSmoother.reset()
         segmentMovePauseLock.reset()
     }
@@ -467,6 +471,10 @@ extension SubtitleFrameTrackGestureManager {
         }
         dragPreviewClock.clearBoundaryFrameRanges()
         dragPreviewClock.endInteraction()
+        _ = livePresentationCoordinator?.publishLive(
+            phase: .cancelled,
+            frameRanges: [:]
+        )
         segmentMoveFrameSmoother.reset()
         segmentMovePauseLock.reset()
     }
@@ -707,6 +715,10 @@ extension SubtitleFrameTrackGestureManager {
         }
         dragPreviewClock.clearBoundaryFrameRanges()
         dragPreviewClock.endInteraction()
+        _ = livePresentationCoordinator?.publishLive(
+            phase: .cancelled,
+            frameRanges: [:]
+        )
         selectionMoveFrameSmoother.reset()
         segmentMovePauseLock.reset()
     }
@@ -735,6 +747,10 @@ extension SubtitleFrameTrackGestureManager {
         }
         dragPreviewClock.clearBoundaryFrameRanges()
         dragPreviewClock.endInteraction()
+        _ = livePresentationCoordinator?.publishLive(
+            phase: .cancelled,
+            frameRanges: [:]
+        )
         selectionMoveFrameSmoother.reset()
         segmentMovePauseLock.reset()
     }

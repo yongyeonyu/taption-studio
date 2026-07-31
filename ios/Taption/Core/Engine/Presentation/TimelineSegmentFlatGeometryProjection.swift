@@ -115,6 +115,24 @@ nonisolated struct TimelineSegmentFlatGeometryBuffer: Sendable {
         return isGapFlags[index]
     }
 
+    /// O(1) live-preview override. The caller restores the canonical range
+    /// before applying the next packet; document version and ordering remain
+    /// untouched. This must never grow into a snapshot rebuild on the input
+    /// path.
+    mutating func updateFrameRange(
+        at index: Int,
+        startFrame: Int,
+        endFrame: Int
+    ) {
+        guard index >= 0,
+              index < startFrames.count,
+              index < endFrames.count else {
+            return
+        }
+        startFrames[index] = Self.clampedInt32(startFrame)
+        endFrames[index] = Self.clampedInt32(endFrame)
+    }
+
     /// One whole-document projection pass. Writes `minX`/`maxX` for every
     /// segment; allocates nothing.
     mutating func project(

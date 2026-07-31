@@ -219,13 +219,18 @@ struct SubtitleLaneBasePresentationOwnerPolicyTests {
         #expect(
             track.components(
                 separatedBy: "showsVisual: swiftUIPageBuildsBaseArtwork"
-            ).count - 1 == 2
+            ).count - 1 == 6
         )
         let handle = try sourceText(
             "Taption/UI/Release/TimelineDiamondHandleView.swift"
         )
-        #expect(handle.contains("var showsVisual: Bool = true"))
-        #expect(handle.contains("if showsVisual {"))
+        #expect(
+            handle.components(separatedBy: "var showsVisual: Bool = true")
+                .count - 1 == 2
+        )
+        #expect(
+            handle.components(separatedBy: "if showsVisual {").count - 1 == 2
+        )
     }
 
     @Test func vectorSceneKeepsPersistentOwnershipThroughTheSharedPolicy() throws {

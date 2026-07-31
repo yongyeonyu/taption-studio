@@ -495,6 +495,27 @@ struct SubtitleTimelineRowsTests {
         #expect(proposal == nil)
     }
 
+    @Test func subtitleMergeProposalOpensWhenRealSubtitleIsFullyCoveredAcrossGap() {
+        let current = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "Current")
+        let gap = SubtitleSegment(index: 2, start: 1.0, end: 2.0, text: "", isGap: true)
+        let next = SubtitleSegment(index: 3, start: 2.0, end: 3.0, text: "Next")
+
+        let proposal = SubtitleSegmentMergeProposal.resolveForDrag(
+            from: [current, gap, next],
+            segmentID: current.id,
+            edge: .end,
+            behavior: .singleEdge,
+            targetFrame: 90,
+            fps: 30,
+            totalFrames: 120,
+            enableMagnetSnapping: false
+        )
+
+        #expect(proposal?.coveredSegmentIDs == [next.id])
+        #expect(proposal?.allowsOverwrite == true)
+        #expect(proposal?.allowsDelete == true)
+    }
+
     @Test func subtitleMergeProposalAcrossGapCanGrowIntoMultipleCoveredNextSegments() {
         let current = SubtitleSegment(index: 1, start: 0.0, end: 2.0, text: "Current")
         let next = SubtitleSegment(index: 2, start: 2.0, end: 3.0, text: "Next")

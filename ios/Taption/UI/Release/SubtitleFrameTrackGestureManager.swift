@@ -171,6 +171,8 @@ struct SubtitleBoundaryDragAdjustmentSummary {
 final class SubtitleFrameTrackGestureManager: ObservableObject {
     // Callbacks
     var callbacks: SubtitleFrameTrackGestureCallbacks?
+    weak var livePresentationCoordinator:
+        SubtitleTimelineCommittedPresentationCoordinator?
 
     // Boundary Drag
     @Published var activeBoundaryDragKey: String?
@@ -244,6 +246,12 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
         self.callbacks = callbacks
     }
 
+    func configureLivePresentationCoordinator(
+        _ coordinator: SubtitleTimelineCommittedPresentationCoordinator?
+    ) {
+        livePresentationCoordinator = coordinator
+    }
+
     func configureDragPreviewClock() {
         dragPreviewClock.configure(
             displayFPS: PlaybackRefreshClock.supportedDisplayFPS(),
@@ -297,6 +305,19 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
 
     func applyBoundaryPreviewFrameRanges(_ ranges: [UUID: SubtitleBoundaryFrameRange]) {
         guard ranges != boundaryDragPreviewFrameRanges else { return }
+        // STRICT 240-HZ CONTRACT: publish the vector fill, subtitle text,
+        // arrows and attached diamonds inline before notifying SwiftUI. The
+        // latter is only the interaction-tree follow-up and must never become
+        // the primary visible path again.
+        _ = livePresentationCoordinator?.publishLive(
+            phase: .changed,
+            frameRanges: ranges,
+            mergePreviewSegmentIDs: Set(
+                (activeBoundaryMergePreview?.coveredSegmentIDs ?? [])
+                    + [activeBoundaryMergePreview?.draggedSegmentID]
+                        .compactMap { $0 }
+            )
+        )
         var transaction = Transaction(animation: nil)
         transaction.disablesAnimations = true
         withTransaction(transaction) {

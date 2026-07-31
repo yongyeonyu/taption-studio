@@ -18,7 +18,17 @@ struct TimelineZoomState: Equatable, Sendable {
     static let maximumScale: Double = 4_800
     static let fitPinchThreshold: Double = 0.22
     static let detailedPinchSensitivity: Double = 0.42
-    static let maximumContentWidth: CGFloat = 960_000
+    /// STRICT 0...100% ZOOM CONTRACT.
+    ///
+    /// The old 960,000-pt cap saturated a 1,366-pt iPad viewport at 77.3%, so
+    /// the toolbar advanced through 81/86/91/96/100 while the timeline pixels
+    /// did not move. Retained timeline pages are four-viewports wide, not full
+    /// logical-width bitmaps, so allowing the full scale keeps GPU residency
+    /// bounded. Do not lower this below `maximumScale * 4_096` or reintroduce a
+    /// dynamic viewport-aware equivalent without the 78->100% regression test.
+    static let maximumFullZoomViewportWidth: CGFloat = 4_096
+    static let maximumContentWidth: CGFloat =
+        CGFloat(maximumScale) * maximumFullZoomViewportWidth
 
     // IMPORTANT!! A continuous pinch previews through the shared retained
     // CALayer transform and commits this scalar only once on release. Publishing

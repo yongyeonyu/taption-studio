@@ -512,6 +512,10 @@ struct DiamondHandleView: View {
     let isMergePreviewActive: Bool
     let originX: CGFloat
     let contentWidth: CGFloat
+    /// The retained subtitle vector scene owns shipping diamond pixels. This
+    /// SwiftUI view remains mounted as the full-size gesture/accessibility
+    /// target; A/B fallback callers leave the visual enabled.
+    var showsVisual: Bool = true
     /// See ``SubtitleBoundaryArrowHandleView/dragViewportContentOffsetX``.
     var dragViewportContentOffsetX: CGFloat = 0
     var dragViewportWidth: CGFloat = 0
@@ -534,17 +538,25 @@ struct DiamondHandleView: View {
 
     var body: some View {
         let quality = AdaptiveResourceGovernor.shared.currentBudget.editorPresentationQuality
-        DesktopLikeDiamondView(visualState: diamondVisualState)
-            .frame(width: 18, height: 18)
-            .scaleEffect(CGFloat(diamondVisualState.scale))
-            .shadow(
-                color: quality.decorativeOverlayEffectsEnabled
-                    ? Color(diamondVisualState.fill).opacity(
-                        diamondShadowOpacity * quality.shadowOpacityMultiplier
+        ZStack {
+            Rectangle().fill(Color.clear)
+            if showsVisual {
+                DesktopLikeDiamondView(visualState: diamondVisualState)
+                    .frame(width: 18, height: 18)
+                    .scaleEffect(CGFloat(diamondVisualState.scale))
+                    .shadow(
+                        color: quality.decorativeOverlayEffectsEnabled
+                            ? Color(diamondVisualState.fill).opacity(
+                                diamondShadowOpacity * quality.shadowOpacityMultiplier
+                            )
+                            : .clear,
+                        radius: quality.decorativeOverlayEffectsEnabled
+                            ? diamondShadowRadius
+                            : 0
                     )
-                    : .clear,
-                radius: quality.decorativeOverlayEffectsEnabled ? diamondShadowRadius : 0
-            )
+            }
+        }
+            .frame(width: 18, height: 18)
             .frame(
                 width: BoundaryHandleInteractionTuning.touchTargetSize,
                 height: BoundaryHandleInteractionTuning.touchTargetSize

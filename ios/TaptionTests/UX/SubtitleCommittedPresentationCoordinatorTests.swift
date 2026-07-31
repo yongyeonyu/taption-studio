@@ -12,6 +12,9 @@ struct SubtitleCommittedPresentationCoordinatorTests {
         private(set) var packets: [
             SubtitleTimelineCommittedPresentationPacket
         ] = []
+        private(set) var livePackets: [
+            SubtitleTimelineLivePresentationPacket
+        ] = []
 
         func applyCommittedSubtitlePresentation(
             _ packet: SubtitleTimelineCommittedPresentationPacket
@@ -24,6 +27,20 @@ struct SubtitleCommittedPresentationCoordinatorTests {
                 revision: packet.revision,
                 elapsedMilliseconds: 0.01,
                 visibleNodeCount: packet.snapshot.segments.count
+            )
+        }
+
+        func applyLiveSubtitlePresentation(
+            _ packet: SubtitleTimelineLivePresentationPacket
+        ) -> SubtitleTimelineLivePresentationReceipt {
+            appliedBeforeSetterReturn =
+                appliedBeforeSetterReturn && !setterHasReturned
+            livePackets.append(packet)
+            return SubtitleTimelineLivePresentationReceipt(
+                applied: true,
+                generation: packet.generation,
+                elapsedMilliseconds: 0.01,
+                visibleNodeCount: packet.frameRanges.count
             )
         }
     }
@@ -126,5 +143,28 @@ struct SubtitleCommittedPresentationCoordinatorTests {
                 == false
         )
         #expect(consumer.appliedBeforeSetterReturn)
+    }
+
+    @Test func livePreviewPublishesEveryMountedSurfaceInline() {
+        let coordinator = SubtitleTimelineCommittedPresentationCoordinator()
+        let consumer = ProbeConsumer()
+        coordinator.register(consumer)
+        let segmentID = UUID()
+
+        let summary = coordinator.publishLive(
+            phase: .changed,
+            frameRanges: [
+                segmentID: SubtitleBoundaryFrameRange(
+                    startFrame: 20,
+                    endFrame: 80
+                )
+            ],
+            mergePreviewSegmentIDs: [segmentID]
+        )
+
+        #expect(summary.allMountedConsumersApplied)
+        #expect(consumer.livePackets.count == 1)
+        #expect(consumer.livePackets[0].frameRanges[segmentID]?.endFrame == 80)
+        #expect(consumer.livePackets[0].mergePreviewSegmentIDs == [segmentID])
     }
 }

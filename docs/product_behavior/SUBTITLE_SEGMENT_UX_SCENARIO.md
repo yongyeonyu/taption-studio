@@ -46,6 +46,13 @@ During a gesture:
   document save or diagnostic flush;
 - document, undo and save state commit exactly once on release.
 
+The immediate visible state includes the complete subtitle block: fill and
+border, subtitle text, arrows, attached diamonds and guide lines, snap/merge
+styling, and every segment whose frame range changes. These surfaces use the
+retained live-delta path and share the `4.167 ms` 240-Hz input budget in
+`EDITOR_INPUT_CALLBACK_VISIBILITY.md`. A full document/static-surface rebuild
+per sample is forbidden.
+
 ## Boundary arrows
 
 Arrow visibility is determined by segment width, selection and neighboring
@@ -89,6 +96,29 @@ product change and focused tests.
 - Attached and detached segments use the same proposal rules.
 - Impossible actions remain visible but disabled so the menu geometry does not
   shift.
+- Closing exactly one silence gap at the neighboring real subtitle boundary is
+  a plain snap and opens no overwrite popup.
+- Once the dragged range fully covers any real subtitle, including when a
+  silence row lies between the two subtitles, the proposal is mandatory and
+  exposes `Merge | Overwrite | Delete`. The model must not remove or overwrite
+  that real subtitle before the user chooses an action.
+
+The two rules above are a protected distinction. Do not use “a silence row is
+present” as a general proposal-suppression condition. Any alternative must
+distinguish boundary-only gap closure from complete real-subtitle coverage and
+retain the same focused tests.
+
+## Zoom range
+
+- Displayed zoom percent and visible timeline width are monotonic from `0%`
+  through `100%` on every supported iPhone/iPad viewport.
+- A resource cap must not make later percentage steps visually inert. The
+  retained page stays viewport-bounded while logical content width continues
+  to `maximumScale`.
+- If the logical-width policy is replaced, the acceptable alternative is a
+  viewport-aware percent mapping or equivalent virtualization that preserves
+  real visual growth at every displayed step; silently saturating near `78%`
+  is forbidden.
 
 ## Multi-selection and overlap
 
@@ -159,11 +189,15 @@ Prove on the current representative project that:
 
 - tap, long-press Move and arrow Trim do not trigger one another;
 - snap, merge, overwrite and delete select the intended segment;
+- an exact one-gap close stays popup-free, while fully covering a real segment
+  across that gap opens the three-action proposal before any model deletion;
 - first/last arrows remain visible and touchable;
 - multi-selection moves exact frames without changing duration;
 - a boundary-length change is visible during the drag and remains at the
   released frame without requiring another input;
 - block text remains present and correctly wrapped at every zoom;
+- timeline width continues to grow at every displayed step from `77%` through
+  `100%` on a 1,366-pt iPad viewport;
 - edit-mode time tags, warnings and row emphasis remain correct;
 - Script import creates no empty segment and recording ripple stays contiguous;
 - the complete playhead remains centered while every timeline surface moves

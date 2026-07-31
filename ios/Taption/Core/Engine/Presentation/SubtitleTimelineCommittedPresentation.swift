@@ -22,11 +22,43 @@ struct SubtitleTimelineCommittedPresentationReceipt {
     let visibleNodeCount: Int
 }
 
+/// One input-callback subtitle preview handed directly to the retained lane.
+///
+/// This packet deliberately carries only frame overrides and merge-highlight
+/// ids. Rebuilding a `TimelineSnapshot` for every finger sample makes the
+/// document-cadence text/fill pipeline part of a 240-Hz gesture. The mounted
+/// Core Animation surface already owns the canonical snapshot, so an O(changed
+/// segments) override is both sufficient and the only permitted hot path.
+struct SubtitleTimelineLivePresentationPacket {
+    enum Phase: String, Equatable {
+        case changed
+        case cancelled
+        case mergeProposal
+    }
+
+    let generation: UInt64
+    let phase: Phase
+    let frameRanges: [UUID: SubtitleBoundaryFrameRange]
+    let mergePreviewSegmentIDs: Set<UUID>
+    let createdUptime: TimeInterval
+}
+
+struct SubtitleTimelineLivePresentationReceipt {
+    let applied: Bool
+    let generation: UInt64
+    let elapsedMilliseconds: Double
+    let visibleNodeCount: Int
+}
+
 @MainActor
 protocol SubtitleTimelineCommittedPresentationConsumer: AnyObject {
     func applyCommittedSubtitlePresentation(
         _ packet: SubtitleTimelineCommittedPresentationPacket
     ) -> SubtitleTimelineCommittedPresentationReceipt
+
+    func applyLiveSubtitlePresentation(
+        _ packet: SubtitleTimelineLivePresentationPacket
+    ) -> SubtitleTimelineLivePresentationReceipt
 }
 
 /// Per-editor synchronous bridge from canonical subtitle mutations to every
@@ -54,6 +86,7 @@ final class SubtitleTimelineCommittedPresentationCoordinator {
     }
 
     private var consumers: [ObjectIdentifier: WeakConsumer] = [:]
+    private var liveGeneration: UInt64 = 0
 
     var mountedConsumerCount: Int {
         removeReleasedConsumers()
@@ -83,6 +116,53 @@ final class SubtitleTimelineCommittedPresentationCoordinator {
 
         for consumer in liveConsumers {
             let receipt = consumer.applyCommittedSubtitlePresentation(packet)
+            if receipt.applied {
+                appliedConsumerCount += 1
+            }
+            maximumConsumerMilliseconds = max(
+                maximumConsumerMilliseconds,
+                receipt.elapsedMilliseconds
+            )
+        }
+
+        return PublishSummary(
+            consumerCount: liveConsumers.count,
+            appliedConsumerCount: appliedConsumerCount,
+            maximumConsumerMilliseconds: maximumConsumerMilliseconds,
+            elapsedMilliseconds: max(
+                0,
+                ProcessInfo.processInfo.systemUptime - startedAt
+            ) * 1_000
+        )
+    }
+
+    /// Publishes the exact live preview inline. Returning means every mounted
+    /// subtitle surface has applied this generation (or rejected it as stale),
+    /// so callers may enforce the 4.167-ms input budget without treating a
+    /// later SwiftUI transaction as evidence.
+    func publishLive(
+        phase: SubtitleTimelineLivePresentationPacket.Phase,
+        frameRanges: [UUID: SubtitleBoundaryFrameRange],
+        mergePreviewSegmentIDs: Set<UUID> = []
+    ) -> PublishSummary {
+        let startedAt = ProcessInfo.processInfo.systemUptime
+        liveGeneration = liveGeneration == UInt64.max
+            ? 1
+            : liveGeneration + 1
+        let packet = SubtitleTimelineLivePresentationPacket(
+            generation: liveGeneration,
+            phase: phase,
+            frameRanges: frameRanges,
+            mergePreviewSegmentIDs: mergePreviewSegmentIDs,
+            createdUptime: startedAt
+        )
+        removeReleasedConsumers()
+        let liveConsumers = consumers.values.compactMap(\.value)
+        var appliedConsumerCount = 0
+        var maximumConsumerMilliseconds = 0.0
+
+        for consumer in liveConsumers {
+            let receipt = consumer.applyLiveSubtitlePresentation(packet)
             if receipt.applied {
                 appliedConsumerCount += 1
             }

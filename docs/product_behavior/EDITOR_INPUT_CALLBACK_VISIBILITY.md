@@ -16,6 +16,12 @@ Before the owning main-actor input callback returns:
 During a gesture, publish transient visible state for every delivered input
 sample. On release, commit document, undo and save state exactly once.
 
+For subtitle-segment editing, the synchronous input-to-retained-surface budget
+is `4.167 ms` (one 240-Hz input interval). The measured surface is the complete
+visible result: fill/border, subtitle text, fixed-size arrows, attached diamonds
+and guide lines, and merge-candidate styling. Measuring only model state or one
+geometry layer does not satisfy this budget.
+
 ## Forbidden deferral
 
 Do not defer the primary mutation or its visible state with a main-queue hop,
@@ -59,6 +65,19 @@ undo/redo and text changes. At gesture end, the terminal preview remains visible
 until the same committed revision has been applied; clearing a preview merely
 because SwiftUI observed the array is not sufficient.
 
+Live subtitle gestures must send an exact frame-range delta to the already
+mounted retained surface. They must not materialize a new full subtitle
+snapshot, rebuild static fill/text surfaces, or re-run document-cadence text
+configuration for every delivered input sample. SwiftUI remains mounted for
+hit testing and later reconciliation; it is never the first publisher of the
+subtitle body, text, arrow or diamond position.
+
+This is a protected product contract. An alternative implementation is allowed
+only if it keeps the same full-surface pixels, publishes them inside the owning
+callback, remains monotonic through release, and passes the same `4.167 ms`
+physical-device gate. A display-link-only, snapshot-per-sample or
+geometry-without-text/diamonds alternative is not equivalent.
+
 Device diagnostics for this handoff must correlate one mutation ID and revision
 across both sides:
 
@@ -68,6 +87,9 @@ across both sides:
 - `subtitle_segment_surface_commit_applied` records the same mutation ID,
   revision, packet age and retained-surface apply time from inside that
   synchronous call.
+- `timeline_vector_surface_budget` covers live retained geometry/text/chrome
+  passes, reports fixed text/arrow/diamond node counts, and reports any sample
+  over the `4.167 ms` budget.
 
 For a mounted surface, the publication passes only when both records report the
 same revision and every mounted consumer applied it synchronously. A later
