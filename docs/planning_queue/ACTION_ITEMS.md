@@ -46,6 +46,14 @@ skills. Delete an item when it is complete.
   prerequisite; a host automation result is not iPad-state proof.
 - Close the two remaining preconditions in the 9/9 XCUITest lane.
 
+### Code health audit
+
+- Complete the interrupted production-code audit for monetization entry points,
+  playback clip/subtitle-boundary work, duplicate-call hot paths and genuinely
+  unreferenced functions/variables. Recheck candidates with call-graph,
+  dynamic-reference, protocol, override and SwiftUI lifecycle evidence before
+  classifying anything as removable.
+
 ### Compatibility and export
 
 - Do not ship a native LumaFusion-package compatibility claim yet. LumaFusion
