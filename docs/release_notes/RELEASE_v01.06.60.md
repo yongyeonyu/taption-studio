@@ -52,5 +52,10 @@ subtitle timing, project-data or export contracts.
 - The serialized generic iOS Release build passes and the built app bundle
   reads back `01.06.60 (692)`. Build log:
   `ios/Reports/Logs/20260801-692-generic-release-build.log`.
-- Committed-SHA install and connected-iPad readback remain to be run.
+- Source commit `d46310758` is pushed to `origin/main`, then built as a signed
+  Release, installed and launched on the connected iPad Pro (12.9-inch,
+  6th generation).
+- Connected-device app readback reports bundle `com.taption.app`, version
+  `01.06.60` and build `692`. Evidence:
+  `ios/Reports/20260801-692-device-app-readback.json`.
 - Direct physical visual behavior remains owner-observed evidence.
