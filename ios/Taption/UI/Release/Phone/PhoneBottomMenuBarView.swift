@@ -144,6 +144,7 @@ struct PhoneBottomMenuBarView: View {
     var isEraseSubtitleActionEnabled: Bool = false
     var onEraseClipSegment: (() -> Void)? = nil
     var onEraseSubtitleSegment: (() -> Void)? = nil
+    var onEraserTargetChanged: ((TimelineSliceEditTarget) -> Void)? = nil
     let onSaveSRT: () -> Void
     let onExportFCPXML: (FinalCutProjectExportVideoMode) -> Void
     let onExportLuma: () -> Void
@@ -288,6 +289,7 @@ struct PhoneBottomMenuBarView: View {
                             isEraseSubtitleActionEnabled: isEraseSubtitleActionEnabled,
                             onEraseClipSegment: onEraseClipSegment,
                             onEraseSubtitleSegment: onEraseSubtitleSegment,
+                            onEraserTargetChanged: onEraserTargetChanged,
                             repositionPlan: repositionPlan
                         )
                         .frame(width: transportReservedWidth, alignment: .center)
@@ -331,6 +333,7 @@ struct PhoneBottomMenuBarView: View {
                             isEraseSubtitleActionEnabled: isEraseSubtitleActionEnabled,
                             onEraseClipSegment: onEraseClipSegment,
                             onEraseSubtitleSegment: onEraseSubtitleSegment,
+                            onEraserTargetChanged: onEraserTargetChanged,
                             repositionPlan: repositionPlan
                         )
                         .frame(width: transportReservedWidth, alignment: .center)
@@ -343,7 +346,7 @@ struct PhoneBottomMenuBarView: View {
             .padding(.top, barVerticalPadding)
             .padding(.bottom, barBottomPadding)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(chromeStyle.panelBackground)
+            .background(chromeStyle.bottomMenuBackground)
         }
         .onAppear(perform: updateVoiceBlinking)
         .onChange(of: isVoiceScriptModeActive) { _, _ in
@@ -418,7 +421,10 @@ struct PhoneBottomMenuBarView: View {
                     .font(.system(size: 8, weight: .bold))
                     .lineLimit(1)
             }
-            .foregroundStyle(menuIconAccentColor ?? editorInterfaceSettings.palette.primaryText)
+            .foregroundStyle(
+                menuIconAccentColor
+                    ?? editorInterfaceSettings.palette.controlIslandPrimaryText
+            )
             .frame(width: 44, height: footerSideButtonSize)
             .contentShape(Rectangle())
         } primaryAction: {
@@ -462,6 +468,7 @@ struct PhoneBottomMenuBarView: View {
         guard let selectedMenuID, selectedMenuID != .exit else { return nil }
         return BottomMenuItemPresentation.selectedColor(
             whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled
+                && !editorInterfaceSettings.palette.usesDarkControlAppearance
         )
     }
 

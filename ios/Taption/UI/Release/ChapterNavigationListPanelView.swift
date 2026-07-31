@@ -145,29 +145,7 @@ struct ChapterNavigationListPanelView: View {
             }
             .padding(16)
             .frame(maxWidth: 460)
-            .background(editorInterfaceSettings.palette.floatingPopupSurface)
-            .clipShape(
-                RoundedRectangle(
-                    cornerRadius: TaptionDesignMetrics.popupCornerRadius,
-                    style: .continuous
-                )
-            )
-            .overlay(
-                RoundedRectangle(
-                    cornerRadius: TaptionDesignMetrics.popupCornerRadius,
-                    style: .continuous
-                )
-                .stroke(
-                    editorInterfaceSettings.palette.clipEmphasisAccent.opacity(0.72),
-                    lineWidth: 1
-                )
-            )
-            .shadow(
-                color: editorInterfaceSettings.palette.badgeShadow,
-                radius: TaptionDesignMetrics.popupShadowRadius,
-                x: 0,
-                y: TaptionDesignMetrics.popupShadowOffsetY
-            )
+            .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
             .padding(.horizontal, 20)
         }
         .accessibilityElement(children: .contain)

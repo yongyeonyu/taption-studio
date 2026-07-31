@@ -138,26 +138,7 @@ struct WaveformVADRunPopupView: View {
             // tabs never resizes the popup; content top-aligns and the spacer
             // absorbs the remainder.
             .frame(width: 390, height: 540, alignment: .top)
-            .background(editorInterfaceSettings.palette.popupBackground)
-            .clipShape(
-                RoundedRectangle(
-                    cornerRadius: TaptionDesignMetrics.popupCornerRadius,
-                    style: .continuous
-                )
-            )
-            .overlay(
-                RoundedRectangle(
-                    cornerRadius: TaptionDesignMetrics.popupCornerRadius,
-                    style: .continuous
-                )
-                .stroke(editorInterfaceSettings.palette.popupBorder, lineWidth: 1)
-            )
-            .shadow(
-                color: editorInterfaceSettings.palette.badgeShadow,
-                radius: TaptionDesignMetrics.popupShadowRadius,
-                x: 0,
-                y: TaptionDesignMetrics.popupShadowOffsetY
-            )
+            .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("popup.waveform_vad_run")
@@ -191,45 +172,22 @@ struct WaveformVADRunPopupView: View {
     }
 
     private var tabBar: some View {
-        HStack(spacing: 8) {
-            tabButton(title: "VAD", tab: .vad, accessibilityID: "button.video_analysis.tab.vad")
-            tabButton(title: uiText(AppUIStrings.videoAnalysisCutTabTitle), tab: .cut, accessibilityID: "button.video_analysis.tab.cut")
-            tabButton(title: uiText(AppUIStrings.videoAnalysisSpeakerTabTitle), tab: .speaker, accessibilityID: "button.video_analysis.tab.speaker")
-        }
-    }
-
-    private func tabButton(title: String, tab: Tab, accessibilityID: String) -> some View {
-        Button {
-            selectedTab = tab
-        } label: {
-            Text(title)
-                .font(.system(
-                    size: TaptionTypographyMetrics.buttonFontSize,
-                    weight: .semibold
-                ))
-                .foregroundStyle(selectedTab == tab
-                    ? editorInterfaceSettings.palette.accentOnPrimary
-                    : editorInterfaceSettings.palette.primaryText)
-                .frame(maxWidth: .infinity, minHeight: 34)
-                .background(selectedTab == tab
-                    ? editorInterfaceSettings.palette.accentPrimaryStrongFill
-                    : editorInterfaceSettings.palette.panelBackgroundAlt)
-                .clipShape(
-                    RoundedRectangle(
-                        cornerRadius: TaptionDesignMetrics.controlCornerRadius,
-                        style: .continuous
-                    )
-                )
-                .overlay(
-                    RoundedRectangle(
-                        cornerRadius: TaptionDesignMetrics.controlCornerRadius,
-                        style: .continuous
-                    )
-                    .stroke(editorInterfaceSettings.palette.border, lineWidth: 1)
-                )
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier(accessibilityID)
+        CompactPopupSegmentedControl(
+            items: Tab.allCases,
+            selectedItem: selectedTab,
+            title: { tab in
+                switch tab {
+                case .vad: return "VAD"
+                case .cut: return uiText(AppUIStrings.videoAnalysisCutTabTitle)
+                case .speaker: return uiText(AppUIStrings.videoAnalysisSpeakerTabTitle)
+                }
+            },
+            showsPremiumBadge: { _ in false },
+            accessibilityIdentifier: {
+                "button.video_analysis.tab.\($0.rawValue)"
+            },
+            onSelect: { selectedTab = $0 }
+        )
     }
 
     // MARK: - VAD tab

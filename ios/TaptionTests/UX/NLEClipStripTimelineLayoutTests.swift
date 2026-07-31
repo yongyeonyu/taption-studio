@@ -10,6 +10,18 @@ struct NLEClipStripTimelineLayoutTests {
             "Taption/UI/Release/NormalMode/EditorCanvasView+NormalTimelineNavigation.swift"
         )
         let popupSource = try sourceText("Taption/UI/Release/TouchWidgetPopupViews.swift")
+        let contextFactorySource = try sourceText(
+            "Taption/UI/Release/EditorCanvasView+TimelineContextFactory.swift"
+        )
+        let trackpadSource = try sourceText(
+            "Taption/UI/Release/TimelineTrackpadView.swift"
+        )
+        let timelinePanelsSource = try sourceText(
+            "Taption/UI/Release/VideoTimelinePanels.swift"
+        )
+        let landscapeTouchpadSource = try sourceText(
+            "Taption/UI/Release/TimelineLandscapeEditingFrameControls.swift"
+        )
         let subtitleSplitPopupSource = try sourceSlice(
             in: popupSource,
             from: "struct SubtitleSplitPopupView",
@@ -22,6 +34,21 @@ struct NLEClipStripTimelineLayoutTests {
         ))
         #expect(navigationSource.contains(
             "Split mode owns an isolated preview playhead"
+        ))
+        #expect(contextFactorySource.contains(
+            "pendingSubtitleSplitDraft?.splitFrame"
+        ))
+        #expect(trackpadSource.contains(
+            "!interactionState.routesTrackpadToIsolatedSubtitleSplit"
+        ))
+        #expect(trackpadSource.contains(
+            "guard !interactionState.routesTrackpadToIsolatedSubtitleSplit"
+        ))
+        #expect(timelinePanelsSource.contains(
+            "allowsTwoFingerSlice: context.subtitleSplitDraft == nil"
+        ))
+        #expect(landscapeTouchpadSource.contains(
+            "allowsTwoFingerSlice: context.subtitleSplitDraft == nil"
         ))
         #expect(popupSource.contains("if kind != \"split\""))
         #expect(popupSource.contains("editorInterfaceSettings.palette.overlayScrim"))
@@ -36,6 +63,37 @@ struct NLEClipStripTimelineLayoutTests {
                 second: "button.subtitle_split.confirm"
             )
         )
+    }
+
+    @Test func subtitleMutationPublishesPostCacheStateSynchronously() throws {
+        let source = try sourceText("Taption/UI/Release/ContentViewModel.swift")
+        let body = try sourceSlice(
+            in: source,
+            from: "    private func publishCommittedSubtitlePresentation(revision: Int)",
+            to: "    func scriptEditableSegmentIndex"
+        )
+
+        #expect(body.contains("objectWillChange.send()"))
+        #expect(!body.contains("DispatchQueue.main.async"))
+        #expect(!body.contains("Task"))
+    }
+
+    @Test func twoFingerSliceUsesDirectInputFrameDetentWithoutDwellQueue() throws {
+        let source = try sourceText(
+            "Taption/UI/Release/TimelineTrackpadTouchSurface.swift"
+        )
+        let body = try sourceSlice(
+            in: source,
+            from: "    private func emitTwoFingerSliceVisualOffset",
+            to: "    private func scheduleSingleFingerPlayheadHoldLock"
+        )
+
+        #expect(body.contains(
+            "SubtitleSegmentSliceGesture.detentedActionOffsetY("
+        ))
+        #expect(body.contains("rawOffsetY: rawOffset"))
+        #expect(!body.contains("PlayheadSliceTemporalDetentState"))
+        #expect(!body.contains("DispatchQueue.main.asyncAfter"))
     }
 
     @Test func waveformSurfacesDoNotDrawAHorizontalCenterLine() throws {

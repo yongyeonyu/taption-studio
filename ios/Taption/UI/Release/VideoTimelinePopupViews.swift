@@ -68,29 +68,7 @@ struct VideoInfoDetailPopupView: View {
                 }
                 .padding(12)
                 .frame(maxWidth: 620, alignment: .leading)
-                .background(editorInterfaceSettings.palette.popupBackground)
-                .clipShape(
-                    RoundedRectangle(
-                        cornerRadius: TaptionDesignMetrics.popupCornerRadius,
-                        style: .continuous
-                    )
-                )
-                .overlay(
-                    RoundedRectangle(
-                        cornerRadius: TaptionDesignMetrics.popupCornerRadius,
-                        style: .continuous
-                    )
-                    .stroke(
-                        editorInterfaceSettings.palette.popupBorder.opacity(0.6),
-                        lineWidth: 1
-                    )
-                )
-                .shadow(
-                    color: editorInterfaceSettings.palette.badgeShadow,
-                    radius: TaptionDesignMetrics.popupShadowRadius,
-                    x: 0,
-                    y: TaptionDesignMetrics.popupShadowOffsetY
-                )
+                .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
                 .accessibilityElement(children: .contain)
                 .accessibilityIdentifier("popup.video.info")
                 .padding(.horizontal, 16)
@@ -272,29 +250,7 @@ struct VideoFrameJumpPopupView: View {
             }
             .padding(18)
             .frame(width: 360)
-            .background(editorInterfaceSettings.palette.floatingPopupSurface(replacingDark: Color.black.opacity(0.96)))
-            .clipShape(
-                RoundedRectangle(
-                    cornerRadius: TaptionDesignMetrics.popupCornerRadius,
-                    style: .continuous
-                )
-            )
-            .overlay(
-                RoundedRectangle(
-                    cornerRadius: TaptionDesignMetrics.popupCornerRadius,
-                    style: .continuous
-                )
-                .stroke(
-                    editorInterfaceSettings.palette.accentPrimary.opacity(0.34),
-                    lineWidth: 1
-                )
-            )
-            .shadow(
-                color: editorInterfaceSettings.palette.badgeShadow,
-                radius: TaptionDesignMetrics.popupShadowRadius,
-                x: 0,
-                y: TaptionDesignMetrics.popupShadowOffsetY
-            )
+            .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("popup.video.frame_jump")
         }

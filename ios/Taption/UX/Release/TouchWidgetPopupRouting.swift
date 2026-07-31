@@ -11,6 +11,13 @@ enum TouchWidgetPopupInteractionState: Equatable, Sendable {
         self == .idle
     }
 
+    /// The split popup owns a private playhead. Trackpad motion must update
+    /// that draft only and must not pause playback-follow, zoom, or persist the
+    /// canonical timeline viewport behind the popup.
+    var routesTrackpadToIsolatedSubtitleSplit: Bool {
+        self == .subtitleSplitPresented
+    }
+
     func trackpadAccessibilityValue(baseHint: String) -> String {
         switch self {
         case .idle:

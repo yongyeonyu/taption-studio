@@ -47,40 +47,34 @@ struct VideoSourceStatusDisplayPolicyTests {
         #expect(content.sourceNameText == "3840x2160 | 59.94fps")
     }
 
-    @Test func centerPlaybackHitAreaLeavesVideoInfoButtonTappable() {
+    @Test func videoPlaybackHitAreaCoversSurfaceButLeavesVolumeAndResizeLanes() {
         let panelSize = CGSize(width: 620, height: 320)
-        let hitRect = VideoCenterPlaybackHitAreaPolicy.centeredRect(in: panelSize)
-        let videoInfoButtonRect = CGRect(
-            x: panelSize.width - 250,
-            y: 0,
-            width: 250,
-            height: 58
+        let hitRect = VideoCenterPlaybackHitAreaPolicy.surfaceRect(
+            in: panelSize,
+            trailingExclusionWidth: 48,
+            bottomExclusionHeight: 44
         )
 
-        #expect(!hitRect.intersects(videoInfoButtonRect))
+        #expect(hitRect.contains(CGPoint(x: 1, y: 1)))
+        #expect(hitRect.contains(CGPoint(x: 400, y: 200)))
+        #expect(!hitRect.contains(CGPoint(x: 600, y: 100)))
+        #expect(!hitRect.contains(CGPoint(x: 300, y: 300)))
     }
 
-    @Test func centerPlaybackHitAreaLeavesCanvasSettingsButtonTappable() {
+    @Test func videoPanelPlaybackRoutesUseTheSameSurfaceHitArea() {
         let panelSize = CGSize(width: 620, height: 320)
-        let hitRect = VideoCenterPlaybackHitAreaPolicy.centeredRect(in: panelSize)
-        let canvasSettingsButtonRect = CGRect(x: 0, y: 0, width: 148, height: 58)
-
-        #expect(!hitRect.intersects(canvasSettingsButtonRect))
-    }
-
-    @Test func videoPanelPlaybackRoutesMustUseInfoSafeHitArea() {
-        let panelSize = CGSize(width: 620, height: 320)
-        let videoInfoButtonRect = CGRect(
-            x: panelSize.width - 250,
-            y: 0,
-            width: 250,
-            height: 58
+        let routeAHitRect = VideoCenterPlaybackHitAreaPolicy.surfaceRect(
+            in: panelSize,
+            trailingExclusionWidth: 48,
+            bottomExclusionHeight: 44
         )
-        let routeAHitRect = VideoCenterPlaybackHitAreaPolicy.centeredRect(in: panelSize)
-        let routeBHitRect = VideoCenterPlaybackHitAreaPolicy.centeredRect(in: panelSize)
+        let routeBHitRect = VideoCenterPlaybackHitAreaPolicy.surfaceRect(
+            in: panelSize,
+            trailingExclusionWidth: 48,
+            bottomExclusionHeight: 44
+        )
 
-        #expect(!routeAHitRect.intersects(videoInfoButtonRect))
-        #expect(!routeBHitRect.intersects(videoInfoButtonRect))
+        #expect(routeAHitRect == routeBHitRect)
     }
 
     @Test func phoneVideoSourceStatusAutoHidesButPadKeepsRendering() {

@@ -101,10 +101,11 @@ struct SubtitlePopupOwner0729Tests {
         #expect(panelSource.contains("updateMarkerPreviewScrubDismissal(for: transaction)"))
         #expect(panelSource.contains("isDismissedByScrub: markerPreviewIsDismissedByScrub"))
         #expect(panelSource.contains("@State private var markerPreviewScrubDismissedAnchorID: UUID?"))
-        // Cheap guards first: no marker list walk on the drag hot path.
+        // Cheap mode guard first. The popup may now be warning-only, so marker
+        // emptiness cannot skip the shared scrub-dismissal gate.
         #expect(
             panelSource.contains(
-                "guard !usesEditModeRowPresentation, !timelineMarkers.isEmpty else { return }"
+                "guard !usesEditModeRowPresentation else { return }"
             )
         )
     }

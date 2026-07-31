@@ -15,13 +15,32 @@ struct TaptionStudioSoftVisualSystemTests {
         #expect(TaptionDesignMetrics.microCornerRadius == 6)
         #expect(TaptionDesignMetrics.controlCornerRadius == 10)
         #expect(TaptionDesignMetrics.cardCornerRadius == 14)
-        #expect(TaptionDesignMetrics.popupCornerRadius == 18)
         #expect(TaptionDesignMetrics.modalScrimOpacity == 0.26)
         #expect(TaptionControlMetrics.minimumTouchTargetHeight == 44)
         #expect(
             TaptionControlMetrics.popupTitleFontSize
                 == TaptionTypographyMetrics.screenTitleFontSize
         )
+    }
+
+    @Test func appOwnedPopupPanelsShareTheMainScreenCardChrome() throws {
+        let metricsSource = try source(
+            "Taption/UI/Common/TaptionControlMetrics.swift"
+        )
+        #expect(metricsSource.contains("func taptionMainScreenPopupChrome"))
+        #expect(metricsSource.contains("background(palette.cardBackground)"))
+        #expect(metricsSource.contains("TaptionDesignMetrics.cardCornerRadius"))
+        #expect(metricsSource.contains(".stroke(palette.cardBorder, lineWidth: 1)"))
+        #expect(metricsSource.contains("TaptionDesignMetrics.cardShadowRadius"))
+        #expect(!metricsSource.contains("static let popupShadowRadius"))
+
+        for path in Self.popupPanelOwnerPaths {
+            let fileSource = try source(path)
+            #expect(
+                fileSource.contains(".taptionMainScreenPopupChrome("),
+                "Popup owner does not use the main-screen card chrome: \(path)"
+            )
+        }
     }
 
     @Test func normalSubtitleSelectionUsesTheThreePointLeadingAccent() throws {
@@ -122,6 +141,27 @@ struct TaptionStudioSoftVisualSystemTests {
         )
     }
 
+    @Test func markerModalPopupsUseFiftyPercentScrim() throws {
+        let metricsSource = try source(
+            "Taption/UI/Common/TaptionControlMetrics.swift"
+        )
+        let memoSource = try source(
+            "Taption/UI/Release/TimelineMarkerMemoPopupView.swift"
+        )
+        let actionSource = try source(
+            "Taption/UI/Release/PlayheadKnobActionPopupView.swift"
+        )
+
+        #expect(metricsSource.contains(
+            "static let markerPopupScrimOpacity: Double = 0.50"
+        ))
+        for popupSource in [memoSource, actionSource] {
+            #expect(popupSource.contains(
+                "Color.black.opacity(TaptionDesignMetrics.markerPopupScrimOpacity)"
+            ))
+        }
+    }
+
     @Test func homeEmptyStateHasIconGuidanceAndNoPerimeterCard() throws {
         let homeSource = try source(
             "Taption/UI/Common/SharedEditorHomeViews.swift"
@@ -174,6 +214,32 @@ struct TaptionStudioSoftVisualSystemTests {
         "Taption/UI/Release/SettingsRelease/EditorSettingsPopupView+Release.swift",
         "Taption/UI/Release/SettingsRelease/EditorSettingsPopupView+SpeakerSettings.swift",
         "Taption/UI/Release/SettingsRelease/EditorSettingsPopupView+VADSettings.swift"
+    ]
+
+    private static let popupPanelOwnerPaths = [
+        "Taption/UI/Common/SharedEditorBottomMenuViews.swift",
+        "Taption/UI/Common/SharedEditorHomeViews.swift",
+        "Taption/UI/Common/SharedEditorPopupViews.swift",
+        "Taption/UI/Common/SubtitleVideoExportProgressPopupView.swift",
+        "Taption/UI/Release/ChapterNavigationListPanelView.swift",
+        "Taption/UI/Release/Components/Help/ContextHelpPopupView.swift",
+        "Taption/UI/Release/EditorCanvasView+Popups.swift",
+        "Taption/UI/Release/KeyboardShortcutsHelpView.swift",
+        "Taption/UI/Release/PlayheadKnobActionPopupView.swift",
+        "Taption/UI/Release/ProjectExportPopupView.swift",
+        "Taption/UI/Release/SettingsRelease/EditorSettingsPopupComponents.swift",
+        "Taption/UI/Release/SettingsRelease/EditorSettingsPopupView.swift",
+        "Taption/UI/Release/SubtitleEditorMarkerPreviewPopupView.swift",
+        "Taption/UI/Release/SubtitleEditorRowComponents.swift",
+        "Taption/UI/Release/SubtitleLearning/SubtitleLearningHostView.swift",
+        "Taption/UI/Release/SubtitleStylePanelView.swift",
+        "Taption/UI/Release/SubtitleStylePanelView+Presets.swift",
+        "Taption/UI/Release/SubtitleStylePanelView+Speaker.swift",
+        "Taption/UI/Release/TimelineMarkerMemoPopupView.swift",
+        "Taption/UI/Release/TouchWidgetPopupViews.swift",
+        "Taption/UI/Release/VideoPlayerPanelOverlays.swift",
+        "Taption/UI/Release/VideoTimelinePopupViews.swift",
+        "Taption/UI/Release/WaveformVADRunPopupView.swift"
     ]
 
     private static let typographyPaths = [

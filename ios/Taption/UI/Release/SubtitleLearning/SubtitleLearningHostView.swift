@@ -94,26 +94,7 @@ struct SubtitleLearningHostView: View {
                         height: panelSize.height,
                         alignment: .topLeading
                     )
-                    .background(palette.popupBackground)
-                    .clipShape(
-                        RoundedRectangle(
-                            cornerRadius: TaptionDesignMetrics.popupCornerRadius,
-                            style: .continuous
-                        )
-                    )
-                    .overlay(
-                        RoundedRectangle(
-                            cornerRadius: TaptionDesignMetrics.popupCornerRadius,
-                            style: .continuous
-                        )
-                        .stroke(palette.cardBorder, lineWidth: 1)
-                    )
-                    .shadow(
-                        color: palette.floatingCardShadow,
-                        radius: TaptionDesignMetrics.popupShadowRadius,
-                        x: 0,
-                        y: TaptionDesignMetrics.popupShadowOffsetY
-                    )
+                    .taptionMainScreenPopupChrome(palette: palette)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }

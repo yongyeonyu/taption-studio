@@ -455,26 +455,7 @@ struct SubtitleSplitPopupView: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(editorInterfaceSettings.palette.floatingPopupSurface)
-        .clipShape(
-            RoundedRectangle(
-                cornerRadius: TaptionDesignMetrics.popupCornerRadius,
-                style: .continuous
-            )
-        )
-        .overlay(
-            RoundedRectangle(
-                cornerRadius: TaptionDesignMetrics.popupCornerRadius,
-                style: .continuous
-            )
-            .stroke(editorInterfaceSettings.palette.cardBorder, lineWidth: 1)
-        )
-        .shadow(
-            color: editorInterfaceSettings.palette.floatingCardShadow,
-            radius: TaptionDesignMetrics.popupShadowRadius,
-            x: 0,
-            y: TaptionDesignMetrics.popupShadowOffsetY
-        )
+        .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
         .contentShape(Rectangle())
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("popup.subtitle_split")
@@ -712,36 +693,12 @@ struct SubtitleMergeProposalPopupView: View {
         }
         .padding(16)
         .frame(maxWidth: 360)
-        .background(editorInterfaceSettings.palette.floatingPopupSurface)
-        .clipShape(
-            RoundedRectangle(
-                cornerRadius: TaptionDesignMetrics.popupCornerRadius,
-                style: .continuous
-            )
-        )
-        .overlay(
-            RoundedRectangle(
-                cornerRadius: TaptionDesignMetrics.popupCornerRadius,
-                style: .continuous
-            )
-            .stroke(borderColor, lineWidth: 1)
-        )
-        .shadow(
-            color: editorInterfaceSettings.palette.floatingCardShadow,
-            radius: TaptionDesignMetrics.popupShadowRadius,
-            x: 0,
-            y: TaptionDesignMetrics.popupShadowOffsetY
-        )
+        .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
         .contentShape(Rectangle())
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("popup.subtitle_merge")
     }
 
-    private var borderColor: Color {
-        proposal.presentation == .segmentLongPress
-            ? editorInterfaceSettings.palette.accentAlert.opacity(0.9)
-            : editorInterfaceSettings.palette.accentPrimaryBorder
-    }
 }
 
 enum SubtitleMergeProposalKeyboardSelection: Int, CaseIterable, Equatable, Sendable {
@@ -906,26 +863,7 @@ struct SubtitleSelectionActionPopupView: View {
         }
         .padding(16)
         .frame(maxWidth: 360)
-        .background(editorInterfaceSettings.palette.floatingPopupSurface)
-        .clipShape(
-            RoundedRectangle(
-                cornerRadius: TaptionDesignMetrics.popupCornerRadius,
-                style: .continuous
-            )
-        )
-        .overlay(
-            RoundedRectangle(
-                cornerRadius: TaptionDesignMetrics.popupCornerRadius,
-                style: .continuous
-            )
-            .stroke(editorInterfaceSettings.palette.accentAlert.opacity(0.9), lineWidth: 1)
-        )
-        .shadow(
-            color: editorInterfaceSettings.palette.floatingCardShadow,
-            radius: TaptionDesignMetrics.popupShadowRadius,
-            x: 0,
-            y: TaptionDesignMetrics.popupShadowOffsetY
-        )
+        .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
         .contentShape(Rectangle())
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("popup.subtitle_selection_actions")
@@ -972,26 +910,7 @@ struct PlayheadSliceActionPopupView: View {
         }
         .padding(16)
         .frame(maxWidth: 320)
-        .background(editorInterfaceSettings.palette.floatingPopupSurface)
-        .clipShape(
-            RoundedRectangle(
-                cornerRadius: TaptionDesignMetrics.popupCornerRadius,
-                style: .continuous
-            )
-        )
-        .overlay(
-            RoundedRectangle(
-                cornerRadius: TaptionDesignMetrics.popupCornerRadius,
-                style: .continuous
-            )
-            .stroke(editorInterfaceSettings.palette.cardBorder, lineWidth: 1)
-        )
-        .shadow(
-            color: editorInterfaceSettings.palette.floatingCardShadow,
-            radius: TaptionDesignMetrics.popupShadowRadius,
-            x: 0,
-            y: TaptionDesignMetrics.popupShadowOffsetY
-        )
+        .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
         .contentShape(Rectangle())
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("popup.playhead_slice_actions")
@@ -1027,26 +946,7 @@ struct NLEClipMergeProposalPopupView: View {
         }
         .padding(16)
         .frame(maxWidth: 360)
-        .background(editorInterfaceSettings.palette.floatingPopupSurface)
-        .clipShape(
-            RoundedRectangle(
-                cornerRadius: TaptionDesignMetrics.popupCornerRadius,
-                style: .continuous
-            )
-        )
-        .overlay(
-            RoundedRectangle(
-                cornerRadius: TaptionDesignMetrics.popupCornerRadius,
-                style: .continuous
-            )
-            .stroke(editorInterfaceSettings.palette.cardBorder, lineWidth: 1)
-        )
-        .shadow(
-            color: editorInterfaceSettings.palette.floatingCardShadow,
-            radius: TaptionDesignMetrics.popupShadowRadius,
-            x: 0,
-            y: TaptionDesignMetrics.popupShadowOffsetY
-        )
+        .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
         .contentShape(Rectangle())
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("popup.nle_clip_merge")
@@ -1250,26 +1150,7 @@ struct SubtitleTimeEditPopupView: View {
         }
         .padding(14)
         .frame(maxWidth: 440)
-        .background(editorInterfaceSettings.palette.floatingPopupSurface)
-        .clipShape(
-            RoundedRectangle(
-                cornerRadius: TaptionDesignMetrics.popupCornerRadius,
-                style: .continuous
-            )
-        )
-        .overlay(
-            RoundedRectangle(
-                cornerRadius: TaptionDesignMetrics.popupCornerRadius,
-                style: .continuous
-            )
-                .stroke(editorInterfaceSettings.palette.accentPrimary.opacity(0.72), lineWidth: 1)
-        )
-        .shadow(
-            color: editorInterfaceSettings.palette.floatingCardShadow,
-            radius: TaptionDesignMetrics.popupShadowRadius,
-            x: 0,
-            y: TaptionDesignMetrics.popupShadowOffsetY
-        )
+        .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
         .contentShape(Rectangle())
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("popup.subtitle_time_edit")

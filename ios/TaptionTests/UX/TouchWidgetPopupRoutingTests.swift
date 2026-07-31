@@ -15,6 +15,12 @@ struct TouchWidgetPopupRoutingTests {
         #expect(!TouchWidgetPopupInteractionState.popupPresented.allowsSubtitleTrackGestures)
     }
 
+    @Test func onlySplitPopupRoutesTrackpadToAnIsolatedPlayhead() {
+        #expect(!TouchWidgetPopupInteractionState.idle.routesTrackpadToIsolatedSubtitleSplit)
+        #expect(TouchWidgetPopupInteractionState.subtitleSplitPresented.routesTrackpadToIsolatedSubtitleSplit)
+        #expect(!TouchWidgetPopupInteractionState.popupPresented.routesTrackpadToIsolatedSubtitleSplit)
+    }
+
     @Test func popupStateAddsAccessibleTrackpadReason() {
         let value = TouchWidgetPopupInteractionState.popupPresented
             .trackpadAccessibilityValue(baseHint: AppUIStrings.timelineTrackpadHint)

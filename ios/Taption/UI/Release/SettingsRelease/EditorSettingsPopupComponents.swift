@@ -57,26 +57,7 @@ extension EditorSettingsPopupView {
             }
             .padding(TaptionDesignMetrics.standardPadding)
             .frame(maxWidth: min(horizontalSizeClass == .compact ? 320 : 420, 420), alignment: .leading)
-            .background(editorInterfaceSettings.palette.popupBackground)
-            .clipShape(
-                RoundedRectangle(
-                    cornerRadius: TaptionDesignMetrics.popupCornerRadius,
-                    style: .continuous
-                )
-            )
-            .overlay(
-                RoundedRectangle(
-                    cornerRadius: TaptionDesignMetrics.popupCornerRadius,
-                    style: .continuous
-                )
-                    .stroke(editorInterfaceSettings.palette.cardBorder, lineWidth: 1)
-            )
-            .shadow(
-                color: editorInterfaceSettings.palette.floatingCardShadow,
-                radius: TaptionDesignMetrics.popupShadowRadius,
-                x: 0,
-                y: TaptionDesignMetrics.popupShadowOffsetY
-            )
+            .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
             .padding(.horizontal, 28)
         }
         .zIndex(10)

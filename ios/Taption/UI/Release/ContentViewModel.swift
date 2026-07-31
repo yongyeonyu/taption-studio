@@ -1676,19 +1676,12 @@ final class ContentViewModel: ObservableObject {
 
     /// `@Published` emits before `subtitles` is assigned, while the timeline
     /// splice and editor-row derived caches are installed from this property's
-    /// `didSet`. A split/merge can therefore coalesce the pre-commit emission
-    /// with popup teardown and leave the rendered rows on the previous cache
-    /// until an unrelated action invalidates the view again. Publish once on
-    /// the next main turn, after every derived cache is committed; the revision
-    /// guard coalesces multi-write operations such as split into their final
-    /// document state.
+    /// `didSet`. Publish again synchronously after those caches are committed,
+    /// so split/delete is visible before the responsible main-actor input
+    /// callback returns and never waits for a later drag or tap.
     private func publishCommittedSubtitlePresentation(revision: Int) {
-        DispatchQueue.main.async { [weak self] in
-            guard let self, self.subtitleSourceRevision == revision else {
-                return
-            }
-            self.objectWillChange.send()
-        }
+        guard subtitleSourceRevision == revision else { return }
+        objectWillChange.send()
     }
 
     func scriptEditableSegmentIndex(for segmentID: UUID) -> Int? {

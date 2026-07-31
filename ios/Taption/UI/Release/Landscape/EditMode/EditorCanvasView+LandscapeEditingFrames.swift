@@ -475,7 +475,14 @@ extension EditorCanvasView {
                 isEraseClipActionEnabled: playheadEraseResolution.isClipDeleteEnabled,
                 isEraseSubtitleActionEnabled: playheadEraseResolution.isSubtitleDeleteEnabled,
                 onEraseClipSegment: performPlayheadEraseClip,
-                onEraseSubtitleSegment: performPlayheadEraseSubtitle
+                onEraseSubtitleSegment: performPlayheadEraseSubtitle,
+                onEraserTargetChanged: { target in
+                    let message = target == .clip
+                        ? AppUIStrings.eraserDeleteClipSegmentTitle
+                        : AppUIStrings.eraserDeleteSubtitleSegmentTitle
+                    EditorStatusEventCenter.post(message)
+                    presentCenterToast(message)
+                }
             )
             .frame(width: min(transportReservedWidth, max(1, proxy.size.width)), alignment: .center)
             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .center)

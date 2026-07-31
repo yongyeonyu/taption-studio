@@ -721,35 +721,7 @@ extension SubtitleStylePopupView {
         }
         .padding(16)
         .frame(width: horizontalSizeClass == .compact ? 360 : 520, height: horizontalSizeClass == .compact ? 430 : 470, alignment: .topLeading)
-        // The scroll body inside now carries the light owner-667 surface, so
-        // this card can no longer stay a near-black literal in white mode.
-        .background(
-            editorInterfaceSettings.palette.floatingPopupSurface(
-                replacingDark: Color(red: 0.05, green: 0.053, blue: 0.058)
-            )
-        )
-        .clipShape(
-            RoundedRectangle(
-                cornerRadius: TaptionDesignMetrics.popupCornerRadius,
-                style: .continuous
-            )
-        )
-        .overlay(
-            RoundedRectangle(
-                cornerRadius: TaptionDesignMetrics.popupCornerRadius,
-                style: .continuous
-            )
-            .stroke(
-                editorInterfaceSettings.palette.accentPrimary.opacity(0.6),
-                lineWidth: 1
-            )
-        )
-        .shadow(
-            color: editorInterfaceSettings.palette.badgeShadow,
-            radius: TaptionDesignMetrics.popupShadowRadius,
-            x: 0,
-            y: TaptionDesignMetrics.popupShadowOffsetY
-        )
+        .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
         .padding(.horizontal, 18)
     }
 

@@ -49,6 +49,7 @@ struct PadBottomMenuBarView: View {
     var isEraseSubtitleActionEnabled: Bool = false
     var onEraseClipSegment: (() -> Void)? = nil
     var onEraseSubtitleSegment: (() -> Void)? = nil
+    var onEraserTargetChanged: ((TimelineSliceEditTarget) -> Void)? = nil
     let onSaveSRT: () -> Void
     var onShowChapterList: () -> Void = {}
     let onStyle: () -> Void
@@ -165,6 +166,7 @@ struct PadBottomMenuBarView: View {
                     isEraseSubtitleActionEnabled: isEraseSubtitleActionEnabled,
                     onEraseClipSegment: onEraseClipSegment,
                     onEraseSubtitleSegment: onEraseSubtitleSegment,
+                    onEraserTargetChanged: onEraserTargetChanged,
                     repositionPlan: repositionPlan
                 )
                 .scaleEffect(transportScale)
@@ -172,7 +174,7 @@ struct PadBottomMenuBarView: View {
                 .offset(y: transportOffsetY)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(chromeStyle.panelBackground)
+            .background(chromeStyle.bottomMenuBackground)
         }
         .onAppear(perform: updateVoiceBlinking)
         .onChange(of: isVoiceScriptModeActive) { _, _ in
@@ -232,6 +234,7 @@ struct PadBottomMenuBarView: View {
                     BottomMenuItemPresentation.foregroundColor(
                         isSelected: selectedMenuID == .youTubeChapters,
                         whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled
+                            && !editorInterfaceSettings.palette.usesDarkControlAppearance
                     )
                     .opacity(BottomMenuItemPresentation.enabledTextOpacity)
                 )
@@ -258,6 +261,7 @@ struct PadBottomMenuBarView: View {
                     BottomMenuItemPresentation.foregroundColor(
                         isSelected: selectedMenuID == .openProject,
                         whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled
+                            && !editorInterfaceSettings.palette.usesDarkControlAppearance
                     )
                     .opacity(BottomMenuItemPresentation.enabledTextOpacity)
                 )

@@ -173,8 +173,9 @@ nonisolated enum SubtitleEditorHighlightFullTextOverlayPolicy {
 }
 
 /// Owner (07-29) 1-E: in NORMAL mode, a playhead resting inside a subtitle
-/// segment that carries markers shows a preview popup pinned just outside the
-/// subtitle editor frame, vertically aligned with the highlighted row.
+/// segment that carries markers or warnings shows a preview popup pinned just
+/// outside the subtitle editor frame, vertically aligned with the highlighted
+/// row.
 nonisolated enum SubtitleEditorMarkerPreviewPopupPolicy {
     /// Owner: "1픽셀 마진으로 딱 붙여". The popup's inner edge sits exactly one
     /// point outside the editor panel's outer edge.
@@ -189,6 +190,7 @@ nonisolated enum SubtitleEditorMarkerPreviewPopupPolicy {
         usesEditModeRowPresentation: Bool,
         hasHighlightedSubtitle: Bool,
         markerCount: Int,
+        warningCount: Int = 0,
         isDismissedByScrub: Bool = false
     ) -> Bool {
         guard !usesEditModeRowPresentation else { return false }
@@ -197,7 +199,7 @@ nonisolated enum SubtitleEditorMarkerPreviewPopupPolicy {
         // takes the popup down even though the frozen shipping list still
         // reports that subtitle as highlighted.
         guard !isDismissedByScrub else { return false }
-        return markerCount > 0
+        return markerCount > 0 || warningCount > 0
     }
 
     /// Owner (07-29) 1: "마커 미리보기 팝업도 드래그시 해당 마커 자막이 지나가면

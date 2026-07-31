@@ -91,26 +91,7 @@ struct SubtitleVideoExportProgressPopupView: View {
             }
             .padding(18)
             .frame(maxWidth: 320, alignment: .leading)
-            .background(chromeStyle.popupBackground)
-            .clipShape(
-                RoundedRectangle(
-                    cornerRadius: TaptionDesignMetrics.popupCornerRadius,
-                    style: .continuous
-                )
-            )
-            .overlay(
-                RoundedRectangle(
-                    cornerRadius: TaptionDesignMetrics.popupCornerRadius,
-                    style: .continuous
-                )
-                .stroke(chromeStyle.popupBorder, lineWidth: 1)
-            )
-            .shadow(
-                color: chromeStyle.badgeShadow,
-                radius: TaptionDesignMetrics.popupShadowRadius,
-                x: 0,
-                y: TaptionDesignMetrics.popupShadowOffsetY
-            )
+            .taptionMainScreenPopupChrome(palette: chromeStyle)
             .padding(.horizontal, 18)
             .accessibilityIdentifier("popup.subtitle_video_export_progress")
         }

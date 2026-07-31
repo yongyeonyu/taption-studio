@@ -451,7 +451,7 @@ struct EditorChromePaletteWhiteModeContrastTests {
 
         let canvas = try Self.sourceText("Taption/UI/Release/EditorCanvasView.swift")
         #expect(!canvas.contains("EditorChromePalette.darkPopupSurface"))
-        #expect(canvas.contains("editorInterfaceSettings.palette.floatingPopupSurface"))
+        #expect(canvas.contains(".taptionMainScreenPopupChrome("))
     }
 
     // MARK: - Owner: low-blue (eye strain) palettes
@@ -652,7 +652,7 @@ struct EditorChromePaletteWhiteModeContrastTests {
         }
     }
 
-    @Test func splitModeKeepsOnlyTheTouchWidgetDark() {
+    @Test func splitModeKeepsCanvasLightAndDirectControlSurfacesDark() {
         for theme in Self.splitThemes {
             let palette = Self.palette(theme)
             let scrollSurface = palette.scrollSurface(replacingDark: .clear)
@@ -668,6 +668,16 @@ struct EditorChromePaletteWhiteModeContrastTests {
             #expect(
                 ContrastMath.relativeLuminance(scrollSurface) > 0.65,
                 "\(theme.rawValue) scroll surface inherited the dark touch widget"
+            )
+            #expect(
+                ContrastMath.hexString(palette.bottomMenuBackground)
+                    == ContrastMath.hexString(palette.touchWidgetBase),
+                "\(theme.rawValue) bottom menu did not inherit the dark control material"
+            )
+            #expect(
+                ContrastMath.hexString(palette.controlIslandBackground)
+                    == ContrastMath.hexString(palette.touchWidgetBase),
+                "\(theme.rawValue) control island did not inherit the dark material"
             )
         }
     }

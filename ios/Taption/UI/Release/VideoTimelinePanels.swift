@@ -545,7 +545,9 @@ struct SubtitleSegmentsPanelView: View {
                 viewportState: context.viewportState,
                 interactionState: touchWidgetPopupInteractionState,
                 forcePlayheadMovementMode: context.forceTrackpadPlayheadMovementMode,
-                allowsTwoFingerSlice: true,
+                // Split mode reserves the live touch widget for horizontal
+                // split-playhead movement plus single/double tap actions.
+                allowsTwoFingerSlice: context.subtitleSplitDraft == nil,
                 preservesKeyboardOnTouch: context.isTimelineTextEditingOrPreservingKeyboard,
                 touchPointEdgeInset: shouldHideLandscapeEditingBoundary
                     ? 0

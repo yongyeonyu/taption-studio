@@ -43,26 +43,7 @@ struct KeyboardShortcutsHelpView: View {
             }
             .frame(width: panelWidth)
             .frame(maxHeight: 520)
-            .background(palette.panelBackground)
-            .clipShape(
-                RoundedRectangle(
-                    cornerRadius: TaptionDesignMetrics.popupCornerRadius,
-                    style: .continuous
-                )
-            )
-            .overlay(
-                RoundedRectangle(
-                    cornerRadius: TaptionDesignMetrics.popupCornerRadius,
-                    style: .continuous
-                )
-                .stroke(palette.popupBorder, lineWidth: 1)
-            )
-            .shadow(
-                color: palette.badgeShadow,
-                radius: TaptionDesignMetrics.popupShadowRadius,
-                x: 0,
-                y: TaptionDesignMetrics.popupShadowOffsetY
-            )
+            .taptionMainScreenPopupChrome(palette: palette)
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("popup.keyboard_shortcuts")
         }

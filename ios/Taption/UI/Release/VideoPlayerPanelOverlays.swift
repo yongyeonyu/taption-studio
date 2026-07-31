@@ -459,26 +459,7 @@ struct VideoCanvasControlsMenuView: View {
             canvasSettingsFooter
         }
         .frame(width: resolvedPopoverWidth, height: resolvedPopoverHeight)
-        .background(editorInterfaceSettings.palette.panelBackground)
-        .clipShape(
-            RoundedRectangle(
-                cornerRadius: TaptionDesignMetrics.popupCornerRadius,
-                style: .continuous
-            )
-        )
-        .overlay(
-            RoundedRectangle(
-                cornerRadius: TaptionDesignMetrics.popupCornerRadius,
-                style: .continuous
-            )
-                .stroke(editorInterfaceSettings.palette.border, lineWidth: 1)
-        )
-        .shadow(
-            color: editorInterfaceSettings.palette.floatingCardShadow,
-            radius: TaptionDesignMetrics.popupShadowRadius,
-            x: 0,
-            y: TaptionDesignMetrics.popupShadowOffsetY
-        )
+        .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
         .zIndex(10_001)
     }
 

@@ -19,7 +19,9 @@ struct TimelineLandscapeEditingTouchpadFrameView: View {
                     viewportState: context.viewportState,
                     interactionState: touchWidgetPopupInteractionState,
                     forcePlayheadMovementMode: context.forceTrackpadPlayheadMovementMode,
-                    allowsTwoFingerSlice: true,
+                    // Split mode reserves the live touch widget for horizontal
+                    // split-playhead movement plus single/double tap actions.
+                    allowsTwoFingerSlice: context.subtitleSplitDraft == nil,
                     preservesKeyboardOnTouch: context.isTimelineTextEditingOrPreservingKeyboard,
                     touchPointEdgeInset: TimelineTrackpadDotPattern.edgeInset,
                     onTouchShouldDismissEditing: callbacks.onTrackpadTouchShouldDismissEditing,
@@ -175,7 +177,7 @@ struct TimelineLandscapeEditingZoomWidgetFrameView: View {
                 LandscapeEditingZoomWidgetMetrics.horizontalPadding
             )
             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .center)
-            .background(editorInterfaceSettings.palette.toolbarBackground)
+            .background(editorInterfaceSettings.palette.controlIslandBackground)
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("toolbar.trackpad.zoom")
         }

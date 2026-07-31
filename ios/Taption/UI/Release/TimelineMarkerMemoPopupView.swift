@@ -37,7 +37,7 @@ struct TimelineMarkerMemoPopupView: View {
             let availableRect = placementPolicy.availableRect
 
             ZStack(alignment: .top) {
-                palette.overlayScrim
+                Color.black.opacity(TaptionDesignMetrics.markerPopupScrimOpacity)
                     .ignoresSafeArea()
                     .contentShape(Rectangle())
                     .onTapGesture(perform: onCancel)
@@ -188,26 +188,7 @@ struct TimelineMarkerMemoPopupView: View {
                 }
                 .padding(16)
                 .frame(maxWidth: 420)
-                .background(palette.floatingPopupSurface)
-                .clipShape(
-                    RoundedRectangle(
-                        cornerRadius: TaptionDesignMetrics.popupCornerRadius,
-                        style: .continuous
-                    )
-                )
-                .overlay(
-                    RoundedRectangle(
-                        cornerRadius: TaptionDesignMetrics.popupCornerRadius,
-                        style: .continuous
-                    )
-                    .stroke(palette.cardBorder, lineWidth: 1)
-                )
-                .shadow(
-                    color: palette.floatingCardShadow,
-                    radius: TaptionDesignMetrics.popupShadowRadius,
-                    x: 0,
-                    y: TaptionDesignMetrics.popupShadowOffsetY
-                )
+                .taptionMainScreenPopupChrome(palette: palette)
                 .padding(.horizontal, 20)
                 .frame(
                     width: availableRect.width,

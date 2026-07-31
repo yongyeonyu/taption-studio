@@ -202,34 +202,13 @@ struct SubtitleStylePopupView: View {
                 }
             }
             .background {
-                editorInterfaceSettings.palette.floatingPopupSurface
-                    .overlay {
-                        Color.clear
-                            .accessibilityElement(children: .ignore)
-                            .accessibilityLabel(uiText("Subtitle style panel"))
-                            .accessibilityIdentifier("panel.subtitle_style")
-                    }
+                Color.clear
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(uiText("Subtitle style panel"))
+                    .accessibilityIdentifier("panel.subtitle_style")
             }
-            .clipShape(
-                RoundedRectangle(
-                    cornerRadius: TaptionDesignMetrics.popupCornerRadius,
-                    style: .continuous
-                )
-            )
-            .overlay(
-                RoundedRectangle(
-                    cornerRadius: TaptionDesignMetrics.popupCornerRadius,
-                    style: .continuous
-                )
-                    .stroke(editorInterfaceSettings.palette.popupBorder, lineWidth: 1)
-            )
             .clipped()
-            .shadow(
-                color: editorInterfaceSettings.palette.badgeShadow,
-                radius: TaptionDesignMetrics.popupShadowRadius,
-                x: 0,
-                y: TaptionDesignMetrics.popupShadowOffsetY
-            )
+            .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
             .padding(.horizontal, 18)
 
             if let activeAvatarLibrarySpeakerIndex {
@@ -283,29 +262,7 @@ struct SubtitleStylePopupView: View {
                     }
                     .padding(20)
                     .frame(width: 240)
-                    .background(editorInterfaceSettings.palette.floatingPopupSurface(replacingDark: Color(red: 0.08, green: 0.09, blue: 0.11)))
-                    .clipShape(
-                        RoundedRectangle(
-                            cornerRadius: TaptionDesignMetrics.popupCornerRadius,
-                            style: .continuous
-                        )
-                    )
-                    .overlay(
-                        RoundedRectangle(
-                            cornerRadius: TaptionDesignMetrics.popupCornerRadius,
-                            style: .continuous
-                        )
-                        .stroke(
-                            editorInterfaceSettings.palette.popupBorder,
-                            lineWidth: 1
-                        )
-                    )
-                    .shadow(
-                        color: editorInterfaceSettings.palette.badgeShadow,
-                        radius: TaptionDesignMetrics.popupShadowRadius,
-                        x: 0,
-                        y: TaptionDesignMetrics.popupShadowOffsetY
-                    )
+                    .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
                 }
                 .zIndex(100)
             }

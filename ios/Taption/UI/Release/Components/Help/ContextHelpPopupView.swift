@@ -79,26 +79,7 @@ struct ContextHelpPopupView: View {
             }
             .frame(width: panelWidth)
             .frame(maxHeight: 560)
-            .background(palette.panelBackground)
-            .clipShape(
-                RoundedRectangle(
-                    cornerRadius: TaptionDesignMetrics.popupCornerRadius,
-                    style: .continuous
-                )
-            )
-            .overlay(
-                RoundedRectangle(
-                    cornerRadius: TaptionDesignMetrics.popupCornerRadius,
-                    style: .continuous
-                )
-                .stroke(palette.popupBorder, lineWidth: 1)
-            )
-            .shadow(
-                color: palette.badgeShadow,
-                radius: TaptionDesignMetrics.popupShadowRadius,
-                x: 0,
-                y: TaptionDesignMetrics.popupShadowOffsetY
-            )
+            .taptionMainScreenPopupChrome(palette: palette)
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier(surface.popupAccessibilityIdentifier)
         }

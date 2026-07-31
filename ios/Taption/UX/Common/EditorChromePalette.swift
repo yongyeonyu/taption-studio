@@ -88,7 +88,7 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
     }
 
     /// Presentation family shown on the settings swatch. Split palettes keep
-    /// the editor light while drawing only the touch widget dark.
+    /// the editor light while drawing the touch and direct-control islands dark.
     var appearanceFamily: AppearanceFamily {
         switch self {
         case .blue, .orange, .green, .yellow:
@@ -105,7 +105,7 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
     }
 
     /// The editor surface is light for both light and split families. Split
-    /// differs only in the touch-widget surface resolved below.
+    /// differs in the touch-widget and direct-control surfaces resolved below.
     var prefersLightAppearance: Bool {
         appearanceFamily != .dark
     }
@@ -122,7 +122,7 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
 
     /// Surface hierarchy tuned as one family. Light and split themes use a
     /// soft near-white editor instead of pure white; split themes reserve the
-    /// dark surface exclusively for the touch widget.
+    /// dark surface for the touch widget and direct-control islands.
     fileprivate var surfaceDesign: EditorThemeSurfaceDesign {
         switch self {
         case .blue:
@@ -822,6 +822,45 @@ struct EditorChromePalette {
     /// Trackpad surface. Split themes intentionally diverge here: the editor
     /// stays light while this one interaction surface stays dark.
     var touchWidgetBase: Color { surfaceDesign.touchWidget }
+
+    /// Split mode keeps the editing canvas light, but every direct manipulation
+    /// control island shares the dark touch-widget material: bottom menu,
+    /// transport, zoom and special-button cards.
+    var usesDarkControlAppearance: Bool {
+        accentTheme.appearanceFamily == .split
+    }
+
+    var bottomMenuBackground: Color {
+        usesDarkControlAppearance ? touchWidgetBase : panelBackground
+    }
+
+    var controlIslandBackground: Color {
+        usesDarkControlAppearance ? touchWidgetBase : toolbarBackground
+    }
+
+    var controlIslandPrimaryText: Color {
+        usesDarkControlAppearance ? Color.white.opacity(0.96) : primaryText
+    }
+
+    var controlIslandMutedText: Color {
+        usesDarkControlAppearance ? Color.white.opacity(0.42) : mutedText
+    }
+
+    var controlIslandDivider: Color {
+        usesDarkControlAppearance ? Color.white.opacity(0.16) : divider
+    }
+
+    var controlIslandSubtleFill: Color {
+        usesDarkControlAppearance ? Color.white.opacity(0.06) : subtleControlFill
+    }
+
+    var controlIslandSubtleStroke: Color {
+        usesDarkControlAppearance ? Color.white.opacity(0.18) : subtleControlStroke
+    }
+
+    var controlIslandSelectedFill: Color {
+        usesDarkControlAppearance ? accentPrimary.opacity(0.22) : selectedControlFill
+    }
 
     /// Owner (667): "스크롤 배경은 터치패드 배경으로 전부 변경" — every
     /// scrollable working surface reads as the same material as the timeline

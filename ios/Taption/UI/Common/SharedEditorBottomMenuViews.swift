@@ -194,6 +194,7 @@ struct BottomMenuBarView: View {
     var isEraseSubtitleActionEnabled: Bool = false
     var onEraseClipSegment: (() -> Void)? = nil
     var onEraseSubtitleSegment: (() -> Void)? = nil
+    var onEraserTargetChanged: ((TimelineSliceEditTarget) -> Void)? = nil
     let onSaveSRT: () -> Void
     let onExportFCPXML: (FinalCutProjectExportVideoMode) -> Void
     let onExportLuma: () -> Void
@@ -254,6 +255,7 @@ struct BottomMenuBarView: View {
                     isEraseSubtitleActionEnabled: isEraseSubtitleActionEnabled,
                     onEraseClipSegment: onEraseClipSegment,
                     onEraseSubtitleSegment: onEraseSubtitleSegment,
+                    onEraserTargetChanged: onEraserTargetChanged,
                     onSaveSRT: onSaveSRT,
                     onShowChapterList: onShowChapterList,
                     onStyle: onStyle,
@@ -305,6 +307,7 @@ struct BottomMenuBarView: View {
                     isEraseSubtitleActionEnabled: isEraseSubtitleActionEnabled,
                     onEraseClipSegment: onEraseClipSegment,
                     onEraseSubtitleSegment: onEraseSubtitleSegment,
+                    onEraserTargetChanged: onEraserTargetChanged,
                     onSaveSRT: onSaveSRT,
                     onExportFCPXML: onExportFCPXML,
                     onExportLuma: onExportLuma,
@@ -465,26 +468,7 @@ struct STTRecognitionPopupView: View {
             }
             .padding(horizontalSizeClass == .compact ? 14 : 18)
             .frame(width: popupWidth, alignment: .topLeading)
-            .background(editorInterfaceSettings.palette.popupBackground)
-            .clipShape(
-                RoundedRectangle(
-                    cornerRadius: TaptionDesignMetrics.popupCornerRadius,
-                    style: .continuous
-                )
-            )
-            .overlay(
-                RoundedRectangle(
-                    cornerRadius: TaptionDesignMetrics.popupCornerRadius,
-                    style: .continuous
-                )
-                    .stroke(editorInterfaceSettings.palette.popupBorder, lineWidth: 1)
-            )
-            .shadow(
-                color: editorInterfaceSettings.palette.badgeShadow,
-                radius: TaptionDesignMetrics.popupShadowRadius,
-                x: 0,
-                y: TaptionDesignMetrics.popupShadowOffsetY
-            )
+            .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
             .padding(.horizontal, 18)
         }
         .accessibilityElement(children: .contain)
@@ -746,20 +730,7 @@ struct STTRecognitionPopupView: View {
         }
         .padding(10)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.black.opacity(editorInterfaceSettings.whiteModeEnabled ? 0.05 : 0.25))
-        .clipShape(
-            RoundedRectangle(
-                cornerRadius: TaptionDesignMetrics.cardCornerRadius,
-                style: .continuous
-            )
-        )
-        .overlay(
-            RoundedRectangle(
-                cornerRadius: TaptionDesignMetrics.cardCornerRadius,
-                style: .continuous
-            )
-                .stroke(editorInterfaceSettings.palette.popupBorder.opacity(0.65), lineWidth: 1)
-        )
+        .taptionMainScreenPopupSectionChrome(palette: editorInterfaceSettings.palette)
     }
 
     private func sectionTitle(_ title: String) -> some View {
@@ -1192,6 +1163,7 @@ struct FooterVideoTransportControlsView: View {
     var isEraseSubtitleActionEnabled: Bool = false
     var onEraseClipSegment: (() -> Void)? = nil
     var onEraseSubtitleSegment: (() -> Void)? = nil
+    var onEraserTargetChanged: ((TimelineSliceEditTarget) -> Void)? = nil
     /// Owner 07-29 reposition mode. `nil` disables the whole feature for this
     /// instance — the landscape edit-mode transport passes nothing, so edit mode
     /// keeps its keyboard-edge placement untouched.
@@ -1263,7 +1235,9 @@ struct FooterVideoTransportControlsView: View {
                 iconFontSize: iconFontSize,
                 iconScale: 0.64,
                 longPressToggle: {
-                    eraseTarget = eraseTarget.toggled
+                    let nextTarget = eraseTarget.toggled
+                    eraseTarget = nextTarget
+                    onEraserTargetChanged?(nextTarget)
                 },
                 action: {
                     switch eraseTarget {
@@ -1352,7 +1326,7 @@ struct FooterVideoTransportControlsView: View {
                 cornerRadius: TaptionDesignMetrics.controlCornerRadius,
                 style: .continuous
             )
-                .fill(editorInterfaceSettings.palette.toolbarBackground)
+                .fill(editorInterfaceSettings.palette.controlIslandBackground)
                 .overlay(
                     RoundedRectangle(
                         cornerRadius: TaptionDesignMetrics.controlCornerRadius,
@@ -1602,8 +1576,8 @@ struct VideoTransportButton: View {
                 )
                 .fill(
                     showsAccent
-                        ? editorInterfaceSettings.palette.selectedControlFill
-                        : editorInterfaceSettings.palette.subtleControlFill
+                        ? editorInterfaceSettings.palette.controlIslandSelectedFill
+                        : editorInterfaceSettings.palette.controlIslandSubtleFill
                 )
             )
             .overlay(
@@ -1799,7 +1773,8 @@ struct VideoTransportButton: View {
                 return accentColor.opacity(0.45)
             }
         }
-        if editorInterfaceSettings.whiteModeEnabled {
+        if editorInterfaceSettings.whiteModeEnabled
+            && !editorInterfaceSettings.palette.usesDarkControlAppearance {
             return isEnabled
                 ? editorInterfaceSettings.palette.primaryText
                 : editorInterfaceSettings.palette.mutedText.opacity(0.55)
@@ -1808,7 +1783,8 @@ struct VideoTransportButton: View {
     }
 
     private var strokeColor: Color {
-        if editorInterfaceSettings.whiteModeEnabled {
+        if editorInterfaceSettings.whiteModeEnabled
+            && !editorInterfaceSettings.palette.usesDarkControlAppearance {
             return editorInterfaceSettings.palette.border.opacity(isEnabled ? 0.82 : 0.48)
         }
         return Color.white.opacity(isEnabled ? 0.16 : 0.08)
@@ -2034,6 +2010,7 @@ private struct BottomMenuTextButtonStyle: ButtonStyle {
                     isSelected: isSelected,
                     isPressed: configuration.isPressed,
                     whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled
+                        && !editorInterfaceSettings.palette.usesDarkControlAppearance
                 ))
                 .opacity(BottomMenuItemPresentation.foregroundOpacity(isEnabled: isEnabled))
             )
@@ -2045,8 +2022,8 @@ private struct BottomMenuTextButtonStyle: ButtonStyle {
                     )
                     .fill(
                         isSelected
-                            ? editorInterfaceSettings.palette.selectedControlFill
-                            : editorInterfaceSettings.palette.subtleControlFill
+                            ? editorInterfaceSettings.palette.controlIslandSelectedFill
+                            : editorInterfaceSettings.palette.controlIslandSubtleFill
                     )
                 }
             }

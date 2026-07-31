@@ -86,36 +86,7 @@ extension SubtitleStylePopupView {
                 height: horizontalSizeClass == .compact ? 420 : 460,
                 alignment: .topLeading
             )
-            // Same as the avatar library: the scroll body inside is now a
-            // light owner-667 surface in white mode, so the card cannot stay a
-            // near-black literal behind it.
-            .background(
-                editorInterfaceSettings.palette.floatingPopupSurface(
-                    replacingDark: Color(red: 0.05, green: 0.053, blue: 0.058)
-                )
-            )
-            .clipShape(
-                RoundedRectangle(
-                    cornerRadius: TaptionDesignMetrics.popupCornerRadius,
-                    style: .continuous
-                )
-            )
-            .overlay(
-                RoundedRectangle(
-                    cornerRadius: TaptionDesignMetrics.popupCornerRadius,
-                    style: .continuous
-                )
-                .stroke(
-                    editorInterfaceSettings.palette.accentPrimary.opacity(0.6),
-                    lineWidth: 1
-                )
-            )
-            .shadow(
-                color: editorInterfaceSettings.palette.badgeShadow,
-                radius: TaptionDesignMetrics.popupShadowRadius,
-                x: 0,
-                y: TaptionDesignMetrics.popupShadowOffsetY
-            )
+            .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
             .padding(.horizontal, 18)
         }
         .accessibilityElement(children: .contain)

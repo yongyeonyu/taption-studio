@@ -289,20 +289,7 @@ struct ProjectBrowserView: View {
         }
         .padding(18)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(editorInterfaceSettings.palette.popupBackground)
-        .clipShape(
-            RoundedRectangle(
-                cornerRadius: TaptionDesignMetrics.popupCornerRadius,
-                style: .continuous
-            )
-        )
-        .overlay(
-            RoundedRectangle(
-                cornerRadius: TaptionDesignMetrics.popupCornerRadius,
-                style: .continuous
-            )
-                .stroke(editorInterfaceSettings.palette.accentPrimaryBorder, lineWidth: 1)
-        )
+        .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("sheet.project_browser")
         .alert(
@@ -633,7 +620,7 @@ struct CompactPhoneHomeView: View {
             .ignoresSafeArea()
 
             ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: TaptionDesignMetrics.popupCornerRadius) {
+                VStack(alignment: .leading, spacing: TaptionDesignMetrics.standardPadding) {
                     VStack(alignment: .leading, spacing: 8) {
                         Text(AppUIStrings.editorTitle)
                             .font(.system(

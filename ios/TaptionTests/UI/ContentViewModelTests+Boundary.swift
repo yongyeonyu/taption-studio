@@ -1,4 +1,5 @@
 import AVFoundation
+import Combine
 import CoreGraphics
 import Foundation
 import UIKit
@@ -41,6 +42,58 @@ extension ContentViewModelTests {
         #expect(model.selectedSubtitleID == model.subtitles[1].id)
         #expect(model.statusMessage == AppUIStrings.subtitleSplitMessage)
         #expect(model.canUndoSubtitleEdit == true)
+    }
+
+    @Test func splitSubtitlePublishesCommittedRowsBeforeCommandReturns() {
+        let model = ContentViewModel(previewMode: false)
+        let segment = SubtitleSegment(
+            index: 1,
+            start: 1.0,
+            end: 3.0,
+            text: "Hello there world"
+        )
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 4,
+            currentFrame: 0,
+            totalFrames: 120,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "sample.mp4"
+        )
+        model.subtitles = [segment]
+        var synchronouslyPublishedCounts: [Int] = []
+        let token = model.objectWillChange.sink { _ in
+            synchronouslyPublishedCounts.append(model.subtitles.count)
+        }
+
+        model.splitSubtitleSegment(
+            segmentID: segment.id,
+            splitFrame: 60,
+            leftText: "Hello there",
+            rightText: "world"
+        )
+
+        #expect(model.subtitles.count == 2)
+        #expect(synchronouslyPublishedCounts.contains(2))
+        withExtendedLifetime(token) {}
+    }
+
+    @Test func deleteSubtitlePublishesCommittedRowsBeforeCommandReturns() {
+        let model = ContentViewModel(previewMode: false)
+        let first = SubtitleSegment(index: 1, start: 0, end: 1, text: "First")
+        let second = SubtitleSegment(index: 2, start: 1, end: 2, text: "Second")
+        model.subtitles = [first, second]
+        var synchronouslyPublishedCounts: [Int] = []
+        let token = model.objectWillChange.sink { _ in
+            synchronouslyPublishedCounts.append(model.subtitles.count)
+        }
+
+        model.deleteSubtitleRow(for: first.id)
+
+        #expect(model.subtitles.count == 1)
+        #expect(synchronouslyPublishedCounts.contains(1))
+        withExtendedLifetime(token) {}
     }
 
     @Test func splitSubtitleSegmentClampsToMinimumFrameSpan() {

@@ -15,7 +15,7 @@ struct PlayheadKnobActionPopupView: View {
 
     var body: some View {
         ZStack {
-            editorInterfaceSettings.palette.overlayScrim
+            Color.black.opacity(TaptionDesignMetrics.markerPopupScrimOpacity)
                 .ignoresSafeArea()
                 .contentShape(Rectangle())
                 .onTapGesture(perform: onDismiss)
@@ -68,26 +68,7 @@ struct PlayheadKnobActionPopupView: View {
             }
             .padding(16)
             .frame(maxWidth: 340)
-            .background(editorInterfaceSettings.palette.floatingPopupSurface)
-            .clipShape(
-                RoundedRectangle(
-                    cornerRadius: TaptionDesignMetrics.popupCornerRadius,
-                    style: .continuous
-                )
-            )
-            .overlay(
-                RoundedRectangle(
-                    cornerRadius: TaptionDesignMetrics.popupCornerRadius,
-                    style: .continuous
-                )
-                .stroke(editorInterfaceSettings.palette.popupBorder, lineWidth: 1)
-            )
-            .shadow(
-                color: editorInterfaceSettings.palette.badgeShadow,
-                radius: TaptionDesignMetrics.popupShadowRadius,
-                x: 0,
-                y: TaptionDesignMetrics.popupShadowOffsetY
-            )
+            .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
             .padding(.horizontal, 20)
         }
         .accessibilityElement(children: .contain)

@@ -33,7 +33,6 @@ nonisolated enum TaptionDesignMetrics {
     static let microCornerRadius: CGFloat = 6
     static let controlCornerRadius: CGFloat = 10
     static let cardCornerRadius: CGFloat = 14
-    static let popupCornerRadius: CGFloat = 18
     static let sheetCornerRadius: CGFloat = 22
 
     static let compactSpacing: CGFloat = 8
@@ -42,13 +41,15 @@ nonisolated enum TaptionDesignMetrics {
 
     static let cardShadowRadius: CGFloat = 4
     static let cardShadowOffsetY: CGFloat = 1
-    static let popupShadowRadius: CGFloat = 18
-    static let popupShadowOffsetY: CGFloat = 10
 
     /// True modal work is separated from the editor by a restrained scrim.
     /// Contextual controls such as subtitle split deliberately render without
     /// this layer so the surrounding editor stays interactive.
     static let modalScrimOpacity: Double = 0.26
+
+    /// Marker creation/editing is deliberately more modal than lightweight
+    /// contextual controls so its focused card remains legible over video.
+    static let markerPopupScrimOpacity: Double = 0.50
 }
 
 extension View {
@@ -82,5 +83,54 @@ extension View {
             )
             .stroke(border, lineWidth: 1)
         )
+    }
+
+    /// One restrained surface for every app-owned popup and popup menu.
+    ///
+    /// Popup content may keep its functional selection, warning and destructive
+    /// colors, but the container itself deliberately matches the Home cards:
+    /// one raised surface, one low-emphasis hairline and one shallow shadow.
+    /// This prevents settings, subtitle tools and timeline actions from each
+    /// inventing a separate modal visual language.
+    func taptionMainScreenPopupChrome(palette: EditorChromePalette) -> some View {
+        background(palette.cardBackground)
+            .clipShape(
+                RoundedRectangle(
+                    cornerRadius: TaptionDesignMetrics.cardCornerRadius,
+                    style: .continuous
+                )
+            )
+            .overlay(
+                RoundedRectangle(
+                    cornerRadius: TaptionDesignMetrics.cardCornerRadius,
+                    style: .continuous
+                )
+                .stroke(palette.cardBorder, lineWidth: 1)
+            )
+            .shadow(
+                color: palette.floatingCardShadow,
+                radius: TaptionDesignMetrics.cardShadowRadius,
+                x: 0,
+                y: TaptionDesignMetrics.cardShadowOffsetY
+            )
+    }
+
+    /// A nested popup group uses the same recessed material as the main editor
+    /// work areas. It has no independent shadow, so the hierarchy stays quiet.
+    func taptionMainScreenPopupSectionChrome(palette: EditorChromePalette) -> some View {
+        background(palette.surfaceRecessed)
+            .clipShape(
+                RoundedRectangle(
+                    cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                    style: .continuous
+                )
+            )
+            .overlay(
+                RoundedRectangle(
+                    cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                    style: .continuous
+                )
+                .stroke(palette.decorativeDivider, lineWidth: 1)
+            )
     }
 }

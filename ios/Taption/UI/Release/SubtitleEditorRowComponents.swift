@@ -1062,8 +1062,8 @@ struct SubtitleEditorRowWarningPopover: View {
             width: SubtitleEditorRowWarningPresentation.popoverWidth,
             alignment: frameAlignment
         )
-        .background(editorInterfaceSettings.palette.popupBackground)
-        .presentationBackground(editorInterfaceSettings.palette.popupBackground)
+        .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
+        .presentationBackground(Color.clear)
         .accessibilityElement(children: .combine)
         .accessibilityValue(localizedMessages.joined(separator: " "))
         .accessibilityIdentifier("popover.subtitle_warning")
@@ -1289,8 +1289,8 @@ struct SubtitleRowSpeakerPickerView: View {
         }
         .padding(.bottom, 8)
         .frame(width: 210, alignment: .leading)
-        .background(editorInterfaceSettings.palette.popupBackground)
-        .presentationBackground(editorInterfaceSettings.palette.popupBackground)
+        .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
+        .presentationBackground(Color.clear)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("popover.subtitle_row.speaker_picker")
     }

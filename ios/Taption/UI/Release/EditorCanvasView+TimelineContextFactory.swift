@@ -233,7 +233,10 @@ extension EditorCanvasView {
             onDeleteNLEClipCutBoundary: { deleteNLEClipCutBoundary(atSeamFrame: $0) },
             onTrackpadPlayheadMovementModeChanged: { isPlayheadMovementVisualActive = $0 },
             onUserNavigationStarted: handleTimelineUserNavigationStarted,
-            onTimelineInteractionAnchorFrame: onTimelineInteractionAnchorFrame,
+            onTimelineInteractionAnchorFrame: {
+                pendingSubtitleSplitDraft?.splitFrame
+                    ?? onTimelineInteractionAnchorFrame()
+            },
             onKeyboardNavigationTouchBegan: beginKeyboardNavigationInteraction,
             onKeyboardNavigationTouchEnded: endKeyboardNavigationInteraction,
             onKeyboardNavigationMoveUp: moveKeyboardNavigationUp,

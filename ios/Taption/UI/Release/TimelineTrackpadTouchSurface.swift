@@ -235,8 +235,6 @@ final class TimelineTrackpadUIView: UIView {
     /// `nil` whenever no held double tap is in flight.
     private var shuttleAnchorX: CGFloat?
     private var isShuttleActive = false
-    private var twoFingerSliceTemporalDetentState = PlayheadSliceTemporalDetentState()
-    private var twoFingerSliceTemporalPromotionWorkItem: DispatchWorkItem?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -251,7 +249,6 @@ final class TimelineTrackpadUIView: UIView {
     deinit {
         singleFingerPlayheadHoldWorkItem?.cancel()
         pendingSingleTapWorkItem?.cancel()
-        twoFingerSliceTemporalPromotionWorkItem?.cancel()
         BackgroundAnalysisInteractionGate.shared.setActive(
             false,
             for: .scrub,
@@ -649,7 +646,6 @@ final class TimelineTrackpadUIView: UIView {
         twoFingerLatestCentroid = twoFingerStartCentroid
         twoFingerStartTimestamp = CACurrentMediaTime()
         dragSummaryDiagnostic?.recordTwoFingerPending(at: twoFingerStartTimestamp)
-        twoFingerSliceTemporalDetentState.reset()
         resetTwoFingerSliceVisualOffset()
         lastPinchMagnification = 1
         didEmitPlayheadDragChange = false
@@ -1186,27 +1182,12 @@ final class TimelineTrackpadUIView: UIView {
             startCentroid: twoFingerStartCentroid,
             currentCentroid: currentCentroid ?? twoFingerLatestCentroid
         )
-        // Apply the split detent to the offset that drives BOTH the visual grip and
-        // the committed action, so the drag genuinely catches at the split (~50%) and
-        // delete only fires once the pull clearly passes the detent band.
-        let splitOffset = rawOffset < 0
-            ? -SubtitleSegmentSliceGesture.playheadSliceSplitThreshold
-            : SubtitleSegmentSliceGesture.playheadSliceSplitThreshold
-        // First offset past this surface's finger-travel plateau (split + band
-        // == delete threshold), so a 0.5 s hold escalates cleanly to delete.
-        let deleteOffset = rawOffset < 0
-            ? -SubtitleSegmentSliceGesture.playheadSliceDeleteThreshold
-            : SubtitleSegmentSliceGesture.playheadSliceDeleteThreshold
-        let temporallyResolvedOffset = twoFingerSliceTemporalDetentState.resolve(
-            rawOffsetY: rawOffset,
-            splitOffsetY: splitOffset,
-            deleteOffsetY: deleteOffset,
-            now: CACurrentMediaTime()
-        )
+        // Two-finger slicing is a direct input-frame path. The pure detent map
+        // is O(1) and publishes split/delete preview immediately; it must not
+        // wait on the 0.5 s playhead-handle dwell or a queued main-thread job.
         let visualOffset = SubtitleSegmentSliceGesture.detentedActionOffsetY(
-            rawOffsetY: temporallyResolvedOffset
+            rawOffsetY: rawOffset
         )
-        scheduleTwoFingerSliceTemporalPromotionIfNeeded(now: CACurrentMediaTime())
         TimelineTrackpadAutomationProofContext.withPhysicalUITouchCallback {
             onTwoFingerSliceVisualOffsetChanged(visualOffset)
         }
@@ -1215,30 +1196,9 @@ final class TimelineTrackpadUIView: UIView {
     }
 
     private func resetTwoFingerSliceVisualOffset() {
-        twoFingerSliceTemporalPromotionWorkItem?.cancel()
-        twoFingerSliceTemporalPromotionWorkItem = nil
-        twoFingerSliceTemporalDetentState.reset()
         TimelineTrackpadAutomationProofContext.withPhysicalUITouchCallback {
             onTwoFingerSliceVisualOffsetChanged(0)
         }
-    }
-
-    private func scheduleTwoFingerSliceTemporalPromotionIfNeeded(now: TimeInterval) {
-        twoFingerSliceTemporalPromotionWorkItem?.cancel()
-        twoFingerSliceTemporalPromotionWorkItem = nil
-        guard let remaining = twoFingerSliceTemporalDetentState.activeDwellRemaining(at: now),
-              remaining > 0 else {
-            return
-        }
-        let workItem = DispatchWorkItem { [weak self] in
-            guard let self,
-                  self.mode == .twoFingerSlice else {
-                return
-            }
-            self.emitTwoFingerSliceVisualOffset(currentCentroid: self.twoFingerLatestCentroid)
-        }
-        twoFingerSliceTemporalPromotionWorkItem = workItem
-        DispatchQueue.main.asyncAfter(deadline: .now() + remaining, execute: workItem)
     }
 
     private func scheduleSingleFingerPlayheadHoldLock() {

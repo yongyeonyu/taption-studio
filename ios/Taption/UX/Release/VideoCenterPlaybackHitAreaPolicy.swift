@@ -1,24 +1,20 @@
 import CoreGraphics
 
 enum VideoCenterPlaybackHitAreaPolicy {
-    static let minimumSide: CGFloat = 44
-    static let horizontalReservedEdgeWidth: CGFloat = 160
-    static let verticalReservedEdgeHeight: CGFloat = 72
-
-    static func size(for containerSize: CGSize) -> CGSize {
-        CGSize(
-            width: max(minimumSide, containerSize.width - horizontalReservedEdgeWidth * 2),
-            height: max(minimumSide, containerSize.height - verticalReservedEdgeHeight * 2)
-        )
-    }
-
-    static func centeredRect(in containerSize: CGSize) -> CGRect {
-        let hitSize = size(for: containerSize)
+    /// The full rendered video is the play/pause target. Only controls that sit
+    /// on top of the video keep their own lanes: the trailing volume slider and
+    /// the bottom resize handles. The top menu is already outside the caller's
+    /// safe-video rectangle.
+    static func surfaceRect(
+        in containerSize: CGSize,
+        trailingExclusionWidth: CGFloat,
+        bottomExclusionHeight: CGFloat
+    ) -> CGRect {
         return CGRect(
-            x: (containerSize.width - hitSize.width) / 2,
-            y: (containerSize.height - hitSize.height) / 2,
-            width: hitSize.width,
-            height: hitSize.height
+            x: 0,
+            y: 0,
+            width: max(0, containerSize.width - max(0, trailingExclusionWidth)),
+            height: max(0, containerSize.height - max(0, bottomExclusionHeight))
         )
     }
 }

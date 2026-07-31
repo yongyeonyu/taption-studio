@@ -133,6 +133,22 @@ struct EditorAccentThemePaletteTests {
         }
     }
 
+    @Test func splitThemesUseDarkMaterialForEveryDirectControlIsland() {
+        for theme in EditorAccentTheme.splitThemes {
+            let palette = EditorInterfaceSettings().updatingAccentTheme(theme).palette
+            #expect(palette.usesDarkControlAppearance)
+            #expect(palette.bottomMenuBackground == palette.touchWidgetBase)
+            #expect(palette.controlIslandBackground == palette.touchWidgetBase)
+            #expect(palette.controlIslandPrimaryText != palette.primaryText)
+        }
+        for theme in EditorAccentTheme.darkThemes + EditorAccentTheme.lightThemes {
+            let palette = EditorInterfaceSettings().updatingAccentTheme(theme).palette
+            #expect(!palette.usesDarkControlAppearance)
+            #expect(palette.bottomMenuBackground == palette.panelBackground)
+            #expect(palette.controlIslandBackground == palette.toolbarBackground)
+        }
+    }
+
     @Test func requestedTimelineRolesFollowEveryTheme() {
         let handleSignatures = EditorAccentTheme.allCases.map { theme in
             let colors = theme.boundaryHandleColors

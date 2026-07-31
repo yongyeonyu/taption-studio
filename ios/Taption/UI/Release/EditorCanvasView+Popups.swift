@@ -1303,26 +1303,7 @@ extension EditorCanvasView {
                 }
                 .padding(.horizontal, 14)
                 .padding(.vertical, 12)
-                .background(editorInterfaceSettings.palette.popupBackground)
-                .clipShape(
-                    RoundedRectangle(
-                        cornerRadius: TaptionDesignMetrics.cardCornerRadius,
-                        style: .continuous
-                    )
-                )
-                .overlay(
-                    RoundedRectangle(
-                        cornerRadius: TaptionDesignMetrics.cardCornerRadius,
-                        style: .continuous
-                    )
-                        .stroke(editorInterfaceSettings.palette.cardBorder, lineWidth: 1)
-                )
-                .shadow(
-                    color: editorInterfaceSettings.palette.floatingCardShadow,
-                    radius: TaptionDesignMetrics.cardShadowRadius,
-                    x: 0,
-                    y: TaptionDesignMetrics.cardShadowOffsetY
-                )
+                .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
                 .accessibilityIdentifier("popup.waveform_vad_progress")
             }
             if let draft = pendingVideoFrameJumpDraft {
@@ -1444,8 +1425,11 @@ extension EditorCanvasView {
                                 ]
                             )
                         )
-                            .font(.system(size: 16, weight: .bold))
-                            .foregroundColor(.white)
+                            .font(.system(
+                                size: TaptionTypographyMetrics.bodyFontSize,
+                                weight: .semibold
+                            ))
+                            .foregroundStyle(editorInterfaceSettings.palette.primaryText)
 
                         Button(action: onCancelAV1TranscodingActive) {
                             Text(
@@ -1453,17 +1437,22 @@ extension EditorCanvasView {
                                     AppUIStrings.subtitleStyleCancelTitle
                                 )
                             )
-                                .font(.system(size: 14, weight: .semibold))
-                                .foregroundColor(.red)
+                                .font(.system(
+                                    size: TaptionTypographyMetrics.buttonFontSize,
+                                    weight: .semibold
+                                ))
+                                .foregroundStyle(editorInterfaceSettings.palette.destructiveAccent)
                                 .padding(.horizontal, 20)
                                 .padding(.vertical, 10)
-                                .background(RoundedRectangle(cornerRadius: 8).fill(Color.white.opacity(0.15)))
+                                .background(editorInterfaceSettings.palette.subtleControlFill)
+                                .taptionSoftControlChrome(
+                                    border: editorInterfaceSettings.palette.cardBorder
+                                )
                         }
                         .buttonStyle(.plain)
                     }
                     .padding(30)
-                    .background(RoundedRectangle(cornerRadius: 16).fill(Color(white: 0.12)))
-                    .overlay(RoundedRectangle(cornerRadius: 16).stroke(Color.white.opacity(0.15), lineWidth: 1))
+                    .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }

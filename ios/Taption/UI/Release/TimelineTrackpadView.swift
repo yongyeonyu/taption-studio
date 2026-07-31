@@ -180,12 +180,21 @@ struct TimelineTrackpadView: View {
                     },
                     onTwoFingerSliceVisualOffsetChanged: onTwoFingerSliceVisualOffsetChanged,
                     onPinchBegan: {
+                        guard !interactionState.routesTrackpadToIsolatedSubtitleSplit else {
+                            return
+                        }
                         beginPinch()
                     },
                     onPinchChanged: { magnification in
+                        guard !interactionState.routesTrackpadToIsolatedSubtitleSplit else {
+                            return
+                        }
                         updatePinch(magnification, layout: layout)
                     },
                     onPinchEnded: { magnification in
+                        guard !interactionState.routesTrackpadToIsolatedSubtitleSplit else {
+                            return
+                        }
                         finishPinch(magnification, layout: layout)
                     },
                     onPlayheadDragBegan: { location in
@@ -393,8 +402,10 @@ struct TimelineTrackpadView: View {
     /// paths use and is what pauses playback, so the shuttle cannot leave a
     /// playing player behind it (owner Q7: release always stops).
     private func beginShuttle(totalFrames resolvedTotalFrames: Int) {
-        onUserNavigationStarted()
-        viewportState.releasePlaybackFollow()
+        if !interactionState.routesTrackpadToIsolatedSubtitleSplit {
+            onUserNavigationStarted()
+            viewportState.releasePlaybackFollow()
+        }
         shuttleController.configure(
             onAdvance: { frame in
                 // Same per-input full-surface synchronization command the pan
@@ -426,8 +437,10 @@ struct TimelineTrackpadView: View {
         touchSurfaceWidth: CGFloat,
         layout: TimelineViewportLayout
     ) {
-        onUserNavigationStarted()
-        viewportState.releasePlaybackFollow()
+        if !interactionState.routesTrackpadToIsolatedSubtitleSplit {
+            onUserNavigationStarted()
+            viewportState.releasePlaybackFollow()
+        }
         lastNotifiedFocusFrame = nil
         lastNotifiedFocusCommandFrame = nil
         panGlobalCanvasAnchor = (
@@ -550,8 +563,10 @@ struct TimelineTrackpadView: View {
         at location: CGPoint,
         touchSurfaceWidth: CGFloat
     ) {
-        onUserNavigationStarted()
-        viewportState.releasePlaybackFollow()
+        if !interactionState.routesTrackpadToIsolatedSubtitleSplit {
+            onUserNavigationStarted()
+            viewportState.releasePlaybackFollow()
+        }
         let anchorFrame = resolvedTimelineInteractionAnchorFrame()
         playheadDetailDragAnchor = (
             frame: anchorFrame,
@@ -743,10 +758,12 @@ struct TimelineTrackpadView: View {
         // `onTrackpadFocusFrameChanged` for every distinct input frame. This
         // separate viewport write only persists the settled release position;
         // treating it as the visual driver would violate the product contract.
-        let shouldPersistViewportState = TimelineTrackpadGesturePolicy
-            .shouldPersistViewportStateForTrackpadFocusFrame(
-                finished: finished
-            )
+        let shouldPersistViewportState =
+            !interactionState.routesTrackpadToIsolatedSubtitleSplit
+            && TimelineTrackpadGesturePolicy
+                .shouldPersistViewportStateForTrackpadFocusFrame(
+                    finished: finished
+                )
         let shouldWriteViewport = shouldPersistViewportState
             && TimelineTrackpadGesturePolicy.shouldWriteViewportForTrackpadFocusFrame(
                 lastNotifiedFrame: lastNotifiedFocusFrame,

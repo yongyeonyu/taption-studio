@@ -220,26 +220,7 @@ struct EditorSettingsPopupView: View {
                 .padding(isViewportConstrained ? 4 : 5)
             }
             .frame(width: panelSize.width, height: panelSize.height, alignment: .topLeading)
-            .background(chromeStyle.popupBackground)
-            .clipShape(
-                RoundedRectangle(
-                    cornerRadius: TaptionDesignMetrics.popupCornerRadius,
-                    style: .continuous
-                )
-            )
-            .overlay(
-                RoundedRectangle(
-                    cornerRadius: TaptionDesignMetrics.popupCornerRadius,
-                    style: .continuous
-                )
-                .stroke(chromeStyle.cardBorder, lineWidth: 1)
-            )
-            .shadow(
-                color: chromeStyle.floatingCardShadow,
-                radius: TaptionDesignMetrics.popupShadowRadius,
-                x: 0,
-                y: TaptionDesignMetrics.popupShadowOffsetY
-            )
+            .taptionMainScreenPopupChrome(palette: chromeStyle)
 
             if let activeInfoPopup {
                 infoPopupOverlay(activeInfoPopup)
@@ -284,25 +265,7 @@ struct EditorSettingsPopupView: View {
                     }
                     .padding(20)
                     .frame(width: 240)
-                    .background(chromeStyle.floatingPopupSurface)
-                    .clipShape(
-                        RoundedRectangle(
-                            cornerRadius: TaptionDesignMetrics.popupCornerRadius,
-                            style: .continuous
-                        )
-                    )
-                    .overlay(
-                        RoundedRectangle(
-                            cornerRadius: TaptionDesignMetrics.popupCornerRadius,
-                            style: .continuous
-                        )
-                        .stroke(chromeStyle.cardBorder, lineWidth: 1)
-                    )
-                    .shadow(
-                        color: chromeStyle.floatingCardShadow,
-                        radius: TaptionDesignMetrics.popupShadowRadius,
-                        y: TaptionDesignMetrics.popupShadowOffsetY
-                    )
+                    .taptionMainScreenPopupChrome(palette: chromeStyle)
                 }
                 .zIndex(100)
             }

@@ -76,7 +76,9 @@ struct TransportEraserAndPencilPlacementSourceTests {
         #expect(rowBody.contains(#"accessibilityID: "button.video.erase""#))
         #expect(rowBody.contains("eraserTarget: eraseTarget"))
         #expect(rowBody.contains("longPressToggle:"))
-        #expect(rowBody.contains("eraseTarget = eraseTarget.toggled"))
+        #expect(rowBody.contains("let nextTarget = eraseTarget.toggled"))
+        #expect(rowBody.contains("eraseTarget = nextTarget"))
+        #expect(rowBody.contains("onEraserTargetChanged?(nextTarget)"))
         #expect(rowBody.contains("onEraseClipSegment?()"))
         #expect(rowBody.contains("onEraseSubtitleSegment?()"))
 
@@ -89,6 +91,17 @@ struct TransportEraserAndPencilPlacementSourceTests {
         #expect(iconBody.contains(#"Text(verbatim: "A")"#))
         #expect(iconBody.contains(#"Image(systemName: "eraser")"#))
         #expect(!source.contains("struct VideoTransportEraseMenuButton"))
+
+        let mainMenuSource = try sourceFile(
+            "Taption/UI/Release/EditorCanvasView+MainMenuWidgets.swift"
+        )
+        #expect(mainMenuSource.contains(
+            "AppUIStrings.eraserDeleteClipSegmentTitle"
+        ))
+        #expect(mainMenuSource.contains(
+            "AppUIStrings.eraserDeleteSubtitleSegmentTitle"
+        ))
+        #expect(mainMenuSource.contains("presentCenterToast(message)"))
     }
 
     @Test func eraserActionsOnlyWireExistingDeleteCommands() throws {

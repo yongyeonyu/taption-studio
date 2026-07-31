@@ -176,6 +176,13 @@ extension EditorCanvasView {
             isEraseSubtitleActionEnabled: playheadEraseResolution.isSubtitleDeleteEnabled,
             onEraseClipSegment: performPlayheadEraseClip,
             onEraseSubtitleSegment: performPlayheadEraseSubtitle,
+            onEraserTargetChanged: { target in
+                let message = target == .clip
+                    ? AppUIStrings.eraserDeleteClipSegmentTitle
+                    : AppUIStrings.eraserDeleteSubtitleSegmentTitle
+                EditorStatusEventCenter.post(message)
+                presentCenterToast(message)
+            },
             onSaveSRT: {
                 NotificationCenter.default.post(
                     name: .taptionCommitPendingSubtitleTextEdits,

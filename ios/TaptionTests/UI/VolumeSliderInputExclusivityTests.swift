@@ -52,6 +52,34 @@ struct VolumeSliderInputExclusivityTests {
 
     // MARK: - Exclusivity policy
 
+    @Test func videoSurfaceOwnsEveryPanDirectionSoSubtitleScrollCannotInheritIt() {
+        #expect(VideoSurfaceDragOwnershipPolicy.cancelsTouchesInView)
+        #expect(
+            VideoSurfaceDragOwnershipPolicy.ownsPan(
+                translation: CGPoint(x: 0, y: 8),
+                isEnabled: true
+            )
+        )
+        #expect(
+            VideoSurfaceDragOwnershipPolicy.ownsPan(
+                translation: CGPoint(x: 8, y: 0),
+                isEnabled: true
+            )
+        )
+        #expect(
+            VideoSurfaceDragOwnershipPolicy.ownsPan(
+                translation: CGPoint(x: 8, y: 2),
+                isEnabled: true
+            )
+        )
+        #expect(
+            !VideoSurfaceDragOwnershipPolicy.ownsPan(
+                translation: CGPoint(x: 8, y: 8),
+                isEnabled: false
+            )
+        )
+    }
+
     @Test func volumeGesturePolicyIsExclusive() {
         #expect(VolumeSliderGestureExclusivityPolicy.cancelsTouchesInView)
         #expect(
@@ -220,12 +248,11 @@ struct VolumeSliderInputExclusivityTests {
     }
 }
 
-/// Owner 680 regression contract: a one-finger vertical drag that starts on
-/// the video stage belongs to the video stage and must never scroll the
-/// neighbouring subtitle editor. Interactive video chrome keeps its own input
-/// lanes, and horizontal/tap input is not consumed by this guard.
+/// Owner regression contract: a one-finger drag that starts on the video stage
+/// belongs to the video stage and must never scroll the neighbouring subtitle
+/// editor. Interactive video chrome keeps its own input lanes.
 struct VideoSurfaceDragOwnershipPolicyTests {
-    @Test func verticalVideoPanIsExclusiveWhileHorizontalPanPassesThrough() {
+    @Test func videoPanIsExclusiveInEveryDirection() {
         #expect(VideoSurfaceDragOwnershipPolicy.cancelsTouchesInView)
         #expect(
             VideoSurfaceDragOwnershipPolicy.ownsPan(
@@ -234,7 +261,7 @@ struct VideoSurfaceDragOwnershipPolicyTests {
             )
         )
         #expect(
-            !VideoSurfaceDragOwnershipPolicy.ownsPan(
+            VideoSurfaceDragOwnershipPolicy.ownsPan(
                 translation: CGPoint(x: 18, y: 2),
                 isEnabled: true
             )

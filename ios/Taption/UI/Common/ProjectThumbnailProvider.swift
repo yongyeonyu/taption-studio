@@ -15,6 +15,21 @@ nonisolated enum ProjectThumbnailStripPolicy {
     }
 }
 
+nonisolated enum ProjectThumbnailPosterFramePolicy {
+    /// A recent project with no saved edit position previews the actual first
+    /// video frame. The old 0.1-second fallback skipped the opening image and
+    /// made otherwise-valid recent projects look unrelated to their source.
+    static func requestedSeconds(frame: Int?, nominalFPS: Double?) -> Double {
+        guard let frame, frame > 0,
+              let nominalFPS,
+              nominalFPS.isFinite,
+              nominalFPS > 0 else {
+            return 0
+        }
+        return FrameTimeQuantizer.time(for: frame, fps: nominalFPS)
+    }
+}
+
 /// Lazy, bounded, cached poster-frame provider for the project browser cards.
 ///
 /// A single poster frame is decoded per linked video path via
@@ -243,35 +258,36 @@ final class ProjectThumbnailProvider {
         for asset: AVAsset,
         frame: Int?
     ) async -> UIImage? {
+        let nominalFPS: Double?
+        if let tracks = try? await asset.loadTracks(withMediaType: .video),
+           let track = tracks.first,
+           let nominalFrameRate = try? await track.load(.nominalFrameRate) {
+            nominalFPS = Double(nominalFrameRate)
+        } else {
+            nominalFPS = nil
+        }
+        let requestedSeconds = ProjectThumbnailPosterFramePolicy.requestedSeconds(
+            frame: frame,
+            nominalFPS: nominalFPS
+        )
         let generator = AVAssetImageGenerator(asset: asset)
         generator.appliesPreferredTrackTransform = true
         generator.maximumSize = posterSize
-        // Tolerant seek near t=0: a nearby keyframe is fine for a poster and far
-        // cheaper than an exact (`.zero` tolerance) decode.
-        let tolerance = FrameTimeQuantizer.cmTime(seconds: 1, preferredTimescale: 600)
+        // A missing saved position means "first screen", so request time zero
+        // exactly. Persisted edit points keep the tolerant decode used by the
+        // existing low-cost Home-card path.
+        let tolerance = frame == nil || frame == 0
+            ? CMTime.zero
+            : FrameTimeQuantizer.cmTime(seconds: 1, preferredTimescale: 600)
         generator.requestedTimeToleranceBefore = tolerance
         generator.requestedTimeToleranceAfter = tolerance
 
-        let requestedSeconds: Double
-        if let frame, frame > 0,
-           let tracks = try? await asset.loadTracks(withMediaType: .video),
-           let track = tracks.first,
-           let nominalFrameRate = try? await track.load(.nominalFrameRate),
-           nominalFrameRate.isFinite,
-           nominalFrameRate > 0 {
-            requestedSeconds = FrameTimeQuantizer.time(
-                for: frame,
-                fps: Double(nominalFrameRate)
-            )
-        } else {
-            requestedSeconds = 0.1
-        }
         let duration = (try? await asset.load(.duration))
             .map { FrameTimeQuantizer.seconds(from: $0) }
             ?? requestedSeconds
-        let latestUsableTime = max(0.1, duration - 0.1)
+        let latestUsableTime = max(0, duration - 0.1)
         let time = FrameTimeQuantizer.cmTime(
-            seconds: min(max(0.1, requestedSeconds), latestUsableTime),
+            seconds: min(max(0, requestedSeconds), latestUsableTime),
             preferredTimescale: 600
         )
         do {
@@ -414,47 +430,89 @@ nonisolated enum ProjectBrowserVideoPathResolver {
     private static func readMediaDescriptor(
         forProjectAt projectPath: String
     ) -> ProjectBrowserMediaDescriptor {
+        let projectURL = URL(fileURLWithPath: projectPath)
         let sidecarURL = TaptionFCPXMLProjectWriter.sidecarURL(
-            for: URL(fileURLWithPath: projectPath)
+            for: projectURL
         )
-        guard let data = try? Data(contentsOf: sidecarURL),
-              let probe = try? JSONDecoder().decode(SidecarClipsProbe.self, from: data) else {
-            return ProjectBrowserMediaDescriptor(
-                videoPath: nil,
-                photoLibraryIdentifier: nil,
-                posterFrame: nil
-            )
-        }
-        let posterFrame = probe.editEnvironment?.editor?.lastPlayheadFrame
-        let persistedPhotoIdentifier = probe.editEnvironment?.media?.photoLibraryIdentifier
-        for clip in probe.clips {
-            guard let raw = clip.sourceURL else {
-                continue
+        var posterFrame: Int?
+        var persistedPhotoIdentifier: String?
+        if let data = try? Data(contentsOf: sidecarURL),
+           let probe = try? JSONDecoder().decode(SidecarClipsProbe.self, from: data) {
+            posterFrame = probe.editEnvironment?.editor?.lastPlayheadFrame
+            persistedPhotoIdentifier = probe.editEnvironment?.media?.photoLibraryIdentifier
+            for clip in probe.clips {
+                guard let raw = clip.sourceURL else {
+                    continue
+                }
+                if let descriptor = descriptor(
+                    sourceReference: raw,
+                    persistedPhotoIdentifier: persistedPhotoIdentifier,
+                    posterFrame: posterFrame,
+                    projectURL: projectURL
+                ) {
+                    return descriptor
+                }
             }
-            if let photoIdentifier = photoLibraryIdentifier(
-                persistedIdentifier: persistedPhotoIdentifier,
-                sourceReference: raw
-            ) {
+            if let persistedPhotoIdentifier = persistedPhotoIdentifier?.trimmingCharacters(
+                in: .whitespacesAndNewlines
+            ), !persistedPhotoIdentifier.isEmpty {
                 return ProjectBrowserMediaDescriptor(
                     videoPath: nil,
-                    photoLibraryIdentifier: photoIdentifier,
-                    posterFrame: posterFrame
-                )
-            }
-            if let path = accessibleVideoPath(
-                sourceReference: raw,
-                projectURL: URL(fileURLWithPath: projectPath)
-            ) {
-                return ProjectBrowserMediaDescriptor(
-                    videoPath: path,
-                    photoLibraryIdentifier: nil,
+                    photoLibraryIdentifier: persistedPhotoIdentifier,
                     posterFrame: posterFrame
                 )
             }
         }
+
+        // Older/recovered recent projects may have no Taption sidecar even
+        // though the FCPXML spine still owns a valid <asset uid>. Recover that
+        // canonical source before showing a document placeholder. With no
+        // sidecar edit position, posterFrame remains nil and the provider above
+        // requests the exact first frame.
+        if projectURL.pathExtension.lowercased() == "fcpxml",
+           let xml = try? String(contentsOf: projectURL, encoding: .utf8) {
+            for raw in FinalCutProjectImport.parse(xml).assetSources.values {
+                if let descriptor = descriptor(
+                    sourceReference: raw,
+                    persistedPhotoIdentifier: nil,
+                    posterFrame: posterFrame,
+                    projectURL: projectURL
+                ) {
+                    return descriptor
+                }
+            }
+        }
+
         return ProjectBrowserMediaDescriptor(
             videoPath: nil,
             photoLibraryIdentifier: persistedPhotoIdentifier,
+            posterFrame: posterFrame
+        )
+    }
+
+    private static func descriptor(
+        sourceReference: String,
+        persistedPhotoIdentifier: String?,
+        posterFrame: Int?,
+        projectURL: URL
+    ) -> ProjectBrowserMediaDescriptor? {
+        if let photoIdentifier = photoLibraryIdentifier(
+            persistedIdentifier: persistedPhotoIdentifier,
+            sourceReference: sourceReference
+        ) {
+            return ProjectBrowserMediaDescriptor(
+                videoPath: nil,
+                photoLibraryIdentifier: photoIdentifier,
+                posterFrame: posterFrame
+            )
+        }
+        guard let path = accessibleVideoPath(
+            sourceReference: sourceReference,
+            projectURL: projectURL
+        ) else { return nil }
+        return ProjectBrowserMediaDescriptor(
+            videoPath: path,
+            photoLibraryIdentifier: nil,
             posterFrame: posterFrame
         )
     }

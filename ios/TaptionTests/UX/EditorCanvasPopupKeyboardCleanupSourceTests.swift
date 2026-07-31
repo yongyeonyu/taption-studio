@@ -272,15 +272,18 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
         #expect(playbackRowTapBody.contains("playbackCaretRestoreExplicitlySuppressesCaret = targetID == nil"))
         #expect(playbackRowTapBody.contains(#""caret_destination": .string(targetID == nil ? "none" : "document_end")"#))
 
-        for scrubBody in [globalScrubBody, trackpadScrubBody] {
+        for (scrubBody, frameSymbol) in [
+            (globalScrubBody, "frame"),
+            (trackpadScrubBody, "targetFrame")
+        ] {
             #expect(scrubBody.contains("textInputNavigationController.keepKeyboardRetentionActive()"))
             #expect(scrubBody.contains("logEditorInteractionSample("))
             #expect(!scrubBody.contains("logEditorInteractionTrace("))
             #expect(scrubBody.contains(#""editing_session_preserved": .bool(editorMode.isEditing)"#))
             #expect(scrubBody.contains(#""keyboard_dismiss_allowed": .bool(false)"#))
-            #expect(scrubBody.contains("editableSubtitleID(at: frame)"))
+            #expect(scrubBody.contains("editableSubtitleID(at: \(frameSymbol))"))
             #expect(scrubBody.contains("synchronizeTimelineEditingTargetDuringPlayheadNavigation("))
-            #expect(scrubBody.contains("committedFrame: frame"))
+            #expect(scrubBody.contains("committedFrame: \(frameSymbol)"))
             #expect(!scrubBody.contains("commitAndExitSubtitleEditing("))
             #expect(
                 !scrubBody.contains(

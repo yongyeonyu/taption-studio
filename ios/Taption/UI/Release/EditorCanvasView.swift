@@ -1058,13 +1058,7 @@ struct EditorCanvasView: View {
                     .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                     .padding(.horizontal, 18)
                     .padding(.vertical, 10)
-                    .background(editorInterfaceSettings.palette.floatingPopupSurface.opacity(0.96))
-                    .overlay(
-                        Rectangle().stroke(
-                            editorInterfaceSettings.palette.popupBorder,
-                            lineWidth: 1
-                        )
-                    )
+                    .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
                     .transition(.opacity)
                     .allowsHitTesting(false)
                     .accessibilityIdentifier("toast.editor_center")

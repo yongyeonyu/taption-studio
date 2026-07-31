@@ -87,15 +87,18 @@ nonisolated enum VideoPlayerPanelViewportPolicy {
     }
 }
 
-/// Owns otherwise-unassigned one-finger vertical drags that begin on the
-/// rendered video stage.
+/// Owns otherwise-unassigned one-finger drags that begin on the rendered video
+/// stage.
 ///
 /// The subtitle editor and video player are sibling SwiftUI widgets. A
 /// SwiftUI-only `DragGesture` on the video stage did not enter the physical
 /// window recognizer graph on device, so a vertical swipe could still be
 /// resolved by the subtitle editor's backing `UIScrollView`. The recognizer
 /// below is installed on the window, just like the proven volume-slider input
-/// path, and is gated to the live video-stage frame before it can begin.
+/// path, and is gated to the live video-stage frame before it can begin. Every
+/// direction is owned: allowing an initially-horizontal/diagonal pan to fail
+/// re-enabled the subtitle editor's scroll view while the same finger was still
+/// down, so a later downward component scrolled the sibling editor.
 nonisolated enum VideoSurfaceDragOwnershipPolicy {
     static let cancelsTouchesInView = true
     static let minimumDirectionalComponent: CGFloat = 1
@@ -105,9 +108,7 @@ nonisolated enum VideoSurfaceDragOwnershipPolicy {
         isEnabled: Bool
     ) -> Bool {
         guard isEnabled else { return false }
-        let horizontal = abs(translation.x)
-        let vertical = abs(translation.y)
-        return vertical >= minimumDirectionalComponent && vertical > horizontal
+        return max(abs(translation.x), abs(translation.y)) >= minimumDirectionalComponent
     }
 
     static func ownsStartPoint(
@@ -908,23 +909,27 @@ struct VideoPlayerPanelView: View {
                 .overlay {
                     ZStack {
                         if isVideoLoaded && canvasGuideRect.width > 0 && canvasGuideRect.height > 0 {
-                            let centerPlaybackHitRect = VideoCenterPlaybackHitAreaPolicy.centeredRect(in: safeVideoRect.size)
+                            let playbackHitRect = VideoCenterPlaybackHitAreaPolicy.surfaceRect(
+                                in: safeVideoRect.size,
+                                trailingExclusionWidth: dismissExclusionWidth,
+                                bottomExclusionHeight: EditorLayoutSplitHandleMetrics.handleSize + 14
+                            )
                                 .offsetBy(dx: safeVideoRect.minX, dy: safeVideoRect.minY)
                             // Route A (SwiftUI Button): active when preservesKeyboardOnTouch == false
                             // (i.e. no text editing session is live). When route B (UIKit overlay
                             // below) takes over, allowsHitTesting(false) disables this button so
-                            // handleCenterPlaybackToggle cannot fire twice from a single tap.
+                            // handleVideoSurfacePlaybackToggle cannot fire twice from a single tap.
                             // Note: .allowsHitTesting(false) also suppresses simultaneousGesture,
                             // so keyboardPreservingTouchGesture is only active via route A in
                             // non-editing mode; in editing mode route B owns all touch events.
-                            // Tap path evidence: AutomationLogger "video_center_playback_button_tapped"
+                            // Tap path evidence: AutomationLogger "video_surface_playback_tapped"
                             // includes preserves_keyboard_on_touch field for real-device log verification.
                             Rectangle()
                                 .fill(Color.white.opacity(0.001))
-                                .frame(width: centerPlaybackHitRect.width, height: centerPlaybackHitRect.height)
-                                .position(x: centerPlaybackHitRect.midX, y: centerPlaybackHitRect.midY)
+                                .frame(width: playbackHitRect.width, height: playbackHitRect.height)
+                                .position(x: playbackHitRect.midX, y: playbackHitRect.midY)
                                 .contentShape(Rectangle())
-                                .onTapGesture(perform: handleCenterPlaybackToggle)
+                                .onTapGesture(perform: handleVideoSurfacePlaybackToggle)
                             .simultaneousGesture(keyboardPreservingTouchGesture)
                             .disabled(!isVideoLoaded)
                             .allowsHitTesting(!preservesKeyboardOnTouch && !isCanvasControlsPresented && !isCanvasAdjustModeActive)
@@ -994,22 +999,26 @@ struct VideoPlayerPanelView: View {
                 }
                 .overlay {
                     if isVideoLoaded && canvasGuideRect.width > 0 && canvasGuideRect.height > 0 {
-                        let centerPlaybackHitRect = VideoCenterPlaybackHitAreaPolicy.centeredRect(in: safeVideoRect.size)
+                        let playbackHitRect = VideoCenterPlaybackHitAreaPolicy.surfaceRect(
+                            in: safeVideoRect.size,
+                            trailingExclusionWidth: dismissExclusionWidth,
+                            bottomExclusionHeight: EditorLayoutSplitHandleMetrics.handleSize + 14
+                        )
                             .offsetBy(dx: safeVideoRect.minX, dy: safeVideoRect.minY)
                         // Route B (UIKit overlay): active when preservesKeyboardOnTouch == true
                         // (text editing session live). isActive=false sets isUserInteractionEnabled=false
                         // so this overlay is completely inert in non-editing mode and route A owns the tap.
                         // This overlay has no accessibility identifier because XCTest cannot directly
-                        // target UIKit views; use the AutomationLogger "video_center_playback_button_tapped"
+                        // target UIKit views; use the AutomationLogger "video_surface_playback_tapped"
                         // event with preserves_keyboard_on_touch=true to verify delivery on real device.
                         VideoWidgetKeyboardPreservingTouchOverlay(
                             isActive: preservesKeyboardOnTouch && !isCanvasControlsPresented && !isCanvasAdjustModeActive,
                             onTouchBegan: beginKeyboardPreservingTouchIfNeeded,
                             onTouchEnded: endKeyboardPreservingTouchIfNeeded,
-                            onTap: handleCenterPlaybackToggle
+                            onTap: handleVideoSurfacePlaybackToggle
                         )
-                        .frame(width: centerPlaybackHitRect.width, height: centerPlaybackHitRect.height)
-                        .position(x: centerPlaybackHitRect.midX, y: centerPlaybackHitRect.midY)
+                        .frame(width: playbackHitRect.width, height: playbackHitRect.height)
+                        .position(x: playbackHitRect.midX, y: playbackHitRect.midY)
                     }
                 }
                 .simultaneousGesture(phoneSourceStatusRevealGesture(isPhone: isPhone), including: .gesture)
@@ -1395,10 +1404,10 @@ struct VideoPlayerPanelView: View {
         forcedCenterOverlaySymbolName == nil ? transientCenterOverlayScale : 1
     }
 
-    private func handleCenterPlaybackToggle() {
+    private func handleVideoSurfacePlaybackToggle() {
         guard isVideoLoaded else { return }
         AutomationLogger.shared.log(
-            "video_center_playback_button_tapped",
+            "video_surface_playback_tapped",
             fields: [
                 "has_player": .bool(player != nil),
                 "is_video_loaded": .bool(isVideoLoaded),

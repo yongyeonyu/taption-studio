@@ -1321,7 +1321,7 @@ struct SubtitleEditorPanelView: View {
     private func updateMarkerPreviewScrubDismissal(
         for transaction: PlaybackActiveSubtitleVisualTransaction
     ) {
-        guard !usesEditModeRowPresentation, !timelineMarkers.isEmpty else { return }
+        guard !usesEditModeRowPresentation else { return }
         let anchorID = effectiveActiveSubtitleID
         if transaction.isFinal {
             if markerPreviewScrubDismissedAnchorID != nil,
@@ -1346,21 +1346,25 @@ struct SubtitleEditorPanelView: View {
     @ViewBuilder
     private var markerPreviewPopupStack: some View {
         let markers = markerPreviewPopupMarkers
+        let warningDetails = markerPreviewPopupWarningDetails
         if SubtitleEditorMarkerPreviewPopupPolicy.showsPopup(
             usesEditModeRowPresentation: usesEditModeRowPresentation,
             hasHighlightedSubtitle: effectiveActiveSubtitleID != nil,
             markerCount: markers.count,
+            warningCount: warningDetails.count,
             isDismissedByScrub: markerPreviewIsDismissedByScrub
-        ), let marker = markers.first,
-           let topOffset = markerPreviewPopupTopOffset {
+        ), let topOffset = markerPreviewPopupTopOffset {
+            let marker = markers.first
             SubtitleEditorMarkerPreviewPopupView(
                 marker: marker,
-                warningDetails: markerPreviewPopupWarningDetails,
+                warningDetails: warningDetails,
                 isCriticalWarning: effectiveActiveSubtitleID.map {
                     overlappingSubtitleIDs.contains($0)
                 } ?? false,
                 onTap: {
-                    onMarkerFlagTap(marker.frame)
+                    if let marker {
+                        onMarkerFlagTap(marker.frame)
+                    }
                 }
             )
             .offset(
@@ -1709,9 +1713,7 @@ struct SubtitleEditorPanelView: View {
                 searchResultsList(matches: matches)
             }
         }
-        .background(editorInterfaceSettings.palette.popupBackground)
-        .overlay(Rectangle().stroke(editorInterfaceSettings.palette.border, lineWidth: 1))
-        .shadow(color: Color.black.opacity(0.4), radius: 12, x: 0, y: 6)
+        .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
         .padding(.horizontal, 6)
         .padding(.top, 6)
         .zIndex(70)

@@ -71,6 +71,9 @@ product documents or skills.
 - Do not change established UI/UX beyond the owner's explicit behavior.
 - During gestures, update transient visible state on every input frame and
   commit document, undo and save state once on release.
+- A user-visible mutation must publish its post-cache state before the owning
+  main-actor input callback returns. Never defer visibility to a later gesture,
+  tap, timer or unrelated UX event.
 - Do not accept performance gains that freeze or desynchronize visible
   surfaces.
 - Respect memory pressure, thermal safety, task expiration and data integrity.

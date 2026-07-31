@@ -58,37 +58,11 @@ struct ProjectExportPopupView: View {
                 .accessibilityIdentifier("picker.project_export.target")
             }
             .padding(14)
-            .background(editorInterfaceSettings.palette.toolbarBackground)
-            .overlay(
-                RoundedRectangle(
-                    cornerRadius: TaptionDesignMetrics.cardCornerRadius,
-                    style: .continuous
-                )
-                .stroke(editorInterfaceSettings.palette.cardBorder, lineWidth: 1)
-            )
+            .taptionMainScreenPopupSectionChrome(palette: editorInterfaceSettings.palette)
         }
         .padding(24)
         .frame(maxWidth: 440)
-        .background(
-            RoundedRectangle(
-                cornerRadius: TaptionDesignMetrics.popupCornerRadius,
-                style: .continuous
-            )
-                .fill(editorInterfaceSettings.palette.popupBackground)
-        )
-        .overlay(
-            RoundedRectangle(
-                cornerRadius: TaptionDesignMetrics.popupCornerRadius,
-                style: .continuous
-            )
-                .stroke(editorInterfaceSettings.palette.accentPrimaryBorder, lineWidth: 1)
-        )
-        .shadow(
-            color: editorInterfaceSettings.palette.badgeShadow,
-            radius: TaptionDesignMetrics.popupShadowRadius,
-            x: 0,
-            y: TaptionDesignMetrics.popupShadowOffsetY
-        )
+        .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
         .accessibilityIdentifier("popup.project_export")
     }
 
@@ -124,20 +98,7 @@ struct ProjectExportPopupView: View {
                 .accessibilityIdentifier(accessibilityIdentifier)
         }
         .padding(14)
-        .background(editorInterfaceSettings.palette.toolbarBackground)
-        .clipShape(
-            RoundedRectangle(
-                cornerRadius: TaptionDesignMetrics.cardCornerRadius,
-                style: .continuous
-            )
-        )
-        .overlay(
-            RoundedRectangle(
-                cornerRadius: TaptionDesignMetrics.cardCornerRadius,
-                style: .continuous
-            )
-            .stroke(editorInterfaceSettings.palette.cardBorder, lineWidth: 1)
-        )
+        .taptionMainScreenPopupSectionChrome(palette: editorInterfaceSettings.palette)
     }
 
     private func text(_ source: String) -> String {

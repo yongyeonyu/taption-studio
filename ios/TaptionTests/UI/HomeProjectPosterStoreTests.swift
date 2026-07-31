@@ -268,6 +268,49 @@ private final class HomePosterFixtureBundleToken {}
         #expect(resolved.metadata.videoPath == videoURL.standardizedFileURL.path)
     }
 
+    @Test func homeRowWithoutSidecarRecoversFCPXMLMediaAndUsesFirstFrame() throws {
+        let (root, projectURL) = try makeProjectFixture()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let videoURL = root.appendingPathComponent("opening-frame.mp4")
+        try Data([0x00]).write(to: videoURL)
+        let xml = """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <fcpxml version="1.11">
+          <resources>
+            <format id="r1" frameDuration="1/30s" width="1920" height="1080"/>
+            <asset id="r2" name="opening-frame" uid="\(videoURL.absoluteString)"/>
+          </resources>
+          <library><event><project><sequence format="r1"><spine>
+            <asset-clip ref="r2" offset="0s" start="0s" duration="1s"/>
+          </spine></sequence></project></event></library>
+        </fcpxml>
+        """
+        try Data(xml.utf8).write(to: projectURL)
+
+        let entry = RecentProjectEntry(
+            id: "\(projectURL.path)|opened:4",
+            displayName: "Poster Project",
+            path: projectURL.path,
+            bookmarkData: nil,
+            lastOpenedAt: Date(timeIntervalSince1970: 1),
+            sourceKind: .fcpxmlProject
+        )
+        let resolved = HomeRecentProjectMetadataResolver.readMetadataWithPosterResolution(
+            for: entry,
+            documentsURL: root
+        )
+
+        #expect(resolved.posterResolution == .metadataMissing)
+        #expect(resolved.metadata.videoPath == videoURL.standardizedFileURL.path)
+        #expect(resolved.metadata.posterFrame == nil)
+        #expect(
+            ProjectThumbnailPosterFramePolicy.requestedSeconds(
+                frame: resolved.metadata.posterFrame,
+                nominalFPS: 30
+            ) == 0
+        )
+    }
+
     // MARK: - Capture (end to end against a real media fixture)
 
     /// The full capture path: decode the requested edit-point frame from real

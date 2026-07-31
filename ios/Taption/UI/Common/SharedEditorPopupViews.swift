@@ -136,26 +136,7 @@ struct SubtitleImportRepairPopupView: View {
         }
         .padding(18)
         .frame(maxWidth: 430)
-        .background(editorInterfaceSettings.palette.floatingPopupSurface)
-        .clipShape(
-            RoundedRectangle(
-                cornerRadius: TaptionDesignMetrics.popupCornerRadius,
-                style: .continuous
-            )
-        )
-        .overlay(
-            RoundedRectangle(
-                cornerRadius: TaptionDesignMetrics.popupCornerRadius,
-                style: .continuous
-            )
-            .stroke(editorInterfaceSettings.palette.popupBorder, lineWidth: 1)
-        )
-        .shadow(
-            color: editorInterfaceSettings.palette.badgeShadow,
-            radius: TaptionDesignMetrics.popupShadowRadius,
-            x: 0,
-            y: TaptionDesignMetrics.popupShadowOffsetY
-        )
+        .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(uiText(AppUIStrings.subtitleImportRepairTitle))
         .accessibilityValue(prompt.accessibilityValue)
@@ -286,26 +267,7 @@ struct SubtitleSpeakerSavePopupView: View {
         }
         .padding(18)
         .frame(maxWidth: 450)
-        .background(editorInterfaceSettings.palette.floatingPopupSurface)
-        .clipShape(
-            RoundedRectangle(
-                cornerRadius: TaptionDesignMetrics.popupCornerRadius,
-                style: .continuous
-            )
-        )
-        .overlay(
-            RoundedRectangle(
-                cornerRadius: TaptionDesignMetrics.popupCornerRadius,
-                style: .continuous
-            )
-            .stroke(editorInterfaceSettings.palette.popupBorder, lineWidth: 1)
-        )
-        .shadow(
-            color: editorInterfaceSettings.palette.badgeShadow,
-            radius: TaptionDesignMetrics.popupShadowRadius,
-            x: 0,
-            y: TaptionDesignMetrics.popupShadowOffsetY
-        )
+        .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(uiText(AppUIStrings.subtitleSpeakerSavePromptTitle))
         .accessibilityValue(prompt.accessibilityValue)
@@ -451,26 +413,7 @@ struct AV1TranscodingPromptPopupView: View {
         }
         .padding(18)
         .frame(maxWidth: 450)
-        .background(editorInterfaceSettings.palette.floatingPopupSurface)
-        .clipShape(
-            RoundedRectangle(
-                cornerRadius: TaptionDesignMetrics.popupCornerRadius,
-                style: .continuous
-            )
-        )
-        .overlay(
-            RoundedRectangle(
-                cornerRadius: TaptionDesignMetrics.popupCornerRadius,
-                style: .continuous
-            )
-            .stroke(editorInterfaceSettings.palette.popupBorder, lineWidth: 1)
-        )
-        .shadow(
-            color: editorInterfaceSettings.palette.badgeShadow,
-            radius: TaptionDesignMetrics.popupShadowRadius,
-            x: 0,
-            y: TaptionDesignMetrics.popupShadowOffsetY
-        )
+        .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(appUILocalization.text("AV1 Video Transcode Prompt"))
         .accessibilityIdentifier("popup.av1_transcode")

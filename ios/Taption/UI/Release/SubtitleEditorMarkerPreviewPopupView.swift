@@ -1,9 +1,9 @@
 import SwiftUI
 
 /// Owner (07-29) 1-E: in NORMAL mode, a playhead resting inside a subtitle
-/// segment that carries markers shows this preview just OUTSIDE the subtitle
-/// editor frame, one point off its outer edge, vertically aligned with the
-/// highlighted row.
+/// segment that carries markers or warnings shows this preview just OUTSIDE the
+/// subtitle editor frame, one point off its outer edge, vertically aligned with
+/// the highlighted row.
 ///
 /// Visual language is lifted from the playhead subtitle preview widget
 /// (`widget.playhead.subtitle_preview`) — the component the owner named — so
@@ -14,7 +14,7 @@ import SwiftUI
 /// decides when a field receives focus, so opening this preview never summons
 /// the software keyboard.
 struct SubtitleEditorMarkerPreviewPopupView: View {
-    let marker: TimelineMarker
+    let marker: TimelineMarker?
     let warningDetails: [SubtitleWarningDetail]
     let isCriticalWarning: Bool
     let onTap: () -> Void
@@ -24,14 +24,16 @@ struct SubtitleEditorMarkerPreviewPopupView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
-            fieldLine(
-                systemImage: TimelineMarker.iconSystemName,
-                value: marker.chapterTitle
-            )
-            fieldLine(
-                systemImage: "note.text",
-                value: marker.label
-            )
+            if let marker {
+                fieldLine(
+                    systemImage: TimelineMarker.iconSystemName,
+                    value: marker.chapterTitle
+                )
+                fieldLine(
+                    systemImage: "note.text",
+                    value: marker.label
+                )
+            }
             ForEach(Array(warningDetails.enumerated()), id: \.offset) { _, detail in
                 diagnosticLine(detail)
             }
@@ -42,27 +44,12 @@ struct SubtitleEditorMarkerPreviewPopupView: View {
             width: SubtitleEditorMarkerPreviewPopupPolicy.popupWidth,
             alignment: .leading
         )
-        .background(settings.palette.cardBackground.opacity(0.98))
-        .clipShape(
-            RoundedRectangle(
-                cornerRadius: TaptionDesignMetrics.controlCornerRadius,
-                style: .continuous
-            )
-        )
-        .overlay(
-            RoundedRectangle(
-                cornerRadius: TaptionDesignMetrics.controlCornerRadius,
-                style: .continuous
-            )
-            .stroke(settings.palette.cardBorder, lineWidth: 1)
-        )
-        .shadow(
-            color: settings.palette.floatingCardShadow,
-            radius: TaptionDesignMetrics.cardShadowRadius,
-            y: TaptionDesignMetrics.cardShadowOffsetY
-        )
+        .taptionMainScreenPopupChrome(palette: settings.palette)
         .contentShape(Rectangle())
-        .onTapGesture(perform: onTap)
+        .onTapGesture {
+            guard marker != nil else { return }
+            onTap()
+        }
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("popup.subtitle_editor_marker_preview")
     }

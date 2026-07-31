@@ -14,14 +14,15 @@ struct SegmentToolButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         let isPressed = configuration.isPressed
-        let resolvedBorderColor = borderColor ?? editorInterfaceSettings.palette.subtleControlStroke
+        let resolvedBorderColor = borderColor
+            ?? editorInterfaceSettings.palette.controlIslandSubtleStroke
         configuration.label
             .foregroundStyle(accentColor.opacity(editorInterfaceSettings.whiteModeEnabled ? 0.88 : 0.96))
             .frame(width: size, height: size)
             .background(
                 isPressed
-                    ? editorInterfaceSettings.palette.selectedControlFill
-                    : editorInterfaceSettings.palette.subtleControlFill
+                    ? editorInterfaceSettings.palette.controlIslandSelectedFill
+                    : editorInterfaceSettings.palette.controlIslandSubtleFill
             )
             .clipShape(
                 RoundedRectangle(
@@ -91,7 +92,10 @@ struct SegmentToolButton: View {
     }
 
     private var defaultAccentColor: Color {
-        editorInterfaceSettings.whiteModeEnabled
+        if editorInterfaceSettings.palette.usesDarkControlAppearance {
+            return editorInterfaceSettings.palette.controlIslandPrimaryText
+        }
+        return editorInterfaceSettings.whiteModeEnabled
             ? editorInterfaceSettings.palette.accentPrimary
             : editorInterfaceSettings.palette.infoAccentColor
     }
@@ -184,7 +188,7 @@ struct TrackpadSpecialTouchAreaView: View {
     private var specialBackgroundFill: Color {
         // Owner: card styling — neutral toolbar tone instead of the recessed
         // near-black well, with rounded corners (below).
-        editorInterfaceSettings.palette.toolbarBackground
+        editorInterfaceSettings.palette.controlIslandBackground
     }
 
     var body: some View {
@@ -204,7 +208,9 @@ struct TrackpadSpecialTouchAreaView: View {
         .overlay(
             RoundedRectangle(cornerRadius: TrackpadSpecialTouchAreaStyle.cardCornerRadius, style: .continuous)
                 .stroke(
-                    editorInterfaceSettings.palette.divider.opacity(TimelineTrackpadSurfaceLayout.specialAreaStrokeOpacity),
+                    editorInterfaceSettings.palette.controlIslandDivider.opacity(
+                        TimelineTrackpadSurfaceLayout.specialAreaStrokeOpacity
+                    ),
                     lineWidth: 1
                 )
         )
@@ -330,7 +336,7 @@ struct TrackpadFloatingTextNavigationWidgetView: View {
     }
 
     private var backgroundFill: Color {
-        editorInterfaceSettings.palette.toolbarBackground
+        editorInterfaceSettings.palette.controlIslandBackground
     }
 
     private var buttonFontSize: CGFloat {
@@ -387,7 +393,9 @@ struct TrackpadFloatingTextNavigationWidgetView: View {
         .overlay(
             RoundedRectangle(cornerRadius: TrackpadSpecialTouchAreaStyle.cardCornerRadius, style: .continuous)
                 .stroke(
-                    editorInterfaceSettings.palette.divider.opacity(TimelineTrackpadSurfaceLayout.specialAreaStrokeOpacity),
+                    editorInterfaceSettings.palette.controlIslandDivider.opacity(
+                        TimelineTrackpadSurfaceLayout.specialAreaStrokeOpacity
+                    ),
                     lineWidth: 1
                 )
         )
@@ -471,7 +479,7 @@ private struct SpecialTouchAreaKeyboardPreservingButton<Label: View>: View {
                     .stroke(
                         isPressActive
                             ? accentColor
-                            : editorInterfaceSettings.palette.divider.opacity(0.32),
+                            : editorInterfaceSettings.palette.controlIslandDivider.opacity(0.32),
                         lineWidth: isPressActive ? 1.5 : 0.5
                     )
             )
@@ -514,12 +522,12 @@ private struct SpecialTouchAreaKeyboardPreservingButton<Label: View>: View {
 
     private var deferredIconColor: Color {
         if !enabled {
-            return editorInterfaceSettings.palette.mutedText.opacity(0.42)
+            return editorInterfaceSettings.palette.controlIslandMutedText.opacity(0.42)
         }
         if isPressActive {
             return accentColor
         }
-        return iconColorOverride ?? editorInterfaceSettings.palette.primaryText
+        return iconColorOverride ?? editorInterfaceSettings.palette.controlIslandPrimaryText
     }
 
     private func fireDeferredActionAndEndPress() {
@@ -552,7 +560,7 @@ private struct SpecialTouchAreaKeyboardPreservingButton<Label: View>: View {
                     .stroke(
                         isPressActive
                             ? accentColor
-                            : editorInterfaceSettings.palette.divider.opacity(0.32),
+                            : editorInterfaceSettings.palette.controlIslandDivider.opacity(0.32),
                         lineWidth: isPressActive ? 1.5 : 0.5
                     )
             )
@@ -590,12 +598,12 @@ private struct SpecialTouchAreaKeyboardPreservingButton<Label: View>: View {
 
     private var immediateIconColor: Color {
         if !enabled {
-            return editorInterfaceSettings.palette.mutedText.opacity(0.42)
+            return editorInterfaceSettings.palette.controlIslandMutedText.opacity(0.42)
         }
         if isPressActive {
             return accentColor
         }
-        return iconColorOverride ?? editorInterfaceSettings.palette.primaryText
+        return iconColorOverride ?? editorInterfaceSettings.palette.controlIslandPrimaryText
     }
 
     private func fireTouchDownActionIfNeeded() {

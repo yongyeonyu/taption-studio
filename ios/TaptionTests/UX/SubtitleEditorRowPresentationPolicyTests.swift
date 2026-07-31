@@ -287,6 +287,22 @@ struct SubtitleEditorRowPresentationPolicyTests {
                 markerCount: 0
             )
         )
+        #expect(
+            SubtitleEditorMarkerPreviewPopupPolicy.showsPopup(
+                usesEditModeRowPresentation: false,
+                hasHighlightedSubtitle: true,
+                markerCount: 0,
+                warningCount: 1
+            )
+        )
+        #expect(
+            !SubtitleEditorMarkerPreviewPopupPolicy.showsPopup(
+                usesEditModeRowPresentation: false,
+                hasHighlightedSubtitle: true,
+                markerCount: 0,
+                warningCount: 0
+            )
+        )
     }
 
     @Test func MarkerPreviewPopupShowsOneCompactCard() {
