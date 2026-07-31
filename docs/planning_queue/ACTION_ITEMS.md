@@ -40,19 +40,12 @@ skills. Delete an item when it is complete.
 
 ### Retained surface and harness
 
-- Exercise trim/retime resident-page changes through
-  `TimelineRetainedLaneResidencyPolicy`.
+- After iPad UI automation is enabled, run
+  `ProjectOpenVideoLoadUITests/testPhysicalHowToFilterSubtitleRetimeDragLeavesViewportIndexEvidence`
+  and audit its current-session JSONL through
+  `TimelineRetainedLaneResidencyPolicy` for trim/retime resident-page changes.
 - Restore physical XCUITest startup or classify the current iPad automation
   prerequisite; a host automation result is not iPad-state proof.
-- Close the two remaining preconditions in the 9/9 XCUITest lane.
-
-### Code health audit
-
-- Complete the interrupted production-code audit for monetization entry points,
-  playback clip/subtitle-boundary work, duplicate-call hot paths and genuinely
-  unreferenced functions/variables. Recheck candidates with call-graph,
-  dynamic-reference, protocol, override and SwiftUI lifecycle evidence before
-  classifying anything as removable.
 
 ### Compatibility and export
 
