@@ -44,6 +44,9 @@ extension SubtitleFrameTrackGestureManager {
             : [:]
         callbacks?.onCancelSubtitleSelectionMove()
         activeBoundaryDragKey = "\(segmentID.uuidString)-\(edge.rawValue)-\(behavior.rawValue)"
+        if !isContinuingSameBoundaryDrag {
+            lastPublishedLiveVisualKind = .none
+        }
         activeBoundaryMergePreview = nil
         boundaryMergePauseSignature = nil
         boundaryMergePauseFrame = nil
@@ -398,15 +401,19 @@ extension SubtitleFrameTrackGestureManager {
             fields.merge(AutomationLogger.proposalFields(prefix: "proposal", proposal: proposal), uniquingKeysWith: { _, new in new })
             AutomationLogger.shared.log("subtitle_boundary_drag_preview_updated", fields: fields)
         }
-        guard behavior != .singleEdgeMove else { return }
-        guard previewFrameRanges != boundaryDragPreviewFrameRanges else { return }
-        recordBoundaryPreviewFrameRangesChanged()
-        recordBoundaryDragPreviewSchedule(rangeCount: previewFrameRanges.count)
+        let previewRangesChanged =
+            previewFrameRanges != boundaryDragPreviewFrameRanges
+        if previewRangesChanged {
+            recordBoundaryPreviewFrameRangesChanged()
+            recordBoundaryDragPreviewSchedule(rangeCount: previewFrameRanges.count)
+        }
         // The visible preview is an input-frame contract, not a display-clock
         // optimization. Publish before this main-actor input callback returns;
         // the clock remains only as the terminal-sample buffer used on release.
         applyBoundaryPreviewFrameRanges(previewFrameRanges)
-        dragPreviewClock.scheduleBoundaryFrameRanges(previewFrameRanges)
+        if previewRangesChanged {
+            dragPreviewClock.scheduleBoundaryFrameRanges(previewFrameRanges)
+        }
     }
 
     /// Records a raw handle target frame this drag previewed. The release guard
@@ -743,6 +750,7 @@ extension SubtitleFrameTrackGestureManager {
             boundaryDragRawTargetFrameSpan = nil
             lastBoundaryDragRawTargetFrame = nil
         }
+        lastPublishedLiveVisualKind = .none
         if !preservingTerminalPreview {
             boundaryCommitPreviewAwaitingModel = false
             dragPreviewClock.clearBoundaryFrameRanges()

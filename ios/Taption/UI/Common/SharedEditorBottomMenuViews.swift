@@ -1130,6 +1130,91 @@ private struct STTPopupCommandButton: View {
     }
 }
 
+enum PlaybackShuttleGuidePlacement {
+    case above
+    case below
+
+    var alignment: Alignment {
+        self == .above ? .top : .bottom
+    }
+
+    var verticalOffset: CGFloat {
+        self == .above ? -28 : 28
+    }
+}
+
+/// Mirrors the touchpad's 1x...6x shuttle detents beside the main playback
+/// transport. It observes the step-only publication channel, so it never joins
+/// the display-link/frame-advance path.
+private struct PlaybackShuttleSpeedGuideView: View {
+    @ObservedObject private var knobModeStore = TimelinePlayheadKnobModeStore.shared
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+
+    private let tickSpacing: CGFloat = 27
+
+    var body: some View {
+        if knobModeStore.isShuttling {
+            let activeMagnitude = abs(knobModeStore.shuttleRate)
+            ZStack {
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(editorInterfaceSettings.palette.controlIslandBackground.opacity(0.92))
+
+                Path { path in
+                    let axisY: CGFloat = 19
+                    path.move(to: CGPoint(x: 16, y: axisY))
+                    path.addLine(
+                        to: CGPoint(
+                            x: 16 + CGFloat(TrackpadShuttleGesturePolicy.speedSteps.count - 1) * tickSpacing,
+                            y: axisY
+                        )
+                    )
+                }
+                .stroke(
+                    editorInterfaceSettings.palette.primaryText.opacity(0.72),
+                    lineWidth: 1
+                )
+
+                ForEach(Array(TrackpadShuttleGesturePolicy.speedSteps.enumerated()), id: \.offset) { index, rate in
+                    let isActive = abs(activeMagnitude - rate) < 0.001
+                    let x = 16 + CGFloat(index) * tickSpacing
+                    let labelY: CGFloat = index.isMultiple(of: 2) ? 6 : 32
+                    let color = isActive
+                        ? editorInterfaceSettings.palette.accentPrimary
+                        : editorInterfaceSettings.palette.primaryText.opacity(0.82)
+
+                    Rectangle()
+                        .fill(color)
+                        .frame(width: isActive ? 2 : 1, height: isActive ? 12 : 8)
+                        .position(x: x, y: 19)
+
+                    Text(Self.label(for: rate))
+                        .font(.system(size: 9, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(color)
+                        .frame(width: 34, height: 11)
+                        .position(x: x, y: labelY)
+                }
+            }
+            .frame(
+                width: 32 + CGFloat(TrackpadShuttleGesturePolicy.speedSteps.count - 1) * tickSpacing,
+                height: 38
+            )
+            .allowsHitTesting(false)
+            .accessibilityElement(children: .ignore)
+            // The scale is a passive duplicate of the already-accessible
+            // playback control. Keep it out of the accessibility tree instead
+            // of shipping a second, hard-coded English label.
+            .accessibilityHidden(true)
+            .accessibilityIdentifier("guide.video.shuttle_speed")
+        }
+    }
+
+    private static func label(for rate: Double) -> String {
+        rate.rounded() == rate
+            ? "x\(Int(rate))"
+            : String(format: "x%.1f", rate)
+    }
+}
+
 struct FooterVideoTransportControlsView: View {
     let isVideoLoaded: Bool
     let isPlaying: Bool
@@ -1164,6 +1249,9 @@ struct FooterVideoTransportControlsView: View {
     var onEraseClipSegment: (() -> Void)? = nil
     var onEraseSubtitleSegment: (() -> Void)? = nil
     var onEraserTargetChanged: ((TimelineSliceEditTarget) -> Void)? = nil
+    /// Main footer only. Top placement puts the guide below the transport;
+    /// bottom/keyboard placement puts it above. Edit-mode transports omit it.
+    var shuttleGuidePlacement: PlaybackShuttleGuidePlacement? = nil
     /// Owner 07-29 reposition mode. `nil` disables the whole feature for this
     /// instance — the landscape edit-mode transport passes nothing, so edit mode
     /// keeps its keyboard-edge placement untouched.
@@ -1349,6 +1437,14 @@ struct FooterVideoTransportControlsView: View {
             radius: TaptionDesignMetrics.cardShadowRadius,
             y: TaptionDesignMetrics.cardShadowOffsetY
         )
+        .overlay(
+            alignment: shuttleGuidePlacement?.alignment ?? .center
+        ) {
+            if let shuttleGuidePlacement {
+                PlaybackShuttleSpeedGuideView()
+                    .offset(y: shuttleGuidePlacement.verticalOffset)
+            }
+        }
         .overlay {
             if isRepositionActive, let plan = repositionPlan {
                 WidgetRepositionDestinationGuide(

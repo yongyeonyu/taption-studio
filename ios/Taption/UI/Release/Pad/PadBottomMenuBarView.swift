@@ -167,6 +167,7 @@ struct PadBottomMenuBarView: View {
                     onEraseClipSegment: onEraseClipSegment,
                     onEraseSubtitleSegment: onEraseSubtitleSegment,
                     onEraserTargetChanged: onEraserTargetChanged,
+                    shuttleGuidePlacement: isAtTop ? .below : .above,
                     repositionPlan: repositionPlan
                 )
                 .scaleEffect(transportScale)

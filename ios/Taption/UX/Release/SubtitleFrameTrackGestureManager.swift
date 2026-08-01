@@ -197,6 +197,8 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
     var boundaryDragRawTargetFrameSpan: ClosedRange<Int>?
     var lastBoundaryDragRawTargetFrame: Int?
     var boundaryCommitPreviewAwaitingModel = false
+    var lastPublishedLiveVisualKind:
+        SubtitleTimelineLivePresentationPacket.VisualKind = .none
 
     // Segment Move
     @Published var activeSegmentMoveDragKey: String?
@@ -304,13 +306,26 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
     }
 
     func applyBoundaryPreviewFrameRanges(_ ranges: [UUID: SubtitleBoundaryFrameRange]) {
-        guard ranges != boundaryDragPreviewFrameRanges else { return }
+        let visualKind: SubtitleTimelineLivePresentationPacket.VisualKind = {
+            if activeSegmentMoveDragKey != nil
+                || activeSelectionMoveDragKey != nil
+                || activeBoundaryDragKey?.hasSuffix("singleEdgeMove") == true {
+                return .segmentMove
+            }
+            return activeBoundaryDragKey == nil ? .none : .boundaryTrim
+        }()
+        let rangesChanged = ranges != boundaryDragPreviewFrameRanges
+        guard rangesChanged || visualKind != lastPublishedLiveVisualKind else {
+            return
+        }
+        lastPublishedLiveVisualKind = visualKind
         // STRICT 240-HZ CONTRACT: publish the vector fill, subtitle text,
         // arrows and attached diamonds inline before notifying SwiftUI. The
         // latter is only the interaction-tree follow-up and must never become
         // the primary visible path again.
         _ = livePresentationCoordinator?.publishLive(
             phase: .changed,
+            visualKind: visualKind,
             frameRanges: ranges,
             mergePreviewSegmentIDs: Set(
                 (activeBoundaryMergePreview?.coveredSegmentIDs ?? [])
@@ -318,6 +333,7 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
                         .compactMap { $0 }
             )
         )
+        guard rangesChanged else { return }
         var transaction = Transaction(animation: nil)
         transaction.disablesAnimations = true
         withTransaction(transaction) {

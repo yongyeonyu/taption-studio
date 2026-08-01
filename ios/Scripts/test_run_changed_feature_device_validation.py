@@ -856,7 +856,7 @@ class ChangedFeatureDeviceValidationTests(unittest.TestCase):
                 "--changed-file",
                 "ios/Taption/UI/Release/ContentViewModel+PlaybackTimeline.swift",
                 "--changed-file",
-                "ios/Taption/UI/Release/ContentViewModel+SubtitleDrag.swift",
+                "ios/Taption/UX/Release/ContentViewModel+SubtitleDrag.swift",
             )
             self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
             payload = json.loads(manifest.read_text(encoding="utf-8"))

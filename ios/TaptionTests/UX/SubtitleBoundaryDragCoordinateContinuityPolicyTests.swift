@@ -207,7 +207,7 @@ struct SubtitleBoundaryDragCoordinateContinuityPolicyTests {
 
     @Test func gestureManagerFailsClosedOnAnOutOfRangeRelease() throws {
         let dragSource = try sourceText(
-            "Taption/UI/Release/SubtitleFrameTrackGestureManager+Drag.swift"
+            "Taption/UX/Release/SubtitleFrameTrackGestureManager+Drag.swift"
         )
         #expect(dragSource.contains("recordBoundaryDragRawTargetFrame(targetFrame)"))
         #expect(

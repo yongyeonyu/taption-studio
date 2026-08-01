@@ -138,24 +138,6 @@ nonisolated enum VideoSurfaceDragOwnershipPolicy {
 }
 
 private final class VideoSurfacePanGestureRecognizer: UIPanGestureRecognizer {
-    var onReset: (() -> Void)?
-
-    override func reset() {
-        super.reset()
-        onReset?()
-    }
-}
-
-private final class VideoSurfaceSuppressedScrollState {
-    weak var scrollView: UIScrollView?
-    let contentOffset: CGPoint
-    let wasScrollEnabled: Bool
-
-    init(_ scrollView: UIScrollView) {
-        self.scrollView = scrollView
-        self.contentOffset = scrollView.contentOffset
-        self.wasScrollEnabled = scrollView.isScrollEnabled
-    }
 }
 
 @MainActor
@@ -165,12 +147,20 @@ private final class VideoSurfaceDragOwnershipManager: NSObject {
     private weak var ownerView: UIView?
     private weak var installedWindow: UIWindow?
     private var panGestureRecognizer: UIPanGestureRecognizer?
+    private var tapGestureRecognizer: UITapGestureRecognizer?
     private var isEnabled = false
     private var trailingExclusionWidth: CGFloat = 0
     private var bottomCornerExclusionSize: CGFloat = 0
     private var lastReportedStageFrame = CGRect.null
-    private var suppressedScrollStates:
-        [VideoSurfaceSuppressedScrollState] = []
+    /// Scroll views wait for the stage pan to fail. A touch outside the video
+    /// is rejected by `shouldReceive` immediately, while a touch inside the
+    /// video is owned before any sibling/ancestor scroll view can mutate its
+    /// offset. This relationship is stable for the recognizer lifetime and
+    /// never toggles `isScrollEnabled` or rewrites a SwiftUI scroll position.
+    private let scrollDependencies = NSHashTable<UIScrollView>.weakObjects()
+    private var onTouchBegan: (() -> Void)?
+    private var onTouchEnded: (() -> Void)?
+    private var onTap: (() -> Void)?
     private(set) var ownerToken: UUID?
 
     func install(
@@ -179,6 +169,9 @@ private final class VideoSurfaceDragOwnershipManager: NSObject {
         isEnabled: Bool,
         trailingExclusionWidth: CGFloat,
         bottomCornerExclusionSize: CGFloat,
+        onTouchBegan: @escaping () -> Void,
+        onTouchEnded: @escaping () -> Void,
+        onTap: @escaping () -> Void,
         claimsOwnership: Bool
     ) {
         if let currentOwner = ownerToken,
@@ -197,6 +190,9 @@ private final class VideoSurfaceDragOwnershipManager: NSObject {
         self.isEnabled = isEnabled
         self.trailingExclusionWidth = max(0, trailingExclusionWidth)
         self.bottomCornerExclusionSize = max(0, bottomCornerExclusionSize)
+        self.onTouchBegan = onTouchBegan
+        self.onTouchEnded = onTouchEnded
+        self.onTap = onTap
 
         let stageFrame = ownerView.convert(ownerView.bounds, to: window).integral
         if stageFrame != lastReportedStageFrame {
@@ -213,16 +209,17 @@ private final class VideoSurfaceDragOwnershipManager: NSObject {
             )
         }
 
-        guard panGestureRecognizer == nil else { return }
+        if let panGestureRecognizer {
+            installScrollFailureDependencies(
+                in: window,
+                before: panGestureRecognizer
+            )
+            return
+        }
         let recognizer = VideoSurfacePanGestureRecognizer(
             target: self,
             action: #selector(handleWindowPan(_:))
         )
-        recognizer.onReset = { [weak self] in
-            self?.restoreSuppressedScrollViews(
-                reason: "recognizer_reset"
-            )
-        }
         recognizer.maximumNumberOfTouches = 1
         recognizer.cancelsTouchesInView =
             VideoSurfaceDragOwnershipPolicy.cancelsTouchesInView
@@ -230,8 +227,25 @@ private final class VideoSurfaceDragOwnershipManager: NSObject {
         recognizer.delaysTouchesEnded = false
         recognizer.delegate = self
         window.addGestureRecognizer(recognizer)
+        let tapRecognizer = UITapGestureRecognizer(
+            target: self,
+            action: #selector(handleWindowTap(_:))
+        )
+        tapRecognizer.numberOfTouchesRequired = 1
+        tapRecognizer.numberOfTapsRequired = 1
+        tapRecognizer.cancelsTouchesInView = true
+        tapRecognizer.delaysTouchesBegan = false
+        tapRecognizer.delaysTouchesEnded = false
+        tapRecognizer.delegate = self
+        // A drag always wins. A stationary stage touch reaches this tap only
+        // after the pan has failed, so one physical sequence cannot both
+        // scroll and toggle playback.
+        tapRecognizer.require(toFail: recognizer)
+        window.addGestureRecognizer(tapRecognizer)
         installedWindow = window
         panGestureRecognizer = recognizer
+        tapGestureRecognizer = tapRecognizer
+        installScrollFailureDependencies(in: window, before: recognizer)
 
         AutomationLogger.shared.log(
             "video_surface_drag_ownership_installed",
@@ -249,6 +263,9 @@ private final class VideoSurfaceDragOwnershipManager: NSObject {
         ownerToken = nil
         ownerView = nil
         isEnabled = false
+        onTouchBegan = nil
+        onTouchEnded = nil
+        onTap = nil
         lastReportedStageFrame = .null
         removeInstalledRecognizer()
         AutomationLogger.shared.log(
@@ -258,87 +275,47 @@ private final class VideoSurfaceDragOwnershipManager: NSObject {
     }
 
     private func removeInstalledRecognizer() {
-        restoreSuppressedScrollViews(reason: "recognizer_removed")
         if let recognizer = panGestureRecognizer {
             recognizer.view?.removeGestureRecognizer(recognizer)
         }
+        if let recognizer = tapGestureRecognizer {
+            recognizer.view?.removeGestureRecognizer(recognizer)
+        }
         panGestureRecognizer = nil
+        tapGestureRecognizer = nil
+        scrollDependencies.removeAllObjects()
         installedWindow = nil
     }
 
-    private func suppressCompetingScrollViews(in window: UIWindow) {
-        guard suppressedScrollStates.isEmpty else { return }
-        var scrollViewsByID: [ObjectIdentifier: UIScrollView] = [:]
+    private func installScrollFailureDependencies(
+        in window: UIWindow,
+        before stagePan: UIPanGestureRecognizer
+    ) {
+        var registeredCount = 0
         func visit(_ view: UIView) {
             if let scrollView = view as? UIScrollView,
                !(scrollView is UITextView) {
-                scrollViewsByID[ObjectIdentifier(scrollView)] = scrollView
+                if !scrollDependencies.contains(scrollView) {
+                    scrollView.panGestureRecognizer.require(toFail: stagePan)
+                    scrollDependencies.add(scrollView)
+                    registeredCount += 1
+                }
             }
             for subview in view.subviews {
                 visit(subview)
             }
         }
         visit(window)
-
-        var states: [VideoSurfaceSuppressedScrollState] = []
-        var offsets: [String] = []
-        var frames: [String] = []
-        for scrollView in scrollViewsByID.values {
-            let state = VideoSurfaceSuppressedScrollState(scrollView)
-            states.append(state)
-            offsets.append(
-                "\(String(format: "%.3f", state.contentOffset.x)),"
-                    + "\(String(format: "%.3f", state.contentOffset.y))"
-            )
-            let frame = scrollView.convert(scrollView.bounds, to: window)
-            frames.append(
-                "\(NSStringFromClass(type(of: scrollView)))@"
-                    + "\(Int(frame.minX)),\(Int(frame.minY)),"
-                    + "\(Int(frame.width)),\(Int(frame.height))"
-            )
-            // SwiftUI can route a touch into a scroll bridge before UIKit asks
-            // the window pan recognizer whether it should begin. Freeze every
-            // live scroll surface at touch-down when that touch starts inside
-            // the video stage, then restore the exact sampled state on reset.
-            scrollView.layer.removeAllAnimations()
-            scrollView.setContentOffset(state.contentOffset, animated: false)
-            scrollView.isScrollEnabled = false
-        }
-        suppressedScrollStates = states
-        if !states.isEmpty {
+        if registeredCount > 0 {
             AutomationLogger.shared.log(
-                "video_surface_drag_ownership_scrolls_suppressed",
+                "video_surface_drag_ownership_scroll_dependencies_installed",
                 fields: [
-                    "scroll_view_count": .int(states.count),
-                    "content_offsets": .string(offsets.joined(separator: ";")),
-                    "scroll_view_frames": .string(frames.joined(separator: ";"))
+                    "new_dependency_count": .int(registeredCount),
+                    "total_dependency_count": .int(scrollDependencies.count),
+                    "mutates_scroll_state": .bool(false)
                 ]
             )
         }
-    }
-
-    private func restoreSuppressedScrollViews(reason: String) {
-        guard !suppressedScrollStates.isEmpty else { return }
-        let states = suppressedScrollStates
-        suppressedScrollStates.removeAll(keepingCapacity: true)
-        var restoredCount = 0
-        for state in states {
-            guard let scrollView = state.scrollView else { continue }
-            scrollView.layer.removeAllAnimations()
-            scrollView.setContentOffset(state.contentOffset, animated: false)
-            scrollView.isScrollEnabled = state.wasScrollEnabled
-            // Re-apply after enabling because UIScrollView can reconcile its
-            // presentation offset when the pan recognizer is reset.
-            scrollView.setContentOffset(state.contentOffset, animated: false)
-            restoredCount += 1
-        }
-        AutomationLogger.shared.log(
-            "video_surface_drag_ownership_scrolls_restored",
-            fields: [
-                "restored_scroll_view_count": .int(restoredCount),
-                "reason": .string(reason)
-            ]
-        )
     }
 
     @objc private func handleWindowPan(_ recognizer: UIPanGestureRecognizer) {
@@ -346,6 +323,7 @@ private final class VideoSurfaceDragOwnershipManager: NSObject {
         let translation = recognizer.translation(in: window)
         switch recognizer.state {
         case .began:
+            onTouchBegan?()
             AutomationLogger.shared.log(
                 "video_surface_drag_ownership",
                 fields: [
@@ -357,9 +335,7 @@ private final class VideoSurfaceDragOwnershipManager: NSObject {
                 ]
             )
         case .ended, .cancelled, .failed:
-            restoreSuppressedScrollViews(
-                reason: recognizer.state == .ended ? "ended" : "cancelled"
-            )
+            onTouchEnded?()
             AutomationLogger.shared.log(
                 "video_surface_drag_ownership",
                 fields: [
@@ -376,12 +352,35 @@ private final class VideoSurfaceDragOwnershipManager: NSObject {
             break
         }
     }
+
+    @objc private func handleWindowTap(_ recognizer: UITapGestureRecognizer) {
+        guard recognizer.state == .ended else { return }
+        // Keyboard-preserving mode and normal mode share this exact route.
+        // The callbacks are idempotent; wrapping the playback mutation keeps
+        // the active editor session alive without giving the subtitle scroll
+        // view any part of the physical tap.
+        onTouchBegan?()
+        onTap?()
+        onTouchEnded?()
+        AutomationLogger.shared.log(
+            "video_surface_tap_ownership",
+            fields: [
+                "phase": .string("ended"),
+                "playback_toggle_forwarded": .bool(true),
+                "subtitle_scroll_forwarded": .bool(false),
+                "source": .string("window_tap")
+            ]
+        )
+    }
 }
 
 extension VideoSurfaceDragOwnershipManager: UIGestureRecognizerDelegate {
     func gestureRecognizerShouldBegin(
         _ gestureRecognizer: UIGestureRecognizer
     ) -> Bool {
+        if gestureRecognizer === tapGestureRecognizer {
+            return isEnabled
+        }
         guard gestureRecognizer === panGestureRecognizer,
               let recognizer = gestureRecognizer as? UIPanGestureRecognizer,
               let ownerView,
@@ -427,7 +426,8 @@ extension VideoSurfaceDragOwnershipManager: UIGestureRecognizerDelegate {
     ) -> Bool {
         PencilInputPolicy.noteTouches([touch])
         guard touch.type == .direct,
-              gestureRecognizer === panGestureRecognizer,
+              gestureRecognizer === panGestureRecognizer
+                || gestureRecognizer === tapGestureRecognizer,
               isEnabled,
               let ownerView,
               let window = installedWindow,
@@ -445,7 +445,6 @@ extension VideoSurfaceDragOwnershipManager: UIGestureRecognizerDelegate {
         ) else {
             return false
         }
-        suppressCompetingScrollViews(in: window)
         return true
     }
 }
@@ -455,6 +454,9 @@ private final class VideoSurfaceDragOwnershipProbeView: UIView {
     var isOwnershipEnabled = false
     var trailingExclusionWidth: CGFloat = 0
     var bottomCornerExclusionSize: CGFloat = 0
+    var onTouchBegan: (() -> Void) = {}
+    var onTouchEnded: (() -> Void) = {}
+    var onTap: (() -> Void) = {}
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -496,6 +498,9 @@ private final class VideoSurfaceDragOwnershipProbeView: UIView {
             isEnabled: isOwnershipEnabled,
             trailingExclusionWidth: trailingExclusionWidth,
             bottomCornerExclusionSize: bottomCornerExclusionSize,
+            onTouchBegan: onTouchBegan,
+            onTouchEnded: onTouchEnded,
+            onTap: onTap,
             claimsOwnership: claimsOwnership
         )
     }
@@ -505,6 +510,9 @@ private struct VideoSurfaceDragOwnershipBridge: UIViewRepresentable {
     let isEnabled: Bool
     let trailingExclusionWidth: CGFloat
     let bottomCornerExclusionSize: CGFloat
+    let onTouchBegan: () -> Void
+    let onTouchEnded: () -> Void
+    let onTap: () -> Void
 
     func makeUIView(context: Context) -> VideoSurfaceDragOwnershipProbeView {
         let view = VideoSurfaceDragOwnershipProbeView()
@@ -512,7 +520,10 @@ private struct VideoSurfaceDragOwnershipBridge: UIViewRepresentable {
             view,
             isEnabled: isEnabled,
             trailingExclusionWidth: trailingExclusionWidth,
-            bottomCornerExclusionSize: bottomCornerExclusionSize
+            bottomCornerExclusionSize: bottomCornerExclusionSize,
+            onTouchBegan: onTouchBegan,
+            onTouchEnded: onTouchEnded,
+            onTap: onTap
         )
         return view
     }
@@ -525,7 +536,10 @@ private struct VideoSurfaceDragOwnershipBridge: UIViewRepresentable {
             uiView,
             isEnabled: isEnabled,
             trailingExclusionWidth: trailingExclusionWidth,
-            bottomCornerExclusionSize: bottomCornerExclusionSize
+            bottomCornerExclusionSize: bottomCornerExclusionSize,
+            onTouchBegan: onTouchBegan,
+            onTouchEnded: onTouchEnded,
+            onTap: onTap
         )
         uiView.refreshInstallation(claimsOwnership: false)
     }
@@ -534,11 +548,17 @@ private struct VideoSurfaceDragOwnershipBridge: UIViewRepresentable {
         _ view: VideoSurfaceDragOwnershipProbeView,
         isEnabled: Bool,
         trailingExclusionWidth: CGFloat,
-        bottomCornerExclusionSize: CGFloat
+        bottomCornerExclusionSize: CGFloat,
+        onTouchBegan: @escaping () -> Void,
+        onTouchEnded: @escaping () -> Void,
+        onTap: @escaping () -> Void
     ) {
         view.isOwnershipEnabled = isEnabled
         view.trailingExclusionWidth = trailingExclusionWidth
         view.bottomCornerExclusionSize = bottomCornerExclusionSize
+        view.onTouchBegan = onTouchBegan
+        view.onTouchEnded = onTouchEnded
+        view.onTap = onTap
     }
 }
 
@@ -808,10 +828,22 @@ struct VideoPlayerPanelView: View {
                     .frame(width: safeVideoRect.width, height: safeVideoRect.height)
                     .background {
                         VideoSurfaceDragOwnershipBridge(
-                            isEnabled: !isCanvasAdjustModeActive,
+                            isEnabled: isVideoLoaded
+                                && !isCanvasControlsPresented
+                                && !isCanvasAdjustModeActive,
                             trailingExclusionWidth: dismissExclusionWidth,
                             bottomCornerExclusionSize:
-                                EditorLayoutSplitHandleMetrics.handleSize + 14
+                                EditorLayoutSplitHandleMetrics.handleSize + 14,
+                            onTouchBegan: {
+                                beginKeyboardPreservingTouchIfNeeded()
+                                if isPhone, isVideoLoaded, !isPhoneSourceStatusVisible {
+                                    schedulePhoneSourceStatusAutoHideIfNeeded(
+                                        reason: "video_touch"
+                                    )
+                                }
+                            },
+                            onTouchEnded: endKeyboardPreservingTouchIfNeeded,
+                            onTap: handleVideoSurfacePlaybackToggle
                         )
                         // UIViewRepresentable otherwise keeps its 1×1 ideal
                         // size inside a SwiftUI background on device. The
@@ -907,43 +939,14 @@ struct VideoPlayerPanelView: View {
                     }
                 }
                 .overlay {
-                    ZStack {
-                        if isVideoLoaded && canvasGuideRect.width > 0 && canvasGuideRect.height > 0 {
-                            let playbackHitRect = VideoCenterPlaybackHitAreaPolicy.surfaceRect(
-                                in: safeVideoRect.size,
-                                trailingExclusionWidth: dismissExclusionWidth,
-                                bottomExclusionHeight: EditorLayoutSplitHandleMetrics.handleSize + 14
-                            )
-                                .offsetBy(dx: safeVideoRect.minX, dy: safeVideoRect.minY)
-                            // Route A (SwiftUI Button): active when preservesKeyboardOnTouch == false
-                            // (i.e. no text editing session is live). When route B (UIKit overlay
-                            // below) takes over, allowsHitTesting(false) disables this button so
-                            // handleVideoSurfacePlaybackToggle cannot fire twice from a single tap.
-                            // Note: .allowsHitTesting(false) also suppresses simultaneousGesture,
-                            // so keyboardPreservingTouchGesture is only active via route A in
-                            // non-editing mode; in editing mode route B owns all touch events.
-                            // Tap path evidence: AutomationLogger "video_surface_playback_tapped"
-                            // includes preserves_keyboard_on_touch field for real-device log verification.
-                            Rectangle()
-                                .fill(Color.white.opacity(0.001))
-                                .frame(width: playbackHitRect.width, height: playbackHitRect.height)
-                                .position(x: playbackHitRect.midX, y: playbackHitRect.midY)
-                                .contentShape(Rectangle())
-                                .onTapGesture(perform: handleVideoSurfacePlaybackToggle)
-                            .simultaneousGesture(keyboardPreservingTouchGesture)
-                            .disabled(!isVideoLoaded)
-                            .allowsHitTesting(!preservesKeyboardOnTouch && !isCanvasControlsPresented && !isCanvasAdjustModeActive)
-                        }
-
-                        if let symbolName = effectiveCenterOverlaySymbolName {
-                            CenterPlaybackOverlayView(systemName: symbolName, compact: compact)
-                                .opacity(effectiveCenterOverlayOpacity)
-                                .scaleEffect(effectiveCenterOverlayScale)
-                                .position(x: safeVideoRect.midX, y: safeVideoRect.midY)
-                                .allowsHitTesting(false)
-                                .accessibilityHidden(true)
-                                .accessibilityIdentifier("overlay.video.center_playback")
-                        }
+                    if let symbolName = effectiveCenterOverlaySymbolName {
+                        CenterPlaybackOverlayView(systemName: symbolName, compact: compact)
+                            .opacity(effectiveCenterOverlayOpacity)
+                            .scaleEffect(effectiveCenterOverlayScale)
+                            .position(x: safeVideoRect.midX, y: safeVideoRect.midY)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                            .accessibilityIdentifier("overlay.video.center_playback")
                     }
                 }
                 .overlay(alignment: .topLeading) {
@@ -997,32 +1000,6 @@ struct VideoPlayerPanelView: View {
                             .padding(.trailing, volumeSliderTrailingPadding)
                     }
                 }
-                .overlay {
-                    if isVideoLoaded && canvasGuideRect.width > 0 && canvasGuideRect.height > 0 {
-                        let playbackHitRect = VideoCenterPlaybackHitAreaPolicy.surfaceRect(
-                            in: safeVideoRect.size,
-                            trailingExclusionWidth: dismissExclusionWidth,
-                            bottomExclusionHeight: EditorLayoutSplitHandleMetrics.handleSize + 14
-                        )
-                            .offsetBy(dx: safeVideoRect.minX, dy: safeVideoRect.minY)
-                        // Route B (UIKit overlay): active when preservesKeyboardOnTouch == true
-                        // (text editing session live). isActive=false sets isUserInteractionEnabled=false
-                        // so this overlay is completely inert in non-editing mode and route A owns the tap.
-                        // This overlay has no accessibility identifier because XCTest cannot directly
-                        // target UIKit views; use the AutomationLogger "video_surface_playback_tapped"
-                        // event with preserves_keyboard_on_touch=true to verify delivery on real device.
-                        VideoWidgetKeyboardPreservingTouchOverlay(
-                            isActive: preservesKeyboardOnTouch && !isCanvasControlsPresented && !isCanvasAdjustModeActive,
-                            onTouchBegan: beginKeyboardPreservingTouchIfNeeded,
-                            onTouchEnded: endKeyboardPreservingTouchIfNeeded,
-                            onTap: handleVideoSurfacePlaybackToggle
-                        )
-                        .frame(width: playbackHitRect.width, height: playbackHitRect.height)
-                        .position(x: playbackHitRect.midX, y: playbackHitRect.midY)
-                    }
-                }
-                .simultaneousGesture(phoneSourceStatusRevealGesture(isPhone: isPhone), including: .gesture)
-                .simultaneousGesture(keyboardPreservingTouchGesture, including: .gesture)
                 .overlay(alignment: .topTrailing) {
                     if isVideoLoaded && !hidesTopMenu {
                         Group {
@@ -1316,24 +1293,6 @@ struct VideoPlayerPanelView: View {
         let horizontalInset: CGFloat = compact ? 20 : 28
         let maximumWidth: CGFloat = compact ? 380 : 560
         return min(max(120, containerWidth - horizontalInset), maximumWidth)
-    }
-
-    private var keyboardPreservingTouchGesture: some Gesture {
-        DragGesture(minimumDistance: 0)
-            .onChanged { _ in
-                beginKeyboardPreservingTouchIfNeeded()
-            }
-            .onEnded { _ in
-                endKeyboardPreservingTouchIfNeeded()
-            }
-    }
-
-    private func phoneSourceStatusRevealGesture(isPhone: Bool) -> some Gesture {
-        DragGesture(minimumDistance: 0)
-            .onChanged { _ in
-                guard isPhone, isVideoLoaded, !isPhoneSourceStatusVisible else { return }
-                schedulePhoneSourceStatusAutoHideIfNeeded(reason: "video_touch")
-            }
     }
 
     private func schedulePhoneSourceStatusAutoHideIfNeeded(reason: String) {

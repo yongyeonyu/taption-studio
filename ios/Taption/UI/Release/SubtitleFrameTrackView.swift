@@ -1260,16 +1260,19 @@ struct SubtitleFrameTrackView: View, Equatable {
         let showsEndDiamond: Bool
     }
 
-    /// Neighbour-aware arrow visibility for every visible real block, resolved
-    /// once per pass from the already-sorted layout list (O(1) adjacency per
-    /// block). Owner 2026-07-29: a boundary shared with a touching neighbour
-    /// keeps its diamond but drops the two facing arrows.
+    /// Interactive arrow availability for every visible real block.
+    ///
+    /// Build-500 parity: touching neighbours never remove either segment's
+    /// boundary control. Each target already expands toward its own segment
+    /// interior, so the two controls stay independently hittable without an
+    /// overlapping touch rectangle. Only the segment's own width rule applies;
+    /// the selected micro-segment retains the existing exterior placement.
     private func boundaryArrowVisibilityByID(
         from layouts: [VisibleBlockLayout],
         arrowWidth: CGFloat,
         selectedSegmentID: UUID?
     ) -> [UUID: SubtitleSegmentArrowSideVisibility] {
-        SubtitleSegmentArrowVisibilityPolicy.arrowVisibilityByID(
+        SubtitleSegmentArrowVisibilityPolicy.interactiveArrowVisibilityByID(
             orderedBlocks: layouts.map { layout in
                 SubtitleSegmentArrowNeighborInput(
                     id: layout.block.segment.id,
@@ -1395,10 +1398,10 @@ struct SubtitleFrameTrackView: View, Equatable {
                 magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep
             )
         }
-        let isBoundaryWholeMovePreview = gestureManager.activeBoundaryDragKey?.hasSuffix("singleEdgeMove") == true
-        let displayFrameRanges = isBoundaryWholeMovePreview
-            ? forcedSelectionMovePreviewFrameRanges
-            : (gestureManager.boundaryDragPreviewFrameRanges ?? forcedSelectionMovePreviewFrameRanges)
+        let isBoundaryWholeMovePreview = gestureManager.activeBoundaryDragKey?
+            .hasSuffix("singleEdgeMove") == true
+        let displayFrameRanges = gestureManager.boundaryDragPreviewFrameRanges
+            ?? forcedSelectionMovePreviewFrameRanges
         let blockCollectionGeneration = SubtitleFrameTrackCacheGeneration.blockCollection(
             subtitlesRevision: context.subtitlesRevision,
             totalFrames: totalFrames,
@@ -1527,6 +1530,9 @@ struct SubtitleFrameTrackView: View, Equatable {
                 diamondGuideColor: (editorInterfaceSettings.whiteModeEnabled
                     ? UIColor.black
                     : UIColor.white).withAlphaComponent(0.34),
+                liveEditPreviewColor: UIColor(
+                    editorInterfaceSettings.palette.accentAlert
+                ).resolvedColor(with: traitCollection),
                 diamondShadowsEnabled:
                     presentationQuality.decorativeOverlayEffectsEnabled,
                 diamondShadowOpacityMultiplier:
@@ -2507,9 +2513,8 @@ struct SubtitleFrameTrackView: View, Equatable {
             // (and, under the idle reducer, from the hit-test-only set).
             // Arrow-only additions carry no diamond flags, keeping diamond
             // behavior on its previous gates.
-            // Owner directive 2026-07-29: the same list also resolves each
-            // block's neighbour gaps once, so a boundary shared with a
-            // touching neighbour drops only its two facing arrows.
+            // Build-500 parity restored 2026-08-01: a touching neighbour never
+            // removes the other segment's independently hittable arrow.
             // Owner directive 2026-07-29 (selection priority): the selected
             // segment always keeps both arrows — outside its block when the
             // interior pair no longer fits — so a 0.1s cue stays adjustable,
@@ -3200,13 +3205,12 @@ struct SubtitleFrameTrackView: View, Equatable {
                     let ownsInlineEditingOverlay =
                         preservesKeyboardOnTouch
                         && context.editingSubtitleID == block.segment.id
-                    // Owner directive 2026-07-25 + 2026-07-29: arrow visibility
-                    // is geometry-based at every zoom level — a segment hides
-                    // both arrows when its own pair would overlap, and hides
-                    // one side when that side's neighbour is touching (the
-                    // boundary diamond always stays). The actively dragged
-                    // segment keeps its handles mounted so a trim below the
-                    // threshold cannot unmount the gesture mid-drag.
+                    // Arrow availability is geometry-based at every zoom level.
+                    // A segment hides both when its own pair cannot fit, except
+                    // for the selected exterior pair. Touching neighbours do
+                    // not remove either target: each expands toward its own
+                    // segment interior. The actively dragged segment also keeps
+                    // its handles mounted below the threshold.
                     let keepsBoundaryArrowsForDrag =
                         gestureManager.dragSegmentID(from: gestureManager.activeBoundaryDragKey) == block.segment.id
                     let resolvedBoundaryArrowVisibility =
@@ -3329,6 +3333,9 @@ struct SubtitleFrameTrackView: View, Equatable {
                             onBeginDrag: {
                                 gestureManager.beginBoundaryDrag(segmentID: block.segment.id, edge: .start, behavior: .pairedBoundary, subtitles: context.subtitles, videoState: context.videoState)
                             },
+                            onSelectSegment: {
+                                callbacks.onTouchSelectSubtitleSegment(block.segment.id)
+                            },
                             onDragChanged: { targetFrame in
                                 gestureManager.updateBoundaryDrag(segmentID: block.segment.id, edge: .start, behavior: .pairedBoundary, targetFrame: targetFrame, subtitles: context.subtitles, videoState: context.videoState, totalFrames: totalFrames, speechRanges: context.speechRanges, cutCandidates: context.cutBoundaryCandidates, enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping, magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep)
                             },
@@ -3361,6 +3368,9 @@ struct SubtitleFrameTrackView: View, Equatable {
                             onTouchEnded: callbacks.onKeyboardNavigationTouchEnded,
                             onBeginDrag: {
                                 gestureManager.beginBoundaryDrag(segmentID: block.segment.id, edge: .start, behavior: .pairedBoundary, subtitles: context.subtitles, videoState: context.videoState)
+                            },
+                            onSelectSegment: {
+                                callbacks.onTouchSelectSubtitleSegment(block.segment.id)
                             },
                             onDragChanged: { targetFrame in
                                 gestureManager.updateBoundaryDrag(segmentID: block.segment.id, edge: .start, behavior: .pairedBoundary, targetFrame: targetFrame, subtitles: context.subtitles, videoState: context.videoState, totalFrames: totalFrames, speechRanges: context.speechRanges, cutCandidates: context.cutBoundaryCandidates, enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping, magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep)
@@ -3468,6 +3478,9 @@ struct SubtitleFrameTrackView: View, Equatable {
                             onBeginDrag: {
                                 gestureManager.beginBoundaryDrag(segmentID: block.segment.id, edge: .end, behavior: .pairedBoundary, subtitles: context.subtitles, videoState: context.videoState)
                             },
+                            onSelectSegment: {
+                                callbacks.onTouchSelectSubtitleSegment(block.segment.id)
+                            },
                             onDragChanged: { targetFrame in
                                 gestureManager.updateBoundaryDrag(segmentID: block.segment.id, edge: .end, behavior: .pairedBoundary, targetFrame: targetFrame, subtitles: context.subtitles, videoState: context.videoState, totalFrames: totalFrames, speechRanges: context.speechRanges, cutCandidates: context.cutBoundaryCandidates, enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping, magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep)
                             },
@@ -3500,6 +3513,9 @@ struct SubtitleFrameTrackView: View, Equatable {
                             onTouchEnded: callbacks.onKeyboardNavigationTouchEnded,
                             onBeginDrag: {
                                 gestureManager.beginBoundaryDrag(segmentID: block.segment.id, edge: .end, behavior: .pairedBoundary, subtitles: context.subtitles, videoState: context.videoState)
+                            },
+                            onSelectSegment: {
+                                callbacks.onTouchSelectSubtitleSegment(block.segment.id)
                             },
                             onDragChanged: { targetFrame in
                                 gestureManager.updateBoundaryDrag(segmentID: block.segment.id, edge: .end, behavior: .pairedBoundary, targetFrame: targetFrame, subtitles: context.subtitles, videoState: context.videoState, totalFrames: totalFrames, speechRanges: context.speechRanges, cutCandidates: context.cutBoundaryCandidates, enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping, magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep)

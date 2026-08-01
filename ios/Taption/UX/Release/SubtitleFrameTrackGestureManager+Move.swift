@@ -8,6 +8,7 @@ extension SubtitleFrameTrackGestureManager {
     ) {
         let anchorFrame = segmentStartAnchorFrame(segmentID: segmentID, subtitles: subtitles, videoState: videoState)
         activeSegmentMoveDragKey = "\(segmentID.uuidString)-center"
+        lastPublishedLiveVisualKind = .none
         segmentMoveFrameSmoother.reset(anchorFrame: anchorFrame)
         segmentMoveOriginalSubtitles = subtitles
         segmentMoveContext = SubtitleBoundaryAdjustment.dragContext(
@@ -180,6 +181,7 @@ extension SubtitleFrameTrackGestureManager {
             lastSegmentMoveDiagnosticSignature = nil
             boundaryDragPreviewFrameRanges = nil
         }
+        lastPublishedLiveVisualKind = .none
         dragPreviewClock.clearBoundaryFrameRanges()
         dragPreviewClock.endInteraction()
         _ = livePresentationCoordinator?.publishLive(
@@ -469,6 +471,7 @@ extension SubtitleFrameTrackGestureManager {
             lastSegmentMoveDiagnosticSignature = nil
             boundaryDragPreviewFrameRanges = nil
         }
+        lastPublishedLiveVisualKind = .none
         dragPreviewClock.clearBoundaryFrameRanges()
         dragPreviewClock.endInteraction()
         _ = livePresentationCoordinator?.publishLive(
@@ -485,6 +488,7 @@ extension SubtitleFrameTrackGestureManager {
         videoState: VideoPresentationState
     ) {
         activeSelectionMoveDragKey = "\(selection.anchorSegmentID.uuidString)-selection"
+        lastPublishedLiveVisualKind = .none
         selectionMoveFrameSmoother.reset(anchorFrame: selection.startFrame)
         selectionMoveOriginalSubtitles = subtitles
         selectionMoveContext = SubtitleBoundaryAdjustment.dragContext(
@@ -713,6 +717,7 @@ extension SubtitleFrameTrackGestureManager {
             lastSelectionMoveDiagnosticSignature = nil
             boundaryDragPreviewFrameRanges = nil
         }
+        lastPublishedLiveVisualKind = .none
         dragPreviewClock.clearBoundaryFrameRanges()
         dragPreviewClock.endInteraction()
         _ = livePresentationCoordinator?.publishLive(
@@ -745,6 +750,7 @@ extension SubtitleFrameTrackGestureManager {
             lastSelectionMoveDiagnosticSignature = nil
             boundaryDragPreviewFrameRanges = nil
         }
+        lastPublishedLiveVisualKind = .none
         dragPreviewClock.clearBoundaryFrameRanges()
         dragPreviewClock.endInteraction()
         _ = livePresentationCoordinator?.publishLive(

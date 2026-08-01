@@ -118,7 +118,10 @@ struct TimelineSegmentSurfaceHostTests {
         }
     }
 
-    private func config(subtitleFill: UIColor) -> TimelineSegmentSurfaceLayerConfig {
+    private func config(
+        subtitleFill: UIColor,
+        selectedSegmentID: UUID? = nil
+    ) -> TimelineSegmentSurfaceLayerConfig {
         TimelineSegmentSurfaceLayerConfig(
             topY: 10,
             height: 44,
@@ -136,7 +139,8 @@ struct TimelineSegmentSurfaceHostTests {
             arrowWidth: 36,
             arrowHeight: 24,
             arrowInset: 6,
-            displayScale: 2
+            displayScale: 2,
+            selectedSegmentID: selectedSegmentID
         )
     }
 
@@ -555,7 +559,7 @@ struct TimelineSegmentSurfaceHostTests {
     /// Every drag sample bypasses SwiftUI/document materialization and mutates
     /// the retained fill, text, arrows and attached diamonds before the input
     /// callback's coordinator call returns.
-    @Test func liveBoundaryPreviewAppliesGeometryTextAndDiamondsInline() {
+    @Test func liveBoundaryPreviewAppliesGeometryTextAndDiamondsInline() throws {
         let firstID = UUID()
         let secondID = UUID()
         let canonicalSnapshot = TimelineSnapshot(
@@ -604,6 +608,7 @@ struct TimelineSegmentSurfaceHostTests {
         host.bindCommittedSubtitlePresentationCoordinator(coordinator)
         let summary = coordinator.publishLive(
             phase: .changed,
+            visualKind: .boundaryTrim,
             frameRanges: [
                 firstID: SubtitleBoundaryFrameRange(
                     startFrame: 300,
@@ -619,6 +624,14 @@ struct TimelineSegmentSurfaceHostTests {
 
         #expect(summary.allMountedConsumersApplied)
         #expect(host.lastLivePresentationGenerationForTesting == 1)
+        #expect(host.livePreviewNodeCountForTesting(kind: .boundaryTrim) == 2)
+        let trimStyle = try #require(
+            host.livePreviewStyleForTesting(segmentID: firstID)
+        )
+        #expect(trimStyle.kind == .boundaryTrim)
+        #expect(trimStyle.dashPattern == [4, 3])
+        #expect(trimStyle.shadowOpacity == 0)
+        #expect(!trimStyle.hasPinnedShadowPath)
         #expect(host.frameRangeForTesting(segmentID: firstID)?.endFrame == 620)
         #expect(host.frameRangeForTesting(segmentID: secondID)?.startFrame == 620)
         #expect(host.visibleNodeGeometryDigestForTesting != canonicalDigest)
@@ -627,6 +640,29 @@ struct TimelineSegmentSurfaceHostTests {
         // handle threshold. Its two diamonds disappear in the same callback;
         // the first segment's pair remains mounted.
         #expect(host.fixedDiamondNodeCount == 2)
+
+        _ = coordinator.publishLive(
+            phase: .changed,
+            visualKind: .segmentMove,
+            frameRanges: [
+                firstID: SubtitleBoundaryFrameRange(
+                    startFrame: 300,
+                    endFrame: 620
+                ),
+                secondID: SubtitleBoundaryFrameRange(
+                    startFrame: 620,
+                    endFrame: 700
+                )
+            ]
+        )
+        let moveStyle = try #require(
+            host.livePreviewStyleForTesting(segmentID: firstID)
+        )
+        #expect(host.livePreviewNodeCountForTesting(kind: .segmentMove) == 2)
+        #expect(moveStyle.kind == .segmentMove)
+        #expect(moveStyle.dashPattern.isEmpty)
+        #expect(moveStyle.shadowOpacity > 0)
+        #expect(moveStyle.hasPinnedShadowPath)
 
         // Simulator proxy for the synchronous hot path. Physical iPad logs
         // remain the release gate, but this makes a return to snapshot/static
@@ -638,6 +674,7 @@ struct TimelineSegmentSurfaceHostTests {
             let sharedBoundary = 600 + sampleIndex % 2
             let sample = coordinator.publishLive(
                 phase: .changed,
+                visualKind: .boundaryTrim,
                 frameRanges: [
                     firstID: SubtitleBoundaryFrameRange(
                         startFrame: 300,
@@ -678,8 +715,108 @@ struct TimelineSegmentSurfaceHostTests {
         )
         #expect(host.frameRangeForTesting(segmentID: firstID)?.endFrame == 500)
         #expect(host.frameRangeForTesting(segmentID: secondID)?.startFrame == 500)
+        #expect(host.livePreviewNodeCountForTesting(kind: .boundaryTrim) == 0)
         #expect(host.visibleNodeGeometryDigestForTesting == canonicalDigest)
         host.bindCommittedSubtitlePresentationCoordinator(nil)
+    }
+
+    @Test func selectedSegmentDiamondsWinBothSidesOfSharedSeams() throws {
+        let firstID = UUID()
+        let secondID = UUID()
+        let thirdID = UUID()
+        let sharedSeamSnapshot = TimelineSnapshot(
+            documentVersion: 21,
+            totalFrames: 1_000,
+            fps: 30,
+            segments: [
+                .init(
+                    id: firstID,
+                    startFrame: 200,
+                    endFrame: 400,
+                    isGap: false,
+                    text: "First selected seam"
+                ),
+                .init(
+                    id: secondID,
+                    startFrame: 400,
+                    endFrame: 600,
+                    isGap: false,
+                    text: "Second selected seam"
+                ),
+                .init(
+                    id: thirdID,
+                    startFrame: 600,
+                    endFrame: 800,
+                    isGap: false,
+                    text: "Third selected seam"
+                )
+            ],
+            clips: []
+        )
+        let host = TimelineSegmentSurfaceHostUIView(
+            frame: CGRect(x: 0, y: 0, width: 800, height: 80)
+        )
+
+        host.configure(
+            config(
+                subtitleFill: .systemBlue,
+                selectedSegmentID: secondID
+            )
+        )
+        host.applyFrame(
+            snapshot: sharedSeamSnapshot,
+            frameInput: TimelineFrameInput(
+                playheadTime: 1,
+                playheadFrame: 500,
+                contentOffsetX: 0,
+                contentWidth: 1_000,
+                viewportWidth: 800,
+                isPlaying: false
+            )
+        )
+        let firstIdle = try #require(
+            host.diamondSelectionStateForTesting(segmentID: firstID)
+        )
+        let secondSelected = try #require(
+            host.diamondSelectionStateForTesting(segmentID: secondID)
+        )
+        let thirdIdle = try #require(
+            host.diamondSelectionStateForTesting(segmentID: thirdID)
+        )
+        #expect(secondSelected.isSelected)
+        #expect(secondSelected.visibleDiamondCount == 4)
+        #expect(secondSelected.zPosition > firstIdle.zPosition)
+        #expect(secondSelected.zPosition > thirdIdle.zPosition)
+
+        // Changing selection must swap the seam priority in the same retained
+        // scene update; an idle neighbour rendered later may never cover the
+        // newly red/active pair.
+        host.configure(
+            config(
+                subtitleFill: .systemBlue,
+                selectedSegmentID: firstID
+            )
+        )
+        host.applyFrame(
+            snapshot: sharedSeamSnapshot,
+            frameInput: TimelineFrameInput(
+                playheadTime: 1,
+                playheadFrame: 500,
+                contentOffsetX: 0,
+                contentWidth: 1_000,
+                viewportWidth: 800,
+                isPlaying: false
+            )
+        )
+        let firstSelected = try #require(
+            host.diamondSelectionStateForTesting(segmentID: firstID)
+        )
+        let secondIdle = try #require(
+            host.diamondSelectionStateForTesting(segmentID: secondID)
+        )
+        #expect(firstSelected.isSelected)
+        #expect(firstSelected.visibleDiamondCount == 2)
+        #expect(firstSelected.zPosition > secondIdle.zPosition)
     }
 
     /// The retained scene keeps every arrow visible across ordinary drag,

@@ -290,6 +290,7 @@ struct PhoneBottomMenuBarView: View {
                             onEraseClipSegment: onEraseClipSegment,
                             onEraseSubtitleSegment: onEraseSubtitleSegment,
                             onEraserTargetChanged: onEraserTargetChanged,
+                            shuttleGuidePlacement: usesTopPlaybackLane ? .below : .above,
                             repositionPlan: repositionPlan
                         )
                         .frame(width: transportReservedWidth, alignment: .center)
@@ -334,6 +335,7 @@ struct PhoneBottomMenuBarView: View {
                             onEraseClipSegment: onEraseClipSegment,
                             onEraseSubtitleSegment: onEraseSubtitleSegment,
                             onEraserTargetChanged: onEraserTargetChanged,
+                            shuttleGuidePlacement: usesTopPlaybackLane ? .below : .above,
                             repositionPlan: repositionPlan
                         )
                         .frame(width: transportReservedWidth, alignment: .center)

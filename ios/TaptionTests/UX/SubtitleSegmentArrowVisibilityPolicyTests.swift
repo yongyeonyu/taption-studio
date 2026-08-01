@@ -313,6 +313,45 @@ struct SubtitleSegmentArrowVisibilityPolicyTests {
         #expect(touching.showsEndArrow != selfRuleOnly)
     }
 
+    @Test func retainedLaneKeepsBothTouchingSegmentsInteractive() {
+        let touching = [
+            input(id: idA, startX: 0, endX: 400),
+            input(id: idB, startX: 400, endX: 800)
+        ]
+        let interaction = SubtitleSegmentArrowVisibilityPolicy
+            .interactiveArrowVisibilityByID(
+                orderedBlocks: touching,
+                arrowWidth: arrowWidth
+            )
+
+        #expect(interaction[idA]?.showsStartArrow == true)
+        #expect(interaction[idA]?.showsEndArrow == true)
+        #expect(interaction[idB]?.showsStartArrow == true)
+        #expect(interaction[idB]?.showsEndArrow == true)
+        #expect(interaction[idA]?.placement == .interior)
+        #expect(interaction[idB]?.placement == .interior)
+    }
+
+    @Test func retainedLaneSelectedMicroSegmentKeepsExteriorPair() {
+        let micro = input(id: idA, startX: 400, endX: 406)
+        let idle = SubtitleSegmentArrowVisibilityPolicy
+            .interactiveArrowVisibilityByID(
+                orderedBlocks: [micro],
+                arrowWidth: arrowWidth
+            )
+        let selected = SubtitleSegmentArrowVisibilityPolicy
+            .interactiveArrowVisibilityByID(
+                orderedBlocks: [micro],
+                arrowWidth: arrowWidth,
+                selectedSegmentID: idA
+            )
+
+        #expect(idle[idA]?.showsAnyArrow == false)
+        #expect(selected[idA]?.showsStartArrow == true)
+        #expect(selected[idA]?.showsEndArrow == true)
+        #expect(selected[idA]?.placement == .exterior)
+    }
+
     @Test func diamondHandlesAreNeverGatedByArrowVisibility() throws {
         // The boundary diamond must survive an arrow hide. Pin the renderer's
         // two branches: diamonds keep their own condition, arrows use the
@@ -745,6 +784,34 @@ struct SubtitleSegmentArrowVisibilityPolicyTests {
         #expect(begin.lowerBound < deferredSelection.lowerBound)
         #expect(deferredSelection.lowerBound < moveModeArm.lowerBound)
         #expect(deferredSelection.lowerBound < preview.lowerBound)
+    }
+
+    @Test func idleDiamondSelectsItsSegmentBeforeTheFirstPreviewUpdate() throws {
+        let source = try sourceText(
+            "Taption/UI/Release/TimelineDiamondHandleView.swift"
+        )
+        let diamondStart = try #require(
+            source.range(of: "struct DiamondHandleView: View")
+        )
+        let gestureStart = try #require(
+            source[diamondStart.lowerBound...].range(
+                of: "private var dragGesture: some Gesture"
+            )
+        )
+        let gestureEnd = try #require(
+            source[gestureStart.upperBound...].range(
+                of: "private func dragSampleContinuity"
+            )
+        )
+        let body = String(
+            source[gestureStart.lowerBound..<gestureEnd.lowerBound]
+        )
+        let begin = try #require(body.range(of: "onBeginDrag()"))
+        let select = try #require(body.range(of: "onSelectSegment()"))
+        let preview = try #require(body.range(of: "onDragChanged(targetFrame)"))
+
+        #expect(begin.lowerBound < select.lowerBound)
+        #expect(select.lowerBound < preview.lowerBound)
     }
 
     // MARK: - Micro-segment boundary drag (owner 2026-07-29, rule 5)

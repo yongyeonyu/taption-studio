@@ -1202,7 +1202,7 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(waitPath.contains("\"waveform_readiness_source\""))
     }
 
-    @Test func videoCanvasMenuIsAboveKeyboardPreservingPlaybackOverlay() throws {
+    @Test func videoCanvasMenuAndStageUseExclusiveWindowInputOwnership() throws {
         let panelSource = try sourceText("Taption/UI/Release/VideoPlayerPanelView.swift")
         let overlaySource = try sourceText("Taption/UI/Release/VideoPlayerPanelOverlays.swift")
         let waveformSource = try sourceText("Taption/UI/Release/ContentViewModel+Waveform.swift")
@@ -1212,12 +1212,8 @@ struct NLEClipStripTimelineLayoutTests {
         let primaryPanelSource = try sourceText(
             "Taption/UI/Release/EditorCanvasView+PrimaryPanelWidgets.swift"
         )
-        let playbackOverlayRange = try #require(panelSource.range(of: "VideoWidgetKeyboardPreservingTouchOverlay("))
-        let globalKeyboardGestureRange = try #require(
-            panelSource.range(
-                of: ".simultaneousGesture(keyboardPreservingTouchGesture, including: .gesture)",
-                range: playbackOverlayRange.upperBound..<panelSource.endIndex
-            )
+        let ownershipBridgeRange = try #require(
+            panelSource.range(of: "VideoSurfaceDragOwnershipBridge(")
         )
         let canvasMenuRange = try #require(panelSource.range(of: "VideoCanvasControlsMenuView("))
         let canvasBindingSource = try sourceSlice(
@@ -1249,21 +1245,25 @@ struct NLEClipStripTimelineLayoutTests {
             to: "private var compactOverlay"
         )
 
-        #expect(playbackOverlayRange.lowerBound < canvasMenuRange.lowerBound)
-        #expect(playbackOverlayRange.lowerBound < globalKeyboardGestureRange.lowerBound)
-        #expect(globalKeyboardGestureRange.lowerBound < canvasMenuRange.lowerBound)
-        #expect(!String(panelSource[canvasMenuRange.lowerBound...]).contains(".simultaneousGesture(keyboardPreservingTouchGesture)"))
-        #expect(panelSource.contains(".simultaneousGesture(phoneSourceStatusRevealGesture(isPhone: isPhone), including: .gesture)"))
+        #expect(ownershipBridgeRange.lowerBound < canvasMenuRange.lowerBound)
         #expect(panelSource.contains("VideoSurfaceDragOwnershipBridge("))
-        #expect(panelSource.contains("isEnabled: !isCanvasAdjustModeActive"))
+        #expect(panelSource.contains("isEnabled: isVideoLoaded"))
+        #expect(panelSource.contains("&& !isCanvasControlsPresented"))
+        #expect(panelSource.contains("&& !isCanvasAdjustModeActive"))
         #expect(panelSource.contains("VideoSurfaceDragOwnershipManager.shared.install("))
         #expect(panelSource.contains("recognizer.cancelsTouchesInView ="))
         #expect(panelSource.contains("VideoSurfaceDragOwnershipPolicy.cancelsTouchesInView"))
+        #expect(panelSource.contains("UITapGestureRecognizer("))
+        #expect(panelSource.contains("tapRecognizer.require(toFail: recognizer)"))
+        #expect(panelSource.contains("scrollView.panGestureRecognizer.require(toFail: stagePan)"))
+        #expect(panelSource.contains("onTap: handleVideoSurfacePlaybackToggle"))
         #expect(panelSource.contains(#""subtitle_scroll_forwarded": .bool(false)"#))
+        #expect(!panelSource.contains("scrollView.isScrollEnabled = false"))
+        #expect(!panelSource.contains("scrollView.setContentOffset"))
         #expect(panelSource.contains("@State private var isCanvasControlsPresented"))
         #expect(panelSource.contains("@State private var liveCanvasAdjustmentPreview"))
-        #expect(panelSource.contains(".allowsHitTesting(!preservesKeyboardOnTouch && !isCanvasControlsPresented && !isCanvasAdjustModeActive)"))
-        #expect(panelSource.contains("isActive: preservesKeyboardOnTouch && !isCanvasControlsPresented && !isCanvasAdjustModeActive"))
+        #expect(!panelSource.contains("VideoWidgetKeyboardPreservingTouchOverlay("))
+        #expect(!panelSource.contains(".onTapGesture(perform: handleVideoSurfacePlaybackToggle)"))
         #expect(panelSource.contains("isPresented: canvasControlsPresentedBinding"))
         #expect(panelSource.contains("VideoCanvasAdjustModeButton("))
         #expect(panelSource.contains("VideoCanvasAdjustmentGestureLayer("))

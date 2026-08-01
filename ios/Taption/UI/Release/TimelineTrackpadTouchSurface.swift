@@ -221,6 +221,10 @@ final class TimelineTrackpadUIView: UIView {
     private var multiFingerSequenceStartTouchPoints: [UITouch: CGPoint] = [:]
     private var multiFingerMaximumTouchTravelSquared: CGFloat = 0
     private var suppressedTouchSequence: SuppressedTouchSequence = .none
+    /// After a committed pinch/slice loses one finger, the remaining physical
+    /// contact is still part of that same multi-touch sequence. It must not be
+    /// reinterpreted as a fresh pan or precise-scrub without a new touch-down.
+    private var suppressesMultitouchRemainderUntilAllTouchesLift = false
     private var isKeyboardPreservingTouchActive = false
     private var lastPublishedTouchPoints: [TimelineTrackpadTouchPoint] = []
     private var touchIndicatorLayers: [CAShapeLayer] = []
@@ -613,6 +617,9 @@ final class TimelineTrackpadUIView: UIView {
         logTouchInput(phase: "began", touches: editingTouches, event: event)
         beginKeyboardPreservingTouchIfNeeded()
         refreshTouchPoints(immediate: true)
+        guard !suppressesMultitouchRemainderUntilAllTouchesLift else {
+            return
+        }
         guard suppressedTouchSequence == .none else {
             return
         }
@@ -634,7 +641,10 @@ final class TimelineTrackpadUIView: UIView {
             handleShuttleMove(touches)
             return
         }
-        guard suppressedTouchSequence == .none else { return }
+        guard suppressedTouchSequence == .none,
+              !suppressesMultitouchRemainderUntilAllTouchesLift else {
+            return
+        }
         // PencilInputPolicy arms mid-gesture, so it cannot be re-asked here without
         // freezing a finger it admitted while dormant. Membership in activeTouches
         // is the durable record of what touchesBegan admitted, and a palm was never
@@ -988,6 +998,35 @@ final class TimelineTrackpadUIView: UIView {
         }
         recordMultiFingerTapTravelAndSample()
         markMultiTouchInteractionTimestampIfNeeded(now: now)
+        if suppressesMultitouchRemainderUntilAllTouchesLift {
+            for touch in editingTouches {
+                activeTouches.removeValue(forKey: touch)
+                startTouchPoints.removeValue(forKey: touch)
+            }
+            refreshTouchPoints(immediate: true)
+            logTouchInput(
+                phase: phase,
+                touches: editingTouches,
+                event: event,
+                flush: activeTouches.isEmpty
+            )
+            guard activeTouches.isEmpty else { return }
+            suppressesMultitouchRemainderUntilAllTouchesLift = false
+            BackgroundAnalysisInteractionGate.shared.setActive(
+                false,
+                for: .scrub,
+                source: backgroundAnalysisInteractionGateSource
+            )
+            endKeyboardPreservingTouchIfNeeded()
+            mode = .none
+            lastPanTranslationX = 0
+            lastPinchMagnification = 1
+            setPlayheadMovementModeActive(false)
+            finishTouchLatencySequence(phase: phase)
+            resetCurrentMultiFingerTapTracking()
+            logTouchMode("multitouch_remainder_released", flush: true)
+            return
+        }
         // A double tap recognized on the second touch-down is already latched
         // as a suppressed sequence. Tear it down before consulting UIKit's
         // terminal tapCount fallback, otherwise the same double tap can fire
@@ -1016,6 +1055,7 @@ final class TimelineTrackpadUIView: UIView {
         if recognizesTap, endingAllActiveTouches {
             finishMultiFingerTapIfNeeded()
         }
+        let terminalMode = mode
         finishCurrentMode()
         for touch in editingTouches {
             activeTouches.removeValue(forKey: touch)
@@ -1039,6 +1079,13 @@ final class TimelineTrackpadUIView: UIView {
             return
         }
         mode = .none
+        if terminalMode == .pinch || terminalMode == .twoFingerSlice {
+            suppressesMultitouchRemainderUntilAllTouchesLift = true
+            cancelSingleFingerPlayheadHoldLock()
+            setPlayheadMovementModeActive(false)
+            logTouchMode("multitouch_remainder_suppressed", flush: true)
+            return
+        }
         beginModeIfNeeded()
     }
 

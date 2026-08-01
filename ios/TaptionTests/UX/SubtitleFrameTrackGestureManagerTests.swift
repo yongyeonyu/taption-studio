@@ -8,6 +8,8 @@ struct SubtitleFrameTrackGestureManagerTests {
         SubtitleTimelineCommittedPresentationConsumer {
         private(set) var phases: [SubtitleTimelineLivePresentationPacket.Phase]
             = []
+        private(set) var visualKinds:
+            [SubtitleTimelineLivePresentationPacket.VisualKind] = []
 
         func applyCommittedSubtitlePresentation(
             _ packet: SubtitleTimelineCommittedPresentationPacket
@@ -24,6 +26,7 @@ struct SubtitleFrameTrackGestureManagerTests {
             _ packet: SubtitleTimelineLivePresentationPacket
         ) -> SubtitleTimelineLivePresentationReceipt {
             phases.append(packet.phase)
+            visualKinds.append(packet.visualKind)
             return SubtitleTimelineLivePresentationReceipt(
                 applied: true,
                 generation: packet.generation,
@@ -31,6 +34,32 @@ struct SubtitleFrameTrackGestureManagerTests {
                 visibleNodeCount: 0
             )
         }
+    }
+
+    @Test func unchangedGeometryPublishesTrimToMoveChromeTransition() {
+        let segmentID = UUID()
+        let ranges = [
+            segmentID: SubtitleBoundaryFrameRange(
+                startFrame: 100,
+                endFrame: 200
+            )
+        ]
+        let manager = SubtitleFrameTrackGestureManager()
+        let coordinator = SubtitleTimelineCommittedPresentationCoordinator()
+        let liveProbe = LivePresentationProbe()
+        coordinator.register(liveProbe)
+        manager.configureLivePresentationCoordinator(coordinator)
+
+        manager.activeBoundaryDragKey =
+            "\(segmentID.uuidString)-end-singleEdge"
+        manager.applyBoundaryPreviewFrameRanges(ranges)
+        manager.activeBoundaryDragKey =
+            "\(segmentID.uuidString)-end-singleEdgeMove"
+        manager.applyBoundaryPreviewFrameRanges(ranges)
+
+        #expect(liveProbe.phases == [.changed, .changed])
+        #expect(liveProbe.visualKinds == [.boundaryTrim, .segmentMove])
+        #expect(manager.boundaryDragPreviewFrameRanges == ranges)
     }
 
     @Test func preparedMultiSelectionPreviewMatchesBaselineAcrossDenseThirtyMinuteTimeline() {

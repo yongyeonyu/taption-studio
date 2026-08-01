@@ -24,8 +24,9 @@ struct SubtitleTimelineCommittedPresentationReceipt {
 
 /// One input-callback subtitle preview handed directly to the retained lane.
 ///
-/// This packet deliberately carries only frame overrides and merge-highlight
-/// ids. Rebuilding a `TimelineSnapshot` for every finger sample makes the
+/// This packet deliberately carries only frame overrides, a retained chrome
+/// kind, and merge-highlight ids. Rebuilding a `TimelineSnapshot` for every
+/// finger sample makes the
 /// document-cadence text/fill pipeline part of a 240-Hz gesture. The mounted
 /// Core Animation surface already owns the canonical snapshot, so an O(changed
 /// segments) override is both sufficient and the only permitted hot path.
@@ -36,8 +37,15 @@ struct SubtitleTimelineLivePresentationPacket {
         case mergeProposal
     }
 
+    enum VisualKind: String, Equatable {
+        case none
+        case boundaryTrim
+        case segmentMove
+    }
+
     let generation: UInt64
     let phase: Phase
+    let visualKind: VisualKind
     let frameRanges: [UUID: SubtitleBoundaryFrameRange]
     let mergePreviewSegmentIDs: Set<UUID>
     let createdUptime: TimeInterval
@@ -173,6 +181,7 @@ final class SubtitleTimelineCommittedPresentationCoordinator {
     /// later SwiftUI transaction as evidence.
     func publishLive(
         phase: SubtitleTimelineLivePresentationPacket.Phase,
+        visualKind: SubtitleTimelineLivePresentationPacket.VisualKind = .none,
         frameRanges: [UUID: SubtitleBoundaryFrameRange],
         mergePreviewSegmentIDs: Set<UUID> = []
     ) -> PublishSummary {
@@ -183,6 +192,7 @@ final class SubtitleTimelineCommittedPresentationCoordinator {
         let packet = SubtitleTimelineLivePresentationPacket(
             generation: liveGeneration,
             phase: phase,
+            visualKind: visualKind,
             frameRanges: frameRanges,
             mergePreviewSegmentIDs: mergePreviewSegmentIDs,
             createdUptime: startedAt

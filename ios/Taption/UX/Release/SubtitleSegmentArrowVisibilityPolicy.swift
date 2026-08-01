@@ -331,6 +331,43 @@ nonisolated enum SubtitleSegmentArrowVisibilityPolicy {
         }
         return visibility
     }
+
+    /// Hit-target parity for the retained vector lane.
+    ///
+    /// The retained scene draws both arrows of every width-eligible segment,
+    /// including the two arrows on opposite sides of a shared seam. Their
+    /// SwiftUI targets expand toward their own segment interiors, so touching
+    /// neighbours do not overlap and must not remove each other's interaction
+    /// route. The older neighbour-aware result remains available for callers
+    /// that intentionally collapse visual chrome; the subtitle track's live
+    /// interaction surface uses this build-500-compatible result.
+    static func interactiveArrowVisibilityByID(
+        orderedBlocks: [SubtitleSegmentArrowNeighborInput],
+        arrowWidth: CGFloat,
+        selectedSegmentID: UUID? = nil,
+        minimumGap: CGFloat = minimumInterArrowGap
+    ) -> [UUID: SubtitleSegmentArrowSideVisibility] {
+        var visibility: [UUID: SubtitleSegmentArrowSideVisibility] = [:]
+        visibility.reserveCapacity(orderedBlocks.count)
+        for block in orderedBlocks where !block.isGap {
+            guard let placement = resolvedArrowPlacement(
+                segmentWidth: block.width,
+                arrowWidth: arrowWidth,
+                arrowInteriorInset: block.arrowInteriorInset,
+                isSelected: block.id == selectedSegmentID,
+                minimumGap: minimumGap
+            ) else {
+                visibility[block.id] = .hidden
+                continue
+            }
+            visibility[block.id] = SubtitleSegmentArrowSideVisibility(
+                showsStartArrow: true,
+                showsEndArrow: true,
+                placement: placement
+            )
+        }
+        return visibility
+    }
 }
 
 /// Which side of its own boundary a segment's arrow pair is drawn on.

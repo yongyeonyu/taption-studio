@@ -25,7 +25,7 @@ that boundary.
 | Playback clock | `PlaybackRefreshClock.swift`, `VideoPlaybackUXController.swift`, `ContentViewModel+Playback*.swift` | `PlaybackRefreshClockTests`, `VideoPlaybackUXControllerTests` |
 | Timeline rendering | `TimelineViewportCanvas.swift`, `TimelineTrackHostView.swift`, `TimelineScenePresentation.swift` | render-surface and viewport tests |
 | Waveform/VAD presentation | `ContentViewModel+Waveform*.swift`, `Core/Engine/Waveform/`, `WaveformAsyncLoader.swift` | waveform/VAD owner tests |
-| Subtitle/clip gesture | `SubtitleFrameTrackGestureManager*.swift`, `SubtitleBoundary*.swift`, `NLEClipTrimStagedInteractionPolicy.swift` | gesture, boundary and clip-trim tests |
+| Subtitle/clip gesture | `UX/Release/SubtitleFrameTrackGestureManager*.swift`, `SubtitleBoundary*.swift`, `NLEClipTrimStagedInteractionPolicy.swift` | gesture, boundary and clip-trim tests |
 | Timeline document edits | `ContentViewModel+NLE*.swift`, `+Subtitle*.swift` | NLE edit and subtitle mutation tests |
 | Input callback visibility | owning input view/coordinator plus post-cache presentation owner | `EditorInputCallbackVisibilityContractTests`, nearest interaction test |
 | Keyboard/text focus | `EditorCanvasView+Keyboard*.swift`, `EditorTextInputNavigationController.swift`, `EditorInputScenePolicy.swift` | input-scene, navigation and shortcut tests |
@@ -66,10 +66,10 @@ line numbers or per-build behavior summaries here.
 
 ### Interaction and commits
 
-- `UI/Release/SubtitleFrameTrackGestureManager*.swift`
+- `UX/Release/SubtitleFrameTrackGestureManager*.swift`
 - `Core/Engine/Policy/SubtitleBoundary*.swift`
 - `Core/Engine/Policy/NLEClipTrimStagedInteractionPolicy.swift`
-- `UI/Release/ContentViewModel+SubtitleDrag.swift`
+- `UX/Release/ContentViewModel+SubtitleDrag.swift`
 - `UI/Release/ContentViewModel+SubtitleMerge.swift`
 - `UI/Release/ContentViewModel+NLEClip*.swift`
 - `UI/Release/ContentViewModel+NLETimeline*.swift`

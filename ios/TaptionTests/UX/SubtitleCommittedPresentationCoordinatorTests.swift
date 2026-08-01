@@ -167,6 +167,7 @@ struct SubtitleCommittedPresentationCoordinatorTests {
 
         let summary = coordinator.publishLive(
             phase: .changed,
+            visualKind: .segmentMove,
             frameRanges: [
                 segmentID: SubtitleBoundaryFrameRange(
                     startFrame: 20,
@@ -179,6 +180,7 @@ struct SubtitleCommittedPresentationCoordinatorTests {
         #expect(summary.allMountedConsumersApplied)
         #expect(consumer.livePackets.count == 1)
         #expect(consumer.livePackets[0].frameRanges[segmentID]?.endFrame == 80)
+        #expect(consumer.livePackets[0].visualKind == .segmentMove)
         #expect(consumer.livePackets[0].mergePreviewSegmentIDs == [segmentID])
     }
 }

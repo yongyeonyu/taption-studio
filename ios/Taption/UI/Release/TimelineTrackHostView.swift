@@ -3153,6 +3153,7 @@ struct TimelineSegmentSurfaceLayerConfig: Equatable {
     let diamondMergeFillColor: UIColor
     let diamondStrokeColor: UIColor
     let diamondGuideColor: UIColor
+    let liveEditPreviewColor: UIColor
     let diamondShadowsEnabled: Bool
     let diamondShadowOpacityMultiplier: Double
     let selectedSegmentID: UUID?
@@ -3183,6 +3184,7 @@ struct TimelineSegmentSurfaceLayerConfig: Equatable {
         diamondMergeFillColor: UIColor = .systemGreen,
         diamondStrokeColor: UIColor = .black,
         diamondGuideColor: UIColor = UIColor.white.withAlphaComponent(0.34),
+        liveEditPreviewColor: UIColor = .systemRed,
         diamondShadowsEnabled: Bool = true,
         diamondShadowOpacityMultiplier: Double = 1,
         selectedSegmentID: UUID? = nil,
@@ -3212,6 +3214,7 @@ struct TimelineSegmentSurfaceLayerConfig: Equatable {
         self.diamondMergeFillColor = diamondMergeFillColor
         self.diamondStrokeColor = diamondStrokeColor
         self.diamondGuideColor = diamondGuideColor
+        self.liveEditPreviewColor = liveEditPreviewColor
         self.diamondShadowsEnabled = diamondShadowsEnabled
         self.diamondShadowOpacityMultiplier = diamondShadowOpacityMultiplier
         self.selectedSegmentID = selectedSegmentID
@@ -3516,6 +3519,9 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         private let startBottomDiamondLayer = CAShapeLayer()
         private let endTopDiamondLayer = CAShapeLayer()
         private let endBottomDiamondLayer = CAShapeLayer()
+        private let livePreviewOutlineLayer = CAShapeLayer()
+        private let livePreviewStartBoundaryLayer = CAShapeLayer()
+        private let livePreviewEndBoundaryLayer = CAShapeLayer()
         private var segmentID: UUID?
         private var documentVersion: UInt64?
         private var presentedSegment:
@@ -3560,6 +3566,8 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         private var appliedShowsEndDiamond: Bool?
         private var appliedDiamondIsSelected: Bool?
         private var appliedDiamondIsMergePreview: Bool?
+        private var appliedLiveVisualKind:
+            SubtitleTimelineLivePresentationPacket.VisualKind?
         var visibilityGeneration = -1
 
         init(parentLayer: CALayer) {
@@ -3570,6 +3578,9 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             rootLayer.masksToBounds = false
             rootLayer.isHidden = true
             rootLayer.actions = Self.disabledActions
+            rootLayer.addSublayer(livePreviewOutlineLayer)
+            rootLayer.addSublayer(livePreviewStartBoundaryLayer)
+            rootLayer.addSublayer(livePreviewEndBoundaryLayer)
             rootLayer.addSublayer(textLayer)
             rootLayer.addSublayer(startArrowLayer)
             rootLayer.addSublayer(endArrowLayer)
@@ -3599,6 +3610,17 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                 guideLayer.lineCap = .round
                 guideLayer.lineDashPattern = [2, 4]
                 guideLayer.actions = Self.disabledActions
+            }
+            for previewLayer in [
+                livePreviewOutlineLayer,
+                livePreviewStartBoundaryLayer,
+                livePreviewEndBoundaryLayer
+            ] {
+                previewLayer.fillColor = nil
+                previewLayer.lineJoin = .miter
+                previewLayer.lineCap = .butt
+                previewLayer.isHidden = true
+                previewLayer.actions = Self.disabledActions
             }
             for diamondLayer in [
                 startTopDiamondLayer,
@@ -3649,6 +3671,38 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         #if DEBUG
         var isHighlightedForTesting: Bool {
             !rootLayer.isHidden && isHighlighted
+        }
+
+        var livePreviewVisualKindForTesting:
+            SubtitleTimelineLivePresentationPacket.VisualKind {
+            rootLayer.isHidden ? .none : (appliedLiveVisualKind ?? .none)
+        }
+
+        var diamondSelectionStateForTesting: (
+            isSelected: Bool,
+            zPosition: CGFloat,
+            visibleDiamondCount: Int
+        ) {
+            (
+                isSelected: appliedDiamondIsSelected == true,
+                zPosition: rootLayer.zPosition,
+                visibleDiamondCount: fixedDiamondNodeCount
+            )
+        }
+
+        var livePreviewStyleForTesting: (
+            kind: SubtitleTimelineLivePresentationPacket.VisualKind,
+            dashPattern: [Double],
+            shadowOpacity: Float,
+            hasPinnedShadowPath: Bool
+        ) {
+            (
+                kind: livePreviewVisualKindForTesting,
+                dashPattern: livePreviewOutlineLayer.lineDashPattern?
+                    .map(\.doubleValue) ?? [],
+                shadowOpacity: livePreviewOutlineLayer.shadowOpacity,
+                hasPinnedShadowPath: livePreviewOutlineLayer.shadowPath != nil
+            )
         }
 
         var visibleWidthForTesting: CGFloat {
@@ -3828,6 +3882,13 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                 guideLayer.strokeColor = config.diamondGuideColor.cgColor
                 guideLayer.contentsScale = max(1, config.displayScale)
             }
+            for previewLayer in [
+                livePreviewOutlineLayer,
+                livePreviewStartBoundaryLayer,
+                livePreviewEndBoundaryLayer
+            ] {
+                previewLayer.contentsScale = max(1, config.displayScale)
+            }
             let diamondBounds = CGRect(
                 x: 0,
                 y: 0,
@@ -3857,6 +3918,7 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             appliedShowsEndDiamond = nil
             appliedDiamondIsSelected = nil
             appliedDiamondIsMergePreview = nil
+            appliedLiveVisualKind = nil
         }
 
         /// Grows the line-layer pool to `count` layers, styling each new one.
@@ -3914,6 +3976,7 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             showsEndDiamond: Bool,
             diamondIsSelected: Bool,
             diamondIsMergePreview: Bool,
+            liveVisualKind: SubtitleTimelineLivePresentationPacket.VisualKind,
             configurationGeneration: Int,
             textLayoutGeneration: Int
         ) {
@@ -3949,6 +4012,9 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                 || appliedShowsEndDiamond != showsEndDiamond
                 || appliedDiamondIsSelected != diamondIsSelected
                 || appliedDiamondIsMergePreview != diamondIsMergePreview
+                || appliedLiveVisualKind != liveVisualKind
+            let diamondSelectionChanged =
+                appliedDiamondIsSelected != diamondIsSelected
             if let previousRect,
                previousRect == rect,
                appliedTextLayoutGeneration == textLayoutGeneration,
@@ -3970,6 +4036,14 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             appliedShowsEndDiamond = showsEndDiamond
             appliedDiamondIsSelected = diamondIsSelected
             appliedDiamondIsMergePreview = diamondIsMergePreview
+            appliedLiveVisualKind = liveVisualKind
+            if diamondSelectionChanged {
+                // Adjacent nodes both carry the same attached seam for gesture
+                // parity. Give the selected node deterministic visual priority
+                // so its red end pair cannot be covered by the following
+                // segment's idle start pair.
+                rootLayer.zPosition = diamondIsSelected ? 20 : 0
+            }
             if wasHidden {
                 rootLayer.isHidden = false
             }
@@ -4046,6 +4120,11 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                     && showsBoundaryHandlesAtCurrentZoom,
                 isSelected: diamondIsSelected,
                 isMergePreview: diamondIsMergePreview,
+                rect: rect,
+                config: config
+            )
+            applyLivePreviewChrome(
+                kind: liveVisualKind,
                 rect: rect,
                 config: config
             )
@@ -4196,6 +4275,66 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                 x: rect.width,
                 y: rect.height
             )
+        }
+
+        private func applyLivePreviewChrome(
+            kind: SubtitleTimelineLivePresentationPacket.VisualKind,
+            rect: CGRect,
+            config: TimelineSegmentSurfaceLayerConfig
+        ) {
+            let isVisible = kind != .none && !isGap
+            livePreviewOutlineLayer.isHidden = !isVisible
+            livePreviewStartBoundaryLayer.isHidden = !isVisible
+            livePreviewEndBoundaryLayer.isHidden = !isVisible
+            guard isVisible else { return }
+
+            let color = config.liveEditPreviewColor.cgColor
+            let localBounds = CGRect(origin: .zero, size: rect.size)
+            livePreviewOutlineLayer.path = CGPath(
+                rect: localBounds.insetBy(dx: 1, dy: 1),
+                transform: nil
+            )
+            livePreviewOutlineLayer.strokeColor = color
+            livePreviewOutlineLayer.lineWidth = kind == .boundaryTrim ? 2.3 : 2
+            livePreviewOutlineLayer.lineDashPattern = kind == .boundaryTrim
+                ? [4, 3]
+                : nil
+
+            let startPath = CGMutablePath()
+            startPath.move(to: CGPoint(x: 0.5, y: -4))
+            startPath.addLine(to: CGPoint(x: 0.5, y: rect.height + 4))
+            livePreviewStartBoundaryLayer.path = startPath
+            let endPath = CGMutablePath()
+            let endX = max(0.5, rect.width - 0.5)
+            endPath.move(to: CGPoint(x: endX, y: -4))
+            endPath.addLine(to: CGPoint(x: endX, y: rect.height + 4))
+            livePreviewEndBoundaryLayer.path = endPath
+            for boundaryLayer in [
+                livePreviewStartBoundaryLayer,
+                livePreviewEndBoundaryLayer
+            ] {
+                boundaryLayer.strokeColor = color
+                boundaryLayer.lineWidth = kind == .boundaryTrim ? 2.3 : 2
+                boundaryLayer.lineDashPattern = kind == .boundaryTrim
+                    ? [4, 3]
+                    : nil
+            }
+
+            if kind == .segmentMove {
+                livePreviewOutlineLayer.shadowColor = UIColor.black.cgColor
+                livePreviewOutlineLayer.shadowOpacity = 0.58
+                livePreviewOutlineLayer.shadowRadius = 6
+                livePreviewOutlineLayer.shadowOffset = CGSize(width: 0, height: 4)
+                // The outline moves on every input sample. Pinning the shadow
+                // geometry avoids Core Animation deriving an alpha mask at the
+                // 240-Hz interaction cadence.
+                livePreviewOutlineLayer.shadowPath = livePreviewOutlineLayer.path
+            } else {
+                livePreviewOutlineLayer.shadowOpacity = 0
+                livePreviewOutlineLayer.shadowRadius = 0
+                livePreviewOutlineLayer.shadowOffset = .zero
+                livePreviewOutlineLayer.shadowPath = nil
+            }
         }
 
         private func applyHighlight(
@@ -4495,7 +4634,9 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         StaleSnapshotDiagnosticKey?
     private var visibilityOrderedSegments: [TimelineSnapshot.Segment] = []
     private var segmentIndexByID: [UUID: Int] = [:]
-    private var livePreviewSegmentIndices: [Int] = []
+    private var livePreviewSegmentIndices: Set<Int> = []
+    private var livePreviewVisualKind:
+        SubtitleTimelineLivePresentationPacket.VisualKind = .none
     private var liveMergePreviewSegmentIDs: Set<UUID> = []
     private var liveMergePreviewOverridesConfig = false
     private var lastLivePresentationGeneration: UInt64 = 0
@@ -4604,6 +4745,37 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
 
     var lastLivePresentationGenerationForTesting: UInt64 {
         lastLivePresentationGeneration
+    }
+
+    func livePreviewNodeCountForTesting(
+        kind: SubtitleTimelineLivePresentationPacket.VisualKind
+    ) -> Int {
+        visibleNodes.reduce(into: 0) { count, node in
+            if node.livePreviewVisualKindForTesting == kind {
+                count += 1
+            }
+        }
+    }
+
+    func diamondSelectionStateForTesting(
+        segmentID: UUID
+    ) -> (
+        isSelected: Bool,
+        zPosition: CGFloat,
+        visibleDiamondCount: Int
+    )? {
+        nodesBySegmentID[segmentID]?.diamondSelectionStateForTesting
+    }
+
+    func livePreviewStyleForTesting(
+        segmentID: UUID
+    ) -> (
+        kind: SubtitleTimelineLivePresentationPacket.VisualKind,
+        dashPattern: [Double],
+        shadowOpacity: Float,
+        hasPinnedShadowPath: Bool
+    )? {
+        nodesBySegmentID[segmentID]?.livePreviewStyleForTesting
     }
 
     func frameRangeForTesting(segmentID: UUID) -> SubtitleBoundaryFrameRange? {
@@ -4749,6 +4921,7 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             segmentIndexByID[segment.id] = index
         }
         livePreviewSegmentIndices.removeAll(keepingCapacity: true)
+        livePreviewVisualKind = .none
         var runs: [ClosedRange<Int>] = []
         runs.reserveCapacity(visibilityOrderedSegments.count)
         for segment in visibilityOrderedSegments where !segment.isGap {
@@ -5071,8 +5244,9 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                 startFrame: range.startFrame,
                 endFrame: range.endFrame
             )
-            livePreviewSegmentIndices.append(index)
+            livePreviewSegmentIndices.insert(index)
         }
+        livePreviewVisualKind = packet.visualKind
         liveMergePreviewSegmentIDs = packet.mergePreviewSegmentIDs
         liveMergePreviewOverridesConfig = true
         lastLivePresentationGeneration = packet.generation
@@ -5101,6 +5275,7 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             )
         }
         livePreviewSegmentIndices.removeAll(keepingCapacity: true)
+        livePreviewVisualKind = .none
     }
 
     func applyCommittedSubtitlePresentation(
@@ -5127,6 +5302,7 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         // handoff; adopting the new snapshot below either rebuilds the exact
         // canonical columns or confirms the same terminal geometry in place.
         livePreviewSegmentIndices.removeAll(keepingCapacity: true)
+        livePreviewVisualKind = .none
         liveMergePreviewSegmentIDs = []
         liveMergePreviewOverridesConfig = false
         lastCommittedSubtitleSnapshot = packet.snapshot
@@ -5555,6 +5731,10 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                         segment.id == config.selectedSegmentID,
                     diamondIsMergePreview:
                         effectiveMergePreviewSegmentIDs.contains(segment.id),
+                    liveVisualKind:
+                        livePreviewSegmentIndices.contains(index)
+                            ? livePreviewVisualKind
+                            : .none,
                     configurationGeneration: configurationGeneration,
                     textLayoutGeneration: textLayoutGeneration
                 )

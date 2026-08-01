@@ -51,6 +51,7 @@ struct TimelineTrackpadView: View {
     @State private var lastNotifiedFocusCommandFrame: Int?
     @State private var panGlobalCanvasAnchor: (frame: Int, x: CGFloat)?
     @State private var playheadDetailDragAnchor: (frame: Int, x: CGFloat)?
+    @State private var trackpadPinchAnchor: (projectFrame: Int, baseScale: Double)?
     @State private var playheadDragFrameJitterFilter = PlayheadDragFrameJitterFilter.immediateResponse()
     @State private var automationTwoFingerSliceReplayToken = 0
     @State private var shuttleController = TrackpadShuttleController()
@@ -533,12 +534,20 @@ struct TimelineTrackpadView: View {
 
     private func beginPinch() {
         let baseScale = zoomState.scale
+        let projectFrame = FrameClockSync.clampedFrame(
+            videoState.currentFrame,
+            totalFrames: max(totalFrames, 1)
+        )
+        trackpadPinchAnchor = (
+            projectFrame: projectFrame,
+            baseScale: baseScale
+        )
         viewportState.releasePlaybackFollow()
         zoomState.beginPinch()
         TimelinePinchSurfaceCoordinator.shared.begin(
             sourceRole: "timeline_trackpad",
             isPlaying: isPlaying,
-            projectFrame: videoState.currentFrame,
+            projectFrame: projectFrame,
             baseScale: baseScale
         )
     }
@@ -548,10 +557,18 @@ struct TimelineTrackpadView: View {
             magnification: magnification,
             sensitivity: Self.trackpadDetailedPinchSensitivity
         )
+        let anchor = trackpadPinchAnchor ?? (
+            projectFrame: videoState.currentFrame,
+            baseScale: zoomState.scale
+        )
         TimelinePinchSurfaceCoordinator.shared.update(
             sourceRole: "timeline_trackpad",
-            scaleX: pinchScaleX(for: previewScale, layout: layout),
-            projectFrame: videoState.currentFrame
+            scaleX: pinchScaleX(
+                for: previewScale,
+                baseScale: anchor.baseScale,
+                layout: layout
+            ),
+            projectFrame: anchor.projectFrame
         )
     }
 
@@ -561,10 +578,18 @@ struct TimelineTrackpadView: View {
             fitThreshold: Self.trackpadFitPinchThreshold,
             sensitivity: Self.trackpadDetailedPinchSensitivity
         )
+        let anchor = trackpadPinchAnchor ?? (
+            projectFrame: videoState.currentFrame,
+            baseScale: zoomState.scale
+        )
         TimelinePinchSurfaceCoordinator.shared.finish(
             sourceRole: "timeline_trackpad",
-            scaleX: pinchScaleX(for: targetScale, layout: layout),
-            projectFrame: videoState.currentFrame,
+            scaleX: pinchScaleX(
+                for: targetScale,
+                baseScale: anchor.baseScale,
+                layout: layout
+            ),
+            projectFrame: anchor.projectFrame,
             targetScale: targetScale
         )
         zoomState.endDetailedPinch(
@@ -573,10 +598,12 @@ struct TimelineTrackpadView: View {
             sensitivity: Self.trackpadDetailedPinchSensitivity
         )
         alignViewportToPlayhead(layout: layout)
+        trackpadPinchAnchor = nil
     }
 
     private func pinchScaleX(
         for targetScale: Double,
+        baseScale: Double,
         layout: TimelineViewportLayout
     ) -> CGFloat {
         let targetContentWidth = TimelineZoomState.contentWidth(
@@ -584,7 +611,7 @@ struct TimelineTrackpadView: View {
             fitting: layout.viewportWidth
         )
         let committedBaseContentWidth = TimelineZoomState.contentWidth(
-            forScale: zoomState.scale,
+            forScale: baseScale,
             fitting: layout.viewportWidth
         )
         // IMPORTANT!! `layout.contentWidth` may still be materializing the

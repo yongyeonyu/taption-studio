@@ -537,6 +537,7 @@ struct DiamondHandleView: View {
     let onTouchBegan: () -> Void
     let onTouchEnded: () -> Void
     let onBeginDrag: () -> Void
+    let onSelectSegment: () -> Void
     let onDragChanged: (Int) -> Void
     let onDragEnded: (Int) -> Void
     @State private var dragTouchOffsetX: CGFloat?
@@ -639,7 +640,12 @@ struct DiamondHandleView: View {
                         dragTouchOffsetSource = "start_location"
                     }
                     beginTouchFeedback()
+                    // Establish the paired-boundary session first, then select
+                    // its segment synchronously. This preserves an active text
+                    // editor while letting an idle neighbour diamond become the
+                    // active red handle without waiting for a later gesture.
                     onBeginDrag()
+                    onSelectSegment()
                 }
                 let targetFrame = targetFrame(locationX: value.location.x)
                 lastAcceptedTargetFrame = targetFrame

@@ -316,6 +316,43 @@ struct TrackpadShuttleAndFrameDetentTests {
         }
     }
 
+    @Test func mainPlaybackTransportMirrorsShuttleGuideOnItsOpenSide() throws {
+        let shared = try Self.sourceText(
+            "Taption/UI/Common/SharedEditorBottomMenuViews.swift"
+        )
+        let pad = try Self.sourceText(
+            "Taption/UI/Release/Pad/PadBottomMenuBarView.swift"
+        )
+        let phone = try Self.sourceText(
+            "Taption/UI/Release/Phone/PhoneBottomMenuBarView.swift"
+        )
+
+        #expect(shared.contains("private struct PlaybackShuttleSpeedGuideView"))
+        #expect(shared.contains("TrackpadShuttleGesturePolicy.speedSteps.enumerated()"))
+        #expect(shared.contains("if knobModeStore.isShuttling"))
+        #expect(shared.contains("shuttleGuidePlacement?.alignment"))
+        #expect(pad.contains("shuttleGuidePlacement: isAtTop ? .below : .above"))
+        #expect(phone.contains("shuttleGuidePlacement: usesTopPlaybackLane ? .below : .above"))
+    }
+
+    @Test func pinchRemainderCannotBecomeAPlayheadDragAndAnchorIsLatched() throws {
+        let surface = try Self.sourceText(
+            "Taption/UI/Release/TimelineTrackpadTouchSurface.swift"
+        )
+        let trackpad = try Self.sourceText(
+            "Taption/UI/Release/TimelineTrackpadView.swift"
+        )
+
+        #expect(surface.contains("suppressesMultitouchRemainderUntilAllTouchesLift"))
+        #expect(surface.contains("terminalMode == .pinch || terminalMode == .twoFingerSlice"))
+        #expect(surface.contains("logTouchMode(\"multitouch_remainder_suppressed\""))
+        #expect(surface.contains("guard suppressedTouchSequence == .none,\n              !suppressesMultitouchRemainderUntilAllTouchesLift"))
+        #expect(trackpad.contains("@State private var trackpadPinchAnchor"))
+        #expect(trackpad.contains("projectFrame: anchor.projectFrame"))
+        #expect(trackpad.contains("baseScale: anchor.baseScale"))
+        #expect(trackpad.contains("trackpadPinchAnchor = nil"))
+    }
+
     @Test func everyStepBoundaryIsExactlyOneDetent() {
         let deadZone = TrackpadShuttleGesturePolicy.engagementDeadZone
         let band = TrackpadShuttleGesturePolicy.stepBandWidth
