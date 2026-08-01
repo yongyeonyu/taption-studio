@@ -341,12 +341,7 @@ struct SegmentTimelineBlockView: View, Equatable {
                     }
                     timelineTextBody(segment: segment, edgeInset: blockEdgeInset)
                 }
-                .highPriorityGesture(segmentSurfacePanGesture, including: allowsSurfacePan && !isTextEditing ? .all : .none)
                 .simultaneousGesture(segmentBodyGesture, including: isTextEditing ? .none : .all)
-                .simultaneousGesture(
-                    segmentLongPressMergeGesture,
-                    including: SubtitleSegmentLongPressMergeGesturePolicy.isEnabled && allowsLongPressMerge && !isTextEditing ? .all : .none
-                )
                 .overlay(segmentChromeOverlay)
                 .contentShape(Rectangle())
                 .accessibilityElement(children: .contain)
@@ -363,6 +358,11 @@ struct SegmentTimelineBlockView: View, Equatable {
                 .simultaneousGesture(segmentDoubleTapEditingGesture, including: isTextEditing ? .none : .all)
                 .overlay {
                     if !isInteractionLocked && !isTextEditing {
+                        // IMPORTANT: this recognizer is the sole real-subtitle
+                        // long-press/move and pan-arbitration owner. Do not also
+                        // mount the legacy SwiftUI long-press or surface-pan
+                        // gestures: they bypass UIKit's failure requirements
+                        // and can finish/cancel one physical release twice.
                         TimelineSegmentTapRecognizerOverlay(
                             onSingleTap: { xLocation in
                                 // 삭제 금지: 더블클릭과 싱글클릭 간섭 방지를 위해 UIKit recognizer 사용

@@ -192,6 +192,69 @@ struct ContentViewModelSourceSubtitleStructureTests {
     }
 
     @Test
+    func attachedLeadingBoundaryReleasePublishesOnlyCanonicalSourceProjection() throws {
+        // Physical build 700 regression: moving the start of a subtitle that
+        // was attached to its predecessor creates the silence row in the
+        // derived timeline, not in the source-backed `subtitles` array. The
+        // release must still suppress the transient pre-write-back revision;
+        // otherwise the retained lane receives rN and rN+1 for one finger-up
+        // and the settled redraw can wait for the next input transaction.
+        let first = NLESourceSubtitleEntry(
+            startFrame: 0,
+            endFrame: 30,
+            text: "첫 번째",
+            origin: .importedFile
+        )
+        let second = NLESourceSubtitleEntry(
+            startFrame: 30,
+            endFrame: 60,
+            text: "두 번째",
+            origin: .importedFile
+        )
+        let model = try Self.makeModel(
+            clips: [Self.clip(timeline: 0..<120, source: 0..<120)],
+            entries: [first, second]
+        )
+        // A real edited project carries persistent, non-contiguous row
+        // indices. The transient drag result preserves them, while the source
+        // projection deliberately rebuilds contiguous presentation indices;
+        // that difference is what made build 700 emit two revisions.
+        model.subtitles[0] = model.subtitles[0].updatingIndex(10)
+        model.subtitles[1] = model.subtitles[1].updatingIndex(20)
+        let probe = CommittedPresentationProbe()
+        model.committedSubtitlePresentationCoordinator.register(probe)
+
+        model.beginSubtitleBoundaryDrag(
+            segmentID: second.id,
+            edge: .start,
+            behavior: .singleEdge
+        )
+        model.finishSubtitleBoundaryDrag(
+            segmentID: second.id,
+            edge: .start,
+            behavior: .singleEdge,
+            targetFrame: 45
+        )
+
+        #expect(probe.packets.count == 1)
+        let canonicalPacket = try #require(probe.packets.last)
+        #expect(
+            canonicalPacket.snapshot.segments.first(where: { $0.id == second.id })?
+                .startFrame == 45
+        )
+        #expect(
+            canonicalPacket.snapshot.segments.contains {
+                $0.isGap && $0.startFrame == 30 && $0.endFrame == 45
+            }
+        )
+        #expect(
+            Self.frameRange(
+                of: try #require(model.subtitles.first { $0.id == second.id })
+            ) == 45..<60
+        )
+    }
+
+    @Test
     func textEditSurvivesTrimAndReextend() throws {
         let entry = NLESourceSubtitleEntry(
             startFrame: 100,

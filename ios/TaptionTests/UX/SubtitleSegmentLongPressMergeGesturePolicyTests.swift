@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import Taption
 
@@ -22,5 +23,40 @@ struct SubtitleSegmentLongPressMergeGesturePolicyTests {
         #expect(SubtitleSegmentLongPressMergeGesturePolicy.target(for: -23.9) == nil)
         #expect(SubtitleSegmentLongPressMergeGesturePolicy.target(for: 0) == nil)
         #expect(SubtitleSegmentLongPressMergeGesturePolicy.target(for: 23.9) == nil)
+    }
+
+    @Test func subtitleBodyHasOneLongPressMoveOwner() throws {
+        let testFileURL = URL(fileURLWithPath: #filePath)
+        let iosRoot = testFileURL
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let source = try String(
+            contentsOf: iosRoot.appendingPathComponent(
+                "Taption/UI/Release/SegmentTimelineBlockView.swift"
+            ),
+            encoding: .utf8
+        )
+        let realSegmentStart = try #require(
+            source.range(of: "} else {\n                let segment = block.segment")
+        )
+        let realSegmentEnd = try #require(
+            source[realSegmentStart.upperBound...].range(
+                of: ".offset(x: bodyMoveVisualOffsetX)"
+            )
+        )
+        let realSegmentBody = String(
+            source[realSegmentStart.lowerBound..<realSegmentEnd.upperBound]
+        )
+
+        // UIKit owns tap/double-tap/hold/pan arbitration for a real subtitle
+        // block. Mounting the legacy SwiftUI long press on the same block can
+        // deliver two finish/cancel callbacks for one physical release.
+        #expect(realSegmentBody.contains("TimelineSegmentTapRecognizerOverlay("))
+        #expect(!realSegmentBody.contains("segmentLongPressMergeGesture"))
+        // Its UIKit pan explicitly waits for the long press to fail. A second
+        // SwiftUI surface-pan recognizer bypasses that arbitration and can pan
+        // the timeline while the subtitle is being moved.
+        #expect(!realSegmentBody.contains("segmentSurfacePanGesture"))
     }
 }

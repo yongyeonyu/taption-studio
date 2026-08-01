@@ -328,21 +328,11 @@ extension EditorCanvasView {
         // toggle can hit, so the notification-only hardware-keyboard
         // presumption is examined here rather than inside one branch.
         reconcileHardwareKeyboardPresumptionIfExpired(source: source)
-        // During row virtualization/focus transfer the canonical session can
-        // be nil for one SwiftUI turn while a live text view or retention
-        // route still renders the editing UI. Resolving from `editorMode`
-        // alone then misclassified a second pencil tap as ENTER, producing the
-        // owner's "keyboard hid but editing chrome remained" loop. Any live
-        // text-input route is an exit context; residual post-exit retention is
-        // explicitly excluded by this helper.
-        let hasCanonicalEditingSession = editorMode.activeEditingSession != nil
-        let hasLiveEditingContext =
-            source == "keyboard_f2"
-                ? hasCanonicalEditingSession
-                : isEditingOrRetainingKeyboard(editorUIMode: nil)
-                    || hasCanonicalEditingSession
-        let pencilAction: EditorInputScene.PencilAction =
-            hasLiveEditingContext ? .exitEditing : editorInputScene.pencilAction
+        // The canonical editor session owns the pencil meaning. A detached or
+        // stale text-input registration is responder cleanup state, not edit
+        // mode; letting it override this scene consumes the first pencil tap as
+        // an exit even though there is no session to exit.
+        let pencilAction = editorInputScene.pencilAction
         switch pencilAction {
         case .exitEditing:
             // Owner (07-18): pencil re-tap is a terminal editing exit, exactly

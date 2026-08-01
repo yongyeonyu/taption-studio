@@ -187,7 +187,7 @@ struct SubtitleBoundaryArrowHandleView: View {
                         value: value,
                         extraFields: [
                             "begin_drag_before_touch_select": .bool(skipsTouchSelectForKeyboardPreservation),
-                            "skipped_touch_select_for_keyboard_preservation": .bool(skipsTouchSelectForKeyboardPreservation),
+                            "deferred_touch_select_for_keyboard_preservation": .bool(skipsTouchSelectForKeyboardPreservation),
                             "touch_select_was_already_sent": .bool(didSelectByTouch),
                             "route_order": .string(
                                 skipsTouchSelectForKeyboardPreservation
@@ -211,6 +211,15 @@ struct SubtitleBoundaryArrowHandleView: View {
                     }
                     beginTouchFeedback()
                     onBeginDrag(localIsMovingMode ? .singleEdgeMove : .singleEdge)
+                    // Edit mode begins its boundary-preservation session before
+                    // changing selection so a different segment's arrow can
+                    // become the active target without dropping the keyboard.
+                    // Selection is still synchronous and precedes the first
+                    // trim/whole-move preview below.
+                    if skipsTouchSelectForKeyboardPreservation && !didSelectByTouch {
+                        didSelectByTouch = true
+                        onSelectSegment()
+                    }
                     
                     let workItem = DispatchWorkItem {
                         guard allowsMovingMode else { return }

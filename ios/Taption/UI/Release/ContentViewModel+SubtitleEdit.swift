@@ -293,6 +293,12 @@ extension ContentViewModel {
         // let the history entry carry the overlay snapshots so undo restores
         // the overlay (not just the splice). Legacy projects: no-op nil.
         let overlayCommit = applySourceSubtitleWriteBackIfNeeded(before: before)
+        // A source-backed boundary release deliberately withholds its direct
+        // drag array until the synchronous write-back above has had a chance
+        // to publish the canonical projection. If that projection is value-
+        // identical, `subtitles.didSet` does not run a second time, so flush
+        // the already post-cache packet here before history work continues.
+        flushDeferredSourceSubtitlePresentationIfNeeded()
         syncWhisperProgressiveProtectedRanges(afterUserEditFrom: before)
         subtitleEditHistory.registerChange(
             before: before,

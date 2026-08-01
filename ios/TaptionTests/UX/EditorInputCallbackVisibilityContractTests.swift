@@ -32,6 +32,24 @@ struct EditorInputCallbackVisibilityContractTests {
         #expect(!body.contains("handleEditModeTogglePressed(source: source)"))
     }
 
+    @Test func pencilEntryUsesTheCanonicalEditingScene() throws {
+        let source = try sourceFile(
+            "Taption/UI/Release/EditMode/EditorCanvasView+SubtitleEditorEditMode.swift"
+        )
+        let body = try sourceSlice(
+            source,
+            from: "func handleEditModeTogglePressed(source: String)",
+            to: "func dismissActiveSubtitleEditor()"
+        )
+
+        // A detached or stale text-input registration is not an editing
+        // session. Letting it override `editorInputScene` consumes the first
+        // pencil tap as a no-op exit and makes edit mode appear unreachable.
+        #expect(body.contains("let pencilAction = editorInputScene.pencilAction"))
+        #expect(!body.contains("isEditingOrRetainingKeyboard(editorUIMode: nil)"))
+        #expect(!body.contains("hasLiveEditingContext"))
+    }
+
     @Test func boundaryJumpDefersResponderOnlyAfterLogicalPublication() throws {
         let source = try sourceFile(
             "Taption/UI/Release/Landscape/EditMode/EditorCanvasView+LandscapeEditingFrames.swift"

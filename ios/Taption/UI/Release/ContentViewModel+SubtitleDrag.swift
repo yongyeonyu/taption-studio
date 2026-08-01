@@ -298,7 +298,6 @@ extension ContentViewModel {
         defersNextTransientSourceSubtitlePresentation =
             usesSourceSubtitleStructure
             && latestSourceSubtitleProjection != nil
-            && rows.contains(where: \.isGap)
         subtitles = preservingSubtitlePersistentIndices(rows, basedOn: before)
         registerSubtitleEdit(before: before)
         statusMessage = AppUIStrings.segmentBoundaryAdjustedMessage

@@ -716,6 +716,37 @@ struct SubtitleSegmentArrowVisibilityPolicyTests {
         #expect(handleSource.contains("onBeginDrag(localIsMovingMode ? .singleEdgeMove : .singleEdge)"))
     }
 
+    @Test func editingArrowSelectsItsSegmentBeforeTheFirstPreviewUpdate() throws {
+        // Edit-mode arrows begin the drag first so the active text responder is
+        // retained, but they must still select an unhighlighted segment in the
+        // same input callback before either boundary trim or whole-segment move
+        // receives its first preview sample.
+        let source = try sourceText("Taption/UI/Release/TimelineDiamondHandleView.swift")
+        let dragStart = try #require(source.range(of: "private var dragGesture: some Gesture"))
+        let dragEnd = try #require(
+            source[dragStart.upperBound...].range(
+                of: "private func dragSampleContinuity"
+            )
+        )
+        let body = String(source[dragStart.lowerBound..<dragEnd.lowerBound])
+        let begin = try #require(
+            body.range(
+                of: "onBeginDrag(localIsMovingMode ? .singleEdgeMove : .singleEdge)"
+            )
+        )
+        let deferredSelection = try #require(
+            body.range(
+                of: "if skipsTouchSelectForKeyboardPreservation && !didSelectByTouch"
+            )
+        )
+        let moveModeArm = try #require(body.range(of: "let workItem = DispatchWorkItem"))
+        let preview = try #require(body.range(of: "onDragChanged(targetFrame, behavior)"))
+
+        #expect(begin.lowerBound < deferredSelection.lowerBound)
+        #expect(deferredSelection.lowerBound < moveModeArm.lowerBound)
+        #expect(deferredSelection.lowerBound < preview.lowerBound)
+    }
+
     // MARK: - Micro-segment boundary drag (owner 2026-07-29, rule 5)
 
     /// The reported cue, rebuilt on the frame grid: 0.1s is exactly the
