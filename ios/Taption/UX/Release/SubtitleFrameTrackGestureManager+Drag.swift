@@ -749,6 +749,7 @@ extension SubtitleFrameTrackGestureManager {
         fields["result"] = .string(releaseProposal == nil ? "finish_requested" : "merge_popup_requested")
         AutomationLogger.shared.log("subtitle_boundary_drag_release_resolved", fields: fields)
         if let proposal = releaseProposal {
+            let protectedPopupDelta = subtitleSegmentUXController.latestDelta
             let overwriteBoundaryFrames =
                 activeOverwriteSweepResolution?.crossedBoundaryFrames ?? []
             let sourceGhostFrameRanges: [UUID: SubtitleBoundaryFrameRange] =
@@ -781,10 +782,10 @@ extension SubtitleFrameTrackGestureManager {
                     proposal.coveredSegmentIDs + [proposal.draggedSegmentID]
                 ),
                 sharpSegmentIDs:
-                    subtitleSegmentUXController.latestDelta?.sharpSegmentIDs
+                    protectedPopupDelta?.sharpSegmentIDs
                     ?? [proposal.draggedSegmentID],
                 dimmedSegmentIDs:
-                    subtitleSegmentUXController.latestDelta?.dimmedSegmentIDs
+                    protectedPopupDelta?.dimmedSegmentIDs
                     ?? Set(proposal.coveredSegmentIDs)
             )
             if let overwriteCommitPlan {

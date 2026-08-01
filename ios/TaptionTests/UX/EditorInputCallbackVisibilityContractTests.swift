@@ -107,12 +107,20 @@ struct EditorInputCallbackVisibilityContractTests {
             to: "private func handleLongPress()"
         )
         #expect(transportButton.contains("var onContactBegan: (() -> Void)? = nil"))
-        #expect(transportButton.contains("diagnosticContactLifecycleIsActive"))
+        #expect(transportButton.contains("pressLifecycleIsActive"))
+        #expect(
+            transportButton.components(
+                separatedBy: "DragGesture(minimumDistance: 0)"
+            ).count == 2
+        )
         try expect(
-            ".disabled(!isEnabled && longPressToggle == nil)",
-            before: "onContactBegan?()",
+            "onContactBegan?()",
+            before: "guard firesActionOnTouchDown, isEnabled else { return }",
             in: transportButton
         )
+        #expect(transportButton.contains(
+            ".disabled(!isEnabled && longPressToggle == nil)"
+        ))
 
         let diagnostics = try sourceSlice(
             transportSource,
@@ -222,12 +230,12 @@ struct EditorInputCallbackVisibilityContractTests {
         for result in [
             "blocked_zoom",
             "no_target",
-            "stale_scene",
             "target_creation_failed"
         ] {
             #expect(body.contains(#""entry_result": .string("\#(result)")"#))
         }
         #expect(body.contains(#"result = "entered_focus_pending""#))
+        #expect(body.contains(#"result = "stale_scene""#))
         #expect(body.contains(#"result = "focus_failed""#))
     }
 

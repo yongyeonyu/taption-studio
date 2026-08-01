@@ -3156,6 +3156,7 @@ struct TimelineSegmentSurfaceLayerConfig: Equatable {
     let liveEditPreviewColor: UIColor
     let diamondShadowsEnabled: Bool
     let diamondShadowOpacityMultiplier: Double
+    let sourceName: String
     let selectedSegmentID: UUID?
     let mergePreviewSegmentIDs: Set<UUID>
 
@@ -3189,6 +3190,7 @@ struct TimelineSegmentSurfaceLayerConfig: Equatable {
         liveEditPreviewColor: UIColor = .systemRed,
         diamondShadowsEnabled: Bool = true,
         diamondShadowOpacityMultiplier: Double = 1,
+        sourceName: String = "",
         selectedSegmentID: UUID? = nil,
         mergePreviewSegmentIDs: Set<UUID> = []
     ) {
@@ -3219,6 +3221,7 @@ struct TimelineSegmentSurfaceLayerConfig: Equatable {
         self.liveEditPreviewColor = liveEditPreviewColor
         self.diamondShadowsEnabled = diamondShadowsEnabled
         self.diamondShadowOpacityMultiplier = diamondShadowOpacityMultiplier
+        self.sourceName = sourceName
         self.selectedSegmentID = selectedSegmentID
         self.mergePreviewSegmentIDs = mergePreviewSegmentIDs
     }
@@ -3573,6 +3576,7 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         private var appliedDiamondIsMergePreview: Bool?
         private var appliedLiveVisualKind:
             SubtitleTimelineLivePresentationPacket.VisualKind?
+        private var appliedLiveMoveStyle = false
         /// Body/text emphasis is live interaction state, independent from
         /// geometry, arrow and handle chrome. Keeping it on the retained node
         /// lets overwrite sweeps dim only crossed canonical captions.
@@ -3730,6 +3734,19 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                 bodyOutline: bodyOutlineLayer.opacity,
                 text: textLayer.opacity
             )
+        }
+
+        var usesExclusiveReorderPresentationForTesting: Bool {
+            guard appliedLiveMoveStyle,
+                  let backgroundColor = rootLayer.backgroundColor,
+                  let outlineColor = bodyOutlineLayer.strokeColor,
+                  let foregroundColor = textLayer.foregroundColor else {
+                return false
+            }
+            return UIColor(cgColor: backgroundColor).isEqual(UIColor.black)
+                && UIColor(cgColor: outlineColor).isEqual(UIColor.white)
+                && UIColor(cgColor: foregroundColor).isEqual(UIColor.white)
+                && fixedArrowNodeCount == 0
         }
 
         var visibleWidthForTesting: CGFloat {
@@ -3951,6 +3968,7 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             appliedDiamondIsSelected = nil
             appliedDiamondIsMergePreview = nil
             appliedLiveVisualKind = nil
+            appliedLiveMoveStyle = false
         }
 
         /// Grows the line-layer pool to `count` layers, styling each new one.
@@ -3978,7 +3996,9 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                 let layer = lineLayer(at: index)
                 layer.font = lineTextStyle.font
                 layer.fontSize = lineTextStyle.fontSize
-                layer.foregroundColor = lineTextStyle.foregroundColor
+                layer.foregroundColor = appliedLiveMoveStyle
+                    ? UIColor.white.cgColor
+                    : lineTextStyle.foregroundColor
                 layer.contentsScale = lineTextStyle.contentsScale
                 layer.alignmentMode = lineTextStyle.alignment
                 layer.opacity = bodyContentOpacity
@@ -4014,6 +4034,7 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             diamondIsSelected: Bool,
             diamondIsMergePreview: Bool,
             liveVisualKind: SubtitleTimelineLivePresentationPacket.VisualKind,
+            isLiveMoveSegment: Bool = false,
             bodyContentOpacity: Float,
             configurationGeneration: Int,
             textLayoutGeneration: Int
@@ -4024,7 +4045,8 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                 isHighlighted,
                 config: config,
                 configurationGeneration: configurationGeneration,
-                bodyContentOpacity: bodyContentOpacity
+                bodyContentOpacity: bodyContentOpacity,
+                liveMoveStyle: isLiveMoveSegment
             )
             let scale = max(1, config.displayScale)
             let rect = SegmentTimelineStaticFillRectPolicy.pixelAlignedRect(
@@ -4363,7 +4385,7 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             diamondIsSelected: Bool,
             liveVisualKind: SubtitleTimelineLivePresentationPacket.VisualKind
         ) -> CGFloat {
-            if liveVisualKind == .segmentMove {
+            if liveVisualKind.isWholeSegmentMove {
                 return SubtitleSegmentVisualContract.movingSegmentZ
             }
             // Selected bodies remain below the host-level active-handle chrome.
@@ -4418,7 +4440,7 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                     : nil
             }
 
-            if kind == .segmentMove {
+            if kind.isWholeSegmentMove {
                 livePreviewOutlineLayer.shadowColor = UIColor.black.cgColor
                 livePreviewOutlineLayer.shadowOpacity =
                     SubtitleSegmentVisualContract.segmentMoveShadowOpacity
@@ -4440,36 +4462,43 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             _ highlighted: Bool,
             config: TimelineSegmentSurfaceLayerConfig,
             configurationGeneration: Int,
-            bodyContentOpacity: Float
+            bodyContentOpacity: Float,
+            liveMoveStyle: Bool = false
         ) {
             guard highlighted != isHighlighted
                     || highlightConfigurationGeneration
                         != configurationGeneration
-                    || appliedBodyContentOpacity != bodyContentOpacity else {
+                    || appliedBodyContentOpacity != bodyContentOpacity
+                    || appliedLiveMoveStyle != liveMoveStyle else {
                 return
             }
             isHighlighted = highlighted
             highlightConfigurationGeneration = configurationGeneration
+            appliedLiveMoveStyle = liveMoveStyle
             let clampedBodyContentOpacity = max(
                 0,
                 min(SubtitleSegmentVisualContract.sharpSegmentOpacity, bodyContentOpacity)
             )
             appliedBodyContentOpacity = clampedBodyContentOpacity
-            let fillColor = (
+            let fillColor = if liveMoveStyle && !isGap {
+                UIColor.black
+            } else {
                 isGap
                     ? config.gapFillColor
                     : (highlighted
                         ? config.selectedFillColor
                         : config.subtitleFillColor)
-            )
+            }
             rootLayer.backgroundColor = fillColor.withAlphaComponent(
                 fillColor.cgColor.alpha * CGFloat(clampedBodyContentOpacity)
             ).cgColor
-            let strokeColor = (
+            let strokeColor = if liveMoveStyle && !isGap {
+                UIColor.white
+            } else {
                 highlighted
                     ? config.selectedStrokeColor
                     : config.inactiveStrokeColor
-            )
+            }
             rootLayer.borderColor = strokeColor.withAlphaComponent(
                 strokeColor.cgColor.alpha * CGFloat(clampedBodyContentOpacity)
             ).cgColor
@@ -4480,6 +4509,7 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             for index in 0...overflowLineLayers.count {
                 lineLayer(at: index).opacity = clampedBodyContentOpacity
             }
+            applyLineTextStyle()
         }
 
         func hide() {
@@ -4757,6 +4787,9 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         SubtitleTimelineLivePresentationPacket.VisualKind = .none
     private var liveSelectedSegmentID: UUID?
     private var liveSelectedSegmentOverridesConfig = false
+    private var visualTransactionSelectedSegmentID: UUID?
+    private var visualTransactionOverridesConfig = false
+    private var activeSubtitleVisualTransactionCancellable: AnyCancellable?
     private var liveMergePreviewSegmentIDs: Set<UUID> = []
     private var liveMergePreviewOverridesConfig = false
     private var liveSharpSegmentIDs: Set<UUID> = []
@@ -4929,6 +4962,17 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         nodesBySegmentID[segmentID]?.bodyTextOpacityForTesting
     }
 
+    func usesExclusiveReorderPresentationForTesting(
+        segmentID: UUID
+    ) -> Bool {
+        nodesBySegmentID[segmentID]?
+            .usesExclusiveReorderPresentationForTesting == true
+    }
+
+    var sourceGhostIsVisibleForTesting: Bool {
+        !sourceGhostLayer.isHidden && sourceGhostLayer.path != nil
+    }
+
     func frameRangeForTesting(segmentID: UUID) -> SubtitleBoundaryFrameRange? {
         guard let index = segmentIndexByID[segmentID] else { return nil }
         return SubtitleBoundaryFrameRange(
@@ -5005,6 +5049,11 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         overwriteBoundaryLayer.zPosition = SubtitleSegmentVisualContract.overwriteBoundaryZ
         activeDiamondGuideLayer.zPosition = SubtitleSegmentVisualContract.activeHandleZ
         activeDiamondLayer.zPosition = SubtitleSegmentVisualContract.activeHandleZ
+        activeSubtitleVisualTransactionCancellable =
+            PlaybackActiveSubtitleVisualTransactionBus.publisher
+                .sink { [weak self] transaction in
+                    self?.consumeActiveSubtitleVisualTransaction(transaction)
+                }
     }
 
     @available(*, unavailable)
@@ -5021,12 +5070,24 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
 
     func configure(_ config: TimelineSegmentSurfaceLayerConfig) {
         guard config != self.config else { return }
+        let sourceChanged = self.config?.sourceName != config.sourceName
         let selectedSegmentConfigChanged =
             self.config?.selectedSegmentID != config.selectedSegmentID
         if liveSelectedSegmentOverridesConfig,
            selectedSegmentConfigChanged {
             liveSelectedSegmentID = nil
             liveSelectedSegmentOverridesConfig = false
+        }
+        if sourceChanged {
+            visualTransactionSelectedSegmentID = nil
+            visualTransactionOverridesConfig = false
+        } else if visualTransactionOverridesConfig,
+                  selectedSegmentConfigChanged {
+            // Matching config means SwiftUI caught the synchronous visual
+            // transaction. A different ID is an explicit later selection and
+            // must take ownership rather than leaving a stale bus override.
+            visualTransactionSelectedSegmentID = nil
+            visualTransactionOverridesConfig = false
         }
         if self.config?.mergePreviewSegmentIDs
             != config.mergePreviewSegmentIDs {
@@ -5039,6 +5100,69 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             prepareNodesIfNeeded(snapshot: lastSnapshot)
         }
         renderCurrentGeometryIfNeeded()
+    }
+
+    private func consumeActiveSubtitleVisualTransaction(
+        _ transaction: PlaybackActiveSubtitleVisualTransaction
+    ) {
+        guard let config,
+              transaction.sourceName == config.sourceName else { return }
+        let startedAt = ProcessInfo.processInfo.systemUptime
+        let previousID = visualTransactionSelectedSegmentID
+        let resolvedID: UUID? = transaction.activeSubtitleID.flatMap { id in
+            guard let index = segmentIndexByID[id],
+                  !flatGeometry.isGap(at: index) else { return nil }
+            return id
+        }
+        visualTransactionSelectedSegmentID = resolvedID
+        visualTransactionOverridesConfig = true
+        // Gesture packets outrank playback while a gesture is live. Once the
+        // packet is terminal, the next playhead transaction becomes the exact
+        // visible truth without waiting 80-140 ms for root selection publish.
+        if livePreviewVisualKind == .none {
+            liveSelectedSegmentID = nil
+            liveSelectedSegmentOverridesConfig = false
+        }
+        renderCurrentGeometryIfNeeded()
+        guard previousID != resolvedID || transaction.isFinal else { return }
+        let elapsedMilliseconds = max(
+            0,
+            ProcessInfo.processInfo.systemUptime - startedAt
+        ) * 1_000
+        AutomationLogger.shared.log(
+            "subtitle_segment_live_selection_applied",
+            fields: [
+                "source_name": .string(transaction.sourceName),
+                "presentation_source": .string(
+                    String(describing: transaction.presentationSource)
+                ),
+                "previous_segment_id": .string(previousID?.uuidString ?? ""),
+                "active_segment_id": .string(resolvedID?.uuidString ?? ""),
+                "current_frame": .int(transaction.currentFrame),
+                "is_final": .bool(transaction.isFinal),
+                "apply_elapsed_ms": .double(elapsedMilliseconds),
+                "frame_budget_ms": .double(
+                    InteractionFrameBudgetPolicy.budgetMilliseconds()
+                ),
+                "active_diamond_count": .int(activeDiamondCount),
+                "active_handle_z": .double(
+                    Double(SubtitleSegmentVisualContract.activeHandleZ)
+                ),
+                "moving_segment_z": .double(
+                    Double(SubtitleSegmentVisualContract.movingSegmentZ)
+                ),
+                "handle_above_segment": .bool(
+                    SubtitleSegmentVisualContract.activeHandleZ
+                        > SubtitleSegmentVisualContract.movingSegmentZ
+                ),
+                "status": .string(
+                    elapsedMilliseconds <= InteractionFrameBudgetPolicy
+                        .budgetMilliseconds()
+                        ? "pass"
+                        : "fail"
+                )
+            ]
+        )
     }
 
     func bindCommittedSubtitlePresentationCoordinator(
@@ -5448,6 +5572,38 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             0,
             ProcessInfo.processInfo.systemUptime - startedAt
         ) * 1_000
+        if packet.phase == .cancelled {
+            AutomationLogger.shared.log(
+                "subtitle_segment_live_restore_applied",
+                fields: [
+                    "generation": .string(String(packet.generation)),
+                    "explicit_range_count": .int(packet.frameRanges.count),
+                    "selected_segment_id": .string(
+                        packet.selectedSegmentID?.uuidString ?? ""
+                    ),
+                    "source_ghost_count": .int(
+                        packet.sourceGhostFrameRanges.count
+                    ),
+                    "overwrite_boundary_count": .int(
+                        packet.overwriteBoundaryFrames.count
+                    ),
+                    "merge_preview_count": .int(
+                        packet.mergePreviewSegmentIDs.count
+                    ),
+                    "visible_node_count": .int(visibleNodeCount),
+                    "apply_elapsed_ms": .double(elapsedMilliseconds),
+                    "frame_budget_ms": .double(
+                        InteractionFrameBudgetPolicy.budgetMilliseconds()
+                    ),
+                    "status": .string(
+                        elapsedMilliseconds <= InteractionFrameBudgetPolicy
+                            .budgetMilliseconds()
+                            ? "pass"
+                            : "fail"
+                    )
+                ]
+            )
+        }
         return SubtitleTimelineLivePresentationReceipt(
             applied: true,
             generation: packet.generation,
@@ -5887,9 +6043,13 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             ? liveMergePreviewSegmentIDs
             : config.mergePreviewSegmentIDs
         let effectiveSelectedSegmentID =
-            liveSelectedSegmentOverridesConfig
-            ? liveSelectedSegmentID
-            : config.selectedSegmentID
+            if liveSelectedSegmentOverridesConfig {
+                liveSelectedSegmentID
+            } else if visualTransactionOverridesConfig {
+                visualTransactionSelectedSegmentID
+            } else {
+                config.selectedSegmentID
+            }
         applyLiveInteractionOverlays(
             projection: projection,
             config: config,
@@ -5940,6 +6100,10 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                     bodyContentOpacity =
                         SubtitleSegmentVisualContract.sharpSegmentOpacity
                 }
+                let isLiveMoveSegment =
+                    livePreviewSegmentIndices.contains(index)
+                    && livePreviewVisualKind == .segmentReorder
+                    && segment.id == effectiveSelectedSegmentID
                 node.apply(
                     screenRect: geometry.screenRect,
                     config: config,
@@ -5948,10 +6112,10 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                     // highlight from the same shared project frame in every
                     // phase so releasing a pinch cannot change text contrast.
                     isHighlighted: isHighlighted,
-                    // Keep every non-gap segment's fixed-size vector arrows
-                    // visible across pinch release. SwiftUI retains only the
-                    // transparent full-size interaction targets above them.
-                    showsBoundaryArrows: true,
+                    // The body-reorder preview owns the whole visible block.
+                    // Do not leave the source boundary arrows over the lifted
+                    // black/white block; the normal arrows return on release.
+                    showsBoundaryArrows: !isLiveMoveSegment,
                     showsStartDiamond:
                         segment.id != effectiveSelectedSegmentID
                         && showsAttachedStartDiamond(
@@ -5992,6 +6156,7 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                         livePreviewSegmentIndices.contains(index)
                             ? livePreviewVisualKind
                             : .none,
+                    isLiveMoveSegment: isLiveMoveSegment,
                     bodyContentOpacity: bodyContentOpacity,
                     configurationGeneration: configurationGeneration,
                     textLayoutGeneration: textLayoutGeneration

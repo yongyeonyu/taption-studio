@@ -11,6 +11,9 @@ struct SubtitleFrameTrackGestureManagerTests {
         private(set) var visualKinds:
             [SubtitleTimelineLivePresentationPacket.VisualKind] = []
         private(set) var selectedSegmentIDs: [UUID?] = []
+        private(set) var livePackets: [
+            SubtitleTimelineLivePresentationPacket
+        ] = []
 
         func applyCommittedSubtitlePresentation(
             _ packet: SubtitleTimelineCommittedPresentationPacket
@@ -26,6 +29,7 @@ struct SubtitleFrameTrackGestureManagerTests {
         func applyLiveSubtitlePresentation(
             _ packet: SubtitleTimelineLivePresentationPacket
         ) -> SubtitleTimelineLivePresentationReceipt {
+            livePackets.append(packet)
             phases.append(packet.phase)
             visualKinds.append(packet.visualKind)
             selectedSegmentIDs.append(packet.selectedSegmentID)
@@ -36,6 +40,60 @@ struct SubtitleFrameTrackGestureManagerTests {
                 visibleNodeCount: 0
             )
         }
+    }
+
+    @Test func bodyLongPressImmediatelyOwnsOneExclusiveReorderPreview() throws {
+        let previous = SubtitleSegment(
+            index: 1,
+            start: 0,
+            end: 1,
+            text: "Previously highlighted"
+        )
+        let pressed = SubtitleSegment(
+            index: 2,
+            start: 1,
+            end: 2,
+            text: "Pressed while not highlighted"
+        )
+        let videoState = VideoPresentationState(
+            currentTime: 0.5,
+            duration: 3,
+            currentFrame: 15,
+            totalFrames: 90,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "long-press-reorder.mp4"
+        )
+        let manager = SubtitleFrameTrackGestureManager()
+        let coordinator = SubtitleTimelineCommittedPresentationCoordinator()
+        let liveProbe = LivePresentationProbe()
+        coordinator.register(liveProbe)
+        manager.configureLivePresentationCoordinator(coordinator)
+
+        manager.beginSegmentLongPressMerge(
+            segmentID: pressed.id,
+            subtitles: [previous, pressed],
+            videoState: videoState,
+            inputRoute: "dense_track_overlay"
+        )
+
+        let packet = try #require(liveProbe.livePackets.last)
+        #expect(packet.phase == .changed)
+        #expect(packet.visualKind == .segmentReorder)
+        #expect(packet.selectedSegmentID == pressed.id)
+        #expect(packet.frameRanges == [
+            pressed.id: SubtitleBoundaryFrameRange(
+                startFrame: 30,
+                endFrame: 60
+            )
+        ])
+        #expect(packet.sourceGhostFrameRanges.isEmpty)
+        #expect(packet.sharpSegmentIDs == [pressed.id])
+        #expect(manager.isSegmentReordering(pressed.id))
+        #expect(manager.activeSegmentLongPressInputRoute == "dense_track_overlay")
+
+        manager.cancelSegmentLongPressMerge(segmentID: pressed.id)
+        #expect(!manager.isSegmentReordering(pressed.id))
     }
 
     @Test func unchangedGeometryPublishesTrimToMoveChromeTransition() {

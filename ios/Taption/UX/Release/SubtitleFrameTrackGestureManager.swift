@@ -228,6 +228,11 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
     var segmentMoveTargetStartFrameSpan: ClosedRange<Int>?
     var lastSegmentMoveTargetStartFrame: Int?
     var hasAcceptedSegmentMovePreviewSample = false
+    /// Body reorder and arrow movement share frame resolution but never share
+    /// visual ownership. Only body reorder removes the source presentation and
+    /// applies the black/white lifted style.
+    var activeSegmentMoveVisualKind:
+        SubtitleTimelineLivePresentationPacket.VisualKind = .segmentMove
 
     // Selection Move
     @Published var activeSelectionMoveDragKey: String?
@@ -243,6 +248,10 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
     @Published var dragSelectionAnchorSegmentID: UUID?
     @Published var dragSelectionLastTargetFrame: Int?
     @Published var isDragSelectionActive = false
+    var activeSegmentLongPressInputRoute = ""
+    var activeSegmentLongPressCorrelationID = ""
+    var activeSegmentLongPressUpdateCount = 0
+    var activeSegmentLongPressStartedUptime: TimeInterval?
     
     // Drag Preview Clock
     let dragPreviewClock = TimelineDragPreviewClock()
@@ -329,12 +338,19 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
         return false
     }
 
+    func isSegmentReordering(_ segmentID: UUID) -> Bool {
+        activeSegmentMoveVisualKind == .segmentReorder
+            && dragSegmentID(from: activeSegmentMoveDragKey) == segmentID
+    }
+
     func applyBoundaryPreviewFrameRanges(_ ranges: [UUID: SubtitleBoundaryFrameRange]) {
         let visualKind: SubtitleTimelineLivePresentationPacket.VisualKind = {
             if activeSegmentMoveDragKey != nil
                 || activeSelectionMoveDragKey != nil
                 || activeBoundaryDragKey?.hasSuffix("singleEdgeMove") == true {
-                return .segmentMove
+                return activeSegmentMoveDragKey != nil
+                    ? activeSegmentMoveVisualKind
+                    : .segmentMove
             }
             return activeBoundaryDragKey == nil ? .none : .boundaryTrim
         }()
@@ -345,7 +361,11 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
                     .compactMap { $0 }
         )
         let sourceGhostFrameRanges: [UUID: SubtitleBoundaryFrameRange] = {
+            // A body reorder owns the only visible subtitle while the finger
+            // is down. Arrow/overwrite movement keeps its established source
+            // ghost contract; only the body route removes the old caption.
             guard visualKind != .none,
+                  visualKind != .segmentReorder,
                   let selectedSegmentID,
                   let sourceRange = dragPreviewSourceFrameRanges?[selectedSegmentID],
                   ranges[selectedSegmentID] != nil,
@@ -362,7 +382,7 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
                !protectedDelta.sharpSegmentIDs.isEmpty {
                 return protectedDelta.sharpSegmentIDs
             }
-            return visualKind == .segmentMove ? Set(ranges.keys) : []
+            return visualKind.isWholeSegmentMove ? Set(ranges.keys) : []
         }()
         let dimmedSegmentIDs = protectedDelta?.dimmedSegmentIDs ?? []
         let rangesChanged = ranges != boundaryDragPreviewFrameRanges

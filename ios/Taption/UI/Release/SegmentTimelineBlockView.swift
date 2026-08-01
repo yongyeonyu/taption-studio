@@ -741,9 +741,18 @@ struct SegmentTimelineBlockView: View, Equatable {
     }
 
     private func flushPendingTextCommit() {
+        // A row owns a writable draft only while it is the logical editor, has
+        // focus, or has scheduled a commit from an actual text change. Zoom or
+        // retained-surface remounts also call onDisappear for ordinary rows;
+        // those rows must never publish their stale local @State back into the
+        // subtitle model (the pencil-entry blank-text regression).
+        let ownsWritableDraft = isTextEditing
+            || isTextFocused
+            || pendingTextCommitTask != nil
         pendingTextCommitTask?.cancel()
         pendingTextCommitTask = nil
-        guard draftText != block.segment.text else { return }
+        guard ownsWritableDraft,
+              draftText != block.segment.text else { return }
         onEditText(block.segment.id, draftText)
     }
 

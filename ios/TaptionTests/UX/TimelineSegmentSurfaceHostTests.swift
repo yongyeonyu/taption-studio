@@ -120,7 +120,8 @@ struct TimelineSegmentSurfaceHostTests {
 
     private func config(
         subtitleFill: UIColor,
-        selectedSegmentID: UUID? = nil
+        selectedSegmentID: UUID? = nil,
+        sourceName: String = ""
     ) -> TimelineSegmentSurfaceLayerConfig {
         TimelineSegmentSurfaceLayerConfig(
             topY: 10,
@@ -140,8 +141,145 @@ struct TimelineSegmentSurfaceHostTests {
             arrowHeight: 24,
             arrowInset: 6,
             displayScale: 2,
+            sourceName: sourceName,
             selectedSegmentID: selectedSegmentID
         )
+    }
+
+    @Test func bodyReorderReplacesCanonicalBodyWithOneBlackWhitePreview() throws {
+        let movingID = UUID()
+        let canonicalSnapshot = TimelineSnapshot(
+            documentVersion: 1,
+            totalFrames: 1_000,
+            fps: 30,
+            segments: [
+                .init(
+                    id: movingID,
+                    startFrame: 200,
+                    endFrame: 400,
+                    isGap: false,
+                    text: "Only the moving subtitle remains"
+                )
+            ],
+            clips: []
+        )
+        let host = TimelineSegmentSurfaceHostUIView(
+            frame: CGRect(x: 0, y: 0, width: 800, height: 80)
+        )
+        host.configure(config(subtitleFill: .systemBlue))
+        host.applyFrame(
+            snapshot: canonicalSnapshot,
+            frameInput: TimelineFrameInput(
+                playheadTime: 1,
+                playheadFrame: 300,
+                contentOffsetX: 0,
+                contentWidth: 1_000,
+                viewportWidth: 800,
+                isPlaying: false
+            )
+        )
+        let coordinator = SubtitleTimelineCommittedPresentationCoordinator()
+        host.bindCommittedSubtitlePresentationCoordinator(coordinator)
+
+        let summary = coordinator.publishLive(
+            phase: .changed,
+            visualKind: .segmentReorder,
+            frameRanges: [
+                movingID: SubtitleBoundaryFrameRange(
+                    startFrame: 500,
+                    endFrame: 700
+                )
+            ],
+            selectedSegmentID: movingID,
+            sharpSegmentIDs: [movingID]
+        )
+
+        #expect(summary.allMountedConsumersApplied)
+        #expect(host.visibleNodeCount == 1)
+        #expect(host.livePreviewNodeCountForTesting(kind: .segmentReorder) == 1)
+        #expect(host.frameRangeForTesting(segmentID: movingID) ==
+            SubtitleBoundaryFrameRange(startFrame: 500, endFrame: 700))
+        #expect(host.usesExclusiveReorderPresentationForTesting(segmentID: movingID))
+        #expect(!host.sourceGhostIsVisibleForTesting)
+
+        _ = coordinator.publishLive(phase: .cancelled, frameRanges: [:])
+        #expect(host.frameRangeForTesting(segmentID: movingID) ==
+            SubtitleBoundaryFrameRange(startFrame: 200, endFrame: 400))
+        #expect(!host.usesExclusiveReorderPresentationForTesting(segmentID: movingID))
+        host.bindCommittedSubtitlePresentationCoordinator(nil)
+    }
+
+    @Test func playheadVisualTransactionMovesActiveDiamondInline() throws {
+        let firstID = UUID()
+        let secondID = UUID()
+        let sourceName = "diamond-inline.mp4"
+        let transactionSnapshot = TimelineSnapshot(
+            documentVersion: 1,
+            totalFrames: 1_000,
+            fps: 30,
+            segments: [
+                .init(
+                    id: firstID,
+                    startFrame: 200,
+                    endFrame: 400,
+                    isGap: false,
+                    text: "First"
+                ),
+                .init(
+                    id: secondID,
+                    startFrame: 400,
+                    endFrame: 600,
+                    isGap: false,
+                    text: "Second"
+                )
+            ],
+            clips: []
+        )
+        let host = TimelineSegmentSurfaceHostUIView(
+            frame: CGRect(x: 0, y: 0, width: 800, height: 80)
+        )
+        host.configure(config(
+            subtitleFill: .systemBlue,
+            selectedSegmentID: firstID,
+            sourceName: sourceName
+        ))
+        host.applyFrame(
+            snapshot: transactionSnapshot,
+            frameInput: TimelineFrameInput(
+                playheadTime: 1,
+                playheadFrame: 300,
+                contentOffsetX: 0,
+                contentWidth: 1_000,
+                viewportWidth: 800,
+                isPlaying: false
+            )
+        )
+        #expect(try #require(
+            host.diamondSelectionStateForTesting(segmentID: firstID)
+        ).visibleDiamondCount == 4)
+
+        PlaybackActiveSubtitleVisualTransactionBus.publish(
+            PlaybackActiveSubtitleVisualTransaction(
+                currentFrame: 450,
+                sourceName: sourceName,
+                presentationSource: .timelineTrackpad,
+                isFinal: true,
+                previousSubtitleID: firstID,
+                activeSubtitleID: secondID,
+                activeSubtitleText: "Second",
+                activeSubtitleSegment: nil
+            )
+        )
+
+        let secondState = try #require(
+            host.diamondSelectionStateForTesting(segmentID: secondID)
+        )
+        #expect(secondState.isSelected)
+        #expect(secondState.visibleDiamondCount == 4)
+        #expect(secondState.zPosition > SubtitleSegmentVisualContract.movingSegmentZ)
+        #expect(try #require(
+            host.diamondSelectionStateForTesting(segmentID: firstID)
+        ).visibleDiamondCount == 0)
     }
 
     private var snapshot: TimelineSnapshot {

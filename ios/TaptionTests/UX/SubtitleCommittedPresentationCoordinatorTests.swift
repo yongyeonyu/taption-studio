@@ -190,4 +190,59 @@ struct SubtitleCommittedPresentationCoordinatorTests {
         #expect(consumer.livePackets[0].selectedSegmentID == segmentID)
         #expect(consumer.livePackets[0].mergePreviewSegmentIDs == [segmentID])
     }
+
+    @Test func cancelledProposalPublishesNewestCanonicalRangesInline() throws {
+        let coordinator = SubtitleTimelineCommittedPresentationCoordinator()
+        let consumer = ProbeConsumer()
+        coordinator.register(consumer)
+        let selectedID = UUID()
+        let neighbourID = UUID()
+        _ = coordinator.publish(
+            SubtitleTimelineCommittedPresentationPacket(
+                revision: 41,
+                mutationID: "canonical-before-overwrite",
+                mutationKind: "timing_only",
+                selectedSegmentID: selectedID,
+                createdUptime: ProcessInfo.processInfo.systemUptime,
+                snapshot: TimelineSnapshot(
+                    documentVersion: 41,
+                    totalFrames: 300,
+                    fps: 30,
+                    segments: [
+                        .init(
+                            id: selectedID,
+                            startFrame: 30,
+                            endFrame: 90,
+                            isGap: false,
+                            text: "Selected"
+                        ),
+                        .init(
+                            id: neighbourID,
+                            startFrame: 90,
+                            endFrame: 150,
+                            isGap: false,
+                            text: "Neighbour"
+                        )
+                    ],
+                    clips: []
+                )
+            )
+        )
+
+        let summary = coordinator.publishCanonicalRestore(
+            segmentIDs: [selectedID, neighbourID],
+            selectedSegmentID: selectedID
+        )
+
+        let packet = try #require(consumer.livePackets.last)
+        #expect(summary.allMountedConsumersApplied)
+        #expect(packet.phase == .cancelled)
+        #expect(packet.selectedSegmentID == selectedID)
+        #expect(packet.frameRanges[selectedID] ==
+            SubtitleBoundaryFrameRange(startFrame: 30, endFrame: 90))
+        #expect(packet.frameRanges[neighbourID] ==
+            SubtitleBoundaryFrameRange(startFrame: 90, endFrame: 150))
+        #expect(packet.sourceGhostFrameRanges.isEmpty)
+        #expect(packet.overwriteBoundaryFrames.isEmpty)
+    }
 }

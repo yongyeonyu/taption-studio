@@ -4,12 +4,17 @@ extension SubtitleFrameTrackGestureManager {
     func beginSegmentLongPressMerge(
         segmentID: UUID,
         subtitles: [SubtitleSegment],
-        videoState: VideoPresentationState
+        videoState: VideoPresentationState,
+        inputRoute: String = "per_block_overlay"
     ) {
         guard let selectionRange = SubtitleBoundaryAdjustment.frameRanges(from: subtitles, fps: videoState.normalizedFPS)[segmentID] else {
             return
         }
         callbacks?.onCancelSubtitleSelectionMove()
+        activeSegmentLongPressInputRoute = inputRoute
+        activeSegmentLongPressCorrelationID = UUID().uuidString
+        activeSegmentLongPressUpdateCount = 0
+        activeSegmentLongPressStartedUptime = ProcessInfo.processInfo.systemUptime
         var transaction = Transaction(animation: nil)
         transaction.disablesAnimations = true
         withTransaction(transaction) {
@@ -22,7 +27,6 @@ extension SubtitleFrameTrackGestureManager {
                 endFrame: selectionRange.endFrame
             )
         }
-        callbacks?.onUserNavigationStarted()
         var fields = AutomationLogger.selectionFields(
             prefix: "selection",
             selection: activeSegmentLongPressSelectionAction ?? SubtitleSegmentSelectionActionState(
@@ -37,7 +41,22 @@ extension SubtitleFrameTrackGestureManager {
         fields["segment_id"] = .string(segmentID.uuidString)
         fields["fps"] = .double(videoState.normalizedFPS)
         fields["source_count"] = .int(subtitles.count)
+        fields["input_route"] = .string(inputRoute)
+        fields["interaction_id"] = .string(
+            activeSegmentLongPressCorrelationID
+        )
         AutomationLogger.shared.log("subtitle_segment_long_press_selection_began", fields: fields)
+        // Every real subtitle block is a move target, regardless of whether it
+        // was highlighted before the touch. Enter the move session at long
+        // press activation so the source is replaced immediately by the
+        // black/white moving presentation; horizontal translation then only
+        // updates that already-mounted preview.
+        beginSegmentMove(
+            segmentID: segmentID,
+            subtitles: subtitles,
+            videoState: videoState,
+            visualKind: .segmentReorder
+        )
     }
 
     @discardableResult
@@ -53,23 +72,13 @@ extension SubtitleFrameTrackGestureManager {
     ) -> Int? {
         let _ = translationX
         guard activeSegmentLongPressSelectionAction?.anchorSegmentID == segmentID else { return nil }
-        var fields: [String: AutomationLogValue] = [
-            "segment_id": .string(segmentID.uuidString),
-            "translation_x": .double(Double(translationX)),
-            "target_frame": .int(targetFrame ?? -1),
-            "source_count": .int(subtitles.count),
-            "total_frames": .int(totalFrames),
-            "enable_magnet_snapping": .bool(enableMagnetSnapping),
-            "magnet_snapping_strength_step": .int(magnetSnappingStrengthStep)
-        ]
-        if let selection = activeSegmentLongPressSelectionAction {
-            fields.merge(AutomationLogger.selectionFields(prefix: "selection", selection: selection), uniquingKeysWith: { _, new in new })
-        }
+        activeSegmentLongPressUpdateCount += 1
         if dragSegmentID(from: activeSegmentMoveDragKey) != segmentID {
             beginSegmentMove(
                 segmentID: segmentID,
                 subtitles: subtitles,
-                videoState: videoState
+                videoState: videoState,
+                visualKind: .segmentReorder
             )
         }
         if let targetStartFrame = targetFrame {
@@ -82,12 +91,8 @@ extension SubtitleFrameTrackGestureManager {
                 enableMagnetSnapping: enableMagnetSnapping,
                 magnetSnappingStrengthStep: magnetSnappingStrengthStep
             )
-            fields["resolved_preview_start_frame"] = .int(resolvedFrame)
-            AutomationLogger.shared.log("subtitle_segment_long_press_selection_updated", fields: fields)
             return resolvedFrame
         }
-        fields["resolved_preview_start_frame"] = .int(-1)
-        AutomationLogger.shared.log("subtitle_segment_long_press_selection_updated", fields: fields)
         return nil
     }
 
@@ -139,6 +144,19 @@ extension SubtitleFrameTrackGestureManager {
             "enable_magnet_snapping": .bool(enableMagnetSnapping),
             "magnet_snapping_strength_step": .int(magnetSnappingStrengthStep)
         ]
+        fields["input_route"] = .string(activeSegmentLongPressInputRoute)
+        fields["interaction_id"] = .string(
+            activeSegmentLongPressCorrelationID
+        )
+        fields["update_count"] = .int(activeSegmentLongPressUpdateCount)
+        fields["hold_duration_ms"] = .double(
+            max(
+                0,
+                ProcessInfo.processInfo.systemUptime
+                    - (activeSegmentLongPressStartedUptime
+                        ?? ProcessInfo.processInfo.systemUptime)
+            ) * 1_000
+        )
         if let selection = activeSegmentLongPressSelectionAction {
             fields.merge(AutomationLogger.selectionFields(prefix: "selection", selection: selection), uniquingKeysWith: { _, new in new })
         }
@@ -159,7 +177,10 @@ extension SubtitleFrameTrackGestureManager {
         guard activeSegmentLongPressSelectionAction?.anchorSegmentID == segmentID else { return }
         var fields: [String: AutomationLogValue] = [
             "segment_id": .string(segmentID.uuidString),
-            "active_segment_move_key": .string(activeSegmentMoveDragKey ?? "")
+            "active_segment_move_key": .string(activeSegmentMoveDragKey ?? ""),
+            "input_route": .string(activeSegmentLongPressInputRoute),
+            "interaction_id": .string(activeSegmentLongPressCorrelationID),
+            "update_count": .int(activeSegmentLongPressUpdateCount)
         ]
         if let selection = activeSegmentLongPressSelectionAction {
             fields.merge(AutomationLogger.selectionFields(prefix: "selection", selection: selection), uniquingKeysWith: { _, new in new })
@@ -183,6 +204,10 @@ extension SubtitleFrameTrackGestureManager {
         withTransaction(transaction) {
             activeSegmentLongPressSelectionAction = nil
         }
+        activeSegmentLongPressInputRoute = ""
+        activeSegmentLongPressCorrelationID = ""
+        activeSegmentLongPressUpdateCount = 0
+        activeSegmentLongPressStartedUptime = nil
     }
 
     func forcedSegmentSelectionAction(

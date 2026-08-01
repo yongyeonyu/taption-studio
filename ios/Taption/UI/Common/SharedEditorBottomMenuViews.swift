@@ -1880,9 +1880,9 @@ struct VideoTransportButton: View {
     let size: CGFloat
     let iconFontSize: CGFloat
     var iconScale: CGFloat = 1
-    /// Optional diagnostic-only contact hook. It is attached outside the
-    /// Button's disabled environment so a physical tap can report that the
-    /// control was disabled without making the Button action executable.
+    /// Optional diagnostic-only contact hook. It shares the established
+    /// touch-lifecycle recognizer below; adding a second zero-distance drag to
+    /// the pencil made physical Button release arbitration unreliable.
     var onContactBegan: (() -> Void)? = nil
     var longPressAction: (() -> Void)? = nil
     var longPressToggle: (() -> Void)? = nil
@@ -1898,7 +1898,6 @@ struct VideoTransportButton: View {
     @State private var suppressReleaseTap = false
     @State private var pressLifecycleIsActive = false
     @State private var activeTouchSequenceID: String?
-    @State private var diagnosticContactLifecycleIsActive = false
 
     var body: some View {
         Button {
@@ -2002,6 +2001,7 @@ struct VideoTransportButton: View {
                 .onChanged { _ in
                     guard !pressLifecycleIsActive else { return }
                     pressLifecycleIsActive = true
+                    onContactBegan?()
                     // A cancelled hold can leave a latch with no Button
                     // release action to consume it. A new contact always
                     // starts a clean interaction.
@@ -2064,7 +2064,6 @@ struct VideoTransportButton: View {
         .onDisappear {
             activeTouchSequenceID = nil
             pressLifecycleIsActive = false
-            diagnosticContactLifecycleIsActive = false
             repeatTask?.cancel()
             repeatTask = nil
         }
@@ -2077,7 +2076,6 @@ struct VideoTransportButton: View {
         ) { _ in
             activeTouchSequenceID = nil
             pressLifecycleIsActive = false
-            diagnosticContactLifecycleIsActive = false
             suppressReleaseTap = false
             repeatTask?.cancel()
             repeatTask = nil
@@ -2088,21 +2086,6 @@ struct VideoTransportButton: View {
         // very long-press needed to switch back. Toggle-capable buttons keep
         // their gestures alive and gate only the tap action (above).
         .disabled(!isEnabled && longPressToggle == nil)
-        .simultaneousGesture(
-            DragGesture(minimumDistance: 0)
-                .onChanged { _ in
-                    guard onContactBegan != nil,
-                          !diagnosticContactLifecycleIsActive else {
-                        return
-                    }
-                    diagnosticContactLifecycleIsActive = true
-                    onContactBegan?()
-                }
-                .onEnded { _ in
-                    diagnosticContactLifecycleIsActive = false
-                },
-            including: onContactBegan == nil ? .none : .all
-        )
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)
         .accessibilityIdentifier(accessibilityID)

@@ -4,12 +4,14 @@ extension SubtitleFrameTrackGestureManager {
     func beginSegmentMove(
         segmentID: UUID,
         subtitles: [SubtitleSegment],
-        videoState: VideoPresentationState
+        videoState: VideoPresentationState,
+        visualKind: SubtitleTimelineLivePresentationPacket.VisualKind = .segmentMove
     ) {
         subtitleSegmentUXController.cancel()
         activeOverwriteSweepResolution = nil
         let anchorFrame = segmentStartAnchorFrame(segmentID: segmentID, subtitles: subtitles, videoState: videoState)
         activeSegmentMoveDragKey = "\(segmentID.uuidString)-center"
+        activeSegmentMoveVisualKind = visualKind
         lastPublishedLiveVisualKind = .none
         lastPublishedLiveSelectedSegmentID = nil
         lastPublishedLiveMergePreviewSegmentIDs = []
@@ -52,6 +54,10 @@ extension SubtitleFrameTrackGestureManager {
         dragPreviewClock.beginInteraction()
         callbacks?.onUserNavigationStarted()
         callbacks?.onBeginSubtitleSegmentMove(segmentID)
+        if let sourceRange = segmentMoveContext?.ranges[segmentID] {
+            applyBoundaryPreviewFrameRanges([segmentID: sourceRange])
+            dragPreviewClock.scheduleBoundaryFrameRanges([segmentID: sourceRange])
+        }
         var fields = segmentMoveFields(
             segmentID: segmentID,
             source: subtitles,
@@ -60,6 +66,7 @@ extension SubtitleFrameTrackGestureManager {
         )
         fields["anchor_frame"] = .int(anchorFrame ?? -1)
         fields["active_segment_move_key"] = .string(activeSegmentMoveDragKey ?? "")
+        fields["visual_kind"] = .string(activeSegmentMoveVisualKind.rawValue)
         fields["initial_cursor_frame"] = .int(segmentMoveInsertionCursorFrame ?? -1)
         fields.merge(AutomationLogger.rangeFields(prefix: "initial_cursor_range", range: segmentMoveInsertionCursorRange), uniquingKeysWith: { _, new in new })
         AutomationLogger.shared.log("subtitle_segment_move_session_began", fields: fields)
@@ -259,6 +266,7 @@ extension SubtitleFrameTrackGestureManager {
         transaction.disablesAnimations = true
         withTransaction(transaction) {
             activeSegmentMoveDragKey = nil
+            activeSegmentMoveVisualKind = .segmentMove
             activeBoundarySnapFeedback = nil
             segmentMoveOriginalSubtitles = nil
             segmentMoveContext = nil
@@ -693,6 +701,7 @@ extension SubtitleFrameTrackGestureManager {
         transaction.disablesAnimations = true
         withTransaction(transaction) {
             activeSegmentMoveDragKey = nil
+            activeSegmentMoveVisualKind = .segmentMove
             activeBoundarySnapFeedback = nil
             segmentMoveOriginalSubtitles = nil
             segmentMoveContext = nil

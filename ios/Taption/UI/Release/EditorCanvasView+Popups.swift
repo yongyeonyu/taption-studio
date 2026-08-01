@@ -818,10 +818,42 @@ extension EditorCanvasView {
                 fields: AutomationLogger.proposalFields(prefix: "proposal", proposal: proposal)
             )
             if proposal.presentation == .overwriteSweep {
-                _ = committedSubtitlePresentationCoordinator.publishLive(
-                    phase: .cancelled,
-                    frameRanges: [:],
+                let affectedIDs = Set(
+                    proposal.coveredSegmentIDs + [proposal.draggedSegmentID]
+                )
+                let restoreSummary = committedSubtitlePresentationCoordinator
+                    .publishCanonicalRestore(
+                    segmentIDs: affectedIDs,
                     selectedSegmentID: proposal.draggedSegmentID
+                )
+                AutomationLogger.shared.log(
+                    "subtitle_overwrite_cancel_restore_published",
+                    fields: [
+                        "proposal_id": .string(proposal.id.uuidString),
+                        "dragged_segment_id": .string(
+                            proposal.draggedSegmentID.uuidString
+                        ),
+                        "affected_segment_count": .int(affectedIDs.count),
+                        "canonical_revision": .int(
+                            committedSubtitlePresentationCoordinator
+                                .latestCommittedPresentation?.revision ?? -1
+                        ),
+                        "consumer_count": .int(
+                            restoreSummary.consumerCount
+                        ),
+                        "applied_consumer_count": .int(
+                            restoreSummary.appliedConsumerCount
+                        ),
+                        "maximum_consumer_ms": .double(
+                            restoreSummary.maximumConsumerMilliseconds
+                        ),
+                        "elapsed_ms": .double(
+                            restoreSummary.elapsedMilliseconds
+                        ),
+                        "all_consumers_applied": .bool(
+                            restoreSummary.allMountedConsumersApplied
+                        )
+                    ]
                 )
             }
         }

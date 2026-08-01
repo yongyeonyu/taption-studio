@@ -42,6 +42,14 @@ struct SubtitleTimelineLivePresentationPacket {
         case none
         case boundaryTrim
         case segmentMove
+        /// Body long-press reorder. Unlike arrow/overwrite movement, this
+        /// presentation replaces the source body completely while the finger
+        /// remains down and uses the black-fill/white-text lift treatment.
+        case segmentReorder
+
+        var isWholeSegmentMove: Bool {
+            self == .segmentMove || self == .segmentReorder
+        }
     }
 
     let generation: UInt64
@@ -243,6 +251,33 @@ final class SubtitleTimelineCommittedPresentationCoordinator {
                 0,
                 ProcessInfo.processInfo.systemUptime - startedAt
             ) * 1_000
+        )
+    }
+
+    /// Restores a cancelled proposal from the newest post-cache canonical
+    /// snapshot, not from a gesture-local preview or a later SwiftUI rebuild.
+    /// The explicit ranges make cancellation visible before this callback
+    /// returns even when a retained consumer's local columns were mid-preview.
+    func publishCanonicalRestore(
+        segmentIDs: Set<UUID>,
+        selectedSegmentID: UUID?
+    ) -> PublishSummary {
+        let canonicalRanges: [UUID: SubtitleBoundaryFrameRange]
+        if let latestCommittedPresentation {
+            canonicalRanges = segmentIDs.reduce(into: [:]) { result, id in
+                if let range = latestCommittedPresentation.frameRange(
+                    for: id
+                ) {
+                    result[id] = range
+                }
+            }
+        } else {
+            canonicalRanges = [:]
+        }
+        return publishLive(
+            phase: .cancelled,
+            frameRanges: canonicalRanges,
+            selectedSegmentID: selectedSegmentID
         )
     }
 

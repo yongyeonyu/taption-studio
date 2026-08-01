@@ -1547,6 +1547,7 @@ struct SubtitleFrameTrackView: View, Equatable {
                     presentationQuality.decorativeOverlayEffectsEnabled,
                 diamondShadowOpacityMultiplier:
                     presentationQuality.shadowOpacityMultiplier,
+                sourceName: context.videoState.sourceName,
                 selectedSegmentID: context.selectedSubtitleID,
                 mergePreviewSegmentIDs: mergePreviewSegmentIDs
             )
@@ -2728,11 +2729,21 @@ struct SubtitleFrameTrackView: View, Equatable {
                     return CGRect(x: startX, y: stripY, width: max(1, endX - startX), height: stripHeight)
                 }
             }()
+            // A freshly remounted retained host can briefly receive a 0x0
+            // viewport during pencil/zoom transition. It owns no visible
+            // pixels in that state, so keep the SwiftUI fallback alive until
+            // non-zero projection geometry exists; otherwise every subtitle
+            // text layer disappears at once.
+            let retainedVectorGeometryIsReady =
+                TimelineSegmentSurfaceLayerPolicy.isEnabled
+                && layout.viewportWidth > 1
+                && layout.contentWidth > 1
+                && segmentBlockHeight > 1
             let swiftUIPageBuildsBaseArtwork =
                 SubtitleLaneBasePresentationOwnerPolicy
                     .swiftUIPageBuildsBaseArtwork(
                         vectorSceneEnabled:
-                            TimelineSegmentSurfaceLayerPolicy.isEnabled
+                            retainedVectorGeometryIsReady
                     )
             ZStack(alignment: .topLeading) {
                 // Keep truly empty subtitle-lane space navigable too. Segment
@@ -2934,7 +2945,7 @@ struct SubtitleFrameTrackView: View, Equatable {
                         // With the A/B flag off, only segments backed by a c116
                         // tile defer their per-block SwiftUI text.
                         usesRetainedStaticTextLayer:
-                            TimelineSegmentSurfaceLayerPolicy.isEnabled
+                            retainedVectorGeometryIsReady
                             || c116StaticTextLayerSegmentIDs
                                 .contains(segmentID),
                         suppressesTextForFocusLOD: textFocusRenderingIDs.map { !$0.contains(segmentID) } ?? false,
@@ -2963,12 +2974,14 @@ struct SubtitleFrameTrackView: View, Equatable {
                         drawsCanvasChrome: false,
                         isInteractionLocked: isInteractionLockedBlock,
                         allowsSurfacePan: allowsSurfacePan,
+                        usesLiveMovePreview: true,
                         allowsLongPressMerge: allowsTimelineEditing && !block.segment.isGap,
                         onBeginLongPressMerge: {
                             gestureManager.beginSegmentLongPressMerge(
                                 segmentID: segmentID,
                                 subtitles: context.subtitles,
-                                videoState: context.videoState
+                                videoState: context.videoState,
+                                inputRoute: "per_block_overlay"
                             )
                         },
                         onUpdateLongPressMerge: { translationX, targetFrame in
@@ -3127,25 +3140,26 @@ struct SubtitleFrameTrackView: View, Equatable {
                             gestureManager.beginSegmentLongPressMerge(
                                 segmentID: hit.layout.block.segment.id,
                                 subtitles: context.subtitles,
-                                videoState: context.videoState
+                                videoState: context.videoState,
+                                inputRoute: "dense_track_overlay"
                             )
                         },
                         onLongPressChanged: { startX, currentX in
                             guard allowsTimelineEditing,
-                                  let hit = hitTestLayout(startX),
-                                  !hit.layout.block.segment.isGap else {
+                                  let selection = gestureManager
+                                    .activeSegmentLongPressSelectionAction else {
                                 return
                             }
                             let translationX = currentX - startX
                             let targetFrame = SubtitleSegmentDragPreviewPolicy
                                 .wholeSegmentMoveTargetStartFrame(
-                                    originalStartFrame: hit.layout.block.startFrame,
+                                    originalStartFrame: selection.startFrame,
                                     translationX: translationX,
                                     totalFrames: totalFrames,
                                     contentWidth: layout.contentWidth
                                 )
                             _ = gestureManager.updateSegmentLongPressMerge(
-                                segmentID: hit.layout.block.segment.id,
+                                segmentID: selection.anchorSegmentID,
                                 translationX: translationX,
                                 targetFrame: targetFrame,
                                 subtitles: context.subtitles,
@@ -3157,20 +3171,20 @@ struct SubtitleFrameTrackView: View, Equatable {
                         },
                         onLongPressEnded: { startX, currentX in
                             guard allowsTimelineEditing,
-                                  let hit = hitTestLayout(startX),
-                                  !hit.layout.block.segment.isGap else {
+                                  let selection = gestureManager
+                                    .activeSegmentLongPressSelectionAction else {
                                 return
                             }
                             let translationX = currentX - startX
                             let targetFrame = SubtitleSegmentDragPreviewPolicy
                                 .wholeSegmentMoveTargetStartFrame(
-                                    originalStartFrame: hit.layout.block.startFrame,
+                                    originalStartFrame: selection.startFrame,
                                     translationX: translationX,
                                     totalFrames: totalFrames,
                                     contentWidth: layout.contentWidth
                                 )
                             gestureManager.finishSegmentLongPressMerge(
-                                segmentID: hit.layout.block.segment.id,
+                                segmentID: selection.anchorSegmentID,
                                 translationX: translationX,
                                 targetFrame: targetFrame,
                                 subtitles: context.subtitles,
@@ -3216,50 +3230,54 @@ struct SubtitleFrameTrackView: View, Equatable {
                     .accessibilityHidden(true)
                 }
                 ForEach(c114ChromeOverlayBlockLayouts) { blockLayout in
-                    SegmentTimelineChromeOverlayView(
-                        segment: blockLayout.block.segment,
-                        activeSubtitleID: renderedActiveSubtitleID,
-                        selectedSubtitleID: renderedSelectedSubtitleID,
-                        editingSubtitleID: renderedEditingHighlightSubtitleID,
-                        overlappingSubtitleIDs: renderedOverlapSegmentIDs,
-                        boundaryDragAdjustedSegmentIDs: renderedBoundaryDragAdjustedSegmentIDsForDisplay,
-                        longPressSelectedSegmentIDs: renderedLongPressSelectionIDs,
-                        mergePreviewCandidateSegmentIDs: renderedMergePreviewCandidateSegmentIDs,
-                        drawsStartEdge: {
-                            let key = SubtitleBoundaryHandleKey(
-                                segmentID: blockLayout.block.segment.id,
-                                edge: .start
-                            )
-                            return !attachedDiamondHandleKeys.contains(key)
-                                || ownedDiamondHandleKeys.contains(key)
-                        }(),
-                        drawsEndEdge: {
-                            let key = SubtitleBoundaryHandleKey(
-                                segmentID: blockLayout.block.segment.id,
-                                edge: .end
-                            )
-                            return !attachedDiamondHandleKeys.contains(key)
-                                || ownedDiamondHandleKeys.contains(key)
-                        }()
-                    )
-                    .frame(
-                        width: blockLayout.block.segment.isGap ? blockLayout.width : blockLayout.visualWidth,
-                        height: segmentBlockHeight
-                    )
-                    .position(
-                        x: blockLayout.block.segment.isGap
-                            ? blockLayout.startX + blockLayout.width / 2
-                            : blockLayout.visualX + blockLayout.visualWidth / 2,
-                        y: segmentCenterY
-                    )
-                    .zIndex(
-                        renderedMovePreviewSegmentIDs.contains(blockLayout.block.segment.id)
-                            || gestureManager.isSegmentMovingAsWhole(blockLayout.block.segment.id)
-                            ? Double(
-                                SubtitleSegmentVisualContract.movingSegmentZ + 1
-                            )
-                            : Double(SubtitleSegmentVisualContract.normalSegmentZ)
-                    )
+                    if !gestureManager.isSegmentReordering(
+                        blockLayout.block.segment.id
+                    ) {
+                        SegmentTimelineChromeOverlayView(
+                            segment: blockLayout.block.segment,
+                            activeSubtitleID: renderedActiveSubtitleID,
+                            selectedSubtitleID: renderedSelectedSubtitleID,
+                            editingSubtitleID: renderedEditingHighlightSubtitleID,
+                            overlappingSubtitleIDs: renderedOverlapSegmentIDs,
+                            boundaryDragAdjustedSegmentIDs: renderedBoundaryDragAdjustedSegmentIDsForDisplay,
+                            longPressSelectedSegmentIDs: renderedLongPressSelectionIDs,
+                            mergePreviewCandidateSegmentIDs: renderedMergePreviewCandidateSegmentIDs,
+                            drawsStartEdge: {
+                                let key = SubtitleBoundaryHandleKey(
+                                    segmentID: blockLayout.block.segment.id,
+                                    edge: .start
+                                )
+                                return !attachedDiamondHandleKeys.contains(key)
+                                    || ownedDiamondHandleKeys.contains(key)
+                            }(),
+                            drawsEndEdge: {
+                                let key = SubtitleBoundaryHandleKey(
+                                    segmentID: blockLayout.block.segment.id,
+                                    edge: .end
+                                )
+                                return !attachedDiamondHandleKeys.contains(key)
+                                    || ownedDiamondHandleKeys.contains(key)
+                            }()
+                        )
+                        .frame(
+                            width: blockLayout.block.segment.isGap ? blockLayout.width : blockLayout.visualWidth,
+                            height: segmentBlockHeight
+                        )
+                        .position(
+                            x: blockLayout.block.segment.isGap
+                                ? blockLayout.startX + blockLayout.width / 2
+                                : blockLayout.visualX + blockLayout.visualWidth / 2,
+                            y: segmentCenterY
+                        )
+                        .zIndex(
+                            renderedMovePreviewSegmentIDs.contains(blockLayout.block.segment.id)
+                                || gestureManager.isSegmentMovingAsWhole(blockLayout.block.segment.id)
+                                ? Double(
+                                    SubtitleSegmentVisualContract.movingSegmentZ + 1
+                                )
+                                : Double(SubtitleSegmentVisualContract.normalSegmentZ)
+                        )
+                    }
                 }
                 // Temporarily hide the yellow move preview box until the move-mode
                 // preview contract is redesigned and re-enabled.
@@ -3293,6 +3311,9 @@ struct SubtitleFrameTrackView: View, Equatable {
                     let ownsInlineEditingOverlay =
                         preservesKeyboardOnTouch
                         && context.editingSubtitleID == block.segment.id
+                    let isSegmentReorder = gestureManager.isSegmentReordering(
+                        block.segment.id
+                    )
                     // Arrow availability is geometry-based at every zoom level.
                     // A segment hides both when its own pair cannot fit, except
                     // for the selected exterior pair. Touching neighbours do
@@ -3438,7 +3459,8 @@ struct SubtitleFrameTrackView: View, Equatable {
                         visualCenterY: endArrowVisualCenterY,
                         isStacked: boundaryArrowStackOffset > 0
                     )
-                    if supportsDirectBoundaryEditing
+                    if !isSegmentReorder
+                        && supportsDirectBoundaryEditing
                         && ownsStartDiamond
                         && resolvedBoundaryArrowVisibility.showsAnyArrow {
                         DiamondGuideLineView()
@@ -3523,12 +3545,14 @@ struct SubtitleFrameTrackView: View, Equatable {
                         )
                     }
 
-                    if SubtitleSegmentEditingPresentationPolicy.showsBoundaryArrows(
-                        arrowsVisible: showsStartBoundaryArrowForBlock,
-                        isEditing: preservesKeyboardOnTouch,
-                        isGap: block.segment.isGap,
-                        allowsEditingBoundaryControls: preservesKeyboardOnTouch
-                    ) || gestureManager.isSegmentMovingAsWhole(block.segment.id) {
+                    if !isSegmentReorder && (
+                        SubtitleSegmentEditingPresentationPolicy.showsBoundaryArrows(
+                            arrowsVisible: showsStartBoundaryArrowForBlock,
+                            isEditing: preservesKeyboardOnTouch,
+                            isGap: block.segment.isGap,
+                            allowsEditingBoundaryControls: preservesKeyboardOnTouch
+                        ) || gestureManager.isSegmentMovingAsWhole(block.segment.id)
+                    ) {
                     SubtitleBoundaryArrowHandleView(
                         segmentID: block.segment.id,
                         edge: .start,
@@ -3597,7 +3621,8 @@ struct SubtitleFrameTrackView: View, Equatable {
                                 : 24
                         )
                     }
-                    if supportsDirectBoundaryEditing
+                    if !isSegmentReorder
+                        && supportsDirectBoundaryEditing
                         && ownsEndDiamond
                         && resolvedBoundaryArrowVisibility.showsAnyArrow {
                         DiamondGuideLineView()
@@ -3681,12 +3706,14 @@ struct SubtitleFrameTrackView: View, Equatable {
                                 : Double(SubtitleSegmentVisualContract.overwriteBoundaryZ + 1)
                         )
                     }
-                    if SubtitleSegmentEditingPresentationPolicy.showsBoundaryArrows(
-                        arrowsVisible: showsEndBoundaryArrowForBlock,
-                        isEditing: preservesKeyboardOnTouch,
-                        isGap: block.segment.isGap,
-                        allowsEditingBoundaryControls: preservesKeyboardOnTouch
-                    ) || gestureManager.isSegmentMovingAsWhole(block.segment.id) {
+                    if !isSegmentReorder && (
+                        SubtitleSegmentEditingPresentationPolicy.showsBoundaryArrows(
+                            arrowsVisible: showsEndBoundaryArrowForBlock,
+                            isEditing: preservesKeyboardOnTouch,
+                            isGap: block.segment.isGap,
+                            allowsEditingBoundaryControls: preservesKeyboardOnTouch
+                        ) || gestureManager.isSegmentMovingAsWhole(block.segment.id)
+                    ) {
                     SubtitleBoundaryArrowHandleView(
                         segmentID: block.segment.id,
                         edge: .end,
