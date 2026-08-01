@@ -33,6 +33,9 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(contextFactorySource.contains(
             "onSubtitleSplitDividerScrubToFrame:"
         ))
+        #expect(contextFactorySource.contains(
+            "forceTrackpadPlayheadMovementMode:\n                pendingSubtitleSplitDraft != nil"
+        ))
         #expect(trackpadSource.contains("case .subtitleSplitDivider:"))
         #expect(trackpadSource.contains("onSubtitleSplitDividerFrameChanged(frame, finished)"))
         #expect(trackpadSource.contains("guard let subtitleSplitDividerFrame else { return nil }"))
@@ -67,7 +70,7 @@ struct NLEClipStripTimelineLayoutTests {
         let source = try sourceText("Taption/UI/Release/ContentViewModel.swift")
         let body = try sourceSlice(
             in: source,
-            from: "    private func publishCommittedSubtitlePresentation(revision: Int)",
+            from: "    private func publishCommittedSubtitlePresentation(",
             to: "    func scriptEditableSegmentIndex"
         )
 

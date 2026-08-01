@@ -3992,9 +3992,28 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                 )
             }
 
+            // Diamonds share the whole-pair zoom threshold with the subtitle
+            // boundary handles. A selected micro segment still has exterior
+            // arrows, so it also keeps its diamonds. Neighbour-specific hiding
+            // of one facing arrow is intentionally irrelevant: that shared
+            // boundary still needs its diamond.
+            let showsBoundaryHandlesAtCurrentZoom =
+                SubtitleSegmentArrowVisibilityPolicy.resolvedArrowPlacement(
+                    segmentWidth: rect.width,
+                    arrowWidth: config.arrowWidth,
+                    arrowInteriorInset: config.arrowInset,
+                    isSelected: diamondIsSelected
+                ) != nil
+
             applyDiamonds(
-                showsStart: showsStartDiamond && !isGap,
-                showsEnd: showsEndDiamond && !isGap,
+                showsStart:
+                    showsStartDiamond
+                    && !isGap
+                    && showsBoundaryHandlesAtCurrentZoom,
+                showsEnd:
+                    showsEndDiamond
+                    && !isGap
+                    && showsBoundaryHandlesAtCurrentZoom,
                 isSelected: diamondIsSelected,
                 isMergePreview: diamondIsMergePreview,
                 rect: rect,

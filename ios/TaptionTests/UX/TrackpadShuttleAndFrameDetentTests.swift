@@ -274,10 +274,13 @@ struct TrackpadShuttleAndFrameDetentTests {
         )
         #expect(TrackpadShuttleGesturePolicy.maximumRate == 6)
         #expect(TrackpadShuttleGesturePolicy.speedSteps.count == 11)
-        // Eleven steps remain reachable on the same trackpad face by using a
-        // 16pt band: 24 + 10 * 16 = 184pt.
-        #expect(TrackpadShuttleGesturePolicy.maximumRateReachTravel == 184)
-        #expect(TrackpadShuttleGesturePolicy.stepBandWidth == 16)
+        // The selectable ladder (everything after the unchanged 24pt marker
+        // dead zone) is exactly 30% longer: 16pt -> 20.8pt per band, and the
+        // 6x threshold moves from 184pt to 232pt total travel.
+        #expect(TrackpadShuttleGesturePolicy.previousStepBandWidth == 16)
+        #expect(TrackpadShuttleGesturePolicy.dragRangeScale == 1.30)
+        #expect(abs(TrackpadShuttleGesturePolicy.stepBandWidth - 20.8) < 0.001)
+        #expect(abs(TrackpadShuttleGesturePolicy.maximumRateReachTravel - 232) < 0.001)
 
         let deadZone = TrackpadShuttleGesturePolicy.engagementDeadZone
         let band = TrackpadShuttleGesturePolicy.stepBandWidth
@@ -291,6 +294,26 @@ struct TrackpadShuttleAndFrameDetentTests {
         // Past the last band the rate saturates instead of running away.
         #expect(TrackpadShuttleGesturePolicy.rate(forDisplacement: 10_000) == 6)
         #expect(TrackpadShuttleGesturePolicy.rate(forDisplacement: -10_000) == -6)
+    }
+
+    @Test func shuttleGuideDrawsEverySpeedAndRepaintsOnlyAtDetents() throws {
+        let source = try Self.sourceText(
+            "Taption/UI/Release/TimelineTrackpadTouchSurface.swift"
+        )
+        #expect(source.contains("override func draw(_ rect: CGRect)"))
+        #expect(source.contains("TrackpadShuttleGesturePolicy.speedSteps.enumerated()"))
+        #expect(source.contains("private static func shuttleRateLabel"))
+        #expect(source.contains("private func updateShuttleGuide(displacement:"))
+        #expect(source.contains("nextStep != shuttleGuideStep"))
+        #expect(source.contains("setNeedsDisplay()"))
+
+        for label in ["x1", "x1.5", "x2", "x2.5", "x3", "x3.5", "x4", "x4.5", "x5", "x5.5", "x6"] {
+            let rate = Double(label.dropFirst())!
+            let rendered = rate.rounded() == rate
+                ? "x\(Int(rate))"
+                : String(format: "x%.1f", rate)
+            #expect(rendered == label)
+        }
     }
 
     @Test func everyStepBoundaryIsExactlyOneDetent() {
@@ -397,7 +420,9 @@ struct TrackpadShuttleAndFrameDetentTests {
         #expect(controller.activationCount == 1)
         #expect(controller.deactivationCount == 0)
 
-        controller.update(displacement: 200)
+        controller.update(
+            displacement: TrackpadShuttleGesturePolicy.maximumRateReachTravel + 1
+        )
         #expect(controller.rate == 6)
         #expect(detents == 1)
 

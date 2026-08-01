@@ -139,7 +139,14 @@ extension EditorCanvasView {
             nleTimelineClips: nleTimelineClips,
             selectedNLEClipID: selectedNLEClipID,
             isPlayheadSnapped: isPlayheadSnapped,
-            forceTrackpadPlayheadMovementMode: KeyboardConfig.shared.forcePlayheadMovementLock,
+            // A split draft temporarily makes the touch widget a dedicated
+            // divider scrubber. Enter that mode on touch-down instead of
+            // waiting for the ordinary pan/hold arbitration; otherwise a
+            // short physical drag can end before the split playhead ever
+            // receives a frame.
+            forceTrackpadPlayheadMovementMode:
+                pendingSubtitleSplitDraft != nil
+                || KeyboardConfig.shared.forcePlayheadMovementLock,
             isVoiceInputPanelVisible: isVoiceInputPanelVisible,
             isVoiceInputBoundaryPanelVisible: isVoiceInputBoundaryPanelVisible,
             voiceInputBoundaryDraft: voiceInputBoundaryDraft,

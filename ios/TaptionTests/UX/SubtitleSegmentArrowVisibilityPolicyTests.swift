@@ -327,6 +327,38 @@ struct SubtitleSegmentArrowVisibilityPolicyTests {
         #expect(source.contains("showsEndDiamond && showsEndBoundaryArrowForBlock") == false)
     }
 
+    @Test func retainedDiamondsShareTheWholePairZoomGateButNotNeighbourHides() throws {
+        let minimumWidth = SubtitleSegmentArrowVisibilityPolicy.minimumSegmentWidthForArrows(
+            arrowWidth: arrowWidth,
+            arrowInteriorInset: interiorInset
+        )
+        #expect(
+            SubtitleSegmentArrowVisibilityPolicy.resolvedArrowPlacement(
+                segmentWidth: minimumWidth - 0.1,
+                arrowWidth: arrowWidth,
+                arrowInteriorInset: interiorInset,
+                isSelected: false
+            ) == nil
+        )
+        #expect(
+            SubtitleSegmentArrowVisibilityPolicy.resolvedArrowPlacement(
+                segmentWidth: minimumWidth - 0.1,
+                arrowWidth: arrowWidth,
+                arrowInteriorInset: interiorInset,
+                isSelected: true
+            ) == .exterior
+        )
+
+        let source = try sourceText("Taption/UI/Release/TimelineTrackHostView.swift")
+        #expect(source.contains("let showsBoundaryHandlesAtCurrentZoom ="))
+        #expect(source.contains("showsStartDiamond\n                    && !isGap\n                    && showsBoundaryHandlesAtCurrentZoom"))
+        #expect(source.contains("showsEndDiamond\n                    && !isGap\n                    && showsBoundaryHandlesAtCurrentZoom"))
+        // Neighbour-specific flags still do not gate diamonds: a shared
+        // boundary may hide one facing arrow while keeping the diamond.
+        #expect(source.contains("showsStartBoundaryArrowForBlock") == false)
+        #expect(source.contains("showsEndBoundaryArrowForBlock") == false)
+    }
+
     @Test func subtitleArrowsRegisterNoScrubExclusionRects() throws {
         // The blocking scrub overlay lives on the waveform/clip lane only, so
         // hiding a subtitle arrow cannot leave a dead touch hole. Pin that the

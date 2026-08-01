@@ -605,6 +605,10 @@ struct ContentView: View {
         #endif
         mainNavigationStack
             .environment(\.editorInterfaceSettings, model.editorInterfaceSettings)
+            // Presentation modifiers attached outside `mainViewContent`
+            // (including the chapter list overlay) must receive the same
+            // selected interface language as the editor itself.
+            .environment(\.appUILocalization, appUILocalization)
             .environment(\.locale, Locale(identifier: currentAppLanguage.id))
             .overlay { projectBrowserOverlay }
             .overlay { projectExportPopupOverlay }

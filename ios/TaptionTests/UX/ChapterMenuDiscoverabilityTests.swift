@@ -148,6 +148,18 @@ struct ChapterMenuDiscoverabilityTests {
         ))
         #expect(presentation.contains("model.chapterNavigationEntries("))
         #expect(presentation.contains("model.copyYouTubeChaptersToClipboard("))
+
+        // The chapter presentation modifier is outside `mainViewContent`, so
+        // the root stack must publish the custom localization environment too.
+        // SwiftUI's Locale alone does not populate AppUILocalization.
+        let body = try sourceSlice(
+            in: contentView,
+            from: "var body: some View {",
+            to: "private func applyAppUILanguage"
+        )
+        #expect(body.contains(
+            ".environment(\\.appUILocalization, appUILocalization)"
+        ))
     }
 
     @Test func copyIsDisabledRatherThanHiddenWhileEmpty() throws {

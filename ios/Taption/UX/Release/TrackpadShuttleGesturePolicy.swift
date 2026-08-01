@@ -42,11 +42,15 @@ nonisolated enum TrackpadShuttleGesturePolicy {
     static let engagementDeadZone: CGFloat =
         TimelineTrackpadGesturePolicy.doubleTapMaximumDistance
 
-    /// Width of one speed band past the dead zone.
-    ///
-    /// Keep the 6x step reachable at roughly the same physical travel as the
-    /// former 4x ceiling: 24 + 10 * 16 = 184 pt.
-    static let stepBandWidth: CGFloat = 16
+    /// Previous shipping band width, retained only as the explicit basis for
+    /// the owner's 30% longer shuttle drag range.
+    static let previousStepBandWidth: CGFloat = 16
+    static let dragRangeScale: CGFloat = 1.30
+
+    /// Width of one speed band past the unchanged double-tap dead zone.
+    /// The selectable 1x...6x portion is exactly 30% longer than before while
+    /// the marker/memo slip tolerance remains untouched.
+    static let stepBandWidth: CGFloat = previousStepBandWidth * dragRangeScale
 
     /// Travel from the engagement bar to the top step. Pinned by test.
     static var maximumRateReachTravel: CGFloat {

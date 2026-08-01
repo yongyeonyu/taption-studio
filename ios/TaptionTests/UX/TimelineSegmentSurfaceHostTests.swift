@@ -414,7 +414,10 @@ struct TimelineSegmentSurfaceHostTests {
         #expect(host.frameRangeForTesting(segmentID: secondID)?.startFrame == 620)
         #expect(host.visibleNodeGeometryDigestForTesting != canonicalDigest)
         #expect(host.fixedTextNodeCount == 2)
-        #expect(host.fixedDiamondNodeCount == 4)
+        // The 80-point second segment is now below the whole-pair boundary
+        // handle threshold. Its two diamonds disappear in the same callback;
+        // the first segment's pair remains mounted.
+        #expect(host.fixedDiamondNodeCount == 2)
 
         // Simulator proxy for the synchronous hot path. Physical iPad logs
         // remain the release gate, but this makes a return to snapshot/static
