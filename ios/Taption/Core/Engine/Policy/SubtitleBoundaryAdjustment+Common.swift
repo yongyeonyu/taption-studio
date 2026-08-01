@@ -129,8 +129,9 @@ extension SubtitleBoundaryAdjustment {
         )
         for segment in rows where !selectedIDs.contains(segment.id) {
             guard let range = ranges[segment.id] else { continue }
-            candidates.append(SubtitleBoundarySnapCandidate(frame: range.startFrame, segmentID: segment.id, kind: "subtitle"))
-            candidates.append(SubtitleBoundarySnapCandidate(frame: range.endFrame, segmentID: segment.id, kind: "subtitle"))
+            let kind = segment.isGap ? "gap" : "subtitle"
+            candidates.append(SubtitleBoundarySnapCandidate(frame: range.startFrame, segmentID: segment.id, kind: kind))
+            candidates.append(SubtitleBoundarySnapCandidate(frame: range.endFrame, segmentID: segment.id, kind: kind))
         }
         return SubtitleBoundarySnapping.deduplicatedCandidates(candidates)
     }
@@ -236,6 +237,39 @@ extension SubtitleBoundaryAdjustment {
         )
     }
 
+    static func setEndAndPushLeft(
+        delta: inout SubtitleBoundaryFrameRangeDelta,
+        rows: [SubtitleSegment],
+        index: Int,
+        endFrame: Int,
+        minimumFrames: Int
+    ) {
+        guard rows.indices.contains(index) else { return }
+        let segment = rows[index]
+        guard let range = delta[segment.id] else { return }
+        let minFrames = max(1, minimumFrames)
+        let effectiveMinFrames = effectivePushMinimumFrames(
+            for: segment,
+            minimumFrames: minFrames
+        )
+        let startFrame = min(
+            range.startFrame,
+            max(0, endFrame - effectiveMinFrames)
+        )
+        delta[segment.id] = SubtitleBoundaryFrameRange(
+            startFrame: startFrame,
+            endFrame: endFrame,
+            allowsZeroDuration: segment.isGap
+        )
+        pushLeft(
+            delta: &delta,
+            rows: rows,
+            from: index - 1,
+            boundaryFrame: startFrame,
+            minimumFrames: minFrames
+        )
+    }
+
     static func pushLeft(
         ranges: inout [UUID: SubtitleBoundaryFrameRange],
         rows: [SubtitleSegment],
@@ -258,6 +292,43 @@ extension SubtitleBoundaryAdjustment {
             let effectiveMinFrames = effectivePushMinimumFrames(for: segment, minimumFrames: minFrames)
             let startFrame = min(range.startFrame, max(0, endFrame - effectiveMinFrames))
             ranges[segment.id] = SubtitleBoundaryFrameRange(
+                startFrame: startFrame,
+                endFrame: endFrame,
+                allowsZeroDuration: segment.isGap
+            )
+            boundary = startFrame
+            rowIndex -= 1
+        }
+    }
+
+    static func pushLeft(
+        delta: inout SubtitleBoundaryFrameRangeDelta,
+        rows: [SubtitleSegment],
+        from index: Int,
+        boundaryFrame: Int,
+        minimumFrames: Int
+    ) {
+        guard index >= 0 else { return }
+        let minFrames = max(1, minimumFrames)
+        var boundary = max(0, boundaryFrame)
+        var rowIndex = index
+        while rowIndex >= 0 {
+            let segment = rows[rowIndex]
+            guard let range = delta[segment.id] else {
+                rowIndex -= 1
+                continue
+            }
+            guard range.endFrame > boundary else { break }
+            let endFrame = boundary
+            let effectiveMinFrames = effectivePushMinimumFrames(
+                for: segment,
+                minimumFrames: minFrames
+            )
+            let startFrame = min(
+                range.startFrame,
+                max(0, endFrame - effectiveMinFrames)
+            )
+            delta[segment.id] = SubtitleBoundaryFrameRange(
                 startFrame: startFrame,
                 endFrame: endFrame,
                 allowsZeroDuration: segment.isGap
@@ -294,6 +365,36 @@ extension SubtitleBoundaryAdjustment {
         )
     }
 
+    static func setStartAndPushRight(
+        delta: inout SubtitleBoundaryFrameRangeDelta,
+        rows: [SubtitleSegment],
+        index: Int,
+        startFrame: Int,
+        minimumFrames: Int
+    ) {
+        guard rows.indices.contains(index) else { return }
+        let segment = rows[index]
+        guard let range = delta[segment.id] else { return }
+        let minFrames = max(1, minimumFrames)
+        let effectiveMinFrames = effectivePushMinimumFrames(
+            for: segment,
+            minimumFrames: minFrames
+        )
+        let endFrame = max(range.endFrame, startFrame + effectiveMinFrames)
+        delta[segment.id] = SubtitleBoundaryFrameRange(
+            startFrame: startFrame,
+            endFrame: endFrame,
+            allowsZeroDuration: segment.isGap
+        )
+        pushRight(
+            delta: &delta,
+            rows: rows,
+            from: index + 1,
+            boundaryFrame: endFrame,
+            minimumFrames: minFrames
+        )
+    }
+
     static func pushRight(
         ranges: inout [UUID: SubtitleBoundaryFrameRange],
         rows: [SubtitleSegment],
@@ -316,6 +417,43 @@ extension SubtitleBoundaryAdjustment {
             let effectiveMinFrames = effectivePushMinimumFrames(for: segment, minimumFrames: minFrames)
             let endFrame = max(range.endFrame, startFrame + effectiveMinFrames)
             ranges[segment.id] = SubtitleBoundaryFrameRange(
+                startFrame: startFrame,
+                endFrame: endFrame,
+                allowsZeroDuration: segment.isGap
+            )
+            boundary = endFrame
+            rowIndex += 1
+        }
+    }
+
+    static func pushRight(
+        delta: inout SubtitleBoundaryFrameRangeDelta,
+        rows: [SubtitleSegment],
+        from index: Int,
+        boundaryFrame: Int,
+        minimumFrames: Int
+    ) {
+        guard index < rows.count else { return }
+        let minFrames = max(1, minimumFrames)
+        var boundary = max(0, boundaryFrame)
+        var rowIndex = index
+        while rowIndex < rows.count {
+            let segment = rows[rowIndex]
+            guard let range = delta[segment.id] else {
+                rowIndex += 1
+                continue
+            }
+            guard range.startFrame < boundary else { break }
+            let startFrame = boundary
+            let effectiveMinFrames = effectivePushMinimumFrames(
+                for: segment,
+                minimumFrames: minFrames
+            )
+            let endFrame = max(
+                range.endFrame,
+                startFrame + effectiveMinFrames
+            )
+            delta[segment.id] = SubtitleBoundaryFrameRange(
                 startFrame: startFrame,
                 endFrame: endFrame,
                 allowsZeroDuration: segment.isGap

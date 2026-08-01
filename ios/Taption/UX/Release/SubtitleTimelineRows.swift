@@ -7,6 +7,8 @@ enum SubtitleBoundaryEdge: String, Sendable {
 
 enum SubtitleBoundaryDragBehavior: String, Sendable {
     case pairedBoundary
+    /// Selected detached diamond: move only that edge inside its available gap.
+    case diamondMove
     case singleEdge
     case singleEdgeMove
 }

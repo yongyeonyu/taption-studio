@@ -296,29 +296,30 @@ struct TrackpadShuttleAndFrameDetentTests {
         #expect(TrackpadShuttleGesturePolicy.rate(forDisplacement: -10_000) == -6)
     }
 
-    @Test func shuttleGuideDrawsEverySpeedAndRepaintsOnlyAtDetents() throws {
+    @Test func touchSurfaceDoesNotOwnShuttleGuideRendering() throws {
         let source = try Self.sourceText(
             "Taption/UI/Release/TimelineTrackpadTouchSurface.swift"
         )
-        #expect(source.contains("override func draw(_ rect: CGRect)"))
-        #expect(source.contains("TrackpadShuttleGesturePolicy.speedSteps.enumerated()"))
-        #expect(source.contains("private static func shuttleRateLabel"))
-        #expect(source.contains("private func updateShuttleGuide(displacement:"))
-        #expect(source.contains("nextStep != shuttleGuideStep"))
-        #expect(source.contains("setNeedsDisplay()"))
+        #expect(!source.contains("override func draw(_ rect: CGRect)"))
+        #expect(!source.contains("TrackpadShuttleGesturePolicy.speedSteps.enumerated()"))
+        #expect(!source.contains("shuttleRateLabel"))
+        #expect(!source.contains("shuttleGuideStep"))
+        #expect(!source.contains("updateShuttleGuide(displacement:"))
+        #expect(!source.contains("setNeedsDisplay()"))
 
-        for label in ["x1", "x1.5", "x2", "x2.5", "x3", "x3.5", "x4", "x4.5", "x5", "x5.5", "x6"] {
-            let rate = Double(label.dropFirst())!
-            let rendered = rate.rounded() == rate
-                ? "x\(Int(rate))"
-                : String(format: "x%.1f", rate)
-            #expect(rendered == label)
-        }
+        // Removing the duplicate visual owner must not change touch
+        // arbitration or the shuttle's playback lifecycle.
+        #expect(source.contains("onShuttleBegan()"))
+        #expect(source.contains("onShuttleChanged(displacement)"))
+        #expect(source.contains("onShuttleEnded()"))
     }
 
-    @Test func mainPlaybackTransportMirrorsShuttleGuideOnItsOpenSide() throws {
+    @Test func mainPlaybackTransportExclusivelyOwnsShuttleGuideOnItsOpenSide() throws {
         let shared = try Self.sourceText(
             "Taption/UI/Common/SharedEditorBottomMenuViews.swift"
+        )
+        let touchSurface = try Self.sourceText(
+            "Taption/UI/Release/TimelineTrackpadTouchSurface.swift"
         )
         let pad = try Self.sourceText(
             "Taption/UI/Release/Pad/PadBottomMenuBarView.swift"
@@ -331,6 +332,7 @@ struct TrackpadShuttleAndFrameDetentTests {
         #expect(shared.contains("TrackpadShuttleGesturePolicy.speedSteps.enumerated()"))
         #expect(shared.contains("if knobModeStore.isShuttling"))
         #expect(shared.contains("shuttleGuidePlacement?.alignment"))
+        #expect(!touchSurface.contains("TrackpadShuttleGesturePolicy.speedSteps.enumerated()"))
         #expect(pad.contains("shuttleGuidePlacement: isAtTop ? .below : .above"))
         #expect(phone.contains("shuttleGuidePlacement: usesTopPlaybackLane ? .below : .above"))
     }

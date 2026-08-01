@@ -44,6 +44,10 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
     @ObservedObject private var textSynchronizationStore: EditorTextSynchronizationStore
     var keyboardNavigationMode: KeyboardNavigationOverlayMode?
     var keyboardNavigationSegmentID: UUID?
+    /// Correlates the physical pencil contact and logical edit entry with this
+    /// concrete UIKit responder. It is diagnostics-only and never participates
+    /// in focus admission or responder ownership.
+    var editEntryCorrelationID: UUID?
     var onTextChanged: (String) -> Void = { _ in }
     var onReturnWithoutShift: () -> Void = {}
     /// Owner 2026-07-29 (edit-mode overlay, vscode contract): Return inside the
@@ -78,6 +82,7 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
         keyboardNavigationController: EditorTextInputNavigationController,
         keyboardNavigationMode: KeyboardNavigationOverlayMode? = nil,
         keyboardNavigationSegmentID: UUID? = nil,
+        editEntryCorrelationID: UUID? = nil,
         onTextChanged: @escaping (String) -> Void = { _ in },
         onReturnWithoutShift: @escaping () -> Void = {},
         onReturnAtSelection: ((NSRange) -> Bool)? = nil,
@@ -103,6 +108,7 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
         )
         self.keyboardNavigationMode = keyboardNavigationMode
         self.keyboardNavigationSegmentID = keyboardNavigationSegmentID
+        self.editEntryCorrelationID = editEntryCorrelationID
         self.onTextChanged = onTextChanged
         self.onReturnWithoutShift = onReturnWithoutShift
         self.onReturnAtSelection = onReturnAtSelection
@@ -690,6 +696,9 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
                 "screen_mode": .string(parent.isFocused ? "editor_text_editing" : "editor"),
                 "accessibility_id": .string(textView.accessibilityIdentifier ?? ""),
                 "segment_id": .string(parent.keyboardNavigationSegmentID?.uuidString ?? ""),
+                "edit_entry_correlation_id": .string(
+                    parent.editEntryCorrelationID?.uuidString ?? ""
+                ),
                 "keyboard_navigation_mode": .string(parent.keyboardNavigationMode.map { "\($0)" } ?? ""),
                 "is_window_attached": .bool(textView.window != nil),
                 "is_first_responder": .bool(textView.isFirstResponder),

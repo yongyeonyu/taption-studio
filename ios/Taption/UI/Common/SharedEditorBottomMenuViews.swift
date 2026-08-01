@@ -1143,9 +1143,9 @@ enum PlaybackShuttleGuidePlacement {
     }
 }
 
-/// Mirrors the touchpad's 1x...6x shuttle detents beside the main playback
-/// transport. It observes the step-only publication channel, so it never joins
-/// the display-link/frame-advance path.
+/// The main playback transport is the single visual owner of the 1x...6x
+/// shuttle detents. It observes the step-only publication channel, so it never
+/// joins the display-link/frame-advance path.
 private struct PlaybackShuttleSpeedGuideView: View {
     @ObservedObject private var knobModeStore = TimelinePlayheadKnobModeStore.shared
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
@@ -1200,9 +1200,9 @@ private struct PlaybackShuttleSpeedGuideView: View {
             )
             .allowsHitTesting(false)
             .accessibilityElement(children: .ignore)
-            // The scale is a passive duplicate of the already-accessible
-            // playback control. Keep it out of the accessibility tree instead
-            // of shipping a second, hard-coded English label.
+            // The visual scale supplements the already-accessible playback
+            // control. Keep it out of the accessibility tree instead of
+            // shipping a second, hard-coded English label.
             .accessibilityHidden(true)
             .accessibilityIdentifier("guide.video.shuttle_speed")
         }
@@ -1212,6 +1212,200 @@ private struct PlaybackShuttleSpeedGuideView: View {
         rate.rounded() == rate
             ? "x\(Int(rate))"
             : String(format: "x%.1f", rate)
+    }
+}
+
+/// Carries one pencil-button admission ID into the synchronously invoked edit
+/// toggle. Hardware F2 does not pass through this view, so the edit owner
+/// creates its own ID when there is no pending button admission.
+///
+/// This is diagnostic state only. Editing state and responder ownership remain
+/// canonical in `EditorCanvasView` and `EditorTextInputNavigationController`.
+@MainActor
+enum PencilEditEntryDiagnostics {
+    private struct PendingButtonAdmission {
+        let correlationID: UUID
+        let beganAtContact: Bool
+    }
+
+    private struct BoundEditingTarget {
+        let correlationID: UUID
+        let segmentID: UUID
+        let surface: String
+    }
+
+    private static var pendingButtonAdmission: PendingButtonAdmission?
+    private static var boundEditingTarget: BoundEditingTarget?
+
+    @discardableResult
+    static func beginButtonContact(
+        controlID: String,
+        isEnabled: Bool,
+        hasCallback: Bool
+    ) -> UUID {
+        let correlationID = UUID()
+        pendingButtonAdmission = PendingButtonAdmission(
+            correlationID: correlationID,
+            beganAtContact: true
+        )
+        log(
+            phase: "button_contact_began",
+            correlationID: correlationID,
+            source: "transport_button",
+            fields: [
+                "control_id": .string(controlID),
+                "control_enabled_at_contact": .bool(isEnabled),
+                "callback_present_at_contact": .bool(hasCallback),
+                "hit_test_owner": .string("video_transport_button")
+            ]
+        )
+        return correlationID
+    }
+
+    @discardableResult
+    static func beginButtonAction(
+        controlID: String,
+        isEnabled: Bool,
+        hasCallback: Bool
+    ) -> UUID {
+        let admission = pendingButtonAdmission ?? PendingButtonAdmission(
+            correlationID: UUID(),
+            beganAtContact: false
+        )
+        let correlationID = admission.correlationID
+        pendingButtonAdmission = admission
+        log(
+            phase: "button_action_admitted",
+            correlationID: correlationID,
+            source: "transport_button",
+            fields: [
+                "control_id": .string(controlID),
+                "edit_action_enabled": .bool(isEnabled),
+                "callback_present": .bool(hasCallback),
+                "contact_preceded_action": .bool(admission.beganAtContact),
+                "hit_test_owner": .string("video_transport_button")
+            ]
+        )
+        return correlationID
+    }
+
+    static func consumeCorrelationID(source: String) -> UUID {
+        let acceptsButtonAdmission = source.contains("transport_pencil")
+        let admission = acceptsButtonAdmission ? pendingButtonAdmission : nil
+        let correlationID = admission?.correlationID ?? UUID()
+        let origin: String
+        if let admission {
+            origin = admission.beganAtContact ? "transport_contact" : "button_action_fallback"
+        } else {
+            origin = "direct_action"
+        }
+        pendingButtonAdmission = nil
+        log(
+            phase: "action_invoked",
+            correlationID: correlationID,
+            source: source,
+            fields: ["correlation_origin": .string(origin)]
+        )
+        return correlationID
+    }
+
+    static func bindEditingTarget(
+        correlationID: UUID,
+        segmentID: UUID,
+        surface: String
+    ) {
+        boundEditingTarget = BoundEditingTarget(
+            correlationID: correlationID,
+            segmentID: segmentID,
+            surface: surface
+        )
+        log(
+            phase: "editing_target_bound",
+            correlationID: correlationID,
+            source: "edit_entry",
+            fields: [
+                "target_segment_id": .string(segmentID.uuidString),
+                "target_surface": .string(surface)
+            ]
+        )
+    }
+
+    static func correlationID(for segmentID: UUID) -> UUID? {
+        guard boundEditingTarget?.segmentID == segmentID else { return nil }
+        return boundEditingTarget?.correlationID
+    }
+
+    static func recordEditingRowMounted(
+        segmentID: UUID,
+        surface: String,
+        accessibilityID: String
+    ) {
+        guard let target = boundEditingTarget,
+              target.segmentID == segmentID else {
+            return
+        }
+        log(
+            phase: "editing_row_mounted",
+            correlationID: target.correlationID,
+            source: "text_input",
+            fields: [
+                "target_segment_id": .string(segmentID.uuidString),
+                "target_surface": .string(surface),
+                "bound_target_surface": .string(target.surface),
+                "accessibility_id": .string(accessibilityID),
+                "surface_matches_bound_target": .bool(target.surface == surface)
+            ]
+        )
+    }
+
+    static func clearBoundEditingTarget(correlationID: UUID? = nil) {
+        if let correlationID,
+           boundEditingTarget?.correlationID != correlationID {
+            return
+        }
+        boundEditingTarget = nil
+    }
+
+    static func finishButtonDispatch(
+        correlationID: UUID,
+        controlID: String,
+        callbackWasInvoked: Bool
+    ) {
+        if pendingButtonAdmission?.correlationID == correlationID {
+            pendingButtonAdmission = nil
+        }
+        log(
+            phase: callbackWasInvoked ? "button_callback_returned" : "button_callback_missing",
+            correlationID: correlationID,
+            source: "transport_button",
+            fields: [
+                "control_id": .string(controlID),
+                "callback_invoked": .bool(callbackWasInvoked)
+            ]
+        )
+    }
+
+    static func log(
+        phase: String,
+        correlationID: UUID,
+        source: String,
+        fields additionalFields: [String: AutomationLogValue] = [:]
+    ) {
+        var fields: [String: AutomationLogValue] = [
+            "trace_schema_version": .int(1),
+            "input_kind": .string("editor_trace"),
+            "screen": .string("editor"),
+            "action": .string("edit_mode_toggle"),
+            "phase": .string(phase),
+            "source": .string(source),
+            "edit_entry_correlation_id": .string(correlationID.uuidString)
+        ]
+        fields.merge(additionalFields, uniquingKeysWith: { _, new in new })
+        InteractionDiagnosticsLogger.shared.log(
+            "input_editor_trace",
+            fields: fields,
+            flush: true
+        )
     }
 }
 
@@ -1365,7 +1559,27 @@ struct FooterVideoTransportControlsView: View {
                 size: size ?? (compact ? 30 : 32),
                 iconFontSize: iconFontSize,
                 iconScale: 0.66,
-                action: { onToggleEditMode?() }
+                onContactBegan: {
+                    PencilEditEntryDiagnostics.beginButtonContact(
+                        controlID: "button.video.editSubtitle",
+                        isEnabled: isEditActionEnabled,
+                        hasCallback: onToggleEditMode != nil
+                    )
+                },
+                action: {
+                    let correlationID = PencilEditEntryDiagnostics.beginButtonAction(
+                        controlID: "button.video.editSubtitle",
+                        isEnabled: isEditActionEnabled,
+                        hasCallback: onToggleEditMode != nil
+                    )
+                    let callbackWasInvoked = onToggleEditMode != nil
+                    onToggleEditMode?()
+                    PencilEditEntryDiagnostics.finishButtonDispatch(
+                        correlationID: correlationID,
+                        controlID: "button.video.editSubtitle",
+                        callbackWasInvoked: callbackWasInvoked
+                    )
+                }
             )
             VideoTransportButton(
                 title: "I",
@@ -1666,6 +1880,10 @@ struct VideoTransportButton: View {
     let size: CGFloat
     let iconFontSize: CGFloat
     var iconScale: CGFloat = 1
+    /// Optional diagnostic-only contact hook. It is attached outside the
+    /// Button's disabled environment so a physical tap can report that the
+    /// control was disabled without making the Button action executable.
+    var onContactBegan: (() -> Void)? = nil
     var longPressAction: (() -> Void)? = nil
     var longPressToggle: (() -> Void)? = nil
     /// Owner 07-29: a 1s hold on the PLAY BUTTON ONLY arms widget reposition
@@ -1680,6 +1898,7 @@ struct VideoTransportButton: View {
     @State private var suppressReleaseTap = false
     @State private var pressLifecycleIsActive = false
     @State private var activeTouchSequenceID: String?
+    @State private var diagnosticContactLifecycleIsActive = false
 
     var body: some View {
         Button {
@@ -1845,6 +2064,7 @@ struct VideoTransportButton: View {
         .onDisappear {
             activeTouchSequenceID = nil
             pressLifecycleIsActive = false
+            diagnosticContactLifecycleIsActive = false
             repeatTask?.cancel()
             repeatTask = nil
         }
@@ -1857,6 +2077,7 @@ struct VideoTransportButton: View {
         ) { _ in
             activeTouchSequenceID = nil
             pressLifecycleIsActive = false
+            diagnosticContactLifecycleIsActive = false
             suppressReleaseTap = false
             repeatTask?.cancel()
             repeatTask = nil
@@ -1867,6 +2088,21 @@ struct VideoTransportButton: View {
         // very long-press needed to switch back. Toggle-capable buttons keep
         // their gestures alive and gate only the tap action (above).
         .disabled(!isEnabled && longPressToggle == nil)
+        .simultaneousGesture(
+            DragGesture(minimumDistance: 0)
+                .onChanged { _ in
+                    guard onContactBegan != nil,
+                          !diagnosticContactLifecycleIsActive else {
+                        return
+                    }
+                    diagnosticContactLifecycleIsActive = true
+                    onContactBegan?()
+                }
+                .onEnded { _ in
+                    diagnosticContactLifecycleIsActive = false
+                },
+            including: onContactBegan == nil ? .none : .all
+        )
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title)
         .accessibilityIdentifier(accessibilityID)

@@ -256,11 +256,6 @@ final class TimelineTrackpadUIView: UIView {
     private var doubleTapActionLocation: CGPoint?
     private var didDoubleTapShuttleEngage = false
     private var isShuttleActive = false
-    /// The shuttle guide repaints only when a discrete speed step changes.
-    /// Continuous 240 Hz touch samples still update playback, but do not
-    /// invalidate the whole touch surface on every sample.
-    private var shuttleGuideDirection: CGFloat = 1
-    private var shuttleGuideStep = 0
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -288,90 +283,6 @@ final class TimelineTrackpadUIView: UIView {
         isOpaque = false
         isExclusiveTouch = false
         isMultipleTouchEnabled = true
-        contentMode = .redraw
-    }
-
-    override func draw(_ rect: CGRect) {
-        super.draw(rect)
-        guard isShuttleActive, let shuttleAnchorX else { return }
-
-        let railColor = resolvedShuttleGuideColor(
-            touchIndicatorStrokeColor,
-            fallback: .white
-        )
-        let activeColor = resolvedShuttleGuideColor(
-            touchIndicatorFillColor,
-            fallback: .systemYellow
-        )
-        let axisY = min(max(18, bounds.height * 0.34), max(18, bounds.height - 18))
-        let endX = shuttleAnchorX
-            + shuttleGuideDirection * TrackpadShuttleGesturePolicy.maximumRateReachTravel
-        let guideBounds = CGRect(
-            x: min(shuttleAnchorX, endX) - 9,
-            y: axisY - 19,
-            width: abs(endX - shuttleAnchorX) + 18,
-            height: 38
-        ).intersection(bounds.insetBy(dx: 2, dy: 2))
-        if !guideBounds.isNull, !guideBounds.isEmpty {
-            UIColor.black.withAlphaComponent(0.32).setFill()
-            UIBezierPath(roundedRect: guideBounds, cornerRadius: 8).fill()
-        }
-
-        railColor.withAlphaComponent(0.76).setStroke()
-        let railPath = UIBezierPath()
-        railPath.lineWidth = 1
-        railPath.move(to: CGPoint(x: shuttleAnchorX, y: axisY))
-        railPath.addLine(to: CGPoint(x: endX, y: axisY))
-        railPath.stroke()
-
-        let labelFont = UIFont.monospacedSystemFont(ofSize: 9, weight: .semibold)
-        for (index, rate) in TrackpadShuttleGesturePolicy.speedSteps.enumerated() {
-            let step = index + 1
-            let x = shuttleAnchorX + shuttleGuideDirection * (
-                TrackpadShuttleGesturePolicy.engagementDeadZone
-                    + CGFloat(index) * TrackpadShuttleGesturePolicy.stepBandWidth
-            )
-            let isActiveStep = step == shuttleGuideStep
-            let color = isActiveStep ? activeColor : railColor
-            color.setStroke()
-            let tickHalfHeight: CGFloat = isActiveStep ? 6 : 4
-            let tickPath = UIBezierPath()
-            tickPath.lineWidth = isActiveStep ? 2 : 1
-            tickPath.move(to: CGPoint(x: x, y: axisY - tickHalfHeight))
-            tickPath.addLine(to: CGPoint(x: x, y: axisY + tickHalfHeight))
-            tickPath.stroke()
-
-            let label = Self.shuttleRateLabel(rate)
-            let labelY = index.isMultiple(of: 2) ? axisY - 18 : axisY + 7
-            let labelRect = CGRect(x: x - 15, y: labelY, width: 30, height: 11)
-            (label as NSString).draw(
-                in: labelRect,
-                withAttributes: [
-                    .font: labelFont,
-                    .foregroundColor: color,
-                    .paragraphStyle: Self.centeredShuttleLabelParagraphStyle
-                ]
-            )
-        }
-    }
-
-    private static let centeredShuttleLabelParagraphStyle: NSParagraphStyle = {
-        let style = NSMutableParagraphStyle()
-        style.alignment = .center
-        return style
-    }()
-
-    private static func shuttleRateLabel(_ rate: Double) -> String {
-        rate.rounded() == rate
-            ? "x\(Int(rate))"
-            : String(format: "x%.1f", rate)
-    }
-
-    private func resolvedShuttleGuideColor(
-        _ color: UIColor,
-        fallback: UIColor
-    ) -> UIColor {
-        color.cgColor.alpha > 0.05 ? color.withAlphaComponent(1) : fallback
     }
 
     func updateTouchIndicatorAppearance(fillColor: UIColor, strokeColor: UIColor) {
@@ -381,9 +292,6 @@ final class TimelineTrackpadUIView: UIView {
         }
         touchIndicatorFillColor = fillColor
         touchIndicatorStrokeColor = strokeColor
-        if isShuttleActive {
-            setNeedsDisplay()
-        }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         for indicatorLayer in touchIndicatorLayers {
@@ -1156,28 +1064,7 @@ final class TimelineTrackpadUIView: UIView {
             logTouchMode("shuttle", flush: true)
             onShuttleBegan()
         }
-        updateShuttleGuide(displacement: displacement)
         onShuttleChanged(displacement)
-    }
-
-    private func updateShuttleGuide(displacement: CGFloat) {
-        let signedStep = TrackpadShuttleGesturePolicy.signedStep(
-            forDisplacement: displacement
-        )
-        let nextDirection: CGFloat
-        if signedStep == 0 {
-            nextDirection = shuttleGuideDirection
-        } else {
-            nextDirection = signedStep < 0 ? -1 : 1
-        }
-        let nextStep = abs(signedStep)
-        guard nextDirection != shuttleGuideDirection
-                || nextStep != shuttleGuideStep else {
-            return
-        }
-        shuttleGuideDirection = nextDirection
-        shuttleGuideStep = nextStep
-        setNeedsDisplay()
     }
 
     /// Ends the shuttle exactly once per engagement. Called from every teardown
@@ -1187,8 +1074,6 @@ final class TimelineTrackpadUIView: UIView {
         shuttleAnchorX = nil
         guard isShuttleActive else { return }
         isShuttleActive = false
-        shuttleGuideStep = 0
-        setNeedsDisplay()
         onShuttleEnded()
     }
 

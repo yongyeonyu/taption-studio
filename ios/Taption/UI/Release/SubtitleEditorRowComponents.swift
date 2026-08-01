@@ -137,6 +137,8 @@ extension SubtitleEditorRowView {
                             keyboardNavigationController: keyboardNavigationController,
                             keyboardNavigationMode: .subtitleEditor,
                             keyboardNavigationSegmentID: segment.id,
+                            editEntryCorrelationID: PencilEditEntryDiagnostics
+                                .correlationID(for: segment.id),
                             onTextChanged: { newValue in
                                 scheduleTextCommit(for: newValue)
                             },
@@ -162,6 +164,14 @@ extension SubtitleEditorRowView {
                             allowsFocusAcquisition: isEditingText && !shouldSuppressTextFocus,
                             keepsKeyboardLocked: false
                         )
+                            .onAppear {
+                                PencilEditEntryDiagnostics.recordEditingRowMounted(
+                                    segmentID: segment.id,
+                                    surface: "subtitle_editor",
+                                    accessibilityID:
+                                        "field.subtitle_segment_text.\(displayIndex)"
+                                )
+                            }
                             .frame(
                                 maxWidth: .infinity,
                                 minHeight: 20,

@@ -116,6 +116,25 @@ struct SubtitleMergeProposalActionMenuStateTests {
         #expect(state.deleteEnabled)
     }
 
+    @Test func overwriteSweepOffersOverwriteWithoutMergeOrDelete() {
+        let proposal = SubtitleSegmentMergeProposal(
+            leftSegmentID: UUID(),
+            rightSegmentID: UUID(),
+            keepSegmentID: UUID(),
+            coveredSegmentIDs: [UUID()],
+            draggedSegmentID: UUID(),
+            target: .next,
+            proposedStartFrame: 20,
+            proposedEndFrame: 80,
+            presentation: .overwriteSweep
+        )
+
+        let state = SubtitleMergeProposalActionMenuState.resolve(from: proposal)
+        #expect(!state.mergeEnabled)
+        #expect(state.overwriteEnabled)
+        #expect(!state.deleteEnabled)
+    }
+
     @Test func selectionMenuKeepsDeleteEnabledForAnchorOnlySelection() {
         let anchorID = UUID()
         let selection = SubtitleSegmentSelectionActionState(

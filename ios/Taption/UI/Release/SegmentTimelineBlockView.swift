@@ -645,6 +645,8 @@ struct SegmentTimelineBlockView: View, Equatable {
                         keyboardNavigationController: keyboardNavigationController,
                         keyboardNavigationMode: .timeline,
                         keyboardNavigationSegmentID: segment.id,
+                        editEntryCorrelationID: PencilEditEntryDiagnostics
+                            .correlationID(for: segment.id),
                         onTextChanged: { newValue in
                             scheduleTextCommit(for: newValue)
                         },
@@ -666,6 +668,14 @@ struct SegmentTimelineBlockView: View, Equatable {
                         allowsFocusAcquisition: !suppressesTextFocusAcquisition,
                         keepsKeyboardLocked: false
                     )
+                        .onAppear {
+                            PencilEditEntryDiagnostics.recordEditingRowMounted(
+                                segmentID: segment.id,
+                                surface: "timeline",
+                                accessibilityID:
+                                    "field.subtitle_timeline_text.\(segment.index)"
+                            )
+                        }
                         .frame(
                             minHeight: 22,
                             maxHeight: EditorTextScaleMetrics.timelineTextInputMaxHeight(for: editorInterfaceSettings)

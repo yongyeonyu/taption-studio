@@ -292,13 +292,21 @@ extension ContentViewModel {
         // overlay revisions, re-derive the displayed array from projection, and
         // let the history entry carry the overlay snapshots so undo restores
         // the overlay (not just the splice). Legacy projects: no-op nil.
-        let overlayCommit = applySourceSubtitleWriteBackIfNeeded(before: before)
-        // A source-backed boundary release deliberately withholds its direct
-        // drag array until the synchronous write-back above has had a chance
-        // to publish the canonical projection. If that projection is value-
-        // identical, `subtitles.didSet` does not run a second time, so flush
-        // the already post-cache packet here before history work continues.
-        flushDeferredSourceSubtitlePresentationIfNeeded()
+        let writeBack = applySourceSubtitleWriteBackIfNeeded(before: before)
+        registerSubtitleEditAfterSourceWriteBack(
+            before: before,
+            overlayCommit: writeBack?.overlayCommit
+        )
+    }
+
+    /// Completes history exactly once after a caller has translated a staged
+    /// timeline edit into source overlays and published the canonical
+    /// projection. Gesture releases use this seam to avoid assigning the
+    /// transient timeline array before source write-back.
+    func registerSubtitleEditAfterSourceWriteBack(
+        before: [SubtitleSegment],
+        overlayCommit: SourceSubtitleOverlayCommit?
+    ) {
         syncWhisperProgressiveProtectedRanges(afterUserEditFrom: before)
         subtitleEditHistory.registerChange(
             before: before,

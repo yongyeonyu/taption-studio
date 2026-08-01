@@ -34,6 +34,10 @@ protocol TimelineSubtitleEditActionRouting: AnyObject {
         behavior: SubtitleBoundaryDragBehavior,
         targetFrame: Int
     )
+    func applySubtitleSegmentUXCommitPlan(
+        _ plan: SubtitleSegmentUXCommitPlan,
+        edge: SubtitleBoundaryEdge
+    )
     func cancelSubtitleBoundaryDrag()
     func mergeSubtitleSegments(_ proposal: SubtitleSegmentMergeProposal, mergeStyle: SubtitleMergeStyle)
     func deleteCoveredSubtitleSegment(_ proposal: SubtitleSegmentMergeProposal)
@@ -75,6 +79,8 @@ struct EditorCanvasActions {
     let onToggleVoiceScriptRecording: () -> Void
     let onBeginSubtitleBoundaryDrag: (UUID, SubtitleBoundaryEdge, SubtitleBoundaryDragBehavior) -> Void
     let onFinishSubtitleBoundaryDrag: (UUID, SubtitleBoundaryEdge, SubtitleBoundaryDragBehavior, Int) -> Void
+    let onApplySubtitleSegmentUXCommitPlan:
+        (SubtitleSegmentUXCommitPlan, SubtitleBoundaryEdge) -> Void
     let onCancelSubtitleBoundaryDrag: () -> Void
     let onMergeSubtitleSegments: (SubtitleSegmentMergeProposal, SubtitleMergeStyle) -> Void
     let onOverwriteSubtitleMergeProposal: (SubtitleSegmentMergeProposal) -> Void
@@ -157,6 +163,9 @@ struct EditorCanvasActions {
                     behavior: behavior,
                     targetFrame: targetFrame
                 )
+            },
+            onApplySubtitleSegmentUXCommitPlan: { plan, edge in
+                router.applySubtitleSegmentUXCommitPlan(plan, edge: edge)
             },
             onCancelSubtitleBoundaryDrag: {
                 router.cancelSubtitleBoundaryDrag()

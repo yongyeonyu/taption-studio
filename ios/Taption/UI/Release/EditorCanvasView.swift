@@ -558,6 +558,11 @@ struct EditorCanvasView: View {
         editorCanvasActions.onFinishSubtitleBoundaryDrag
     }
 
+    var onApplySubtitleSegmentUXCommitPlan:
+        (SubtitleSegmentUXCommitPlan, SubtitleBoundaryEdge) -> Void {
+        editorCanvasActions.onApplySubtitleSegmentUXCommitPlan
+    }
+
     var onCancelSubtitleBoundaryDrag: () -> Void {
         editorCanvasActions.onCancelSubtitleBoundaryDrag
     }

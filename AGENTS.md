@@ -54,6 +54,17 @@ skill; combine only the skills required by the request.
 Read the selected `SKILL.md` completely before acting. Do not preload unrelated
 product documents or skills.
 
+## External coding agents
+
+- Before using Claude Code in this repository, install and enable both the
+  `caveman` plugin for concise output and the `ponytail` plugin for minimal-code
+  implementations. If either plugin is unavailable, report that fact before
+  delegating work to Claude Code.
+- Apply the same intent to every coding agent: keep reports concise and prefer
+  the smallest complete implementation, without trading away correctness,
+  frame accuracy, tests or required runtime evidence merely to reduce tokens or
+  line count.
+
 ## Universal safety
 
 - Search with `rg` and edit narrowly. Do not rewrite unrelated files or clean

@@ -1,9 +1,40 @@
 import Foundation
 import Testing
+@testable import Taption
 
 /// App-wide regression pins for the owner contract that a user-visible input
 /// mutation is published before its owning main-actor callback returns.
 struct EditorInputCallbackVisibilityContractTests {
+    @Test @MainActor
+    func pencilContactActionTargetAndResponderUseOneCorrelationID() {
+        let segmentID = UUID()
+        let contactID = PencilEditEntryDiagnostics.beginButtonContact(
+            controlID: "button.video.editSubtitle",
+            isEnabled: true,
+            hasCallback: true
+        )
+        let actionID = PencilEditEntryDiagnostics.beginButtonAction(
+            controlID: "button.video.editSubtitle",
+            isEnabled: true,
+            hasCallback: true
+        )
+        #expect(actionID == contactID)
+
+        let consumedID = PencilEditEntryDiagnostics.consumeCorrelationID(
+            source: "transport_pencil"
+        )
+        #expect(consumedID == contactID)
+
+        PencilEditEntryDiagnostics.bindEditingTarget(
+            correlationID: consumedID,
+            segmentID: segmentID,
+            surface: "subtitle_editor"
+        )
+        #expect(PencilEditEntryDiagnostics.correlationID(for: segmentID) == contactID)
+        PencilEditEntryDiagnostics.clearBoundEditingTarget(correlationID: consumedID)
+        #expect(PencilEditEntryDiagnostics.correlationID(for: segmentID) == nil)
+    }
+
     @Test func subtitlePopupActionExecutesBeforeCosmeticResetTask() throws {
         let source = try sourceFile("Taption/UI/Release/TouchWidgetPopupViews.swift")
         let body = try sourceSlice(
@@ -48,6 +79,156 @@ struct EditorInputCallbackVisibilityContractTests {
         #expect(body.contains("let pencilAction = editorInputScene.pencilAction"))
         #expect(!body.contains("isEditingOrRetainingKeyboard(editorUIMode: nil)"))
         #expect(!body.contains("hasLiveEditingContext"))
+    }
+
+    @Test func pencilButtonAdmissionAndEditOutcomeShareOneCorrelationID() throws {
+        let transportSource = try sourceFile(
+            "Taption/UI/Common/SharedEditorBottomMenuViews.swift"
+        )
+        let pencilButton = try sourceSlice(
+            transportSource,
+            from: "accessibilityID: \"button.video.editSubtitle\"",
+            to: "title: \"I\""
+        )
+        try expect(
+            "PencilEditEntryDiagnostics.beginButtonContact(",
+            before: "action: {",
+            in: pencilButton
+        )
+        try expect(
+            "PencilEditEntryDiagnostics.beginButtonAction(",
+            before: "onToggleEditMode?()",
+            in: pencilButton
+        )
+
+        let transportButton = try sourceSlice(
+            transportSource,
+            from: "struct VideoTransportButton: View",
+            to: "private func handleLongPress()"
+        )
+        #expect(transportButton.contains("var onContactBegan: (() -> Void)? = nil"))
+        #expect(transportButton.contains("diagnosticContactLifecycleIsActive"))
+        try expect(
+            ".disabled(!isEnabled && longPressToggle == nil)",
+            before: "onContactBegan?()",
+            in: transportButton
+        )
+
+        let diagnostics = try sourceSlice(
+            transportSource,
+            from: "enum PencilEditEntryDiagnostics",
+            to: "struct FooterVideoTransportControlsView"
+        )
+        #expect(diagnostics.contains(#"phase: "button_contact_began""#))
+        #expect(diagnostics.contains(#""control_enabled_at_contact""#))
+        #expect(diagnostics.contains("pendingButtonAdmission ?? PendingButtonAdmission("))
+        #expect(diagnostics.contains(#""contact_preceded_action""#))
+        try expect(
+            "onToggleEditMode?()",
+            before: "PencilEditEntryDiagnostics.finishButtonDispatch(",
+            in: pencilButton
+        )
+
+        let editSource = try sourceFile(
+            "Taption/UI/Release/EditMode/EditorCanvasView+SubtitleEditorEditMode.swift"
+        )
+        let editEntry = try sourceSlice(
+            editSource,
+            from: "func handleEditModeTogglePressed(source: String)",
+            to: "func dismissActiveSubtitleEditor()"
+        )
+        #expect(editEntry.contains(
+            "PencilEditEntryDiagnostics.consumeCorrelationID(source: source)"
+        ))
+        #expect(editEntry.contains(#""edit_entry_correlation_id""#))
+        #expect(editEntry.contains(#"phase: "scene_resolved""#))
+        #expect(editEntry.contains(#"phase: "entry_result""#))
+    }
+
+    @Test func pencilCorrelationReachesMountedEditRowAndUIKitResponderOutcome() throws {
+        let editSource = try sourceFile(
+            "Taption/UI/Release/EditMode/EditorCanvasView+SubtitleEditorEditMode.swift"
+        )
+        let targetEntry = try sourceSlice(
+            editSource,
+            from: "private func beginPencilEditingTarget(",
+            to: "private func logPencilEditEntry("
+        )
+        try expect(
+            "PencilEditEntryDiagnostics.bindEditingTarget(",
+            before: "if routesToTimeline {",
+            in: targetEntry
+        )
+        #expect(targetEntry.contains("surface: targetSurface"))
+        #expect(targetEntry.contains("clearBoundEditingTarget("))
+
+        for path in [
+            "Taption/UI/Release/SubtitleEditorRowComponents.swift",
+            "Taption/UI/Release/SegmentTimelineBlockView.swift",
+            "Taption/UI/Release/EditMode/EditModeSubtitleOverlayView.swift"
+        ] {
+            let rowSource = try sourceFile(path)
+            #expect(rowSource.contains("editEntryCorrelationID: PencilEditEntryDiagnostics"))
+            #expect(rowSource.contains(".correlationID(for: segment.id)"))
+            #expect(rowSource.contains("PencilEditEntryDiagnostics.recordEditingRowMounted("))
+        }
+
+        let responderSource = try sourceFile(
+            "Taption/UI/Release/SubtitleMultilineTextInputView.swift"
+        )
+        let focusLogger = try sourceSlice(
+            responderSource,
+            from: "func logTextFocusEvent(",
+            to: "func textViewDidBeginEditing("
+        )
+        #expect(focusLogger.contains(#""edit_entry_correlation_id""#))
+        #expect(focusLogger.contains("parent.editEntryCorrelationID?.uuidString"))
+        #expect(responderSource.contains(#"phase: "become_first_responder_attempt_completed""#))
+        #expect(responderSource.contains(#"phase: "focus_acquired""#))
+        #expect(responderSource.contains(#"phase: "did_begin_editing""#))
+    }
+
+    @Test func pencilGapEntryPublishesLogicalSessionWithoutMainQueueDeferral() throws {
+        let source = try sourceFile(
+            "Taption/UI/Release/EditMode/EditorCanvasView+SubtitleEditorEditMode.swift"
+        )
+        let body = try sourceSlice(
+            source,
+            from: "func handleEditModeTogglePressed(source: String)",
+            to: "func dismissActiveSubtitleEditor()"
+        )
+
+        #expect(!body.contains("DispatchQueue.main.async"))
+        try expect(
+            "onAddSubtitleFromSilenceSegmentReturningID(entrySegment)",
+            before: "beginPencilEditingTarget(",
+            in: body
+        )
+        #expect(body.contains("let publishedSession = editorMode.activeEditingSession"))
+        #expect(body.contains(#""logical_session_published""#))
+        #expect(body.contains(#""responder_focus_deferred""#))
+    }
+
+    @Test func pencilEntryHasExplicitDiagnosticResultForEveryFormerSilentGate() throws {
+        let source = try sourceFile(
+            "Taption/UI/Release/EditMode/EditorCanvasView+SubtitleEditorEditMode.swift"
+        )
+        let body = try sourceSlice(
+            source,
+            from: "func handleEditModeTogglePressed(source: String)",
+            to: "func dismissActiveSubtitleEditor()"
+        )
+
+        for result in [
+            "blocked_zoom",
+            "no_target",
+            "stale_scene",
+            "target_creation_failed"
+        ] {
+            #expect(body.contains(#""entry_result": .string("\#(result)")"#))
+        }
+        #expect(body.contains(#"result = "entered_focus_pending""#))
+        #expect(body.contains(#"result = "focus_failed""#))
     }
 
     @Test func boundaryJumpDefersResponderOnlyAfterLogicalPublication() throws {

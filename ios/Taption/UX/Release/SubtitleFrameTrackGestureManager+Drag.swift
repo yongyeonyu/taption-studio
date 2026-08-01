@@ -9,13 +9,15 @@ extension SubtitleFrameTrackGestureManager {
         videoState: VideoPresentationState
     ) {
         completeCommittedBoundaryPreviewIfNeeded()
-        let isContinuingSameBoundaryDrag =
+        let isSameBoundaryDrag =
             dragSegmentID(from: activeBoundaryDragKey) == segmentID
             && activeBoundaryDragKey?.contains("-\(edge.rawValue)-") == true
-        let originalSubtitles = isContinuingSameBoundaryDrag
+        let isContinuingSameBoundaryDrag = isSameBoundaryDrag
+            && activeBoundaryDragKey?.hasSuffix("-\(behavior.rawValue)") == true
+        let originalSubtitles = isSameBoundaryDrag
             ? (boundaryDragOriginalSubtitles ?? subtitles)
             : subtitles
-        let dragContext = isContinuingSameBoundaryDrag
+        let dragContext = isSameBoundaryDrag
             ? (boundaryDragContext
                 ?? SubtitleBoundaryAdjustment.dragContext(
                     from: originalSubtitles,
@@ -27,7 +29,7 @@ extension SubtitleFrameTrackGestureManager {
                 fps: videoState.normalizedFPS,
                 totalFrames: videoState.totalFrames
             )
-        let realRowsContext = isContinuingSameBoundaryDrag
+        let realRowsContext = isSameBoundaryDrag
             ? (boundaryDragRealRowsContext
                 ?? SubtitleBoundaryAdjustment.dragContext(
                     from: originalSubtitles.filter { !$0.isGap },
@@ -48,6 +50,10 @@ extension SubtitleFrameTrackGestureManager {
             lastPublishedLiveVisualKind = .none
             lastPublishedLiveSelectedSegmentID = nil
             lastPublishedLiveMergePreviewSegmentIDs = []
+            lastPublishedSourceGhostFrameRanges = [:]
+            lastPublishedOverwriteBoundaryFrames = []
+            lastPublishedSharpSegmentIDs = []
+            lastPublishedDimmedSegmentIDs = []
         }
         activeBoundaryMergePreview = nil
         boundaryMergePauseSignature = nil
@@ -59,6 +65,29 @@ extension SubtitleFrameTrackGestureManager {
         boundaryDragContext = dragContext
         boundaryDragRealRowsContext = realRowsContext
         boundaryDragPreviewFrameRanges = previewFrameRanges
+        if behavior == .singleEdgeMove,
+           let sourceRange = realRowsContext.ranges[segmentID] {
+            subtitleSegmentUXController.begin(
+                SubtitleSegmentUXSession(
+                    segmentID: segmentID,
+                    phase: .overwriteSweep,
+                    sourceRange: sourceRange,
+                    sourceFrameRanges: realRowsContext.ranges,
+                    source: originalSubtitles
+                )
+            )
+            activeOverwriteSweepResolution = .empty
+            // Long-press promotion is a new visual state. A trim delta from the
+            // preceding quick-arrow contact must never become the yellow
+            // fixed-duration release target when the finger has not moved yet.
+            applySegmentMoveInsertionCursorRange(sourceRange)
+            applySegmentMoveInsertionCursorFrame(
+                edge == .start ? sourceRange.startFrame : sourceRange.endFrame
+            )
+        } else if !isContinuingSameBoundaryDrag {
+            subtitleSegmentUXController.cancel()
+            activeOverwriteSweepResolution = nil
+        }
         if !isContinuingSameBoundaryDrag {
             boundaryDragSnapCandidateCache = nil
             boundaryDragRawTargetFrameSpan = nil
@@ -258,7 +287,7 @@ extension SubtitleFrameTrackGestureManager {
             )
         }
         let adjustedFrameRangesStarted = ProcessInfo.processInfo.systemUptime
-        let adjustedFrameRanges = SubtitleBoundaryAdjustment.adjustedFrameRanges(
+        let adjustedFrameRanges = SubtitleBoundaryAdjustment.adjustedFrameRangeDelta(
             from: source,
             segmentID: segmentID,
             edge: edge,
@@ -271,20 +300,13 @@ extension SubtitleFrameTrackGestureManager {
             // The preview target has already passed the session-level candidate
             // cache above. Re-running the full 2N candidate scan here made each
             // 1,000-subtitle drag tick miss the 120-Hz budget.
-            enableMagnetSnapping: behavior == .singleEdgeMove ? enableMagnetSnapping : false,
+            enableMagnetSnapping: false,
             magnetSnappingStrengthStep: magnetSnappingStrengthStep
         )
         recordBoundaryAdjustedFrameRanges(startedAt: adjustedFrameRangesStarted)
-        let resolvedPreviewFrameRanges = SubtitleSegmentMergeProposal.previewFrameRangesRestoringCoveredSegment(
+        let previewFrameRanges = SubtitleSegmentMergeProposal.previewDeltaRestoringCoveredSegment(
             proposal: proposal,
-            previewFrameRanges: adjustedFrameRanges,
-            from: source,
-            fps: videoState.normalizedFPS,
-            originalFrameRanges: boundaryDragContext?.ranges
-        )
-        let previewFrameRanges = SubtitleDragPreviewOverlay.changedFrameRanges(
-            source: boundaryDragContext?.ranges ?? [:],
-            preview: resolvedPreviewFrameRanges
+            previewDelta: adjustedFrameRanges
         )
         if behavior == .singleEdgeMove {
             let previewRange = previewFrameRanges[segmentID]
@@ -307,7 +329,20 @@ extension SubtitleFrameTrackGestureManager {
             applySegmentMoveInsertionCursorFrame(insertionCursorPreview.frame)
             applySegmentMoveInsertionCursorRange(insertionCursorPreview.range)
         }
-        updateBoundaryMergePreview(proposal)
+        if behavior == .singleEdgeMove,
+           let movingRange = previewFrameRanges[segmentID]
+                ?? boundaryDragRealRowsContext?.ranges[segmentID]
+                ?? boundaryDragContext?.ranges[segmentID] {
+            let overwriteResolution = subtitleSegmentUXController
+                .updateOverwriteSweep(
+                    targetRange: movingRange
+                )
+            activeOverwriteSweepResolution = overwriteResolution
+            updateBoundaryMergePreview(overwriteResolution.proposal)
+        } else {
+            activeOverwriteSweepResolution = nil
+            updateBoundaryMergePreview(proposal)
+        }
         let displaySnapFeedback = previewTargetFrame == adjustedTargetFrame && resolvedSnapFeedback != nil
             ? resolvedSnapFeedback
             : SubtitleBoundarySnapFeedback.resolve(
@@ -634,7 +669,7 @@ extension SubtitleFrameTrackGestureManager {
         // so preview and release agree.
         let usesSingleGapAttachment =
             singleGapAttachmentFrame != nil && finalTargetSource == "single_gap_attachment"
-        let releaseProposal = usesSingleGapAttachment
+        let standardReleaseProposal = usesSingleGapAttachment
             ? nil
             : SubtitleSegmentMergeProposal.resolveForDrag(
                 from: source,
@@ -649,6 +684,35 @@ extension SubtitleFrameTrackGestureManager {
                 enableMagnetSnapping: enableMagnetSnapping,
                 magnetSnappingStrengthStep: magnetSnappingStrengthStep
             )
+        let overwriteCommitPlan: SubtitleSegmentUXCommitPlan? = {
+            guard behavior == .singleEdgeMove else { return nil }
+            let sourceRange = boundaryDragRealRowsContext?.ranges[segmentID]
+                ?? boundaryDragContext?.ranges[segmentID]
+            let targetRange = segmentMoveInsertionCursorRange
+                ?? boundaryDragPreviewFrameRanges?[segmentID]
+                ?? sourceRange
+            guard let targetRange else { return nil }
+            return subtitleSegmentUXController.endOverwriteSweep(
+                targetRange: targetRange
+            )
+        }()
+        let releaseProposal: SubtitleSegmentMergeProposal? = {
+            guard let overwriteCommitPlan else {
+                return standardReleaseProposal
+            }
+            switch overwriteCommitPlan {
+            case let .requestOverwriteConfirmation(proposal, seams, _):
+                activeOverwriteSweepResolution = SubtitleOverwriteSweepResolution(
+                    proposal: proposal,
+                    crossedSegmentIDs: proposal.coveredSegmentIDs,
+                    crossedBoundaryFrames: seams
+                )
+                return proposal
+            case .unchanged, .applyMove:
+                activeOverwriteSweepResolution = .empty
+                return nil
+            }
+        }()
         var fields = baseBoundaryDragFields(
             segmentID: segmentID,
             edge: edge,
@@ -685,6 +749,11 @@ extension SubtitleFrameTrackGestureManager {
         fields["result"] = .string(releaseProposal == nil ? "finish_requested" : "merge_popup_requested")
         AutomationLogger.shared.log("subtitle_boundary_drag_release_resolved", fields: fields)
         if let proposal = releaseProposal {
+            let overwriteBoundaryFrames =
+                activeOverwriteSweepResolution?.crossedBoundaryFrames ?? []
+            let sourceGhostFrameRanges: [UUID: SubtitleBoundaryFrameRange] =
+                (boundaryDragRealRowsContext?.ranges[proposal.draggedSegmentID])
+                    .map { [proposal.draggedSegmentID: $0] } ?? [:]
             callbacks?.onCancelSubtitleBoundaryDrag()
             activeBoundaryDragFrame = nil
             emitBoundaryAdjustmentSummary(status: "merge_proposal_requested")
@@ -698,13 +767,34 @@ extension SubtitleFrameTrackGestureManager {
             // that an overwrite is pending.
             _ = livePresentationCoordinator?.publishLive(
                 phase: .mergeProposal,
-                frameRanges: [:],
+                visualKind: .segmentMove,
+                frameRanges: [
+                    proposal.draggedSegmentID: SubtitleBoundaryFrameRange(
+                        startFrame: proposal.proposedStartFrame,
+                        endFrame: proposal.proposedEndFrame
+                    )
+                ],
+                sourceGhostFrameRanges: sourceGhostFrameRanges,
+                overwriteBoundaryFrames: overwriteBoundaryFrames,
                 selectedSegmentID: proposal.draggedSegmentID,
                 mergePreviewSegmentIDs: Set(
                     proposal.coveredSegmentIDs + [proposal.draggedSegmentID]
-                )
+                ),
+                sharpSegmentIDs:
+                    subtitleSegmentUXController.latestDelta?.sharpSegmentIDs
+                    ?? [proposal.draggedSegmentID],
+                dimmedSegmentIDs:
+                    subtitleSegmentUXController.latestDelta?.dimmedSegmentIDs
+                    ?? Set(proposal.coveredSegmentIDs)
             )
-            callbacks?.onRequestSubtitleMergeProposal(proposal)
+            if let overwriteCommitPlan {
+                callbacks?.onApplySubtitleSegmentUXCommitPlan(
+                    overwriteCommitPlan,
+                    edge
+                )
+            } else {
+                callbacks?.onRequestSubtitleMergeProposal(proposal)
+            }
             return
         }
         // Publish UIKit's terminal sample before the model commit. SwiftUI may
@@ -713,7 +803,30 @@ extension SubtitleFrameTrackGestureManager {
         // showing the previous duration again.
         dragPreviewClock.flushBoundaryFrameRanges()
         boundaryCommitPreviewAwaitingModel = true
-        callbacks?.onFinishSubtitleBoundaryDrag(segmentID, edge, behavior, finalTargetFrame)
+        if let overwriteCommitPlan {
+            callbacks?.onApplySubtitleSegmentUXCommitPlan(
+                overwriteCommitPlan,
+                edge
+            )
+        } else if behavior == .singleEdgeMove {
+            callbacks?.onCancelSubtitleBoundaryDrag()
+            AutomationLogger.shared.log(
+                "subtitle_overwrite_sweep_release_rejected",
+                fields: [
+                    "segment_id": .string(segmentID.uuidString),
+                    "edge": .string(edge.rawValue),
+                    "reason": .string("missing_commit_plan"),
+                    "status": .string("rejected")
+                ]
+            )
+        } else {
+            callbacks?.onFinishSubtitleBoundaryDrag(
+                segmentID,
+                edge,
+                behavior,
+                finalTargetFrame
+            )
+        }
         activeBoundaryDragFrame = nil
         emitBoundaryAdjustmentSummary(status: "finished")
         clearBoundaryDragPreview(preservingTerminalPreview: true)
@@ -756,9 +869,15 @@ extension SubtitleFrameTrackGestureManager {
             boundaryDragRawTargetFrameSpan = nil
             lastBoundaryDragRawTargetFrame = nil
         }
+        subtitleSegmentUXController.cancel()
+        activeOverwriteSweepResolution = nil
         lastPublishedLiveVisualKind = .none
         lastPublishedLiveSelectedSegmentID = nil
         lastPublishedLiveMergePreviewSegmentIDs = []
+        lastPublishedSourceGhostFrameRanges = [:]
+        lastPublishedOverwriteBoundaryFrames = []
+        lastPublishedSharpSegmentIDs = []
+        lastPublishedDimmedSegmentIDs = []
         if !preservingTerminalPreview {
             boundaryCommitPreviewAwaitingModel = false
             dragPreviewClock.clearBoundaryFrameRanges()

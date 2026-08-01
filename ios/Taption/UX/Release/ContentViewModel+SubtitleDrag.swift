@@ -112,13 +112,28 @@ extension ContentViewModel {
         timelineDragSession = nil
         selectedSubtitleID = segmentID
         guard rows != before else {
-            subtitles = before
+            logAutomation(
+                "subtitle_segment_move_unchanged",
+                fields: [
+                    "segment_id": .string(segmentID.uuidString),
+                    "target_start_frame": .int(targetStartFrame),
+                    "subtitles_revision": .int(subtitleSourceRevision),
+                    "status": .string("unchanged")
+                ]
+            )
             flushPendingWhisperProgressiveSnapshotAfterDrag(reason: "segment_move_unchanged")
             flushPendingSpeechAutoCaptionSegmentsAfterDrag(reason: "segment_move_unchanged")
             return
         }
-        subtitles = preservingSubtitlePersistentIndices(rows, basedOn: before)
-        registerSubtitleEdit(before: before)
+        guard commitSubtitleDragRows(rows, before: before) else {
+            flushPendingWhisperProgressiveSnapshotAfterDrag(
+                reason: "segment_move_source_projection_failed"
+            )
+            flushPendingSpeechAutoCaptionSegmentsAfterDrag(
+                reason: "segment_move_source_projection_failed"
+            )
+            return
+        }
         statusMessage = AppUIStrings.subtitleSegmentMovedMessage
         let moved = subtitles.first(where: { $0.id == segmentID })
         logAutomation(
@@ -143,6 +158,86 @@ extension ContentViewModel {
             reason: "segment_move_finished",
             preservingSegmentIDs: Self.changedSubtitleIDs(before: before, after: rows)
         )
+    }
+
+    /// Publishes exactly one canonical subtitle document for a drag release.
+    /// Source-backed projects stage the proposed timeline rows only as input to
+    /// overlay write-back; the resulting projection is the first assignment to
+    /// `subtitles`. Legacy projects keep their direct assignment path.
+    @discardableResult
+    func commitSubtitleDragRows(
+        _ rows: [SubtitleSegment],
+        before: [SubtitleSegment]
+    ) -> Bool {
+        let stagedRows = preservingSubtitlePersistentIndices(rows, basedOn: before)
+        let revisionBefore = subtitleSourceRevision
+        guard stagedRows != before else {
+            logAutomation(
+                "subtitle_drag_canonical_transaction",
+                fields: [
+                    "subtitles_revision_before": .int(revisionBefore),
+                    "subtitles_revision_after": .int(revisionBefore),
+                    "canonical_revision_count": .int(0),
+                    "source_backed": .bool(usesSourceSubtitleStructure),
+                    "status": .string("unchanged")
+                ]
+            )
+            return true
+        }
+        if usesSourceSubtitleStructure,
+           latestSourceSubtitleProjection != nil {
+            let writeBack = applySourceSubtitleWriteBackIfNeeded(
+                before: before,
+                after: stagedRows
+            )
+            guard let writeBack,
+                  writeBack.projectionApplied,
+                  subtitleSourceRevision - revisionBefore == 1 else {
+                if let beforeOverlays = writeBack?.overlayCommit?.beforeOverlays {
+                    restoreSourceSubtitleOverlays(beforeOverlays)
+                    _ = reprojectSourceSubtitles(
+                        reason: "subtitle_drag_projection_failure_rollback"
+                    )
+                }
+                logAutomation(
+                    "subtitle_drag_canonical_transaction",
+                    fields: [
+                        "subtitles_revision_before": .int(revisionBefore),
+                        "subtitles_revision_after": .int(subtitleSourceRevision),
+                        "canonical_revision_count": .int(
+                            max(0, subtitleSourceRevision - revisionBefore)
+                        ),
+                        "source_backed": .bool(true),
+                        "status": .string("projection_failed_closed")
+                    ]
+                )
+                return false
+            }
+            registerSubtitleEditAfterSourceWriteBack(
+                before: before,
+                overlayCommit: writeBack.overlayCommit
+            )
+        } else {
+            subtitles = stagedRows
+            registerSubtitleEdit(before: before)
+        }
+        logAutomation(
+            "subtitle_drag_canonical_transaction",
+            fields: [
+                "subtitles_revision_before": .int(revisionBefore),
+                "subtitles_revision_after": .int(subtitleSourceRevision),
+                "canonical_revision_count": .int(
+                    max(0, subtitleSourceRevision - revisionBefore)
+                ),
+                "source_backed": .bool(usesSourceSubtitleStructure),
+                "status": .string(
+                    subtitleSourceRevision - revisionBefore == 1
+                        ? "ok"
+                        : "revision_count_mismatch"
+                )
+            ]
+        )
+        return subtitleSourceRevision - revisionBefore == 1
     }
 
     func beginSubtitleSelectionMove(_ selection: SubtitleSegmentSelectionActionState) {
@@ -192,13 +287,19 @@ extension ContentViewModel {
         timelineDragSession = nil
         selectedSubtitleID = selection.anchorSegmentID
         guard rows != before else {
-            subtitles = before
             flushPendingWhisperProgressiveSnapshotAfterDrag(reason: "selection_move_unchanged")
             flushPendingSpeechAutoCaptionSegmentsAfterDrag(reason: "selection_move_unchanged")
             return
         }
-        subtitles = preservingSubtitlePersistentIndices(rows, basedOn: before)
-        registerSubtitleEdit(before: before)
+        guard commitSubtitleDragRows(rows, before: before) else {
+            flushPendingWhisperProgressiveSnapshotAfterDrag(
+                reason: "selection_move_source_projection_failed"
+            )
+            flushPendingSpeechAutoCaptionSegmentsAfterDrag(
+                reason: "selection_move_source_projection_failed"
+            )
+            return
+        }
         statusMessage = AppUIStrings.subtitleSegmentMovedMessage
         logAutomation(
             "subtitle_selection_moved",
@@ -289,17 +390,23 @@ extension ContentViewModel {
             return
         }
         guard rows != before else {
-            subtitles = before
             emitContentBoundaryAdjustmentSummary(status: "unchanged")
             flushPendingWhisperProgressiveSnapshotAfterDrag(reason: "boundary_drag_unchanged")
             flushPendingSpeechAutoCaptionSegmentsAfterDrag(reason: "boundary_drag_unchanged")
             return
         }
-        defersNextTransientSourceSubtitlePresentation =
-            usesSourceSubtitleStructure
-            && latestSourceSubtitleProjection != nil
-        subtitles = preservingSubtitlePersistentIndices(rows, basedOn: before)
-        registerSubtitleEdit(before: before)
+        guard commitSubtitleDragRows(rows, before: before) else {
+            emitContentBoundaryAdjustmentSummary(
+                status: "source_projection_failed_closed"
+            )
+            flushPendingWhisperProgressiveSnapshotAfterDrag(
+                reason: "boundary_drag_source_projection_failed"
+            )
+            flushPendingSpeechAutoCaptionSegmentsAfterDrag(
+                reason: "boundary_drag_source_projection_failed"
+            )
+            return
+        }
         statusMessage = AppUIStrings.segmentBoundaryAdjustedMessage
         let committedPresentation =
             committedSubtitlePresentationCoordinator.latestCommittedPresentation
@@ -338,6 +445,57 @@ extension ContentViewModel {
             reason: "boundary_drag_finished",
             preservingSegmentIDs: Self.changedSubtitleIDs(before: before, after: rows)
         )
+    }
+
+    /// The yellow-arrow owner is the only caller allowed to apply its release.
+    /// It passes the complete protected plan so this model never re-enters the
+    /// generic trim/merge decision tree after overwrite mode was armed.
+    func applySubtitleSegmentUXCommitPlan(
+        _ plan: SubtitleSegmentUXCommitPlan,
+        edge: SubtitleBoundaryEdge
+    ) {
+        switch plan {
+        case .unchanged:
+            cancelSubtitleBoundaryDrag()
+        case let .applyMove(segmentID, targetRange, sourceRevision):
+            let currentRanges = SubtitleBoundaryAdjustment.frameRangesByID(
+                from: subtitles,
+                fps: videoState.normalizedFPS
+            )
+            let currentRevision = SubtitleSegmentUXSourceRevision.resolve(
+                source: subtitles,
+                sourceFrameRanges: currentRanges
+            )
+            guard currentRevision == sourceRevision else {
+                logAutomation(
+                    "subtitle_segment_ux_commit_rejected",
+                    fields: [
+                        "segment_id": .string(segmentID.uuidString),
+                        "expected_source_revision": .string(
+                            String(sourceRevision)
+                        ),
+                        "actual_source_revision": .string(
+                            String(currentRevision)
+                        ),
+                        "status": .string("stale_source_revision")
+                    ]
+                )
+                cancelSubtitleBoundaryDrag()
+                return
+            }
+            finishSubtitleBoundaryDrag(
+                segmentID: segmentID,
+                edge: edge,
+                behavior: .singleEdgeMove,
+                targetFrame: edge == .start
+                    ? targetRange.startFrame
+                    : targetRange.endFrame
+            )
+        case .requestOverwriteConfirmation:
+            // Popup presentation is owned by EditorCanvasView. The model only
+            // mutates after its explicit Overwrite callback.
+            break
+        }
     }
 
     func cancelSubtitleBoundaryDrag() {

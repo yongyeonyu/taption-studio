@@ -134,6 +134,18 @@ struct SubtitleFrameTrackGestureManagerTests {
                 previewContext: prepared,
                 enableMagnetSnapping: true
             )
+            let delta = SubtitleBoundaryAdjustment.movedSelectionFrameRangeDelta(
+                from: timelineRows,
+                selection: selection,
+                targetStartFrame: targetStartFrame,
+                fps: fps,
+                totalFrames: totalFrames,
+                context: context,
+                previewContext: prepared,
+                enableMagnetSnapping: true
+            )
+            var reconstructed = context.ranges
+            reconstructed.merge(delta) { _, preview in preview }
             let mismatchedIDs = Set(candidate.keys).union(baseline.keys).filter {
                 candidate[$0] != baseline[$0]
             }
@@ -146,7 +158,79 @@ struct SubtitleFrameTrackGestureManagerTests {
                     rawValue: "target=\(targetStartFrame) mismatch_count=\(mismatchedIDs.count) first=\(firstMismatch)"
                 )
             )
+            #expect(reconstructed == candidate)
+            #expect(delta.allSatisfy { context.ranges[$0.key] != $0.value })
         }
+
+        let noOpDelta = SubtitleBoundaryAdjustment.movedSelectionFrameRangeDelta(
+            from: timelineRows,
+            selection: selection,
+            targetStartFrame: selection.startFrame,
+            fps: fps,
+            totalFrames: totalFrames,
+            context: context,
+            previewContext: prepared,
+            enableMagnetSnapping: false
+        )
+        #expect(noOpDelta.isEmpty)
+    }
+
+    @Test func preparedSelectionMovePreservesOverlapPropagationAndGapCandidateKind() throws {
+        let fps = 30.0
+        let first = SubtitleSegment(index: 1, start: 10.0 / fps, end: 50.0 / fps, text: "A")
+        let second = SubtitleSegment(index: 2, start: 40.0 / fps, end: 60.0 / fps, text: "B")
+        let selected = SubtitleSegment(index: 3, start: 100.0 / fps, end: 110.0 / fps, text: "Selected")
+        let gap = SubtitleTimelineRows.silenceSegment(
+            startFrame: 110,
+            endFrame: 140,
+            fps: fps,
+            index: 4
+        )
+        let source = [first, second, selected, gap]
+        let selection = SubtitleSegmentSelectionActionState(
+            anchorSegmentID: selected.id,
+            selectedSegmentIDs: [selected.id],
+            targetSegmentID: nil,
+            direction: nil,
+            startFrame: 100,
+            endFrame: 110
+        )
+        let context = SubtitleBoundaryAdjustment.dragContext(
+            from: source,
+            fps: fps,
+            totalFrames: 180
+        )
+        let prepared = try #require(
+            SubtitleBoundaryAdjustment.selectionMovePreviewContext(
+                from: context,
+                selection: selection,
+                totalFrames: 180
+            )
+        )
+
+        let baseline = SubtitleBoundaryAdjustment.movedSelectionFrameRanges(
+            from: source,
+            selection: selection,
+            targetStartFrame: 60,
+            fps: fps,
+            totalFrames: 180,
+            context: context,
+            enableMagnetSnapping: false
+        )
+        let preparedResult = SubtitleBoundaryAdjustment.movedSelectionFrameRanges(
+            from: source,
+            selection: selection,
+            targetStartFrame: 60,
+            fps: fps,
+            totalFrames: 180,
+            context: context,
+            previewContext: prepared,
+            enableMagnetSnapping: false
+        )
+
+        #expect(preparedResult == baseline)
+        #expect(preparedResult[first.id]?.endFrame == 40)
+        #expect(prepared.attachedSubtitleCandidateKind(at: 110) == "gap")
     }
 
     @Test func finishBoundaryDragPrefersRawSingleGapCloseOverSmoothedOverwriteProposal() {
@@ -938,7 +1022,75 @@ struct SubtitleFrameTrackGestureManagerTests {
         #expect(finishedTargetStartFrame == 30)
     }
 
-    @Test func segmentMoveFinishKeepsLastPreviewedBoundaryWhenReleaseDriftsPastNextSnapMidpoint() {
+    @Test func segmentMoveExactSelfSnapStaysAtCurrentRangeAndPublishesNoDelta() {
+        let manager = SubtitleFrameTrackGestureManager()
+        let previous = SubtitleSegment(
+            index: 597,
+            start: 92_700.0 / 60.0,
+            end: 92_786.0 / 60.0,
+            text: "Previous"
+        )
+        let moving = SubtitleSegment(
+            index: 598,
+            start: 92_786.0 / 60.0,
+            end: 92_939.0 / 60.0,
+            text: "Moving"
+        )
+        let next = SubtitleSegment(
+            index: 599,
+            start: 92_939.0 / 60.0,
+            end: 93_060.0 / 60.0,
+            text: "Next"
+        )
+        let subtitles = [previous, moving, next]
+        let videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 203_110.0 / 60.0,
+            currentFrame: 92_786,
+            totalFrames: 203_110,
+            fps: 60,
+            resolution: .zero,
+            sourceName: "device-log-183253.mp4"
+        )
+        var finishedTargetStartFrame: Int?
+        manager.configureCallbacks(Self.callbacks(
+            onFinishSubtitleSegmentMove: { _, targetStartFrame in
+                finishedTargetStartFrame = targetStartFrame
+            }
+        ))
+
+        manager.beginSegmentMove(
+            segmentID: moving.id,
+            subtitles: subtitles,
+            videoState: videoState
+        )
+        let previewStart = manager.updateSegmentMove(
+            segmentID: moving.id,
+            targetStartFrame: 92_786,
+            subtitles: subtitles,
+            videoState: videoState,
+            totalFrames: 203_110,
+            enableMagnetSnapping: true
+        )
+
+        #expect(previewStart == 92_786)
+        #expect(manager.boundaryDragPreviewFrameRanges?.isEmpty == true)
+        #expect(manager.lastSegmentMoveResolution?.resolution.movedFrameRanges.count == 1)
+        #expect(manager.lastSegmentMoveResolution?.resolution.movedFrameRanges[moving.id]?.startFrame == 92_786)
+
+        manager.finishSegmentMove(
+            segmentID: moving.id,
+            targetStartFrame: 92_786,
+            subtitles: subtitles,
+            videoState: videoState,
+            totalFrames: 203_110,
+            enableMagnetSnapping: true
+        )
+
+        #expect(finishedTargetStartFrame == 92_786)
+    }
+
+    @Test func segmentMoveFinishRecomputesWhenTerminalFrameDiffersFromCachedPreview() {
         let manager = SubtitleFrameTrackGestureManager()
         let okay = SubtitleSegment(index: 1, start: 0.43, end: 1.50, text: "Okay")
         let moving = SubtitleSegment(index: 2, start: 1.50, end: 3.77, text: "Moving")
@@ -983,7 +1135,10 @@ struct SubtitleFrameTrackGestureManagerTests {
             enableMagnetSnapping: true
         )
 
-        #expect(finishedTargetStartFrame == 277)
+        // The release frame is a new terminal sample. Its cache key differs
+        // from the preview, so the exact release resolution is committed after
+        // being synchronously published as the terminal preview.
+        #expect(finishedTargetStartFrame == 444)
     }
 
     @Test func segmentMoveRejectsCoordinateSpaceJumpDuringPreviewAndRelease() {
@@ -1176,12 +1331,14 @@ struct SubtitleFrameTrackGestureManagerTests {
             enableMagnetSnapping: false
         )
 
-        #expect(previewStartFrame == 30)
+        #expect(previewStartFrame == 120)
+        #expect(manager.boundaryDragPreviewFrameRanges?[previous.id] == nil)
         #expect(manager.boundaryDragPreviewFrameRanges?[current.id]?.startFrame == 120)
         #expect(manager.boundaryDragPreviewFrameRanges?[next.id]?.startFrame == 180)
         #expect(manager.boundaryDragPreviewFrameRanges?[current.id] != nil)
         #expect(manager.boundaryDragPreviewFrameRanges?[next.id] != nil)
         #expect(manager.segmentMoveInsertionCursorRange?.startFrame == previewStartFrame)
+        #expect(manager.segmentMoveInsertionCursorRange?.endFrame == 210)
 
         manager.finishSelectionMove(
             selection,
@@ -1685,11 +1842,13 @@ struct SubtitleFrameTrackGestureManagerTests {
     }
 
     @Test func boundaryMoveFinishUsesVisibleLeftInsertionCursorInsteadOfRawFingerFrame() {
-        var finishedTargetFrame: Int?
+        var commitPlan: SubtitleSegmentUXCommitPlan?
+        var commitEdge: SubtitleBoundaryEdge?
         let manager = SubtitleFrameTrackGestureManager()
         manager.callbacks = Self.callbacks(
-            onFinishSubtitleBoundaryDrag: { _, _, _, targetFrame in
-                finishedTargetFrame = targetFrame
+            onApplySubtitleSegmentUXCommitPlan: { plan, edge in
+                commitPlan = plan
+                commitEdge = edge
             }
         )
         let previous = SubtitleSegment(index: 1, start: 0.0, end: 0.30, text: "78")
@@ -1736,7 +1895,20 @@ struct SubtitleFrameTrackGestureManagerTests {
             enableMagnetSnapping: true
         )
 
-        #expect(finishedTargetFrame == 30)
+        guard case let .requestOverwriteConfirmation(
+            proposal,
+            dashedBoundaryFrames,
+            _
+        )? = commitPlan else {
+            Issue.record("Expected overwrite confirmation commit plan")
+            return
+        }
+        #expect(proposal.draggedSegmentID == moving.id)
+        #expect(proposal.proposedStartFrame == 30)
+        #expect(proposal.proposedEndFrame == 60)
+        #expect(proposal.coveredSegmentIDs == [covered.id])
+        #expect(dashedBoundaryFrames == [60])
+        #expect(commitEdge == .start)
     }
 
     @Test func boundaryMoveUsesTrailingInsertionCursorWhenStartHandleDragsRight() {
@@ -1826,10 +1998,12 @@ struct SubtitleFrameTrackGestureManagerTests {
             sourceName: "short.mp4"
         )
 
-        var finishedTargetFrame: Int?
+        var commitPlan: SubtitleSegmentUXCommitPlan?
+        var commitEdge: SubtitleBoundaryEdge?
         manager.callbacks = Self.callbacks(
-            onFinishSubtitleBoundaryDrag: { _, _, _, targetFrame in
-                finishedTargetFrame = targetFrame
+            onApplySubtitleSegmentUXCommitPlan: { plan, edge in
+                commitPlan = plan
+                commitEdge = edge
             }
         )
 
@@ -1862,7 +2036,14 @@ struct SubtitleFrameTrackGestureManagerTests {
             enableMagnetSnapping: false
         )
 
-        #expect(finishedTargetFrame == 60) // Should be startFrame (60), not endFrame (90)
+        guard case let .applyMove(segmentID, targetRange, _)? = commitPlan else {
+            Issue.record("Expected move commit plan")
+            return
+        }
+        #expect(segmentID == current.id)
+        #expect(targetRange.startFrame == 60)
+        #expect(targetRange.endFrame == 90)
+        #expect(commitEdge == .start)
     }
 
     @Test func boundaryMoveFinishUsesEndFrameWhenEndHandleDragsLeft() {
@@ -1878,10 +2059,12 @@ struct SubtitleFrameTrackGestureManagerTests {
             sourceName: "short.mp4"
         )
 
-        var finishedTargetFrame: Int?
+        var commitPlan: SubtitleSegmentUXCommitPlan?
+        var commitEdge: SubtitleBoundaryEdge?
         manager.callbacks = Self.callbacks(
-            onFinishSubtitleBoundaryDrag: { _, _, _, targetFrame in
-                finishedTargetFrame = targetFrame
+            onApplySubtitleSegmentUXCommitPlan: { plan, edge in
+                commitPlan = plan
+                commitEdge = edge
             }
         )
 
@@ -1914,7 +2097,14 @@ struct SubtitleFrameTrackGestureManagerTests {
             enableMagnetSnapping: false
         )
 
-        #expect(finishedTargetFrame == 30) // Should be endFrame (30), not startFrame (0)
+        guard case let .applyMove(segmentID, targetRange, _)? = commitPlan else {
+            Issue.record("Expected move commit plan")
+            return
+        }
+        #expect(segmentID == current.id)
+        #expect(targetRange.startFrame == 0)
+        #expect(targetRange.endFrame == 30)
+        #expect(commitEdge == .end)
     }
 
     @Test func boundaryMoveDoesNotAttachAcrossSingleGapWhenMagnetSnappingIsDisabled() {
@@ -1937,10 +2127,12 @@ struct SubtitleFrameTrackGestureManagerTests {
             resolution: .zero,
             sourceName: "short.mp4"
         )
-        var finishedTargetFrame: Int?
+        var commitPlan: SubtitleSegmentUXCommitPlan?
+        var commitEdge: SubtitleBoundaryEdge?
         manager.callbacks = Self.callbacks(
-            onFinishSubtitleBoundaryDrag: { _, _, _, targetFrame in
-                finishedTargetFrame = targetFrame
+            onApplySubtitleSegmentUXCommitPlan: { plan, edge in
+                commitPlan = plan
+                commitEdge = edge
             }
         )
 
@@ -1979,7 +2171,14 @@ struct SubtitleFrameTrackGestureManagerTests {
             enableMagnetSnapping: false
         )
 
-        #expect(finishedTargetFrame == 45)
+        guard case let .applyMove(segmentID, targetRange, _)? = commitPlan else {
+            Issue.record("Expected move commit plan")
+            return
+        }
+        #expect(segmentID == current.id)
+        #expect(targetRange.startFrame == 15)
+        #expect(targetRange.endFrame == 45)
+        #expect(commitEdge == .end)
         #expect(manager.boundaryDragContext == nil)
         #expect(manager.boundaryDragRealRowsContext == nil)
     }
@@ -2073,6 +2272,7 @@ struct SubtitleFrameTrackGestureManagerTests {
         onBeginSubtitleBoundaryDrag: @escaping (UUID, SubtitleBoundaryEdge, SubtitleBoundaryDragBehavior) -> Void = { _, _, _ in },
         onFinishSubtitleBoundaryDrag: @escaping (UUID, SubtitleBoundaryEdge, SubtitleBoundaryDragBehavior, Int) -> Void = { _, _, _, _ in },
         onRequestSubtitleMergeProposal: @escaping (SubtitleSegmentMergeProposal) -> Void = { _ in },
+        onApplySubtitleSegmentUXCommitPlan: @escaping (SubtitleSegmentUXCommitPlan, SubtitleBoundaryEdge) -> Void = { _, _ in },
         onFinishSubtitleSegmentMove: @escaping (UUID, Int) -> Void = { _, _ in },
         onFinishSubtitleSelectionMove: @escaping (SubtitleSegmentSelectionActionState, Int) -> Void = { _, _ in },
         onUserNavigationStarted: @escaping () -> Void = {}
@@ -2083,6 +2283,7 @@ struct SubtitleFrameTrackGestureManagerTests {
             onFinishSubtitleBoundaryDrag: onFinishSubtitleBoundaryDrag,
             onCancelSubtitleBoundaryDrag: {},
             onRequestSubtitleMergeProposal: onRequestSubtitleMergeProposal,
+            onApplySubtitleSegmentUXCommitPlan: onApplySubtitleSegmentUXCommitPlan,
             onBeginSubtitleSelectionMove: { _ in },
             onFinishSubtitleSelectionMove: onFinishSubtitleSelectionMove,
             onBeginSubtitleSegmentMove: { _ in },

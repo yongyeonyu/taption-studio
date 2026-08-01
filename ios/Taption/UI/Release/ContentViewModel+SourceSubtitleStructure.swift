@@ -279,6 +279,11 @@ extension ContentViewModel {
         let afterOverlays: [String: NLESourceSubtitleOverlay]
     }
 
+    struct SourceSubtitleWriteBackResult {
+        let overlayCommit: SourceSubtitleOverlayCommit?
+        let projectionApplied: Bool
+    }
+
     /// Overlay table snapshot with empty overlays dropped. The store keeps an
     /// empty overlay object under a key after an undo cleared its revisions;
     /// history snapshots and their equality checks must not distinguish that
@@ -302,8 +307,9 @@ extension ContentViewModel {
     /// Gap rows are timeline presentation, never source truth, and are ignored
     /// on both sides.
     func applySourceSubtitleWriteBackIfNeeded(
-        before: [SubtitleSegment]
-    ) -> SourceSubtitleOverlayCommit? {
+        before: [SubtitleSegment],
+        after explicitAfter: [SubtitleSegment]? = nil
+    ) -> SourceSubtitleWriteBackResult? {
         guard usesSourceSubtitleStructure else { return nil }
         guard let projection = latestSourceSubtitleProjection else {
             logAutomation(
@@ -315,8 +321,13 @@ extension ContentViewModel {
             )
             return nil
         }
-        let after = subtitles
-        guard before != after else { return nil }
+        let after = explicitAfter ?? subtitles
+        guard before != after else {
+            return SourceSubtitleWriteBackResult(
+                overlayCommit: nil,
+                projectionApplied: true
+            )
+        }
 
         let clips = sourceSubtitleProjectionClips()
         let keyByClipID = sourceSubtitleKeyByClipID(for: clips)
@@ -484,7 +495,9 @@ extension ContentViewModel {
             }
         }
 
-        reprojectSourceSubtitles(reason: "subtitle_edit_write_back")
+        let projectionApplied = reprojectSourceSubtitles(
+            reason: "subtitle_edit_write_back"
+        )
         let afterOverlays = normalizedSourceSubtitleOverlays
         if unanchoredSegmentCount > 0 {
             logAutomation(
@@ -495,10 +508,15 @@ extension ContentViewModel {
                 ]
             )
         }
-        guard beforeOverlays != afterOverlays else { return nil }
-        return SourceSubtitleOverlayCommit(
-            beforeOverlays: beforeOverlays,
-            afterOverlays: afterOverlays
+        let overlayCommit = beforeOverlays != afterOverlays
+            ? SourceSubtitleOverlayCommit(
+                beforeOverlays: beforeOverlays,
+                afterOverlays: afterOverlays
+            )
+            : nil
+        return SourceSubtitleWriteBackResult(
+            overlayCommit: overlayCommit,
+            projectionApplied: projectionApplied
         )
     }
 

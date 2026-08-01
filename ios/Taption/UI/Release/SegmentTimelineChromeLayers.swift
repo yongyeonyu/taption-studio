@@ -97,6 +97,8 @@ struct SegmentTimelineChromeOverlayView: View {
     let boundaryDragAdjustedSegmentIDs: Set<UUID>
     let longPressSelectedSegmentIDs: Set<UUID>
     let mergePreviewCandidateSegmentIDs: Set<UUID>
+    var drawsStartEdge = true
+    var drawsEndEdge = true
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
     var body: some View {
@@ -112,17 +114,35 @@ struct SegmentTimelineChromeOverlayView: View {
             palette: editorInterfaceSettings.palette
         )
 
-        Group {
-            if style.usesDashedStroke {
-                RoundedRectangle(cornerRadius: 0)
-                    .strokeBorder(
-                        style.stroke,
-                        style: StrokeStyle(lineWidth: style.lineWidth, dash: [4, 3], dashPhase: 0)
-                    )
-            } else {
-                RoundedRectangle(cornerRadius: 0)
-                    .strokeBorder(style.stroke, lineWidth: style.lineWidth)
+        GeometryReader { proxy in
+            let inset = style.lineWidth / 2
+            let minX = inset
+            let maxX = max(inset, proxy.size.width - inset)
+            let minY = inset
+            let maxY = max(inset, proxy.size.height - inset)
+            Path { path in
+                path.move(to: CGPoint(x: minX, y: minY))
+                path.addLine(to: CGPoint(x: maxX, y: minY))
+                if drawsEndEdge {
+                    path.addLine(to: CGPoint(x: maxX, y: maxY))
+                } else {
+                    path.move(to: CGPoint(x: maxX, y: maxY))
+                }
+                path.addLine(to: CGPoint(x: minX, y: maxY))
+                if drawsStartEdge {
+                    path.addLine(to: CGPoint(x: minX, y: minY))
+                }
             }
+            .stroke(
+                style.stroke,
+                style: StrokeStyle(
+                    lineWidth: style.lineWidth,
+                    dash: style.usesDashedStroke
+                        ? SubtitleSegmentVisualContract.boundaryDashPattern
+                        : [],
+                    dashPhase: 0
+                )
+            )
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)

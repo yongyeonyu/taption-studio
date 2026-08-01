@@ -194,6 +194,12 @@ nonisolated enum SubtitleSegmentIndexing {
         countsRightMoveByEndFrame: Bool,
         rangeForSegment: (SubtitleSegment) -> (startFrame: Int, endFrame: Int)?
     ) -> Int {
+        // A terminal sample can snap exactly back to the segment's current
+        // start. That is a no-op, not an instruction to count zero rows and
+        // reinsert the segment at index 0. Returning the current index here
+        // keeps preview and release resolution byte-identical and prevents a
+        // self-snap from repacking the entire prefix of a long subtitle file.
+        guard direction != .none else { return movingIndex }
         let clampedFrame = max(0, frame)
         var insertionIndex = 0
         for (offset, row) in rows.enumerated() where offset != movingIndex {
@@ -215,6 +221,7 @@ nonisolated enum SubtitleSegmentIndexing {
             case .left:
                 range.endFrame <= clampedFrame
             case .none:
+                // Handled by the no-op guard above.
                 false
             }
             guard isAheadOfCursor else { continue }

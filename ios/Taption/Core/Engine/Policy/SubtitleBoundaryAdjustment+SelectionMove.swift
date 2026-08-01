@@ -12,6 +12,7 @@ struct SubtitleSelectionMovePreviewContext {
     let selectionRelativeRanges: [UUID: SubtitleBoundaryFrameRange]
     let unselectedUnits: [SelectionMoveUnit]
     let unselectedDurationPrefix: [Int]
+    let unselectedMaximumEndPrefix: [Int]
     let cursorBoundaryFrames: [Int]
 
     func matches(
@@ -22,6 +23,33 @@ struct SubtitleSelectionMovePreviewContext {
             && selectionStartFrame == selection.startFrame
             && selectionEndFrame == selection.endFrame
             && resolvedTotalFrames >= totalFrames
+    }
+
+    /// Gesture-begin snap candidates are sorted once. Live selection-move
+    /// feedback therefore resolves an attached subtitle seam in O(log n)
+    /// without rescanning every subtitle or materializing a full frame map.
+    func attachedSubtitleCandidateKind(at frame: Int) -> String? {
+        var lower = 0
+        var upper = snapCandidates.count
+        let minimumFrame = frame - 1
+        while lower < upper {
+            let middle = (lower + upper) / 2
+            if snapCandidates[middle].frame < minimumFrame {
+                lower = middle + 1
+            } else {
+                upper = middle
+            }
+        }
+        var index = lower
+        while index < snapCandidates.count,
+              snapCandidates[index].frame <= frame + 1 {
+            let kind = snapCandidates[index].kind
+            if kind == "subtitle" || kind == "gap" {
+                return kind
+            }
+            index += 1
+        }
+        return nil
     }
 }
 
@@ -112,6 +140,7 @@ extension SubtitleBoundaryAdjustment {
             selectionRelativeRanges: selectionRelativeRanges,
             unselectedUnits: unselectedUnits,
             unselectedDurationPrefix: selectionMoveDurationsPrefixSum(units: unselectedUnits),
+            unselectedMaximumEndPrefix: selectionMoveMaximumEndPrefix(units: unselectedUnits),
             cursorBoundaryFrames: cursorBoundaryFrames.sorted()
         )
     }
@@ -129,6 +158,13 @@ extension SubtitleBoundaryAdjustment {
     ) -> ResolvedFrameAdjustment {
         if let previewContext,
            previewContext.matches(selection: selection, totalFrames: totalFrames) {
+            if targetStartFrame == previewContext.selectionStartFrame {
+                return ResolvedFrameAdjustment(
+                    rows: previewContext.source.rows,
+                    ranges: previewContext.source.ranges,
+                    didAdjust: false
+                )
+            }
             return resolvedPreparedSelectionFrameMove(
                 targetStartFrame: targetStartFrame,
                 previewContext: previewContext,
@@ -159,6 +195,13 @@ extension SubtitleBoundaryAdjustment {
         )
         let selectionStartFrame = selectionSpan.min
         let selectionEndFrame = selectionSpan.max
+        if targetStartFrame == selectionStartFrame {
+            return ResolvedFrameAdjustment(
+                rows: rows,
+                ranges: ranges,
+                didAdjust: false
+            )
+        }
         let selectionDurationFrames = max(1, selectionEndFrame - selectionStartFrame)
         let inferredTotalFrames = maxEndFrame(ranges)
         let resolvedTotalFrames = max(totalFrames, inferredTotalFrames, selectionEndFrame)
@@ -179,7 +222,8 @@ extension SubtitleBoundaryAdjustment {
             maximumFrame: max(0, resolvedTotalFrames - selectionDurationFrames),
             excludedOriginalFrames: excludedOriginalFrames,
             enableMagnetSnapping: enableMagnetSnapping,
-            magnetSnappingStrengthStep: magnetSnappingStrengthStep
+            magnetSnappingStrengthStep: magnetSnappingStrengthStep,
+            candidatesAreSorted: true
         )
         let endSnappedStart = SubtitleBoundarySnapping.snapFrame(
             requestedFrame: initialClampedStart + selectionDurationFrames,
@@ -189,7 +233,8 @@ extension SubtitleBoundaryAdjustment {
             maximumFrame: resolvedTotalFrames,
             excludedOriginalFrames: excludedOriginalFrames,
             enableMagnetSnapping: enableMagnetSnapping,
-            magnetSnappingStrengthStep: magnetSnappingStrengthStep
+            magnetSnappingStrengthStep: magnetSnappingStrengthStep,
+            candidatesAreSorted: true
         ) - selectionDurationFrames
         var moveCandidates: [Int] = []
         if startSnapped != initialClampedStart {
@@ -324,7 +369,8 @@ extension SubtitleBoundaryAdjustment {
             maximumFrame: max(0, resolvedTotalFrames - selectionDurationFrames),
             excludedOriginalFrames: excludedOriginalFrames,
             enableMagnetSnapping: enableMagnetSnapping,
-            magnetSnappingStrengthStep: magnetSnappingStrengthStep
+            magnetSnappingStrengthStep: magnetSnappingStrengthStep,
+            candidatesAreSorted: true
         )
         let endSnappedStart = SubtitleBoundarySnapping.snapFrame(
             requestedFrame: initialClampedStart + selectionDurationFrames,
@@ -334,7 +380,8 @@ extension SubtitleBoundaryAdjustment {
             maximumFrame: resolvedTotalFrames,
             excludedOriginalFrames: excludedOriginalFrames,
             enableMagnetSnapping: enableMagnetSnapping,
-            magnetSnappingStrengthStep: magnetSnappingStrengthStep
+            magnetSnappingStrengthStep: magnetSnappingStrengthStep,
+            candidatesAreSorted: true
         ) - selectionDurationFrames
         var moveCandidates: [Int] = []
         moveCandidates.reserveCapacity(2)
@@ -391,9 +438,9 @@ extension SubtitleBoundaryAdjustment {
         movedBlockStart = max(minimumStart, min(maximumStart, movedBlockStart))
 
         let originalRanges = previewContext.source.ranges
-        var ranges = originalRanges
+        var delta = SubtitleBoundaryFrameRangeDelta(baseRanges: originalRanges)
         for (segmentID, relativeRange) in previewContext.selectionRelativeRanges {
-            ranges[segmentID] = SubtitleBoundaryFrameRange(
+            delta[segmentID] = SubtitleBoundaryFrameRange(
                 startFrame: movedBlockStart + relativeRange.startFrame,
                 endFrame: movedBlockStart + relativeRange.endFrame
             )
@@ -401,36 +448,55 @@ extension SubtitleBoundaryAdjustment {
 
         var leftBoundary = movedBlockStart
         if insertionIndex > 0 {
-            for unit in units[..<insertionIndex].reversed() {
+            for unitIndex in stride(from: insertionIndex - 1, through: 0, by: -1) {
+                let unit = units[unitIndex]
                 guard case .subtitle(let segmentID) = unit.kind else { continue }
                 let endFrame = min(unit.originalEndFrame, leftBoundary)
                 let startFrame = endFrame - unit.durationFrames
-                ranges[segmentID] = SubtitleBoundaryFrameRange(
+                let adjustedRange = SubtitleBoundaryFrameRange(
                     startFrame: startFrame,
                     endFrame: endFrame
                 )
+                delta[segmentID] = adjustedRange
                 leftBoundary = startFrame
+                let precedingMaximumEnd = unitIndex > 0
+                    ? previewContext.unselectedMaximumEndPrefix[unitIndex - 1]
+                    : Int.min
+                if originalRanges[segmentID] == adjustedRange,
+                   precedingMaximumEnd <= adjustedRange.startFrame {
+                    break
+                }
             }
         }
 
         var rightBoundary = movedBlockStart + selectionDurationFrames
         if insertionIndex < units.count {
-            for unit in units[insertionIndex...] {
+            for unitIndex in insertionIndex..<units.count {
+                let unit = units[unitIndex]
                 guard case .subtitle(let segmentID) = unit.kind else { continue }
                 let startFrame = max(unit.proposedStartFrame, rightBoundary)
                 let endFrame = startFrame + unit.durationFrames
-                ranges[segmentID] = SubtitleBoundaryFrameRange(
+                let adjustedRange = SubtitleBoundaryFrameRange(
                     startFrame: startFrame,
                     endFrame: endFrame
                 )
+                delta[segmentID] = adjustedRange
                 rightBoundary = endFrame
+                let nextStartFrame = unitIndex + 1 < units.count
+                    ? units[unitIndex + 1].proposedStartFrame
+                    : Int.max
+                if originalRanges[segmentID] == adjustedRange,
+                   nextStartFrame >= adjustedRange.endFrame {
+                    break
+                }
             }
         }
 
         return ResolvedFrameAdjustment(
             rows: previewContext.source.rows,
-            ranges: ranges,
-            didAdjust: ranges != originalRanges
+            baseRanges: originalRanges,
+            changedRanges: delta.changedRanges,
+            didAdjust: delta.didAdjust
         )
     }
 
@@ -504,6 +570,19 @@ extension SubtitleBoundaryAdjustment {
         var prefix: [Int] = Array(repeating: 0, count: units.count + 1)
         for index in units.indices {
             prefix[index + 1] = prefix[index] + units[index].durationFrames
+        }
+        return prefix
+    }
+
+    static func selectionMoveMaximumEndPrefix(
+        units: [SelectionMoveUnit]
+    ) -> [Int] {
+        var prefix: [Int] = []
+        prefix.reserveCapacity(units.count)
+        var maximumEndFrame = Int.min
+        for unit in units {
+            maximumEndFrame = max(maximumEndFrame, unit.originalEndFrame)
+            prefix.append(maximumEndFrame)
         }
         return prefix
     }

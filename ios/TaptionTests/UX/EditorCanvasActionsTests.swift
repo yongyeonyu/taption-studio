@@ -24,6 +24,7 @@ private final class EditorCanvasActionRouterProbe: EditorCanvasActionRouting {
     var didToggleVoiceScriptRecording = false
     var beganBoundaryDrag: (UUID, SubtitleBoundaryEdge, SubtitleBoundaryDragBehavior)?
     var finishedBoundaryDrag: (UUID, SubtitleBoundaryEdge, SubtitleBoundaryDragBehavior, Int)?
+    var appliedSubtitleSegmentUXCommitPlan: (SubtitleSegmentUXCommitPlan, SubtitleBoundaryEdge)?
     var didCancelBoundaryDrag = false
     var mergedProposal: SubtitleSegmentMergeProposal?
     var overwrittenProposal: SubtitleSegmentMergeProposal?
@@ -108,6 +109,13 @@ private final class EditorCanvasActionRouterProbe: EditorCanvasActionRouting {
 
     func finishSubtitleBoundaryDrag(segmentID: UUID, edge: SubtitleBoundaryEdge, behavior: SubtitleBoundaryDragBehavior, targetFrame: Int) {
         finishedBoundaryDrag = (segmentID, edge, behavior, targetFrame)
+    }
+
+    func applySubtitleSegmentUXCommitPlan(
+        _ plan: SubtitleSegmentUXCommitPlan,
+        edge: SubtitleBoundaryEdge
+    ) {
+        appliedSubtitleSegmentUXCommitPlan = (plan, edge)
     }
 
     func cancelSubtitleBoundaryDrag() {

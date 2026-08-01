@@ -1,4 +1,5 @@
 import Foundation
+import Combine
 import Testing
 @testable import Taption
 
@@ -38,6 +39,33 @@ struct ContentViewModelSourceSubtitleStructureTests {
                 elapsedMilliseconds: 0,
                 visibleNodeCount: packet.frameRanges.count
             )
+        }
+    }
+
+    /// One gesture release requests persistence by publishing the refreshed
+    /// subtitle dirty state and then immediately entering
+    /// `scheduleAutosaveBackupIfNeeded()`. The durable debounce is deliberately
+    /// disabled in shipping builds, so this publication is the observable test
+    /// seam for the save-request lane (without writing a project bundle).
+    @MainActor
+    private final class CanonicalTransactionProbe {
+        let presentation = CommittedPresentationProbe()
+        let revisionBefore: Int
+        let undoCountBefore: Int
+        private(set) var saveRequestPublicationCount = 0
+        private var saveRequestCancellable: AnyCancellable?
+
+        init(model: ContentViewModel) {
+            model.resetSubtitleSaveBaseline()
+            revisionBefore = model.subtitleSourceRevision
+            undoCountBefore = model.subtitleEditHistory.undoCount
+            saveRequestCancellable = nil
+            model.committedSubtitlePresentationCoordinator.register(presentation)
+            saveRequestCancellable = model.$unsavedSubtitleChanges
+                .dropFirst()
+                .sink { [weak self] _ in
+                    self?.saveRequestPublicationCount += 1
+                }
         }
     }
 
@@ -113,6 +141,19 @@ struct ContentViewModelSourceSubtitleStructureTests {
             isGap: false,
             source: segment.source
         )
+    }
+
+    private static func expectCanonicalTransactionCounts(
+        _ model: ContentViewModel,
+        probe: CanonicalTransactionProbe,
+        revisions: Int,
+        undoEntries: Int,
+        saveRequests: Int
+    ) {
+        #expect(model.subtitleSourceRevision - probe.revisionBefore == revisions)
+        #expect(probe.presentation.packets.count == revisions)
+        #expect(model.subtitleEditHistory.undoCount - probe.undoCountBefore == undoEntries)
+        #expect(probe.saveRequestPublicationCount == saveRequests)
     }
 
     // MARK: - 표시 전환: 늘리면 원본 자막 재등장
@@ -252,6 +293,193 @@ struct ContentViewModelSourceSubtitleStructureTests {
                 of: try #require(model.subtitles.first { $0.id == second.id })
             ) == 45..<60
         )
+    }
+
+    @Test
+    func segmentMoveReleaseCommitsOneCanonicalRevisionUndoAndSaveRequest() throws {
+        let entry = NLESourceSubtitleEntry(
+            startFrame: 0,
+            endFrame: 30,
+            text: "이동 자막",
+            origin: .importedFile
+        )
+        let model = try Self.makeModel(
+            clips: [Self.clip(timeline: 0..<120, source: 0..<120)],
+            entries: [entry]
+        )
+        let probe = CanonicalTransactionProbe(model: model)
+
+        model.beginSubtitleSegmentMove(segmentID: entry.id)
+        model.finishSubtitleSegmentMove(
+            segmentID: entry.id,
+            targetStartFrame: 40
+        )
+
+        Self.expectCanonicalTransactionCounts(
+            model,
+            probe: probe,
+            revisions: 1,
+            undoEntries: 1,
+            saveRequests: 1
+        )
+        #expect(
+            Self.frameRange(
+                of: try #require(model.subtitles.first { $0.id == entry.id })
+            ) == 40..<70
+        )
+        #expect(!model.unsavedSubtitleChanges.isEmpty)
+    }
+
+    @Test
+    func overwriteReleaseCommitsOneCanonicalRevisionUndoAndSaveRequest() throws {
+        let first = NLESourceSubtitleEntry(
+            startFrame: 0,
+            endFrame: 30,
+            text: "첫 번째",
+            origin: .importedFile
+        )
+        let second = NLESourceSubtitleEntry(
+            startFrame: 30,
+            endFrame: 60,
+            text: "두 번째",
+            origin: .importedFile
+        )
+        let moving = NLESourceSubtitleEntry(
+            startFrame: 60,
+            endFrame: 90,
+            text: "이동 자막",
+            origin: .importedFile
+        )
+        let model = try Self.makeModel(
+            clips: [Self.clip(timeline: 0..<120, source: 0..<120)],
+            entries: [first, second, moving]
+        )
+        let sourceRevision = SubtitleSegmentUXSourceRevision.resolve(
+            source: model.subtitles,
+            sourceFrameRanges: SubtitleBoundaryAdjustment.frameRangesByID(
+                from: model.subtitles,
+                fps: Self.fps
+            )
+        )
+        let proposal = SubtitleSegmentMergeProposal(
+            leftSegmentID: first.id,
+            rightSegmentID: moving.id,
+            keepSegmentID: moving.id,
+            coveredSegmentIDs: [first.id, second.id],
+            selectedSegmentIDs: [first.id, second.id, moving.id],
+            draggedSegmentID: moving.id,
+            target: .previous,
+            proposedStartFrame: 0,
+            proposedEndFrame: 90,
+            presentation: .overwriteSweep,
+            sourceRevision: sourceRevision
+        )
+        let probe = CanonicalTransactionProbe(model: model)
+
+        model.deleteCoveredSubtitleSegment(proposal)
+
+        Self.expectCanonicalTransactionCounts(
+            model,
+            probe: probe,
+            revisions: 1,
+            undoEntries: 1,
+            saveRequests: 1
+        )
+        #expect(model.subtitles.map(\.id) == [moving.id])
+        #expect(Self.frameRange(of: try #require(model.subtitles.first)) == 0..<90)
+        #expect(!model.unsavedSubtitleChanges.isEmpty)
+    }
+
+    @Test
+    func unchangedSegmentMovePublishesNoRevisionUndoOrSaveRequest() throws {
+        let entry = NLESourceSubtitleEntry(
+            startFrame: 0,
+            endFrame: 30,
+            text: "그대로",
+            origin: .importedFile
+        )
+        let model = try Self.makeModel(
+            clips: [Self.clip(timeline: 0..<120, source: 0..<120)],
+            entries: [entry]
+        )
+        let before = model.subtitles
+        let probe = CanonicalTransactionProbe(model: model)
+
+        model.beginSubtitleSegmentMove(segmentID: entry.id)
+        model.finishSubtitleSegmentMove(
+            segmentID: entry.id,
+            targetStartFrame: 0
+        )
+
+        Self.expectCanonicalTransactionCounts(
+            model,
+            probe: probe,
+            revisions: 0,
+            undoEntries: 0,
+            saveRequests: 0
+        )
+        #expect(model.subtitles == before)
+        #expect(model.unsavedSubtitleChanges.isEmpty)
+    }
+
+    @Test
+    func sourceProjectionFailureRejectsOverwriteWithoutRevisionUndoOrSaveRequest() throws {
+        let covered = NLESourceSubtitleEntry(
+            startFrame: 0,
+            endFrame: 30,
+            text: "덮일 자막",
+            origin: .importedFile
+        )
+        let moving = NLESourceSubtitleEntry(
+            startFrame: 30,
+            endFrame: 60,
+            text: "이동 자막",
+            origin: .importedFile
+        )
+        let model = try Self.makeModel(
+            clips: [Self.clip(timeline: 0..<90, source: 0..<90)],
+            entries: [covered, moving]
+        )
+        let before = model.subtitles
+        let overlaysBefore = model.normalizedSourceSubtitleOverlays
+        let sourceRevision = SubtitleSegmentUXSourceRevision.resolve(
+            source: before,
+            sourceFrameRanges: SubtitleBoundaryAdjustment.frameRangesByID(
+                from: before,
+                fps: Self.fps
+            )
+        )
+        let proposal = SubtitleSegmentMergeProposal(
+            leftSegmentID: covered.id,
+            rightSegmentID: moving.id,
+            keepSegmentID: moving.id,
+            coveredSegmentIDs: [covered.id],
+            draggedSegmentID: moving.id,
+            target: .previous,
+            proposedStartFrame: 0,
+            proposedEndFrame: 60,
+            presentation: .overwriteSweep,
+            sourceRevision: sourceRevision
+        )
+
+        // Keep the activated projection as the write-back map, but make the
+        // current topology unprovable. The overwrite must restore its staged
+        // overlay and leave the visible canonical document untouched.
+        model.nleTimelineClips = []
+        let probe = CanonicalTransactionProbe(model: model)
+
+        model.deleteCoveredSubtitleSegment(proposal)
+
+        Self.expectCanonicalTransactionCounts(
+            model,
+            probe: probe,
+            revisions: 0,
+            undoEntries: 0,
+            saveRequests: 0
+        )
+        #expect(model.subtitles == before)
+        #expect(model.normalizedSourceSubtitleOverlays == overlaysBefore)
+        #expect(model.unsavedSubtitleChanges.isEmpty)
     }
 
     @Test

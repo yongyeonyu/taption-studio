@@ -14,6 +14,7 @@ struct SubtitleSegmentMergeProposal: Identifiable, Equatable, Sendable {
     enum Presentation: String, Sendable {
         case boundary
         case segmentLongPress
+        case overwriteSweep
     }
 
     let id: UUID
@@ -29,6 +30,7 @@ struct SubtitleSegmentMergeProposal: Identifiable, Equatable, Sendable {
     let proposedEndFrame: Int
     let presentation: Presentation
     let previewSubtitles: [SubtitleSegment]
+    let sourceRevision: UInt64?
 
     init(
         leftSegmentID: UUID,
@@ -43,6 +45,7 @@ struct SubtitleSegmentMergeProposal: Identifiable, Equatable, Sendable {
         proposedEndFrame: Int,
         presentation: Presentation = .boundary,
         previewSubtitles: [SubtitleSegment] = [],
+        sourceRevision: UInt64? = nil,
         id: UUID = UUID()
     ) {
         let normalizedCoveredSegmentIDs = coveredSegmentIDs.filter { $0 != keepSegmentID }
@@ -60,6 +63,7 @@ struct SubtitleSegmentMergeProposal: Identifiable, Equatable, Sendable {
         self.proposedEndFrame = proposedEndFrame
         self.presentation = presentation
         self.previewSubtitles = previewSubtitles
+        self.sourceRevision = sourceRevision
     }
 
     var mergeSegmentIDs: (left: UUID, right: UUID) {
@@ -81,8 +85,12 @@ struct SubtitleSegmentMergeProposal: Identifiable, Equatable, Sendable {
         !isMergeOnly
     }
 
+    var allowsMerge: Bool {
+        presentation != .overwriteSweep
+    }
+
     var allowsDelete: Bool {
-        !isMergeOnly
+        !isMergeOnly && presentation != .overwriteSweep
     }
 
     static func == (lhs: SubtitleSegmentMergeProposal, rhs: SubtitleSegmentMergeProposal) -> Bool {
@@ -97,7 +105,8 @@ struct SubtitleSegmentMergeProposal: Identifiable, Equatable, Sendable {
             lhs.proposedStartFrame == rhs.proposedStartFrame &&
             lhs.proposedEndFrame == rhs.proposedEndFrame &&
             lhs.presentation == rhs.presentation &&
-            lhs.previewSubtitles == rhs.previewSubtitles
+            lhs.previewSubtitles == rhs.previewSubtitles &&
+            lhs.sourceRevision == rhs.sourceRevision
     }
 
     static func resolve(
@@ -142,7 +151,7 @@ struct SubtitleSegmentMergeProposal: Identifiable, Equatable, Sendable {
         magnetSnappingStrengthStep: Int = EditorInterfaceSettings.defaultMagnetSnappingStrengthStep
     ) -> SubtitleSegmentMergeProposal? {
         switch behavior {
-        case .singleEdgeMove:
+        case .singleEdgeMove, .diamondMove:
             return nil
         case .singleEdge:
             let allSourceRows = dragContext?.rows ?? orderedSubtitleRows(from: subtitles)
@@ -273,21 +282,14 @@ struct SubtitleSegmentMergeProposal: Identifiable, Equatable, Sendable {
         }
     }
 
-    static func previewFrameRangesRestoringCoveredSegment(
+    static func previewDeltaRestoringCoveredSegment(
         proposal: SubtitleSegmentMergeProposal?,
-        previewFrameRanges: [UUID: SubtitleBoundaryFrameRange],
-        from subtitles: [SubtitleSegment],
-        fps: Double,
-        originalFrameRanges: [UUID: SubtitleBoundaryFrameRange]? = nil
+        previewDelta: [UUID: SubtitleBoundaryFrameRange]
     ) -> [UUID: SubtitleBoundaryFrameRange] {
-        guard let proposal else { return previewFrameRanges }
-        var resolved = previewFrameRanges
-        let originalRanges = originalFrameRanges
-            ?? SubtitleBoundaryAdjustment.frameRanges(from: subtitles, fps: fps)
+        guard let proposal else { return previewDelta }
+        var resolved = previewDelta
         for coveredSegmentID in proposal.coveredSegmentIDs {
-            if let coveredRange = originalRanges[coveredSegmentID] {
-                resolved[coveredSegmentID] = coveredRange
-            }
+            resolved.removeValue(forKey: coveredSegmentID)
         }
         return resolved
     }

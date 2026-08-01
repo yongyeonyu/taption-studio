@@ -607,7 +607,9 @@ struct TimelineSegmentSurfaceHostTests {
         )
         let canonicalDigest = host.visibleNodeGeometryDigestForTesting
         #expect(host.fixedTextNodeCount == 2)
-        #expect(host.fixedDiamondNodeCount == 4)
+        // The attached seam has one retained owner, so its top/bottom pair is
+        // drawn once instead of once per neighbouring subtitle.
+        #expect(host.fixedDiamondNodeCount == 2)
 
         let coordinator = SubtitleTimelineCommittedPresentationCoordinator()
         host.bindCommittedSubtitlePresentationCoordinator(coordinator)
@@ -641,9 +643,7 @@ struct TimelineSegmentSurfaceHostTests {
         #expect(host.frameRangeForTesting(segmentID: secondID)?.startFrame == 620)
         #expect(host.visibleNodeGeometryDigestForTesting != canonicalDigest)
         #expect(host.fixedTextNodeCount == 2)
-        // The 80-point second segment is now below the whole-pair boundary
-        // handle threshold. Its two diamonds disappear in the same callback;
-        // the first segment's pair remains mounted.
+        // Live geometry preserves the same single-owner shared-seam pair.
         #expect(host.fixedDiamondNodeCount == 2)
 
         _ = coordinator.publishLive(
@@ -672,7 +672,7 @@ struct TimelineSegmentSurfaceHostTests {
         // Simulator proxy for the synchronous hot path. Physical iPad logs
         // remain the release gate, but this makes a return to snapshot/static
         // materialization fail quickly in ordinary CI while exercising text
-        // and all four attached diamonds on every delivered sample.
+        // and the single-owner shared-seam diamond pair on every sample.
         var liveSampleMilliseconds: [Double] = []
         liveSampleMilliseconds.reserveCapacity(240)
         for sampleIndex in 0..<240 {
@@ -712,7 +712,7 @@ struct TimelineSegmentSurfaceHostTests {
         #expect(p95Milliseconds <= 4.167)
         #expect(maximumMilliseconds <= 4.167)
         #expect(host.fixedTextNodeCount == 2)
-        #expect(host.fixedDiamondNodeCount == 4)
+        #expect(host.fixedDiamondNodeCount == 2)
 
         _ = coordinator.publishLive(
             phase: .cancelled,
@@ -722,6 +722,124 @@ struct TimelineSegmentSurfaceHostTests {
         #expect(host.frameRangeForTesting(segmentID: secondID)?.startFrame == 500)
         #expect(host.livePreviewNodeCountForTesting(kind: .boundaryTrim) == 0)
         #expect(host.visibleNodeGeometryDigestForTesting == canonicalDigest)
+        host.bindCommittedSubtitlePresentationCoordinator(nil)
+    }
+
+    /// Overwrite preview keeps the moving caption fully legible while dimming
+    /// only crossed canonical caption bodies and text on the same retained
+    /// surface callback. Arrow and diamond chrome intentionally remain owned by
+    /// their independent presentation state.
+    @Test func overwritePreviewDimsCrossedBodiesWhileMovingBodyStaysSharp() throws {
+        let movingID = UUID()
+        let firstCrossedID = UUID()
+        let secondCrossedID = UUID()
+        let canonicalSnapshot = TimelineSnapshot(
+            documentVersion: 12,
+            totalFrames: 1_000,
+            fps: 30,
+            segments: [
+                .init(
+                    id: movingID,
+                    startFrame: 200,
+                    endFrame: 350,
+                    isGap: false,
+                    text: "Moving"
+                ),
+                .init(
+                    id: firstCrossedID,
+                    startFrame: 350,
+                    endFrame: 500,
+                    isGap: false,
+                    text: "First crossed"
+                ),
+                .init(
+                    id: secondCrossedID,
+                    startFrame: 500,
+                    endFrame: 650,
+                    isGap: false,
+                    text: "Second crossed"
+                )
+            ],
+            clips: []
+        )
+        let host = TimelineSegmentSurfaceHostUIView(
+            frame: CGRect(x: 0, y: 0, width: 800, height: 80)
+        )
+        host.configure(config(subtitleFill: .systemBlue))
+        host.applyFrame(
+            snapshot: canonicalSnapshot,
+            frameInput: TimelineFrameInput(
+                playheadTime: 1,
+                playheadFrame: 425,
+                contentOffsetX: 0,
+                contentWidth: 1_000,
+                viewportWidth: 800,
+                isPlaying: false
+            )
+        )
+
+        let coordinator = SubtitleTimelineCommittedPresentationCoordinator()
+        host.bindCommittedSubtitlePresentationCoordinator(coordinator)
+        let summary = coordinator.publishLive(
+            phase: .changed,
+            visualKind: .segmentMove,
+            frameRanges: [
+                movingID: SubtitleBoundaryFrameRange(
+                    startFrame: 425,
+                    endFrame: 575
+                )
+            ],
+            sourceGhostFrameRanges: [
+                movingID: SubtitleBoundaryFrameRange(
+                    startFrame: 200,
+                    endFrame: 350
+                )
+            ],
+            overwriteBoundaryFrames: [350, 500, 650],
+            sharpSegmentIDs: [movingID],
+            // A malformed overlap must still resolve in favour of the moving
+            // caption's explicit sharp state.
+            dimmedSegmentIDs: [movingID, firstCrossedID, secondCrossedID]
+        )
+
+        #expect(summary.allMountedConsumersApplied)
+        let movingOpacity = try #require(
+            host.bodyTextOpacityForTesting(segmentID: movingID)
+        )
+        let firstCrossedOpacity = try #require(
+            host.bodyTextOpacityForTesting(segmentID: firstCrossedID)
+        )
+        let secondCrossedOpacity = try #require(
+            host.bodyTextOpacityForTesting(segmentID: secondCrossedID)
+        )
+        let sharp = SubtitleSegmentVisualContract.sharpSegmentOpacity
+        let dimmed = SubtitleSegmentVisualContract.dimmedSegmentOpacity
+        #expect(abs(movingOpacity.bodyFill - CGFloat(sharp)) < 0.001)
+        #expect(abs(movingOpacity.bodyOutline - sharp) < 0.001)
+        #expect(abs(movingOpacity.text - sharp) < 0.001)
+        #expect(abs(firstCrossedOpacity.bodyFill - CGFloat(dimmed)) < 0.001)
+        #expect(abs(firstCrossedOpacity.bodyOutline - dimmed) < 0.001)
+        #expect(abs(firstCrossedOpacity.text - dimmed) < 0.001)
+        #expect(abs(secondCrossedOpacity.bodyFill - CGFloat(dimmed)) < 0.001)
+        #expect(abs(secondCrossedOpacity.bodyOutline - dimmed) < 0.001)
+        #expect(abs(secondCrossedOpacity.text - dimmed) < 0.001)
+
+        _ = coordinator.publishLive(
+            phase: .cancelled,
+            frameRanges: [:]
+        )
+        let restoredFirst = try #require(
+            host.bodyTextOpacityForTesting(segmentID: firstCrossedID)
+        )
+        let restoredSecond = try #require(
+            host.bodyTextOpacityForTesting(segmentID: secondCrossedID)
+        )
+        #expect(abs(restoredFirst.bodyFill - CGFloat(sharp)) < 0.001)
+        #expect(abs(restoredFirst.bodyOutline - sharp) < 0.001)
+        #expect(abs(restoredFirst.text - sharp) < 0.001)
+        #expect(abs(restoredSecond.bodyFill - CGFloat(sharp)) < 0.001)
+        #expect(abs(restoredSecond.bodyOutline - sharp) < 0.001)
+        #expect(abs(restoredSecond.text - sharp) < 0.001)
         host.bindCommittedSubtitlePresentationCoordinator(nil)
     }
 
@@ -820,11 +938,11 @@ struct TimelineSegmentSurfaceHostTests {
             host.diamondSelectionStateForTesting(segmentID: secondID)
         )
         #expect(firstSelected.isSelected)
-        #expect(firstSelected.visibleDiamondCount == 2)
+        #expect(firstSelected.visibleDiamondCount == 4)
         #expect(firstSelected.zPosition > secondIdle.zPosition)
     }
 
-    @Test func segmentMoveLivePreviewRendersAboveSelectedNeighbour() throws {
+    @Test func selectedDiamondChromeRendersAboveSegmentMovePreview() throws {
         let movingID = UUID()
         let selectedNeighbourID = UUID()
         let snapshot = TimelineSnapshot(
@@ -872,7 +990,7 @@ struct TimelineSegmentSurfaceHostTests {
         let selectedBeforeMove = try #require(
             host.diamondSelectionStateForTesting(segmentID: selectedNeighbourID)
         )
-        #expect(selectedBeforeMove.zPosition == 20)
+        #expect(selectedBeforeMove.zPosition == 60)
 
         let coordinator = SubtitleTimelineCommittedPresentationCoordinator()
         host.bindCommittedSubtitlePresentationCoordinator(coordinator)
@@ -894,7 +1012,8 @@ struct TimelineSegmentSurfaceHostTests {
         let selectedDuringMove = try #require(
             host.diamondSelectionStateForTesting(segmentID: selectedNeighbourID)
         )
-        #expect(movingDuringMove.zPosition > selectedDuringMove.zPosition)
+        #expect(selectedDuringMove.zPosition > movingDuringMove.zPosition)
+        #expect(selectedDuringMove.zPosition == 60)
         #expect(movingDuringMove.zPosition == 40)
 
         _ = coordinator.publishLive(
@@ -1603,6 +1722,68 @@ struct TimelineSegmentSurfaceHostTests {
                 endFrame: 200,
                 totalFrames: 200
             )
+        )
+    }
+
+    /// Interaction visuals are an owned API, not values UI files may recreate.
+    /// These source checks deliberately reject the literals that previously
+    /// drifted between SwiftUI and retained-layer implementations.
+    @Test func subtitleInteractionVisualConstantsStayInVisualContract() throws {
+        let iosRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let hostSource = try String(
+            contentsOf: iosRoot.appendingPathComponent(
+                "Taption/UI/Release/TimelineTrackHostView.swift"
+            ),
+            encoding: .utf8
+        )
+        let requiredNames = [
+            "SubtitleSegmentVisualContract.sourceGhostOpacity",
+            "SubtitleSegmentVisualContract.sourceGhostStrokeOpacity",
+            "SubtitleSegmentVisualContract.dimmedSegmentOpacity",
+            "SubtitleSegmentVisualContract.sharpSegmentOpacity",
+            "SubtitleSegmentVisualContract.selectedDiamondOpacity",
+            "SubtitleSegmentVisualContract.selectedDiamondShadowOpacity",
+            "SubtitleSegmentVisualContract.mergeDiamondShadowOpacity",
+            "SubtitleSegmentVisualContract.segmentMoveShadowOpacity",
+            "SubtitleSegmentVisualContract.diamondGuideOpacity",
+            "SubtitleSegmentVisualContract.normalSegmentZ",
+            "SubtitleSegmentVisualContract.sourceGhostZ",
+            "SubtitleSegmentVisualContract.selectedSegmentZ",
+            "SubtitleSegmentVisualContract.movingSegmentZ",
+            "SubtitleSegmentVisualContract.overwriteBoundaryZ",
+            "SubtitleSegmentVisualContract.activeHandleZ",
+            "SubtitleSegmentVisualContract.boundaryLayerDashPattern",
+            "SubtitleSegmentVisualContract.diamondGuideLayerDashPattern"
+        ]
+        for requiredName in requiredNames {
+            #expect(hostSource.contains(requiredName))
+        }
+
+        let forbiddenPatterns = [
+            #"lineDashPattern\s*=\s*\[\s*[0-9]"#,
+            #"(?:sourceGhostLayer|overwriteBoundaryLayer|activeDiamondGuideLayer|activeDiamondLayer)\.zPosition\s*=\s*-?[0-9]"#,
+            #"(?:opacity|shadowOpacity)\s*=\s*(?:Float\s*\(\s*)?0\.(?:28|30|58|70|7|76|92)(?![0-9])"#,
+            #"withAlphaComponent\(\s*0\.92\s*\)"#
+        ]
+        for pattern in forbiddenPatterns {
+            #expect(
+                hostSource.range(
+                    of: pattern,
+                    options: .regularExpression
+                ) == nil
+            )
+        }
+
+        #expect(
+            SubtitleSegmentVisualContract.boundaryLayerDashPattern
+                .map(\.doubleValue) == [4, 3]
+        )
+        #expect(
+            SubtitleSegmentVisualContract.diamondGuideLayerDashPattern
+                .map(\.doubleValue) == [2, 4]
         )
     }
 }

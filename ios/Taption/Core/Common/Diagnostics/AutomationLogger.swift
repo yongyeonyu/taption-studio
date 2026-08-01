@@ -396,6 +396,9 @@ extension AutomationLogger {
             "\(prefix)_allows_delete": .bool(proposal.allowsDelete),
             "\(prefix)_start_frame": .int(proposal.proposedStartFrame),
             "\(prefix)_end_frame": .int(proposal.proposedEndFrame),
+            "\(prefix)_source_revision": .string(
+                proposal.sourceRevision.map(String.init) ?? ""
+            ),
             "\(prefix)_preview_subtitle_count": .int(proposal.previewSubtitles.count)
         ]
     }

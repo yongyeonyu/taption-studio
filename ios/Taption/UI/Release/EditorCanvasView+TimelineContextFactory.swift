@@ -187,6 +187,8 @@ extension EditorCanvasView {
             onFinishSubtitleBoundaryDrag: finishSubtitleBoundaryDragFromTimeline,
             onCancelSubtitleBoundaryDrag: cancelSubtitleBoundaryDragFromTimeline,
             onRequestSubtitleMergeProposal: requestSubtitleMergeProposal,
+            onApplySubtitleSegmentUXCommitPlan:
+                applySubtitleSegmentUXCommitPlanFromTimeline,
             onCancelSubtitleSelectionMove: cancelSubtitleSelectionMove,
             onBeginSubtitleSelectionMove: onBeginSubtitleSelectionMove,
             onFinishSubtitleSelectionMove: onFinishSubtitleSelectionMove,

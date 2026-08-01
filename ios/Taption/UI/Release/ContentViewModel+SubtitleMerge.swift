@@ -201,7 +201,62 @@ extension ContentViewModel {
 
     func deleteCoveredSubtitleSegment(_ proposal: SubtitleSegmentMergeProposal) {
         guard proposal.allowsOverwrite else { return }
+        if proposal.presentation == .overwriteSweep,
+           let expectedRevision = proposal.sourceRevision {
+            let currentRanges = SubtitleBoundaryAdjustment.frameRangesByID(
+                from: subtitles,
+                fps: videoState.normalizedFPS
+            )
+            let currentRevision = SubtitleSegmentUXSourceRevision.resolve(
+                source: subtitles,
+                sourceFrameRanges: currentRanges
+            )
+            guard currentRevision == expectedRevision else {
+                var staleFields = AutomationLogger.proposalFields(
+                    prefix: "proposal",
+                    proposal: proposal
+                )
+                staleFields["actual_source_revision"] = .string(
+                    String(currentRevision)
+                )
+                staleFields["status"] = .string("stale_source_revision")
+                logAutomation(
+                    "subtitle_overwrite_commit_rejected",
+                    fields: staleFields
+                )
+                return
+            }
+        }
         let before = subtitles
+        if usesSourceSubtitleStructure,
+           latestSourceSubtitleProjection != nil {
+            guard let staged = stagedSourceBackedOverwrite(
+                proposal: proposal,
+                before: before
+            ) else {
+                return
+            }
+            guard commitSubtitleDragRows(staged.rows, before: before) else {
+                var failedFields = AutomationLogger.proposalFields(
+                    prefix: "proposal",
+                    proposal: proposal
+                )
+                failedFields["status"] = .string(
+                    "source_projection_failed_closed"
+                )
+                logAutomation(
+                    "subtitle_overwrite_commit_rejected",
+                    fields: failedFields
+                )
+                return
+            }
+            finalizeSubtitleOverwrite(
+                proposal: proposal,
+                before: before,
+                removedSegmentIDs: staged.removedSegmentIDs
+            )
+            return
+        }
         let removedSegmentIDs: [UUID]
         var boundedEditRanges: (before: Range<Int>, after: Range<Int>)?
         if !proposal.previewSubtitles.isEmpty,
@@ -272,14 +327,6 @@ extension ContentViewModel {
             removedSegmentIDs = Array(coveredIDs)
         }
 
-        syncVoiceScriptRecordingState(
-            replacing: proposal.keepSegmentID,
-            removing: removedSegmentIDs
-        )
-        selectedSubtitleID = proposal.keepSegmentID
-        if voiceScriptState.isActive {
-            voiceScriptState.selectedSegmentID = proposal.keepSegmentID
-        }
         if let boundedEditRanges {
             registerSubtitleEdit(
                 before: before,
@@ -291,6 +338,82 @@ extension ContentViewModel {
                 before: before,
                 changedSegmentIDs: Set(proposal.coveredSegmentIDs + [proposal.keepSegmentID])
             )
+        }
+        finalizeSubtitleOverwrite(
+            proposal: proposal,
+            before: before,
+            removedSegmentIDs: removedSegmentIDs
+        )
+    }
+
+    private func stagedSourceBackedOverwrite(
+        proposal: SubtitleSegmentMergeProposal,
+        before: [SubtitleSegment]
+    ) -> (rows: [SubtitleSegment], removedSegmentIDs: [UUID])? {
+        if !proposal.previewSubtitles.isEmpty,
+           proposal.previewSubtitles.contains(where: {
+               $0.id == proposal.keepSegmentID && !$0.isGap
+           }) {
+            return (
+                preservingSubtitlePersistentIndices(
+                    normalizedOverwritePreviewSubtitles(for: proposal),
+                    basedOn: before
+                ),
+                proposal.coveredSegmentIDs.filter {
+                    $0 != proposal.keepSegmentID
+                }
+            )
+        }
+        guard let keep = before.first(where: {
+            $0.id == proposal.keepSegmentID && !$0.isGap
+        }) else {
+            return nil
+        }
+        let coveredIDs = Set(proposal.coveredSegmentIDs)
+        guard coveredIDs.contains(where: { id in
+            id != proposal.keepSegmentID
+                && before.contains(where: { $0.id == id && !$0.isGap })
+        }) else {
+            return nil
+        }
+        let retained = SubtitleSegment(
+            id: keep.id,
+            index: keep.index,
+            start: FrameClockSync.time(
+                for: proposal.proposedStartFrame,
+                fps: videoState.normalizedFPS
+            ),
+            end: FrameClockSync.time(
+                for: proposal.proposedEndFrame,
+                fps: videoState.normalizedFPS
+            ),
+            text: keep.text,
+            speaker: keep.speaker,
+            speakerLineAssignments: keep.speakerLineAssignments,
+            isGap: false,
+            source: keep.source
+        )
+        let staged = before.filter {
+            !coveredIDs.contains($0.id) && $0.id != keep.id
+        } + [retained]
+        return (
+            preservingSubtitlePersistentIndices(staged, basedOn: before),
+            Array(coveredIDs)
+        )
+    }
+
+    private func finalizeSubtitleOverwrite(
+        proposal: SubtitleSegmentMergeProposal,
+        before: [SubtitleSegment],
+        removedSegmentIDs: [UUID]
+    ) {
+        syncVoiceScriptRecordingState(
+            replacing: proposal.keepSegmentID,
+            removing: removedSegmentIDs
+        )
+        selectedSubtitleID = proposal.keepSegmentID
+        if voiceScriptState.isActive {
+            voiceScriptState.selectedSegmentID = proposal.keepSegmentID
         }
         statusMessage = AppUIStrings.subtitleSegmentOverwriteAppliedMessage
         var fields = AutomationLogger.proposalFields(prefix: "proposal", proposal: proposal)

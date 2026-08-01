@@ -290,7 +290,8 @@ enum SubtitleBoundarySnapping {
         maximumFrame: Int,
         excludedOriginalFrames: Set<Int> = [],
         enableMagnetSnapping: Bool = true,
-        magnetSnappingStrengthStep: Int = EditorInterfaceSettings.defaultMagnetSnappingStrengthStep
+        magnetSnappingStrengthStep: Int = EditorInterfaceSettings.defaultMagnetSnappingStrengthStep,
+        candidatesAreSorted: Bool = false
     ) -> Int {
         snapResult(
             requestedFrame: requestedFrame,
@@ -300,7 +301,8 @@ enum SubtitleBoundarySnapping {
             maximumFrame: maximumFrame,
             excludedOriginalFrames: excludedOriginalFrames,
             enableMagnetSnapping: enableMagnetSnapping,
-            magnetSnappingStrengthStep: magnetSnappingStrengthStep
+            magnetSnappingStrengthStep: magnetSnappingStrengthStep,
+            candidatesAreSorted: candidatesAreSorted
         ).snappedFrame
     }
 
@@ -313,7 +315,8 @@ enum SubtitleBoundarySnapping {
         excludedOriginalFrames: Set<Int> = [],
         enableMagnetSnapping: Bool = true,
         magnetSnappingStrengthStep: Int = EditorInterfaceSettings.defaultMagnetSnappingStrengthStep,
-        thresholdFramesOverride: Int? = nil
+        thresholdFramesOverride: Int? = nil,
+        candidatesAreSorted: Bool = false
     ) -> SubtitleBoundarySnapResult {
         let lower = min(minimumFrame, maximumFrame)
         let upper = max(minimumFrame, maximumFrame)
@@ -334,7 +337,9 @@ enum SubtitleBoundarySnapping {
             fps: normalizedFPS,
             magnetSnappingStrengthStep: magnetSnappingStrengthStep
         )
-        let preparedCandidates = sortedCandidatesIfNeeded(candidates)
+        let preparedCandidates = candidatesAreSorted
+            ? candidates
+            : sortedCandidatesIfNeeded(candidates)
         guard !preparedCandidates.isEmpty, threshold > 0 else {
             return SubtitleBoundarySnapResult(
                 requestedFrame: requested,

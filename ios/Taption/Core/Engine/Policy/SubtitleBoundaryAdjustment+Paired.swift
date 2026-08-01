@@ -13,12 +13,13 @@ extension SubtitleBoundaryAdjustment {
         context: SubtitleBoundaryDragContext? = nil,
         enableMagnetSnapping: Bool = true,
         magnetSnappingStrengthStep: Int = EditorInterfaceSettings.defaultMagnetSnappingStrengthStep,
-        allowAttachedGapPairing: Bool = false
+        allowAttachedGapPairing: Bool = false,
+        materializeReorderedRows: Bool = true
     ) -> ResolvedFrameAdjustment {
         let normalizedFPS = context?.normalizedFPS ?? FrameClockSync.normalizeFPS(fps)
         let minimumFrames = max(1, FrameClockSync.frame(for: 0.1, fps: normalizedFPS, mode: .ceil))
         let rows = context?.rows ?? SubtitleTimelineRows.renumber(subtitles)
-        var ranges = context?.ranges ?? frameRangesByID(from: rows, fps: normalizedFPS)
+        let ranges = context?.ranges ?? frameRangesByID(from: rows, fps: normalizedFPS)
         guard let index = context?.rowIndexByID[segmentID]
             ?? rows.firstIndex(where: { $0.id == segmentID }) else {
             return ResolvedFrameAdjustment(rows: rows, ranges: ranges, didAdjust: false)
@@ -66,7 +67,8 @@ extension SubtitleBoundaryAdjustment {
                 ),
                 enableMagnetSnapping: enableMagnetSnapping,
                 magnetSnappingStrengthStep: magnetSnappingStrengthStep,
-                rightMoveInsertionCountsByEndFrame: false
+                rightMoveInsertionCountsByEndFrame: false,
+                materializeReorderedRows: materializeReorderedRows
             )
         }
         if behavior == .singleEdge {
@@ -84,6 +86,20 @@ extension SubtitleBoundaryAdjustment {
                 allowExactGapAttachment: (behavior == .singleEdge)
             )
         }
+        if behavior == .diamondMove {
+            return resolvedDetachedDiamondAdjustment(
+                rows: rows,
+                ranges: ranges,
+                index: index,
+                edge: edge,
+                targetFrame: targetFrame,
+                normalizedFPS: normalizedFPS,
+                totalFrames: totalFrames,
+                playheadFrame: playheadFrame,
+                enableMagnetSnapping: enableMagnetSnapping,
+                magnetSnappingStrengthStep: magnetSnappingStrengthStep
+            )
+        }
         let currentStartFrame = currentRange.startFrame
         let currentEndFrame = currentRange.endFrame
         let inferredTotalFrames = context?.maxEndFrame ?? maxEndFrame(ranges)
@@ -97,7 +113,7 @@ extension SubtitleBoundaryAdjustment {
                 playheadFrame: playheadFrame
             )
             : []
-        let originalRanges = ranges
+        var delta = SubtitleBoundaryFrameRangeDelta(baseRanges: ranges)
         let neighborMinimumFrames = minimumFrames
         // Owner directive 2026-07-29: the dragged segment's own floor drops to
         // one frame once it is already at or below 0.1s, so a micro cue's
@@ -135,10 +151,13 @@ extension SubtitleBoundaryAdjustment {
                 enableMagnetSnapping: enableMagnetSnapping,
                 magnetSnappingStrengthStep: magnetSnappingStrengthStep
             )
-            ranges[current.id] = SubtitleBoundaryFrameRange(startFrame: adjustedFrame, endFrame: currentEndFrame)
+            delta[current.id] = SubtitleBoundaryFrameRange(
+                startFrame: adjustedFrame,
+                endFrame: currentEndFrame
+            )
             if let attachedPreviousIndex {
                 setEndAndPushLeft(
-                    ranges: &ranges,
+                    delta: &delta,
                     rows: rows,
                     index: attachedPreviousIndex,
                     endFrame: adjustedFrame,
@@ -146,7 +165,7 @@ extension SubtitleBoundaryAdjustment {
                 )
             } else {
                 pushLeft(
-                    ranges: &ranges,
+                    delta: &delta,
                     rows: rows,
                     from: index - 1,
                     boundaryFrame: adjustedFrame,
@@ -188,10 +207,13 @@ extension SubtitleBoundaryAdjustment {
                 enableMagnetSnapping: enableMagnetSnapping,
                 magnetSnappingStrengthStep: magnetSnappingStrengthStep
             )
-            ranges[current.id] = SubtitleBoundaryFrameRange(startFrame: currentStartFrame, endFrame: adjustedFrame)
+            delta[current.id] = SubtitleBoundaryFrameRange(
+                startFrame: currentStartFrame,
+                endFrame: adjustedFrame
+            )
             if let attachedNextIndex {
                 setStartAndPushRight(
-                    ranges: &ranges,
+                    delta: &delta,
                     rows: rows,
                     index: attachedNextIndex,
                     startFrame: adjustedFrame,
@@ -199,7 +221,7 @@ extension SubtitleBoundaryAdjustment {
                 )
             } else {
                 pushRight(
-                    ranges: &ranges,
+                    delta: &delta,
                     rows: rows,
                     from: index + 1,
                     boundaryFrame: adjustedFrame,
@@ -208,8 +230,119 @@ extension SubtitleBoundaryAdjustment {
             }
         }
 
-        let didAdjust = ranges != originalRanges
-        return ResolvedFrameAdjustment(rows: rows, ranges: ranges, deletedIDs: [], didAdjust: didAdjust)
+        return ResolvedFrameAdjustment(
+            rows: rows,
+            baseRanges: ranges,
+            changedRanges: delta.changedRanges,
+            didAdjust: delta.didAdjust
+        )
+    }
+
+    /// A selected detached diamond owns exactly one edge. It may traverse the
+    /// surrounding silence but never pushes, trims, merges, or deletes another
+    /// subtitle.
+    static func resolvedDetachedDiamondAdjustment(
+        rows: [SubtitleSegment],
+        ranges: [UUID: SubtitleBoundaryFrameRange],
+        index: Int,
+        edge: SubtitleBoundaryEdge,
+        targetFrame: Int,
+        normalizedFPS: Double,
+        totalFrames: Int,
+        playheadFrame: Int?,
+        enableMagnetSnapping: Bool,
+        magnetSnappingStrengthStep: Int
+    ) -> ResolvedFrameAdjustment {
+        guard rows.indices.contains(index),
+              let currentRange = ranges[rows[index].id] else {
+            return ResolvedFrameAdjustment(
+                rows: rows,
+                ranges: ranges,
+                didAdjust: false
+            )
+        }
+        let minimumFrames = max(
+            1,
+            FrameClockSync.frame(
+                for: 0.1,
+                fps: normalizedFPS,
+                mode: .ceil
+            )
+        )
+        let draggedMinimumFrames = draggedSegmentMinimumFrames(
+            currentDurationFrames:
+                currentRange.endFrame - currentRange.startFrame,
+            comfortMinimumFrames: minimumFrames
+        )
+        let resolvedTotalFrames = max(
+            totalFrames,
+            targetFrame,
+            maxEndFrame(ranges)
+        )
+        let candidates = enableMagnetSnapping
+            ? snapCandidates(
+                from: rows,
+                ranges: ranges,
+                totalFrames: resolvedTotalFrames,
+                excluding: rows[index].id,
+                playheadFrame: playheadFrame
+            )
+            : []
+        let minimumFrame: Int
+        let maximumFrame: Int
+        let originalFrame: Int
+        switch edge {
+        case .start:
+            minimumFrame = rows[..<index]
+                .last(where: { !$0.isGap })
+                .flatMap { ranges[$0.id]?.endFrame }
+                ?? 0
+            maximumFrame = currentRange.endFrame - draggedMinimumFrames
+            originalFrame = currentRange.startFrame
+        case .end:
+            minimumFrame = currentRange.startFrame + draggedMinimumFrames
+            maximumFrame = rows[(index + 1)...]
+                .first(where: { !$0.isGap })
+                .flatMap { ranges[$0.id]?.startFrame }
+                ?? resolvedTotalFrames
+            originalFrame = currentRange.endFrame
+        }
+        guard maximumFrame >= minimumFrame else {
+            return ResolvedFrameAdjustment(
+                rows: rows,
+                ranges: ranges,
+                didAdjust: false
+            )
+        }
+        let adjustedFrame = SubtitleBoundarySnapping.snapFrame(
+            requestedFrame: targetFrame,
+            candidates: candidates,
+            fps: normalizedFPS,
+            minimumFrame: minimumFrame,
+            maximumFrame: maximumFrame,
+            excludedOriginalFrames: Set([originalFrame]),
+            enableMagnetSnapping: enableMagnetSnapping,
+            magnetSnappingStrengthStep: magnetSnappingStrengthStep
+        )
+        var delta = SubtitleBoundaryFrameRangeDelta(baseRanges: ranges)
+        switch edge {
+        case .start:
+            delta[rows[index].id] = SubtitleBoundaryFrameRange(
+                startFrame: adjustedFrame,
+                endFrame: currentRange.endFrame
+            )
+        case .end:
+            delta[rows[index].id] = SubtitleBoundaryFrameRange(
+                startFrame: currentRange.startFrame,
+                endFrame: adjustedFrame
+            )
+        }
+        return ResolvedFrameAdjustment(
+            rows: rows,
+            baseRanges: ranges,
+            changedRanges: delta.changedRanges,
+            didAdjust: delta.didAdjust
+        )
     }
 
     static func resolvedFrameMove(
@@ -223,14 +356,26 @@ extension SubtitleBoundaryAdjustment {
         enableMagnetSnapping: Bool = true,
         magnetSnappingStrengthStep: Int = EditorInterfaceSettings.defaultMagnetSnappingStrengthStep,
         usesGapInclusiveMoveIndex: Bool = true,
-        rightMoveInsertionCountsByEndFrame: Bool = true
+        rightMoveInsertionCountsByEndFrame: Bool = true,
+        materializeReorderedRows: Bool = true
     ) -> ResolvedFrameAdjustment {
         let normalizedFPS = context?.normalizedFPS ?? FrameClockSync.normalizeFPS(fps)
         let rows = context?.rows ?? SubtitleTimelineRows.renumber(subtitles)
-        var ranges = context?.ranges ?? frameRangesByID(from: rows, fps: normalizedFPS)
-        guard let index = rows.firstIndex(where: { $0.id == segmentID }),
+        let ranges = context?.ranges ?? frameRangesByID(from: rows, fps: normalizedFPS)
+        guard let index = context?.rowIndexByID[segmentID]
+                ?? rows.firstIndex(where: { $0.id == segmentID }),
               let currentRange = ranges[segmentID] else {
             return ResolvedFrameAdjustment(rows: rows, ranges: ranges, didAdjust: false)
+        }
+
+        // Exact self-snap is a terminal no-op. Resolve it before cursor/index
+        // work so preview and commit cannot repack unrelated rows.
+        if targetStartFrame == currentRange.startFrame {
+            return ResolvedFrameAdjustment(
+                rows: rows,
+                ranges: ranges,
+                didAdjust: false
+            )
         }
 
         let durationFrames = max(1, currentRange.endFrame - currentRange.startFrame)
@@ -299,12 +444,12 @@ extension SubtitleBoundaryAdjustment {
             usesCoveredRowInsertionIndex = false
         }
         if desiredInsertionIndex != index {
-            let usesExactTargetBoundary = rows
-                .filter { $0.id != segmentID }
-                .compactMap { ranges[$0.id] }
-                .contains { range in
-                    range.startFrame == targetStartFrame || range.endFrame == targetStartFrame
-                }
+            let usesExactTargetBoundary = rows.lazy.contains { row in
+                guard row.id != segmentID,
+                      let range = ranges[row.id] else { return false }
+                return range.startFrame == targetStartFrame
+                    || range.endFrame == targetStartFrame
+            }
             if !usesGapInclusiveMoveIndex
                 || (
                     !rightMoveInsertionCountsByEndFrame
@@ -317,14 +462,16 @@ extension SubtitleBoundaryAdjustment {
                     ranges: ranges,
                     movingIndex: index,
                     destinationIndex: desiredInsertionIndex,
-                    targetStartFrame: targetStartFrame
+                    targetStartFrame: targetStartFrame,
+                    materializeRows: materializeReorderedRows
                 )
             }
             return resolvedWholeSegmentReorder(
                 rows: rows,
                 ranges: ranges,
                 movingIndex: index,
-                destinationIndex: desiredInsertionIndex
+                destinationIndex: desiredInsertionIndex,
+                materializeRows: materializeReorderedRows
             )
         }
 
@@ -400,16 +547,17 @@ extension SubtitleBoundaryAdjustment {
             minimumFrame: lowerFrame,
             maximumFrame: upperFrame
         )
-        let originalRanges = ranges
-        ranges[segmentID] = SubtitleBoundaryFrameRange(
+        var delta = SubtitleBoundaryFrameRangeDelta(baseRanges: ranges)
+        delta[segmentID] = SubtitleBoundaryFrameRange(
             startFrame: movedStart,
             endFrame: movedStart + durationFrames
         )
 
         return ResolvedFrameAdjustment(
             rows: rows,
-            ranges: ranges,
-            didAdjust: ranges != originalRanges
+            baseRanges: ranges,
+            changedRanges: delta.changedRanges,
+            didAdjust: delta.didAdjust
         )
     }
 
@@ -500,14 +648,15 @@ extension SubtitleBoundaryAdjustment {
             magnetSnappingStrengthStep: magnetSnappingStrengthStep
         )
         guard adjustment.didAdjust else {
-            return adjustment.rows
+            return subtitles
         }
         let normalizedFPS = FrameClockSync.normalizeFPS(fps)
+        let materializedRanges = adjustment.ranges
         let rows = adjustment.rows.compactMap { segment -> SubtitleSegment? in
             guard !adjustment.deletedIDs.contains(segment.id) else {
                 return nil
             }
-            guard let range = adjustment.ranges[segment.id] else {
+            guard let range = materializedRanges[segment.id] else {
                 return segment
             }
             return segment.updatingTiming(
@@ -534,6 +683,14 @@ extension SubtitleBoundaryAdjustment {
         guard let index = rows.firstIndex(where: { $0.id == segmentID }),
               let movingRange = ranges[segmentID] else {
             return ResolvedFrameAdjustment(rows: rows, ranges: ranges, didAdjust: false)
+        }
+
+        if targetStartFrame == movingRange.startFrame {
+            return ResolvedFrameAdjustment(
+                rows: rows,
+                ranges: ranges,
+                didAdjust: false
+            )
         }
 
         let destinationIndex = finishedWholeSegmentMoveInsertionIndex(
@@ -586,44 +743,65 @@ extension SubtitleBoundaryAdjustment {
         rows: [SubtitleSegment],
         ranges: [UUID: SubtitleBoundaryFrameRange],
         movingIndex: Int,
-        destinationIndex: Int
+        destinationIndex: Int,
+        materializeRows: Bool = true
     ) -> ResolvedFrameAdjustment {
         guard rows.indices.contains(movingIndex) else {
             return ResolvedFrameAdjustment(rows: rows, ranges: ranges, didAdjust: false)
         }
-        var reorderedRows = rows
-        let movingSegment = reorderedRows.remove(at: movingIndex)
-        let insertionIndex = min(max(destinationIndex, 0), reorderedRows.count)
-        reorderedRows.insert(movingSegment, at: insertionIndex)
+        let insertionIndex = min(max(destinationIndex, 0), rows.count - 1)
+        guard insertionIndex != movingIndex else {
+            return ResolvedFrameAdjustment(
+                rows: rows,
+                ranges: ranges,
+                didAdjust: false
+            )
+        }
+        let movingSegment = rows[movingIndex]
+        let affectedRows: [SubtitleSegment]
+        if movingIndex < insertionIndex {
+            affectedRows = Array(rows[(movingIndex + 1)...insertionIndex])
+                + [movingSegment]
+        } else {
+            affectedRows = [movingSegment]
+                + Array(rows[insertionIndex..<movingIndex])
+        }
 
         let affectedLowerBound = min(movingIndex, insertionIndex)
-        let affectedUpperBound = max(movingIndex, insertionIndex)
-        var updatedRanges = ranges
-        let affectedRows = Array(reorderedRows[affectedLowerBound...affectedUpperBound])
         let packStartFrame: Int
         if affectedLowerBound > 0,
-           let previousRange = ranges[reorderedRows[affectedLowerBound - 1].id] {
+           let previousRange = ranges[rows[affectedLowerBound - 1].id] {
             packStartFrame = previousRange.endFrame
         } else {
             packStartFrame = affectedRows.compactMap { ranges[$0.id]?.startFrame }.min() ?? 0
         }
 
+        var delta = SubtitleBoundaryFrameRangeDelta(baseRanges: ranges)
         var cursor = packStartFrame
         for segment in affectedRows {
             guard let originalRange = ranges[segment.id] else { continue }
             let durationFrames = max(1, originalRange.endFrame - originalRange.startFrame)
-            updatedRanges[segment.id] = SubtitleBoundaryFrameRange(
+            delta[segment.id] = SubtitleBoundaryFrameRange(
                 startFrame: cursor,
                 endFrame: cursor + durationFrames
             )
             cursor += durationFrames
         }
 
-        let didAdjust = updatedRanges != ranges || reorderedRows.map(\.id) != rows.map(\.id)
+        let outputRows: [SubtitleSegment]
+        if materializeRows {
+            var reorderedRows = rows
+            reorderedRows.remove(at: movingIndex)
+            reorderedRows.insert(movingSegment, at: insertionIndex)
+            outputRows = reorderedRows
+        } else {
+            outputRows = rows
+        }
         return ResolvedFrameAdjustment(
-            rows: reorderedRows,
-            ranges: updatedRanges,
-            didAdjust: didAdjust
+            rows: outputRows,
+            baseRanges: ranges,
+            changedRanges: delta.changedRanges,
+            didAdjust: true
         )
     }
 
@@ -632,27 +810,49 @@ extension SubtitleBoundaryAdjustment {
         ranges: [UUID: SubtitleBoundaryFrameRange],
         movingIndex: Int,
         destinationIndex: Int,
-        targetStartFrame: Int
+        targetStartFrame: Int,
+        materializeRows: Bool = true
     ) -> ResolvedFrameAdjustment {
         guard rows.indices.contains(movingIndex) else {
             return ResolvedFrameAdjustment(rows: rows, ranges: ranges, didAdjust: false)
         }
-        var reorderedRows = rows
-        let movingSegment = reorderedRows.remove(at: movingIndex)
-        let insertionIndex = min(max(destinationIndex, 0), reorderedRows.count)
-        reorderedRows.insert(movingSegment, at: insertionIndex)
+        let insertionIndex = min(max(destinationIndex, 0), rows.count - 1)
+        guard insertionIndex != movingIndex else {
+            return ResolvedFrameAdjustment(
+                rows: rows,
+                ranges: ranges,
+                didAdjust: false
+            )
+        }
+        let movingSegment = rows[movingIndex]
+        func reorderedRow(at offset: Int) -> SubtitleSegment {
+            if offset == insertionIndex {
+                return movingSegment
+            }
+            if movingIndex < insertionIndex,
+               offset >= movingIndex,
+               offset < insertionIndex {
+                return rows[offset + 1]
+            }
+            if movingIndex > insertionIndex,
+               offset > insertionIndex,
+               offset <= movingIndex {
+                return rows[offset - 1]
+            }
+            return rows[offset]
+        }
 
-        var updatedRanges = ranges
+        var delta = SubtitleBoundaryFrameRangeDelta(baseRanges: ranges)
         var cursor = targetStartFrame
         if movingIndex < insertionIndex, let _ = ranges[movingSegment.id]?.startFrame {
             // Rightward move: we need to pack the segments before the insertionIndex (which were shifted left)
             // so that the last one ends at targetStartFrame.
             var rightCursor = targetStartFrame
             for offset in (movingIndex..<insertionIndex).reversed() {
-                let segment = reorderedRows[offset]
+                let segment = reorderedRow(at: offset)
                 guard let originalRange = ranges[segment.id] else { continue }
                 let durationFrames = max(1, originalRange.endFrame - originalRange.startFrame)
-                updatedRanges[segment.id] = SubtitleBoundaryFrameRange(
+                delta[segment.id] = SubtitleBoundaryFrameRange(
                     startFrame: rightCursor - durationFrames,
                     endFrame: rightCursor
                 )
@@ -662,13 +862,13 @@ extension SubtitleBoundaryAdjustment {
             // Push left any segments before movingIndex if they overlap
             var leftPushCursor = rightCursor
             for offset in (0..<movingIndex).reversed() {
-                let segment = reorderedRows[offset]
+                let segment = reorderedRow(at: offset)
                 guard let originalRange = ranges[segment.id] else { continue }
                 if originalRange.endFrame <= leftPushCursor {
                     break // No overlap
                 }
                 let durationFrames = max(1, originalRange.endFrame - originalRange.startFrame)
-                updatedRanges[segment.id] = SubtitleBoundaryFrameRange(
+                delta[segment.id] = SubtitleBoundaryFrameRange(
                     startFrame: leftPushCursor - durationFrames,
                     endFrame: leftPushCursor
                 )
@@ -676,25 +876,31 @@ extension SubtitleBoundaryAdjustment {
             }
         }
 
-        for offset in insertionIndex..<reorderedRows.count {
-            let segment = reorderedRows[offset]
+        for offset in insertionIndex..<rows.count {
+            let segment = reorderedRow(at: offset)
             guard let originalRange = ranges[segment.id] else { continue }
             let durationFrames = max(1, originalRange.endFrame - originalRange.startFrame)
             if offset != insertionIndex, cursor <= originalRange.startFrame {
                 break
             }
-            updatedRanges[segment.id] = SubtitleBoundaryFrameRange(
+            delta[segment.id] = SubtitleBoundaryFrameRange(
                 startFrame: cursor,
                 endFrame: cursor + durationFrames
             )
             cursor += durationFrames
         }
 
-        let didAdjust = updatedRanges != ranges || reorderedRows.map(\.id) != rows.map(\.id)
+        let outputRows: [SubtitleSegment]
+        if materializeRows {
+            outputRows = rows.indices.map(reorderedRow(at:))
+        } else {
+            outputRows = rows
+        }
         return ResolvedFrameAdjustment(
-            rows: reorderedRows,
-            ranges: updatedRanges,
-            didAdjust: didAdjust
+            rows: outputRows,
+            baseRanges: ranges,
+            changedRanges: delta.changedRanges,
+            didAdjust: true
         )
     }
 

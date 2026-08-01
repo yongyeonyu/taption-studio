@@ -272,6 +272,8 @@ struct EditModeSubtitleOverlayView: View, Equatable {
             keyboardNavigationController: keyboardNavigationController,
             keyboardNavigationMode: .timeline,
             keyboardNavigationSegmentID: segment.id,
+            editEntryCorrelationID: PencilEditEntryDiagnostics
+                .correlationID(for: segment.id),
             onTextChanged: { newValue in
                 scheduleTextCommit(segmentID: segment.id, text: newValue)
             },
@@ -285,6 +287,13 @@ struct EditModeSubtitleOverlayView: View, Equatable {
             onFocusRequested: { onBeginTextEditing(segment.id) },
             allowsFocusAcquisition: !suppressesTextFocusAcquisition
         )
+        .onAppear {
+            PencilEditEntryDiagnostics.recordEditingRowMounted(
+                segmentID: segment.id,
+                surface: "timeline",
+                accessibilityID: "field.edit_mode_overlay_text.\(segment.index)"
+            )
+        }
         .frame(maxWidth: .infinity, minHeight: rowHeight - 6, maxHeight: rowHeight - 2)
         .shadow(color: textShadowColor, radius: 1.5, x: 0, y: 0)
         .accessibilityLabel(appUILocalization.text(AppUIStrings.editModeSubtitleOverlayEditHint))

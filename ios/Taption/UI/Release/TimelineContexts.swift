@@ -365,6 +365,8 @@ struct TimelineInteractionCallbacks {
     let onFinishSubtitleBoundaryDrag: (UUID, SubtitleBoundaryEdge, SubtitleBoundaryDragBehavior, Int) -> Void
     let onCancelSubtitleBoundaryDrag: () -> Void
     let onRequestSubtitleMergeProposal: (SubtitleSegmentMergeProposal) -> Void
+    let onApplySubtitleSegmentUXCommitPlan:
+        (SubtitleSegmentUXCommitPlan, SubtitleBoundaryEdge) -> Void
     let onCancelSubtitleSelectionMove: () -> Void
     let onBeginSubtitleSelectionMove: (SubtitleSegmentSelectionActionState) -> Void
     let onFinishSubtitleSelectionMove: (SubtitleSegmentSelectionActionState, Int) -> Void

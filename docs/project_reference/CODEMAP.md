@@ -26,6 +26,7 @@ that boundary.
 | Timeline rendering | `TimelineViewportCanvas.swift`, `TimelineTrackHostView.swift`, `TimelineScenePresentation.swift` | render-surface and viewport tests |
 | Waveform/VAD presentation | `ContentViewModel+Waveform*.swift`, `Core/Engine/Waveform/`, `WaveformAsyncLoader.swift` | waveform/VAD owner tests |
 | Subtitle/clip gesture | `UX/Release/SubtitleFrameTrackGestureManager*.swift`, `SubtitleBoundary*.swift`, `NLEClipTrimStagedInteractionPolicy.swift` | gesture, boundary and clip-trim tests |
+| Subtitle-segment UX contract | `UX/Release/SubtitleSegmentInteraction/`, bridged by `SubtitleFrameTrackGestureManager*.swift` | `SubtitleSegmentInteractionContractTests`, retained-surface and gesture tests |
 | Timeline document edits | `ContentViewModel+NLE*.swift`, `+Subtitle*.swift` | NLE edit and subtitle mutation tests |
 | Input callback visibility | owning input view/coordinator plus post-cache presentation owner | `EditorInputCallbackVisibilityContractTests`, nearest interaction test |
 | Keyboard/text focus | `EditorCanvasView+Keyboard*.swift`, `EditorTextInputNavigationController.swift`, `EditorInputScenePolicy.swift` | input-scene, navigation and shortcut tests |
@@ -66,6 +67,7 @@ line numbers or per-build behavior summaries here.
 
 ### Interaction and commits
 
+- `UX/Release/SubtitleSegmentInteraction/`
 - `UX/Release/SubtitleFrameTrackGestureManager*.swift`
 - `Core/Engine/Policy/SubtitleBoundary*.swift`
 - `Core/Engine/Policy/NLEClipTrimStagedInteractionPolicy.swift`
@@ -73,6 +75,13 @@ line numbers or per-build behavior summaries here.
 - `UI/Release/ContentViewModel+SubtitleMerge.swift`
 - `UI/Release/ContentViewModel+NLEClip*.swift`
 - `UI/Release/ContentViewModel+NLETimeline*.swift`
+
+`SubtitleSegmentInteraction/` owns `SubtitleSegmentUXController`, session and
+presentation-delta state, commit plans, overwrite-sweep resolution and visual
+constants. Its supported lifecycle is `begin -> update -> end ->
+confirm/cancel`; document owners apply the resulting commit plan once. UI
+renderers must not independently decide subtitle-segment opacity, dash pattern,
+z-order, shared-seam ownership or overwrite targets.
 
 Use `$taption-edit-timeline` for the full-surface synchronization and
 measurement contract. The app-wide publication order is defined in
@@ -124,6 +133,7 @@ runtime-quality gates.
 | Topic | Test owners |
 |---|---|
 | Baseline subtitle UX | `SubtitleBoundaryArrowLayoutPolicyTests`, `SubtitleBoundaryHandleVisualPolicyTests`, `SubtitleTrackSnapGuideFramePolicyTests` |
+| Protected subtitle-segment UX | `SubtitleSegmentInteractionContractTests`, `TimelineSegmentSurfaceHostTests`, `SubtitleFrameTrackGestureManagerTests` |
 | Playback | `PlaybackRefreshClockTests`, `PlaybackPerformanceMonitorTests`, `PlaybackSubtitleSyncTests`, `VideoPlaybackUXControllerTests` |
 | Render surface | `TimelineViewportLayoutTests`, `TimelineRenderSpineTests`, `WaveformRetainedRenderWindowPolicyTests`, `NLEClipStripTimelineLayoutTests` |
 | Gesture/edit | `SubtitleFrameTrackGestureManagerTests`, `NLEClipTrimStagedInteractionPolicyTests`, `TimelineTrackpadGesturePolicyTests`, `SubtitleTimelineRowsTests` |

@@ -150,7 +150,8 @@ struct TouchWidgetEditPopupLayer: View {
                     showsKeyboardNavigation: showsSubtitleMergeKeyboardNavigation,
                     onMerge: onConfirmSubtitleMerge,
                     onOverwrite: onConfirmSubtitleOverwrite,
-                    onDelete: onConfirmDeleteSubtitleMergeProposal
+                    onDelete: onConfirmDeleteSubtitleMergeProposal,
+                    onCancel: onCancelSubtitleMergeProposal
                 )
             }
         } else if let selection = subtitleSelectionActionState {
@@ -643,12 +644,41 @@ struct SubtitleMergeProposalPopupView: View {
     let onMerge: (SubtitleMergeStyle) -> Void
     let onOverwrite: () -> Void
     let onDelete: () -> Void
+    var onCancel: () -> Void = {}
 
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
     var body: some View {
         let menuState = SubtitleMergeProposalActionMenuState.resolve(from: proposal)
-        VStack(spacing: 8) {
+        if proposal.presentation == .overwriteSweep {
+            HStack(spacing: 8) {
+                SubtitleActionGridButton(
+                    title: AppUIStrings.segmentSelectionActionOverwriteTitle,
+                    background: editorInterfaceSettings.palette.accentWarning.opacity(0.92),
+                    enabled: menuState.overwriteEnabled,
+                    accessibilityID: "button.subtitle_merge.overwrite",
+                    showsKeyboardBorder: showsKeyboardNavigation,
+                    isKeyboardFocused: showsKeyboardNavigation,
+                    action: onOverwrite
+                )
+                SubtitleActionGridButton(
+                    title: AppUIStrings.subtitleStyleCancelTitle,
+                    background: editorInterfaceSettings.palette.toolbarBackground,
+                    enabled: true,
+                    accessibilityID: "button.subtitle_merge.cancel",
+                    showsKeyboardBorder: false,
+                    isKeyboardFocused: false,
+                    action: onCancel
+                )
+            }
+            .padding(16)
+            .frame(maxWidth: 360)
+            .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
+            .contentShape(Rectangle())
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("popup.subtitle_overwrite_sweep")
+        } else {
+            VStack(spacing: 8) {
             HStack(spacing: 8) {
                 SubtitleActionGridButton(
                     title: AppUIStrings.mergeProposalMerge1Title,
@@ -690,12 +720,13 @@ struct SubtitleMergeProposalPopupView: View {
                 )
             }
         }
-        .padding(16)
-        .frame(maxWidth: 360)
-        .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("popup.subtitle_merge")
+            .padding(16)
+            .frame(maxWidth: 360)
+            .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
+            .contentShape(Rectangle())
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("popup.subtitle_merge")
+        }
     }
 
 }
@@ -749,7 +780,7 @@ struct SubtitleMergeProposalActionMenuState: Equatable, Sendable {
 
     static func resolve(from proposal: SubtitleSegmentMergeProposal) -> SubtitleMergeProposalActionMenuState {
         SubtitleMergeProposalActionMenuState(
-            mergeEnabled: true,
+            mergeEnabled: proposal.allowsMerge,
             overwriteEnabled: proposal.allowsOverwrite,
             deleteEnabled: proposal.allowsDelete
         )

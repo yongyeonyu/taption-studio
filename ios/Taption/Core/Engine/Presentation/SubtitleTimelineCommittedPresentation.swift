@@ -48,8 +48,16 @@ struct SubtitleTimelineLivePresentationPacket {
     let phase: Phase
     let visualKind: VisualKind
     let frameRanges: [UUID: SubtitleBoundaryFrameRange]
+    let sourceGhostFrameRanges: [UUID: SubtitleBoundaryFrameRange]
+    let overwriteBoundaryFrames: [Int]
     let selectedSegmentID: UUID?
     let mergePreviewSegmentIDs: Set<UUID>
+    /// Segments whose canonical body/text stays fully legible during the live
+    /// interaction. Sharp wins if an ID is also present in `dimmedSegmentIDs`.
+    let sharpSegmentIDs: Set<UUID>
+    /// Canonical segments crossed by an overwrite sweep. Their retained body
+    /// and text are dimmed without rebuilding the document snapshot.
+    let dimmedSegmentIDs: Set<UUID>
     let createdUptime: TimeInterval
 }
 
@@ -187,8 +195,12 @@ final class SubtitleTimelineCommittedPresentationCoordinator {
         phase: SubtitleTimelineLivePresentationPacket.Phase,
         visualKind: SubtitleTimelineLivePresentationPacket.VisualKind = .none,
         frameRanges: [UUID: SubtitleBoundaryFrameRange],
+        sourceGhostFrameRanges: [UUID: SubtitleBoundaryFrameRange] = [:],
+        overwriteBoundaryFrames: [Int] = [],
         selectedSegmentID: UUID? = nil,
-        mergePreviewSegmentIDs: Set<UUID> = []
+        mergePreviewSegmentIDs: Set<UUID> = [],
+        sharpSegmentIDs: Set<UUID> = [],
+        dimmedSegmentIDs: Set<UUID> = []
     ) -> PublishSummary {
         let startedAt = ProcessInfo.processInfo.systemUptime
         liveGeneration = liveGeneration == UInt64.max
@@ -199,8 +211,12 @@ final class SubtitleTimelineCommittedPresentationCoordinator {
             phase: phase,
             visualKind: visualKind,
             frameRanges: frameRanges,
+            sourceGhostFrameRanges: sourceGhostFrameRanges,
+            overwriteBoundaryFrames: overwriteBoundaryFrames,
             selectedSegmentID: selectedSegmentID,
             mergePreviewSegmentIDs: mergePreviewSegmentIDs,
+            sharpSegmentIDs: sharpSegmentIDs,
+            dimmedSegmentIDs: dimmedSegmentIDs,
             createdUptime: startedAt
         )
         removeReleasedConsumers()

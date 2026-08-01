@@ -35,7 +35,7 @@ extension SubtitleBoundaryAdjustment {
         magnetSnappingStrengthStep: Int = EditorInterfaceSettings.defaultMagnetSnappingStrengthStep,
         allowExactGapAttachment: Bool = false
     ) -> ResolvedFrameAdjustment {
-        var ranges = sourceRanges
+        let ranges = sourceRanges
         guard rows.indices.contains(index) else {
             return ResolvedFrameAdjustment(rows: rows, ranges: ranges, didAdjust: false)
         }
@@ -64,8 +64,7 @@ extension SubtitleBoundaryAdjustment {
                 playheadFrame: playheadFrame
             )
             : []
-        let originalRanges = ranges
-        var deletedIDs = Set<UUID>()
+        var delta = SubtitleBoundaryFrameRangeDelta(baseRanges: ranges)
 
         switch edge {
         case .start:
@@ -112,11 +111,13 @@ extension SubtitleBoundaryAdjustment {
                 enableMagnetSnapping: enableMagnetSnapping,
                 magnetSnappingStrengthStep: magnetSnappingStrengthStep
             )
-            ranges[current.id] = SubtitleBoundaryFrameRange(startFrame: adjustedFrame, endFrame: currentEndFrame)
+            delta[current.id] = SubtitleBoundaryFrameRange(
+                startFrame: adjustedFrame,
+                endFrame: currentEndFrame
+            )
             if adjustedFrame < currentStartFrame {
                 trimPreviousOverwrittenRows(
-                    ranges: &ranges,
-                    deletedIDs: &deletedIDs,
+                    delta: &delta,
                     rows: rows,
                     from: index - 1,
                     boundaryFrame: adjustedFrame,
@@ -169,11 +170,13 @@ extension SubtitleBoundaryAdjustment {
                 enableMagnetSnapping: enableMagnetSnapping,
                 magnetSnappingStrengthStep: magnetSnappingStrengthStep
             )
-            ranges[current.id] = SubtitleBoundaryFrameRange(startFrame: currentStartFrame, endFrame: adjustedFrame)
+            delta[current.id] = SubtitleBoundaryFrameRange(
+                startFrame: currentStartFrame,
+                endFrame: adjustedFrame
+            )
             if adjustedFrame > currentEndFrame {
                 trimNextOverwrittenRows(
-                    ranges: &ranges,
-                    deletedIDs: &deletedIDs,
+                    delta: &delta,
                     rows: rows,
                     from: index + 1,
                     boundaryFrame: adjustedFrame,
@@ -183,8 +186,85 @@ extension SubtitleBoundaryAdjustment {
             }
         }
 
-        let didAdjust = ranges != originalRanges || !deletedIDs.isEmpty
-        return ResolvedFrameAdjustment(rows: rows, ranges: ranges, deletedIDs: deletedIDs, didAdjust: didAdjust)
+        return ResolvedFrameAdjustment(
+            rows: rows,
+            baseRanges: ranges,
+            changedRanges: delta.changedRanges,
+            deletedIDs: delta.deletedIDs,
+            didAdjust: delta.didAdjust
+        )
+    }
+
+    static func trimPreviousOverwrittenRows(
+        delta: inout SubtitleBoundaryFrameRangeDelta,
+        rows: [SubtitleSegment],
+        from index: Int,
+        boundaryFrame: Int,
+        minimumFrames: Int,
+        fps: Double
+    ) {
+        guard index >= 0 else { return }
+        var rowIndex = index
+        let boundary = max(0, boundaryFrame)
+        while rowIndex >= 0 {
+            let segment = rows[rowIndex]
+            guard let range = delta[segment.id] else {
+                rowIndex -= 1
+                continue
+            }
+            let deleteTolerance = deletionToleranceFrames(
+                for: segment,
+                minimumFrames: minimumFrames,
+                fps: fps
+            )
+            if boundary <= range.startFrame + deleteTolerance {
+                delta[segment.id] = nil
+                rowIndex -= 1
+                continue
+            }
+            guard range.endFrame > boundary else { break }
+            delta[segment.id] = SubtitleBoundaryFrameRange(
+                startFrame: range.startFrame,
+                endFrame: boundary
+            )
+            break
+        }
+    }
+
+    static func trimNextOverwrittenRows(
+        delta: inout SubtitleBoundaryFrameRangeDelta,
+        rows: [SubtitleSegment],
+        from index: Int,
+        boundaryFrame: Int,
+        minimumFrames: Int,
+        fps: Double
+    ) {
+        guard index < rows.count else { return }
+        var rowIndex = index
+        let boundary = max(0, boundaryFrame)
+        while rowIndex < rows.count {
+            let segment = rows[rowIndex]
+            guard let range = delta[segment.id] else {
+                rowIndex += 1
+                continue
+            }
+            let deleteTolerance = deletionToleranceFrames(
+                for: segment,
+                minimumFrames: minimumFrames,
+                fps: fps
+            )
+            if boundary >= range.endFrame - deleteTolerance {
+                delta[segment.id] = nil
+                rowIndex += 1
+                continue
+            }
+            guard range.startFrame < boundary else { break }
+            delta[segment.id] = SubtitleBoundaryFrameRange(
+                startFrame: boundary,
+                endFrame: range.endFrame
+            )
+            break
+        }
     }
 
     static func trimPreviousOverwrittenRows(

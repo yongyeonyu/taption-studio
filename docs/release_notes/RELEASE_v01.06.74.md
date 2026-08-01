@@ -1,14 +1,15 @@
-# Taption 01.06.73 (705)
+# Taption 01.06.74 (706)
 
-- Release app version: `01.06.73`
-- Document version: `01.06.73-ios`
-- App build number: `705`
+- Release app version: `01.06.74`
+- Document version: `01.06.74-ios`
+- App build number: `706`
 
-This candidate carries the 704 live selected-diamond publication fix forward
-and adds the subtitle segment-move preview readability fix. Segment-move
-previews now stay visually above neighbouring subtitle bodies/chrome and reject
-gross coordinate-space jumps, so a relayout-sensitive long-press sample cannot
-make the preview stutter to the beginning or end of the whole timeline.
+This candidate carries the 704 live selected-diamond publication fix forward,
+adds the subtitle segment-move preview readability fix and introduces the
+protected subtitle-segment interaction contract. Segment-move previews now
+stay visually above neighbouring subtitle bodies/chrome and reject gross
+coordinate-space jumps, so a relayout-sensitive long-press sample cannot make
+the preview stutter to the beginning or end of the whole timeline.
 
 ## Immediate selected-diamond presentation
 
@@ -32,9 +33,46 @@ make the preview stutter to the beginning or end of the whole timeline.
   fails closed to the last visible target and logs
   `subtitle_segment_move_target_out_of_preview_span`.
 - Retained timeline segment nodes assign `.segmentMove` live previews a higher
-  z-position than selected diamonds and idle neighbours.
-- SwiftUI fallback block and chrome overlays give the same topmost priority to
-  the actively moving preview segment.
+  z-position than idle neighbours while diamonds and active arrows remain the
+  topmost chrome.
+- SwiftUI fallback block and chrome overlays preserve the same moving-body and
+  topmost-handle ordering.
+
+## Protected subtitle-segment interaction contract
+
+- `UX/Release/SubtitleSegmentInteraction/` owns session, live delta, commit
+  plan, overwrite resolution and visual-contract decisions behind one
+  `begin -> update -> end -> confirm/cancel` lifecycle.
+- `.none`, self-snap and same-frame release are complete no-ops that preserve
+  index, order and all source frame ranges without a replacement document,
+  undo entry or save request.
+- Attached subtitles share one seam owner, removing doubled boundary strokes.
+  Detached edges remain independently adjustable.
+- The retained visual order is normal subtitle, `30%` source ghost, moving
+  subtitle, red dashed guides, then diamonds/active arrows. The selected
+  subtitle's two diamonds are recalculated for every live delta and remain
+  topmost.
+- Normal and text-edit modes route through the same subtitle-segment handles,
+  chrome, transient presentation and commit plan.
+- A yellow arrow is a dedicated overwrite sweep. It records only crossed real
+  subtitles, removes targets and guides on reverse motion, and requires an
+  explicit `Overwrite | Cancel` confirmation before one transaction is
+  applied.
+- UI renderers may consume the protected presentation but cannot independently
+  implement opacity, dash, z-order, seam ownership or overwrite targeting.
+
+## Edit entry and shuttle ownership
+
+- Pencil entry diagnostics use one correlation ID from button admission
+  through scene, zoom, target, logical edit-mode publication, row mount and
+  focus result. Gap and empty-project entry create a concrete target rather
+  than silently doing nothing.
+- Logical edit mode and target publish in the input callback; only responder
+  acquisition waits for row mount. Pencil retap and keyboard hide apply the
+  draft and return to normal mode.
+- The main playback menu is the only speed-guide renderer. The trackpad keeps
+  speed calculation, haptics and playback-rate changes without drawing a
+  second guide.
 
 ## 703 boundary presentation carried forward
 
@@ -67,39 +105,65 @@ make the preview stutter to the beginning or end of the whole timeline.
 
 ## Interaction ownership
 
-- Source-backed boundary release still publishes one canonical projection per
-  finger-up, including value-identical source reprojection.
+- A mutating source-backed boundary release publishes one canonical projection
+  per finger-up; a no-op release preserves the existing document and revision.
 - `SubtitleFrameTrackGestureManager` and its Drag/Move/Merge extensions now own
   subtitle gesture state under `UX/Release`.
 - `ContentViewModel+SubtitleDrag` now owns boundary and segment-move commits
   under `UX/Release`, while SwiftUI/UIKit render surfaces remain in `UI`.
-- Unselected edit-mode arrows, segment move, pencil entry and keyboard-hide
-  exit keep their existing ownership and commit semantics.
-- Split-draft touchpad, localized chapters, the extended `x1...x6` shuttle
-  guide, diamond zoom gating, overwrite confirmation and 100% zoom are
-  unchanged.
+- Edit-mode arrows, segment move, pencil entry and keyboard-hide exit share the
+  normal-mode interaction and commit semantics, with text focus layered on top.
+- Split-draft touchpad, localized chapters, diamond zoom gating and 100% zoom
+  are unchanged. Shuttle guide rendering and overwrite confirmation follow the
+  single-owner contracts above.
 - Live text, segment geometry and diamonds update on every input frame, while
   document, undo and save state commit once on release.
 
 ## Required gates
 
 - Pass version and documentation validation.
-- Execute the 705 release checkpoint with nonzero execution.
+- Execute the 706 release checkpoint with nonzero execution.
 - Pass segment-move coordinate-jump, segment-move topmost preview,
   long-press stable-delta, retained-surface selected-diamond live override,
   stale-clock, equal-revision reconciliation, low-zoom, source-projection,
   boundary transaction and callback-visibility regressions.
+- Pass `SubtitleSegmentInteractionContractTests` for no-op/self-snap,
+  shared/detached seams, visual stacking and overwrite sweeps over 0, 1, 3 and
+  10 real subtitles, including gaps, reverse motion, Cancel and Overwrite.
+- Pass normal/edit-mode parity, pencil entry at playback/gap/empty/low-zoom and
+  keyboard-hide exit, plus exactly one speed guide at both playback-menu
+  placements.
+- On the representative 1,288-subtitle project, collect at least 240 samples
+  per operation and prove retained apply `max <= 4.167 ms`, zero full/static
+  rebuilds or whole-document snapshot materializations, one release revision,
+  undo and save, and physical 120-Hz presentation `p95 <= 8.333 ms` with zero
+  timeouts.
 - Pass a serialized signed iOS Release build and strict code-sign verification
-  from the committed 705 candidate.
+  from the committed 706 candidate.
 - Commit and push the complete candidate before connected-iPad installation.
-- Install, launch and read back `01.06.73 (705)` on the connected iPad.
+- Install, launch and read back `01.06.74 (706)` on the connected iPad.
 - Treat installation and readback separately from representative-project
   physical observation of finger-up boundary publication and the remaining
   edit-mode, overwrite, keyboard, split, chapter, shuttle and diamond gates.
 
 ## Evidence status
 
-- The 705 source and test targets compile through serialized `xcodebuild
+- The protected subtitle-segment, pencil-entry and single-speed-guide changes
+  are implemented in the current worktree. The focused 706 simulator run
+  executes 170 tests with 170 passed, 0 failed and 0 skipped. Evidence:
+  `ios/Reports/subtitle-segment-ux-706-fixed.xcresult`.
+- The 706 release checkpoint executes 1 test with 1 passed, 0 failed and 0
+  skipped. The earlier function-filter attempt executed 0 tests and is not
+  accepted as evidence. Evidence:
+  `ios/Reports/20260801-706-release-checkpoint-retry.xcresult`.
+- The serialized iOS Release build succeeds, strict code-sign verification
+  passes, and the built app reads back `01.06.74 (706)` with an Apple
+  Development identity. Evidence:
+  `ios/Reports/20260801-706-signed-release-build.xcresult`.
+- Committed-SHA equality, connected-iPad install/readback and
+  representative-project physical behavior remain pending; simulator and
+  build evidence do not prove those gates.
+- The prior 705 source and test targets compile through serialized `xcodebuild
   build-for-testing` with 0 errors:
   `ios/Reports/20260801-705-segment-move-preview-build-for-testing.xcresult`.
   Current warnings are pre-existing actor isolation warnings and remain separate
@@ -121,6 +185,6 @@ make the preview stutter to the beginning or end of the whole timeline.
   boundary-transaction and callback-visibility regression executes 43 tests
   in seven suites with 43 passed, 0 failed and 0 skipped. Evidence:
   `ios/Reports/20260801-702-boundary-commit-regression.xcresult`.
-- Static version and documentation validation, signed build, commit/push
-  equality, connected-iPad installation/readback and post-install
-  representative-project behavior remain separate gates for 705.
+- Static version and documentation validation pass for `01.06.74 (706)`.
+  Commit/push equality, connected-iPad installation/readback and post-install
+  representative-project behavior remain separate gates for 706.

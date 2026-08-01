@@ -333,6 +333,37 @@ enum SubtitleBoundaryAdjustment {
         ).ranges
     }
 
+    /// Sparse live-preview form. Unlike `adjustedFrameRanges`, this never
+    /// materializes the immutable drag-begin map.
+    static func adjustedFrameRangeDelta(
+        from subtitles: [SubtitleSegment],
+        segmentID: UUID,
+        edge: SubtitleBoundaryEdge,
+        targetFrame: Int,
+        fps: Double,
+        totalFrames: Int,
+        playheadFrame: Int? = nil,
+        behavior: SubtitleBoundaryDragBehavior = .pairedBoundary,
+        context: SubtitleBoundaryDragContext? = nil,
+        enableMagnetSnapping: Bool = true,
+        magnetSnappingStrengthStep: Int = EditorInterfaceSettings.defaultMagnetSnappingStrengthStep
+    ) -> [UUID: SubtitleBoundaryFrameRange] {
+        resolvedFrameAdjustment(
+            from: subtitles,
+            segmentID: segmentID,
+            edge: edge,
+            targetFrame: targetFrame,
+            fps: fps,
+            totalFrames: totalFrames,
+            playheadFrame: playheadFrame,
+            behavior: behavior,
+            context: context,
+            enableMagnetSnapping: enableMagnetSnapping,
+            magnetSnappingStrengthStep: magnetSnappingStrengthStep,
+            materializeReorderedRows: false
+        ).changedRanges
+    }
+
     static func adjustedRows(
         from subtitles: [SubtitleSegment],
         segmentID: UUID,
@@ -363,14 +394,15 @@ enum SubtitleBoundaryAdjustment {
             allowAttachedGapPairing: allowAttachedGapPairing
         )
         guard adjustment.didAdjust else {
-            return adjustment.rows
+            return subtitles
         }
         let normalizedFPS = FrameClockSync.normalizeFPS(fps)
+        let materializedRanges = adjustment.ranges
         let rows = adjustment.rows.compactMap { segment -> SubtitleSegment? in
             guard !adjustment.deletedIDs.contains(segment.id) else {
                 return nil
             }
-            guard let range = adjustment.ranges[segment.id] else {
+            guard let range = materializedRanges[segment.id] else {
                 return segment
             }
             return segment.updatingTiming(
@@ -405,6 +437,32 @@ enum SubtitleBoundaryAdjustment {
         ).ranges
     }
 
+    /// Sparse whole-segment live-preview form. Reordered rows are not
+    /// materialized; only the moving row and the actually crossed span are
+    /// returned.
+    static func movedFrameRangeDelta(
+        from subtitles: [SubtitleSegment],
+        segmentID: UUID,
+        targetStartFrame: Int,
+        fps: Double,
+        totalFrames: Int,
+        context: SubtitleBoundaryDragContext? = nil,
+        enableMagnetSnapping: Bool = true,
+        magnetSnappingStrengthStep: Int = EditorInterfaceSettings.defaultMagnetSnappingStrengthStep
+    ) -> [UUID: SubtitleBoundaryFrameRange] {
+        resolvedFrameMove(
+            from: subtitles,
+            segmentID: segmentID,
+            targetStartFrame: targetStartFrame,
+            fps: fps,
+            totalFrames: totalFrames,
+            context: context,
+            enableMagnetSnapping: enableMagnetSnapping,
+            magnetSnappingStrengthStep: magnetSnappingStrengthStep,
+            materializeReorderedRows: false
+        ).changedRanges
+    }
+
     static func movedRows(
         from subtitles: [SubtitleSegment],
         segmentID: UUID,
@@ -426,14 +484,15 @@ enum SubtitleBoundaryAdjustment {
             magnetSnappingStrengthStep: magnetSnappingStrengthStep
         )
         guard adjustment.didAdjust else {
-            return adjustment.rows
+            return subtitles
         }
         let normalizedFPS = FrameClockSync.normalizeFPS(fps)
+        let materializedRanges = adjustment.ranges
         let rows = adjustment.rows.compactMap { segment -> SubtitleSegment? in
             guard !adjustment.deletedIDs.contains(segment.id) else {
                 return nil
             }
-            guard let range = adjustment.ranges[segment.id] else {
+            guard let range = materializedRanges[segment.id] else {
                 return segment
             }
             return segment.updatingTiming(
@@ -468,6 +527,49 @@ enum SubtitleBoundaryAdjustment {
         ).ranges
     }
 
+    /// Sparse multi-selection live-preview form. The immutable drag-begin
+    /// snapshot is retained by the session, while this result contains only
+    /// selected rows and the rows whose positions were actually displaced.
+    static func movedSelectionFrameRangeDelta(
+        from subtitles: [SubtitleSegment],
+        selection: SubtitleSegmentSelectionActionState,
+        targetStartFrame: Int,
+        fps: Double,
+        totalFrames: Int,
+        context: SubtitleBoundaryDragContext? = nil,
+        previewContext: SubtitleSelectionMovePreviewContext? = nil,
+        enableMagnetSnapping: Bool = true,
+        magnetSnappingStrengthStep: Int = EditorInterfaceSettings.defaultMagnetSnappingStrengthStep
+    ) -> [UUID: SubtitleBoundaryFrameRange] {
+        let adjustment = resolvedSelectionFrameMove(
+            from: subtitles,
+            selection: selection,
+            targetStartFrame: targetStartFrame,
+            fps: fps,
+            totalFrames: totalFrames,
+            context: context,
+            previewContext: previewContext,
+            enableMagnetSnapping: enableMagnetSnapping,
+            magnetSnappingStrengthStep: magnetSnappingStrengthStep
+        )
+        if !adjustment.changedRanges.isEmpty || !adjustment.didAdjust {
+            return adjustment.changedRanges
+        }
+        // Direct policy callers may omit the gesture-begin preview context.
+        // Keep that compatibility path correct; the retained interaction path
+        // always supplies the prepared context and never reaches this scan.
+        let normalizedFPS = context?.normalizedFPS ?? FrameClockSync.normalizeFPS(fps)
+        let sourceRanges = context?.ranges
+            ?? frameRangesByID(
+                from: context?.rows ?? SubtitleTimelineRows.renumber(subtitles),
+                fps: normalizedFPS
+            )
+        return SubtitleDragPreviewOverlay.changedFrameRanges(
+            source: sourceRanges,
+            preview: adjustment.ranges
+        )
+    }
+
     static func movedSelectionRows(
         from subtitles: [SubtitleSegment],
         selection: SubtitleSegmentSelectionActionState,
@@ -489,11 +591,12 @@ enum SubtitleBoundaryAdjustment {
             magnetSnappingStrengthStep: magnetSnappingStrengthStep
         )
         guard adjustment.didAdjust else {
-            return adjustment.rows
+            return subtitles
         }
         let normalizedFPS = FrameClockSync.normalizeFPS(fps)
+        let materializedRanges = adjustment.ranges
         let rows = adjustment.rows.compactMap { segment -> SubtitleSegment? in
-            guard let range = adjustment.ranges[segment.id] else {
+            guard let range = materializedRanges[segment.id] else {
                 return segment
             }
             return segment.updatingTiming(
@@ -507,9 +610,84 @@ enum SubtitleBoundaryAdjustment {
 
 struct ResolvedFrameAdjustment {
     let rows: [SubtitleSegment]
-    let ranges: [UUID: SubtitleBoundaryFrameRange]
-    var deletedIDs: Set<UUID> = []
+    private let baseRanges: [UUID: SubtitleBoundaryFrameRange]
+    let changedRanges: [UUID: SubtitleBoundaryFrameRange]
+    let deletedIDs: Set<UUID>
     let didAdjust: Bool
+
+    /// Full frame maps are a release/model concern. Live gesture owners consume
+    /// `changedRanges` so a 1,296-row timeline never becomes a per-sample copy.
+    var ranges: [UUID: SubtitleBoundaryFrameRange] {
+        guard didAdjust else { return baseRanges }
+        var materialized = baseRanges
+        for segmentID in deletedIDs {
+            materialized.removeValue(forKey: segmentID)
+        }
+        for (segmentID, range) in changedRanges {
+            materialized[segmentID] = range
+        }
+        return materialized
+    }
+
+    init(
+        rows: [SubtitleSegment],
+        ranges: [UUID: SubtitleBoundaryFrameRange],
+        deletedIDs: Set<UUID> = [],
+        didAdjust: Bool
+    ) {
+        self.rows = rows
+        self.baseRanges = ranges
+        self.changedRanges = [:]
+        self.deletedIDs = deletedIDs
+        self.didAdjust = didAdjust
+    }
+
+    init(
+        rows: [SubtitleSegment],
+        baseRanges: [UUID: SubtitleBoundaryFrameRange],
+        changedRanges: [UUID: SubtitleBoundaryFrameRange],
+        deletedIDs: Set<UUID> = [],
+        didAdjust: Bool
+    ) {
+        self.rows = rows
+        self.baseRanges = baseRanges
+        self.changedRanges = changedRanges
+        self.deletedIDs = deletedIDs
+        self.didAdjust = didAdjust
+    }
+}
+
+/// Sparse write overlay used by the 240-Hz interaction path. Reading falls
+/// through to the immutable drag-begin snapshot; writing never triggers a COW
+/// clone of that snapshot.
+struct SubtitleBoundaryFrameRangeDelta {
+    let baseRanges: [UUID: SubtitleBoundaryFrameRange]
+    private(set) var changedRanges: [UUID: SubtitleBoundaryFrameRange] = [:]
+    private(set) var deletedIDs: Set<UUID> = []
+
+    subscript(segmentID: UUID) -> SubtitleBoundaryFrameRange? {
+        get {
+            guard !deletedIDs.contains(segmentID) else { return nil }
+            return changedRanges[segmentID] ?? baseRanges[segmentID]
+        }
+        set {
+            deletedIDs.remove(segmentID)
+            guard let newValue else {
+                changedRanges.removeValue(forKey: segmentID)
+                deletedIDs.insert(segmentID)
+                return
+            }
+            if baseRanges[segmentID] == newValue {
+                changedRanges.removeValue(forKey: segmentID)
+            } else {
+                changedRanges[segmentID] = newValue
+            }
+        }
+    }
+
+    var didAdjust: Bool {
+        !changedRanges.isEmpty || !deletedIDs.isEmpty
+    }
 }
 
 enum SubtitleDragPreviewOverlay {

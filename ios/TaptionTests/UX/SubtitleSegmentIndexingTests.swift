@@ -2,6 +2,84 @@ import Testing
 @testable import Taption
 
 struct SubtitleSegmentIndexingTests {
+    @Test func exactSelfSnapKeepsCurrentIndexAcrossGapInclusiveRows() {
+        let first = SubtitleSegment(index: 1, start: 0, end: 1, text: "First")
+        let gap = SubtitleTimelineRows.silenceSegment(
+            startFrame: 30,
+            endFrame: 60,
+            fps: 30,
+            index: 2
+        )
+        let moving = SubtitleSegment(index: 3, start: 2, end: 3, text: "Moving")
+        let last = SubtitleSegment(index: 4, start: 3, end: 4, text: "Last")
+        let rows = [first, gap, moving, last]
+        let ranges = SubtitleBoundaryAdjustment.frameRangesByID(from: rows, fps: 30)
+
+        let targetIndex = SubtitleSegmentIndexing.gapInclusiveMoveInsertionIndex(
+            rows: rows,
+            movingIndex: 2,
+            targetStartFrame: 60
+        ) { row in
+            ranges[row.id].map { (startFrame: $0.startFrame, endFrame: $0.endFrame) }
+        }
+        let cursorIndex = SubtitleSegmentIndexing.gapInclusiveMoveInsertionIndex(
+            rows: rows,
+            movingIndex: 2,
+            cursorFrame: 60
+        ) { row in
+            ranges[row.id].map { (startFrame: $0.startFrame, endFrame: $0.endFrame) }
+        }
+
+        #expect(targetIndex == 2)
+        #expect(cursorIndex == 2)
+    }
+
+    @Test func exactSelfSnapKeepsFirstMiddleAndLastSubtitleOnlyIndices() {
+        let rows = [
+            SubtitleSegment(index: 1, start: 0, end: 1, text: "First"),
+            SubtitleSegment(index: 2, start: 1, end: 2, text: "Middle"),
+            SubtitleSegment(index: 3, start: 2, end: 3, text: "Last")
+        ]
+        let ranges = SubtitleBoundaryAdjustment.frameRangesByID(from: rows, fps: 30)
+
+        for movingIndex in rows.indices {
+            let startFrame = ranges[rows[movingIndex].id]!.startFrame
+            let resolved = SubtitleSegmentIndexing.subtitleOnlyMoveInsertionIndex(
+                rows: rows,
+                movingIndex: movingIndex,
+                targetStartFrame: startFrame
+            ) { row in
+                ranges[row.id].map { (startFrame: $0.startFrame, endFrame: $0.endFrame) }
+            }
+            #expect(resolved == movingIndex)
+        }
+    }
+
+    @Test func finishedSelfSnapPreservesPersistentIndicesByteForByte() {
+        let rows = [
+            SubtitleSegment(index: 101, start: 0, end: 1, text: "First"),
+            SubtitleSegment(index: 407, start: 1, end: 2, text: "Moving"),
+            SubtitleSegment(index: 990, start: 2, end: 3, text: "Last")
+        ]
+        let context = SubtitleBoundaryAdjustment.dragContext(
+            from: rows,
+            fps: 30,
+            totalFrames: 90
+        )
+
+        let result = SubtitleBoundaryAdjustment.finishedWholeSegmentMoveRows(
+            from: rows,
+            segmentID: rows[1].id,
+            targetStartFrame: 30,
+            fps: 30,
+            totalFrames: 90,
+            context: context
+        )
+
+        #expect(result == rows)
+        #expect(result.map(\.index) == [101, 407, 990])
+    }
+
     @Test func indexSnapshotSeparatesMoveDisplayRowsFromExportCues() {
         let first = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "A")
         let gap = SubtitleTimelineRows.silenceSegment(startFrame: 30, endFrame: 60, fps: 30, index: 2)

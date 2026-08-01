@@ -126,7 +126,9 @@ extension EditorCanvasView {
         pendingSilencePlayheadAddDraft = nil
         editorMode = .normal(selectedID: proposal.draggedSegmentID)
         pendingVideoFrameJumpDraft = nil
-        subtitleMergeKeyboardSelection = .mergeSingle
+        subtitleMergeKeyboardSelection = proposal.presentation == .overwriteSweep
+            ? .overwrite
+            : .mergeSingle
         pendingSubtitleMergeProposal = proposal
         pendingSubtitleSelectionAction = nil
         pendingPlayheadSliceAction = nil
@@ -815,6 +817,13 @@ extension EditorCanvasView {
                 "subtitle_merge_proposal_popup_cancelled",
                 fields: AutomationLogger.proposalFields(prefix: "proposal", proposal: proposal)
             )
+            if proposal.presentation == .overwriteSweep {
+                _ = committedSubtitlePresentationCoordinator.publishLive(
+                    phase: .cancelled,
+                    frameRanges: [:],
+                    selectedSegmentID: proposal.draggedSegmentID
+                )
+            }
         }
         pendingSubtitleMergeProposal = nil
         subtitleMergeKeyboardSelection = .mergeSingle
@@ -833,10 +842,48 @@ extension EditorCanvasView {
 
     func confirmSubtitleOverwriteProposal() {
         guard let proposal = pendingSubtitleMergeProposal else { return }
+        if proposal.presentation == .overwriteSweep,
+           let expectedRevision = proposal.sourceRevision {
+            let currentRanges = SubtitleBoundaryAdjustment.frameRangesByID(
+                from: timelineSubtitles,
+                fps: videoState.normalizedFPS
+            )
+            let currentRevision = SubtitleSegmentUXSourceRevision.resolve(
+                source: timelineSubtitles,
+                sourceFrameRanges: currentRanges
+            )
+            guard currentRevision == expectedRevision else {
+                var staleFields = AutomationLogger.proposalFields(
+                    prefix: "proposal",
+                    proposal: proposal
+                )
+                staleFields["actual_source_revision"] = .string(
+                    String(currentRevision)
+                )
+                staleFields["status"] = .string("stale_source_revision")
+                AutomationLogger.shared.log(
+                    "subtitle_overwrite_confirmation_rejected",
+                    fields: staleFields
+                )
+                cancelSubtitleMergeProposalPopup()
+                return
+            }
+        }
         var fields = AutomationLogger.proposalFields(prefix: "proposal", proposal: proposal)
         fields["action"] = .string("overwrite")
         AutomationLogger.shared.log("subtitle_merge_proposal_popup_confirmed", fields: fields)
         onOverwriteSubtitleMergeProposal(proposal)
+        if proposal.presentation == .overwriteSweep {
+            // The action callback is intentionally fail-closed and returns no
+            // success value. Clear the retained proposal transaction on both
+            // success and failure so a rejected source projection cannot leave
+            // ghost/dashed chrome stuck above canonical subtitles.
+            _ = committedSubtitlePresentationCoordinator.publishLive(
+                phase: .cancelled,
+                frameRanges: [:],
+                selectedSegmentID: proposal.draggedSegmentID
+            )
+        }
         pendingSubtitleMergeProposal = nil
         subtitleMergeKeyboardSelection = .mergeSingle
     }

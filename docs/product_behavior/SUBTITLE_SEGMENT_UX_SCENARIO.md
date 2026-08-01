@@ -9,8 +9,9 @@ Newer instructions in `KPD_OWNER_DIRECTIVES.md` may change edit-mode behavior.
 
 1. A single tap selects a subtitle segment.
 2. Holding a selected segment body for `0.4 s` enters Move mode.
-3. Dragging a boundary arrow enters Trim mode and never starts Move.
-4. A sweep selects multiple segments and exposes one horizontal
+3. Dragging a boundary arrow enters Trim mode. Holding it until the arrow turns
+   yellow enters the dedicated overwrite sweep instead of Trim or Move.
+4. A selection sweep selects multiple segments and exposes one horizontal
    `Merge | Overwrite | Delete` menu.
 5. Multi-selected blocks move directly by drag; there is no separate Move
    button.
@@ -18,8 +19,8 @@ Newer instructions in `KPD_OWNER_DIRECTIVES.md` may change edit-mode behavior.
 7. Text editing starts and ends only through `KEYBOARD_INPUT_SCENES.md`.
 
 Move preserves segment duration. Trim changes only the selected boundary.
-Selection, Move, Trim and popup handling are mutually exclusive, with priority
-`Popup > Trim > Move > Select`.
+Selection, Move, Trim, overwrite sweep and popup handling are mutually
+exclusive, with priority `Popup > Overwrite sweep > Trim > Move > Select`.
 
 ## Gesture limits
 
@@ -45,6 +46,9 @@ During a gesture:
 - input-to-visible presentation never waits for a later drag, tap, timer,
   document save or diagnostic flush;
 - document, undo and save state commit exactly once on release.
+- a `.none` move, self-snap or same-frame release preserves the current index,
+  ordering and every frame range as a complete no-op; it must not publish a
+  replacement subtitle document, undo entry or save request.
 
 The immediate visible state includes the complete subtitle block: fill and
 border, subtitle text, arrows, attached diamonds and guide lines, snap/merge
@@ -52,6 +56,40 @@ styling, and every segment whose frame range changes. These surfaces use the
 retained live-delta path and share the `4.167 ms` 240-Hz input budget in
 `EDITOR_INPUT_CALLBACK_VISIBILITY.md`. A full document/static-surface rebuild
 per sample is forbidden.
+
+Normal mode and text-edit mode use this same transient presentation, handle,
+arrow, diamond and commit path. Edit mode may add text focus, but it must not
+fork or weaken any subtitle-segment behavior.
+
+## Protected interaction owner and visual contract
+
+`ios/Taption/UX/Release/SubtitleSegmentInteraction/` is the single owner for
+subtitle-segment interaction sessions, live deltas, commit plans,
+overwrite-sweep resolution and visual constants. External surfaces use only
+the lifecycle `begin -> update(frame) -> end -> confirm/cancel`, and the
+document owner applies one completed commit plan. SwiftUI and retained-layer
+renderers must not reimplement opacity, dash pattern, z-order, shared-seam
+ownership or overwrite-target decisions.
+
+The visual stack is fixed from back to front:
+
+1. normal subtitle;
+2. original-position ghost;
+3. moving subtitle;
+4. red dashed boundary guides;
+5. diamonds and active arrows.
+
+The original subtitle or boundary is shown at `30%` opacity or as a red dashed
+guide, while the subtitle being moved remains a `100%`-opaque solid shape.
+Diamonds and active arrows are retained top-level chrome rather than segment
+children. Both diamonds for the selected subtitle are recalculated on every
+live delta.
+
+Two attached subtitles share one seam. The selected subtitle owns it when
+applicable; otherwise the earlier subtitle owns it. The seam is drawn and hit
+tested once, so adjacent blocks never create a doubled boundary. Moving its
+diamond changes only the shared boundary; the two outer boundaries stay fixed.
+A detached diamond changes only the selected subtitle's corresponding edge.
 
 ## Boundary arrows
 
@@ -102,6 +140,15 @@ product change and focused tests.
   silence row lies between the two subtitles, the proposal is mandatory and
   exposes `Merge | Overwrite | Delete`. The model must not remove or overwrite
   that real subtitle before the user chooses an action.
+- A yellow-arrow overwrite sweep is a separate protected state. It accumulates
+  only real subtitle IDs and their crossed boundary frames; gap rows contribute
+  distance but are never deletion targets. Reversing the drag immediately
+  removes no-longer-crossed targets and red dashed guides.
+- Releasing a yellow-arrow sweep never deletes automatically. It exposes the
+  dedicated `Overwrite | Cancel` confirmation. Overwrite keeps the dragged
+  subtitle and applies all covered-subtitle changes in one transaction; Cancel
+  restores the source presentation.
+- Once yellow, the gesture cannot transition to Trim, Move or Merge.
 
 The two rules above are a protected distinction. Do not use “a silence row is
 present” as a general proposal-suppression condition. Any alternative must
@@ -195,6 +242,16 @@ Prove on the current representative project that:
 - multi-selection moves exact frames without changing duration;
 - a boundary-length change is visible during the drag and remains at the
   released frame without requiring another input;
+- no-op and self-snap releases at the first, middle, last and gap-adjacent
+  positions preserve ordering and all frame ranges;
+- attached seams draw once, detached seams remain independent, and the selected
+  subtitle's two diamonds stay topmost and active through every live delta in
+  normal and edit mode;
+- moving previews keep the source at `30%`, the moving subtitle at full
+  strength and every crossed overwrite seam as a red dashed guide;
+- yellow-arrow overwrite sweeps cover 0, 1, 3 and 10 real subtitles in both
+  directions, exclude gaps, reverse cleanly and require explicit Cancel or
+  Overwrite confirmation;
 - block text remains present and correctly wrapped at every zoom;
 - timeline width continues to grow at every displayed step from `77%` through
   `100%` on a 1,366-pt iPad viewport;
@@ -202,3 +259,12 @@ Prove on the current representative project that:
 - Script import creates no empty segment and recording ripple stays contiguous;
 - the complete playhead remains centered while every timeline surface moves
   together during drag, playback and zoom.
+
+For 240-Hz interaction proof, collect at least 240 samples per operation on the
+representative 1,288-subtitle project. Input callback through retained text,
+arrow, diamond and dashed-guide application must have `max <= 4.167 ms` with
+zero overruns, zero per-sample full/static-surface rebuilds and zero whole-
+document snapshot materializations. Finger-up must present the terminal result
+before the callback returns, with exactly one canonical revision, undo entry
+and save request for an actual mutation. The physical 120-Hz presentation gate
+is `p95 <= 8.333 ms` with zero timeouts.

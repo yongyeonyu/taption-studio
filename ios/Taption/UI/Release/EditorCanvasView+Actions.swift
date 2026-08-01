@@ -320,6 +320,18 @@ extension EditorCanvasView {
         onFinishSubtitleBoundaryDrag(segmentID, edge, behavior, targetFrame)
     }
 
+    func applySubtitleSegmentUXCommitPlanFromTimeline(
+        _ plan: SubtitleSegmentUXCommitPlan,
+        edge: SubtitleBoundaryEdge
+    ) {
+        switch plan {
+        case let .requestOverwriteConfirmation(proposal, _, _):
+            requestSubtitleMergeProposal(proposal)
+        case .unchanged, .applyMove:
+            onApplySubtitleSegmentUXCommitPlan(plan, edge)
+        }
+    }
+
     func cancelSubtitleBoundaryDragFromTimeline() {
         let _ = logKeyboardLifecycleFunction()
         timelineNavigationFocusFrame = nil
