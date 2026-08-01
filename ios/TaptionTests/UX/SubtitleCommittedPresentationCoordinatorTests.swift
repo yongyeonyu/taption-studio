@@ -81,6 +81,20 @@ struct SubtitleCommittedPresentationCoordinatorTests {
         #expect(summary.allMountedConsumersApplied)
         #expect(first.packets.map(\.revision) == [7])
         #expect(second.packets.map(\.revision) == [7])
+        #expect(coordinator.latestCommittedPresentation?.revision == 7)
+        #expect(
+            coordinator.latestCommittedPresentation?.mutationID
+                == "subtitle-r7"
+        )
+        #expect(
+            coordinator.latestCommittedPresentation?.frameRange(
+                for: segmentID
+            ) == SubtitleBoundaryFrameRange(startFrame: 30, endFrame: 90)
+        )
+        #expect(
+            coordinator.latestCommittedPresentation?
+                .allMountedConsumersApplied == true
+        )
     }
 
     @Test func modelRetimeMoveAndDeleteReachPresentationBeforeSetterReturns() {

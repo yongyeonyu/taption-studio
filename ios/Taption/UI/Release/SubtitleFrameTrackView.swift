@@ -1616,6 +1616,7 @@ struct SubtitleFrameTrackView: View, Equatable {
             spineSegments: spineSegments,
             spineDocumentVersion: spineSegmentVersion,
             spineCommittedSubtitleRevision: context.subtitlesRevision,
+            spineSubtitleBlocksPresented: showsTimelineSegmentBlocks,
             committedSubtitlePresentationCoordinator:
                 context.committedSubtitlePresentationCoordinator,
             spineSegmentSurface: spineSegmentSurfaceConfig

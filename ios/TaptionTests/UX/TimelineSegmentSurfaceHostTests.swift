@@ -343,6 +343,215 @@ struct TimelineSegmentSurfaceHostTests {
         host.bindCommittedSubtitlePresentationCoordinator(nil)
     }
 
+    /// A render-clock tick can still carry the pre-commit scene snapshot for
+    /// the remainder of the input callback. It must update only the current
+    /// frame geometry, never roll the just-published subtitle document back.
+    @Test func committedSubtitleMutationSurvivesStaleRenderClockSnapshot() {
+        let segmentID = UUID()
+        let initialSnapshot = TimelineSnapshot(
+            documentVersion: 1,
+            totalFrames: 1_000,
+            fps: 30,
+            segments: [
+                .init(
+                    id: segmentID,
+                    startFrame: 400,
+                    endFrame: 600,
+                    isGap: false,
+                    text: "Clock stale"
+                )
+            ],
+            clips: []
+        )
+        let host = TimelineSegmentSurfaceHostUIView(
+            frame: CGRect(x: 0, y: 0, width: 400, height: 80)
+        )
+        host.configure(config(subtitleFill: .systemBlue))
+        host.applyFrame(
+            snapshot: initialSnapshot,
+            frameInput: pausedFrameInput,
+            committedSubtitleRevision: 1
+        )
+        let coordinator = SubtitleTimelineCommittedPresentationCoordinator()
+        host.bindCommittedSubtitlePresentationCoordinator(coordinator)
+        let committedSnapshot = TimelineSnapshot(
+            documentVersion: 2,
+            totalFrames: 1_000,
+            fps: 30,
+            segments: [
+                .init(
+                    id: segmentID,
+                    startFrame: 400,
+                    endFrame: 700,
+                    isGap: false,
+                    text: "Clock stale"
+                )
+            ],
+            clips: []
+        )
+
+        _ = coordinator.publish(
+            SubtitleTimelineCommittedPresentationPacket(
+                revision: 2,
+                mutationID: "subtitle-r2",
+                mutationKind: "timing_only",
+                createdUptime: ProcessInfo.processInfo.systemUptime,
+                snapshot: committedSnapshot
+            )
+        )
+        host.applyRenderClockFrame(
+            snapshot: initialSnapshot,
+            frameInput: TimelineFrameInput(
+                playheadTime: pausedFrameInput.playheadTime,
+                playheadFrame: pausedFrameInput.playheadFrame + 1,
+                contentOffsetX: pausedFrameInput.contentOffsetX,
+                contentWidth: pausedFrameInput.contentWidth,
+                viewportWidth: pausedFrameInput.viewportWidth,
+                isPlaying: false
+            )
+        )
+
+        #expect(host.lastCommittedSubtitleRevisionForTesting == 2)
+        #expect(host.frameRangeForTesting(segmentID: segmentID)?.endFrame == 700)
+        #expect(
+            host.lastSnapshotForTesting?.segments
+                .first(where: { $0.id == segmentID })?.endFrame == 700
+        )
+        host.bindCommittedSubtitlePresentationCoordinator(nil)
+    }
+
+    /// SwiftUI may reconcile a page created from the property's pre-didSet
+    /// value while already carrying the new source revision. Equal revision is
+    /// not permission to replace the coordinator's canonical packet.
+    @Test func committedSubtitleMutationRejectsEqualRevisionStaleReconciliation() {
+        let segmentID = UUID()
+        let initialSnapshot = TimelineSnapshot(
+            documentVersion: 11,
+            totalFrames: 1_000,
+            fps: 30,
+            segments: [
+                .init(
+                    id: segmentID,
+                    startFrame: 300,
+                    endFrame: 500,
+                    isGap: false,
+                    text: "Reconcile stale"
+                )
+            ],
+            clips: []
+        )
+        let host = TimelineSegmentSurfaceHostUIView(
+            frame: CGRect(x: 0, y: 0, width: 400, height: 80)
+        )
+        host.configure(config(subtitleFill: .systemBlue))
+        host.applyFrame(
+            snapshot: initialSnapshot,
+            frameInput: pausedFrameInput,
+            committedSubtitleRevision: 11
+        )
+        let coordinator = SubtitleTimelineCommittedPresentationCoordinator()
+        host.bindCommittedSubtitlePresentationCoordinator(coordinator)
+        let committedSnapshot = TimelineSnapshot(
+            documentVersion: 12,
+            totalFrames: 1_000,
+            fps: 30,
+            segments: [
+                .init(
+                    id: segmentID,
+                    startFrame: 300,
+                    endFrame: 560,
+                    isGap: false,
+                    text: "Reconcile stale"
+                )
+            ],
+            clips: []
+        )
+
+        _ = coordinator.publish(
+            SubtitleTimelineCommittedPresentationPacket(
+                revision: 12,
+                mutationID: "subtitle-r12",
+                mutationKind: "timing_only",
+                createdUptime: ProcessInfo.processInfo.systemUptime,
+                snapshot: committedSnapshot
+            )
+        )
+        host.applyFrame(
+            snapshot: initialSnapshot,
+            frameInput: pausedFrameInput,
+            committedSubtitleRevision: 12
+        )
+
+        #expect(host.lastCommittedSubtitleRevisionForTesting == 12)
+        #expect(host.frameRangeForTesting(segmentID: segmentID)?.endFrame == 560)
+        #expect(
+            host.lastSnapshotForTesting?.segments
+                .first(where: { $0.id == segmentID })?.endFrame == 560
+        )
+        host.bindCommittedSubtitlePresentationCoordinator(nil)
+    }
+
+    @Test func committedSubtitleMutationRespectsLowZoomBlockSuppression() {
+        let segmentID = UUID()
+        let host = TimelineSegmentSurfaceHostUIView(
+            frame: CGRect(x: 0, y: 0, width: 400, height: 80)
+        )
+        host.configure(config(subtitleFill: .systemBlue))
+        host.setSubtitleBlocksPresented(false)
+        host.applyFrame(
+            snapshot: TimelineSnapshot(
+                documentVersion: 1,
+                totalFrames: 1_000,
+                fps: 30,
+                segments: [],
+                clips: []
+            ),
+            frameInput: pausedFrameInput,
+            committedSubtitleRevision: 1
+        )
+        let coordinator = SubtitleTimelineCommittedPresentationCoordinator()
+        host.bindCommittedSubtitlePresentationCoordinator(coordinator)
+        let committedSnapshot = TimelineSnapshot(
+            documentVersion: 2,
+            totalFrames: 1_000,
+            fps: 30,
+            segments: [
+                .init(
+                    id: segmentID,
+                    startFrame: 250,
+                    endFrame: 450,
+                    isGap: false,
+                    text: "Hidden at low zoom"
+                )
+            ],
+            clips: []
+        )
+
+        let summary = coordinator.publish(
+            SubtitleTimelineCommittedPresentationPacket(
+                revision: 2,
+                mutationID: "subtitle-r2",
+                mutationKind: "replacement",
+                createdUptime: ProcessInfo.processInfo.systemUptime,
+                snapshot: committedSnapshot
+            )
+        )
+
+        #expect(summary.allMountedConsumersApplied)
+        #expect(host.visibleNodeCount == 0)
+        #expect(host.lastSnapshotForTesting?.segments.isEmpty == true)
+
+        host.setSubtitleBlocksPresented(true)
+        host.applyFrame(
+            snapshot: committedSnapshot,
+            frameInput: pausedFrameInput,
+            committedSubtitleRevision: 2
+        )
+        #expect(host.visibleNodeCount == 1)
+        #expect(host.frameRangeForTesting(segmentID: segmentID)?.endFrame == 450)
+        host.bindCommittedSubtitlePresentationCoordinator(nil)
+    }
+
     /// Every drag sample bypasses SwiftUI/document materialization and mutates
     /// the retained fill, text, arrows and attached diamonds before the input
     /// callback's coordinator call returns.

@@ -1072,6 +1072,10 @@ struct TimelineViewportCanvas<Content: View>: View {
     let spineClips: [TimelineSnapshot.Clip]
     let spineDocumentVersion: UInt64
     let spineCommittedSubtitleRevision: Int?
+    /// False only when the low-zoom density presentation intentionally owns
+    /// the subtitle lane. A committed document still remains canonical while
+    /// the vector block scene stays empty at that zoom.
+    let spineSubtitleBlocksPresented: Bool
     let committedSubtitlePresentationCoordinator:
         SubtitleTimelineCommittedPresentationCoordinator?
     let spineSegmentSurface: TimelineSegmentSurfaceLayerConfig?
@@ -1147,6 +1151,7 @@ struct TimelineViewportCanvas<Content: View>: View {
         spineClips: [TimelineSnapshot.Clip] = [],
         spineDocumentVersion: UInt64 = 0,
         spineCommittedSubtitleRevision: Int? = nil,
+        spineSubtitleBlocksPresented: Bool = true,
         committedSubtitlePresentationCoordinator:
             SubtitleTimelineCommittedPresentationCoordinator? = nil,
         spineSegmentSurface: TimelineSegmentSurfaceLayerConfig? = nil,
@@ -1197,6 +1202,7 @@ struct TimelineViewportCanvas<Content: View>: View {
         self.spineClips = spineClips
         self.spineDocumentVersion = spineDocumentVersion
         self.spineCommittedSubtitleRevision = spineCommittedSubtitleRevision
+        self.spineSubtitleBlocksPresented = spineSubtitleBlocksPresented
         self.committedSubtitlePresentationCoordinator =
             committedSubtitlePresentationCoordinator
         self.spineSegmentSurface = spineSegmentSurface
@@ -1451,6 +1457,8 @@ struct TimelineViewportCanvas<Content: View>: View {
                         initialSnapshot: makeSpineSnapshot(),
                         initialCommittedSubtitleRevision:
                             spineCommittedSubtitleRevision,
+                        subtitleBlocksPresented:
+                            spineSubtitleBlocksPresented,
                         committedSubtitlePresentationCoordinator:
                             committedSubtitlePresentationCoordinator,
                         initialFrameInput: TimelineFrameInput(

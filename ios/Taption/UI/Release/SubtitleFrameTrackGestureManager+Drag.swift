@@ -772,6 +772,13 @@ extension SubtitleFrameTrackGestureManager {
     /// has reached the view. Until then the preview is the newest visible truth.
     func completeCommittedBoundaryPreviewIfNeeded() {
         guard boundaryCommitPreviewAwaitingModel else { return }
+        let terminalRanges = boundaryDragPreviewFrameRanges ?? [:]
+        let latestPresentation =
+            livePresentationCoordinator?.latestCommittedPresentation
+        let mismatchIDs = terminalRanges.keys.filter { segmentID in
+            latestPresentation?.frameRange(for: segmentID)
+                != terminalRanges[segmentID]
+        }.sorted { $0.uuidString < $1.uuidString }
         boundaryCommitPreviewAwaitingModel = false
         var transaction = Transaction(animation: nil)
         transaction.disablesAnimations = true
@@ -781,7 +788,42 @@ extension SubtitleFrameTrackGestureManager {
         dragPreviewClock.clearBoundaryFrameRanges()
         AutomationLogger.shared.log(
             "subtitle_boundary_commit_preview_reconciled",
-            fields: ["status": .string("committed_revision_presented")]
+            fields: [
+                "mutation_id":
+                    .string(latestPresentation?.mutationID ?? "missing"),
+                "subtitles_revision":
+                    .int(latestPresentation?.revision ?? -1),
+                "terminal_preview_range_count":
+                    .int(terminalRanges.count),
+                "terminal_preview_segment_ids": .string(
+                    terminalRanges.keys
+                        .sorted { $0.uuidString < $1.uuidString }
+                        .prefix(8)
+                        .map(\.uuidString)
+                        .joined(separator: ",")
+                ),
+                "terminal_preview_matches_committed_packet":
+                    .bool(mismatchIDs.isEmpty && latestPresentation != nil),
+                "terminal_preview_mismatch_count": .int(mismatchIDs.count),
+                "terminal_preview_mismatch_ids": .string(
+                    mismatchIDs.prefix(8)
+                        .map(\.uuidString)
+                        .joined(separator: ",")
+                ),
+                "mounted_consumer_count":
+                    .int(latestPresentation?.consumerCount ?? -1),
+                "applied_consumer_count":
+                    .int(latestPresentation?.appliedConsumerCount ?? -1),
+                "all_mounted_consumers_applied": .bool(
+                    latestPresentation?.allMountedConsumersApplied ?? false
+                ),
+                "status": .string(
+                    mismatchIDs.isEmpty
+                        && latestPresentation?.allMountedConsumersApplied == true
+                        ? "committed_revision_presented"
+                        : "committed_revision_mismatch_diagnosed"
+                )
+            ]
         )
     }
 

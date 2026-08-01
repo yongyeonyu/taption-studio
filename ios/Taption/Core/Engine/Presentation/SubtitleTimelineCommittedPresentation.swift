@@ -77,6 +77,27 @@ final class SubtitleTimelineCommittedPresentationCoordinator {
         }
     }
 
+    struct LatestCommittedPresentation {
+        let revision: Int
+        let mutationID: String
+        let snapshot: TimelineSnapshot
+        let consumerCount: Int
+        let appliedConsumerCount: Int
+
+        var allMountedConsumersApplied: Bool {
+            consumerCount == appliedConsumerCount
+        }
+
+        func frameRange(for segmentID: UUID) -> SubtitleBoundaryFrameRange? {
+            snapshot.segments.first(where: { $0.id == segmentID }).map {
+                SubtitleBoundaryFrameRange(
+                    startFrame: $0.startFrame,
+                    endFrame: $0.endFrame
+                )
+            }
+        }
+    }
+
     private final class WeakConsumer {
         weak var value: (any SubtitleTimelineCommittedPresentationConsumer)?
 
@@ -87,6 +108,8 @@ final class SubtitleTimelineCommittedPresentationCoordinator {
 
     private var consumers: [ObjectIdentifier: WeakConsumer] = [:]
     private var liveGeneration: UInt64 = 0
+    private(set) var latestCommittedPresentation:
+        LatestCommittedPresentation?
 
     var mountedConsumerCount: Int {
         removeReleasedConsumers()
@@ -125,7 +148,7 @@ final class SubtitleTimelineCommittedPresentationCoordinator {
             )
         }
 
-        return PublishSummary(
+        let summary = PublishSummary(
             consumerCount: liveConsumers.count,
             appliedConsumerCount: appliedConsumerCount,
             maximumConsumerMilliseconds: maximumConsumerMilliseconds,
@@ -134,6 +157,14 @@ final class SubtitleTimelineCommittedPresentationCoordinator {
                 ProcessInfo.processInfo.systemUptime - startedAt
             ) * 1_000
         )
+        latestCommittedPresentation = LatestCommittedPresentation(
+            revision: packet.revision,
+            mutationID: packet.mutationID,
+            snapshot: packet.snapshot,
+            consumerCount: summary.consumerCount,
+            appliedConsumerCount: summary.appliedConsumerCount
+        )
+        return summary
     }
 
     /// Publishes the exact live preview inline. Returning means every mounted

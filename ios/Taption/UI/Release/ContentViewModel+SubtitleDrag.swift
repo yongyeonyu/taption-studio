@@ -301,6 +301,8 @@ extension ContentViewModel {
         subtitles = preservingSubtitlePersistentIndices(rows, basedOn: before)
         registerSubtitleEdit(before: before)
         statusMessage = AppUIStrings.segmentBoundaryAdjustedMessage
+        let committedPresentation =
+            committedSubtitlePresentationCoordinator.latestCommittedPresentation
         logAutomation(
             "subtitle_boundary_adjusted",
             fields: [
@@ -315,6 +317,18 @@ extension ContentViewModel {
                 "after_count": .int(rows.count),
                 "result_start_frame": .int(rows.first(where: { $0.id == segmentID }).map { FrameClockSync.segmentFrameRange(for: $0, fps: videoState.normalizedFPS).lowerBound } ?? -1),
                 "result_end_frame": .int(rows.first(where: { $0.id == segmentID }).map { FrameClockSync.segmentFrameRange(for: $0, fps: videoState.normalizedFPS).upperBound } ?? -1),
+                "subtitles_revision": .int(subtitleSourceRevision),
+                "committed_presentation_revision":
+                    .int(committedPresentation?.revision ?? -1),
+                "committed_presentation_mutation_id":
+                    .string(committedPresentation?.mutationID ?? "missing"),
+                "committed_presentation_consumer_count":
+                    .int(committedPresentation?.consumerCount ?? -1),
+                "committed_presentation_applied_consumer_count":
+                    .int(committedPresentation?.appliedConsumerCount ?? -1),
+                "committed_presentation_all_consumers_applied": .bool(
+                    committedPresentation?.allMountedConsumersApplied ?? false
+                ),
                 "status": .string("ok")
             ]
         )

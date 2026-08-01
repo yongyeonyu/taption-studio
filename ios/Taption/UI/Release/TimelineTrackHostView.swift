@@ -3332,6 +3332,7 @@ struct TimelineSegmentSurfaceHostView: UIViewRepresentable {
     let config: TimelineSegmentSurfaceLayerConfig
     let initialSnapshot: TimelineSnapshot
     let initialCommittedSubtitleRevision: Int?
+    let subtitleBlocksPresented: Bool
     let committedSubtitlePresentationCoordinator:
         SubtitleTimelineCommittedPresentationCoordinator?
     let initialFrameInput: TimelineFrameInput
@@ -3341,6 +3342,7 @@ struct TimelineSegmentSurfaceHostView: UIViewRepresentable {
         config: TimelineSegmentSurfaceLayerConfig,
         initialSnapshot: TimelineSnapshot,
         initialCommittedSubtitleRevision: Int? = nil,
+        subtitleBlocksPresented: Bool = true,
         committedSubtitlePresentationCoordinator:
             SubtitleTimelineCommittedPresentationCoordinator? = nil,
         initialFrameInput: TimelineFrameInput
@@ -3350,6 +3352,7 @@ struct TimelineSegmentSurfaceHostView: UIViewRepresentable {
         self.initialSnapshot = initialSnapshot
         self.initialCommittedSubtitleRevision =
             initialCommittedSubtitleRevision
+        self.subtitleBlocksPresented = subtitleBlocksPresented
         self.committedSubtitlePresentationCoordinator =
             committedSubtitlePresentationCoordinator
         self.initialFrameInput = initialFrameInput
@@ -3359,6 +3362,7 @@ struct TimelineSegmentSurfaceHostView: UIViewRepresentable {
         let view = TimelineSegmentSurfaceHostUIView()
         view.isUserInteractionEnabled = false
         view.configure(config)
+        view.setSubtitleBlocksPresented(subtitleBlocksPresented)
         view.applyFrame(
             snapshot: initialSnapshot,
             frameInput: initialFrameInput,
@@ -3369,7 +3373,10 @@ struct TimelineSegmentSurfaceHostView: UIViewRepresentable {
         )
         TimelinePinchSurfaceCoordinator.shared.registerGeometrySurface(view)
         renderClock.setSegmentSurfaceConsumer(owner: view) { [weak view] snapshot, frameInput in
-            view?.applyFrame(snapshot: snapshot, frameInput: frameInput)
+            view?.applyRenderClockFrame(
+                snapshot: snapshot,
+                frameInput: frameInput
+            )
         }
         view.onDismantle = { [renderClock, weak view] in
             guard let view else { return }
@@ -3385,6 +3392,7 @@ struct TimelineSegmentSurfaceHostView: UIViewRepresentable {
 
     func updateUIView(_ view: TimelineSegmentSurfaceHostUIView, context: Context) {
         view.configure(config)
+        view.setSubtitleBlocksPresented(subtitleBlocksPresented)
         view.applyFrame(
             snapshot: initialSnapshot,
             frameInput: initialFrameInput,
@@ -3458,6 +3466,28 @@ struct TimelineSegmentSurfaceHostView: UIViewRepresentable {
 final class TimelineSegmentSurfaceHostUIView: UIView,
     TimelinePinchGeometrySurfaceParticipant,
     SubtitleTimelineCommittedPresentationConsumer {
+    private enum SnapshotInputSource: String, Equatable {
+        case committedPacket = "committed_packet"
+        case swiftUIReconciliation = "swiftui_reconciliation"
+        case renderClock = "render_clock"
+    }
+
+    private struct StaleSnapshotDiagnosticKey: Equatable {
+        let source: SnapshotInputSource
+        let incomingDocumentVersion: UInt64
+        let canonicalDocumentVersion: UInt64
+        let committedRevision: Int
+    }
+
+    private struct SubtitleSnapshotDifference {
+        let mismatchIDs: [UUID]
+        let firstIncomingRange: SubtitleBoundaryFrameRange?
+        let firstCanonicalRange: SubtitleBoundaryFrameRange?
+
+        var mismatchCount: Int { mismatchIDs.count }
+        var matches: Bool { mismatchIDs.isEmpty }
+    }
+
     private final class SegmentNode {
         /// Style the line layers are (re)built with. Captured at configure
         /// cadence so growing a line layer mid-gesture never has to look
@@ -4451,6 +4481,18 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
     private weak var committedSubtitlePresentationCoordinator:
         SubtitleTimelineCommittedPresentationCoordinator?
     private var lastCommittedSubtitleRevision = -1
+    /// The coordinator packet is the only post-cache subtitle document that
+    /// is guaranteed to have been produced after `subtitles.didSet`. SwiftUI
+    /// and the render clock may still carry the pre-didSet value during the
+    /// same main-actor callback, so retain this packet until SwiftUI presents
+    /// a semantically identical subtitle document.
+    private var lastCommittedSubtitleSnapshot: TimelineSnapshot?
+    private var lastCommittedMutationID = ""
+    private var committedSnapshotNeedsSwiftUIReconciliation = false
+    private var subtitleBlocksPresented = true
+    private var requiresDocumentGeometryRebuild = false
+    private var lastStaleSnapshotDiagnosticKey:
+        StaleSnapshotDiagnosticKey?
     private var visibilityOrderedSegments: [TimelineSnapshot.Segment] = []
     private var segmentIndexByID: [UUID: Int] = [:]
     private var livePreviewSegmentIndices: [Int] = []
@@ -4620,6 +4662,13 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         fatalError("init(coder:) is not supported")
     }
 
+    func setSubtitleBlocksPresented(_ isPresented: Bool) {
+        guard subtitleBlocksPresented != isPresented else { return }
+        subtitleBlocksPresented = isPresented
+        requiresDocumentGeometryRebuild = true
+        lastStaleSnapshotDiagnosticKey = nil
+    }
+
     func configure(_ config: TimelineSegmentSurfaceLayerConfig) {
         guard config != self.config else { return }
         if self.config?.mergePreviewSegmentIDs
@@ -4650,7 +4699,8 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         snapshot: TimelineSnapshot,
         frameInput: TimelineFrameInput
     ) {
-        if lastSnapshot?.documentVersion != snapshot.documentVersion {
+        if requiresDocumentGeometryRebuild
+            || lastSnapshot?.documentVersion != snapshot.documentVersion {
             let nextVisibilityOrderedSegments =
                 TimelineSegmentVectorSurfacePlan.orderedForVisibility(
                     snapshot.segments
@@ -4668,6 +4718,7 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             }
             visibilityOrderedSegments = nextVisibilityOrderedSegments
             rebuildDocumentGeometryColumns(snapshot: snapshot)
+            requiresDocumentGeometryRebuild = false
         }
         lastSnapshot = snapshot
         lastFrameInput = frameInput
@@ -4723,13 +4774,120 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         frameInput: TimelineFrameInput,
         committedSubtitleRevision: Int? = nil
     ) {
+        applyFrame(
+            snapshot: snapshot,
+            frameInput: frameInput,
+            committedSubtitleRevision: committedSubtitleRevision,
+            source: .swiftUIReconciliation
+        )
+    }
+
+    /// A display-link tick owns only the current frame and viewport transform.
+    /// Its scene snapshot was captured before the tick was scheduled and can
+    /// therefore predate a synchronous subtitle commit made earlier in the
+    /// same input callback. Re-seeding the subtitle document here was the 701
+    /// physical-device regression: the commit rendered correctly, then this
+    /// path restored the old boundary until another action refreshed the
+    /// clock. Keep the already-mounted document and consume only frame input.
+    func applyRenderClockFrame(
+        snapshot: TimelineSnapshot,
+        frameInput: TimelineFrameInput
+    ) {
+        guard let mountedSnapshot = lastSnapshot else {
+            applyFrame(
+                snapshot: snapshot,
+                frameInput: frameInput,
+                committedSubtitleRevision: nil,
+                source: .renderClock
+            )
+            return
+        }
+        if subtitleBlocksPresented,
+           snapshot.documentVersion != mountedSnapshot.documentVersion {
+            logSuppressedStaleSnapshotIfNeeded(
+                incoming: snapshot,
+                canonical: mountedSnapshot,
+                source: .renderClock,
+                incomingRevision: nil,
+                frameInput: frameInput
+            )
+        }
+        lastFrameInput = frameInput
+        applyFrameOnlyGeometry(frameInput: frameInput)
+    }
+
+    private func applyFrame(
+        snapshot: TimelineSnapshot,
+        frameInput: TimelineFrameInput,
+        committedSubtitleRevision: Int?,
+        source: SnapshotInputSource
+    ) {
         if let committedSubtitleRevision {
             guard committedSubtitleRevision >= lastCommittedSubtitleRevision else {
                 return
             }
+            if committedSubtitleRevision > lastCommittedSubtitleRevision,
+               source != .committedPacket {
+                // A newly mounted host can legitimately receive the current
+                // SwiftUI document before it has observed a coordinator
+                // packet. Do not let an older canonical barrier govern that
+                // newer revision.
+                lastCommittedSubtitleSnapshot = nil
+                lastCommittedMutationID = ""
+                committedSnapshotNeedsSwiftUIReconciliation = false
+            }
             lastCommittedSubtitleRevision = committedSubtitleRevision
         }
-        seed(snapshot: snapshot, frameInput: frameInput)
+
+        var effectiveSnapshot = snapshot
+        if source == .swiftUIReconciliation,
+           subtitleBlocksPresented,
+           committedSnapshotNeedsSwiftUIReconciliation,
+           let canonical = lastCommittedSubtitleSnapshot,
+           committedSubtitleRevision == nil
+                || committedSubtitleRevision == lastCommittedSubtitleRevision {
+            let difference = Self.subtitleSnapshotDifference(
+                incoming: snapshot,
+                canonical: canonical
+            )
+            if difference.matches {
+                committedSnapshotNeedsSwiftUIReconciliation = false
+                lastStaleSnapshotDiagnosticKey = nil
+                AutomationLogger.shared.log(
+                    "subtitle_segment_surface_commit_reconciled",
+                    fields: [
+                        "mutation_id": .string(lastCommittedMutationID),
+                        "subtitles_revision":
+                            .int(lastCommittedSubtitleRevision),
+                        "snapshot_document_version":
+                            .string(String(snapshot.documentVersion)),
+                        "timeline_segment_count":
+                            .int(snapshot.segments.count),
+                        "presentation_source": .string(source.rawValue),
+                        "status": .string("canonical_match")
+                    ]
+                )
+            } else {
+                effectiveSnapshot = Self.snapshot(
+                    preservingSubtitleDocumentFrom: canonical,
+                    adoptingNonSubtitleStateFrom: snapshot
+                )
+                logSuppressedStaleSnapshotIfNeeded(
+                    incoming: snapshot,
+                    canonical: canonical,
+                    source: source,
+                    incomingRevision: committedSubtitleRevision,
+                    frameInput: frameInput,
+                    knownDifference: difference
+                )
+            }
+        }
+
+        seed(snapshot: effectiveSnapshot, frameInput: frameInput)
+        applyFrameOnlyGeometry(frameInput: frameInput)
+    }
+
+    private func applyFrameOnlyGeometry(frameInput: TimelineFrameInput) {
         if isPinchActive, frameInput.isPlaying {
             TimelinePinchSurfaceCoordinator.shared.applyPlaybackProjectFrame(
                 frameInput.playheadFrame
@@ -4742,6 +4900,148 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         // Paused gestures are driven only by the synchronous input
         // coordinator. A settling/model clock tick may carry a stale frame and
         // must never overwrite the exact touch frame after that callback.
+    }
+
+    private static func subtitleSnapshotDifference(
+        incoming: TimelineSnapshot,
+        canonical: TimelineSnapshot
+    ) -> SubtitleSnapshotDifference {
+        let incomingByID = Dictionary(
+            uniqueKeysWithValues: incoming.segments.map { ($0.id, $0) }
+        )
+        let canonicalByID = Dictionary(
+            uniqueKeysWithValues: canonical.segments.map { ($0.id, $0) }
+        )
+        let orderedIDs = Set(incomingByID.keys)
+            .union(canonicalByID.keys)
+            .sorted { $0.uuidString < $1.uuidString }
+        var mismatchIDs: [UUID] = []
+        mismatchIDs.reserveCapacity(min(orderedIDs.count, 8))
+        var firstIncomingRange: SubtitleBoundaryFrameRange?
+        var firstCanonicalRange: SubtitleBoundaryFrameRange?
+        for id in orderedIDs {
+            let incomingSegment = incomingByID[id]
+            let canonicalSegment = canonicalByID[id]
+            let matches = incomingSegment?.startFrame
+                    == canonicalSegment?.startFrame
+                && incomingSegment?.endFrame == canonicalSegment?.endFrame
+                && incomingSegment?.isGap == canonicalSegment?.isGap
+                && incomingSegment?.text == canonicalSegment?.text
+            guard !matches else { continue }
+            if mismatchIDs.isEmpty {
+                firstIncomingRange = incomingSegment.map {
+                    SubtitleBoundaryFrameRange(
+                        startFrame: $0.startFrame,
+                        endFrame: $0.endFrame
+                    )
+                }
+                firstCanonicalRange = canonicalSegment.map {
+                    SubtitleBoundaryFrameRange(
+                        startFrame: $0.startFrame,
+                        endFrame: $0.endFrame
+                    )
+                }
+            }
+            mismatchIDs.append(id)
+        }
+        return SubtitleSnapshotDifference(
+            mismatchIDs: mismatchIDs,
+            firstIncomingRange: firstIncomingRange,
+            firstCanonicalRange: firstCanonicalRange
+        )
+    }
+
+    /// Keeps selection/warning tone supplied by SwiftUI while retaining the
+    /// coordinator's post-cache identity, timing, gap and text document.
+    private static func snapshot(
+        preservingSubtitleDocumentFrom canonical: TimelineSnapshot,
+        adoptingNonSubtitleStateFrom incoming: TimelineSnapshot
+    ) -> TimelineSnapshot {
+        let incomingToneByID = Dictionary(
+            uniqueKeysWithValues: incoming.segments.map { ($0.id, $0.textTone) }
+        )
+        let segments = canonical.segments.map { segment in
+            TimelineSnapshot.Segment(
+                id: segment.id,
+                startFrame: segment.startFrame,
+                endFrame: segment.endFrame,
+                isGap: segment.isGap,
+                text: segment.text,
+                textTone: incomingToneByID[segment.id] ?? segment.textTone
+            )
+        }
+        return TimelineSnapshot(
+            documentVersion: canonical.documentVersion,
+            totalFrames: incoming.totalFrames,
+            fps: incoming.fps,
+            segments: segments,
+            clips: incoming.clips
+        )
+    }
+
+    private func logSuppressedStaleSnapshotIfNeeded(
+        incoming: TimelineSnapshot,
+        canonical: TimelineSnapshot,
+        source: SnapshotInputSource,
+        incomingRevision: Int?,
+        frameInput: TimelineFrameInput,
+        knownDifference: SubtitleSnapshotDifference? = nil
+    ) {
+        let diagnosticKey = StaleSnapshotDiagnosticKey(
+            source: source,
+            incomingDocumentVersion: incoming.documentVersion,
+            canonicalDocumentVersion: canonical.documentVersion,
+            committedRevision: lastCommittedSubtitleRevision
+        )
+        guard diagnosticKey != lastStaleSnapshotDiagnosticKey else { return }
+        let difference = knownDifference ?? Self.subtitleSnapshotDifference(
+            incoming: incoming,
+            canonical: canonical
+        )
+        guard !difference.matches else { return }
+        lastStaleSnapshotDiagnosticKey = diagnosticKey
+        AutomationLogger.shared.log(
+            "subtitle_segment_surface_stale_snapshot_suppressed",
+            fields: [
+                "mutation_id": .string(lastCommittedMutationID),
+                "subtitles_revision": .int(lastCommittedSubtitleRevision),
+                "incoming_subtitles_revision":
+                    .int(incomingRevision ?? -1),
+                "incoming_document_version":
+                    .string(String(incoming.documentVersion)),
+                "canonical_document_version":
+                    .string(String(canonical.documentVersion)),
+                "incoming_segment_count": .int(incoming.segments.count),
+                "canonical_segment_count": .int(canonical.segments.count),
+                "mismatch_segment_count": .int(difference.mismatchCount),
+                "mismatch_segment_ids": .string(
+                    difference.mismatchIDs.prefix(8)
+                        .map(\.uuidString)
+                        .joined(separator: ",")
+                ),
+                "first_incoming_range": .string(
+                    Self.rangeDiagnosticValue(difference.firstIncomingRange)
+                ),
+                "first_canonical_range": .string(
+                    Self.rangeDiagnosticValue(difference.firstCanonicalRange)
+                ),
+                "playhead_frame": .int(frameInput.playheadFrame),
+                "presentation_source": .string(source.rawValue),
+                "suppression_reason": .string(
+                    source == .renderClock
+                        ? "clock_owns_frame_input_only"
+                        : "awaiting_post_cache_swiftui_reconciliation"
+                ),
+                "status": .string("suppressed")
+            ]
+        )
+    }
+
+    private static func rangeDiagnosticValue(
+        _ range: SubtitleBoundaryFrameRange?
+    ) -> String {
+        guard let range else { return "missing" }
+        return "\(range.startFrame)-\(range.endFrame)"
     }
 
     func applyLiveSubtitlePresentation(
@@ -4808,6 +5108,7 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
     ) -> SubtitleTimelineCommittedPresentationReceipt {
         let startedAt = ProcessInfo.processInfo.systemUptime
         let previousRevision = lastCommittedSubtitleRevision
+        let previousSnapshot = lastSnapshot
         guard packet.revision >= previousRevision,
               let frameInput = lastFrameInput else {
             return SubtitleTimelineCommittedPresentationReceipt(
@@ -4828,17 +5129,42 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         livePreviewSegmentIndices.removeAll(keepingCapacity: true)
         liveMergePreviewSegmentIDs = []
         liveMergePreviewOverridesConfig = false
+        lastCommittedSubtitleSnapshot = packet.snapshot
+        lastCommittedMutationID = packet.mutationID
+        committedSnapshotNeedsSwiftUIReconciliation = true
+        lastStaleSnapshotDiagnosticKey = nil
+        let presentationSnapshot: TimelineSnapshot
+        if subtitleBlocksPresented {
+            presentationSnapshot = packet.snapshot
+        } else {
+            presentationSnapshot = TimelineSnapshot(
+                documentVersion: packet.snapshot.documentVersion,
+                totalFrames: packet.snapshot.totalFrames,
+                fps: packet.snapshot.fps,
+                segments: [],
+                clips: packet.snapshot.clips
+            )
+        }
         applyFrame(
-            snapshot: packet.snapshot,
+            snapshot: presentationSnapshot,
             frameInput: frameInput,
-            committedSubtitleRevision: packet.revision
+            committedSubtitleRevision: packet.revision,
+            source: .committedPacket
         )
         let elapsedMilliseconds = max(
             0,
             ProcessInfo.processInfo.systemUptime - startedAt
         ) * 1_000
+        let changed = Self.subtitleSnapshotDifference(
+            incoming: previousSnapshot ?? .empty,
+            canonical: packet.snapshot
+        )
+        let canonicalGeometryMatches = subtitleBlocksPresented
+            ? surfaceGeometryMatches(snapshot: packet.snapshot)
+            : visibleNodeCount == 0 && visibilityOrderedSegments.isEmpty
         let applied = lastCommittedSubtitleRevision == packet.revision
             && lastSnapshot?.documentVersion == packet.snapshot.documentVersion
+            && canonicalGeometryMatches
         AutomationLogger.shared.log(
             "subtitle_segment_surface_commit_applied",
             fields: [
@@ -4849,8 +5175,30 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                 "snapshot_document_version": .string(
                     String(packet.snapshot.documentVersion)
                 ),
+                "previous_snapshot_document_version": .string(
+                    previousSnapshot.map { String($0.documentVersion) }
+                        ?? "missing"
+                ),
                 "timeline_segment_count": .int(packet.snapshot.segments.count),
+                "changed_segment_count": .int(changed.mismatchCount),
+                "changed_segment_ids": .string(
+                    changed.mismatchIDs.prefix(8)
+                        .map(\.uuidString)
+                        .joined(separator: ",")
+                ),
+                "first_previous_range": .string(
+                    Self.rangeDiagnosticValue(changed.firstIncomingRange)
+                ),
+                "first_committed_range": .string(
+                    Self.rangeDiagnosticValue(changed.firstCanonicalRange)
+                ),
                 "visible_node_count": .int(visibleNodeCount),
+                "fixed_text_node_count": .int(fixedTextNodeCount),
+                "fixed_arrow_node_count": .int(fixedArrowNodeCount),
+                "fixed_diamond_node_count": .int(fixedDiamondNodeCount),
+                "subtitle_blocks_presented": .bool(subtitleBlocksPresented),
+                "canonical_geometry_matches":
+                    .bool(canonicalGeometryMatches),
                 "surface_apply_ms": .double(elapsedMilliseconds),
                 "packet_age_ms": .double(
                     max(
@@ -4862,6 +5210,8 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                 "publication_phase": .string(
                     "inside_subtitles_did_set_before_callback_return"
                 ),
+                "presentation_source":
+                    .string(SnapshotInputSource.committedPacket.rawValue),
                 "applied_synchronously": .bool(applied),
                 "status": .string(applied ? "presented" : "rejected")
             ]
@@ -4872,6 +5222,21 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             elapsedMilliseconds: elapsedMilliseconds,
             visibleNodeCount: visibleNodeCount
         )
+    }
+
+    private func surfaceGeometryMatches(snapshot: TimelineSnapshot) -> Bool {
+        guard visibilityOrderedSegments.count == snapshot.segments.count,
+              segmentIndexByID.count == snapshot.segments.count else {
+            return false
+        }
+        for segment in snapshot.segments {
+            guard let index = segmentIndexByID[segment.id],
+                  flatGeometry.startFrame(at: index) == segment.startFrame,
+                  flatGeometry.endFrame(at: index) == segment.endFrame else {
+                return false
+            }
+        }
+        return true
     }
 
     var timelinePinchGeometrySurfaceRole: String {
