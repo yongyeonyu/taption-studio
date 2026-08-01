@@ -9,6 +9,8 @@ extension SubtitleFrameTrackGestureManager {
         let anchorFrame = segmentStartAnchorFrame(segmentID: segmentID, subtitles: subtitles, videoState: videoState)
         activeSegmentMoveDragKey = "\(segmentID.uuidString)-center"
         lastPublishedLiveVisualKind = .none
+        lastPublishedLiveSelectedSegmentID = nil
+        lastPublishedLiveMergePreviewSegmentIDs = []
         segmentMoveFrameSmoother.reset(anchorFrame: anchorFrame)
         segmentMoveOriginalSubtitles = subtitles
         segmentMoveContext = SubtitleBoundaryAdjustment.dragContext(
@@ -182,11 +184,14 @@ extension SubtitleFrameTrackGestureManager {
             boundaryDragPreviewFrameRanges = nil
         }
         lastPublishedLiveVisualKind = .none
+        lastPublishedLiveSelectedSegmentID = nil
+        lastPublishedLiveMergePreviewSegmentIDs = []
         dragPreviewClock.clearBoundaryFrameRanges()
         dragPreviewClock.endInteraction()
         _ = livePresentationCoordinator?.publishLive(
             phase: .cancelled,
-            frameRanges: [:]
+            frameRanges: [:],
+            selectedSegmentID: segmentID
         )
         segmentMoveFrameSmoother.reset()
         segmentMovePauseLock.reset()
@@ -449,6 +454,7 @@ extension SubtitleFrameTrackGestureManager {
     }
 
     func cancelSegmentMove() {
+        let previousSegmentMoveKey = activeSegmentMoveDragKey
         AutomationLogger.shared.log(
             "subtitle_segment_move_session_cancelled",
             fields: [
@@ -472,11 +478,14 @@ extension SubtitleFrameTrackGestureManager {
             boundaryDragPreviewFrameRanges = nil
         }
         lastPublishedLiveVisualKind = .none
+        lastPublishedLiveSelectedSegmentID = nil
+        lastPublishedLiveMergePreviewSegmentIDs = []
         dragPreviewClock.clearBoundaryFrameRanges()
         dragPreviewClock.endInteraction()
         _ = livePresentationCoordinator?.publishLive(
             phase: .cancelled,
-            frameRanges: [:]
+            frameRanges: [:],
+            selectedSegmentID: dragSegmentID(from: previousSegmentMoveKey)
         )
         segmentMoveFrameSmoother.reset()
         segmentMovePauseLock.reset()
@@ -489,6 +498,8 @@ extension SubtitleFrameTrackGestureManager {
     ) {
         activeSelectionMoveDragKey = "\(selection.anchorSegmentID.uuidString)-selection"
         lastPublishedLiveVisualKind = .none
+        lastPublishedLiveSelectedSegmentID = nil
+        lastPublishedLiveMergePreviewSegmentIDs = []
         selectionMoveFrameSmoother.reset(anchorFrame: selection.startFrame)
         selectionMoveOriginalSubtitles = subtitles
         selectionMoveContext = SubtitleBoundaryAdjustment.dragContext(
@@ -718,17 +729,21 @@ extension SubtitleFrameTrackGestureManager {
             boundaryDragPreviewFrameRanges = nil
         }
         lastPublishedLiveVisualKind = .none
+        lastPublishedLiveSelectedSegmentID = nil
+        lastPublishedLiveMergePreviewSegmentIDs = []
         dragPreviewClock.clearBoundaryFrameRanges()
         dragPreviewClock.endInteraction()
         _ = livePresentationCoordinator?.publishLive(
             phase: .cancelled,
-            frameRanges: [:]
+            frameRanges: [:],
+            selectedSegmentID: selection.anchorSegmentID
         )
         selectionMoveFrameSmoother.reset()
         segmentMovePauseLock.reset()
     }
 
     func cancelSelectionMove() {
+        let previousSelectionMoveKey = activeSelectionMoveDragKey
         AutomationLogger.shared.log(
             "subtitle_selection_move_session_cancelled",
             fields: [
@@ -751,11 +766,14 @@ extension SubtitleFrameTrackGestureManager {
             boundaryDragPreviewFrameRanges = nil
         }
         lastPublishedLiveVisualKind = .none
+        lastPublishedLiveSelectedSegmentID = nil
+        lastPublishedLiveMergePreviewSegmentIDs = []
         dragPreviewClock.clearBoundaryFrameRanges()
         dragPreviewClock.endInteraction()
         _ = livePresentationCoordinator?.publishLive(
             phase: .cancelled,
-            frameRanges: [:]
+            frameRanges: [:],
+            selectedSegmentID: dragSegmentID(from: previousSelectionMoveKey)
         )
         selectionMoveFrameSmoother.reset()
         segmentMovePauseLock.reset()

@@ -11,6 +11,7 @@ struct SubtitleTimelineCommittedPresentationPacket {
     let revision: Int
     let mutationID: String
     let mutationKind: String
+    let selectedSegmentID: UUID?
     let createdUptime: TimeInterval
     let snapshot: TimelineSnapshot
 }
@@ -47,6 +48,7 @@ struct SubtitleTimelineLivePresentationPacket {
     let phase: Phase
     let visualKind: VisualKind
     let frameRanges: [UUID: SubtitleBoundaryFrameRange]
+    let selectedSegmentID: UUID?
     let mergePreviewSegmentIDs: Set<UUID>
     let createdUptime: TimeInterval
 }
@@ -88,6 +90,7 @@ final class SubtitleTimelineCommittedPresentationCoordinator {
     struct LatestCommittedPresentation {
         let revision: Int
         let mutationID: String
+        let selectedSegmentID: UUID?
         let snapshot: TimelineSnapshot
         let consumerCount: Int
         let appliedConsumerCount: Int
@@ -168,6 +171,7 @@ final class SubtitleTimelineCommittedPresentationCoordinator {
         latestCommittedPresentation = LatestCommittedPresentation(
             revision: packet.revision,
             mutationID: packet.mutationID,
+            selectedSegmentID: packet.selectedSegmentID,
             snapshot: packet.snapshot,
             consumerCount: summary.consumerCount,
             appliedConsumerCount: summary.appliedConsumerCount
@@ -183,6 +187,7 @@ final class SubtitleTimelineCommittedPresentationCoordinator {
         phase: SubtitleTimelineLivePresentationPacket.Phase,
         visualKind: SubtitleTimelineLivePresentationPacket.VisualKind = .none,
         frameRanges: [UUID: SubtitleBoundaryFrameRange],
+        selectedSegmentID: UUID? = nil,
         mergePreviewSegmentIDs: Set<UUID> = []
     ) -> PublishSummary {
         let startedAt = ProcessInfo.processInfo.systemUptime
@@ -194,6 +199,7 @@ final class SubtitleTimelineCommittedPresentationCoordinator {
             phase: phase,
             visualKind: visualKind,
             frameRanges: frameRanges,
+            selectedSegmentID: selectedSegmentID,
             mergePreviewSegmentIDs: mergePreviewSegmentIDs,
             createdUptime: startedAt
         )

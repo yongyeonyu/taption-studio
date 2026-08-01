@@ -1774,6 +1774,7 @@ final class ContentViewModel: ObservableObject {
             revision: revision,
             mutationID: mutationID,
             mutationKind: editScript.committedPresentationMutationKind,
+            selectedSegmentID: selectedSubtitleID,
             createdUptime: ProcessInfo.processInfo.systemUptime,
             snapshot: snapshot
         )
@@ -1789,6 +1790,9 @@ final class ContentViewModel: ObservableObject {
                 "snapshot_document_version": .string(String(snapshot.documentVersion)),
                 "timeline_segment_count": .int(snapshot.segments.count),
                 "timeline_total_frames": .int(snapshot.totalFrames),
+                "selected_segment_id": .string(
+                    selectedSubtitleID?.uuidString ?? ""
+                ),
                 "timeline_splice_installed": .bool(timelineSpliceInstalled),
                 "mounted_consumer_count": .int(publishSummary.consumerCount),
                 "applied_consumer_count": .int(publishSummary.appliedConsumerCount),

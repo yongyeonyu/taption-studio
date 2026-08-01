@@ -199,6 +199,8 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
     var boundaryCommitPreviewAwaitingModel = false
     var lastPublishedLiveVisualKind:
         SubtitleTimelineLivePresentationPacket.VisualKind = .none
+    var lastPublishedLiveSelectedSegmentID: UUID?
+    var lastPublishedLiveMergePreviewSegmentIDs: Set<UUID> = []
 
     // Segment Move
     @Published var activeSegmentMoveDragKey: String?
@@ -272,6 +274,13 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
         return UUID(uuidString: String(key.prefix(36)))
     }
 
+    var livePresentationSelectedSegmentID: UUID? {
+        dragSegmentID(from: activeBoundaryDragKey)
+            ?? dragSegmentID(from: activeSegmentMoveDragKey)
+            ?? dragSegmentID(from: activeSelectionMoveDragKey)
+            ?? activeSegmentLongPressSelectionAction?.anchorSegmentID
+    }
+
     var dragPreviewSourceFrameRanges: [UUID: SubtitleBoundaryFrameRange]? {
         if activeBoundaryDragKey != nil {
             return boundaryDragContext?.ranges
@@ -314,11 +323,22 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
             }
             return activeBoundaryDragKey == nil ? .none : .boundaryTrim
         }()
+        let selectedSegmentID = livePresentationSelectedSegmentID
+        let mergePreviewSegmentIDs = Set(
+            (activeBoundaryMergePreview?.coveredSegmentIDs ?? [])
+                + [activeBoundaryMergePreview?.draggedSegmentID]
+                    .compactMap { $0 }
+        )
         let rangesChanged = ranges != boundaryDragPreviewFrameRanges
-        guard rangesChanged || visualKind != lastPublishedLiveVisualKind else {
+        guard rangesChanged
+                || visualKind != lastPublishedLiveVisualKind
+                || selectedSegmentID != lastPublishedLiveSelectedSegmentID
+                || mergePreviewSegmentIDs != lastPublishedLiveMergePreviewSegmentIDs else {
             return
         }
         lastPublishedLiveVisualKind = visualKind
+        lastPublishedLiveSelectedSegmentID = selectedSegmentID
+        lastPublishedLiveMergePreviewSegmentIDs = mergePreviewSegmentIDs
         // STRICT 240-HZ CONTRACT: publish the vector fill, subtitle text,
         // arrows and attached diamonds inline before notifying SwiftUI. The
         // latter is only the interaction-tree follow-up and must never become
@@ -327,11 +347,8 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
             phase: .changed,
             visualKind: visualKind,
             frameRanges: ranges,
-            mergePreviewSegmentIDs: Set(
-                (activeBoundaryMergePreview?.coveredSegmentIDs ?? [])
-                    + [activeBoundaryMergePreview?.draggedSegmentID]
-                        .compactMap { $0 }
-            )
+            selectedSegmentID: selectedSegmentID,
+            mergePreviewSegmentIDs: mergePreviewSegmentIDs
         )
         guard rangesChanged else { return }
         var transaction = Transaction(animation: nil)

@@ -4637,6 +4637,8 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
     private var livePreviewSegmentIndices: Set<Int> = []
     private var livePreviewVisualKind:
         SubtitleTimelineLivePresentationPacket.VisualKind = .none
+    private var liveSelectedSegmentID: UUID?
+    private var liveSelectedSegmentOverridesConfig = false
     private var liveMergePreviewSegmentIDs: Set<UUID> = []
     private var liveMergePreviewOverridesConfig = false
     private var lastLivePresentationGeneration: UInt64 = 0
@@ -4843,6 +4845,13 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
 
     func configure(_ config: TimelineSegmentSurfaceLayerConfig) {
         guard config != self.config else { return }
+        let selectedSegmentConfigChanged =
+            self.config?.selectedSegmentID != config.selectedSegmentID
+        if liveSelectedSegmentOverridesConfig,
+           selectedSegmentConfigChanged {
+            liveSelectedSegmentID = nil
+            liveSelectedSegmentOverridesConfig = false
+        }
         if self.config?.mergePreviewSegmentIDs
             != config.mergePreviewSegmentIDs {
             liveMergePreviewSegmentIDs = []
@@ -5247,6 +5256,8 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             livePreviewSegmentIndices.insert(index)
         }
         livePreviewVisualKind = packet.visualKind
+        liveSelectedSegmentID = packet.selectedSegmentID
+        liveSelectedSegmentOverridesConfig = packet.selectedSegmentID != nil
         liveMergePreviewSegmentIDs = packet.mergePreviewSegmentIDs
         liveMergePreviewOverridesConfig = true
         lastLivePresentationGeneration = packet.generation
@@ -5303,6 +5314,8 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         // canonical columns or confirms the same terminal geometry in place.
         livePreviewSegmentIndices.removeAll(keepingCapacity: true)
         livePreviewVisualKind = .none
+        liveSelectedSegmentID = packet.selectedSegmentID
+        liveSelectedSegmentOverridesConfig = packet.selectedSegmentID != nil
         liveMergePreviewSegmentIDs = []
         liveMergePreviewOverridesConfig = false
         lastCommittedSubtitleSnapshot = packet.snapshot
@@ -5347,6 +5360,9 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                 "mutation_id": .string(packet.mutationID),
                 "mutation_kind": .string(packet.mutationKind),
                 "subtitles_revision": .int(packet.revision),
+                "selected_segment_id": .string(
+                    packet.selectedSegmentID?.uuidString ?? ""
+                ),
                 "previous_subtitles_revision": .int(previousRevision),
                 "snapshot_document_version": .string(
                     String(packet.snapshot.documentVersion)
@@ -5681,6 +5697,10 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             liveMergePreviewOverridesConfig
             ? liveMergePreviewSegmentIDs
             : config.mergePreviewSegmentIDs
+        let effectiveSelectedSegmentID =
+            liveSelectedSegmentOverridesConfig
+            ? liveSelectedSegmentID
+            : config.selectedSegmentID
         if let candidateRange {
             for index in candidateRange {
                 // IMPORTANT!! The scan reads the POD columns only. Loading
@@ -5728,7 +5748,7 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                     showsStartDiamond: showsAttachedStartDiamond(at: index),
                     showsEndDiamond: showsAttachedEndDiamond(at: index),
                     diamondIsSelected:
-                        segment.id == config.selectedSegmentID,
+                        segment.id == effectiveSelectedSegmentID,
                     diamondIsMergePreview:
                         effectiveMergePreviewSegmentIDs.contains(segment.id),
                     liveVisualKind:

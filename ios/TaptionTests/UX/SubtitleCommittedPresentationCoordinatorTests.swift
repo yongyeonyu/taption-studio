@@ -56,6 +56,7 @@ struct SubtitleCommittedPresentationCoordinatorTests {
             revision: 7,
             mutationID: "subtitle-r7",
             mutationKind: "timing_only",
+            selectedSegmentID: segmentID,
             createdUptime: ProcessInfo.processInfo.systemUptime,
             snapshot: TimelineSnapshot(
                 documentVersion: 7,
@@ -85,6 +86,10 @@ struct SubtitleCommittedPresentationCoordinatorTests {
         #expect(
             coordinator.latestCommittedPresentation?.mutationID
                 == "subtitle-r7"
+        )
+        #expect(
+            coordinator.latestCommittedPresentation?.selectedSegmentID
+                == segmentID
         )
         #expect(
             coordinator.latestCommittedPresentation?.frameRange(
@@ -174,6 +179,7 @@ struct SubtitleCommittedPresentationCoordinatorTests {
                     endFrame: 80
                 )
             ],
+            selectedSegmentID: segmentID,
             mergePreviewSegmentIDs: [segmentID]
         )
 
@@ -181,6 +187,7 @@ struct SubtitleCommittedPresentationCoordinatorTests {
         #expect(consumer.livePackets.count == 1)
         #expect(consumer.livePackets[0].frameRanges[segmentID]?.endFrame == 80)
         #expect(consumer.livePackets[0].visualKind == .segmentMove)
+        #expect(consumer.livePackets[0].selectedSegmentID == segmentID)
         #expect(consumer.livePackets[0].mergePreviewSegmentIDs == [segmentID])
     }
 }

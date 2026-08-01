@@ -10,6 +10,7 @@ struct SubtitleFrameTrackGestureManagerTests {
             = []
         private(set) var visualKinds:
             [SubtitleTimelineLivePresentationPacket.VisualKind] = []
+        private(set) var selectedSegmentIDs: [UUID?] = []
 
         func applyCommittedSubtitlePresentation(
             _ packet: SubtitleTimelineCommittedPresentationPacket
@@ -27,6 +28,7 @@ struct SubtitleFrameTrackGestureManagerTests {
         ) -> SubtitleTimelineLivePresentationReceipt {
             phases.append(packet.phase)
             visualKinds.append(packet.visualKind)
+            selectedSegmentIDs.append(packet.selectedSegmentID)
             return SubtitleTimelineLivePresentationReceipt(
                 applied: true,
                 generation: packet.generation,
@@ -59,6 +61,7 @@ struct SubtitleFrameTrackGestureManagerTests {
 
         #expect(liveProbe.phases == [.changed, .changed])
         #expect(liveProbe.visualKinds == [.boundaryTrim, .segmentMove])
+        #expect(liveProbe.selectedSegmentIDs == [segmentID, segmentID])
         #expect(manager.boundaryDragPreviewFrameRanges == ranges)
     }
 
@@ -1165,6 +1168,64 @@ struct SubtitleFrameTrackGestureManagerTests {
         )
 
         #expect(callbackOrder == ["begin_boundary", "user_navigation"])
+    }
+
+    @Test func beginBoundaryDragPublishesSelectedDiamondBeforeMovement() {
+        var callbackOrder: [String] = []
+        let manager = SubtitleFrameTrackGestureManager()
+        let coordinator = SubtitleTimelineCommittedPresentationCoordinator()
+        let liveProbe = LivePresentationProbe()
+        coordinator.register(liveProbe)
+        manager.configureLivePresentationCoordinator(coordinator)
+        manager.callbacks = Self.callbacks(
+            onBeginSubtitleBoundaryDrag: { _, _, _ in
+                callbackOrder.append("begin_boundary")
+            },
+            onUserNavigationStarted: {
+                callbackOrder.append("user_navigation")
+            }
+        )
+        let current = SubtitleSegment(
+            index: 1,
+            start: 0.0,
+            end: 1.0,
+            text: "Current"
+        )
+        let next = SubtitleSegment(
+            index: 2,
+            start: 1.0,
+            end: 2.0,
+            text: "Next"
+        )
+        let timelineRows = SubtitleTimelineRows.rows(
+            for: [current, next],
+            duration: 2.0,
+            fps: 30,
+            includeLeading: false,
+            includeTrailing: false
+        )
+        let videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 2,
+            currentFrame: 0,
+            totalFrames: 60,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "boundary-live-selected.mp4"
+        )
+
+        manager.beginBoundaryDrag(
+            segmentID: current.id,
+            edge: .end,
+            behavior: .singleEdge,
+            subtitles: timelineRows,
+            videoState: videoState
+        )
+
+        #expect(callbackOrder == ["begin_boundary", "user_navigation"])
+        #expect(liveProbe.phases == [.changed])
+        #expect(liveProbe.visualKinds == [.boundaryTrim])
+        #expect(liveProbe.selectedSegmentIDs == [current.id])
     }
 
     @Test func segmentMoveKeepsSubtitleBoundarySnapWhenSubtitleExistsBeyondGap() {

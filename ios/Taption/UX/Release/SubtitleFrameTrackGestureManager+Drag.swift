@@ -46,6 +46,8 @@ extension SubtitleFrameTrackGestureManager {
         activeBoundaryDragKey = "\(segmentID.uuidString)-\(edge.rawValue)-\(behavior.rawValue)"
         if !isContinuingSameBoundaryDrag {
             lastPublishedLiveVisualKind = .none
+            lastPublishedLiveSelectedSegmentID = nil
+            lastPublishedLiveMergePreviewSegmentIDs = []
         }
         activeBoundaryMergePreview = nil
         boundaryMergePauseSignature = nil
@@ -88,6 +90,9 @@ extension SubtitleFrameTrackGestureManager {
         routeFields["boundary_preservation_started_before_navigation"] = .bool(true)
         AutomationLogger.shared.log("subtitle_boundary_drag_route_order", fields: routeFields)
         callbacks?.onBeginSubtitleBoundaryDrag(segmentID, edge, behavior)
+        // Selection chrome belongs to the same 240-Hz visible contract as the
+        // boundary preview. Publish it before waiting for SwiftUI context rebuild.
+        applyBoundaryPreviewFrameRanges(previewFrameRanges)
         callbacks?.onUserNavigationStarted()
         var fields = baseBoundaryDragFields(
             segmentID: segmentID,
@@ -694,6 +699,7 @@ extension SubtitleFrameTrackGestureManager {
             _ = livePresentationCoordinator?.publishLive(
                 phase: .mergeProposal,
                 frameRanges: [:],
+                selectedSegmentID: proposal.draggedSegmentID,
                 mergePreviewSegmentIDs: Set(
                     proposal.coveredSegmentIDs + [proposal.draggedSegmentID]
                 )
@@ -751,13 +757,20 @@ extension SubtitleFrameTrackGestureManager {
             lastBoundaryDragRawTargetFrame = nil
         }
         lastPublishedLiveVisualKind = .none
+        lastPublishedLiveSelectedSegmentID = nil
+        lastPublishedLiveMergePreviewSegmentIDs = []
         if !preservingTerminalPreview {
             boundaryCommitPreviewAwaitingModel = false
             dragPreviewClock.clearBoundaryFrameRanges()
             if publishesLiveCancellation {
+                let selectedSegmentID = dragSegmentID(from: previousDragKey)
+                    ?? dragSegmentID(from: previousSegmentMoveKey)
+                    ?? dragSegmentID(from: previousSelectionMoveKey)
+                lastPublishedLiveSelectedSegmentID = selectedSegmentID
                 _ = livePresentationCoordinator?.publishLive(
                     phase: .cancelled,
-                    frameRanges: [:]
+                    frameRanges: [:],
+                    selectedSegmentID: selectedSegmentID
                 )
             }
         }

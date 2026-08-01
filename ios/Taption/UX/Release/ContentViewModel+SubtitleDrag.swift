@@ -467,8 +467,8 @@ extension ContentViewModel {
         let overwrittenSegmentIDs = before
             .filter { !$0.isGap && $0.id != segmentID && !resultingRealIDs.contains($0.id) }
             .map(\.id)
-        subtitles = preservingSubtitlePersistentIndices(rows, basedOn: before)
         selectedSubtitleID = segmentID
+        subtitles = preservingSubtitlePersistentIndices(rows, basedOn: before)
         registerSubtitleEdit(before: before)
         statusMessage = AppUIStrings.segmentBoundaryAdjustedMessage
         logAutomation(
@@ -712,6 +712,9 @@ extension ContentViewModel {
         }
         let rowsReadyAt = ProcessInfo.processInfo.systemUptime
         guard rows != before else { return }
+        if selectedSubtitleID != segmentID {
+            selectedSubtitleID = segmentID
+        }
         let subtitlesPublishedAt: TimeInterval
         if let directAdjustment {
             // IMPORTANT!! `I` changes a known one/two-row timing span. Hand
@@ -749,9 +752,6 @@ extension ContentViewModel {
             registerSubtitleEdit(before: before)
         }
         let modelCommitReadyAt = ProcessInfo.processInfo.systemUptime
-        if selectedSubtitleID != segmentID {
-            selectedSubtitleID = segmentID
-        }
         if statusMessage != AppUIStrings.segmentBoundaryAdjustedMessage {
             statusMessage = AppUIStrings.segmentBoundaryAdjustedMessage
         }

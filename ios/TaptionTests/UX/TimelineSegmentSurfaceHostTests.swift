@@ -313,6 +313,7 @@ struct TimelineSegmentSurfaceHostTests {
                 revision: 2,
                 mutationID: "subtitle-r2",
                 mutationKind: "timing_only",
+                selectedSegmentID: segmentID,
                 createdUptime: ProcessInfo.processInfo.systemUptime,
                 snapshot: retimedSnapshot
             )
@@ -335,6 +336,7 @@ struct TimelineSegmentSurfaceHostTests {
                 revision: 3,
                 mutationID: "subtitle-r3",
                 mutationKind: "replacement",
+                selectedSegmentID: nil,
                 createdUptime: ProcessInfo.processInfo.systemUptime,
                 snapshot: deletedSnapshot
             )
@@ -399,6 +401,7 @@ struct TimelineSegmentSurfaceHostTests {
                 revision: 2,
                 mutationID: "subtitle-r2",
                 mutationKind: "timing_only",
+                selectedSegmentID: segmentID,
                 createdUptime: ProcessInfo.processInfo.systemUptime,
                 snapshot: committedSnapshot
             )
@@ -476,6 +479,7 @@ struct TimelineSegmentSurfaceHostTests {
                 revision: 12,
                 mutationID: "subtitle-r12",
                 mutationKind: "timing_only",
+                selectedSegmentID: segmentID,
                 createdUptime: ProcessInfo.processInfo.systemUptime,
                 snapshot: committedSnapshot
             )
@@ -536,6 +540,7 @@ struct TimelineSegmentSurfaceHostTests {
                 revision: 2,
                 mutationID: "subtitle-r2",
                 mutationKind: "replacement",
+                selectedSegmentID: segmentID,
                 createdUptime: ProcessInfo.processInfo.systemUptime,
                 snapshot: committedSnapshot
             )
@@ -817,6 +822,115 @@ struct TimelineSegmentSurfaceHostTests {
         #expect(firstSelected.isSelected)
         #expect(firstSelected.visibleDiamondCount == 2)
         #expect(firstSelected.zPosition > secondIdle.zPosition)
+    }
+
+    @Test func liveSelectedSegmentOverridesStaleConfigImmediately() throws {
+        let firstID = UUID()
+        let secondID = UUID()
+        let thirdID = UUID()
+        let sharedSeamSnapshot = TimelineSnapshot(
+            documentVersion: 31,
+            totalFrames: 1_000,
+            fps: 30,
+            segments: [
+                .init(
+                    id: firstID,
+                    startFrame: 200,
+                    endFrame: 400,
+                    isGap: false,
+                    text: "Previously selected"
+                ),
+                .init(
+                    id: secondID,
+                    startFrame: 400,
+                    endFrame: 600,
+                    isGap: false,
+                    text: "Live selected"
+                ),
+                .init(
+                    id: thirdID,
+                    startFrame: 600,
+                    endFrame: 800,
+                    isGap: false,
+                    text: "Next selection"
+                )
+            ],
+            clips: []
+        )
+        let host = TimelineSegmentSurfaceHostUIView(
+            frame: CGRect(x: 0, y: 0, width: 800, height: 80)
+        )
+        host.configure(
+            config(
+                subtitleFill: .systemBlue,
+                selectedSegmentID: firstID
+            )
+        )
+        host.applyFrame(
+            snapshot: sharedSeamSnapshot,
+            frameInput: TimelineFrameInput(
+                playheadTime: 1,
+                playheadFrame: 500,
+                contentOffsetX: 0,
+                contentWidth: 1_000,
+                viewportWidth: 800,
+                isPlaying: false
+            )
+        )
+        let firstBeforeLive = try #require(
+            host.diamondSelectionStateForTesting(segmentID: firstID)
+        )
+        #expect(firstBeforeLive.isSelected)
+
+        let coordinator = SubtitleTimelineCommittedPresentationCoordinator()
+        host.bindCommittedSubtitlePresentationCoordinator(coordinator)
+        let summary = coordinator.publishLive(
+            phase: .changed,
+            visualKind: .boundaryTrim,
+            frameRanges: [:],
+            selectedSegmentID: secondID
+        )
+
+        #expect(summary.allMountedConsumersApplied)
+        let firstAfterLive = try #require(
+            host.diamondSelectionStateForTesting(segmentID: firstID)
+        )
+        let secondAfterLive = try #require(
+            host.diamondSelectionStateForTesting(segmentID: secondID)
+        )
+        #expect(!firstAfterLive.isSelected)
+        #expect(secondAfterLive.isSelected)
+        #expect(secondAfterLive.visibleDiamondCount == 4)
+        #expect(secondAfterLive.zPosition > firstAfterLive.zPosition)
+
+        host.configure(
+            config(
+                subtitleFill: .systemBlue,
+                selectedSegmentID: thirdID
+            )
+        )
+        host.applyFrame(
+            snapshot: sharedSeamSnapshot,
+            frameInput: TimelineFrameInput(
+                playheadTime: 1,
+                playheadFrame: 500,
+                contentOffsetX: 0,
+                contentWidth: 1_000,
+                viewportWidth: 800,
+                isPlaying: false
+            )
+        )
+        let secondAfterConfigChange = try #require(
+            host.diamondSelectionStateForTesting(segmentID: secondID)
+        )
+        let thirdAfterConfigChange = try #require(
+            host.diamondSelectionStateForTesting(segmentID: thirdID)
+        )
+        #expect(!secondAfterConfigChange.isSelected)
+        #expect(thirdAfterConfigChange.isSelected)
+        #expect(thirdAfterConfigChange.zPosition > secondAfterConfigChange.zPosition)
+
+        host.bindCommittedSubtitlePresentationCoordinator(nil)
     }
 
     /// The retained scene keeps every arrow visible across ordinary drag,
