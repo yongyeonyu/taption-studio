@@ -59,4 +59,24 @@ struct SubtitleSegmentLongPressMergeGesturePolicyTests {
         // the timeline while the subtitle is being moved.
         #expect(!realSegmentBody.contains("segmentSurfacePanGesture"))
     }
+
+    @Test func longPressMoveUsesWindowDeltaInsteadOfRelayoutSensitiveLocalDelta() throws {
+        let testFileURL = URL(fileURLWithPath: #filePath)
+        let iosRoot = testFileURL
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let source = try String(
+            contentsOf: iosRoot.appendingPathComponent(
+                "Taption/UI/Release/TimelinePanelInteractionSupport.swift"
+            ),
+            encoding: .utf8
+        )
+
+        #expect(source.contains("longPressStartWindowX"))
+        #expect(source.contains("stableLongPressCurrentX("))
+        #expect(source.contains("recognizer.location(in: recognizer.view?.window).x"))
+        #expect(!source.contains("onLongPressChanged?(longPressStartX, location.x)"))
+        #expect(!source.contains("onLongPressEnded?(longPressStartX, location.x)"))
+    }
 }

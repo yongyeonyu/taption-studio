@@ -333,6 +333,7 @@ struct TimelineSegmentTapRecognizerOverlay: UIViewRepresentable {
         var onPanChanged: ((CGFloat) -> Void)?
         var onPanEnded: ((CGFloat) -> Void)?
         private var longPressStartX: CGFloat?
+        private var longPressStartWindowX: CGFloat?
 
         init(
             onSingleTap: @escaping (CGFloat) -> Void,
@@ -398,23 +399,50 @@ struct TimelineSegmentTapRecognizerOverlay: UIViewRepresentable {
             switch recognizer.state {
             case .began:
                 longPressStartX = location.x
+                longPressStartWindowX = recognizer.location(in: recognizer.view?.window).x
                 onLongPressBegan?(location.x)
             case .changed:
                 guard let longPressStartX else { return }
-                onLongPressChanged?(longPressStartX, location.x)
+                onLongPressChanged?(
+                    longPressStartX,
+                    stableLongPressCurrentX(
+                        for: recognizer,
+                        fallbackLocationX: location.x
+                    )
+                )
             case .ended:
                 guard let longPressStartX else {
                     onLongPressCancelled?()
                     return
                 }
-                onLongPressEnded?(longPressStartX, location.x)
+                onLongPressEnded?(
+                    longPressStartX,
+                    stableLongPressCurrentX(
+                        for: recognizer,
+                        fallbackLocationX: location.x
+                    )
+                )
                 self.longPressStartX = nil
+                longPressStartWindowX = nil
             case .cancelled, .failed:
                 longPressStartX = nil
+                longPressStartWindowX = nil
                 onLongPressCancelled?()
             default:
                 break
             }
+        }
+
+        private func stableLongPressCurrentX(
+            for recognizer: UIGestureRecognizer,
+            fallbackLocationX: CGFloat
+        ) -> CGFloat {
+            guard let longPressStartX,
+                  let longPressStartWindowX else {
+                return fallbackLocationX
+            }
+            let currentWindowX = recognizer.location(in: recognizer.view?.window).x
+            return longPressStartX + currentWindowX - longPressStartWindowX
         }
 
         @objc func handlePan(_ recognizer: UIPanGestureRecognizer) {

@@ -4013,8 +4013,6 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                 || appliedDiamondIsSelected != diamondIsSelected
                 || appliedDiamondIsMergePreview != diamondIsMergePreview
                 || appliedLiveVisualKind != liveVisualKind
-            let diamondSelectionChanged =
-                appliedDiamondIsSelected != diamondIsSelected
             if let previousRect,
                previousRect == rect,
                appliedTextLayoutGeneration == textLayoutGeneration,
@@ -4037,12 +4035,12 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             appliedDiamondIsSelected = diamondIsSelected
             appliedDiamondIsMergePreview = diamondIsMergePreview
             appliedLiveVisualKind = liveVisualKind
-            if diamondSelectionChanged {
-                // Adjacent nodes both carry the same attached seam for gesture
-                // parity. Give the selected node deterministic visual priority
-                // so its red end pair cannot be covered by the following
-                // segment's idle start pair.
-                rootLayer.zPosition = diamondIsSelected ? 20 : 0
+            let targetZPosition = Self.zPosition(
+                diamondIsSelected: diamondIsSelected,
+                liveVisualKind: liveVisualKind
+            )
+            if rootLayer.zPosition != targetZPosition {
+                rootLayer.zPosition = targetZPosition
             }
             if wasHidden {
                 rootLayer.isHidden = false
@@ -4275,6 +4273,23 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                 x: rect.width,
                 y: rect.height
             )
+        }
+
+        private static func zPosition(
+            diamondIsSelected: Bool,
+            liveVisualKind: SubtitleTimelineLivePresentationPacket.VisualKind
+        ) -> CGFloat {
+            // Segment-move preview must sit above neighbouring subtitle bodies
+            // and selected seam diamonds; otherwise the moving box overlaps
+            // under idle segments and becomes visually unreadable during drag.
+            if liveVisualKind == .segmentMove {
+                return 40
+            }
+            // Adjacent nodes both carry the same attached seam for gesture
+            // parity. Give the selected node deterministic visual priority so
+            // its red end pair cannot be covered by the following segment's
+            // idle start pair.
+            return diamondIsSelected ? 20 : 0
         }
 
         private func applyLivePreviewChrome(

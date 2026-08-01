@@ -213,6 +213,8 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
     var lastSegmentMoveResolution: (segmentID: UUID, resolution: SubtitleSegmentMoveResolution)?
     var lastSegmentMoveDiagnosticSignature: String?
     var segmentMoveContext: SubtitleBoundaryDragContext?
+    var segmentMoveTargetStartFrameSpan: ClosedRange<Int>?
+    var lastSegmentMoveTargetStartFrame: Int?
 
     // Selection Move
     @Published var activeSelectionMoveDragKey: String?

@@ -1848,6 +1848,26 @@ struct SubtitleFrameTrackView: View, Equatable {
                 forcedSelectionMoveState: forcedSelectionMoveState,
                 forcedLongPressSelectionState: forcedLongPressSelectionState
             )
+            let renderedMovePreviewSegmentIDs: Set<UUID> = {
+                var ids = Set<UUID>()
+                if let id = gestureManager.dragSegmentID(from: gestureManager.activeSegmentMoveDragKey) {
+                    ids.insert(id)
+                }
+                if let id = gestureManager.dragSegmentID(from: gestureManager.activeSelectionMoveDragKey) {
+                    ids.insert(id)
+                }
+                if let selection = context.subtitleSelectionMoveState {
+                    ids.formUnion(selection.selectedSegmentIDs)
+                }
+                if let selection = forcedSelectionMoveState {
+                    ids.formUnion(selection.selectedSegmentIDs)
+                }
+                if gestureManager.activeSegmentMoveDragKey != nil,
+                   let selection = gestureManager.activeSegmentLongPressSelectionAction {
+                    ids.formUnion(selection.selectedSegmentIDs)
+                }
+                return ids
+            }()
             // CORE UX FEATURE: keep merge-candidate highlight visible during drag and while the merge popup is open.
             // Do not remove without explicit product sign-off.
             let renderedMergePreviewCandidateSegmentIDs = Set(
@@ -2000,6 +2020,7 @@ struct SubtitleFrameTrackView: View, Equatable {
                 ids.formUnion(renderedOverlapSegmentIDs)
                 ids.formUnion(renderedBoundaryDragAdjustedSegmentIDsForDisplay)
                 ids.formUnion(renderedLongPressSelectionIDs)
+                ids.formUnion(renderedMovePreviewSegmentIDs)
                 ids.formUnion(renderedMergePreviewCandidateSegmentIDs)
                 if let selection = context.subtitleSelectionActionState {
                     ids.formUnion(selection.selectedSegmentIDs)
@@ -2857,6 +2878,8 @@ struct SubtitleFrameTrackView: View, Equatable {
                     let isLongPressSelectedBlock = renderedLongPressSelectionIDs.contains(segmentID)
                     let isOverlappingSegmentBlock = renderedOverlapSegmentIDs.contains(segmentID)
                     let isBoundaryDragAdjustedSegmentBlock = renderedBoundaryDragAdjustedSegmentIDsForDisplay.contains(segmentID)
+                    let isMovePreviewBlock = renderedMovePreviewSegmentIDs.contains(segmentID)
+                        || gestureManager.isSegmentMovingAsWhole(segmentID)
                     let isInteractionLockedBlock = !subtitleTrackInteractionState.allowsSubtitleTrackGestures
 
                     SegmentTimelineBlockView(
@@ -2965,6 +2988,7 @@ struct SubtitleFrameTrackView: View, Equatable {
                             : blockLayout.visualX + blockLayout.visualWidth / 2,
                         y: segmentCenterY
                     )
+                    .zIndex(isMovePreviewBlock ? 40 : 0)
                 }
                 if usesC137TrackHitTestOverlay {
                     let isInteractionLockedForTrackOverlay = !subtitleTrackInteractionState.allowsSubtitleTrackGestures
@@ -3171,6 +3195,12 @@ struct SubtitleFrameTrackView: View, Equatable {
                             ? blockLayout.startX + blockLayout.width / 2
                             : blockLayout.visualX + blockLayout.visualWidth / 2,
                         y: segmentCenterY
+                    )
+                    .zIndex(
+                        renderedMovePreviewSegmentIDs.contains(blockLayout.block.segment.id)
+                            || gestureManager.isSegmentMovingAsWhole(blockLayout.block.segment.id)
+                            ? 41
+                            : 0
                     )
                 }
                 // Temporarily hide the yellow move preview box until the move-mode

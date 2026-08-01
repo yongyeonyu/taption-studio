@@ -986,6 +986,74 @@ struct SubtitleFrameTrackGestureManagerTests {
         #expect(finishedTargetStartFrame == 277)
     }
 
+    @Test func segmentMoveRejectsCoordinateSpaceJumpDuringPreviewAndRelease() {
+        let manager = SubtitleFrameTrackGestureManager()
+        let previous = SubtitleSegment(index: 637, start: 1_670.0, end: 1_672.0, text: "Previous")
+        let moving = SubtitleSegment(
+            index: 638,
+            start: 100_376.0 / 60.0,
+            end: 100_488.0 / 60.0,
+            text: "Moving"
+        )
+        let next = SubtitleSegment(index: 639, start: 1_676.0, end: 1_678.0, text: "Next")
+        let subtitles = [previous, moving, next]
+        let videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 203_110.0 / 60.0,
+            currentFrame: 0,
+            totalFrames: 203_110,
+            fps: 60,
+            resolution: .zero,
+            sourceName: "device-log-174720.mp4"
+        )
+        var finishedTargetStartFrame: Int?
+        manager.configureCallbacks(Self.callbacks(
+            onFinishSubtitleSegmentMove: { _, targetStartFrame in
+                finishedTargetStartFrame = targetStartFrame
+            }
+        ))
+
+        manager.beginSegmentMove(
+            segmentID: moving.id,
+            subtitles: subtitles,
+            videoState: videoState
+        )
+        _ = manager.updateSegmentMove(
+            segmentID: moving.id,
+            targetStartFrame: 100_375,
+            subtitles: subtitles,
+            videoState: videoState,
+            totalFrames: 203_110,
+            enableMagnetSnapping: true
+        )
+        let acceptedPreviewRange = manager.segmentMoveInsertionCursorRange
+        let previewAfterJump = manager.updateSegmentMove(
+            segmentID: moving.id,
+            targetStartFrame: 200_778,
+            subtitles: subtitles,
+            videoState: videoState,
+            totalFrames: 203_110,
+            enableMagnetSnapping: true
+        )
+
+        #expect(manager.lastSegmentMoveTargetStartFrame == 100_375)
+        #expect(manager.segmentMoveTargetStartFrameSpan?.lowerBound == 100_375)
+        #expect(manager.segmentMoveTargetStartFrameSpan?.upperBound == 100_376)
+        #expect(manager.segmentMoveInsertionCursorRange == acceptedPreviewRange)
+        #expect(previewAfterJump < 200_000)
+
+        manager.finishSegmentMove(
+            segmentID: moving.id,
+            targetStartFrame: 301_110,
+            subtitles: subtitles,
+            videoState: videoState,
+            totalFrames: 203_110,
+            enableMagnetSnapping: true
+        )
+
+        #expect((finishedTargetStartFrame ?? Int.max) < 200_000)
+    }
+
     @Test func segmentMoveSuppressesGapBoundarySnapAndKeepsDraggedPreview() {
         let manager = SubtitleFrameTrackGestureManager()
         let moving = SubtitleSegment(index: 1, start: 2.0, end: 3.0, text: "Moving")

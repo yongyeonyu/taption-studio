@@ -824,6 +824,91 @@ struct TimelineSegmentSurfaceHostTests {
         #expect(firstSelected.zPosition > secondIdle.zPosition)
     }
 
+    @Test func segmentMoveLivePreviewRendersAboveSelectedNeighbour() throws {
+        let movingID = UUID()
+        let selectedNeighbourID = UUID()
+        let snapshot = TimelineSnapshot(
+            documentVersion: 22,
+            totalFrames: 1_000,
+            fps: 30,
+            segments: [
+                .init(
+                    id: movingID,
+                    startFrame: 200,
+                    endFrame: 400,
+                    isGap: false,
+                    text: "Moving preview"
+                ),
+                .init(
+                    id: selectedNeighbourID,
+                    startFrame: 400,
+                    endFrame: 600,
+                    isGap: false,
+                    text: "Selected neighbour"
+                )
+            ],
+            clips: []
+        )
+        let host = TimelineSegmentSurfaceHostUIView(
+            frame: CGRect(x: 0, y: 0, width: 800, height: 80)
+        )
+        host.configure(
+            config(
+                subtitleFill: .systemBlue,
+                selectedSegmentID: selectedNeighbourID
+            )
+        )
+        host.applyFrame(
+            snapshot: snapshot,
+            frameInput: TimelineFrameInput(
+                playheadTime: 1,
+                playheadFrame: 500,
+                contentOffsetX: 0,
+                contentWidth: 1_000,
+                viewportWidth: 800,
+                isPlaying: false
+            )
+        )
+        let selectedBeforeMove = try #require(
+            host.diamondSelectionStateForTesting(segmentID: selectedNeighbourID)
+        )
+        #expect(selectedBeforeMove.zPosition == 20)
+
+        let coordinator = SubtitleTimelineCommittedPresentationCoordinator()
+        host.bindCommittedSubtitlePresentationCoordinator(coordinator)
+        let summary = coordinator.publishLive(
+            phase: .changed,
+            visualKind: .segmentMove,
+            frameRanges: [
+                movingID: SubtitleBoundaryFrameRange(
+                    startFrame: 260,
+                    endFrame: 460
+                )
+            ]
+        )
+
+        #expect(summary.allMountedConsumersApplied)
+        let movingDuringMove = try #require(
+            host.diamondSelectionStateForTesting(segmentID: movingID)
+        )
+        let selectedDuringMove = try #require(
+            host.diamondSelectionStateForTesting(segmentID: selectedNeighbourID)
+        )
+        #expect(movingDuringMove.zPosition > selectedDuringMove.zPosition)
+        #expect(movingDuringMove.zPosition == 40)
+
+        _ = coordinator.publishLive(
+            phase: .cancelled,
+            frameRanges: [:],
+            selectedSegmentID: nil
+        )
+        let movingAfterCancel = try #require(
+            host.diamondSelectionStateForTesting(segmentID: movingID)
+        )
+        #expect(movingAfterCancel.zPosition == 0)
+        host.bindCommittedSubtitlePresentationCoordinator(nil)
+    }
+
     @Test func liveSelectedSegmentOverridesStaleConfigImmediately() throws {
         let firstID = UUID()
         let secondID = UUID()

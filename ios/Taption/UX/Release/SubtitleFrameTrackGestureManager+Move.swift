@@ -20,6 +20,10 @@ extension SubtitleFrameTrackGestureManager {
         )
         lastSegmentMoveResolution = nil
         lastSegmentMoveDiagnosticSignature = nil
+        resetSegmentMoveTargetStartFrameContinuity()
+        if let anchorFrame {
+            recordSegmentMoveTargetStartFrame(anchorFrame)
+        }
         applySegmentMoveInsertionCursorFrame(anchorFrame)
         segmentMoveSuppressesGapCandidateAttachment = false
         let fallbackFrame = anchorFrame ?? 0
@@ -58,7 +62,15 @@ extension SubtitleFrameTrackGestureManager {
         enableMagnetSnapping: Bool = true,
         magnetSnappingStrengthStep: Int = 0
     ) -> Int {
-        let smoothedTargetStartFrame = segmentMoveFrameSmoother.filteredFrame(targetStartFrame)
+        let acceptedTargetStartFrame = acceptedSegmentMoveTargetStartFrame(
+            requestedFrame: targetStartFrame,
+            segmentID: segmentID,
+            phase: "preview",
+            source: segmentMoveOriginalSubtitles ?? subtitles,
+            videoState: videoState,
+            totalFrames: totalFrames
+        )
+        let smoothedTargetStartFrame = segmentMoveFrameSmoother.filteredFrame(acceptedTargetStartFrame)
         let source = segmentMoveOriginalSubtitles ?? subtitles
         let resolution = resolveSegmentMove(
             segmentID: segmentID,
@@ -103,6 +115,7 @@ extension SubtitleFrameTrackGestureManager {
                 totalFrames: totalFrames
             )
             fields["raw_target_start_frame"] = .int(targetStartFrame)
+            fields["accepted_target_start_frame"] = .int(acceptedTargetStartFrame)
             fields["smoothed_target_start_frame"] = .int(smoothedTargetStartFrame)
             fields["preview_start_frame"] = .int(resolution.previewStartFrame)
             fields["commit_target_start_frame"] = .int(resolution.commitTargetStartFrame)
@@ -130,7 +143,15 @@ extension SubtitleFrameTrackGestureManager {
         enableMagnetSnapping: Bool = true,
         magnetSnappingStrengthStep: Int = 0
     ) {
-        let smoothedTargetStartFrame = segmentMoveFrameSmoother.filteredFrame(targetStartFrame)
+        let acceptedTargetStartFrame = acceptedSegmentMoveTargetStartFrame(
+            requestedFrame: targetStartFrame,
+            segmentID: segmentID,
+            phase: "release",
+            source: segmentMoveOriginalSubtitles ?? subtitles,
+            videoState: videoState,
+            totalFrames: totalFrames
+        )
+        let smoothedTargetStartFrame = segmentMoveFrameSmoother.filteredFrame(acceptedTargetStartFrame)
         let source = segmentMoveOriginalSubtitles ?? subtitles
         let resolution: SubtitleSegmentMoveResolution
         if let cachedResolution = lastSegmentMoveResolution,
@@ -154,6 +175,7 @@ extension SubtitleFrameTrackGestureManager {
             totalFrames: totalFrames
         )
         fields["raw_target_start_frame"] = .int(targetStartFrame)
+        fields["accepted_target_start_frame"] = .int(acceptedTargetStartFrame)
         fields["smoothed_target_start_frame"] = .int(smoothedTargetStartFrame)
         fields["preview_start_frame"] = .int(resolution.previewStartFrame)
         fields["commit_target_start_frame"] = .int(resolution.commitTargetStartFrame)
@@ -181,6 +203,7 @@ extension SubtitleFrameTrackGestureManager {
             segmentMoveSuppressesGapCandidateAttachment = false
             lastSegmentMoveResolution = nil
             lastSegmentMoveDiagnosticSignature = nil
+            resetSegmentMoveTargetStartFrameContinuity()
             boundaryDragPreviewFrameRanges = nil
         }
         lastPublishedLiveVisualKind = .none
@@ -453,6 +476,76 @@ extension SubtitleFrameTrackGestureManager {
         )
     }
 
+    /// Segment-move touches are resolved from a long-lived content-space
+    /// overlay. If SwiftUI relays out that overlay during the gesture, a
+    /// stationary finger can suddenly report the far left/right edge of the
+    /// whole timeline. Keep the preview continuous and fail closed to the last
+    /// accepted target frame; the release path then commits only a destination
+    /// the user actually saw.
+    func acceptedSegmentMoveTargetStartFrame(
+        requestedFrame: Int,
+        segmentID: UUID,
+        phase: String,
+        source: [SubtitleSegment],
+        videoState: VideoPresentationState,
+        totalFrames: Int
+    ) -> Int {
+        let clampedFrame = FrameClockSync.clampedFrame(
+            requestedFrame,
+            totalFrames: max(1, totalFrames)
+        )
+        let verdict = SubtitleBoundaryDragCoordinateContinuityPolicy.committedFrame(
+            releaseFrame: clampedFrame,
+            lastAcceptedPreviewFrame: lastSegmentMoveTargetStartFrame,
+            previewRange: segmentMoveTargetStartFrameSpan,
+            toleranceFrames: Self.segmentMoveTargetContinuityToleranceFrames(totalFrames: totalFrames)
+        )
+        guard verdict.didFailClosed else {
+            recordSegmentMoveTargetStartFrame(clampedFrame)
+            return clampedFrame
+        }
+        var fields = segmentMoveFields(
+            segmentID: segmentID,
+            source: source,
+            videoState: videoState,
+            totalFrames: totalFrames
+        )
+        fields["phase"] = .string(phase)
+        fields["reason"] = .string("target_start_frame_outside_preview_span")
+        fields["requested_target_start_frame"] = .int(requestedFrame)
+        fields["clamped_requested_target_start_frame"] = .int(clampedFrame)
+        fields["accepted_target_start_frame"] = .int(verdict.frame)
+        fields["preview_span_start_frame"] = .int(segmentMoveTargetStartFrameSpan?.lowerBound ?? -1)
+        fields["preview_span_end_frame"] = .int(segmentMoveTargetStartFrameSpan?.upperBound ?? -1)
+        fields["last_previewed_target_start_frame"] = .int(lastSegmentMoveTargetStartFrame ?? -1)
+        fields["target_continuity_tolerance_frames"] = .int(
+            Self.segmentMoveTargetContinuityToleranceFrames(totalFrames: totalFrames)
+        )
+        AutomationLogger.shared.log(
+            "subtitle_segment_move_target_out_of_preview_span",
+            fields: fields
+        )
+        return verdict.frame
+    }
+
+    func recordSegmentMoveTargetStartFrame(_ frame: Int) {
+        lastSegmentMoveTargetStartFrame = frame
+        guard let span = segmentMoveTargetStartFrameSpan else {
+            segmentMoveTargetStartFrameSpan = frame...frame
+            return
+        }
+        segmentMoveTargetStartFrameSpan = min(span.lowerBound, frame)...max(span.upperBound, frame)
+    }
+
+    func resetSegmentMoveTargetStartFrameContinuity() {
+        segmentMoveTargetStartFrameSpan = nil
+        lastSegmentMoveTargetStartFrame = nil
+    }
+
+    static func segmentMoveTargetContinuityToleranceFrames(totalFrames: Int) -> Int {
+        max(60, max(0, totalFrames) / 4)
+    }
+
     func cancelSegmentMove() {
         let previousSegmentMoveKey = activeSegmentMoveDragKey
         AutomationLogger.shared.log(
@@ -475,6 +568,7 @@ extension SubtitleFrameTrackGestureManager {
             segmentMoveSuppressesGapCandidateAttachment = false
             lastSegmentMoveResolution = nil
             lastSegmentMoveDiagnosticSignature = nil
+            resetSegmentMoveTargetStartFrameContinuity()
             boundaryDragPreviewFrameRanges = nil
         }
         lastPublishedLiveVisualKind = .none
