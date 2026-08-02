@@ -1042,6 +1042,48 @@ final class TimelineWaveformGPUScenePresentationTests: XCTestCase {
         )
     }
 
+    func testDeferredDrawableAcquisitionReplaysLatestPinchGeometry() throws {
+        let source = try sourceText(
+            "Taption/UI/Release/TimelineWaveformGPUScene.swift"
+        )
+        XCTAssertTrue(
+            source.contains("private var latestPinchPresentation:"),
+            "a deferred drawable needs a retained transient pinch packet"
+        )
+        let pinchStart = try XCTUnwrap(
+            source.range(of: "    func applyTimelinePinchGeometry(")
+        )
+        let pinchEnd = try XCTUnwrap(
+            source.range(
+                of: "    func finishTimelinePinchGeometry(",
+                range: pinchStart.upperBound..<source.endIndex
+            )
+        )
+        let pinchBody = source[pinchStart.upperBound..<pinchEnd.lowerBound]
+        XCTAssertTrue(
+            pinchBody.contains("latestPinchPresentation = (scene: scene, packet: pinchPacket)"),
+            "each pinch callback must replace the deferred presentation packet"
+        )
+        let acquisitionStart = try XCTUnwrap(
+            source.range(of: "drawableAcquirer.acquire { [weak self] result in")
+        )
+        let acquisitionEnd = try XCTUnwrap(
+            source.range(
+                of: "        guard let commandBuffer = commandQueue.makeCommandBuffer()",
+                range: acquisitionStart.upperBound..<source.endIndex
+            )
+        )
+        let acquisitionBody = source[acquisitionStart.upperBound..<acquisitionEnd.lowerBound]
+        XCTAssertTrue(
+            acquisitionBody.contains("latestPresentationForDrawableAcquisition()"),
+            "off-main drawable completion must select the newest transient packet"
+        )
+        XCTAssertFalse(
+            acquisitionBody.contains("let latestScene = self.lastScene"),
+            "the committed packet freezes pinch geometry until release"
+        )
+    }
+
     func testEveryPostAcquisitionExitReturnsTheDrawableAndTimesTheWait() throws
     {
         let source = try sourceText(

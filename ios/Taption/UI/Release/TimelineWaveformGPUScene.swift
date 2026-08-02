@@ -1088,6 +1088,18 @@ final class TimelineWaveformGPUSceneUIView: UIView,
     private var pendingBufferGeneration: UInt64 = 0
     private var lastScene: TimelineSceneSnapshot?
     private var lastPacket: TimelinePresentationPacket?
+    /// The most recent geometry-only packet while two fingers remain down.
+    ///
+    /// `lastPacket` is deliberately the committed render-clock packet.  A
+    /// drawable can become available asynchronously after one or more pinch
+    /// callbacks, though, and replaying `lastPacket` there redraws the
+    /// pre-pinch width until release commits `zoomState`.  Keep the newest
+    /// transient packet separately so every deferred drawable submission uses
+    /// the geometry that was visible when the input callback returned.
+    private var latestPinchPresentation: (
+        scene: TimelineSceneSnapshot,
+        packet: TimelinePresentationPacket
+    )?
     private var isReady = false
     private var isReadinessSubmissionPending = false
     private var submittedFrameCount: UInt64 = 0
@@ -1319,6 +1331,7 @@ final class TimelineWaveformGPUSceneUIView: UIView,
     ) {
         if !isPinchActive {
             pinchBaseContentWidth = lastPacket?.contentWidth
+            latestPinchPresentation = nil
             restoreMetalForPinchIfNeeded()
         }
         isPinchActive = true
@@ -1367,14 +1380,13 @@ final class TimelineWaveformGPUSceneUIView: UIView,
             viewportWidth: packet.viewportWidth,
             isPlaying: packet.isPlaying
         )
-        render(
+        let pinchPacket = TimelinePresentationPacket(
+            generation: packet.generation,
             scene: scene,
-            packet: TimelinePresentationPacket(
-                generation: packet.generation,
-                scene: scene,
-                frameInput: frameInput
-            )
+            frameInput: frameInput
         )
+        latestPinchPresentation = (scene: scene, packet: pinchPacket)
+        render(scene: scene, packet: pinchPacket)
     }
 
     func finishTimelinePinchGeometry(
@@ -1389,6 +1401,7 @@ final class TimelineWaveformGPUSceneUIView: UIView,
 
     func resetTimelinePinchGeometry() {
         isPinchActive = false
+        latestPinchPresentation = nil
         pinchBaseContentWidth = nil
         activeScaleX = 1
         activeProjectFrame = -1
@@ -1515,6 +1528,13 @@ final class TimelineWaveformGPUSceneUIView: UIView,
     private func renderLastPresentation() {
         guard let lastScene, let lastPacket else { return }
         if isPinchActive {
+            if let latestPinchPresentation {
+                render(
+                    scene: latestPinchPresentation.scene,
+                    packet: latestPinchPresentation.packet
+                )
+                return
+            }
             applyTimelinePinchGeometry(
                 scaleX: activeScaleX,
                 projectFrame: activeProjectFrame >= 0
@@ -1524,6 +1544,19 @@ final class TimelineWaveformGPUSceneUIView: UIView,
         } else {
             present(scene: lastScene, packet: lastPacket)
         }
+    }
+
+    /// A drawable acquisition completes off the input callback.  During a
+    /// pinch its completion must render the most recent transient geometry,
+    /// not the last committed zoom packet; otherwise every coalesced sample
+    /// appears frozen until gesture release.
+    private func latestPresentationForDrawableAcquisition()
+        -> (scene: TimelineSceneSnapshot, packet: TimelinePresentationPacket)? {
+        if isPinchActive, let latestPinchPresentation {
+            return latestPinchPresentation
+        }
+        guard let lastScene, let lastPacket else { return nil }
+        return (scene: lastScene, packet: lastPacket)
     }
 
     /// Chooses the visible presentation owner before entering the Metal draw.
@@ -1742,8 +1775,9 @@ final class TimelineWaveformGPUSceneUIView: UIView,
         }
         if acquiredDrawable == nil, isDrawableAcquisitionPending {
             // Exactly one render-thread acquisition is allowed at a time. Its
-            // completion renders `lastPacket`, so every intervening input is
-            // coalesced without blocking or publishing a stale packet.
+            // completion selects the newest retained presentation, so every
+            // intervening input is coalesced without blocking or publishing a
+            // stale packet.
             telemetry.recordExit(.drawableAcquisitionPending)
             return
         }
@@ -1783,14 +1817,14 @@ final class TimelineWaveformGPUSceneUIView: UIView,
                     self.telemetry.recordExit(.drawableUnavailable)
                     return
                 }
-                guard let latestScene = self.lastScene,
-                      let latestPacket = self.lastPacket else {
+                guard let latestPresentation = self
+                    .latestPresentationForDrawableAcquisition() else {
                     self.telemetry.recordDrawableDiscarded()
                     return
                 }
                 self.render(
-                    scene: latestScene,
-                    packet: latestPacket,
+                    scene: latestPresentation.scene,
+                    packet: latestPresentation.packet,
                     acquiredDrawable: result
                 )
             }
