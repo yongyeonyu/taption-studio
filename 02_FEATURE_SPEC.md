@@ -3,7 +3,8 @@
 This document defines target feature boundaries and feature-centered
 development rules. It supplements, but does not replace,
 [AGENTS.md](AGENTS.md), [CODEMAP.md](docs/project_reference/CODEMAP.md), or the
-system boundaries in [01_ARCHITECTURE.md](01_ARCHITECTURE.md).
+UI-free engine contract in
+[API_CONTRACT.md](ios/Packages/TaptionCoreEngine/API_CONTRACT.md).
 
 ## Product Direction
 

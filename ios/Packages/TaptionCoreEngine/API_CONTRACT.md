@@ -37,3 +37,24 @@ without `@testable`. A public API change is incomplete until those tests and
 the package's own focused test suite pass. `WaveformPeakResult` is `@frozen` so
 its stored-value layout is stable for clients; adding stored properties requires
 a contract review and version bump.
+
+## Frozen XCFramework distribution
+
+The local Swift package source remains Taption's canonical app integration.
+`ios/Scripts/build_taption_core_engine_xcframework.sh` provides an explicit
+distribution artifact for a consumer that needs the frozen public contract; it
+does not alter `taption.xcodeproj` or silently replace the app's source-package
+dependency.
+
+Run the script with `--verify` to emit arm64 iOS device and simulator slices,
+library-evolution module interfaces, and a typecheck of
+`TaptionCoreEngineBinaryConsumer.swift` against each generated binary slice.
+The artifact records its contract version, `engine-v<version>` tag, and source
+revision in each framework's metadata. The contract tag must exist before a
+binary is emitted; the embedded source revision identifies the exact source
+that produced that artifact.
+
+Only the public surfaces listed above may be consumed from the binary. A new
+or incompatible public API requires a contract review, version/tag update, and
+a newly generated artifact. The binary contract version remains independent
+from the installable app version and build number.

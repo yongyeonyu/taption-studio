@@ -1,0 +1,20 @@
+import TaptionCoreEngine
+
+/// Compile-only external-client fixture for the frozen XCFramework contract.
+/// The build script typechecks this file against each framework slice, never
+/// the local package module or an `@testable` import.
+func verifyTaptionCoreEngineBinaryConsumer() {
+    let result = WaveformPeaks.downsample(
+        [-1, 0.5, 0.25, -0.75],
+        sampleRate: 4,
+        pointsPerSecond: 2,
+        duration: 1
+    )
+    _ = result.duration
+    _ = result.waveform
+    _ = WaveformPeaks.normalize(result.waveform)
+    _ = WaveformPeaks.displayDownsample(result.waveform, maxPoints: 1)
+    _ = WaveformPeakPersistenceCapPolicy.persistedPeakBytes(peakCount: 2)
+    _ = PlaybackRefreshRatePolicy.observerFPS(forSourceFPS: 29.97, displayFPS: 120)
+    _ = TaptionCoreEngineVersion.contractTag
+}

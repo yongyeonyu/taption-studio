@@ -80,6 +80,31 @@ struct TaptionArchitectureBoundaryTests {
         )
     }
 
+    @Test("binary distribution preserves the source package as the app integration")
+    func binaryDistributionBuildsFrozenPublicContractWithoutRewiringApp() throws {
+        let distributionScriptURL = Self.iosRootURL
+            .appendingPathComponent("Scripts/build_taption_core_engine_xcframework.sh")
+        let binaryConsumerURL = Self.iosRootURL
+            .appendingPathComponent(
+                "Packages/TaptionCoreEngine/Tests/TaptionCoreEngineBinaryConsumer/TaptionCoreEngineBinaryConsumer.swift"
+            )
+        let projectURL = Self.iosRootURL.appendingPathComponent("taption.xcodeproj/project.pbxproj")
+
+        let distributionScript = try String(contentsOf: distributionScriptURL, encoding: .utf8)
+        let binaryConsumer = try String(contentsOf: binaryConsumerURL, encoding: .utf8)
+        let project = try String(contentsOf: projectURL, encoding: .utf8)
+
+        #expect(distributionScript.contains("xcodebuild -create-xcframework"))
+        #expect(distributionScript.contains("arm64-apple-ios18.0"))
+        #expect(distributionScript.contains("arm64-apple-ios18.0-simulator"))
+        #expect(distributionScript.contains("-enable-library-evolution"))
+        #expect(distributionScript.contains("TaptionCoreEngineBinaryConsumer.swift"))
+        #expect(binaryConsumer.contains("import TaptionCoreEngine"))
+        #expect(!binaryConsumer.contains("@testable import TaptionCoreEngine"))
+        #expect(project.contains("relativePath = Packages/TaptionCoreEngine;"))
+        #expect(!project.contains("TaptionCoreEngine.xcframework"))
+    }
+
     private static var iosRootURL: URL {
         URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()

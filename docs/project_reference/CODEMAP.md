@@ -10,7 +10,9 @@ skills. Confirm every path or symbol with `rg` before editing.
 - Root UI: `ios/Taption/ContentView.swift`
 - Root model: `ios/Taption/UI/Release/ContentViewModel.swift`
 - UI-free engine: `ios/Taption/Core/Engine/` and
-  `ios/Packages/TaptionCoreEngine/Sources/TaptionCoreEngine/`
+  `ios/Packages/TaptionCoreEngine/Sources/TaptionCoreEngine/`; frozen external
+  distribution is owned by `ios/Scripts/build_taption_core_engine_xcframework.sh`
+  and `ios/Packages/TaptionCoreEngine/API_CONTRACT.md`.
 
 No file under either engine root may import UIKit, SwiftUI or AppKit.
 `TaptionEngineImportBoundaryTests`, the package tests and
@@ -24,6 +26,7 @@ No file under either engine root may import UIKit, SwiftUI or AppKit.
 | Media open/import | `ContentViewModel+Media*.swift`, `+Import.swift`, `+LoadedMediaSession.swift` | `ContentViewModelTests+Import`, media-open tests |
 | Project open/save | `ContentViewModel+*ProjectOpen.swift`, `+LocalProjectSave.swift`, `Core/Common/Project/` | project persistence/import tests |
 | Playback clock | `Core/Engine/Frame/PlaybackRefreshClock.swift` adapter, `Packages/TaptionCoreEngine/Playback/`, `VideoPlaybackUXController.swift`, `ContentViewModel+Playback*.swift` | `PlaybackRefreshClockTests`, `VideoPlaybackUXControllerTests`, `TaptionCoreEngineTests` |
+| Frozen engine binary | `Scripts/build_taption_core_engine_xcframework.sh`, `Packages/TaptionCoreEngine/API_CONTRACT.md` | public package tests, `TaptionCoreEngineBinaryConsumer.swift` typecheck, `TaptionArchitectureBoundaryTests` |
 | Timeline rendering | `TimelineViewportCanvas.swift`, `TimelineTrackHostView.swift`, `TimelineScenePresentation.swift` | render-surface and viewport tests |
 | Waveform/VAD presentation | `ContentViewModel+Waveform*.swift`, `Core/Engine/Waveform/`, `Packages/TaptionCoreEngine/`, `WaveformAsyncLoader.swift` | waveform/VAD owner tests and `TaptionCoreEngineTests` |
 | Subtitle/clip gesture | `UX/Release/SubtitleFrameTrackGestureManager*.swift`, `SubtitleBoundary*.swift`, `NLEClipTrimStagedInteractionPolicy.swift` | gesture, boundary and clip-trim tests |
