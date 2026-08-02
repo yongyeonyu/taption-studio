@@ -1,5 +1,6 @@
 import CoreMedia
 import Foundation
+import TaptionCoreEngine
 
 /// Engine boundary seam for the one platform value this clock cannot compute:
 /// the device's maximum display refresh rate. `Core/Engine` never links UIKit,
@@ -10,10 +11,12 @@ protocol PlaybackDisplayRefreshRateSource {
 }
 
 enum PlaybackRefreshClock {
-    static let fallbackDisplayFPS = 60
-    static let minimumDisplayFPS = 30
-    static let preferredMinimumDisplayFPS = 80
-    static let maximumDisplayFPS = 240
+    // Source-compatible app adapter. The package owns the UI-free cadence
+    // arithmetic; this layer retains the platform reader and CMTime bridge.
+    static let fallbackDisplayFPS = TaptionCoreEngine.PlaybackRefreshRatePolicy.fallbackDisplayFPS
+    static let minimumDisplayFPS = TaptionCoreEngine.PlaybackRefreshRatePolicy.minimumDisplayFPS
+    static let preferredMinimumDisplayFPS = TaptionCoreEngine.PlaybackRefreshRatePolicy.preferredMinimumDisplayFPS
+    static let maximumDisplayFPS = TaptionCoreEngine.PlaybackRefreshRatePolicy.maximumDisplayFPS
 
     /// Resolves through the UI-layer platform source. Deliberately a plain
     /// lookup rather than an install-on-launch registry: no call ordering can
@@ -37,15 +40,13 @@ enum PlaybackRefreshClock {
     }
 
     static func normalizedDisplayFPS(_ fps: Int) -> Int {
-        guard fps > 0 else {
-            return fallbackDisplayFPS
-        }
-        return min(maximumDisplayFPS, max(minimumDisplayFPS, fps))
+        TaptionCoreEngine.PlaybackRefreshRatePolicy.normalizedDisplayFPS(fps)
     }
 
     static func preferredFrameRateMinimum(forDisplayFPS displayFPS: Int) -> Int {
-        let normalized = normalizedDisplayFPS(displayFPS)
-        return min(preferredMinimumDisplayFPS, normalized)
+        TaptionCoreEngine.PlaybackRefreshRatePolicy.preferredFrameRateMinimum(
+            forDisplayFPS: displayFPS
+        )
     }
 
     static func observerInterval(forDisplayFPS displayFPS: Int = supportedDisplayFPS()) -> CMTime {
@@ -62,24 +63,18 @@ enum PlaybackRefreshClock {
     }
 
     static func observerFPS(forDisplayFPS displayFPS: Int = supportedDisplayFPS()) -> Int {
-        normalizedDisplayFPS(displayFPS)
+        TaptionCoreEngine.PlaybackRefreshRatePolicy.observerFPS(
+            forDisplayFPS: displayFPS
+        )
     }
 
     static func observerFPS(
         forSourceFPS sourceFPS: Double?,
         displayFPS: Int = supportedDisplayFPS()
     ) -> Int {
-        // The periodic time observer only feeds throttled model bookkeeping —
-        // the smooth playhead runs off a separate vsync clock. Honor the source
-        // FPS so a 24/30/60 fps clip does not wake this observer at the full
-        // 120/240 Hz display cadence: ~2x the source rate keeps sample timing
-        // tight while cutting wakeups on high-refresh displays. Fall back to the
-        // display cadence only when the source rate is unknown/non-positive.
-        let displayObserverFPS = observerFPS(forDisplayFPS: displayFPS)
-        guard let sourceFPS, sourceFPS > 0 else {
-            return displayObserverFPS
-        }
-        let sourceCap = max(24, Int(ceil(2.0 * sourceFPS)))
-        return min(displayObserverFPS, sourceCap)
+        TaptionCoreEngine.PlaybackRefreshRatePolicy.observerFPS(
+            forSourceFPS: sourceFPS,
+            displayFPS: displayFPS
+        )
     }
 }

@@ -40,7 +40,7 @@ struct TaptionEngineImportBoundaryTests {
         #expect(violations.isEmpty, "Engine imports a UI framework: \(violations.joined(separator: ", "))")
     }
 
-    @Test func localCoreEnginePackageOwnsTheWaveformPeakKernel() throws {
+    @Test func localCoreEnginePackageOwnsWaveformAndPlaybackKernels() throws {
         let manifest = try String(
             contentsOf: Self.coreEnginePackageRootURL.appendingPathComponent("Package.swift"),
             encoding: .utf8
@@ -57,9 +57,19 @@ struct TaptionEngineImportBoundaryTests {
                 ),
             encoding: .utf8
         )
+        let playbackKernel = try String(
+            contentsOf: Self.coreEnginePackageRootURL
+                .appendingPathComponent(
+                    "Sources/TaptionCoreEngine/Playback/PlaybackRefreshRatePolicy.swift"
+                ),
+            encoding: .utf8
+        )
         let bridge = try Self.sourceFile("Taption/Core/Engine/Waveform/WaveformPeaks.swift")
         let persistenceBridge = try Self.sourceFile(
             "Taption/Core/Engine/Waveform/WaveformPeakPersistenceCapPolicy.swift"
+        )
+        let playbackBridge = try Self.sourceFile(
+            "Taption/Core/Engine/Frame/PlaybackRefreshClock.swift"
         )
 
         #expect(manifest.contains("name: \"TaptionCoreEngine\""))
@@ -67,6 +77,7 @@ struct TaptionEngineImportBoundaryTests {
         for token in Self.forbiddenImportTokens {
             #expect(!kernel.contains(token), "Package kernel imports a UI framework: \(token)")
             #expect(!persistenceKernel.contains(token), "Package kernel imports a UI framework: \(token)")
+            #expect(!playbackKernel.contains(token), "Package kernel imports a UI framework: \(token)")
         }
         #expect(bridge.contains("import TaptionCoreEngine"))
         #expect(bridge.contains("TaptionCoreEngine.WaveformPeaks.downsample"))
@@ -77,6 +88,10 @@ struct TaptionEngineImportBoundaryTests {
                 "TaptionCoreEngine.WaveformPeakPersistenceCapPolicy.persistedPeakBytes"
             )
         )
+        #expect(playbackBridge.contains("import TaptionCoreEngine"))
+        #expect(playbackBridge.contains("PlaybackRefreshRatePolicy.normalizedDisplayFPS"))
+        #expect(playbackBridge.contains("PlaybackRefreshRatePolicy.preferredFrameRateMinimum"))
+        #expect(playbackBridge.contains("PlaybackRefreshRatePolicy.observerFPS"))
     }
 
     @Test func engineFolderIsTheOnlyDeclarationSiteForItsAnchorTypes() throws {

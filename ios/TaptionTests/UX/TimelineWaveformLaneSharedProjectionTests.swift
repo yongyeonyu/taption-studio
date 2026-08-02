@@ -119,6 +119,33 @@ struct TimelineWaveformLaneSharedProjectionTests {
         )
     }
 
+    @Test func waveformHandoffKeepsColumnOpacityIndependentOfRendererAndPeak() throws {
+        for whiteModeEnabled in [false, true] {
+            let alphaCurve = TimelineWaveformVisualStylePolicy.metalAlphaCurve(
+                whiteModeEnabled: whiteModeEnabled
+            )
+            #expect(alphaCurve[0] == Float(
+                TimelineWaveformVisualStylePolicy.opacity(
+                    isPlayheadClip: false,
+                    whiteModeEnabled: whiteModeEnabled
+                )
+            ))
+            #expect(alphaCurve[1] == 0)
+            #expect(alphaCurve[2] == Float(
+                TimelineWaveformVisualStylePolicy.opacity(
+                    isPlayheadClip: true,
+                    whiteModeEnabled: whiteModeEnabled
+                )
+            ))
+            #expect(alphaCurve[3] == 0)
+        }
+
+        let canvas = try sourceText("Taption/UI/Release/DetailedWaveformView.swift")
+        let gpu = try sourceText("Taption/UI/Release/TimelineWaveformGPUScene.swift")
+        #expect(canvas.contains("TimelineWaveformVisualStylePolicy.opacity("))
+        #expect(gpu.contains("TimelineWaveformVisualStylePolicy.metalAlphaCurve("))
+    }
+
     // MARK: - One projection across every lane
 
     /// One published offset, every lane. The clip lane's adoption is already

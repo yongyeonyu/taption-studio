@@ -5,6 +5,13 @@ struct KeyboardRetentionResponderView: UIViewRepresentable {
     @ObservedObject var controller: EditorTextInputNavigationController
     @Environment(\.suppressesSoftwareKeyboardForHardwareKeyboard)
     private var suppressesSoftwareKeyboard
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+
+    private var softwareKeyboardAppearance: UIKeyboardAppearance {
+        editorInterfaceSettings.palette.usesDarkSoftwareKeyboardAppearance
+            ? .dark
+            : .light
+    }
 
     func makeCoordinator() -> Coordinator {
         Coordinator()
@@ -15,6 +22,7 @@ struct KeyboardRetentionResponderView: UIViewRepresentable {
         let textField = KeyboardRetentionUITextField()
         configureDiagnostics(on: textField)
         textField.suppressesSoftwareKeyboard = suppressesSoftwareKeyboard
+        textField.keyboardAppearance = softwareKeyboardAppearance
         controller.registerKeyboardRetentionTextField(textField)
         textField.onInsertedText = { [weak controller] text in
             controller?.handleKeyboardRetentionTextInput(text)
@@ -47,6 +55,12 @@ struct KeyboardRetentionResponderView: UIViewRepresentable {
         let _ = logKeyboardLifecycleFunction()
         configureDiagnostics(on: uiView)
         uiView.suppressesSoftwareKeyboard = suppressesSoftwareKeyboard
+        if uiView.keyboardAppearance != softwareKeyboardAppearance {
+            uiView.keyboardAppearance = softwareKeyboardAppearance
+            if uiView.isFirstResponder && !suppressesSoftwareKeyboard {
+                uiView.reloadInputViews()
+            }
+        }
         controller.registerKeyboardRetentionTextField(uiView)
         uiView.onInsertedText = { [weak controller] text in
             controller?.handleKeyboardRetentionTextInput(text)

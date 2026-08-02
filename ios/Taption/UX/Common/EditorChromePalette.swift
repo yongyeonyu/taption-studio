@@ -919,6 +919,16 @@ struct EditorChromePalette {
         hasSplitControlAppearance ? !usesDarkControlAppearance : isWhiteModeEnabled
     }
 
+    /// UIKit keyboards do not inherit SwiftUI's surface colors. Keep their
+    /// appearance on the same contract as the editor: dark editors get the
+    /// dark keyboard, white editors get the light keyboard, and split themes
+    /// follow the touch-widget surface the user is actively manipulating.
+    var usesDarkSoftwareKeyboardAppearance: Bool {
+        hasSplitControlAppearance
+            ? usesDarkControlAppearance
+            : !isWhiteModeEnabled
+    }
+
     var bottomMenuBackground: Color {
         hasSplitControlAppearance ? touchWidgetBase : panelBackground
     }

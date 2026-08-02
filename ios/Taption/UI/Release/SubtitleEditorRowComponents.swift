@@ -1041,6 +1041,37 @@ struct SubtitleEditorRowWarningPopover: View {
         let localizedMessages = warningDetails.map {
             appUILocalization.text($0.source, replacements: $0.replacements)
         }
+        ViewThatFits(in: .horizontal) {
+            warningContent(
+                messageFontSize: messageFontSize,
+                localizedMessages: localizedMessages,
+                hugsTextWidth: true
+            )
+            warningContent(
+                messageFontSize: messageFontSize,
+                localizedMessages: localizedMessages,
+                hugsTextWidth: false
+            )
+        }
+        .frame(
+            maxWidth: SubtitleEditorRowWarningPresentation.maximumPopoverWidth,
+            alignment: frameAlignment
+        )
+        .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
+        .presentationBackground(Color.clear)
+        .accessibilityElement(children: .combine)
+        .accessibilityValue(localizedMessages.joined(separator: " "))
+        .accessibilityIdentifier("popover.subtitle_warning")
+    }
+
+    /// Short warning cards must only occupy their text width. `ViewThatFits`
+    /// selects this candidate while it fits the ceiling; a long localized
+    /// reason selects the second candidate and wraps within that same ceiling.
+    private func warningContent(
+        messageFontSize: CGFloat,
+        localizedMessages: [String],
+        hugsTextWidth: Bool
+    ) -> some View {
         VStack(alignment: stackAlignment, spacing: 8) {
             // Right-aligned rows put the icon after the title so the group
             // still terminates on the trailing edge.
@@ -1055,6 +1086,7 @@ struct SubtitleEditorRowWarningPopover: View {
                 Image(systemName: "exclamationmark.triangle.fill")
                     .foregroundStyle(accent)
             }
+            .fixedSize(horizontal: hugsTextWidth, vertical: true)
 
             Text(appUILocalization.text(
                 severity == .critical
@@ -1064,8 +1096,7 @@ struct SubtitleEditorRowWarningPopover: View {
                 .font(.system(size: messageFontSize, weight: .semibold))
                 .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
                 .multilineTextAlignment(textAlignment)
-                .frame(maxWidth: .infinity, alignment: frameAlignment)
-                .fixedSize(horizontal: false, vertical: true)
+                .fixedSize(horizontal: hugsTextWidth, vertical: true)
 
             // The reason list is the part that can grow. The owner allows a
             // tall popup but it must stay on one screen, so the list is
@@ -1082,11 +1113,10 @@ struct SubtitleEditorRowWarningPopover: View {
                             .font(.system(size: messageFontSize, weight: .regular))
                             .foregroundStyle(editorInterfaceSettings.palette.primaryText)
                             .multilineTextAlignment(textAlignment)
-                            .frame(maxWidth: .infinity, alignment: frameAlignment)
-                            .fixedSize(horizontal: false, vertical: true)
+                            .fixedSize(horizontal: hugsTextWidth, vertical: true)
                     }
                 }
-                .frame(maxWidth: .infinity, alignment: frameAlignment)
+                .fixedSize(horizontal: hugsTextWidth, vertical: true)
             }
             .scrollBounceBehavior(.basedOnSize)
             .frame(
@@ -1097,15 +1127,7 @@ struct SubtitleEditorRowWarningPopover: View {
             )
         }
         .padding(12)
-        .frame(
-            width: SubtitleEditorRowWarningPresentation.popoverWidth,
-            alignment: frameAlignment
-        )
-        .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
-        .presentationBackground(Color.clear)
-        .accessibilityElement(children: .combine)
-        .accessibilityValue(localizedMessages.joined(separator: " "))
-        .accessibilityIdentifier("popover.subtitle_warning")
+        .fixedSize(horizontal: hugsTextWidth, vertical: true)
     }
 }
 

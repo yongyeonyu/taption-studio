@@ -24,26 +24,14 @@ struct SubtitleEditorMarkerPreviewPopupView: View {
     @Environment(\.appUILocalization) private var appUILocalization
 
     var body: some View {
-        ScrollView(.vertical, showsIndicators: true) {
-            VStack(alignment: .leading, spacing: 4) {
-                if let marker {
-                    ForEach(Array(markerLines(for: marker).enumerated()), id: \.offset) { _, line in
-                        fieldLine(
-                            systemImage: line.systemImage,
-                            value: line.value,
-                            tint: settings.palette.markerFlagAccent(for: marker.contentKind)
-                        )
-                    }
-                }
-                ForEach(Array(warningDetails.enumerated()), id: \.offset) { _, detail in
-                    diagnosticLine(detail)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
+        ViewThatFits(in: .horizontal) {
+            previewContent(hugsTextWidth: true)
+            previewContent(hugsTextWidth: false)
         }
-        .padding(.horizontal, 6)
-        .padding(.vertical, 3)
-        .frame(width: SubtitleEditorMarkerPreviewPopupPolicy.popupWidth, alignment: .leading)
+        .frame(
+            maxWidth: SubtitleEditorMarkerPreviewPopupPolicy.maximumPopupWidth,
+            alignment: .leading
+        )
         .frame(maxHeight: maximumContentHeight, alignment: .topLeading)
         .background(settings.palette.warningPreviewDimmedBackground)
         .clipShape(
@@ -67,6 +55,33 @@ struct SubtitleEditorMarkerPreviewPopupView: View {
         }
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("popup.subtitle_editor_marker_preview")
+    }
+
+    /// Try the intrinsic text width first. Long diagnostics fall through to a
+    /// constrained second candidate, where Text wraps at the policy ceiling
+    /// instead of forcing the otherwise compact preview to a fixed width.
+    private func previewContent(hugsTextWidth: Bool) -> some View {
+        ScrollView(.vertical, showsIndicators: true) {
+            VStack(alignment: .leading, spacing: 4) {
+                if let marker {
+                    ForEach(Array(markerLines(for: marker).enumerated()), id: \.offset) { _, line in
+                        fieldLine(
+                            systemImage: line.systemImage,
+                            value: line.value,
+                            tint: settings.palette.markerFlagAccent(for: marker.contentKind),
+                            hugsTextWidth: hugsTextWidth
+                        )
+                    }
+                }
+                ForEach(Array(warningDetails.enumerated()), id: \.offset) { _, detail in
+                    diagnosticLine(detail, hugsTextWidth: hugsTextWidth)
+                }
+            }
+            .fixedSize(horizontal: hugsTextWidth, vertical: true)
+        }
+        .padding(.horizontal, 6)
+        .padding(.vertical, 3)
+        .fixedSize(horizontal: hugsTextWidth, vertical: false)
     }
 
     /// Compact preview beside the owning subtitle row. When marker data is empty,
@@ -105,7 +120,12 @@ struct SubtitleEditorMarkerPreviewPopupView: View {
         return lines
     }
 
-    private func fieldLine(systemImage: String, value: String, tint: Color) -> some View {
+    private func fieldLine(
+        systemImage: String,
+        value: String,
+        tint: Color,
+        hugsTextWidth: Bool
+    ) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 4) {
             Image(systemName: systemImage)
                 .font(.system(size: 9, weight: .semibold))
@@ -115,11 +135,14 @@ struct SubtitleEditorMarkerPreviewPopupView: View {
                 .font(.system(size: 10, weight: .medium))
                 .foregroundStyle(settings.palette.primaryText)
                 .lineLimit(nil)
-                .frame(maxWidth: .infinity, alignment: .leading)
+                .fixedSize(horizontal: hugsTextWidth, vertical: true)
         }
     }
 
-    private func diagnosticLine(_ detail: SubtitleWarningDetail) -> some View {
+    private func diagnosticLine(
+        _ detail: SubtitleWarningDetail,
+        hugsTextWidth: Bool
+    ) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 4) {
             Image(systemName: "exclamationmark.triangle.fill")
                 .font(.system(size: 9, weight: .bold))
@@ -138,7 +161,7 @@ struct SubtitleEditorMarkerPreviewPopupView: View {
             .font(.system(size: 10, weight: .medium))
             .foregroundStyle(settings.palette.primaryText)
             .lineLimit(nil)
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .fixedSize(horizontal: hugsTextWidth, vertical: true)
         }
     }
 

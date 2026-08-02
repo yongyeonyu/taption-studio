@@ -1442,11 +1442,15 @@ struct SubtitleEditorPanelView: View {
                     }
                 }
             )
-            .offset(
-                x: SubtitleEditorMarkerPreviewPopupPolicy.popupWidth
-                    + SubtitleEditorMarkerPreviewPopupPolicy.outerMargin,
-                y: max(0, topOffset)
-            )
+            // The popup's trailing alignment guide is deliberately one point
+            // before its leading edge. The panel aligns that guide to its
+            // trailing edge, so a content-sized card still hugs the panel
+            // without relying on a stale fixed popup width.
+            .alignmentGuide(.trailing) { dimensions in
+                dimensions[.leading]
+                    - SubtitleEditorMarkerPreviewPopupPolicy.outerMargin
+            }
+            .offset(y: max(0, topOffset))
             .allowsHitTesting(true)
             .zIndex(58)
         }

@@ -7,8 +7,9 @@ struct SubtitleEditorRowColorPolicyTests {
     @Test func rowWarningStaysCompactImmediatelyBeforeDeleteControl() {
         #expect(SubtitleEditorRowWarningPresentation.iconPointSize == 9)
         #expect(SubtitleEditorRowWarningPresentation.reservedWidth == 14)
-        // Owner (07-29) 2: the detailed reason copy needs a longer line.
-        #expect(SubtitleEditorRowWarningPresentation.popoverWidth == 340)
+        // Long diagnostics may wrap, but short messages keep their natural
+        // text width rather than opening an empty fixed-size popover.
+        #expect(SubtitleEditorRowWarningPresentation.maximumPopoverWidth == 340)
     }
 
     @Test func overlapWarningUsesCriticalPresentation() {

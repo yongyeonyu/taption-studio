@@ -125,16 +125,45 @@ struct SubtitlePopupOwner0729Tests {
         let preview = try Self.source("Taption/UI/Release/SubtitleEditorMarkerPreviewPopupView.swift")
         let panel = try Self.source("Taption/UI/Release/SubtitleEditorPanelView.swift")
         let palette = try Self.source("Taption/UX/Common/EditorChromePalette.swift")
+        let policy = try Self.source(
+            "Taption/Core/Engine/Policy/SubtitleEditorRowPresentationPolicy.swift"
+        )
+        let warningPopover = try Self.source(
+            "Taption/UI/Release/SubtitleEditorRowComponents.swift"
+        )
+        let warningPopoverBody = try #require(
+            warningPopover.components(
+                separatedBy: "struct SubtitleEditorRowWarningPopover: View"
+            ).last?.components(
+                separatedBy: "private struct SubtitleEditorCircularDeleteButton"
+            ).first
+        )
 
         #expect(preview.contains("ScrollView(.vertical, showsIndicators: true)"))
         #expect(preview.contains(".lineLimit(nil)"))
+        #expect(preview.contains("maximumPopupWidth"))
+        #expect(!preview.contains(".frame(width: SubtitleEditorMarkerPreviewPopupPolicy"))
         #expect(preview.contains(".frame(maxHeight: maximumContentHeight"))
         #expect(preview.contains("warningPreviewDimmedBackground"))
         #expect(panel.contains("maximumContentHeight: max("))
         #expect(panel.contains("scrollViewportHeight"))
+        #expect(panel.contains(".alignmentGuide(.trailing)"))
+        #expect(!panel.contains("SubtitleEditorMarkerPreviewPopupPolicy.popupWidth"))
         #expect(panel.contains("y: max(0, topOffset)"))
         #expect(palette.contains("var warningPreviewDimmedBackground"))
         #expect(palette.contains("popupBackground.opacity(0.70)"))
+        #expect(!policy.contains("fieldLabel("))
+        #expect(!policy.contains("fieldLabelColumnWidth"))
+        #expect(
+            warningPopoverBody.contains(
+                "maxWidth: SubtitleEditorRowWarningPresentation.maximumPopoverWidth"
+            )
+        )
+        #expect(
+            !warningPopoverBody.contains(
+                "width: SubtitleEditorRowWarningPresentation.maximumPopoverWidth"
+            )
+        )
     }
 
     @Test

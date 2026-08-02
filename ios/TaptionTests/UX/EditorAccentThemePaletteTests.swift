@@ -149,6 +149,23 @@ struct EditorAccentThemePaletteTests {
         }
     }
 
+    @Test func softwareKeyboardFollowsTheEditorOrTouchWidgetAppearance() {
+        for theme in EditorAccentTheme.allCases {
+            let palette = EditorInterfaceSettings().updatingAccentTheme(theme).palette
+            if palette.hasSplitControlAppearance {
+                #expect(
+                    palette.usesDarkSoftwareKeyboardAppearance
+                        == palette.usesDarkControlAppearance
+                )
+            } else {
+                #expect(
+                    palette.usesDarkSoftwareKeyboardAppearance
+                        == !palette.isWhiteModeEnabled
+                )
+            }
+        }
+    }
+
     @Test func splitThemesHaveThreePalettesInEachUpperLowerPolarity() {
         let lightUpper = EditorAccentTheme.splitThemes.filter(\.prefersLightAppearance)
         let darkUpper = EditorAccentTheme.splitThemes.filter { !$0.prefersLightAppearance }
@@ -167,7 +184,7 @@ struct EditorAccentThemePaletteTests {
         }
     }
 
-    @Test func requestedTimelineRolesFollowEveryTheme() {
+    @Test func requestedTimelineRolesKeepHandlesThemedAndWaveformsStable() {
         let handleSignatures = EditorAccentTheme.allCases.map { theme in
             let colors = theme.boundaryHandleColors
             return [
@@ -187,7 +204,11 @@ struct EditorAccentThemePaletteTests {
         }
 
         #expect(Set(handleSignatures).count == EditorAccentTheme.allCases.count)
-        #expect(Set(waveformSignatures).count == EditorAccentTheme.allCases.count)
+        // The waveform intentionally preserves one blue contrast family in
+        // dark and light modes. That keeps its retained Canvas and Metal
+        // renderer visually identical while the editor accent still themes
+        // every segment handle.
+        #expect(Set(waveformSignatures).count == 2)
     }
 
     @Test func codableRoundTripPreservesAccentTheme() throws {

@@ -69,13 +69,16 @@ assembler/orchestrator rather than the owner of all runtime state.
 
 - Extract the stable UI-free engine into a local Swift Package
   (`TaptionCoreEngine`).
-- The first extracted surface is the waveform peak kernel at
-  `ios/Packages/TaptionCoreEngine`. It owns peak reduction, normalization,
-  display downsampling and persistence-cap calculations; extraction, caching,
-  logging and presentation remain with their current feature owners.
-- `Core/Engine/Waveform/WaveformPeaks.swift` is a temporary source-compatible
-  adapter to that package. New package work must stay UI-free and move only in
-  the declared migration order.
+- The first extracted surfaces are the waveform peak kernel and playback
+  refresh-rate policy at `ios/Packages/TaptionCoreEngine`. The package owns
+  peak reduction, normalization, display downsampling, persistence-cap and
+  refresh-cadence calculations; extraction, caching, logging, AVPlayer,
+  platform display reads, CoreMedia time values, and presentation remain with
+  their current feature owners.
+- `Core/Engine/Waveform/WaveformPeaks.swift` and
+  `Core/Engine/Frame/PlaybackRefreshClock.swift` are temporary
+  source-compatible adapters to that package. New package work must stay
+  UI-free and move only in the declared migration order.
 
 ### Phase 2
 

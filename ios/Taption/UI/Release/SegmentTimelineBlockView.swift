@@ -349,9 +349,14 @@ struct SegmentTimelineBlockView: View, Equatable {
                 // every affected segment. Keep this transparent SwiftUI body
                 // mounted so hit-testing and any active text-input identity do
                 // not churn while A/B/C are rearranged.
-                .opacity(suppressesCanonicalPixels ? 0 : 1)
                 .simultaneousGesture(segmentBodyGesture, including: isTextEditing ? .none : .all)
                 .overlay(segmentChromeOverlay)
+                // `segmentChromeOverlay` carries the canonical boundary
+                // strokes and arrows. It must be hidden with the body while a
+                // retained reorder packet owns this segment's replacement
+                // pixels; applying opacity before the overlay left the source
+                // border visible underneath the moving replacement.
+                .opacity(suppressesCanonicalPixels ? 0 : 1)
                 .contentShape(Rectangle())
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel(

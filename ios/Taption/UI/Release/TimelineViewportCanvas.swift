@@ -1159,6 +1159,17 @@ struct TimelineViewportCanvas<Content: View>: View {
         @ViewBuilder content: @escaping (TimelineViewportLayout, CGSize) -> Content
     ) {
         self.videoState = videoState
+        // The retained subtitle/clip/waveform hosts are materialized during
+        // this first body evaluation. Seed both local anchors now instead of
+        // waiting for `onAppear`, otherwise a keyboard-driven remount briefly
+        // builds the subtitle lane at frame 0 while the sibling retained lanes
+        // already use the committed project frame.
+        self._localPlayheadFrame = State(
+            initialValue: Double(videoState.currentFrame)
+        )
+        self._contentWindowRefreshAnchorFrame = State(
+            initialValue: videoState.currentFrame
+        )
         self.totalFrames = max(totalFrames ?? videoState.totalFrames, 1)
         self._zoomState = zoomState
         self._viewportState = viewportState

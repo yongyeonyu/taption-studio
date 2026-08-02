@@ -28,6 +28,41 @@ nonisolated enum TimelineWaveformGPUScenePolicy {
     }()
 }
 
+/// One color-opacity contract for both the retained Canvas used during an
+/// interaction and the Metal surface shown after it settles. The previous
+/// peak-dependent alpha curves sampled different LOD columns on those two
+/// surfaces, which made the waveform flash brighter while dragging and darker
+/// on release even though the project frame was unchanged.
+nonisolated enum TimelineWaveformVisualStylePolicy {
+    static func opacity(
+        isPlayheadClip: Bool,
+        whiteModeEnabled: Bool
+    ) -> Double {
+        switch (isPlayheadClip, whiteModeEnabled) {
+        case (true, true):
+            0.60
+        case (false, true):
+            0.54
+        case (true, false):
+            0.68
+        case (false, false):
+            0.62
+        }
+    }
+
+    /// Shader lanes are `(inactive base, inactive peak, active base, active
+    /// peak)`. Zero peak coefficients guarantee that renderer/LOD handoff
+    /// never changes a waveform column's apparent color.
+    static func metalAlphaCurve(whiteModeEnabled: Bool) -> SIMD4<Float> {
+        SIMD4<Float>(
+            Float(opacity(isPlayheadClip: false, whiteModeEnabled: whiteModeEnabled)),
+            0,
+            Float(opacity(isPlayheadClip: true, whiteModeEnabled: whiteModeEnabled)),
+            0
+        )
+    }
+}
+
 /// Presentation contract for the retained Metal waveform layer.
 ///
 /// `AISS_METAL_PRESENT_MODE` selects the contract at launch so both candidates
@@ -1886,9 +1921,9 @@ final class TimelineWaveformGPUSceneUIView: UIView,
             inactiveColor:
                 configuration.inactiveWaveformColor.metalRGBA,
             activeColor: configuration.activeWaveformColor.metalRGBA,
-            alphaCurve: configuration.whiteModeEnabled
-                ? SIMD4<Float>(0.42, 0.26, 0.50, 0.24)
-                : SIMD4<Float>(0.38, 0.48, 0.54, 0.32),
+            alphaCurve: TimelineWaveformVisualStylePolicy.metalAlphaCurve(
+                whiteModeEnabled: configuration.whiteModeEnabled
+            ),
             drawRange: SIMD4<UInt32>(
                 UInt32(clamping: drawPlan.firstPeakIndex),
                 UInt32(clamping: drawPlan.decimation),

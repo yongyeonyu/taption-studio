@@ -23,7 +23,7 @@ No file under either engine root may import UIKit, SwiftUI or AppKit.
 | User-visible copy | `Language/screens/*.json`, `build_localization.py`, `AppUILocalization.swift` | localization check, `AppUIStringsTests` |
 | Media open/import | `ContentViewModel+Media*.swift`, `+Import.swift`, `+LoadedMediaSession.swift` | `ContentViewModelTests+Import`, media-open tests |
 | Project open/save | `ContentViewModel+*ProjectOpen.swift`, `+LocalProjectSave.swift`, `Core/Common/Project/` | project persistence/import tests |
-| Playback clock | `PlaybackRefreshClock.swift`, `VideoPlaybackUXController.swift`, `ContentViewModel+Playback*.swift` | `PlaybackRefreshClockTests`, `VideoPlaybackUXControllerTests` |
+| Playback clock | `Core/Engine/Frame/PlaybackRefreshClock.swift` adapter, `Packages/TaptionCoreEngine/Playback/`, `VideoPlaybackUXController.swift`, `ContentViewModel+Playback*.swift` | `PlaybackRefreshClockTests`, `VideoPlaybackUXControllerTests`, `TaptionCoreEngineTests` |
 | Timeline rendering | `TimelineViewportCanvas.swift`, `TimelineTrackHostView.swift`, `TimelineScenePresentation.swift` | render-surface and viewport tests |
 | Waveform/VAD presentation | `ContentViewModel+Waveform*.swift`, `Core/Engine/Waveform/`, `Packages/TaptionCoreEngine/`, `WaveformAsyncLoader.swift` | waveform/VAD owner tests and `TaptionCoreEngineTests` |
 | Subtitle/clip gesture | `UX/Release/SubtitleFrameTrackGestureManager*.swift`, `SubtitleBoundary*.swift`, `NLEClipTrimStagedInteractionPolicy.swift` | gesture, boundary and clip-trim tests |

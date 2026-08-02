@@ -795,6 +795,28 @@ struct TimelineZoomStateTests {
         #expect(startWindow.refillSide(forVisibleFrameRange: 0...100) == .none)
     }
 
+    @Test func viewportSeedsTheFirstRetainedMaterializationAtTheCommittedFrame() throws {
+        let iosRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let source = try String(
+            contentsOf: iosRoot.appendingPathComponent(
+                "Taption/UI/Release/TimelineViewportCanvas.swift"
+            ),
+            encoding: .utf8
+        )
+        let initializer = try #require(
+            source.range(of: "init(\n        videoState: VideoPresentationState,")
+        )
+        let initializerBody = source[initializer.lowerBound...].prefix(7_000)
+
+        #expect(initializerBody.contains("self._localPlayheadFrame = State("))
+        #expect(initializerBody.contains("initialValue: Double(videoState.currentFrame)"))
+        #expect(initializerBody.contains("self._contentWindowRefreshAnchorFrame = State("))
+        #expect(initializerBody.contains("initialValue: videoState.currentFrame"))
+    }
+
     @Test func cancelPinchSettlesInteractionFlagWithoutChangingScale() {
         var state = TimelineZoomState()
         state.zoomToScale(3)

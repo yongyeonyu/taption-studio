@@ -8,9 +8,9 @@ nonisolated enum SubtitleEditorRowWarningPresentation {
 
     static let iconPointSize: CGFloat = 9
     static let reservedWidth: CGFloat = 14
-    /// Owner (07-29) 2: the detailed "why" copy needs a longer line than the
-    /// old one-liner list before it wraps into an unreadable column.
-    static let popoverWidth: CGFloat = 340
+    /// Long localized diagnostics wrap at this ceiling; short messages keep
+    /// their natural width instead of opening a mostly empty fixed-size card.
+    static let maximumPopoverWidth: CGFloat = 340
 
     @MainActor
     static func messageFontSize(for settings: EditorInterfaceSettings) -> CGFloat {

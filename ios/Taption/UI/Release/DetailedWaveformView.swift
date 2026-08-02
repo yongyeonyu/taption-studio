@@ -231,21 +231,17 @@ struct DetailedWaveformView: View {
     }
 
     private func waveformColumnColor(
-        peak: CGFloat,
+        peak _: CGFloat,
         isPlayheadClip: Bool
     ) -> Color {
-        if isPlayheadClip {
-            return editorInterfaceSettings.palette.waveformAccent.opacity(
-                editorInterfaceSettings.whiteModeEnabled
-                    ? (0.50 + 0.24 * Double(peak))
-                    : (0.54 + 0.32 * Double(peak))
-            )
-        }
-        return editorInterfaceSettings.palette.inactiveWaveformAccent.opacity(
-            editorInterfaceSettings.whiteModeEnabled
-                ? (0.42 + 0.26 * Double(peak))
-                : (0.38 + 0.48 * Double(peak))
+        let opacity = TimelineWaveformVisualStylePolicy.opacity(
+            isPlayheadClip: isPlayheadClip,
+            whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled
         )
+        if isPlayheadClip {
+            return editorInterfaceSettings.palette.waveformAccent.opacity(opacity)
+        }
+        return editorInterfaceSettings.palette.inactiveWaveformAccent.opacity(opacity)
     }
 }
 

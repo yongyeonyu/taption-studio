@@ -33,6 +33,7 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
     private var suppressesSoftwareKeyboard
     @Environment(\.locksSoftwareKeyboardForPersistentEditing)
     private var locksSoftwareKeyboardForPersistentEditing
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     /// Feeds the ⌘-HUD `discoverabilityTitle`s the text view's key commands carry.
     @Environment(\.appUILocalization) private var appUILocalization
 
@@ -72,6 +73,12 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
     var isInputLocked = false
     var allowsFocusAcquisition = true
     var keepsKeyboardLocked = false
+
+    private var softwareKeyboardAppearance: UIKeyboardAppearance {
+        editorInterfaceSettings.palette.usesDarkSoftwareKeyboardAppearance
+            ? .dark
+            : .light
+    }
 
     init(
         text: Binding<String>,
@@ -134,6 +141,7 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
         let _ = logKeyboardLifecycleFunction()
         let textView = SubtitleMultilineUITextView()
         textView.tintColor = UIColor(EditorAccentThemeRuntime.currentTheme.alertAccent)
+        textView.keyboardAppearance = softwareKeyboardAppearance
         textView.delegate = context.coordinator
         textView.font = font
         textView.textColor = UIColor(textColor)
@@ -194,6 +202,12 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
         let _ = logKeyboardLifecycleFunction()
         context.coordinator.parent = self
         uiView.tintColor = UIColor(EditorAccentThemeRuntime.currentTheme.alertAccent)
+        if uiView.keyboardAppearance != softwareKeyboardAppearance {
+            uiView.keyboardAppearance = softwareKeyboardAppearance
+            if uiView.isFirstResponder && !suppressesSoftwareKeyboard {
+                uiView.reloadInputViews()
+            }
+        }
         uiView.font = font
         uiView.textColor = UIColor(textColor)
         uiView.textAlignment = textAlignment

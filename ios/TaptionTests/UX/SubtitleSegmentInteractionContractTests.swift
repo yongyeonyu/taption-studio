@@ -521,6 +521,29 @@ struct SubtitleSegmentInteractionContractTests {
         #expect(!longPress.contains("guard allowsTimelineEditing"))
     }
 
+    @Test func reorderHidesSourceChromeTogetherWithCanonicalPixels() throws {
+        let source = try sourceText(
+            "Taption/UI/Release/SegmentTimelineBlockView.swift"
+        )
+        let reorderBody = try #require(
+            source.components(
+                separatedBy: "// The retained reorder packet is the only visible owner for"
+            ).last?.components(separatedBy: ".contentShape(Rectangle())").first
+        )
+        let chrome = try #require(
+            reorderBody.range(of: ".overlay(segmentChromeOverlay)")
+        )
+        let opacity = try #require(
+            reorderBody.range(
+                of: ".opacity(suppressesCanonicalPixels ? 0 : 1)"
+            )
+        )
+
+        // The opacity must wrap the chrome as well as fill/text. Cancellation
+        // clears the same `suppressesCanonicalPixels` input and restores it.
+        #expect(chrome.lowerBound < opacity.lowerBound)
+    }
+
     private func segment(
         index: Int,
         startFrame: Int,

@@ -5,14 +5,19 @@
 > 중복 기록하지 않는다. 문서에 있는 것 = 아직 안 끝난 것.
 >
 > 최종 갱신: 2026-08-02.
-> **설치 후보 = 00.00.10 (11)**.
+> **설치 후보 = 00.00.11 (12)**.
 >
 > Taption Studio는 Taption `01.06.75 (707)`, SHA `6038d2f8b`의 기능을
 > 그대로 가져와 `00.00.00 (1)`부터 다시 시작한다. 앱 표시 이름,
 > 번들 ID와 별도 원격 저장소는 아직 기존 Taption 값을 유지하거나
 > 미지정 상태이며, 별도 오너 결정 전에는 임의로 바꾸지 않는다.
 >
-> 00.00.10 (11)은 UI-프리 waveform peak kernel을 `TaptionCoreEngine` local package로 옮기고 기존 앱 호출은 호환 bridge로 유지한다. 또한 Trackpad 세로 detent의 0.25→0.5→0.7→1 정밀 스크럽 rate를 다시 연결한다. 실기기 판정 전에는 이 문서의 미해결 물리 항목을 완료로 바꾸지 않는다.
+> 00.00.11 (12)은 UI-프리 waveform peak kernel과 playback refresh-rate
+> policy를 `TaptionCoreEngine` local package로 옮기고 기존 앱 호출은
+> 호환 bridge로 유지한다. 재정렬 원본 chrome 숨김, 텍스트 폭 팝업,
+> 편집 진입 frame seed, 테마별 키보드와 일정한 waveform 명암도 함께
+> 포함한다. 실기기 판정 전에는 이 문서의 미해결 물리 항목을 완료로
+> 바꾸지 않는다.
 >
 > 00.00.07 (8)은 재정렬로 위치가 바뀌는 모든 자막을 동일한
 > 검정 배경·흰 텍스트·빨간 테두리의 live replacement로 표시하고,

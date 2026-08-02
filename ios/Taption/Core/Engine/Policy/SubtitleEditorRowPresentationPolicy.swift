@@ -208,7 +208,9 @@ nonisolated enum SubtitleEditorMarkerPreviewPopupPolicy {
     /// Owner: "1픽셀 마진으로 딱 붙여". The popup's inner edge sits exactly one
     /// point outside the editor panel's outer edge.
     static let outerMargin: CGFloat = 1
-    static let popupWidth: CGFloat = 176
+    /// The preview hugs its marker/warning text. This is a safety ceiling for
+    /// unusually long localized diagnostics, not a forced card width.
+    static let maximumPopupWidth: CGFloat = 320
     static let popupCornerRadius: CGFloat = 4
     /// The subtitle row owns one compact preview. Additional markers remain
     /// available from the row flag's editor instead of duplicating cards.
@@ -267,19 +269,6 @@ nonisolated enum SubtitleEditorMarkerPreviewPopupPolicy {
         min(max(0, markerCount), maximumStackedPopupCount)
     }
 
-    /// Owner-fixed two-line template. The label is always rendered, even when
-    /// the marker's field is empty:
-    /// ```
-    /// * Chapter :
-    /// * Memo    :
-    /// ```
-    /// The decorations are assembled here, outside the view, so the localized
-    /// label stays the only user-visible string on the line.
-    static func fieldLabel(_ localizedTitle: String) -> String {
-        "* " + localizedTitle + " :"
-    }
-
-    static let fieldLabelColumnWidth: CGFloat = 68
 }
 
 /// Owner (07-29) 1-F(2): the subtitle-count readout beside the search glass

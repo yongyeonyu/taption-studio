@@ -863,5 +863,22 @@ struct SubtitleMultilineTextInputViewTests {
         #expect(makeBody.contains("textView.font = font"))
         #expect(makeBody.contains("textView.textColor = UIColor(textColor)"))
         #expect(makeBody.contains("textView.text = SubtitleMultilineTextPolicy.clampedToMaxLines(text)"))
+        #expect(makeBody.contains("textView.keyboardAppearance = softwareKeyboardAppearance"))
+        #expect(source.contains("uiView.keyboardAppearance != softwareKeyboardAppearance"))
+        #expect(source.contains("uiView.reloadInputViews()"))
+
+        let iosRoot = sourceURL
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let retentionSource = try String(
+            contentsOf: iosRoot.appendingPathComponent(
+                "Taption/UI/Release/KeyboardRetentionResponderView.swift"
+            ),
+            encoding: .utf8
+        )
+        #expect(retentionSource.contains("textField.keyboardAppearance = softwareKeyboardAppearance"))
+        #expect(retentionSource.contains("uiView.keyboardAppearance != softwareKeyboardAppearance"))
     }
 }

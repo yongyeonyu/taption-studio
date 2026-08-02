@@ -1,4 +1,5 @@
 import Testing
+import TaptionCoreEngine
 @testable import Taption
 
 struct PlaybackRefreshClockTests {
@@ -106,5 +107,29 @@ struct PlaybackRefreshClockTests {
         #expect(PlaybackRefreshClock.preferredFrameRateMinimum(forDisplayFPS: 120) == 80)
         #expect(PlaybackRefreshClock.preferredFrameRateMinimum(forDisplayFPS: 60) == 60)
         #expect(PlaybackRefreshClock.preferredFrameRateMinimum(forDisplayFPS: 30) == 30)
+    }
+
+    @Test func appClockIsEquivalentToThePackagedCadencePolicy() {
+        for displayFPS in [0, 12, 30, 60, 120, 500] {
+            #expect(
+                PlaybackRefreshClock.normalizedDisplayFPS(displayFPS)
+                    == PlaybackRefreshRatePolicy.normalizedDisplayFPS(displayFPS)
+            )
+            #expect(
+                PlaybackRefreshClock.preferredFrameRateMinimum(forDisplayFPS: displayFPS)
+                    == PlaybackRefreshRatePolicy.preferredFrameRateMinimum(forDisplayFPS: displayFPS)
+            )
+        }
+
+        let sourceRates: [Double?] = [nil, 0, 23.976, 29.97, 59.94, 120]
+        for sourceFPS in sourceRates {
+            #expect(
+                PlaybackRefreshClock.observerFPS(forSourceFPS: sourceFPS, displayFPS: 120)
+                    == PlaybackRefreshRatePolicy.observerFPS(
+                        forSourceFPS: sourceFPS,
+                        displayFPS: 120
+                    )
+            )
+        }
     }
 }
