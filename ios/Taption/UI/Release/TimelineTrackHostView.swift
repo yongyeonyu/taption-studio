@@ -4111,6 +4111,7 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
 
         func apply(
             screenRect: CGRect,
+            visualLODRenderWidth: CGFloat? = nil,
             config: TimelineSegmentSurfaceLayerConfig,
             isHighlighted: Bool,
             showsBoundaryArrows: Bool,
@@ -4142,7 +4143,7 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                     lineThickness: 1 / scale
                 )
                 : SegmentTimelineSubtitleVisualLODPolicy.style(
-                    renderWidth: rect.width,
+                    renderWidth: visualLODRenderWidth ?? rect.width,
                     displayScale: scale,
                     segmentHeight: rect.height
                 )
@@ -6380,6 +6381,8 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                 }
                 node.apply(
                     screenRect: geometry.screenRect,
+                    visualLODRenderWidth:
+                        flatGeometry.projectedWidth(at: index),
                     config: config,
                     // The vector surface is the single fill owner at rest,
                     // during drag/playback and during pinch. Derive exactly one
@@ -6596,11 +6599,12 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             overwriteBoundaryLayer.isHidden = path.isEmpty
         }
 
-        // The red replacement outline is the sole whole-reorder chrome.  The
-        // selected segment's blue/pink guide diamonds are canonical chrome and
-        // would otherwise remain visibly attached to the old selection.
-        guard !livePreviewVisualKind.isWholeSegmentMove,
-              let selectedSegmentID,
+        // Active diamonds are host-owned top-level chrome. Keep them mounted
+        // during whole-segment movement as well: their geometry is derived
+        // from the same transient frame columns, so they follow the selected
+        // subtitle without exposing the hidden canonical body beneath the
+        // black/red/white reorder replacement.
+        guard let selectedSegmentID,
               let selectedIndex = segmentIndexByID[selectedSegmentID],
               visibilityOrderedSegments.indices.contains(selectedIndex),
               !flatGeometry.isGap(at: selectedIndex) else {
@@ -7029,6 +7033,9 @@ struct TimelineClipSurfaceHostView: UIViewRepresentable {
                 presentationGeneration: clock?.presentationGeneration ?? 0
             )
         }
+        renderClock.setMarkerPreviewConsumer(owner: view) { [weak view] update in
+            view?.applyMarkerPreview(update)
+        }
         view.onDismantle = { [renderClock, weak view] in
             guard let view else { return }
             TimelinePinchSurfaceCoordinator.shared
@@ -7037,6 +7044,7 @@ struct TimelineClipSurfaceHostView: UIViewRepresentable {
                 role: TimelineClipSurfaceHostUIView.laneRole
             )
             renderClock.removeSegmentSurfaceConsumer(owner: view)
+            renderClock.removeMarkerPreviewConsumer(owner: view)
         }
         renderClock.requestSettlingTick()
         return view
@@ -7539,6 +7547,14 @@ final class TimelineClipSurfaceHostUIView: UIView,
     /// window lookup plus O(visible markers), never scans the full marker list.
     private var visibilityOrderedMidlineMarkers:
         [TimelineClipSurfaceMidlineMarker] = []
+    private var midlineMarkersByID:
+        [String: TimelineClipSurfaceMidlineMarker] = [:]
+    private var activeMarkerPreview: (
+        markerID: String,
+        frame: Int,
+        persistedFrameAtStart: Int,
+        awaitsCommittedConfig: Bool
+    )?
     private var markerNodesByID: [String: MidlineMarkerNode] = [:]
     private var reusableMarkerNodes: [MidlineMarkerNode] = []
     private var visibleMarkerNodes: [MidlineMarkerNode] = []
@@ -7639,6 +7655,10 @@ final class TimelineClipSurfaceHostUIView: UIView,
             return markerIndex < firstClipIndex
         }
     }
+
+    var activeMarkerPreviewForTesting: (markerID: String, frame: Int)? {
+        activeMarkerPreview.map { ($0.markerID, $0.frame) }
+    }
     #endif
 
     override init(frame: CGRect) {
@@ -7668,6 +7688,21 @@ final class TimelineClipSurfaceHostUIView: UIView,
             if $0.frame != $1.frame { return $0.frame < $1.frame }
             return $0.id < $1.id
         }
+        midlineMarkersByID = Dictionary(
+            uniqueKeysWithValues: visibilityOrderedMidlineMarkers.map {
+                ($0.id, $0)
+            }
+        )
+        if let preview = activeMarkerPreview {
+            if let committed = midlineMarkersByID[preview.markerID] {
+                if preview.awaitsCommittedConfig,
+                   committed.frame != preview.persistedFrameAtStart {
+                    activeMarkerPreview = nil
+                }
+            } else {
+                activeMarkerPreview = nil
+            }
+        }
         recycleRemovedMarkerNodes(
             keeping: Set(visibilityOrderedMidlineMarkers.map(\.id))
         )
@@ -7680,6 +7715,52 @@ final class TimelineClipSurfaceHostUIView: UIView,
             prepareNodesIfNeeded(snapshot: lastSnapshot)
         }
         renderCurrentGeometryIfNeeded()
+    }
+
+    /// Applies the ruler's already-snapped project frame directly to retained
+    /// marker geometry. `.committed` latches that frame until the matching
+    /// document config arrives, preventing a one-frame jump back to the old X.
+    func applyMarkerPreview(_ update: TimelineMarkerPreviewUpdate) {
+        let markerID = update.markerID
+        switch update {
+        case let .changed(markerID, frame):
+            guard let persistedMarker = midlineMarkersByID[markerID] else {
+                return
+            }
+            let persistedFrameAtStart =
+                activeMarkerPreview?.markerID == markerID
+                    ? activeMarkerPreview?.persistedFrameAtStart
+                        ?? persistedMarker.frame
+                    : persistedMarker.frame
+            activeMarkerPreview = (
+                markerID: markerID,
+                frame: frame,
+                persistedFrameAtStart: persistedFrameAtStart,
+                awaitsCommittedConfig: false
+            )
+        case let .committed(markerID, frame):
+            guard let persistedMarker = midlineMarkersByID[markerID] else {
+                return
+            }
+            if midlineMarkersByID[markerID]?.frame == frame {
+                activeMarkerPreview = nil
+            } else {
+                activeMarkerPreview = (
+                    markerID: markerID,
+                    frame: frame,
+                    persistedFrameAtStart:
+                        activeMarkerPreview?.markerID == markerID
+                            ? activeMarkerPreview?.persistedFrameAtStart
+                                ?? persistedMarker.frame
+                            : persistedMarker.frame,
+                    awaitsCommittedConfig: true
+                )
+            }
+        case let .cancelled(markerID):
+            guard activeMarkerPreview?.markerID == markerID else { return }
+            activeMarkerPreview = nil
+        }
+        renderMarkerPreviewGeometry(markerID: markerID)
     }
 
     func seed(
@@ -7861,6 +7942,73 @@ final class TimelineClipSurfaceHostUIView: UIView,
         )
     }
 
+    /// Marker-only input hot path. A ruler drag must not walk/repaint every
+    /// visible clip just to move one passive CALayer; the shared projection is
+    /// scalar O(1), with no document, undo, save or SwiftUI publication.
+    private func renderMarkerPreviewGeometry(markerID: String) {
+        guard let config,
+              let snapshot = lastSnapshot,
+              let frameInput = lastFrameInput,
+              snapshot.totalFrames > 0,
+              let marker = midlineMarkersByID[markerID] else {
+            return
+        }
+        let baseContentWidth = activeBaseContentWidth
+            ?? resolvedBaseContentWidth
+            ?? frameInput.contentWidth
+        let scaleX = isPinchActive ? activeScaleX : 1
+        let contentWidth = max(
+            frameInput.viewportWidth,
+            baseContentWidth
+                * TimelinePinchLayerTransformPolicy.clampedScaleX(scaleX)
+        )
+        let projectFrame = isPinchActive && activeProjectFrame >= 0
+            ? activeProjectFrame
+            : frameInput.playheadFrame
+        let projection = TimelineSegmentVectorSurfacePlan.projection(
+            totalFrames: snapshot.totalFrames,
+            contentWidth: contentWidth,
+            viewportWidth: frameInput.viewportWidth,
+            projectFrame: projectFrame,
+            topY: config.topY,
+            height: config.height,
+            sharedContentOffsetX: isPinchActive
+                ? nil
+                : frameInput.contentOffsetX
+        )
+        let effectiveFrame = activeMarkerPreview?.markerID == markerID
+            ? activeMarkerPreview?.frame ?? marker.frame
+            : marker.frame
+        let markerFrame = FrameClockSync.clampedFrame(
+            effectiveFrame,
+            totalFrames: snapshot.totalFrames
+        )
+        let existingNode = markerNodesByID[markerID]
+
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        if projection.visibleFrameRange.contains(markerFrame) {
+            let node = existingNode ?? markerNode(for: markerID)
+            node.apply(
+                marker: marker,
+                screenX: projection.contentOffsetX
+                    + projection.transform.contentX(forFrame: markerFrame),
+                bottomY: config.topY + config.height,
+                displayScale: config.displayScale,
+                configurationGeneration: configurationGeneration
+            )
+            node.visibilityGeneration = visibilityGeneration
+            if !visibleMarkerNodes.contains(where: { $0 === node }) {
+                visibleMarkerNodes.append(node)
+            }
+        } else if let existingNode {
+            existingNode.hide()
+            visibleMarkerNodes.removeAll { $0 === existingNode }
+            nextVisibleMarkerNodes.removeAll { $0 === existingNode }
+        }
+        CATransaction.commit()
+    }
+
     private func render(
         snapshot: TimelineSnapshot,
         frameInput: TimelineFrameInput,
@@ -7915,29 +8063,52 @@ final class TimelineClipSurfaceHostUIView: UIView,
             CATransaction.begin()
             CATransaction.setDisableActions(true)
         }
+        var didPresentActivePreview = false
+        func presentMarker(_ marker: TimelineClipSurfaceMidlineMarker) {
+            if activeMarkerPreview?.markerID == marker.id {
+                guard !didPresentActivePreview else { return }
+                didPresentActivePreview = true
+            }
+            let effectiveFrame = activeMarkerPreview?.markerID == marker.id
+                ? activeMarkerPreview?.frame ?? marker.frame
+                : marker.frame
+            let markerFrame = FrameClockSync.clampedFrame(
+                effectiveFrame,
+                totalFrames: snapshot.totalFrames
+            )
+            let screenX = projection.contentOffsetX
+                + projection.transform.contentX(forFrame: markerFrame)
+            let node = markerNode(for: marker.id)
+            node.apply(
+                marker: marker,
+                screenX: screenX,
+                bottomY: config.topY + config.height,
+                displayScale: config.displayScale,
+                configurationGeneration: configurationGeneration
+            )
+            node.visibilityGeneration = visibilityGeneration
+            nextVisibleMarkerNodes.append(node)
+        }
         if let markerRange = visibleMidlineMarkerIndexRange(
             frameRange: projection.visibleFrameRange
         ) {
-            let markerBottomY = config.topY + config.height
             for index in markerRange {
-                let marker = visibilityOrderedMidlineMarkers[index]
-                let markerFrame = FrameClockSync.clampedFrame(
-                    marker.frame,
+                presentMarker(visibilityOrderedMidlineMarkers[index])
+            }
+        }
+        // A preview can move a persisted off-screen marker into the visible
+        // range. The persisted-frame binary window above cannot discover that
+        // one exceptional marker, so append it explicitly without scanning.
+        if !didPresentActivePreview,
+           let preview = activeMarkerPreview,
+           projection.visibleFrameRange.contains(
+                FrameClockSync.clampedFrame(
+                    preview.frame,
                     totalFrames: snapshot.totalFrames
                 )
-                let screenX = projection.contentOffsetX
-                    + projection.transform.contentX(forFrame: markerFrame)
-                let node = markerNode(for: marker.id)
-                node.apply(
-                    marker: marker,
-                    screenX: screenX,
-                    bottomY: markerBottomY,
-                    displayScale: config.displayScale,
-                    configurationGeneration: configurationGeneration
-                )
-                node.visibilityGeneration = visibilityGeneration
-                nextVisibleMarkerNodes.append(node)
-            }
+           ),
+           let marker = midlineMarkersByID[preview.markerID] {
+            presentMarker(marker)
         }
         let candidateRange =
             TimelineClipVectorSurfacePlan.visibleClipIndexRange(

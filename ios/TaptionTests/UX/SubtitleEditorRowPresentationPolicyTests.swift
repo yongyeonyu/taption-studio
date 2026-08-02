@@ -311,7 +311,14 @@ struct SubtitleEditorRowPresentationPolicyTests {
         #expect(SubtitleEditorMarkerPreviewPopupPolicy.stackedMarkerCount(3) == 1)
         #expect(SubtitleEditorMarkerPreviewPopupPolicy.stackedMarkerCount(9) == 1)
         #expect(SubtitleEditorMarkerPreviewPopupPolicy.maximumPopupWidth == 320)
-        #expect(SubtitleEditorMarkerPreviewPopupPolicy.legacyPlacementReferenceWidth == 176)
+        #expect(
+            SubtitleEditorMarkerPreviewPopupPolicy.panelTrailingAnchorX(panelWidth: 176)
+                == 177
+        )
+        #expect(
+            SubtitleEditorMarkerPreviewPopupPolicy.panelTrailingAnchorX(panelWidth: -10)
+                == SubtitleEditorMarkerPreviewPopupPolicy.outerMargin
+        )
     }
 
     @Test func MarkerPreviewPopupHugsTheEditorFrameByOnePoint() {

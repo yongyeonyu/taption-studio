@@ -5,6 +5,24 @@ import Foundation
 import QuartzCore
 import UIKit
 
+/// Input-frame marker preview routed beside the display clock without changing
+/// the document snapshot. The ruler publishes the already-snapped project
+/// frame and the retained clip marker consumes that exact value synchronously.
+nonisolated enum TimelineMarkerPreviewUpdate: Equatable, Sendable {
+    case changed(markerID: String, frame: Int)
+    case committed(markerID: String, frame: Int)
+    case cancelled(markerID: String)
+
+    var markerID: String {
+        switch self {
+        case let .changed(markerID, _),
+             let .committed(markerID, _),
+             let .cancelled(markerID):
+            return markerID
+        }
+    }
+}
+
 /// Display-linked render clock for an engine-backed timeline surface. The
 /// shared overlay owns the sole playhead clock; retained segment and viewport
 /// translation surfaces consume that same sampled frame without mounting a
@@ -555,6 +573,7 @@ final class TimelineRenderClock: SceneDisplayRefreshClient {
     /// Consumer callback; must be allocation-free and cheap (layer transform
     /// mutation class of work only).
     typealias FrameConsumer = (TimelineSnapshot, TimelineFrameInput) -> Void
+    typealias MarkerPreviewConsumer = (TimelineMarkerPreviewUpdate) -> Void
     /// Stable per-session identity so a lane record can name the clock that
     /// produced its project frame. Build 660 field records could prove that
     /// `waveform_panel`/`waveform_clip_overlay` were frozen but not that they
@@ -596,6 +615,11 @@ final class TimelineRenderClock: SceneDisplayRefreshClient {
     private var consumerOwnerID: ObjectIdentifier?
     private var segmentSurfaceConsumer: FrameConsumer?
     private var segmentSurfaceConsumerOwnerID: ObjectIdentifier?
+    /// Direct retained-marker input route. It is deliberately not a display
+    /// link consumer: drag input applies the visible frame before the callback
+    /// returns, while playback/pinch projection remains clock-driven.
+    private var markerPreviewConsumer: MarkerPreviewConsumer?
+    private var markerPreviewConsumerOwnerID: ObjectIdentifier?
     /// A canvas may own more than one independently materialized retained
     /// page (for example waveform/ruler plus clip chrome). Every page must
     /// consume the exact same sampled project frame before the display tick
@@ -812,6 +836,28 @@ final class TimelineRenderClock: SceneDisplayRefreshClient {
         segmentSurfaceConsumerOwnerID = nil
         segmentSurfaceConsumer = nil
         stopIfNoConsumers()
+    }
+
+    func setMarkerPreviewConsumer(
+        owner: AnyObject,
+        _ consumer: @escaping MarkerPreviewConsumer
+    ) {
+        markerPreviewConsumerOwnerID = ObjectIdentifier(owner)
+        markerPreviewConsumer = consumer
+    }
+
+    func removeMarkerPreviewConsumer(owner: AnyObject) {
+        guard markerPreviewConsumerOwnerID == ObjectIdentifier(owner) else {
+            return
+        }
+        markerPreviewConsumerOwnerID = nil
+        markerPreviewConsumer = nil
+    }
+
+    /// Synchronous by contract: no display-link tick, SwiftUI invalidation or
+    /// document mutation is allowed between the ruler input and clip marker.
+    func publishMarkerPreview(_ update: TimelineMarkerPreviewUpdate) {
+        markerPreviewConsumer?(update)
     }
 
     /// Retained viewport-content transform. The consumer must only publish the

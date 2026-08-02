@@ -7,6 +7,16 @@ private struct DirectTabTimingAdjustment {
     let indexByID: [UUID: Int]
 }
 
+/// Release-only counterpart of the sparse boundary preview. The gesture
+/// manager has already resolved snapping before this reaches the model, so a
+/// normal trim only needs to write the changed rows back into the immutable
+/// drag-begin array. Keeping this bounded avoids rebuilding and renumbering a
+/// 1,000+ subtitle document just to commit one visible boundary.
+private struct DirectBoundaryTimingAdjustment {
+    let rows: [SubtitleSegment]
+    let changedSpan: ClosedRange<Int>
+}
+
 // MARK: - Subtitle Boundary Drag & Segment Move Extension
 extension ContentViewModel {
     func beginSubtitleBoundaryDrag(
@@ -167,9 +177,15 @@ extension ContentViewModel {
     @discardableResult
     func commitSubtitleDragRows(
         _ rows: [SubtitleSegment],
-        before: [SubtitleSegment]
+        before: [SubtitleSegment],
+        rowsAlreadyPreservePersistentIndices: Bool = false
     ) -> Bool {
-        let stagedRows = preservingSubtitlePersistentIndices(rows, basedOn: before)
+        // A direct boundary release changes timing only and has already proved
+        // both source order and persistent indices. Do not scan/rewrite every
+        // untouched cue a second time before the source-overlay write-back.
+        let stagedRows = rowsAlreadyPreservePersistentIndices
+            ? rows
+            : preservingSubtitlePersistentIndices(rows, basedOn: before)
         let revisionBefore = subtitleSourceRevision
         guard stagedRows != before else {
             logAutomation(
@@ -333,6 +349,7 @@ extension ContentViewModel {
     ) {
         defer { PerformanceInteractionIntervalRecorder.shared.end(.drag) }
         let before = subtitleBoundaryDragSource(segmentID: segmentID, edge: edge, behavior: behavior)
+        let dragContext = timelineDragSession?.boundary?.dragContext
         recordContentBoundarySummaryUpdate(enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping)
         let singleGapStarted = ProcessInfo.processInfo.systemUptime
         let adjustedTargetFrame = singleGapCloseAdjustedTargetFrame(
@@ -340,21 +357,45 @@ extension ContentViewModel {
             segmentID: segmentID,
             edge: edge,
             behavior: behavior,
-            targetFrame: targetFrame
+            targetFrame: targetFrame,
+            context: dragContext
         )
         recordContentBoundarySingleGapAttachmentLookup(startedAt: singleGapStarted)
         let adjustedRowsStarted = ProcessInfo.processInfo.systemUptime
-        let rows = adjustedSubtitleRows(
+        // `SubtitleFrameTrackGestureManager` already applied the session snap
+        // cache and published this exact target as the terminal preview. The
+        // model phase must retain the physical clamp, but must not rescan every
+        // subtitle for the same magnetic candidate a second time.
+        let directAdjustment = directlyAdjustedBoundaryDragRows(
             from: before,
             segmentID: segmentID,
             edge: edge,
             behavior: behavior,
-            targetFrame: adjustedTargetFrame
+            targetFrame: adjustedTargetFrame,
+            context: dragContext
         )
-        let resultingRealIDs = Set(rows.filter { !$0.isGap }.map(\.id))
-        let overwrittenSegmentIDs = before
-            .filter { !$0.isGap && $0.id != segmentID && !resultingRealIDs.contains($0.id) }
-            .map(\.id)
+        let rows = directAdjustment?.rows ?? adjustedSubtitleRows(
+            from: before,
+            segmentID: segmentID,
+            edge: edge,
+            behavior: behavior,
+            targetFrame: adjustedTargetFrame,
+            context: dragContext,
+            targetFrameIsAlreadySnapped: true
+        )
+        // The direct path has already proved it only retimed existing rows;
+        // avoid two more full-document filters merely to rediscover that no
+        // overwrite is possible. Structural/deletion cases retain the legacy
+        // explicit proof before any source write-back is allowed.
+        let overwrittenSegmentIDs: [UUID]
+        if directAdjustment != nil {
+            overwrittenSegmentIDs = []
+        } else {
+            let resultingRealIDs = Set(rows.filter { !$0.isGap }.map(\.id))
+            overwrittenSegmentIDs = before
+                .filter { !$0.isGap && $0.id != segmentID && !resultingRealIDs.contains($0.id) }
+                .map(\.id)
+        }
         recordContentBoundaryAdjustedRows(startedAt: adjustedRowsStarted)
         timelineDragSession = nil
         selectedSubtitleID = segmentID
@@ -395,7 +436,11 @@ extension ContentViewModel {
             flushPendingSpeechAutoCaptionSegmentsAfterDrag(reason: "boundary_drag_unchanged")
             return
         }
-        guard commitSubtitleDragRows(rows, before: before) else {
+        guard commitSubtitleDragRows(
+            rows,
+            before: before,
+            rowsAlreadyPreservePersistentIndices: directAdjustment != nil
+        ) else {
             emitContentBoundaryAdjustmentSummary(
                 status: "source_projection_failed_closed"
             )
@@ -435,6 +480,13 @@ extension ContentViewModel {
                     .int(committedPresentation?.appliedConsumerCount ?? -1),
                 "committed_presentation_all_consumers_applied": .bool(
                     committedPresentation?.allMountedConsumersApplied ?? false
+                ),
+                "direct_timing_materialization": .bool(directAdjustment != nil),
+                "direct_timing_changed_span_start": .int(
+                    directAdjustment?.changedSpan.lowerBound ?? -1
+                ),
+                "direct_timing_changed_span_end": .int(
+                    directAdjustment?.changedSpan.upperBound ?? -1
                 ),
                 "status": .string("ok")
             ]
@@ -706,11 +758,14 @@ extension ContentViewModel {
         behavior: SubtitleBoundaryDragBehavior = .pairedBoundary,
         targetFrame: Int,
         context: SubtitleBoundaryDragContext? = nil,
-        renumberResult: Bool = true
+        renumberResult: Bool = true,
+        targetFrameIsAlreadySnapped: Bool = false
     ) -> [SubtitleSegment] {
-        let usesBoundaryMoveMagnets = behavior == .singleEdgeMove
-            ? true
-            : editorInterfaceSettings.enableMagnetSnapping
+        let usesBoundaryMoveMagnets = targetFrameIsAlreadySnapped
+            ? false
+            : (behavior == .singleEdgeMove
+                ? true
+                : editorInterfaceSettings.enableMagnetSnapping)
         let boundaryMoveMagnetStrengthStep = behavior == .singleEdgeMove
             ? 0
             : editorInterfaceSettings.magnetSnappingStrengthStep
@@ -727,6 +782,81 @@ extension ContentViewModel {
             enableMagnetSnapping: usesBoundaryMoveMagnets,
             magnetSnappingStrengthStep: boundaryMoveMagnetStrengthStep,
             renumberResult: renumberResult
+        )
+    }
+
+    /// Uses the drag-begin context to materialize only the rows actually
+    /// touched by a non-reordering boundary trim. Deletes and topology-changing
+    /// releases deliberately fall back to the canonical full policy below.
+    private func directlyAdjustedBoundaryDragRows(
+        from before: [SubtitleSegment],
+        segmentID: UUID,
+        edge: SubtitleBoundaryEdge,
+        behavior: SubtitleBoundaryDragBehavior,
+        targetFrame: Int,
+        context: SubtitleBoundaryDragContext?
+    ) -> DirectBoundaryTimingAdjustment? {
+        guard behavior != .singleEdgeMove,
+              let context,
+              context.rows.count == before.count,
+              SubtitleTimelineRows.areSortedByStartTime(before) else {
+            return nil
+        }
+
+        let adjustment = SubtitleBoundaryAdjustment.resolvedFrameAdjustment(
+            from: before,
+            segmentID: segmentID,
+            edge: edge,
+            targetFrame: targetFrame,
+            fps: videoState.normalizedFPS,
+            totalFrames: editableTimelineTotalFrames,
+            playheadFrame: videoState.currentFrame,
+            behavior: behavior,
+            context: context,
+            // The gesture manager has already resolved the candidate cache for
+            // this exact terminal frame. Retain clamp/overlap semantics while
+            // avoiding a duplicate O(N) snap scan on release.
+            enableMagnetSnapping: false,
+            magnetSnappingStrengthStep: 0,
+            materializeReorderedRows: false
+        )
+        guard adjustment.didAdjust,
+              adjustment.deletedIDs.isEmpty,
+              !adjustment.changedRanges.isEmpty,
+              adjustment.affectedSegmentIDs == Set(adjustment.changedRanges.keys) else {
+            return nil
+        }
+
+        let indexByID = resolvedSubtitleIndexByIDCache().indexByID
+        var updated = before
+        var changedOffsets: [Int] = []
+        changedOffsets.reserveCapacity(adjustment.changedRanges.count)
+        for (segmentID, range) in adjustment.changedRanges {
+            guard let offset = indexByID[segmentID],
+                  offset == context.rowIndexByID[segmentID],
+                  updated.indices.contains(offset) else {
+                return nil
+            }
+            let segment = updated[offset]
+            updated[offset] = segment.updatingTiming(
+                start: FrameClockSync.time(
+                    for: range.startFrame,
+                    fps: context.normalizedFPS
+                ),
+                end: FrameClockSync.time(
+                    for: range.endFrame,
+                    fps: context.normalizedFPS
+                )
+            )
+            changedOffsets.append(offset)
+        }
+        guard let lowerOffset = changedOffsets.min(),
+              let upperOffset = changedOffsets.max() else {
+            return nil
+        }
+        return DirectBoundaryTimingAdjustment(
+            rows: updated,
+            changedSpan: lowerOffset...upperOffset
         )
     }
 

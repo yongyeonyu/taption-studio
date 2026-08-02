@@ -1199,6 +1199,25 @@ extension EditorCanvasView {
                     onDismiss: { playheadKnobActionFrame = nil }
                 )
             }
+            if isProjectMenuPopupPresented {
+                ProjectMenuPopupView(
+                    onPresentProjectExport: {
+                        isProjectMenuPopupPresented = false
+                        onPresentProjectExport()
+                    },
+                    onImportProjectFile: {
+                        isProjectMenuPopupPresented = false
+                        onImportProjectFile()
+                    },
+                    onOpenProjectFile: {
+                        isProjectMenuPopupPresented = false
+                        onOpenProjectFile()
+                    },
+                    onDismiss: {
+                        isProjectMenuPopupPresented = false
+                    }
+                )
+            }
             if isEditorSettingsPopupPresented {
                 EditorSettingsPopupView(
                     settings: editorInterfaceSettings,

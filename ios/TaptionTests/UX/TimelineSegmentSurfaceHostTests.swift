@@ -304,9 +304,14 @@ struct TimelineSegmentSurfaceHostTests {
         #expect(liveCStyle.bodyOutline == 0)
         #expect(host.usesExclusiveReorderPresentationForTesting(segmentID: b))
         #expect(host.usesExclusiveReorderPresentationForTesting(segmentID: c))
-        #expect(try #require(
+        let liveSelectedDiamond = try #require(
             host.diamondSelectionStateForTesting(segmentID: b)
-        ).visibleDiamondCount == 0)
+        )
+        #expect(liveSelectedDiamond.visibleDiamondCount == 4)
+        #expect(
+            liveSelectedDiamond.zPosition
+                == SubtitleSegmentVisualContract.activeHandleZ
+        )
         #expect(try #require(
             host.diamondSelectionStateForTesting(segmentID: c)
         ).visibleDiamondCount == 0)
@@ -344,7 +349,7 @@ struct TimelineSegmentSurfaceHostTests {
                 .init(
                     id: segmentID,
                     startFrame: 0,
-                    endFrame: 10,
+                    endFrame: 1,
                     isGap: false,
                     text: "Dense"
                 )
@@ -361,7 +366,7 @@ struct TimelineSegmentSurfaceHostTests {
                 snapshot: snapshot,
                 frameInput: TimelineFrameInput(
                     playheadTime: 0,
-                    playheadFrame: 5,
+                    playheadFrame: 0,
                     contentOffsetX: 0,
                     contentWidth: contentWidth,
                     viewportWidth: 400,
@@ -370,11 +375,11 @@ struct TimelineSegmentSurfaceHostTests {
             )
         }
 
-        apply(contentWidth: 5_000)
+        apply(contentWidth: 10_000)
         #expect(host.visualLODForTesting(segmentID: segmentID)?.mode == .box)
-        apply(contentWidth: 500)
+        apply(contentWidth: 5_000)
         #expect(host.visualLODForTesting(segmentID: segmentID)?.mode == .line)
-        apply(contentWidth: 50)
+        apply(contentWidth: 400)
         #expect(host.visualLODForTesting(segmentID: segmentID)?.mode == .filledArea)
     }
 
@@ -1871,6 +1876,28 @@ struct TimelineSegmentSurfaceHostTests {
         #expect(consumedCount == 1)
     }
 
+    @Test func markerPreviewBridgePublishesSynchronouslyWithoutAClockTick() {
+        let clock = TimelineRenderClock()
+        let owner = NSObject()
+        var received: [TimelineMarkerPreviewUpdate] = []
+        clock.setMarkerPreviewConsumer(owner: owner) { update in
+            received.append(update)
+        }
+
+        let update = TimelineMarkerPreviewUpdate.changed(
+            markerID: "marker",
+            frame: 640
+        )
+        clock.publishMarkerPreview(update)
+
+        #expect(received == [update])
+        #expect(clock.tickCount == 0)
+
+        clock.removeMarkerPreviewConsumer(owner: owner)
+        clock.publishMarkerPreview(.cancelled(markerID: "marker"))
+        #expect(received == [update])
+    }
+
     @Test func clipPinchReprojectsBoundsWithFixedChromeAndDeleteMark() {
         let host = TimelineClipSurfaceHostUIView(
             frame: CGRect(x: 0, y: 0, width: 400, height: 100)
@@ -1959,6 +1986,107 @@ struct TimelineSegmentSurfaceHostTests {
                 < 0.001
         )
         #expect(host.midlineMarkersDrawBehindClipChromeForTesting)
+    }
+
+    @Test func clipMarkerPreviewUsesSharedProjectionAndCancelRestoresFrame() {
+        let marker = TimelineClipSurfaceMidlineMarker(
+            id: "preview-marker",
+            frame: 300,
+            color: .systemYellow
+        )
+        let host = TimelineClipSurfaceHostUIView(
+            frame: CGRect(x: 0, y: 0, width: 400, height: 100)
+        )
+        host.configure(clipConfig(midlineMarkers: [marker]))
+        host.applyFrame(snapshot: clipSnapshot, frameInput: pausedFrameInput)
+
+        host.applyMarkerPreview(
+            .changed(markerID: marker.id, frame: 350)
+        )
+        #expect(host.activeMarkerPreviewForTesting?.frame == 350)
+        #expect(
+            abs(
+                (host.midlineMarkerCenterForTesting(id: marker.id)?.x ?? .nan)
+                    - 350
+            ) < 0.001
+        )
+
+        host.applyMarkerPreview(.cancelled(markerID: marker.id))
+        #expect(host.activeMarkerPreviewForTesting?.markerID == nil)
+        #expect(
+            abs(
+                (host.midlineMarkerCenterForTesting(id: marker.id)?.x ?? .nan)
+                    - 300
+            ) < 0.001
+        )
+    }
+
+    @Test func clipMarkerPreviewCanMoveAnOffscreenMarkerIntoTheViewport() {
+        let marker = TimelineClipSurfaceMidlineMarker(
+            id: "offscreen-marker",
+            frame: 800,
+            color: .systemPink
+        )
+        let host = TimelineClipSurfaceHostUIView(
+            frame: CGRect(x: 0, y: 0, width: 400, height: 100)
+        )
+        host.configure(clipConfig(midlineMarkers: [marker]))
+        host.applyFrame(snapshot: clipSnapshot, frameInput: pausedFrameInput)
+        #expect(host.midlineMarkerCenterForTesting(id: marker.id) == nil)
+
+        host.applyMarkerPreview(
+            .changed(markerID: marker.id, frame: 200)
+        )
+
+        #expect(host.visibleMidlineMarkerIDsForTesting == Set([marker.id]))
+        #expect(
+            abs(
+                (host.midlineMarkerCenterForTesting(id: marker.id)?.x ?? .nan)
+                    - 200
+            ) < 0.001
+        )
+    }
+
+    @Test func committedClipMarkerPreviewWaitsForMatchingConfig() {
+        let marker = TimelineClipSurfaceMidlineMarker(
+            id: "commit-marker",
+            frame: 300,
+            color: .systemYellow
+        )
+        let host = TimelineClipSurfaceHostUIView(
+            frame: CGRect(x: 0, y: 0, width: 400, height: 100)
+        )
+        host.configure(clipConfig(midlineMarkers: [marker]))
+        host.applyFrame(snapshot: clipSnapshot, frameInput: pausedFrameInput)
+
+        host.applyMarkerPreview(
+            .changed(markerID: marker.id, frame: 350)
+        )
+        host.applyMarkerPreview(
+            .committed(markerID: marker.id, frame: 350)
+        )
+        #expect(host.activeMarkerPreviewForTesting?.frame == 350)
+        #expect(
+            abs(
+                (host.midlineMarkerCenterForTesting(id: marker.id)?.x ?? .nan)
+                    - 350
+            ) < 0.001
+        )
+
+        let committedMarker = TimelineClipSurfaceMidlineMarker(
+            id: marker.id,
+            frame: 350,
+            color: marker.color
+        )
+        host.configure(clipConfig(midlineMarkers: [committedMarker]))
+
+        #expect(host.activeMarkerPreviewForTesting?.markerID == nil)
+        #expect(
+            abs(
+                (host.midlineMarkerCenterForTesting(id: marker.id)?.x ?? .nan)
+                    - 350
+            ) < 0.001
+        )
     }
 
     @Test func removedClipMidlineMarkersRecycleWithoutRetainingProjectLayers() {

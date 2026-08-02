@@ -204,6 +204,43 @@ struct TimelineCacheTimingSpliceTests {
         #expect(fresh.timelineSubtitles.count == cache.timelineSubtitles.count + 1)
     }
 
+    @Test func timingCommitWithLocalGapTopologyUsesBoundedReplacementFallback() {
+        // A boundary retime that opens one adjacent silence row is still a
+        // timing-only document change. The strict timing splice must decline
+        // (its fixed row topology is no longer valid), then the commit router
+        // must use the bounded replacement path instead of rebuilding every
+        // subtitle on the input callback.
+        let before = makeSubtitles()
+        let cache = build(before, fingerprint: 1)
+        var after = before
+        after[1] = after[1].updatingTiming(
+            startFrame: FrameClockSync.frame(for: 6.0, fps: fps, mode: .nearest),
+            endFrame: FrameClockSync.frame(for: 7.0, fps: fps, mode: .nearest),
+            fps: fps
+        )
+        let script = ContentViewModel.timelineSpliceEditScript(
+            before: before,
+            after: after
+        )
+        guard case .timingOnly = script else {
+            Issue.record("expected a timing-only edit script")
+            return
+        }
+
+        let spliced = ContentViewModel.splicedTimelineCache(
+            from: cache,
+            editScript: script,
+            after: after,
+            normalizedFPS: fps,
+            quantizationCorrectionFPS: fps,
+            rawCanvasTotalFrames: totalFrames,
+            sourceFingerprint: 2
+        )
+
+        #expect(spliced != nil)
+        #expect(spliced == build(after, fingerprint: 2))
+    }
+
     @Test func orderViolatingRetimeFallsBackToFullRebuild() {
         // Moving D to start before C violates the displayed order.
         var subtitles = makeSubtitles()

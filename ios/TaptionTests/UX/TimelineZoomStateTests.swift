@@ -236,6 +236,30 @@ struct TimelineZoomStateTests {
         #expect(capped.contentWidth(fitting: 10_000) == TimelineZoomState.maximumContentWidth)
     }
 
+    @Test func logicalPresentationWidthSurvivesNormalToEditingViewportChange() {
+        var state = TimelineZoomState(scale: 4)
+        let normalViewport: CGFloat = 1_200
+        let editingViewport: CGFloat = 700
+
+        state.preserveLogicalPresentationWidth(viewportWidth: normalViewport)
+
+        #expect(state.logicalPresentationContentWidth == 4_800)
+        #expect(state.contentWidth(fitting: normalViewport) == 4_800)
+        #expect(state.contentWidth(fitting: editingViewport) == 4_800)
+    }
+
+    @Test func logicalPresentationWidthTracksZoomButNotViewport() {
+        var state = TimelineZoomState(scale: 2)
+        state.preserveLogicalPresentationWidth(viewportWidth: 1_000)
+        #expect(state.contentWidth(fitting: 600) == 2_000)
+
+        state.zoomToScale(3)
+        #expect(state.contentWidth(fitting: 600) == 3_000)
+
+        state.clearLogicalPresentationWidth()
+        #expect(state.contentWidth(fitting: 600) == 1_800)
+    }
+
     @Test func segmentToolZoomControlsSetExpectedScales() {
         var state = TimelineZoomState()
 

@@ -2052,8 +2052,16 @@ struct TimelineViewportCanvas<Content: View>: View {
             )
             content(layout, size)
                 .id(invalidationKey)
+                .environment(
+                    \.timelineMarkerPreviewRenderClock,
+                    spineRenderClock
+                )
         } else {
             content(layout, size)
+                .environment(
+                    \.timelineMarkerPreviewRenderClock,
+                    spineRenderClock
+                )
         }
     }
 

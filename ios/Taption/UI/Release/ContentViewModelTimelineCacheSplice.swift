@@ -1021,8 +1021,28 @@ extension ContentViewModel {
                 sourceFingerprint: sourceFingerprint
             )
         case .timingOnly(let span):
-            return previousTimelineCache.replacingTimings(
+            if let timingSplice = previousTimelineCache.replacingTimings(
                 changedSpan: span,
+                rawSubtitles: after,
+                normalizedFPS: normalizedFPS,
+                quantizationCorrectionFPS: quantizationCorrectionFPS,
+                rawCanvasTotalFrames: rawCanvasTotalFrames,
+                sourceFingerprint: sourceFingerprint
+            ) {
+                return timingSplice
+            }
+            // A boundary retime can create/remove only its adjacent synthetic
+            // gap rows.  The strict timing splice correctly declines when that
+            // local topology changes, but the bounded replacement splice can
+            // rebuild that exact neighborhood without throwing away the warm
+            // document cache.  Keep the same width limit as structural edits;
+            // ripple/bulk changes still fail open to the full rebuild.
+            let replacementRange = span.lowerBound..<(span.upperBound + 1)
+            guard replacementRange.count <= timelineSpliceMaximumReplacementWidth else {
+                return nil
+            }
+            return previousTimelineCache.replacingSegments(
+                beforeRange: replacementRange,
                 rawSubtitles: after,
                 normalizedFPS: normalizedFPS,
                 quantizationCorrectionFPS: quantizationCorrectionFPS,

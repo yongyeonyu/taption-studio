@@ -192,6 +192,19 @@ nonisolated struct TimelineSegmentFlatGeometryBuffer: Sendable {
         )
     }
 
+    /// Unclamped projected width for visual LOD. Visible geometry preserves a
+    /// one-point minimum so tiny segments remain hittable, but feeding that
+    /// widened rect back into LOD prevents the final filled-area transition on
+    /// Retina displays. Paint density must use the exact projected edges.
+    func projectedWidth(at index: Int) -> CGFloat {
+        guard index >= 0,
+              index < minX.count,
+              index < maxX.count else {
+            return 0
+        }
+        return max(0, maxX[index] - minX[index])
+    }
+
     private static func clampedInt32(_ value: Int) -> Int32 {
         Int32(min(Int(Int32.max), max(Int(Int32.min), value)))
     }

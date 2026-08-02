@@ -1,6 +1,17 @@
 import Foundation
 import SwiftUI
 
+private struct TimelineMarkerPreviewRenderClockKey: EnvironmentKey {
+    static let defaultValue: TimelineRenderClock? = nil
+}
+
+extension EnvironmentValues {
+    var timelineMarkerPreviewRenderClock: TimelineRenderClock? {
+        get { self[TimelineMarkerPreviewRenderClockKey.self] }
+        set { self[TimelineMarkerPreviewRenderClockKey.self] = newValue }
+    }
+}
+
 /// Slice-4 retained ruler window: content-space position/width and frame
 /// range for `TimelineRulerView` to render, decoupled from the live scroll
 /// offset. `nil` from the caller falls back to legacy viewport-pinned
@@ -37,6 +48,8 @@ struct TimelineRulerView: View {
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.displayScale) private var displayScale
     @Environment(\.appUILocalization) private var appUILocalization
+    @Environment(\.timelineMarkerPreviewRenderClock)
+    private var markerPreviewRenderClock
     @StateObject private var renderCache = TimelineRulerRenderDataCache()
     @State private var activeCutBoundaryDrag: TimelineRulerCutBoundaryDragState?
     @State private var activeMarkerGesture: TimelineRulerMarkerGestureState?
@@ -286,6 +299,13 @@ struct TimelineRulerView: View {
             }
             .coordinateSpace(name: TimelineBoundaryDragCoordinateSpace.name)
         }
+        .onDisappear {
+            guard let markerID = activeMarkerGesture?.marker?.id else { return }
+            markerPreviewRenderClock?.publishMarkerPreview(
+                .cancelled(markerID: markerID)
+            )
+            activeMarkerGesture = nil
+        }
     }
 
     private func markerInteractionGesture() -> some Gesture {
@@ -317,10 +337,27 @@ struct TimelineRulerView: View {
                     candidates: gesture.snapCandidates
                 )
                 activeMarkerGesture = gesture
+                if let marker = gesture.marker {
+                    markerPreviewRenderClock?.publishMarkerPreview(
+                        .changed(
+                            markerID: marker.id,
+                            frame: gesture.previewFrame
+                        )
+                    )
+                }
             }
             .onEnded { value in
                 guard let gesture = activeMarkerGesture else { return }
                 activeMarkerGesture = nil
+                var keepsCommittedPreview = false
+                defer {
+                    if let marker = gesture.marker,
+                       !keepsCommittedPreview {
+                        markerPreviewRenderClock?.publishMarkerPreview(
+                            .cancelled(markerID: marker.id)
+                        )
+                    }
+                }
                 let movement = hypot(
                     value.location.x - gesture.startLocation.x,
                     value.location.y - gesture.startLocation.y
@@ -332,6 +369,15 @@ struct TimelineRulerView: View {
                     )
                     guard targetFrame != marker.frame else { return }
                     let result = onMarkerMove(marker, targetFrame)
+                    if result == .moved {
+                        markerPreviewRenderClock?.publishMarkerPreview(
+                            .committed(
+                                markerID: marker.id,
+                                frame: targetFrame
+                            )
+                        )
+                        keepsCommittedPreview = true
+                    }
                     AutomationLogger.shared.log(
                         "timeline_marker_ruler_dragged",
                         fields: [

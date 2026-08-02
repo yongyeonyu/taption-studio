@@ -1,7 +1,27 @@
+import Foundation
 import Testing
 @testable import Taption
 
 struct BottomMenuPresentationTests {
+    @Test func iPadProjectMenuUsesCanvasPopupChromeInsteadOfSystemMenu() throws {
+        let padSource = try Self.sourceText("Taption/UI/Release/Pad/PadBottomMenuBarView.swift")
+        let projectMenu = try Self.sourceSlice(
+            in: padSource,
+            from: "private var projectMenu: some View {",
+            to: "private var rightMenuGroup: some View {"
+        )
+        let sharedSource = try Self.sourceText("Taption/UI/Common/SharedEditorBottomMenuViews.swift")
+
+        #expect(projectMenu.contains("onProjectMenuPopup()"))
+        #expect(projectMenu.contains(".buttonStyle(.plain)"))
+        #expect(projectMenu.contains("Menu {") == false)
+        #expect(sharedSource.contains("struct ProjectMenuPopupView: View"))
+        #expect(sharedSource.contains("palette.overlayScrim"))
+        #expect(sharedSource.contains(".ignoresSafeArea()"))
+        #expect(sharedSource.contains(".taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)"))
+        #expect(sharedSource.contains("popup.project_menu"))
+    }
+
     @Test func selectedEnabledMenuUsesFluorescentPink() {
         #expect(BottomMenuItemPresentation.selectedTextHex == "#FF0AA8")
         #expect(
@@ -10,6 +30,31 @@ struct BottomMenuPresentationTests {
                 isSelected: true
             ) == BottomMenuItemPresentation.selectedTextHex
         )
+    }
+
+    private static func sourceText(_ path: String) throws -> String {
+        let testFile = URL(fileURLWithPath: #filePath)
+        let iosDirectory = testFile
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        return try String(
+            contentsOf: iosDirectory.appendingPathComponent(path),
+            encoding: .utf8
+        )
+    }
+
+    private static func sourceSlice(in source: String, from start: String, to end: String) throws -> String {
+        guard let startRange = source.range(of: start),
+              let endRange = source.range(of: end, range: startRange.upperBound..<source.endIndex)
+        else {
+            throw NSError(
+                domain: "BottomMenuPresentationTests",
+                code: 1,
+                userInfo: [NSLocalizedDescriptionKey: "Missing source slice markers"]
+            )
+        }
+        return String(source[startRange.lowerBound..<endRange.lowerBound])
     }
 
     @Test func pressedEnabledMenuUsesSameSelectedFeedback() {

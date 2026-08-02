@@ -38,6 +38,13 @@ struct TimelineZoomState: Equatable, Sendable {
     private(set) var scale: Double
     private var interactionStartScale: Double
 
+    /// Presentation-only reference viewport used while the normal timeline
+    /// host and the narrower editing host are being swapped.  It is never
+    /// persisted and never changes subtitle timing; it keeps the logical
+    /// frame-to-X width stable while only the visible viewport/offset changes.
+    /// A nil value retains the ordinary viewport-fitting behavior.
+    private var logicalPresentationViewportWidth: CGFloat?
+
     /// True between `beginPinch` and the pinch-ending/discrete-zoom
     /// mutations while a continuous zoom gesture drives the scale.
     /// Feeds movement-coalescing of static render surfaces (#6 levers
@@ -49,6 +56,7 @@ struct TimelineZoomState: Equatable, Sendable {
         let clampedScale = Self.canonicalDisplayScale(scale)
         self.scale = clampedScale
         self.interactionStartScale = clampedScale
+        self.logicalPresentationViewportWidth = nil
     }
 
     var isFitToView: Bool {
@@ -225,6 +233,7 @@ struct TimelineZoomState: Equatable, Sendable {
         scale = Self.fitScale
         interactionStartScale = Self.fitScale
         isPinchInteractionActive = false
+        logicalPresentationViewportWidth = nil
     }
 
     mutating func zoomToScale(_ targetScale: Double, probeSource: String = "unspecified") {
@@ -339,8 +348,35 @@ struct TimelineZoomState: Equatable, Sendable {
         isPinchInteractionActive = false
     }
 
+    /// Starts the presentation-only logical-width lease used by an
+    /// normal/editing host transition.  The reference is intentionally the
+    /// normal host's viewport: the edit host may be narrower, but a subtitle
+    /// frame must not become a different on-screen length merely because the
+    /// video player is present.  Callers release it through `fitToView()` or
+    /// `clearLogicalPresentationWidth()` when the user explicitly returns to
+    /// viewport-fit behavior.
+    mutating func preserveLogicalPresentationWidth(viewportWidth: CGFloat) {
+        let resolvedWidth = max(1, viewportWidth.isFinite ? viewportWidth : 1)
+        logicalPresentationViewportWidth = resolvedWidth
+    }
+
+    mutating func clearLogicalPresentationWidth() {
+        logicalPresentationViewportWidth = nil
+    }
+
+    var logicalPresentationContentWidth: CGFloat? {
+        guard let reference = logicalPresentationViewportWidth else {
+            return nil
+        }
+        return Self.contentWidth(forScale: scale, fitting: reference)
+    }
+
     func contentWidth(fitting viewportWidth: CGFloat) -> CGFloat {
-        Self.contentWidth(forScale: scale, fitting: viewportWidth)
+        let resolvedViewportWidth = max(1, viewportWidth.isFinite ? viewportWidth : 1)
+        guard let logicalWidth = logicalPresentationContentWidth else {
+            return Self.contentWidth(forScale: scale, fitting: resolvedViewportWidth)
+        }
+        return max(resolvedViewportWidth, logicalWidth)
     }
 
     static func contentWidth(

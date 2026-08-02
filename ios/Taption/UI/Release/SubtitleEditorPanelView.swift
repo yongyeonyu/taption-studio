@@ -659,8 +659,10 @@ struct SubtitleEditorPanelView: View {
         // OUTSIDE the panel's trailing edge (the side that faces the video
         // player / timeline in the pad landscape layout) and vertically
         // aligned with the highlighted row.
-        .overlay(alignment: .topTrailing) {
-            markerPreviewPopupStack
+        .overlay(alignment: .topLeading) {
+            GeometryReader { panelProxy in
+                markerPreviewPopupStack(panelWidth: panelProxy.size.width)
+            }
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("panel.subtitle_editor")
@@ -1414,7 +1416,7 @@ struct SubtitleEditorPanelView: View {
     }
 
     @ViewBuilder
-    private var markerPreviewPopupStack: some View {
+    private func markerPreviewPopupStack(panelWidth: CGFloat) -> some View {
         let markers = markerPreviewPopupMarkers
         let warningDetails = markerPreviewPopupWarningDetails
         if SubtitleEditorMarkerPreviewPopupPolicy.showsPopup(
@@ -1443,15 +1445,13 @@ struct SubtitleEditorPanelView: View {
                     }
                 }
             )
-            // Keep the pre-content-sizing horizontal anchor. The earlier
-            // alignment-guide version moved a text-sized card's right edge as
-            // the message changed, which visibly shifted the popup away from
-            // its established location. `legacyPlacementReferenceWidth` is a
-            // placement reference only; the card itself still hugs/wraps its
-            // text up to `maximumPopupWidth`.
+            // The leading edge stays one point outside the measured panel
+            // trailing edge. Wrapped text can grow toward the free side
+            // without covering the source subtitle row.
             .offset(
-                x: SubtitleEditorMarkerPreviewPopupPolicy.legacyPlacementReferenceWidth
-                    + SubtitleEditorMarkerPreviewPopupPolicy.outerMargin,
+                x: SubtitleEditorMarkerPreviewPopupPolicy.panelTrailingAnchorX(
+                    panelWidth: panelWidth
+                ),
                 y: max(0, topOffset)
             )
             .allowsHitTesting(true)

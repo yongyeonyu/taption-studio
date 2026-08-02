@@ -216,10 +216,6 @@ nonisolated enum SubtitleEditorMarkerPreviewPopupPolicy {
     /// to any number of lines while the panel-relative top anchor stays put.
     static let verticalContentInset: CGFloat = 3
     static let minimumContentViewportHeight: CGFloat = 20
-    /// The preview's horizontal reference remains the legacy 176pt card.
-    /// Content may grow or wrap within `maximumPopupWidth`, but the card's
-    /// panel-relative placement must not drift when its text changes.
-    static let legacyPlacementReferenceWidth: CGFloat = 176
     static let popupCornerRadius: CGFloat = 4
     /// The subtitle row owns one compact preview. Additional markers remain
     /// available from the row flag's editor instead of duplicating cards.
@@ -276,6 +272,17 @@ nonisolated enum SubtitleEditorMarkerPreviewPopupPolicy {
 
     static func stackedMarkerCount(_ markerCount: Int) -> Int {
         min(max(0, markerCount), maximumStackedPopupCount)
+    }
+
+    /// Leading X for the popup in the subtitle panel's coordinate space.
+    ///
+    /// The card's width is content-driven, so offsetting a trailing-aligned
+    /// card by a legacy width lets wider wrapped warnings grow back across the
+    /// subtitle row.  Anchor the card's leading edge to the measured panel
+    /// trailing edge instead; line-count changes then affect only the card's
+    /// size and never its owner-relative placement.
+    static func panelTrailingAnchorX(panelWidth: CGFloat) -> CGFloat {
+        max(0, panelWidth) + outerMargin
     }
 
     /// Height available to the preview's scrolling content after its stable

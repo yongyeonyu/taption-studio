@@ -154,6 +154,7 @@ struct BottomMenuBarView: View {
     let onOpenFiles: () -> Void
     let onOpenVideo: () -> Void
     let onOpenProjectFile: () -> Void
+    let onProjectMenuPopup: () -> Void
     var onImportProjectFile: () -> Void = {}
     var onPresentProjectExport: () -> Void = {}
     let whisperRecognitionMenuState: WhisperRecognitionMenuState
@@ -222,6 +223,7 @@ struct BottomMenuBarView: View {
                     onOpenFiles: onOpenFiles,
                     onOpenVideo: onOpenVideo,
                     onOpenProjectFile: onOpenProjectFile,
+                    onProjectMenuPopup: onProjectMenuPopup,
                     onImportProjectFile: onImportProjectFile,
                     onPresentProjectExport: onPresentProjectExport,
                     whisperRecognitionMenuState: whisperRecognitionMenuState,
@@ -323,6 +325,98 @@ struct BottomMenuBarView: View {
                 )
             }
         }
+    }
+}
+
+/// Canvas-owned project actions used by the iPad bottom menu.
+///
+/// `Menu` renders a system popover whose material, typography and safe-area
+/// placement do not follow the editor palette. Keep the project actions in the
+/// same full-surface owner as the other Canvas popups so its scrim, card chrome
+/// and dismissal behavior remain theme-consistent without duplicating project
+/// state or behavior.
+struct ProjectMenuPopupView: View {
+    let onPresentProjectExport: () -> Void
+    let onImportProjectFile: () -> Void
+    let onOpenProjectFile: () -> Void
+    let onDismiss: () -> Void
+
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    @Environment(\.appUILocalization) private var appUILocalization
+
+    var body: some View {
+        ZStack {
+            editorInterfaceSettings.palette.overlayScrim
+                .ignoresSafeArea()
+                .onTapGesture(perform: onDismiss)
+
+            VStack(alignment: .leading, spacing: TaptionDesignMetrics.compactSpacing) {
+                HStack(spacing: TaptionDesignMetrics.standardSpacing) {
+                    Image(systemName: "folder.fill")
+                        .font(.system(
+                            size: TaptionTypographyMetrics.standardIconSize,
+                            weight: .semibold
+                        ))
+                        .foregroundStyle(editorInterfaceSettings.palette.accentPrimary)
+
+                    Text(appUILocalization.text(AppUIStrings.projectMenuTitle))
+                        .font(.system(
+                            size: TaptionTypographyMetrics.screenTitleFontSize,
+                            weight: .semibold
+                        ))
+                        .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                        .lineLimit(1)
+
+                    Spacer(minLength: 4)
+
+                    Button(action: onDismiss) {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 14, weight: .bold))
+                            .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+                            .frame(
+                                width: TaptionControlMetrics.minimumTouchTargetHeight,
+                                height: TaptionControlMetrics.minimumTouchTargetHeight
+                            )
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(
+                        appUILocalization.text(AppUIStrings.subtitleStyleCancelTitle)
+                    )
+                    .accessibilityIdentifier("button.project_menu.close")
+                }
+
+                Divider()
+                    .overlay(editorInterfaceSettings.palette.decorativeDivider)
+
+                STTPopupCommandButton(
+                    title: AppUIStrings.projectMenuExport,
+                    systemImage: "square.and.arrow.up",
+                    action: onPresentProjectExport
+                )
+                .accessibilityIdentifier("button.project_menu.export")
+
+                STTPopupCommandButton(
+                    title: AppUIStrings.projectMenuImport,
+                    systemImage: "square.and.arrow.down",
+                    action: onImportProjectFile
+                )
+                .accessibilityIdentifier("button.project_menu.import")
+
+                STTPopupCommandButton(
+                    title: AppUIStrings.projectMenuOpen,
+                    systemImage: "folder",
+                    action: onOpenProjectFile
+                )
+                .accessibilityIdentifier("button.project_menu.open")
+            }
+            .padding(TaptionDesignMetrics.standardPadding)
+            .frame(width: 300, alignment: .topLeading)
+            .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("popup.project_menu")
     }
 }
 

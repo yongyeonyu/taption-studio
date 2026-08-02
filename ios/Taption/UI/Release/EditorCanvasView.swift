@@ -368,6 +368,7 @@ struct EditorCanvasView: View {
     @State var playheadKnobActionFrame: Int?
     @State var isSubtitleStylePopupPresented = false
     @State var isEditorSettingsPopupPresented = false
+    @State var isProjectMenuPopupPresented = false
     @State var isSubtitleLearningPresented = false
     @State var isWhisperRecognitionPopupPresented = false
     @State var isWaveformVADPopupPresented = false
@@ -692,6 +693,9 @@ struct EditorCanvasView: View {
         }
         if isEditorSettingsPopupPresented {
             return .settings
+        }
+        if isProjectMenuPopupPresented {
+            return .openProject
         }
         if isSubtitleStylePopupPresented {
             return .style

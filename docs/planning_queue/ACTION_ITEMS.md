@@ -4,9 +4,9 @@ Only durable unfinished outcomes belong here. Immediate shift work belongs in
 `KPD_OWNER_DIRECTIVES.md`; methods and acceptance rules belong in repository
 skills. Delete an item when it is complete.
 
-## P0 — owner-observed interaction closure
+## P0 — source implementation complete; owner-observed closure remains below
 
-### Bottom-menu Project popup Canvas visual parity — HOLD
+### Bottom-menu Project popup Canvas visual parity — SOURCE COMPLETE
 
 - When the user opens the Project popup from the bottom main-menu `Project`
   item, apply the existing editor Canvas popup style as-is: its container,
@@ -17,7 +17,7 @@ skills. Delete an item when it is complete.
   duplicate project state or alter iPad/iPhone layout semantics. Verify dark,
   white and split Canvas appearances and direct touch dismissal/open flows.
 
-### Subtitle preview popup placement restoration — HOLD
+### Subtitle preview popup placement restoration — SOURCE COMPLETE
 
 - Restore the selected subtitle's marker/warning widget to the annotated
   red-box anchor: use the existing panel-relative owner and keep it clear of
@@ -28,7 +28,7 @@ skills. Delete an item when it is complete.
   edit-mode suppression, theme chrome and accessibility behavior unchanged on
   iPad and iPhone.
 
-### Accent-theme warm-neutral hierarchy — HOLD
+### Accent-theme warm-neutral hierarchy — SOURCE COMPLETE
 
 - Keep the persisted raw identifiers and current menu order stable, but treat
   the final three `EditorAccentTheme` choices as white-mode variants with a
@@ -39,7 +39,7 @@ skills. Delete an item when it is complete.
   control contrast, keyboard/touch-widget appearance routing, selection and
   waveform colors, and iPad/iPhone theme persistence.
 
-### Timeline marker clip-bottom presentation — HOLD
+### Timeline marker clip-bottom presentation — SOURCE COMPLETE
 
 - Render every persisted timeline marker's clip-segment presentation at its
   exact frame-to-X coordinate anchored to the bottom edge of the clip-segment
@@ -57,7 +57,7 @@ skills. Delete an item when it is complete.
   interactive clip/subtitle handles. Preserve current marker hit targets,
   memo/chapter behavior, colors, accessibility and tiny-segment visibility.
 
-### Chapter-item editing and stepped cancellation — HOLD
+### Chapter-item editing and stepped cancellation — SOURCE COMPLETE
 
 - Add localized, accessible Edit and Delete controls to every Chapter-list
   item. Edit must open that item's chapter-edit screen immediately, without an
@@ -70,7 +70,7 @@ skills. Delete an item when it is complete.
   existing unsaved-change policy. Preserve list scroll/selection position,
   accessibility focus, iPad/iPhone layout, and normal back/dismiss behavior.
 
-### Mouse-only full software-keyboard presentation — HOLD
+### Mouse-only full software-keyboard presentation — SOURCE COMPLETE
 
 - Treat a connected pointing device as independent from physical-keyboard
   capability. Whenever the user enters any editor text field with a mouse (or
@@ -106,7 +106,7 @@ skills. Delete an item when it is complete.
   connected, stop and report that as an explicit product-contract change
   before implementation.
 
-### Auto Caption settings content-size layout — HOLD
+### Auto Caption settings content-size layout — SOURCE COMPLETE
 
 - Replace the Auto Caption settings container's fixed dimensions with a
   content-driven ideal width and height: measure the localized setting labels,
@@ -119,7 +119,7 @@ skills. Delete an item when it is complete.
   model/engine selection, values, keyboard and focus behavior, dismissal,
   accessibility, theme chrome and the appropriate iPhone compact layout.
 
-### Transport jump-interval button value — HOLD
+### Transport jump-interval button value — SOURCE COMPLETE
 
 - On the annotated interval control in the right transport widget, remove the
   triangle glyph and render only the currently configured jump duration as a
@@ -131,7 +131,7 @@ skills. Delete an item when it is complete.
   without changing source FPS, frame quantization or the underlying configured
   interval.
 
-### Subtitle-reorder canonical-suppression and blue-border regression — HOLD
+### Subtitle-reorder canonical-suppression and blue-border regression — SOURCE COMPLETE
 
 - At the first move input, suppress each moved or crossed subtitle's complete
   canonical source body, text and original border, including the blue
@@ -145,15 +145,14 @@ skills. Delete an item when it is complete.
   order. Keep the existing single interaction owner, exact frames, text
   layout, handles and 240-Hz transient path intact.
 
-### Marker, timeline and subtitle-editor batch — HOLD
+### Marker, timeline and subtitle-editor batch — SOURCE COMPLETE
 
-This subsection is the single queue and execution protocol for `MTE-01` through
-`MTE-18`. It does not authorize implementation, localization changes, tests,
-builds, installs or runtime operation. Start only after the owner explicitly
-re-authorizes this named batch. At that point, inspect the live worktree and
-`ACTION_ITEMS`, preserve unrelated work, and reconcile any overlapping
-edit-mode/timeline changes before editing. Keep the batch open until every item
-and the batch-closure lane below passes; a partial pass does not close it.
+This subsection records the completed source implementation and focused proof
+for `MTE-01` through `MTE-19`. The owner authorized the full queue; source
+changes were reconciled against the live worktree, localized through the
+catalog, compiled for iOS and build-for-testing completed without simulator
+execution. Remaining owner-observed/device/account gates are intentionally
+kept in the physical closure and P1 sections below.
 
 #### Marker, chapter and preview behavior
 

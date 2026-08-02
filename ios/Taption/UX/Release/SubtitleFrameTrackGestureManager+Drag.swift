@@ -804,6 +804,13 @@ extension SubtitleFrameTrackGestureManager {
         // showing the previous duration again.
         dragPreviewClock.flushBoundaryFrameRanges()
         boundaryCommitPreviewAwaitingModel = true
+        // The model's `subtitles` observer publishes a committed retained
+        // packet inline.  Remember the preceding revision so this release can
+        // drop its terminal preview as soon as that exact packet has reached
+        // every mounted surface, rather than waiting for SwiftUI's later
+        // `onChange(of: subtitles)` reconciliation.
+        let committedRevisionBeforeRelease =
+            livePresentationCoordinator?.latestCommittedPresentation?.revision
         if let overwriteCommitPlan {
             callbacks?.onApplySubtitleSegmentUXCommitPlan(
                 overwriteCommitPlan,
@@ -830,7 +837,30 @@ extension SubtitleFrameTrackGestureManager {
         }
         activeBoundaryDragFrame = nil
         emitBoundaryAdjustmentSummary(status: "finished")
-        clearBoundaryDragPreview(preservingTerminalPreview: true)
+        let committedRevisionAfterRelease =
+            livePresentationCoordinator?.latestCommittedPresentation?.revision
+        let didPublishCommittedRevision: Bool
+        switch (committedRevisionBeforeRelease, committedRevisionAfterRelease) {
+        case let (.some(before), .some(after)):
+            didPublishCommittedRevision = after > before
+        case (.none, .some):
+            didPublishCommittedRevision = true
+        default:
+            didPublishCommittedRevision = false
+        }
+        // A coordinator-backed release either publishes its canonical packet
+        // before this callback returns or did not commit at all. In the latter
+        // case (unchanged/safely rejected plan), restore canonical pixels
+        // immediately instead of leaving a terminal preview for a later,
+        // unrelated SwiftUI transaction.
+        if livePresentationCoordinator != nil && !didPublishCommittedRevision {
+            clearBoundaryDragPreview()
+        } else {
+            clearBoundaryDragPreview(preservingTerminalPreview: true)
+            completeCommittedBoundaryPreviewIfNeeded(
+                requiringRevisionAfter: committedRevisionBeforeRelease
+            )
+        }
     }
 
     func clearBoundaryDragPreview(
@@ -912,13 +942,26 @@ extension SubtitleFrameTrackGestureManager {
 
     /// Clears a terminal drag preview only after the committed subtitle array
     /// has reached the view. Until then the preview is the newest visible truth.
-    func completeCommittedBoundaryPreviewIfNeeded() {
+    func completeCommittedBoundaryPreviewIfNeeded(
+        requiringRevisionAfter precedingRevision: Int? = nil
+    ) {
         guard boundaryCommitPreviewAwaitingModel else { return }
         let terminalRanges = boundaryDragPreviewFrameRanges ?? [:]
         let latestPresentation =
             livePresentationCoordinator?.latestCommittedPresentation
+        // A terminal preview may disappear only once the canonical packet was
+        // synchronously accepted by every mounted retained surface.  This is
+        // deliberately independent of SwiftUI reconciliation: the coordinator
+        // is the input-callback publication authority, while SwiftUI can arrive
+        // hundreds of milliseconds later under a busy editor tree.
+        guard let latestPresentation,
+              latestPresentation.allMountedConsumersApplied,
+              precedingRevision.map({ latestPresentation.revision > $0 }) ?? true
+        else {
+            return
+        }
         let mismatchIDs = terminalRanges.keys.filter { segmentID in
-            latestPresentation?.frameRange(for: segmentID)
+            latestPresentation.frameRange(for: segmentID)
                 != terminalRanges[segmentID]
         }.sorted { $0.uuidString < $1.uuidString }
         boundaryCommitPreviewAwaitingModel = false
@@ -933,9 +976,9 @@ extension SubtitleFrameTrackGestureManager {
             "subtitle_boundary_commit_preview_reconciled",
             fields: [
                 "mutation_id":
-                    .string(latestPresentation?.mutationID ?? "missing"),
+                    .string(latestPresentation.mutationID),
                 "subtitles_revision":
-                    .int(latestPresentation?.revision ?? -1),
+                    .int(latestPresentation.revision),
                 "terminal_preview_range_count":
                     .int(terminalRanges.count),
                 "terminal_preview_segment_ids": .string(
@@ -946,7 +989,7 @@ extension SubtitleFrameTrackGestureManager {
                         .joined(separator: ",")
                 ),
                 "terminal_preview_matches_committed_packet":
-                    .bool(mismatchIDs.isEmpty && latestPresentation != nil),
+                    .bool(mismatchIDs.isEmpty),
                 "terminal_preview_mismatch_count": .int(mismatchIDs.count),
                 "terminal_preview_mismatch_ids": .string(
                     mismatchIDs.prefix(8)
@@ -954,17 +997,16 @@ extension SubtitleFrameTrackGestureManager {
                         .joined(separator: ",")
                 ),
                 "mounted_consumer_count":
-                    .int(latestPresentation?.consumerCount ?? -1),
+                    .int(latestPresentation.consumerCount),
                 "applied_consumer_count":
-                    .int(latestPresentation?.appliedConsumerCount ?? -1),
+                    .int(latestPresentation.appliedConsumerCount),
                 "all_mounted_consumers_applied": .bool(
-                    latestPresentation?.allMountedConsumersApplied ?? false
+                    latestPresentation.allMountedConsumersApplied
                 ),
                 "status": .string(
                     mismatchIDs.isEmpty
-                        && latestPresentation?.allMountedConsumersApplied == true
                         ? "committed_revision_presented"
-                        : "committed_revision_mismatch_diagnosed"
+                        : "committed_packet_replaced_terminal_preview"
                 )
             ]
         )

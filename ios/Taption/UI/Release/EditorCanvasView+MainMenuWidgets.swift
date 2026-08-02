@@ -3,6 +3,7 @@ import SwiftUI
 
 private enum EditorMainMenuPopup: Equatable {
     case settings
+    case projectMenu
     case subtitleStyle
     case whisperRecognition
     case waveformVAD
@@ -55,6 +56,14 @@ extension EditorCanvasView {
             onOpenProjectFile: {
                 prepareBottomMenuNavigationAction()
                 onOpenProjectFile()
+            },
+            onProjectMenuPopup: {
+                prepareNonTextPopupPresentation("project_menu")
+                prepareBottomMenuPopupAction(
+                    preserving: .projectMenu,
+                    clearsActiveSubtitleSelectionMove: true
+                )
+                isProjectMenuPopupPresented = true
             },
             onImportProjectFile: {
                 prepareBottomMenuNavigationAction()
@@ -408,6 +417,9 @@ extension EditorCanvasView {
     ) {
         if popup != .settings {
             isEditorSettingsPopupPresented = false
+        }
+        if popup != .projectMenu {
+            isProjectMenuPopupPresented = false
         }
         if popup != .subtitleStyle {
             isSubtitleStylePopupPresented = false

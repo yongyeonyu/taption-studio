@@ -16,6 +16,7 @@ struct PadBottomMenuBarView: View {
     let onOpenFiles: () -> Void
     let onOpenVideo: () -> Void
     let onOpenProjectFile: () -> Void
+    let onProjectMenuPopup: () -> Void
     var onImportProjectFile: () -> Void = {}
     var onPresentProjectExport: () -> Void = {}
     let whisperRecognitionMenuState: WhisperRecognitionMenuState
@@ -245,10 +246,8 @@ struct PadBottomMenuBarView: View {
     }
 
     private var projectMenu: some View {
-        Menu {
-            Button(uiText(AppUIStrings.projectMenuExport)) { onPresentProjectExport() }
-            Button(uiText(AppUIStrings.projectMenuImport)) { onImportProjectFile() }
-            Button(uiText(AppUIStrings.projectMenuOpen)) { onOpenProjectFile() }
+        Button {
+            onProjectMenuPopup()
         } label: {
             BottomMenuTextLabel(
                 title: uiText(AppUIStrings.projectMenuTitle),
@@ -266,6 +265,7 @@ struct PadBottomMenuBarView: View {
                 )
                 .offset(y: BottomMenuItemPresentation.loweredTextOffsetY(forControlHeight: 34))
         }
+        .buttonStyle(.plain)
         .accessibilityLabel(uiText(AppUIStrings.projectMenuTitle))
         .accessibilityIdentifier("button.project_menu")
     }

@@ -667,9 +667,13 @@ struct SubtitleFrameTrackGestureManagerTests {
         #expect(finishedTargetFrame == 2100)
     }
 
-    @Test func boundaryReleaseKeepsTerminalPreviewUntilCommittedRowsArrive() {
+    @Test func boundaryReleaseWithoutInlineCommitRestoresCanonicalImmediately() {
         var finishedTargetFrame: Int?
         let manager = SubtitleFrameTrackGestureManager()
+        let coordinator = SubtitleTimelineCommittedPresentationCoordinator()
+        let liveProbe = LivePresentationProbe()
+        coordinator.register(liveProbe)
+        manager.configureLivePresentationCoordinator(coordinator)
         manager.configureDragPreviewClock()
         manager.callbacks = Self.callbacks(
             onFinishSubtitleBoundaryDrag: { _, _, _, targetFrame in
@@ -720,12 +724,88 @@ struct SubtitleFrameTrackGestureManagerTests {
 
         #expect(finishedTargetFrame == 45)
         #expect(manager.activeBoundaryDragKey == nil)
-        #expect(manager.boundaryCommitPreviewAwaitingModel)
-        #expect(manager.boundaryDragPreviewFrameRanges?[current.id]?.endFrame == 45)
-
-        manager.completeCommittedBoundaryPreviewIfNeeded()
         #expect(!manager.boundaryCommitPreviewAwaitingModel)
         #expect(manager.boundaryDragPreviewFrameRanges == nil)
+        #expect(coordinator.latestCommittedPresentation == nil)
+    }
+
+    @Test func boundaryReleaseDropsTerminalPreviewInsideInlineCommittedHandoff() {
+        let manager = SubtitleFrameTrackGestureManager()
+        let coordinator = SubtitleTimelineCommittedPresentationCoordinator()
+        let liveProbe = LivePresentationProbe()
+        coordinator.register(liveProbe)
+        manager.configureLivePresentationCoordinator(coordinator)
+        manager.configureDragPreviewClock()
+        let current = SubtitleSegment(index: 1, start: 0, end: 1, text: "Current")
+        let videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 4,
+            currentFrame: 0,
+            totalFrames: 120,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "inline-terminal-preview.mp4"
+        )
+        manager.callbacks = Self.callbacks(
+            onFinishSubtitleBoundaryDrag: { _, _, _, targetFrame in
+                _ = coordinator.publish(
+                    SubtitleTimelineCommittedPresentationPacket(
+                        revision: 1,
+                        mutationID: "subtitle-r1",
+                        mutationKind: "timing_only",
+                        selectedSegmentID: current.id,
+                        createdUptime: ProcessInfo.processInfo.systemUptime,
+                        snapshot: TimelineSnapshot(
+                            documentVersion: 1,
+                            totalFrames: 120,
+                            fps: 30,
+                            segments: [
+                                .init(
+                                    id: current.id,
+                                    startFrame: 0,
+                                    endFrame: targetFrame,
+                                    isGap: false,
+                                    text: current.text
+                                )
+                            ],
+                            clips: []
+                        )
+                    )
+                )
+            }
+        )
+
+        manager.beginBoundaryDrag(
+            segmentID: current.id,
+            edge: .end,
+            behavior: .singleEdge,
+            subtitles: [current],
+            videoState: videoState
+        )
+        manager.updateBoundaryDrag(
+            segmentID: current.id,
+            edge: .end,
+            behavior: .singleEdge,
+            targetFrame: 45,
+            subtitles: [current],
+            videoState: videoState,
+            totalFrames: 120,
+            enableMagnetSnapping: false
+        )
+        manager.finishBoundaryDrag(
+            segmentID: current.id,
+            edge: .end,
+            behavior: .singleEdge,
+            targetFrame: 45,
+            subtitles: [current],
+            videoState: videoState,
+            totalFrames: 120,
+            enableMagnetSnapping: false
+        )
+
+        #expect(!manager.boundaryCommitPreviewAwaitingModel)
+        #expect(manager.boundaryDragPreviewFrameRanges == nil)
+        #expect(coordinator.latestCommittedPresentation?.revision == 1)
     }
 
     @Test func finishBoundaryDragAcrossSingleGapToNextSubtitleSnapsWithoutOverwritePopup() {

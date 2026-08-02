@@ -194,6 +194,15 @@ extension EditorCanvasView {
             : normalViewportWidth
         guard viewportWidth > 1 else { return }
 
+        // Keep the frame-to-X geometry from the normal retained host while
+        // the editing host is narrower because of the video player.  The
+        // viewport and its centered offset may change; the logical content
+        // width must not, otherwise every subtitle block appears to resize
+        // during the mode handoff.
+        timelineZoomState.preserveLogicalPresentationWidth(
+            viewportWidth: normalViewportWidth
+        )
+
         // The incoming host receives its measured width as an argument, so
         // publish the preserved viewport in this same main-actor transition.
         // Deferring it one run-loop left normal and edit hosts briefly using

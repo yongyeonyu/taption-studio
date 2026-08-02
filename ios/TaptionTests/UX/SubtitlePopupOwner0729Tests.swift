@@ -151,9 +151,11 @@ struct SubtitlePopupOwner0729Tests {
         #expect(preview.contains("warningPreviewDimmedBackground"))
         #expect(panel.contains("maximumContentHeight: max("))
         #expect(panel.contains("scrollViewportHeight"))
-        // Text can size itself, but its panel-relative anchor is intentionally
-        // the legacy location instead of moving along with every message.
-        #expect(panel.contains("legacyPlacementReferenceWidth"))
+        // Text can size itself, but its leading edge remains one point beyond
+        // the measured panel edge instead of moving with every message.
+        #expect(panel.contains("GeometryReader { panelProxy in"))
+        #expect(panel.contains("panelTrailingAnchorX("))
+        #expect(panel.contains("panelWidth: panelProxy.size.width"))
         #expect(!panel.contains(".alignmentGuide(.trailing)"))
         #expect(panel.contains("y: max(0, topOffset)"))
         #expect(palette.contains("var warningPreviewDimmedBackground"))
