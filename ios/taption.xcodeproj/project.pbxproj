@@ -13,6 +13,9 @@
 		D1A55A010000000000000003 /* TaptionSubtitlePolicy in Frameworks */ = {isa = PBXBuildFile; productRef = D1A55A010000000000000002 /* TaptionSubtitlePolicy */; };
 		D1A55A010000000000000004 /* TaptionSubtitlePolicy in Frameworks */ = {isa = PBXBuildFile; productRef = D1A55A010000000000000002 /* TaptionSubtitlePolicy */; };
 		D1A55A010000000000000005 /* TaptionSubtitlePolicy in Frameworks */ = {isa = PBXBuildFile; productRef = D1A55A010000000000000002 /* TaptionSubtitlePolicy */; };
+		CE0100000000000000000003 /* TaptionCoreEngine in Frameworks */ = {isa = PBXBuildFile; productRef = CE0100000000000000000002 /* TaptionCoreEngine */; };
+		CE0100000000000000000004 /* TaptionCoreEngine in Frameworks */ = {isa = PBXBuildFile; productRef = CE0100000000000000000002 /* TaptionCoreEngine */; };
+		CE0100000000000000000005 /* TaptionCoreEngine in Frameworks */ = {isa = PBXBuildFile; productRef = CE0100000000000000000002 /* TaptionCoreEngine */; };
 		D4A1D0010000000000000003 /* TaptionDav1d in Frameworks */ = {isa = PBXBuildFile; productRef = D4A1D0010000000000000002 /* TaptionDav1d */; };
 		D4A1D0010000000000000004 /* TaptionDav1d in Frameworks */ = {isa = PBXBuildFile; productRef = D4A1D0010000000000000002 /* TaptionDav1d */; };
 		D4A1D0010000000000000005 /* TaptionDav1d in Frameworks */ = {isa = PBXBuildFile; productRef = D4A1D0010000000000000002 /* TaptionDav1d */; };
@@ -109,6 +112,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				CE0100000000000000000004 /* TaptionCoreEngine in Frameworks */,
 				D1A55A010000000000000004 /* TaptionSubtitlePolicy in Frameworks */,
 				D4A1D0010000000000000004 /* TaptionDav1d in Frameworks */,
 				D4B1D0010000000000000004 /* TaptionWebMCodecs in Frameworks */,
@@ -121,6 +125,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				CE0100000000000000000003 /* TaptionCoreEngine in Frameworks */,
 				D1A55A010000000000000003 /* TaptionSubtitlePolicy in Frameworks */,
 				D4A1D0010000000000000003 /* TaptionDav1d in Frameworks */,
 				D4B1D0010000000000000003 /* TaptionWebMCodecs in Frameworks */,
@@ -133,6 +138,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				CE0100000000000000000005 /* TaptionCoreEngine in Frameworks */,
 				D1A55A010000000000000005 /* TaptionSubtitlePolicy in Frameworks */,
 				D4A1D0010000000000000005 /* TaptionDav1d in Frameworks */,
 				D4B1D0010000000000000005 /* TaptionWebMCodecs in Frameworks */,
@@ -209,6 +215,7 @@
 			);
 			name = Taption;
 			packageProductDependencies = (
+				CE0100000000000000000002 /* TaptionCoreEngine */,
 				D1A55A010000000000000002 /* TaptionSubtitlePolicy */,
 				D4A1D0010000000000000002 /* TaptionDav1d */,
 				D4B1D0010000000000000002 /* TaptionWebMCodecs */,
@@ -236,6 +243,7 @@
 			);
 			name = TaptionTests;
 			packageProductDependencies = (
+				CE0100000000000000000002 /* TaptionCoreEngine */,
 				D1A55A010000000000000002 /* TaptionSubtitlePolicy */,
 				D4A1D0010000000000000002 /* TaptionDav1d */,
 				D4B1D0010000000000000002 /* TaptionWebMCodecs */,
@@ -284,6 +292,7 @@
 			);
 			name = "Taption Tests";
 			packageProductDependencies = (
+				CE0100000000000000000002 /* TaptionCoreEngine */,
 				D1A55A010000000000000002 /* TaptionSubtitlePolicy */,
 				D4A1D0010000000000000002 /* TaptionDav1d */,
 				D4B1D0010000000000000002 /* TaptionWebMCodecs */,
@@ -342,6 +351,7 @@
 			mainGroup = 354C386D2FB99B0D0027A7DE;
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
+				CE0100000000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionCoreEngine" */,
 				D1A55A010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionSubtitlePolicy" */,
 				D4A1D0010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionDav1d" */,
 				D4B1D0010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionWebMCodecs" */,
@@ -834,6 +844,10 @@
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
+		CE0100000000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionCoreEngine" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = Packages/TaptionCoreEngine;
+		};
 		D1A55A010000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionSubtitlePolicy" */ = {
 			isa = XCLocalSwiftPackageReference;
 			relativePath = Packages/TaptionSubtitlePolicy;
@@ -877,6 +891,11 @@
 			isa = XCSwiftPackageProductDependency;
 			package = C4A8E104A7B5498D842F0003 /* XCRemoteSwiftPackageReference "swift-snapshot-testing" */;
 			productName = SnapshotTesting;
+		};
+		CE0100000000000000000002 /* TaptionCoreEngine */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = CE0100000000000000000001 /* XCLocalSwiftPackageReference "Packages/TaptionCoreEngine" */;
+			productName = TaptionCoreEngine;
 		};
 		D1A55A010000000000000002 /* TaptionSubtitlePolicy */ = {
 			isa = XCSwiftPackageProductDependency;

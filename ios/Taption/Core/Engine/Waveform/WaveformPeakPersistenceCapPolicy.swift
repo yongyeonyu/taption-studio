@@ -1,4 +1,5 @@
 import Foundation
+import TaptionCoreEngine
 
 /// The one bound that decides how long a source may be before its peaks stop
 /// being persistable.
@@ -26,31 +27,38 @@ import Foundation
 /// same number, so both persistence layers share one worst-case file size.
 nonisolated enum WaveformPeakPersistenceCapPolicy {
     /// 2^20 peaks. See the type comment for the length/byte derivation.
-    static let maximumPersistedPeakCount = 1_048_576
+    static let maximumPersistedPeakCount = TaptionCoreEngine.WaveformPeakPersistenceCapPolicy.maximumPersistedPeakCount
 
     /// Peaks are stored as IEEE-754 bit patterns in a `UInt32`.
-    static let bytesPerPersistedPeak = MemoryLayout<UInt32>.size
+    static let bytesPerPersistedPeak = TaptionCoreEngine.WaveformPeakPersistenceCapPolicy.bytesPerPersistedPeak
 
     /// Emitted whenever a persistence layer refuses a payload. The silent
     /// `return nil` is what kept the 96,000 bound alive unnoticed.
-    static let rejectionEvent = "waveform_peak_persistence_rejected"
+    static let rejectionEvent = TaptionCoreEngine.WaveformPeakPersistenceCapPolicy.rejectionEvent
 
     /// Media seconds covered by `peakCount` at a given extraction grid.
     static func coveredSeconds(
         peakCount: Int = maximumPersistedPeakCount,
         pointsPerSecond: Int
     ) -> Double {
-        guard pointsPerSecond > 0 else { return 0 }
-        return Double(max(0, peakCount)) / Double(pointsPerSecond)
+        TaptionCoreEngine.WaveformPeakPersistenceCapPolicy.coveredSeconds(
+            peakCount: peakCount,
+            pointsPerSecond: pointsPerSecond
+        )
     }
 
     /// Worst-case payload bytes for `peakCount`, excluding the small JSON header.
     static func persistedPeakBytes(peakCount: Int) -> Int {
-        max(0, peakCount) * bytesPerPersistedPeak
+        TaptionCoreEngine.WaveformPeakPersistenceCapPolicy.persistedPeakBytes(
+            peakCount: peakCount
+        )
     }
 
     static func exceedsCap(peakCount: Int, cap: Int = maximumPersistedPeakCount) -> Bool {
-        peakCount > cap
+        TaptionCoreEngine.WaveformPeakPersistenceCapPolicy.exceedsCap(
+            peakCount: peakCount,
+            cap: cap
+        )
     }
 
     /// Diagnostic fields for a refused payload. Callers log these instead of

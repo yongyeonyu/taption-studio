@@ -40,6 +40,45 @@ struct TaptionEngineImportBoundaryTests {
         #expect(violations.isEmpty, "Engine imports a UI framework: \(violations.joined(separator: ", "))")
     }
 
+    @Test func localCoreEnginePackageOwnsTheWaveformPeakKernel() throws {
+        let manifest = try String(
+            contentsOf: Self.coreEnginePackageRootURL.appendingPathComponent("Package.swift"),
+            encoding: .utf8
+        )
+        let kernel = try String(
+            contentsOf: Self.coreEnginePackageRootURL
+                .appendingPathComponent("Sources/TaptionCoreEngine/Waveform/WaveformPeaks.swift"),
+            encoding: .utf8
+        )
+        let persistenceKernel = try String(
+            contentsOf: Self.coreEnginePackageRootURL
+                .appendingPathComponent(
+                    "Sources/TaptionCoreEngine/Waveform/WaveformPeakPersistenceCapPolicy.swift"
+                ),
+            encoding: .utf8
+        )
+        let bridge = try Self.sourceFile("Taption/Core/Engine/Waveform/WaveformPeaks.swift")
+        let persistenceBridge = try Self.sourceFile(
+            "Taption/Core/Engine/Waveform/WaveformPeakPersistenceCapPolicy.swift"
+        )
+
+        #expect(manifest.contains("name: \"TaptionCoreEngine\""))
+        #expect(manifest.contains(".library(name: \"TaptionCoreEngine\""))
+        for token in Self.forbiddenImportTokens {
+            #expect(!kernel.contains(token), "Package kernel imports a UI framework: \(token)")
+            #expect(!persistenceKernel.contains(token), "Package kernel imports a UI framework: \(token)")
+        }
+        #expect(bridge.contains("import TaptionCoreEngine"))
+        #expect(bridge.contains("TaptionCoreEngine.WaveformPeaks.downsample"))
+        #expect(bridge.contains("TaptionCoreEngine.WaveformPeaks.normalize"))
+        #expect(bridge.contains("TaptionCoreEngine.WaveformPeaks.displayDownsample"))
+        #expect(
+            persistenceBridge.contains(
+                "TaptionCoreEngine.WaveformPeakPersistenceCapPolicy.persistedPeakBytes"
+            )
+        )
+    }
+
     @Test func engineFolderIsTheOnlyDeclarationSiteForItsAnchorTypes() throws {
         let anchors: [String: [String]] = [
             "Frame": [
@@ -173,6 +212,10 @@ struct TaptionEngineImportBoundaryTests {
 
     private static var engineRootURL: URL {
         iosRootURL.appendingPathComponent("Taption/Core/Engine")
+    }
+
+    private static var coreEnginePackageRootURL: URL {
+        iosRootURL.appendingPathComponent("Packages/TaptionCoreEngine")
     }
 
     private static var iosRootURL: URL {

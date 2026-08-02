@@ -106,6 +106,20 @@ struct TrackpadShuttleAudioAndKnobShapeTests {
         )
     }
 
+    @Test func preciseScrubGesturePublishesTheVerticalDetentRate() throws {
+        let trackpad = try Self.source("Taption/UI/Release/TimelineTrackpadView.swift")
+        let gesture = try Self.slice(
+            trackpad,
+            from: "private func beginPlayheadDrag(",
+            to: "private func alignViewportToPlayhead"
+        )
+
+        #expect(gesture.contains("y: location.y"))
+        #expect(gesture.contains("forVerticalTranslation: anchor.y - location.y"))
+        #expect(gesture.contains("setPreciseScrubRate(nextRate)"))
+        #expect(gesture.contains("rate: preciseScrubRate"))
+    }
+
     @Test func preciseKnobCornersFollowThePublishedRateLadder() {
         #expect(
             PlayheadKnobShapePolicy.shape(

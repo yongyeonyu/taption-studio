@@ -9,11 +9,12 @@ skills. Confirm every path or symbol with `rg` before editing.
 - App: `ios/Taption/TaptionApp.swift`
 - Root UI: `ios/Taption/ContentView.swift`
 - Root model: `ios/Taption/UI/Release/ContentViewModel.swift`
-- UI-free engine: `ios/Taption/Core/Engine/`
+- UI-free engine: `ios/Taption/Core/Engine/` and
+  `ios/Packages/TaptionCoreEngine/Sources/TaptionCoreEngine/`
 
-No file under `Core/Engine/` may import UIKit, SwiftUI or AppKit.
-`TaptionEngineImportBoundaryTests` and `Scripts/validate_version.sh` enforce
-that boundary.
+No file under either engine root may import UIKit, SwiftUI or AppKit.
+`TaptionEngineImportBoundaryTests`, the package tests and
+`Scripts/validate_version.sh` enforce that boundary.
 
 ## Owner routing
 
@@ -24,7 +25,7 @@ that boundary.
 | Project open/save | `ContentViewModel+*ProjectOpen.swift`, `+LocalProjectSave.swift`, `Core/Common/Project/` | project persistence/import tests |
 | Playback clock | `PlaybackRefreshClock.swift`, `VideoPlaybackUXController.swift`, `ContentViewModel+Playback*.swift` | `PlaybackRefreshClockTests`, `VideoPlaybackUXControllerTests` |
 | Timeline rendering | `TimelineViewportCanvas.swift`, `TimelineTrackHostView.swift`, `TimelineScenePresentation.swift` | render-surface and viewport tests |
-| Waveform/VAD presentation | `ContentViewModel+Waveform*.swift`, `Core/Engine/Waveform/`, `WaveformAsyncLoader.swift` | waveform/VAD owner tests |
+| Waveform/VAD presentation | `ContentViewModel+Waveform*.swift`, `Core/Engine/Waveform/`, `Packages/TaptionCoreEngine/`, `WaveformAsyncLoader.swift` | waveform/VAD owner tests and `TaptionCoreEngineTests` |
 | Subtitle/clip gesture | `UX/Release/SubtitleFrameTrackGestureManager*.swift`, `SubtitleBoundary*.swift`, `NLEClipTrimStagedInteractionPolicy.swift` | gesture, boundary and clip-trim tests |
 | Subtitle-segment UX contract | `UX/Release/SubtitleSegmentInteraction/`, bridged by `SubtitleFrameTrackGestureManager*.swift` | `SubtitleSegmentInteractionContractTests`, retained-surface and gesture tests |
 | Timeline document edits | `ContentViewModel+NLE*.swift`, `+Subtitle*.swift` | NLE edit and subtitle mutation tests |
