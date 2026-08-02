@@ -31,7 +31,8 @@ popup, theme, chapter, marker, Auto Caption, and transport-scrub work.
 - Release-version contract validation: passed for `00.00.12 (13)`.
 - Focused automated tests: 275 selected checks passed in the initial matrix;
   the two corrected owner suites then passed 38/38 on rerun.
-- Serialized connected-device build: pending candidate run.
-- Connected-iPad install and bundle readback: pending.
+- Serialized connected-iPad build: passed for source commit `6a1347967`.
+- Connected-iPad install, launch, and bundle readback: passed on iPad Pro
+  12.9-inch (6th generation), `com.taption.app`, `00.00.12 (13)`.
 - Physical-device subtitle interaction observation: unproved; installation and
   readback alone do not establish motion, keyboard, popup or drag behavior.
