@@ -1179,7 +1179,8 @@ struct EditorTextInputNavigationControllerTests {
 
         controller.syncNavigationTargetForEditingEntry(
             to: segmentID,
-            isGap: false
+            isGap: false,
+            mode: .timeline
         )
         #expect(
             controller.claimSubtitleTextInputFocusOwner(
@@ -1245,6 +1246,56 @@ struct EditorTextInputNavigationControllerTests {
             )
         )
         #expect(controller.authoritativeTextInputFocusOwnerID == nil)
+    }
+
+    /// A pencil entry into the timeline publishes the requested responder
+    /// surface before UIKit mounts the replacement views.  A subtitle-editor
+    /// row for the same segment may still be present during that transaction,
+    /// but it must not steal the cursor or make the user drag once to enter.
+    @MainActor
+    @Test func timelineEntryRejectsSameSegmentSubtitleEditorFocusOwner() {
+        let controller = EditorTextInputNavigationController()
+        let segmentID = UUID()
+        let staleSubtitleEditorOwnerID = UUID()
+        let timelineOwnerID = UUID()
+
+        // Simulate the layout branch that was mounted before the pencil entry.
+        #expect(
+            controller.claimSubtitleTextInputFocusOwner(
+                id: staleSubtitleEditorOwnerID,
+                textView: SubtitleMultilineUITextView(),
+                surface: .subtitleEditor,
+                mode: .subtitleEditor,
+                segmentID: segmentID
+            )
+        )
+
+        controller.syncNavigationTargetForEditingEntry(
+            to: segmentID,
+            isGap: false,
+            mode: .timeline
+        )
+
+        #expect(controller.authoritativeTextInputFocusOwnerID == nil)
+        #expect(
+            !controller.claimSubtitleTextInputFocusOwner(
+                id: staleSubtitleEditorOwnerID,
+                textView: SubtitleMultilineUITextView(),
+                surface: .subtitleEditor,
+                mode: .subtitleEditor,
+                segmentID: segmentID
+            )
+        )
+        #expect(
+            controller.claimSubtitleTextInputFocusOwner(
+                id: timelineOwnerID,
+                textView: SubtitleMultilineUITextView(),
+                surface: .timelineBlock,
+                mode: .timeline,
+                segmentID: segmentID
+            )
+        )
+        #expect(controller.authoritativeTextInputFocusOwnerID == timelineOwnerID)
     }
 
     /// Sync's contract after the swallowed-hide-press fix: it clears stale

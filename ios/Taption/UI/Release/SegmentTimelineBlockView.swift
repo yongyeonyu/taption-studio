@@ -221,6 +221,7 @@ struct SegmentTimelineBlockView: View, Equatable {
             lhs.staticDisplayLines == rhs.staticDisplayLines &&
             lhs.usesRetainedStaticTextLayer == rhs.usesRetainedStaticTextLayer &&
             lhs.suppressesTextForFocusLOD == rhs.suppressesTextForFocusLOD &&
+            lhs.suppressesCanonicalPixels == rhs.suppressesCanonicalPixels &&
             lhs.isSelectionMoveParticipant == rhs.isSelectionMoveParticipant &&
             lhs.isLongPressSelectionMoveParticipant == rhs.isLongPressSelectionMoveParticipant &&
             lhs.activeEditingSegmentID == rhs.activeEditingSegmentID &&

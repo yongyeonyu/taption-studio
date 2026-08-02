@@ -663,6 +663,7 @@ extension EditorCanvasView {
                 segmentID,
                 syncPlayback: false,
                 recenterSelection: recentersSynchronizedSurfaces,
+                immediateFocus: true,
                 admission: admission
             )
         case .subtitleEditor:
@@ -698,6 +699,7 @@ extension EditorCanvasView {
                 "target_source": .string(targetSource),
                 "target_surface": .string(targetSurface),
                 "logical_session_published": .bool(logicalSessionPublished),
+                "responder_focus_initial_delay_ms": .int(0),
                 "responder_focus_deferred": .bool(true),
                 "published_focus_state": .string(
                     publishedSession.map { "\($0.focusState)" } ?? ""

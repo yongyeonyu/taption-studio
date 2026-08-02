@@ -5683,7 +5683,11 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             livePreviewSegmentIndices.insert(index)
         }
         livePreviewVisualKind = packet.visualKind
-        liveSourceGhostFrameRanges = packet.sourceGhostFrameRanges
+        // Whole-subtitle movement replaces the old canonical body completely.
+        // Never retain a source ghost behind its black/red/white replacement.
+        liveSourceGhostFrameRanges = packet.visualKind.isWholeSegmentMove
+            ? [:]
+            : packet.sourceGhostFrameRanges
         liveOverwriteBoundaryFrames = packet.overwriteBoundaryFrames
         liveSelectedSegmentID = packet.selectedSegmentID
         liveSelectedSegmentOverridesConfig = packet.selectedSegmentID != nil
@@ -6164,6 +6168,19 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             config: config,
             selectedSegmentID: effectiveSelectedSegmentID
         )
+        let liveWholeSegmentMoveReplacementSegmentIDs =
+            SubtitleWholeSegmentMoveVisualPolicy.replacementSegmentIDs(
+                visualKind: livePreviewVisualKind,
+                previewSegmentIDs: Set(
+                    livePreviewSegmentIndices.compactMap { index in
+                        visibilityOrderedSegments.indices.contains(index)
+                            ? visibilityOrderedSegments[index].id
+                            : nil
+                    }
+                ),
+                sharpSegmentIDs: liveSharpSegmentIDs,
+                dimmedSegmentIDs: liveDimmedSegmentIDs
+            )
         if let candidateRange {
             for index in candidateRange {
                 // IMPORTANT!! The scan reads the POD columns only. Loading
@@ -6196,10 +6213,15 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                     config: config,
                     configurationGeneration: configurationGeneration
                 )
+                let isLiveWholeSegmentMoveReplacement =
+                    liveWholeSegmentMoveReplacementSegmentIDs.contains(segment.id)
                 let bodyContentOpacity: Float
-                if liveSharpSegmentIDs.contains(segment.id) {
+                if isLiveWholeSegmentMoveReplacement
+                    || liveSharpSegmentIDs.contains(segment.id) {
                     // The moving subtitle remains fully legible even if a
                     // malformed packet also lists it among crossed captions.
+                    // Crossed subtitles join the same fully opaque live
+                    // replacement so no gray text survives inside a move.
                     bodyContentOpacity =
                         SubtitleSegmentVisualContract.sharpSegmentOpacity
                 } else if liveDimmedSegmentIDs.contains(segment.id) {
@@ -6209,18 +6231,12 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                     bodyContentOpacity =
                         SubtitleSegmentVisualContract.sharpSegmentOpacity
                 }
-                let isAffectedReorderSegment =
-                    livePreviewSegmentIndices.contains(index)
-                    && livePreviewVisualKind == .segmentReorder
-                let isLiveMoveSegment =
-                    isAffectedReorderSegment
                 let presentedLiveVisualKind:
                     SubtitleTimelineLivePresentationPacket.VisualKind
-                if isAffectedReorderSegment {
-                    // Every range changed by reorder is a live replacement,
-                    // not a canonical blue neighbour. The moving item and all
-                    // crossed items therefore share the black/white/red style
-                    // while they settle into their preview slots.
+                if isLiveWholeSegmentMoveReplacement {
+                    // Whole-segment movement has one replacement style.  The
+                    // moving item and every affected neighbour share the
+                    // black/white/red body, never a canonical blue fallback.
                     presentedLiveVisualKind = .segmentReorder
                 } else if livePreviewSegmentIndices.contains(index) {
                     presentedLiveVisualKind = livePreviewVisualKind
@@ -6238,7 +6254,7 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                     // The body-reorder preview owns the whole visible block.
                     // Do not leave the source boundary arrows over the lifted
                     // black/white block; the normal arrows return on release.
-                    showsBoundaryArrows: !isLiveMoveSegment,
+                    showsBoundaryArrows: !isLiveWholeSegmentMoveReplacement,
                     showsStartDiamond:
                         segment.id != effectiveSelectedSegmentID
                         && showsAttachedStartDiamond(
@@ -6276,9 +6292,9 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                     diamondIsMergePreview:
                         effectiveMergePreviewSegmentIDs.contains(segment.id),
                     liveVisualKind: presentedLiveVisualKind,
-                    isLiveMoveSegment: isLiveMoveSegment,
+                    isLiveMoveSegment: isLiveWholeSegmentMoveReplacement,
                     hidesCanonicalBodyOutline:
-                        isAffectedReorderSegment,
+                        isLiveWholeSegmentMoveReplacement,
                     bodyContentOpacity: bodyContentOpacity,
                     configurationGeneration: configurationGeneration,
                     textLayoutGeneration: textLayoutGeneration

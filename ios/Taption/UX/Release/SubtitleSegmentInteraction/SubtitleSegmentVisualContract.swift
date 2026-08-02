@@ -48,6 +48,24 @@ nonisolated enum SubtitleSegmentVisualContract {
     }
 }
 
+/// One whole-subtitle move has exactly one live visual treatment across the
+/// retained and SwiftUI lanes.  The moved subtitle and every subtitle affected
+/// by that move replace their canonical pixels with the same black body, red
+/// outline and white text until the gesture resolves.
+nonisolated enum SubtitleWholeSegmentMoveVisualPolicy {
+    static func replacementSegmentIDs(
+        visualKind: SubtitleTimelineLivePresentationPacket.VisualKind,
+        previewSegmentIDs: Set<UUID>,
+        sharpSegmentIDs: Set<UUID>,
+        dimmedSegmentIDs: Set<UUID>
+    ) -> Set<UUID> {
+        guard visualKind.isWholeSegmentMove else { return [] }
+        return previewSegmentIDs
+            .union(sharpSegmentIDs)
+            .union(dimmedSegmentIDs)
+    }
+}
+
 /// Exactly one subtitle owns the pixels and hit chrome at an attached seam.
 /// Selection wins ownership; otherwise the earlier subtitle owns the seam.
 nonisolated enum SubtitleSharedSeamOwnershipPolicy {

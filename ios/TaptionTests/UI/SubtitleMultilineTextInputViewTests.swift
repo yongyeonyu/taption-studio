@@ -531,7 +531,7 @@ struct SubtitleMultilineTextInputViewTests {
         let textView = SubtitleMultilineUITextView()
         textView.onReturnWithoutShift = {}
         textView.shouldBlockResignFirstResponder = { true }
-        textView.onUserRequestedKeyboardDismiss = {}
+        textView.onUserRequestedKeyboardDismiss = { true }
         textView.shouldTreatBlockedResignAsUserKeyboardDismiss = { true }
         textView.onMoveUp = {}
         textView.onMoveDown = {}
@@ -550,34 +550,58 @@ struct SubtitleMultilineTextInputViewTests {
     }
 
     @MainActor
-    @Test func blockedSystemResignRoutesUserKeyboardHideRequest() async {
+    @Test func blockedSystemResignRoutesUserKeyboardHideRequestImmediately() {
         let textView = SubtitleMultilineUITextView()
         var dismissRequestCount = 0
         textView.shouldBlockResignFirstResponder = { true }
         textView.shouldTreatBlockedResignAsUserKeyboardDismiss = { true }
         textView.onUserRequestedKeyboardDismiss = {
             dismissRequestCount += 1
+            return true
         }
 
         #expect(!textView.resignFirstResponder())
-        await Task.yield()
-
         #expect(dismissRequestCount == 1)
     }
 
     @MainActor
-    @Test func programmaticFocusResignPreservesPersistentEditingSession() async {
+    @Test func attachedBlockedSystemResignForwardsUIKitHideOnTheSameCall() {
+        let textView = SubtitleMultilineUITextView(
+            frame: CGRect(x: 0, y: 0, width: 240, height: 80)
+        )
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 320, height: 240))
+        let rootViewController = UIViewController()
+        window.rootViewController = rootViewController
+        rootViewController.view.addSubview(textView)
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+
+        var dismissRequestCount = 0
+        textView.shouldBlockResignFirstResponder = { true }
+        textView.shouldTreatBlockedResignAsUserKeyboardDismiss = { true }
+        textView.onUserRequestedKeyboardDismiss = {
+            dismissRequestCount += 1
+            return true
+        }
+
+        #expect(textView.becomeFirstResponder())
+        #expect(textView.resignFirstResponder())
+        #expect(dismissRequestCount == 1)
+        #expect(!textView.isFirstResponder)
+    }
+
+    @MainActor
+    @Test func programmaticFocusResignPreservesPersistentEditingSession() {
         let textView = SubtitleMultilineUITextView()
         var dismissRequestCount = 0
         textView.shouldBlockResignFirstResponder = { true }
         textView.shouldTreatBlockedResignAsUserKeyboardDismiss = { true }
         textView.onUserRequestedKeyboardDismiss = {
             dismissRequestCount += 1
+            return true
         }
 
         #expect(!textView.resignFirstResponderForFocusStateUpdate())
-        await Task.yield()
-
         #expect(dismissRequestCount == 0)
     }
 

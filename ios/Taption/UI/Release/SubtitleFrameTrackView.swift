@@ -757,20 +757,19 @@ nonisolated enum SubtitleFrameTrackDynamicChromePolicy {
     }
 }
 
-/// A reorder packet replaces every affected canonical subtitle presentation
-/// with the retained live presentation at its preview range. The moving row
-/// and every crossed neighbour are therefore mutually exclusive with their
-/// SwiftUI fallback pixels for the full drag transaction.
-nonisolated enum SubtitleReorderCanonicalPixelPolicy {
+/// A whole-subtitle move replaces every affected canonical subtitle
+/// presentation with the retained live replacement. The moving row and every
+/// crossed neighbour are therefore mutually exclusive with their SwiftUI
+/// fallback pixels for the full drag transaction.
+nonisolated enum SubtitleWholeSegmentMoveCanonicalPixelPolicy {
     static func hiddenSegmentIDs(
         visualKind: SubtitleTimelineLivePresentationPacket.VisualKind,
-        previewFrameRanges: [UUID: SubtitleBoundaryFrameRange]?
+        replacementSegmentIDs: Set<UUID>
     ) -> Set<UUID> {
-        guard visualKind == .segmentReorder,
-              let previewFrameRanges else {
+        guard visualKind.isWholeSegmentMove else {
             return []
         }
-        return Set(previewFrameRanges.keys)
+        return replacementSegmentIDs
     }
 }
 
@@ -1978,10 +1977,12 @@ struct SubtitleFrameTrackView: View, Equatable {
                 }
                 return ids
             }()
-            let reorderCanonicalHiddenSegmentIDs =
-                SubtitleReorderCanonicalPixelPolicy.hiddenSegmentIDs(
+            let wholeSegmentMoveCanonicalHiddenSegmentIDs =
+                SubtitleWholeSegmentMoveCanonicalPixelPolicy.hiddenSegmentIDs(
                     visualKind: gestureManager.activeSegmentMoveVisualKind,
-                    previewFrameRanges: liveBoundaryDragPreviewFrameRanges
+                    replacementSegmentIDs:
+                        gestureManager
+                        .liveWholeSegmentMoveReplacementSegmentIDs
                 )
             // CORE UX FEATURE: keep merge-candidate highlight visible during drag and while the merge popup is open.
             // Do not remove without explicit product sign-off.
@@ -2919,6 +2920,8 @@ struct SubtitleFrameTrackView: View, Equatable {
                         boundaryDragAdjustedSegmentIDs: renderedBoundaryDragAdjustedSegmentIDsForDisplay,
                         longPressSelectedSegmentIDs: renderedLongPressSelectionIDs,
                         mergePreviewCandidateSegmentIDs: renderedMergePreviewCandidateSegmentIDs,
+                        hiddenSegmentIDs:
+                            wholeSegmentMoveCanonicalHiddenSegmentIDs,
                         usesWhiteMode: editorInterfaceSettings.whiteModeEnabled,
                         showsBoundaryArrows: showsSegmentBoundaryArrows,
                         allowsTimelineEditing: allowsTimelineEditing,
@@ -2940,7 +2943,7 @@ struct SubtitleFrameTrackView: View, Equatable {
                     drawsChrome: SubtitleFrameTrackDynamicChromePolicy.drawsChrome(
                         allowsTimelineEditing: allowsTimelineEditing
                     ),
-                    hiddenSegmentIDs: reorderCanonicalHiddenSegmentIDs
+                    hiddenSegmentIDs: wholeSegmentMoveCanonicalHiddenSegmentIDs
                 )
                 .frame(width: viewportLayerWidth, height: size.height)
                 .clipped()
@@ -2960,7 +2963,7 @@ struct SubtitleFrameTrackView: View, Equatable {
                     boundaryDragAdjustedSegmentIDs: renderedBoundaryDragAdjustedSegmentIDsForDisplay,
                     longPressSelectedSegmentIDs: renderedLongPressSelectionIDs,
                     mergePreviewCandidateSegmentIDs: renderedMergePreviewCandidateSegmentIDs,
-                    hiddenSegmentIDs: reorderCanonicalHiddenSegmentIDs,
+                    hiddenSegmentIDs: wholeSegmentMoveCanonicalHiddenSegmentIDs,
                     palette: editorInterfaceSettings.palette
                 )
                 .frame(width: viewportLayerWidth, height: size.height)
@@ -2973,6 +2976,8 @@ struct SubtitleFrameTrackView: View, Equatable {
                     SubtitleSegmentTrackStaticTextLayer(
                         tiles: viewportStaticTextTiles,
                         surfaces: viewportStaticTextSurfaces,
+                        hiddenSegmentIDs:
+                            wholeSegmentMoveCanonicalHiddenSegmentIDs,
                         usesWhiteMode:
                             editorInterfaceSettings.whiteModeEnabled,
                         displayScale: displayScale
@@ -3059,7 +3064,7 @@ struct SubtitleFrameTrackView: View, Equatable {
                                 .contains(segmentID),
                         suppressesTextForFocusLOD: textFocusRenderingIDs.map { !$0.contains(segmentID) } ?? false,
                         suppressesCanonicalPixels:
-                            reorderCanonicalHiddenSegmentIDs.contains(segmentID),
+                            wholeSegmentMoveCanonicalHiddenSegmentIDs.contains(segmentID),
                         isSelectionMoveParticipant: isSelectionMoveParticipant,
                         isLongPressSelectionMoveParticipant: isLongPressSelectionMoveParticipant,
                         onTouchSelectSegment: callbacks.onTouchSelectSubtitleSegment,
@@ -3344,7 +3349,7 @@ struct SubtitleFrameTrackView: View, Equatable {
                     .accessibilityHidden(true)
                 }
                 ForEach(c114ChromeOverlayBlockLayouts) { blockLayout in
-                    if !reorderCanonicalHiddenSegmentIDs.contains(
+                    if !wholeSegmentMoveCanonicalHiddenSegmentIDs.contains(
                         blockLayout.block.segment.id
                     ) {
                         SegmentTimelineChromeOverlayView(

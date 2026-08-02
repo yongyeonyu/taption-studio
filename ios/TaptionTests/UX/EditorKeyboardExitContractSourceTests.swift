@@ -115,6 +115,41 @@ struct EditorKeyboardExitContractSourceTests {
         #expect(retentionSource.contains("resignFirstResponderForControllerTransition"))
     }
 
+    @Test func responderHidePublishesNormalModeWithoutRunloopDeferral() throws {
+        let visibleSource = try sourceFile(
+            "Taption/UI/Release/SubtitleMultilineUITextView.swift"
+        )
+        let visibleResignBody = try sourceSlice(
+            visibleSource,
+            from: "override func resignFirstResponder() -> Bool",
+            to: "/// SwiftUI focus synchronization"
+        )
+        let retentionSource = try sourceFile(
+            "Taption/UI/Release/KeyboardRetentionResponderView.swift"
+        )
+        let retentionResignBody = try sourceSlice(
+            retentionSource,
+            from: "override func resignFirstResponder() -> Bool",
+            to: "@discardableResult\n    func resignFirstResponderForControllerTransition"
+        )
+        let controllerSource = try sourceFile(
+            "Taption/UX/Release/EditorTextInputNavigationController.swift"
+        )
+        let deliveryBody = try sourceSlice(
+            controllerSource,
+            from: "func requestSoftwareKeyboardDismissFromResponder(",
+            to: "/// B-6 measurement."
+        )
+
+        for body in [visibleResignBody, retentionResignBody] {
+            #expect(body.contains("onUserRequestedKeyboardDismiss()"))
+            #expect(body.contains("super.resignFirstResponder()"))
+            #expect(!body.contains("DispatchQueue.main.async"))
+        }
+        #expect(deliveryBody.contains("isDeliveringResponderKeyboardHideIntent = true"))
+        #expect(deliveryBody.contains("return true"))
+    }
+
     @Test func subtitleDoubleTapHasNoTerminalExitRoute() throws {
         let timelineGestureSource = try sourceFile(
             "Taption/UI/Release/SegmentTimelineBlockView+Gestures.swift"

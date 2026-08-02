@@ -995,8 +995,8 @@ struct TimelineSegmentSurfaceHostTests {
         let moveStyle = try #require(
             host.livePreviewStyleForTesting(segmentID: firstID)
         )
-        #expect(host.livePreviewNodeCountForTesting(kind: .segmentMove) == 2)
-        #expect(moveStyle.kind == .segmentMove)
+        #expect(host.livePreviewNodeCountForTesting(kind: .segmentReorder) == 2)
+        #expect(moveStyle.kind == .segmentReorder)
         #expect(moveStyle.dashPattern.isEmpty)
         #expect(moveStyle.shadowOpacity > 0)
         #expect(moveStyle.hasPinnedShadowPath)
@@ -1057,11 +1057,9 @@ struct TimelineSegmentSurfaceHostTests {
         host.bindCommittedSubtitlePresentationCoordinator(nil)
     }
 
-    /// Overwrite preview keeps the moving caption fully legible while dimming
-    /// only crossed canonical caption bodies and text on the same retained
-    /// surface callback. Arrow and diamond chrome intentionally remain owned by
-    /// their independent presentation state.
-    @Test func overwritePreviewDimsCrossedBodiesWhileMovingBodyStaysSharp() throws {
+    /// A whole-segment move has one visible replacement style. Crossed
+    /// subtitles must not retain a blue body, gray text, or old source ghost.
+    @Test func wholeSegmentMoveReplacesCrossedBodiesWithBlackRedWhiteStyle() throws {
         let movingID = UUID()
         let firstCrossedID = UUID()
         let secondCrossedID = UUID()
@@ -1145,16 +1143,20 @@ struct TimelineSegmentSurfaceHostTests {
             host.bodyTextOpacityForTesting(segmentID: secondCrossedID)
         )
         let sharp = SubtitleSegmentVisualContract.sharpSegmentOpacity
-        let dimmed = SubtitleSegmentVisualContract.dimmedSegmentOpacity
         #expect(abs(movingOpacity.bodyFill - CGFloat(sharp)) < 0.001)
-        #expect(abs(movingOpacity.bodyOutline - sharp) < 0.001)
+        #expect(movingOpacity.bodyOutline == 0)
         #expect(abs(movingOpacity.text - sharp) < 0.001)
-        #expect(abs(firstCrossedOpacity.bodyFill - CGFloat(dimmed)) < 0.001)
-        #expect(abs(firstCrossedOpacity.bodyOutline - dimmed) < 0.001)
-        #expect(abs(firstCrossedOpacity.text - dimmed) < 0.001)
-        #expect(abs(secondCrossedOpacity.bodyFill - CGFloat(dimmed)) < 0.001)
-        #expect(abs(secondCrossedOpacity.bodyOutline - dimmed) < 0.001)
-        #expect(abs(secondCrossedOpacity.text - dimmed) < 0.001)
+        #expect(abs(firstCrossedOpacity.bodyFill - CGFloat(sharp)) < 0.001)
+        #expect(firstCrossedOpacity.bodyOutline == 0)
+        #expect(abs(firstCrossedOpacity.text - sharp) < 0.001)
+        #expect(abs(secondCrossedOpacity.bodyFill - CGFloat(sharp)) < 0.001)
+        #expect(secondCrossedOpacity.bodyOutline == 0)
+        #expect(abs(secondCrossedOpacity.text - sharp) < 0.001)
+        #expect(host.livePreviewNodeCountForTesting(kind: .segmentReorder) == 3)
+        #expect(host.usesExclusiveReorderPresentationForTesting(segmentID: movingID))
+        #expect(host.usesExclusiveReorderPresentationForTesting(segmentID: firstCrossedID))
+        #expect(host.usesExclusiveReorderPresentationForTesting(segmentID: secondCrossedID))
+        #expect(!host.sourceGhostIsVisibleForTesting)
 
         _ = coordinator.publishLive(
             phase: .cancelled,

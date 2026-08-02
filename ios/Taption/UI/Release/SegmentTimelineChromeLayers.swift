@@ -159,6 +159,7 @@ struct SubtitleSegmentTrackViewportStaticCanvasLayer: View {
     let boundaryDragAdjustedSegmentIDs: Set<UUID>
     let longPressSelectedSegmentIDs: Set<UUID>
     let mergePreviewCandidateSegmentIDs: Set<UUID>
+    var hiddenSegmentIDs: Set<UUID> = []
     let usesWhiteMode: Bool
     let showsBoundaryArrows: Bool
     let allowsTimelineEditing: Bool
@@ -177,6 +178,7 @@ struct SubtitleSegmentTrackViewportStaticCanvasLayer: View {
             boundaryDragAdjustedSegmentIDs: boundaryDragAdjustedSegmentIDs,
             longPressSelectedSegmentIDs: longPressSelectedSegmentIDs,
             mergePreviewCandidateSegmentIDs: mergePreviewCandidateSegmentIDs,
+            hiddenSegmentIDs: hiddenSegmentIDs,
             usesWhiteMode: usesWhiteMode,
             showsBoundaryArrows: showsBoundaryArrows,
             allowsTimelineEditing: allowsTimelineEditing
@@ -198,6 +200,7 @@ struct SubtitleSegmentTrackCanvasLayer: View {
     let boundaryDragAdjustedSegmentIDs: Set<UUID>
     let longPressSelectedSegmentIDs: Set<UUID>
     let mergePreviewCandidateSegmentIDs: Set<UUID>
+    var hiddenSegmentIDs: Set<UUID> = []
     let usesWhiteMode: Bool
     let showsBoundaryArrows: Bool
     let allowsTimelineEditing: Bool
@@ -217,7 +220,12 @@ struct SubtitleSegmentTrackCanvasLayer: View {
 
     var body: some View {
         Canvas(rendersAsynchronously: false) { context, size in
-            if surfaces.isEmpty {
+            if !hiddenSegmentIDs.isEmpty {
+                for block in orderedBlocks
+                where !hiddenSegmentIDs.contains(block.segment.id) {
+                    draw(block: block, in: size, context: &context)
+                }
+            } else if surfaces.isEmpty {
                 for block in orderedBlocks {
                     draw(block: block, in: size, context: &context)
                 }

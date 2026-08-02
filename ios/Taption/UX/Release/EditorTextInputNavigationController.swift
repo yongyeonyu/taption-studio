@@ -153,11 +153,19 @@ final class EditorTextInputNavigationController: ObservableObject {
     private(set) var authoritativeTextInputFocusOwnerID: UUID?
     private(set) var authoritativeTextInputFocusSurface:
         SubtitleTextInputSurface?
+    private(set) var authoritativeTextInputFocusMode:
+        KeyboardNavigationOverlayMode?
     private(set) var authoritativeTextInputFocusSegmentID: UUID?
     /// Logical edit target published synchronously by the entry/retarget path.
     /// Stale rows for a previous segment may remain mounted, but they cannot
     /// reclaim responder ownership after this target changes.
     private(set) var subtitleTextInputFocusTargetID: UUID?
+    /// The concrete editing surface selected with the target.  A timeline
+    /// pencil entry can temporarily leave the subtitle-editor row mounted for
+    /// the same segment; that dormant row must not win the responder race just
+    /// because it has a higher visual surface priority.
+    private(set) var subtitleTextInputFocusTargetMode:
+        KeyboardNavigationOverlayMode?
     private weak var keyboardRetentionTextField: KeyboardRetentionUITextField?
     private var pendingKeyboardRetentionReleaseTask: Task<Void, Never>?
     private var pendingBoundaryDragKeyboardPreservationReleaseTask: Task<Void, Never>?
@@ -189,6 +197,11 @@ final class EditorTextInputNavigationController: ObservableObject {
     /// boundary.
     private var classifiedResponderKeyboardHideIntent:
         SoftwareKeyboardHideIntentToken?
+    /// True only while the UIKit responder that classified the Hide key is
+    /// delivering its typed intent on that same call stack.  The canvas can
+    /// publish normal mode immediately, while the originating responder then
+    /// forwards the actual UIKit resignation without a nested resign call.
+    private var isDeliveringResponderKeyboardHideIntent = false
     var hasClassifiedResponderKeyboardHideIntent: Bool {
         classifiedResponderKeyboardHideIntent != nil
     }
@@ -416,6 +429,23 @@ final class EditorTextInputNavigationController: ObservableObject {
             )
             return false
         }
+        if let subtitleTextInputFocusTargetMode,
+           subtitleTextInputFocusTargetMode != mode {
+            logLifecycle(
+                phase: "text_input_focus_owner_rejected_non_target_mode",
+                fields: [
+                    "candidate_owner_id": .string(id.uuidString),
+                    "candidate_surface": .string(surface.rawValue),
+                    "candidate_mode": .string("\(mode)"),
+                    "candidate_segment_id": .string(segmentID.uuidString),
+                    "focus_target_mode": .string(
+                        "\(subtitleTextInputFocusTargetMode)"
+                    )
+                ],
+                flush: true
+            )
+            return false
+        }
         if authoritativeTextInputFocusOwnerID == id {
             authoritativeTextInputFocusOwnerView = textView
             return true
@@ -469,6 +499,7 @@ final class EditorTextInputNavigationController: ObservableObject {
         authoritativeTextInputFocusOwnerID = id
         authoritativeTextInputFocusOwnerView = textView
         authoritativeTextInputFocusSurface = surface
+        authoritativeTextInputFocusMode = mode
         authoritativeTextInputFocusSegmentID = segmentID
         logLifecycle(
             phase: "text_input_focus_owner_claimed",
@@ -670,6 +701,7 @@ final class EditorTextInputNavigationController: ObservableObject {
         clearFocusAcquisitionShield()
         clearBoundaryDragKeyboardPreservation()
         subtitleTextInputFocusTargetID = nil
+        subtitleTextInputFocusTargetMode = nil
         clearSubtitleTextInputFocusOwner()
         if !preservingExplicitKeyboardHide {
             clearExplicitKeyboardHideRequest()
@@ -884,18 +916,20 @@ final class EditorTextInputNavigationController: ObservableObject {
         return true
     }
 
-    func requestSoftwareKeyboardDismissFromResponder(source: String) {
+    @discardableResult
+    func requestSoftwareKeyboardDismissFromResponder(source: String) -> Bool {
         let _ = logKeyboardLifecycleFunction()
         // Do not re-read responder ownership or focus-transfer shields here.
-        // A remount may legitimately change both after the synchronous Hide
-        // classification but before this queued callback runs.
+        // The classification above is the one responder-boundary proof of the
+        // Hide key. Deliver it in the same main-actor call so normal mode is
+        // published before UIKit finishes the resignation transaction.
         guard let intent = classifiedResponderKeyboardHideIntent else {
             logLifecycle(
                 phase: "software_keyboard_dismiss_ignored_without_classified_intent",
                 fields: ["source": .string(source)],
                 flush: true
             )
-            return
+            return false
         }
         classifiedResponderKeyboardHideIntent = nil
         logLifecycle(
@@ -907,7 +941,13 @@ final class EditorTextInputNavigationController: ObservableObject {
             ],
             flush: true
         )
+        isDeliveringResponderKeyboardHideIntent = true
+        defer { isDeliveringResponderKeyboardHideIntent = false }
         onSoftwareKeyboardDismissRequested?(intent)
+        // A classified user action always permits the originating UIKit
+        // responder to forward its own resignation, even if its canvas has
+        // already disappeared during the same transaction.
+        return true
     }
 
     /// B-6 measurement. Stamp the moment the user's hide press reached the app
@@ -957,6 +997,7 @@ final class EditorTextInputNavigationController: ObservableObject {
         authoritativeTextInputFocusOwnerView = nil
         authoritativeTextInputFocusOwnerID = nil
         authoritativeTextInputFocusSurface = nil
+        authoritativeTextInputFocusMode = nil
         authoritativeTextInputFocusSegmentID = nil
     }
 
@@ -1477,9 +1518,30 @@ final class EditorTextInputNavigationController: ObservableObject {
     /// `markRecentKeyboardPreservingTarget` carries that half — it feeds the
     /// preservation ladder in `unregisterTextView` / `unregisterDismantledTextView`
     /// but NOT the resign block, and it expires on its own clock.
-    func syncNavigationTargetForEditingEntry(to segmentID: UUID, isGap: Bool) {
+    func syncNavigationTargetForEditingEntry(
+        to segmentID: UUID,
+        isGap: Bool,
+        mode: KeyboardNavigationOverlayMode? = nil
+    ) {
         let _ = logKeyboardLifecycleFunction()
         subtitleTextInputFocusTargetID = segmentID
+        subtitleTextInputFocusTargetMode = mode
+        if let mode,
+           let currentOwnerMode = authoritativeTextInputFocusMode,
+           currentOwnerMode != mode {
+            let replacedOwnerID = authoritativeTextInputFocusOwnerID
+            let replacedSurface = authoritativeTextInputFocusSurface
+            clearSubtitleTextInputFocusOwner()
+            logLifecycle(
+                phase: "text_input_focus_owner_cleared_for_target_mode",
+                fields: [
+                    "focus_target_mode": .string("\(mode)"),
+                    "replaced_owner_id": .string(replacedOwnerID?.uuidString ?? ""),
+                    "replaced_surface": .string(replacedSurface?.rawValue ?? "")
+                ],
+                flush: true
+            )
+        }
         pendingSubtitleEditorTransferTargetID = nil
         // B-6: the second gate where "a different row is now editing" is proven.
         // This is the exact step that stranded the shield in the field
@@ -1502,7 +1564,8 @@ final class EditorTextInputNavigationController: ObservableObject {
             phase: "navigation_target_synced_for_editing_entry",
             fields: [
                 "segment_id": .string(segmentID.uuidString),
-                "is_gap": .bool(isGap)
+                "is_gap": .bool(isGap),
+                "target_mode": .string(mode.map { "\($0)" } ?? "")
             ],
             flush: true
         )
@@ -1733,6 +1796,7 @@ final class EditorTextInputNavigationController: ObservableObject {
         pendingExplicitKeyboardHideSegmentID = segmentID ?? activeSegmentID
         pendingExplicitKeyboardHideUptime = ProcessInfo.processInfo.systemUptime
         let activeTextViewBeforeHide = activeTextView
+        let responderWillForwardCurrentHide = isDeliveringResponderKeyboardHideIntent
         let activeTextViewWasFirstResponder =
             activeTextViewBeforeHide?.isFirstResponder == true
         let wasBlockingFocusAcquisition = isBlockingFocusAcquisitionForKeyboardHide
@@ -1763,10 +1827,30 @@ final class EditorTextInputNavigationController: ObservableObject {
         // during the subsequent mode transition; clearing the weak pointer
         // first left UIKit's text view as first responder with no owner able
         // to resign it (pencil exit: normal chrome + keyboard still visible).
-        isPerformingExplicitKeyboardHideResign = true
-        let activeTextViewResignResult =
-            activeTextViewBeforeHide?.resignFirstResponder() ?? false
-        isPerformingExplicitKeyboardHideResign = false
+        let activeTextViewResignResult: Bool
+        if responderWillForwardCurrentHide {
+            // The user-originating override is still on the stack. Calling
+            // `resignFirstResponder()` here would recursively enter that same
+            // override, delay the state publication, and occasionally make the
+            // keyboard rebuild before normal mode is visible. The responder
+            // forwards `super.resignFirstResponder()` immediately after this
+            // function returns.
+            activeTextViewResignResult = false
+            logLifecycle(
+                phase: "explicit_keyboard_hide_resign_owned_by_originating_responder",
+                fields: [
+                    "segment_id": .string(
+                        pendingExplicitKeyboardHideSegmentID?.uuidString ?? ""
+                    )
+                ],
+                flush: true
+            )
+        } else {
+            isPerformingExplicitKeyboardHideResign = true
+            activeTextViewResignResult =
+                activeTextViewBeforeHide?.resignFirstResponder() ?? false
+            isPerformingExplicitKeyboardHideResign = false
+        }
         logLifecycle(
             phase: "explicit_keyboard_hide_queued",
             fields: [
@@ -1785,6 +1869,9 @@ final class EditorTextInputNavigationController: ObservableObject {
                 ),
                 "active_text_view_was_first_responder": .bool(activeTextViewWasFirstResponder),
                 "active_text_view_resign_result": .bool(activeTextViewResignResult),
+                "active_text_view_resign_owned_by_originating_responder": .bool(
+                    responderWillForwardCurrentHide
+                ),
                 "active_text_view_is_first_responder_after_resign": .bool(
                     activeTextViewBeforeHide?.isFirstResponder == true
                 )
@@ -2431,6 +2518,16 @@ final class EditorTextInputNavigationController: ObservableObject {
               keyboardRetentionTextField.isFirstResponder else {
             return
         }
+        guard !isDeliveringResponderKeyboardHideIntent else {
+            // The retention field's user Hide override is still executing.
+            // It forwards its own `super.resignFirstResponder()` after the
+            // synchronous normal-mode publication, so do not recurse into it.
+            logLifecycle(
+                phase: "keyboard_retention_deactivation_owned_by_originating_responder",
+                flush: true
+            )
+            return
+        }
         let resigned = keyboardRetentionTextField
             .resignFirstResponderForControllerTransition()
         logLifecycle(
@@ -2545,11 +2642,17 @@ final class EditorTextInputNavigationController: ObservableObject {
             "focus_owner_surface": .string(
                 authoritativeTextInputFocusSurface?.rawValue ?? ""
             ),
+            "focus_owner_mode": .string(
+                authoritativeTextInputFocusMode.map { "\($0)" } ?? ""
+            ),
             "focus_owner_segment_id": .string(
                 authoritativeTextInputFocusSegmentID?.uuidString ?? ""
             ),
             "focus_target_segment_id": .string(
                 subtitleTextInputFocusTargetID?.uuidString ?? ""
+            ),
+            "focus_target_mode": .string(
+                subtitleTextInputFocusTargetMode.map { "\($0)" } ?? ""
             ),
             "keyboard_retention_text_field_is_first_responder": .bool(retentionTextFieldIsFirstResponder),
             "keyboard_retention_text_field_window_attached": .bool(retentionTextFieldWindowAttached),

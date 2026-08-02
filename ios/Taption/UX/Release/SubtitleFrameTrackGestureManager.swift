@@ -183,6 +183,17 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
     @Published var boundaryDragFrameSmoother = SubtitleDragFrameSmoother()
     @Published var boundaryDragOriginalSubtitles: [SubtitleSegment]?
     @Published var boundaryDragPreviewFrameRanges: [UUID: SubtitleBoundaryFrameRange]?
+    /// Every whole-segment move replacement, including crossed subtitles whose
+    /// geometry remains canonical.  SwiftUI uses this only to suppress stale
+    /// fallback pixels while the retained lane owns the black/red/white body.
+    @Published private(set) var liveWholeSegmentMoveReplacementSegmentIDs:
+        Set<UUID> = []
+
+    /// The replacement set is owned by this manager.  Gesture extensions use
+    /// this narrow reset path instead of exposing the published setter.
+    func clearLiveWholeSegmentMoveReplacementSegmentIDs() {
+        liveWholeSegmentMoveReplacementSegmentIDs = []
+    }
     @Published var activeBoundaryDragFrame: Int?
     @Published var boundaryMergePauseSignature: String?
     @Published var boundaryMergePauseFrame: Int?
@@ -228,9 +239,8 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
     var segmentMoveTargetStartFrameSpan: ClosedRange<Int>?
     var lastSegmentMoveTargetStartFrame: Int?
     var hasAcceptedSegmentMovePreviewSample = false
-    /// Body reorder and arrow movement share frame resolution but never share
-    /// visual ownership. Only body reorder removes the source presentation and
-    /// applies the black/white lifted style.
+    /// Body and arrow-origin whole-subtitle movement share one visual owner:
+    /// every affected segment uses the black/white/red live replacement.
     var activeSegmentMoveVisualKind:
         SubtitleTimelineLivePresentationPacket.VisualKind = .segmentMove
     /// Keeps only the arrow that owns a promoted reorder mounted until that
@@ -373,11 +383,11 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
                     .compactMap { $0 }
         )
         let sourceGhostFrameRanges: [UUID: SubtitleBoundaryFrameRange] = {
-            // A body reorder owns the only visible subtitle while the finger
-            // is down. Arrow/overwrite movement keeps its established source
-            // ghost contract; only the body route removes the old caption.
+            // A whole-subtitle move owns the only visible replacement while
+            // the finger is down.  Keeping an old source ghost leaves the
+            // previous caption visible behind the new black/red replacement.
             guard visualKind != .none,
-                  visualKind != .segmentReorder,
+                  !visualKind.isWholeSegmentMove,
                   let selectedSegmentID,
                   let sourceRange = dragPreviewSourceFrameRanges?[selectedSegmentID],
                   ranges[selectedSegmentID] != nil,
@@ -397,7 +407,17 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
             return visualKind.isWholeSegmentMove ? Set(ranges.keys) : []
         }()
         let dimmedSegmentIDs = protectedDelta?.dimmedSegmentIDs ?? []
+        let wholeSegmentMoveReplacementSegmentIDs =
+            SubtitleWholeSegmentMoveVisualPolicy.replacementSegmentIDs(
+                visualKind: visualKind,
+                previewSegmentIDs: Set(ranges.keys),
+                sharpSegmentIDs: sharpSegmentIDs,
+                dimmedSegmentIDs: dimmedSegmentIDs
+            )
         let rangesChanged = ranges != boundaryDragPreviewFrameRanges
+        let replacementSegmentIDsChanged =
+            wholeSegmentMoveReplacementSegmentIDs
+                != liveWholeSegmentMoveReplacementSegmentIDs
         guard rangesChanged
                 || visualKind != lastPublishedLiveVisualKind
                 || selectedSegmentID != lastPublishedLiveSelectedSegmentID
@@ -405,7 +425,8 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
                 || sourceGhostFrameRanges != lastPublishedSourceGhostFrameRanges
                 || overwriteBoundaryFrames != lastPublishedOverwriteBoundaryFrames
                 || sharpSegmentIDs != lastPublishedSharpSegmentIDs
-                || dimmedSegmentIDs != lastPublishedDimmedSegmentIDs else {
+                || dimmedSegmentIDs != lastPublishedDimmedSegmentIDs
+                || replacementSegmentIDsChanged else {
             return
         }
         lastPublishedLiveVisualKind = visualKind
@@ -430,11 +451,17 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
             sharpSegmentIDs: sharpSegmentIDs,
             dimmedSegmentIDs: dimmedSegmentIDs
         )
-        guard rangesChanged else { return }
+        guard rangesChanged || replacementSegmentIDsChanged else { return }
         var transaction = Transaction(animation: nil)
         transaction.disablesAnimations = true
         withTransaction(transaction) {
-            self.boundaryDragPreviewFrameRanges = ranges
+            if rangesChanged {
+                self.boundaryDragPreviewFrameRanges = ranges
+            }
+            if replacementSegmentIDsChanged {
+                self.liveWholeSegmentMoveReplacementSegmentIDs =
+                    wholeSegmentMoveReplacementSegmentIDs
+            }
         }
     }
 

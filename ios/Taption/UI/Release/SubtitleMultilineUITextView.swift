@@ -123,7 +123,9 @@ nonisolated enum SubtitleHardwareTextCommandPolicy {
 final class SubtitleMultilineUITextView: UITextView {
     var onFirstResponderTransition: ((String, Bool) -> Void)?
     var onSoftwareKeyboardSuppressionChanged: ((Bool) -> Void)?
-    var onUserRequestedKeyboardDismiss: (() -> Void)?
+    /// Returns true when the typed Hide intent was accepted synchronously and
+    /// this responder must immediately forward the UIKit resignation itself.
+    var onUserRequestedKeyboardDismiss: (() -> Bool)?
     var shouldTreatBlockedResignAsUserKeyboardDismiss: (() -> Bool)?
     var onReturnWithoutShift: (() -> Void)?
     /// Owner 2026-07-29 (edit-mode overlay, vscode contract): a Backspace with a
@@ -637,11 +639,19 @@ final class SubtitleMultilineUITextView: UITextView {
                     "resign_first_responder_user_keyboard_hide_requested",
                     false
                 )
-                DispatchQueue.main.async { [weak self] in
-                    self?.isUserKeyboardDismissCallbackPending = false
-                    onUserRequestedKeyboardDismiss()
+                defer { isUserKeyboardDismissCallbackPending = false }
+                guard onUserRequestedKeyboardDismiss() else {
+                    return false
                 }
-                return false
+                // The terminal mode transition was published by the typed Hide
+                // route above. Forward UIKit's original request in this same
+                // responder call rather than waiting for another run-loop turn.
+                let result = super.resignFirstResponder()
+                onFirstResponderTransition?(
+                    "resign_first_responder_user_keyboard_hide_forwarded",
+                    result
+                )
+                return result
             }
             onFirstResponderTransition?("resign_first_responder_blocked", false)
             return false

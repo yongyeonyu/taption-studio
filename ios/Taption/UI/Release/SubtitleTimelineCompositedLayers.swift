@@ -5,6 +5,11 @@ import UIKit
 struct SubtitleSegmentTrackStaticTextLayer: View, Equatable {
     let tiles: [SegmentTimelineStaticTextRasterTile]
     let surfaces: [SegmentTimelineStaticTextCompositedSurface]
+    /// Retained whole-segment replacements own these glyphs while dragging.
+    /// Composited pages cannot omit one subtitle, so this lane temporarily
+    /// falls back to the already-cached per-segment tiles for the remaining
+    /// canonical subtitles.
+    var hiddenSegmentIDs: Set<UUID> = []
     let usesWhiteMode: Bool
     /// Device pixel grid this layer draws its glyph bitmaps on. Baked artwork
     /// landing on a fractional grid is resampled, which is what made settled
@@ -18,13 +23,18 @@ struct SubtitleSegmentTrackStaticTextLayer: View, Equatable {
     ) -> Bool {
         lhs.tiles == rhs.tiles &&
             lhs.surfaces == rhs.surfaces &&
+            lhs.hiddenSegmentIDs == rhs.hiddenSegmentIDs &&
             lhs.usesWhiteMode == rhs.usesWhiteMode &&
             lhs.displayScale == rhs.displayScale
     }
 
     var body: some View {
         Canvas(rendersAsynchronously: false) { context, size in
-            if surfaces.isEmpty {
+            if !hiddenSegmentIDs.isEmpty {
+                for tile in tiles where !hiddenSegmentIDs.contains(tile.id) {
+                    draw(tile: tile, in: size, context: &context)
+                }
+            } else if surfaces.isEmpty {
                 for tile in tiles {
                     draw(tile: tile, in: size, context: &context)
                 }
@@ -311,6 +321,7 @@ extension SubtitleSegmentTrackCanvasLayer: Equatable {
         // `SubtitleSegmentTrackStaticTextLayer`).
         lhs.staticRenderSignature == rhs.staticRenderSignature &&
             lhs.surfaces == rhs.surfaces &&
+            lhs.hiddenSegmentIDs == rhs.hiddenSegmentIDs &&
             lhs.overlappingSubtitleIDs == rhs.overlappingSubtitleIDs &&
             lhs.boundaryDragAdjustedSegmentIDs == rhs.boundaryDragAdjustedSegmentIDs &&
             lhs.longPressSelectedSegmentIDs == rhs.longPressSelectedSegmentIDs &&

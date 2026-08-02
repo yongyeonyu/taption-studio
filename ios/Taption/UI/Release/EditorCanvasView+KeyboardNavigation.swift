@@ -16,6 +16,7 @@ extension EditorCanvasView {
         syncPlayback: Bool,
         recenterSelection: Bool,
         immediateSubtitleEditorFocus: Bool = false,
+        immediateTimelineFocus: Bool = false,
         centersSubtitleEditorRow: Bool = false,
         focusTokenPrefix: String,
         mode: EditorMode,
@@ -114,7 +115,8 @@ extension EditorCanvasView {
         }
         textInputNavigationController.syncNavigationTargetForEditingEntry(
             to: segmentID,
-            isGap: isGap
+            isGap: isGap,
+            mode: targetTextInputMode
         )
         onPrepare()
         suppressTimelineInlineTextFocusDuringUserNavigation = false
@@ -150,7 +152,10 @@ extension EditorCanvasView {
         if isGap {
             textInputNavigationController.armKeyboardRetentionInput(for: segmentID)
         } else if mode.editingTimelineSubtitleID == segmentID {
-            scheduleDeferredSubtitleEditTextFocus(to: segmentID)
+            scheduleDeferredSubtitleEditTextFocus(
+                to: segmentID,
+                initialDelayNanoseconds: immediateTimelineFocus ? 0 : nil
+            )
         } else if mode.editingSubtitleEditorID == segmentID {
             scheduleDeferredSubtitleEditorTextFocus(
                 to: segmentID,

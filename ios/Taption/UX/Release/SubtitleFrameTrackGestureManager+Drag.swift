@@ -857,6 +857,7 @@ extension SubtitleFrameTrackGestureManager {
             boundaryDragOriginalSubtitles = nil
             if !preservingTerminalPreview {
                 boundaryDragPreviewFrameRanges = nil
+                clearLiveWholeSegmentMoveReplacementSegmentIDs()
             }
             boundaryDragContext = nil
             boundaryDragRealRowsContext = nil
@@ -925,6 +926,7 @@ extension SubtitleFrameTrackGestureManager {
         transaction.disablesAnimations = true
         withTransaction(transaction) {
             boundaryDragPreviewFrameRanges = nil
+            clearLiveWholeSegmentMoveReplacementSegmentIDs()
         }
         dragPreviewClock.clearBoundaryFrameRanges()
         AutomationLogger.shared.log(

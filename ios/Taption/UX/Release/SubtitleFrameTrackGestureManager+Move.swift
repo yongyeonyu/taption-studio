@@ -341,6 +341,7 @@ extension SubtitleFrameTrackGestureManager {
             lastSegmentMoveDiagnosticSignature = nil
             resetSegmentMoveTargetStartFrameContinuity()
             boundaryDragPreviewFrameRanges = nil
+            clearLiveWholeSegmentMoveReplacementSegmentIDs()
         }
         lastPublishedLiveVisualKind = .none
         lastPublishedLiveSelectedSegmentID = nil
@@ -777,6 +778,7 @@ extension SubtitleFrameTrackGestureManager {
             lastSegmentMoveDiagnosticSignature = nil
             resetSegmentMoveTargetStartFrameContinuity()
             boundaryDragPreviewFrameRanges = nil
+            clearLiveWholeSegmentMoveReplacementSegmentIDs()
         }
         lastPublishedLiveVisualKind = .none
         lastPublishedLiveSelectedSegmentID = nil
@@ -1028,6 +1030,7 @@ extension SubtitleFrameTrackGestureManager {
             segmentMoveInsertionCursorRange = nil
             lastSelectionMoveDiagnosticSignature = nil
             boundaryDragPreviewFrameRanges = nil
+            clearLiveWholeSegmentMoveReplacementSegmentIDs()
         }
         lastPublishedLiveVisualKind = .none
         lastPublishedLiveSelectedSegmentID = nil
@@ -1065,6 +1068,7 @@ extension SubtitleFrameTrackGestureManager {
             segmentMoveInsertionCursorRange = nil
             lastSelectionMoveDiagnosticSignature = nil
             boundaryDragPreviewFrameRanges = nil
+            clearLiveWholeSegmentMoveReplacementSegmentIDs()
         }
         lastPublishedLiveVisualKind = .none
         lastPublishedLiveSelectedSegmentID = nil

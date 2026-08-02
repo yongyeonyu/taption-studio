@@ -22,7 +22,7 @@ struct KeyboardRetentionResponderView: UIViewRepresentable {
         textField.onUserRequestedKeyboardDismiss = { [weak controller] in
             controller?.requestSoftwareKeyboardDismissFromResponder(
                 source: "keyboard_retention_text_field"
-            )
+            ) ?? false
         }
         textField.shouldTreatResignAsUserKeyboardDismiss = {
             [weak textField, weak controller] in
@@ -54,7 +54,7 @@ struct KeyboardRetentionResponderView: UIViewRepresentable {
         uiView.onUserRequestedKeyboardDismiss = { [weak controller] in
             controller?.requestSoftwareKeyboardDismissFromResponder(
                 source: "keyboard_retention_text_field"
-            )
+            ) ?? false
         }
         uiView.shouldTreatResignAsUserKeyboardDismiss = {
             [weak uiView, weak controller] in
@@ -172,7 +172,7 @@ final class KeyboardRetentionUITextField: UITextField {
     var diagnosticLifecycleID: UUID?
     var onResponderTransition: ((String, Bool) -> Void)?
     var onSoftwareKeyboardSuppressionChanged: ((Bool) -> Void)?
-    var onUserRequestedKeyboardDismiss: (() -> Void)?
+    var onUserRequestedKeyboardDismiss: (() -> Bool)?
     var shouldTreatResignAsUserKeyboardDismiss: (() -> Bool)?
     private var isControllerResponderTransition = false
     private var isUserKeyboardDismissCallbackPending = false
@@ -285,11 +285,16 @@ final class KeyboardRetentionUITextField: UITextField {
                 "keyboard_retention_field_user_keyboard_hide_requested",
                 false
             )
-            DispatchQueue.main.async { [weak self] in
-                self?.isUserKeyboardDismissCallbackPending = false
-                onUserRequestedKeyboardDismiss()
+            defer { isUserKeyboardDismissCallbackPending = false }
+            guard onUserRequestedKeyboardDismiss() else {
+                return false
             }
-            return false
+            let result = super.resignFirstResponder()
+            onResponderTransition?(
+                "keyboard_retention_field_user_keyboard_hide_forwarded",
+                result
+            )
+            return result
         }
         let result = super.resignFirstResponder()
         onResponderTransition?("keyboard_retention_field_resign_forwarded", result)

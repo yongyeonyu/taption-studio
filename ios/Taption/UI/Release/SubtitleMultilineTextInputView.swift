@@ -226,7 +226,7 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
             keyboardNavigationController?
                 .requestSoftwareKeyboardDismissFromResponder(
                     source: "subtitle_text_view"
-                )
+                ) ?? false
         }
         uiView.shouldTreatBlockedResignAsUserKeyboardDismiss = {
             [weak uiView, weak keyboardNavigationController] in

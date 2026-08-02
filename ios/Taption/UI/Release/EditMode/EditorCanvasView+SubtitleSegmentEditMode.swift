@@ -29,6 +29,7 @@ extension EditorCanvasView {
         _ segmentID: UUID,
         syncPlayback: Bool,
         recenterSelection: Bool,
+        immediateFocus: Bool = false,
         admission: SubtitleEditingAdmission = .retarget(.sessionContinuation)
     ) {
         let _ = logKeyboardLifecycleFunction()
@@ -38,6 +39,7 @@ extension EditorCanvasView {
             segmentID,
             syncPlayback: syncPlayback,
             recenterSelection: recenterSelection,
+            immediateTimelineFocus: immediateFocus,
             focusTokenPrefix: "timeline-edit",
             mode: .editingTimeline(segmentID: segmentID),
             admission: admission,

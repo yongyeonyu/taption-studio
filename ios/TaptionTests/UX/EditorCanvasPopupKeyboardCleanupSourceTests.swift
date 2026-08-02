@@ -663,6 +663,35 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
         ))
     }
 
+    @Test func pencilTimelineEntryStartsFocusWithoutTheDeferredDelay() throws {
+        let timelineSource = try sourceFile(
+            "Taption/UI/Release/EditMode/EditorCanvasView+SubtitleSegmentEditMode.swift"
+        )
+        let timelineEntryBody = try sourceSlice(
+            timelineSource,
+            from: "func beginTimelineSubtitleTextEditing(\n        _ segmentID: UUID,",
+            to: "func endInlineTextEditingForTouchWidgetTouch"
+        )
+        let pencilSource = try sourceFile(
+            "Taption/UI/Release/EditMode/EditorCanvasView+SubtitleEditorEditMode.swift"
+        )
+        let pencilEntryBody = try sourceSlice(
+            pencilSource,
+            from: "private func beginPencilEditingTarget(",
+            to: "private func logPencilEditEntry"
+        )
+        let coordinatorSource = try sourceFile(
+            "Taption/UX/Release/SubtitleEditModeCoordinator.swift"
+        )
+
+        #expect(timelineEntryBody.contains("immediateFocus: Bool = false"))
+        #expect(timelineEntryBody.contains("immediateTimelineFocus: immediateFocus"))
+        #expect(pencilEntryBody.contains("case .timeline:"))
+        #expect(pencilEntryBody.contains("immediateFocus: true"))
+        #expect(coordinatorSource.contains("initialDelayNanoseconds: UInt64? = nil"))
+        #expect(coordinatorSource.contains("if delay == 0"))
+    }
+
     @Test func pencilRetapUsesTerminalKeyboardHideContract() throws {
         let source = try sourceFile(
             "Taption/UI/Release/EditMode/EditorCanvasView+SubtitleEditorEditMode.swift"
