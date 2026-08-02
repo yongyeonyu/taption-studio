@@ -1,8 +1,8 @@
-# Taption 00.00.13 (14)
+# Taption 00.00.14 (15)
 
-- Release app version: `00.00.13`
-- Document version: `00.00.13-ios`
-- App build number: `14`
+- Release app version: `00.00.14`
+- Document version: `00.00.14-ios`
+- App build number: `15`
 
 This candidate completes the queued timeline, subtitle-editor, marker,
 keyboard, popup and transport-control source changes without changing source
@@ -25,14 +25,19 @@ FPS, frame boundaries, subtitle timing, project data or export output.
   only the safe viewport axis. Detail-search rate is configured in Settings,
   defaults to x0.5, and the interval control displays numeric seconds without
   the triangle glyph.
+- `TaptionCoreEngine` now has a documented public API contract, an independent
+  `01.00.00` engine version, client-facing API checks, and a source boundary
+  test that keeps UI and app dependencies out of the package.
 
 ## Evidence status
 
 - Localization catalog/resource check: passed.
 - Changed Swift frontend parse: passed.
-- Focused unit/simulator tests: skipped per owner instruction.
-- Serialized generic iOS build: passed for source commit `d703b0180`.
-- Connected-iPad install, launch and bundle readback: passed on iPad Pro
-  12.9-inch (6th generation), `com.taption.app`, `00.00.13 (14)`.
+- TaptionCoreEngine package tests: passed 10/10.
+- Focused simulator tests: skipped; no simulator is required for this install.
+- Serialized generic iOS build: pending for this candidate.
+- Connected-iPad install, launch and bundle readback: pending for this
+  candidate on iPad Pro 12.9-inch (6th generation), `com.taption.app`,
+  `00.00.14 (15)`.
 - Physical-device interaction observation: unproved until the owner performs
   the requested iPad session; installation/readback alone is not behavior proof.
