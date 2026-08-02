@@ -570,15 +570,6 @@ nonisolated enum KeyboardNavigationOverlayPolicy {
             }
         }
 
-        if let activeRegisteredMode {
-            switch activeRegisteredMode {
-            case .subtitleEditor:
-                return .subtitleEditor
-            case .timeline:
-                return .timeline
-            }
-        }
-
         if forceKeyboardLayout {
             return .timeline
         }
@@ -589,6 +580,18 @@ nonisolated enum KeyboardNavigationOverlayPolicy {
 
         if isTimelineSubtitleTextFocused || editingTimelineSubtitleID != nil {
             return .timeline
+        }
+
+        // A registration can be left behind while SwiftUI replaces a text
+        // input. It is a fallback only; the live editing session above owns
+        // the keyboard surface and its layout immediately.
+        if let activeRegisteredMode {
+            switch activeRegisteredMode {
+            case .subtitleEditor:
+                return .subtitleEditor
+            case .timeline:
+                return .timeline
+            }
         }
 
         guard keyboardHeight > 80 else {

@@ -2,6 +2,36 @@ import Foundation
 import Testing
 
 struct EditorCanvasPopupKeyboardCleanupSourceTests {
+    @Test func timelineEditingNeverMountsSubtitleListTextInputAndLiveSessionWinsStaleRegistration() throws {
+        let widgets = try sourceFile(
+            "Taption/UI/Release/EditorCanvasView+PrimaryPanelWidgets.swift"
+        )
+        let factory = try sourceFile(
+            "Taption/UI/Release/EditorCanvasView+TimelineContextFactory.swift"
+        )
+
+        #expect(widgets.contains("activeEditingSubtitleEditorID: editingSubtitleEditorID,"))
+        #expect(!widgets.contains(
+            "activeEditingSubtitleEditorID: editingSubtitleEditorID ?? editingTimelineSubtitleID"
+        ))
+
+        let resolution = try sourceSlice(
+            factory,
+            from: "let resolvedKeyboardNavigationMode",
+            to: "let hasKeyboardNavigationContext"
+        )
+        try expect(
+            "(editingSubtitleEditorID != nil ? .subtitleEditor : nil)",
+            before: "textInputNavigationController.activeMode",
+            in: resolution
+        )
+        try expect(
+            "(editingTimelineSubtitleID != nil ? .timeline : nil)",
+            before: "textInputNavigationController.activeMode",
+            in: resolution
+        )
+    }
+
     @Test func timelineHotPathDiagnosticsSuppressRedundantFramesAndSampleFollowProof() throws {
         let source = try sourceFile(
             "Taption/UI/Release/EditorCanvasView+InteractionDiagnostics.swift"

@@ -202,6 +202,30 @@ struct SubtitleSegmentRenderWindowTests {
         )
     }
 
+    @Test func wholeSegmentMoveHidesCommitAffectedRowsEvenWhenPreviewGeometryOmitsOne() {
+        let moving = UUID()
+        let geometryChanged = UUID()
+        let orderOnly = UUID()
+
+        let replacementIDs = SubtitleWholeSegmentMoveVisualPolicy
+            .accumulatedReplacementSegmentIDs(
+                previousSegmentIDs: [],
+                visualKind: .segmentReorder,
+                previewSegmentIDs: [moving, geometryChanged],
+                sharpSegmentIDs: [moving],
+                dimmedSegmentIDs: [geometryChanged],
+                affectedSegmentIDs: [moving, geometryChanged, orderOnly]
+            )
+
+        #expect(replacementIDs == [moving, geometryChanged, orderOnly])
+        #expect(
+            SubtitleWholeSegmentMoveCanonicalPixelPolicy.hiddenSegmentIDs(
+                visualKind: .segmentReorder,
+                replacementSegmentIDs: replacementIDs
+            ) == [moving, geometryChanged, orderOnly]
+        )
+    }
+
     @Test func c115HighZoomPrewarmsRetainedPlaybackWindowBeforePlayback() {
         let normalLayout = TimelineViewportLayout(
             viewportWidth: 1_366,

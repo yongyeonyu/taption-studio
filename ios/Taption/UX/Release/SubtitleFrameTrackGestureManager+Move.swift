@@ -95,6 +95,12 @@ extension SubtitleFrameTrackGestureManager {
                 excluding: segmentID
             )
         }
+        segmentMoveVisibleSegmentIDs = Set(
+            (segmentMoveContext?.rows ?? subtitles)
+                .lazy
+                .filter { !$0.isGap }
+                .map(\.id)
+        )
         segmentMoveSourceSessionRevision &+= 1
         lastSegmentMoveResolution = nil
         lastSegmentMoveDiagnosticSignature = nil
@@ -178,7 +184,10 @@ extension SubtitleFrameTrackGestureManager {
             source: segmentMoveContext?.ranges ?? [:],
             preview: resolution.movedFrameRanges
         )
-        applyBoundaryPreviewFrameRanges(previewOverlay)
+        applyBoundaryPreviewFrameRanges(
+            previewOverlay,
+            wholeSegmentMoveAffectedSegmentIDs: resolution.affectedSegmentIDs
+        )
         dragPreviewClock.scheduleBoundaryFrameRanges(previewOverlay)
         applySegmentMoveInsertionCursorFrame(resolution.cursorFrame)
         applySegmentMoveInsertionCursorRange(resolution.cursorRange)
@@ -213,6 +222,7 @@ extension SubtitleFrameTrackGestureManager {
             fields["cursor_frame"] = .int(resolution.cursorFrame)
             fields["direction"] = .string(Self.moveDirectionName(resolution.direction))
             fields["moved_range_count"] = .int(resolution.movedFrameRanges.count)
+            fields["affected_segment_count"] = .int(resolution.affectedSegmentIDs.count)
             fields["preview_overlay_range_count"] = .int(previewOverlay.count)
             fields["suppresses_gap_candidate_attachment"] = .bool(resolution.suppressesGapCandidateAttachment)
             fields["enable_magnet_snapping"] = .bool(enableMagnetSnapping)
@@ -296,7 +306,10 @@ extension SubtitleFrameTrackGestureManager {
             source: segmentMoveContext?.ranges ?? [:],
             preview: resolution.movedFrameRanges
         )
-        applyBoundaryPreviewFrameRanges(terminalPreviewOverlay)
+        applyBoundaryPreviewFrameRanges(
+            terminalPreviewOverlay,
+            wholeSegmentMoveAffectedSegmentIDs: resolution.affectedSegmentIDs
+        )
         dragPreviewClock.scheduleBoundaryFrameRanges(terminalPreviewOverlay)
         dragPreviewClock.flushBoundaryFrameRanges()
         applySegmentMoveInsertionCursorFrame(resolution.cursorFrame)
@@ -317,6 +330,7 @@ extension SubtitleFrameTrackGestureManager {
         fields["direction"] = .string(Self.moveDirectionName(resolution.direction))
         fields["used_cached_resolution"] = .bool(usedCachedResolution)
         fields["moved_range_count"] = .int(resolution.movedFrameRanges.count)
+        fields["affected_segment_count"] = .int(resolution.affectedSegmentIDs.count)
         fields["suppresses_gap_candidate_attachment"] = .bool(resolution.suppressesGapCandidateAttachment)
         fields["enable_magnet_snapping"] = .bool(enableMagnetSnapping)
         fields["magnet_snapping_strength_step"] = .int(magnetSnappingStrengthStep)
@@ -335,6 +349,7 @@ extension SubtitleFrameTrackGestureManager {
             segmentMoveOriginalSubtitles = nil
             segmentMoveContext = nil
             segmentMoveBoundaryIndex = nil
+            segmentMoveVisibleSegmentIDs = []
             segmentMoveInsertionCursorFrame = nil
             segmentMoveInsertionCursorRange = nil
             segmentMoveSuppressesGapCandidateAttachment = false
@@ -389,6 +404,7 @@ extension SubtitleFrameTrackGestureManager {
                 commitTargetStartFrame: fallbackFrame,
                 previewStartFrame: fallbackFrame,
                 movedFrameRanges: [:],
+                affectedSegmentIDs: [],
                 snapFeedback: nil,
                 suppressesGapCandidateAttachment: false
             )
@@ -413,6 +429,7 @@ extension SubtitleFrameTrackGestureManager {
                 commitTargetStartFrame: originalRange.lowerBound,
                 previewStartFrame: originalRange.lowerBound,
                 movedFrameRanges: [segmentID: unchangedRange],
+                affectedSegmentIDs: [segmentID],
                 snapFeedback: nil,
                 suppressesGapCandidateAttachment: false
             )
@@ -449,7 +466,7 @@ extension SubtitleFrameTrackGestureManager {
             totalFrames: totalFrames
         )
         let commitTargetStartFrame = cursorRange.startFrame
-        var movedFrameRanges = SubtitleBoundaryAdjustment.movedFrameRangeDelta(
+        let finishedMove = SubtitleBoundaryAdjustment.resolvedFinishedWholeSegmentMove(
             from: source,
             segmentID: segmentID,
             targetStartFrame: commitTargetStartFrame,
@@ -457,13 +474,28 @@ extension SubtitleFrameTrackGestureManager {
             totalFrames: totalFrames,
             context: moveContext,
             enableMagnetSnapping: false,
-            magnetSnappingStrengthStep: magnetSnappingStrengthStep
+            magnetSnappingStrengthStep: magnetSnappingStrengthStep,
+            materializeReorderedRows: false
         )
+        // Silence rows participate in document packing, but never own a
+        // visible subtitle tile. Keep their model mutation out of the live
+        // subtitle surface so a rightward move cannot paint a phantom gap
+        // segment under the dragged caption.
+        let visibleSegmentIDs = segmentMoveVisibleSegmentIDs.isEmpty
+            ? Set(sourceRows.lazy.filter { !$0.isGap }.map(\.id))
+            : segmentMoveVisibleSegmentIDs
+        var movedFrameRanges = finishedMove.changedRanges.filter {
+            visibleSegmentIDs.contains($0.key)
+        }
+        var affectedSegmentIDs = finishedMove.affectedSegmentIDs
+            .intersection(visibleSegmentIDs)
         if suppressesGapCandidateAttachment {
             movedFrameRanges[segmentID] = cursorRange
+            affectedSegmentIDs.insert(segmentID)
         }
         if movedFrameRanges[segmentID] == nil {
             movedFrameRanges[segmentID] = cursorRange
+            affectedSegmentIDs.insert(segmentID)
         }
         let snapFeedback = segmentMoveCursorSnapFeedback(
             segmentID: segmentID,
@@ -481,6 +513,7 @@ extension SubtitleFrameTrackGestureManager {
             commitTargetStartFrame: commitTargetStartFrame,
             previewStartFrame: movedFrameRanges[segmentID]?.startFrame ?? commitTargetStartFrame,
             movedFrameRanges: movedFrameRanges,
+            affectedSegmentIDs: affectedSegmentIDs,
             snapFeedback: snapFeedback,
             suppressesGapCandidateAttachment: suppressesGapCandidateAttachment
         )
@@ -620,6 +653,7 @@ extension SubtitleFrameTrackGestureManager {
                 commitTargetStartFrame: frame,
                 previewStartFrame: frame,
                 movedFrameRanges: [:],
+                affectedSegmentIDs: [],
                 snapFeedback: nil,
                 suppressesGapCandidateAttachment: false
             )
@@ -636,6 +670,7 @@ extension SubtitleFrameTrackGestureManager {
             commitTargetStartFrame: range.startFrame,
             previewStartFrame: range.startFrame,
             movedFrameRanges: [segmentID: range],
+            affectedSegmentIDs: [segmentID],
             snapFeedback: nil,
             suppressesGapCandidateAttachment: false
         )
@@ -772,6 +807,7 @@ extension SubtitleFrameTrackGestureManager {
             segmentMoveOriginalSubtitles = nil
             segmentMoveContext = nil
             segmentMoveBoundaryIndex = nil
+            segmentMoveVisibleSegmentIDs = []
             segmentMoveInsertionCursorFrame = nil
             segmentMoveInsertionCursorRange = nil
             segmentMoveSuppressesGapCandidateAttachment = false
@@ -1373,6 +1409,7 @@ struct SubtitleSegmentMoveResolution {
     let commitTargetStartFrame: Int
     let previewStartFrame: Int
     let movedFrameRanges: [UUID: SubtitleBoundaryFrameRange]
+    let affectedSegmentIDs: Set<UUID>
     let snapFeedback: SubtitleBoundarySnapFeedback?
     let suppressesGapCandidateAttachment: Bool
 }

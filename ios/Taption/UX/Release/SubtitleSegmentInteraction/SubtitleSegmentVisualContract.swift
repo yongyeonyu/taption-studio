@@ -57,12 +57,14 @@ nonisolated enum SubtitleWholeSegmentMoveVisualPolicy {
         visualKind: SubtitleTimelineLivePresentationPacket.VisualKind,
         previewSegmentIDs: Set<UUID>,
         sharpSegmentIDs: Set<UUID>,
-        dimmedSegmentIDs: Set<UUID>
+        dimmedSegmentIDs: Set<UUID>,
+        affectedSegmentIDs: Set<UUID> = []
     ) -> Set<UUID> {
         guard visualKind.isWholeSegmentMove else { return [] }
         return previewSegmentIDs
             .union(sharpSegmentIDs)
             .union(dimmedSegmentIDs)
+            .union(affectedSegmentIDs)
     }
 
     /// A reorder's visible replacement set must outlive an individual preview
@@ -74,7 +76,8 @@ nonisolated enum SubtitleWholeSegmentMoveVisualPolicy {
         visualKind: SubtitleTimelineLivePresentationPacket.VisualKind,
         previewSegmentIDs: Set<UUID>,
         sharpSegmentIDs: Set<UUID>,
-        dimmedSegmentIDs: Set<UUID>
+        dimmedSegmentIDs: Set<UUID>,
+        affectedSegmentIDs: Set<UUID> = []
     ) -> Set<UUID> {
         guard visualKind.isWholeSegmentMove else { return [] }
         return previousSegmentIDs.union(
@@ -82,7 +85,8 @@ nonisolated enum SubtitleWholeSegmentMoveVisualPolicy {
                 visualKind: visualKind,
                 previewSegmentIDs: previewSegmentIDs,
                 sharpSegmentIDs: sharpSegmentIDs,
-                dimmedSegmentIDs: dimmedSegmentIDs
+                dimmedSegmentIDs: dimmedSegmentIDs,
+                affectedSegmentIDs: affectedSegmentIDs
             )
         )
     }

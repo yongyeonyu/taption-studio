@@ -675,7 +675,8 @@ extension SubtitleBoundaryAdjustment {
         totalFrames: Int,
         context: SubtitleBoundaryDragContext? = nil,
         enableMagnetSnapping: Bool = true,
-        magnetSnappingStrengthStep: Int = EditorInterfaceSettings.defaultMagnetSnappingStrengthStep
+        magnetSnappingStrengthStep: Int = EditorInterfaceSettings.defaultMagnetSnappingStrengthStep,
+        materializeReorderedRows: Bool = true
     ) -> ResolvedFrameAdjustment {
         let normalizedFPS = context?.normalizedFPS ?? FrameClockSync.normalizeFPS(fps)
         let rows = context?.rows ?? SubtitleTimelineRows.renumber(subtitles)
@@ -704,7 +705,8 @@ extension SubtitleBoundaryAdjustment {
                 rows: rows,
                 ranges: ranges,
                 movingIndex: index,
-                destinationIndex: destinationIndex
+                destinationIndex: destinationIndex,
+                materializeRows: materializeReorderedRows
             )
         }
 
@@ -716,7 +718,8 @@ extension SubtitleBoundaryAdjustment {
             totalFrames: max(totalFrames, movingRange.endFrame),
             context: context,
             enableMagnetSnapping: enableMagnetSnapping,
-            magnetSnappingStrengthStep: magnetSnappingStrengthStep
+            magnetSnappingStrengthStep: magnetSnappingStrengthStep,
+            materializeReorderedRows: materializeReorderedRows
         )
     }
 
@@ -801,6 +804,7 @@ extension SubtitleBoundaryAdjustment {
             rows: outputRows,
             baseRanges: ranges,
             changedRanges: delta.changedRanges,
+            affectedSegmentIDs: Set(affectedRows.map(\.id)).union(delta.changedRanges.keys),
             didAdjust: true
         )
     }
@@ -825,6 +829,12 @@ extension SubtitleBoundaryAdjustment {
             )
         }
         let movingSegment = rows[movingIndex]
+        let reorderedAffectedRows: [SubtitleSegment]
+        if movingIndex < insertionIndex {
+            reorderedAffectedRows = Array(rows[movingIndex...insertionIndex])
+        } else {
+            reorderedAffectedRows = Array(rows[insertionIndex...movingIndex])
+        }
         func reorderedRow(at offset: Int) -> SubtitleSegment {
             if offset == insertionIndex {
                 return movingSegment
@@ -900,6 +910,8 @@ extension SubtitleBoundaryAdjustment {
             rows: outputRows,
             baseRanges: ranges,
             changedRanges: delta.changedRanges,
+            affectedSegmentIDs: Set(reorderedAffectedRows.map(\.id))
+                .union(delta.changedRanges.keys),
             didAdjust: true
         )
     }

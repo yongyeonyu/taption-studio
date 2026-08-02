@@ -612,6 +612,9 @@ struct ResolvedFrameAdjustment {
     let rows: [SubtitleSegment]
     private let baseRanges: [UUID: SubtitleBoundaryFrameRange]
     let changedRanges: [UUID: SubtitleBoundaryFrameRange]
+    /// Rows whose canonical artwork must be replaced during a reorder even if
+    /// one of their frame ranges happens to be numerically unchanged.
+    let affectedSegmentIDs: Set<UUID>
     let deletedIDs: Set<UUID>
     let didAdjust: Bool
 
@@ -638,6 +641,7 @@ struct ResolvedFrameAdjustment {
         self.rows = rows
         self.baseRanges = ranges
         self.changedRanges = [:]
+        self.affectedSegmentIDs = []
         self.deletedIDs = deletedIDs
         self.didAdjust = didAdjust
     }
@@ -646,12 +650,14 @@ struct ResolvedFrameAdjustment {
         rows: [SubtitleSegment],
         baseRanges: [UUID: SubtitleBoundaryFrameRange],
         changedRanges: [UUID: SubtitleBoundaryFrameRange],
+        affectedSegmentIDs: Set<UUID>? = nil,
         deletedIDs: Set<UUID> = [],
         didAdjust: Bool
     ) {
         self.rows = rows
         self.baseRanges = baseRanges
         self.changedRanges = changedRanges
+        self.affectedSegmentIDs = affectedSegmentIDs ?? Set(changedRanges.keys)
         self.deletedIDs = deletedIDs
         self.didAdjust = didAdjust
     }

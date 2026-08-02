@@ -95,7 +95,11 @@ extension EditorCanvasView {
                 }
                 onCloseSubtitlesForRegeneration()
             },
-            activeEditingSubtitleEditorID: editingSubtitleEditorID ?? editingTimelineSubtitleID,
+            // The subtitle list owns a UIKit text input only for an explicit
+            // subtitle-list editing session. A timeline session has its own
+            // responder; mounting both lets them fight for the software
+            // keyboard and corrupts the retained segment surface.
+            activeEditingSubtitleEditorID: editingSubtitleEditorID,
             focusedSubtitleEditorID: suppressSubtitleEditorRowTextFocus
                 ? nil
                 : (editingSubtitleEditorID != nil ? subtitleEditTextFocusTargetID : nil),

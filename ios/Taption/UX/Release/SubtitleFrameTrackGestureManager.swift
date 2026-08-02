@@ -233,6 +233,9 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
     var lastSegmentMoveDiagnosticSignature: String?
     var segmentMoveContext: SubtitleBoundaryDragContext?
     var segmentMoveBoundaryIndex: SubtitleSegmentMoveBoundaryIndex?
+    /// Prepared once at gesture begin. Preview samples must not scan the full
+    /// subtitle document merely to omit non-rendered silence rows.
+    var segmentMoveVisibleSegmentIDs: Set<UUID> = []
     /// Monotonic identity for the immutable source/context captured at gesture
     /// begin. A cached preview from an older session is never release authority.
     var segmentMoveSourceSessionRevision: UInt64 = 0
@@ -365,7 +368,10 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
             && activeBoundaryHandleSegmentReorderEdge == edge
     }
 
-    func applyBoundaryPreviewFrameRanges(_ ranges: [UUID: SubtitleBoundaryFrameRange]) {
+    func applyBoundaryPreviewFrameRanges(
+        _ ranges: [UUID: SubtitleBoundaryFrameRange],
+        wholeSegmentMoveAffectedSegmentIDs: Set<UUID> = []
+    ) {
         let visualKind: SubtitleTimelineLivePresentationPacket.VisualKind = {
             if activeSegmentMoveDragKey != nil
                 || activeSelectionMoveDragKey != nil
@@ -415,7 +421,8 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
                 visualKind: visualKind,
                 previewSegmentIDs: Set(ranges.keys),
                 sharpSegmentIDs: sharpSegmentIDs,
-                dimmedSegmentIDs: dimmedSegmentIDs
+                dimmedSegmentIDs: dimmedSegmentIDs,
+                affectedSegmentIDs: wholeSegmentMoveAffectedSegmentIDs
             )
         let rangesChanged = ranges != boundaryDragPreviewFrameRanges
         let replacementSegmentIDsChanged =

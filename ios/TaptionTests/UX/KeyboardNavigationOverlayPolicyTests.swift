@@ -826,22 +826,22 @@ struct KeyboardNavigationOverlayPolicyTests {
         #expect(rects[4].contains(center))
     }
 
-    @Test func resolvedFocusContextPrefersRegisteredSubtitleEditorMode() {
+    @Test func resolvedFocusContextUsesRegisteredModeWhenNoLiveSessionExists() {
         let context = KeyboardNavigationOverlayPolicy.resolvedFocusContext(
             forcedMode: nil,
             activeRegisteredMode: .subtitleEditor,
             forceKeyboardLayout: false,
             isSubtitleEditorTextFocused: false,
             editingSubtitleEditorID: nil,
-            isTimelineSubtitleTextFocused: true,
-            editingTimelineSubtitleID: UUID(),
+            isTimelineSubtitleTextFocused: false,
+            editingTimelineSubtitleID: nil,
             keyboardHeight: 320
         )
 
         #expect(context == .subtitleEditor)
     }
 
-    @Test func resolvedFocusContextPrefersRegisteredTimelineMode() {
+    @Test func resolvedFocusContextKeepsLiveSubtitleEditorAboveStaleTimelineRegistration() {
         let context = KeyboardNavigationOverlayPolicy.resolvedFocusContext(
             forcedMode: nil,
             activeRegisteredMode: .timeline,
@@ -850,6 +850,21 @@ struct KeyboardNavigationOverlayPolicyTests {
             editingSubtitleEditorID: UUID(),
             isTimelineSubtitleTextFocused: false,
             editingTimelineSubtitleID: nil,
+            keyboardHeight: 320
+        )
+
+        #expect(context == .subtitleEditor)
+    }
+
+    @Test func resolvedFocusContextKeepsLiveTimelineAboveStaleSubtitleEditorRegistration() {
+        let context = KeyboardNavigationOverlayPolicy.resolvedFocusContext(
+            forcedMode: nil,
+            activeRegisteredMode: .subtitleEditor,
+            forceKeyboardLayout: false,
+            isSubtitleEditorTextFocused: false,
+            editingSubtitleEditorID: nil,
+            isTimelineSubtitleTextFocused: true,
+            editingTimelineSubtitleID: UUID(),
             keyboardHeight: 320
         )
 

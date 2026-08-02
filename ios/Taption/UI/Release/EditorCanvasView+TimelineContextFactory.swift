@@ -50,10 +50,13 @@ extension EditorCanvasView {
             route.includesRetainedSoftwareKeyboardContext
             && isLayoutSoftwareKeyboardPresented
             && isEditingOrRetainingKeyboard(editorUIMode: editorUIMode)
-        let resolvedKeyboardNavigationMode = activeKeyboardNavigationMode
-            ?? textInputNavigationController.activeMode
+        // The live editing session is authoritative. A responder registration
+        // can survive a SwiftUI remount for one turn, so it must never select
+        // the other text-input surface while a current session already exists.
+        let resolvedKeyboardNavigationMode = (editingSubtitleEditorID != nil ? .subtitleEditor : nil)
             ?? (editingTimelineSubtitleID != nil ? .timeline : nil)
-            ?? (editingSubtitleEditorID != nil ? .subtitleEditor : nil)
+            ?? activeKeyboardNavigationMode
+            ?? textInputNavigationController.activeMode
             ?? (preservesSoftwareKeyboardForEditing ? .timeline : nil)
         let hasKeyboardNavigationContext = resolvedKeyboardNavigationMode != nil
             || textInputNavigationController.shouldRouteSpecialNavigationToTextEditing

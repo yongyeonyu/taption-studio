@@ -1798,6 +1798,64 @@ struct SubtitleFrameTrackGestureManagerTests {
         #expect(manager.segmentMoveInsertionCursorRange?.endFrame == 180)
     }
 
+    @Test func wholeSegmentMovePreviewUsesTheSameResolverAsTheFinalCommit() throws {
+        let first = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "First")
+        let moving = SubtitleSegment(index: 2, start: 1.0, end: 2.0, text: "Moving")
+        let crossed = SubtitleSegment(index: 3, start: 2.0, end: 3.0, text: "Crossed")
+        let tail = SubtitleSegment(index: 4, start: 3.0, end: 4.0, text: "Tail")
+        let subtitles = [first, moving, crossed, tail]
+        let videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 4,
+            currentFrame: 0,
+            totalFrames: 120,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "whole-segment-commit-parity.mp4"
+        )
+        let manager = SubtitleFrameTrackGestureManager()
+        let coordinator = SubtitleTimelineCommittedPresentationCoordinator()
+        let liveProbe = LivePresentationProbe()
+        coordinator.register(liveProbe)
+        manager.configureLivePresentationCoordinator(coordinator)
+
+        manager.beginSegmentMove(
+            segmentID: moving.id,
+            subtitles: subtitles,
+            videoState: videoState
+        )
+        _ = manager.updateSegmentMove(
+            segmentID: moving.id,
+            targetStartFrame: 90,
+            subtitles: subtitles,
+            videoState: videoState,
+            totalFrames: 120,
+            enableMagnetSnapping: false
+        )
+
+        let resolution = try #require(manager.lastSegmentMoveResolution?.resolution)
+        let expected = SubtitleBoundaryAdjustment.resolvedFinishedWholeSegmentMove(
+            from: subtitles,
+            segmentID: moving.id,
+            targetStartFrame: resolution.commitTargetStartFrame,
+            fps: 30,
+            totalFrames: 120,
+            context: manager.segmentMoveContext,
+            enableMagnetSnapping: false,
+            materializeReorderedRows: false
+        )
+        let packet = try #require(liveProbe.livePackets.last)
+
+        #expect(expected.affectedSegmentIDs.count > 1)
+        #expect(resolution.movedFrameRanges == expected.changedRanges)
+        #expect(resolution.affectedSegmentIDs == expected.affectedSegmentIDs)
+        #expect(packet.frameRanges == expected.changedRanges)
+        #expect(
+            packet.wholeSegmentMoveReplacementSegmentIDs
+                .isSuperset(of: expected.affectedSegmentIDs)
+        )
+    }
+
     @Test func segmentMoveReordersAcrossAdjacentSubtitleWithoutMagnetAndPreviewsNeighborsImmediately() {
         let manager = SubtitleFrameTrackGestureManager()
         let first = SubtitleSegment(index: 1, start: 0.0, end: 1.0, text: "First")
