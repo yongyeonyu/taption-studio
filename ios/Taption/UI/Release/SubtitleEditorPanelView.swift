@@ -227,7 +227,8 @@ struct SubtitleEditorPanelView: View {
         let _ = logKeyboardLifecycleFunction()
         let displayedSubtitles = SubtitleEditorSpeakerFilterPolicy.filtered(
             subtitles: subtitles,
-            speakerID: selectedSpeakerFilterID
+            speakerID: selectedSpeakerFilterID,
+            query: searchQuery
         )
         let rowTextLayoutWidth = SubtitleEditorPanelLayoutMetrics.rowTextLayoutWidth(
             scrollViewportWidth: scrollViewportWidth,
@@ -1541,16 +1542,6 @@ struct SubtitleEditorPanelView: View {
     @ViewBuilder
     private var subtitleEditorTopActions: some View {
         HStack(spacing: 4) {
-            // Owner (07-29) 1-F(2): +2pt over the previous 9pt readout.
-            Text(appUILocalization.text(AppUIStrings.subtitleEditorCount(displayedSubtitleCount)))
-                .font(.system(
-                    size: EditorSourceTitleTypography.subtitleCountFontSize,
-                    weight: .medium,
-                    design: .monospaced
-                ))
-                .foregroundStyle(editorInterfaceSettings.palette.mutedText)
-                .lineLimit(1)
-                .accessibilityIdentifier("label.subtitle_editor.count")
             speakerFilterMenu
             searchToggleButton
             closeSubtitlesButton
@@ -1578,7 +1569,8 @@ struct SubtitleEditorPanelView: View {
     private var displayedSubtitleCount: Int {
         SubtitleEditorSpeakerFilterPolicy.filtered(
             subtitles: subtitles,
-            speakerID: selectedSpeakerFilterID
+            speakerID: selectedSpeakerFilterID,
+            query: searchQuery
         ).count
     }
 
@@ -1602,11 +1594,8 @@ struct SubtitleEditorPanelView: View {
             }
             .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
             .padding(.horizontal, 8)
-            .frame(
-                width: 86,
-                height: 22,
-                alignment: .center
-            )
+            .frame(height: 22, alignment: .center)
+            .fixedSize(horizontal: true, vertical: false)
             .contentShape(Rectangle())
             .clipShape(
                 RoundedRectangle(
@@ -1645,9 +1634,16 @@ struct SubtitleEditorPanelView: View {
     }
 
     private var speakerFilterMenuLabelText: String {
-        selectedSpeakerFilterID.flatMap { selectedID in
+        let selection = selectedSpeakerFilterID.flatMap { selectedID in
             SpeakerPresentation.slots.first(where: { $0.id == selectedID })?.shortLabel
         } ?? appUILocalization.text(AppUIStrings.subtitleSpeakerFilterAllTitle)
+        return appUILocalization.text(
+            AppUIStrings.subtitleSpeakerFilterSelectionCount,
+            replacements: [
+                "{selection}": selection,
+                "{count}": displayedSubtitleCount.formatted()
+            ]
+        )
     }
 
     private var speakerFilterPopover: some View {

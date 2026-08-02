@@ -3546,6 +3546,10 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         private let endArrowLayer = CAShapeLayer()
         private let startGuideLayer = CAShapeLayer()
         private let endGuideLayer = CAShapeLayer()
+        /// The intermediate dense-LOD primitive.  It is retained beside the
+        /// normal body outline so crossing a zoom threshold never reconstructs
+        /// a SwiftUI subtree or discards the segment's hit geometry.
+        private let densityFillLayer = CALayer()
         private let bodyOutlineLayer = CAShapeLayer()
         private let startTopDiamondLayer = CAShapeLayer()
         private let startBottomDiamondLayer = CAShapeLayer()
@@ -3604,6 +3608,7 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             SubtitleTimelineLivePresentationPacket.VisualKind?
         private var appliedLiveMoveStyle = false
         private var appliedHidesCanonicalBodyOutline = false
+        private var appliedVisualLOD: SegmentTimelineSubtitleVisualLODStyle?
         /// Body/text emphasis is live interaction state, independent from
         /// geometry, arrow and handle chrome. Keeping it on the retained node
         /// lets overwrite sweeps dim only crossed canonical captions.
@@ -3624,6 +3629,7 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             diamondChromeRootLayer.zPosition =
                 SubtitleSegmentVisualContract.inactiveHandleZ
             diamondChromeRootLayer.actions = Self.disabledActions
+            rootLayer.addSublayer(densityFillLayer)
             rootLayer.addSublayer(bodyOutlineLayer)
             rootLayer.addSublayer(livePreviewOutlineLayer)
             rootLayer.addSublayer(livePreviewStartBoundaryLayer)
@@ -3675,6 +3681,9 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             bodyOutlineLayer.lineJoin = .miter
             bodyOutlineLayer.lineCap = .butt
             bodyOutlineLayer.actions = Self.disabledActions
+            densityFillLayer.anchorPoint = .zero
+            densityFillLayer.isHidden = true
+            densityFillLayer.actions = Self.disabledActions
             for diamondLayer in [
                 startTopDiamondLayer,
                 startBottomDiamondLayer,
@@ -3770,6 +3779,10 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                 bodyOutline: bodyOutlineLayer.opacity,
                 text: textLayer.opacity
             )
+        }
+
+        var visualLODForTesting: SegmentTimelineSubtitleVisualLODStyle? {
+            rootLayer.isHidden ? nil : appliedVisualLOD
         }
 
         var usesExclusiveReorderPresentationForTesting: Bool {
@@ -3929,7 +3942,11 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                 config: config,
                 configurationGeneration: configurationGeneration,
                 bodyContentOpacity:
-                    SubtitleSegmentVisualContract.sharpSegmentOpacity
+                    SubtitleSegmentVisualContract.sharpSegmentOpacity,
+                visualLOD: SegmentTimelineSubtitleVisualLODStyle(
+                    mode: .box,
+                    lineThickness: 1 / max(1, config.displayScale)
+                )
             )
 
             let resolvedText = segment.isGap ? "+" : segment.text
@@ -4110,23 +4127,40 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             configurationGeneration: Int,
             textLayoutGeneration: Int
         ) {
+            let scale = max(1, config.displayScale)
+            let rect = SegmentTimelineStaticFillRectPolicy.pixelAlignedRect(
+                screenRect,
+                displayScale: scale
+            )
+            // Whole-segment moves are an explicit black/red replacement, and
+            // gaps retain their centered affordance, so neither may collapse
+            // into a dense primitive. Every ordinary segment shares the same
+            // continuous policy as the static cache.
+            let visualLOD = (isGap || isLiveMoveSegment)
+                ? SegmentTimelineSubtitleVisualLODStyle(
+                    mode: .box,
+                    lineThickness: 1 / scale
+                )
+                : SegmentTimelineSubtitleVisualLODPolicy.style(
+                    renderWidth: rect.width,
+                    displayScale: scale,
+                    segmentHeight: rect.height
+                )
+            let visualLODChanged = appliedVisualLOD != visualLOD
             let bodyContentPresentationChanged =
                 appliedBodyContentOpacity != bodyContentOpacity
                 || appliedLiveMoveStyle != isLiveMoveSegment
                 || appliedHidesCanonicalBodyOutline
                     != hidesCanonicalBodyOutline
+                || visualLODChanged
             applyHighlight(
                 isHighlighted,
                 config: config,
                 configurationGeneration: configurationGeneration,
                 bodyContentOpacity: bodyContentOpacity,
                 liveMoveStyle: isLiveMoveSegment,
-                hidesCanonicalBodyOutline: hidesCanonicalBodyOutline
-            )
-            let scale = max(1, config.displayScale)
-            let rect = SegmentTimelineStaticFillRectPolicy.pixelAlignedRect(
-                screenRect,
-                displayScale: scale
+                hidesCanonicalBodyOutline: hidesCanonicalBodyOutline,
+                visualLOD: visualLOD
             )
             let wasHidden = rootLayer.isHidden
             // A hidden node's children may have been left at another node's
@@ -4171,6 +4205,7 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                 || arrowPresentationChanged
                 || diamondPresentationChanged
                 || seamPresentationChanged
+                || visualLODChanged
             appliedTextLayoutGeneration = textLayoutGeneration
             appliedRect = rect
             appliedShowsBoundaryArrows = showsBoundaryArrows
@@ -4212,8 +4247,13 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                 origin: .zero,
                 size: rect.size
             )
+            let localBodyRect = Self.bodyPrimitiveRect(
+                size: rect.size,
+                visualLOD: visualLOD
+            )
+            densityFillLayer.frame = localBodyRect
             applyBodyOutline(
-                rect: rect,
+                rect: localBodyRect,
                 ownsStartSeam: ownsStartSeam,
                 ownsEndSeam: ownsEndSeam
             )
@@ -4443,23 +4483,48 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         ) {
             let width = max(1, rect.width)
             let height = max(1, rect.height)
+            let minX = rect.minX
+            let minY = rect.minY
             let path = CGMutablePath()
-            path.move(to: CGPoint(x: 0, y: 0.5))
-            path.addLine(to: CGPoint(x: width, y: 0.5))
-            path.move(to: CGPoint(x: 0, y: max(0.5, height - 0.5)))
+            path.move(to: CGPoint(x: minX, y: minY + 0.5))
+            path.addLine(to: CGPoint(x: minX + width, y: minY + 0.5))
+            path.move(to: CGPoint(x: minX, y: minY + max(0.5, height - 0.5)))
             path.addLine(
-                to: CGPoint(x: width, y: max(0.5, height - 0.5))
+                to: CGPoint(
+                    x: minX + width,
+                    y: minY + max(0.5, height - 0.5)
+                )
             )
             if ownsStartSeam {
-                path.move(to: CGPoint(x: 0.5, y: 0))
-                path.addLine(to: CGPoint(x: 0.5, y: height))
+                path.move(to: CGPoint(x: minX + 0.5, y: minY))
+                path.addLine(to: CGPoint(x: minX + 0.5, y: minY + height))
             }
             if ownsEndSeam {
-                let x = max(0.5, width - 0.5)
-                path.move(to: CGPoint(x: x, y: 0))
-                path.addLine(to: CGPoint(x: x, y: height))
+                let x = minX + max(0.5, width - 0.5)
+                path.move(to: CGPoint(x: x, y: minY))
+                path.addLine(to: CGPoint(x: x, y: minY + height))
             }
             bodyOutlineLayer.path = path
+        }
+
+        private static func bodyPrimitiveRect(
+            size: CGSize,
+            visualLOD: SegmentTimelineSubtitleVisualLODStyle
+        ) -> CGRect {
+            let resolvedSize = CGSize(
+                width: max(1, size.width),
+                height: max(1, size.height)
+            )
+            guard visualLOD.mode == .line else {
+                return CGRect(origin: .zero, size: resolvedSize)
+            }
+            let thickness = min(resolvedSize.height, max(0.5, visualLOD.lineThickness))
+            return CGRect(
+                x: 0,
+                y: (resolvedSize.height - thickness) / 2,
+                width: resolvedSize.width,
+                height: thickness
+            )
         }
 
         private static func zPosition(
@@ -4546,7 +4611,8 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             configurationGeneration: Int,
             bodyContentOpacity: Float,
             liveMoveStyle: Bool = false,
-            hidesCanonicalBodyOutline: Bool = false
+            hidesCanonicalBodyOutline: Bool = false,
+            visualLOD: SegmentTimelineSubtitleVisualLODStyle
         ) {
             guard highlighted != isHighlighted
                     || highlightConfigurationGeneration
@@ -4554,7 +4620,8 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                     || appliedBodyContentOpacity != bodyContentOpacity
                     || appliedLiveMoveStyle != liveMoveStyle
                     || appliedHidesCanonicalBodyOutline
-                        != hidesCanonicalBodyOutline else {
+                        != hidesCanonicalBodyOutline
+                    || appliedVisualLOD != visualLOD else {
                 return
             }
             isHighlighted = highlighted
@@ -4562,6 +4629,7 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             appliedLiveMoveStyle = liveMoveStyle
             appliedHidesCanonicalBodyOutline =
                 hidesCanonicalBodyOutline
+            appliedVisualLOD = visualLOD
             let clampedBodyContentOpacity = max(
                 0,
                 min(SubtitleSegmentVisualContract.sharpSegmentOpacity, bodyContentOpacity)
@@ -4576,9 +4644,15 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                         ? config.selectedFillColor
                         : config.subtitleFillColor)
             }
-            rootLayer.backgroundColor = fillColor.withAlphaComponent(
+            let resolvedFillColor = fillColor.withAlphaComponent(
                 fillColor.cgColor.alpha * CGFloat(clampedBodyContentOpacity)
-            ).cgColor
+            )
+            let usesDenseLine = visualLOD.mode == .line
+            rootLayer.backgroundColor = usesDenseLine
+                ? UIColor.clear.cgColor
+                : resolvedFillColor.cgColor
+            densityFillLayer.isHidden = !usesDenseLine
+            densityFillLayer.backgroundColor = resolvedFillColor.cgColor
             let strokeColor = highlighted
                 ? config.selectedStrokeColor
                 : config.inactiveStrokeColor
@@ -4587,7 +4661,9 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             ).cgColor
             rootLayer.borderWidth = 0
             bodyOutlineLayer.strokeColor = strokeColor.cgColor
-            bodyOutlineLayer.lineWidth = highlighted ? 2 : 1
+            bodyOutlineLayer.lineWidth = usesDenseLine
+                ? min(visualLOD.lineThickness, 1 / max(1, config.displayScale))
+                : (highlighted ? 2 : 1)
             // Reorder-affected canonical nodes relinquish their body outline.
             // Only the selected moving node receives the red live-preview
             // outline, avoiding both doubled edges and red crossed neighbours.
@@ -5052,6 +5128,12 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         text: Float
     )? {
         nodesBySegmentID[segmentID]?.bodyTextOpacityForTesting
+    }
+
+    func visualLODForTesting(
+        segmentID: UUID
+    ) -> SegmentTimelineSubtitleVisualLODStyle? {
+        nodesBySegmentID[segmentID]?.visualLODForTesting
     }
 
     func usesExclusiveReorderPresentationForTesting(
@@ -6303,19 +6385,27 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                     // during drag/playback and during pinch. Derive exactly one
                     // highlight from the same shared project frame in every
                     // phase so releasing a pinch cannot change text contrast.
-                    isHighlighted: isHighlighted,
+                    // A reorder replacement owns the full black/red body.
+                    // Do not retain a selected-blue fill beneath it merely
+                    // because the playhead still falls in the source range.
+                    isHighlighted:
+                        isLiveWholeSegmentMoveReplacement
+                        ? false
+                        : isHighlighted,
                     // The body-reorder preview owns the whole visible block.
                     // Do not leave the source boundary arrows over the lifted
                     // black/white block; the normal arrows return on release.
                     showsBoundaryArrows: !isLiveWholeSegmentMoveReplacement,
                     showsStartDiamond:
-                        segment.id != effectiveSelectedSegmentID
+                        !isLiveWholeSegmentMoveReplacement
+                        && segment.id != effectiveSelectedSegmentID
                         && showsAttachedStartDiamond(
                             at: index,
                             selectedSegmentID: effectiveSelectedSegmentID
                         ),
                     showsEndDiamond:
-                        segment.id != effectiveSelectedSegmentID
+                        !isLiveWholeSegmentMoveReplacement
+                        && segment.id != effectiveSelectedSegmentID
                         && showsAttachedEndDiamond(
                             at: index,
                             selectedSegmentID: effectiveSelectedSegmentID
@@ -6341,9 +6431,11 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                             selectedSegmentID: effectiveSelectedSegmentID
                         ),
                     diamondIsSelected:
-                        segment.id == effectiveSelectedSegmentID,
+                        !isLiveWholeSegmentMoveReplacement
+                        && segment.id == effectiveSelectedSegmentID,
                     diamondIsMergePreview:
-                        effectiveMergePreviewSegmentIDs.contains(segment.id),
+                        !isLiveWholeSegmentMoveReplacement
+                        && effectiveMergePreviewSegmentIDs.contains(segment.id),
                     liveVisualKind: presentedLiveVisualKind,
                     isLiveMoveSegment: isLiveWholeSegmentMoveReplacement,
                     hidesCanonicalBodyOutline:
@@ -6504,7 +6596,11 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             overwriteBoundaryLayer.isHidden = path.isEmpty
         }
 
-        guard let selectedSegmentID,
+        // The red replacement outline is the sole whole-reorder chrome.  The
+        // selected segment's blue/pink guide diamonds are canonical chrome and
+        // would otherwise remain visibly attached to the old selection.
+        guard !livePreviewVisualKind.isWholeSegmentMove,
+              let selectedSegmentID,
               let selectedIndex = segmentIndexByID[selectedSegmentID],
               visibilityOrderedSegments.indices.contains(selectedIndex),
               !flatGeometry.isGap(at: selectedIndex) else {
@@ -6857,7 +6953,7 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
 /// drag/playback as well as pinch. Fixed-size trim arrows stay in this scene so
 /// their containing-frame selection changes before release; only their touch
 /// targets and the idle delete control remain in the interactive overlay.
-/// A semantic timeline marker rendered at the waveform/clip midline by the
+/// A semantic timeline marker anchored to the clip-lane bottom edge by the
 /// retained clip surface. Keeping this value in the same immutable config as
 /// the clip chrome makes the marker consume the exact same frame projection
 /// during playback, pan and pinch.
@@ -6894,8 +6990,8 @@ struct TimelineClipSurfaceLayerConfig: Equatable {
     let displayScale: CGFloat
     let isPlaying: Bool
     /// Marker pins are passive chrome. They stay behind clip borders and trim
-    /// controls, but above the waveform so their frame remains visible in the
-    /// same horizontal band as the clip segment center line.
+    /// controls, but above the waveform and attach to the clip lane's bottom
+    /// edge at the exact frame X.
     let midlineMarkers: [TimelineClipSurfaceMidlineMarker]
 }
 
@@ -7020,6 +7116,11 @@ final class TimelineClipSurfaceHostUIView: UIView,
             )
         }
 
+        var bottomAnchorForTesting: CGPoint? {
+            guard !rootLayer.isHidden else { return nil }
+            return CGPoint(x: rootLayer.frame.midX, y: rootLayer.frame.maxY)
+        }
+
         var isBehindClipChromeForTesting: Bool {
             rootLayer.superlayer?.sublayers?.first === rootLayer
         }
@@ -7028,7 +7129,7 @@ final class TimelineClipSurfaceHostUIView: UIView,
         func apply(
             marker: TimelineClipSurfaceMidlineMarker,
             screenX: CGFloat,
-            centerY: CGFloat,
+            bottomY: CGFloat,
             displayScale: CGFloat,
             configurationGeneration: Int
         ) {
@@ -7042,7 +7143,7 @@ final class TimelineClipSurfaceHostUIView: UIView,
                 .pixelAlignedRect(
                     CGRect(
                         x: screenX - width / 2,
-                        y: centerY - height / 2,
+                        y: bottomY - height,
                         width: width,
                         height: height
                     ),
@@ -7518,6 +7619,10 @@ final class TimelineClipSurfaceHostUIView: UIView,
         markerNodesByID[id]?.centerForTesting
     }
 
+    func midlineMarkerBottomAnchorForTesting(id: String) -> CGPoint? {
+        markerNodesByID[id]?.bottomAnchorForTesting
+    }
+
     var midlineMarkersDrawBehindClipChromeForTesting: Bool {
         guard !visibleMarkerNodes.isEmpty else { return true }
         let sublayers = layer.sublayers ?? []
@@ -7813,7 +7918,7 @@ final class TimelineClipSurfaceHostUIView: UIView,
         if let markerRange = visibleMidlineMarkerIndexRange(
             frameRange: projection.visibleFrameRange
         ) {
-            let markerCenterY = config.topY + config.height / 2
+            let markerBottomY = config.topY + config.height
             for index in markerRange {
                 let marker = visibilityOrderedMidlineMarkers[index]
                 let markerFrame = FrameClockSync.clampedFrame(
@@ -7826,7 +7931,7 @@ final class TimelineClipSurfaceHostUIView: UIView,
                 node.apply(
                     marker: marker,
                     screenX: screenX,
-                    centerY: markerCenterY,
+                    bottomY: markerBottomY,
                     displayScale: config.displayScale,
                     configurationGeneration: configurationGeneration
                 )

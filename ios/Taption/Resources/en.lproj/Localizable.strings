@@ -1341,6 +1341,12 @@
 "settingsTrackpadHorizontalSensitivityTitle" = "Trackpad Horizontal Sensitivity";
 "settings.trackpad_horizontal_sensitivity.title" = "Trackpad Horizontal Sensitivity";
 "Trackpad Horizontal Sensitivity" = "Trackpad Horizontal Sensitivity";
+"settingsTrackpadDetailSearchRateDetail" = "Choose the fixed starting speed for long-press detail search. This does not change the current project or subtitle timing.";
+"settings.trackpad_detail_search_rate.detail" = "Choose the fixed starting speed for long-press detail search. This does not change the current project or subtitle timing.";
+"Choose the fixed starting speed for long-press detail search. This does not change the current project or subtitle timing." = "Choose the fixed starting speed for long-press detail search. This does not change the current project or subtitle timing.";
+"settingsTrackpadDetailSearchRateTitle" = "Detail Search Rate";
+"settings.trackpad_detail_search_rate.title" = "Detail Search Rate";
+"Detail Search Rate" = "Detail Search Rate";
 "settingsVideoExportFormatDetail" = "Choose the saved video file format for Subtitle Video export and Video with Subtitles export.";
 "Choose the saved video file format for Subtitle Video export and Video with Subtitles export." = "Choose the saved video file format for Subtitle Video export and Video with Subtitles export.";
 "settingsVideoExportFormatMOVTitle" = "MOV";
@@ -1842,6 +1848,8 @@
 "Subtitle speaker assigned." = "Subtitle speaker assigned.";
 "subtitleSpeakerFilterAllTitle" = "All";
 "All" = "All";
+"subtitleSpeakerFilterSelectionCount" = "{selection}: {count}";
+"{selection}: {count}" = "{selection}: {count}";
 "subtitleSpeakerFilterTitle" = "Speaker filter";
 "Speaker filter" = "Speaker filter";
 "subtitleSplitMessage" = "Subtitle split.";

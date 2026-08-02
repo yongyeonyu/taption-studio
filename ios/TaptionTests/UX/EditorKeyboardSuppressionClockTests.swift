@@ -253,7 +253,7 @@ struct EditorKeyboardSuppressionClockTests {
         )
         try expect(
             "shouldRetireHardwareKeyboardPresumptionForInputDeviceConnection(",
-            before: "restoreSoftwareKeyboardInputViewsAfterNonTypingDeviceConnection()",
+            before: "restoreSystemSoftwareKeyboardInputViewsAfterNonTypingDeviceConnection()",
             in: body
         )
         #expect(body.contains("hardwareKeyboardPresumptionSource = .none"))
@@ -264,12 +264,27 @@ struct EditorKeyboardSuppressionClockTests {
         )
         let restoreBody = try sourceSlice(
             controller,
-            from: "func restoreSoftwareKeyboardInputViewsAfterNonTypingDeviceConnection()",
+            from: "func restoreSystemSoftwareKeyboardInputViewsAfterNonTypingDeviceConnection()",
             to: "func activeTextDraft("
         )
         #expect(restoreBody.contains("!suppressesUnsolicitedSoftwareKeyboardRaise"))
-        #expect(restoreBody.contains("activeTextView?.reloadInputViews()"))
-        #expect(restoreBody.contains("keyboardRetentionTextField?.reloadInputViews()"))
+        #expect(restoreBody.contains("activeTextView?.restoreSystemSoftwareKeyboardInputView()"))
+        #expect(restoreBody.contains("keyboardRetentionTextField?.restoreSystemSoftwareKeyboardInputView()"))
+        #expect(restoreBody.contains("system_software_keyboard_input_views_restored_non_typing_device"))
+
+        let subtitleTextView = try sourceFile(
+            "Taption/UI/Release/SubtitleMultilineUITextView.swift"
+        )
+        #expect(subtitleTextView.contains("func restoreSystemSoftwareKeyboardInputView()"))
+        #expect(subtitleTextView.contains("super.inputView = nil"))
+        #expect(subtitleTextView.contains("super.inputAccessoryView = nil"))
+
+        let retentionTextField = try sourceFile(
+            "Taption/UI/Release/KeyboardRetentionResponderView.swift"
+        )
+        #expect(retentionTextField.contains("func restoreSystemSoftwareKeyboardInputView()"))
+        #expect(retentionTextField.contains("super.inputView = nil"))
+        #expect(retentionTextField.contains("super.inputAccessoryView = nil"))
     }
 
     @Test func suppressionStatesAreObservableInDeviceLogs() throws {

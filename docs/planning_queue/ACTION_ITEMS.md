@@ -6,26 +6,27 @@ skills. Delete an item when it is complete.
 
 ## P0 — owner-observed interaction closure
 
-### Project popup Canvas visual parity — HOLD
+### Bottom-menu Project popup Canvas visual parity — HOLD
 
-- When the user opens the Project popup, render its container, scrim, border,
-  depth, typography, controls and safe-area placement through the existing
-  editor Canvas style and theme palette rather than a separate popup chrome.
-  Preserve project-list, open, save, rename, delete, selection, dismissal,
-  keyboard, accessibility and project-data behavior exactly; do not duplicate
-  project state or alter iPad/iPhone layout semantics. Verify dark, white and
-  split Canvas appearances and direct touch dismissal/open flows against the
-  same presentation owner.
+- When the user opens the Project popup from the bottom main-menu `Project`
+  item, apply the existing editor Canvas popup style as-is: its container,
+  scrim, border, depth, typography, controls and safe-area placement must use
+  the same Canvas presentation owner and theme palette, not separate popup
+  chrome. Preserve project-list, open, save, rename, delete, selection,
+  dismissal, keyboard, accessibility and project-data behavior exactly; do not
+  duplicate project state or alter iPad/iPhone layout semantics. Verify dark,
+  white and split Canvas appearances and direct touch dismissal/open flows.
 
 ### Subtitle preview popup placement restoration — HOLD
 
-- Restore the selected subtitle's marker/warning preview popup to its previous
-  panel-relative horizontal anchor, before the content-width alignment-guide
-  change. Keep its current vertical selected-row anchor and text-width sizing;
-  only placement reverts. The popup must not cover the source subtitle row or
-  drift with its content width, and marker/warning taps, dismissal, scrolling,
-  edit-mode suppression, theme chrome and accessibility behavior must remain
-  unchanged on iPad and iPhone.
+- Restore the selected subtitle's marker/warning widget to the annotated
+  red-box anchor: use the existing panel-relative owner and keep it clear of
+  the source subtitle row/video content. Size its vertical extent from the
+  measured wrapped warning/marker text plus stable Canvas insets, growing and
+  shrinking with line count instead of using a fixed height or clipping text.
+  Keep marker/warning taps, text-width behavior, dismissal, scrolling,
+  edit-mode suppression, theme chrome and accessibility behavior unchanged on
+  iPad and iPhone.
 
 ### Accent-theme warm-neutral hierarchy — HOLD
 
@@ -38,16 +39,22 @@ skills. Delete an item when it is complete.
   control contrast, keyboard/touch-widget appearance routing, selection and
   waveform colors, and iPad/iPhone theme persistence.
 
-### Timeline marker clip-midline presentation — HOLD
+### Timeline marker clip-bottom presentation — HOLD
 
-- Render every persisted timeline marker a second time at its exact frame-to-X
-  coordinate on the vertical center line of the clip-segment lane, aligned to
-  the waveform's shared horizontal baseline/parallel rule. This must be a
+- Render every persisted timeline marker's clip-segment presentation at its
+  exact frame-to-X coordinate anchored to the bottom edge of the clip-segment
+  lane, not its vertical center. During marker placement or drag, snap its
+  project frame to the existing timeline snap candidates and publish that
+  same snapped frame to every visible surface; do not add a second frame or
+  X-coordinate conversion policy. Keep the presentation aligned with the
+  waveform's shared horizontal baseline/parallel rule. This remains a
   presentation-only counterpart of the existing marker: retain one marker
-  identity with no duplicate document, undo, save or store entry. Keep both
-  presentations synchronized through playback, drag, pinch and zoom across
-  static and retained/GPU fallback surfaces; render above clip backgrounds but
-  below interactive clip/subtitle handles. Preserve current marker hit targets,
+  identity with no duplicate document, undo, save or store entry. Keep the
+  bottom-anchored presentation synchronized through playback, drag, pinch and
+  zoom across static and retained/GPU fallback surfaces; preview snapping
+  remains transient and document/undo/save commits once on release, with
+  cancel restoring the prior frame. Render above clip backgrounds but below
+  interactive clip/subtitle handles. Preserve current marker hit targets,
   memo/chapter behavior, colors, accessibility and tiny-segment visibility.
 
 ### Chapter-item editing and stepped cancellation — HOLD
@@ -70,49 +77,73 @@ skills. Delete an item when it is complete.
   other pointer) connected but no hardware keyboard present, immediately
   request and retain the full-size iPad software keyboard; never substitute a
   compact, floating, docked-minimized or accessory-only keyboard presentation.
-  Keep the existing edit-mode and keyboard-hide transitions, focus/selection,
-  safe-area geometry, theme-derived keyboard appearance and iPad/iPhone text
-  entry behavior intact. A real hardware keyboard may retain its established
-  no-software-keyboard contract, but pointer-only input must not suppress or
-  downgrade software keyboard presentation.
+  Do not infer a typing keyboard from `GCKeyboard.coalesced` or
+  `GCKeyboardDidConnect` alone: pointer-only accessories stay
+  `connection_candidate_not_promoted`, while a real external typing keyboard
+  keeps the existing shortcut/no-software-keyboard contract.
+- Before subtitle-edit entry, clear stale notification-only hardware-keyboard
+  presumption and reload the active responder's normal input views. On iPad,
+  choose the iPad editing layout from device/scene identity and measured
+  keyboard state; a narrow iPad must not fall into the phone
+  `.keyboardFocused` path or mount the 54pt `KeyboardEditBarView`.
+- The real subtitle text input must request the full software keyboard using
+  the actual UIKit keyboard notification height; do not hardcode a fake height
+  such as `498`, globally delete hardware-keyboard suppression, or change
+  subtitle timing, timeline geometry, playback synchronization, export, strings
+  or project format. Preserve explicit Hide, re-entry, row-to-row transfer,
+  Return/Enter, Escape and F2 behavior.
+- Log `hardwareKeyboard`, `layoutKeyboardHeight`, `uiMode`, `textEntryMode`,
+  focus context, iPad window width/height, `bar.keyboard_edit` mount state and
+  active-input suppression state. Add focused proof in
+  `EditorInputScenePolicyTests`, `EditorUIModeTests`,
+  `EditorWidgetLayoutTests`, `EditorKeyboardSuppressionClockTests`,
+  `EditorTextInputNavigationControllerTests` and
+  `SubtitleMultilineTextInputViewTests` for pointer-only classification,
+  narrow-iPad layout, full keyboard routing, measured height, Hide and
+  re-entry. Do not run simulator tests; use source/unit checks and real iPad
+  logs, and report the real external-keyboard lane separately. If the owner
+  later requires software-keyboard display while a real typing keyboard is
+  connected, stop and report that as an explicit product-contract change
+  before implementation.
 
-### Auto Caption settings content-width layout — HOLD
+### Auto Caption settings content-size layout — HOLD
 
-- Replace the Auto Caption settings container's narrow fixed width with a
-  content-driven ideal width: measure the localized setting labels, current
-  values and action controls, then add the existing Canvas insets and clamp
-  only to the current safe viewport. On iPad the dialog must expand enough to
-  show ordinary settings text without cramped wrapping, clipping or control
-  overlap; when the safe-width maximum is reached, use stable wrapping and
-  internal scrolling rather than narrowing the text column further. Preserve
+- Replace the Auto Caption settings container's fixed dimensions with a
+  content-driven ideal width and height: measure the localized setting labels,
+  current values and action controls, then add the existing Canvas insets and
+  clamp only to the current safe viewport. The dialog must shrink vertically to
+  the measured content instead of occupying an unnecessarily tall panel, while
+  still expanding enough to avoid cramped wrapping, clipping or control
+  overlap. If either safe-width or safe-height maximum is reached, use stable
+  wrapping and internal scrolling only for the constrained axis. Preserve
   model/engine selection, values, keyboard and focus behavior, dismissal,
   accessibility, theme chrome and the appropriate iPhone compact layout.
 
-### Transport jump-interval button label — HOLD
+### Transport jump-interval button value — HOLD
 
-- On the annotated time-navigation control in the right transport widget (the
-  current `<<`/`>>` jump action), show the currently configured jump duration
-  directly on the button in the existing localized time format. The displayed
-  value and the actual seek interval must read from one source of truth and
-  update immediately after a setting change, scene restore or control remount;
-  never leave a stale label. Keep direction/icon affordance, hit target,
-  repeat/press behavior, Canvas styling, accessibility value and compact
-  iPhone layout intact, without changing source FPS, frame quantization or the
-  underlying configured interval.
+- On the annotated interval control in the right transport widget, remove the
+  triangle glyph and render only the currently configured jump duration as a
+  numeric seconds value. The displayed seconds and the actual seek interval
+  must read from one source of truth and update immediately after a setting
+  change, scene restore or control remount; never leave a stale value. Preserve
+  the existing `<<`/`>>` seek behavior, hit target, repeat/press behavior,
+  Canvas styling, localized accessibility value and compact iPhone layout,
+  without changing source FPS, frame quantization or the underlying configured
+  interval.
 
-### Subtitle-reorder canonical-suppression regression — HOLD
+### Subtitle-reorder canonical-suppression and blue-border regression — HOLD
 
-- Restore the protected Reorder preview contract for every moving and crossed
-  subtitle: suppress its complete canonical source body, text and all original
-  borders while the session is active, including any blue selection outline.
-  Render exactly one live replacement per affected subtitle with a black fill,
-  solid red outline and fully white text on every wrapped line; gray secondary
-  lines, old-position remnants and blue outlines are forbidden during Reorder.
-  The live replacement remains the only selection presentation until release
-  or Cancel. Cancel must restore the canonical order and its normal chrome in
-  the same callback; release must atomically replace the preview with the
-  committed order. Keep the existing single interaction owner, exact frames,
-  text layout, handles and 240-Hz transient path intact.
+- At the first move input, suppress each moved or crossed subtitle's complete
+  canonical source body, text and original border, including the blue
+  selection outline that currently remains at its old position. Render exactly
+  one live re-sorted replacement per affected subtitle with a black fill, solid
+  red outline and fully white text on every wrapped line; gray secondary lines,
+  old-position remnants and blue outlines are forbidden during Reorder. The
+  red replacement is the only selection presentation until release or Cancel.
+  Cancel must restore the canonical order and normal chrome in the same
+  callback; release must atomically replace the preview with the committed
+  order. Keep the existing single interaction owner, exact frames, text
+  layout, handles and 240-Hz transient path intact.
 
 ### Marker, timeline and subtitle-editor batch — HOLD
 
@@ -167,10 +198,13 @@ and the batch-closure lane below passes; a partial pass does not close it.
    merges those lines into a filled area. Borders must not disappear at an
    intermediate threshold. Static and retained surfaces must share the same
    monotonic policy without changing subtitle data, timing or hit targets.
-10. `MTE-10` — Keep waveform color on one theme-owned blue role in idle, touch,
-    drag, release and playback states. Remove the temporary yellow playhead/touch
-    color from both retained/GPU and fallback waveform paths, and update any
-    localized Help text that promises the old yellow behavior.
+10. `MTE-10` — Keep one high-resolution waveform source, sample density and
+    raster/GPU path in idle, touch, drag, release and playback states. Dragging
+    must not swap to a lower-resolution snapshot, alternate LOD, dimmed layer or
+    fallback waveform; retained/GPU and fallback surfaces must present the same
+    high-resolution result. Keep waveform color on one theme-owned blue role,
+    remove the temporary yellow playhead/touch color from both paths, and update
+    any localized Help text that promises the old yellow behavior.
 11. `MTE-11` — Composite the waveform in front of the clip-segment background so
     it remains fully legible. Keep clip borders, titles, selection, trim handles
     and other interactive chrome above the waveform instead of moving the entire
@@ -185,13 +219,13 @@ and the batch-closure lane below passes; a partial pass does not close it.
 
 #### Trackpad detail and shuttle gestures
 
-14. `MTE-14` — Enter long-press detail-search at `x1.0` while keeping
-    horizontal movement frame-exact. Center a vertical ruler in the detail-drag
-    touch widget and show `x0.1` through `x1.0`; held vertical movement must
-    select the visibly corresponding rate so the user sees each change while
-    dragging. The entry `x1.0`, active ruler tick, knob label/shape and guide
-    must read from one rate state; replace the former `0.25`/`0.5`/`0.7`
-    detent-only contract without creating document/undo/save churn.
+14. `MTE-14` — Enter long-press detail-search at the configured detail rate
+    while keeping horizontal movement frame-exact. Remove the vertical
+    `x0.1`–`x1.0` ruler from the detail-drag touch widget and expose the rate in
+    the Settings menu instead. Use `x0.5` as the default when no setting has
+    been saved; route the localized setting and the detail-search rate through
+    one state owner, without creating document/undo/save churn. Preserve the
+    existing transient drag behavior, frame boundaries and playback guide.
 15. `MTE-15` — In double-tap shuttle mode, make knob shape follow shuttle speed:
     circular at `1x`, progressively more elliptical at intermediate steps, and
     the defined full ellipse at `6x`. The red knob, green counterpart, `xN`
@@ -201,11 +235,15 @@ and the batch-closure lane below passes; a partial pass does not close it.
 
 16. `MTE-16` — Add a localized speaker-filter control immediately left of the
     subtitle-editor search control with `S1`, `S2`, `S3`, `S4`, and `All`; `All`
-    is the default. Compose the selected speaker with search when producing the
-    visible editor rows, and include a multi-speaker row when it contains the
-    selected speaker. Do not mutate, retime, reindex, save or hide timeline
-    subtitle segments, and preserve stable row identity, selection, playhead and
-    edit-session truth when a row is filtered out and later restored.
+    is the default. Put the current combined speaker-and-search result count in
+    that same dropdown trigger as `<selection>: <count>` (for example,
+    `All: 1,304`) and update it with every filter/search result; remove the
+    separate `Captions: <count>` label that currently precedes the control.
+    Compose the selected speaker with search when producing the visible editor
+    rows, and include a multi-speaker row when it contains the selected speaker.
+    Do not mutate, retime, reindex, save or hide timeline subtitle segments, and
+    preserve stable row identity, selection, playhead and edit-session truth
+    when a row is filtered out and later restored.
 17. `MTE-17` — On edit-mode exit, synchronously publish the post-cache subtitle
     state before the owning input callback returns so normal mode immediately
     restores correct segment text and boundaries. Reconcile this with any live
@@ -227,6 +265,34 @@ and the batch-closure lane below passes; a partial pass does not close it.
     valid viewport/row anchor while replacement geometry is nonviable, preserve
     the target row's center across row-metric/index changes, and prevent stale
     text-input teardown from cancelling the winning focus acquisition.
+19. `MTE-19` — Stabilize normal-mode ↔ edit-mode subtitle presentation and the
+    edit drag hot path without changing subtitle `startFrame`/`endFrame`, timing,
+    project format, export output, established editing semantics, UI strings or
+    release metadata. Remove or scope only the mode-branch implicit animation
+    that can leave `EditorWidgetHostView` and `EditorFrameHostView` retained
+    timeline hosts visibly mounted together; a transition must expose one
+    canonical host/surface, with no old segment body, border or text behind its
+    replacement. Keep `TimelineFrameXTransform` as the sole frame→X transform
+    and retain `preservePlayheadViewportAcrossEditorModeTransition` as the only
+    transition geometry writer. Generate `logicalContentWidth`, actual
+    `viewportWidth`, and `contentOffsetX` from one presentation owner/packet,
+    then consume that exact geometry in `TimelineViewportCanvas`,
+    `SubtitleGlobalCanvasView`, `TimelineSegmentSurfaceHostView`,
+    `WaveformPanelView`, and `SubtitleFrameTrackView`; do not independently
+    recompute a canonical width from each surface's `GeometryReader` or reduce
+    frame geometry merely because the video player narrows the edit viewport.
+    Keep logical content width stable across modes and throughout a drag, using
+    viewport/offset presentation changes instead. While a subtitle segment is
+    moved or a boundary is adjusted, retain transient preview and
+    `wholeSegmentMoveCanonicalHiddenSegmentIDs`, update only the moving and
+    affected retained nodes, and defer document snapshot/subtitles-revision,
+    whole-list sorting, whole-cache regeneration, undo and save to one release
+    commit. Before implementation, inspect the named editor-canvas, landscape
+    layout, timeline-panel, zoom-state, viewport, global-canvas, subtitle-frame,
+    retained-host and video-panel owners; add focused non-simulator proof for
+    transition geometry, duplicate-host absence, frame-cache invalidation,
+    drag-time content-width stability, main-actor work, and release-only
+    document/undo/save mutation.
 
 #### Future execution and batch closure
 

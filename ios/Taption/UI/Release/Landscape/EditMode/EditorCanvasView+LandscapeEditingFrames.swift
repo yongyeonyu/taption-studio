@@ -194,19 +194,19 @@ extension EditorCanvasView {
             : normalViewportWidth
         guard viewportWidth > 1 else { return }
 
-        // Defer until the new frame host has taken ownership, then center the
-        // same immutable source frame in its new viewport. No seek is issued.
+        // The incoming host receives its measured width as an argument, so
+        // publish the preserved viewport in this same main-actor transition.
+        // Deferring it one run-loop left normal and edit hosts briefly using
+        // different content offsets, which appeared as a one-frame jump.
         let preservedFrame = videoState.currentFrame
-        DispatchQueue.main.async {
-            var viewport = timelineViewportState
-            viewport.centerOnFrame(
-                preservedFrame,
-                totalFrames: max(timelineTotalFrames, 1),
-                viewportWidth: viewportWidth,
-                contentWidth: timelineZoomState.contentWidth(fitting: viewportWidth)
-            )
-            timelineViewportState = viewport
-        }
+        var viewport = timelineViewportState
+        viewport.centerOnFrame(
+            preservedFrame,
+            totalFrames: max(timelineTotalFrames, 1),
+            viewportWidth: viewportWidth,
+            contentWidth: timelineZoomState.contentWidth(fitting: viewportWidth)
+        )
+        timelineViewportState = viewport
     }
 
     private func landscapeEditingRenderedSpecs(
@@ -307,6 +307,29 @@ extension EditorCanvasView {
                         )
                     },
                     nleTimelineClips: context.nleTimelineClips,
+                    timelineMarkers: context.timelineMarkers,
+                    onCreateTimelineMarker: onCreateTimelineMarkerAtFrame,
+                    onEditTimelineMarkerMemo: { marker in
+                        pendingTimelineMarkerMemo = marker
+                    },
+                    onDeleteTimelineMarker: { marker in
+                        onRemoveTimelineMarker(marker.id)
+                    },
+                    onMoveTimelineMarker: { marker, destinationFrame in
+                        onMoveTimelineMarker(marker.id, destinationFrame)
+                    },
+                    markerSnapCandidateProvider: {
+                        SubtitleBoundarySnapping.candidates(
+                            from: context.subtitles,
+                            fps: context.videoState.normalizedFPS,
+                            totalFrames: context.timelineTotalFrames,
+                            excluding: UUID(),
+                            speechRanges: context.speechRanges,
+                            cutCandidates: context.cutBoundaryCandidates
+                        )
+                    },
+                    markerSnappingEnabled: editorInterfaceSettings.enableMagnetSnapping,
+                    markerSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep,
                     selectedNLEClipID: context.selectedNLEClipID,
                     onSelectNLEClip: callbacks.onSelectNLEClip,
                     onMoveNLEClip: callbacks.onMoveNLEClip,

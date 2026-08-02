@@ -139,10 +139,14 @@ struct SubtitlePopupOwner0729Tests {
             ).first
         )
 
-        #expect(preview.contains("ScrollView(.vertical, showsIndicators: true)"))
+        #expect(preview.contains("SubtitleEditorMarkerPreviewContentHeightKey"))
+        #expect(preview.contains("resolvedContentViewportHeight"))
+        #expect(preview.contains("requiresInternalScroll"))
+        #expect(preview.contains("ScrollView(.vertical, showsIndicators: requiresInternalScroll)"))
         #expect(preview.contains(".lineLimit(nil)"))
         #expect(preview.contains("maximumPopupWidth"))
         #expect(!preview.contains(".frame(width: SubtitleEditorMarkerPreviewPopupPolicy"))
+        #expect(preview.contains(".frame(height: contentViewportHeight"))
         #expect(preview.contains(".frame(maxHeight: maximumContentHeight"))
         #expect(preview.contains("warningPreviewDimmedBackground"))
         #expect(panel.contains("maximumContentHeight: max("))
@@ -156,6 +160,8 @@ struct SubtitlePopupOwner0729Tests {
         #expect(palette.contains("popupBackground.opacity(0.70)"))
         #expect(!policy.contains("fieldLabel("))
         #expect(!policy.contains("fieldLabelColumnWidth"))
+        #expect(policy.contains("verticalContentInset"))
+        #expect(policy.contains("minimumContentViewportHeight"))
         #expect(
             warningPopoverBody.contains(
                 "maxWidth: SubtitleEditorRowWarningPresentation.maximumPopoverWidth"

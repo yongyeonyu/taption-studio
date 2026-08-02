@@ -1,5 +1,16 @@
 import SwiftUI
 
+/// Reports the natural, wrapped height of the preview contents before its
+/// safe viewport cap is applied.  Keeping this measurement local to the popup
+/// lets a warning card grow and shrink without changing its panel anchor.
+private struct SubtitleEditorMarkerPreviewContentHeightKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = max(value, nextValue())
+    }
+}
+
 /// Owner (07-29) 1-E: in NORMAL mode, a playhead resting inside a subtitle
 /// segment that carries markers or warnings shows this preview just OUTSIDE the
 /// subtitle editor frame, one point off its outer edge, vertically aligned with
@@ -22,16 +33,46 @@ struct SubtitleEditorMarkerPreviewPopupView: View {
 
     @Environment(\.editorInterfaceSettings) private var settings
     @Environment(\.appUILocalization) private var appUILocalization
+    @State private var measuredContentHeight: CGFloat =
+        SubtitleEditorMarkerPreviewPopupPolicy.minimumContentViewportHeight
 
     var body: some View {
-        ViewThatFits(in: .horizontal) {
-            previewContent(hugsTextWidth: true)
-            previewContent(hugsTextWidth: false)
+        let contentViewportHeight =
+            SubtitleEditorMarkerPreviewPopupPolicy.resolvedContentViewportHeight(
+                measuredContentHeight: measuredContentHeight,
+                maximumCardHeight: maximumContentHeight
+            )
+        let requiresInternalScroll =
+            SubtitleEditorMarkerPreviewPopupPolicy.requiresInternalScroll(
+                measuredContentHeight: measuredContentHeight,
+                maximumCardHeight: maximumContentHeight
+            )
+
+        ScrollView(.vertical, showsIndicators: requiresInternalScroll) {
+            ViewThatFits(in: .horizontal) {
+                previewContent(hugsTextWidth: true)
+                previewContent(hugsTextWidth: false)
+                    .frame(
+                        maxWidth: SubtitleEditorMarkerPreviewPopupPolicy.maximumPopupWidth,
+                        alignment: .leading
+                    )
+            }
+            .background {
+                GeometryReader { proxy in
+                    Color.clear.preference(
+                        key: SubtitleEditorMarkerPreviewContentHeightKey.self,
+                        value: proxy.size.height
+                    )
+                }
+            }
         }
         .frame(
             maxWidth: SubtitleEditorMarkerPreviewPopupPolicy.maximumPopupWidth,
             alignment: .leading
         )
+        .frame(height: contentViewportHeight, alignment: .topLeading)
+        .padding(.horizontal, 6)
+        .padding(.vertical, SubtitleEditorMarkerPreviewPopupPolicy.verticalContentInset)
         .frame(maxHeight: maximumContentHeight, alignment: .topLeading)
         .background(settings.palette.warningPreviewDimmedBackground)
         .clipShape(
@@ -53,6 +94,13 @@ struct SubtitleEditorMarkerPreviewPopupView: View {
             guard marker != nil else { return }
             onTap()
         }
+        .onPreferenceChange(SubtitleEditorMarkerPreviewContentHeightKey.self) { nextHeight in
+            guard nextHeight > 0,
+                  abs(nextHeight - measuredContentHeight) > 0.5 else {
+                return
+            }
+            measuredContentHeight = nextHeight
+        }
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("popup.subtitle_editor_marker_preview")
     }
@@ -61,27 +109,22 @@ struct SubtitleEditorMarkerPreviewPopupView: View {
     /// constrained second candidate, where Text wraps at the policy ceiling
     /// instead of forcing the otherwise compact preview to a fixed width.
     private func previewContent(hugsTextWidth: Bool) -> some View {
-        ScrollView(.vertical, showsIndicators: true) {
-            VStack(alignment: .leading, spacing: 4) {
-                if let marker {
-                    ForEach(Array(markerLines(for: marker).enumerated()), id: \.offset) { _, line in
-                        fieldLine(
-                            systemImage: line.systemImage,
-                            value: line.value,
-                            tint: settings.palette.markerFlagAccent(for: marker.contentKind),
-                            hugsTextWidth: hugsTextWidth
-                        )
-                    }
-                }
-                ForEach(Array(warningDetails.enumerated()), id: \.offset) { _, detail in
-                    diagnosticLine(detail, hugsTextWidth: hugsTextWidth)
+        VStack(alignment: .leading, spacing: 4) {
+            if let marker {
+                ForEach(Array(markerLines(for: marker).enumerated()), id: \.offset) { _, line in
+                    fieldLine(
+                        systemImage: line.systemImage,
+                        value: line.value,
+                        tint: settings.palette.markerFlagAccent(for: marker.contentKind),
+                        hugsTextWidth: hugsTextWidth
+                    )
                 }
             }
-            .fixedSize(horizontal: hugsTextWidth, vertical: true)
+            ForEach(Array(warningDetails.enumerated()), id: \.offset) { _, detail in
+                diagnosticLine(detail, hugsTextWidth: hugsTextWidth)
+            }
         }
-        .padding(.horizontal, 6)
-        .padding(.vertical, 3)
-        .fixedSize(horizontal: hugsTextWidth, vertical: false)
+        .fixedSize(horizontal: hugsTextWidth, vertical: true)
     }
 
     /// Compact preview beside the owning subtitle row. When marker data is empty,

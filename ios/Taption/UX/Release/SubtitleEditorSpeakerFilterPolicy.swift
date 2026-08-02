@@ -22,4 +22,29 @@ nonisolated enum SubtitleEditorSpeakerFilterPolicy {
         guard speakerID != nil else { return subtitles }
         return subtitles.filter { includes($0, speakerID: speakerID) }
     }
+
+    /// The editor's speaker and text filters are a single, presentation-only
+    /// projection. Keeping the composition here prevents the visible list,
+    /// the menu count, and search results from disagreeing while preserving
+    /// the original document array and its stable identities.
+    static func filtered(
+        subtitles: [SubtitleSegment],
+        speakerID: String?,
+        query: String
+    ) -> [SubtitleSegment] {
+        let speakerFiltered = filtered(subtitles: subtitles, speakerID: speakerID)
+        let trimmedQuery = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedQuery.isEmpty else { return speakerFiltered }
+
+        return speakerFiltered.filter { segment in
+            guard !segment.isGap else { return false }
+            guard !segment.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                return false
+            }
+            return segment.text.range(
+                of: trimmedQuery,
+                options: .caseInsensitive
+            ) != nil
+        }
+    }
 }

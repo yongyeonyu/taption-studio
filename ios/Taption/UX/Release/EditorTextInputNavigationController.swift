@@ -1994,7 +1994,7 @@ final class EditorTextInputNavigationController: ObservableObject {
     ///
     /// An explicit Hide remains authoritative.  Pointer connection is never a
     /// reason to re-raise a keyboard the user deliberately dismissed.
-    func restoreSoftwareKeyboardInputViewsAfterNonTypingDeviceConnection() {
+    func restoreSystemSoftwareKeyboardInputViewsAfterNonTypingDeviceConnection() {
         let _ = logKeyboardLifecycleFunction()
         guard !suppressesUnsolicitedSoftwareKeyboardRaise else {
             logLifecycle(
@@ -2008,20 +2008,10 @@ final class EditorTextInputNavigationController: ObservableObject {
         let retentionFieldWasFirstResponder =
             keyboardRetentionTextField?.isFirstResponder == true
 
-        activeTextView?.suppressesSoftwareKeyboard = false
-        keyboardRetentionTextField?.suppressesSoftwareKeyboard = false
-
-        // The property observers reload when a suppression bit changes.  An
-        // explicit reload covers the already-normal state too, where the
-        // pending SwiftUI environment transaction has not yet reached UIKit.
-        if textViewWasFirstResponder {
-            activeTextView?.reloadInputViews()
-        }
-        if retentionFieldWasFirstResponder {
-            keyboardRetentionTextField?.reloadInputViews()
-        }
+        activeTextView?.restoreSystemSoftwareKeyboardInputView()
+        keyboardRetentionTextField?.restoreSystemSoftwareKeyboardInputView()
         logLifecycle(
-            phase: "software_keyboard_input_views_restored_non_typing_device",
+            phase: "system_software_keyboard_input_views_restored_non_typing_device",
             fields: [
                 "active_text_view_was_first_responder": .bool(textViewWasFirstResponder),
                 "retention_text_field_was_first_responder": .bool(retentionFieldWasFirstResponder)

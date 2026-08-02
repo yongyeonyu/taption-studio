@@ -1618,6 +1618,34 @@
       "key": "settings.trackpad_horizontal_sensitivity.title"
     },
     {
+      "variable": "settingsTrackpadDetailSearchRateDetail",
+      "source": "Choose the fixed starting speed for long-press detail search. This does not change the current project or subtitle timing.",
+      "eng": "Choose the fixed starting speed for long-press detail search. This does not change the current project or subtitle timing.",
+      "kor": "길게 눌러 정밀 탐색을 시작할 때의 고정 배속을 선택합니다. 현재 프로젝트나 자막 타이밍은 변경하지 않습니다.",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "settings.trackpad_detail_search_rate.detail"
+    },
+    {
+      "variable": "settingsTrackpadDetailSearchRateTitle",
+      "source": "Detail Search Rate",
+      "eng": "Detail Search Rate",
+      "kor": "정밀 탐색 배속",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "settings.trackpad_detail_search_rate.title"
+    },
+    {
       "variable": "settingsVideoExportFormatDetail",
       "source": "Choose the saved video file format for Subtitle Video export and Video with Subtitles export.",
       "eng": "Choose the saved video file format for Subtitle Video export and Video with Subtitles export.",

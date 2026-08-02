@@ -314,7 +314,7 @@ struct TrackpadShuttleAndFrameDetentTests {
         #expect(source.contains("onShuttleEnded()"))
     }
 
-    @Test func shuttleGuideStaysOnTransportAndPreciseRulerStaysCenteredOnTouchWidget() throws {
+    @Test func shuttleGuideStaysOnTransportAndPreciseScrubLeavesNoVerticalRuler() throws {
         let shared = try Self.sourceText(
             "Taption/UI/Common/SharedEditorBottomMenuViews.swift"
         )
@@ -338,15 +338,13 @@ struct TrackpadShuttleAndFrameDetentTests {
         #expect(shared.contains("activeSpeedGuidePlacement?.alignment"))
         #expect(shared.contains("PlaybackShuttleSpeedGuideView(width: transportIntrinsicWidth)"))
 
-        // MTE-14: vertical x0.1...x1.0 belongs to the held touch widget, not
-        // to either open side of the transport.  The ruler mirrors the exact
-        // detent state and never competes for touch ownership.
-        #expect(trackpad.contains("TimelineTrackpadPreciseScrubRateRulerView(rate: preciseScrubRate)"))
-        #expect(trackpad.contains("if effectivePlayheadMovementMode"))
-        #expect(trackpad.contains(".frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)"))
-        #expect(trackpad.contains("Array(TrackpadPreciseScrubRatePolicy.rates.reversed())"))
-        #expect(trackpad.contains("guide.trackpad.precise_scrub_rate"))
-        #expect(trackpad.contains(".allowsHitTesting(false)"))
+        // MTE-14: the configured detail-search rate is fixed for a held
+        // gesture; no vertical x0.1...x1.0 ruler or detent owner remains in
+        // the touch widget.
+        #expect(trackpad.contains("TrackpadPreciseScrubRatePolicy.initialRate"))
+        #expect(!trackpad.contains("TimelineTrackpadPreciseScrubRateRulerView"))
+        #expect(!trackpad.contains("guide.trackpad.precise_scrub_rate"))
+        #expect(!trackpad.contains("forVerticalTranslation:"))
         #expect(!touchSurface.contains("TrackpadShuttleGesturePolicy.speedSteps.enumerated()"))
         #expect(pad.contains("shuttleGuidePlacement: isAtTop ? .below : .above"))
         #expect(phone.contains("shuttleGuidePlacement: usesTopPlaybackLane ? .below : .above"))

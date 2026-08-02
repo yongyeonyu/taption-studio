@@ -222,16 +222,19 @@ nonisolated enum KeyboardNavigationOverlayPolicy {
         subtitleSegmentsSurfaceWidth: CGFloat,
         keyboardHeight: CGFloat,
         preservesTimelineTextEditing: Bool,
+        allowsHardwareKeyboardEditing: Bool = false,
         forcesPortraitIntegratedMode: Bool = forcePortraitIntegratedTouchWidgetForAutomation
     ) -> Bool {
+        let hasEditingKeyboardPresentation = keyboardHeight > 80
+            || allowsHardwareKeyboardEditing
         if forcesPortraitIntegratedMode {
-            return keyboardHeight > 80
+            return hasEditingKeyboardPresentation
                 && preservesTimelineTextEditing
         }
 
         return !padLandscapeLayoutIsActive
             && containerHeight > subtitleSegmentsSurfaceWidth
-            && keyboardHeight > 80
+            && hasEditingKeyboardPresentation
             && preservesTimelineTextEditing
     }
 

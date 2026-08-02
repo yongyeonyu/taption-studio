@@ -1614,13 +1614,14 @@ extension EditorCanvasView {
             isHardwareKeyboardConnected = false
             hardwareKeyboardPresumptionSource = .none
             hardwareKeyboardPresumptionUptime = 0
-            // Publish the post-cache routing state and repair an already
-            // focused UIResponder in this same callback.  Waiting for the next
-            // SwiftUI pass left mouse-only setups with the old zero-size
-            // hardware input view until the user touched the timeline again.
-            textInputNavigationController
-                .restoreSoftwareKeyboardInputViewsAfterNonTypingDeviceConnection()
         }
+        // A connection candidate is not keyboard evidence. Publish the
+        // post-cache routing state and clear any stale custom input view in
+        // this same callback even when no earlier presumption existed; waiting
+        // for a future SwiftUI environment pass left mouse-only setups with a
+        // compact/empty input surface until a second timeline touch.
+        textInputNavigationController
+            .restoreSystemSoftwareKeyboardInputViewsAfterNonTypingDeviceConnection()
         logEditorInteractionTrace(
             action: "hardware_keyboard_activity",
             phase: retiredNotificationPresumption
@@ -1633,7 +1634,11 @@ extension EditorCanvasView {
                     GCKeyboard.coalesced != nil
                 ),
                 "notification_presumption_retired": .bool(retiredNotificationPresumption),
-                "software_keyboard_routing_preserved": .bool(true)
+                "software_keyboard_routing_preserved": .bool(true),
+                "full_software_keyboard_requested": .bool(true),
+                "active_input_suppression": .bool(
+                    isHardwareKeyboardActiveForInputRouting
+                )
             ],
             flush: true
         )

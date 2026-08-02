@@ -31,7 +31,8 @@ final class TimelinePlayheadKnobModeStore: ObservableObject {
     @Published private(set) var isShuttling = false
     @Published private(set) var shuttleRate: Double = 0
     @Published private(set) var isPreciseScrubbing = false
-    @Published private(set) var preciseScrubRate: CGFloat = 1
+    @Published private(set) var preciseScrubRate: CGFloat =
+        TrackpadPreciseScrubRatePolicy.initialRate
 
     private init() {}
 
@@ -52,7 +53,7 @@ final class TimelinePlayheadKnobModeStore: ObservableObject {
     func setPreciseScrubbing(_ isPreciseScrubbing: Bool) {
         let restingRate = isPreciseScrubbing
             ? TrackpadPreciseScrubRatePolicy.initialRate
-            : 1
+            : TrackpadPreciseScrubRatePolicy.initialRate
         if preciseScrubRate != restingRate {
             preciseScrubRate = restingRate
         }
@@ -67,7 +68,7 @@ final class TimelinePlayheadKnobModeStore: ObservableObject {
                     ?? TrackpadPreciseScrubRatePolicy.initialRate,
                 min(1, rate)
             )
-            : 1
+            : TrackpadPreciseScrubRatePolicy.initialRate
         guard preciseScrubRate != resolvedRate else { return }
         preciseScrubRate = resolvedRate
     }

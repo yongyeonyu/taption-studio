@@ -128,29 +128,41 @@ nonisolated enum TrackpadFrameDetentPolicy {
     }
 }
 
-/// Vertical detents for a held precise scrub.  Horizontal movement remains
-/// frame-exact; vertical movement only changes the published sensitivity when
-/// the finger crosses a stable detent, never once per touch sample.
+/// Fixed detail-search rate for a held precise scrub. Horizontal movement
+/// remains frame-exact; vertical finger travel is intentionally ignored so a
+/// settings-selected rate cannot change during the gesture.
 nonisolated enum TrackpadPreciseScrubRatePolicy {
-    /// Detail drag exposes the complete visible ruler, not a second sparse
-    /// detent vocabulary. Keep the ladder as exact tenths so its active tick,
-    /// rate label and frame mapping can share one value.
+    /// Kept as a vocabulary for the Settings control and playhead-knob shape.
+    /// A detail drag itself has no vertical detents: Y must not change its
+    /// horizontal frame mapping.
     static let rates: [CGFloat] = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1]
-    /// A held detailed search starts at real-time (`x1.0`). Dragging down the
-    /// centered ruler selects progressively slower, frame-exact motion; moving
-    /// back upward returns through the same published steps.
-    static let initialRate: CGFloat = 1
-    static let verticalDetentDistance: CGFloat = 24
+    static let defaultRate: CGFloat = 0.5
+    private static let settingsKey = "editor.trackpad.detailSearchRate"
+
+    /// Input snapshots this persisted setting on gesture begin so a setting
+    /// change cannot perturb a detail drag already in flight.
+    static var initialRate: CGFloat {
+        guard UserDefaults.standard.object(forKey: settingsKey) != nil else {
+            return defaultRate
+        }
+        return normalizedRate(
+            CGFloat(UserDefaults.standard.double(forKey: settingsKey))
+        )
+    }
+
+    static func setConfiguredRate(_ rate: CGFloat) {
+        UserDefaults.standard.set(Double(normalizedRate(rate)), forKey: settingsKey)
+    }
+
+    private static func normalizedRate(_ rate: CGFloat) -> CGFloat {
+        rates.min(by: { abs($0 - rate) < abs($1 - rate) }) ?? defaultRate
+    }
 
     static func rate(forVerticalTranslation translationY: CGFloat) -> CGFloat {
-        guard translationY.isFinite else { return initialRate }
-        // `TimelineTrackpadView` supplies anchor.y - current.y, so up is
-        // positive. The entry tick is the top `x1.0` rate; down walks
-        // x1.0 → x0.9 ... → x0.1 and upward walks the same ruler back.
-        let steps = Int((translationY / verticalDetentDistance).rounded(.towardZero))
-        let initialIndex = rates.firstIndex(of: initialRate) ?? 0
-        let index = max(0, min(rates.count - 1, initialIndex + steps))
-        return rates[index]
+        // Compatibility entry for callers compiled against the old policy.
+        // The vertical ruler is gone, so Y is deliberately a no-op.
+        _ = translationY
+        return initialRate
     }
 
     static func pointsPerFrame(base: CGFloat, rate: CGFloat) -> CGFloat {

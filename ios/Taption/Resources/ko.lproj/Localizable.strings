@@ -1222,6 +1222,12 @@
 "settingsTrackpadHorizontalSensitivityTitle" = "트랙패드 가로 감도";
 "settings.trackpad_horizontal_sensitivity.title" = "트랙패드 가로 감도";
 "Trackpad Horizontal Sensitivity" = "트랙패드 가로 감도";
+"settingsTrackpadDetailSearchRateDetail" = "길게 눌러 정밀 탐색을 시작할 때의 고정 배속을 선택합니다. 현재 프로젝트나 자막 타이밍은 변경하지 않습니다.";
+"settings.trackpad_detail_search_rate.detail" = "길게 눌러 정밀 탐색을 시작할 때의 고정 배속을 선택합니다. 현재 프로젝트나 자막 타이밍은 변경하지 않습니다.";
+"Choose the fixed starting speed for long-press detail search. This does not change the current project or subtitle timing." = "길게 눌러 정밀 탐색을 시작할 때의 고정 배속을 선택합니다. 현재 프로젝트나 자막 타이밍은 변경하지 않습니다.";
+"settingsTrackpadDetailSearchRateTitle" = "정밀 탐색 배속";
+"settings.trackpad_detail_search_rate.title" = "정밀 탐색 배속";
+"Detail Search Rate" = "정밀 탐색 배속";
 "settingsVideoExportFormatDetail" = "자막 영상 출력과 자막 입힌 영상 출력으로 저장할 영상 파일 형식을 선택합니다.";
 "Choose the saved video file format for Subtitle Video export and Video with Subtitles export." = "자막 영상 출력과 자막 입힌 영상 출력으로 저장할 영상 파일 형식을 선택합니다.";
 "settingsVideoExportFormatMOVTitle" = "MOV";
@@ -1703,6 +1709,8 @@
 "Subtitle speaker assigned." = "자막 화자를 지정했습니다.";
 "subtitleSpeakerFilterAllTitle" = "전체";
 "All" = "전체";
+"subtitleSpeakerFilterSelectionCount" = "{selection}: {count}";
+"{selection}: {count}" = "{selection}: {count}";
 "subtitleSpeakerFilterTitle" = "화자 필터";
 "Speaker filter" = "화자 필터";
 "subtitleSplitMessage" = "자막을 분할했습니다.";

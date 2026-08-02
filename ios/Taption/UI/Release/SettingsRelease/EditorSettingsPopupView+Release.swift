@@ -63,6 +63,30 @@ extension EditorSettingsPopupView {
         )
     }
 
+    var trackpadDetailSearchRateRow: some View {
+        sliderValueRow(
+            title: uiText(AppUIStrings.settingsTrackpadDetailSearchRateTitle),
+            detail: uiText(AppUIStrings.settingsTrackpadDetailSearchRateDetail),
+            value: Binding(
+                get: { Double(detailSearchRate) },
+                set: { newValue in
+                    TrackpadPreciseScrubRatePolicy.setConfiguredRate(CGFloat(newValue))
+                    detailSearchRate = TrackpadPreciseScrubRatePolicy.initialRate
+                }
+            ),
+            range: 0.1...1,
+            step: 0.1,
+            valueText: TrackpadPreciseScrubRatePolicy.label(for: detailSearchRate),
+            minLabel: "x0.1",
+            maxLabel: "x1.0",
+            accessibilityID: "slider.settings.trackpad_detail_search_rate",
+            valueWidth: 58
+        )
+        .onAppear {
+            detailSearchRate = TrackpadPreciseScrubRatePolicy.initialRate
+        }
+    }
+
 
     var accentThemeRow: AnyView {
         AnyView(
@@ -709,6 +733,7 @@ extension EditorSettingsPopupView {
             magnetSnappingToggle
             magnetSnappingStrengthRow
             trackpadHorizontalSensitivityRow
+            trackpadDetailSearchRateRow
             zoomWindowDurationRow
         }
     }

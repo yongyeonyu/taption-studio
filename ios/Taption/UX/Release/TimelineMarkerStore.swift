@@ -117,6 +117,33 @@ nonisolated enum TimelineMarkerContentKind: String, Equatable, Sendable, CaseIte
     }
 }
 
+/// Single frame policy for marker placement and movement.
+///
+/// Markers are point values, but they share the subtitle/cut/VAD snap targets
+/// with the rest of the timeline. Keeping the lookup here lets the ruler use
+/// the exact same frame result as the model's release commit without adding a
+/// second frame-to-X conversion or a marker-specific threshold.
+nonisolated enum TimelineMarkerPlacementPolicy {
+    static func snappedFrame(
+        requestedFrame: Int,
+        candidates: [SubtitleBoundarySnapCandidate],
+        fps: Double,
+        totalFrames: Int,
+        enableMagnetSnapping: Bool = true,
+        magnetSnappingStrengthStep: Int = EditorInterfaceSettings.defaultMagnetSnappingStrengthStep
+    ) -> Int {
+        SubtitleBoundarySnapping.snapFrame(
+            requestedFrame: requestedFrame,
+            candidates: candidates,
+            fps: fps,
+            minimumFrame: 0,
+            maximumFrame: max(0, totalFrames),
+            enableMagnetSnapping: enableMagnetSnapping,
+            magnetSnappingStrengthStep: magnetSnappingStrengthStep
+        )
+    }
+}
+
 /// Result of a marker move.  A move never shares the add-marker replacement
 /// semantics: an occupied destination preserves both markers and reports the
 /// collision to the caller.

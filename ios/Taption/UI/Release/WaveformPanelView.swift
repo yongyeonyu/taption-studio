@@ -45,6 +45,10 @@ struct WaveformPanelView: View {
     var onCreateTimelineMarker: (_ frame: Int) -> TimelineMarker? = { _ in nil }
     var onEditTimelineMarkerMemo: (_ marker: TimelineMarker) -> Void = { _ in }
     var onDeleteTimelineMarker: (_ marker: TimelineMarker) -> Void = { _ in }
+    var onMoveTimelineMarker: (_ marker: TimelineMarker, _ destinationFrame: Int) -> TimelineMarkerMoveResult = { _, _ in .missing }
+    var markerSnapCandidateProvider: () -> [SubtitleBoundarySnapCandidate] = { [] }
+    var markerSnappingEnabled = true
+    var markerSnappingStrengthStep = EditorInterfaceSettings.defaultMagnetSnappingStrengthStep
     var cutBoundaries: TimelineCutBoundaryCandidateStore = .empty
     var cutBoundaryEditingEnabled = false
     var onCutBoundaryDragEnded: (_ fromFrame: Int, _ toFrame: Int) -> Void = { _, _ in }
@@ -743,6 +747,10 @@ struct WaveformPanelView: View {
                     onMarkerAdd: onCreateTimelineMarker,
                     onMarkerTap: onEditTimelineMarkerMemo,
                     onMarkerDelete: onDeleteTimelineMarker,
+                    onMarkerMove: onMoveTimelineMarker,
+                    markerSnapCandidateProvider: markerSnapCandidateProvider,
+                    markerSnappingEnabled: markerSnappingEnabled,
+                    markerSnappingStrengthStep: markerSnappingStrengthStep,
                     cutBoundaries: cutBoundaries,
                     cutBoundaryEditingEnabled: cutBoundaryEditingEnabled,
                     onCutBoundaryDragEnded: onCutBoundaryDragEnded,
@@ -766,6 +774,10 @@ struct WaveformPanelView: View {
                     onMarkerAdd: onCreateTimelineMarker,
                     onMarkerTap: onEditTimelineMarkerMemo,
                     onMarkerDelete: onDeleteTimelineMarker,
+                    onMarkerMove: onMoveTimelineMarker,
+                    markerSnapCandidateProvider: markerSnapCandidateProvider,
+                    markerSnappingEnabled: markerSnappingEnabled,
+                    markerSnappingStrengthStep: markerSnappingStrengthStep,
                     cutBoundaries: cutBoundaries,
                     cutBoundaryEditingEnabled: cutBoundaryEditingEnabled,
                     onCutBoundaryDragEnded: onCutBoundaryDragEnded,

@@ -107,6 +107,31 @@ struct TimelineMarkerStoreTests {
         #expect(result.store.marker(withID: "destination")?.frame == 80)
     }
 
+    @Test func markerPlacementUsesTheSharedSnapCandidatePolicy() {
+        let candidates = [
+            SubtitleBoundarySnapCandidate(frame: 100, segmentID: nil, kind: "subtitle"),
+            SubtitleBoundarySnapCandidate(frame: 160, segmentID: nil, kind: "cut_exact")
+        ]
+
+        #expect(
+            TimelineMarkerPlacementPolicy.snappedFrame(
+                requestedFrame: 96,
+                candidates: candidates,
+                fps: 30,
+                totalFrames: 240
+            ) == 100
+        )
+        #expect(
+            TimelineMarkerPlacementPolicy.snappedFrame(
+                requestedFrame: 96,
+                candidates: candidates,
+                fps: 30,
+                totalFrames: 240,
+                enableMagnetSnapping: false
+            ) == 96
+        )
+    }
+
     @Test func markerContentKindUsesTrimmedChapterAndMemoFields() {
         #expect(TimelineMarker(id: "none", frame: 0).contentKind == .unannotated)
         #expect(TimelineMarker(id: "chapter", frame: 0, chapterTitle: " Intro ").contentKind == .chapter)

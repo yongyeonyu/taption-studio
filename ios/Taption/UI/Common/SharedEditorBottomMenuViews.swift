@@ -435,6 +435,7 @@ struct STTRecognitionPopupView: View {
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.appUILocalization) private var appUILocalization
     @State private var guidance: STTPopupGuidance?
+    @State private var measuredPopupContentHeight: CGFloat = 0
 
     private var selectedDescriptor: WhisperRecognitionModelDescriptor? {
         WhisperRecognitionModelCatalog.descriptor(for: state.selectedModelID)
@@ -451,19 +452,47 @@ struct STTRecognitionPopupView: View {
                 .onTapGesture(perform: onDismiss)
 
             GeometryReader { proxy in
+                let horizontalInset: CGFloat = horizontalSizeClass == .compact ? 14 : 18
+                let verticalInset: CGFloat = horizontalSizeClass == .compact ? 14 : 18
+                let popupWidth = STTRecognitionPopupLayoutPolicy.idealWidth(
+                    availableWidth: proxy.size.width,
+                    isCompact: horizontalSizeClass == .compact,
+                    measuredTexts: popupMeasuredTexts
+                )
+                let fallbackHeight = STTRecognitionPopupLayoutPolicy
+                    .unmeasuredContentFallbackHeight(
+                        availableHeight: proxy.size.height
+                    )
+                let popupHeight = STTRecognitionPopupLayoutPolicy.idealHeight(
+                    availableHeight: proxy.size.height,
+                    contentHeight: (measuredPopupContentHeight > 0
+                        ? measuredPopupContentHeight + verticalInset * 2
+                        : fallbackHeight)
+                )
+                let isVerticallyConstrained = STTRecognitionPopupLayoutPolicy
+                    .isVerticallyConstrained(
+                        availableHeight: proxy.size.height,
+                        contentHeight: measuredPopupContentHeight + verticalInset * 2
+                    )
                 ScrollView(.vertical, showsIndicators: true) {
                     popupContent
+                        .background {
+                            GeometryReader { contentProxy in
+                                Color.clear.preference(
+                                    key: STTRecognitionPopupContentHeightPreferenceKey.self,
+                                    value: contentProxy.size.height
+                                )
+                            }
+                        }
                 }
-                .padding(horizontalSizeClass == .compact ? 14 : 18)
+                .scrollDisabled(!isVerticallyConstrained)
+                .padding(.horizontal, horizontalInset)
+                .padding(.vertical, verticalInset)
                 .frame(
-                    width: STTRecognitionPopupLayoutPolicy.idealWidth(
-                        availableWidth: proxy.size.width,
-                        isCompact: horizontalSizeClass == .compact,
-                        measuredTexts: popupMeasuredTexts
-                    ),
+                    width: popupWidth,
+                    height: popupHeight,
                     alignment: .topLeading
                 )
-                .frame(maxHeight: max(1, proxy.size.height - 36), alignment: .topLeading)
                 .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
                 .padding(.horizontal, 18)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
@@ -473,6 +502,11 @@ struct STTRecognitionPopupView: View {
         .accessibilityIdentifier("popup.stt_recognition")
         .onAppear {
             UIDevice.current.isBatteryMonitoringEnabled = true
+        }
+        .onPreferenceChange(STTRecognitionPopupContentHeightPreferenceKey.self) { height in
+            let resolvedHeight = max(0, height.rounded(.up))
+            guard abs(measuredPopupContentHeight - resolvedHeight) > 0.5 else { return }
+            measuredPopupContentHeight = resolvedHeight
         }
         .alert(item: $guidance) { guidance in
             Alert(
@@ -848,6 +882,14 @@ struct STTRecognitionPopupView: View {
     }
 }
 
+private struct STTRecognitionPopupContentHeightPreferenceKey: PreferenceKey {
+    static var defaultValue: CGFloat { 0 }
+
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = max(value, nextValue())
+    }
+}
+
 /// Measures the Auto Caption sheet from the content it actually presents.
 /// The iPad has enough room for a model row's title, metadata and actions on
 /// one line; iPhone preserves its compact width. Long localized text is capped
@@ -859,6 +901,8 @@ nonisolated enum STTRecognitionPopupLayoutPolicy {
     static let regularMinimumWidth: CGFloat = 520
     static let regularMaximumWidth: CGFloat = 720
     static let horizontalContentInset: CGFloat = 36
+    static let safeVerticalInset: CGFloat = 18
+    static let initialContentFallbackHeight: CGFloat = 360
     /// Selection badge plus the download/update/delete command group in a
     /// unified model row. This is layout chrome, not a duplicated text guess.
     static let unifiedModelRowAccessoryWidth: CGFloat = 188
@@ -882,6 +926,31 @@ nonisolated enum STTRecognitionPopupLayoutPolicy {
             safeWidth,
             min(regularMaximumWidth, max(regularMinimumWidth, contentDrivenWidth))
         )
+    }
+
+    /// The sheet grows to its actual content first.  Only an over-height
+    /// localized/model state becomes a scrolling surface, and it never grows
+    /// beyond the dismissal-scrim safe viewport.
+    static func idealHeight(
+        availableHeight: CGFloat,
+        contentHeight: CGFloat
+    ) -> CGFloat {
+        min(safeHeight(availableHeight: availableHeight), max(1, ceil(contentHeight)))
+    }
+
+    static func isVerticallyConstrained(
+        availableHeight: CGFloat,
+        contentHeight: CGFloat
+    ) -> Bool {
+        contentHeight > safeHeight(availableHeight: availableHeight)
+    }
+
+    static func unmeasuredContentFallbackHeight(availableHeight: CGFloat) -> CGFloat {
+        min(safeHeight(availableHeight: availableHeight), initialContentFallbackHeight)
+    }
+
+    private static func safeHeight(availableHeight: CGFloat) -> CGFloat {
+        max(1, availableHeight - safeVerticalInset * 2)
     }
 
     private static func measuredWidth(of text: String) -> CGFloat {

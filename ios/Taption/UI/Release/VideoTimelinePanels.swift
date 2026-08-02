@@ -419,13 +419,14 @@ struct SubtitleSegmentsPanelView: View {
                     context.zoomState.wrappedValue.zoomOut()
                 }
             }
-            SegmentToolButton(
-                systemName: "triangle",
+            SegmentTextToolButton(
+                title: editorInterfaceSettings.zoomWindowDurationDisplayText,
                 accessibilityID: "button.trackpad.one_frame_scale",
                 accessibilityLabel: "Show \(Int(editorInterfaceSettings.zoomWindowDurationSeconds.rounded())) seconds zoom scale",
-                iconAccentColor: editorInterfaceSettings.palette.accentAlert,
-                borderAccentColor: editorInterfaceSettings.palette.accentAlert,
-                statusText: editorInterfaceSettings.zoomWindowDurationDisplayText
+                accentColor: editorInterfaceSettings.palette.accentAlert,
+                borderColor: editorInterfaceSettings.palette.accentAlert,
+                size: 28,
+                fontSize: 8
             ) {
                 dismissPortraitEditingForTouchpadInput()
                 updateZoom(viewportWidth: viewportWidth, tool: "one_frame_scale", forceCenterPlayhead: true) {

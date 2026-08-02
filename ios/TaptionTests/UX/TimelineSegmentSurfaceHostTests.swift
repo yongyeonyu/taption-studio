@@ -304,6 +304,12 @@ struct TimelineSegmentSurfaceHostTests {
         #expect(liveCStyle.bodyOutline == 0)
         #expect(host.usesExclusiveReorderPresentationForTesting(segmentID: b))
         #expect(host.usesExclusiveReorderPresentationForTesting(segmentID: c))
+        #expect(try #require(
+            host.diamondSelectionStateForTesting(segmentID: b)
+        ).visibleDiamondCount == 0)
+        #expect(try #require(
+            host.diamondSelectionStateForTesting(segmentID: c)
+        ).visibleDiamondCount == 0)
         #expect(!host.sourceGhostIsVisibleForTesting)
 
         _ = coordinator.publishLive(phase: .cancelled, frameRanges: [:])
@@ -326,6 +332,50 @@ struct TimelineSegmentSurfaceHostTests {
         )
         #expect(!host.usesExclusiveReorderPresentationForTesting(segmentID: b))
         host.bindCommittedSubtitlePresentationCoordinator(nil)
+    }
+
+    @Test func retainedSubtitleLODMatchesTheStaticContinuousPolicy() throws {
+        let segmentID = UUID()
+        let snapshot = TimelineSnapshot(
+            documentVersion: 1,
+            totalFrames: 1_000,
+            fps: 30,
+            segments: [
+                .init(
+                    id: segmentID,
+                    startFrame: 0,
+                    endFrame: 10,
+                    isGap: false,
+                    text: "Dense"
+                )
+            ],
+            clips: []
+        )
+        let host = TimelineSegmentSurfaceHostUIView(
+            frame: CGRect(x: 0, y: 0, width: 400, height: 80)
+        )
+        host.configure(config(subtitleFill: .systemBlue))
+
+        func apply(contentWidth: CGFloat) {
+            host.applyFrame(
+                snapshot: snapshot,
+                frameInput: TimelineFrameInput(
+                    playheadTime: 0,
+                    playheadFrame: 5,
+                    contentOffsetX: 0,
+                    contentWidth: contentWidth,
+                    viewportWidth: 400,
+                    isPlaying: false
+                )
+            )
+        }
+
+        apply(contentWidth: 5_000)
+        #expect(host.visualLODForTesting(segmentID: segmentID)?.mode == .box)
+        apply(contentWidth: 500)
+        #expect(host.visualLODForTesting(segmentID: segmentID)?.mode == .line)
+        apply(contentWidth: 50)
+        #expect(host.visualLODForTesting(segmentID: segmentID)?.mode == .filledArea)
     }
 
     @Test func playheadVisualTransactionMovesActiveDiamondInline() throws {
@@ -1883,7 +1933,11 @@ struct TimelineSegmentSurfaceHostTests {
         #expect(host.visibleMidlineMarkerIDsForTesting == Set([marker.id]))
         let initialCenter = host.midlineMarkerCenterForTesting(id: marker.id)
         #expect(abs((initialCenter?.x ?? .nan) - 300) < 0.001)
-        #expect(abs((initialCenter?.y ?? .nan) - 42) < 0.001)
+        #expect(abs((initialCenter?.y ?? .nan) - 66) < 0.001)
+        #expect(
+            abs((host.midlineMarkerBottomAnchorForTesting(id: marker.id)?.y ?? .nan) - 74)
+                < 0.001
+        )
         #expect(host.midlineMarkersDrawBehindClipChromeForTesting)
 
         host.applyFrame(
@@ -1899,7 +1953,11 @@ struct TimelineSegmentSurfaceHostTests {
         )
         let pannedCenter = host.midlineMarkerCenterForTesting(id: marker.id)
         #expect(abs((pannedCenter?.x ?? .nan) - 200) < 0.001)
-        #expect(abs((pannedCenter?.y ?? .nan) - 42) < 0.001)
+        #expect(abs((pannedCenter?.y ?? .nan) - 66) < 0.001)
+        #expect(
+            abs((host.midlineMarkerBottomAnchorForTesting(id: marker.id)?.y ?? .nan) - 74)
+                < 0.001
+        )
         #expect(host.midlineMarkersDrawBehindClipChromeForTesting)
     }
 

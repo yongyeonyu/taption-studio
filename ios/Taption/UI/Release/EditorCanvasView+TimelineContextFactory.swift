@@ -1,5 +1,6 @@
 import CoreGraphics
 import SwiftUI
+import UIKit
 
 nonisolated enum EditorTimelineSurfaceRoute: Equatable, Sendable {
     case embeddedWidget
@@ -72,10 +73,18 @@ extension EditorCanvasView {
             containerHeight: containerHeight,
             subtitleSegmentsSurfaceWidth: subtitleSegmentsSurfaceWidth,
             keyboardHeight: layoutKeyboardHeight,
-            preservesTimelineTextEditing: preservesTimelineTextEditing
+            preservesTimelineTextEditing: preservesTimelineTextEditing,
+            // Hardware-keyboard iPad editing keeps the normal geometry, but it
+            // still has a live edit session. Keep the portrait touch widget,
+            // focused text target, and accessibility route bound to that
+            // session instead of waiting for a software-keyboard height that
+            // will correctly remain zero.
+            allowsHardwareKeyboardEditing:
+                UIDevice.current.userInterfaceIdiom == .pad
+                && isHardwareKeyboardActiveForInputRouting
         )
         let isPortraitIntegratedEditMode = editorUIMode == .portraitEditing
-            || (editorUIMode == nil && policyPortraitIntegratedEditMode)
+            || policyPortraitIntegratedEditMode
         let suppressesInlineTextFocusAcquisition = suppressTimelineInlineTextFocusDuringUserNavigation
             || isPlaying
             || editingSubtitleEditorID != nil

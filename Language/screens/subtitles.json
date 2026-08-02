@@ -1799,6 +1799,20 @@
       "zho": "N/A"
     },
     {
+      "variable": "subtitleSpeakerFilterSelectionCount",
+      "source": "{selection}: {count}",
+      "eng": "{selection}: {count}",
+      "kor": "{selection}: {count}",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "template": true
+    },
+    {
       "variable": "subtitleSpeakerFilterTitle",
       "source": "Speaker filter",
       "eng": "Speaker filter",

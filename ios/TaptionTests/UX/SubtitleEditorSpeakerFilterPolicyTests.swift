@@ -7,14 +7,15 @@ struct SubtitleEditorSpeakerFilterPolicyTests {
         id: UUID = UUID(),
         index: Int,
         speaker: String? = nil,
-        assignments: [String?]? = nil
+        assignments: [String?]? = nil,
+        text: String? = nil
     ) -> SubtitleSegment {
         SubtitleSegment(
             id: id,
             index: index,
             start: Double(index),
             end: Double(index + 1),
-            text: "caption \(index)",
+            text: text ?? "caption \(index)",
             speaker: speaker,
             speakerLineAssignments: assignments
         )
@@ -69,5 +70,26 @@ struct SubtitleEditorSpeakerFilterPolicyTests {
             SubtitleEditorSpeakerFilterPolicy.filtered(subtitles: source, speakerID: nil)
                 .map(\.id) == source.map(\.id)
         )
+    }
+
+    @Test func speakerAndTextFiltersComposeWithoutMutatingDocumentOrder() {
+        let selected = segment(
+            index: 11,
+            speaker: "00",
+            assignments: ["00", "S2"],
+            text: "Target phrase"
+        )
+        let wrongSpeaker = segment(index: 12, speaker: "S1", text: "Target phrase")
+        let wrongText = segment(index: 13, speaker: "S2", text: "Other phrase")
+        let source = [selected, wrongSpeaker, wrongText]
+
+        let filtered = SubtitleEditorSpeakerFilterPolicy.filtered(
+            subtitles: source,
+            speakerID: "02",
+            query: "target"
+        )
+
+        #expect(filtered.map(\.id) == [selected.id])
+        #expect(source.map(\.id) == [selected.id, wrongSpeaker.id, wrongText.id])
     }
 }

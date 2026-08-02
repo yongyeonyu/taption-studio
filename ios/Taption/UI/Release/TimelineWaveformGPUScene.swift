@@ -38,16 +38,11 @@ nonisolated enum TimelineWaveformVisualStylePolicy {
         isPlayheadClip: Bool,
         whiteModeEnabled: Bool
     ) -> Double {
-        switch (isPlayheadClip, whiteModeEnabled) {
-        case (true, true):
-            0.60
-        case (false, true):
-            0.54
-        case (true, false):
-            0.68
-        case (false, false):
-            0.62
-        }
+        // The playhead must not select a brighter waveform lane. Both the
+        // retained Canvas and Metal scene consume this exact value, so a drag
+        // cannot brighten the waveform and dim it again on release.
+        _ = isPlayheadClip
+        return whiteModeEnabled ? 0.58 : 0.65
     }
 
     /// Shader lanes are `(inactive base, inactive peak, active base, active

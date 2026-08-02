@@ -447,6 +447,30 @@ struct KeyboardNavigationOverlayPolicyTests {
         )
     }
 
+    @Test func portraitIntegratedTouchWidgetKeepsHardwareKeyboardEditingOnIPad() {
+        #expect(
+            KeyboardNavigationOverlayPolicy.shouldUsePortraitIntegratedTouchWidget(
+                padLandscapeLayoutIsActive: false,
+                containerHeight: 1366,
+                subtitleSegmentsSurfaceWidth: 1024,
+                keyboardHeight: 0,
+                preservesTimelineTextEditing: true,
+                allowsHardwareKeyboardEditing: true
+            )
+        )
+
+        #expect(
+            !KeyboardNavigationOverlayPolicy.shouldUsePortraitIntegratedTouchWidget(
+                padLandscapeLayoutIsActive: false,
+                containerHeight: 1366,
+                subtitleSegmentsSurfaceWidth: 1024,
+                keyboardHeight: 0,
+                preservesTimelineTextEditing: false,
+                allowsHardwareKeyboardEditing: true
+            )
+        )
+    }
+
     @Test func portraitIntegratedAutomationOverrideStillRequiresKeyboardEditing() {
         #expect(
             KeyboardNavigationOverlayPolicy.shouldUsePortraitIntegratedTouchWidget(

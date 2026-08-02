@@ -318,6 +318,42 @@ struct SubtitleEditorRowPresentationPolicyTests {
         #expect(SubtitleEditorMarkerPreviewPopupPolicy.outerMargin == 1)
     }
 
+    @Test func markerWarningPreviewUsesMeasuredWrappedHeightBeforeScrolling() {
+        // Short content stays at the stable minimum instead of inheriting a
+        // fixed row height. A wrapped message grows naturally until the safe
+        // viewport is full; only then does the card turn on internal scrolling.
+        #expect(
+            SubtitleEditorMarkerPreviewPopupPolicy.resolvedContentViewportHeight(
+                measuredContentHeight: 8,
+                maximumCardHeight: 120
+            ) == SubtitleEditorMarkerPreviewPopupPolicy.minimumContentViewportHeight
+        )
+        #expect(
+            SubtitleEditorMarkerPreviewPopupPolicy.resolvedContentViewportHeight(
+                measuredContentHeight: 42,
+                maximumCardHeight: 120
+            ) == 42
+        )
+        #expect(
+            SubtitleEditorMarkerPreviewPopupPolicy.resolvedContentViewportHeight(
+                measuredContentHeight: 200,
+                maximumCardHeight: 54
+            ) == 48
+        )
+        #expect(
+            !SubtitleEditorMarkerPreviewPopupPolicy.requiresInternalScroll(
+                measuredContentHeight: 42,
+                maximumCardHeight: 120
+            )
+        )
+        #expect(
+            SubtitleEditorMarkerPreviewPopupPolicy.requiresInternalScroll(
+                measuredContentHeight: 200,
+                maximumCardHeight: 54
+            )
+        )
+    }
+
     // MARK: - 1-F: editor top typography
 
     @Test func SubtitleCountReadoutGrewByTwoPoints() {

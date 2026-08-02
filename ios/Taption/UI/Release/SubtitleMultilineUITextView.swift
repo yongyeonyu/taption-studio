@@ -331,6 +331,20 @@ final class SubtitleMultilineUITextView: UITextView {
         }
     }
 
+    /// Clears every custom responder view so a pointer-only connection always
+    /// returns to UIKit's full system keyboard route. This deliberately lives
+    /// on the UITextView because `inputView`'s backing storage is not exposed
+    /// to the controller.
+    func restoreSystemSoftwareKeyboardInputView() {
+        suppressesSoftwareKeyboard = false
+        super.inputView = nil
+        super.inputAccessoryView = nil
+        inputAssistantItem.allowsHidingShortcuts = false
+        if isFirstResponder {
+            reloadInputViews()
+        }
+    }
+
     @objc func handleEscapeKeyCommand() {
         handleEscapePress()
     }

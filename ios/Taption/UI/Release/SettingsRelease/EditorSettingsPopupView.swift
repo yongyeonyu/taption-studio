@@ -99,6 +99,9 @@ struct EditorSettingsPopupView: View {
     @State var shouldResyncWaveformVADDraftFromSettings = false
     @State var waveformVADDraftEnabled = EditorInterfaceSettings.defaultWaveformVADEnabled
     @State var waveformVADDraftPresetLevel = EditorInterfaceSettings.defaultWaveformVADPresetLevel
+    // The persisted owner remains `TrackpadPreciseScrubRatePolicy`; this is
+    // only the slider's immediate SwiftUI presentation value.
+    @State var detailSearchRate = TrackpadPreciseScrubRatePolicy.defaultRate
     @State var selectedCategory: SettingsCategory = .control
     @State var didApplyInitialNavigation = false
     // Owner-approved commercial-NLE UX candidate: keyboard shortcuts help.

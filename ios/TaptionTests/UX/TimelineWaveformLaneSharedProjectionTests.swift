@@ -138,6 +138,16 @@ struct TimelineWaveformLaneSharedProjectionTests {
                 )
             ))
             #expect(alphaCurve[3] == 0)
+            #expect(alphaCurve[0] == alphaCurve[2])
+            #expect(
+                TimelineWaveformVisualStylePolicy.opacity(
+                    isPlayheadClip: false,
+                    whiteModeEnabled: whiteModeEnabled
+                ) == TimelineWaveformVisualStylePolicy.opacity(
+                    isPlayheadClip: true,
+                    whiteModeEnabled: whiteModeEnabled
+                )
+            )
         }
 
         let canvas = try sourceText("Taption/UI/Release/DetailedWaveformView.swift")

@@ -22,6 +22,13 @@ struct TimelineRulerView: View {
     var onMarkerAdd: (_ frame: Int) -> TimelineMarker? = { _ in nil }
     var onMarkerTap: (_ marker: TimelineMarker) -> Void = { _ in }
     var onMarkerDelete: (_ marker: TimelineMarker) -> Void = { _ in }
+    var onMarkerMove: (_ marker: TimelineMarker, _ destinationFrame: Int) -> TimelineMarkerMoveResult = { _, _ in .missing }
+    /// Frozen once when a marker drag starts. The ruler and release callback
+    /// therefore use the same subtitle/VAD/cut candidate set without building
+    /// it on every input sample.
+    var markerSnapCandidateProvider: () -> [SubtitleBoundarySnapCandidate] = { [] }
+    var markerSnappingEnabled = true
+    var markerSnappingStrengthStep = EditorInterfaceSettings.defaultMagnetSnappingStrengthStep
     var cutBoundaries: TimelineCutBoundaryCandidateStore = .empty
     var cutBoundaryEditingEnabled = false
     var onCutBoundaryDragEnded: (_ fromFrame: Int, _ toFrame: Int) -> Void = { _, _ in }
@@ -211,8 +218,9 @@ struct TimelineRulerView: View {
                 .allowsHitTesting(false)
 
                 ForEach(markers) { marker in
-                    TimelineMarkerPin(marker: marker)
-                        .position(x: markerX(frame: marker.frame), y: 30)
+                    let displayedMarker = displayedMarker(for: marker)
+                    TimelineMarkerPin(marker: displayedMarker)
+                        .position(x: markerX(frame: displayedMarker.frame), y: 30)
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
                 }
@@ -283,12 +291,32 @@ struct TimelineRulerView: View {
     private func markerInteractionGesture() -> some Gesture {
         DragGesture(minimumDistance: 0, coordinateSpace: .named(TimelineBoundaryDragCoordinateSpace.name))
             .onChanged { value in
-                guard activeMarkerGesture == nil else { return }
-                activeMarkerGesture = TimelineRulerMarkerGestureState(
-                    marker: nearestMarker(toRulerX: value.startLocation.x),
-                    startLocation: value.startLocation,
-                    startedUptime: ProcessInfo.processInfo.systemUptime
+                if activeMarkerGesture == nil {
+                    let marker = nearestMarker(toRulerX: value.startLocation.x)
+                    activeMarkerGesture = TimelineRulerMarkerGestureState(
+                        marker: marker,
+                        startLocation: value.startLocation,
+                        startedUptime: ProcessInfo.processInfo.systemUptime,
+                        previewFrame: marker?.frame ?? 0,
+                        snapCandidates: []
+                    )
+                }
+                guard var gesture = activeMarkerGesture,
+                      gesture.marker != nil else { return }
+                let movement = hypot(
+                    value.location.x - gesture.startLocation.x,
+                    value.location.y - gesture.startLocation.y
                 )
+                guard movement > Self.longPressMovementTolerance else { return }
+                if !gesture.isDragging {
+                    gesture.snapCandidates = markerSnapCandidateProvider()
+                }
+                gesture.isDragging = true
+                gesture.previewFrame = snappedMarkerFrame(
+                    forRulerX: value.location.x,
+                    candidates: gesture.snapCandidates
+                )
+                activeMarkerGesture = gesture
             }
             .onEnded { value in
                 guard let gesture = activeMarkerGesture else { return }
@@ -297,6 +325,25 @@ struct TimelineRulerView: View {
                     value.location.x - gesture.startLocation.x,
                     value.location.y - gesture.startLocation.y
                 )
+                if gesture.isDragging, let marker = gesture.marker {
+                    let targetFrame = snappedMarkerFrame(
+                        forRulerX: value.location.x,
+                        candidates: gesture.snapCandidates
+                    )
+                    guard targetFrame != marker.frame else { return }
+                    let result = onMarkerMove(marker, targetFrame)
+                    AutomationLogger.shared.log(
+                        "timeline_marker_ruler_dragged",
+                        fields: [
+                            "marker_id": .string(marker.id),
+                            "from_frame": .int(marker.frame),
+                            "target_frame": .int(targetFrame),
+                            "result": .string(result.rawValue),
+                            "retained_window_active": .bool(retainedWindow != nil)
+                        ]
+                    )
+                    return
+                }
                 guard movement <= Self.longPressMovementTolerance else { return }
                 let elapsed = ProcessInfo.processInfo.systemUptime - gesture.startedUptime
                 if elapsed >= Self.longPressDuration {
@@ -318,11 +365,44 @@ struct TimelineRulerView: View {
                     onMarkerTap(marker)
                     return
                 }
-                let frame = cutBoundaryFrame(forRulerX: value.location.x)
+                let frame = snappedMarkerFrame(
+                    forRulerX: value.location.x,
+                    candidates: markerSnapCandidateProvider()
+                )
                 if let marker = onMarkerAdd(frame) {
                     onMarkerTap(marker)
                 }
             }
+    }
+
+    private func displayedMarker(for marker: TimelineMarker) -> TimelineMarker {
+        guard let active = activeMarkerGesture,
+              active.isDragging,
+              active.marker?.id == marker.id else {
+            return marker
+        }
+        return TimelineMarker(
+            id: marker.id,
+            frame: active.previewFrame,
+            label: marker.label,
+            colorHex: marker.colorHex,
+            chapterTitle: marker.chapterTitle,
+            kind: marker.kind
+        )
+    }
+
+    private func snappedMarkerFrame(
+        forRulerX x: CGFloat,
+        candidates: [SubtitleBoundarySnapCandidate]
+    ) -> Int {
+        TimelineMarkerPlacementPolicy.snappedFrame(
+            requestedFrame: cutBoundaryFrame(forRulerX: x),
+            candidates: candidates,
+            fps: videoState.normalizedFPS,
+            totalFrames: max(totalFrames, cutBoundaries.totalFrames, 1),
+            enableMagnetSnapping: markerSnappingEnabled,
+            magnetSnappingStrengthStep: markerSnappingStrengthStep
+        )
     }
 
     private func cutBoundaryEditingGesture(
@@ -446,6 +526,9 @@ private struct TimelineRulerMarkerGestureState {
     let marker: TimelineMarker?
     let startLocation: CGPoint
     let startedUptime: TimeInterval
+    var isDragging = false
+    var previewFrame: Int
+    var snapCandidates: [SubtitleBoundarySnapCandidate]
 }
 
 /// Internal/test-only kill switch (default OFF) that surfaces the otherwise

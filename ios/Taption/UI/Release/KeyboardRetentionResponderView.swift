@@ -260,6 +260,19 @@ final class KeyboardRetentionUITextField: UITextField {
         }
     }
 
+    /// See `SubtitleMultilineUITextView`: a non-typing input-device
+    /// connection must restore UIKit's normal full software keyboard in the
+    /// same main-actor callback, not wait for a later SwiftUI remount.
+    func restoreSystemSoftwareKeyboardInputView() {
+        suppressesSoftwareKeyboard = false
+        super.inputView = nil
+        super.inputAccessoryView = nil
+        inputAssistantItem.allowsHidingShortcuts = false
+        if isFirstResponder {
+            reloadInputViews()
+        }
+    }
+
     override init(frame: CGRect) {
         super.init(frame: frame)
         autocorrectionType = .no

@@ -94,26 +94,13 @@ struct TrackpadShuttleAudioAndKnobShapeTests {
         #expect(PlayheadKnobShapePolicy.noModeShapeOutgrowsTheRestingFootprint)
     }
 
-    @Test func preciseScrubRulerStartsAtOneAndDescendsThroughEveryVisibleTenth() {
-        #expect(TrackpadPreciseScrubRatePolicy.initialRate == 1)
+    @Test func preciseScrubUsesThePersistedDefaultWithoutVerticalDetents() {
+        #expect(TrackpadPreciseScrubRatePolicy.defaultRate == 0.5)
         #expect(TrackpadPreciseScrubRatePolicy.rates == [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1])
-        #expect(TrackpadPreciseScrubRatePolicy.rate(forVerticalTranslation: 0) == 1)
-        #expect(
-            TrackpadPreciseScrubRatePolicy.rate(
-                forVerticalTranslation: -TrackpadPreciseScrubRatePolicy.verticalDetentDistance
-            ) == 0.9
-        )
-        #expect(
-            TrackpadPreciseScrubRatePolicy.rate(
-                forVerticalTranslation: -TrackpadPreciseScrubRatePolicy.verticalDetentDistance * 5
-            ) == 0.5
-        )
-        #expect(
-            TrackpadPreciseScrubRatePolicy.rate(
-                forVerticalTranslation: -TrackpadPreciseScrubRatePolicy.verticalDetentDistance * 12
-            ) == 0.1
-        )
-        #expect(TrackpadPreciseScrubRatePolicy.rate(forVerticalTranslation: 100) == 1)
+        let configuredRate = TrackpadPreciseScrubRatePolicy.initialRate
+        #expect(TrackpadPreciseScrubRatePolicy.rate(forVerticalTranslation: 0) == configuredRate)
+        #expect(TrackpadPreciseScrubRatePolicy.rate(forVerticalTranslation: -240) == configuredRate)
+        #expect(TrackpadPreciseScrubRatePolicy.rate(forVerticalTranslation: 240) == configuredRate)
         #expect(TrackpadPreciseScrubRatePolicy.label(for: 1) == "x1.0")
         #expect(TrackpadPreciseScrubRatePolicy.label(for: 0.1) == "x0.1")
         #expect(
@@ -126,7 +113,7 @@ struct TrackpadShuttleAudioAndKnobShapeTests {
         )
     }
 
-    @Test func preciseScrubGesturePublishesTheVerticalDetentRate() throws {
+    @Test func preciseScrubGestureUsesOnlyTheConfiguredHorizontalRate() throws {
         let trackpad = try Self.source("Taption/UI/Release/TimelineTrackpadView.swift")
         let gesture = try Self.slice(
             trackpad,
@@ -134,9 +121,9 @@ struct TrackpadShuttleAudioAndKnobShapeTests {
             to: "private func alignViewportToPlayhead"
         )
 
-        #expect(gesture.contains("y: location.y"))
-        #expect(gesture.contains("forVerticalTranslation: anchor.y - location.y"))
-        #expect(gesture.contains("setPreciseScrubRate(nextRate)"))
+        #expect(!gesture.contains("forVerticalTranslation:"))
+        #expect(!gesture.contains("TimelineTrackpadPreciseScrubRateRulerView"))
+        #expect(gesture.contains("preciseScrubRate = TrackpadPreciseScrubRatePolicy.initialRate"))
         #expect(gesture.contains("rate: preciseScrubRate"))
     }
 
@@ -178,12 +165,15 @@ struct TrackpadShuttleAudioAndKnobShapeTests {
 
     @MainActor
     @Test func theStoreResolvesTheShapeThroughThePolicyOnly() {
+        let previousRate = TrackpadPreciseScrubRatePolicy.initialRate
+        defer { TrackpadPreciseScrubRatePolicy.setConfiguredRate(previousRate) }
+        TrackpadPreciseScrubRatePolicy.setConfiguredRate(0.5)
         let store = TimelinePlayheadKnobModeStore.shared
         store.setShuttling(false)
         store.setPreciseScrubbing(false)
         #expect(store.knobShape == .circle)
         store.setPreciseScrubbing(true)
-        #expect(store.knobShape == .circle)
+        #expect(store.knobShape == .square)
         #expect(store.preciseScrubRate == TrackpadPreciseScrubRatePolicy.initialRate)
         store.setShuttling(true)
         #expect(store.knobShape == .circle)

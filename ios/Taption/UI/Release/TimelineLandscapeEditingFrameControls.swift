@@ -138,15 +138,14 @@ struct TimelineLandscapeEditingZoomWidgetFrameView: View {
                     }
                 }
                 zoomButtonCell {
-                    SegmentToolButton(
-                        systemName: "triangle",
+                    SegmentTextToolButton(
+                        title: editorInterfaceSettings.zoomWindowDurationDisplayText,
                         accessibilityID: "button.trackpad.one_frame_scale",
                         accessibilityLabel: "Show \(Int(editorInterfaceSettings.zoomWindowDurationSeconds.rounded())) seconds zoom scale",
-                        iconAccentColor: editorInterfaceSettings.palette.accentAlert,
-                        borderAccentColor: editorInterfaceSettings.palette.accentAlert,
+                        accentColor: editorInterfaceSettings.palette.accentAlert,
+                        borderColor: editorInterfaceSettings.palette.accentAlert,
                         size: buttonSize,
-                        iconSizeOverride: defaultIconSize,
-                        statusText: editorInterfaceSettings.zoomWindowDurationDisplayText
+                        fontSize: max(6, buttonSize * 0.28)
                     ) {
                         updateZoom(viewportWidth: proxy.size.width, tool: "one_frame_scale", forceCenterPlayhead: true) {
                             let totalDuration = context.videoState.duration > 0

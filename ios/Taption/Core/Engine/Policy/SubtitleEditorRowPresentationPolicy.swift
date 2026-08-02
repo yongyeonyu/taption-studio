@@ -211,6 +211,11 @@ nonisolated enum SubtitleEditorMarkerPreviewPopupPolicy {
     /// The preview hugs its marker/warning text. This is a safety ceiling for
     /// unusually long localized diagnostics, not a forced card width.
     static let maximumPopupWidth: CGFloat = 320
+    /// Stable chrome around the measured marker/warning text.  The preview
+    /// owns this inset rather than borrowing a row height: diagnostics may wrap
+    /// to any number of lines while the panel-relative top anchor stays put.
+    static let verticalContentInset: CGFloat = 3
+    static let minimumContentViewportHeight: CGFloat = 20
     /// The preview's horizontal reference remains the legacy 176pt card.
     /// Content may grow or wrap within `maximumPopupWidth`, but the card's
     /// panel-relative placement must not drift when its text changes.
@@ -271,6 +276,37 @@ nonisolated enum SubtitleEditorMarkerPreviewPopupPolicy {
 
     static func stackedMarkerCount(_ markerCount: Int) -> Int {
         min(max(0, markerCount), maximumStackedPopupCount)
+    }
+
+    /// Height available to the preview's scrolling content after its stable
+    /// Canvas chrome has been accounted for.  The first layout measures the
+    /// wrapped text; later layouts use that exact height until the marker or
+    /// warning changes.  Only text that exceeds the safe viewport scrolls.
+    static func resolvedContentViewportHeight(
+        measuredContentHeight: CGFloat,
+        maximumCardHeight: CGFloat
+    ) -> CGFloat {
+        let desired = max(minimumContentViewportHeight, ceil(measuredContentHeight))
+        guard maximumCardHeight.isFinite,
+              maximumCardHeight < CGFloat.greatestFiniteMagnitude / 2 else {
+            return desired
+        }
+        let available = max(
+            minimumContentViewportHeight,
+            floor(maximumCardHeight - (verticalContentInset * 2))
+        )
+        return min(desired, available)
+    }
+
+    static func requiresInternalScroll(
+        measuredContentHeight: CGFloat,
+        maximumCardHeight: CGFloat
+    ) -> Bool {
+        let desired = max(minimumContentViewportHeight, ceil(measuredContentHeight))
+        return desired > resolvedContentViewportHeight(
+            measuredContentHeight: measuredContentHeight,
+            maximumCardHeight: maximumCardHeight
+        )
     }
 
 }

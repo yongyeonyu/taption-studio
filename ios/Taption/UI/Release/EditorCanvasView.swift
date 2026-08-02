@@ -933,7 +933,12 @@ struct EditorCanvasView: View {
                     .frame(height: EditorTopChromePresentation.dividerHeight)
                     .accessibilityHidden(true)
             }
-            .animation(.easeOut(duration: 0.18), value: widgetSpecs)
+            // Geometry changes at the normal/editing branch boundary must be
+            // published as one retained surface. An implicit animation here
+            // keeps the old host alive while the new host is being mounted,
+            // which briefly exposes duplicate subtitle bodies/borders and
+            // makes the same frame appear to change width. Per-surface
+            // retained animations remain owned by their interaction paths.
             .overlay(alignment: .topLeading) {
                 phoneOutsideKeyboardEditDismissOverlay(
                     containerSize: proxy.size,

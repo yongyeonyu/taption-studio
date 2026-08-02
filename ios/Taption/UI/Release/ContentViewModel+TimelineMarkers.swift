@@ -69,10 +69,51 @@ extension ContentViewModel {
         _ = createMarker(atFrame: frame, source: "segment_context_menu")
     }
 
+    /// The marker gesture and the release commit both resolve through this
+    /// one frozen candidate set. Candidate construction is intentionally kept
+    /// outside the per-frame model mutation path; the ruler requests it once
+    /// when a marker drag begins and the model repeats the same pure lookup on
+    /// release as a safety net for non-ruler callers (keyboard/context menu).
+    private func markerSnapCandidates() -> [SubtitleBoundarySnapCandidate] {
+        SubtitleBoundarySnapping.candidates(
+            from: subtitles,
+            fps: videoState.normalizedFPS,
+            totalFrames: max(
+                videoState.totalFrames,
+                timelineCutBoundaryCandidates.totalFrames
+            ),
+            excluding: UUID(),
+            speechRanges: waveformSpeechRanges,
+            cutCandidates: timelineCutBoundaryCandidates
+        )
+    }
+
+    private func snappedMarkerFrame(_ frame: Int) -> Int {
+        let totalFrames = max(
+            1,
+            videoState.totalFrames,
+            timelineCutBoundaryCandidates.totalFrames
+        )
+        let requested = FrameClockSync.clampedFrame(frame, totalFrames: totalFrames)
+        return TimelineMarkerPlacementPolicy.snappedFrame(
+            requestedFrame: requested,
+            candidates: markerSnapCandidates(),
+            fps: videoState.normalizedFPS,
+            totalFrames: totalFrames,
+            enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping,
+            magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep
+        )
+    }
+
     @discardableResult
     func createMarker(atFrame frame: Int, source: String = "timeline_ruler") -> TimelineMarker? {
-        let totalFrames = max(1, videoState.totalFrames)
-        let clamped = FrameClockSync.clampedFrame(frame, totalFrames: totalFrames)
+        let totalFrames = max(
+            1,
+            videoState.totalFrames,
+            timelineCutBoundaryCandidates.totalFrames
+        )
+        let requested = FrameClockSync.clampedFrame(frame, totalFrames: totalFrames)
+        let clamped = snappedMarkerFrame(requested)
         if let existing = timelineMarkers.nearestMarker(to: clamped, maximumDistance: 0) {
             return existing
         }
@@ -88,7 +129,12 @@ extension ContentViewModel {
         )
         logAutomation(
             "timeline_marker_added",
-            fields: ["frame": .int(clamped), "source": .string(source)]
+            fields: [
+                "frame": .int(clamped),
+                "requested_frame": .int(requested),
+                "snapped": .bool(requested != clamped),
+                "source": .string(source)
+            ]
         )
         registerMarkerEdit(before: markersBeforeEdit)
         refreshMarkerUnsavedChanges()
@@ -133,18 +179,26 @@ extension ContentViewModel {
     /// source marker nor the existing destination marker is deleted.
     @discardableResult
     func moveMarker(id: String, toFrame frame: Int) -> TimelineMarkerMoveResult {
+        let totalFrames = max(
+            1,
+            videoState.totalFrames,
+            timelineCutBoundaryCandidates.totalFrames
+        )
+        let requested = FrameClockSync.clampedFrame(frame, totalFrames: totalFrames)
+        let destination = snappedMarkerFrame(requested)
         let markersBeforeEdit = timelineMarkers.markers
         let move = timelineMarkers.moving(
             id: id,
-            toFrame: frame,
-            totalFrames: max(1, videoState.totalFrames)
+            toFrame: destination,
+            totalFrames: totalFrames
         )
         guard move.result == .moved else {
             logAutomation(
                 "timeline_marker_move_rejected",
                 fields: [
                     "marker_id": .string(id),
-                    "target_frame": .int(frame),
+                    "target_frame": .int(destination),
+                    "requested_frame": .int(requested),
                     "result": .string(move.result.rawValue)
                 ]
             )
@@ -155,7 +209,9 @@ extension ContentViewModel {
             "timeline_marker_moved",
             fields: [
                 "marker_id": .string(id),
-                "target_frame": .int(frame),
+                "target_frame": .int(destination),
+                "requested_frame": .int(requested),
+                "snapped": .bool(requested != destination),
                 "result": .string(move.result.rawValue)
             ]
         )

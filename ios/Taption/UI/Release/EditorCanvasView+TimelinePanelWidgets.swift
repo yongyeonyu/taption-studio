@@ -78,6 +78,21 @@ extension EditorCanvasView {
                 }
                 onRemoveTimelineMarker(marker.id)
             },
+            onMoveTimelineMarker: { marker, destinationFrame in
+                onMoveTimelineMarker(marker.id, destinationFrame)
+            },
+            markerSnapCandidateProvider: {
+                SubtitleBoundarySnapping.candidates(
+                    from: timelineSubtitles,
+                    fps: videoState.normalizedFPS,
+                    totalFrames: timelineTotalFrames,
+                    excluding: UUID(),
+                    speechRanges: waveformSpeechRanges,
+                    cutCandidates: timelineCutBoundaryCandidates
+                )
+            },
+            markerSnappingEnabled: editorInterfaceSettings.enableMagnetSnapping,
+            markerSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep,
             cutBoundaries: timelineCutBoundaryCandidates,
             cutBoundaryEditingEnabled: cutBoundaryEditingEnabled,
             onCutBoundaryDragEnded: onCutBoundaryDragEnded,
