@@ -31,7 +31,8 @@ FPS, frame boundaries, subtitle timing, project data or export output.
 - Localization catalog/resource check: passed.
 - Changed Swift frontend parse: passed.
 - Focused unit/simulator tests: skipped per owner instruction.
-- Serialized generic iOS build and connected-device installation: pending for
-  this release candidate.
+- Serialized generic iOS build: passed for source commit `d703b0180`.
+- Connected-iPad install, launch and bundle readback: passed on iPad Pro
+  12.9-inch (6th generation), `com.taption.app`, `00.00.13 (14)`.
 - Physical-device interaction observation: unproved until the owner performs
   the requested iPad session; installation/readback alone is not behavior proof.
