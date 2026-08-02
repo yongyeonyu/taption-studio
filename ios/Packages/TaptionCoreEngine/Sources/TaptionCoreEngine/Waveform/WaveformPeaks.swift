@@ -1,7 +1,7 @@
 import Foundation
 
 /// A UI-free waveform result. The caller owns extraction, caching and display.
-public struct WaveformPeakResult: Equatable, Sendable {
+@frozen public struct WaveformPeakResult: Equatable, Sendable {
     public let waveform: [Float]
     public let duration: TimeInterval
 

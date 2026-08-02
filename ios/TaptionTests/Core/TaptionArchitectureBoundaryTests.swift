@@ -1,0 +1,108 @@
+import Foundation
+import Testing
+@testable import Taption
+
+/// Mechanical checks for the Phase 1 architecture boundary.
+///
+/// The package is intentionally UI-free, and app/UI code must reach it through
+/// the Core/Engine adapters. Keeping this as a source check makes an accidental
+/// direct import fail before a feature store grows a presentation dependency.
+struct TaptionArchitectureBoundaryTests {
+    private static let packageForbiddenTokens = [
+        "import UIKit",
+        "import SwiftUI",
+        "import AppKit",
+        "import AVFoundation",
+        "import CoreMedia",
+        "import Taption",
+        "@testable import Taption"
+    ]
+
+    @Test("TaptionCoreEngine package stays UI and app free")
+    func packageSourcesHaveNoPresentationOrAppImports() throws {
+        let packageRoot = Self.iosRootURL
+            .appendingPathComponent("Packages/TaptionCoreEngine/Sources/TaptionCoreEngine")
+        let files = try Self.swiftFiles(under: packageRoot)
+
+        #expect(!files.isEmpty, "TaptionCoreEngine package source is missing or empty")
+
+        var violations: [String] = []
+        for file in files {
+            let source = try String(contentsOf: file, encoding: .utf8)
+            for token in Self.packageForbiddenTokens where source.contains(token) {
+                violations.append("\(file.lastPathComponent): \(token)")
+            }
+        }
+
+        #expect(
+            violations.isEmpty,
+            "TaptionCoreEngine must remain UI/app free: \(violations.joined(separator: ", "))"
+        )
+    }
+
+    @Test("app reaches TaptionCoreEngine through Core/Engine adapters")
+    func appSourcesDoNotBypassEngineAdapters() throws {
+        let appRoot = Self.iosRootURL.appendingPathComponent("Taption")
+        let engineRoot = appRoot.appendingPathComponent("Core/Engine")
+            .standardizedFileURL.path + "/"
+        let sourceFiles = try Self.swiftFiles(under: appRoot)
+
+        var bypasses: [String] = []
+        for file in sourceFiles
+        where !file.standardizedFileURL.path.hasPrefix(engineRoot) {
+            let source = try String(contentsOf: file, encoding: .utf8)
+            if source.contains("import TaptionCoreEngine") || source.contains("TaptionCoreEngine.") {
+                bypasses.append(file.path)
+            }
+        }
+
+        #expect(
+            bypasses.isEmpty,
+            "Only Core/Engine adapters may reference TaptionCoreEngine: \(bypasses.joined(separator: ", "))"
+        )
+    }
+
+    @Test("local package target has no hidden source dependency")
+    func packageManifestKeepsEngineTargetDependencyFree() throws {
+        let manifestURL = Self.iosRootURL
+            .appendingPathComponent("Packages/TaptionCoreEngine/Package.swift")
+        let manifest = try String(contentsOf: manifestURL, encoding: .utf8)
+
+        #expect(manifest.contains("name: \"TaptionCoreEngine\""))
+        #expect(manifest.contains(".library(name: \"TaptionCoreEngine\""))
+        #expect(
+            !manifest.contains("dependencies: [\"Taption\"]"),
+            "The engine package must not depend on the app target"
+        )
+        #expect(
+            !manifest.contains("dependencies: [\"SwiftUI\"]"),
+            "The engine package must not depend on a UI target"
+        )
+    }
+
+    private static var iosRootURL: URL {
+        URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+    }
+
+    private static func swiftFiles(under root: URL) throws -> [URL] {
+        guard let enumerator = FileManager.default.enumerator(
+            at: root,
+            includingPropertiesForKeys: [.isRegularFileKey]
+        ) else {
+            return []
+        }
+
+        return enumerator.compactMap { element in
+            guard let url = element as? URL,
+                  url.pathExtension == "swift",
+                  (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true
+            else {
+                return nil
+            }
+            return url
+        }.sorted { $0.path < $1.path }
+    }
+}

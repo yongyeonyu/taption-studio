@@ -83,11 +83,20 @@ assembler/orchestrator rather than the owner of all runtime state.
 ### Phase 2
 
 - Stabilize the public API.
-- Version using Git tags.
+- The package contract is documented in
+  `ios/Packages/TaptionCoreEngine/API_CONTRACT.md`. Its client-facing surface
+  is covered by tests that import `TaptionCoreEngine` without `@testable`.
+- `TaptionCoreEngineVersion.current` is the package contract version and
+  `engine-v<version>` is the only package tag form. It is independent from
+  `AppVersion` and the installable app release number.
+- Version using Git tags only after the package API and focused tests land on
+  the integration branch.
 
 ### Phase 3
 
-- Optionally provide an XCFramework binary for frozen engine modules.
+- Optionally provide an XCFramework binary for frozen engine modules. This is
+  deliberately deferred until a package consumer requires a frozen binary;
+  the source package remains the canonical integration surface for now.
 
 ## Protected Engine Boundary
 
