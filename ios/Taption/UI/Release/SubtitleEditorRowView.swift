@@ -73,6 +73,9 @@ struct SubtitleEditorRowView: View, Equatable {
     let subtitleStyleSettings: SubtitleStyleSettings
     let isPremiumActive: Bool
     let showsSpeakerIcon: Bool
+    /// Speaker attribution remains available in overview/read-only timeline
+    /// mode, while the rest of the row's editing controls remain gated.
+    let allowsContentEditing: Bool
     let showsTimeTags: Bool
     /// Owner (07-29) 1-A: edit mode pins the time tag to the start time alone,
     /// independent of the interface settings.
@@ -174,6 +177,7 @@ struct SubtitleEditorRowView: View, Equatable {
         subtitleStyleSettings: SubtitleStyleSettings,
         isPremiumActive: Bool,
         showsSpeakerIcon: Bool,
+        allowsContentEditing: Bool,
         showsTimeTags: Bool = true,
         usesEditModeRowPresentation: Bool = false,
         showsHighlightFullTextOverlay: Bool = false,
@@ -218,6 +222,7 @@ struct SubtitleEditorRowView: View, Equatable {
         self.subtitleStyleSettings = subtitleStyleSettings
         self.isPremiumActive = isPremiumActive
         self.showsSpeakerIcon = showsSpeakerIcon
+        self.allowsContentEditing = allowsContentEditing
         self.showsTimeTags = showsTimeTags
         self.usesEditModeRowPresentation = usesEditModeRowPresentation
         self.showsHighlightFullTextOverlay = showsHighlightFullTextOverlay
@@ -270,6 +275,7 @@ struct SubtitleEditorRowView: View, Equatable {
             lhs.subtitleStyleSettings == rhs.subtitleStyleSettings &&
             lhs.isPremiumActive == rhs.isPremiumActive &&
             lhs.showsSpeakerIcon == rhs.showsSpeakerIcon &&
+            lhs.allowsContentEditing == rhs.allowsContentEditing &&
             lhs.showsTimeTags == rhs.showsTimeTags &&
             lhs.usesEditModeRowPresentation == rhs.usesEditModeRowPresentation &&
             lhs.showsHighlightFullTextOverlay == rhs.showsHighlightFullTextOverlay &&
@@ -319,7 +325,7 @@ struct SubtitleEditorRowView: View, Equatable {
                         )
                     )
                 },
-            including: isEditingText ? .none : .all
+            including: allowsContentEditing && !isEditingText ? .all : .none
         )
         .background {
             if selectionChromeRole == .selected {
@@ -430,6 +436,7 @@ struct SubtitleEditorRowView: View, Equatable {
         .modifier(SubtitleEditorRowContextMenuModifier(
             segment: segment,
             isEditingText: isEditingText,
+            isEnabled: allowsContentEditing,
             hasMarker: !markerFramesInSegment.isEmpty,
             onContextAction: onContextAction
         ))
@@ -608,6 +615,7 @@ struct SubtitleEditorRowView: View, Equatable {
     }
 
     func handleTimeTagTap() {
+        guard allowsContentEditing else { return }
         switch SubtitleEditorTapGesturePolicy.timeTagIntent(
             hasActiveEditingSession: hasAnyActiveEditingSession
         ) {
@@ -620,6 +628,10 @@ struct SubtitleEditorRowView: View, Equatable {
     }
 
     func selectRowIfDisplayMode() {
+        guard allowsContentEditing else {
+            onSelectRow(segment.id)
+            return
+        }
         applyTapIntent(
             SubtitleEditorTapGesturePolicy.intent(
                 target: .rowChrome,
@@ -637,6 +649,10 @@ struct SubtitleEditorRowView: View, Equatable {
     }
 
     func handleSubtitleTextTap(count: Int) {
+        guard allowsContentEditing else {
+            onSelectRow(segment.id)
+            return
+        }
         applyTapIntent(
             SubtitleEditorTapGesturePolicy.intent(
                 target: .subtitleText,

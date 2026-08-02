@@ -5,7 +5,7 @@
 > 중복 기록하지 않는다. 문서에 있는 것 = 아직 안 끝난 것.
 >
 > 최종 갱신: 2026-08-03.
-> **설치 후보 = 00.00.17 (18)**.
+> **설치 후보 = 00.00.18 (19)**.
 >
 > Taption Studio는 Taption `01.06.75 (707)`, SHA `6038d2f8b`의 기능을
 > 그대로 가져와 `00.00.00 (1)`부터 다시 시작한다. 앱 표시 이름,
@@ -44,10 +44,10 @@
 > Studio SHA, 빌드, 설치, readback과 직접 물리 관찰은 서로 다른 근거로
 > 판정한다.
 
-> 00.00.17 (18)은 UI-free `TaptionCoreEngine` 공개 계약을 iOS device와
-> simulator XCFramework으로 명시적으로 배포할 수 있게 한다. 앱은 계속
-> local Swift package source를 canonical 경로로 사용하며, binary consumer
-> typecheck·계약 태그·source revision은 별도 배포 검증으로 남는다.
+> 00.00.18 (19)은 자막 목록의 화자 배지를 읽기 전용 overview에서도
+> 독립적인 metadata 선택 경로로 열고, 마커·경고 미리보기 카드가 측정된
+> 텍스트 높이만 사용하도록 한다. 자막 timing·프레임·프로젝트 형식·내보내기
+> 결과는 바꾸지 않으며, 실기기 동작은 아래 물리 판정에서 별도로 확인한다.
 
 ## 🔴 미해결 물리 판정
 

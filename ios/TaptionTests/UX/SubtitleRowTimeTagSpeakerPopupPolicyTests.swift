@@ -162,6 +162,24 @@ struct SubtitleRowTimeTagSpeakerPopupPolicyTests {
         #expect(componentsSource.contains("button.subtitle_row.speaker_option."))
     }
 
+    @Test func speakerBadgeStaysTouchableWhenTheTimelineIsReadOnly() throws {
+        #expect(
+            SubtitleEditorSpeakerBadgeInteractionPolicy.isAvailable(
+                showsSpeakerIcon: true,
+                isGap: false
+            )
+        )
+
+        let panelSource = try sourceFile("Taption/UI/Release/SubtitleEditorPanelView.swift")
+        #expect(panelSource.contains("let allowsSpeakerBadgeInteraction"))
+        #expect(panelSource.contains("allowsEditing || allowsSpeakerBadgeInteraction"))
+        #expect(panelSource.contains("!allowsEditing && !allowsSpeakerBadgeInteraction"))
+
+        let rowSource = try sourceFile("Taption/UI/Release/SubtitleEditorRowView.swift")
+        #expect(rowSource.contains("let allowsContentEditing: Bool"))
+        #expect(rowSource.contains("isEnabled: allowsContentEditing"))
+    }
+
     @Test func softWrappedSingleLineKeepsOneSpeakerBadge() throws {
         let text = String(
             repeating: "A long subtitle without a newline ",

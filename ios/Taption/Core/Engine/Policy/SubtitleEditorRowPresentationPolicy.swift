@@ -318,6 +318,19 @@ nonisolated enum SubtitleEditorMarkerPreviewPopupPolicy {
 
 }
 
+/// The speaker-assignment badge is metadata editing, not timeline retiming.
+/// Keep its availability separate from the triangle-zoom gate so users can
+/// classify a speaker from the subtitle list without enabling text, timing,
+/// marker, or delete controls at overview zoom.
+nonisolated enum SubtitleEditorSpeakerBadgeInteractionPolicy {
+    static func isAvailable(
+        showsSpeakerIcon: Bool,
+        isGap: Bool
+    ) -> Bool {
+        showsSpeakerIcon && !isGap
+    }
+}
+
 /// Owner (07-29) 1-F(2): the subtitle-count readout beside the search glass
 /// grows by two points.
 ///

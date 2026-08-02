@@ -325,6 +325,27 @@ struct SubtitleEditorRowPresentationPolicyTests {
         #expect(SubtitleEditorMarkerPreviewPopupPolicy.outerMargin == 1)
     }
 
+    @Test func speakerBadgeRemainsAvailableWithoutTimelineEditing() {
+        #expect(
+            SubtitleEditorSpeakerBadgeInteractionPolicy.isAvailable(
+                showsSpeakerIcon: true,
+                isGap: false
+            )
+        )
+        #expect(
+            !SubtitleEditorSpeakerBadgeInteractionPolicy.isAvailable(
+                showsSpeakerIcon: false,
+                isGap: false
+            )
+        )
+        #expect(
+            !SubtitleEditorSpeakerBadgeInteractionPolicy.isAvailable(
+                showsSpeakerIcon: true,
+                isGap: true
+            )
+        )
+    }
+
     @Test func markerWarningPreviewUsesMeasuredWrappedHeightBeforeScrolling() {
         // Short content stays at the stable minimum instead of inheriting a
         // fixed row height. A wrapped message grows naturally until the safe

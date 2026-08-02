@@ -177,27 +177,6 @@ def target_for(entry: dict, language_field: str) -> str | None:
     return value
 
 
-def emitted_pairs(entries: list[dict], language_field: str) -> list[tuple[str, str]]:
-    pairs: list[tuple[str, str]] = []
-    positions: dict[str, int] = {}
-    for entry in entries:
-        target = target_for(entry, language_field)
-        if target is None:
-            continue
-        lookup_values = [entry["variable"]]
-        if entry.get("key"):
-            lookup_values.append(entry["key"])
-        if entry.get("emitSource", True):
-            lookup_values.append(entry["source"])
-        for lookup in lookup_values:
-            if lookup in positions:
-                pairs[positions[lookup]] = (lookup, target)
-            else:
-                positions[lookup] = len(pairs)
-                pairs.append((lookup, target))
-    return pairs
-
-
 def render_strings(entries: list[dict], language_field: str) -> str:
     grouped: dict[str, list[dict]] = defaultdict(list)
     for entry in entries:

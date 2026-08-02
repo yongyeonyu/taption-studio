@@ -72,7 +72,7 @@ def summarize_proof_log(path: Path) -> dict[str, Any]:
         for record in records
         if field(record, "event") == "whisper_progressive_review_snapshot"
     ]
-    latest_completed = completed[-1] if completed else None
+    latest_completed = latest_completed_record(records)
     one_line_violation_max = max_value(snapshots + completed, "one_line_violation_count")
 
     completed_fields = dict(latest_completed) if latest_completed else {}

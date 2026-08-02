@@ -17,17 +17,6 @@ skills. Delete an item when it is complete.
   duplicate project state or alter iPad/iPhone layout semantics. Verify dark,
   white and split Canvas appearances and direct touch dismissal/open flows.
 
-### Subtitle preview popup placement restoration — SOURCE COMPLETE
-
-- Restore the selected subtitle's marker/warning widget to the annotated
-  red-box anchor: use the existing panel-relative owner and keep it clear of
-  the source subtitle row/video content. Size its vertical extent from the
-  measured wrapped warning/marker text plus stable Canvas insets, growing and
-  shrinking with line count instead of using a fixed height or clipping text.
-  Keep marker/warning taps, text-width behavior, dismissal, scrolling,
-  edit-mode suppression, theme chrome and accessibility behavior unchanged on
-  iPad and iPhone.
-
 ### Accent-theme warm-neutral hierarchy — SOURCE COMPLETE
 
 - Keep the persisted raw identifiers and current menu order stable, but treat
@@ -343,28 +332,6 @@ kept in the physical closure and P1 sections below.
   request and therefore cannot decide this gate.
 
 ## P1 — source maintenance and release gates
-
-### Conservative redundant/dead function audit
-
-- Audit production Swift and repository-owned build scripts for functions that
-  are provably unused, repeat the same side effect through competing owners, or
-  complete work whose result is never consumed. Start with compiler/index-aware
-  evidence and manually verify every declaration, overload, protocol witness,
-  selector, SwiftUI entry point, callback, reflection/string lookup and call
-  site before deleting or merging code; text-search counts alone are not proof.
-- For each accepted candidate, retain one named owner and one behavior path,
-  preserve public/API and localization contracts, gesture/frame accuracy,
-  logging required for diagnostics, async cancellation, thread/actor isolation,
-  cache ownership, accessibility and error handling. Do not fold paths that
-  differ in lifecycle, observable timing, user-visible state, persistence,
-  undo/save, device handoff or feature-gated behavior merely because their
-  bodies look similar.
-- Keep the change set small and independently verifiable: document each
-  removed or unified symbol with its former call sites and replacement owner in
-  the commit, run its closest focused source/unit proof, and build the smallest
-  affected target. Treat an inconclusive candidate as retained code rather than
-  speculative cleanup; no project format, subtitle timing, export result or UI
-  behavior may change.
 
 ### Current physical candidate
 

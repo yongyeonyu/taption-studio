@@ -1209,6 +1209,11 @@ struct SubtitleEditorPanelView: View {
         for segment: SubtitleSegment,
         forcedSelection: Bool? = nil
     ) -> some View {
+        let allowsSpeakerBadgeInteraction =
+            SubtitleEditorSpeakerBadgeInteractionPolicy.isAvailable(
+                showsSpeakerIcon: showsSpeakerIcon,
+                isGap: segment.isGap
+            )
         let isActive = forcedSelection
             ?? (
                 segment.id == renderedActiveSubtitleID
@@ -1254,6 +1259,7 @@ struct SubtitleEditorPanelView: View {
                 subtitleStyleSettings: subtitleStyleSettings,
                 isPremiumActive: isPremiumActive,
                 showsSpeakerIcon: showsSpeakerIcon,
+                allowsContentEditing: allowsEditing,
                 showsTimeTags: !hidesTimeTags,
                 usesEditModeRowPresentation: usesEditModeRowPresentation,
                 showsHighlightFullTextOverlay:
@@ -1283,10 +1289,10 @@ struct SubtitleEditorPanelView: View {
                 fps: timelineMarkersFPS
             )
             .equatable()
-            .allowsHitTesting(allowsEditing)
-            .accessibilityHidden(!allowsEditing)
+            .allowsHitTesting(allowsEditing || allowsSpeakerBadgeInteraction)
+            .accessibilityHidden(!allowsEditing && !allowsSpeakerBadgeInteraction)
 
-            if !allowsEditing {
+            if !allowsEditing && !allowsSpeakerBadgeInteraction {
                 Rectangle()
                     .fill(Color.clear)
                     .contentShape(Rectangle())

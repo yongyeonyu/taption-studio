@@ -201,7 +201,7 @@ extension SubtitleEditorRowView {
                                     }
                                 )
                                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                                .allowsHitTesting(true)
+                                .allowsHitTesting(allowsContentEditing)
                             }
 
                         }
@@ -250,6 +250,7 @@ extension SubtitleEditorRowView {
                     }
                 )
             }
+            .allowsHitTesting(allowsContentEditing)
             .padding(.trailing, 2)
         }
     }
@@ -606,6 +607,7 @@ extension SubtitleEditorRowView {
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .allowsHitTesting(allowsContentEditing)
         .accessibilityLabel(AppUIStrings.selectSubtitleRowTitle)
         .accessibilityIdentifier("button.subtitle_segment_select.\(displayIndex)")
     }
@@ -1420,13 +1422,14 @@ struct SubtitleEditorRowContextMenuModifier: ViewModifier {
     @Environment(\.appUILocalization) private var appUILocalization
     let segment: SubtitleSegment
     let isEditingText: Bool
+    let isEnabled: Bool
     // Owner P4: when a marker sits inside this segment the context menu also
     // offers a "Delete marker" entry alongside the flag's long-press dialog.
     let hasMarker: Bool
     let onContextAction: (SubtitleSegment, SubtitleEditorRowContextAction) -> Void
 
     func body(content: Content) -> some View {
-        if segment.isGap || isEditingText {
+        if segment.isGap || isEditingText || !isEnabled {
             content
         } else {
             content.contextMenu {

@@ -147,7 +147,9 @@ struct SubtitlePopupOwner0729Tests {
         #expect(preview.contains("maximumPopupWidth"))
         #expect(!preview.contains(".frame(width: SubtitleEditorMarkerPreviewPopupPolicy"))
         #expect(preview.contains(".frame(height: contentViewportHeight"))
-        #expect(preview.contains(".frame(maxHeight: maximumContentHeight"))
+        // The content viewport already applies the safe cap. A second flexible
+        // max-height frame lets ScrollView occupy the full remaining panel.
+        #expect(!preview.contains(".frame(maxHeight: maximumContentHeight"))
         #expect(preview.contains("warningPreviewDimmedBackground"))
         #expect(panel.contains("maximumContentHeight: max("))
         #expect(panel.contains("scrollViewportHeight"))
