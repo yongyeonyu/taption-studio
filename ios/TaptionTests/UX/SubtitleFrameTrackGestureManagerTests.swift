@@ -14,6 +14,7 @@ struct SubtitleFrameTrackGestureManagerTests {
         private(set) var livePackets: [
             SubtitleTimelineLivePresentationPacket
         ] = []
+        var onApplyLive: ((SubtitleTimelineLivePresentationPacket) -> Void)?
 
         func applyCommittedSubtitlePresentation(
             _ packet: SubtitleTimelineCommittedPresentationPacket
@@ -29,6 +30,7 @@ struct SubtitleFrameTrackGestureManagerTests {
         func applyLiveSubtitlePresentation(
             _ packet: SubtitleTimelineLivePresentationPacket
         ) -> SubtitleTimelineLivePresentationReceipt {
+            onApplyLive?(packet)
             livePackets.append(packet)
             phases.append(packet.phase)
             visualKinds.append(packet.visualKind)
@@ -256,6 +258,30 @@ struct SubtitleFrameTrackGestureManagerTests {
         let cancellation = try #require(liveProbe.livePackets.last)
         #expect(manager.liveWholeSegmentMoveReplacementSegmentIDs.isEmpty)
         #expect(cancellation.wholeSegmentMoveReplacementSegmentIDs.isEmpty)
+    }
+
+    @Test func wholeSegmentMovePublishesFallbackSuppressionBeforeRetainedPacket() {
+        let movingID = UUID()
+        let crossedID = UUID()
+        let manager = SubtitleFrameTrackGestureManager()
+        let coordinator = SubtitleTimelineCommittedPresentationCoordinator()
+        let liveProbe = LivePresentationProbe()
+        var replacementIDsSeenByRetainedConsumer: Set<UUID> = []
+        liveProbe.onApplyLive = { _ in
+            replacementIDsSeenByRetainedConsumer =
+                manager.liveWholeSegmentMoveReplacementSegmentIDs
+        }
+        coordinator.register(liveProbe)
+        manager.configureLivePresentationCoordinator(coordinator)
+        manager.activeSegmentMoveDragKey = "\(movingID.uuidString)-center"
+        manager.activeSegmentMoveVisualKind = .segmentReorder
+
+        manager.applyBoundaryPreviewFrameRanges([
+            movingID: SubtitleBoundaryFrameRange(startFrame: 300, endFrame: 400),
+            crossedID: SubtitleBoundaryFrameRange(startFrame: 100, endFrame: 200)
+        ])
+
+        #expect(replacementIDsSeenByRetainedConsumer == [movingID, crossedID])
     }
 
     @Test func preparedMultiSelectionPreviewMatchesBaselineAcrossDenseThirtyMinuteTimeline() {

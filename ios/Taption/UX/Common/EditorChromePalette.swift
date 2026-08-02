@@ -142,6 +142,23 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
 
     static let splitThemes = Self.allCases.filter { $0.appearanceFamily == .split }
 
+    /// The final three light-mode choices stay in their persisted/menu order,
+    /// but form one intentional warm-white ramp.  Do not infer this from raw
+    /// values: settings persistence relies on those identifiers staying put.
+    /// `nil` means the palette keeps its own established surface family.
+    var warmWhiteSurfaceRank: Int? {
+        switch self {
+        case .warmSand:
+            return 1
+        case .lavenderFog:
+            return 2
+        case .amberShieldLight:
+            return 3
+        default:
+            return nil
+        }
+    }
+
     var usesDarkTouchWidgetAppearance: Bool {
         splitArrangement == .lightUpperDarkLower
     }
@@ -209,23 +226,26 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
             )
         case .warmSand:
             return EditorThemeSurfaceDesign(
-                app: 0xFAF6EF, panel: 0xFFFCF7, elevated: 0xFEFDF9,
-                recessed: 0xEFE4D4, toolbar: 0xF6EEE2, topRail: 0xF0E6D8,
-                scroll: 0xFDF9F3, touchWidget: 0xFDF9F3,
+                // Warm-white step 1: nearly neutral, but never pure white.
+                app: 0xFBF9F4, panel: 0xFDFBF6, elevated: 0xFCF9F2,
+                recessed: 0xEFE5D7, toolbar: 0xF7F0E6, topRail: 0xF1E8DB,
+                scroll: 0xFCF9F3, touchWidget: 0xFCF9F3,
                 primaryInk: 0x241A10, secondaryInk: 0x5E4B37, mutedInk: 0x6D5943
             )
         case .lavenderFog:
             return EditorThemeSurfaceDesign(
-                app: 0xF6F3FB, panel: 0xFCFAFF, elevated: 0xFFFDFE,
-                recessed: 0xE9E1F2, toolbar: 0xF0EAF7, topRail: 0xEAE2F3,
-                scroll: 0xFAF7FD, touchWidget: 0xFAF7FD,
+                // Warm-white step 2: retain the violet accent, not a cool
+                // paper surface, so white mode reads as one ordered family.
+                app: 0xF9F4EA, panel: 0xFCF7EE, elevated: 0xFBF5EB,
+                recessed: 0xEDE3D2, toolbar: 0xF4EDDF, topRail: 0xEEE5D7,
+                scroll: 0xFAF5EB, touchWidget: 0xFAF5EB,
                 primaryInk: 0x241532, secondaryInk: 0x594467, mutedInk: 0x6E587A
             )
         case .auroraContrast:
             return EditorThemeSurfaceDesign(
-                app: 0xF1F7F8, panel: 0xF9FCFC, elevated: 0xFCFEFE,
-                recessed: 0xDFEDEE, toolbar: 0xE8F3F4, topRail: 0xE3EFF1,
-                scroll: 0xF8FCFC, touchWidget: 0x10262C,
+                app: 0xF6F4ED, panel: 0xFBF8F0, elevated: 0xFCF9F1,
+                recessed: 0xE6E7DE, toolbar: 0xEEF1E9, topRail: 0xE8EBE2,
+                scroll: 0xF9F7F0, touchWidget: 0x1C2527,
                 primaryInk: 0x102125, secondaryInk: 0x405B61, mutedInk: 0x526A70
             )
         case .monoContrast:
@@ -237,16 +257,16 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
             )
         case .roseSplit:
             return EditorThemeSurfaceDesign(
-                app: 0xF9F4F6, panel: 0xFFFBFC, elevated: 0xFFFDFE,
-                recessed: 0xF1E5EA, toolbar: 0xF6EDF1, topRail: 0xF0E5EA,
-                scroll: 0xFDF8FA, touchWidget: 0x25151D,
+                app: 0xFBF6F1, panel: 0xFDF9F3, elevated: 0xFCF7F1,
+                recessed: 0xF0E6DF, toolbar: 0xF7EFE9, topRail: 0xF1E8E1,
+                scroll: 0xFBF7F1, touchWidget: 0x252023,
                 primaryInk: 0x21161B, secondaryInk: 0x5F4A53, mutedInk: 0x6D5660
             )
         case .sageSplit:
             return EditorThemeSurfaceDesign(
-                app: 0x102019, panel: 0x183026, elevated: 0x244235,
-                recessed: 0x09150F, toolbar: 0x14291F, topRail: 0x0B1812,
-                scroll: 0x183026, touchWidget: 0xF2F8F4,
+                app: 0x1B221E, panel: 0x27312B, elevated: 0x344039,
+                recessed: 0x151A17, toolbar: 0x222A25, topRail: 0x171D19,
+                scroll: 0x27312B, touchWidget: 0xF4F0E6,
                 primaryInk: 0xF1FAF4, secondaryInk: 0xC5DACB, mutedInk: 0x93B09D
             )
         case .sandSplit:
@@ -258,16 +278,18 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
             )
         case .cobaltSplit:
             return EditorThemeSurfaceDesign(
-                app: 0x111936, panel: 0x1B2850, elevated: 0x273866,
-                recessed: 0x0A1025, toolbar: 0x172344, topRail: 0x0C132B,
-                scroll: 0x1B2850, touchWidget: 0xEEF3FF,
+                app: 0x1D2130, panel: 0x2A3043, elevated: 0x384056,
+                recessed: 0x161923, toolbar: 0x252A3B, topRail: 0x181B28,
+                scroll: 0x2A3043, touchWidget: 0xF3EFE5,
                 primaryInk: 0xF4F7FF, secondaryInk: 0xCBD6F2, mutedInk: 0x98A9D0
             )
         case .amberShieldLight:
             return EditorThemeSurfaceDesign(
-                app: 0xF0E6D4, panel: 0xF8EEDC, elevated: 0xF3E5CE,
-                recessed: 0xE2D5BC, toolbar: 0xF2E9D6, topRail: 0xE9DDC6,
-                scroll: 0xF6EAD6, touchWidget: 0xF6EAD6,
+                // Warm-white step 3: the most amber of the white-mode ramp,
+                // while preserving the readable amber-shield ink/accent pair.
+                app: 0xF5ECDD, panel: 0xF9F0E2, elevated: 0xF7EDDC,
+                recessed: 0xE7D9C1, toolbar: 0xF4E9D5, topRail: 0xEBDDCA,
+                scroll: 0xF8EDDA, touchWidget: 0xF8EDDA,
                 primaryInk: 0x211A12, secondaryInk: 0x5F5140, mutedInk: 0x695A47
             )
         case .amberShieldDark:

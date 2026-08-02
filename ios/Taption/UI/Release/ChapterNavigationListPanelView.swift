@@ -12,6 +12,13 @@ struct ChapterNavigationListPanelView: View {
     let entries: [ChapterNavigationEntry]
     let currentIndex: Int?
     let onSelect: (ChapterNavigationEntry) -> Void
+    /// Opens this exact chapter marker in the shared marker memo editor. The
+    /// list intentionally stays mounted underneath it so Cancel returns one
+    /// navigation level at a time instead of skipping straight back to Home.
+    let onEditChapter: (ChapterNavigationEntry) -> Void
+    /// Applies only after this panel's deliberate confirmation dialog. The
+    /// host still owns the marker/document mutation and keeps the list open.
+    let onDeleteChapter: (ChapterNavigationEntry) -> Void
     /// Owner 07-29: the empty state must not be a dead end. This drops a
     /// titled chapter marker at the playhead so the panel immediately shows a
     /// row — the feature demonstrates itself instead of describing itself.
@@ -23,6 +30,7 @@ struct ChapterNavigationListPanelView: View {
 
     @Environment(\.appUILocalization) private var appUILocalization
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    @State private var deleteConfirmationEntry: ChapterNavigationEntry?
 
     var body: some View {
         ZStack {
@@ -148,6 +156,29 @@ struct ChapterNavigationListPanelView: View {
             .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
             .padding(.horizontal, 20)
         }
+        .confirmationDialog(
+            appUILocalization.text(AppUIStrings.segmentContextMenuDeleteMarkerTitle),
+            isPresented: Binding(
+                get: { deleteConfirmationEntry != nil },
+                set: { if !$0 { deleteConfirmationEntry = nil } }
+            ),
+            titleVisibility: .visible
+        ) {
+            Button(
+                appUILocalization.text(AppUIStrings.projectBrowserDeleteTitle),
+                role: .destructive
+            ) {
+                if let entry = deleteConfirmationEntry {
+                    onDeleteChapter(entry)
+                }
+                deleteConfirmationEntry = nil
+            }
+            .accessibilityIdentifier("button.chapter.delete_confirm")
+
+            Button(appUILocalization.text(AppUIStrings.markerMemoCancelTitle), role: .cancel) {
+                deleteConfirmationEntry = nil
+            }
+        }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("panel.chapters")
     }
@@ -155,47 +186,76 @@ struct ChapterNavigationListPanelView: View {
     @ViewBuilder
     private func row(for entry: ChapterNavigationEntry) -> some View {
         let isCurrent = entry.index == currentIndex
-        Button {
-            onSelect(entry)
-        } label: {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text(entry.timestamp)
-                    .font(.system(
-                        size: TaptionTypographyMetrics.timecodeFontSize,
-                        weight: .semibold,
-                        design: .monospaced
-                    ))
-                    .foregroundStyle(
-                        isCurrent
-                            ? editorInterfaceSettings.palette.clipEmphasisAccent
-                            : editorInterfaceSettings.palette.chromeInk(0.62)
-                    )
-                    .frame(minWidth: 62, alignment: .leading)
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Button {
+                onSelect(entry)
+            } label: {
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    Text(entry.timestamp)
+                        .font(.system(
+                            size: TaptionTypographyMetrics.timecodeFontSize,
+                            weight: .semibold,
+                            design: .monospaced
+                        ))
+                        .foregroundStyle(
+                            isCurrent
+                                ? editorInterfaceSettings.palette.clipEmphasisAccent
+                                : editorInterfaceSettings.palette.chromeInk(0.62)
+                        )
+                        .frame(minWidth: 62, alignment: .leading)
 
-                Text(entry.title)
-                    .font(.system(
-                        size: TaptionTypographyMetrics.bodyFontSize,
-                        weight: isCurrent ? .semibold : .regular
-                    ))
-                    .foregroundStyle(editorInterfaceSettings.palette.chromeInk(isCurrent ? 1.0 : 0.88))
-                    .lineLimit(2)
-                    .multilineTextAlignment(.leading)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    Text(entry.title)
+                        .font(.system(
+                            size: TaptionTypographyMetrics.bodyFontSize,
+                            weight: isCurrent ? .semibold : .regular
+                        ))
+                        .foregroundStyle(editorInterfaceSettings.palette.chromeInk(isCurrent ? 1.0 : 0.88))
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .contentShape(Rectangle())
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 9)
+            .buttonStyle(.plain)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                isCurrent
-                    ? editorInterfaceSettings.palette.clipEmphasisAccent.opacity(0.18)
-                    : Color.clear
-            )
-            .contentShape(Rectangle())
+            .accessibilityIdentifier("row.chapter.\(entry.index)")
+            .accessibilityLabel("\(entry.timestamp) \(entry.title)")
+            .accessibilityAddTraits(isCurrent ? [.isButton, .isSelected] : [.isButton])
+
+            HStack(spacing: 4) {
+                Button(appUILocalization.text(AppUIStrings.videoCanvasEditTitle)) {
+                    onEditChapter(entry)
+                }
+                .buttonStyle(.plain)
+                .font(.system(size: TaptionTypographyMetrics.metadataFontSize, weight: .semibold))
+                .foregroundStyle(editorInterfaceSettings.palette.clipEmphasisAccent)
+                .frame(minWidth: 44, minHeight: TaptionControlMetrics.minimumTouchTargetHeight)
+                .taptionSoftControlChrome(
+                    border: editorInterfaceSettings.palette.clipEmphasisAccent.opacity(0.55)
+                )
+                .accessibilityIdentifier("button.chapter.edit.\(entry.index)")
+
+                Button(appUILocalization.text(AppUIStrings.projectBrowserDeleteTitle)) {
+                    deleteConfirmationEntry = entry
+                }
+                .buttonStyle(.plain)
+                .font(.system(size: TaptionTypographyMetrics.metadataFontSize, weight: .semibold))
+                .foregroundStyle(editorInterfaceSettings.palette.destructiveAccent)
+                .frame(minWidth: 50, minHeight: TaptionControlMetrics.minimumTouchTargetHeight)
+                .taptionSoftControlChrome(
+                    border: editorInterfaceSettings.palette.destructiveAccent.opacity(0.55)
+                )
+                .accessibilityIdentifier("button.chapter.delete.\(entry.index)")
+            }
         }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("row.chapter.\(entry.index)")
-        .accessibilityLabel("\(entry.timestamp) \(entry.title)")
-        .accessibilityAddTraits(isCurrent ? [.isButton, .isSelected] : [.isButton])
+        .padding(.horizontal, 10)
+        .padding(.vertical, 9)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            isCurrent
+                ? editorInterfaceSettings.palette.clipEmphasisAccent.opacity(0.18)
+                : Color.clear
+        )
     }
 }
 
@@ -204,6 +264,8 @@ private struct ChapterNavigationListPresentationModifier: ViewModifier {
     let entries: () -> [ChapterNavigationEntry]
     let currentFrame: () -> Int
     let onSelect: (ChapterNavigationEntry) -> Void
+    let onEditChapter: (ChapterNavigationEntry) -> Void
+    let onDeleteChapter: (ChapterNavigationEntry) -> Void
     let onAddChapterAtPlayhead: () -> Void
     let onCopyChapters: () -> Void
 
@@ -220,6 +282,8 @@ private struct ChapterNavigationListPresentationModifier: ViewModifier {
                         frame: currentFrame()
                     ),
                     onSelect: onSelect,
+                    onEditChapter: onEditChapter,
+                    onDeleteChapter: onDeleteChapter,
                     onAddChapterAtPlayhead: onAddChapterAtPlayhead,
                     onCopyChapters: onCopyChapters,
                     onClose: { isPresented = false }
@@ -236,6 +300,8 @@ extension View {
         entries: @escaping () -> [ChapterNavigationEntry],
         currentFrame: @escaping () -> Int,
         onSelect: @escaping (ChapterNavigationEntry) -> Void,
+        onEditChapter: @escaping (ChapterNavigationEntry) -> Void,
+        onDeleteChapter: @escaping (ChapterNavigationEntry) -> Void,
         onAddChapterAtPlayhead: @escaping () -> Void,
         onCopyChapters: @escaping () -> Void
     ) -> some View {
@@ -245,6 +311,8 @@ extension View {
                 entries: entries,
                 currentFrame: currentFrame,
                 onSelect: onSelect,
+                onEditChapter: onEditChapter,
+                onDeleteChapter: onDeleteChapter,
                 onAddChapterAtPlayhead: onAddChapterAtPlayhead,
                 onCopyChapters: onCopyChapters
             )

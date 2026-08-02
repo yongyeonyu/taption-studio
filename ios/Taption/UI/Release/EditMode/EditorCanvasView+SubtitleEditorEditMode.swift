@@ -783,6 +783,17 @@ extension EditorCanvasView {
             selectedID: selectedSubtitleID
         )
         guard exited else { return }
+        // `exitEditing` publishes the logical normal state, but SwiftUI's
+        // reconciliation of that state is asynchronous. Clear every retained
+        // subtitle preview inline as the terminal callback commits so a
+        // cancelled boundary/reorder chrome cannot survive one normal-mode
+        // frame or wait for an unrelated timeline gesture to disappear.
+        let normalPresentationRestore = committedSubtitlePresentationCoordinator
+            .publishLive(
+                phase: .cancelled,
+                frameRanges: [:],
+                selectedSegmentID: selectedSubtitleID
+            )
         timelineNavigationFocusFrame = nil
         timelineSelectionFocusToken = nil
         logEditorInteractionTrace(
@@ -799,6 +810,15 @@ extension EditorCanvasView {
                 "selected_after_dismiss_id": .string(selectedSubtitleID?.uuidString ?? ""),
                 "dismiss_boundary_drag_active_after_clear": .bool(
                     textInputNavigationController.isBoundaryDragKeyboardPreservationActive
+                ),
+                "normal_restore_consumer_count": .int(
+                    normalPresentationRestore.consumerCount
+                ),
+                "normal_restore_applied_consumer_count": .int(
+                    normalPresentationRestore.appliedConsumerCount
+                ),
+                "normal_restore_elapsed_ms": .double(
+                    normalPresentationRestore.elapsedMilliseconds
                 )
             ],
             flush: true

@@ -145,7 +145,8 @@ struct TimelineLandscapeEditingZoomWidgetFrameView: View {
                         iconAccentColor: editorInterfaceSettings.palette.accentAlert,
                         borderAccentColor: editorInterfaceSettings.palette.accentAlert,
                         size: buttonSize,
-                        iconSizeOverride: defaultIconSize
+                        iconSizeOverride: defaultIconSize,
+                        statusText: editorInterfaceSettings.zoomWindowDurationDisplayText
                     ) {
                         updateZoom(viewportWidth: proxy.size.width, tool: "one_frame_scale", forceCenterPlayhead: true) {
                             let totalDuration = context.videoState.duration > 0

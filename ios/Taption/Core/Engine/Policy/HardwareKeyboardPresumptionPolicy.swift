@@ -52,4 +52,21 @@ enum HardwareKeyboardPresumptionPolicy {
         }
         return presumptionAge > lifetime
     }
+
+    /// A GameController connection is not typing evidence.  In particular,
+    /// pointer-only accessories can arrive after an earlier notification-only
+    /// keyboard presumption and leave the old responder configured with an
+    /// empty `inputView`.  Retire that presumption immediately so the next
+    /// editing entry asks UIKit for its normal software keyboard again.
+    ///
+    /// There is intentionally no "confirmed" source today: all production
+    /// keyboard activity is clocked notification evidence, so none of it may
+    /// survive a non-typing input-device connection indefinitely.
+    static func shouldRetireHardwareKeyboardPresumptionForInputDeviceConnection(
+        isHardwareKeyboardConnected: Bool,
+        presumptionSource: HardwareKeyboardPresumptionSource
+    ) -> Bool {
+        isHardwareKeyboardConnected
+            && presumptionSource == .notificationActivity
+    }
 }

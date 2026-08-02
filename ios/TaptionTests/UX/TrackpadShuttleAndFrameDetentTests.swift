@@ -314,9 +314,12 @@ struct TrackpadShuttleAndFrameDetentTests {
         #expect(source.contains("onShuttleEnded()"))
     }
 
-    @Test func mainPlaybackTransportExclusivelyOwnsShuttleGuideOnItsOpenSide() throws {
+    @Test func shuttleGuideStaysOnTransportAndPreciseRulerStaysCenteredOnTouchWidget() throws {
         let shared = try Self.sourceText(
             "Taption/UI/Common/SharedEditorBottomMenuViews.swift"
+        )
+        let trackpad = try Self.sourceText(
+            "Taption/UI/Release/TimelineTrackpadView.swift"
         )
         let touchSurface = try Self.sourceText(
             "Taption/UI/Release/TimelineTrackpadTouchSurface.swift"
@@ -329,14 +332,21 @@ struct TrackpadShuttleAndFrameDetentTests {
         )
 
         #expect(shared.contains("private struct PlaybackShuttleSpeedGuideView"))
-        #expect(shared.contains("let rates: [Double] = isPrecise"))
-        #expect(shared.contains("TrackpadPreciseScrubRatePolicy.rates.map(Double.init)"))
         #expect(shared.contains("TrackpadShuttleGesturePolicy.speedSteps"))
-        #expect(shared.contains("Array(rates.enumerated())"))
-        #expect(shared.contains("if knobModeStore.isShuttling || knobModeStore.isPreciseScrubbing"))
+        #expect(shared.contains("if knobModeStore.isShuttling {"))
+        #expect(!shared.contains("TrackpadPreciseScrubRatePolicy.rates"))
         #expect(shared.contains("activeSpeedGuidePlacement?.alignment"))
-        #expect(shared.contains("return .below"))
         #expect(shared.contains("PlaybackShuttleSpeedGuideView(width: transportIntrinsicWidth)"))
+
+        // MTE-14: vertical x0.1...x1.0 belongs to the held touch widget, not
+        // to either open side of the transport.  The ruler mirrors the exact
+        // detent state and never competes for touch ownership.
+        #expect(trackpad.contains("TimelineTrackpadPreciseScrubRateRulerView(rate: preciseScrubRate)"))
+        #expect(trackpad.contains("if effectivePlayheadMovementMode"))
+        #expect(trackpad.contains(".frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)"))
+        #expect(trackpad.contains("Array(TrackpadPreciseScrubRatePolicy.rates.reversed())"))
+        #expect(trackpad.contains("guide.trackpad.precise_scrub_rate"))
+        #expect(trackpad.contains(".allowsHitTesting(false)"))
         #expect(!touchSurface.contains("TrackpadShuttleGesturePolicy.speedSteps.enumerated()"))
         #expect(pad.contains("shuttleGuidePlacement: isAtTop ? .below : .above"))
         #expect(phone.contains("shuttleGuidePlacement: usesTopPlaybackLane ? .below : .above"))

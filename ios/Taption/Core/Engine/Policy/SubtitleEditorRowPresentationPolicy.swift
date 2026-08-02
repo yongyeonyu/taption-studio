@@ -211,6 +211,10 @@ nonisolated enum SubtitleEditorMarkerPreviewPopupPolicy {
     /// The preview hugs its marker/warning text. This is a safety ceiling for
     /// unusually long localized diagnostics, not a forced card width.
     static let maximumPopupWidth: CGFloat = 320
+    /// The preview's horizontal reference remains the legacy 176pt card.
+    /// Content may grow or wrap within `maximumPopupWidth`, but the card's
+    /// panel-relative placement must not drift when its text changes.
+    static let legacyPlacementReferenceWidth: CGFloat = 176
     static let popupCornerRadius: CGFloat = 4
     /// The subtitle row owns one compact preview. Additional markers remain
     /// available from the row flag's editor instead of duplicating cards.

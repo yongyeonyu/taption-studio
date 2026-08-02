@@ -216,6 +216,60 @@ struct EditorKeyboardSuppressionClockTests {
             presumptionSource: .notificationActivity,
             presumptionAge: lifetime * 100
         ))
+
+        // A pointer-only GameController connection is a stronger reason to
+        // clear the same *presumption* immediately.  This prevents a stale
+        // keyboard activity notification from leaving the active UITextView
+        // configured with its empty hardware-keyboard input view.
+        #expect(
+            HardwareKeyboardPresumptionPolicy
+                .shouldRetireHardwareKeyboardPresumptionForInputDeviceConnection(
+                    isHardwareKeyboardConnected: true,
+                    presumptionSource: .notificationActivity
+                )
+        )
+        #expect(
+            !HardwareKeyboardPresumptionPolicy
+                .shouldRetireHardwareKeyboardPresumptionForInputDeviceConnection(
+                    isHardwareKeyboardConnected: false,
+                    presumptionSource: .notificationActivity
+                )
+        )
+        #expect(
+            !HardwareKeyboardPresumptionPolicy
+                .shouldRetireHardwareKeyboardPresumptionForInputDeviceConnection(
+                    isHardwareKeyboardConnected: true,
+                    presumptionSource: .none
+                )
+        )
+    }
+
+    @Test func connectionCandidateRepairsFocusedResponderBeforeTheNextSwiftUIPass() throws {
+        let source = try sourceFile("Taption/UI/Release/EditorCanvasView+Keyboard.swift")
+        let body = try sourceSlice(
+            source,
+            from: "func recordHardwareKeyboardConnectionCandidate()",
+            to: "func reconcileHardwareKeyboardPresumptionIfExpired("
+        )
+        try expect(
+            "shouldRetireHardwareKeyboardPresumptionForInputDeviceConnection(",
+            before: "restoreSoftwareKeyboardInputViewsAfterNonTypingDeviceConnection()",
+            in: body
+        )
+        #expect(body.contains("hardwareKeyboardPresumptionSource = .none"))
+        #expect(body.contains("notification_presumption_retired"))
+
+        let controller = try sourceFile(
+            "Taption/UX/Release/EditorTextInputNavigationController.swift"
+        )
+        let restoreBody = try sourceSlice(
+            controller,
+            from: "func restoreSoftwareKeyboardInputViewsAfterNonTypingDeviceConnection()",
+            to: "func activeTextDraft("
+        )
+        #expect(restoreBody.contains("!suppressesUnsolicitedSoftwareKeyboardRaise"))
+        #expect(restoreBody.contains("activeTextView?.reloadInputViews()"))
+        #expect(restoreBody.contains("keyboardRetentionTextField?.reloadInputViews()"))
     }
 
     @Test func suppressionStatesAreObservableInDeviceLogs() throws {

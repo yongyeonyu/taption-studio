@@ -116,7 +116,7 @@ struct ChapterMenuDiscoverabilityTests {
         #expect(panel.contains("AppUIStrings.chapterExportCopyTitle"))
 
         let contentView = try sourceText("Taption/ContentView.swift")
-        #expect(contentView.contains("model.copyYouTubeChaptersToClipboard("))
+        #expect(contentView.contains("model.copyChapterNavigationListToClipboard("))
         // The popup path is fully unwired.
         #expect(!contentView.contains("chapterExportSharePresentation"))
         #expect(!contentView.contains("pendingChapterExportShare"))
@@ -147,7 +147,7 @@ struct ChapterMenuDiscoverabilityTests {
             "titlePrefix: appUILocalization.text(AppUIStrings.chapterDefaultTitlePrefix)"
         ))
         #expect(presentation.contains("model.chapterNavigationEntries("))
-        #expect(presentation.contains("model.copyYouTubeChaptersToClipboard("))
+        #expect(presentation.contains("model.copyChapterNavigationListToClipboard("))
 
         // The chapter presentation modifier is outside `mainViewContent`, so
         // the root stack must publish the custom localization environment too.

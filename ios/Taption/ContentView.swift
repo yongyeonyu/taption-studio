@@ -16,6 +16,10 @@ struct ContentView: View {
     @State private var isPhotoVideoPickerPresented = false
     @State private var selectedPhotoVideoItems: [PhotosPickerItem] = []
     @State private var isLumaExportActionSheetPresented = false
+    /// The chapter list is a navigation level. Keep a chapter memo editor as a
+    /// child overlay instead of dismissing the list before editing so Cancel
+    /// reliably returns to that list first.
+    @State private var pendingChapterMarkerMemo: TimelineMarker?
     @State private var adaptivePresentationQualityRevision = 0
     @Environment(\.scenePhase) private var scenePhase
 
@@ -231,18 +235,52 @@ struct ContentView: View {
                     containerHeight: proxy.size.height
                 )
                 ZStack {
-                    Color.black.opacity(0.62)
+                    model.editorInterfaceSettings.palette.overlayScrim
                         .ignoresSafeArea()
                         .onTapGesture { model.dismissProjectBrowser() }
 
                     projectBrowserSheet
                         .frame(width: panelWidth, height: panelHeight)
-                        .shadow(color: Color.black.opacity(0.72), radius: 18, x: 0, y: 10)
                 }
                 .frame(width: proxy.size.width, height: proxy.size.height)
             }
             .transition(.opacity)
             .zIndex(1_000)
+        }
+    }
+
+    /// A chapter row edits the same marker surface used by the editor canvas.
+    /// It deliberately sits above (not in place of) the chapter list so its
+    /// Cancel has exactly one navigation effect: hide this editor and reveal
+    /// the still-present list.
+    @ViewBuilder
+    private var chapterMarkerMemoPopupOverlay: some View {
+        if let marker = pendingChapterMarkerMemo {
+            TimelineMarkerMemoPopupView(
+                marker: marker,
+                fps: model.videoState.normalizedFPS,
+                // This root overlay follows SwiftUI's keyboard-safe container
+                // size. It must not borrow EditorCanvas's editor-only keyboard
+                // state, which would make a chapter cancel mutate that mode.
+                keyboardHeight: 0,
+                onCancel: {
+                    pendingChapterMarkerMemo = nil
+                },
+                onSave: { memo, chapterTitle in
+                    model.updateMarkerMemo(
+                        id: marker.id,
+                        memo: memo,
+                        chapterTitle: chapterTitle
+                    )
+                    pendingChapterMarkerMemo = nil
+                },
+                onDelete: {
+                    model.removeMarker(id: marker.id)
+                    pendingChapterMarkerMemo = nil
+                }
+            )
+            .id(marker.id)
+            .zIndex(1)
         }
     }
 
@@ -502,6 +540,15 @@ struct ContentView: View {
                     },
                     currentFrame: { model.videoState.currentFrame },
                     onSelect: { entry in model.jumpToChapter(entry) },
+                    onEditChapter: { entry in
+                        guard let marker = model.timelineMarkers.marker(withID: entry.id) else {
+                            return
+                        }
+                        pendingChapterMarkerMemo = marker
+                    },
+                    onDeleteChapter: { entry in
+                        model.removeMarker(id: entry.id)
+                    },
                     onAddChapterAtPlayhead: {
                         model.createChapterMarkerAtPlayhead(
                             titlePrefix: appUILocalization.text(AppUIStrings.chapterDefaultTitlePrefix)
@@ -612,6 +659,7 @@ struct ContentView: View {
             .environment(\.locale, Locale(identifier: currentAppLanguage.id))
             .overlay { projectBrowserOverlay }
             .overlay { projectExportPopupOverlay }
+            .overlay { chapterMarkerMemoPopupOverlay }
             .translationTask(appUITranslationConfiguration) { session in
                 await translateMissingAppUIStrings(with: session)
             }

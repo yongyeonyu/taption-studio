@@ -1604,15 +1604,35 @@ extension EditorCanvasView {
     /// proof of a typing keyboard leaves Pencil entry with no software keyboard.
     func recordHardwareKeyboardConnectionCandidate() {
         let _ = logKeyboardLifecycleFunction()
+        let retiredNotificationPresumption =
+            HardwareKeyboardPresumptionPolicy
+                .shouldRetireHardwareKeyboardPresumptionForInputDeviceConnection(
+                    isHardwareKeyboardConnected: isHardwareKeyboardConnected,
+                    presumptionSource: hardwareKeyboardPresumptionSource
+                )
+        if retiredNotificationPresumption {
+            isHardwareKeyboardConnected = false
+            hardwareKeyboardPresumptionSource = .none
+            hardwareKeyboardPresumptionUptime = 0
+            // Publish the post-cache routing state and repair an already
+            // focused UIResponder in this same callback.  Waiting for the next
+            // SwiftUI pass left mouse-only setups with the old zero-size
+            // hardware input view until the user touched the timeline again.
+            textInputNavigationController
+                .restoreSoftwareKeyboardInputViewsAfterNonTypingDeviceConnection()
+        }
         logEditorInteractionTrace(
             action: "hardware_keyboard_activity",
-            phase: "connection_candidate_not_promoted",
+            phase: retiredNotificationPresumption
+                ? "connection_candidate_notification_presumption_retired"
+                : "connection_candidate_not_promoted",
             source: "gc_keyboard_connected",
             fields: [
                 "hardware_keyboard_present": .bool(false),
                 "coalesced_input_device_present": .bool(
                     GCKeyboard.coalesced != nil
                 ),
+                "notification_presumption_retired": .bool(retiredNotificationPresumption),
                 "software_keyboard_routing_preserved": .bool(true)
             ],
             flush: true

@@ -150,6 +150,28 @@ struct EditorKeyboardExitContractSourceTests {
         #expect(deliveryBody.contains("return true"))
     }
 
+    @Test func terminalExitRestoresRetainedSubtitleSurfaceInline() throws {
+        let source = try sourceFile(
+            "Taption/UI/Release/EditMode/EditorCanvasView+SubtitleEditorEditMode.swift"
+        )
+        let body = try sourceSlice(
+            source,
+            from: "private func transitionSubtitleEditingToNormal(",
+            to: "func subtitleEditorWidgetFrame("
+        )
+        let exitIndex = try #require(
+            body.range(of: "editorModeTransitionStore.exitEditing(")?.lowerBound
+        )
+        let restoreIndex = try #require(
+            body.range(of: "committedSubtitlePresentationCoordinator\n            .publishLive(")?.lowerBound
+        )
+        #expect(exitIndex < restoreIndex)
+        #expect(body.contains("phase: .cancelled"))
+        #expect(body.contains("frameRanges: [:]"))
+        #expect(body.contains("normal_restore_applied_consumer_count"))
+        #expect(!body.contains("DispatchQueue.main.async"))
+    }
+
     @Test func subtitleDoubleTapHasNoTerminalExitRoute() throws {
         let timelineGestureSource = try sourceFile(
             "Taption/UI/Release/SegmentTimelineBlockView+Gestures.swift"

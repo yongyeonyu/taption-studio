@@ -163,6 +163,42 @@ struct ChapterNavigationListTests {
         #expect(export.contains("ChapterNavigationList.copyText"))
     }
 
+    @Test func chapterRowsKeepTheListMountedAcrossEditAndDeleteFlows() throws {
+        let panel = try Self.sourceText("Taption/UI/Release/ChapterNavigationListPanelView.swift")
+        #expect(panel.contains("let onEditChapter: (ChapterNavigationEntry) -> Void"))
+        #expect(panel.contains("let onDeleteChapter: (ChapterNavigationEntry) -> Void"))
+        #expect(panel.contains("button.chapter.edit.\\(entry.index)"))
+        #expect(panel.contains("button.chapter.delete.\\(entry.index)"))
+        #expect(panel.contains("deleteConfirmationEntry = entry"))
+        #expect(panel.contains("button.chapter.delete_confirm"))
+        #expect(panel.contains("onDeleteChapter(entry)"))
+
+        let content = try Self.sourceText("Taption/ContentView.swift")
+        #expect(content.contains("onEditChapter: { entry in"))
+        #expect(content.contains("pendingChapterMarkerMemo = marker"))
+        #expect(content.contains("onDeleteChapter: { entry in"))
+        #expect(content.contains("model.removeMarker(id: entry.id)"))
+        #expect(content.contains("private var chapterMarkerMemoPopupOverlay: some View"))
+        #expect(content.contains("TimelineMarkerMemoPopupView("))
+        #expect(content.contains(".overlay { chapterMarkerMemoPopupOverlay }"))
+
+        // Editing is a child level. No cancel path in the child overlay may
+        // directly dismiss the chapter list behind it.
+        let popupStart = try #require(
+            content.range(of: "private var chapterMarkerMemoPopupOverlay: some View {")
+        )
+        let popupEnd = try #require(
+            content.range(
+                of: "private var lumaPromptTitle: String {",
+                range: popupStart.upperBound..<content.endIndex
+            )
+        )
+        let popup = content[popupStart.upperBound..<popupEnd.lowerBound]
+        #expect(popup.contains("onCancel: {"))
+        #expect(popup.contains("pendingChapterMarkerMemo = nil"))
+        #expect(!popup.contains("isChapterNavigationListPresented"))
+    }
+
     @Test func chapterRowSeekReusesTheExistingMarkerJumpPath() throws {
         let source = try Self.sourceText("Taption/UI/Release/ContentViewModel+ChapterExport.swift")
         #expect(source.contains("func jumpToChapter(_ entry: ChapterNavigationEntry)"))

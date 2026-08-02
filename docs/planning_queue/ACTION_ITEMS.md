@@ -6,6 +6,114 @@ skills. Delete an item when it is complete.
 
 ## P0 — owner-observed interaction closure
 
+### Project popup Canvas visual parity — HOLD
+
+- When the user opens the Project popup, render its container, scrim, border,
+  depth, typography, controls and safe-area placement through the existing
+  editor Canvas style and theme palette rather than a separate popup chrome.
+  Preserve project-list, open, save, rename, delete, selection, dismissal,
+  keyboard, accessibility and project-data behavior exactly; do not duplicate
+  project state or alter iPad/iPhone layout semantics. Verify dark, white and
+  split Canvas appearances and direct touch dismissal/open flows against the
+  same presentation owner.
+
+### Subtitle preview popup placement restoration — HOLD
+
+- Restore the selected subtitle's marker/warning preview popup to its previous
+  panel-relative horizontal anchor, before the content-width alignment-guide
+  change. Keep its current vertical selected-row anchor and text-width sizing;
+  only placement reverts. The popup must not cover the source subtitle row or
+  drift with its content width, and marker/warning taps, dismissal, scrolling,
+  edit-mode suppression, theme chrome and accessibility behavior must remain
+  unchanged on iPad and iPhone.
+
+### Accent-theme warm-neutral hierarchy — HOLD
+
+- Keep the persisted raw identifiers and current menu order stable, but treat
+  the final three `EditorAccentTheme` choices as white-mode variants with a
+  clearly ordered three-step warm-white surface ramp (least to most warmth),
+  never pure white. Across every split-theme polarity, replace pure-black
+  surface tokens with deep neutral gray and pure-white surface tokens with the
+  corresponding warm white. Preserve accent hue identity, readable text and
+  control contrast, keyboard/touch-widget appearance routing, selection and
+  waveform colors, and iPad/iPhone theme persistence.
+
+### Timeline marker clip-midline presentation — HOLD
+
+- Render every persisted timeline marker a second time at its exact frame-to-X
+  coordinate on the vertical center line of the clip-segment lane, aligned to
+  the waveform's shared horizontal baseline/parallel rule. This must be a
+  presentation-only counterpart of the existing marker: retain one marker
+  identity with no duplicate document, undo, save or store entry. Keep both
+  presentations synchronized through playback, drag, pinch and zoom across
+  static and retained/GPU fallback surfaces; render above clip backgrounds but
+  below interactive clip/subtitle handles. Preserve current marker hit targets,
+  memo/chapter behavior, colors, accessibility and tiny-segment visibility.
+
+### Chapter-item editing and stepped cancellation — HOLD
+
+- Add localized, accessible Edit and Delete controls to every Chapter-list
+  item. Edit must open that item's chapter-edit screen immediately, without an
+  intermediate selection step; Delete must retain the existing intentional
+  confirmation and exact chapter/marker-data mutation behavior. Treat Chapter
+  list and chapter edit as two explicit navigation levels under one owner: a
+  Cancel from chapter edit closes only that screen and returns to the Chapter
+  list, then the next Cancel closes the list and returns Home. Never let one
+  Cancel skip a level, leak an editor responder or keyboard, or discard the
+  existing unsaved-change policy. Preserve list scroll/selection position,
+  accessibility focus, iPad/iPhone layout, and normal back/dismiss behavior.
+
+### Mouse-only full software-keyboard presentation — HOLD
+
+- Treat a connected pointing device as independent from physical-keyboard
+  capability. Whenever the user enters any editor text field with a mouse (or
+  other pointer) connected but no hardware keyboard present, immediately
+  request and retain the full-size iPad software keyboard; never substitute a
+  compact, floating, docked-minimized or accessory-only keyboard presentation.
+  Keep the existing edit-mode and keyboard-hide transitions, focus/selection,
+  safe-area geometry, theme-derived keyboard appearance and iPad/iPhone text
+  entry behavior intact. A real hardware keyboard may retain its established
+  no-software-keyboard contract, but pointer-only input must not suppress or
+  downgrade software keyboard presentation.
+
+### Auto Caption settings content-width layout — HOLD
+
+- Replace the Auto Caption settings container's narrow fixed width with a
+  content-driven ideal width: measure the localized setting labels, current
+  values and action controls, then add the existing Canvas insets and clamp
+  only to the current safe viewport. On iPad the dialog must expand enough to
+  show ordinary settings text without cramped wrapping, clipping or control
+  overlap; when the safe-width maximum is reached, use stable wrapping and
+  internal scrolling rather than narrowing the text column further. Preserve
+  model/engine selection, values, keyboard and focus behavior, dismissal,
+  accessibility, theme chrome and the appropriate iPhone compact layout.
+
+### Transport jump-interval button label — HOLD
+
+- On the annotated time-navigation control in the right transport widget (the
+  current `<<`/`>>` jump action), show the currently configured jump duration
+  directly on the button in the existing localized time format. The displayed
+  value and the actual seek interval must read from one source of truth and
+  update immediately after a setting change, scene restore or control remount;
+  never leave a stale label. Keep direction/icon affordance, hit target,
+  repeat/press behavior, Canvas styling, accessibility value and compact
+  iPhone layout intact, without changing source FPS, frame quantization or the
+  underlying configured interval.
+
+### Subtitle-reorder canonical-suppression regression — HOLD
+
+- Restore the protected Reorder preview contract for every moving and crossed
+  subtitle: suppress its complete canonical source body, text and all original
+  borders while the session is active, including any blue selection outline.
+  Render exactly one live replacement per affected subtitle with a black fill,
+  solid red outline and fully white text on every wrapped line; gray secondary
+  lines, old-position remnants and blue outlines are forbidden during Reorder.
+  The live replacement remains the only selection presentation until release
+  or Cancel. Cancel must restore the canonical order and its normal chrome in
+  the same callback; release must atomically replace the preview with the
+  committed order. Keep the existing single interaction owner, exact frames,
+  text layout, handles and 240-Hz transient path intact.
+
 ### Marker, timeline and subtitle-editor batch — HOLD
 
 This subsection is the single queue and execution protocol for `MTE-01` through
@@ -77,14 +185,13 @@ and the batch-closure lane below passes; a partial pass does not close it.
 
 #### Trackpad detail and shuttle gestures
 
-14. `MTE-14` — In the long-press detail-search mode, keep horizontal movement
-    frame-exact and use held vertical movement for three rate detents:
-    `0.25`, `0.5`, and `0.7` (up increases, down decreases). Show the active
-    `xN` label beside the red knob and a matching guide below the main playback
-    widget. The knob is square at `0.25`, becomes progressively rounder at
-    `0.5` and `0.7`, and reaches the normal circular endpoint at `1x` after
-    leaving detail mode. Publish visible rate, shape, guide and playhead state on
-    every input sample without creating document/undo/save churn.
+14. `MTE-14` — Enter long-press detail-search at `x1.0` while keeping
+    horizontal movement frame-exact. Center a vertical ruler in the detail-drag
+    touch widget and show `x0.1` through `x1.0`; held vertical movement must
+    select the visibly corresponding rate so the user sees each change while
+    dragging. The entry `x1.0`, active ruler tick, knob label/shape and guide
+    must read from one rate state; replace the former `0.25`/`0.5`/`0.7`
+    detent-only contract without creating document/undo/save churn.
 15. `MTE-15` — In double-tap shuttle mode, make knob shape follow shuttle speed:
     circular at `1x`, progressively more elliptical at intermediate steps, and
     the defined full ellipse at `6x`. The red knob, green counterpart, `xN`

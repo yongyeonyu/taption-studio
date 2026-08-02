@@ -49,7 +49,10 @@ nonisolated enum PlayheadKnobShapePolicy {
         shuttleRate: Double = 0,
         preciseScrubRate: CGFloat = TrackpadPreciseScrubRatePolicy.initialRate
     ) -> PlayheadKnobShape {
-        if isShuttling { return .horizontalEllipse }
+        // Shuttle rate is the single shape input: x1 remains the familiar
+        // circle, then the same value that drives the guide continuously
+        // flattens the grip through the intermediate steps to x6.
+        if isShuttling, abs(shuttleRate) > 1.000_001 { return .horizontalEllipse }
         if isPreciseScrubbing, preciseScrubRate < 0.999 { return .square }
         return .circle
     }

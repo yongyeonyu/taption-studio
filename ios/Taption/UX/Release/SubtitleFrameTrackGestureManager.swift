@@ -446,10 +446,31 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
         lastPublishedOverwriteBoundaryFrames = overwriteBoundaryFrames
         lastPublishedSharpSegmentIDs = sharpSegmentIDs
         lastPublishedDimmedSegmentIDs = dimmedSegmentIDs
+        // Publish the SwiftUI fallback's suppression IDs before delivering the
+        // retained packet.  The coordinator calls consumers synchronously, so
+        // publishing the packet first left one input-frame where a moved or
+        // crossed subtitle could still draw its canonical/blue outline behind
+        // the black/red replacement.  Both surfaces now observe this exact
+        // packet state in the same main-actor callback; retained layers remain
+        // the immediate visible owner, while SwiftUI only suppresses stale
+        // fallback pixels.
+        if rangesChanged || replacementSegmentIDsChanged {
+            var transaction = Transaction(animation: nil)
+            transaction.disablesAnimations = true
+            withTransaction(transaction) {
+                if rangesChanged {
+                    self.boundaryDragPreviewFrameRanges = ranges
+                }
+                if replacementSegmentIDsChanged {
+                    self.liveWholeSegmentMoveReplacementSegmentIDs =
+                        wholeSegmentMoveReplacementSegmentIDs
+                }
+            }
+        }
         // STRICT 240-HZ CONTRACT: publish the vector fill, subtitle text,
-        // arrows and attached diamonds inline before notifying SwiftUI. The
-        // latter is only the interaction-tree follow-up and must never become
-        // the primary visible path again.
+        // arrows and attached diamonds inline before this input callback
+        // returns.  It shares the already-published suppression state above;
+        // no delayed SwiftUI transaction may reveal canonical pixels.
         _ = livePresentationCoordinator?.publishLive(
             phase: .changed,
             visualKind: visualKind,
@@ -463,18 +484,6 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
             wholeSegmentMoveReplacementSegmentIDs:
                 wholeSegmentMoveReplacementSegmentIDs
         )
-        guard rangesChanged || replacementSegmentIDsChanged else { return }
-        var transaction = Transaction(animation: nil)
-        transaction.disablesAnimations = true
-        withTransaction(transaction) {
-            if rangesChanged {
-                self.boundaryDragPreviewFrameRanges = ranges
-            }
-            if replacementSegmentIDsChanged {
-                self.liveWholeSegmentMoveReplacementSegmentIDs =
-                    wholeSegmentMoveReplacementSegmentIDs
-            }
-        }
     }
 
     func applySegmentMoveInsertionCursorFrame(_ frame: Int?) {

@@ -188,7 +188,9 @@ struct WaveformPanelView: View {
                     )
                 let clipSurfaceConfig:
                     TimelineClipSurfaceLayerConfig? = {
-                        guard !spineClips.isEmpty else { return nil }
+                        guard !spineClips.isEmpty || !timelineMarkers.isEmpty else {
+                            return nil
+                        }
                         let traits = UITraitCollection.current
                         return TimelineClipSurfaceLayerConfig(
                             topY: rulerHeight + rulerDividerHeight,
@@ -230,7 +232,22 @@ struct WaveformPanelView: View {
                                 BoundaryHandleInteractionTuning
                                     .arrowVisibleHeight,
                             displayScale: displayScale,
-                            isPlaying: isPlaying
+                            isPlaying: isPlaying,
+                            midlineMarkers: timelineMarkers.map { marker in
+                                TimelineClipSurfaceMidlineMarker(
+                                    id: marker.id,
+                                    frame: FrameClockSync.clampedFrame(
+                                        marker.frame,
+                                        totalFrames: totalFrames
+                                    ),
+                                    color: UIColor(
+                                        editorInterfaceSettings.palette
+                                            .markerFlagAccent(
+                                                for: marker.contentKind
+                                            )
+                                    ).resolvedColor(with: traits)
+                                )
+                            }
                         )
                     }()
                 let waveformGPUSceneConfiguration:

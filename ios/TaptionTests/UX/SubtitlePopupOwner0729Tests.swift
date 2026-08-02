@@ -147,8 +147,10 @@ struct SubtitlePopupOwner0729Tests {
         #expect(preview.contains("warningPreviewDimmedBackground"))
         #expect(panel.contains("maximumContentHeight: max("))
         #expect(panel.contains("scrollViewportHeight"))
-        #expect(panel.contains(".alignmentGuide(.trailing)"))
-        #expect(!panel.contains("SubtitleEditorMarkerPreviewPopupPolicy.popupWidth"))
+        // Text can size itself, but its panel-relative anchor is intentionally
+        // the legacy location instead of moving along with every message.
+        #expect(panel.contains("legacyPlacementReferenceWidth"))
+        #expect(!panel.contains(".alignmentGuide(.trailing)"))
         #expect(panel.contains("y: max(0, topOffset)"))
         #expect(palette.contains("var warningPreviewDimmedBackground"))
         #expect(palette.contains("popupBackground.opacity(0.70)"))

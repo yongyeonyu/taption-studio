@@ -1442,15 +1442,17 @@ struct SubtitleEditorPanelView: View {
                     }
                 }
             )
-            // The popup's trailing alignment guide is deliberately one point
-            // before its leading edge. The panel aligns that guide to its
-            // trailing edge, so a content-sized card still hugs the panel
-            // without relying on a stale fixed popup width.
-            .alignmentGuide(.trailing) { dimensions in
-                dimensions[.leading]
-                    - SubtitleEditorMarkerPreviewPopupPolicy.outerMargin
-            }
-            .offset(y: max(0, topOffset))
+            // Keep the pre-content-sizing horizontal anchor. The earlier
+            // alignment-guide version moved a text-sized card's right edge as
+            // the message changed, which visibly shifted the popup away from
+            // its established location. `legacyPlacementReferenceWidth` is a
+            // placement reference only; the card itself still hugs/wraps its
+            // text up to `maximumPopupWidth`.
+            .offset(
+                x: SubtitleEditorMarkerPreviewPopupPolicy.legacyPlacementReferenceWidth
+                    + SubtitleEditorMarkerPreviewPopupPolicy.outerMargin,
+                y: max(0, topOffset)
+            )
             .allowsHitTesting(true)
             .zIndex(58)
         }

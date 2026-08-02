@@ -167,8 +167,9 @@ import Testing
         #expect(strip.contains(".frame(maxWidth: .infinity, maxHeight: .infinity)"))
         #expect(strip.contains(".clipped()"))
         // A ZStack around the aspect-fill poster is exactly what clipped the
-        // owner's card; it must not come back.
-        #expect(strip.contains("ZStack") == false)
+        // owner's card; it must not come back. Match the view declaration, not
+        // this explanatory comment.
+        #expect(strip.contains("ZStack {") == false)
         // Margins and count come from the metrics, not from loose literals.
         #expect(strip.contains("ProjectCardFilmstripMetrics.horizontalMargin"))
         #expect(strip.contains("ProjectCardFilmstripMetrics.thumbnailCount"))
@@ -200,6 +201,12 @@ import Testing
         #expect(overlay.contains("proxy.size.height * 0.76") == false)
         #expect(overlay.contains("max(360,") == false)
         #expect(overlay.contains(".frame(width: panelWidth, height: panelHeight)"))
+        // The browser is a Canvas-style popup: theme scrim plus the shared
+        // popup chrome supplied by ProjectBrowserView, not a local black
+        // literal/shadow that ignores the active Canvas theme.
+        #expect(overlay.contains("model.editorInterfaceSettings.palette.overlayScrim"))
+        #expect(!overlay.contains("Color.black.opacity(0.62)"))
+        #expect(!overlay.contains(".shadow("))
     }
 
     /// The width chain mirrors `ProjectBrowserView`'s own padding; if the view's

@@ -424,7 +424,8 @@ struct SubtitleSegmentsPanelView: View {
                 accessibilityID: "button.trackpad.one_frame_scale",
                 accessibilityLabel: "Show \(Int(editorInterfaceSettings.zoomWindowDurationSeconds.rounded())) seconds zoom scale",
                 iconAccentColor: editorInterfaceSettings.palette.accentAlert,
-                borderAccentColor: editorInterfaceSettings.palette.accentAlert
+                borderAccentColor: editorInterfaceSettings.palette.accentAlert,
+                statusText: editorInterfaceSettings.zoomWindowDurationDisplayText
             ) {
                 dismissPortraitEditingForTouchpadInput()
                 updateZoom(viewportWidth: viewportWidth, tool: "one_frame_scale", forceCenterPlayhead: true) {

@@ -26,16 +26,33 @@ struct TrackpadShuttleAudioAndKnobShapeTests {
                 == .circle
         )
         #expect(
-            PlayheadKnobShapePolicy.shape(isShuttling: true, isPreciseScrubbing: false)
-                == .horizontalEllipse
+            PlayheadKnobShapePolicy.shape(
+                isShuttling: true,
+                isPreciseScrubbing: false,
+                shuttleRate: 1
+            ) == .circle
         )
         #expect(
-            PlayheadKnobShapePolicy.shape(isShuttling: false, isPreciseScrubbing: true)
-                == .square
+            PlayheadKnobShapePolicy.shape(
+                isShuttling: true,
+                isPreciseScrubbing: false,
+                shuttleRate: 1.5
+            ) == .horizontalEllipse
+        )
+        #expect(
+            PlayheadKnobShapePolicy.shape(
+                isShuttling: false,
+                isPreciseScrubbing: true,
+                preciseScrubRate: 0.1
+            ) == .square
         )
         // Defined priority for the state the gesture layer makes impossible.
         #expect(
-            PlayheadKnobShapePolicy.shape(isShuttling: true, isPreciseScrubbing: true)
+            PlayheadKnobShapePolicy.shape(
+                isShuttling: true,
+                isPreciseScrubbing: true,
+                shuttleRate: 1.5
+            )
                 == .horizontalEllipse
         )
     }
@@ -77,28 +94,31 @@ struct TrackpadShuttleAudioAndKnobShapeTests {
         #expect(PlayheadKnobShapePolicy.noModeShapeOutgrowsTheRestingFootprint)
     }
 
-    @Test func preciseScrubRatesClimbUpwardAndDescendDownwardWithoutLosingFrameExactness() {
-        #expect(TrackpadPreciseScrubRatePolicy.initialRate == 0.25)
-        #expect(TrackpadPreciseScrubRatePolicy.rate(forVerticalTranslation: 0) == 0.25)
+    @Test func preciseScrubRulerStartsAtOneAndDescendsThroughEveryVisibleTenth() {
+        #expect(TrackpadPreciseScrubRatePolicy.initialRate == 1)
+        #expect(TrackpadPreciseScrubRatePolicy.rates == [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1])
+        #expect(TrackpadPreciseScrubRatePolicy.rate(forVerticalTranslation: 0) == 1)
         #expect(
             TrackpadPreciseScrubRatePolicy.rate(
-                forVerticalTranslation: TrackpadPreciseScrubRatePolicy.verticalDetentDistance
+                forVerticalTranslation: -TrackpadPreciseScrubRatePolicy.verticalDetentDistance
+            ) == 0.9
+        )
+        #expect(
+            TrackpadPreciseScrubRatePolicy.rate(
+                forVerticalTranslation: -TrackpadPreciseScrubRatePolicy.verticalDetentDistance * 5
             ) == 0.5
         )
         #expect(
             TrackpadPreciseScrubRatePolicy.rate(
-                forVerticalTranslation: TrackpadPreciseScrubRatePolicy.verticalDetentDistance * 2
-            ) == 0.7
+                forVerticalTranslation: -TrackpadPreciseScrubRatePolicy.verticalDetentDistance * 12
+            ) == 0.1
         )
+        #expect(TrackpadPreciseScrubRatePolicy.rate(forVerticalTranslation: 100) == 1)
+        #expect(TrackpadPreciseScrubRatePolicy.label(for: 1) == "x1.0")
+        #expect(TrackpadPreciseScrubRatePolicy.label(for: 0.1) == "x0.1")
         #expect(
-            TrackpadPreciseScrubRatePolicy.rate(
-                forVerticalTranslation: TrackpadPreciseScrubRatePolicy.verticalDetentDistance * 3
-            ) == 1
-        )
-        #expect(TrackpadPreciseScrubRatePolicy.rate(forVerticalTranslation: -100) == 0.25)
-        #expect(
-            TrackpadPreciseScrubRatePolicy.pointsPerFrame(base: 16, rate: 0.25)
-                == 64
+            TrackpadPreciseScrubRatePolicy.pointsPerFrame(base: 16, rate: 0.1)
+                == 160
         )
         #expect(
             TrackpadPreciseScrubRatePolicy.pointsPerFrame(base: 16, rate: 1)
@@ -125,16 +145,16 @@ struct TrackpadShuttleAudioAndKnobShapeTests {
             PlayheadKnobShapePolicy.shape(
                 isShuttling: false,
                 isPreciseScrubbing: true,
-                preciseScrubRate: 0.25
+                preciseScrubRate: 0.1
             ) == .square
         )
-        #expect(PlayheadKnobShape.square.cornerRadius(preciseScrubRate: 0.25) == 0)
+        #expect(PlayheadKnobShape.square.cornerRadius(preciseScrubRate: 0.1) == 0)
         #expect(
             PlayheadKnobShape.square.cornerRadius(preciseScrubRate: 0.5)
-                > PlayheadKnobShape.square.cornerRadius(preciseScrubRate: 0.25)
+                > PlayheadKnobShape.square.cornerRadius(preciseScrubRate: 0.1)
         )
         #expect(
-            PlayheadKnobShape.square.cornerRadius(preciseScrubRate: 0.7)
+            PlayheadKnobShape.square.cornerRadius(preciseScrubRate: 0.8)
                 > PlayheadKnobShape.square.cornerRadius(preciseScrubRate: 0.5)
         )
         #expect(
@@ -163,9 +183,11 @@ struct TrackpadShuttleAudioAndKnobShapeTests {
         store.setPreciseScrubbing(false)
         #expect(store.knobShape == .circle)
         store.setPreciseScrubbing(true)
-        #expect(store.knobShape == .square)
+        #expect(store.knobShape == .circle)
         #expect(store.preciseScrubRate == TrackpadPreciseScrubRatePolicy.initialRate)
         store.setShuttling(true)
+        #expect(store.knobShape == .circle)
+        store.setShuttleRate(1.5)
         #expect(store.knobShape == .horizontalEllipse)
         store.setShuttling(false)
         store.setPreciseScrubbing(false)
@@ -412,7 +434,7 @@ struct TrackpadShuttleAudioAndKnobShapeTests {
 
         controller.begin(fromFrame: 0, fps: 30, totalFrames: 1_000)
         #expect(store.isShuttling == controller.isActive)
-        #expect(store.knobShape == .horizontalEllipse)
+        #expect(store.knobShape == .circle)
         // Idempotent begin does not desynchronize the flag.
         controller.begin(fromFrame: 0, fps: 30, totalFrames: 1_000)
         #expect(store.isShuttling == controller.isActive)

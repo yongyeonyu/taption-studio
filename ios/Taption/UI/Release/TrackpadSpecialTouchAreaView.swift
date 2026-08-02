@@ -66,6 +66,10 @@ struct SegmentToolButton: View {
     let size: CGFloat
     let iconSizeOverride: CGFloat?
     let fontWeightOverride: Font.Weight?
+    /// Optional live value for a glyph button. The triangle zoom control uses
+    /// this to expose its configured window duration without replacing the
+    /// established icon/hit target.
+    let statusText: String?
     let action: () -> Void
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
@@ -78,6 +82,7 @@ struct SegmentToolButton: View {
         size: CGFloat = 28,
         iconSizeOverride: CGFloat? = nil,
         fontWeightOverride: Font.Weight? = nil,
+        statusText: String? = nil,
         action: @escaping () -> Void
     ) {
         self.systemName = systemName
@@ -88,6 +93,7 @@ struct SegmentToolButton: View {
         self.size = size
         self.iconSizeOverride = iconSizeOverride
         self.fontWeightOverride = fontWeightOverride
+        self.statusText = statusText
         self.action = action
     }
 
@@ -106,8 +112,19 @@ struct SegmentToolButton: View {
 
     var body: some View {
         Button(action: action) {
-            Image(systemName: systemName)
-                .font(.system(size: iconSizeOverride ?? (size * (15.0 / 28.0)), weight: fontWeightOverride ?? .medium))
+            ZStack {
+                Image(systemName: systemName)
+                    .font(.system(size: iconSizeOverride ?? (size * (15.0 / 28.0)), weight: fontWeightOverride ?? .medium))
+                    .offset(y: statusText == nil ? 0 : -size * 0.13)
+
+                if let statusText {
+                    Text(statusText)
+                        .font(.system(size: max(6, size * 0.24), weight: .bold, design: .monospaced))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                        .offset(y: size * 0.25)
+                }
+            }
         }
         .buttonStyle(SegmentToolButtonStyle(
             editorInterfaceSettings: editorInterfaceSettings,
@@ -117,6 +134,7 @@ struct SegmentToolButton: View {
         ))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityLabel)
+        .accessibilityValue(statusText ?? "")
         .accessibilityIdentifier(accessibilityID)
     }
 }

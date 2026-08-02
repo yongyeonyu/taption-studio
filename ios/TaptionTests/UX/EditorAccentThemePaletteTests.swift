@@ -44,6 +44,17 @@ struct EditorAccentThemePaletteTests {
         #expect(EditorAccentTheme.amberShieldDark.appearanceFamily == .dark)
     }
 
+    @Test func finalWhiteModeChoicesKeepOneWarmWhiteHierarchy() {
+        // The raw enum order is persisted.  The visual warm-white hierarchy is
+        // explicitly named instead of being inferred from a color literal, so
+        // a future palette tweak cannot silently reorder the owner-facing menu.
+        #expect(EditorAccentTheme.warmSand.warmWhiteSurfaceRank == 1)
+        #expect(EditorAccentTheme.lavenderFog.warmWhiteSurfaceRank == 2)
+        #expect(EditorAccentTheme.amberShieldLight.warmWhiteSurfaceRank == 3)
+        #expect(EditorAccentTheme.arcticBlue.warmWhiteSurfaceRank == nil)
+        #expect(EditorAccentTheme.amberShieldDark.warmWhiteSurfaceRank == nil)
+    }
+
     @Test func defaultAccentThemeIsBlue() {
         #expect(EditorInterfaceSettings().accentTheme == .blue)
     }

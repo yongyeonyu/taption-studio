@@ -132,17 +132,21 @@ nonisolated enum TrackpadFrameDetentPolicy {
 /// frame-exact; vertical movement only changes the published sensitivity when
 /// the finger crosses a stable detent, never once per touch sample.
 nonisolated enum TrackpadPreciseScrubRatePolicy {
-    static let rates: [CGFloat] = [0.25, 0.5, 0.7, 1]
-    /// A held detailed search opens at the slowest, square-knob rate. Moving
-    /// upward then climbs the published ladder; returning downward descends it.
-    static let initialRate: CGFloat = 0.25
-    static let verticalDetentDistance: CGFloat = 28
+    /// Detail drag exposes the complete visible ruler, not a second sparse
+    /// detent vocabulary. Keep the ladder as exact tenths so its active tick,
+    /// rate label and frame mapping can share one value.
+    static let rates: [CGFloat] = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1]
+    /// A held detailed search starts at real-time (`x1.0`). Dragging down the
+    /// centered ruler selects progressively slower, frame-exact motion; moving
+    /// back upward returns through the same published steps.
+    static let initialRate: CGFloat = 1
+    static let verticalDetentDistance: CGFloat = 24
 
     static func rate(forVerticalTranslation translationY: CGFloat) -> CGFloat {
         guard translationY.isFinite else { return initialRate }
         // `TimelineTrackpadView` supplies anchor.y - current.y, so up is
-        // positive.  Up increases through .25 → .5 → .7 → 1; down decreases
-        // the same captured gesture back toward .25.
+        // positive. The entry tick is the top `x1.0` rate; down walks
+        // x1.0 → x0.9 ... → x0.1 and upward walks the same ruler back.
         let steps = Int((translationY / verticalDetentDistance).rounded(.towardZero))
         let initialIndex = rates.firstIndex(of: initialRate) ?? 0
         let index = max(0, min(rates.count - 1, initialIndex + steps))
@@ -155,19 +159,16 @@ nonisolated enum TrackpadPreciseScrubRatePolicy {
     }
 
     static func label(for rate: CGFloat) -> String {
-        if rate == rate.rounded() {
-            return "x\(Int(rate))"
-        }
-        return String(format: "x%.2g", Double(rate))
+        String(format: "x%.1f", Double(max(rates.first ?? 0.1, min(1, rate))))
     }
 
     static func cornerRadius(for rate: CGFloat, side: CGFloat) -> CGFloat {
         switch rate {
-        case ..<0.375:
+        case ..<0.35:
             return 0
-        case ..<0.6:
+        case ..<0.65:
             return side * 0.18
-        case ..<0.85:
+        case ..<0.95:
             return side * 0.34
         default:
             return side / 2

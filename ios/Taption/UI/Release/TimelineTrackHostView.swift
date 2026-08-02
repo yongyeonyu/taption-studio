@@ -3776,7 +3776,8 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             guard appliedLiveMoveStyle,
                   let backgroundColor = rootLayer.backgroundColor,
                   let previewOutlineColor = livePreviewOutlineLayer.strokeColor,
-                  let foregroundColor = textLayer.foregroundColor else {
+                  let foregroundColor = textLayer.foregroundColor,
+                  allPresentedTextLinesUseLiveMoveStyleForTesting else {
                 return false
             }
             // `systemRed` is a dynamic UIColor. Re-wrapping its resolved
@@ -3791,6 +3792,20 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                 && livePreviewStartBoundaryLayer.isHidden
                 && livePreviewEndBoundaryLayer.isHidden
                 && fixedArrowNodeCount == 0
+        }
+
+        private var allPresentedTextLinesUseLiveMoveStyleForTesting: Bool {
+            let presentedLines = (0...overflowLineLayers.count).map {
+                lineLayer(at: $0)
+            }.filter {
+                !$0.isHidden && $0.string != nil
+            }
+            guard !presentedLines.isEmpty else { return false }
+            return presentedLines.allSatisfy {
+                $0.foregroundColor == UIColor.white.cgColor
+                    && $0.opacity
+                        == SubtitleSegmentVisualContract.sharpSegmentOpacity
+            }
         }
 
         var visibleWidthForTesting: CGFloat {
@@ -4037,16 +4052,26 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             guard let lineTextStyle else { return }
             let bodyContentOpacity = appliedBodyContentOpacity
                 ?? SubtitleSegmentVisualContract.sharpSegmentOpacity
+            // A whole-segment reorder owns every line of its replacement, not
+            // just line zero. Force both foreground and opacity here because
+            // line layers can be lazily grown after the live packet was
+            // received; allowing the normal style to win for a new overflow
+            // line is how gray source text leaked below an otherwise white
+            // moving caption.
+            let resolvedForegroundColor = appliedLiveMoveStyle
+                ? UIColor.white.cgColor
+                : lineTextStyle.foregroundColor
+            let resolvedOpacity: Float = appliedLiveMoveStyle
+                ? SubtitleSegmentVisualContract.sharpSegmentOpacity
+                : bodyContentOpacity
             for index in 0...overflowLineLayers.count {
                 let layer = lineLayer(at: index)
                 layer.font = lineTextStyle.font
                 layer.fontSize = lineTextStyle.fontSize
-                layer.foregroundColor = appliedLiveMoveStyle
-                    ? UIColor.white.cgColor
-                    : lineTextStyle.foregroundColor
+                layer.foregroundColor = resolvedForegroundColor
                 layer.contentsScale = lineTextStyle.contentsScale
                 layer.alignmentMode = lineTextStyle.alignment
-                layer.opacity = bodyContentOpacity
+                layer.opacity = resolvedOpacity
             }
         }
 
@@ -6832,6 +6857,25 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
 /// drag/playback as well as pinch. Fixed-size trim arrows stay in this scene so
 /// their containing-frame selection changes before release; only their touch
 /// targets and the idle delete control remain in the interactive overlay.
+/// A semantic timeline marker rendered at the waveform/clip midline by the
+/// retained clip surface. Keeping this value in the same immutable config as
+/// the clip chrome makes the marker consume the exact same frame projection
+/// during playback, pan and pinch.
+struct TimelineClipSurfaceMidlineMarker: Equatable {
+    let id: String
+    let frame: Int
+    let color: UIColor
+
+    static func == (
+        lhs: TimelineClipSurfaceMidlineMarker,
+        rhs: TimelineClipSurfaceMidlineMarker
+    ) -> Bool {
+        lhs.id == rhs.id
+            && lhs.frame == rhs.frame
+            && lhs.color.isEqual(rhs.color)
+    }
+}
+
 struct TimelineClipSurfaceLayerConfig: Equatable {
     let topY: CGFloat
     let height: CGFloat
@@ -6849,6 +6893,10 @@ struct TimelineClipSurfaceLayerConfig: Equatable {
     let arrowHeight: CGFloat
     let displayScale: CGFloat
     let isPlaying: Bool
+    /// Marker pins are passive chrome. They stay behind clip borders and trim
+    /// controls, but above the waveform so their frame remains visible in the
+    /// same horizontal band as the clip segment center line.
+    let midlineMarkers: [TimelineClipSurfaceMidlineMarker]
 }
 
 struct TimelineClipSurfaceHostView: UIViewRepresentable {
@@ -6927,6 +6975,121 @@ struct TimelineClipSurfaceHostView: UIViewRepresentable {
 @MainActor
 final class TimelineClipSurfaceHostUIView: UIView,
     TimelinePinchGeometrySurfaceParticipant {
+    /// A compact retained marker pin. The root is inserted before clip nodes,
+    /// which deliberately keeps it under clip borders, filename glyphs and
+    /// trim controls while preserving its visibility above the waveform lane.
+    private final class MidlineMarkerNode {
+        let rootLayer = CALayer()
+        private let poleLayer = CAShapeLayer()
+        private let pennantLayer = CAShapeLayer()
+        private var markerID = ""
+        private var configurationGeneration = -1
+        var visibilityGeneration = -1
+
+        init(parentLayer: CALayer) {
+            rootLayer.anchorPoint = .zero
+            rootLayer.masksToBounds = false
+            rootLayer.isHidden = true
+            rootLayer.actions = Self.disabledActions
+            // Clip nodes use `addSublayer`, so inserting this at zero gives
+            // the marker stable behind-clip ordering even as nodes are pooled.
+            parentLayer.insertSublayer(rootLayer, at: 0)
+
+            for layer in [poleLayer, pennantLayer] {
+                layer.anchorPoint = .zero
+                layer.actions = Self.disabledActions
+                layer.setAffineTransform(.identity)
+                rootLayer.addSublayer(layer)
+            }
+            poleLayer.fillColor = nil
+            poleLayer.lineCap = .round
+            poleLayer.lineJoin = .round
+            pennantLayer.lineJoin = .round
+        }
+
+        #if DEBUG
+        var presentedMarkerIDForTesting: String? {
+            rootLayer.isHidden ? nil : markerID
+        }
+
+        var centerForTesting: CGPoint? {
+            guard !rootLayer.isHidden else { return nil }
+            return CGPoint(
+                x: rootLayer.frame.midX,
+                y: rootLayer.frame.midY
+            )
+        }
+
+        var isBehindClipChromeForTesting: Bool {
+            rootLayer.superlayer?.sublayers?.first === rootLayer
+        }
+        #endif
+
+        func apply(
+            marker: TimelineClipSurfaceMidlineMarker,
+            screenX: CGFloat,
+            centerY: CGFloat,
+            displayScale: CGFloat,
+            configurationGeneration: Int
+        ) {
+            let scale = max(1, displayScale)
+            let width: CGFloat = 14
+            let height: CGFloat = 16
+            let physicalLineWidth = 1 / scale
+            markerID = marker.id
+            rootLayer.isHidden = false
+            rootLayer.position = SegmentTimelineStaticFillRectPolicy
+                .pixelAlignedRect(
+                    CGRect(
+                        x: screenX - width / 2,
+                        y: centerY - height / 2,
+                        width: width,
+                        height: height
+                    ),
+                    displayScale: scale
+                ).origin
+            rootLayer.bounds = CGRect(x: 0, y: 0, width: width, height: height)
+
+            guard self.configurationGeneration != configurationGeneration else {
+                return
+            }
+            self.configurationGeneration = configurationGeneration
+            let polePath = CGMutablePath()
+            polePath.move(to: CGPoint(x: 4, y: 0))
+            polePath.addLine(to: CGPoint(x: 4, y: height))
+            poleLayer.path = polePath
+            poleLayer.strokeColor = marker.color.cgColor
+            poleLayer.lineWidth = physicalLineWidth
+            poleLayer.contentsScale = scale
+
+            let pennantPath = CGMutablePath()
+            pennantPath.move(to: CGPoint(x: 4, y: 2))
+            pennantPath.addLine(to: CGPoint(x: 12, y: 5.5))
+            pennantPath.addLine(to: CGPoint(x: 4, y: 9))
+            pennantPath.closeSubpath()
+            pennantLayer.path = pennantPath
+            pennantLayer.fillColor = marker.color.withAlphaComponent(0.9).cgColor
+            pennantLayer.strokeColor = UIColor.black
+                .withAlphaComponent(0.45).cgColor
+            pennantLayer.lineWidth = physicalLineWidth
+            pennantLayer.contentsScale = scale
+        }
+
+        func hide() {
+            rootLayer.isHidden = true
+        }
+
+        private static let disabledActions: [String: CAAction] = [
+            "position": NSNull(),
+            "bounds": NSNull(),
+            "hidden": NSNull(),
+            "path": NSNull(),
+            "strokeColor": NSNull(),
+            "fillColor": NSNull(),
+            "lineWidth": NSNull()
+        ]
+    }
+
     private final class ClipNode {
         let rootLayer = CALayer()
         private let titleLayer = CATextLayer()
@@ -7271,6 +7434,19 @@ final class TimelineClipSurfaceHostUIView: UIView,
     private var reusableNodes: [ClipNode] = []
     private var visibleNodes: [ClipNode] = []
     private var nextVisibleNodes: [ClipNode] = []
+    /// Already sorted on config adoption. Per-frame work performs one binary
+    /// window lookup plus O(visible markers), never scans the full marker list.
+    private var visibilityOrderedMidlineMarkers:
+        [TimelineClipSurfaceMidlineMarker] = []
+    private var markerNodesByID: [String: MidlineMarkerNode] = [:]
+    private var reusableMarkerNodes: [MidlineMarkerNode] = []
+    private var visibleMarkerNodes: [MidlineMarkerNode] = []
+    private var nextVisibleMarkerNodes: [MidlineMarkerNode] = []
+    /// Midline markers are document data, so their identity set can churn
+    /// across project switches.  Keep a small retained pool for the next
+    /// config but detach the rest; otherwise removed marker layers accumulate
+    /// forever beneath the clip surface.
+    private static let maximumReusableMarkerNodeCount = 64
     private var visibilityGeneration = 0
     private var preparedDocumentVersion: UInt64?
     private var isPinchActive = false
@@ -7325,6 +7501,39 @@ final class TimelineClipSurfaceHostUIView: UIView,
     var selectedVisibleClipIDForTesting: String? {
         visibleNodes.compactMap(\.selectedClipIDForTesting).first
     }
+
+    var visibleMidlineMarkerIDsForTesting: Set<String> {
+        Set(visibleMarkerNodes.compactMap(\.presentedMarkerIDForTesting))
+    }
+
+    var trackedMidlineMarkerNodeCountForTesting: Int {
+        markerNodesByID.count
+    }
+
+    var reusableMidlineMarkerNodeCountForTesting: Int {
+        reusableMarkerNodes.count
+    }
+
+    func midlineMarkerCenterForTesting(id: String) -> CGPoint? {
+        markerNodesByID[id]?.centerForTesting
+    }
+
+    var midlineMarkersDrawBehindClipChromeForTesting: Bool {
+        guard !visibleMarkerNodes.isEmpty else { return true }
+        let sublayers = layer.sublayers ?? []
+        let firstClipIndex = sublayers.firstIndex { candidate in
+            visibleNodes.contains { $0.rootLayer === candidate }
+        }
+        guard let firstClipIndex else { return true }
+        return visibleMarkerNodes.allSatisfy { marker in
+            guard let markerIndex = sublayers.firstIndex(
+                where: { $0 === marker.rootLayer }
+            ) else {
+                return false
+            }
+            return markerIndex < firstClipIndex
+        }
+    }
     #endif
 
     override init(frame: CGRect) {
@@ -7350,6 +7559,17 @@ final class TimelineClipSurfaceHostUIView: UIView,
         guard config != self.config else { return }
         self.config = config
         configurationGeneration &+= 1
+        visibilityOrderedMidlineMarkers = config.midlineMarkers.sorted {
+            if $0.frame != $1.frame { return $0.frame < $1.frame }
+            return $0.id < $1.id
+        }
+        recycleRemovedMarkerNodes(
+            keeping: Set(visibilityOrderedMidlineMarkers.map(\.id))
+        )
+        visibleMarkerNodes.reserveCapacity(visibilityOrderedMidlineMarkers.count)
+        nextVisibleMarkerNodes.reserveCapacity(
+            visibilityOrderedMidlineMarkers.count
+        )
         preparedDocumentVersion = nil
         if let lastSnapshot {
             prepareNodesIfNeeded(snapshot: lastSnapshot)
@@ -7545,7 +7765,8 @@ final class TimelineClipSurfaceHostUIView: UIView,
         let beginUptime = CACurrentMediaTime()
         guard let config,
               snapshot.totalFrames > 0,
-              !snapshot.clips.isEmpty else {
+              (!snapshot.clips.isEmpty
+                || !visibilityOrderedMidlineMarkers.isEmpty) else {
             hideAllNodes()
             return
         }
@@ -7579,6 +7800,7 @@ final class TimelineClipSurfaceHostUIView: UIView,
         appliedContentOffsetX = projection.contentOffsetX
         visibilityGeneration &+= 1
         nextVisibleNodes.removeAll(keepingCapacity: true)
+        nextVisibleMarkerNodes.removeAll(keepingCapacity: true)
         var visibleTextCount = 0
         var visibleArrowCount = 0
         var visibleDeleteCount = 0
@@ -7587,6 +7809,30 @@ final class TimelineClipSurfaceHostUIView: UIView,
         if ownsTransaction {
             CATransaction.begin()
             CATransaction.setDisableActions(true)
+        }
+        if let markerRange = visibleMidlineMarkerIndexRange(
+            frameRange: projection.visibleFrameRange
+        ) {
+            let markerCenterY = config.topY + config.height / 2
+            for index in markerRange {
+                let marker = visibilityOrderedMidlineMarkers[index]
+                let markerFrame = FrameClockSync.clampedFrame(
+                    marker.frame,
+                    totalFrames: snapshot.totalFrames
+                )
+                let screenX = projection.contentOffsetX
+                    + projection.transform.contentX(forFrame: markerFrame)
+                let node = markerNode(for: marker.id)
+                node.apply(
+                    marker: marker,
+                    screenX: screenX,
+                    centerY: markerCenterY,
+                    displayScale: config.displayScale,
+                    configurationGeneration: configurationGeneration
+                )
+                node.visibilityGeneration = visibilityGeneration
+                nextVisibleMarkerNodes.append(node)
+            }
         }
         let candidateRange =
             TimelineClipVectorSurfacePlan.visibleClipIndexRange(
@@ -7642,10 +7888,15 @@ final class TimelineClipSurfaceHostUIView: UIView,
         where node.visibilityGeneration != visibilityGeneration {
             node.hide()
         }
+        for node in visibleMarkerNodes
+        where node.visibilityGeneration != visibilityGeneration {
+            node.hide()
+        }
         if ownsTransaction {
             CATransaction.commit()
         }
         swap(&visibleNodes, &nextVisibleNodes)
+        swap(&visibleMarkerNodes, &nextVisibleMarkerNodes)
         visibleNodeCount = visibleNodes.count
         fixedTextNodeCount = visibleTextCount
         fixedArrowNodeCount = visibleArrowCount
@@ -7666,6 +7917,77 @@ final class TimelineClipSurfaceHostUIView: UIView,
             ?? ClipNode(parentLayer: layer)
         nodesByClipID[clipID] = node
         return node
+    }
+
+    private func markerNode(for markerID: String) -> MidlineMarkerNode {
+        if let existing = markerNodesByID[markerID] {
+            return existing
+        }
+        let node = reusableMarkerNodes.popLast()
+            ?? MidlineMarkerNode(parentLayer: layer)
+        markerNodesByID[markerID] = node
+        return node
+    }
+
+    /// Reconcile only when a new configuration arrives, never in the display
+    /// callback.  A recycled node remains attached and hidden for one of the
+    /// next 64 marker IDs; overflow nodes leave the layer tree immediately.
+    private func recycleRemovedMarkerNodes(keeping markerIDs: Set<String>) {
+        let removedMarkerIDs = markerNodesByID.keys.filter {
+            !markerIDs.contains($0)
+        }
+        guard !removedMarkerIDs.isEmpty else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for markerID in removedMarkerIDs {
+            guard let node = markerNodesByID.removeValue(forKey: markerID) else {
+                continue
+            }
+            node.hide()
+            visibleMarkerNodes.removeAll { $0 === node }
+            nextVisibleMarkerNodes.removeAll { $0 === node }
+            if reusableMarkerNodes.count < Self.maximumReusableMarkerNodeCount {
+                reusableMarkerNodes.append(node)
+            } else {
+                node.rootLayer.removeFromSuperlayer()
+            }
+        }
+        CATransaction.commit()
+    }
+
+    /// Marker frames are point instants, so the binary window is simpler than
+    /// clip intersection: first frame at/after the visible lower bound through
+    /// last frame at/before its upper bound.
+    private func visibleMidlineMarkerIndexRange(
+        frameRange: ClosedRange<Int>
+    ) -> ClosedRange<Int>? {
+        guard !visibilityOrderedMidlineMarkers.isEmpty else { return nil }
+        let lowerFrame = min(frameRange.lowerBound, frameRange.upperBound)
+        let upperFrame = max(frameRange.lowerBound, frameRange.upperBound)
+        var low = 0
+        var high = visibilityOrderedMidlineMarkers.count
+        while low < high {
+            let middle = (low + high) / 2
+            if visibilityOrderedMidlineMarkers[middle].frame < lowerFrame {
+                low = middle + 1
+            } else {
+                high = middle
+            }
+        }
+        let startIndex = low
+        low = startIndex
+        high = visibilityOrderedMidlineMarkers.count
+        while low < high {
+            let middle = (low + high) / 2
+            if visibilityOrderedMidlineMarkers[middle].frame <= upperFrame {
+                low = middle + 1
+            } else {
+                high = middle
+            }
+        }
+        let endIndex = low - 1
+        guard startIndex <= endIndex else { return nil }
+        return startIndex...endIndex
     }
 
     private func prepareNodesIfNeeded(snapshot: TimelineSnapshot) {
@@ -7714,11 +8036,16 @@ final class TimelineClipSurfaceHostUIView: UIView,
         for node in visibleNodes {
             node.hide()
         }
+        for node in visibleMarkerNodes {
+            node.hide()
+        }
         if ownsTransaction {
             CATransaction.commit()
         }
         visibleNodes.removeAll(keepingCapacity: true)
         nextVisibleNodes.removeAll(keepingCapacity: true)
+        visibleMarkerNodes.removeAll(keepingCapacity: true)
+        nextVisibleMarkerNodes.removeAll(keepingCapacity: true)
         visibleNodeCount = 0
         fixedTextNodeCount = 0
         fixedArrowNodeCount = 0

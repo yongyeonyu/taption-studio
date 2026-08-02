@@ -1985,6 +1985,51 @@ final class EditorTextInputNavigationController: ObservableObject {
         }
     }
 
+    /// Restores UIKit's normal software-keyboard input view after an input
+    /// device was proven to be only a connection candidate.  This is kept in
+    /// the responder owner rather than deferred to a SwiftUI environment pass:
+    /// a pointer can arrive while the visible subtitle view is already first
+    /// responder, and the user must not need a second tap or drag before the
+    /// full system keyboard is eligible to appear.
+    ///
+    /// An explicit Hide remains authoritative.  Pointer connection is never a
+    /// reason to re-raise a keyboard the user deliberately dismissed.
+    func restoreSoftwareKeyboardInputViewsAfterNonTypingDeviceConnection() {
+        let _ = logKeyboardLifecycleFunction()
+        guard !suppressesUnsolicitedSoftwareKeyboardRaise else {
+            logLifecycle(
+                phase: "software_keyboard_restore_blocked_explicit_hide",
+                flush: true
+            )
+            return
+        }
+
+        let textViewWasFirstResponder = activeTextView?.isFirstResponder == true
+        let retentionFieldWasFirstResponder =
+            keyboardRetentionTextField?.isFirstResponder == true
+
+        activeTextView?.suppressesSoftwareKeyboard = false
+        keyboardRetentionTextField?.suppressesSoftwareKeyboard = false
+
+        // The property observers reload when a suppression bit changes.  An
+        // explicit reload covers the already-normal state too, where the
+        // pending SwiftUI environment transaction has not yet reached UIKit.
+        if textViewWasFirstResponder {
+            activeTextView?.reloadInputViews()
+        }
+        if retentionFieldWasFirstResponder {
+            keyboardRetentionTextField?.reloadInputViews()
+        }
+        logLifecycle(
+            phase: "software_keyboard_input_views_restored_non_typing_device",
+            fields: [
+                "active_text_view_was_first_responder": .bool(textViewWasFirstResponder),
+                "retention_text_field_was_first_responder": .bool(retentionFieldWasFirstResponder)
+            ],
+            flush: true
+        )
+    }
+
     func hadRecentKeyboardPreservingTouch(
         for segmentID: UUID,
         maximumAge: TimeInterval = 0.35

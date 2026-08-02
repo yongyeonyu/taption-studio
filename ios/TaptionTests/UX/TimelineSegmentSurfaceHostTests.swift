@@ -431,6 +431,12 @@ struct TimelineSegmentSurfaceHostTests {
     }
 
     private var clipConfig: TimelineClipSurfaceLayerConfig {
+        clipConfig(midlineMarkers: [])
+    }
+
+    private func clipConfig(
+        midlineMarkers: [TimelineClipSurfaceMidlineMarker]
+    ) -> TimelineClipSurfaceLayerConfig {
         TimelineClipSurfaceLayerConfig(
             topY: 10,
             height: 64,
@@ -447,7 +453,8 @@ struct TimelineSegmentSurfaceHostTests {
             arrowWidth: 36,
             arrowHeight: 24,
             displayScale: 2,
-            isPlaying: false
+            isPlaying: false,
+            midlineMarkers: midlineMarkers
         )
     }
 
@@ -1081,7 +1088,7 @@ struct TimelineSegmentSurfaceHostTests {
                     startFrame: 350,
                     endFrame: 500,
                     isGap: false,
-                    text: "First crossed"
+                    text: "First crossed\nmust stay white\non every line"
                 ),
                 .init(
                     id: secondCrossedID,
@@ -1859,6 +1866,73 @@ struct TimelineSegmentSurfaceHostTests {
         #expect(host.fixedTextNodeCount == 1)
         #expect(host.fixedArrowNodeCount == 2)
         #expect(host.fixedDeleteNodeCount == 0)
+    }
+
+    @Test func clipMidlineMarkersFollowSharedProjectionBehindClipChrome() {
+        let marker = TimelineClipSurfaceMidlineMarker(
+            id: "marker-midline",
+            frame: 300,
+            color: .systemYellow
+        )
+        let host = TimelineClipSurfaceHostUIView(
+            frame: CGRect(x: 0, y: 0, width: 400, height: 100)
+        )
+        host.configure(clipConfig(midlineMarkers: [marker]))
+        host.applyFrame(snapshot: clipSnapshot, frameInput: pausedFrameInput)
+
+        #expect(host.visibleMidlineMarkerIDsForTesting == Set([marker.id]))
+        let initialCenter = host.midlineMarkerCenterForTesting(id: marker.id)
+        #expect(abs((initialCenter?.x ?? .nan) - 300) < 0.001)
+        #expect(abs((initialCenter?.y ?? .nan) - 42) < 0.001)
+        #expect(host.midlineMarkersDrawBehindClipChromeForTesting)
+
+        host.applyFrame(
+            snapshot: clipSnapshot,
+            frameInput: TimelineFrameInput(
+                playheadTime: 1,
+                playheadFrame: 500,
+                contentOffsetX: -100,
+                contentWidth: 1_000,
+                viewportWidth: 400,
+                isPlaying: false
+            )
+        )
+        let pannedCenter = host.midlineMarkerCenterForTesting(id: marker.id)
+        #expect(abs((pannedCenter?.x ?? .nan) - 200) < 0.001)
+        #expect(abs((pannedCenter?.y ?? .nan) - 42) < 0.001)
+        #expect(host.midlineMarkersDrawBehindClipChromeForTesting)
+    }
+
+    @Test func removedClipMidlineMarkersRecycleWithoutRetainingProjectLayers() {
+        let original = TimelineClipSurfaceMidlineMarker(
+            id: "removed-marker",
+            frame: 300,
+            color: .systemYellow
+        )
+        let replacement = TimelineClipSurfaceMidlineMarker(
+            id: "replacement-marker",
+            frame: 350,
+            color: .systemPink
+        )
+        let host = TimelineClipSurfaceHostUIView(
+            frame: CGRect(x: 0, y: 0, width: 400, height: 100)
+        )
+        host.configure(clipConfig(midlineMarkers: [original]))
+        host.applyFrame(snapshot: clipSnapshot, frameInput: pausedFrameInput)
+        #expect(host.trackedMidlineMarkerNodeCountForTesting == 1)
+        #expect(host.reusableMidlineMarkerNodeCountForTesting == 0)
+
+        host.configure(clipConfig(midlineMarkers: []))
+        #expect(host.visibleMidlineMarkerIDsForTesting.isEmpty)
+        #expect(host.midlineMarkerCenterForTesting(id: original.id) == nil)
+        #expect(host.trackedMidlineMarkerNodeCountForTesting == 0)
+        #expect(host.reusableMidlineMarkerNodeCountForTesting == 1)
+
+        host.configure(clipConfig(midlineMarkers: [replacement]))
+        host.applyFrame(snapshot: clipSnapshot, frameInput: pausedFrameInput)
+        #expect(host.visibleMidlineMarkerIDsForTesting == Set([replacement.id]))
+        #expect(host.trackedMidlineMarkerNodeCountForTesting == 1)
+        #expect(host.reusableMidlineMarkerNodeCountForTesting == 0)
     }
 
     @Test func clipArrowsTransferOnLiveFrameBeforeSnapshotSelectionCommits() {

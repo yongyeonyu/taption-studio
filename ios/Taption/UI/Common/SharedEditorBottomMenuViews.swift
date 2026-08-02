@@ -450,26 +450,24 @@ struct STTRecognitionPopupView: View {
                 .ignoresSafeArea()
                 .onTapGesture(perform: onDismiss)
 
-            VStack(alignment: .leading, spacing: 12) {
-                header
-                // Owner 2026-07-29: ONE model list. The tap order assigns the
-                // lanes (first pick = STT1, second pick = STT2), so the separate
-                // "STT2 Turbo Whisper Model" group and the duplicated Auto
-                // Caption section title are gone.
-                sectionTitle("Recognition Model")
-                modelRows
-                if showsSTT2CandidateControls {
-                    stt2Controls
+            GeometryReader { proxy in
+                ScrollView(.vertical, showsIndicators: true) {
+                    popupContent
                 }
-                sectionTitle(AppUIStrings.sttSubtitleTimingSectionTitle)
-                subtitleTimingControls
-                statusPanel
-                recognitionControls
+                .padding(horizontalSizeClass == .compact ? 14 : 18)
+                .frame(
+                    width: STTRecognitionPopupLayoutPolicy.idealWidth(
+                        availableWidth: proxy.size.width,
+                        isCompact: horizontalSizeClass == .compact,
+                        measuredTexts: popupMeasuredTexts
+                    ),
+                    alignment: .topLeading
+                )
+                .frame(maxHeight: max(1, proxy.size.height - 36), alignment: .topLeading)
+                .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
+                .padding(.horizontal, 18)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
             }
-            .padding(horizontalSizeClass == .compact ? 14 : 18)
-            .frame(width: popupWidth, alignment: .topLeading)
-            .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
-            .padding(.horizontal, 18)
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("popup.stt_recognition")
@@ -494,6 +492,25 @@ struct STTRecognitionPopupView: View {
                     ? .cancel(Text(appUILocalization.text("Close")))
                     : .cancel()
             )
+        }
+    }
+
+    private var popupContent: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            header
+            // Owner 2026-07-29: ONE model list. The tap order assigns the
+            // lanes (first pick = STT1, second pick = STT2), so the separate
+            // "STT2 Turbo Whisper Model" group and the duplicated Auto
+            // Caption section title are gone.
+            sectionTitle("Recognition Model")
+            modelRows
+            if showsSTT2CandidateControls {
+                stt2Controls
+            }
+            sectionTitle(AppUIStrings.sttSubtitleTimingSectionTitle)
+            subtitleTimingControls
+            statusPanel
+            recognitionControls
         }
     }
 
@@ -806,8 +823,74 @@ struct STTRecognitionPopupView: View {
         }
     }
 
-    private var popupWidth: CGFloat {
-        horizontalSizeClass == .compact ? 336 : 420
+    /// Text candidates cover every changing/localized row value. The policy
+    /// measures those once per SwiftUI body evaluation, outside all input
+    /// callbacks, and clamps to the current safe viewport.
+    private var popupMeasuredTexts: [String] {
+        [
+            appUILocalization.text(key: "menu.stt", source: AppUIStrings.sttMenuTitle),
+            appUILocalization.text(selectedModelStatusText),
+            appUILocalization.text("Recognition Model"),
+            appUILocalization.text(AppUIStrings.sttSubtitleTimingSectionTitle),
+            appUILocalization.text(state.detailText),
+            appUILocalization.text(AppUIStrings.sttAlignCutsAndGapsTitle),
+            appUILocalization.text("Full STT2 Comparison"),
+            appUILocalization.text("Start"),
+            appUILocalization.text("Stop")
+        ]
+            + WhisperRecognitionModelCatalog.unifiedDescriptors.flatMap { descriptor in
+                [
+                    descriptor.displayName,
+                    modelRowSubtitle(for: descriptor),
+                    modelRowTrailingText(for: descriptor) ?? ""
+                ]
+            }
+    }
+}
+
+/// Measures the Auto Caption sheet from the content it actually presents.
+/// The iPad has enough room for a model row's title, metadata and actions on
+/// one line; iPhone preserves its compact width. Long localized text is capped
+/// at the safe viewport and uses the sheet's internal vertical scroll rather
+/// than expanding beyond the dismissal scrim.
+nonisolated enum STTRecognitionPopupLayoutPolicy {
+    static let safeHorizontalInset: CGFloat = 18
+    static let compactPreferredWidth: CGFloat = 336
+    static let regularMinimumWidth: CGFloat = 520
+    static let regularMaximumWidth: CGFloat = 720
+    static let horizontalContentInset: CGFloat = 36
+    /// Selection badge plus the download/update/delete command group in a
+    /// unified model row. This is layout chrome, not a duplicated text guess.
+    static let unifiedModelRowAccessoryWidth: CGFloat = 188
+
+    static func idealWidth(
+        availableWidth: CGFloat,
+        isCompact: Bool,
+        measuredTexts: [String]
+    ) -> CGFloat {
+        let safeWidth = max(1, availableWidth - safeHorizontalInset * 2)
+        guard !isCompact else {
+            return min(safeWidth, compactPreferredWidth)
+        }
+        let widestText = measuredTexts.reduce(CGFloat.zero) { current, text in
+            max(current, measuredWidth(of: text))
+        }
+        let contentDrivenWidth = widestText
+            + unifiedModelRowAccessoryWidth
+            + horizontalContentInset
+        return min(
+            safeWidth,
+            min(regularMaximumWidth, max(regularMinimumWidth, contentDrivenWidth))
+        )
+    }
+
+    private static func measuredWidth(of text: String) -> CGFloat {
+        guard !text.isEmpty else { return 0 }
+        let font = UIFont.systemFont(
+            ofSize: TaptionTypographyMetrics.bodyFontSize,
+            weight: .semibold
+        )
+        return ceil((text as NSString).size(withAttributes: [.font: font]).width)
     }
 }
 
@@ -1181,25 +1264,18 @@ nonisolated enum PlaybackShuttleGuideLayoutPolicy {
     }
 }
 
-/// The main playback transport is the single visual owner of both the
-/// double-tap shuttle and held precise-scrub detents. It observes only the
-/// step-level publication channel, so it never joins the display-link/frame-
-/// advance path.
+/// The main playback transport owns the double-tap shuttle guide. The held
+/// precise-scrub ruler belongs in the touch widget itself, so its vertical
+/// axis stays under the finger instead of competing with this transport.
 private struct PlaybackShuttleSpeedGuideView: View {
     let width: CGFloat
     @ObservedObject private var knobModeStore = TimelinePlayheadKnobModeStore.shared
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
     var body: some View {
-        if knobModeStore.isShuttling || knobModeStore.isPreciseScrubbing {
-            let isPrecise = knobModeStore.isPreciseScrubbing
-                && !knobModeStore.isShuttling
-            let activeMagnitude = isPrecise
-                ? Double(knobModeStore.preciseScrubRate)
-                : abs(knobModeStore.shuttleRate)
-            let rates: [Double] = isPrecise
-                ? TrackpadPreciseScrubRatePolicy.rates.map(Double.init)
-                : TrackpadShuttleGesturePolicy.speedSteps
+        if knobModeStore.isShuttling {
+            let activeMagnitude = abs(knobModeStore.shuttleRate)
+            let rates = TrackpadShuttleGesturePolicy.speedSteps
             let axisY = PlaybackShuttleGuideLayoutPolicy.guideHeight / 2
             ZStack {
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
@@ -1264,9 +1340,7 @@ private struct PlaybackShuttleSpeedGuideView: View {
             // shipping a second, hard-coded English label.
             .accessibilityHidden(true)
             .accessibilityIdentifier(
-                isPrecise
-                    ? "guide.video.precise_scrub_speed"
-                    : "guide.video.shuttle_speed"
+                "guide.video.shuttle_speed"
             )
         }
     }
@@ -1536,13 +1610,11 @@ struct FooterVideoTransportControlsView: View {
         )
     }
 
-    /// A held detailed search is always read below the main playback widget.
-    /// Shuttle placement retains the established top/bottom collision policy.
+    /// Precise search has its own centered vertical ruler in the touch widget.
+    /// The transport retains only the double-tap shuttle guide, on its existing
+    /// collision-safe side.
     private var activeSpeedGuidePlacement: PlaybackShuttleGuidePlacement? {
-        guard shuttleGuidePlacement != nil else { return nil }
-        if knobModeStore.isPreciseScrubbing && !knobModeStore.isShuttling {
-            return .below
-        }
+        guard knobModeStore.isShuttling else { return nil }
         return shuttleGuidePlacement
     }
 

@@ -51,7 +51,7 @@ struct TimelineTrackpadView: View {
     @State private var lastNotifiedFocusCommandFrame: Int?
     @State private var panGlobalCanvasAnchor: (frame: Int, x: CGFloat)?
     @State private var playheadDetailDragAnchor: (frame: Int, x: CGFloat, y: CGFloat)?
-    @State private var preciseScrubRate: CGFloat = 1
+    @State private var preciseScrubRate: CGFloat = TrackpadPreciseScrubRatePolicy.initialRate
     @State private var trackpadPinchAnchor: (projectFrame: Int, baseScale: Double)?
     @State private var playheadDragFrameJitterFilter = PlayheadDragFrameJitterFilter.immediateResponse()
     @State private var automationTwoFingerSliceReplayToken = 0
@@ -238,6 +238,25 @@ struct TimelineTrackpadView: View {
                     automationTwoFingerSliceReplayToken: automationTwoFingerSliceReplayToken
                 )
                 .allowsHitTesting(interactionState.allowsTrackpadGestures)
+
+                // MTE-14: this is the detail-drag's visual owner. It lives in
+                // the touch widget (not under the playback transport), stays
+                // centered in the same surface the finger moves through, and
+                // reads the exact detent state used for frame mapping.
+                if effectivePlayheadMovementMode {
+                    TimelineTrackpadPreciseScrubRateRulerView(rate: preciseScrubRate)
+                        .frame(
+                            width: TimelineTrackpadPreciseScrubRateRulerView.width,
+                            height: min(
+                                TimelineTrackpadPreciseScrubRateRulerView.maximumHeight,
+                                max(1, proxy.size.height - 24)
+                            )
+                        )
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                        .zIndex(1)
+                }
             }
             .onAppear {
                 logTrackpadSurfaceState(
@@ -322,7 +341,7 @@ struct TimelineTrackpadView: View {
                 lastNotifiedFocusCommandFrame = nil
                 panGlobalCanvasAnchor = nil
                 playheadDetailDragAnchor = nil
-                preciseScrubRate = 1
+                preciseScrubRate = TrackpadPreciseScrubRatePolicy.initialRate
                 playheadDragFrameJitterFilter.reset()
                 onTwoFingerSliceVisualOffsetChanged(0)
                 onPlayheadMovementModeChanged(false)
@@ -763,8 +782,10 @@ struct TimelineTrackpadView: View {
         if finished {
             frameDetentEmitter.end()
             playheadDetailDragAnchor = nil
-            preciseScrubRate = 1
-            TimelinePlayheadKnobModeStore.shared.setPreciseScrubRate(1)
+            preciseScrubRate = TrackpadPreciseScrubRatePolicy.initialRate
+            TimelinePlayheadKnobModeStore.shared.setPreciseScrubRate(
+                TrackpadPreciseScrubRatePolicy.initialRate
+            )
         }
     }
 
@@ -920,5 +941,79 @@ private struct TimelineTrackpadDotPatternView: View {
             }
             .allowsHitTesting(false)
         }
+    }
+}
+
+/// Centered, retained-detail ruler for a held trackpad search. It deliberately
+/// has no gesture of its own: the touch surface remains the only input owner,
+/// while this view mirrors the published detent rate at most once per step.
+private struct TimelineTrackpadPreciseScrubRateRulerView: View {
+    static let width: CGFloat = 58
+    static let maximumHeight: CGFloat = 228
+    private static let verticalInset: CGFloat = 12
+
+    let rate: CGFloat
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+
+    var body: some View {
+        GeometryReader { proxy in
+            let rates = Array(TrackpadPreciseScrubRatePolicy.rates.reversed())
+            let axisX = proxy.size.width * 0.42
+            let startY = Self.verticalInset
+            let endY = max(startY, proxy.size.height - Self.verticalInset)
+
+            ZStack {
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .fill(editorInterfaceSettings.palette.controlIslandBackground.opacity(0.93))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 9, style: .continuous)
+                            .stroke(
+                                editorInterfaceSettings.palette.controlIslandDivider.opacity(0.7),
+                                lineWidth: 1
+                            )
+                    )
+
+                Path { path in
+                    path.move(to: CGPoint(x: axisX, y: startY))
+                    path.addLine(to: CGPoint(x: axisX, y: endY))
+                }
+                .stroke(editorInterfaceSettings.palette.primaryText.opacity(0.7), lineWidth: 1)
+
+                ForEach(Array(rates.enumerated()), id: \.offset) { index, candidate in
+                    let y = Self.tickY(
+                        index: index,
+                        tickCount: rates.count,
+                        startY: startY,
+                        endY: endY
+                    )
+                    let isActive = abs(candidate - rate) < 0.001
+                    let color = isActive
+                        ? editorInterfaceSettings.palette.accentPrimary
+                        : editorInterfaceSettings.palette.primaryText.opacity(0.84)
+
+                    Rectangle()
+                        .fill(color)
+                        .frame(width: isActive ? 13 : 8, height: isActive ? 2 : 1)
+                        .position(x: axisX, y: y)
+
+                    Text(TrackpadPreciseScrubRatePolicy.label(for: candidate))
+                        .font(.system(size: 9, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(color)
+                        .frame(width: 30, height: 12, alignment: .leading)
+                        .position(x: proxy.size.width - 17, y: y)
+                }
+            }
+        }
+        .accessibilityIdentifier("guide.trackpad.precise_scrub_rate")
+    }
+
+    private static func tickY(
+        index: Int,
+        tickCount: Int,
+        startY: CGFloat,
+        endY: CGFloat
+    ) -> CGFloat {
+        guard tickCount > 1 else { return (startY + endY) / 2 }
+        return startY + CGFloat(index) * (endY - startY) / CGFloat(tickCount - 1)
     }
 }
