@@ -243,6 +243,53 @@ struct TimelineTrackpadGesturePolicyTests {
         )
     }
 
+    @Test func realCoalescedSamplesAreConsumedInTimestampOrder() {
+        let samples = [
+            TimelineTrackpadMeasuredTouchSample(
+                timestamp: 3,
+                location: CGPoint(x: 30, y: 0)
+            ),
+            TimelineTrackpadMeasuredTouchSample(
+                timestamp: 1,
+                location: CGPoint(x: 10, y: 0)
+            ),
+            TimelineTrackpadMeasuredTouchSample(
+                timestamp: 2,
+                location: CGPoint(x: 20, y: 0)
+            ),
+            TimelineTrackpadMeasuredTouchSample(
+                timestamp: 2,
+                location: CGPoint(x: 21, y: 0)
+            )
+        ]
+
+        #expect(
+            TimelineTrackpadMeasuredTouchPolicy.chronological(samples).map(\.location) == [
+                CGPoint(x: 10, y: 0),
+                CGPoint(x: 20, y: 0),
+                CGPoint(x: 21, y: 0),
+                CGPoint(x: 30, y: 0)
+            ]
+        )
+    }
+
+    @Test func predictedSamplesStayOutsideTheMeasuredSequence() {
+        let measured = TimelineTrackpadMeasuredTouchPolicy.chronological([
+            TimelineTrackpadMeasuredTouchSample(
+                timestamp: 1,
+                location: CGPoint(x: 10, y: 20)
+            )
+        ])
+        let preview = TimelineTrackpadPredictedTouchPolicy.previewPoint(
+            actual: measured[0].location,
+            coalesced: nil,
+            predicted: CGPoint(x: 15, y: 25)
+        )
+
+        #expect(measured.map(\.location) == [CGPoint(x: 10, y: 20)])
+        #expect(preview == CGPoint(x: 15, y: 25))
+    }
+
     private static func doubleValue(_ value: AutomationLogValue?) -> Double? {
         guard case .double(let number) = value else { return nil }
         return number

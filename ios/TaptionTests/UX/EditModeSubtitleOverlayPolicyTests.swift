@@ -251,25 +251,4 @@ struct EditModeSubtitleOverlayPolicyTests {
         )
     }
 
-    // MARK: - Spec 4: caret surface routing
-
-    @Test func landscapeEditingRoutesEveryEditEntryToTheTimelineSegment() {
-        #expect(
-            EditModeTextEditingSurfaceRoutePolicy.routesToTimelineSegment(
-                source: EditModeTextEditingSurfaceRoutePolicy.landscapeEditingPencilSource
-            )
-        )
-        #expect(
-            EditModeTextEditingSurfaceRoutePolicy.routesToTimelineSegment(
-                source: EditModeTextEditingSurfaceRoutePolicy.keyboardF2Source
-            )
-        )
-        // Surfaces that still own a subtitle editor panel keep their old
-        // destination.
-        #expect(
-            EditModeTextEditingSurfaceRoutePolicy.routesToTimelineSegment(
-                source: "transport_pencil"
-            ) == false
-        )
-    }
 }

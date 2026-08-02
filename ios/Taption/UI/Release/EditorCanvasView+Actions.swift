@@ -1097,7 +1097,9 @@ extension EditorCanvasView {
         cancelVoiceInputPanels()
         onSelectSubtitle(segmentID)
         timelineSelectionFocusToken = nil
-        editorMode = .normal(selectedID: segmentID)
+        if !editorMode.isEditing {
+            editorModeTransitionStore.updateNormalSelection(segmentID)
+        }
         pendingVideoFrameJumpDraft = nil
         pendingSubtitleMergeProposal = nil
         pendingSubtitleSelectionAction = nil

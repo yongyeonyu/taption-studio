@@ -246,19 +246,17 @@ extension ContentViewModel {
     }
 
     /// Opens a managed native `.fcpxml` project from the project browser. The
-    /// file lives in the app's managed project directory (not security-scoped),
-    /// and `loadFCPXMLProject` reads + reconstructs it synchronously.
+    /// validated frame-sidecar plan is read, authenticated and hydrated away
+    /// from the main actor; only the exact prepared state is applied on return.
     private func openRecentFCPXMLProject(_ entry: RecentProjectEntry) {
         let isProjectOpenTimingTraceActive = ensureProjectOpenTimingTrace(
             for: entry,
             surface: "recent_fcpxml_project_open"
         )
         let access = recentProjectStore.resolvedAccess(for: entry)
-        defer {
-            access.stopAccessingIfNeeded()
-        }
 
         guard FileManager.default.fileExists(atPath: access.url.path) else {
+            access.stopAccessingIfNeeded()
             recentProjects = recentProjectStore.removeProject(id: entry.id)
             statusMessage = AppUIStrings.recentProjectUnavailableMessage
             logAutomation(
@@ -287,7 +285,68 @@ extension ContentViewModel {
                 "status": .string("requested")
             ], context: currentProjectOpenTraceContext())
         )
-        loadFCPXMLProject(from: access.url)
+        logAutomation(
+            "project_open_background_load_started",
+            fields: fieldsWithProjectOpenTrace([
+                "filename": .string(AutomationLogger.pathTail(access.url)),
+                "source": .string("recent_fcpxml_project_open"),
+                "status": .string("started")
+            ], context: currentProjectOpenTraceContext())
+        )
+        projectOpenLoadTask?.cancel()
+        let loaderQueuedAt = DiagnosticsClock.now()
+        projectOpenLoadTask = Task.detached(
+            priority: .userInitiated
+        ) { [weak self, access, entry] in
+            defer { access.stopAccessingIfNeeded() }
+            let startedAt = DiagnosticsClock.now()
+            let resolution = ContentViewModel
+                .resolveValidatedFrameSidecarOpenPlan(url: access.url)
+            let finishedAt = DiagnosticsClock.now()
+            guard !Task.isCancelled else { return }
+            await MainActor.run { [weak self] in
+                guard let self else { return }
+                let queueDelayMS = Int(
+                    DiagnosticsClock.milliseconds(
+                        from: loaderQueuedAt,
+                        to: startedAt
+                    ).rounded()
+                )
+                let loaderDurationMS = Int(
+                    DiagnosticsClock.milliseconds(
+                        from: startedAt,
+                        to: finishedAt
+                    ).rounded()
+                )
+                self.logAutomation(
+                    "project_open_background_load_finished",
+                    fields: self.fieldsWithProjectOpenTrace([
+                        "filename": .string(
+                            AutomationLogger.pathTail(access.url)
+                        ),
+                        "loader_queue_delay_ms": .int(queueDelayMS),
+                        "loader_duration_ms": .int(loaderDurationMS),
+                        "source": .string("recent_fcpxml_project_open"),
+                        "status": .string("loaded")
+                    ], context: self.currentProjectOpenTraceContext())
+                )
+                if let plan = self.recordValidatedFrameSidecarOpenResolution(
+                    resolution,
+                    url: access.url
+                ) {
+                    self.flushAutosaveBackupIfNeeded(
+                        reason: SubtitleAutosaveTrigger.importReplace.rawValue
+                    )
+                    self.applyOpenedFCPXMLProject(plan)
+                } else {
+                    // Foreign/legacy projects use the canonical compatibility
+                    // parser. Managed Taption projects take the background fast
+                    // path above; this fallback preserves existing behavior.
+                    _ = self.loadFCPXMLProject(from: access.url)
+                }
+                self.projectOpenLoadTask = nil
+            }
+        }
     }
 
     private func openRecentMediaSession(_ entry: RecentProjectEntry) {

@@ -329,6 +329,7 @@ actor WhisperKitRecognitionRuntime {
             ),
             concurrentWorkerCount: performanceProfile.transcriptionWorkerCount
         )
+        try await BackgroundAnalysisCheckpointPolicy.checkpoint()
         let results = await whisperKit.transcribeWithResults(
             audioPaths: [audioURL.path],
             decodeOptions: options
@@ -479,15 +480,12 @@ actor WhisperKitRecognitionRuntime {
 
                     var windowIndex = 0
                     while windowIndex < plan.windows.count {
-                        try Task.checkCancellation()
+                        try await BackgroundAnalysisCheckpointPolicy.checkpoint()
                         let batchGovernorState = await resourceGovernorStateProvider?() ?? .idle
                         let batchGovernorDecision = WhisperRecognitionResourceGovernor.governedProfile(
                             baseProfile: performanceProfile,
                             modelID: modelID,
-                            playbackActive: batchGovernorState.playbackActive,
-                            editActive: batchGovernorState.editActive,
-                            memoryPressureStage: batchGovernorState.memoryPressureStage,
-                            prefersMaximumPerformance: batchGovernorState.prefersMaximumPerformance
+                            state: batchGovernorState
                         )
                         let batchWindowCount = Self.progressiveBatchWindowCount(
                             startingAt: windowIndex,
@@ -536,6 +534,7 @@ actor WhisperKitRecognitionRuntime {
                                 wordTimestamps: usesWordTimestamps
                             )
                             let transcriptionStartedAt = ProcessInfo.processInfo.systemUptime
+                            try await BackgroundAnalysisCheckpointPolicy.checkpoint()
                             let results = await whisperKit.transcribeWithResults(
                                 audioPaths: batchAudio.map { $0.audioResult.audioURL.path },
                                 decodeOptions: options
@@ -653,6 +652,7 @@ actor WhisperKitRecognitionRuntime {
                         }
 
                         let window = plan.windows[windowIndex]
+                        try await BackgroundAnalysisCheckpointPolicy.checkpoint()
                         let windowStartedAt = ProcessInfo.processInfo.systemUptime
                         _ = coordinator.startWindow(window, jobID: jobID)
                         let extractionStartedAt = ProcessInfo.processInfo.systemUptime
@@ -673,10 +673,7 @@ actor WhisperKitRecognitionRuntime {
                         let governorDecision = WhisperRecognitionResourceGovernor.governedProfile(
                             baseProfile: performanceProfile,
                             modelID: modelID,
-                            playbackActive: governorState.playbackActive,
-                            editActive: governorState.editActive,
-                            memoryPressureStage: governorState.memoryPressureStage,
-                            prefersMaximumPerformance: governorState.prefersMaximumPerformance
+                            state: governorState
                         )
                         let options = Self.progressiveDecodingOptions(
                             languageCode: languageCode,
@@ -685,6 +682,7 @@ actor WhisperKitRecognitionRuntime {
                             wordTimestamps: usesWordTimestamps
                         )
                         let transcriptionStartedAt = ProcessInfo.processInfo.systemUptime
+                        try await BackgroundAnalysisCheckpointPolicy.checkpoint()
                         let results = await whisperKit.transcribeWithResults(
                             audioPaths: [audioResult.audioURL.path],
                             decodeOptions: options
@@ -880,7 +878,7 @@ actor WhisperKitRecognitionRuntime {
         let carriesPromptContext = WhisperRecognitionWindowStrategyID.productionCarriesPromptContext
         var carriedContextText: String?
         for (index, decodeWindow) in plan.decodeWindows.enumerated() {
-            try Task.checkCancellation()
+            try await BackgroundAnalysisCheckpointPolicy.checkpoint()
             let isFinalDecodeWindow = index == plan.decodeWindows.count - 1
             // The resource governor is sampled once per decode window instead of
             // once per publish window. Worker count is inert here (a single
@@ -890,10 +888,7 @@ actor WhisperKitRecognitionRuntime {
             let governorDecision = WhisperRecognitionResourceGovernor.governedProfile(
                 baseProfile: performanceProfile,
                 modelID: modelID,
-                playbackActive: governorState.playbackActive,
-                editActive: governorState.editActive,
-                memoryPressureStage: governorState.memoryPressureStage,
-                prefersMaximumPerformance: governorState.prefersMaximumPerformance
+                state: governorState
             )
 
             let windowStartedAt = ProcessInfo.processInfo.systemUptime
@@ -1016,6 +1011,7 @@ actor WhisperKitRecognitionRuntime {
             promptTokens: promptTokens,
             wordTimestamps: wordTimestamps
         )
+        try await BackgroundAnalysisCheckpointPolicy.checkpoint()
         let results = await whisperKit.transcribeWithResults(
             audioPaths: [audioPath],
             decodeOptions: options
@@ -1095,6 +1091,7 @@ actor WhisperKitRecognitionRuntime {
                 decoderSupportsWordTimestamps: decoderSupportsWordTimestamps
             )
         )
+        try await BackgroundAnalysisCheckpointPolicy.checkpoint()
         let results = await whisperKit.transcribeWithResults(
             audioPaths: prepared.map { $0.audioResult.audioURL.path },
             decodeOptions: options

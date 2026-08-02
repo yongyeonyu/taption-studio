@@ -208,24 +208,89 @@ nonisolated enum EditingLatencyTierBWarmupPolicy {
     }
 }
 
+/// One observed state of the target presentation surface.
+///
+/// The probe deliberately does not manufacture this value from its own input
+/// sequence or from CADisplayLink. A retained/Metal owner supplies the
+/// generation it actually applied/presented; `presentedUptime` is populated
+/// only by presentation paths with an exact compositor timestamp (for example
+/// `MTLDrawable.presentedTime`).
+nonisolated struct EditingLatencyPresentedGenerationObservation: Equatable, Sendable {
+    let source: String
+    let generation: UInt64
+    /// Generation minted by the product input transaction that caused this
+    /// target-surface state. Unlike the probe's local sequence, this value is
+    /// captured from the shipping input action and therefore cannot be
+    /// satisfied by unrelated playback/display activity.
+    let inputPublicationGeneration: UInt64?
+    let presentedUptime: TimeInterval?
+
+    init(
+        source: String,
+        generation: UInt64,
+        inputPublicationGeneration: UInt64? = nil,
+        presentedUptime: TimeInterval? = nil
+    ) {
+        self.source = source
+        self.generation = generation
+        self.inputPublicationGeneration = inputPublicationGeneration
+        self.presentedUptime = presentedUptime
+    }
+}
+
+nonisolated enum EditingLatencyPresentedGenerationPolicy {
+    static func acknowledges(
+        baseline: EditingLatencyPresentedGenerationObservation?,
+        observed: EditingLatencyPresentedGenerationObservation?,
+        inputStartedUptime: TimeInterval,
+        lastAcknowledgedGeneration: UInt64?,
+        expectedInputPublicationGeneration: UInt64?
+    ) -> Bool {
+        guard let baseline,
+              let observed,
+              let expectedInputPublicationGeneration,
+              let baselineInputPublicationGeneration =
+                baseline.inputPublicationGeneration,
+              !baseline.source.isEmpty,
+              observed.source == baseline.source,
+              observed.generation > baseline.generation,
+              expectedInputPublicationGeneration
+                > baselineInputPublicationGeneration,
+              observed.inputPublicationGeneration
+                == expectedInputPublicationGeneration,
+              lastAcknowledgedGeneration.map({ observed.generation > $0 }) ?? true else {
+            return false
+        }
+        if let presentedUptime = observed.presentedUptime {
+            return presentedUptime.isFinite
+                && presentedUptime >= inputStartedUptime
+        }
+        return true
+    }
+}
+
 /// Physical interaction acceptance follows the public validation contract:
-/// p95 must fit one display interval and any individual outlier must remain
-/// below the explicit stall gate. Display-interval drops stay visible as a
-/// separate diagnostic instead of silently turning a p95 pass into a
-/// zero-drop requirement.
+/// p95 must fit one display interval, input-associated over-budget count must
+/// stay zero and any individual outlier must remain below the explicit stall
+/// gate. Raw display-link intervals remain a separate diagnostic because an
+/// interval that began before input must not be charged to that input.
 nonisolated enum EditingLatencyPresentationAcceptancePolicy {
     static func passes(
         p95Milliseconds: Double,
         maximumMilliseconds: Double,
         displayFrameBudgetMilliseconds: Double,
         stallBudgetMilliseconds: Double,
-        timeoutCount: Int
+        timeoutCount: Int,
+        overBudgetCount: Int = 0,
+        generationMatched: Bool = true
     ) -> Bool {
         p95Milliseconds.isFinite
             && maximumMilliseconds.isFinite
             && p95Milliseconds <= displayFrameBudgetMilliseconds
             && maximumMilliseconds <= stallBudgetMilliseconds
             && timeoutCount == 0
+            && overBudgetCount == 0
+            && generationMatched
     }
 }
 
@@ -273,18 +338,58 @@ struct EditingLatencyTierBResult {
     let counters: EditingLatencyCounterSnapshot
     let maximumFramesPerSecond: Int
     let inputTimeoutCount: Int
+    /// Monotonic input IDs assigned at the input callback boundary.
+    let issuedInputGenerationCount: Int
+    /// Inputs whose target presentation provider advanced beyond the baseline
+    /// captured before that input. CADisplayLink cadence alone cannot increment
+    /// this count, and `stop()` never fabricates an acknowledgement.
+    let displayBoundaryAcknowledgedGenerationCount: Int
+    let displayBoundaryGenerationMismatchCount: Int
+    let presentationGenerationUnavailableCount: Int
+    let inputBoundGenerationUnavailableCount: Int
+    let presentationGenerationSource: String
+
+    var unacknowledgedGenerationCount: Int {
+        max(0, issuedInputGenerationCount - displayBoundaryAcknowledgedGenerationCount)
+    }
+
+    var displayBoundaryGenerationMatched: Bool {
+        issuedInputGenerationCount > 0
+            && displayBoundaryAcknowledgedGenerationCount == issuedInputGenerationCount
+            && displayBoundaryGenerationMismatchCount == 0
+            && presentationGenerationUnavailableCount == 0
+            && inputBoundGenerationUnavailableCount == 0
+    }
 
     var inputPresentationOverBudgetCount: Int {
-        let budgetMilliseconds = 1_000 / Double(max(1, maximumFramesPerSecond))
         return inputLatencySamplesMilliseconds.filter {
-            $0.isFinite && $0 > budgetMilliseconds
+            $0.isFinite
+                && $0 > InteractionFrameBudgetPolicy.visiblePresentationMilliseconds
         }.count
     }
 
+    func passesVisiblePresentation(expectedInputCount: Int) -> Bool {
+        expectedInputCount > 0
+            && inputLatency.sampleCount == expectedInputCount
+            && issuedInputGenerationCount == expectedInputCount
+            && EditingLatencyPresentationAcceptancePolicy.passes(
+                p95Milliseconds: inputLatency.p95Milliseconds,
+                maximumMilliseconds: inputLatency.maximumMilliseconds,
+                displayFrameBudgetMilliseconds:
+                    InteractionFrameBudgetPolicy.visiblePresentationMilliseconds,
+                stallBudgetMilliseconds: InteractionFrameBudgetPolicy.stallMilliseconds,
+                timeoutCount: inputTimeoutCount,
+                overBudgetCount: inputPresentationOverBudgetCount,
+                generationMatched: displayBoundaryGenerationMatched
+            )
+    }
+
     var refreshHeld: Bool {
-        maximumFramesPerSecond >= 120
-            && inputTimeoutCount == 0
-            && inputPresentationOverBudgetCount == 0
+        maximumFramesPerSecond
+                >= InteractionFrameBudgetPolicy.visiblePresentationRefreshHz
+            && passesVisiblePresentation(
+                expectedInputCount: issuedInputGenerationCount
+            )
     }
 
     func mainHopsPerTick(inputTickCount: Int) -> Double {
@@ -301,9 +406,12 @@ struct EditingLatencyTierBResult {
 @MainActor
 final class EditingLatencyTierBProbe: NSObject {
     private struct PendingInput {
+        let generation: Int
         let startedUptime: TimeInterval
         let previousDisplayCommitUptime: TimeInterval
         let signpostState: OSSignpostIntervalState
+        let baselinePresentation: EditingLatencyPresentedGenerationObservation?
+        var expectedInputPublicationGeneration: UInt64?
     }
 
     private struct InputCommitWaiter {
@@ -314,6 +422,8 @@ final class EditingLatencyTierBProbe: NSObject {
 
     private let caseID: String
     private let maximumFramesPerSecond: Int
+    private let presentationGenerationProvider:
+        @MainActor () -> EditingLatencyPresentedGenerationObservation?
     private var displayLink: CADisplayLink?
     private var frameTiming = PlaybackVSyncFrameTimingAccumulator(sampleLimit: 65_536)
     private var pendingInputs: [PendingInput] = []
@@ -322,11 +432,34 @@ final class EditingLatencyTierBProbe: NSObject {
     private var inputResolvedDisplayIntervalSamplesMS: [Double] = []
     private var lastDisplayCommitUptime: TimeInterval?
     private var inputTimeoutCount = 0
+    private var issuedInputGenerationCount = 0
+    private var displayBoundaryAcknowledgedGenerationCount = 0
+    private var displayBoundaryGenerationMismatchCount = 0
+    private var presentationGenerationUnavailableCount = 0
+    private var inputBoundGenerationUnavailableCount = 0
+    private var presentationGenerationSources: Set<String> = []
+    private var lastAcknowledgedPresentationGenerationBySource: [String: UInt64] = [:]
+    private var acknowledgedInputGenerations: Set<Int> = []
+    private var presentationMismatchInputGenerations: Set<Int> = []
     private var inputCommitWaiters: [UUID: InputCommitWaiter] = [:]
 
-    init(caseID: String, maximumFramesPerSecond: Int) {
+    convenience init(caseID: String, maximumFramesPerSecond: Int) {
+        self.init(
+            caseID: caseID,
+            maximumFramesPerSecond: maximumFramesPerSecond,
+            presentationGenerationProvider: { nil }
+        )
+    }
+
+    init(
+        caseID: String,
+        maximumFramesPerSecond: Int,
+        presentationGenerationProvider: @escaping @MainActor ()
+            -> EditingLatencyPresentedGenerationObservation?
+    ) {
         self.caseID = caseID
         self.maximumFramesPerSecond = max(1, maximumFramesPerSecond)
+        self.presentationGenerationProvider = presentationGenerationProvider
         super.init()
     }
 
@@ -373,20 +506,69 @@ final class EditingLatencyTierBProbe: NSObject {
             PerfSignpost.EditingLatencyPhase.inputToCommit.signpostName
         )
         let startedUptime = ProcessInfo.processInfo.systemUptime
+        issuedInputGenerationCount += 1
+        let baselinePresentation = presentationGenerationProvider()
+        if let baselinePresentation {
+            presentationGenerationSources.insert(baselinePresentation.source)
+        } else {
+            presentationGenerationUnavailableCount += 1
+        }
         pendingInputs.append(PendingInput(
+            generation: issuedInputGenerationCount,
             startedUptime: startedUptime,
             previousDisplayCommitUptime: lastDisplayCommitUptime ?? startedUptime,
-            signpostState: state
+            signpostState: state,
+            baselinePresentation: baselinePresentation,
+            expectedInputPublicationGeneration: nil
         ))
-        return inputLatencySamplesMS.count + pendingInputs.count
+        return issuedInputGenerationCount
+    }
+
+    /// Binds the probe-local input ID to the generation minted by the shipping
+    /// input action. The caller invokes this immediately after that action.
+    /// A target that did not advance beyond the pre-input baseline remains
+    /// deliberately unbound and cannot be acknowledged by later playback.
+    @discardableResult
+    func bindInputToPresentationGeneration(
+        inputGeneration: Int,
+        targetInputPublicationGeneration: UInt64
+    ) -> Bool {
+        guard let index = pendingInputs.firstIndex(where: {
+            $0.generation == inputGeneration
+        }),
+        let baselineGeneration = pendingInputs[index]
+            .baselinePresentation?.inputPublicationGeneration,
+        targetInputPublicationGeneration > baselineGeneration else {
+            return false
+        }
+        pendingInputs[index].expectedInputPublicationGeneration =
+            targetInputPublicationGeneration
+        return true
     }
 
     func waitForInputCommit(
         expectedSampleCount: Int,
-        timeoutSeconds: TimeInterval = 0.25
+        timeoutSeconds: TimeInterval =
+            InteractionFrameBudgetPolicy.stallMilliseconds / 1_000
     ) async -> Bool {
-        guard inputLatencySamplesMS.count < expectedSampleCount else {
+        if acknowledgedInputGenerations.contains(expectedSampleCount) {
             return true
+        }
+        // Without a baseline there is no way to prove that a later observed
+        // generation advanced *after this input*. Fail closed immediately
+        // rather than waiting for CADisplayLink and mistaking cadence for proof.
+        if pendingInputs.first(where: {
+            $0.generation == expectedSampleCount
+        })?.baselinePresentation == nil {
+            discardPendingInput(generation: expectedSampleCount)
+            return false
+        }
+        if pendingInputs.first(where: {
+            $0.generation == expectedSampleCount
+        })?.expectedInputPublicationGeneration == nil {
+            inputBoundGenerationUnavailableCount += 1
+            discardPendingInput(generation: expectedSampleCount)
+            return false
         }
         let token = UUID()
         let timeoutNanoseconds = UInt64(
@@ -416,7 +598,7 @@ final class EditingLatencyTierBProbe: NSObject {
     func stop() -> EditingLatencyTierBResult {
         displayLink?.invalidate()
         displayLink = nil
-        resolvePendingInputs(at: ProcessInfo.processInfo.systemUptime)
+        discardPendingInputsWithoutPresentationAcknowledgement()
         resolveInputCommitWaiters(forceFailure: true)
         return EditingLatencyTierBResult(
             inputLatency: .make(samplesMS: inputLatencySamplesMS),
@@ -428,7 +610,18 @@ final class EditingLatencyTierBProbe: NSObject {
             frameTiming: frameTiming.snapshot(preferredDisplayFPS: maximumFramesPerSecond),
             counters: EditingLatencyInstrumentation.shared.endCase(caseID),
             maximumFramesPerSecond: maximumFramesPerSecond,
-            inputTimeoutCount: inputTimeoutCount
+            inputTimeoutCount: inputTimeoutCount,
+            issuedInputGenerationCount: issuedInputGenerationCount,
+            displayBoundaryAcknowledgedGenerationCount:
+                displayBoundaryAcknowledgedGenerationCount,
+            displayBoundaryGenerationMismatchCount:
+                displayBoundaryGenerationMismatchCount,
+            presentationGenerationUnavailableCount:
+                presentationGenerationUnavailableCount,
+            inputBoundGenerationUnavailableCount:
+                inputBoundGenerationUnavailableCount,
+            presentationGenerationSource:
+                presentationGenerationSources.sorted().joined(separator: ",")
         )
     }
 
@@ -443,18 +636,52 @@ final class EditingLatencyTierBProbe: NSObject {
                 timestamp: displayLink.timestamp,
                 targetTimestamp: displayLink.targetTimestamp
             )
-        resolvePendingInputs(at: resolvedUptime)
+        resolvePendingInputs(
+            at: resolvedUptime,
+            observedPresentation: presentationGenerationProvider()
+        )
         lastDisplayCommitUptime = resolvedUptime
     }
 
-    private func resolvePendingInputs(at uptime: TimeInterval) {
+    private func resolvePendingInputs(
+        at displayBoundaryUptime: TimeInterval,
+        observedPresentation: EditingLatencyPresentedGenerationObservation?
+    ) {
         guard !pendingInputs.isEmpty else { return }
-        for pending in pendingInputs {
+        var resolvedIndex: Int?
+        for (index, pending) in pendingInputs.enumerated() {
+            guard let baseline = pending.baselinePresentation else { continue }
+            let sourceMismatched = observedPresentation.map {
+                $0.source != baseline.source || $0.generation < baseline.generation
+            } ?? false
+            if sourceMismatched,
+               presentationMismatchInputGenerations.insert(pending.generation).inserted {
+                displayBoundaryGenerationMismatchCount += 1
+            }
+            guard EditingLatencyPresentedGenerationPolicy.acknowledges(
+                baseline: baseline,
+                observed: observedPresentation,
+                inputStartedUptime: pending.startedUptime,
+                lastAcknowledgedGeneration:
+                    lastAcknowledgedPresentationGenerationBySource[baseline.source],
+                expectedInputPublicationGeneration:
+                    pending.expectedInputPublicationGeneration
+            ), let observedPresentation else {
+                continue
+            }
             PerfSignpost.editingLatencySignposter.endInterval(
                 PerfSignpost.EditingLatencyPhase.inputToCommit.signpostName,
                 pending.signpostState
             )
-            inputLatencySamplesMS.append(max(0, uptime - pending.startedUptime) * 1_000)
+            lastAcknowledgedPresentationGenerationBySource[baseline.source] =
+                observedPresentation.generation
+            acknowledgedInputGenerations.insert(pending.generation)
+            displayBoundaryAcknowledgedGenerationCount += 1
+            let resolvedUptime = observedPresentation.presentedUptime
+                ?? displayBoundaryUptime
+            inputLatencySamplesMS.append(
+                max(0, resolvedUptime - pending.startedUptime) * 1_000
+            )
             inputStartedAfterPreviousDisplaySamplesMS.append(
                 max(
                     0,
@@ -462,11 +689,54 @@ final class EditingLatencyTierBProbe: NSObject {
                 ) * 1_000
             )
             inputResolvedDisplayIntervalSamplesMS.append(
-                max(0, uptime - pending.previousDisplayCommitUptime) * 1_000
+                max(
+                    0,
+                    resolvedUptime - pending.previousDisplayCommitUptime
+                ) * 1_000
+            )
+            resolvedIndex = index
+            // One observed surface generation can prove only one pending input.
+            // A single display frame must never acknowledge a queue of inputs.
+            break
+        }
+        if let resolvedIndex {
+            pendingInputs.remove(at: resolvedIndex)
+        }
+        resolveInputCommitWaiters(forceFailure: false)
+    }
+
+    #if DEBUG
+    func resolvePresentationBoundaryForTesting(
+        at uptime: TimeInterval,
+        observation: EditingLatencyPresentedGenerationObservation?
+    ) {
+        resolvePendingInputs(
+            at: uptime,
+            observedPresentation: observation
+        )
+    }
+    #endif
+
+    private func discardPendingInputsWithoutPresentationAcknowledgement() {
+        guard !pendingInputs.isEmpty else { return }
+        for pending in pendingInputs {
+            PerfSignpost.editingLatencySignposter.endInterval(
+                PerfSignpost.EditingLatencyPhase.inputToCommit.signpostName,
+                pending.signpostState
             )
         }
         pendingInputs.removeAll(keepingCapacity: true)
-        resolveInputCommitWaiters(forceFailure: false)
+    }
+
+    private func discardPendingInput(generation: Int) {
+        guard let index = pendingInputs.firstIndex(where: {
+            $0.generation == generation
+        }) else { return }
+        let pending = pendingInputs.remove(at: index)
+        PerfSignpost.editingLatencySignposter.endInterval(
+            PerfSignpost.EditingLatencyPhase.inputToCommit.signpostName,
+            pending.signpostState
+        )
     }
 
     private func timeoutInputCommitWaiter(_ token: UUID) {
@@ -475,6 +745,7 @@ final class EditingLatencyTierBProbe: NSObject {
         }
         inputTimeoutCount += 1
         waiter.timeoutTimer.invalidate()
+        discardPendingInput(generation: waiter.expectedSampleCount)
         waiter.continuation.resume(returning: false)
     }
 
@@ -484,9 +755,11 @@ final class EditingLatencyTierBProbe: NSObject {
     }
 
     private func resolveInputCommitWaiters(forceFailure: Bool) {
-        let completedSampleCount = inputLatencySamplesMS.count
         let readyTokens = inputCommitWaiters.compactMap { token, waiter in
-            forceFailure || completedSampleCount >= waiter.expectedSampleCount
+            forceFailure
+                || acknowledgedInputGenerations.contains(
+                    waiter.expectedSampleCount
+                )
                 ? token
                 : nil
         }

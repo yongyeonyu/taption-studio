@@ -1,19 +1,20 @@
 import QuartzCore
 
-/// Drives edge auto-scroll ticks off a single CADisplayLink while a
+/// Drives edge auto-scroll ticks off the scene-shared display refresh while a
 /// boundary/segment drag is active, mirroring `TimelineDragPreviewClock`'s
 /// begin/end-scoped lifecycle. The tick closure is reconfigured by the
-/// caller on every relevant layout change; the clock itself only owns the
-/// display link and per-tick delta-time bookkeeping.
+/// caller on every relevant layout change; the clock owns only a scene-shared
+/// refresh lease and per-tick delta-time bookkeeping.
 @MainActor
-final class TimelineDragEdgeAutoScrollClock {
-    private var displayLink: CADisplayLink?
+final class TimelineDragEdgeAutoScrollClock: SceneDisplayRefreshClient {
+    private var refreshCoordinator: SceneDisplayRefreshCoordinator?
+    private var hasRefreshLease = false
     private var lastTimestamp: CFTimeInterval = 0
     private var onTick: ((TimeInterval) -> Void)?
     private let maximumTickInterval: TimeInterval = 0.25
 
-    deinit {
-        displayLink?.invalidate()
+    init(refreshCoordinator: SceneDisplayRefreshCoordinator? = nil) {
+        self.refreshCoordinator = refreshCoordinator
     }
 
     func configure(onTick: @escaping (TimeInterval) -> Void) {
@@ -26,19 +27,25 @@ final class TimelineDragEdgeAutoScrollClock {
            immediateTickInterval > 0 {
             onTick?(min(immediateTickInterval, maximumTickInterval))
         }
-        guard displayLink == nil else { return }
-        let link = CADisplayLink(
-            target: TimelineDragEdgeAutoScrollClockTargetProxy(target: self),
-            selector: #selector(TimelineDragEdgeAutoScrollClockTargetProxy.displayLinkDidTick(_:))
+        guard !hasRefreshLease else { return }
+        let coordinator = refreshCoordinator
+            ?? SceneDisplayRefreshCoordinatorRegistry.shared.coordinator(
+                for: .current
+            )
+        refreshCoordinator = coordinator
+        coordinator.acquireContinuousLease(
+            reason: .timelineDragEdgeAutoScroll,
+            client: self
         )
-        link.add(to: .main, forMode: .common)
-        displayLink = link
+        hasRefreshLease = true
         lastTimestamp = 0
     }
 
     func stop() {
-        displayLink?.invalidate()
-        displayLink = nil
+        if hasRefreshLease {
+            refreshCoordinator?.releaseLease(self)
+            hasRefreshLease = false
+        }
         lastTimestamp = 0
     }
 
@@ -49,16 +56,8 @@ final class TimelineDragEdgeAutoScrollClock {
         guard dt.isFinite, dt > 0 else { return }
         onTick?(min(dt, maximumTickInterval))
     }
-}
 
-private final class TimelineDragEdgeAutoScrollClockTargetProxy: NSObject {
-    weak var target: TimelineDragEdgeAutoScrollClock?
-
-    init(target: TimelineDragEdgeAutoScrollClock) {
-        self.target = target
-    }
-
-    @objc func displayLinkDidTick(_ link: CADisplayLink) {
-        target?.handleTick(link.timestamp)
+    func sceneDisplayRefreshDidTick(_ tick: SceneDisplayRefreshTick) {
+        handleTick(tick.timestamp)
     }
 }

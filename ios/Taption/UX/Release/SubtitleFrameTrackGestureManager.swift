@@ -233,6 +233,10 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
     /// applies the black/white lifted style.
     var activeSegmentMoveVisualKind:
         SubtitleTimelineLivePresentationPacket.VisualKind = .segmentMove
+    /// Keeps only the arrow that owns a promoted reorder mounted until that
+    /// physical drag ends. Removing the source recognizer mid-gesture would
+    /// cancel the drop as soon as the independent lifted segment appears.
+    @Published var activeBoundaryHandleSegmentReorderEdge: SubtitleBoundaryEdge?
 
     // Selection Move
     @Published var activeSelectionMoveDragKey: String?
@@ -341,6 +345,14 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
     func isSegmentReordering(_ segmentID: UUID) -> Bool {
         activeSegmentMoveVisualKind == .segmentReorder
             && dragSegmentID(from: activeSegmentMoveDragKey) == segmentID
+    }
+
+    func isBoundaryHandleSegmentReordering(
+        _ segmentID: UUID,
+        edge: SubtitleBoundaryEdge
+    ) -> Bool {
+        isSegmentReordering(segmentID)
+            && activeBoundaryHandleSegmentReorderEdge == edge
     }
 
     func applyBoundaryPreviewFrameRanges(_ ranges: [UUID: SubtitleBoundaryFrameRange]) {

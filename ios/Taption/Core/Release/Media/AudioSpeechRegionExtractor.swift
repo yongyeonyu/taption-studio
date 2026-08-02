@@ -440,8 +440,9 @@ enum AudioSpeechRegionExtractor {
         var processedBufferCount = 0
         while reader.status == .reading, !Task.isCancelled, let sampleBuffer = output.copyNextSampleBuffer() {
             processedBufferCount += 1
-            if processedBufferCount.isMultiple(of: 8) {
-                await BackgroundAnalysisInteractionGate.shared.waitUntilInteractionEnds()
+            if BackgroundAnalysisInteractionGate.shared.isInteractionActive
+                || processedBufferCount.isMultiple(of: 8) {
+                try await BackgroundAnalysisCheckpointPolicy.checkpoint()
             }
             try autoreleasepool {
                 let prepared = try prepareDetectorSamples(

@@ -63,6 +63,18 @@ nonisolated struct DeviceResourceProfile: Equatable, Sendable {
     let deferredWaveformLoadDelayNanoseconds: UInt64
     let waveformExtractionPointsPerSecond: Int
     let waveformExtractionFrameStride: Int
+
+    /// Stable hardware baseline. `performanceTier` may be temporarily lowered
+    /// by thermal or Low Power Mode at the instant this profile is sampled, but
+    /// the adaptive governor must retain the hardware tier so it can recover
+    /// after those transient signals clear.
+    var hardwarePerformanceTier: DevicePerformanceTier {
+        DeviceResourceManager.hardwarePerformanceTier(
+            physicalMemoryBytes: physicalMemoryBytes,
+            activeProcessorCount: activeProcessorCount,
+            idiom: idiom
+        )
+    }
 }
 
 enum DeviceResourceManager {
@@ -74,10 +86,13 @@ enum DeviceResourceManager {
         let idiom = device.idiom
         let lowPowerModeEnabled = processInfo.lowPowerModeEnabled
         let thermalState = processInfo.thermalState
-        let performanceTier = resolvePerformanceTier(
+        let hardwarePerformanceTier = hardwarePerformanceTier(
             physicalMemoryBytes: memoryBytes,
             activeProcessorCount: processInfo.activeProcessorCount,
-            idiom: idiom,
+            idiom: idiom
+        )
+        let performanceTier = transientPerformanceTier(
+            hardwareTier: hardwarePerformanceTier,
             lowPowerModeEnabled: lowPowerModeEnabled,
             thermalState: thermalState
         )
@@ -118,12 +133,10 @@ enum DeviceResourceManager {
         }
     }
 
-    private static func resolvePerformanceTier(
+    nonisolated static func hardwarePerformanceTier(
         physicalMemoryBytes: UInt64,
         activeProcessorCount: Int,
-        idiom: UIUserInterfaceIdiom,
-        lowPowerModeEnabled: Bool,
-        thermalState: ProcessInfo.ThermalState
+        idiom: UIUserInterfaceIdiom
     ) -> DevicePerformanceTier {
         let memoryGigabytes = Double(physicalMemoryBytes) / 1_073_741_824
         var tier: DevicePerformanceTier
@@ -140,8 +153,16 @@ enum DeviceResourceManager {
             tier = .medium
         }
 
+        return tier
+    }
+
+    private static func transientPerformanceTier(
+        hardwareTier: DevicePerformanceTier,
+        lowPowerModeEnabled: Bool,
+        thermalState: ProcessInfo.ThermalState
+    ) -> DevicePerformanceTier {
         if lowPowerModeEnabled || thermalState == .serious || thermalState == .critical {
-            switch tier {
+            switch hardwareTier {
             case .high:
                 return .medium
             case .medium, .low:
@@ -149,7 +170,7 @@ enum DeviceResourceManager {
             }
         }
 
-        return tier
+        return hardwareTier
     }
 
     private static func previewMaximumResolution(

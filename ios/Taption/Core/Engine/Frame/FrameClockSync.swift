@@ -62,11 +62,11 @@ nonisolated struct FrameClockSegmentIndex: Equatable, Sendable {
     }
 
     init(subtitles: [SubtitleSegment], fps: Double) {
-        let normalizedFPS = FrameClockSync.normalizeFPS(fps)
+        let rate = FrameTimeQuantizer.rate(for: fps)
         self.init(
             subtitles: subtitles,
             frameRanges: subtitles.map {
-                FrameClockSync.segmentFrameRange(for: $0, fps: normalizedFPS)
+                FrameClockSync.segmentFrameRange(for: $0, rate: rate)
             }
         )
     }
@@ -84,9 +84,14 @@ nonisolated struct FrameClockSegmentIndex: Equatable, Sendable {
         )
         var entries: [Entry] = []
         entries.reserveCapacity(subtitles.count)
+        var offsetMap: [UUID: Int] = [:]
+        offsetMap.reserveCapacity(subtitles.count)
+        var prefix: [Int] = []
+        prefix.reserveCapacity(subtitles.count)
         var alreadyOrdered = true
         var previousEntry: Entry?
         var latestEntry: Entry?
+        var maxUpper = Int.min
 
         for (sourceOrder, segment) in subtitles.enumerated() {
             let range = frameRanges[sourceOrder]
@@ -99,6 +104,17 @@ nonisolated struct FrameClockSegmentIndex: Equatable, Sendable {
                 segment: segment
             )
             entries.append(entry)
+            // The overwhelmingly common cold-cache shape is already ordered.
+            // Build its ID and prefix sidecars in this same cache-hot pass;
+            // previously both required another complete walk over entries.
+            // If quantization reveals an order violation below, these are
+            // rebuilt once from the sorted entries to preserve exact legacy
+            // tie-breaking and first-ID semantics.
+            if offsetMap[entry.id] == nil {
+                offsetMap[entry.id] = sourceOrder
+            }
+            maxUpper = max(maxUpper, entry.upperBound)
+            prefix.append(maxUpper)
             if let previousEntry,
                Self.entryOrder(entry, previousEntry) {
                 alreadyOrdered = false
@@ -112,21 +128,21 @@ nonisolated struct FrameClockSegmentIndex: Equatable, Sendable {
                 latestEntry = entry
             }
         }
-        entriesByLowerBound = alreadyOrdered ? entries : entries.sorted(by: Self.entryOrder)
-        var offsetMap: [UUID: Int] = [:]
-        offsetMap.reserveCapacity(entriesByLowerBound.count)
-        for (offset, entry) in entriesByLowerBound.enumerated() {
-            if offsetMap[entry.id] == nil {
-                offsetMap[entry.id] = offset
+        if alreadyOrdered {
+            entriesByLowerBound = entries
+        } else {
+            let sortedEntries = entries.sorted(by: Self.entryOrder)
+            entriesByLowerBound = sortedEntries
+            offsetMap.removeAll(keepingCapacity: true)
+            prefix.removeAll(keepingCapacity: true)
+            maxUpper = Int.min
+            for (offset, entry) in sortedEntries.enumerated() {
+                if offsetMap[entry.id] == nil {
+                    offsetMap[entry.id] = offset
+                }
+                maxUpper = max(maxUpper, entry.upperBound)
+                prefix.append(maxUpper)
             }
-        }
-
-        var prefix: [Int] = []
-        prefix.reserveCapacity(entriesByLowerBound.count)
-        var maxUpper = Int.min
-        for entry in entriesByLowerBound {
-            maxUpper = max(maxUpper, entry.upperBound)
-            prefix.append(maxUpper)
         }
         prefixMaxUpperBound = prefix
 
@@ -237,10 +253,20 @@ nonisolated struct FrameClockSegmentIndex: Equatable, Sendable {
         }
         var offsetMap = sortedOffsetsByID
         if !preservesIDsAndOffsets {
-            offsetMap.removeAll(keepingCapacity: true)
-            for (offset, entry) in sortedEntries.enumerated() {
-                if offsetMap[entry.id] == nil {
-                    offsetMap[entry.id] = offset
+            let previousIDs = Set(entriesByLowerBound[range].map(\.id))
+            let replacementIDs = Set(replacements.map(\.id))
+            if previousIDs == replacementIDs {
+                // Reorder: membership and every remote offset are unchanged.
+                // Patch only the handful of IDs that traded local positions.
+                for position in range {
+                    offsetMap[sortedEntries[position].id] = position
+                }
+            } else {
+                offsetMap.removeAll(keepingCapacity: true)
+                for (offset, entry) in sortedEntries.enumerated() {
+                    if offsetMap[entry.id] == nil {
+                        offsetMap[entry.id] = offset
+                    }
                 }
             }
         }
@@ -528,8 +554,30 @@ enum FrameClockSync {
     }
 
     nonisolated static func segmentFrameRange(for segment: SubtitleSegment, fps: Double) -> ClosedRange<Int> {
-        let startFrame = frame(for: segment.start, fps: fps, mode: .nearest)
-        let endFrame = max(startFrame + 1, frame(for: segment.end, fps: fps, mode: .nearest))
+        segmentFrameRange(
+            for: segment,
+            rate: FrameTimeQuantizer.rate(for: fps)
+        )
+    }
+
+    /// Rate-reusing overload for dense cache/index construction.
+    nonisolated static func segmentFrameRange(
+        for segment: SubtitleSegment,
+        rate: FrameTimeRate
+    ) -> ClosedRange<Int> {
+        let startFrame = FrameTimeQuantizer.frame(
+            for: segment.start,
+            rate: rate,
+            mode: .nearest
+        )
+        let endFrame = max(
+            startFrame + 1,
+            FrameTimeQuantizer.frame(
+                for: segment.end,
+                rate: rate,
+                mode: .nearest
+            )
+        )
         return startFrame...endFrame
     }
 

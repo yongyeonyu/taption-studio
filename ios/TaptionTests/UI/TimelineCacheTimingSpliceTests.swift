@@ -120,14 +120,10 @@ struct TimelineCacheTimingSpliceTests {
         let p95Index = max(0, Int(ceil(Double(sorted.count) * 0.95)) - 1)
         let p95 = sorted[p95Index]
         #expect(retainedCount == 48_000)
-        if UIScreen.main.maximumFramesPerSecond >= 120 {
-            #expect(
-                p95 <= (1_000.0 / 120.0),
-                "Cold timeline p95 \(p95) ms exceeds one 120 Hz frame"
-            )
-        } else {
-            #expect(p95.isFinite && p95 >= 0)
-        }
+        #expect(
+            p95 <= InteractionFrameBudgetPolicy.budgetMilliseconds(),
+            "Cold timeline p95 \(p95) ms exceeds the 240 Hz work budget"
+        )
     }
 
     private func spliceEqualsFreshRebuild(

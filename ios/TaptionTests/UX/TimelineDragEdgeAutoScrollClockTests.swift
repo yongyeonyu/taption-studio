@@ -18,7 +18,12 @@ struct TimelineDragEdgeAutoScrollClockTests {
 
     @MainActor
     @Test func displayLinkTimestampsDeliverDeterministicTickIntervals() {
-        let clock = TimelineDragEdgeAutoScrollClock()
+        let coordinator = SceneDisplayRefreshCoordinator(
+            sceneID: .init(rawValue: "edge-auto-scroll")
+        )
+        let clock = TimelineDragEdgeAutoScrollClock(
+            refreshCoordinator: coordinator
+        )
         var tickCount = 0
         var accumulatedInterval: TimeInterval = 0
         clock.configure { interval in
@@ -27,11 +32,19 @@ struct TimelineDragEdgeAutoScrollClockTests {
         }
 
         clock.start()
-        clock.handleTick(10)
-        clock.handleTick(10 + (1.0 / 60.0))
+        #expect(coordinator.hasLease(for: clock))
+        coordinator.displayLinkTickForTesting(
+            timestamp: 10,
+            targetTimestamp: 10 + (1.0 / 120.0)
+        )
+        coordinator.displayLinkTickForTesting(
+            timestamp: 10 + (1.0 / 60.0),
+            targetTimestamp: 10 + (1.0 / 40.0)
+        )
         clock.stop()
 
         #expect(tickCount == 1)
         #expect(abs(accumulatedInterval - (1.0 / 60.0)) < 0.000_001)
+        #expect(!coordinator.isDisplayLinkActive)
     }
 }

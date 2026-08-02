@@ -117,28 +117,20 @@ struct AccessibilitySentinel: View {
 
 
 @MainActor
-private final class TimelineDragPreviewClockTargetProxy: NSObject {
-    weak var target: TimelineDragPreviewClock?
-
-    init(target: TimelineDragPreviewClock) {
-        self.target = target
-    }
-
-    @objc func displayLinkDidTick() {
-        target?.displayLinkDidTick()
-    }
-}
-
-@MainActor
-final class TimelineDragPreviewClock: ObservableObject {
-    private var displayLink: CADisplayLink?
+final class TimelineDragPreviewClock:
+    ObservableObject,
+    SceneDisplayRefreshClient
+{
+    private var refreshCoordinator: SceneDisplayRefreshCoordinator?
+    private var hasRefreshLease = false
     private var pendingBoundaryFrameRanges: [UUID: SubtitleBoundaryFrameRange]?
     private var displayFPS = PlaybackRefreshClock.fallbackDisplayFPS
+    private var lastRefreshTargetTimestamp: CFTimeInterval = 0
     private var isInteractionActive = false
     private var onBoundaryFrameRanges: (([UUID: SubtitleBoundaryFrameRange]) -> Void)?
 
-    deinit {
-        displayLink?.invalidate()
+    init(refreshCoordinator: SceneDisplayRefreshCoordinator? = nil) {
+        self.refreshCoordinator = refreshCoordinator
     }
 
     func configure(
@@ -147,7 +139,6 @@ final class TimelineDragPreviewClock: ObservableObject {
     ) {
         self.displayFPS = PlaybackRefreshClock.normalizedDisplayFPS(displayFPS)
         self.onBoundaryFrameRanges = onBoundaryFrameRanges
-        updateDisplayLinkFrameRate()
     }
 
     func beginInteraction() {
@@ -182,56 +173,46 @@ final class TimelineDragPreviewClock: ObservableObject {
     }
 
     func stop() {
-        displayLink?.invalidate()
-        displayLink = nil
+        releaseRefreshLease()
         pendingBoundaryFrameRanges = nil
         isInteractionActive = false
     }
 
     private func startIfNeeded() {
-        guard displayLink == nil else { return }
-        let link = CADisplayLink(
-            target: TimelineDragPreviewClockTargetProxy(target: self),
-            selector: #selector(TimelineDragPreviewClockTargetProxy.displayLinkDidTick)
+        guard !hasRefreshLease else { return }
+        let coordinator = refreshCoordinator
+            ?? SceneDisplayRefreshCoordinatorRegistry.shared.coordinator(
+                for: .current
+            )
+        refreshCoordinator = coordinator
+        coordinator.acquireContinuousLease(
+            reason: .timelineDragPreview,
+            client: self
         )
-        if #available(iOS 15.0, *) {
-            let resolvedDisplayFPS = PlaybackRefreshClock.normalizedDisplayFPS(displayFPS)
-            let fps = Float(resolvedDisplayFPS)
-            link.preferredFrameRateRange = CAFrameRateRange(
-                minimum: Float(PlaybackRefreshClock.preferredFrameRateMinimum(forDisplayFPS: resolvedDisplayFPS)),
-                maximum: fps,
-                preferred: fps
-            )
-        } else {
-            link.preferredFramesPerSecond = PlaybackRefreshClock.normalizedDisplayFPS(displayFPS)
-        }
-        link.add(to: .main, forMode: .common)
-        displayLink = link
-    }
-
-    private func updateDisplayLinkFrameRate() {
-        guard let displayLink else { return }
-        if #available(iOS 15.0, *) {
-            let resolvedDisplayFPS = PlaybackRefreshClock.normalizedDisplayFPS(displayFPS)
-            let fps = Float(resolvedDisplayFPS)
-            displayLink.preferredFrameRateRange = CAFrameRateRange(
-                minimum: Float(PlaybackRefreshClock.preferredFrameRateMinimum(forDisplayFPS: resolvedDisplayFPS)),
-                maximum: fps,
-                preferred: fps
-            )
-        } else {
-            displayLink.preferredFramesPerSecond = PlaybackRefreshClock.normalizedDisplayFPS(displayFPS)
-        }
+        hasRefreshLease = true
     }
 
     private func stopIfIdle() {
         guard !isInteractionActive,
               pendingBoundaryFrameRanges == nil else { return }
-        displayLink?.invalidate()
-        displayLink = nil
+        releaseRefreshLease()
     }
 
-    fileprivate func displayLinkDidTick() {
+    private func releaseRefreshLease() {
+        guard hasRefreshLease else { return }
+        refreshCoordinator?.releaseLease(self)
+        hasRefreshLease = false
+        lastRefreshTargetTimestamp = 0
+    }
+
+    func sceneDisplayRefreshDidTick(_ tick: SceneDisplayRefreshTick) {
+        let minimumInterval = 1.0 / Double(max(1, displayFPS))
+        if lastRefreshTargetTimestamp > 0,
+           tick.targetTimestamp - lastRefreshTargetTimestamp
+                < minimumInterval * 0.9 {
+            return
+        }
+        lastRefreshTargetTimestamp = tick.targetTimestamp
         if let ranges = pendingBoundaryFrameRanges {
             pendingBoundaryFrameRanges = nil
             onBoundaryFrameRanges?(ranges)

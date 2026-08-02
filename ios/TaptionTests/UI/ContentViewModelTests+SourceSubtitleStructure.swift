@@ -257,9 +257,9 @@ struct ContentViewModelSourceSubtitleStructureTests {
             entries: [first, second]
         )
         // A real edited project carries persistent, non-contiguous row
-        // indices. The transient drag result preserves them, while the source
-        // projection deliberately rebuilds contiguous presentation indices;
-        // that difference is what made build 700 emit two revisions.
+        // indices. Both the transient drag and the source projection preserve
+        // them; otherwise one local boundary edit becomes a whole-document
+        // cache replacement.
         model.subtitles[0] = model.subtitles[0].updatingIndex(10)
         model.subtitles[1] = model.subtitles[1].updatingIndex(20)
         let probe = CommittedPresentationProbe()
@@ -293,6 +293,7 @@ struct ContentViewModelSourceSubtitleStructureTests {
                 of: try #require(model.subtitles.first { $0.id == second.id })
             ) == 45..<60
         )
+        #expect(model.subtitles.map(\.index) == [10, 20])
     }
 
     @Test

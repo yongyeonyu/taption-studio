@@ -109,6 +109,23 @@ nonisolated enum TimelineWaveformGPUScenePresentModePolicy {
     }()
 }
 
+/// Resolves the host time used for display-grid telemetry. A drawable's
+/// `presentedTime` is the compositor's actual presentation timestamp and must
+/// win over the later callback wake-up; callback time is only a fallback for
+/// SDK/device paths that report no usable presented timestamp.
+nonisolated enum TimelineWaveformGPUScenePresentedTimePolicy {
+    static func resolvedHostTime(
+        drawablePresentedTime: TimeInterval,
+        callbackHostTime: TimeInterval
+    ) -> TimeInterval {
+        guard drawablePresentedTime.isFinite,
+              drawablePresentedTime > 0 else {
+            return callbackHostTime
+        }
+        return drawablePresentedTime
+    }
+}
+
 /// Non-blocking backpressure for the drawable pool.
 ///
 /// `CAMetalLayer.nextDrawable()` blocks its caller once every drawable in the
@@ -243,6 +260,49 @@ nonisolated enum TimelineWaveformGPUSceneRenderSampling {
     }
 }
 
+/// Acquires CAMetalLayer drawables away from the main actor.
+///
+/// `nextDrawable()` is allowed to wait for the display server even when the
+/// telemetry gate sees no drawable checked out. Physical iPad records measured
+/// that wait at 23-288 ms, so calling it from `render(scene:packet:)` froze
+/// every timeline lane despite the encode itself staying below one millisecond.
+/// CAMetalLayer supports drawable acquisition from a render thread; this
+/// single-flight queue keeps the wait entirely outside the input callback and
+/// returns the newest retained packet to the main actor once a drawable exists.
+nonisolated final class TimelineWaveformGPUSceneDrawableAcquirer: @unchecked
+    Sendable {
+    struct Result: @unchecked Sendable {
+        let drawable: CAMetalDrawable?
+        let waitMilliseconds: Double
+    }
+
+    private let layer: CAMetalLayer
+    private let queue = DispatchQueue(
+        label: "com.taption.timeline-waveform-drawable",
+        qos: .userInteractive
+    )
+
+    init(layer: CAMetalLayer) {
+        self.layer = layer
+    }
+
+    func acquire(
+        completion: @escaping @MainActor @Sendable (Result) -> Void
+    ) {
+        queue.async { [self] in
+            let beganAt = CACurrentMediaTime()
+            let drawable = layer.nextDrawable()
+            let result = Result(
+                drawable: drawable,
+                waitMilliseconds: (CACurrentMediaTime() - beganAt) * 1_000
+            )
+            DispatchQueue.main.async {
+                completion(result)
+            }
+        }
+    }
+}
+
 /// Every way `render(scene:packet:)` can return without submitting. Counting
 /// them separately is what makes the difference between "the renderer is idle"
 /// and "the renderer is blocked" visible in the log.
@@ -256,6 +316,7 @@ nonisolated enum TimelineWaveformGPUSceneRenderExitReason: Int, CaseIterable,
     case drawPlanUnavailable
     case residentLevelOutOfRange
     case duplicateSubmission
+    case drawableAcquisitionPending
     case inFlightBackpressure
     case presentedDrawableBackpressure
     case commandBufferUnavailable
@@ -272,6 +333,8 @@ nonisolated enum TimelineWaveformGPUSceneRenderExitReason: Int, CaseIterable,
         case .drawPlanUnavailable: return "draw_plan_unavailable"
         case .residentLevelOutOfRange: return "resident_level_out_of_range"
         case .duplicateSubmission: return "duplicate_submission"
+        case .drawableAcquisitionPending:
+            return "drawable_acquisition_pending"
         case .inFlightBackpressure: return "in_flight_backpressure"
         case .presentedDrawableBackpressure:
             return "presented_drawable_backpressure"
@@ -973,6 +1036,9 @@ final class TimelineWaveformGPUSceneUIView: UIView,
     private let commandQueue: MTLCommandQueue?
     private let waveformPipeline: MTLRenderPipelineState?
     private let speechPipeline: MTLRenderPipelineState?
+    private lazy var drawableAcquirer =
+        TimelineWaveformGPUSceneDrawableAcquirer(layer: metalLayer)
+    private var isDrawableAcquisitionPending = false
     private let bufferQueue = DispatchQueue(
         label: "com.taption.timeline-waveform-gpu-buffer",
         qos: .userInitiated
@@ -980,10 +1046,13 @@ final class TimelineWaveformGPUSceneUIView: UIView,
     private var configuration:
         TimelineWaveformGPUSceneConfiguration?
     private var residentLevels: [ResidentLevel] = []
+    private var residentWaveformCache: WaveformLowResolutionCache?
     private var speechRangeBuffer: MTLBuffer?
     private var speechRangeCount = 0
     private var preparedWaveformRevision: UInt64?
     private var preparingWaveformRevision: UInt64?
+    private var preparedMetalCacheByteLimit: Int?
+    private var preparingMetalCacheByteLimit: Int?
     private var presentedWaveformRevision: UInt64?
     private var pendingPresentedWaveformRevision: UInt64?
     private var pendingBufferGeneration: UInt64 = 0
@@ -1109,11 +1178,17 @@ final class TimelineWaveformGPUSceneUIView: UIView,
     func configure(
         _ configuration: TimelineWaveformGPUSceneConfiguration
     ) {
+        let metalCacheByteLimit =
+            AdaptiveCacheByteAllocationPolicy.currentByteLimit(
+                for: .metalWaveform
+            )
         let waveformChanged =
             preparedWaveformRevision != configuration.waveformRevision
+        let cacheBudgetChanged =
+            preparedMetalCacheByteLimit != metalCacheByteLimit
         let visualChanged = self.configuration != configuration
         self.configuration = configuration
-        if visualChanged || waveformChanged {
+        if visualChanged || waveformChanged || cacheBudgetChanged {
             // Any accepted configuration change invalidates the duplicate
             // submission key, so dedup can never hold a stale surface.
             configurationGeneration &+= 1
@@ -1125,15 +1200,19 @@ final class TimelineWaveformGPUSceneUIView: UIView,
             notifyReadiness(false)
             return
         }
-        if waveformChanged {
+        if waveformChanged || cacheBudgetChanged {
             if preparingWaveformRevision
-                != configuration.waveformRevision {
+                != configuration.waveformRevision
+                || preparingMetalCacheByteLimit != metalCacheByteLimit {
                 // IMPORTANT!! Keep the previously presented Metal drawable on
                 // screen while the replacement resident buffers are prepared.
                 // Only the first-ever GPU frame uses the legacy Canvas. A
                 // waveform/content revision must never blank or demote the
                 // already-proven GPU surface before its successor completes.
-                prepareResidentBuffers(configuration)
+                prepareResidentBuffers(
+                    configuration,
+                    byteLimit: metalCacheByteLimit
+                )
             }
         } else if visualChanged {
             renderLastPresentation()
@@ -1289,7 +1368,8 @@ final class TimelineWaveformGPUSceneUIView: UIView,
     }
 
     private func prepareResidentBuffers(
-        _ configuration: TimelineWaveformGPUSceneConfiguration
+        _ configuration: TimelineWaveformGPUSceneConfiguration,
+        byteLimit: Int
     ) {
         guard let device else { return }
         pendingBufferGeneration &+= 1
@@ -1301,8 +1381,45 @@ final class TimelineWaveformGPUSceneUIView: UIView,
         )
         let revision = configuration.waveformRevision
         preparingWaveformRevision = revision
+        preparingMetalCacheByteLimit = byteLimit
         bufferQueue.async { [weak self] in
-            let residentLevels = levels.compactMap { level -> ResidentLevel? in
+            var remainingBytes = max(0, byteLimit)
+            let speechBuffer: MTLBuffer? = speechFractions.isEmpty
+                ? nil
+                : speechFractions.withUnsafeBytes { bytes in
+                    guard bytes.count <= remainingBytes,
+                          let baseAddress = bytes.baseAddress,
+                          let buffer = device.makeBuffer(
+                            bytes: baseAddress,
+                            length: bytes.count,
+                            options: .storageModeShared
+                          ),
+                          buffer.allocatedSize <= remainingBytes else {
+                        return nil
+                    }
+                    remainingBytes -= buffer.allocatedSize
+                    return buffer
+                }
+            let hasCompleteSpeechSurface =
+                speechFractions.isEmpty || speechBuffer != nil
+            let selectedIndices = hasCompleteSpeechSurface
+                ? AdaptiveCacheByteAllocationPolicy.retainedLODIndices(
+                    byteCounts: levels.map {
+                        $0.peaks.count * MemoryLayout<Float>.stride
+                    },
+                    byteLimit: remainingBytes
+                )
+                : []
+            var residentPairs: [(
+                index: Int,
+                level: WaveformCacheLevel,
+                resident: ResidentLevel
+            )] = []
+            residentPairs.reserveCapacity(selectedIndices.count)
+            // Allocate coarse levels first so alignment overhead can never
+            // strand the cache without a drawable waveform LOD.
+            for index in selectedIndices.reversed() {
+                let level = levels[index]
                 guard !level.peaks.isEmpty,
                       let buffer = device.makeBuffer(
                         bytes: level.peaks,
@@ -1310,43 +1427,56 @@ final class TimelineWaveformGPUSceneUIView: UIView,
                             level.peaks.count
                             * MemoryLayout<Float>.stride,
                         options: .storageModeShared
-                      ) else {
-                    return nil
+                      ),
+                      buffer.allocatedSize <= remainingBytes else {
+                    continue
                 }
+                remainingBytes -= buffer.allocatedSize
                 buffer.label =
                     "Timeline waveform d\(max(1, level.decimation))"
-                return ResidentLevel(
-                    decimation: max(1, level.decimation),
-                    peakCount: level.peakCount,
-                    buffer: buffer
-                )
-            }
-            let speechBuffer: MTLBuffer? = speechFractions.isEmpty
-                ? nil
-                : speechFractions.withUnsafeBytes { bytes in
-                    guard let baseAddress = bytes.baseAddress else {
-                        return nil
-                    }
-                    return device.makeBuffer(
-                        bytes: baseAddress,
-                        length: bytes.count,
-                        options: .storageModeShared
+                residentPairs.append((
+                    index: index,
+                    level: level,
+                    resident: ResidentLevel(
+                        decimation: max(1, level.decimation),
+                        peakCount: level.peakCount,
+                        buffer: buffer
                     )
-                }
+                ))
+            }
+            residentPairs.sort { $0.index < $1.index }
+            let residentLevels = residentPairs.map(\.resident)
+            let residentCacheLevels = residentPairs.map(\.level)
+            let residentWaveformCache = WaveformLowResolutionCache(
+                descriptor: configuration.cache.descriptor,
+                levels: residentCacheLevels
+            )
             DispatchQueue.main.async { [weak self] in
                 guard let self,
                       self.pendingBufferGeneration == generation,
-                      self.configuration?.waveformRevision == revision else {
+                      self.configuration?.waveformRevision == revision,
+                      AdaptiveCacheByteAllocationPolicy.currentByteLimit(
+                        for: .metalWaveform
+                      ) == byteLimit else {
                     return
                 }
                 self.residentLevels = residentLevels
+                self.residentWaveformCache = residentWaveformCache
                 self.speechRangeBuffer = speechBuffer
-                self.speechRangeCount = speechFractions.count
+                self.speechRangeCount = hasCompleteSpeechSurface
+                    ? speechFractions.count
+                    : 0
                 self.preparedWaveformRevision = revision
                 self.preparingWaveformRevision = nil
+                self.preparedMetalCacheByteLimit = byteLimit
+                self.preparingMetalCacheByteLimit = nil
                 // New resident buffers always redraw, even when every packet
                 // value is unchanged.
                 self.lastSubmittedKey = nil
+                if residentLevels.isEmpty {
+                    self.setMetalLayerHidden(true)
+                    self.notifyReadiness(false)
+                }
                 self.renderLastPresentation()
             }
         }
@@ -1503,10 +1633,21 @@ final class TimelineWaveformGPUSceneUIView: UIView,
 
     private func render(
         scene: TimelineSceneSnapshot,
-        packet: TimelinePresentationPacket
+        packet: TimelinePresentationPacket,
+        acquiredDrawable initialAcquiredDrawable:
+            TimelineWaveformGPUSceneDrawableAcquirer.Result? = nil
     ) {
         let renderBeganAt = CACurrentMediaTime()
         _ = telemetry.beginRender()
+        var acquiredDrawable = initialAcquiredDrawable
+        defer {
+            if acquiredDrawable?.drawable != nil {
+                // State can change while the display server is supplying the
+                // drawable. Any newly-invalid or duplicate request returns its
+                // slot explicitly instead of shrinking the pool.
+                telemetry.recordDrawableDiscarded()
+            }
+        }
         guard let configuration else {
             telemetry.recordExit(.notConfigured)
             return
@@ -1529,8 +1670,9 @@ final class TimelineWaveformGPUSceneUIView: UIView,
             telemetry.recordExit(.zeroBounds)
             return
         }
-        guard let drawPlan = TimelineWaveformGPUScenePlan.drawPlan(
-            cache: configuration.cache,
+        guard let residentWaveformCache,
+              let drawPlan = TimelineWaveformGPUScenePlan.drawPlan(
+            cache: residentWaveformCache,
             contentOffsetX: packet.contentOffsetX,
             contentWidth: packet.contentWidth,
             viewportWidth: packet.viewportWidth,
@@ -1543,7 +1685,12 @@ final class TimelineWaveformGPUSceneUIView: UIView,
             telemetry.recordExit(.residentLevelOutOfRange)
             return
         }
-        let drawableSize = metalLayer.drawableSize
+        let drawableSize: CGSize
+        if let texture = acquiredDrawable?.drawable?.texture {
+            drawableSize = CGSize(width: texture.width, height: texture.height)
+        } else {
+            drawableSize = metalLayer.drawableSize
+        }
         let submissionKey = TimelineWaveformGPUSceneSubmissionKey(
             configurationGeneration: configurationGeneration,
             waveformRevision: configuration.waveformRevision,
@@ -1563,7 +1710,15 @@ final class TimelineWaveformGPUSceneUIView: UIView,
             telemetry.recordExit(.duplicateSubmission)
             return
         }
-        if let denial = telemetry.submissionDenialReason() {
+        if acquiredDrawable == nil, isDrawableAcquisitionPending {
+            // Exactly one render-thread acquisition is allowed at a time. Its
+            // completion renders `lastPacket`, so every intervening input is
+            // coalesced without blocking or publishing a stale packet.
+            telemetry.recordExit(.drawableAcquisitionPending)
+            return
+        }
+        if acquiredDrawable == nil,
+           let denial = telemetry.submissionDenialReason() {
             // IMPORTANT!! Never wait on the drawable pool from a main-actor
             // input callback. The newest packet is replayed from the next
             // completion (GPU queue) or presentation acknowledgement (drawable
@@ -1580,32 +1735,50 @@ final class TimelineWaveformGPUSceneUIView: UIView,
             }
             return
         }
+        guard acquiredDrawable != nil else {
+            isDrawableAcquisitionPending = true
+            drawableAcquirer.acquire { [weak self] result in
+                guard let self else { return }
+                self.isDrawableAcquisitionPending = false
+                self.telemetry.recordDrawableWait(
+                    milliseconds: result.waitMilliseconds,
+                    acquired: result.drawable != nil
+                )
+                self.emitDrawableStallIfNeeded(
+                    drawableWaitMilliseconds: result.waitMilliseconds,
+                    didAcquireDrawable: result.drawable != nil,
+                    packet: packet
+                )
+                guard result.drawable != nil else {
+                    self.telemetry.recordExit(.drawableUnavailable)
+                    return
+                }
+                guard let latestScene = self.lastScene,
+                      let latestPacket = self.lastPacket else {
+                    self.telemetry.recordDrawableDiscarded()
+                    return
+                }
+                self.render(
+                    scene: latestScene,
+                    packet: latestPacket,
+                    acquiredDrawable: result
+                )
+            }
+            return
+        }
         guard let commandBuffer = commandQueue.makeCommandBuffer() else {
             telemetry.recordExit(.commandBufferUnavailable)
             return
         }
-        // IMPORTANT!! The drawable is acquired last, after every failable
-        // precondition has already passed. Only the render-encoder creation can
-        // fail afterwards, and that path explicitly discards the drawable, so
-        // no exit can strand a drawable outside the layer pool.
-        let drawableWaitBeganAt = CACurrentMediaTime()
-        let acquiredDrawable = metalLayer.nextDrawable()
         let drawableWaitMilliseconds =
-            (CACurrentMediaTime() - drawableWaitBeganAt) * 1_000
-        telemetry.recordDrawableWait(
-            milliseconds: drawableWaitMilliseconds,
-            acquired: acquiredDrawable != nil
-        )
-        emitDrawableStallIfNeeded(
-            drawableWaitMilliseconds: drawableWaitMilliseconds,
-            didAcquireDrawable: acquiredDrawable != nil,
-            packet: packet
-        )
-        guard let drawable = acquiredDrawable else {
-            commandBuffer.commit()
+            acquiredDrawable?.waitMilliseconds ?? 0
+        guard let drawable = acquiredDrawable?.drawable else {
             telemetry.recordExit(.drawableUnavailable)
             return
         }
+        // Ownership moves into the command-buffer presentation path. The
+        // deferred discard above now applies only to early exits.
+        acquiredDrawable = nil
         let begin = CACurrentMediaTime()
         let residentLevel = residentLevels[drawPlan.levelIndex]
         let descriptor = MTLRenderPassDescriptor()
@@ -1772,13 +1945,17 @@ final class TimelineWaveformGPUSceneUIView: UIView,
             // as `CACurrentMediaTime()`; the callback wake-up is not, so the
             // grid must be read from the drawable rather than from `now`.
             let presentedTime = presented.presentedTime
+            let callbackHostTime = CACurrentMediaTime()
             let needsCoalescedPresentation = telemetry.recordPresented(
                 latencyMilliseconds:
-                    (CACurrentMediaTime() - encodeEndedAt) * 1_000,
+                    (callbackHostTime - encodeEndedAt) * 1_000,
                 generation: presentedGeneration,
-                presentedHostTime: presentedTime > 0
-                    ? presentedTime
-                    : CACurrentMediaTime(),
+                presentedHostTime:
+                    TimelineWaveformGPUScenePresentedTimePolicy
+                        .resolvedHostTime(
+                            drawablePresentedTime: presentedTime,
+                            callbackHostTime: callbackHostTime
+                        ),
                 encodeEndedHostTime: encodeEndedAt
             )
             guard needsCoalescedPresentation
@@ -2130,8 +2307,11 @@ final class TimelineWaveformGPUSceneUIView: UIView,
         fields["frame_budget_ms"] = .double(
             TimelinePinchLayerTransformPolicy.frameBudgetMilliseconds
         )
+        fields["blocks_main_actor"] = .bool(false)
         fields["status"] = .string(
-            didAcquireDrawable ? "slow_drawable" : "drawable_unavailable"
+            didAcquireDrawable
+                ? "slow_drawable_off_main"
+                : "drawable_unavailable_off_main"
         )
         AutomationLogger.shared.log(
             "timeline_gpu_waveform_drawable_stall",

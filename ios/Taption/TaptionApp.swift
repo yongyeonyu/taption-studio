@@ -38,14 +38,18 @@ struct TaptionApp: App {
         #endif
         let resourceProfile = DeviceResourceManager.currentProfile()
 
+        // Measure every main-run-loop input/state pass against the 240 Hz
+        // synchronous work budget. The observer records scalars and signposts
+        // only; formatting and file I/O never run in the input callback.
+        AppWideRealtimeBudgetMonitor.shared.start()
+
         // Real-time memory/core budget governor (owner mandate: smart adaptive
         // resource usage). Starts the kernel pressure/thermal observers once.
         AdaptiveResourceGovernor.shared.noteBaselinePerformanceTier(
-            resourceProfile.performanceTier
+            resourceProfile.hardwarePerformanceTier
         )
         AdaptiveResourceGovernor.shared.start()
         AdaptiveResourceGovernor.shared.register(cacheTrimLabel: "waveform_memory_caches") { level in
-            guard level != .none else { return }
             Task {
                 // A warning trims only the oldest half. Purging every warm
                 // waveform/VAD entry for `.trimHalf` caused avoidable cold
@@ -53,6 +57,15 @@ struct TaptionApp: App {
                 await WaveformAsyncLoader.shedMemoryCaches(level)
                 await WaveformSpeechRegionAsyncLoader.shedMemoryCaches(level)
             }
+        }
+        let thumbnailProvider = ProjectThumbnailProvider.shared
+        AdaptiveResourceGovernor.shared.register(cacheTrimLabel: "preview_memory_caches") {
+            [weak thumbnailProvider] level in
+            Task { @MainActor in
+                thumbnailProvider?.applyAdaptiveCacheBudget(level)
+                ProjectBrowserVideoPathResolver.applyAdaptiveCacheBudget(level)
+            }
+            PhotoLibraryVideoPlaybackPipeline.applyAdaptiveCacheBudget(level)
         }
 
         AutomationLogger.shared.log(
@@ -62,6 +75,9 @@ struct TaptionApp: App {
                 "build": .string(AppVersion.bundleBuildNumber),
                 "app_channel": .string(appEnvironment.channel.rawValue),
                 "performance_tier": .string(resourceProfile.performanceTier.rawValue),
+                "hardware_performance_tier": .string(
+                    resourceProfile.hardwarePerformanceTier.rawValue
+                ),
                 "preview_max_resolution": .string(
                     "\(Int(resourceProfile.preferredPreviewMaximumResolution.width))x\(Int(resourceProfile.preferredPreviewMaximumResolution.height))"
                 ),

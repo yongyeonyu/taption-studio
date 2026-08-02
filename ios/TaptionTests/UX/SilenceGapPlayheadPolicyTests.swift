@@ -159,19 +159,15 @@ struct SilenceGapPlayheadPolicyTests {
         for target in [SubtitleEditorTapTarget.rowChrome, .subtitleText] {
             for tapCount in [1, 2] {
                 for hasSession in [false, true] {
-                    for hasRetainedKeyboard in [false, true] {
-                        #expect(
-                            SubtitleEditorTapGesturePolicy.intent(
-                                target: target,
-                                tapCount: tapCount,
-                                isGap: true,
-                                isTextEditing: false,
-                                hasActiveEditingSession: hasSession,
-                                hasRetainedSoftwareKeyboardFromEditing:
-                                    hasRetainedKeyboard
-                            ) == .select
-                        )
-                    }
+                    #expect(
+                        SubtitleEditorTapGesturePolicy.intent(
+                            target: target,
+                            tapCount: tapCount,
+                            isGap: true,
+                            isTextEditing: false,
+                            hasActiveEditingSession: hasSession
+                        ) == .select
+                    )
                 }
             }
         }

@@ -45,6 +45,8 @@ struct TransportEraserAndPencilPlacementSourceTests {
         #expect(pencilBlock.contains("size: size ?? (compact ? 30 : 32)"))
         #expect(pencilBlock.contains("iconScale: 0.66"))
         #expect(pencilBlock.contains("showsAccent: isEditModeActive"))
+        #expect(pencilBlock.contains("accentColor: editorInterfaceSettings.palette.accentPrimary"))
+        #expect(pencilBlock.contains("inactiveIconColor: .white"))
 
         let tabTimingBlock = try sourceSlice(
             rowBody,
@@ -54,17 +56,28 @@ struct TransportEraserAndPencilPlacementSourceTests {
         #expect(tabTimingBlock.contains("firesActionOnTouchDown: true"))
         #expect(tabTimingBlock.contains("showsTabTimingIcon: true"))
 
-        // Both wiring sites keep the every-zoom enable condition and their
-        // distinct trace sources.
+        // Both pencil buttons call one command and explicitly name the mounted
+        // editing surface. No source string is allowed to guess the layout.
         let mainMenuSource = try sourceFile("Taption/UI/Release/EditorCanvasView+MainMenuWidgets.swift")
         #expect(mainMenuSource.contains("isEditActionEnabled: isVideoLoaded || !editorSubtitles.isEmpty"))
-        #expect(mainMenuSource.contains(#"handleEditModeTogglePressed(source: "transport_pencil")"#))
+        #expect(mainMenuSource.contains(#"source: "transport_pencil""#))
+        #expect(mainMenuSource.contains("editorUIMode?.isLandscape == true"))
+        #expect(mainMenuSource.contains("? .timeline"))
+        #expect(mainMenuSource.contains(": .subtitleEditor"))
 
         let landscapeSource = try sourceFile(
             "Taption/UI/Release/Landscape/EditMode/EditorCanvasView+LandscapeEditingFrames.swift"
         )
         #expect(landscapeSource.contains("isEditActionEnabled: isVideoLoaded || !editorSubtitles.isEmpty"))
-        #expect(landscapeSource.contains(#"handleEditModeTogglePressed(source: "landscape_transport_pencil")"#))
+        #expect(landscapeSource.contains(#"source: "transport_pencil""#))
+        #expect(landscapeSource.contains("entrySurface: .timeline"))
+        #expect(!landscapeSource.contains("landscape_transport_pencil"))
+
+        let keyboardSource = try sourceFile(
+            "Taption/UI/Release/EditorCanvasView+KeyboardShortcuts.swift"
+        )
+        #expect(keyboardSource.contains(#"source: "keyboard_f2""#))
+        #expect(keyboardSource.contains("entrySurface: .timeline"))
     }
 
     @Test func tabTimingUsesTheInwardArrowVectorInsteadOfATextGlyph() throws {

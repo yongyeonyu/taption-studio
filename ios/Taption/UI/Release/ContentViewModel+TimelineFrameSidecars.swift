@@ -362,15 +362,19 @@ extension ContentViewModel {
     /// `.assets` tree), or a missing / corrupt / cross-generation / hash-mismatched
     /// frame sidecar. The canonical FCPXML + SRT stay the sole hash authority: any
     /// external edit to either document invalidates the bundle and re-parses.
-    func makeValidatedFrameSidecarOpenPlan(url: URL) -> FCPXMLProjectOpenPlan? {
+    nonisolated static func resolveValidatedFrameSidecarOpenPlan(
+        url: URL
+    ) -> ValidatedFrameSidecarOpenResolution {
         // Raw canonical bytes only — never a semantic parse on this path.
-        guard let fcpxmlData = try? Data(contentsOf: url) else { return nil }
+        guard let fcpxmlData = try? Data(contentsOf: url) else {
+            return .declined(loggableReason: nil)
+        }
         // Require the validated Taption asset bundle: it carries the trusted edit
         // environment / markers / styles / speech ranges the fast path installs.
         // A foreign FCPXML (no manifest → nil) or a stale/hash-broken tree (throws)
         // is not trusted, so the fast path declines and the slow path degrades it.
         guard let assetState = try? TaptionFCPXMLProjectAssetsReader.validatedState(for: url) else {
-            return nil
+            return .declined(loggableReason: nil)
         }
         let projectUserSettings = try? TaptionFCPXMLProjectAssetsReader
             .validatedProjectUserSettings(for: url)
@@ -385,19 +389,13 @@ extension ContentViewModel {
             canonicalSRTData: srtData
         )
         guard case .restored(let hydrated) = outcome else {
-            // A project saved before atomic E has no manifest — the common case,
-            // not a fault. Only an actual mismatch/corruption is worth logging.
-            if case .miss(let reason) = outcome, reason != "manifest_missing" {
-                logAutomation(
-                    "project_timeline_frame_sidecar_fast_path_fallback",
-                    fields: [
-                        "project": .string(url.lastPathComponent),
-                        "reason": .string(reason),
-                        "status": .string("canonical_parse_fallback")
-                    ]
-                )
+            let reason: String? = if case .miss(let reason) = outcome,
+                                     reason != "manifest_missing" {
+                reason
+            } else {
+                nil
             }
-            return nil
+            return .declined(loggableReason: reason)
         }
 
         // Hydrate the frame-native arrays directly. `normalizeFPS` maps the stored
@@ -409,28 +407,92 @@ extension ContentViewModel {
             from: hydrated.subtitles,
             fps: fps
         )
-        logAutomation(
-            "project_timeline_frame_sidecar_fast_path",
-            fields: [
-                "project": .string(url.lastPathComponent),
-                "save_generation": .int(hydrated.manifest.saveGeneration),
-                "subtitle_record_count": .int(hydrated.subtitles.count),
-                "clip_record_count": .int(hydrated.clips.count),
-                "total_frames": .int(hydrated.manifest.totalFrames),
-                "status": .string("hydrated")
-            ]
+        let totalFrames = max(
+            0,
+            clips.map(\.timelineEndFrame).max()
+                ?? hydrated.manifest.totalFrames
         )
-        return FCPXMLProjectOpenPlan(
-            url: url,
-            fps: fps,
-            clips: clips,
-            importedSubtitles: subtitles,
-            subtitleSource: "canonical_frame_sidecar",
-            assetState: assetState,
-            projectUserSettings: projectUserSettings,
-            projectAssetStateWasReset: false,
-            persistsSourceProject: true,
-            isFastPath: true
+        let preparedCache = ContentViewModel.buildTimelineCache(
+            sourceSubtitles: subtitles,
+            signature: TimelineCacheSignature(
+                sourceFingerprint: 0,
+                fpsMilliframe: Int((fps * 1_000).rounded()),
+                totalFrames: max(1, totalFrames)
+            ),
+            normalizedFPS: fps,
+            rawCanvasTotalFrames: totalFrames,
+            quantizationCorrectionFPS: totalFrames > 0 ? fps : nil
+        )
+        let preparedPresentation = PreparedProjectOpenTimelinePresentation(
+            cache: preparedCache,
+            snapshot: TimelineSnapshot.build(
+                documentVersion: 1,
+                subtitles: preparedCache.timelineSubtitles,
+                clips: [],
+                totalFrames: preparedCache.timelineTotalFrames,
+                fps: fps
+            )
+        )
+        return .opened(
+            plan: FCPXMLProjectOpenPlan(
+                url: url,
+                fps: fps,
+                clips: clips,
+                importedSubtitles: subtitles,
+                subtitleSource: "canonical_frame_sidecar",
+                assetState: assetState,
+                projectUserSettings: projectUserSettings,
+                projectAssetStateWasReset: false,
+                persistsSourceProject: true,
+                isFastPath: true,
+                preparedTimelinePresentation: preparedPresentation
+            ),
+            diagnostics: ValidatedFrameSidecarOpenDiagnostics(
+                saveGeneration: hydrated.manifest.saveGeneration,
+                subtitleRecordCount: hydrated.subtitles.count,
+                clipRecordCount: hydrated.clips.count,
+                totalFrames: hydrated.manifest.totalFrames
+            )
+        )
+    }
+
+    func recordValidatedFrameSidecarOpenResolution(
+        _ resolution: ValidatedFrameSidecarOpenResolution,
+        url: URL
+    ) -> FCPXMLProjectOpenPlan? {
+        switch resolution {
+        case .opened(let plan, let diagnostics):
+            logAutomation(
+                "project_timeline_frame_sidecar_fast_path",
+                fields: [
+                    "project": .string(url.lastPathComponent),
+                    "save_generation": .int(diagnostics.saveGeneration),
+                    "subtitle_record_count": .int(diagnostics.subtitleRecordCount),
+                    "clip_record_count": .int(diagnostics.clipRecordCount),
+                    "total_frames": .int(diagnostics.totalFrames),
+                    "status": .string("hydrated")
+                ]
+            )
+            return plan
+        case .declined(let loggableReason):
+            if let loggableReason {
+                logAutomation(
+                    "project_timeline_frame_sidecar_fast_path_fallback",
+                    fields: [
+                        "project": .string(url.lastPathComponent),
+                        "reason": .string(loggableReason),
+                        "status": .string("canonical_parse_fallback")
+                    ]
+                )
+            }
+            return nil
+        }
+    }
+
+    func makeValidatedFrameSidecarOpenPlan(url: URL) -> FCPXMLProjectOpenPlan? {
+        recordValidatedFrameSidecarOpenResolution(
+            Self.resolveValidatedFrameSidecarOpenPlan(url: url),
+            url: url
         )
     }
 }

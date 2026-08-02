@@ -359,6 +359,7 @@ private struct SecondMarkCacheKey: Hashable {
 private struct TimelineRulerTickCacheEntry {
     var values: [Int]
     var lastAccess: UInt64
+    let byteCount: Int
 }
 
 private final class TimelineRulerFrameTickCache {
@@ -366,6 +367,7 @@ private final class TimelineRulerFrameTickCache {
     private let lock = NSLock()
     private var entries: [FrameTickCacheKey: TimelineRulerTickCacheEntry] = [:]
     private var accessCounter: UInt64 = 0
+    private var residentByteCount = 0
 
     init(maxEntries: Int) {
         self.maxEntries = max(1, maxEntries)
@@ -374,6 +376,7 @@ private final class TimelineRulerFrameTickCache {
     func value(forKey key: FrameTickCacheKey) -> [Int]? {
         lock.lock()
         defer { lock.unlock() }
+        trimToLimit()
         guard var entry = entries[key] else {
             return nil
         }
@@ -386,8 +389,23 @@ private final class TimelineRulerFrameTickCache {
     func set(_ value: [Int], forKey key: FrameTickCacheKey) {
         lock.lock()
         defer { lock.unlock() }
+        let byteCount = Self.byteCount(for: value)
+        let byteLimit = AdaptiveCacheByteAllocationPolicy.currentByteLimit(
+            for: .timelineFrameTicks
+        )
+        if let replaced = entries.removeValue(forKey: key) {
+            residentByteCount = max(0, residentByteCount - replaced.byteCount)
+        }
+        guard byteCount <= byteLimit else {
+            return
+        }
         accessCounter &+= 1
-        entries[key] = TimelineRulerTickCacheEntry(values: value, lastAccess: accessCounter)
+        entries[key] = TimelineRulerTickCacheEntry(
+            values: value,
+            lastAccess: accessCounter,
+            byteCount: byteCount
+        )
+        residentByteCount += byteCount
         trimToLimit()
     }
 
@@ -401,11 +419,10 @@ private final class TimelineRulerFrameTickCache {
     }
 
     private func trimToLimit() {
-        let overflow = entries.count - maxEntries
-        guard overflow > 0 else {
-            return
-        }
-        for _ in 0..<overflow {
+        let byteLimit = AdaptiveCacheByteAllocationPolicy.currentByteLimit(
+            for: .timelineFrameTicks
+        )
+        while entries.count > maxEntries || residentByteCount > byteLimit {
             var oldestKey: FrameTickCacheKey?
             var oldestAccess = UInt64.max
 
@@ -419,8 +436,17 @@ private final class TimelineRulerFrameTickCache {
             guard let keyToEvict = oldestKey else {
                 break
             }
-            entries.removeValue(forKey: keyToEvict)
+            if let removed = entries.removeValue(forKey: keyToEvict) {
+                residentByteCount = max(
+                    0,
+                    residentByteCount - removed.byteCount
+                )
+            }
         }
+    }
+
+    private static func byteCount(for values: [Int]) -> Int {
+        128 + values.count * MemoryLayout<Int>.stride
     }
 }
 
@@ -429,6 +455,7 @@ private final class TimelineRulerSecondMarkCache {
     private let lock = NSLock()
     private var entries: [SecondMarkCacheKey: TimelineRulerTickCacheEntry] = [:]
     private var accessCounter: UInt64 = 0
+    private var residentByteCount = 0
 
     init(maxEntries: Int) {
         self.maxEntries = max(1, maxEntries)
@@ -437,6 +464,7 @@ private final class TimelineRulerSecondMarkCache {
     func value(forKey key: SecondMarkCacheKey) -> [Int]? {
         lock.lock()
         defer { lock.unlock() }
+        trimToLimit()
         guard var entry = entries[key] else {
             return nil
         }
@@ -449,8 +477,23 @@ private final class TimelineRulerSecondMarkCache {
     func set(_ value: [Int], forKey key: SecondMarkCacheKey) {
         lock.lock()
         defer { lock.unlock() }
+        let byteCount = Self.byteCount(for: value)
+        let byteLimit = AdaptiveCacheByteAllocationPolicy.currentByteLimit(
+            for: .timelineSecondMarks
+        )
+        if let replaced = entries.removeValue(forKey: key) {
+            residentByteCount = max(0, residentByteCount - replaced.byteCount)
+        }
+        guard byteCount <= byteLimit else {
+            return
+        }
         accessCounter &+= 1
-        entries[key] = TimelineRulerTickCacheEntry(values: value, lastAccess: accessCounter)
+        entries[key] = TimelineRulerTickCacheEntry(
+            values: value,
+            lastAccess: accessCounter,
+            byteCount: byteCount
+        )
+        residentByteCount += byteCount
         trimToLimit()
     }
 
@@ -464,11 +507,10 @@ private final class TimelineRulerSecondMarkCache {
     }
 
     private func trimToLimit() {
-        let overflow = entries.count - maxEntries
-        guard overflow > 0 else {
-            return
-        }
-        for _ in 0..<overflow {
+        let byteLimit = AdaptiveCacheByteAllocationPolicy.currentByteLimit(
+            for: .timelineSecondMarks
+        )
+        while entries.count > maxEntries || residentByteCount > byteLimit {
             var oldestKey: SecondMarkCacheKey?
             var oldestAccess = UInt64.max
 
@@ -482,7 +524,16 @@ private final class TimelineRulerSecondMarkCache {
             guard let keyToEvict = oldestKey else {
                 break
             }
-            entries.removeValue(forKey: keyToEvict)
+            if let removed = entries.removeValue(forKey: keyToEvict) {
+                residentByteCount = max(
+                    0,
+                    residentByteCount - removed.byteCount
+                )
+            }
         }
+    }
+
+    private static func byteCount(for values: [Int]) -> Int {
+        128 + values.count * MemoryLayout<Int>.stride
     }
 }

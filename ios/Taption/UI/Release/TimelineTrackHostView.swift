@@ -11,7 +11,8 @@ struct TimelineRetainedContentPresentationSnapshot: Equatable {
         requestedOffsetX: 0,
         layerOffsetX: 0,
         reverseDirectionCount: 0,
-        layerMismatchCount: 0
+        layerMismatchCount: 0,
+        appliedInputPresentationGeneration: 0
     )
 
     let sampleCount: UInt64
@@ -21,6 +22,10 @@ struct TimelineRetainedContentPresentationSnapshot: Equatable {
     let layerOffsetX: CGFloat
     let reverseDirectionCount: UInt64
     let layerMismatchCount: UInt64
+    /// Product input transaction generation stamped by the retained surface
+    /// at the exact transform application site. Reading the global transaction
+    /// later at a display boundary cannot prove that this surface consumed it.
+    let appliedInputPresentationGeneration: UInt64
     /// Render-clock callbacks that reached this surface, whether or not they
     /// changed the presented translation. `sampleCount` counts applied layer
     /// transforms; these three separate "the clock never called us" from "the
@@ -41,6 +46,7 @@ struct TimelineRetainedContentPresentationSnapshot: Equatable {
         layerOffsetX: CGFloat,
         reverseDirectionCount: UInt64,
         layerMismatchCount: UInt64,
+        appliedInputPresentationGeneration: UInt64 = 0,
         liveTickCallCount: UInt64 = 0,
         liveTransformCount: UInt64 = 0,
         settleTransformCount: UInt64 = 0,
@@ -54,6 +60,8 @@ struct TimelineRetainedContentPresentationSnapshot: Equatable {
         self.layerOffsetX = layerOffsetX
         self.reverseDirectionCount = reverseDirectionCount
         self.layerMismatchCount = layerMismatchCount
+        self.appliedInputPresentationGeneration =
+            appliedInputPresentationGeneration
         self.liveTickCallCount = liveTickCallCount
         self.liveTransformCount = liveTransformCount
         self.settleTransformCount = settleTransformCount
@@ -948,6 +956,7 @@ final class TimelineContentTranslationDriver: ObservableObject {
     private var diagnosticSettleTransformCount: UInt64 = 0
     private var diagnosticUnchangedOffsetSkipCount: UInt64 = 0
     private var diagnosticIsApplyingLiveTick = false
+    private var diagnosticAppliedInputPresentationGeneration: UInt64 = 0
     #endif
 
     init(contentOffsetX: CGFloat) {
@@ -983,6 +992,10 @@ final class TimelineContentTranslationDriver: ObservableObject {
             diagnosticReverseDirectionCount &+= 1
         }
         diagnosticSampleCount &+= 1
+        diagnosticAppliedInputPresentationGeneration =
+            TimelineInputFramePresentationTransaction.shared
+                .activeGeneration
+            ?? TimelineInputFramePresentationTransaction.shared.generation
         if diagnosticIsApplyingLiveTick {
             diagnosticLiveTransformCount &+= 1
         } else {
@@ -1004,6 +1017,8 @@ extension TimelineContentTranslationDriver: TimelineRetainedContentPresentationS
             layerOffsetX: contentOffsetX,
             reverseDirectionCount: diagnosticReverseDirectionCount,
             layerMismatchCount: 0,
+            appliedInputPresentationGeneration:
+                diagnosticAppliedInputPresentationGeneration,
             liveTickCallCount: diagnosticLiveTickCallCount,
             liveTransformCount: diagnosticLiveTransformCount,
             settleTransformCount: diagnosticSettleTransformCount,
@@ -1543,6 +1558,7 @@ private final class TimelineRetainedContentHostingController<Content: View>:
     private var diagnosticLiveTransformCount: UInt64 = 0
     private var diagnosticSettleTransformCount: UInt64 = 0
     private var diagnosticUnchangedOffsetSkipCount: UInt64 = 0
+    private var diagnosticAppliedInputPresentationGeneration: UInt64 = 0
     #endif
 
     init(rootView: TimelineRetainedContentRoot<Content>) {
@@ -1848,6 +1864,10 @@ private final class TimelineRetainedContentHostingController<Content: View>:
         }
         #if DEBUG
         diagnosticSampleCount &+= 1
+        diagnosticAppliedInputPresentationGeneration =
+            TimelineInputFramePresentationTransaction.shared
+                .activeGeneration
+            ?? TimelineInputFramePresentationTransaction.shared.generation
         diagnosticLayerOffsetX =
             TimelineRetainedContentLayerGeometry.logicalContentOffsetX(
                 // The pinch affine's tx also contains the fixed-center anchor
@@ -2061,6 +2081,8 @@ extension TimelineRetainedContentHostingController: TimelineRetainedContentPrese
             layerOffsetX: diagnosticLayerOffsetX,
             reverseDirectionCount: diagnosticReverseDirectionCount,
             layerMismatchCount: diagnosticLayerMismatchCount,
+            appliedInputPresentationGeneration:
+                diagnosticAppliedInputPresentationGeneration,
             liveTickCallCount: diagnosticLiveTickCallCount,
             liveTransformCount: diagnosticLiveTransformCount,
             settleTransformCount: diagnosticSettleTransformCount,
@@ -3488,12 +3510,12 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
     }
 
     private struct SubtitleSnapshotDifference {
+        let mismatchCount: Int
         let mismatchIDs: [UUID]
         let firstIncomingRange: SubtitleBoundaryFrameRange?
         let firstCanonicalRange: SubtitleBoundaryFrameRange?
 
-        var mismatchCount: Int { mismatchIDs.count }
-        var matches: Bool { mismatchIDs.isEmpty }
+        var matches: Bool { mismatchCount == 0 }
     }
 
     private final class SegmentNode {
@@ -3509,6 +3531,10 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         }
 
         let rootLayer = CALayer()
+        /// Fixed diamond chrome is a host-level sibling of the subtitle body.
+        /// This keeps inactive handles above moving/overwrite previews without
+        /// lifting the whole segment body in front of them.
+        private let diamondChromeRootLayer = CALayer()
         /// Line 0. Also the gap block's centered "+" affordance, whose
         /// presentation is unchanged: it is already identical in both surfaces.
         private let textLayer = CATextLayer()
@@ -3577,6 +3603,7 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         private var appliedLiveVisualKind:
             SubtitleTimelineLivePresentationPacket.VisualKind?
         private var appliedLiveMoveStyle = false
+        private var appliedHidesCanonicalBodyOutline = false
         /// Body/text emphasis is live interaction state, independent from
         /// geometry, arrow and handle chrome. Keeping it on the retained node
         /// lets overwrite sweeps dim only crossed canonical captions.
@@ -3591,6 +3618,12 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             rootLayer.masksToBounds = false
             rootLayer.isHidden = true
             rootLayer.actions = Self.disabledActions
+            diamondChromeRootLayer.anchorPoint = .zero
+            diamondChromeRootLayer.masksToBounds = false
+            diamondChromeRootLayer.isHidden = true
+            diamondChromeRootLayer.zPosition =
+                SubtitleSegmentVisualContract.inactiveHandleZ
+            diamondChromeRootLayer.actions = Self.disabledActions
             rootLayer.addSublayer(bodyOutlineLayer)
             rootLayer.addSublayer(livePreviewOutlineLayer)
             rootLayer.addSublayer(livePreviewStartBoundaryLayer)
@@ -3606,9 +3639,10 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                 endTopDiamondLayer,
                 endBottomDiamondLayer
             ] {
-                rootLayer.addSublayer(diamondLayer)
+                diamondChromeRootLayer.addSublayer(diamondLayer)
             }
             parentLayer.addSublayer(rootLayer)
+            parentLayer.addSublayer(diamondChromeRootLayer)
 
             Self.prepareLineLayer(textLayer)
             for arrowLayer in [startArrowLayer, endArrowLayer] {
@@ -3667,7 +3701,7 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         }
 
         var fixedDiamondNodeCount: Int {
-            guard !rootLayer.isHidden else { return 0 }
+            guard !diamondChromeRootLayer.isHidden else { return 0 }
             return [
                 startTopDiamondLayer,
                 startBottomDiamondLayer,
@@ -3704,7 +3738,9 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         ) {
             (
                 isSelected: appliedDiamondIsSelected == true,
-                zPosition: rootLayer.zPosition,
+                zPosition: fixedDiamondNodeCount > 0
+                    ? diamondChromeRootLayer.zPosition
+                    : rootLayer.zPosition,
                 visibleDiamondCount: fixedDiamondNodeCount
             )
         }
@@ -3739,13 +3775,21 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         var usesExclusiveReorderPresentationForTesting: Bool {
             guard appliedLiveMoveStyle,
                   let backgroundColor = rootLayer.backgroundColor,
-                  let outlineColor = bodyOutlineLayer.strokeColor,
+                  let previewOutlineColor = livePreviewOutlineLayer.strokeColor,
                   let foregroundColor = textLayer.foregroundColor else {
                 return false
             }
-            return UIColor(cgColor: backgroundColor).isEqual(UIColor.black)
-                && UIColor(cgColor: outlineColor).isEqual(UIColor.white)
-                && UIColor(cgColor: foregroundColor).isEqual(UIColor.white)
+            // `systemRed` is a dynamic UIColor. Re-wrapping its resolved
+            // CGColor creates a fixed UIColor that is not `isEqual` to the
+            // dynamic source even when the presented RGBA values are exact.
+            // Compare the colors actually owned by the layers instead.
+            return backgroundColor == UIColor.black.cgColor
+                && foregroundColor == UIColor.white.cgColor
+                && previewOutlineColor == UIColor.systemRed.cgColor
+                && bodyOutlineLayer.opacity == 0
+                && !livePreviewOutlineLayer.isHidden
+                && livePreviewStartBoundaryLayer.isHidden
+                && livePreviewEndBoundaryLayer.isHidden
                 && fixedArrowNodeCount == 0
         }
 
@@ -3830,6 +3874,7 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                 .map { layerDigest(lineLayer(at: $0)) }
                 .joined(separator: ";")
             return "root=\(layerDigest(rootLayer))"
+                + "|diamondRoot=\(layerDigest(diamondChromeRootLayer))"
                 + "|border=\(format(rootLayer.borderWidth))"
                 + "|text=\(lineDigests)"
                 + "|start=\(layerDigest(startArrowLayer))"
@@ -4035,18 +4080,23 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             diamondIsMergePreview: Bool,
             liveVisualKind: SubtitleTimelineLivePresentationPacket.VisualKind,
             isLiveMoveSegment: Bool = false,
+            hidesCanonicalBodyOutline: Bool = false,
             bodyContentOpacity: Float,
             configurationGeneration: Int,
             textLayoutGeneration: Int
         ) {
             let bodyContentPresentationChanged =
                 appliedBodyContentOpacity != bodyContentOpacity
+                || appliedLiveMoveStyle != isLiveMoveSegment
+                || appliedHidesCanonicalBodyOutline
+                    != hidesCanonicalBodyOutline
             applyHighlight(
                 isHighlighted,
                 config: config,
                 configurationGeneration: configurationGeneration,
                 bodyContentOpacity: bodyContentOpacity,
-                liveMoveStyle: isLiveMoveSegment
+                liveMoveStyle: isLiveMoveSegment,
+                hidesCanonicalBodyOutline: hidesCanonicalBodyOutline
             )
             let scale = max(1, config.displayScale)
             let rect = SegmentTimelineStaticFillRectPolicy.pixelAlignedRect(
@@ -4117,6 +4167,7 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                 rootLayer.isHidden = false
             }
             rootLayer.position = rect.origin
+            diamondChromeRootLayer.position = rect.origin
             #if DEBUG
             Self.positionWriteCount &+= 1
             #endif
@@ -4129,6 +4180,10 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             Self.resizeWriteCount &+= 1
             #endif
             rootLayer.bounds = CGRect(
+                origin: .zero,
+                size: rect.size
+            )
+            diamondChromeRootLayer.bounds = CGRect(
                 origin: .zero,
                 size: rect.size
             )
@@ -4285,6 +4340,7 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         ) {
             startGuideLayer.isHidden = !showsStart
             endGuideLayer.isHidden = !showsEnd
+            diamondChromeRootLayer.isHidden = !(showsStart || showsEnd)
             for layer in [startTopDiamondLayer, startBottomDiamondLayer] {
                 layer.isHidden = !showsStart
             }
@@ -4403,9 +4459,10 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             config: TimelineSegmentSurfaceLayerConfig
         ) {
             let isVisible = kind != .none && !isGap
+            let showsExtendedBoundaryLines = isVisible && kind != .segmentReorder
             livePreviewOutlineLayer.isHidden = !isVisible
-            livePreviewStartBoundaryLayer.isHidden = !isVisible
-            livePreviewEndBoundaryLayer.isHidden = !isVisible
+            livePreviewStartBoundaryLayer.isHidden = !showsExtendedBoundaryLines
+            livePreviewEndBoundaryLayer.isHidden = !showsExtendedBoundaryLines
             guard isVisible else { return }
 
             let color = config.liveEditPreviewColor.cgColor
@@ -4463,18 +4520,23 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             config: TimelineSegmentSurfaceLayerConfig,
             configurationGeneration: Int,
             bodyContentOpacity: Float,
-            liveMoveStyle: Bool = false
+            liveMoveStyle: Bool = false,
+            hidesCanonicalBodyOutline: Bool = false
         ) {
             guard highlighted != isHighlighted
                     || highlightConfigurationGeneration
                         != configurationGeneration
                     || appliedBodyContentOpacity != bodyContentOpacity
-                    || appliedLiveMoveStyle != liveMoveStyle else {
+                    || appliedLiveMoveStyle != liveMoveStyle
+                    || appliedHidesCanonicalBodyOutline
+                        != hidesCanonicalBodyOutline else {
                 return
             }
             isHighlighted = highlighted
             highlightConfigurationGeneration = configurationGeneration
             appliedLiveMoveStyle = liveMoveStyle
+            appliedHidesCanonicalBodyOutline =
+                hidesCanonicalBodyOutline
             let clampedBodyContentOpacity = max(
                 0,
                 min(SubtitleSegmentVisualContract.sharpSegmentOpacity, bodyContentOpacity)
@@ -4492,20 +4554,21 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             rootLayer.backgroundColor = fillColor.withAlphaComponent(
                 fillColor.cgColor.alpha * CGFloat(clampedBodyContentOpacity)
             ).cgColor
-            let strokeColor = if liveMoveStyle && !isGap {
-                UIColor.white
-            } else {
-                highlighted
-                    ? config.selectedStrokeColor
-                    : config.inactiveStrokeColor
-            }
+            let strokeColor = highlighted
+                ? config.selectedStrokeColor
+                : config.inactiveStrokeColor
             rootLayer.borderColor = strokeColor.withAlphaComponent(
                 strokeColor.cgColor.alpha * CGFloat(clampedBodyContentOpacity)
             ).cgColor
             rootLayer.borderWidth = 0
             bodyOutlineLayer.strokeColor = strokeColor.cgColor
             bodyOutlineLayer.lineWidth = highlighted ? 2 : 1
-            bodyOutlineLayer.opacity = clampedBodyContentOpacity
+            // Reorder-affected canonical nodes relinquish their body outline.
+            // Only the selected moving node receives the red live-preview
+            // outline, avoiding both doubled edges and red crossed neighbours.
+            bodyOutlineLayer.opacity = hidesCanonicalBodyOutline
+                ? 0
+                : clampedBodyContentOpacity
             for index in 0...overflowLineLayers.count {
                 lineLayer(at: index).opacity = clampedBodyContentOpacity
             }
@@ -4514,6 +4577,7 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
 
         func hide() {
             rootLayer.isHidden = true
+            diamondChromeRootLayer.isHidden = true
         }
 
         private static let disabledActions: [String: CAAction] = [
@@ -4825,7 +4889,6 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
     private var visibleNodes: [SegmentNode] = []
     private var nextVisibleNodes: [SegmentNode] = []
     private var visibilityGeneration = 0
-    private var preparedDocumentVersion: UInt64?
     private var isPinchActive = false
     private var isCommitMaterializationPending = false
     /// Cadence at which subtitle blocks are allowed to re-run CoreText line
@@ -5096,9 +5159,6 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         }
         self.config = config
         configurationGeneration &+= 1
-        if !isPinchActive, let lastSnapshot {
-            prepareNodesIfNeeded(snapshot: lastSnapshot)
-        }
         renderCurrentGeometryIfNeeded()
     }
 
@@ -5205,15 +5265,9 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         lastFrameInput = frameInput
         nextVisibleNodes.reserveCapacity(snapshot.segments.count)
         visibleNodes.reserveCapacity(snapshot.segments.count)
-        // IMPORTANT!! While the density strip owns the lane the resident node
-        // scene is not materialized at all. That O(document) pass allocates four
-        // CALayers per subtitle, so after a 28-minute recognition (730 rows) it
-        // is a ~2,900-layer burst on the main actor — the shape the 658 playback
-        // heartbeat recorded. The strip needs no per-subtitle layer, and the
-        // nodes are prepared lazily the moment the strip stands down.
-        if !isPinchActive, !usesDensityStrip {
-            prepareNodesIfNeeded(snapshot: snapshot)
-        }
+        // Segment nodes are materialized only when their prepared index enters
+        // the resident viewport. Project open and bulk replacement therefore
+        // never allocate one CALayer tree per off-screen subtitle.
     }
 
     /// Document-cadence preparation of everything the per-input passes read as
@@ -5390,29 +5444,41 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         incoming: TimelineSnapshot,
         canonical: TimelineSnapshot
     ) -> SubtitleSnapshotDifference {
-        let incomingByID = Dictionary(
-            uniqueKeysWithValues: incoming.segments.map { ($0.id, $0) }
-        )
-        let canonicalByID = Dictionary(
-            uniqueKeysWithValues: canonical.segments.map { ($0.id, $0) }
-        )
-        let orderedIDs = Set(incomingByID.keys)
-            .union(canonicalByID.keys)
-            .sorted { $0.uuidString < $1.uuidString }
+        if incoming.segments.isEmpty || canonical.segments.isEmpty {
+            let mismatching = incoming.segments.isEmpty
+                ? canonical.segments
+                : incoming.segments
+            return SubtitleSnapshotDifference(
+                mismatchCount: mismatching.count,
+                mismatchIDs: mismatching.prefix(8).map(\.id),
+                firstIncomingRange: incoming.segments.first.map {
+                    SubtitleBoundaryFrameRange(
+                        startFrame: $0.startFrame,
+                        endFrame: $0.endFrame
+                    )
+                },
+                firstCanonicalRange: canonical.segments.first.map {
+                    SubtitleBoundaryFrameRange(
+                        startFrame: $0.startFrame,
+                        endFrame: $0.endFrame
+                    )
+                }
+            )
+        }
+
         var mismatchIDs: [UUID] = []
-        mismatchIDs.reserveCapacity(min(orderedIDs.count, 8))
+        mismatchIDs.reserveCapacity(8)
+        var mismatchCount = 0
         var firstIncomingRange: SubtitleBoundaryFrameRange?
         var firstCanonicalRange: SubtitleBoundaryFrameRange?
-        for id in orderedIDs {
-            let incomingSegment = incomingByID[id]
-            let canonicalSegment = canonicalByID[id]
-            let matches = incomingSegment?.startFrame
-                    == canonicalSegment?.startFrame
-                && incomingSegment?.endFrame == canonicalSegment?.endFrame
-                && incomingSegment?.isGap == canonicalSegment?.isGap
-                && incomingSegment?.text == canonicalSegment?.text
-            guard !matches else { continue }
-            if mismatchIDs.isEmpty {
+
+        func recordMismatch(
+            id: UUID,
+            incomingSegment: TimelineSnapshot.Segment?,
+            canonicalSegment: TimelineSnapshot.Segment?
+        ) {
+            mismatchCount += 1
+            if mismatchCount == 1 {
                 firstIncomingRange = incomingSegment.map {
                     SubtitleBoundaryFrameRange(
                         startFrame: $0.startFrame,
@@ -5426,13 +5492,72 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                     )
                 }
             }
-            mismatchIDs.append(id)
+            if mismatchIDs.count < 8 {
+                mismatchIDs.append(id)
+            }
+        }
+
+        let positionalIDsMatch = incoming.segments.count == canonical.segments.count
+            && zip(incoming.segments, canonical.segments).allSatisfy {
+                $0.0.id == $0.1.id
+            }
+        if positionalIDsMatch {
+            for (incomingSegment, canonicalSegment) in zip(
+                incoming.segments,
+                canonical.segments
+            ) where !subtitleSegmentsMatch(
+                incomingSegment,
+                canonicalSegment
+            ) {
+                recordMismatch(
+                    id: incomingSegment.id,
+                    incomingSegment: incomingSegment,
+                    canonicalSegment: canonicalSegment
+                )
+            }
+        } else {
+            let canonicalByID = Dictionary(
+                uniqueKeysWithValues: canonical.segments.map { ($0.id, $0) }
+            )
+            var incomingIDs = Set<UUID>()
+            incomingIDs.reserveCapacity(incoming.segments.count)
+            for incomingSegment in incoming.segments {
+                incomingIDs.insert(incomingSegment.id)
+                let canonicalSegment = canonicalByID[incomingSegment.id]
+                guard canonicalSegment.map({
+                    subtitleSegmentsMatch(incomingSegment, $0)
+                }) != true else { continue }
+                recordMismatch(
+                    id: incomingSegment.id,
+                    incomingSegment: incomingSegment,
+                    canonicalSegment: canonicalSegment
+                )
+            }
+            for canonicalSegment in canonical.segments
+            where !incomingIDs.contains(canonicalSegment.id) {
+                recordMismatch(
+                    id: canonicalSegment.id,
+                    incomingSegment: nil,
+                    canonicalSegment: canonicalSegment
+                )
+            }
         }
         return SubtitleSnapshotDifference(
+            mismatchCount: mismatchCount,
             mismatchIDs: mismatchIDs,
             firstIncomingRange: firstIncomingRange,
             firstCanonicalRange: firstCanonicalRange
         )
+    }
+
+    private static func subtitleSegmentsMatch(
+        _ incoming: TimelineSnapshot.Segment,
+        _ canonical: TimelineSnapshot.Segment
+    ) -> Bool {
+        incoming.startFrame == canonical.startFrame
+            && incoming.endFrame == canonical.endFrame
+            && incoming.isGap == canonical.isGap
+            && incoming.text == canonical.text
     }
 
     /// Keeps selection/warning tone supplied by SwiftUI while retaining the
@@ -5762,18 +5887,13 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
     }
 
     private func surfaceGeometryMatches(snapshot: TimelineSnapshot) -> Bool {
-        guard visibilityOrderedSegments.count == snapshot.segments.count,
-              segmentIndexByID.count == snapshot.segments.count else {
-            return false
-        }
-        for segment in snapshot.segments {
-            guard let index = segmentIndexByID[segment.id],
-                  flatGeometry.startFrame(at: index) == segment.startFrame,
-                  flatGeometry.endFrame(at: index) == segment.endFrame else {
-                return false
-            }
-        }
-        return true
+        lastSnapshot?.documentVersion == snapshot.documentVersion
+            && visibilityOrderedSegments.count == snapshot.segments.count
+            && segmentIndexByID.count == snapshot.segments.count
+            && flatGeometry.describes(
+                segmentCount: snapshot.segments.count,
+                documentVersion: snapshot.documentVersion
+            )
     }
 
     var timelinePinchGeometrySurfaceRole: String {
@@ -5988,11 +6108,6 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                 candidateRange = liveMinimum...liveMaximum
             }
         }
-        // Owner directive 2026-07-29 "계산은 전량, 반영은 차분": geometry is produced
-        // for the WHOLE document in one flat-array pass — no window limitation —
-        // while the candidate range below still bounds what is *written* to Core
-        // Animation, which is the diff the 662 write-skipping node already owns.
-        //
         // Fail-closed: the columns are consumed by index, so a buffer that does
         // not describe the current ordering is REBUILT here rather than trusted.
         // After this line `flatGeometry` and `visibilityOrderedSegments` share
@@ -6004,7 +6119,7 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         ) {
             rebuildDocumentGeometryColumns(snapshot: snapshot)
         }
-        flatGeometry.project(using: projection)
+        flatGeometry.project(indices: candidateRange, using: projection)
         let legibleBlockWidth = SubtitleSegmentArrowVisibilityPolicy
             .minimumSegmentWidthForArrows(
                 arrowWidth: config.arrowWidth,
@@ -6018,12 +6133,6 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             wasActive: usesDensityStrip
         )
         usesDensityStrip = stripDecision.usesDensityStrip
-        // Standing the strip down hands the lane back to the exact per-block
-        // path, so the resident nodes this document skipped must materialize
-        // before they are projected — never lazily inside the presentation loop.
-        if !usesDensityStrip, preparedDocumentVersion == nil {
-            prepareNodesIfNeeded(snapshot: snapshot)
-        }
         applyDensityStrip(
             isActive: usesDensityStrip,
             snapshot: snapshot,
@@ -6100,10 +6209,23 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                     bodyContentOpacity =
                         SubtitleSegmentVisualContract.sharpSegmentOpacity
                 }
-                let isLiveMoveSegment =
+                let isAffectedReorderSegment =
                     livePreviewSegmentIndices.contains(index)
                     && livePreviewVisualKind == .segmentReorder
+                let isLiveMoveSegment =
+                    isAffectedReorderSegment
                     && segment.id == effectiveSelectedSegmentID
+                let presentedLiveVisualKind:
+                    SubtitleTimelineLivePresentationPacket.VisualKind
+                if isAffectedReorderSegment {
+                    presentedLiveVisualKind = isLiveMoveSegment
+                        ? .segmentReorder
+                        : .none
+                } else if livePreviewSegmentIndices.contains(index) {
+                    presentedLiveVisualKind = livePreviewVisualKind
+                } else {
+                    presentedLiveVisualKind = .none
+                }
                 node.apply(
                     screenRect: geometry.screenRect,
                     config: config,
@@ -6152,11 +6274,10 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                         segment.id == effectiveSelectedSegmentID,
                     diamondIsMergePreview:
                         effectiveMergePreviewSegmentIDs.contains(segment.id),
-                    liveVisualKind:
-                        livePreviewSegmentIndices.contains(index)
-                            ? livePreviewVisualKind
-                            : .none,
+                    liveVisualKind: presentedLiveVisualKind,
                     isLiveMoveSegment: isLiveMoveSegment,
+                    hidesCanonicalBodyOutline:
+                        isAffectedReorderSegment,
                     bodyContentOpacity: bodyContentOpacity,
                     configurationGeneration: configurationGeneration,
                     textLayoutGeneration: textLayoutGeneration
@@ -6612,44 +6733,11 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         )
     }
 
-    private func prepareNodesIfNeeded(snapshot: TimelineSnapshot) {
-        guard preparedDocumentVersion == nil,
-              let config else {
-            return
-        }
-        // IMPORTANT!! Layer allocation, text assignment and arrow-path
-        // construction happen once while idle. Input callbacks only mutate
-        // retained node position/bounds and never create subtitle UI.
-        //
-        // This loop is O(document segment count) — 835 rows after a 28-minute
-        // recognition. It is named so a post-recognition playback stall can
-        // prove whether a document change dragged the whole materialization
-        // into a playback pass. Free while the stall probe is disarmed.
-        MainActorStallProbe.shared.beginScope("subtitle_segment_vector_prepare")
-        defer { MainActorStallProbe.shared.endScope("subtitle_segment_vector_prepare") }
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        for segment in visibilityOrderedSegments {
-            let node = node(for: segment.id)
-            node.configureIfNeeded(
-                segment: segment,
-                documentVersion: snapshot.documentVersion,
-                config: config,
-                configurationGeneration: configurationGeneration
-            )
-            node.hide()
-        }
-        CATransaction.commit()
-        preparedDocumentVersion = snapshot.documentVersion
-    }
-
-    /// Reconcile only the ids whose structure changed. Boundary edits commonly
-    /// add/remove one synthetic gap; recycling and reconfiguring all 1,298
-    /// retained nodes for that one-row delta made finger-up commits take
-    /// 5.8-11.4 ms on the connected iPad. Existing nodes remain resident and
-    /// lazily take the new document version when they next become visible.
+    /// Reconcile only already-resident ids. Added/off-screen rows stay as frame
+    /// columns until they enter the viewport; allocating every document node
+    /// made a 1,304-row project-open commit spend ~50 ms on the main actor.
     private func reconcileNodesForDocumentChange(
-        snapshot: TimelineSnapshot,
+        snapshot _: TimelineSnapshot,
         nextSegments: [TimelineSnapshot.Segment]
     ) {
         let nextIDs = Set(nextSegments.map(\.id))
@@ -6662,23 +6750,7 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             node.hide()
             reusableNodes.append(node)
         }
-        guard !usesDensityStrip, let config else {
-            CATransaction.commit()
-            preparedDocumentVersion = nil
-            return
-        }
-        for segment in nextSegments where nodesBySegmentID[segment.id] == nil {
-            let node = node(for: segment.id)
-            node.configureIfNeeded(
-                segment: segment,
-                documentVersion: snapshot.documentVersion,
-                config: config,
-                configurationGeneration: configurationGeneration
-            )
-            node.hide()
-        }
         CATransaction.commit()
-        preparedDocumentVersion = snapshot.documentVersion
     }
 
     private func hideAllNodes() {

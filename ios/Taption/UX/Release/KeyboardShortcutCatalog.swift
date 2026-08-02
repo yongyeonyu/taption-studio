@@ -262,9 +262,9 @@ nonisolated enum KeyboardShortcutCatalog {
             sectionID: "editing",
             keys: ["F2"],
             titleKey: "shortcuts.edit_text",
-            // Owner (07-18, KEYBOARD_INPUT_SCENES.md): F2 mirrors the pencil
-            // transport button — a toggle, not entry-only.
-            titleFallback: "Toggle subtitle editing at the playhead (pause first; Enter/ESC saves and exits)",
+            // Owner (08-02, KEYBOARD_INPUT_SCENES.md): F2 starts editing only;
+            // it never ends a live edit session.
+            titleFallback: "Start subtitle editing at the playhead; exit with the pencil or software keyboard Hide",
             bindings: []
         ),
         Shortcut(

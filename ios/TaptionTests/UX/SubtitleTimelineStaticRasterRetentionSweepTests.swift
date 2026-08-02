@@ -348,11 +348,30 @@ struct SubtitleTimelineStaticRasterRetentionSweepTests {
         #expect(edited.missCount == edited.lookupCount)
     }
 
-    /// The shipped default must stay at zero slack until the owner picks a
-    /// value. This test is the tripwire for that decision.
-    @Test func retentionPolicyDefaultsToShippedZeroSlack() {
+    /// Deterministic sweeps retain the explicit zero-slack control even though
+    /// production owners now use the governor's live byte allocation.
+    @Test func retentionPolicyKeepsExplicitZeroSlackOverride() {
         #expect(SubtitleTimelineStaticRasterRetentionPolicy.inactiveTileByteBudget == 0)
         #expect(SubtitleTimelineStaticRasterRetentionPolicy.inactivePageByteBudget == 0)
+    }
+
+    @Test func zeroWarmBudgetStillPreservesEveryActiveVisibleTile() {
+        let visible = primitives(inWindowMinX: 0)
+        let cache = SubtitleTimelineStaticTextRasterCache(
+            inactiveByteBudget: 0
+        )
+        let resolution = cache.resolveTiles(
+            primitives: visible,
+            fontSize: Self.fontSize,
+            displayScale: Self.displayScale,
+            primaryTextColor: .white,
+            warningTextColor: .yellow,
+            recognizedVoiceTextColor: .cyan
+        )
+
+        #expect(resolution.tiles.count == visible.count)
+        #expect(cache.residentByteCount > 0)
+        #expect(resolution.fallbackRenderCount == 0)
     }
 
     private static func pixelData(of image: CGImage) -> Data? {

@@ -115,7 +115,7 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
         #expect(source.contains(#"source: "popup""#))
     }
 
-    @Test func staleEditingCleanupNormalizesEditingModeOnlyWithoutActiveTextInput() throws {
+    @Test func nonTextInteractionPreservesTheCanonicalEditingSession() throws {
         let source = try sourceFile("Taption/UI/Release/NormalMode/EditorCanvasView+NormalTimelineNavigation.swift")
         let body = try sourceSlice(
             source,
@@ -123,7 +123,7 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
             to: "func togglePlaybackFromNormalTimeline"
         )
 
-        #expect(body.contains("guard !hasActiveTextEditingRegistrationForKeyboardPreservation else"))
+        #expect(body.contains("guard editorMode.isEditing else"))
         #expect(source.contains("textInputNavigationController.isBoundaryDragKeyboardPreservationActive"))
         // ipad-editing-keyboard-lost-during-canvas-scrub: the preservation
         // predicate must treat active keyboard retention as a live text-input
@@ -135,12 +135,13 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
             to: "func releaseTransientEditingStateForNormalTimelineNavigationIfNeeded"
         )
         #expect(preservationPredicate.contains("textInputNavigationController.isKeyboardRetentionActive"))
-        #expect(body.contains("textInputNavigationController.releaseTransientStateForNormalTimelineNavigation("))
-        #expect(body.contains("cancelDeferredSubtitleEditTextFocus()"))
-        #expect(body.contains("subtitleEditTextFocusTargetID = nil"))
-        #expect(body.contains("editorMode = .normal(selectedID: previousSelectedID)"))
+        #expect(body.contains("editorModeTransitionStore.updateEditingSession("))
+        #expect(body.contains(#"phase: "preserved_non_terminal""#))
+        #expect(body.contains(#""terminal_exit": .bool(false)"#))
+        #expect(body.contains(#""editing_session_preserved": .bool(true)"#))
+        #expect(!body.contains("exitEditing("))
         #expect(body.contains(#"action: "stale_text_editing_state_reset""#))
-        #expect(body.contains(#""cleared_subtitle_edit_focus_target": .bool(true)"#))
+        #expect(!body.contains(#""cleared_subtitle_edit_focus_target": .bool(true)"#))
     }
 
     @Test func rapidBoundaryJumpPublishesTargetNowAndCoalescesOnlyResponderFocus() throws {
@@ -178,18 +179,25 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
             from: "private func publishBoundaryJumpEditingTarget(",
             to: "private struct LandscapeEditingVideoCornerHandleView"
         )
-        #expect(publishBody.contains("editorMode = editorMode"))
+        #expect(publishBody.contains("editorModeTransitionStore.updateEditingSession("))
         #expect(publishBody.contains("timelineNavigationFocusFrame ="))
         #expect(publishBody.contains(#""logical_target_published_before_callback_return""#))
         #expect(!publishBody.contains("Task.sleep"))
         #expect(!publishBody.contains("DispatchQueue"))
 
-        // The will-hide classifier must keep the keyboard for a grace window after
-        // boundary-jump activity, since the OS will-hide for a rapid burst arrives
-        // after the shorter-lived focus/retention shields have expired.
+        // A UIKeyboard notification is never an edit-mode decision. Boundary
+        // navigation keeps its logical session synchronously, while only the
+        // responder-owned typed Hide token may perform the terminal transition.
         let canvasSource = try sourceFile("Taption/UI/Release/EditorCanvasView.swift")
-        #expect(canvasSource.contains("hasRecentBoundaryJumpKeyboardPreservation(maximumAge:"))
-        #expect(canvasSource.contains("|| hasRecentBoundaryJumpPreservation"))
+        let willHideBody = try sourceSlice(
+            canvasSource,
+            from: "private func handleKeyboardWillHide()",
+            to: "private func handleKeyboardWillShow("
+        )
+        #expect(willHideBody.contains(#"phase: "will_hide_notification_observed""#))
+        #expect(willHideBody.contains(#""terminal_exit": .bool(false)"#))
+        #expect(!willHideBody.contains("commitAndExitSubtitleEditing("))
+        #expect(!willHideBody.contains("hasRecentBoundaryJumpKeyboardPreservation"))
 
         let cleanupSource = try sourceFile("Taption/UX/Release/SubtitleEditModeCoordinator.swift")
         let cleanupBody = try sourceSlice(
@@ -282,7 +290,7 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
         let playbackRowTapBody = try sourceSlice(
             editModeSource,
             from: "func handlePlaybackSuspendedSubtitleRowTap",
-            to: "func commitAndExitSubtitleEditing(source:"
+            to: "func commitSubtitleEditingDraftPreservingSession("
         )
         #expect(playbackRowTapBody.contains("onTogglePlaybackPreservingEditing()"))
         #expect(playbackRowTapBody.contains("playbackCaretRestoreOverrideID = targetID"))
@@ -499,11 +507,11 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
         #expect(afterSelection.contains("suppressTimelineInlineTextFocusDuringUserNavigation = false"))
         try expect(
             "suppressTimelineInlineTextFocusDuringUserNavigation = false",
-            before: "editorMode = mode",
+            before: "editorModeTransitionStore.admitEditing(",
             in: body
         )
         try expect(
-            "editorMode = mode",
+            "editorModeTransitionStore.admitEditing(",
             before: "beginNormalSubtitleEditTextFocus(to: segmentID",
             in: body
         )
@@ -582,7 +590,7 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
         }
     }
 
-    @Test func commonTextEditingEntryCannotClearExplicitHideLatch() throws {
+    @Test func deliberateTextTapEntryClearsExplicitHideLatchBeforeAdmission() throws {
         let source = try sourceFile("Taption/UI/Release/EditorCanvasView+KeyboardNavigation.swift")
         let body = try sourceSlice(
             source,
@@ -592,7 +600,13 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
 
         #expect(body.contains("isExplicitKeyboardHideSuppressionActive"))
         #expect(body.contains(#"phase: "begin_blocked_explicit_keyboard_hide""#))
-        #expect(!body.contains("resumeTextEditingAfterExplicitKeyboardHide()"))
+        #expect(body.contains("if admission == .entry(.textTap)"))
+        #expect(body.contains("resumeTextEditingAfterExplicitKeyboardHide()"))
+        try expect(
+            "resumeTextEditingAfterExplicitKeyboardHide()",
+            before: "guard !textInputNavigationController.isExplicitKeyboardHideSuppressionActive",
+            in: body
+        )
     }
 
     @Test func pencilEntryReassertsSubtitleEditorFocusAcrossLayoutReplacement() throws {
@@ -602,7 +616,7 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
         let toggleBody = try sourceSlice(
             toggleSource,
             from: "func handleEditModeTogglePressed",
-            to: "func dismissActiveSubtitleEditor()"
+            to: "private func transitionSubtitleEditingToNormal("
         )
         #expect(toggleBody.contains("immediateFocus: true"))
         #expect(!toggleBody.contains("immediateFocus: false"))
@@ -656,21 +670,20 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
         let body = try sourceSlice(
             source,
             from: "func handleEditModeTogglePressed",
-            to: "func dismissActiveSubtitleEditor()"
+            to: "private func transitionSubtitleEditingToNormal("
         )
 
-        #expect(body.contains("beginExplicitKeyboardHideRequest(for: targetID)"))
-        #expect(body.contains("cancelDeferredSubtitleEditTextFocusForExplicitKeyboardHide()"))
-        #expect(body.contains("keepsSoftwareKeyboardOverride: false"))
+        #expect(body.contains("trigger: .pencilToggle"))
         #expect(body.contains("resumeTextEditingAfterExplicitKeyboardHide()"))
 
         let exitBody = try sourceSlice(
             source,
-            from: "func commitAndExitSubtitleEditing(\n        source:",
+            from: "func commitAndExitSubtitleEditing(",
             to: "func handleEditModeTogglePressed"
         )
-        #expect(exitBody.contains("hasFallbackLiveEditingContext"))
-        #expect(exitBody.contains("hasAnyActiveTextInputRegistration"))
+        #expect(exitBody.contains("guard editorMode.activeEditingSession != nil"))
+        #expect(exitBody.contains("beginExplicitKeyboardHideRequest("))
+        #expect(!exitBody.contains("hasFallbackLiveEditingContext"))
     }
 
     @Test func subtitleEditorRowsDoNotGateKeyboardAcquisitionOnForceFocusOnly() throws {
@@ -680,7 +693,7 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
         #expect(!source.contains("allowsFocusAcquisition: forceTextFocus && !shouldSuppressTextFocus"))
     }
 
-    @Test func keyboardHideNotificationsNeverRearmTextFocus() throws {
+    @Test func keyboardHideNotificationsOnlyUpdateLayoutDiagnosticsAndNormalResidualState() throws {
         let canvasSource = try sourceFile("Taption/UI/Release/EditorCanvasView.swift")
         let keyboardSource = try sourceFile("Taption/UI/Release/EditorCanvasView+Keyboard.swift")
         let willHideBody = try sourceSlice(
@@ -700,7 +713,7 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
         let frameBody = try sourceSlice(
             keyboardSource,
             from: "func updateKeyboardHeight(from notification: Notification)",
-            to: "@discardableResult\n    func dismissEmptyTimelineEditingOnKeyboardHideIfNeeded"
+            to: "func handleTextFocusChanged("
         )
 
         for body in [willHideBody, didHideBody, frameBody] {
@@ -708,6 +721,25 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
             #expect(!body.contains("scheduleDeferredSubtitleEditorTextFocus"))
             #expect(!body.contains("prepareFastNavigationFocusAcquisition"))
         }
+        for body in [willHideBody, didHideBody, frameBody] {
+            #expect(body.contains("keyboardHeight = 0"))
+            #expect(body.contains(#""terminal_exit": .bool(false)"#))
+            #expect(body.contains(#""hide_intent_inferred": .bool(false)"#))
+            for forbiddenInference in [
+                "isUserInitiatedKeyboardHide(",
+                "shouldDismissEditingOnSoftwareKeyboardHide(",
+                "shouldFinalizeEditingOnSoftwareKeyboardDidHide(",
+                "beginExplicitKeyboardHideRequest(",
+                "commitSubtitleEditingDraftPreservingSession(",
+                "dismissEmptyTimelineEditingOnKeyboardHideIfNeeded(",
+                "dismissGapEditingOnKeyboardHideIfNeeded("
+            ] {
+                #expect(!body.contains(forbiddenInference))
+            }
+        }
+        #expect(didHideBody.contains("!hadEditingSession"))
+        #expect(didHideBody.contains("textInputNavigationController.clear("))
+        #expect(!didHideBody.contains("editorModeTransitionStore"))
         for removedRecovery in [
             "preserveDetachedTextInputKeyboardHide",
             "preservePendingTimelineFocusAcquisitionKeyboardCollapse",

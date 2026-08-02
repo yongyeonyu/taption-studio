@@ -143,7 +143,7 @@ extension SubtitleEditorRowView {
                                 scheduleTextCommit(for: newValue)
                             },
                             onReturnWithoutShift: {
-                                // Owner (07-18): Enter = save + full exit
+                                // Owner (08-02): Enter commits and preserves editing.
                                 // (KEYBOARD_INPUT_SCENES.md). The local flush
                                 // guarantees the draft lands even before the
                                 // commit broadcast reaches this row.

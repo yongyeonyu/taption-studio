@@ -57,10 +57,8 @@ struct SubtitleTimelineStaticFillSurfaceResolution: Equatable {
 /// IMPORTANT!! Single owner-selectable knob for retained subtitle text
 /// raster residency.
 ///
-/// Shipped behavior is `0` for both budgets: every cache key that is not
-/// active in the current frame is dropped immediately (LRU slack 0). Panning
-/// the retained source window away and back therefore re-bakes every tile and
-/// re-composites every c119 page that was thrown away one frame earlier.
+/// Explicit test/debug overrides remain `0`. Production owners with no
+/// override read their disjoint live byte share from the adaptive governor.
 ///
 /// Raising a budget keeps that many bytes of *inactive* entries resident,
 /// most-recently-used first. Nothing else has to move: change one literal.
@@ -68,11 +66,11 @@ struct SubtitleTimelineStaticFillSurfaceResolution: Equatable {
 /// `resident active bytes + budget`.
 nonisolated enum SubtitleTimelineStaticRasterRetentionPolicy {
     /// Inactive bytes kept by `SubtitleTimelineStaticTextRasterCache`.
-    /// `0` = shipped behavior.
+    /// `0` = explicit deterministic no-slack override.
     static let inactiveTileByteBudget: Int = 0
 
     /// Inactive bytes kept by `SubtitleTimelineStaticTextSurfaceCache`
-    /// (the composited c119 pages). `0` = shipped behavior.
+    /// (the composited c119 pages). `0` = explicit no-slack override.
     static let inactivePageByteBudget: Int = 0
 }
 
@@ -113,17 +111,23 @@ final class SubtitleTimelineStaticTextRasterCache: ObservableObject {
     }
 
     private var cache: [CacheKey: CachedTile] = [:]
-    private let inactiveByteBudget: Int
+    private let inactiveByteBudgetOverride: Int?
     private var useTick: UInt64 = 0
     /// Bytes currently held by this cache (active + retained inactive).
     /// Measurement input only; not part of any render decision.
     private(set) var residentByteCount = 0
 
     init(
-        inactiveByteBudget: Int = SubtitleTimelineStaticRasterRetentionPolicy
-            .inactiveTileByteBudget
+        inactiveByteBudget: Int? = nil
     ) {
-        self.inactiveByteBudget = max(0, inactiveByteBudget)
+        inactiveByteBudgetOverride = inactiveByteBudget.map { max(0, $0) }
+    }
+
+    private var inactiveByteBudget: Int {
+        inactiveByteBudgetOverride
+            ?? AdaptiveCacheByteAllocationPolicy.currentByteLimit(
+                for: .rasterTextTiles
+            )
     }
 
     func resolveTiles(
@@ -135,6 +139,7 @@ final class SubtitleTimelineStaticTextRasterCache: ObservableObject {
         recognizedVoiceTextColor: Color
     ) -> SubtitleTimelineStaticTextRasterResolution {
         let scale = max(1, displayScale)
+        let inactiveByteBudget = self.inactiveByteBudget
         var activeKeys = Set<CacheKey>()
         activeKeys.reserveCapacity(primitives.count)
         var tiles: [SegmentTimelineStaticTextRasterTile] = []
@@ -430,17 +435,23 @@ final class SubtitleTimelineStaticTextSurfaceCache: ObservableObject {
     }
 
     private var cache: [CacheKey: CachedSurface] = [:]
-    private let inactiveByteBudget: Int
+    private let inactiveByteBudgetOverride: Int?
     private var useTick: UInt64 = 0
     /// Bytes currently held by this cache (active + retained inactive).
     /// Measurement input only; not part of any render decision.
     private(set) var residentByteCount = 0
 
     init(
-        inactiveByteBudget: Int = SubtitleTimelineStaticRasterRetentionPolicy
-            .inactivePageByteBudget
+        inactiveByteBudget: Int? = nil
     ) {
-        self.inactiveByteBudget = max(0, inactiveByteBudget)
+        inactiveByteBudgetOverride = inactiveByteBudget.map { max(0, $0) }
+    }
+
+    private var inactiveByteBudget: Int {
+        inactiveByteBudgetOverride
+            ?? AdaptiveCacheByteAllocationPolicy.currentByteLimit(
+                for: .rasterTextPages
+            )
     }
 
     func resolveSurfaces(
@@ -464,6 +475,7 @@ final class SubtitleTimelineStaticTextSurfaceCache: ObservableObject {
         }
 
         let scale = max(1, displayScale)
+        let inactiveByteBudget = self.inactiveByteBudget
         let pageWidth = max(
             1,
             CGFloat(Self.maxSurfacePhysicalPixelWidth) / scale

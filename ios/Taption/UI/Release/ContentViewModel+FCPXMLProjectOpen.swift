@@ -5,7 +5,7 @@ extension ContentViewModel {
     /// produced by EITHER the rev430 atomic E2 validated-frame-sidecar fast path
     /// (zero FCPXML/SRT parsing) or the canonical parse/reconstruct slow path.
     /// `applyOpenedFCPXMLProject` installs identical user-visible state from either.
-    struct FCPXMLProjectOpenPlan {
+    nonisolated struct FCPXMLProjectOpenPlan: Sendable {
         let url: URL
         let fps: Double
         let clips: [AISSProjectMappedClip]
@@ -22,6 +22,28 @@ extension ContentViewModel {
         /// True only for the pre-parse sidecar fast path: skips import
         /// normalization + overlap repair (the sidecar is already the final truth).
         let isFastPath: Bool
+        var preparedTimelinePresentation:
+            PreparedProjectOpenTimelinePresentation? = nil
+    }
+
+    nonisolated struct PreparedProjectOpenTimelinePresentation: Sendable {
+        let cache: TimelineCache
+        let snapshot: TimelineSnapshot
+    }
+
+    nonisolated struct ValidatedFrameSidecarOpenDiagnostics: Sendable {
+        let saveGeneration: Int
+        let subtitleRecordCount: Int
+        let clipRecordCount: Int
+        let totalFrames: Int
+    }
+
+    nonisolated enum ValidatedFrameSidecarOpenResolution: Sendable {
+        case opened(
+            plan: FCPXMLProjectOpenPlan,
+            diagnostics: ValidatedFrameSidecarOpenDiagnostics
+        )
+        case declined(loggableReason: String?)
     }
 
     /// Opens a Taption-authored FCPXML as a project — the native FCPXML open

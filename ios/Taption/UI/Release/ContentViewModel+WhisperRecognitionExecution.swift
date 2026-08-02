@@ -67,27 +67,37 @@ extension ContentViewModel {
         }
 
         let resourceProfile = DeviceResourceManager.currentProfile()
-        let basePerformanceProfile = WhisperRecognitionPerformanceProfile.firstProof(for: resourceProfile)
+        let basePerformanceProfile = WhisperRecognitionPerformanceProfile.adaptiveRuntimeProgressiveProof(
+            for: resourceProfile,
+            modelID: modelID,
+            duration: videoState.duration
+        )
         let duration = Self.whisperMenuRecognitionDuration(
             videoDuration: videoState.duration,
             proofClipLimit: basePerformanceProfile.firstProofClipLimit
         )
-        let livePerformanceProfile = WhisperRecognitionPerformanceProfile.progressiveProof(
+        let livePerformanceProfile = WhisperRecognitionPerformanceProfile.adaptiveRuntimeProgressiveProof(
             for: resourceProfile,
             modelID: modelID,
             duration: duration
         ).accuracyFirstLiveDraftPublishing(modelID: modelID)
         let resourceGovernorPlaybackActive = isPlaying || playbackController.isPlaying
         let resourceGovernorEditActive = timelineDragSession != nil
+        let adaptiveGovernor = AdaptiveResourceGovernor.shared
+        let effectiveSignals = adaptiveGovernor.currentEffectiveSignals
+        let initialGovernorState = WhisperRecognitionResourceGovernorState(
+            playbackActive: resourceGovernorPlaybackActive,
+            editActive: resourceGovernorEditActive,
+            interactionActive: BackgroundAnalysisInteractionGate.shared.isInteractionActive,
+            thermalState: effectiveSignals.thermalState,
+            lowPowerModeEnabled: effectiveSignals.lowPowerModeEnabled,
+            memoryPressureStage: effectiveSignals.memoryPressureStage,
+            prefersMaximumPerformance: concurrentCutAnalysisActive
+        )
         let resourceGovernorDecision = WhisperRecognitionResourceGovernor.governedProfile(
             baseProfile: livePerformanceProfile,
             modelID: modelID,
-            playbackActive: resourceGovernorPlaybackActive,
-            editActive: resourceGovernorEditActive,
-            memoryPressureStage: PlaybackResourceSampler.memoryOnlySample().pressureStage,
-            prefersMaximumPerformance: concurrentCutAnalysisActive
-                && ProcessInfo.processInfo.thermalState != .serious
-                && ProcessInfo.processInfo.thermalState != .critical
+            state: initialGovernorState
         )
         let performanceProfile = resourceGovernorDecision.profile
         let recognitionStartedUptime = ProcessInfo.processInfo.systemUptime

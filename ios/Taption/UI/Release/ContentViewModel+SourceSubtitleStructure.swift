@@ -124,7 +124,17 @@ extension ContentViewModel {
             return false
         }
         latestSourceSubtitleProjection = projection
-        let projected = NLESourceSubtitleProjection.subtitleSegments(for: projection)
+        // Projection owns timeline order and frame-exact timing, but an edit
+        // must not renumber every untouched caption. Besides rewriting project
+        // metadata, that old normalization widened a two-row reorder into a
+        // 1,290-row cache invalidation on the physical iPad. Existing IDs keep
+        // their persistent indexes; brand-new source rows receive the next
+        // monotonic values. Exporters derive contiguous cue numbers from array
+        // order at write time.
+        let projected = preservingSubtitlePersistentIndices(
+            NLESourceSubtitleProjection.subtitleSegments(for: projection),
+            basedOn: subtitles
+        )
         if subtitles != projected {
             subtitles = projected
         }

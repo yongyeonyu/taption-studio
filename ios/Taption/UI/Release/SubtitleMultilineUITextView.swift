@@ -85,24 +85,8 @@ nonisolated enum SubtitleTextDocumentStartDeletePolicy {
     }
 }
 
-enum SubtitleHardwareEditingExitKeyPolicy {
-    static func shouldEndEditing(
-        keyCode: UIKeyboardHIDUsage,
-        modifierFlags: UIKeyModifierFlags = []
-    ) -> Bool {
-        switch keyCode {
-        case .keyboardEscape:
-            return true
-        case .keyboardReturnOrEnter:
-            return !modifierFlags.contains(.shift)
-        default:
-            return false
-        }
-    }
-}
-
 enum SubtitleHardwareTextCommand: Equatable, Sendable {
-    case commitAndExit
+    case commitAndPreserveEditing
     case commitAndInsertSoftBreak
     case undo
     case redo
@@ -130,7 +114,9 @@ nonisolated enum SubtitleHardwareTextCommandPolicy {
               modifierFlags.intersection([.command, .control, .alternate]).isEmpty else {
             return nil
         }
-        return modifierFlags.contains(.shift) ? .commitAndInsertSoftBreak : .commitAndExit
+        return modifierFlags.contains(.shift)
+            ? .commitAndInsertSoftBreak
+            : .commitAndPreserveEditing
     }
 }
 
@@ -348,7 +334,7 @@ final class SubtitleMultilineUITextView: UITextView {
     }
 
     @objc func handleReturnKeyCommand() {
-        handleHardwareTextCommand(.commitAndExit)
+        handleHardwareTextCommand(.commitAndPreserveEditing)
     }
 
     @objc func handleShiftReturnKeyCommand() {
@@ -524,11 +510,7 @@ final class SubtitleMultilineUITextView: UITextView {
             return
         }
 
-        if key.keyCode == .keyboardEscape,
-           SubtitleHardwareEditingExitKeyPolicy.shouldEndEditing(
-               keyCode: key.keyCode,
-               modifierFlags: key.modifierFlags
-           ) {
+        if key.keyCode == .keyboardEscape {
             handleEscapePress()
             return
         }
@@ -687,7 +669,7 @@ final class SubtitleMultilineUITextView: UITextView {
 
     private func handleHardwareTextCommand(_ command: SubtitleHardwareTextCommand) {
         switch command {
-        case .commitAndExit:
+        case .commitAndPreserveEditing:
             publishHardwareKeyboardActivity(source: "subtitle_text_return_key_command")
             onReturnWithoutShift?()
         case .commitAndInsertSoftBreak:

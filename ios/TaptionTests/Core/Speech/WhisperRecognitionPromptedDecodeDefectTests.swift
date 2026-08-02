@@ -25,6 +25,23 @@ import Testing
 struct WhisperRecognitionPromptedDecodeDefectTests {
     private typealias Policy = WhisperRecognitionPromptContextPolicy
 
+    private nonisolated final class EventRecorder: @unchecked Sendable {
+        private let lock = NSLock()
+        private var storage: [(String, [String: AutomationLogValue])] = []
+
+        func append(_ event: String, fields: [String: AutomationLogValue]) {
+            lock.lock()
+            storage.append((event, fields))
+            lock.unlock()
+        }
+
+        var events: [(String, [String: AutomationLogValue])] {
+            lock.lock()
+            defer { lock.unlock() }
+            return storage
+        }
+    }
+
     // MARK: - T1 prefill layout / framework tripwire
 
     /// If a WhisperKit upgrade widens the `prefix(3)` probe, this test starts
@@ -502,9 +519,9 @@ struct WhisperRecognitionPromptedDecodeDefectTests {
     }
 
     @Test func decodeWindowRecordIsEmittedOncePerDecodeWindow() {
-        var events: [(String, [String: AutomationLogValue])] = []
+        let recorder = EventRecorder()
         let probe = WhisperAggregatedDecodeWindowProbe { event, fields in
-            events.append((event, fields))
+            recorder.append(event, fields: fields)
         }
         let jobID = UUID()
         for sequence in 1...3 {
@@ -531,6 +548,7 @@ struct WhisperRecognitionPromptedDecodeDefectTests {
                 )
             )
         }
+        let events = recorder.events
         #expect(events.count == 3)
         #expect(events.allSatisfy { $0.0 == "whisper_aggregated_decode_window_completed" })
         #expect(

@@ -153,6 +153,29 @@ struct PhotoLibraryVideoPlaybackPipelineTests {
         #expect(cache.value(for: "photo-id") == nil)
     }
 
+    @Test func resolvedPlaybackAssetCacheRejectsOversizeAndAppliesLiveZeroByteCap() {
+        var byteLimit = 200_000
+        let cache = PhotoLibraryVideoPlaybackAssetMemoryCache(
+            byteLimitProvider: { byteLimit }
+        )
+        let playbackAsset = PhotoLibraryVideoPlaybackAsset(
+            localIdentifier: "photo-id",
+            displayName: "Example.mov",
+            asset: AVMutableComposition()
+        )
+
+        cache.insert(playbackAsset)
+        #expect(cache.value(for: "photo-id") == nil)
+
+        byteLimit = 300_000
+        cache.insert(playbackAsset)
+        #expect(cache.value(for: "photo-id") != nil)
+
+        byteLimit = 0
+        cache.applyAdaptiveCacheBudget(.none)
+        #expect(cache.value(for: "photo-id") == nil)
+    }
+
     @Test @MainActor
     func simultaneousPlaybackAssetLoadsShareOneProducer() async throws {
         let coordinator = PhotoLibraryVideoPlaybackAssetLoadCoordinator()

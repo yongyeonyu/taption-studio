@@ -42,8 +42,54 @@ import Testing
     @Test func interactionMetricVocabularyIsStableAndUnique() {
         #expect(PerfSignpost.interactionCategory == "interaction")
         #expect(PerfSignpost.Interaction.allCases.map(\.rawValue) == [
-            "scrub", "drag", "playback"
+            "tap", "drag", "scrub", "pinch", "trim", "keyboard",
+            "edit_transition", "menu", "navigation", "playback"
         ])
-        #expect(Set(PerfSignpost.Interaction.allCases.map(\.rawValue)).count == 3)
+        #expect(Set(PerfSignpost.Interaction.allCases.map(\.rawValue)).count == 10)
+        #expect(PerfSignpost.Interaction.allCases.map(\.fixedIndex) == Array(0..<10))
+    }
+
+    @MainActor
+    @Test func intervalRecorderRetainsKindsUntilEverySourceEnds() {
+        let recorder = PerformanceInteractionIntervalRecorder()
+
+        recorder.begin(.drag, source: "touch")
+        recorder.begin(.drag, source: "pencil")
+        recorder.begin(.playback, source: "player")
+
+        #expect(recorder.currentActiveKinds == [.drag, .playback])
+        #expect(recorder.activeSourceCount(for: .drag) == 2)
+
+        recorder.end(.drag, source: "touch")
+        #expect(recorder.currentActiveKinds.contains(.drag))
+        recorder.end(.drag, source: "pencil")
+        #expect(!recorder.currentActiveKinds.contains(.drag))
+        #expect(recorder.currentActiveKinds == [.playback])
+
+        recorder.end(.playback, source: "player")
+        #expect(recorder.currentActiveKinds.isEmpty)
+
+        let diagnostics = recorder.consumePendingDiagnosticsForTesting()
+        #expect(diagnostics.count == 6)
+        #expect(diagnostics.filter { $0.phase == .started }.count == 3)
+        #expect(diagnostics.filter { $0.phase == .completed }.count == 3)
+        #expect(diagnostics.allSatisfy {
+            $0.status == "started" || $0.status == "finished"
+        })
+        #expect(recorder.pendingDiagnosticCountForTesting == 0)
+    }
+
+    @MainActor
+    @Test func recorderDefersCancelledDiagnosticPayloadUntilDrain() {
+        let recorder = PerformanceInteractionIntervalRecorder()
+
+        recorder.begin(.scrub, source: "touch")
+        recorder.cancel(.scrub, source: "touch")
+
+        #expect(recorder.pendingDiagnosticCountForTesting == 2)
+        let diagnostics = recorder.consumePendingDiagnosticsForTesting()
+        #expect(diagnostics.map(\.kind) == [.scrub, .scrub])
+        #expect(diagnostics.map(\.status) == ["started", "cancelled"])
+        #expect(diagnostics[1].durationMilliseconds >= 0)
     }
 }

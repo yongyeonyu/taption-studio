@@ -50,6 +50,39 @@ struct TimelineRetainedPresentationAckInstrumentationTests {
         #expect(after.sampleCount == 3)
     }
 
+    @Test func retainedTransformStampsTheExactInputTransactionItConsumed() {
+        let driver = TimelineContentTranslationDriver(contentOffsetX: 0)
+        let transaction = TimelineInputFramePresentationTransaction.shared
+
+        let appliedGeneration = transaction.perform { () -> UInt64 in
+            let generation = transaction.activeGeneration ?? 0
+            driver.apply(
+                frameInput(playheadFrame: 10, contentOffsetX: -100)
+            )
+            #expect(
+                driver.retainedContentPresentationSnapshot
+                    .appliedInputPresentationGeneration == generation
+            )
+            return generation
+        }
+        #expect(appliedGeneration > 0)
+
+        let unchangedInputGeneration = transaction.perform { () -> UInt64 in
+            let generation = transaction.activeGeneration ?? 0
+            driver.apply(
+                frameInput(playheadFrame: 11, contentOffsetX: -100)
+            )
+            return generation
+        }
+        #expect(unchangedInputGeneration > appliedGeneration)
+        // The second input reached the driver but did not mutate the retained
+        // transform, so it must not steal the preceding applied generation.
+        #expect(
+            driver.retainedContentPresentationSnapshot
+                .appliedInputPresentationGeneration == appliedGeneration
+        )
+    }
+
     /// The build 653 shape that must be diagnosable: the clock keeps ticking
     /// but hands the surface the same content offset every time. The applied
     /// transform count stays flat while the tick count rises, and the skipped

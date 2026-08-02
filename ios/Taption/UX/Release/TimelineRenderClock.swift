@@ -9,12 +9,12 @@ import UIKit
 /// shared overlay owns the sole playhead clock; retained segment and viewport
 /// translation surfaces consume that same sampled frame without mounting a
 /// second display link.
-/// One CADisplayLink samples the player's item timebase READ-ONLY
-/// (`CMTimebaseGetTime`; the source-FPS AVPlayer periodic observer stays the
-/// model-bookkeeping owner per NLE_GOAL_PROTOCOL) plus the latest viewport
-/// transform, and hands consumers a POD `TimelineFrameInput` — no Combine
-/// publish, no SwiftUI invalidation, no per-tick heap allocation on the hot
-/// path.
+/// One scene-scoped CADisplayLink drives every active clock. Each clock samples
+/// its player's item timebase READ-ONLY (`CMTimebaseGetTime`; the source-FPS
+/// AVPlayer periodic observer stays the model-bookkeeping owner per
+/// NLE_GOAL_PROTOCOL) plus its latest viewport transform, and hands consumers a
+/// POD `TimelineFrameInput` — no Combine publish or SwiftUI invalidation on the
+/// hot path.
 ///
 /// The playhead host uses this only behind `AISS_NLE_RENDER_SPINE`; the explicit
 /// regression fallback retains the SwiftUI presentation path.
@@ -51,8 +51,8 @@ nonisolated enum TimelineRenderClockIdleState: String {
 
 /// Watchdog for a playing claim that is never withdrawn.
 ///
-/// `TimelineRenderClock` only ever parks its `CADisplayLink` when a caller
-/// hands it `isPlaying: false`. The only production callers that ever hand it
+/// `TimelineRenderClock` only ever withdraws its shared-refresh lease when a
+/// caller hands it `isPlaying: false`. The only production callers that hand it
 /// `isPlaying: true` sit inside `onReceive(playTimePublisher)`
 /// (`TimelineViewportCanvas`, `TimelinePlayheadOverlayComponents`), and
 /// `publishLivePlaybackPosition` stops sending the moment playback stops — so
@@ -219,6 +219,298 @@ nonisolated enum TimelineRenderClockInstrumentation {
 }
 #endif
 
+/// Paused render work is versioned and consumed once. A repeated document
+/// generation is not a second visual mutation, while unversioned dirtiness
+/// covers geometry, time-anchor and retained-host configuration changes that
+/// do not advance the document version.
+nonisolated struct TimelineRenderClockDirtyGenerationState: Equatable, Sendable {
+    private(set) var pendingGeneration: UInt64?
+    private(set) var lastSettledGeneration: UInt64?
+    private(set) var hasUnversionedDirty = false
+
+    var needsSettlement: Bool {
+        pendingGeneration != nil || hasUnversionedDirty
+    }
+
+    @discardableResult
+    mutating func markDirty(generation: UInt64) -> Bool {
+        guard generation != pendingGeneration else { return false }
+        guard pendingGeneration != nil || generation != lastSettledGeneration else {
+            return false
+        }
+        pendingGeneration = generation
+        return true
+    }
+
+    mutating func markUnversionedDirty() {
+        hasUnversionedDirty = true
+    }
+
+    mutating func didSettle() {
+        if let pendingGeneration {
+            lastSettledGeneration = pendingGeneration
+        }
+        pendingGeneration = nil
+        hasUnversionedDirty = false
+    }
+
+    mutating func discardPendingWork() {
+        pendingGeneration = nil
+        hasUnversionedDirty = false
+    }
+}
+
+/// One display-link driver per UI scene. Timeline canvases keep independent
+/// clocks and frame anchors, but their playback leases share this coordinator
+/// instead of each mounting an otherwise identical `CADisplayLink`.
+///
+/// Canvas construction may happen before a window is attached. The default
+/// resolver therefore uses the foreground key-window scene when one exists and
+/// falls back to `.mainScreen` only during headless/test construction. The
+/// scene identifier and coordinator remain injectable for deterministic tests.
+nonisolated struct SceneDisplayRefreshTick: Equatable, Sendable {
+    let timestamp: CFTimeInterval
+    let targetTimestamp: CFTimeInterval
+    let duration: CFTimeInterval
+}
+
+nonisolated enum SceneDisplayRefreshLeaseReason: String, Sendable {
+    case timelineRenderClock
+    case videoPlaybackTimeMailbox
+    case legacyTimelinePlayback
+    case timelineDragPreview
+    case timelineDragEdgeAutoScroll
+}
+
+@MainActor
+protocol SceneDisplayRefreshClient: AnyObject {
+    func sceneDisplayRefreshDidTick(_ tick: SceneDisplayRefreshTick)
+}
+
+@MainActor
+final class SceneDisplayRefreshCoordinator {
+    nonisolated struct SceneID: Hashable, Sendable {
+        let rawValue: String
+
+        static let mainScreen = SceneID(rawValue: "main-screen")
+
+        @MainActor
+        static var current: SceneID {
+            let windowScenes = UIApplication.shared.connectedScenes
+                .compactMap { $0 as? UIWindowScene }
+            let foregroundScenes = windowScenes.filter {
+                $0.activationState == .foregroundActive
+                    || $0.activationState == .foregroundInactive
+            }
+            let scene = foregroundScenes.first(where: { candidate in
+                candidate.windows.contains { $0.isKeyWindow }
+            }) ?? foregroundScenes.first ?? windowScenes.first
+            guard let scene else { return .mainScreen }
+            return SceneID(rawValue: scene.session.persistentIdentifier)
+        }
+    }
+
+    private final class WeakClient {
+        weak var client: (any SceneDisplayRefreshClient)?
+        var reason: SceneDisplayRefreshLeaseReason
+        var isActive = true
+
+        init(
+            _ client: any SceneDisplayRefreshClient,
+            reason: SceneDisplayRefreshLeaseReason
+        ) {
+            self.client = client
+            self.reason = reason
+        }
+    }
+
+    let sceneID: SceneID
+    private var displayLink: CADisplayLink?
+    private var clients: [ObjectIdentifier: WeakClient] = [:]
+    private var pendingClients: [ObjectIdentifier: WeakClient] = [:]
+    private var isDispatchingTick = false
+    private var needsPruning = false
+    private(set) var displayLinkMountCount: UInt64 = 0
+
+    var isDisplayLinkActive: Bool { displayLink != nil }
+
+    var activeClientCount: Int {
+        let activeClients = clients.values.reduce(into: 0) { count, client in
+            if client.isActive, client.client != nil { count += 1 }
+        }
+        let activePendingClients = pendingClients.values.reduce(into: 0) {
+            count, client in
+            if client.isActive, client.client != nil { count += 1 }
+        }
+        return activeClients + activePendingClients
+    }
+
+    init(sceneID: SceneID) {
+        self.sceneID = sceneID
+    }
+
+    deinit {
+        displayLink?.invalidate()
+    }
+
+    func acquireContinuousLease(
+        reason: SceneDisplayRefreshLeaseReason,
+        client: any SceneDisplayRefreshClient
+    ) {
+        let id = ObjectIdentifier(client)
+        if let existing = clients[id] ?? pendingClients[id] {
+            // An address can be reused after a weak client deallocates but
+            // before the next display callback prunes its box.
+            existing.client = client
+            existing.reason = reason
+            existing.isActive = true
+        } else if isDispatchingTick {
+            pendingClients[id] = WeakClient(client, reason: reason)
+        } else {
+            clients[id] = WeakClient(client, reason: reason)
+        }
+        mountDisplayLinkIfNeeded()
+    }
+
+    func releaseLease(_ client: any SceneDisplayRefreshClient) {
+        let id = ObjectIdentifier(client)
+        clients[id]?.isActive = false
+        pendingClients[id] = nil
+        needsPruning = true
+        guard !isDispatchingTick else { return }
+        pruneClientsAndParkIfEmpty()
+    }
+
+    func hasLease(for client: any SceneDisplayRefreshClient) -> Bool {
+        let id = ObjectIdentifier(client)
+        if let client = clients[id] ?? pendingClients[id] {
+            return client.isActive && client.client != nil
+        }
+        return false
+    }
+
+    fileprivate func displayLinkDidTick(_ tick: SceneDisplayRefreshTick) {
+        isDispatchingTick = true
+        for client in clients.values where client.isActive {
+            guard let target = client.client else {
+                client.isActive = false
+                needsPruning = true
+                continue
+            }
+            target.sceneDisplayRefreshDidTick(tick)
+        }
+        isDispatchingTick = false
+
+        if !pendingClients.isEmpty {
+            for (id, client) in pendingClients where client.isActive {
+                clients[id] = client
+            }
+            pendingClients.removeAll(keepingCapacity: true)
+        }
+        if needsPruning || !hasActiveClient {
+            pruneClientsAndParkIfEmpty()
+        }
+    }
+
+#if DEBUG
+    /// Exercises one shared coordinator callback without waiting for a real
+    /// run-loop turn.
+    func displayLinkTickForTesting(
+        timestamp: CFTimeInterval = CACurrentMediaTime(),
+        targetTimestamp: CFTimeInterval? = nil,
+        duration: CFTimeInterval = 1.0 / 120.0
+    ) {
+        displayLinkDidTick(
+            SceneDisplayRefreshTick(
+                timestamp: timestamp,
+                targetTimestamp: targetTimestamp ?? timestamp + duration,
+                duration: duration
+            )
+        )
+    }
+#endif
+
+    private var hasActiveClient: Bool {
+        clients.values.contains { $0.isActive && $0.client != nil }
+            || pendingClients.values.contains { $0.isActive && $0.client != nil }
+    }
+
+    private func mountDisplayLinkIfNeeded() {
+        guard displayLink == nil, hasActiveClient else { return }
+        let link = CADisplayLink(
+            target: SceneDisplayRefreshCoordinatorTargetProxy(target: self),
+            selector: #selector(
+                SceneDisplayRefreshCoordinatorTargetProxy.displayLinkDidTick(_:)
+            )
+        )
+        let displayFPS = PlaybackRefreshClock.supportedDisplayFPS()
+        let maxFPS = Float(displayFPS)
+        let minFPS = Float(
+            PlaybackRefreshClock.preferredFrameRateMinimum(
+                forDisplayFPS: displayFPS
+            )
+        )
+        link.preferredFrameRateRange = CAFrameRateRange(
+            minimum: minFPS,
+            maximum: maxFPS,
+            preferred: maxFPS
+        )
+        link.add(to: .main, forMode: .common)
+        displayLink = link
+        displayLinkMountCount &+= 1
+    }
+
+    private func pruneClientsAndParkIfEmpty() {
+        if needsPruning {
+            clients = clients.filter { _, client in
+                client.isActive && client.client != nil
+            }
+            needsPruning = false
+        }
+        guard !hasActiveClient else { return }
+        displayLink?.invalidate()
+        displayLink = nil
+    }
+}
+
+@MainActor
+private final class SceneDisplayRefreshCoordinatorTargetProxy: NSObject {
+    weak var target: SceneDisplayRefreshCoordinator?
+
+    init(target: SceneDisplayRefreshCoordinator) {
+        self.target = target
+    }
+
+    @objc func displayLinkDidTick(_ displayLink: CADisplayLink) {
+        target?.displayLinkDidTick(
+            SceneDisplayRefreshTick(
+                timestamp: displayLink.timestamp,
+                targetTimestamp: displayLink.targetTimestamp,
+                duration: displayLink.duration
+            )
+        )
+    }
+}
+
+@MainActor
+final class SceneDisplayRefreshCoordinatorRegistry {
+    static let shared = SceneDisplayRefreshCoordinatorRegistry()
+
+    private var coordinators:
+        [SceneDisplayRefreshCoordinator.SceneID: SceneDisplayRefreshCoordinator] = [:]
+
+    func coordinator(
+        for sceneID: SceneDisplayRefreshCoordinator.SceneID
+    ) -> SceneDisplayRefreshCoordinator {
+        if let coordinator = coordinators[sceneID] {
+            return coordinator
+        }
+        let coordinator = SceneDisplayRefreshCoordinator(sceneID: sceneID)
+        coordinators[sceneID] = coordinator
+        return coordinator
+    }
+}
+
 /// Retained holder so a SwiftUI surface constructs its clock exactly once.
 ///
 /// IMPORTANT!! `@State private var clock = TimelineRenderClock()` evaluates
@@ -247,13 +539,19 @@ nonisolated enum TimelineRenderClockInstrumentation {
 final class TimelineRenderClockStore: ObservableObject {
     let clock: TimelineRenderClock
 
-    init() {
-        clock = TimelineRenderClock()
+    init(
+        sceneID: SceneDisplayRefreshCoordinator.SceneID? = nil,
+        refreshCoordinator: SceneDisplayRefreshCoordinator? = nil
+    ) {
+        clock = TimelineRenderClock(
+            sceneID: sceneID,
+            refreshCoordinator: refreshCoordinator
+        )
     }
 }
 
 @MainActor
-final class TimelineRenderClock {
+final class TimelineRenderClock: SceneDisplayRefreshClient {
     /// Consumer callback; must be allocation-free and cheap (layer transform
     /// mutation class of work only).
     typealias FrameConsumer = (TimelineSnapshot, TimelineFrameInput) -> Void
@@ -278,7 +576,8 @@ final class TimelineRenderClock {
         TimelinePresentationPacket
     ) -> Void
 
-    private var displayLink: CADisplayLink?
+    private let refreshCoordinator: SceneDisplayRefreshCoordinator
+    private(set) var refreshSceneID: SceneDisplayRefreshCoordinator.SceneID
     private weak var player: AVPlayer?
     private var snapshot: TimelineSnapshot = .empty
     private var sceneSnapshot: TimelineSceneSnapshot = .empty
@@ -349,10 +648,22 @@ final class TimelineRenderClock {
     /// caller can mount the link without also renewing the lease.
     private var playbackLeaseUptime: TimeInterval = 0
     private var didIdleStalePlayback = false
+    private var dirtyGenerationState = TimelineRenderClockDirtyGenerationState()
 
-    /// Whether a `CADisplayLink` is currently mounted. Read-only introspection
-    /// for telemetry and tests; the lifecycle stays owned by start/pause.
-    var isDisplayLinkActive: Bool { displayLink != nil }
+    /// Whether this clock currently owns a lease on its scene's shared display
+    /// link. Another clock in the same scene may keep the physical link mounted
+    /// after this clock parks; that does not make this clock active.
+    var isDisplayLinkActive: Bool {
+        refreshCoordinator.hasLease(for: self)
+    }
+
+    var pendingDirtyGeneration: UInt64? {
+        dirtyGenerationState.pendingGeneration
+    }
+
+    var lastSettledDirtyGeneration: UInt64? {
+        dirtyGenerationState.lastSettledGeneration
+    }
 
     #if DEBUG
     /// D-3 diagnostics: the content offset a tick WOULD publish right now.
@@ -368,7 +679,7 @@ final class TimelineRenderClock {
     #endif
 
     var idleState: TimelineRenderClockIdleState {
-        if isPlaying, displayLink != nil { return .playing }
+        if isPlaying, isDisplayLinkActive { return .playing }
         return didIdleStalePlayback ? .stalePlaybackAnchor : .settled
     }
 
@@ -405,15 +716,26 @@ final class TimelineRenderClock {
     }
 #endif
 
-    init() {
+    init(
+        sceneID: SceneDisplayRefreshCoordinator.SceneID? = nil,
+        refreshCoordinator: SceneDisplayRefreshCoordinator? = nil
+    ) {
         Self.nextInstanceID &+= 1
         instanceID = Self.nextInstanceID
+        let resolvedCoordinator = refreshCoordinator
+            ?? SceneDisplayRefreshCoordinatorRegistry.shared.coordinator(
+                for: sceneID ?? .current
+            )
+        self.refreshCoordinator = resolvedCoordinator
+        refreshSceneID = resolvedCoordinator.sceneID
         backgroundTransitionObserver = NotificationCenter.default.addObserver(
             forName: UIApplication.didEnterBackgroundNotification,
             object: nil,
             queue: .main
         ) { [weak self] _ in
-            self?.noteBackgroundTransition()
+            MainActor.assumeIsolated {
+                self?.noteBackgroundTransition()
+            }
         }
 #if DEBUG
         TimelineRenderClockInstrumentation.noteBackgroundObserverRegistered()
@@ -421,7 +743,6 @@ final class TimelineRenderClock {
     }
 
     deinit {
-        displayLink?.invalidate()
         if let backgroundTransitionObserver {
             NotificationCenter.default.removeObserver(backgroundTransitionObserver)
 #if DEBUG
@@ -434,22 +755,31 @@ final class TimelineRenderClock {
 
     func attach(player: AVPlayer?) {
         self.player = player
+        dirtyGenerationState.markUnversionedDirty()
+        schedulePausedDirtySettlementIfNeeded()
     }
 
     func setConsumer(_ consumer: FrameConsumer?) {
         consumerOwnerID = nil
         self.consumer = consumer
+        if consumer == nil {
+            stopIfNoConsumers()
+        } else {
+            consumerDidAttach()
+        }
     }
 
     func setConsumer(owner: AnyObject, _ consumer: @escaping FrameConsumer) {
         consumerOwnerID = ObjectIdentifier(owner)
         self.consumer = consumer
+        consumerDidAttach()
     }
 
     func removeConsumer(owner: AnyObject) {
         guard consumerOwnerID == ObjectIdentifier(owner) else { return }
         consumerOwnerID = nil
         consumer = nil
+        stopIfNoConsumers()
     }
 
     /// Slice-2 spine: second consumer slot for the retained segment
@@ -459,6 +789,11 @@ final class TimelineRenderClock {
     func setSegmentSurfaceConsumer(_ consumer: FrameConsumer?) {
         segmentSurfaceConsumerOwnerID = nil
         self.segmentSurfaceConsumer = consumer
+        if consumer == nil {
+            stopIfNoConsumers()
+        } else {
+            consumerDidAttach()
+        }
     }
 
     func setSegmentSurfaceConsumer(
@@ -467,6 +802,7 @@ final class TimelineRenderClock {
     ) {
         segmentSurfaceConsumerOwnerID = ObjectIdentifier(owner)
         segmentSurfaceConsumer = consumer
+        consumerDidAttach()
     }
 
     func removeSegmentSurfaceConsumer(owner: AnyObject) {
@@ -475,6 +811,7 @@ final class TimelineRenderClock {
         }
         segmentSurfaceConsumerOwnerID = nil
         segmentSurfaceConsumer = nil
+        stopIfNoConsumers()
     }
 
     /// Retained viewport-content transform. The consumer must only publish the
@@ -485,6 +822,7 @@ final class TimelineRenderClock {
         _ consumer: @escaping FrameConsumer
     ) {
         contentTranslationConsumers[ObjectIdentifier(owner)] = consumer
+        consumerDidAttach()
     }
 
     /// A retained SwiftUI host can be replaced before its old controller's
@@ -492,27 +830,62 @@ final class TimelineRenderClock {
     /// cannot clear either the replacement or a sibling retained page.
     func removeContentTranslationConsumer(owner: AnyObject) {
         contentTranslationConsumers[ObjectIdentifier(owner)] = nil
+        stopIfNoConsumers()
     }
 
     /// One on-demand tick when a consumer attaches or reconfigures so retained
     /// surfaces settle immediately instead of waiting for the next display-link
     /// or model-driven update.
     func requestSettlingTick() {
-        tickOnce()
+        dirtyGenerationState.markUnversionedDirty()
+        settleDirtyIfNeeded()
     }
 
     func updateSnapshot(_ snapshot: TimelineSnapshot) {
+        guard self.snapshot.documentVersion != snapshot.documentVersion
+                || self.snapshot.totalFrames != snapshot.totalFrames
+                || self.snapshot.fps != snapshot.fps else {
+            return
+        }
         self.snapshot = snapshot
         sceneSnapshot = TimelineSceneSnapshot(
             timeline: snapshot,
             waveformRevision: sceneSnapshot.waveformRevision,
             styleRevision: sceneSnapshot.styleRevision
         )
+        markChangedSnapshotDirty(generation: snapshot.documentVersion)
     }
 
-    func updateSceneSnapshot(_ sceneSnapshot: TimelineSceneSnapshot) {
+    func updateSceneSnapshot(
+        _ sceneSnapshot: TimelineSceneSnapshot,
+        dirtyGeneration: UInt64? = nil
+    ) {
+        guard self.sceneSnapshot.documentVersion != sceneSnapshot.documentVersion
+                || self.sceneSnapshot.waveformRevision
+                    != sceneSnapshot.waveformRevision
+                || self.sceneSnapshot.styleRevision != sceneSnapshot.styleRevision
+                || self.sceneSnapshot.totalFrames != sceneSnapshot.totalFrames
+                || self.sceneSnapshot.fps != sceneSnapshot.fps else {
+            return
+        }
         self.sceneSnapshot = sceneSnapshot
         snapshot = sceneSnapshot.timeline
+        markChangedSnapshotDirty(
+            generation: dirtyGeneration ?? sceneSnapshot.documentVersion
+        )
+    }
+
+    /// Marks a paused presentation generation dirty without scheduling
+    /// asynchronous work. The caller's next direct viewport/settling input
+    /// consumes it synchronously; repeated marks for the same settled or
+    /// pending generation are coalesced.
+    @discardableResult
+    func markDirty(generation: UInt64) -> Bool {
+        let didMark = dirtyGenerationState.markDirty(generation: generation)
+        if didMark {
+            schedulePausedDirtySettlementIfNeeded()
+        }
+        return didMark
     }
 
     func setSceneConsumer(
@@ -520,10 +893,12 @@ final class TimelineRenderClock {
         _ consumer: @escaping SceneConsumer
     ) {
         sceneConsumers[ObjectIdentifier(owner)] = consumer
+        consumerDidAttach()
     }
 
     func removeSceneConsumer(owner: AnyObject) {
         sceneConsumers[ObjectIdentifier(owner)] = nil
+        stopIfNoConsumers()
     }
 
     /// Viewport transform + fallback (paused) playhead time from the model;
@@ -552,29 +927,41 @@ final class TimelineRenderClock {
         fallbackFrame: Int? = nil,
         isPlaying: Bool
     ) {
+        let resolvedFallbackTime =
+            TimelineRetainedLaneFrameAnchorPolicy.anchorTime(
+                fallbackTime: fallbackTime,
+                fallbackFrame: fallbackFrame,
+                fps: snapshot.fps,
+                isPlaying: isPlaying
+            )
+        let presentationChanged =
+            self.contentOffsetX != contentOffsetX
+            || self.contentWidth != contentWidth
+            || self.viewportWidth != viewportWidth
+            || self.fallbackTime != resolvedFallbackTime
+            || self.isPlaying != isPlaying
+            || !hasTimeAnchor
+        let withdrewPlayingClaim = withdrawsPlayingClaim(to: isPlaying)
         self.contentOffsetX = contentOffsetX
         self.contentWidth = contentWidth
         self.viewportWidth = viewportWidth
         // Same `snapshot.fps` `tickOnce()` converts back with, so an exact
         // frame anchor round-trips to itself regardless of the media rate.
-        self.fallbackTime = TimelineRetainedLaneFrameAnchorPolicy.anchorTime(
-            fallbackTime: fallbackTime,
-            fallbackFrame: fallbackFrame,
-            fps: snapshot.fps,
-            isPlaying: isPlaying
-        )
+        self.fallbackTime = resolvedFallbackTime
         self.hasTimeAnchor = true
         self.anchorUptime = currentUptime()
-        let withdrewPlayingClaim = withdrawsPlayingClaim(to: isPlaying)
         self.isPlaying = isPlaying
+        if presentationChanged {
+            dirtyGenerationState.markUnversionedDirty()
+        }
         if isPlaying {
             start()
         } else {
             // An explicit caller settle owns the idle label from here on.
             didIdleStalePlayback = false
-            // One final tick so paused UI settles on the exact frame, then idle.
-            tickOnce(isIdleTransition: withdrewPlayingClaim)
-            pause()
+            // A dirty input settles synchronously on this call. Repeating an
+            // identical paused state does no work and keeps the link parked.
+            settleDirtyIfNeeded(isIdleTransition: withdrewPlayingClaim)
         }
     }
 
@@ -607,9 +994,10 @@ final class TimelineRenderClock {
     /// makes the only behavioral difference from the old path the one this fix
     /// is about — the time.
     ///
-    /// Returns whether the tick reached at least one consumer, so a caller that
-    /// relies on this tick to repaint can fail closed to its own seeding path
-    /// when this clock has no consumers attached.
+    /// Returns whether at least one consumer can receive this state. A dirty
+    /// update is delivered before this call returns; an identical clean update
+    /// returns true without manufacturing an idle tick. Callers can therefore
+    /// fail closed only when this clock really has no retained consumer.
     @discardableResult
     func updateViewportGeometry(
         contentOffsetX: CGFloat,
@@ -617,19 +1005,28 @@ final class TimelineRenderClock {
         viewportWidth: CGFloat,
         isPlaying: Bool
     ) -> Bool {
+        let presentationChanged =
+            self.contentOffsetX != contentOffsetX
+            || self.contentWidth != contentWidth
+            || self.viewportWidth != viewportWidth
+            || self.isPlaying != isPlaying
+        let withdrewPlayingClaim = withdrawsPlayingClaim(to: isPlaying)
         self.contentOffsetX = contentOffsetX
         self.contentWidth = contentWidth
         self.viewportWidth = viewportWidth
-        let withdrewPlayingClaim = withdrawsPlayingClaim(to: isPlaying)
         self.isPlaying = isPlaying
+        if presentationChanged {
+            dirtyGenerationState.markUnversionedDirty()
+        }
         guard !isPlaying else {
             start()
-            return true
+            return hasConsumers
         }
         didIdleStalePlayback = false
-        let delivered = tickOnce(isIdleTransition: withdrewPlayingClaim)
-        pause()
-        return delivered
+        let delivered = settleDirtyIfNeeded(
+            isIdleTransition: withdrewPlayingClaim
+        )
+        return delivered || hasConsumers
     }
 
     /// Attach-time seed. A brand-new clock has no time at all, so the first
@@ -665,6 +1062,74 @@ final class TimelineRenderClock {
         return true
     }
 
+    private var hasConsumers: Bool {
+        consumer != nil
+            || segmentSurfaceConsumer != nil
+            || !contentTranslationConsumers.isEmpty
+            || !sceneConsumers.isEmpty
+    }
+
+    private func consumerDidAttach() {
+        dirtyGenerationState.markUnversionedDirty()
+        if isPlaying {
+            start()
+        } else {
+            schedulePausedDirtySettlementIfNeeded()
+        }
+    }
+
+    /// Last-consumer teardown withdraws this clock's shared-refresh lease even
+    /// if a lifecycle caller forgot to send a separate playback stop edge.
+    private func stopIfNoConsumers() {
+        guard !hasConsumers else { return }
+        pause()
+        isPlaying = false
+        playbackLeaseUptime = 0
+        lastTickUptime = 0
+        didIdleStalePlayback = false
+        dirtyGenerationState.discardPendingWork()
+    }
+
+    private func markChangedSnapshotDirty(generation: UInt64) {
+        if !markDirty(generation: generation) {
+            // Waveform/style/extent truth can change without advancing the
+            // document generation. Preserve that visible mutation through the
+            // unversioned lane while still coalescing a byte-identical scene.
+            dirtyGenerationState.markUnversionedDirty()
+            schedulePausedDirtySettlementIfNeeded()
+        }
+    }
+
+    /// Model/style/progress changes can arrive without another touch or SwiftUI
+    /// geometry callback. Mount one shared scene tick for those paused changes;
+    /// `displayLinkDidTick()` releases this one-shot lease immediately after the
+    /// retained consumers apply the generation. A synchronous input callback
+    /// can still settle first, in which case `pause()` cancels this pending tick.
+    private func schedulePausedDirtySettlementIfNeeded() {
+        guard !isPlaying,
+              hasConsumers,
+              dirtyGenerationState.needsSettlement else {
+            return
+        }
+        refreshCoordinator.acquireContinuousLease(
+            reason: .timelineRenderClock,
+            client: self
+        )
+    }
+
+    @discardableResult
+    private func settleDirtyIfNeeded(
+        isIdleTransition: Bool = false
+    ) -> Bool {
+        guard dirtyGenerationState.needsSettlement else {
+            if !isPlaying { pause() }
+            return false
+        }
+        let delivered = tickOnce(isIdleTransition: isIdleTransition)
+        if !isPlaying { pause() }
+        return delivered
+    }
+
     // MARK: - Clock
 
     private func start() {
@@ -674,32 +1139,22 @@ final class TimelineRenderClock {
         // fresh on every model publish.
         playbackLeaseUptime = currentUptime()
         didIdleStalePlayback = false
-        guard displayLink == nil else { return }
+        guard hasConsumers else {
+            pause()
+            return
+        }
+        guard !refreshCoordinator.hasLease(for: self) else { return }
         // Fresh timing anchor so the paused gap does not register as a late
         // tick when playback resumes.
         lastTickUptime = 0
-        let link = CADisplayLink(
-            target: TimelineRenderClockTargetProxy(target: self),
-            selector: #selector(TimelineRenderClockTargetProxy.displayLinkDidTick)
+        refreshCoordinator.acquireContinuousLease(
+            reason: .timelineRenderClock,
+            client: self
         )
-        let displayFPS = PlaybackRefreshClock.supportedDisplayFPS()
-        let maxFPS = Float(displayFPS)
-        let minFPS = Float(PlaybackRefreshClock.preferredFrameRateMinimum(forDisplayFPS: displayFPS))
-        // ProMotion pacing: prefer the full display rate with a floor high
-        // enough that CoreAnimation does not demote us mid-scroll (the old
-        // min-30 ranges invited demotion).
-        link.preferredFrameRateRange = CAFrameRateRange(
-            minimum: minFPS,
-            maximum: maxFPS,
-            preferred: maxFPS
-        )
-        link.add(to: .main, forMode: .common)
-        displayLink = link
     }
 
     private func pause() {
-        displayLink?.invalidate()
-        displayLink = nil
+        refreshCoordinator.releaseLease(self)
     }
 
     fileprivate func displayLinkDidTick() {
@@ -722,6 +1177,16 @@ final class TimelineRenderClock {
             return
         }
         tickOnce()
+        if !isPlaying {
+            // Paused dirtiness owns exactly one scene tick. Static canvases do
+            // not keep a display link alive after their final settle frame.
+            pause()
+        }
+    }
+
+    func sceneDisplayRefreshDidTick(_ tick: SceneDisplayRefreshTick) {
+        _ = tick
+        displayLinkDidTick()
     }
 
     private func shouldIdleStalePlaybackAnchor() -> Bool {
@@ -752,6 +1217,7 @@ final class TimelineRenderClock {
     private func idleStalePlaybackAnchor() {
         isPlaying = false
         didIdleStalePlayback = true
+        dirtyGenerationState.markUnversionedDirty()
         // The idle span is not a foreground stall, same exclusion the manual
         // pause/resume and background paths already use.
         lastTickUptime = 0
@@ -766,12 +1232,7 @@ final class TimelineRenderClock {
     // 재생 중 정지시키거나 release-only로 지연하는 최적화는 허용하지 않는다.
     @discardableResult
     private func tickOnce(isIdleTransition: Bool = false) -> Bool {
-        guard consumer != nil ||
-              segmentSurfaceConsumer != nil ||
-              !contentTranslationConsumers.isEmpty ||
-              !sceneConsumers.isEmpty else {
-            return false
-        }
+        guard hasConsumers else { return false }
         let time = currentSampledTime()
         let frame = FrameClockSync.clampedFrame(
             FrameClockSync.frame(for: time, fps: snapshot.fps, mode: .nearest),
@@ -810,6 +1271,7 @@ final class TimelineRenderClock {
             contentTranslationConsumers.values {
             contentTranslationConsumer(snapshot, frameInput)
         }
+        dirtyGenerationState.didSettle()
         logClockHealthIfNeeded(isIdleTransition: isIdleTransition)
         return true
     }
@@ -940,20 +1402,6 @@ final class TimelineRenderClock {
         }
         let elapsed = currentUptime() - anchorUptime
         return fallbackTime + max(0, elapsed)
-    }
-}
-
-/// Break the CADisplayLink retain cycle without touching the clock's API.
-@MainActor
-private final class TimelineRenderClockTargetProxy: NSObject {
-    weak var target: TimelineRenderClock?
-
-    init(target: TimelineRenderClock) {
-        self.target = target
-    }
-
-    @objc func displayLinkDidTick() {
-        target?.displayLinkDidTick()
     }
 }
 

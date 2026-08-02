@@ -112,23 +112,6 @@ nonisolated enum EditModeSubtitleOverlayWindowPolicy {
     static let showsDeleteControl = false
 }
 
-/// Owner 2026-07-29 spec 4: "자막 세그먼트에 편집 커서 등장".
-///
-/// Before this change only the literal source `"keyboard_f2"` opened the caret
-/// inside the timeline subtitle segment; the transport pencil opened it in the
-/// left subtitle editor panel instead. That panel no longer exists in landscape
-/// edit mode, so every entry point there has to land on the timeline segment.
-nonisolated enum EditModeTextEditingSurfaceRoutePolicy {
-    static let keyboardF2Source = "keyboard_f2"
-    /// Emitted only by `landscapeEditingMainPlaybackFrameView`, i.e. the
-    /// landscape edit surface whose subtitle editor panel was removed.
-    static let landscapeEditingPencilSource = "landscape_transport_pencil"
-
-    static func routesToTimelineSegment(source: String) -> Bool {
-        source == keyboardF2Source || source == landscapeEditingPencilSource
-    }
-}
-
 /// Owner 2026-07-29 spec 8: the overlay sits at the TOP of the touch widget, on
 /// the side OPPOSITE the special-button column, and its text aligns to the side
 /// it is on.

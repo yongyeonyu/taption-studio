@@ -625,9 +625,7 @@ struct SubtitleEditorRowView: View, Equatable {
                 // hand-off). A tap on that row must reacquire editing too, not
                 // fall back to selection-only just because it is already the
                 // logical target.
-                hasActiveEditingSession: hasAnyActiveEditingSession,
-                hasRetainedSoftwareKeyboardFromEditing:
-                    hasRetainedSoftwareKeyboardFromEditing
+                hasActiveEditingSession: hasAnyActiveEditingSession
             )
         )
     }
@@ -639,9 +637,7 @@ struct SubtitleEditorRowView: View, Equatable {
                 tapCount: count,
                 isGap: segment.isGap,
                 isTextEditing: isEditingText,
-                hasActiveEditingSession: hasAnyActiveEditingSession,
-                hasRetainedSoftwareKeyboardFromEditing:
-                    hasRetainedSoftwareKeyboardFromEditing
+                hasActiveEditingSession: hasAnyActiveEditingSession
             )
         )
     }
@@ -676,13 +672,6 @@ struct SubtitleEditorRowView: View, Equatable {
         activeEditingSubtitleEditorID != nil
     }
 
-    /// Owner (2026-07-29): after a non-terminal exit the software keyboard
-    /// stays up through the edit-exit retention hold while the canonical
-    /// session is already gone. A row tap in that state must move the caret to
-    /// the tapped row instead of degrading to selection-only.
-    var hasRetainedSoftwareKeyboardFromEditing: Bool {
-        keyboardNavigationController.isEditExitKeyboardRetentionHoldActive
-    }
 }
 
 extension Notification.Name {

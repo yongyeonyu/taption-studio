@@ -609,26 +609,17 @@ private struct TimelineViewportContentInvalidationKey: Hashable {
 }
 
 @MainActor
-private final class TimelinePlaybackRenderClockTargetProxy: NSObject {
-    weak var target: TimelinePlaybackRenderClock?
-
-    init(target: TimelinePlaybackRenderClock) {
-        self.target = target
-    }
-
-    @objc func displayLinkDidTick(_ displayLink: CADisplayLink) {
-        target?.displayLinkDidTick(displayLink)
-    }
-}
-
-@MainActor
-private final class TimelinePlaybackRenderClock: ObservableObject {
+private final class TimelinePlaybackRenderClock:
+    ObservableObject,
+    SceneDisplayRefreshClient
+{
     @Published private var interpolatedTime: TimeInterval = 0
 
-    private var displayLink: CADisplayLink?
-    private var targetProxy: TimelinePlaybackRenderClockTargetProxy?
+    private var refreshCoordinator: SceneDisplayRefreshCoordinator?
+    private var hasRefreshLease = false
     private var availableDisplayFPS = PlaybackRefreshClock.fallbackDisplayFPS
     private var preferredDisplayFPS = PlaybackRefreshClock.fallbackDisplayFPS
+    private var lastRefreshTargetTimestamp: CFTimeInterval = 0
     private var anchorTime: TimeInterval = 0
     private var anchorUptime: CFTimeInterval = 0
     private var duration: TimeInterval = 0
@@ -647,6 +638,10 @@ private final class TimelinePlaybackRenderClock: ObservableObject {
     private var diagnosticsViewportWidth: CGFloat = 0
     private var diagnosticsContentWidth: CGFloat = 0
     private var diagnosticsFollowsPlaybackCentered = false
+
+    init(refreshCoordinator: SceneDisplayRefreshCoordinator? = nil) {
+        self.refreshCoordinator = refreshCoordinator
+    }
 
     private enum InterpolatedTimeUpdateSource: Equatable {
         case sync
@@ -745,7 +740,7 @@ private final class TimelinePlaybackRenderClock: ObservableObject {
             if isPlaying, resolvedTotalFrames > 0, resolvedDuration > 0 {
                 start()
             } else {
-                stopDisplayLink()
+                stopRefreshLease()
             }
             return
         }
@@ -762,12 +757,12 @@ private final class TimelinePlaybackRenderClock: ObservableObject {
         if isPlaying, resolvedTotalFrames > 0, duration > 0 {
             start()
         } else {
-            stopDisplayLink()
+            stopRefreshLease()
         }
     }
 
     func stop() {
-        stopDisplayLink()
+        stopRefreshLease()
         hasAnchor = false
         lastSyncSignature = nil
     }
@@ -787,15 +782,6 @@ private final class TimelinePlaybackRenderClock: ObservableObject {
         return min(max(0, frame), Double(resolvedTotalFrames))
     }
 
-    func displayLinkDidTick(_ displayLink: CADisplayLink) {
-        playbackVSyncFrameTiming.record(timestamp: displayLink.targetTimestamp)
-        guard hasAnchor else { return }
-        let elapsed = max(0, displayLink.targetTimestamp - anchorUptime)
-        let boundedElapsed = min(elapsed, maximumPredictionLead)
-        let nextTime = min(duration, anchorTime + boundedElapsed)
-        updateInterpolatedTime(nextTime, source: .displayLink, now: ProcessInfo.processInfo.systemUptime)
-    }
-
     private func updatePreferredDisplayFPS() {
         let resolvedFPS = TimelinePlaybackRenderClockPublishPolicy.swiftUIContentPublishFPS(
             displayFPS: availableDisplayFPS,
@@ -803,39 +789,49 @@ private final class TimelinePlaybackRenderClock: ObservableObject {
         )
         guard preferredDisplayFPS != resolvedFPS else { return }
         preferredDisplayFPS = resolvedFPS
-        displayLink?.preferredFramesPerSecond = resolvedFPS
-        if #available(iOS 15.0, *) {
-            displayLink?.preferredFrameRateRange = frameRateRange
-        }
-    }
-
-    private var frameRateRange: CAFrameRateRange {
-        let displayFPS = PlaybackRefreshClock.normalizedDisplayFPS(preferredDisplayFPS)
-        return CAFrameRateRange(
-            minimum: Float(PlaybackRefreshClock.preferredFrameRateMinimum(forDisplayFPS: displayFPS)),
-            maximum: Float(displayFPS),
-            preferred: Float(displayFPS)
-        )
     }
 
     private func start() {
-        guard displayLink == nil else { return }
-        let proxy = TimelinePlaybackRenderClockTargetProxy(target: self)
-        let link = CADisplayLink(target: proxy, selector: #selector(TimelinePlaybackRenderClockTargetProxy.displayLinkDidTick(_:)))
-        link.preferredFramesPerSecond = preferredDisplayFPS
-        if #available(iOS 15.0, *) {
-            link.preferredFrameRateRange = frameRateRange
-        }
-        link.add(to: .main, forMode: .common)
-        targetProxy = proxy
-        displayLink = link
+        guard !hasRefreshLease else { return }
+        let coordinator = refreshCoordinator
+            ?? SceneDisplayRefreshCoordinatorRegistry.shared.coordinator(
+                for: .current
+            )
+        refreshCoordinator = coordinator
+        coordinator.acquireContinuousLease(
+            reason: .legacyTimelinePlayback,
+            client: self
+        )
+        hasRefreshLease = true
     }
 
-    private func stopDisplayLink() {
-        displayLink?.invalidate()
-        displayLink = nil
-        targetProxy = nil
+    private func stopRefreshLease() {
+        if hasRefreshLease {
+            refreshCoordinator?.releaseLease(self)
+            hasRefreshLease = false
+        }
+        lastRefreshTargetTimestamp = 0
         playbackVSyncFrameTiming.reset()
+    }
+
+    func sceneDisplayRefreshDidTick(_ tick: SceneDisplayRefreshTick) {
+        let minimumInterval = 1.0 / Double(max(1, preferredDisplayFPS))
+        if lastRefreshTargetTimestamp > 0,
+           tick.targetTimestamp - lastRefreshTargetTimestamp
+                < minimumInterval * 0.9 {
+            return
+        }
+        lastRefreshTargetTimestamp = tick.targetTimestamp
+        playbackVSyncFrameTiming.record(timestamp: tick.targetTimestamp)
+        guard hasAnchor else { return }
+        let elapsed = max(0, tick.targetTimestamp - anchorUptime)
+        let boundedElapsed = min(elapsed, maximumPredictionLead)
+        let nextTime = min(duration, anchorTime + boundedElapsed)
+        updateInterpolatedTime(
+            nextTime,
+            source: .displayLink,
+            now: ProcessInfo.processInfo.systemUptime
+        )
     }
 
     private func updateInterpolatedTime(

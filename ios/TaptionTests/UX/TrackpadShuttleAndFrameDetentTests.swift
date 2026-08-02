@@ -329,12 +329,51 @@ struct TrackpadShuttleAndFrameDetentTests {
         )
 
         #expect(shared.contains("private struct PlaybackShuttleSpeedGuideView"))
-        #expect(shared.contains("TrackpadShuttleGesturePolicy.speedSteps.enumerated()"))
+        #expect(shared.contains("let rates = TrackpadShuttleGesturePolicy.speedSteps"))
+        #expect(shared.contains("Array(rates.enumerated())"))
         #expect(shared.contains("if knobModeStore.isShuttling"))
         #expect(shared.contains("shuttleGuidePlacement?.alignment"))
+        #expect(shared.contains("PlaybackShuttleSpeedGuideView(width: transportIntrinsicWidth)"))
         #expect(!touchSurface.contains("TrackpadShuttleGesturePolicy.speedSteps.enumerated()"))
         #expect(pad.contains("shuttleGuidePlacement: isAtTop ? .below : .above"))
         #expect(phone.contains("shuttleGuidePlacement: usesTopPlaybackLane ? .below : .above"))
+    }
+
+    @Test func shuttleGuideMatchesTransportIntrinsicWidthAndClearsItsChrome() {
+        let buttonSize: CGFloat = 43.4
+        let buttonSpacing: CGFloat = 4.2
+        #expect(PlaybackShuttleGuideLayoutPolicy.transportButtonCount == 9)
+        let expectedTransportWidth = CGFloat(9) * buttonSize
+            + CGFloat(8) * buttonSpacing
+            + PlaybackShuttleGuideLayoutPolicy.transportHorizontalPadding * 2
+
+        #expect(abs(
+            PlaybackShuttleGuideLayoutPolicy.transportIntrinsicWidth(
+                buttonSize: buttonSize,
+                buttonSpacing: buttonSpacing
+            ) - expectedTransportWidth
+        ) < 0.001)
+        #expect(PlaybackShuttleGuideLayoutPolicy.guideHeight == 38)
+        #expect(PlaybackShuttleGuideLayoutPolicy.nonOverlapMargin == 6)
+
+        let clearDistance = PlaybackShuttleGuideLayoutPolicy.guideHeight
+            + PlaybackShuttleGuideLayoutPolicy.nonOverlapMargin
+        #expect(PlaybackShuttleGuidePlacement.above.verticalOffset == -clearDistance)
+        #expect(PlaybackShuttleGuidePlacement.below.verticalOffset == clearDistance)
+
+        let rates = TrackpadShuttleGesturePolicy.speedSteps
+        #expect(PlaybackShuttleGuideLayoutPolicy.tickX(
+            index: 0,
+            tickCount: rates.count,
+            guideWidth: expectedTransportWidth
+        ) == PlaybackShuttleGuideLayoutPolicy.guideHorizontalInset)
+        #expect(abs(
+            PlaybackShuttleGuideLayoutPolicy.tickX(
+                index: rates.count - 1,
+                tickCount: rates.count,
+                guideWidth: expectedTransportWidth
+            ) - (expectedTransportWidth - PlaybackShuttleGuideLayoutPolicy.guideHorizontalInset)
+        ) < 0.001)
     }
 
     @Test func pinchRemainderCannotBecomeAPlayheadDragAndAnchorIsLatched() throws {

@@ -1641,7 +1641,7 @@ struct WhisperRecognitionSkeletonTests {
         #expect(high.batchesDraftSubtitlePublishes)
     }
 
-    @Test func resourceGovernorThrottlesEditingForAllModelsAndPlaybackForHeavyModels() {
+    @Test func resourceGovernorPrioritizesEveryInteractionAndPressureSignalOverMaximumPerformance() {
         let base = WhisperRecognitionPerformanceProfile(
             deviceTier: .high,
             transcriptionWorkerCount: 4,
@@ -1712,6 +1712,37 @@ struct WhisperRecognitionSkeletonTests {
             memoryPressureStage: "critical",
             prefersMaximumPerformance: true
         )
+        let concurrentNominal = WhisperRecognitionResourceGovernor.governedProfile(
+            baseProfile: base,
+            modelID: .mediumMultilingual,
+            playbackActive: false,
+            editActive: false,
+            prefersMaximumPerformance: true
+        )
+        let thermalMaximum = WhisperRecognitionResourceGovernor.governedProfile(
+            baseProfile: base,
+            modelID: .mediumMultilingual,
+            playbackActive: false,
+            editActive: false,
+            thermalState: .fair,
+            prefersMaximumPerformance: true
+        )
+        let lowPowerMaximum = WhisperRecognitionResourceGovernor.governedProfile(
+            baseProfile: base,
+            modelID: .mediumMultilingual,
+            playbackActive: false,
+            editActive: false,
+            lowPowerModeEnabled: true,
+            prefersMaximumPerformance: true
+        )
+        let directTouchMaximum = WhisperRecognitionResourceGovernor.governedProfile(
+            baseProfile: base,
+            modelID: .mediumMultilingual,
+            playbackActive: false,
+            editActive: false,
+            interactionActive: true,
+            prefersMaximumPerformance: true
+        )
 
         #expect(medium.isThrottled)
         #expect(medium.policyID == "interactive_throttle")
@@ -1725,8 +1756,8 @@ struct WhisperRecognitionSkeletonTests {
         #expect(small.policyID == "interactive_throttle")
         #expect(small.profile.transcriptionWorkerCount == 1)
         #expect(!small.profile.batchesDraftSubtitlePublishes)
-        #expect(!smallPlayback.isThrottled)
-        #expect(smallPlayback.profile == base)
+        #expect(smallPlayback.isThrottled)
+        #expect(smallPlayback.profile.transcriptionWorkerCount == 1)
         #expect(!idleLarge.isThrottled)
         #expect(idleLarge.profile == base)
         #expect(memoryPressureSmall.isThrottled)
@@ -1737,11 +1768,58 @@ struct WhisperRecognitionSkeletonTests {
         #expect(interactiveCriticalLarge.isThrottled)
         #expect(interactiveCriticalLarge.policyID == "interactive_throttle")
         #expect(!interactiveCriticalLarge.profile.batchesDraftSubtitlePublishes)
-        #expect(!concurrentMaximum.isThrottled)
-        #expect(concurrentMaximum.policyID == "foreground_concurrent_max")
-        #expect(concurrentMaximum.profile == base)
+        #expect(concurrentMaximum.isThrottled)
+        #expect(concurrentMaximum.policyID == "interactive_throttle")
+        #expect(concurrentMaximum.profile.transcriptionWorkerCount == 1)
         #expect(concurrentCritical.isThrottled)
         #expect(concurrentCritical.profile.transcriptionWorkerCount == 1)
+        #expect(!concurrentNominal.isThrottled)
+        #expect(concurrentNominal.policyID == "foreground_concurrent_max")
+        #expect(thermalMaximum.isThrottled)
+        #expect(thermalMaximum.policyID == "thermal_throttle")
+        #expect(lowPowerMaximum.isThrottled)
+        #expect(lowPowerMaximum.policyID == "low_power_throttle")
+        #expect(directTouchMaximum.isThrottled)
+        #expect(directTouchMaximum.policyID == "interactive_throttle")
+    }
+
+    @Test func adaptiveRuntimeProfileRecoversToHardwareTierAfterTransientStressClears() {
+        let transientlyConstrainedHighPad = DeviceResourceManager.currentProfile(
+            processInfo: WhisperStubProcessInfo(
+                physicalMemory: 12_000_000_000,
+                processorCount: 10,
+                activeProcessorCount: 8,
+                lowPowerModeEnabled: true,
+                thermalState: .serious
+            ),
+            device: WhisperStubDevice(idiom: .pad, systemVersion: "18.0")
+        )
+        let baseline = WhisperRecognitionPerformanceProfile.adaptiveRuntimeProgressiveProof(
+            for: transientlyConstrainedHighPad,
+            modelID: .smallMultilingual,
+            duration: 1_200
+        )
+        let constrained = WhisperRecognitionResourceGovernor.governedProfile(
+            baseProfile: baseline,
+            modelID: .smallMultilingual,
+            playbackActive: false,
+            editActive: false,
+            thermalState: .serious,
+            lowPowerModeEnabled: true
+        )
+        let recovered = WhisperRecognitionResourceGovernor.governedProfile(
+            baseProfile: baseline,
+            modelID: .smallMultilingual,
+            playbackActive: false,
+            editActive: false
+        )
+
+        #expect(transientlyConstrainedHighPad.performanceTier == .medium)
+        #expect(transientlyConstrainedHighPad.hardwarePerformanceTier == .high)
+        #expect(baseline.deviceTier == .high)
+        #expect(baseline.transcriptionWorkerCount == 4)
+        #expect(constrained.profile.transcriptionWorkerCount == 1)
+        #expect(recovered.profile.transcriptionWorkerCount == 4)
     }
 
     @Test func accuracyFirstLiveDraftPublishingUsesStableUnbatchedProgressiveWindows() {

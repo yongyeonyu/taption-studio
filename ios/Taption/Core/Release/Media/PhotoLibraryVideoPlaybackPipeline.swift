@@ -31,18 +31,29 @@ nonisolated final class PhotoLibraryVideoPlaybackAssetMemoryCache: @unchecked Se
     private let entries = NSCache<NSString, Entry>()
     private let maximumEntryAge: TimeInterval
     private let uptime: () -> TimeInterval
+    private let byteLimitProvider: () -> Int
+    private let normalCountLimit: Int
 
     init(
         countLimit: Int = 8,
         maximumEntryAge: TimeInterval = 120,
-        uptime: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime }
+        uptime: @escaping () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
+        byteLimitProvider: @escaping () -> Int = {
+            AdaptiveCacheByteAllocationPolicy.currentByteLimit(
+                for: .previewPlaybackAssets
+            )
+        }
     ) {
-        entries.countLimit = max(1, countLimit)
+        normalCountLimit = max(1, countLimit)
+        entries.countLimit = normalCountLimit
         self.maximumEntryAge = max(0, maximumEntryAge)
         self.uptime = uptime
+        self.byteLimitProvider = byteLimitProvider
+        applyAdaptiveCacheBudget(.none)
     }
 
     func value(for localIdentifier: String) -> PhotoLibraryVideoPlaybackAsset? {
+        applyLiveByteLimit()
         let key = normalizedKey(localIdentifier)
         guard !key.isEmpty,
               let entry = entries.object(forKey: key as NSString) else {
@@ -56,16 +67,52 @@ nonisolated final class PhotoLibraryVideoPlaybackAssetMemoryCache: @unchecked Se
     }
 
     func insert(_ value: PhotoLibraryVideoPlaybackAsset) {
+        applyLiveByteLimit()
         let key = normalizedKey(value.localIdentifier)
         guard !key.isEmpty else { return }
+        let byteLimit = max(0, byteLimitProvider())
+        let cost = Self.estimatedByteCost(value)
+        guard byteLimit > 0, cost <= byteLimit else { return }
         entries.setObject(
             Entry(value: value, storedUptime: uptime()),
-            forKey: key as NSString
+            forKey: key as NSString,
+            cost: cost
         )
     }
 
     func removeAll() {
         entries.removeAllObjects()
+    }
+
+    func applyAdaptiveCacheBudget(_ level: AdaptiveCacheSheddingLevel) {
+        switch level {
+        case .none:
+            entries.countLimit = normalCountLimit
+        case .trimHalf:
+            entries.countLimit = max(1, normalCountLimit / 2)
+        case .purgeAll:
+            entries.removeAllObjects()
+        }
+        applyLiveByteLimit()
+    }
+
+    private func applyLiveByteLimit() {
+        let byteLimit = max(0, byteLimitProvider())
+        entries.totalCostLimit = max(1, byteLimit)
+        if byteLimit == 0 {
+            entries.removeAllObjects()
+        }
+    }
+
+    /// `AVAsset` owns opaque framework allocations that cannot be queried.
+    /// Charge a conservative fixed handle cost plus visible identifier data;
+    /// iOS may still evict earlier through NSCache under real pressure.
+    private static func estimatedByteCost(
+        _ value: PhotoLibraryVideoPlaybackAsset
+    ) -> Int {
+        256 * 1_024
+            + value.localIdentifier.utf8.count
+            + value.displayName.utf8.count
     }
 
     private func normalizedKey(_ localIdentifier: String) -> String {
@@ -159,6 +206,12 @@ enum PhotoLibraryVideoPlaybackPipelineError: Error, Equatable, LocalizedError {
 enum PhotoLibraryVideoPlaybackPipeline {
     private static let playbackAssetCache = PhotoLibraryVideoPlaybackAssetMemoryCache()
     private static let assetLoadCoordinator = PhotoLibraryVideoPlaybackAssetLoadCoordinator()
+
+    nonisolated static func applyAdaptiveCacheBudget(
+        _ level: AdaptiveCacheSheddingLevel
+    ) {
+        playbackAssetCache.applyAdaptiveCacheBudget(level)
+    }
 
     static func load(localIdentifier: String?) async throws -> PhotoLibraryVideoPlaybackAsset {
         let loadStartedUptime = ProcessInfo.processInfo.systemUptime

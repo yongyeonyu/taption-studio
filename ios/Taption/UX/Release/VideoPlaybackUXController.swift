@@ -94,13 +94,18 @@ final class VideoPlaybackUXController {
     private var playbackAccessLogObserver: NSObjectProtocol?
     private let timeObserverQueue = DispatchQueue(label: "com.taption.playback.time-observer", qos: .userInitiated)
     private let timeUpdateMailbox = SingleSlotMailbox<VideoPlaybackTimeUpdateSample>()
-    private var timeUpdateDisplayLink: CADisplayLink?
-    private var timeUpdateDisplayLinkTargetProxy: VideoPlaybackUXControllerDisplayLinkProxy?
+    private var timeUpdateRefreshCoordinator: SceneDisplayRefreshCoordinator?
+    private var timeUpdateRefreshClient: VideoPlaybackRefreshClient?
+    private var hasTimeUpdateRefreshLease = false
     private var lastDeliveredTimeUpdateSample: VideoPlaybackTimeUpdateSample?
     private var lastDeliveredTimeUpdateKey: VideoPlaybackTimeUpdateDeliveryKey?
     private var sourceFPS: Double?
     private var onTimeUpdate: (@MainActor (TimeInterval, Bool) -> Void)?
     private var onPlaybackDiagnostic: ((VideoPlaybackDiagnosticEvent) -> Void)?
+
+    init(refreshCoordinator: SceneDisplayRefreshCoordinator? = nil) {
+        timeUpdateRefreshCoordinator = refreshCoordinator
+    }
 
     deinit {
         tearDownObservers()
@@ -180,7 +185,7 @@ final class VideoPlaybackUXController {
             player.play()
         }
         isPlaying = true
-        startTimeUpdateDisplayLink()
+        startTimeUpdateRefreshLease()
         if emitsStartupDiagnostic {
             emitPlaybackDiagnostic(reason: "play_requested", includeAccessLog: false)
         }
@@ -198,7 +203,7 @@ final class VideoPlaybackUXController {
         player?.pause()
         isPlaying = false
         drainTimeUpdateMailbox()
-        stopTimeUpdateDisplayLink()
+        stopTimeUpdateRefreshLease()
     }
 
     func seek(
@@ -494,7 +499,7 @@ final class VideoPlaybackUXController {
 
         // Pause once at scrub-session entry. The old recursive completion path
         // called `pause()` for every decoded preview frame, repeatedly draining
-        // the time mailbox and touching CADisplayLink on the main actor.
+        // the time mailbox and changing its scene-refresh lease on the main actor.
         if shouldPausePlayer,
            ScrubSeekPlayerPausePolicy.requiresPause(
                controllerIsPlaying: isPlaying,
@@ -953,10 +958,10 @@ final class VideoPlaybackUXController {
     func syncPlaybackActive(_ playing: Bool) {
         isPlaying = playing
         if playing {
-            startTimeUpdateDisplayLink()
+            startTimeUpdateRefreshLease()
         } else {
             drainTimeUpdateMailbox()
-            stopTimeUpdateDisplayLink()
+            stopTimeUpdateRefreshLease()
         }
     }
 
@@ -965,7 +970,7 @@ final class VideoPlaybackUXController {
             player?.removeTimeObserver(timeObserverToken)
             self.timeObserverToken = nil
         }
-        stopTimeUpdateDisplayLink()
+        stopTimeUpdateRefreshLease()
         timeUpdateMailbox.clear()
         lastDeliveredTimeUpdateSample = nil
         lastDeliveredTimeUpdateKey = nil
@@ -1088,54 +1093,55 @@ final class VideoPlaybackUXController {
             ))
         }
         if isPlaying {
-            startTimeUpdateDisplayLink()
+            startTimeUpdateRefreshLease()
         }
     }
 
-    private func startTimeUpdateDisplayLink() {
+    private func startTimeUpdateRefreshLease() {
         guard Thread.isMainThread else {
             DispatchQueue.main.async { [weak self] in
-                self?.startTimeUpdateDisplayLink()
+                self?.startTimeUpdateRefreshLease()
             }
             return
         }
-        guard timeUpdateDisplayLink == nil else { return }
-        let displayFPS = PlaybackRefreshClock.supportedDisplayFPS()
-        let drainFPS = PlaybackRefreshClock.observerFPS(
-            forSourceFPS: sourceFPS,
-            displayFPS: displayFPS
-        )
-        let proxy = VideoPlaybackUXControllerDisplayLinkProxy(target: self)
-        let link = CADisplayLink(
-            target: proxy,
-            selector: #selector(VideoPlaybackUXControllerDisplayLinkProxy.displayLinkDidTick(_:))
-        )
-        link.preferredFramesPerSecond = drainFPS
-        if #available(iOS 15.0, *) {
-            link.preferredFrameRateRange = CAFrameRateRange(
-                minimum: Float(
-                    min(
-                        drainFPS,
-                        PlaybackRefreshClock.preferredFrameRateMinimum(forDisplayFPS: displayFPS)
-                    )
-                ),
-                maximum: Float(drainFPS),
-                preferred: Float(drainFPS)
+        MainActor.assumeIsolated {
+            guard !hasTimeUpdateRefreshLease else { return }
+            let coordinator = timeUpdateRefreshCoordinator
+                ?? SceneDisplayRefreshCoordinatorRegistry.shared.coordinator(
+                    for: .current
+                )
+            let refreshClient = timeUpdateRefreshClient
+                ?? VideoPlaybackRefreshClient(target: self)
+            timeUpdateRefreshCoordinator = coordinator
+            timeUpdateRefreshClient = refreshClient
+            coordinator.acquireContinuousLease(
+                reason: .videoPlaybackTimeMailbox,
+                client: refreshClient
             )
+            hasTimeUpdateRefreshLease = true
         }
-        link.add(to: .main, forMode: .common)
-        timeUpdateDisplayLinkTargetProxy = proxy
-        timeUpdateDisplayLink = link
     }
 
-    private func stopTimeUpdateDisplayLink() {
-        timeUpdateDisplayLink?.invalidate()
-        timeUpdateDisplayLink = nil
-        timeUpdateDisplayLinkTargetProxy = nil
+    private func stopTimeUpdateRefreshLease() {
+        guard Thread.isMainThread else {
+            DispatchQueue.main.async { [weak self] in
+                self?.stopTimeUpdateRefreshLease()
+            }
+            return
+        }
+        MainActor.assumeIsolated {
+            guard hasTimeUpdateRefreshLease else { return }
+            if let refreshClient = timeUpdateRefreshClient {
+                timeUpdateRefreshCoordinator?.releaseLease(refreshClient)
+            }
+            hasTimeUpdateRefreshLease = false
+        }
     }
 
-    fileprivate func displayLinkDidTick(_ displayLink: CADisplayLink) {
-        _ = displayLink
+    fileprivate func sharedDisplayRefreshDidTick(
+        _ tick: SceneDisplayRefreshTick
+    ) {
+        _ = tick
         drainTimeUpdateMailbox()
     }
 
@@ -1208,14 +1214,15 @@ final class VideoPlaybackUXController {
     }
 }
 
-private final class VideoPlaybackUXControllerDisplayLinkProxy: NSObject {
+@MainActor
+private final class VideoPlaybackRefreshClient: SceneDisplayRefreshClient {
     private weak var target: VideoPlaybackUXController?
 
     init(target: VideoPlaybackUXController) {
         self.target = target
     }
 
-    @objc func displayLinkDidTick(_ displayLink: CADisplayLink) {
-        target?.displayLinkDidTick(displayLink)
+    func sceneDisplayRefreshDidTick(_ tick: SceneDisplayRefreshTick) {
+        target?.sharedDisplayRefreshDidTick(tick)
     }
 }

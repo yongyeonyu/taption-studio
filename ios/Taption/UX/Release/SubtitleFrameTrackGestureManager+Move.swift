@@ -1,17 +1,79 @@
 import SwiftUI
 
 extension SubtitleFrameTrackGestureManager {
+    /// Promotes a held boundary-arrow gesture into the same independent
+    /// segment drag-and-drop session used by a subtitle-body long press.
+    /// Boundary trim is cancelled as model state, but its live surface is not
+    /// flashed back to canonical geometry between the two synchronous owners.
+    func promoteBoundaryHandleDragToSegmentReorder(
+        segmentID: UUID,
+        edge: SubtitleBoundaryEdge,
+        subtitles: [SubtitleSegment],
+        videoState: VideoPresentationState
+    ) {
+        if activeBoundaryDragKey != nil {
+            callbacks?.onCancelSubtitleBoundaryDrag()
+            activeBoundaryDragFrame = nil
+            clearBoundaryDragPreview(publishesLiveCancellation: false)
+        }
+        guard dragSegmentID(from: activeSegmentMoveDragKey) != segmentID
+                || activeSegmentMoveVisualKind != .segmentReorder else {
+            return
+        }
+        beginSegmentMove(
+            segmentID: segmentID,
+            subtitles: subtitles,
+            videoState: videoState,
+            visualKind: .segmentReorder,
+            boundaryHandleEdge: edge
+        )
+        AutomationLogger.shared.log(
+            "subtitle_boundary_handle_promoted_to_segment_reorder",
+            fields: [
+                "segment_id": .string(segmentID.uuidString),
+                "edge": .string(edge.rawValue),
+                "status": .string("ok")
+            ]
+        )
+    }
+
+    /// A start arrow already reports the dragged segment start. An end arrow
+    /// reports its end, so convert it back to the segment-start coordinate
+    /// expected by the dedicated reorder resolver. Duration remains exact.
+    func boundaryHandleSegmentReorderTargetStartFrame(
+        segmentID: UUID,
+        edge: SubtitleBoundaryEdge,
+        boundaryTargetFrame: Int,
+        subtitles: [SubtitleSegment],
+        fps: Double
+    ) -> Int {
+        guard edge == .end else { return boundaryTargetFrame }
+        let sourceRange = segmentMoveContext?.ranges[segmentID]
+            ?? subtitles.first(where: { $0.id == segmentID }).map {
+                let range = FrameClockSync.segmentFrameRange(for: $0, fps: fps)
+                return SubtitleBoundaryFrameRange(
+                    startFrame: range.lowerBound,
+                    endFrame: range.upperBound
+                )
+            }
+        guard let sourceRange else { return boundaryTargetFrame }
+        return boundaryTargetFrame
+            - max(1, sourceRange.endFrame - sourceRange.startFrame)
+    }
+
     func beginSegmentMove(
         segmentID: UUID,
         subtitles: [SubtitleSegment],
         videoState: VideoPresentationState,
-        visualKind: SubtitleTimelineLivePresentationPacket.VisualKind = .segmentMove
+        visualKind: SubtitleTimelineLivePresentationPacket.VisualKind = .segmentMove,
+        boundaryHandleEdge: SubtitleBoundaryEdge? = nil
     ) {
         subtitleSegmentUXController.cancel()
         activeOverwriteSweepResolution = nil
         let anchorFrame = segmentStartAnchorFrame(segmentID: segmentID, subtitles: subtitles, videoState: videoState)
         activeSegmentMoveDragKey = "\(segmentID.uuidString)-center"
         activeSegmentMoveVisualKind = visualKind
+        activeBoundaryHandleSegmentReorderEdge = boundaryHandleEdge
         lastPublishedLiveVisualKind = .none
         lastPublishedLiveSelectedSegmentID = nil
         lastPublishedLiveMergePreviewSegmentIDs = []
@@ -267,6 +329,7 @@ extension SubtitleFrameTrackGestureManager {
         withTransaction(transaction) {
             activeSegmentMoveDragKey = nil
             activeSegmentMoveVisualKind = .segmentMove
+            activeBoundaryHandleSegmentReorderEdge = nil
             activeBoundarySnapFeedback = nil
             segmentMoveOriginalSubtitles = nil
             segmentMoveContext = nil
@@ -702,6 +765,7 @@ extension SubtitleFrameTrackGestureManager {
         withTransaction(transaction) {
             activeSegmentMoveDragKey = nil
             activeSegmentMoveVisualKind = .segmentMove
+            activeBoundaryHandleSegmentReorderEdge = nil
             activeBoundarySnapFeedback = nil
             segmentMoveOriginalSubtitles = nil
             segmentMoveContext = nil

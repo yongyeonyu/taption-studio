@@ -1,6 +1,55 @@
 import Foundation
 import os
 
+/// Canonical app-wide interaction vocabulary. Per-input hot paths use only the
+/// `PerfSignpost.beginRealtimeInteraction` / `endRealtimeInteraction` pair;
+/// lifecycle logging and resource-governor work stay outside those callbacks.
+nonisolated enum RealtimeInteractionKind: String, CaseIterable, Hashable, Sendable {
+    case tap
+    case drag
+    case scrub
+    case pinch
+    case trim
+    case keyboard
+    case editTransition = "edit_transition"
+    case menu
+    case navigation
+    case playback
+
+    var signpostName: StaticString {
+        switch self {
+        case .tap: return "tap"
+        case .drag: return "drag"
+        case .scrub: return "scrub"
+        case .pinch: return "pinch"
+        case .trim: return "trim"
+        case .keyboard: return "keyboard"
+        case .editTransition: return "edit_transition"
+        case .menu: return "menu"
+        case .navigation: return "navigation"
+        case .playback: return "playback"
+        }
+    }
+
+    /// Stable array index for fixed-capacity hot-path ledgers. Keep this switch
+    /// in the same order as `allCases`; unlike `firstIndex`, it performs no
+    /// collection walk in an input callback.
+    var fixedIndex: Int {
+        switch self {
+        case .tap: return 0
+        case .drag: return 1
+        case .scrub: return 2
+        case .pinch: return 3
+        case .trim: return 4
+        case .keyboard: return 5
+        case .editTransition: return 6
+        case .menu: return 7
+        case .navigation: return 8
+        case .playback: return 9
+        }
+    }
+}
+
 /// Canonical performance-instrumentation vocabulary for the reactive-body re-eval
 /// hot path (perf-technique research M4 — the KPD-ownable half of the perf-CI-gate
 /// cluster).
@@ -50,18 +99,14 @@ nonisolated enum PerfSignpost {
         }
     }
 
-    nonisolated enum Interaction: String, CaseIterable, Hashable, Sendable {
-        case scrub
-        case drag
-        case playback
+    typealias Interaction = RealtimeInteractionKind
 
-        var signpostName: StaticString {
-            switch self {
-            case .scrub: return "scrub"
-            case .drag: return "drag"
-            case .playback: return "playback"
-            }
-        }
+    /// Opaque interval token for allocation-free begin/end calls on input hot
+    /// paths. No dictionaries, actors, automation logs or resource work occur
+    /// in either helper.
+    nonisolated struct RealtimeInteractionInterval {
+        fileprivate let kind: RealtimeInteractionKind
+        fileprivate let state: OSSignpostIntervalState
     }
 
     nonisolated enum WaveformPhase: String, CaseIterable, Sendable {
@@ -135,70 +180,236 @@ nonisolated enum PerfSignpost {
         subsystem: subsystem,
         category: waveformCategory
     )
+
+    @inline(__always)
+    static func beginRealtimeInteraction(
+        _ kind: RealtimeInteractionKind
+    ) -> RealtimeInteractionInterval {
+        RealtimeInteractionInterval(
+            kind: kind,
+            state: interactionSignposter.beginAnimationInterval(kind.signpostName)
+        )
+    }
+
+    @inline(__always)
+    static func endRealtimeInteraction(_ interval: RealtimeInteractionInterval) {
+        interactionSignposter.endInterval(
+            interval.kind.signpostName,
+            interval.state
+        )
+    }
 }
 
 @MainActor
 final class PerformanceInteractionIntervalRecorder {
     static let shared = PerformanceInteractionIntervalRecorder()
+    private nonisolated static let diagnosticsDrainQueue = DispatchQueue(
+        label: "com.taption.performance-interaction-diagnostics-drain",
+        qos: .utility
+    )
+
+    private struct ActiveSource: Hashable {
+        let kind: RealtimeInteractionKind
+        let source: String
+    }
 
     private struct ActiveInterval {
-        let state: OSSignpostIntervalState
+        let signpost: PerfSignpost.RealtimeInteractionInterval
         let startedUptime: TimeInterval
     }
 
-    private var activeIntervals: [PerfSignpost.Interaction: ActiveInterval] = [:]
+    private struct ActiveEntry {
+        let source: ActiveSource
+        let interval: ActiveInterval
+    }
 
-    func begin(_ interaction: PerfSignpost.Interaction) {
-        guard activeIntervals[interaction] == nil else { return }
+    nonisolated enum DiagnosticPhase: Equatable, Sendable {
+        case started
+        case completed
+    }
+
+    nonisolated struct PendingDiagnostic: Sendable {
+        let kind: RealtimeInteractionKind
+        let phase: DiagnosticPhase
+        let status: String
+        let durationMilliseconds: Double
+    }
+
+    private struct PendingDiagnosticRing {
+        private var entries: [PendingDiagnostic?]
+        private var writeIndex = 0
+        private(set) var count = 0
+
+        init(capacity: Int = 512) {
+            entries = Array(repeating: nil, count: max(1, capacity))
+        }
+
+        mutating func append(_ event: PendingDiagnostic) {
+            entries[writeIndex] = event
+            writeIndex = (writeIndex + 1) % entries.count
+            count = min(entries.count, count + 1)
+        }
+
+        mutating func consumeAll() -> [PendingDiagnostic] {
+            guard count > 0 else { return [] }
+            let start = count == entries.count ? writeIndex : 0
+            var result: [PendingDiagnostic] = []
+            result.reserveCapacity(count)
+            for offset in 0..<count {
+                let index = (start + offset) % entries.count
+                if let event = entries[index] {
+                    result.append(event)
+                }
+                entries[index] = nil
+            }
+            count = 0
+            writeIndex = 0
+            return result
+        }
+    }
+
+    /// Gesture/playback owners are bounded UI surfaces, not an unbounded event
+    /// stream. Fixed slots avoid Dictionary storage growth or rehashing in the
+    /// begin/end callback while retaining source-counted lifecycle semantics.
+    private var activeIntervals: [ActiveEntry?] = Array(
+        repeating: nil,
+        count: 128
+    )
+    private var pendingDiagnostics = PendingDiagnosticRing()
+
+    /// Read-only seam for the app-wide run-loop budget monitor. Multiple owners
+    /// may hold the same kind; it remains active until its final source ends.
+    var currentActiveKinds: Set<RealtimeInteractionKind> {
+        Set(activeIntervals.compactMap { $0?.source.kind })
+    }
+
+    func activeSourceCount(for kind: RealtimeInteractionKind) -> Int {
+        activeIntervals.reduce(into: 0) { count, entry in
+            if entry?.source.kind == kind { count += 1 }
+        }
+    }
+
+    func begin(
+        _ interaction: PerfSignpost.Interaction,
+        source: String = "default"
+    ) {
+        let source = source.isEmpty ? "default" : source
+        let key = ActiveSource(kind: interaction, source: source)
+        guard activeIntervalIndex(for: key) == nil,
+              let freeIndex = activeIntervals.firstIndex(where: { $0 == nil }) else {
+            return
+        }
         BackgroundAnalysisInteractionGate.shared.setActive(
             true,
             for: interaction,
-            source: "performance_interval.\(interaction.rawValue)"
+            source: source
         )
-        let state = PerfSignpost.interactionSignposter.beginAnimationInterval(
-            interaction.signpostName
+        activeIntervals[freeIndex] = ActiveEntry(
+            source: key,
+            interval: ActiveInterval(
+                signpost: PerfSignpost.beginRealtimeInteraction(interaction),
+                startedUptime: ProcessInfo.processInfo.systemUptime
+            )
         )
-        activeIntervals[interaction] = ActiveInterval(
-            state: state,
-            startedUptime: ProcessInfo.processInfo.systemUptime
-        )
-        AutomationLogger.shared.log(
-            "performance_interaction_interval_started",
-            fields: [
-                "interaction": .string(interaction.rawValue),
-                "signpost_category": .string(PerfSignpost.interactionCategory),
-                "status": .string("started")
-            ]
+        pendingDiagnostics.append(
+            PendingDiagnostic(
+                kind: interaction,
+                phase: .started,
+                status: "started",
+                durationMilliseconds: 0
+            )
         )
     }
 
-    func end(_ interaction: PerfSignpost.Interaction, status: String = "finished") {
-        guard let active = activeIntervals.removeValue(forKey: interaction) else { return }
+    func end(
+        _ interaction: PerfSignpost.Interaction,
+        source: String = "default",
+        status: String = "finished"
+    ) {
+        let source = source.isEmpty ? "default" : source
+        let key = ActiveSource(kind: interaction, source: source)
+        guard let index = activeIntervalIndex(for: key),
+              let active = activeIntervals[index]?.interval else {
+            return
+        }
+        activeIntervals[index] = nil
         BackgroundAnalysisInteractionGate.shared.setActive(
             false,
             for: interaction,
-            source: "performance_interval.\(interaction.rawValue)"
+            source: source
         )
-        PerfSignpost.interactionSignposter.endInterval(
-            interaction.signpostName,
-            active.state
-        )
+        PerfSignpost.endRealtimeInteraction(active.signpost)
         let durationMS = max(
             0,
             (ProcessInfo.processInfo.systemUptime - active.startedUptime) * 1_000
         )
-        AutomationLogger.shared.log(
-            "performance_interaction_interval_completed",
-            fields: [
-                "interaction": .string(interaction.rawValue),
-                "duration_ms": .double((durationMS * 100).rounded() / 100),
-                "signpost_category": .string(PerfSignpost.interactionCategory),
-                "status": .string(status)
-            ]
+        pendingDiagnostics.append(
+            PendingDiagnostic(
+                kind: interaction,
+                phase: .completed,
+                status: status,
+                durationMilliseconds: durationMS
+            )
         )
     }
 
-    func cancel(_ interaction: PerfSignpost.Interaction) {
-        end(interaction, status: "cancelled")
+    func cancel(
+        _ interaction: PerfSignpost.Interaction,
+        source: String = "default"
+    ) {
+        end(interaction, source: source, status: "cancelled")
     }
+
+    private func activeIntervalIndex(for source: ActiveSource) -> Int? {
+        activeIntervals.firstIndex { $0?.source == source }
+    }
+
+    /// Called from the main-run-loop `beforeWaiting` observer, after the measured
+    /// input pass has closed. Dictionary/string construction and AutomationLogger
+    /// work therefore never extend the owning input callback's synchronous
+    /// budget. The compact fixed ring above is the only diagnostic write on that
+    /// path.
+    func drainPendingDiagnosticsOutsideInputCallback() {
+        let events = pendingDiagnostics.consumeAll()
+        guard !events.isEmpty else { return }
+        Self.diagnosticsDrainQueue.async {
+            for event in events {
+                switch event.phase {
+                case .started:
+                    AutomationLogger.shared.log(
+                        "performance_interaction_interval_started",
+                        fields: [
+                            "interaction": .string(event.kind.rawValue),
+                            "signpost_category": .string(
+                                PerfSignpost.interactionCategory
+                            ),
+                            "status": .string(event.status)
+                        ]
+                    )
+                case .completed:
+                    AutomationLogger.shared.log(
+                        "performance_interaction_interval_completed",
+                        fields: [
+                            "interaction": .string(event.kind.rawValue),
+                            "duration_ms": .double(
+                                (event.durationMilliseconds * 100).rounded() / 100
+                            ),
+                            "signpost_category": .string(
+                                PerfSignpost.interactionCategory
+                            ),
+                            "status": .string(event.status)
+                        ]
+                    )
+                }
+            }
+        }
+    }
+
+    #if DEBUG
+    var pendingDiagnosticCountForTesting: Int { pendingDiagnostics.count }
+
+    func consumePendingDiagnosticsForTesting() -> [PendingDiagnostic] {
+        pendingDiagnostics.consumeAll()
+    }
+    #endif
 }

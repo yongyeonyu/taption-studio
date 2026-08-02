@@ -1414,20 +1414,26 @@ extension ContentViewModel {
         duration: TimeInterval
     ) -> WhisperRecognitionPerformanceProfile {
         let resourceProfile = DeviceResourceManager.currentProfile()
-        let liveProfile = WhisperRecognitionPerformanceProfile.progressiveProof(
+        let liveProfile = WhisperRecognitionPerformanceProfile.adaptiveRuntimeProgressiveProof(
             for: resourceProfile,
             modelID: modelID,
             duration: duration
         ).accuracyFirstLiveDraftPublishing(modelID: modelID)
+        let adaptiveGovernor = AdaptiveResourceGovernor.shared
+        let effectiveSignals = adaptiveGovernor.currentEffectiveSignals
+        let state = WhisperRecognitionResourceGovernorState(
+            playbackActive: isPlaying || playbackController.isPlaying,
+            editActive: timelineDragSession != nil,
+            interactionActive: BackgroundAnalysisInteractionGate.shared.isInteractionActive,
+            thermalState: effectiveSignals.thermalState,
+            lowPowerModeEnabled: effectiveSignals.lowPowerModeEnabled,
+            memoryPressureStage: effectiveSignals.memoryPressureStage,
+            prefersMaximumPerformance: cutBoundaryDetectionTask != nil
+        )
         return WhisperRecognitionResourceGovernor.governedProfile(
             baseProfile: liveProfile,
             modelID: modelID,
-            playbackActive: isPlaying || playbackController.isPlaying,
-            editActive: timelineDragSession != nil,
-            memoryPressureStage: PlaybackResourceSampler.memoryOnlySample().pressureStage,
-            prefersMaximumPerformance: cutBoundaryDetectionTask != nil
-                && ProcessInfo.processInfo.thermalState != .serious
-                && ProcessInfo.processInfo.thermalState != .critical
+            state: state
         ).profile
     }
 

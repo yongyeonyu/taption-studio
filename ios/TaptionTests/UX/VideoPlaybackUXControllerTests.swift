@@ -23,6 +23,25 @@ private final class ScrubSeekCompletionRecorder: @unchecked Sendable {
 }
 
 struct VideoPlaybackUXControllerTests {
+    @MainActor
+    @Test func playbackMailboxDrainUsesSharedSceneLeaseAndParksOnStop() {
+        let coordinator = SceneDisplayRefreshCoordinator(
+            sceneID: .init(rawValue: "video-playback-mailbox")
+        )
+        let controller = VideoPlaybackUXController(
+            refreshCoordinator: coordinator
+        )
+
+        controller.syncPlaybackActive(true)
+        #expect(coordinator.activeClientCount == 1)
+        #expect(coordinator.displayLinkMountCount == 1)
+
+        coordinator.displayLinkTickForTesting(timestamp: 1, targetTimestamp: 2)
+        controller.syncPlaybackActive(false)
+        #expect(coordinator.activeClientCount == 0)
+        #expect(!coordinator.isDisplayLinkActive)
+    }
+
     @Test func scrubEntrySkipsRedundantPauseForAnAlreadyPausedPlayer() {
         #expect(!ScrubSeekPlayerPausePolicy.requiresPause(
             controllerIsPlaying: false,

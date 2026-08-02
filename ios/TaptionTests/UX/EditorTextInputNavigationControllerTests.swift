@@ -143,6 +143,51 @@ struct EditorTextInputNavigationControllerTests {
         #expect(!controller.shouldClassifyBlockedResignAsUserKeyboardDismiss)
     }
 
+    /// Real-device log 20260801-235556: the landscape overlay remounted the
+    /// same subtitle UITextView after the pencil entry. UIKit asked the old
+    /// responder to resign inside the new view's focus claim, and the old
+    /// classifier mistook that internal handoff for the keyboard hide key.
+    @MainActor
+    @Test func sameSegmentTextViewReplacementCannotMasqueradeAsUserKeyboardDismiss() {
+        let controller = EditorTextInputNavigationController()
+        let segmentID = UUID()
+
+        #expect(
+            controller.shouldBlockKeyboardResignDuringNavigation(
+                for: segmentID,
+                keepsPersistentSoftwareKeyboardSession: true
+            )
+        )
+        #expect(controller.shouldClassifyBlockedResignAsUserKeyboardDismiss)
+
+        let claimed = controller.performTextViewFocusHandoff(to: segmentID) {
+            #expect(controller.textViewFocusHandoffTargetID == segmentID)
+            #expect(
+                !controller.shouldBlockKeyboardResignDuringNavigation(
+                    for: segmentID,
+                    keepsPersistentSoftwareKeyboardSession: true
+                )
+            )
+            #expect(!controller.shouldClassifyBlockedResignAsUserKeyboardDismiss)
+            #expect(
+                controller.shouldIgnoreFocusLossDuringSubtitleEditorAcquisition(
+                    for: segmentID
+                )
+            )
+            return true
+        }
+
+        #expect(claimed)
+        #expect(controller.textViewFocusHandoffTargetID == nil)
+        #expect(
+            controller.shouldBlockKeyboardResignDuringNavigation(
+                for: segmentID,
+                keepsPersistentSoftwareKeyboardSession: true
+            )
+        )
+        #expect(controller.shouldClassifyBlockedResignAsUserKeyboardDismiss)
+    }
+
     @MainActor
     @Test func specialNavigationRouteSurvivesTransientMissingEditingIDDuringRetention() async {
         let controller = EditorTextInputNavigationController()
@@ -1033,16 +1078,89 @@ struct EditorTextInputNavigationControllerTests {
     @Test func softwareKeyboardDismissResponderCallbackRoutesAndClears() {
         let controller = EditorTextInputNavigationController()
         var receivedSources: [String] = []
-        controller.onSoftwareKeyboardDismissRequested = { source in
-            receivedSources.append(source)
+        controller.onSoftwareKeyboardDismissRequested = { token in
+            receivedSources.append(token.source)
         }
 
+        #expect(
+            controller.classifySoftwareKeyboardDismissFromResponder(
+                source: "test"
+            )
+        )
         controller.requestSoftwareKeyboardDismissFromResponder(source: "test")
         #expect(receivedSources == ["test"])
+        #expect(!controller.hasClassifiedResponderKeyboardHideIntent)
 
         controller.clearLifecycleCallbacks()
         controller.requestSoftwareKeyboardDismissFromResponder(source: "stale")
         #expect(receivedSources == ["test"])
+    }
+
+    @MainActor
+    @Test func classifiedResponderHideSurvivesRemountBeforeQueuedCallback() {
+        let controller = EditorTextInputNavigationController()
+        let segmentID = UUID()
+        let outgoing = SubtitleMultilineUITextView()
+        let incoming = SubtitleMultilineUITextView()
+        var receivedSources: [String] = []
+        controller.onSoftwareKeyboardDismissRequested = { token in
+            receivedSources.append(token.source)
+        }
+        controller.register(
+            textView: outgoing,
+            mode: .timeline,
+            segmentID: segmentID
+        )
+
+        // This is the synchronous responder boundary. Once admitted, the Hide
+        // intent belongs to the user even if SwiftUI replaces the registered
+        // text view before the queued callback gets its main-actor turn.
+        #expect(
+            controller.classifySoftwareKeyboardDismissFromResponder(
+                source: "subtitle_text_view"
+            )
+        )
+        #expect(controller.hasClassifiedResponderKeyboardHideIntent)
+
+        controller.prepareSubtitleEditorTransfer(to: segmentID)
+        controller.register(
+            textView: incoming,
+            mode: .timeline,
+            segmentID: segmentID
+        )
+        #expect(!controller.shouldClassifyBlockedResignAsUserKeyboardDismiss)
+
+        controller.requestSoftwareKeyboardDismissFromResponder(
+            source: "subtitle_text_view"
+        )
+
+        #expect(receivedSources == ["subtitle_text_view"])
+        #expect(!controller.hasClassifiedResponderKeyboardHideIntent)
+    }
+
+    @MainActor
+    @Test func internalTextViewHandoffIsRejectedBeforeCallbackCanQueue() {
+        let controller = EditorTextInputNavigationController()
+        let segmentID = UUID()
+        var receivedSources: [String] = []
+        controller.onSoftwareKeyboardDismissRequested = { token in
+            receivedSources.append(token.source)
+        }
+
+        let classified = controller.performTextViewFocusHandoff(to: segmentID) {
+            controller.classifySoftwareKeyboardDismissFromResponder(
+                source: "subtitle_text_view"
+            )
+        }
+
+        #expect(!classified)
+        #expect(!controller.hasClassifiedResponderKeyboardHideIntent)
+        // The view queues this callback only when classification returns true.
+        // A defensive unclassified delivery is still a no-op.
+        controller.requestSoftwareKeyboardDismissFromResponder(
+            source: "subtitle_text_view"
+        )
+        #expect(receivedSources.isEmpty)
     }
 
     /// Sync's contract after the swallowed-hide-press fix: it clears stale

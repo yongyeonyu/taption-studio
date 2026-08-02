@@ -435,7 +435,18 @@ extension ContentViewModel {
         savedMarkers = currentProjectMarkersForPersistence()
         savedVideoCanvasDisplaySettings = videoCanvasDisplaySettings
         savedProjectUserSettings = currentProjectUserSettingsAsset
-        refreshSubtitleUnsavedChanges()
+        // The baseline above was built from this exact state, so rescanning the
+        // full subtitle document immediately can only produce `.empty`. On a
+        // 1,000+ cue project that redundant scan was part of the project-open
+        // main-actor stall. Recompute only the independent dirty axes.
+        unsavedSubtitleChanges = .empty
+        hasUnsavedSubtitleStyleChanges = false
+        refreshCutBoundaryUnsavedChanges(scheduleAutosave: false)
+        refreshMarkerUnsavedChanges(scheduleAutosave: false)
+        refreshVideoCanvasDisplaySettingsUnsavedChanges(scheduleAutosave: false)
+        refreshNLETimelineUnsavedChanges(scheduleAutosave: false)
+        refreshProjectUserSettingsUnsavedChanges(scheduleAutosave: false)
+        scheduleAutosaveBackupIfNeeded()
     }
 
     var currentProjectUserSettingsAsset: TaptionProjectUserSettingsAsset {

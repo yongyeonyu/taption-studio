@@ -33,6 +33,34 @@ struct SubtitleSegmentDragPreviewPolicyTests {
         #expect(offset == 150)
     }
 
+    @Test func wholeSegmentMoveTracksTheFingerAtEveryZoomWidth() {
+        let originalStartFrame = 12_000
+        let totalFrames = 36_000
+        let translationX: CGFloat = 47.3
+
+        for contentWidth: CGFloat in [360, 1_080, 3_600, 36_000] {
+            let targetFrame = SubtitleSegmentDragPreviewPolicy
+                .wholeSegmentMoveTargetStartFrame(
+                    originalStartFrame: originalStartFrame,
+                    translationX: translationX,
+                    totalFrames: totalFrames,
+                    contentWidth: contentWidth
+                )
+            let visualOffset = SubtitleSegmentDragPreviewPolicy.visualOffsetX(
+                originalStartFrame: originalStartFrame,
+                targetStartFrame: targetFrame,
+                totalFrames: totalFrames,
+                contentWidth: contentWidth
+            )
+            let halfFrameInPoints = contentWidth / CGFloat(totalFrames) / 2
+
+            #expect(
+                abs(visualOffset - translationX)
+                    <= halfFrameInPoints + 0.001
+            )
+        }
+    }
+
     @Test func targetStartFrameUsesTimelineContentLocationAndTouchOffset() {
         let frame = SubtitleSegmentDragPreviewPolicy.targetStartFrame(
             contentLocationX: 462,

@@ -100,11 +100,15 @@ final class PostSTTPlaybackStallAttributionContractTests: XCTestCase {
         )
 
         let host = try Self.sourceFile("Taption/UI/Release/TimelineTrackHostView.swift")
+        XCTAssertFalse(
+            host.contains("subtitle_segment_vector_prepare"),
+            "Project open and gestures must not materialize O(document) subtitle layers"
+        )
         XCTAssertTrue(
             host.contains(
-                "MainActorStallProbe.shared.beginScope(\"subtitle_segment_vector_prepare\")"
+                "flatGeometry.project(indices: candidateRange, using: projection)"
             ),
-            "Retained subtitle node materialization is O(document) and must be named"
+            "Per-input subtitle projection must stay bounded to the visible window"
         )
         XCTAssertTrue(
             host.contains(

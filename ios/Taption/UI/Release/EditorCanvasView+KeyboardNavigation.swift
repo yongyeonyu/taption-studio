@@ -19,6 +19,7 @@ extension EditorCanvasView {
         centersSubtitleEditorRow: Bool = false,
         focusTokenPrefix: String,
         mode: EditorMode,
+        admission: SubtitleEditingAdmission,
         onPrepare: () -> Void
     ) {
         let _ = logKeyboardLifecycleFunction()
@@ -39,12 +40,31 @@ extension EditorCanvasView {
            ) {
             return
         }
+        if admission == .entry(.textTap) {
+            textInputNavigationController
+                .resumeTextEditingAfterExplicitKeyboardHide()
+        }
         guard !textInputNavigationController.isExplicitKeyboardHideSuppressionActive else {
             logEditorInteractionTrace(
                 action: "text_editing",
                 phase: "begin_blocked_explicit_keyboard_hide",
                 source: focusTokenPrefix,
                 fields: ["target_segment_id": .string(segmentID.uuidString)],
+                flush: true
+            )
+            return
+        }
+        guard editorModeTransitionStore.canAdmitEditing(admission) else {
+            logEditorInteractionTrace(
+                action: "text_editing",
+                phase: "begin_rejected_by_mode_transition_store",
+                source: focusTokenPrefix,
+                fields: [
+                    "target_segment_id": .string(segmentID.uuidString),
+                    "current_mode": .string(
+                        editorMode.activeEditingSession.map { "\($0.surface)" } ?? "normal"
+                    )
+                ],
                 flush: true
             )
             return
@@ -80,6 +100,18 @@ extension EditorCanvasView {
             to: segmentID,
             targetMode: targetTextInputMode
         )
+        let requestedMode = mode
+            .updatingSelectedSubtitleID(segmentID)
+            .updatingFocusState(isGap ? .keyboardRetained : .pendingAcquisition)
+            .updatingKeyboardNavigation(
+                active: textInputNavigationController.isKeyboardNavigationInteractionActive
+            )
+        guard editorModeTransitionStore.admitEditing(
+            requestedMode,
+            admission: admission
+        ) else {
+            return
+        }
         textInputNavigationController.syncNavigationTargetForEditingEntry(
             to: segmentID,
             isGap: isGap
@@ -108,10 +140,6 @@ extension EditorCanvasView {
         pendingSubtitleMergeProposal = nil
         pendingSubtitleSelectionAction = nil
         activeSubtitleSelectionMove = nil
-        editorMode = mode
-            .updatingSelectedSubtitleID(segmentID)
-            .updatingFocusState(isGap ? .keyboardRetained : .pendingAcquisition)
-            .updatingKeyboardNavigation(active: textInputNavigationController.isKeyboardNavigationInteractionActive)
         // Publish the text-focus target only after the requested editing
         // surface is active. Publishing it while the normal timeline is still
         // installed lets that outgoing row consume the UUID, so the newly
@@ -223,7 +251,9 @@ extension EditorCanvasView {
         pendingSyntheticTimelineSameSegmentBlurTask?.cancel()
         pendingSyntheticTimelineSameSegmentBlurTask = nil
         guard !textInputNavigationController.isExplicitKeyboardHideSuppressionActive else {
-            editorMode = editorMode.updatingKeyboardNavigation(active: false)
+            editorModeTransitionStore.updateEditingSession(
+                editorMode.updatingKeyboardNavigation(active: false)
+            )
             return
         }
         let navigationMode = effectiveKeyboardNavigationMode
@@ -240,7 +270,9 @@ extension EditorCanvasView {
                 shouldInjectSyntheticTimelineSameSegmentBlur = true
             }
         }
-        editorMode = editorMode.updatingKeyboardNavigation(active: true)
+        editorModeTransitionStore.updateEditingSession(
+            editorMode.updatingKeyboardNavigation(active: true)
+        )
     }
 
     func endKeyboardNavigationInteraction() {
@@ -277,7 +309,9 @@ extension EditorCanvasView {
         textInputNavigationController.endKeyboardNavigationInteraction(
             preserveRetention: shouldPreserveRetention
         )
-        editorMode = editorMode.updatingKeyboardNavigation(active: false)
+        editorModeTransitionStore.updateEditingSession(
+            editorMode.updatingKeyboardNavigation(active: false)
+        )
         if shouldPreserveRetention {
             preserveKeyboardForLockedEditingIfNeeded()
         }

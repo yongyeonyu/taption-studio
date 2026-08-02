@@ -168,6 +168,88 @@ struct TimelineCacheIncrementalRebuildTests {
         )
     }
 
+    @Test func sourceProjectionIndexNormalizationUsesBoundedSplices() {
+        var before = document(rowCount: 120)
+        for position in before.indices {
+            before[position] = before[position].updatingIndex(10_000 + position * 3)
+        }
+
+        let indexOnly = before.enumerated().map { position, segment in
+            segment.updatingIndex(position + 1)
+        }
+        let indexOnlyScript = ContentViewModel.timelineSpliceEditScript(
+            before: before,
+            after: indexOnly
+        )
+        #expect(indexOnlyScript == .indexOnly)
+        #expect(
+            route(
+                build(before, fingerprint: 1),
+                script: indexOnlyScript,
+                after: indexOnly,
+                fingerprint: 2
+            ) == build(indexOnly, fingerprint: 2)
+        )
+
+        var normalizedTextEdit = indexOnly
+        normalizedTextEdit[7] = normalizedTextEdit[7].updatingText("projected edit")
+        let replacementScript = ContentViewModel.timelineSpliceEditScript(
+            before: before,
+            after: normalizedTextEdit
+        )
+        #expect(
+            replacementScript
+                == .replacementWithIndexNormalization(beforeRange: 7..<8)
+        )
+        #expect(
+            route(
+                build(before, fingerprint: 1),
+                script: replacementScript,
+                after: normalizedTextEdit,
+                fingerprint: 2
+            ) == build(normalizedTextEdit, fingerprint: 2)
+        )
+    }
+
+    @Test func sourceBackedLocalReorderStaysInside240HzBudgetAt1290Rows() {
+        var before = document(rowCount: 1_290)
+        for position in before.indices {
+            before[position] = before[position].updatingIndex(20_000 + position * 2)
+        }
+        var after = before
+        let left = before[8]
+        let right = before[9]
+        after[8] = right.updatingTiming(start: left.start, end: left.end)
+        after[9] = left.updatingTiming(start: right.start, end: right.end)
+        let cache = build(before, fingerprint: 1)
+        let script = ContentViewModel.timelineSpliceEditScript(before: before, after: after)
+        #expect(script == .replacement(beforeRange: 8..<10))
+
+        var samples: [Double] = []
+        samples.reserveCapacity(240)
+        for fingerprint in 2..<242 {
+            let started = ProcessInfo.processInfo.systemUptime
+            let result = route(
+                cache,
+                script: script,
+                after: after,
+                fingerprint: fingerprint
+            )
+            samples.append(
+                max(0, ProcessInfo.processInfo.systemUptime - started) * 1_000
+            )
+            #expect(result != nil)
+        }
+        let ordered = samples.sorted()
+        let p95 = ordered[min(ordered.count - 1, Int(Double(ordered.count) * 0.95))]
+        let maximum = ordered.last ?? .infinity
+        print(
+            "source_backed_reorder_splice_240hz samples=\(samples.count) "
+                + "p95_ms=\(p95) max_ms=\(maximum) budget_ms=\(1_000.0 / 240.0)"
+        )
+        #expect(p95 <= 1_000.0 / 240.0)
+    }
+
     // MARK: - Bit-identity
 
     @Test func textOnlySpliceIsBitIdenticalToFullRebuildAndToTheOldRoute() {
@@ -377,9 +459,12 @@ struct TimelineCacheIncrementalRebuildTests {
             let kind: String
             switch script {
             case .unchanged: kind = "unchanged"
+            case .indexOnly: kind = "indexOnly"
             case .textOnly: kind = "textOnly"
             case .timingOnly: kind = "timingOnly"
             case .replacement: kind = "replacement"
+            case .replacementWithIndexNormalization:
+                kind = "replacementWithIndexNormalization"
             case .unsupported: kind = "unsupported"
             }
             scriptCounts[kind, default: 0] += 1

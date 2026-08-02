@@ -652,6 +652,32 @@ final class TimelineWaveformGPUScenePresentationTests: XCTestCase {
         )
     }
 
+    func testDrawablePresentedTimeWinsAndCallbackTimeIsFallbackOnly() {
+        XCTAssertEqual(
+            TimelineWaveformGPUScenePresentedTimePolicy.resolvedHostTime(
+                drawablePresentedTime: 100,
+                callbackHostTime: 999
+            ),
+            100,
+            "callback wake-up can be much later than actual presentation"
+        )
+        let unusablePresentedTimes: [TimeInterval] = [
+            0,
+            -1,
+            .infinity,
+            .nan
+        ]
+        for unusablePresentedTime in unusablePresentedTimes {
+            XCTAssertEqual(
+                TimelineWaveformGPUScenePresentedTimePolicy.resolvedHostTime(
+                    drawablePresentedTime: unusablePresentedTime,
+                    callbackHostTime: 999
+                ),
+                999
+            )
+        }
+    }
+
     func testTelemetryCountsFailedCompletionsSeparately() {
         let telemetry = TimelineWaveformGPUSceneRenderTelemetry()
         _ = telemetry.recordSubmission()
@@ -976,29 +1002,44 @@ final class TimelineWaveformGPUScenePresentationTests: XCTestCase {
 
     // MARK: - Structural invariants of the render path
 
-    func testDrawableIsAcquiredAfterEveryFailablePrecondition() throws {
+    func testDrawableAcquisitionCannotBlockTheMainActorRenderPath() throws {
         let source = try sourceText(
             "Taption/UI/Release/TimelineWaveformGPUScene.swift"
         )
-        let nextDrawable = try XCTUnwrap(
-            source.range(of: "metalLayer.nextDrawable()")
+        let acquirerStart = try XCTUnwrap(
+            source.range(
+                of: "nonisolated final class "
+                    + "TimelineWaveformGPUSceneDrawableAcquirer"
+            )
         )
-        for earlierNeedle in [
-            "telemetry.recordExit(.drawPlanUnavailable)",
-            "telemetry.recordExit(.duplicateSubmission)",
-            "telemetry.recordExit(.inFlightBackpressure)",
-            "telemetry.recordExit(.commandBufferUnavailable)"
-        ] {
-            let earlier = try XCTUnwrap(
-                source.range(of: earlierNeedle),
-                "\(earlierNeedle) must exist"
+        let mainActorViewStart = try XCTUnwrap(
+            source.range(
+                of: "@MainActor\nfinal class "
+                    + "TimelineWaveformGPUSceneUIView"
             )
-            XCTAssertLessThan(
-                earlier.lowerBound,
-                nextDrawable.lowerBound,
-                "\(earlierNeedle) must be decided before a drawable is taken"
-            )
-        }
+        )
+        let nextDrawable = try XCTUnwrap(
+            source.range(of: "let drawable = layer.nextDrawable()")
+        )
+        XCTAssertGreaterThan(nextDrawable.lowerBound, acquirerStart.lowerBound)
+        XCTAssertLessThan(
+            nextDrawable.lowerBound,
+            mainActorViewStart.lowerBound,
+            "nextDrawable must live on the render-thread acquirer, never in "
+                + "the main-actor UIView"
+        )
+        let mainActorView = source[mainActorViewStart.lowerBound...]
+        XCTAssertFalse(mainActorView.contains("metalLayer.nextDrawable()"))
+        XCTAssertTrue(mainActorView.contains("drawableAcquirer.acquire"))
+        XCTAssertTrue(
+            mainActorView.contains("isDrawableAcquisitionPending = true"),
+            "one pending acquisition coalesces all newer input packets"
+        )
+        XCTAssertTrue(
+            source.contains("fields[\"blocks_main_actor\"] = .bool(false)"),
+            "device telemetry must distinguish an off-main display wait from "
+                + "an input-thread stall"
+        )
     }
 
     func testEveryPostAcquisitionExitReturnsTheDrawableAndTimesTheWait() throws
@@ -1007,8 +1048,8 @@ final class TimelineWaveformGPUScenePresentationTests: XCTestCase {
             "Taption/UI/Release/TimelineWaveformGPUScene.swift"
         )
         XCTAssertTrue(
-            source.contains("let drawableWaitBeganAt = CACurrentMediaTime()"),
-            "the nextDrawable() wait is the measurement this work exists for"
+            source.contains("let beganAt = CACurrentMediaTime()"),
+            "the off-main nextDrawable() wait remains measured"
         )
         XCTAssertTrue(source.contains("telemetry.recordDrawableWait("))
         XCTAssertTrue(source.contains("telemetry.recordDrawableDiscarded()"))

@@ -4,11 +4,10 @@ import Testing
 
 /// ipad-keyboard-spurious-popup-stuck-dismissal
 ///
-/// Characterization coverage for `KeyboardHideContextClassifier`, the pure
-/// owner of the `keyboardWillHideContext` string emitted from
-/// `EditorCanvasView.handleKeyboardWillHide()`. These tests assert the
-/// classifier preserves the former ladder's precedence and string outputs
-/// EXACTLY across the full boolean cross-product.
+/// Diagnostic-only coverage for `KeyboardHideContextClassifier`, the owner of
+/// the `keyboardWillHideContext` string emitted from
+/// `EditorCanvasView.handleKeyboardWillHide()`. The context must never become
+/// authority to infer a user Hide intent or end an editing session.
 struct KeyboardHideContextClassifierTests {
     /// Independent, hand-transcribed reference of the inline ladder. Any
     /// divergence between this reference and the classifier fails the
@@ -134,7 +133,7 @@ struct KeyboardHideContextClassifierTests {
         #expect(KeyboardHideContextClassifier.Context.none.rawValue == "none")
     }
 
-    @Test func editorCanvasKeyboardHideDelegatesContextClassificationToClassifier() throws {
+    @Test func editorCanvasUsesContextClassifierForDiagnosticsOnly() throws {
         let source = try sourceText("Taption/UI/Release/EditorCanvasView.swift")
         let body = try sourceSlice(
             in: source,
@@ -144,7 +143,10 @@ struct KeyboardHideContextClassifierTests {
 
         #expect(body.contains("KeyboardHideContextClassifier.classify("))
         #expect(body.contains(").rawValue"))
-        #expect(!body.contains("let willHideBoundaryDragKeyboardPreservationActive"))
+        #expect(body.contains(#""hide_intent_inferred": .bool(false)"#))
+        #expect(!body.contains("isUserInitiatedKeyboardHide("))
+        #expect(!body.contains("beginExplicitKeyboardHideRequest("))
+        #expect(!body.contains("commitSubtitleEditingDraftPreservingSession("))
     }
 
     private func sourceText(_ path: String) throws -> String {

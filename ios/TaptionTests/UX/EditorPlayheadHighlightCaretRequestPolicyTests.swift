@@ -152,20 +152,20 @@ struct EditorPlayheadHighlightCaretRequestPolicyTests {
         let elidedBranch = try Self.sourceSlice(
             body,
             from: "guard synchronizedMode != editorMode else {",
-            to: "editorMode = synchronizedMode"
+            to: "editorModeTransitionStore.updateEditingSession(synchronizedMode)"
         )
         #expect(elidedBranch.contains("requestDocumentEndCaretForSettledHighlightIfNeeded("))
 
         let publishedBranch = try Self.sourceSlice(
             body,
-            from: "editorMode = synchronizedMode",
+            from: "editorModeTransitionStore.updateEditingSession(synchronizedMode)",
             to: "return true\n    }"
         )
         #expect(publishedBranch.contains("requestDocumentEndCaretForSettledHighlightIfNeeded("))
         // The editing target must be published BEFORE the acquisition, so the
         // caret lands on the row this navigation just highlighted.
         try Self.expect(
-            "editorMode = synchronizedMode",
+            "editorModeTransitionStore.updateEditingSession(synchronizedMode)",
             before: "requestDocumentEndCaretForSettledHighlightIfNeeded(",
             in: publishedBranch
         )

@@ -291,12 +291,16 @@ extension TimelineSpliceEditScript {
         switch self {
         case .unchanged:
             return "unchanged"
+        case .indexOnly:
+            return "index_only"
         case .textOnly:
             return "text_only"
         case .timingOnly:
             return "timing_only"
         case .replacement:
             return "replacement"
+        case .replacementWithIndexNormalization:
+            return "replacement_with_index_normalization"
         case .unsupported:
             return "unsupported"
         }

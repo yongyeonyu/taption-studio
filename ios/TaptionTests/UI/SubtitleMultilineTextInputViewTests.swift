@@ -4,27 +4,17 @@ import SwiftUI
 @testable import Taption
 
 struct SubtitleMultilineTextInputViewTests {
-    @Test func hardwareEditingEndsOnlyWithReturnOrEscape() {
+    @Test func hardwareReturnCommitsWithoutEndingEditing() {
         #expect(
-            SubtitleHardwareEditingExitKeyPolicy.shouldEndEditing(
+            SubtitleHardwareTextCommandPolicy.command(
                 keyCode: .keyboardReturnOrEnter
-            )
+            ) == .commitAndPreserveEditing
         )
         #expect(
-            SubtitleHardwareEditingExitKeyPolicy.shouldEndEditing(
-                keyCode: .keyboardEscape
-            )
-        )
-        #expect(
-            !SubtitleHardwareEditingExitKeyPolicy.shouldEndEditing(
-                keyCode: .keyboardF2
-            )
-        )
-        #expect(
-            !SubtitleHardwareEditingExitKeyPolicy.shouldEndEditing(
+            SubtitleHardwareTextCommandPolicy.command(
                 keyCode: .keyboardReturnOrEnter,
                 modifierFlags: [.shift]
-            )
+            ) == .commitAndInsertSoftBreak
         )
     }
 
@@ -278,7 +268,7 @@ struct SubtitleMultilineTextInputViewTests {
         #expect(requestedCommands == NLEClipKeyboardCommand.allTestRawValues)
     }
 
-    @Test func shiftEnterInsertsLineBreakWhileEnterCommitsAndExits() {
+    @Test func shiftEnterInsertsLineBreakWhileEnterCommitsAndPreservesEditing() {
         #expect(
             SubtitleHardwareTextCommandPolicy.command(
                 keyCode: .keyboardReturnOrEnter,
@@ -288,7 +278,7 @@ struct SubtitleMultilineTextInputViewTests {
         #expect(
             SubtitleHardwareTextCommandPolicy.command(
                 keyCode: .keyboardReturnOrEnter
-            ) == .commitAndExit
+            ) == .commitAndPreserveEditing
         )
     }
 

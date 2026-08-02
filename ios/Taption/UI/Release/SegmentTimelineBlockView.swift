@@ -41,6 +41,7 @@ struct SegmentTimelineBlockView: View, Equatable {
     let staticDisplayLines: [String]?
     let usesRetainedStaticTextLayer: Bool
     let suppressesTextForFocusLOD: Bool
+    let suppressesCanonicalPixels: Bool
     let isSelectionMoveParticipant: Bool
     let isLongPressSelectionMoveParticipant: Bool
     let onTouchSelectSegment: (UUID) -> Void
@@ -110,6 +111,7 @@ struct SegmentTimelineBlockView: View, Equatable {
         staticDisplayLines: [String]? = nil,
         usesRetainedStaticTextLayer: Bool = false,
         suppressesTextForFocusLOD: Bool = false,
+        suppressesCanonicalPixels: Bool = false,
         isSelectionMoveParticipant: Bool = false,
         isLongPressSelectionMoveParticipant: Bool = false,
         onTouchSelectSegment: @escaping (UUID) -> Void,
@@ -161,6 +163,7 @@ struct SegmentTimelineBlockView: View, Equatable {
         self.staticDisplayLines = staticDisplayLines
         self.usesRetainedStaticTextLayer = usesRetainedStaticTextLayer
         self.suppressesTextForFocusLOD = suppressesTextForFocusLOD
+        self.suppressesCanonicalPixels = suppressesCanonicalPixels
         self.isSelectionMoveParticipant = isSelectionMoveParticipant
         self.isLongPressSelectionMoveParticipant = isLongPressSelectionMoveParticipant
         self.onTouchSelectSegment = onTouchSelectSegment
@@ -341,6 +344,11 @@ struct SegmentTimelineBlockView: View, Equatable {
                     }
                     timelineTextBody(segment: segment, edgeInset: blockEdgeInset)
                 }
+                // The retained reorder packet is the only visible owner for
+                // every affected segment. Keep this transparent SwiftUI body
+                // mounted so hit-testing and any active text-input identity do
+                // not churn while A/B/C are rearranged.
+                .opacity(suppressesCanonicalPixels ? 0 : 1)
                 .simultaneousGesture(segmentBodyGesture, including: isTextEditing ? .none : .all)
                 .overlay(segmentChromeOverlay)
                 .contentShape(Rectangle())
@@ -651,7 +659,7 @@ struct SegmentTimelineBlockView: View, Equatable {
                             scheduleTextCommit(for: newValue)
                         },
                         onReturnWithoutShift: {
-                            // Owner (07-18): Enter = save + full exit.
+                            // Owner (08-02): Enter commits and preserves editing.
                             flushPendingTextCommit()
                             onKeyboardReturnCommit()
                         },

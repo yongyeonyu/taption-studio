@@ -209,6 +209,119 @@ struct TimelineSegmentSurfaceHostTests {
         host.bindCommittedSubtitlePresentationCoordinator(nil)
     }
 
+    @Test func bodyReorderMovesCrossedNeighbourLiveAndCancellationRestoresABC() throws {
+        let a = UUID()
+        let b = UUID()
+        let c = UUID()
+        let canonicalSnapshot = TimelineSnapshot(
+            documentVersion: 1,
+            totalFrames: 900,
+            fps: 30,
+            segments: [
+                .init(id: a, startFrame: 0, endFrame: 100, isGap: false, text: "A"),
+                .init(id: b, startFrame: 100, endFrame: 200, isGap: false, text: "B current"),
+                .init(id: c, startFrame: 200, endFrame: 300, isGap: false, text: "C")
+            ],
+            clips: []
+        )
+        let host = TimelineSegmentSurfaceHostUIView(
+            frame: CGRect(x: 0, y: 0, width: 900, height: 80)
+        )
+        host.configure(config(subtitleFill: .systemBlue))
+        host.applyFrame(
+            snapshot: canonicalSnapshot,
+            frameInput: TimelineFrameInput(
+                playheadTime: 0,
+                playheadFrame: 0,
+                contentOffsetX: 0,
+                contentWidth: 900,
+                viewportWidth: 900,
+                isPlaying: false
+            )
+        )
+        let coordinator = SubtitleTimelineCommittedPresentationCoordinator()
+        host.bindCommittedSubtitlePresentationCoordinator(coordinator)
+        let canonicalAStyle = try #require(
+            host.bodyTextOpacityForTesting(segmentID: a)
+        )
+        let canonicalBStyle = try #require(
+            host.bodyTextOpacityForTesting(segmentID: b)
+        )
+        let canonicalCStyle = try #require(
+            host.bodyTextOpacityForTesting(segmentID: c)
+        )
+        #expect(canonicalAStyle.bodyOutline > 0)
+        #expect(canonicalBStyle.bodyOutline > 0)
+        #expect(canonicalCStyle.bodyOutline > 0)
+
+        let summary = coordinator.publishLive(
+            phase: .changed,
+            visualKind: .segmentReorder,
+            frameRanges: [
+                b: SubtitleBoundaryFrameRange(startFrame: 200, endFrame: 300),
+                c: SubtitleBoundaryFrameRange(startFrame: 100, endFrame: 200)
+            ],
+            selectedSegmentID: b,
+            sharpSegmentIDs: [b, c]
+        )
+
+        #expect(summary.allMountedConsumersApplied)
+        #expect(host.visibleNodeCount == 3)
+        #expect(host.frameRangeForTesting(segmentID: a) ==
+            SubtitleBoundaryFrameRange(startFrame: 0, endFrame: 100))
+        #expect(host.frameRangeForTesting(segmentID: b) ==
+            SubtitleBoundaryFrameRange(startFrame: 200, endFrame: 300))
+        #expect(host.frameRangeForTesting(segmentID: c) ==
+            SubtitleBoundaryFrameRange(startFrame: 100, endFrame: 200))
+        #expect(
+            host.livePreviewNodeCountForTesting(kind: .segmentReorder) == 1
+        )
+        let movingPreviewStyle = try #require(
+            host.livePreviewStyleForTesting(segmentID: b)
+        )
+        let crossedPreviewStyle = try #require(
+            host.livePreviewStyleForTesting(segmentID: c)
+        )
+        #expect(movingPreviewStyle.kind == .segmentReorder)
+        #expect(crossedPreviewStyle.kind == .none)
+        let liveAStyle = try #require(
+            host.bodyTextOpacityForTesting(segmentID: a)
+        )
+        let liveBStyle = try #require(
+            host.bodyTextOpacityForTesting(segmentID: b)
+        )
+        let liveCStyle = try #require(
+            host.bodyTextOpacityForTesting(segmentID: c)
+        )
+        #expect(liveAStyle.bodyOutline > 0)
+        #expect(liveBStyle.bodyOutline == 0)
+        #expect(liveCStyle.bodyOutline == 0)
+        #expect(host.usesExclusiveReorderPresentationForTesting(segmentID: b))
+        #expect(!host.usesExclusiveReorderPresentationForTesting(segmentID: c))
+        #expect(!host.sourceGhostIsVisibleForTesting)
+
+        _ = coordinator.publishLive(phase: .cancelled, frameRanges: [:])
+        #expect(host.frameRangeForTesting(segmentID: a) ==
+            SubtitleBoundaryFrameRange(startFrame: 0, endFrame: 100))
+        #expect(host.frameRangeForTesting(segmentID: b) ==
+            SubtitleBoundaryFrameRange(startFrame: 100, endFrame: 200))
+        #expect(host.frameRangeForTesting(segmentID: c) ==
+            SubtitleBoundaryFrameRange(startFrame: 200, endFrame: 300))
+        let restoredBStyle = try #require(
+            host.bodyTextOpacityForTesting(segmentID: b)
+        )
+        let restoredCStyle = try #require(
+            host.bodyTextOpacityForTesting(segmentID: c)
+        )
+        #expect(restoredBStyle.bodyOutline > 0)
+        #expect(restoredCStyle.bodyOutline > 0)
+        #expect(
+            host.livePreviewNodeCountForTesting(kind: .segmentReorder) == 0
+        )
+        #expect(!host.usesExclusiveReorderPresentationForTesting(segmentID: b))
+        host.bindCommittedSubtitlePresentationCoordinator(nil)
+    }
+
     @Test func playheadVisualTransactionMovesActiveDiamondInline() throws {
         let firstID = UUID()
         let secondID = UUID()
@@ -484,6 +597,81 @@ struct TimelineSegmentSurfaceHostTests {
         #expect(host.lastCommittedSubtitleRevisionForTesting == 3)
         #expect(host.lastSnapshotForTesting == deletedSnapshot)
         #expect(host.visibleNodeCount == 0)
+        host.bindCommittedSubtitlePresentationCoordinator(nil)
+    }
+
+    /// A project-open/bulk replacement may prepare exact frame columns for the
+    /// full document, but it must not allocate one retained CALayer tree per
+    /// off-screen subtitle before the synchronous coordinator returns.
+    @Test func bulkCommitMaterializesOnlyViewportSubtitleNodes() {
+        let segmentCount = 1_304
+        let totalFrames = segmentCount * 100
+        let segments = (0..<segmentCount).map { index in
+            TimelineSnapshot.Segment(
+                id: UUID(),
+                startFrame: index * 100,
+                endFrame: index * 100 + 80,
+                isGap: false,
+                text: "Bulk \(index)"
+            )
+        }
+        let frameInput = TimelineFrameInput(
+            playheadTime: 0,
+            playheadFrame: 160,
+            contentOffsetX: 0,
+            contentWidth: CGFloat(totalFrames),
+            viewportWidth: 400,
+            isPlaying: false
+        )
+        let host = TimelineSegmentSurfaceHostUIView(
+            frame: CGRect(x: 0, y: 0, width: 400, height: 80)
+        )
+        host.configure(config(subtitleFill: .systemBlue))
+        host.applyFrame(
+            snapshot: TimelineSnapshot(
+                documentVersion: 1,
+                totalFrames: totalFrames,
+                fps: 30,
+                segments: [],
+                clips: []
+            ),
+            frameInput: frameInput,
+            committedSubtitleRevision: 1
+        )
+        let coordinator = SubtitleTimelineCommittedPresentationCoordinator()
+        host.bindCommittedSubtitlePresentationCoordinator(coordinator)
+
+        let summary = coordinator.publish(
+            SubtitleTimelineCommittedPresentationPacket(
+                revision: 2,
+                mutationID: "subtitle-r2",
+                mutationKind: "unsupported",
+                selectedSegmentID: segments[1].id,
+                createdUptime: ProcessInfo.processInfo.systemUptime,
+                snapshot: TimelineSnapshot(
+                    documentVersion: 2,
+                    totalFrames: totalFrames,
+                    fps: 30,
+                    segments: segments,
+                    clips: []
+                )
+            )
+        )
+
+        #expect(summary.allMountedConsumersApplied)
+        #expect(host.visibleNodeCount > 0)
+        #expect(host.residentNodeCountForTesting == host.visibleNodeCount)
+        #expect(host.residentNodeCountForTesting < 32)
+        #expect(host.residentNodeCountForTesting < segmentCount)
+        print(
+            "subtitle_bulk_commit_240hz_proxy"
+                + " segments=\(segmentCount)"
+                + " resident_nodes=\(host.residentNodeCountForTesting)"
+                + " surface_ms=\(summary.maximumConsumerMilliseconds)"
+                + " publish_ms=\(summary.elapsedMilliseconds)"
+        )
+        #expect(summary.maximumConsumerMilliseconds <= 4.167)
+        #expect(summary.elapsedMilliseconds <= 4.167)
         host.bindCommittedSubtitlePresentationCoordinator(nil)
     }
 
@@ -1128,7 +1316,10 @@ struct TimelineSegmentSurfaceHostTests {
         let selectedBeforeMove = try #require(
             host.diamondSelectionStateForTesting(segmentID: selectedNeighbourID)
         )
-        #expect(selectedBeforeMove.zPosition == 60)
+        #expect(
+            selectedBeforeMove.zPosition
+                == SubtitleSegmentVisualContract.activeHandleZ
+        )
 
         let coordinator = SubtitleTimelineCommittedPresentationCoordinator()
         host.bindCommittedSubtitlePresentationCoordinator(coordinator)
@@ -1151,8 +1342,14 @@ struct TimelineSegmentSurfaceHostTests {
             host.diamondSelectionStateForTesting(segmentID: selectedNeighbourID)
         )
         #expect(selectedDuringMove.zPosition > movingDuringMove.zPosition)
-        #expect(selectedDuringMove.zPosition == 60)
-        #expect(movingDuringMove.zPosition == 40)
+        #expect(
+            selectedDuringMove.zPosition
+                == SubtitleSegmentVisualContract.activeHandleZ
+        )
+        #expect(
+            movingDuringMove.zPosition
+                == SubtitleSegmentVisualContract.movingSegmentZ
+        )
 
         _ = coordinator.publishLive(
             phase: .cancelled,
@@ -1162,7 +1359,106 @@ struct TimelineSegmentSurfaceHostTests {
         let movingAfterCancel = try #require(
             host.diamondSelectionStateForTesting(segmentID: movingID)
         )
-        #expect(movingAfterCancel.zPosition == 0)
+        #expect(
+            movingAfterCancel.zPosition
+                == SubtitleSegmentVisualContract.normalSegmentZ
+        )
+        host.bindCommittedSubtitlePresentationCoordinator(nil)
+    }
+
+    @Test func inactiveDiamondChromeRendersAboveSegmentMovePreview() throws {
+        let idleDiamondOwnerID = UUID()
+        let attachedNeighbourID = UUID()
+        let movingID = UUID()
+        let snapshot = TimelineSnapshot(
+            documentVersion: 23,
+            totalFrames: 1_000,
+            fps: 30,
+            segments: [
+                .init(
+                    id: idleDiamondOwnerID,
+                    startFrame: 200,
+                    endFrame: 400,
+                    isGap: false,
+                    text: "Idle diamond owner"
+                ),
+                .init(
+                    id: attachedNeighbourID,
+                    startFrame: 400,
+                    endFrame: 600,
+                    isGap: false,
+                    text: "Attached neighbour"
+                ),
+                .init(
+                    id: movingID,
+                    startFrame: 700,
+                    endFrame: 800,
+                    isGap: false,
+                    text: "Moving preview"
+                )
+            ],
+            clips: []
+        )
+        let host = TimelineSegmentSurfaceHostUIView(
+            frame: CGRect(x: 0, y: 0, width: 800, height: 80)
+        )
+        host.configure(config(subtitleFill: .systemBlue))
+        host.applyFrame(
+            snapshot: snapshot,
+            frameInput: TimelineFrameInput(
+                playheadTime: 1,
+                playheadFrame: 500,
+                contentOffsetX: 0,
+                contentWidth: 1_000,
+                viewportWidth: 800,
+                isPlaying: false
+            )
+        )
+
+        let idleBeforeMove = try #require(
+            host.diamondSelectionStateForTesting(segmentID: idleDiamondOwnerID)
+        )
+        #expect(idleBeforeMove.visibleDiamondCount == 2)
+        #expect(
+            idleBeforeMove.zPosition
+                == SubtitleSegmentVisualContract.inactiveHandleZ
+        )
+
+        let coordinator = SubtitleTimelineCommittedPresentationCoordinator()
+        host.bindCommittedSubtitlePresentationCoordinator(coordinator)
+        let summary = coordinator.publishLive(
+            phase: .changed,
+            visualKind: .segmentMove,
+            frameRanges: [
+                movingID: SubtitleBoundaryFrameRange(
+                    startFrame: 360,
+                    endFrame: 460
+                )
+            ]
+        )
+
+        #expect(summary.allMountedConsumersApplied)
+        let idleDuringMove = try #require(
+            host.diamondSelectionStateForTesting(segmentID: idleDiamondOwnerID)
+        )
+        let movingDuringMove = try #require(
+            host.diamondSelectionStateForTesting(segmentID: movingID)
+        )
+        #expect(
+            idleDuringMove.zPosition
+                == SubtitleSegmentVisualContract.inactiveHandleZ
+        )
+        #expect(
+            movingDuringMove.zPosition
+                == SubtitleSegmentVisualContract.movingSegmentZ
+        )
+        #expect(idleDuringMove.zPosition > movingDuringMove.zPosition)
+
+        _ = coordinator.publishLive(
+            phase: .cancelled,
+            frameRanges: [:],
+            selectedSegmentID: nil
+        )
         host.bindCommittedSubtitlePresentationCoordinator(nil)
     }
 
@@ -1892,6 +2188,7 @@ struct TimelineSegmentSurfaceHostTests {
             "SubtitleSegmentVisualContract.selectedSegmentZ",
             "SubtitleSegmentVisualContract.movingSegmentZ",
             "SubtitleSegmentVisualContract.overwriteBoundaryZ",
+            "SubtitleSegmentVisualContract.inactiveHandleZ",
             "SubtitleSegmentVisualContract.activeHandleZ",
             "SubtitleSegmentVisualContract.boundaryLayerDashPattern",
             "SubtitleSegmentVisualContract.diamondGuideLayerDashPattern"

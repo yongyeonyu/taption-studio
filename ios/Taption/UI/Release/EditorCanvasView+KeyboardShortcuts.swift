@@ -11,8 +11,8 @@ extension EditorCanvasView {
         textInputNavigationController.onKeyboardRetentionTextInput = { segmentID, text in
             self.handleKeyboardRetentionTextInput(segmentID: segmentID, text: text)
         }
-        textInputNavigationController.onSoftwareKeyboardDismissRequested = { source in
-            self.handleSoftwareKeyboardDismissRequestedFromResponder(source: source)
+        textInputNavigationController.onSoftwareKeyboardDismissRequested = { token in
+            self.handleSoftwareKeyboardDismissRequestedFromResponder(token: token)
         }
     }
 
@@ -123,10 +123,11 @@ extension EditorCanvasView {
     }
 
     private func editSelectedSubtitleForKeyboardShortcut() {
-        // Owner (07-18, KEYBOARD_INPUT_SCENES.md): F2 and the pencil
-        // transport button are the same toggle — enter (pausing playback,
-        // creating a subtitle on a gap) or commit-and-exit.
-        handleEditModeTogglePressed(source: "keyboard_f2")
+        handleEditModeTogglePressed(
+            trigger: .f2,
+            source: "keyboard_f2",
+            entrySurface: .timeline
+        )
     }
 
     private func adjustSelectedSubtitleStartForKeyboardShortcut(

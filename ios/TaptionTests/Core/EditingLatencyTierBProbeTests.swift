@@ -113,6 +113,167 @@ import Testing
         )
     }
 
+    @Test func presentedGenerationMustAdvanceAfterInputOnTheSameSurface() {
+        let baseline = EditingLatencyPresentedGenerationObservation(
+            source: "retained_subtitle_frame_track_transform",
+            generation: 41,
+            inputPublicationGeneration: 100
+        )
+        #expect(!EditingLatencyPresentedGenerationPolicy.acknowledges(
+            baseline: nil,
+            observed: EditingLatencyPresentedGenerationObservation(
+                source: baseline.source,
+                generation: 42,
+                inputPublicationGeneration: 101
+            ),
+            inputStartedUptime: 10,
+            lastAcknowledgedGeneration: nil,
+            expectedInputPublicationGeneration: 101
+        ))
+        #expect(!EditingLatencyPresentedGenerationPolicy.acknowledges(
+            baseline: baseline,
+            observed: baseline,
+            inputStartedUptime: 10,
+            lastAcknowledgedGeneration: nil,
+            expectedInputPublicationGeneration: 101
+        ))
+        #expect(!EditingLatencyPresentedGenerationPolicy.acknowledges(
+            baseline: baseline,
+            observed: EditingLatencyPresentedGenerationObservation(
+                source: "different_surface",
+                generation: 42,
+                inputPublicationGeneration: 101
+            ),
+            inputStartedUptime: 10,
+            lastAcknowledgedGeneration: nil,
+            expectedInputPublicationGeneration: 101
+        ))
+        #expect(EditingLatencyPresentedGenerationPolicy.acknowledges(
+            baseline: baseline,
+            observed: EditingLatencyPresentedGenerationObservation(
+                source: baseline.source,
+                generation: 42,
+                inputPublicationGeneration: 101
+            ),
+            inputStartedUptime: 10,
+            lastAcknowledgedGeneration: 41,
+            expectedInputPublicationGeneration: 101
+        ))
+        #expect(!EditingLatencyPresentedGenerationPolicy.acknowledges(
+            baseline: baseline,
+            observed: EditingLatencyPresentedGenerationObservation(
+                source: baseline.source,
+                generation: 42,
+                inputPublicationGeneration: 102
+            ),
+            inputStartedUptime: 10,
+            lastAcknowledgedGeneration: 41,
+            expectedInputPublicationGeneration: 101
+        ))
+        #expect(!EditingLatencyPresentedGenerationPolicy.acknowledges(
+            baseline: baseline,
+            observed: EditingLatencyPresentedGenerationObservation(
+                source: baseline.source,
+                generation: 42,
+                inputPublicationGeneration: 101,
+                presentedUptime: 9.99
+            ),
+            inputStartedUptime: 10,
+            lastAcknowledgedGeneration: nil,
+            expectedInputPublicationGeneration: 101
+        ))
+    }
+
+    @Test @MainActor func displayBoundaryWithoutTargetGenerationAdvanceFailsClosed() {
+        var generation: UInt64 = 7
+        let probe = EditingLatencyTierBProbe(
+            caseID: "generation_same",
+            maximumFramesPerSecond: 120,
+            presentationGenerationProvider: {
+                EditingLatencyPresentedGenerationObservation(
+                    source: "retained_surface",
+                    generation: generation,
+                    inputPublicationGeneration: 100
+                )
+            }
+        )
+        let expected = probe.recordInputEvent()
+        #expect(probe.bindInputToPresentationGeneration(
+            inputGeneration: expected,
+            targetInputPublicationGeneration: 101
+        ))
+        probe.resolvePresentationBoundaryForTesting(
+            at: ProcessInfo.processInfo.systemUptime,
+            observation: EditingLatencyPresentedGenerationObservation(
+                source: "retained_surface",
+                generation: generation,
+                inputPublicationGeneration: 101
+            )
+        )
+
+        let result = probe.stop()
+        #expect(result.issuedInputGenerationCount == 1)
+        #expect(result.displayBoundaryAcknowledgedGenerationCount == 0)
+        #expect(result.unacknowledgedGenerationCount == 1)
+        #expect(!result.displayBoundaryGenerationMatched)
+    }
+
+    @Test @MainActor func targetGenerationAdvanceAcknowledgesExactlyOnePendingInput() {
+        var generation: UInt64 = 7
+        let probe = EditingLatencyTierBProbe(
+            caseID: "generation_advance",
+            maximumFramesPerSecond: 120,
+            presentationGenerationProvider: {
+                EditingLatencyPresentedGenerationObservation(
+                    source: "retained_surface",
+                    generation: generation,
+                    inputPublicationGeneration: 100
+                )
+            }
+        )
+        _ = probe.recordInputEvent()
+        _ = probe.recordInputEvent()
+        generation = 8
+        #expect(probe.bindInputToPresentationGeneration(
+            inputGeneration: 1,
+            targetInputPublicationGeneration: 101
+        ))
+        #expect(probe.bindInputToPresentationGeneration(
+            inputGeneration: 2,
+            targetInputPublicationGeneration: 101
+        ))
+        probe.resolvePresentationBoundaryForTesting(
+            at: ProcessInfo.processInfo.systemUptime,
+            observation: EditingLatencyPresentedGenerationObservation(
+                source: "retained_surface",
+                generation: generation,
+                inputPublicationGeneration: 101
+            )
+        )
+
+        let result = probe.stop()
+        #expect(result.issuedInputGenerationCount == 2)
+        #expect(result.displayBoundaryAcknowledgedGenerationCount == 1)
+        #expect(result.unacknowledgedGenerationCount == 1)
+        #expect(!result.displayBoundaryGenerationMatched)
+    }
+
+    @Test @MainActor func missingPresentationProviderCannotBeAcknowledgedByStop() async {
+        let probe = EditingLatencyTierBProbe(
+            caseID: "generation_unavailable",
+            maximumFramesPerSecond: 120
+        )
+        let expected = probe.recordInputEvent()
+        #expect(!(await probe.waitForInputCommit(
+            expectedSampleCount: expected
+        )))
+
+        let result = probe.stop()
+        #expect(result.presentationGenerationUnavailableCount == 1)
+        #expect(result.displayBoundaryAcknowledgedGenerationCount == 0)
+        #expect(!result.displayBoundaryGenerationMatched)
+    }
+
     @Test func tierBResultSeparatesInputPresentationBudgetFromRawDisplayIntervals() {
         let result = EditingLatencyTierBResult(
             inputLatency: .make(samplesMS: [2, 4]),
@@ -134,13 +295,21 @@ import Testing
                 allocatedMainHopCount: 1
             ),
             maximumFramesPerSecond: 120,
-            inputTimeoutCount: 0
+            inputTimeoutCount: 0,
+            issuedInputGenerationCount: 2,
+            displayBoundaryAcknowledgedGenerationCount: 2,
+            displayBoundaryGenerationMismatchCount: 0,
+            presentationGenerationUnavailableCount: 0,
+            inputBoundGenerationUnavailableCount: 0,
+            presentationGenerationSource: "retained_surface"
         )
 
         // The raw display-link stream saw a prior long interval, but both
         // actual input-to-presentation samples met the 120 Hz budget.
         #expect(result.inputPresentationOverBudgetCount == 0)
         #expect(result.refreshHeld)
+        #expect(result.displayBoundaryGenerationMatched)
+        #expect(result.passesVisiblePresentation(expectedInputCount: 2))
         #expect(result.inputLatencySamplesMilliseconds == [2, 4])
         #expect(
             result.inputStartedAfterPreviousDisplaySamplesMilliseconds == [6, 4]
@@ -159,10 +328,39 @@ import Testing
             frameTiming: result.frameTiming,
             counters: result.counters,
             maximumFramesPerSecond: 120,
-            inputTimeoutCount: 0
+            inputTimeoutCount: 0,
+            issuedInputGenerationCount: 2,
+            displayBoundaryAcknowledgedGenerationCount: 2,
+            displayBoundaryGenerationMismatchCount: 0,
+            presentationGenerationUnavailableCount: 0,
+            inputBoundGenerationUnavailableCount: 0,
+            presentationGenerationSource: "retained_surface"
         )
         #expect(lateInput.inputPresentationOverBudgetCount == 1)
         #expect(!lateInput.refreshHeld)
+        #expect(!lateInput.passesVisiblePresentation(expectedInputCount: 2))
+
+        let unacknowledged = EditingLatencyTierBResult(
+            inputLatency: result.inputLatency,
+            inputLatencySamplesMilliseconds: result.inputLatencySamplesMilliseconds,
+            inputStartedAfterPreviousDisplaySamplesMilliseconds:
+                result.inputStartedAfterPreviousDisplaySamplesMilliseconds,
+            inputResolvedDisplayIntervalSamplesMilliseconds:
+                result.inputResolvedDisplayIntervalSamplesMilliseconds,
+            frameTiming: result.frameTiming,
+            counters: result.counters,
+            maximumFramesPerSecond: 120,
+            inputTimeoutCount: 0,
+            issuedInputGenerationCount: 2,
+            displayBoundaryAcknowledgedGenerationCount: 1,
+            displayBoundaryGenerationMismatchCount: 0,
+            presentationGenerationUnavailableCount: 0,
+            inputBoundGenerationUnavailableCount: 0,
+            presentationGenerationSource: "retained_surface"
+        )
+        #expect(unacknowledged.unacknowledgedGenerationCount == 1)
+        #expect(!unacknowledged.displayBoundaryGenerationMatched)
+        #expect(!unacknowledged.passesVisiblePresentation(expectedInputCount: 2))
     }
 
     @Test func presentationAcceptanceKeepsP95AndIndividualDropsSeparate() {

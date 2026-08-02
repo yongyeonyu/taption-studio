@@ -2,7 +2,7 @@ import Testing
 @testable import Taption
 
 struct SubtitleEditorTapGesturePolicyTests {
-    @Test func singleTapOnSubtitleTextSelectsWithoutEditing() {
+    @Test func singleTapOnSubtitleTextBeginsEditingFromNormalMode() {
         let intent = SubtitleEditorTapGesturePolicy.intent(
             target: .subtitleText,
             tapCount: 1,
@@ -11,12 +11,10 @@ struct SubtitleEditorTapGesturePolicyTests {
             hasActiveEditingSession: false
         )
 
-        #expect(intent == .select)
+        #expect(intent == .beginTextEditing)
     }
 
-    @Test func doubleTapOutsideASessionSelectsOnly() {
-        // Owner (07-18, KEYBOARD_INPUT_SCENES.md): editing is entered only
-        // via the pencil button / F2 — the old double-tap entry is retired.
+    @Test func doubleTapOnSubtitleTextAlsoBeginsEditingFromNormalMode() {
         let intent = SubtitleEditorTapGesturePolicy.intent(
             target: .subtitleText,
             tapCount: 2,
@@ -25,7 +23,7 @@ struct SubtitleEditorTapGesturePolicyTests {
             hasActiveEditingSession: false
         )
 
-        #expect(intent == .select)
+        #expect(intent == .beginTextEditing)
     }
 
     @Test func singleTapOnTimeTagSelectsOnly() {
@@ -124,42 +122,15 @@ struct SubtitleEditorTapGesturePolicyTests {
         #expect(intent == .beginTextEditing)
     }
 
-    /// Owner (2026-07-29): "탭한 행으로 커서가 옮긴다". After a non-terminal
-    /// exit the software keyboard stays up through the edit-exit retention
-    /// hold while the canonical session is already nil. A row tap must still
-    /// retarget the caret instead of degrading to selection-only, otherwise
-    /// contract 1's retained keyboard is a dead keyboard.
-    @Test func rowTapRetargetsEditingWhileTheEditExitKeyboardHoldKeepsTheKeyboardUp() {
-        for target in [SubtitleEditorTapTarget.rowChrome, .subtitleText] {
-            for tapCount in [1, 2] {
-                #expect(
-                    SubtitleEditorTapGesturePolicy.intent(
-                        target: target,
-                        tapCount: tapCount,
-                        isGap: false,
-                        isTextEditing: false,
-                        hasActiveEditingSession: false,
-                        hasRetainedSoftwareKeyboardFromEditing: true
-                    ) == .beginTextEditing
-                )
-            }
-        }
-    }
-
-    /// Reverse direction — the retained-keyboard term must not turn every tap
-    /// into an edit. Without the hold a row tap still only selects (pencil/F2
-    /// remains the sole editing entry), and a gap row still selects even while
-    /// the hold is active because gaps carry no editable text.
-    @Test func retainedKeyboardTermDoesNotTurnPlainTapsOrGapTapsIntoEditing() {
+    @Test func normalModeTapTargetTableKeepsChromeAndTimeTagOutOfTextEditing() {
         #expect(
             SubtitleEditorTapGesturePolicy.intent(
                 target: .subtitleText,
                 tapCount: 1,
                 isGap: false,
                 isTextEditing: false,
-                hasActiveEditingSession: false,
-                hasRetainedSoftwareKeyboardFromEditing: false
-            ) == .select
+                hasActiveEditingSession: false
+            ) == .beginTextEditing
         )
         #expect(
             SubtitleEditorTapGesturePolicy.intent(
@@ -167,8 +138,7 @@ struct SubtitleEditorTapGesturePolicyTests {
                 tapCount: 1,
                 isGap: true,
                 isTextEditing: false,
-                hasActiveEditingSession: false,
-                hasRetainedSoftwareKeyboardFromEditing: true
+                hasActiveEditingSession: false
             ) == .select
         )
         // The time tag is a separate control: it opens the timing editor in a
@@ -185,8 +155,7 @@ struct SubtitleEditorTapGesturePolicyTests {
                 tapCount: 1,
                 isGap: false,
                 isTextEditing: true,
-                hasActiveEditingSession: false,
-                hasRetainedSoftwareKeyboardFromEditing: true
+                hasActiveEditingSession: false
             ) == .none
         )
     }

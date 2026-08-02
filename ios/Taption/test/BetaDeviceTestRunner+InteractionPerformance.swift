@@ -558,9 +558,8 @@ extension ContentViewModel {
             sample: PlaybackResourceSampler.sample(),
             thermalState: Self.editingLatencyThermalStateLabel(ProcessInfo.processInfo.thermalState)
         )
-        let projectLoadProbe = EditingLatencyTierBProbe(
-            caseID: "project_load",
-            maximumFramesPerSecond: UIScreen.main.maximumFramesPerSecond
+        let projectLoadProbe = makeEditingLatencyTierBProbe(
+            caseID: "project_load"
         )
         await projectLoadProbe.start()
         let projectLoadExpectedSampleCount = projectLoadProbe.recordInputEvent()
@@ -569,6 +568,11 @@ extension ContentViewModel {
             mediaURL: configuration.mediaURL,
             duration: configuration.duration,
             pairedSubtitleURL: configuration.pairedSubtitleURL
+        )
+        projectLoadProbe.bindInputToPresentationGeneration(
+            inputGeneration: projectLoadExpectedSampleCount,
+            targetInputPublicationGeneration:
+                TimelineInputFramePresentationTransaction.shared.generation
         )
         let waveformSettled = await waitForInteractionPerformanceWaveform(timeoutSeconds: 45)
         _ = await projectLoadProbe.waitForInputCommit(
@@ -627,6 +631,8 @@ extension ContentViewModel {
 
         let fps = videoState.normalizedFPS
         let totalFrames = max(videoState.totalFrames, FrameClockSync.frame(for: 1_800, fps: fps, mode: .nearest))
+        let synchronousInputBudgetMS =
+            InteractionFrameBudgetPolicy.budgetMilliseconds()
         let clipFixture = interactionPerformanceClipFixture(
             mediaURL: configuration.mediaURL,
             totalFrames: totalFrames,
@@ -659,7 +665,8 @@ extension ContentViewModel {
             proofLogger: proofLogger
         )
 
-        var acceptanceFailureCount = coldTimelineP95 <= (1_000.0 / 120.0) ? 0 : 1
+        var acceptanceFailureCount =
+            coldTimelineP95 <= synchronousInputBudgetMS ? 0 : 1
         let spliceProbe = interactionPerformanceTimelineSpliceProbe()
         if !spliceProbe.passed {
             acceptanceFailureCount += 1
@@ -771,9 +778,10 @@ extension ContentViewModel {
         )
 
         // Owner-requested 0...50% overview proof. This drives the product
-        // interaction store so the real SwiftUI timeline receives each input;
-        // Tier B measures event-to-next-display-link while the launch-frozen
-        // A/B flag can restore the old per-block rendering in the same binary.
+        // interaction store so the real timeline receives each input. Tier B
+        // resolves only after the mounted retained subtitle surface advances
+        // beyond the generation captured before that input; display cadence by
+        // itself is diagnostic and cannot pass the lane.
         let originalLowZoomProbeScale = timelineInteraction.zoomState.scale
         let originalLowZoomProbeViewport = timelineInteraction.viewportState
         let lowZoomProbeScale = pow(TimelineZoomState.maximumScale, 0.50)
@@ -783,10 +791,7 @@ extension ContentViewModel {
         )
         timelineInteraction.viewportState = TimelineViewportState(contentOffsetX: 0)
         try? await Task.sleep(nanoseconds: 250_000_000)
-        let lowZoomProbe = EditingLatencyTierBProbe(
-            caseID: "LZ1",
-            maximumFramesPerSecond: UIScreen.main.maximumFramesPerSecond
-        )
+        let lowZoomProbe = makeEditingLatencyTierBProbe(caseID: "LZ1")
         await lowZoomProbe.start()
         var lowZoomTierASamplesMS: [Double] = []
         lowZoomTierASamplesMS.reserveCapacity(48)
@@ -797,6 +802,11 @@ extension ContentViewModel {
                 contentOffsetX: -CGFloat(index + 1) * 640
             )
             lowZoomTierASamplesMS.append(Self.interactionPerformanceElapsedMS(since: sampleStarted))
+            lowZoomProbe.bindInputToPresentationGeneration(
+                inputGeneration: expected,
+                targetInputPublicationGeneration:
+                    TimelineInputFramePresentationTransaction.shared.generation
+            )
             _ = await lowZoomProbe.waitForInputCommit(expectedSampleCount: expected)
         }
         let lowZoomTierB = lowZoomProbe.stop()
@@ -1004,8 +1014,8 @@ extension ContentViewModel {
             let zoomPassed = boundarySamples.allSatisfy { $0.isFinite && $0 >= 0 }
                 && clipGhostSamples.allSatisfy { $0.isFinite && $0 >= 0 }
                 && touchSamples.allSatisfy { $0.isFinite && $0 >= 0 }
-                && Self.interactionPerformancePercentile(boundarySamples.sorted(), percentile: 0.50) <= (1_000.0 / 120.0)
-                && Self.interactionPerformancePercentile(boundarySamples.sorted(), percentile: 0.95) <= (1_000.0 / 120.0)
+                && Self.interactionPerformancePercentile(boundarySamples.sorted(), percentile: 0.50) <= synchronousInputBudgetMS
+                && Self.interactionPerformancePercentile(boundarySamples.sorted(), percentile: 0.95) <= synchronousInputBudgetMS
                 && materializedClipCount == visibleClipCount
                 && (viewportWindowingEnabled
                     ? materializedSubtitleCount == visibleSubtitleCount
@@ -1106,7 +1116,7 @@ extension ContentViewModel {
                             && Self.interactionPerformancePercentile(
                                 samples.sorted(),
                                 percentile: 0.95
-                            ) <= (1_000.0 / 120.0)
+                            ) <= synchronousInputBudgetMS
                     }
                     && subtitles == originalSubtitles
                 if !trianglePassed {
@@ -1670,9 +1680,8 @@ extension ContentViewModel {
                     ProcessInfo.processInfo.thermalState
                 )
             )
-            let probe = EditingLatencyTierBProbe(
-                caseID: "actual_project_\(lane.percent)_\(lane.phase)",
-                maximumFramesPerSecond: UIScreen.main.maximumFramesPerSecond
+            let probe = makeEditingLatencyTierBProbe(
+                caseID: "actual_project_\(lane.percent)_\(lane.phase)"
             )
             // The probe's two display-settle frames now observe an already
             // armed gesture, matching the product touch-down/movement order.
@@ -1778,6 +1787,12 @@ extension ContentViewModel {
                 )
                 requestWallSamplesMS.append(
                     max(0, ProcessInfo.processInfo.systemUptime - requestStarted) * 1_000
+                )
+                probe.bindInputToPresentationGeneration(
+                    inputGeneration: expectedSampleCount,
+                    targetInputPublicationGeneration:
+                        TimelineInputFramePresentationTransaction.shared
+                            .generation
                 )
                 _ = await probe.waitForInputCommit(
                     expectedSampleCount: expectedSampleCount
@@ -2074,7 +2089,10 @@ extension ContentViewModel {
                     maximumMilliseconds: inputLatency.maximumMilliseconds,
                     displayFrameBudgetMilliseconds: displayFrameBudgetMS,
                     stallBudgetMilliseconds: stallBudgetMS,
-                    timeoutCount: tierB.inputTimeoutCount
+                    timeoutCount: tierB.inputTimeoutCount,
+                    overBudgetCount: tierB.inputPresentationOverBudgetCount,
+                    generationMatched:
+                        tierB.displayBoundaryGenerationMatched
                 )
                 && midScrubRootPublishCount == 0
                 && midDragSelectedSubtitlePublishCount == 0
@@ -2232,20 +2250,37 @@ extension ContentViewModel {
                 "first_input_request_wall_ms": .double(
                     firstInputRequestWallMS
                 ),
-                "input_to_next_display_link_p50_ms": .double(
+                "input_to_target_generation_p50_ms": .double(
                     inputLatency.p50Milliseconds
                 ),
-                "input_to_next_display_link_p95_ms": .double(
+                "input_to_target_generation_p95_ms": .double(
                     inputLatency.p95Milliseconds
                 ),
-                "input_to_next_display_link_max_ms": .double(
+                "input_to_target_generation_max_ms": .double(
                     inputLatency.maximumMilliseconds
                 ),
-                "input_to_next_display_link_sample_count": .int(
+                "input_to_target_generation_sample_count": .int(
                     inputLatency.sampleCount
                 ),
-                "first_input_to_next_display_link_ms": .double(
+                "first_input_to_target_generation_ms": .double(
                     firstInputDisplayLatencyMS
+                ),
+                "presentation_generation_source": .string(
+                    tierB.presentationGenerationSource.isEmpty
+                        ? "unavailable"
+                        : tierB.presentationGenerationSource
+                ),
+                "presentation_generation_unavailable_count": .int(
+                    tierB.presentationGenerationUnavailableCount
+                ),
+                "input_bound_generation_unavailable_count": .int(
+                    tierB.inputBoundGenerationUnavailableCount
+                ),
+                "presentation_generation_acknowledged_count": .int(
+                    tierB.displayBoundaryAcknowledgedGenerationCount
+                ),
+                "presentation_generation_unacknowledged_count": .int(
+                    tierB.unacknowledgedGenerationCount
                 ),
                 "first_input_started_after_previous_display_ms": .double(
                     firstInputStartedAfterPreviousDisplayMS
@@ -3812,7 +3847,7 @@ extension ContentViewModel {
                     thermalState: Self.editingLatencyThermalStateLabel(ProcessInfo.processInfo.thermalState)
                 )
 
-                let probe = EditingLatencyTierBProbe(
+                let probe = makeEditingLatencyTierBProbe(
                     caseID: "D3\(lane.direction == .zoomIn ? "IN" : "OUT")\(stepIndex)",
                     maximumFramesPerSecond: maxFPS
                 )
@@ -3857,6 +3892,12 @@ extension ContentViewModel {
                         usesGlobalCanvasOverviewSeekThrottle: true
                     )
                     requestWallMS.append(max(0, ProcessInfo.processInfo.systemUptime - started) * 1_000)
+                    probe.bindInputToPresentationGeneration(
+                        inputGeneration: expected,
+                        targetInputPublicationGeneration:
+                            TimelineInputFramePresentationTransaction.shared
+                                .generation
+                    )
                     _ = await probe.waitForInputCommit(expectedSampleCount: expected)
                 }
                 // Capture the selection fan-out counters BEFORE the release tick.
@@ -3965,7 +4006,12 @@ extension ContentViewModel {
                 }
                 let zeroZoomBudgetPassed =
                     !isZeroZoom || inputLatency.p95Milliseconds <= oneFrameBudgetMS
-                let scalePassed = inputLatency.p95Milliseconds <= warmP95BudgetMS
+                let generationPresentationPassed =
+                    tierB.passesVisiblePresentation(
+                        expectedInputCount: intermediateTickCount
+                    )
+                let scalePassed = generationPresentationPassed
+                    && inputLatency.p95Milliseconds <= warmP95BudgetMS
                     && inputLatency.maximumMilliseconds <= warmMaxBudgetMS
                     && zeroZoomBudgetPassed
                     && TimelineRenderSpinePolicy.isEnabled
@@ -3985,7 +4031,9 @@ extension ContentViewModel {
                     "proof_scope": .string("physical_device_model_route_plus_geometry_projection"),
                     "product_touch_injection_exercised": .bool(false),
                     "calayer_presentation_acknowledged": .bool(false),
-                    "input_latency_measurement": .string("input_to_next_display_link_callback"),
+                    "input_latency_measurement": .string(
+                        "input_to_retained_surface_generation_at_display_boundary"
+                    ),
                     "sweep_direction": .string(lane.direction.rawValue),
                     "sweep_direction_sequence_exact": .bool(sequenceExact),
                     "zoom_step_index": .int(stepIndex),
@@ -3998,10 +4046,30 @@ extension ContentViewModel {
                     "request_wall_p50_ms": .double(requestSummary.p50Milliseconds),
                     "request_wall_p95_ms": .double(requestSummary.p95Milliseconds),
                     "request_wall_max_ms": .double(requestSummary.maximumMilliseconds),
-                    "input_to_next_display_link_p50_ms": .double(inputLatency.p50Milliseconds),
-                    "input_to_next_display_link_p95_ms": .double(inputLatency.p95Milliseconds),
-                    "input_to_next_display_link_max_ms": .double(inputLatency.maximumMilliseconds),
-                    "input_to_next_display_link_sample_count": .int(inputLatency.sampleCount),
+                    "input_to_target_generation_p50_ms": .double(inputLatency.p50Milliseconds),
+                    "input_to_target_generation_p95_ms": .double(inputLatency.p95Milliseconds),
+                    "input_to_target_generation_max_ms": .double(inputLatency.maximumMilliseconds),
+                    "input_to_target_generation_sample_count": .int(inputLatency.sampleCount),
+                    "presentation_generation_source": .string(
+                        tierB.presentationGenerationSource.isEmpty
+                            ? "unavailable"
+                            : tierB.presentationGenerationSource
+                    ),
+                    "presentation_generation_unavailable_count": .int(
+                        tierB.presentationGenerationUnavailableCount
+                    ),
+                    "input_bound_generation_unavailable_count": .int(
+                        tierB.inputBoundGenerationUnavailableCount
+                    ),
+                    "presentation_generation_acknowledged_count": .int(
+                        tierB.displayBoundaryAcknowledgedGenerationCount
+                    ),
+                    "presentation_generation_unacknowledged_count": .int(
+                        tierB.unacknowledgedGenerationCount
+                    ),
+                    "generation_presentation_passed": .bool(
+                        generationPresentationPassed
+                    ),
                     "input_commit_timeout_count": .int(tierB.inputTimeoutCount),
                     "dropped_interval_count": .int(
                         tierB.inputPresentationOverBudgetCount
@@ -4185,7 +4253,9 @@ extension ContentViewModel {
                 "product_touch_injection_exercised": .bool(false),
                 "calayer_presentation_acknowledged": .bool(false),
                 "avplayer_timebase_exercised": .bool(false),
-                "input_latency_measurement": .string("input_to_next_display_link_callback"),
+                "input_latency_measurement": .string(
+                    "input_to_retained_surface_generation_at_display_boundary"
+                ),
                 "movement_worst_leaf_screen_x_delta_px": .double((movementWorstLeafDeltaResolved * 100).rounded() / 100),
                 "movement_monotonic_violation_total": .int(movementMonotonicViolationTotal),
                 "movement_blank_frame_tick_total": .int(movementBlankFrameTickTotal),

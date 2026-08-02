@@ -1559,7 +1559,14 @@ final class TimelineTrackpadUIView: UIView {
               let coalesced = event?.coalescedTouches(for: touch),
               coalesced.count > 1
         else { return [] }
-        return coalesced.map { $0.location(in: self) }
+        return TimelineTrackpadMeasuredTouchPolicy.chronological(
+            coalesced.map {
+                TimelineTrackpadMeasuredTouchSample(
+                    timestamp: $0.timestamp,
+                    location: $0.location(in: self)
+                )
+            }
+        ).map(\.location)
     }
 
     private func currentSingleTouchPoint() -> CGPoint? {

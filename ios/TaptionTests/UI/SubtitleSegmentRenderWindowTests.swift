@@ -141,6 +141,34 @@ struct SubtitleSegmentRenderWindowTests {
         #expect(!SubtitleFrameTrackDynamicChromePolicy.drawsChrome(allowsTimelineEditing: true))
     }
 
+    @Test func reorderHidesEveryAffectedCanonicalSegmentOnlyForLiveReorder() {
+        let moving = UUID()
+        let crossed = UUID()
+        let ranges = [
+            moving: SubtitleBoundaryFrameRange(startFrame: 200, endFrame: 300),
+            crossed: SubtitleBoundaryFrameRange(startFrame: 100, endFrame: 200)
+        ]
+
+        #expect(
+            SubtitleReorderCanonicalPixelPolicy.hiddenSegmentIDs(
+                visualKind: .segmentReorder,
+                previewFrameRanges: ranges
+            ) == Set([moving, crossed])
+        )
+        #expect(
+            SubtitleReorderCanonicalPixelPolicy.hiddenSegmentIDs(
+                visualKind: .segmentMove,
+                previewFrameRanges: ranges
+            ).isEmpty
+        )
+        #expect(
+            SubtitleReorderCanonicalPixelPolicy.hiddenSegmentIDs(
+                visualKind: .segmentReorder,
+                previewFrameRanges: nil
+            ).isEmpty
+        )
+    }
+
     @Test func c115HighZoomPrewarmsRetainedPlaybackWindowBeforePlayback() {
         let normalLayout = TimelineViewportLayout(
             viewportWidth: 1_366,

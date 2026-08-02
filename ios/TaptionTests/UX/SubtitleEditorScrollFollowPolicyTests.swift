@@ -50,26 +50,6 @@ struct SubtitleEditorScrollFollowPolicyTests {
             )
         )
         #expect(
-            EditorEditingEntryPresentationPolicy.prefersSelectedSubtitle(
-                source: "keyboard_f2"
-            )
-        )
-        #expect(
-            !EditorEditingEntryPresentationPolicy.prefersSelectedSubtitle(
-                source: "transport_pencil"
-            )
-        )
-        #expect(
-            EditorEditingEntryPresentationPolicy.prefersImmediateSubtitleEditorFocus(
-                source: "keyboard_f2"
-            )
-        )
-        #expect(
-            !EditorEditingEntryPresentationPolicy.prefersImmediateSubtitleEditorFocus(
-                source: "transport_pencil"
-            )
-        )
-        #expect(
             !SubtitleEditorFocusCenteringPolicy.preservesCurrentScrollPosition(
                 reason: .editingSubtitleEditor,
                 source: .keyboardNavigation

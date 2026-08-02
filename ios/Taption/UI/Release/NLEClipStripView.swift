@@ -328,6 +328,12 @@ struct NLEClipStripView: View {
         .clipped()
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("strip.nle_clips")
+        .onDisappear {
+            PerformanceInteractionIntervalRecorder.shared.cancel(
+                .trim,
+                source: "nle_clip_trim"
+            )
+        }
     }
 
     private var visibleBlocks: ArraySlice<NLEMulticlipTimelinePlanner.ClipStripBlock> {
@@ -836,6 +842,10 @@ struct NLEClipStripView: View {
     ) {
         switch phase {
         case .began(let location):
+            PerformanceInteractionIntervalRecorder.shared.begin(
+                .trim,
+                source: "nle_clip_trim"
+            )
             // Owner 2026-07-25 ("클립 트림 할 때 버벅임이 심함"): measure the main
             // run loop for exactly this trim gesture so the release row names the
             // work that held the main actor instead of leaving a bare gap number.
@@ -868,6 +878,12 @@ struct NLEClipStripView: View {
                 totalFrames: totalFrames
             )
         case .ended(let location, let translationX):
+            defer {
+                PerformanceInteractionIntervalRecorder.shared.end(
+                    .trim,
+                    source: "nle_clip_trim"
+                )
+            }
             finishClipTrimDirectTouch(
                 blockID: blockID,
                 edge: edge,
@@ -876,6 +892,10 @@ struct NLEClipStripView: View {
                 totalFrames: totalFrames
             )
         case .cancelled:
+            PerformanceInteractionIntervalRecorder.shared.cancel(
+                .trim,
+                source: "nle_clip_trim"
+            )
             logClipTrimMainActorStall(outcome: "cancelled")
             activeTrimInteractionState = .inactive
             onClipTrimGhostPreview(nil, nil)

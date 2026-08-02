@@ -53,8 +53,8 @@ struct EditorInputCallbackVisibilityContractTests {
         )
         let body = try sourceSlice(
             source,
-            from: "func handleEditModeTogglePressed(source: String)",
-            to: "func dismissActiveSubtitleEditor()"
+            from: "func handleEditModeTogglePressed(",
+            to: "private func transitionSubtitleEditingToNormal("
         )
 
         #expect(body.contains("timelineZoomState.setVisibleDuration("))
@@ -69,14 +69,14 @@ struct EditorInputCallbackVisibilityContractTests {
         )
         let body = try sourceSlice(
             source,
-            from: "func handleEditModeTogglePressed(source: String)",
-            to: "func dismissActiveSubtitleEditor()"
+            from: "func handleEditModeTogglePressed(",
+            to: "private func transitionSubtitleEditingToNormal("
         )
 
         // A detached or stale text-input registration is not an editing
         // session. Letting it override `editorInputScene` consumes the first
         // pencil tap as a no-op exit and makes edit mode appear unreachable.
-        #expect(body.contains("let pencilAction = editorInputScene.pencilAction"))
+        #expect(body.contains("let pencilAction = resolvedInputScene.pencilAction"))
         #expect(!body.contains("isEditingOrRetainingKeyboard(editorUIMode: nil)"))
         #expect(!body.contains("hasLiveEditingContext"))
     }
@@ -142,8 +142,8 @@ struct EditorInputCallbackVisibilityContractTests {
         )
         let editEntry = try sourceSlice(
             editSource,
-            from: "func handleEditModeTogglePressed(source: String)",
-            to: "func dismissActiveSubtitleEditor()"
+            from: "func handleEditModeTogglePressed(",
+            to: "private func transitionSubtitleEditingToNormal("
         )
         #expect(editEntry.contains(
             "PencilEditEntryDiagnostics.consumeCorrelationID(source: source)"
@@ -164,10 +164,13 @@ struct EditorInputCallbackVisibilityContractTests {
         )
         try expect(
             "PencilEditEntryDiagnostics.bindEditingTarget(",
-            before: "if routesToTimeline {",
+            before: "switch entrySurface {",
             in: targetEntry
         )
+        #expect(targetEntry.contains("entrySurface: EditorEditingSurface"))
         #expect(targetEntry.contains("surface: targetSurface"))
+        #expect(targetEntry.contains("publishedSession?.surface == entrySurface"))
+        #expect(!targetEntry.contains("EditModeTextEditingSurfaceRoutePolicy"))
         #expect(targetEntry.contains("clearBoundEditingTarget("))
 
         for path in [
@@ -202,8 +205,8 @@ struct EditorInputCallbackVisibilityContractTests {
         )
         let body = try sourceSlice(
             source,
-            from: "func handleEditModeTogglePressed(source: String)",
-            to: "func dismissActiveSubtitleEditor()"
+            from: "func handleEditModeTogglePressed(",
+            to: "private func transitionSubtitleEditingToNormal("
         )
 
         #expect(!body.contains("DispatchQueue.main.async"))
@@ -223,8 +226,8 @@ struct EditorInputCallbackVisibilityContractTests {
         )
         let body = try sourceSlice(
             source,
-            from: "func handleEditModeTogglePressed(source: String)",
-            to: "func dismissActiveSubtitleEditor()"
+            from: "func handleEditModeTogglePressed(",
+            to: "private func transitionSubtitleEditingToNormal("
         )
 
         for result in [
@@ -254,7 +257,7 @@ struct EditorInputCallbackVisibilityContractTests {
             to: "/// Kept for the shared footer signature"
         )
 
-        #expect(publishBody.contains("editorMode = editorMode"))
+        #expect(publishBody.contains("editorModeTransitionStore.updateEditingSession("))
         #expect(publishBody.contains("timelineNavigationFocusFrame ="))
         #expect(publishBody.contains("subtitleEditorScrollFollowSource = .boundaryJump"))
         #expect(!publishBody.contains("Task.sleep"))

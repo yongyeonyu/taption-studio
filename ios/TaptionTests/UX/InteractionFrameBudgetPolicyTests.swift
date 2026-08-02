@@ -24,6 +24,14 @@ struct InteractionFrameBudgetPolicyTests {
         #expect(abs((displayFrame / budget) - 2.0) < epsilon)
     }
 
+    @Test func tierBVisiblePresentationBudgetIsExactlyOne120HzFrame() {
+        #expect(InteractionFrameBudgetPolicy.visiblePresentationRefreshHz == 120)
+        #expect(abs(
+            InteractionFrameBudgetPolicy.visiblePresentationMilliseconds
+                - (1_000.0 / 120.0)
+        ) < epsilon)
+    }
+
     @Test func aSlowerPanelNeverRelaxesTheInteractionBudget() {
         // 60 Hz changes what is visible, not what is responsive.
         #expect(

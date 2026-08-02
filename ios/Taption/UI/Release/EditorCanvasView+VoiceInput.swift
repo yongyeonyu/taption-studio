@@ -18,7 +18,9 @@ extension EditorCanvasView {
         pendingSubtitleTimeEditDraft = nil
         voiceInputBoundaryStartFrame = nil
         isVoiceInputPanelPresented = false
-        editorMode = .normal(selectedID: selectedSubtitleID)
+        if !editorMode.isEditing {
+            editorModeTransitionStore.updateNormalSelection(selectedSubtitleID)
+        }
         onCancelVoiceInputLiveVADSession()
         onCancelVoiceInputSpeechSession()
         onPausePlaybackForTimelineInteraction()

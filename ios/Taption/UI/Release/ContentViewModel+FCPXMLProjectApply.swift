@@ -143,12 +143,18 @@ extension ContentViewModel {
         // renumbered subtitles with their stable UUIDs — install them verbatim.
         // Slow path: normalize the freshly parsed import (quantization/silence/
         // renumber) exactly as before.
+        pendingSubtitleTimelineEditScript = .unsupported
+        pendingPreparedProjectOpenTimelinePresentation =
+            plan.preparedTimelinePresentation
         subtitles = plan.isFastPath
             ? plan.importedSubtitles
             : normalizedImportedSubtitles(
                 plan.importedSubtitles,
                 fps: currentImportedSubtitleNormalizationFPS
             )
+        // `subtitles.didSet` consumes this typed one-shot synchronously. Clear
+        // it as a fail-safe if an observer/equality change ever skips didSet.
+        pendingPreparedProjectOpenTimelinePresentation = nil
         let restoredPlayheadFrame: Int? = editEnvironment?.editor?.lastPlayheadFrame.flatMap { frame in
             guard frame >= 0, frame <= totalFrames else { return nil }
             return frame

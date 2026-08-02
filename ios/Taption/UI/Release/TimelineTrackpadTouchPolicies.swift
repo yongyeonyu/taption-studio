@@ -44,6 +44,30 @@ struct TimelineTrackpadTouchPoint: Identifiable, Equatable {
     let position: CGPoint
 }
 
+/// One real UIKit sample from the digitizer. Coalesced samples are consumed in
+/// timestamp order; predicted samples never enter this collection and remain a
+/// presentation-only hint.
+nonisolated struct TimelineTrackpadMeasuredTouchSample: Equatable, Sendable {
+    let timestamp: TimeInterval
+    let location: CGPoint
+}
+
+nonisolated enum TimelineTrackpadMeasuredTouchPolicy {
+    static func chronological(
+        _ samples: [TimelineTrackpadMeasuredTouchSample]
+    ) -> [TimelineTrackpadMeasuredTouchSample] {
+        samples.enumerated()
+            .filter { $0.element.timestamp.isFinite }
+            .sorted { lhs, rhs in
+                if lhs.element.timestamp == rhs.element.timestamp {
+                    return lhs.offset < rhs.offset
+                }
+                return lhs.element.timestamp < rhs.element.timestamp
+            }
+            .map(\.element)
+    }
+}
+
 /// Predicted UIKit locations may lead the visual preview by roughly one display
 /// frame. They never replace the actual terminal touch used by commit/cancel.
 enum TimelineTrackpadPredictedTouchPolicy {

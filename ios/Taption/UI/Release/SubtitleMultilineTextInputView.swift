@@ -234,7 +234,9 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
                 && uiView.window != nil
                 && uiView.isFirstResponder
                 && keyboardNavigationController
-                    .shouldClassifyBlockedResignAsUserKeyboardDismiss
+                    .classifySoftwareKeyboardDismissFromResponder(
+                        source: "subtitle_text_view"
+                    )
         }
         uiView.shouldBlockResignFirstResponder = {
             let parent = context.coordinator.parent
@@ -615,8 +617,17 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
                     return
                 }
                 let wasWindowAttached = textView.window != nil
-                let becameFirstResponder =
-                    wasWindowAttached && textView.becomeFirstResponder()
+                let becameFirstResponder: Bool
+                if !wasWindowAttached {
+                    becameFirstResponder = false
+                } else if let segmentID = self.parent.keyboardNavigationSegmentID {
+                    becameFirstResponder = self.parent.keyboardNavigationController
+                        .performTextViewFocusHandoff(to: segmentID) {
+                            textView.becomeFirstResponder()
+                        }
+                } else {
+                    becameFirstResponder = textView.becomeFirstResponder()
+                }
                 self.logTextFocusEvent(
                     phase: "become_first_responder_attempt_completed",
                     textView: textView,

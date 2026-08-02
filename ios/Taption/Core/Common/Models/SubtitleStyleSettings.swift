@@ -80,6 +80,29 @@ nonisolated enum SubtitleStyleFontCatalog: Sendable {
         }
         return defaultFontFamily
     }
+
+    /// SwiftUI ultimately resolves custom fonts through CoreText. Passing a
+    /// family display name there forces a font-database search on every view
+    /// evaluation. Keep the persisted/display family intact while presenting
+    /// built-ins by their exact PostScript names.
+    nonisolated static func presentationFontName(
+        for family: String,
+        isBold: Bool
+    ) -> String {
+        switch family {
+        case "Apple SD Gothic Neo":
+            return isBold ? "AppleSDGothicNeo-Bold" : "AppleSDGothicNeo-Regular"
+        case "Helvetica Neue":
+            return isBold ? "HelveticaNeue-Bold" : "HelveticaNeue"
+        case "Avenir Next":
+            return isBold ? "AvenirNext-Bold" : "AvenirNext-Regular"
+        case "Courier New":
+            return isBold ? "CourierNewPS-BoldMT" : "CourierNewPSMT"
+        default:
+            // Imported fonts are stored by their registered font name.
+            return family
+        }
+    }
 }
 
 nonisolated enum SubtitleBackgroundWidthMode: String, CaseIterable, Equatable, Codable, Sendable {

@@ -46,21 +46,6 @@ struct EditorInputScenePolicyTests {
         #expect(EditorInputScene.internalEditing.pencilAction == .exitEditing)
     }
 
-    /// Owner (2026-07-29): "연필이나 키보드 숨기기 누르면 편집모드 종료다".
-    /// Only those two actions drop the software keyboard, and they bypass this
-    /// property entirely (explicit override / direct resign). Every exit that
-    /// resolves through the scene — soft Return commit, dismiss touch, row
-    /// transfer — stays inside the internal editing scene with the keyboard up.
-    ///
-    /// Both directions are pinned on purpose: pinning only the `true` half
-    /// would still pass if the rule inverted.
-    @Test func internalEditingExitKeepsTheSoftKeyboardAndExternalExitReleasesIt() {
-        #expect(EditorInputScene.internalEditing.exitKeepsSoftwareKeyboard)
-        #expect(EditorInputScene.internalPlayback.exitKeepsSoftwareKeyboard)
-        #expect(!EditorInputScene.externalEditing.exitKeepsSoftwareKeyboard)
-        #expect(!EditorInputScene.externalPlayback.exitKeepsSoftwareKeyboard)
-    }
-
     /// Contract 2 (owner 2026-07-29): "소프트키보드 → 외장키보드 연결시
     /// 키보드 사라지고 일반모드에서 편집이 되야함". Connecting a hardware
     /// keyboard mid-session flips only the keyboard axis: the editing session
@@ -80,12 +65,9 @@ struct EditorInputScenePolicyTests {
         // Editing continues across the connect.
         #expect(beforeConnect.isEditing)
         #expect(afterConnect.isEditing)
-        // The software keyboard is gone on both the presentation and the
-        // exit-retention axis.
+        // The software keyboard is gone on the presentation axis.
         #expect(beforeConnect.allowsSoftwareKeyboard)
         #expect(!afterConnect.allowsSoftwareKeyboard)
-        #expect(beforeConnect.exitKeepsSoftwareKeyboard)
-        #expect(!afterConnect.exitKeepsSoftwareKeyboard)
         // The persistent-keyboard session mode collapses to `.unavailable`, so
         // `keepsKeyboardLockedDuringTextEditing` can no longer hold it up.
         #expect(

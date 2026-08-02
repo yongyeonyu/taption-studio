@@ -804,10 +804,7 @@ extension ContentViewModel {
         var tierCAccumulator = EditingLatencyTierCAccumulator()
         if tierCRequested { recordEditingLatencyTierC(&tierCAccumulator) }
         betaDeviceTimelineFullRebuildCount = 0
-        let probe = EditingLatencyTierBProbe(
-            caseID: caseID,
-            maximumFramesPerSecond: UIScreen.main.maximumFramesPerSecond
-        )
+        let probe = makeEditingLatencyTierBProbe(caseID: caseID)
         await probe.start()
         var measuredTierA: [Double] = []
         measuredTierA.reserveCapacity(max(1, inputCount))
@@ -820,6 +817,12 @@ extension ContentViewModel {
                 action(index)
                 if checksD1 { _ = timelineDerivedState() }
                 measuredTierA.append(max(0, ProcessInfo.processInfo.systemUptime - started) * 1_000)
+                probe.bindInputToPresentationGeneration(
+                    inputGeneration: expected,
+                    targetInputPublicationGeneration:
+                        TimelineInputFramePresentationTransaction.shared
+                            .generation
+                )
                 _ = await probe.waitForInputCommit(expectedSampleCount: expected)
             }
         }
@@ -861,7 +864,9 @@ extension ContentViewModel {
             configuration: configuration,
             proofLogger: proofLogger
         )
-        let tierAPassed = EditingLatencyDistributionSummary.make(samplesMS: tierA).p95Milliseconds <= (1_000.0 / 120.0)
+        let tierAPassed = EditingLatencyDistributionSummary.make(
+            samplesMS: tierA
+        ).p95Milliseconds <= InteractionFrameBudgetPolicy.budgetMilliseconds()
         return EditingLatencyExecutedCase(
             passed: passed,
             highSignal: tierAPassed && tierB.frameTiming.overBudgetCount > 0
@@ -880,15 +885,17 @@ extension ContentViewModel {
         let originallyPlaying = isPlaying
         var tierCAccumulator = EditingLatencyTierCAccumulator()
         recordEditingLatencyTierC(&tierCAccumulator)
-        let probe = EditingLatencyTierBProbe(
-            caseID: caseID,
-            maximumFramesPerSecond: UIScreen.main.maximumFramesPerSecond
-        )
+        let probe = makeEditingLatencyTierBProbe(caseID: caseID)
         await probe.start()
         let expected = probe.recordInputEvent()
         let started = ProcessInfo.processInfo.systemUptime
         togglePlayback(preservingSelectionForEditing: true)
         let tierA = [max(0, ProcessInfo.processInfo.systemUptime - started) * 1_000]
+        probe.bindInputToPresentationGeneration(
+            inputGeneration: expected,
+            targetInputPublicationGeneration:
+                TimelineInputFramePresentationTransaction.shared.generation
+        )
         _ = await probe.waitForInputCommit(expectedSampleCount: expected)
         let deadline = ProcessInfo.processInfo.systemUptime + durationSeconds
         while ProcessInfo.processInfo.systemUptime < deadline {
@@ -914,7 +921,9 @@ extension ContentViewModel {
             configuration: configuration,
             proofLogger: proofLogger
         )
-        let tierAPassed = EditingLatencyDistributionSummary.make(samplesMS: tierA).p95Milliseconds <= (1_000.0 / 120.0)
+        let tierAPassed = EditingLatencyDistributionSummary.make(
+            samplesMS: tierA
+        ).p95Milliseconds <= InteractionFrameBudgetPolicy.budgetMilliseconds()
         return EditingLatencyExecutedCase(
             passed: passed,
             highSignal: tierAPassed && tierB.frameTiming.overBudgetCount > 0
@@ -942,10 +951,7 @@ extension ContentViewModel {
         let controller = EditorTextInputNavigationController()
         var tierCAccumulator = EditingLatencyTierCAccumulator()
         recordEditingLatencyTierC(&tierCAccumulator)
-        let probe = EditingLatencyTierBProbe(
-            caseID: caseID,
-            maximumFramesPerSecond: UIScreen.main.maximumFramesPerSecond
-        )
+        let probe = makeEditingLatencyTierBProbe(caseID: caseID)
         await probe.start()
         let deadline = durationSeconds.map { ProcessInfo.processInfo.systemUptime + $0 }
         let iterationLimit = acceleratedIterationLimit ?? .max
@@ -985,6 +991,11 @@ extension ContentViewModel {
                 )
             }
             tierASamples.append(max(0, ProcessInfo.processInfo.systemUptime - started) * 1_000)
+            probe.bindInputToPresentationGeneration(
+                inputGeneration: expected,
+                targetInputPublicationGeneration:
+                    TimelineInputFramePresentationTransaction.shared.generation
+            )
             _ = await probe.waitForInputCommit(expectedSampleCount: expected)
             iteration += 1
             if ProcessInfo.processInfo.systemUptime >= nextResourceSample {
@@ -1030,7 +1041,9 @@ extension ContentViewModel {
             configuration: configuration,
             proofLogger: proofLogger
         )
-        let tierAPassed = EditingLatencyDistributionSummary.make(samplesMS: tierASamples).p95Milliseconds <= (1_000.0 / 120.0)
+        let tierAPassed = EditingLatencyDistributionSummary.make(
+            samplesMS: tierASamples
+        ).p95Milliseconds <= InteractionFrameBudgetPolicy.budgetMilliseconds()
         return EditingLatencyExecutedCase(
             passed: passed,
             highSignal: tierAPassed && tierB.frameTiming.overBudgetCount > 0

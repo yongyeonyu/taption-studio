@@ -5,10 +5,14 @@ import UIKit
 extension EditorCanvasView {
     func beginSubtitleEditorTextEditing(_ segmentID: UUID) {
         let _ = logKeyboardLifecycleFunction()
+        let admission: SubtitleEditingAdmission = editorMode.isEditing
+            ? .retarget(.sessionContinuation)
+            : .entry(.textTap)
         beginSubtitleEditorTextEditing(
             segmentID,
             syncPlayback: false,
-            recenterSelection: false
+            recenterSelection: false,
+            admission: admission
         )
     }
 
@@ -17,7 +21,8 @@ extension EditorCanvasView {
         syncPlayback: Bool,
         recenterSelection: Bool,
         immediateFocus: Bool = false,
-        centersEditorRow: Bool = false
+        centersEditorRow: Bool = false,
+        admission: SubtitleEditingAdmission = .retarget(.sessionContinuation)
     ) {
         let _ = logKeyboardLifecycleFunction()
         if handlePlaybackSuspendedSubtitleRowTap(
@@ -37,6 +42,7 @@ extension EditorCanvasView {
             centersSubtitleEditorRow: centersEditorRow,
             focusTokenPrefix: "subtitle-editor-edit",
             mode: .editingSubtitleEditor(segmentID: segmentID),
+            admission: admission,
             onPrepare: {
                 self.handleTimelineUserNavigationStarted(cancelsPendingTextEditingTransfer: false)
             }
@@ -175,11 +181,13 @@ extension EditorCanvasView {
         playbackCaretRestoreExplicitlySuppressesCaret = false
         let claimedRetention =
             textInputNavigationController.beginEditExitKeyboardRetentionHold()
-        editorMode = editorMode
-            .updatingFocusState(.keyboardRetained)
-            .updatingKeyboardNavigation(
-                active: textInputNavigationController.isKeyboardNavigationInteractionActive
-            )
+        editorModeTransitionStore.updateEditingSession(
+            editorMode
+                .updatingFocusState(.keyboardRetained)
+                .updatingKeyboardNavigation(
+                    active: textInputNavigationController.isKeyboardNavigationInteractionActive
+                )
+        )
         logEditorInteractionTrace(
             action: "playback_text_focus",
             phase: "cursor_suspended_for_playback",
@@ -235,36 +243,33 @@ extension EditorCanvasView {
         return true
     }
 
-    /// Owner (07-18, KEYBOARD_INPUT_SCENES.md): commit the draft and end the
-    /// editing session with the scene's exit style — internal editing keeps
-    /// the soft keyboard up via the retention hold (only the system hide key
-    /// dismisses it), external editing releases the whole responder chain so
-    /// global shortcuts (Space) rearm immediately.
-    func commitAndExitSubtitleEditing(source: String) {
+    /// Commits the text model while preserving the logical edit session. This
+    /// is the only behavior used by Return, outside touches and editor actions.
+    /// Those interactions may move focus, but they are never edit-exit intent.
+    func commitSubtitleEditingDraftPreservingSession(source: String) {
         let _ = logKeyboardLifecycleFunction()
-        commitAndExitSubtitleEditing(source: source, keepsSoftwareKeyboardOverride: nil)
+        guard editorMode.activeEditingSession != nil else { return }
+        NotificationCenter.default.post(
+            name: .taptionCommitPendingSubtitleTextEdits,
+            object: nil
+        )
+        logEditorInteractionTrace(
+            action: "editor_mode_transition",
+            phase: "draft_committed_editing_preserved",
+            source: source,
+            fields: ["terminal_exit": .bool(false)],
+            flush: true
+        )
     }
 
+    /// Single terminal owner. Callers cannot provide an arbitrary source-only
+    /// exit: they must prove one of the two owner-approved user intents.
     func commitAndExitSubtitleEditing(
-        source: String,
-        keepsSoftwareKeyboardOverride: Bool?
+        trigger: SubtitleEditingTerminalExitTrigger,
+        source: String
     ) {
         let _ = logKeyboardLifecycleFunction()
-        // A SwiftUI surface transfer can briefly clear the canonical session
-        // while its text view, focused flag, or editing target is still live.
-        // Treat that state as an editing exit too. Otherwise a pencil re-tap
-        // latches the keyboard hide but returns here without resetting
-        // `editorMode`, leaving editing chrome behind and allowing the stale
-        // representable to reacquire first responder.
-        let hasFallbackLiveEditingContext =
-            editorMode.isEditing
-            || editingTimelineSubtitleID != nil
-            || editingSubtitleEditorID != nil
-            || isTimelineSubtitleTextFocused
-            || isSubtitleEditorTextFocused
-            || textInputNavigationController.hasAnyActiveTextInputRegistration
-            || textInputNavigationController.hasFocusedTextInputRegistration
-        guard editorMode.activeEditingSession != nil || hasFallbackLiveEditingContext else {
+        guard editorMode.activeEditingSession != nil else {
             logEditorInteractionTrace(
                 action: "editor_mode_transition",
                 phase: "commit_and_exit_skipped_no_live_context",
@@ -280,15 +285,14 @@ extension EditorCanvasView {
         playbackCaretRestoreExplicitlySuppressesCaret = false
         programmaticCaretRestoreSelection = nil
         isSuspendingCursorForPlaybackStart = false
-        let keepsKeyboard = keepsSoftwareKeyboardOverride
-            ?? editorInputScene.exitKeepsSoftwareKeyboard
         logEditorInteractionTrace(
             action: "editor_mode_transition",
             phase: "commit_and_exit_requested",
             source: source,
             fields: [
                 "input_scene": .string(editorInputScene.rawValue),
-                "keeps_software_keyboard": .bool(keepsKeyboard)
+                "terminal_exit_trigger": .string(trigger.rawValue),
+                "keeps_software_keyboard": .bool(false)
             ],
             flush: true
         )
@@ -296,8 +300,7 @@ extension EditorCanvasView {
             name: .taptionCommitPendingSubtitleTextEdits,
             object: nil
         )
-        if !keepsKeyboard,
-           !textInputNavigationController.isExplicitKeyboardHideSuppressionActive {
+        if !textInputNavigationController.isExplicitKeyboardHideSuppressionActive {
             textInputNavigationController.beginExplicitKeyboardHideRequest(
                 for: editingTimelineSubtitleID
                     ?? editingSubtitleEditorID
@@ -305,36 +308,50 @@ extension EditorCanvasView {
             )
             cancelDeferredSubtitleEditTextFocusForExplicitKeyboardHide()
         }
-        if keepsKeyboard,
-           textInputNavigationController.beginEditExitKeyboardRetentionHold() {
-            // The hidden retention field now holds first responder — the
-            // keyboard survives the session teardown.
-            dismissActiveSubtitleEditor(keepsSoftwareKeyboard: true)
-        } else {
-            // Claim failed (or external scene): exit honestly with a full
-            // release instead of a hold that dies on the next system hide.
-            dismissActiveSubtitleEditor()
-        }
+        transitionSubtitleEditingToNormal(trigger: trigger, source: source)
     }
 
-    /// Owner (07-18, KEYBOARD_INPUT_SCENES.md): the pencil transport button
-    /// and hardware F2 share this toggle. Outside a session it pauses
-    /// playback if needed and begins editing the playhead segment,
-    /// converting a gap into a fresh subtitle first; inside a session it
-    /// commits and exits with the scene's exit style.
-    func handleEditModeTogglePressed(source: String) {
+    /// Single input path for pencil and F2. The trigger, rather than a caller-
+    /// side guard, defines whether an existing session exits or is preserved.
+    /// Entry pauses playback if needed and edits the playhead segment,
+    /// converting a gap into a fresh subtitle first.
+    func handlePencilEditModeButtonPressed(
+        entrySurface: EditorEditingSurface
+    ) {
+        handleEditModeTogglePressed(
+            trigger: .pencil,
+            source: "transport_pencil",
+            entrySurface: entrySurface
+        )
+    }
+
+    func handleEditModeTogglePressed(
+        trigger: SubtitleEditingEntryTrigger,
+        source: String,
+        entrySurface: EditorEditingSurface
+    ) {
         let _ = logKeyboardLifecycleFunction()
         let correlationID = PencilEditEntryDiagnostics.consumeCorrelationID(source: source)
-        // B-4: a deliberate pencil/F2 press is upstream of every gate this
-        // toggle can hit, so the notification-only hardware-keyboard
-        // presumption is examined here rather than inside one branch.
+        // B-4: a deliberate pencil press or entry-only F2 press is upstream of
+        // every gate this command can hit, so the notification-only hardware-
+        // keyboard presumption is examined here rather than inside one branch.
         reconcileHardwareKeyboardPresumptionIfExpired(source: source)
         // The canonical editor session owns the pencil meaning. A detached or
         // stale text-input registration is responder cleanup state, not edit
         // mode; letting it override this scene consumes the first pencil tap as
         // an exit even though there is no session to exit.
         let resolvedInputScene = editorInputScene
-        let pencilAction = editorInputScene.pencilAction
+        if trigger == .f2, resolvedInputScene.isEditing {
+            logEditorInteractionTrace(
+                action: "edit_mode_toggle",
+                phase: "f2_ignored_editing_preserved",
+                source: source,
+                fields: ["terminal_exit": .bool(false)],
+                flush: true
+            )
+            return
+        }
+        let pencilAction = resolvedInputScene.pencilAction
         let pencilActionName = pencilAction == .enterEditing ? "enter_editing" : "exit_editing"
         logPencilEditEntry(
             phase: "scene_resolved",
@@ -350,6 +367,7 @@ extension EditorCanvasView {
         )
         switch pencilAction {
         case .exitEditing:
+            guard trigger == .pencil else { return }
             PencilEditEntryDiagnostics.clearBoundEditingTarget()
             // Owner (07-18): pencil re-tap is a terminal editing exit, exactly
             // like the software keyboard hide button. It commits the draft,
@@ -359,8 +377,6 @@ extension EditorCanvasView {
                 editingTimelineSubtitleID
                 ?? editingSubtitleEditorID
                 ?? selectedSubtitleID
-            textInputNavigationController.beginExplicitKeyboardHideRequest(for: targetID)
-            cancelDeferredSubtitleEditTextFocusForExplicitKeyboardHide()
             logEditorInteractionTrace(
                 action: "edit_mode_toggle",
                 phase: "exit_requested_terminal_keyboard_hide",
@@ -373,8 +389,8 @@ extension EditorCanvasView {
                 flush: true
             )
             commitAndExitSubtitleEditing(
-                source: source,
-                keepsSoftwareKeyboardOverride: false
+                trigger: .pencilToggle,
+                source: source
             )
             logPencilEditEntry(
                 phase: "entry_result",
@@ -560,6 +576,8 @@ extension EditorCanvasView {
                 let entered = beginPencilEditingTarget(
                     createdID,
                     source: source,
+                    entrySurface: entrySurface,
+                    admission: .entry(trigger),
                     correlationID: correlationID,
                     recentersSynchronizedSurfaces: recentersSynchronizedSurfaces,
                     targetSource: "playhead_gap_created"
@@ -569,6 +587,8 @@ extension EditorCanvasView {
                 let entered = beginPencilEditingTarget(
                     entrySegment.id,
                     source: source,
+                    entrySurface: entrySurface,
+                    admission: .entry(trigger),
                     correlationID: correlationID,
                     recentersSynchronizedSurfaces: recentersSynchronizedSurfaces,
                     targetSource: targetSource
@@ -608,6 +628,8 @@ extension EditorCanvasView {
                 let entered = beginPencilEditingTarget(
                     createdID,
                     source: source,
+                    entrySurface: entrySurface,
+                    admission: .entry(trigger),
                     correlationID: correlationID,
                     recentersSynchronizedSurfaces: recentersSynchronizedSurfaces,
                     targetSource: "empty_project_playhead"
@@ -621,39 +643,42 @@ extension EditorCanvasView {
     private func beginPencilEditingTarget(
         _ segmentID: UUID,
         source: String,
+        entrySurface: EditorEditingSurface,
+        admission: SubtitleEditingAdmission,
         correlationID: UUID,
         recentersSynchronizedSurfaces: Bool,
         targetSource: String
     ) -> Bool {
-        let routesToTimeline = EditModeTextEditingSurfaceRoutePolicy
-            .routesToTimelineSegment(source: source)
-        let targetSurface = routesToTimeline ? "timeline" : "subtitle_editor"
+        let targetSurface = entrySurface == .timeline
+            ? "timeline"
+            : "subtitle_editor"
         PencilEditEntryDiagnostics.bindEditingTarget(
             correlationID: correlationID,
             segmentID: segmentID,
             surface: targetSurface
         )
-        if routesToTimeline {
+        switch entrySurface {
+        case .timeline:
             beginTimelineSubtitleTextEditing(
                 segmentID,
                 syncPlayback: false,
-                recenterSelection: recentersSynchronizedSurfaces
+                recenterSelection: recentersSynchronizedSurfaces,
+                admission: admission
             )
-        } else {
+        case .subtitleEditor:
             beginSubtitleEditorTextEditing(
                 segmentID,
                 syncPlayback: false,
                 recenterSelection: recentersSynchronizedSurfaces,
                 immediateFocus: true,
-                centersEditorRow: true
+                centersEditorRow: true,
+                admission: admission
             )
         }
 
         let publishedSession = editorMode.activeEditingSession
         let targetMatches = publishedSession?.targetSegmentID == segmentID
-        let surfaceMatches = publishedSession?.surface == (
-            routesToTimeline ? EditorEditingSurface.timeline : .subtitleEditor
-        )
+        let surfaceMatches = publishedSession?.surface == entrySurface
         let logicalSessionPublished = targetMatches && surfaceMatches
         let result: String
         if logicalSessionPublished {
@@ -704,12 +729,10 @@ extension EditorCanvasView {
         )
     }
 
-    func dismissActiveSubtitleEditor() {
-        let _ = logKeyboardLifecycleFunction()
-        dismissActiveSubtitleEditor(keepsSoftwareKeyboard: false)
-    }
-
-    func dismissActiveSubtitleEditor(keepsSoftwareKeyboard: Bool) {
+    private func transitionSubtitleEditingToNormal(
+        trigger: SubtitleEditingTerminalExitTrigger,
+        source: String
+    ) {
         let _ = logKeyboardLifecycleFunction()
         let previousSession = editorMode.activeEditingSession
         playbackEditingSuspensionID = nil
@@ -722,12 +745,13 @@ extension EditorCanvasView {
         logEditorInteractionTrace(
             action: "editor_mode_transition",
             phase: "dismiss_active_subtitle_editor_requested",
-            source: "subtitle_editor",
+            source: source,
             fields: [
                 "ui_mode_transition": .string("editing -> normal"),
                 "previous_editor_mode": .string(previousSession.map { "\($0.surface)" } ?? "normal"),
                 "new_editor_mode": .string("normal"),
-                "mode_transition_reason": .string("dismiss_active_subtitle_editor"),
+                "mode_transition_reason": .string(trigger.rawValue),
+                "terminal_exit_trigger": .string(trigger.rawValue),
                 "previous_editing_surface": .string(previousSession.map { "\($0.surface)" } ?? ""),
                 "previous_editing_focus_state": .string(previousSession.map { "\($0.focusState)" } ?? ""),
                 "previous_editing_target_id": .string(previousSession?.targetSegmentID.uuidString ?? ""),
@@ -745,25 +769,30 @@ extension EditorCanvasView {
         subtitleEditTextFocusTargetID = nil
         keyboardWasVisibleDuringTextEditingSession = false
         clearTimelineNavigationFocusForEditingExit(
-            reason: "dismiss_active_subtitle_editor",
-            source: "subtitle_editor"
+            reason: trigger.rawValue,
+            source: source
         )
         textInputNavigationController.clear(
             preservingExplicitKeyboardHide: textInputNavigationController.isExplicitKeyboardHideSuppressionActive,
-            preservingKeyboardRetentionHold: keepsSoftwareKeyboard
+            preservingKeyboardRetentionHold: false
         )
-        editorMode = .normal(selectedID: selectedSubtitleID)
+        let exited = editorModeTransitionStore.exitEditing(
+            reason: trigger,
+            selectedID: selectedSubtitleID
+        )
+        guard exited else { return }
         timelineNavigationFocusFrame = nil
         timelineSelectionFocusToken = nil
         logEditorInteractionTrace(
             action: "editor_mode_transition",
             phase: "dismiss_active_subtitle_editor_committed",
-            source: "subtitle_editor",
+            source: source,
             fields: [
                 "ui_mode_transition": .string("editing -> normal"),
                 "previous_editor_mode": .string(previousSession.map { "\($0.surface)" } ?? "normal"),
                 "new_editor_mode": .string("normal"),
-                "mode_transition_reason": .string("dismiss_active_subtitle_editor"),
+                "mode_transition_reason": .string(trigger.rawValue),
+                "terminal_exit_trigger": .string(trigger.rawValue),
                 "previous_editing_target_id": .string(previousSession?.targetSegmentID.uuidString ?? ""),
                 "selected_after_dismiss_id": .string(selectedSubtitleID?.uuidString ?? ""),
                 "dismiss_boundary_drag_active_after_clear": .bool(

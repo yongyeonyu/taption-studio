@@ -35,9 +35,12 @@ nonisolated enum InteractionFrameBudgetPolicy {
     /// A gap at or beyond this is a visible stutter, not a missed frame.
     static let stallRefreshHz = 30
 
+    /// Physical acceptance panel used by the Tier-B device matrix.
+    static let visiblePresentationRefreshHz = 120
+
     /// Budget in Hz for the current display, never looser than the target.
     static func budgetHz(
-        displayFPS: Int = PlaybackRefreshClock.supportedDisplayFPS(),
+        displayFPS: Int = targetRefreshHz,
         targetHz: Int = targetRefreshHz
     ) -> Int {
         let normalizedDisplay = PlaybackRefreshClock.normalizedDisplayFPS(displayFPS)
@@ -47,7 +50,7 @@ nonisolated enum InteractionFrameBudgetPolicy {
 
     /// The p95 interaction budget: 4.166 ms at the 240 Hz target.
     static func budgetMilliseconds(
-        displayFPS: Int = PlaybackRefreshClock.supportedDisplayFPS(),
+        displayFPS: Int = targetRefreshHz,
         targetHz: Int = targetRefreshHz
     ) -> Double {
         milliseconds(perSecondRate: budgetHz(displayFPS: displayFPS, targetHz: targetHz))
@@ -56,9 +59,14 @@ nonisolated enum InteractionFrameBudgetPolicy {
     /// One presented frame on the current panel: 8.333 ms at 120 Hz. Use this
     /// only where the assertion really is "the panel could not show it".
     static func displayFrameMilliseconds(
-        displayFPS: Int = PlaybackRefreshClock.supportedDisplayFPS()
+        displayFPS: Int = visiblePresentationRefreshHz
     ) -> Double {
         milliseconds(perSecondRate: PlaybackRefreshClock.normalizedDisplayFPS(displayFPS))
+    }
+
+    /// Canonical Tier-B p95/over-budget boundary: 8.333 ms at 120 Hz.
+    static var visiblePresentationMilliseconds: Double {
+        milliseconds(perSecondRate: visiblePresentationRefreshHz)
     }
 
     /// The visible-stutter boundary used as the `max` gate: 33.33 ms.
@@ -69,7 +77,7 @@ nonisolated enum InteractionFrameBudgetPolicy {
     /// Diagnostic provenance so a log row proves how its budget was derived
     /// instead of carrying a bare number.
     static func budgetSource(
-        displayFPS: Int = PlaybackRefreshClock.supportedDisplayFPS(),
+        displayFPS: Int = targetRefreshHz,
         targetHz: Int = targetRefreshHz
     ) -> String {
         let normalizedDisplay = PlaybackRefreshClock.normalizedDisplayFPS(displayFPS)

@@ -308,7 +308,11 @@ struct EditorCanvasView: View {
                 EditorCanvasDebugOverrides.current.forceSoftwareKeyboardConnectionContract
         )
     }
-    @State var editorMode: EditorMode = .normal(selectedID: nil)
+    @StateObject var editorModeTransitionStore = EditorModeTransitionStore()
+
+    var editorMode: EditorMode {
+        editorModeTransitionStore.mode
+    }
 
     var isSubtitleEditorTextFocused: Bool {
         editorMode.isSubtitleEditorTextFocused
@@ -403,7 +407,6 @@ struct EditorCanvasView: View {
     // row, preserve the committed stop frame instead of seeking to the segment
     // start. Consumed once by `selectSubtitleFromEditor` for the matching row.
     @State var programmaticCaretRestoreSelection: ProgrammaticCaretRestoreSelection?
-    @State var keyboardHideSuppressedByEscapeUntil: TimeInterval = 0
     @State var editorInteractionDebugSummary = ""
     @State var suppressTextEditingTransferForTimelineNavigationUntil: TimeInterval = 0
     @State var suppressTimelineInlineTextFocusDuringUserNavigation = false
@@ -1281,7 +1284,7 @@ struct EditorCanvasView: View {
     private func handleEditorCanvasAppear() {
         requestForcedPopupFixturesIfNeeded()
         if !editorMode.isEditing {
-            editorMode = .normal(selectedID: selectedSubtitleID)
+            editorModeTransitionStore.updateNormalSelection(selectedSubtitleID)
         }
         onEditingModeChanged(editorMode.isEditing)
         logEditorInteractionTrace(
@@ -1322,9 +1325,9 @@ struct EditorCanvasView: View {
 
     private func handleEditorCanvasDisappear() {
         let _ = logKeyboardLifecycleFunction()
-        if editorMode.isEditing {
-            onEditingModeChanged(false)
-        }
+        // Surface teardown is not edit intent. Keep the logical editor mode;
+        // a later remount will rebuild responder registrations for the same
+        // session instead of manufacturing an editing -> normal transition.
         cancelDeferredSubtitleEditTextFocus()
         subtitleEditTextFocusTargetID = nil
         keyboardHideBeganWithActiveTextInput = false
@@ -1347,49 +1350,10 @@ struct EditorCanvasView: View {
 
     private func handleKeyboardWillHide() {
         let _ = logKeyboardLifecycleFunction()
-        if suppressKeyboardHideForEscapeIfNeeded() {
-            return
-        }
-        // Review B3: with only the residual hold up (no session) the
-        // user-initiated-hide classifier can't fire (it requires a session),
-        // leaving a zombie hold that re-summoned the keyboard on the next
-        // play press. The hide key always ends the hold.
-        let hasEditingSessionAtNotification =
-            editorMode.activeEditingSession != nil
-            || editingSubtitleEditorID != nil
-            || editingTimelineSubtitleID != nil
-        if !hasEditingSessionAtNotification {
-            textInputNavigationController.endEditExitKeyboardRetentionHoldForUserHide()
-        }
-        if KeyboardNavigationOverlayPolicy.shouldFinalizeKeyboardHideWithoutEditingTarget(
-            hasEditingSession: hasEditingSessionAtNotification,
-            activeTextInputSegmentID: textInputNavigationController.activeSegmentID
-        ) {
-            textInputNavigationController.clear(
-                preservingExplicitKeyboardHide:
-                    textInputNavigationController.isExplicitKeyboardHideSuppressionActive
-            )
-            keyboardHeight = 0
-            keyboardHideBeganWithActiveTextInput = false
-            keyboardWasVisibleDuringTextEditingSession = false
-            logEditorInteractionTrace(
-                action: "keyboard_hide",
-                phase: "will_hide_finalized_without_editing_target",
-                source: "keyboard_notification",
-                fields: [
-                    "keyboard_hide_prevented": .bool(false),
-                    "keyboard_dismiss_prevented": .bool(false),
-                    "keyboard_hide_decision_reason": .string("no_editing_target"),
-                    "active_text_input_segment_id": .string(""),
-                    "keyboard_retention_active": .bool(
-                        textInputNavigationController.isKeyboardRetentionActive
-                    )
-                ],
-                flush: true
-            )
-            return
-        }
         keyboardHideEventCount += 1
+
+        let keyboardHeightBeforeNotification = keyboardHeight
+        keyboardHeight = 0
         let boundaryDragKeyboardPreservationActive =
             textInputNavigationController.isBoundaryDragKeyboardPreservationActive
         let activeTextViewIsFirstResponder =
@@ -1401,380 +1365,41 @@ struct EditorCanvasView: View {
         let keyboardWillHideContext = KeyboardHideContextClassifier.classify(
             boundaryDragKeyboardPreservationActive: boundaryDragKeyboardPreservationActive,
             activeTextViewIsFirstResponder: activeTextViewIsFirstResponder,
-            keyboardRetentionTextFieldIsFirstResponder: keyboardRetentionTextFieldIsFirstResponder,
+            keyboardRetentionTextFieldIsFirstResponder:
+                keyboardRetentionTextFieldIsFirstResponder,
             hasAnyActiveTextInputRegistration: hasAnyActiveTextInputRegistration
         ).rawValue
-        let editingSessionTargetID =
-            editingTimelineSubtitleID
-            ?? editingSubtitleEditorID
-            ?? textInputNavigationController.activeSegmentID
-            ?? selectedSubtitleID
-        let visibleTextInputAvailable =
-            textInputNavigationController.activeTextViewIsWindowAttachedForDiagnostics
-        let keyboardHideRequestContext = [
-            "keyboard_will_hide_context=\(keyboardWillHideContext)",
-            "editing_session_target_id=\(editingSessionTargetID?.uuidString ?? "")",
-            "active_text_input_segment_id=\(textInputNavigationController.activeSegmentID?.uuidString ?? "")",
-            "visible_text_input_available=\(visibleTextInputAvailable ? 1 : 0)",
-            "active_text_view_first_responder=\(activeTextViewIsFirstResponder ? 1 : 0)",
-            "retention_text_field_first_responder=\(keyboardRetentionTextFieldIsFirstResponder ? 1 : 0)",
-            "timeline_viewport_offset_x=\(Double(timelineViewportState.contentOffsetX))"
-        ].joined(separator: "|")
+
+        // UIKeyboard notifications report layout/responder consequences only.
+        // They never prove a user exit intent; the responder's typed Hide token
+        // and the pencil callback are the two terminal owners.
         logEditorInteractionTrace(
             action: "keyboard_hide",
-            phase: "will_hide",
+            phase: "will_hide_notification_observed",
             source: "keyboard_notification",
             fields: [
                 "keyboard_hide_event_count": .int(keyboardHideEventCount),
-                "keyboard_height_before_hide_decision": .double(Double(keyboardHeight)),
-                "keyboard_will_hide_context": .string(keyboardWillHideContext),
-                "keyboard_hide_request_context": .string(keyboardHideRequestContext),
-                "cursor_visibility_context": .string(keyboardHideRequestContext),
-                "visible_text_input_available": .bool(visibleTextInputAvailable),
-                "editing_session_target_id": .string(editingSessionTargetID?.uuidString ?? ""),
-                "active_text_input_segment_id": .string(
-                    textInputNavigationController.activeSegmentID?.uuidString ?? ""
+                "keyboard_height_before_notification": .double(
+                    Double(keyboardHeightBeforeNotification)
                 ),
-                "timeline_viewport_offset_x": .double(Double(timelineViewportState.contentOffsetX)),
-                "active_text_view_is_first_responder": .bool(activeTextViewIsFirstResponder),
-                "active_text_view_window_attached": .bool(
-                    textInputNavigationController.activeTextViewIsWindowAttachedForDiagnostics
+                "keyboard_height_after_notification": .double(Double(keyboardHeight)),
+                "keyboard_will_hide_context": .string(keyboardWillHideContext),
+                "active_text_view_is_first_responder": .bool(
+                    activeTextViewIsFirstResponder
                 ),
                 "keyboard_retention_text_field_is_first_responder": .bool(
                     keyboardRetentionTextFieldIsFirstResponder
                 ),
-                "keyboard_retention_text_field_window_attached": .bool(
-                    textInputNavigationController.keyboardRetentionTextFieldIsWindowAttachedForDiagnostics
+                "has_active_text_input_registration": .bool(
+                    hasAnyActiveTextInputRegistration
                 ),
-                "keyboard_retention_active": .bool(textInputNavigationController.isKeyboardRetentionActive),
-                "boundary_drag_keyboard_preservation_active": .bool(boundaryDragKeyboardPreservationActive),
-                "boundary_preservation_elapsed_ms": .int(
-                    textInputNavigationController.boundaryDragKeyboardPreservationElapsedMillisecondsForDiagnostics
+                "has_editing_session": .bool(
+                    editorMode.activeEditingSession != nil
                 ),
-                "has_active_text_input_registration": .bool(hasAnyActiveTextInputRegistration),
-                "has_focused_text_input_registration": .bool(
-                    textInputNavigationController.hasFocusedTextInputRegistration
-                )
+                "terminal_exit": .bool(false),
+                "hide_intent_inferred": .bool(false)
             ],
             flush: true
-        )
-        // GCKeyboard connect and physical UIPress promotion can release the
-        // hidden software-keyboard retention responder. UIKit delivers that
-        // resulting will-hide notification later, sometimes after F2 has
-        // already installed the new editing text view. It is a responder
-        // normalization event, not a request to end the new editing session.
-        if isHardwareKeyboardActiveForInputRouting {
-            keyboardHeight = 0
-            keyboardHideBeganWithActiveTextInput = false
-            keyboardWasVisibleDuringTextEditingSession = false
-            logEditorInteractionTrace(
-                action: "keyboard_hide",
-                phase: "will_hide_ignored_hardware_keyboard_active",
-                source: "keyboard_notification",
-                fields: [
-                    "hardware_keyboard_present": .bool(true),
-                    "keyboard_hide_prevented": .bool(true),
-                    "keyboard_dismiss_prevented": .bool(true)
-                ],
-                flush: true
-            )
-            return
-        }
-        // Owner ABSOLUTE RULE: a genuine user-initiated soft-keyboard hide (iPad
-        // dismiss key) ALWAYS dismisses editing and drops the keyboard — before
-        // any preservation branch below can defer it or re-arm focus. During real
-        // row-to-row navigation / boundary drag the shield flags are set, so this
-        // is false and the existing ladder runs unchanged.
-        let hasEditingSessionAtHide = editingSubtitleEditorID != nil || editingTimelineSubtitleID != nil
-        let recentBoundaryJumpForUserHide = hasEditingSessionAtHide
-            && textInputNavigationController.hasRecentBoundaryJumpKeyboardPreservation(maximumAge: EditorTextInputNavigationController.boundaryJumpUserHideShieldMaximumAge)
-        if KeyboardNavigationOverlayPolicy.isUserInitiatedKeyboardHide(
-            hasEditingSession: hasEditingSessionAtHide,
-            keyboardWasVisibleDuringTextEditingSession: keyboardWasVisibleDuringTextEditingSession,
-            activeTextViewIsFirstResponder: activeTextViewIsFirstResponder,
-            keyboardRetentionTextFieldIsFirstResponder:
-                keyboardRetentionTextFieldIsFirstResponder,
-            isHardwareKeyboardActive: isHardwareKeyboardActiveForInputRouting,
-            isFloatingNavigationInteractionActive: textInputNavigationController.isKeyboardNavigationInteractionActive,
-            hasPendingSubtitleEditorTransfer: textInputNavigationController.pendingSubtitleEditorTransferTargetID != nil,
-            isBlockingFocusAcquisitionForKeyboardHide: textInputNavigationController.isBlockingFocusAcquisitionForKeyboardHide,
-            isBoundaryDragKeyboardPreservationActive: boundaryDragKeyboardPreservationActive,
-            hasRecentBoundaryJumpPreservation: recentBoundaryJumpForUserHide,
-            hasRecentKeyboardPreservingTouch: textInputNavigationController.hasRecentKeyboardPreservingTouch(
-                maximumAge: EditorTextInputNavigationController.preservingTouchUserHideShieldMaximumAge
-            ),
-            hasPendingKeyboardRetentionInput: textInputNavigationController.keyboardRetentionInputSegmentID != nil,
-            hasRecentSubtitleListScrollRetention: textInputNavigationController.hasRecentSubtitleListScroll()
-        ) {
-            textInputNavigationController.beginExplicitKeyboardHideRequest(
-                for: editingTimelineSubtitleID ?? editingSubtitleEditorID ?? selectedSubtitleID
-            )
-            cancelDeferredSubtitleEditTextFocusForExplicitKeyboardHide()
-            keyboardWasVisibleDuringTextEditingSession = false
-            keyboardHeight = 0
-            commitAndExitSubtitleEditing(
-                source: "software_keyboard_hide",
-                keepsSoftwareKeyboardOverride: false
-            )
-            logEditorInteractionTrace(
-                action: "keyboard_hide",
-                phase: "user_initiated_hide_forced_dismiss",
-                source: "keyboard_notification",
-                fields: ["keyboard_hide_forced_dismiss": .bool(true)],
-                flush: true
-            )
-            return
-        }
-        if dismissEmptyTimelineEditingOnKeyboardHideIfNeeded(
-            source: "keyboard_notification",
-            notificationHeight: nil
-        ) {
-            return
-        }
-        if dismissGapEditingOnKeyboardHideIfNeeded(
-            source: "keyboard_notification",
-            notificationHeight: nil
-        ) {
-            return
-        }
-        if preserveKeyboardForLockedEditingIfNeeded() {
-            keyboardHeight = max(keyboardHeight, KeyboardNavigationOverlayPolicy.simulatedKeyboardHeight)
-            keyboardHideBeganWithActiveTextInput = false
-            return
-        }
-        let hasEditingSession = editingSubtitleEditorID != nil || editingTimelineSubtitleID != nil
-        let hasFocusedTextInput =
-            isSubtitleEditorTextFocused
-            || isTimelineSubtitleTextFocused
-            || textInputNavigationController.hasFocusedTextInputRegistration
-        let currentEditingSegmentID = editingTimelineSubtitleID
-            ?? editingSubtitleEditorID
-            ?? selectedSubtitleID
-        let isBlockingFocusAcquisition =
-            textInputNavigationController.isBlockingFocusAcquisitionForKeyboardHide
-        let isBoundaryDragKeyboardPreservationActive =
-            textInputNavigationController.isBoundaryDragKeyboardPreservationActive
-        let hasPendingExplicitKeyboardHide =
-            textInputNavigationController.isExplicitKeyboardHideSuppressionActive
-        let hasPendingSubtitleEditorTransfer =
-            textInputNavigationController.pendingSubtitleEditorTransferTargetID != nil
-        let hasRecentKeyboardPreservingTouch =
-            textInputNavigationController.hasRecentKeyboardPreservingTouch(
-                maximumAge: EditorTextInputNavigationController.preservingTouchUserHideShieldMaximumAge
-            )
-        let isHardwareKeyboardActive = isHardwareKeyboardActiveForInputRouting
-        // ipad-boundary-jump-rapid-keyboard-loss: a keyboard-will-hide triggered by
-        // a rapid << / >> burst arrives ~1s after the last press — after the
-        // focus-acquisition/retention/recent-touch shields have all expired — so
-        // the classifier saw no preservation and dismissed the keyboard. Keep the
-        // keyboard preserved for a short grace window after boundary-jump activity.
-        let hasRecentBoundaryJumpPreservation =
-            hasEditingSession
-            && textInputNavigationController.hasRecentBoundaryJumpKeyboardPreservation(maximumAge: EditorTextInputNavigationController.boundaryJumpUserHideShieldMaximumAge)
-        let preservesKeyboardForNavigationHide =
-            KeyboardNavigationOverlayPolicy.shouldPreserveKeyboardHideForNavigationFocus(
-                isKeyboardRetentionActive: textInputNavigationController.isKeyboardRetentionActive,
-                isBlockingFocusAcquisitionForKeyboardHide: isBlockingFocusAcquisition,
-                hasRecentKeyboardPreservingTouch: hasRecentKeyboardPreservingTouch
-            )
-            || hasRecentBoundaryJumpPreservation
-        let hasFocusPreservationBlocker =
-            hasPendingSubtitleEditorTransfer
-            || isBlockingFocusAcquisition
-            || textInputNavigationController.keyboardRetentionInputSegmentID != nil
-            || textInputNavigationController.isKeyboardRetentionActive
-        let shouldDismissEditing = KeyboardNavigationOverlayPolicy.shouldDismissEditingOnSoftwareKeyboardHide(
-            keyboardHeight: keyboardHeight,
-            isHardwareKeyboardActive: isHardwareKeyboardActive,
-            isFloatingNavigationInteractionActive: textInputNavigationController.isKeyboardNavigationInteractionActive,
-            isKeyboardRetentionActive: textInputNavigationController.isKeyboardRetentionActive,
-            isKeyboardPersistenceLocked: keepsKeyboardLockedDuringTextEditing,
-            hasPendingSubtitleEditorTransfer: hasPendingSubtitleEditorTransfer,
-            isBlockingFocusAcquisitionForKeyboardHide: isBlockingFocusAcquisition,
-            hasRecentKeyboardPreservingTouch: hasRecentKeyboardPreservingTouch,
-            hasPendingExplicitKeyboardHide: hasPendingExplicitKeyboardHide,
-            isSubtitleEditorTextFocused: isSubtitleEditorTextFocused,
-            isTimelineSubtitleTextFocused: isTimelineSubtitleTextFocused,
-            editingSubtitleEditorID: editingSubtitleEditorID,
-            editingTimelineSubtitleID: editingTimelineSubtitleID
-        )
-        if shouldDismissEditing,
-           editingTimelineSubtitleID != nil,
-           !keyboardWasVisibleDuringTextEditingSession,
-           !hasPendingExplicitKeyboardHide {
-            keyboardHeight = max(keyboardHeight, KeyboardNavigationOverlayPolicy.simulatedKeyboardHeight)
-            keyboardHideBeganWithActiveTextInput = false
-            logEditorInteractionTrace(
-                action: "keyboard_hide",
-                phase: "will_hide_ignored_during_initial_focus_acquisition",
-                source: "keyboard_notification",
-                fields: [
-                    "keyboard_hide_prevented": .bool(true),
-                    "keyboard_dismiss_prevented": .bool(true),
-                    "keyboard_preservation_reason": .string("initial_focus_request_remains_authoritative"),
-                    "dismiss_prevention_reason": .string("initial_focus_request_remains_authoritative"),
-                    "focus_rearm_suppressed": .bool(true),
-                    "keyboard_was_visible_during_text_editing": .bool(keyboardWasVisibleDuringTextEditingSession)
-                ],
-                flush: true
-            )
-            return
-        }
-        let focusedHideTreatedAsExplicit =
-            hasEditingSession
-            && hasFocusedTextInput
-            && !isHardwareKeyboardActive
-            && !textInputNavigationController.isKeyboardNavigationInteractionActive
-            && !hasPendingSubtitleEditorTransfer
-            && !isBlockingFocusAcquisition
-            && !preservesKeyboardForNavigationHide
-        let shouldQueueExplicitKeyboardHide =
-            hasEditingSession
-            && !shouldDismissEditing
-            && !focusedHideTreatedAsExplicit
-            && !textInputNavigationController.isKeyboardNavigationInteractionActive
-            && hasFocusPreservationBlocker
-            && !preservesKeyboardForNavigationHide
-        let keyboardHeightBeforeDecision = keyboardHeight
-        keyboardHideBeganWithActiveTextInput = hasEditingSession
-            && !hasFocusedTextInput
-            && !textInputNavigationController.isKeyboardNavigationInteractionActive
-            && !hasPendingSubtitleEditorTransfer
-            && textInputNavigationController.keyboardRetentionInputSegmentID == nil
-            && !isBlockingFocusAcquisition
-            && !textInputNavigationController.isKeyboardRetentionActive
-        let preservedKeyboardHeight = max(keyboardHeight, KeyboardNavigationOverlayPolicy.simulatedKeyboardHeight)
-        keyboardHeight = preservesKeyboardForNavigationHide ? preservedKeyboardHeight : 0
-        if shouldQueueExplicitKeyboardHide {
-            keyboardHideBeganWithActiveTextInput = true
-            keyboardWasVisibleDuringTextEditingSession = false
-            textInputNavigationController.beginExplicitKeyboardHideRequest(
-                for: currentEditingSegmentID
-            )
-            cancelDeferredSubtitleEditTextFocusForExplicitKeyboardHide()
-            logEditorInteractionTrace(
-                action: "keyboard_hide",
-                phase: "explicit_keyboard_hide_queued",
-                source: "keyboard_notification",
-                fields: [
-                    "has_editing_session": .bool(hasEditingSession),
-                    "has_focused_text_input": .bool(hasFocusedTextInput),
-                    "keyboard_hide_request_context": .string(keyboardHideRequestContext),
-                    "cursor_visibility_context": .string(keyboardHideRequestContext),
-                    "visible_text_input_available": .bool(visibleTextInputAvailable),
-                    "editing_session_target_id": .string(editingSessionTargetID?.uuidString ?? ""),
-                    "active_text_input_segment_id": .string(
-                        textInputNavigationController.activeSegmentID?.uuidString ?? ""
-                    ),
-                    "timeline_viewport_offset_x": .double(Double(timelineViewportState.contentOffsetX)),
-                    "keyboard_height_before_hide_decision": .double(Double(keyboardHeightBeforeDecision)),
-                    "keyboard_height_after_hide_decision": .double(Double(keyboardHeight)),
-                    "hardware_keyboard_present": .bool(isHardwareKeyboardActive),
-                    "has_focus_preservation_blocker": .bool(hasFocusPreservationBlocker),
-                    "has_pending_explicit_keyboard_hide": .bool(hasPendingExplicitKeyboardHide),
-                    "blocking_focus_acquisition_for_keyboard_hide": .bool(isBlockingFocusAcquisition),
-                    "boundary_drag_keyboard_preservation_active": .bool(
-                        isBoundaryDragKeyboardPreservationActive
-                    ),
-                    "is_boundary_drag_active": .bool(isBoundaryDragKeyboardPreservationActive),
-                    // ipad-boundary-jump-rapid-keyboard-loss diagnostics: shows
-                    // whether the << / >> grace window was active when this hide was
-                    // queued (false here means the grace had already expired before
-                    // the OS delivered the will-hide -> candidate to widen the grace).
-                    "has_recent_boundary_jump_preservation": .bool(hasRecentBoundaryJumpPreservation),
-                    "keyboard_preservation_reason": .string(
-                        isBoundaryDragKeyboardPreservationActive ? "boundary_drag_active" : ""
-                    ),
-                    "dismiss_prevention_reason": .string(
-                        isBoundaryDragKeyboardPreservationActive ? "boundary_drag_active" : ""
-                    ),
-                    "keyboard_hide_prevented": .bool(true),
-                    "keyboard_dismiss_prevented": .bool(true),
-                    "settled_focus_segment_for_keyboard_hide": .bool(
-                        textInputNavigationController.isSettledFocusedSegmentForKeyboardHide
-                    ),
-                    "has_pending_subtitle_editor_transfer": .bool(hasPendingSubtitleEditorTransfer),
-                    "has_keyboard_retention_blocker": .bool(textInputNavigationController.isKeyboardRetentionActive),
-                    "keyboard_hide_decision_reason": .string("queue_explicit_hide")
-                ],
-                flush: true
-            )
-            return
-        }
-        if shouldDismissEditing || focusedHideTreatedAsExplicit {
-            textInputNavigationController.beginExplicitKeyboardHideRequest(
-                for: currentEditingSegmentID
-            )
-            cancelDeferredSubtitleEditTextFocusForExplicitKeyboardHide()
-            keyboardWasVisibleDuringTextEditingSession = false
-        }
-        logEditorInteractionTrace(
-            action: "keyboard_hide",
-            phase: shouldDismissEditing || focusedHideTreatedAsExplicit
-                ? "will_hide_dismiss_editing"
-                : "will_hide_preserved",
-            source: "keyboard_notification",
-            fields: [
-                "has_editing_session": .bool(hasEditingSession),
-                "has_focused_text_input": .bool(hasFocusedTextInput),
-                "keyboard_hide_request_context": .string(keyboardHideRequestContext),
-                "cursor_visibility_context": .string(keyboardHideRequestContext),
-                "visible_text_input_available": .bool(visibleTextInputAvailable),
-                "editing_session_target_id": .string(editingSessionTargetID?.uuidString ?? ""),
-                "active_text_input_segment_id": .string(
-                    textInputNavigationController.activeSegmentID?.uuidString ?? ""
-                ),
-                "timeline_viewport_offset_x": .double(Double(timelineViewportState.contentOffsetX)),
-                "keyboard_height_before_hide_decision": .double(Double(keyboardHeightBeforeDecision)),
-                "keyboard_height_after_hide_decision": .double(Double(keyboardHeight)),
-                "keyboard_hide_began_with_active_text_input": .bool(keyboardHideBeganWithActiveTextInput),
-                "should_dismiss_editing": .bool(shouldDismissEditing || focusedHideTreatedAsExplicit),
-                "focused_hide_treated_as_explicit": .bool(focusedHideTreatedAsExplicit),
-                "hardware_keyboard_present": .bool(isHardwareKeyboardActive),
-                "has_focus_preservation_blocker": .bool(hasFocusPreservationBlocker),
-                "has_pending_explicit_keyboard_hide": .bool(hasPendingExplicitKeyboardHide),
-                "has_pending_subtitle_editor_transfer": .bool(hasPendingSubtitleEditorTransfer),
-                "blocking_focus_acquisition_for_keyboard_hide": .bool(isBlockingFocusAcquisition),
-                "boundary_drag_keyboard_preservation_active": .bool(
-                    isBoundaryDragKeyboardPreservationActive
-                ),
-                "is_boundary_drag_active": .bool(isBoundaryDragKeyboardPreservationActive),
-                "boundary_drag_keyboard_preservation_id": .string(
-                    textInputNavigationController.boundaryDragKeyboardPreservationSegmentID?.uuidString ?? ""
-                ),
-                "keyboard_preservation_reason": .string(
-                    isBoundaryDragKeyboardPreservationActive ? "boundary_drag_active" : (
-                        preservesKeyboardForNavigationHide ? "navigation_focus" : ""
-                    )
-                ),
-                "dismiss_prevention_reason": .string(
-                    isBoundaryDragKeyboardPreservationActive ? "boundary_drag_active" : (
-                        preservesKeyboardForNavigationHide ? "navigation_focus" : ""
-                    )
-                ),
-                "keyboard_hide_prevented": .bool(!(shouldDismissEditing || focusedHideTreatedAsExplicit)),
-                "keyboard_dismiss_prevented": .bool(!(shouldDismissEditing || focusedHideTreatedAsExplicit)),
-                "recent_keyboard_preserving_touch": .bool(hasRecentKeyboardPreservingTouch),
-                "preserves_keyboard_for_navigation_hide": .bool(preservesKeyboardForNavigationHide),
-                "settled_focus_segment_for_keyboard_hide": .bool(
-                    textInputNavigationController.isSettledFocusedSegmentForKeyboardHide
-                ),
-                "keyboard_hide_decision_reason": .string(
-                    shouldDismissEditing ? "policy_dismiss" : (
-                        focusedHideTreatedAsExplicit ? "focused_hide_explicit" : (
-                            preservesKeyboardForNavigationHide ? "navigation_focus_preserved" : "preserved"
-                        )
-                    )
-                )
-            ],
-            flush: true
-        )
-        guard shouldDismissEditing || focusedHideTreatedAsExplicit else {
-            return
-        }
-        commitAndExitSubtitleEditing(
-            source: "software_keyboard_hide",
-            keepsSoftwareKeyboardOverride: false
         )
     }
 
@@ -1843,183 +1468,44 @@ struct EditorCanvasView: View {
 
     private func finalizeKeyboardDismissIfNeeded() {
         let _ = logKeyboardLifecycleFunction()
-        defer {
-            keyboardHideBeganWithActiveTextInput = false
-            keyboardWasVisibleDuringTextEditingSession = false
-        }
-        guard !suppressKeyboardHideForEscapeIfNeeded() else {
-            return
-        }
-        if dismissEmptyTimelineEditingOnKeyboardHideIfNeeded(
-            source: "keyboard_did_hide",
-            notificationHeight: nil
-        ) {
-            return
-        }
-        if dismissGapEditingOnKeyboardHideIfNeeded(
-            source: "keyboard_did_hide",
-            notificationHeight: nil
-        ) {
-            return
-        }
-        if textInputNavigationController.hasPendingExplicitKeyboardHide,
-           editingSubtitleEditorID != nil || editingTimelineSubtitleID != nil,
-           !textInputNavigationController.isKeyboardNavigationInteractionActive {
-            textInputNavigationController.consumeExplicitKeyboardHideIfReady(
-                focusedSegmentID: editingTimelineSubtitleID ?? editingSubtitleEditorID
+        let hadEditingSession = editorMode.activeEditingSession != nil
+        let hadResidualResponderState =
+            !hadEditingSession
+            && (
+                textInputNavigationController.activeSegmentID != nil
+                || textInputNavigationController.hasAnyActiveTextInputRegistration
+                || textInputNavigationController.isKeyboardRetentionActive
             )
-            cancelDeferredSubtitleEditTextFocusForExplicitKeyboardHide()
-            logEditorInteractionTrace(
-                action: "keyboard_hide",
-                phase: "explicit_keyboard_hide_consumed_after_transition",
-                source: "keyboard_notification",
-                fields: [
-                    "keyboard_hide_began_with_active_text_input": .bool(keyboardHideBeganWithActiveTextInput),
-                    "keyboard_was_visible_during_text_editing": .bool(keyboardWasVisibleDuringTextEditingSession),
-                    "has_pending_explicit_keyboard_hide": .bool(
-                        textInputNavigationController.hasPendingExplicitKeyboardHide
-                    ),
-                    "keyboard_navigation_interaction_active": .bool(
-                        textInputNavigationController.isKeyboardNavigationInteractionActive
-                    ),
-                    "blocking_focus_acquisition_for_keyboard_hide": .bool(
-                        textInputNavigationController.isBlockingFocusAcquisitionForKeyboardHide
-                    ),
-                    "boundary_drag_keyboard_preservation_active": .bool(
-                        textInputNavigationController.isBoundaryDragKeyboardPreservationActive
-                    ),
-                    "is_boundary_drag_active": .bool(
-                        textInputNavigationController.isBoundaryDragKeyboardPreservationActive
-                    ),
-                    "keyboard_preservation_reason": .string(
-                        textInputNavigationController.isBoundaryDragKeyboardPreservationActive
-                            ? "boundary_drag_active"
-                            : ""
-                    ),
-                    "dismiss_prevention_reason": .string(
-                        textInputNavigationController.isBoundaryDragKeyboardPreservationActive
-                            ? "boundary_drag_active"
-                            : ""
-                    )
-                ],
-                flush: true
-            )
-            commitAndExitSubtitleEditing(
-                source: "software_keyboard_did_hide",
-                keepsSoftwareKeyboardOverride: false
-            )
-            return
-        }
-        let hasEditingSessionAtDidHide =
-            editorMode.activeEditingSession != nil
-            || editingSubtitleEditorID != nil
-            || editingTimelineSubtitleID != nil
-        let activeTextInputSegmentIDAtDidHide =
-            textInputNavigationController.activeSegmentID
-        if KeyboardNavigationOverlayPolicy
-            .shouldFinalizeKeyboardHideWithoutEditingTarget(
-                hasEditingSession: hasEditingSessionAtDidHide,
-                activeTextInputSegmentID: activeTextInputSegmentIDAtDidHide
-            )
-        {
+
+        keyboardHeight = 0
+        keyboardHideBeganWithActiveTextInput = false
+        keyboardWasVisibleDuringTextEditingSession = false
+
+        // A completed hide may release responder debris only after the canonical
+        // editing session is already gone. This cleanup observes normal mode; it
+        // does not classify why the keyboard hid or publish a mode transition.
+        if hadResidualResponderState {
             textInputNavigationController.clear(
                 preservingExplicitKeyboardHide:
                     textInputNavigationController
                         .isExplicitKeyboardHideSuppressionActive
             )
-            keyboardHeight = 0
-            keyboardHideBeganWithActiveTextInput = false
-            keyboardWasVisibleDuringTextEditingSession = false
-            logEditorInteractionTrace(
-                action: "keyboard_hide",
-                phase: "did_hide_finalized_without_editing_target",
-                source: "keyboard_notification",
-                fields: [
-                    "has_editing_session": .bool(hasEditingSessionAtDidHide),
-                    "active_text_input_segment_id": .string(
-                        activeTextInputSegmentIDAtDidHide?.uuidString ?? ""
-                    )
-                ],
-                flush: true
-            )
-            return
         }
 
-        let shouldFinalize = KeyboardNavigationOverlayPolicy.shouldFinalizeEditingOnSoftwareKeyboardDidHide(
-            isHardwareKeyboardActive: isHardwareKeyboardActiveForInputRouting,
-            isKeyboardRetentionActive: textInputNavigationController.isKeyboardRetentionActive,
-            isKeyboardPersistenceLocked: keepsKeyboardLockedDuringTextEditing,
-            hasPendingSubtitleEditorTransfer: textInputNavigationController.pendingSubtitleEditorTransferTargetID != nil,
-            isBlockingFocusAcquisitionForKeyboardHide: textInputNavigationController.isBlockingFocusAcquisitionForKeyboardHide,
-            hasPendingExplicitKeyboardHide: textInputNavigationController.isExplicitKeyboardHideSuppressionActive,
-            hasActiveTextInputRegistration: textInputNavigationController.hasAnyActiveTextInputRegistration,
-            keyboardHideBeganWithActiveTextInput: keyboardHideBeganWithActiveTextInput,
-            keyboardWasVisibleDuringTextEditingSession: keyboardWasVisibleDuringTextEditingSession,
-            hasEditingSession: hasEditingSessionAtDidHide,
-            editingSubtitleEditorID: editingSubtitleEditorID,
-            editingTimelineSubtitleID: editingTimelineSubtitleID
-        )
         logEditorInteractionTrace(
             action: "keyboard_hide",
-            phase: shouldFinalize ? "did_hide_finalize_editing" : "did_hide_preserved",
+            phase: "did_hide_notification_observed",
             source: "keyboard_notification",
             fields: [
-                "keyboard_hide_began_with_active_text_input": .bool(keyboardHideBeganWithActiveTextInput),
-                "keyboard_was_visible_during_text_editing": .bool(keyboardWasVisibleDuringTextEditingSession),
-                "should_finalize_editing": .bool(shouldFinalize),
-                "hardware_keyboard_present": .bool(isHardwareKeyboardActiveForInputRouting),
-                "has_pending_explicit_keyboard_hide": .bool(
-                    textInputNavigationController.isExplicitKeyboardHideSuppressionActive
-                ),
-                "has_pending_subtitle_editor_transfer": .bool(
-                    textInputNavigationController.pendingSubtitleEditorTransferTargetID != nil
-                ),
-                "blocking_focus_acquisition_for_keyboard_hide": .bool(
-                    textInputNavigationController.isBlockingFocusAcquisitionForKeyboardHide
-                ),
-                "boundary_drag_keyboard_preservation_active": .bool(
-                    textInputNavigationController.isBoundaryDragKeyboardPreservationActive
-                ),
-                "is_boundary_drag_active": .bool(
-                    textInputNavigationController.isBoundaryDragKeyboardPreservationActive
-                ),
-                "boundary_drag_keyboard_preservation_id": .string(
-                    textInputNavigationController.boundaryDragKeyboardPreservationSegmentID?.uuidString ?? ""
-                ),
-                "keyboard_preservation_reason": .string(
-                    textInputNavigationController.isBoundaryDragKeyboardPreservationActive
-                        ? "boundary_drag_active"
-                        : ""
-                ),
-                "dismiss_prevention_reason": .string(
-                    textInputNavigationController.isBoundaryDragKeyboardPreservationActive
-                        ? "boundary_drag_active"
-                        : ""
-                ),
-                "keyboard_hide_prevented": .bool(!shouldFinalize),
-                "keyboard_dismiss_prevented": .bool(!shouldFinalize),
-                "keyboard_retention_active": .bool(textInputNavigationController.isKeyboardRetentionActive),
-                "has_active_text_input_registration": .bool(
-                    textInputNavigationController.hasAnyActiveTextInputRegistration
-                ),
-                "has_editing_session": .bool(
-                    editingSubtitleEditorID != nil || editingTimelineSubtitleID != nil
-                ),
-                "editing_session_surface": .string(
-                    editorMode.activeEditingSession.map { "\($0.surface)" } ?? ""
-                ),
-                "keyboard_finalize_decision_reason": .string(
-                    shouldFinalize ? "policy_finalize" : "policy_preserve"
+                "keyboard_height_after_notification": .double(Double(keyboardHeight)),
+                "had_editing_session": .bool(hadEditingSession),
+                "terminal_exit": .bool(false),
+                "hide_intent_inferred": .bool(false),
+                "residual_responder_state_released": .bool(
+                    hadResidualResponderState
                 )
             ],
             flush: true
-        )
-        guard shouldFinalize else {
-            return
-        }
-        commitAndExitSubtitleEditing(
-            source: "software_keyboard_did_hide",
-            keepsSoftwareKeyboardOverride: false
         )
     }
 
@@ -2058,7 +1544,8 @@ struct EditorCanvasView: View {
                     syncPlayback: false,
                     recenterSelection: true,
                     immediateFocus: true,
-                    centersEditorRow: true
+                    centersEditorRow: true,
+                    admission: .entry(.pencil)
                 )
             }
             let inspectionDelay = alreadyEditingTarget ? 0.15 : 0.75

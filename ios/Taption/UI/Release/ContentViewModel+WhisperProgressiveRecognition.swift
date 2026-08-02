@@ -1074,14 +1074,17 @@ extension ContentViewModel {
 
     func whisperRecognitionResourceGovernorState() -> WhisperRecognitionResourceGovernorState {
         let editActive = timelineDragSession != nil || whisperProgressiveInteractiveEditIsActive()
+        let adaptiveGovernor = AdaptiveResourceGovernor.shared
+        let effectiveSignals = adaptiveGovernor.currentEffectiveSignals
         return WhisperRecognitionResourceGovernorState(
             playbackActive: isPlaying || playbackController.isPlaying,
             editActive: editActive,
-            memoryPressureStage: PlaybackResourceSampler.memoryOnlySample().pressureStage,
+            interactionActive: BackgroundAnalysisInteractionGate.shared.isInteractionActive,
+            thermalState: effectiveSignals.thermalState,
+            lowPowerModeEnabled: effectiveSignals.lowPowerModeEnabled,
+            memoryPressureStage: effectiveSignals.memoryPressureStage,
             prefersMaximumPerformance: whisperUserRecognitionTask != nil
                 && cutBoundaryDetectionTask != nil
-                && ProcessInfo.processInfo.thermalState != .serious
-                && ProcessInfo.processInfo.thermalState != .critical
         )
     }
 

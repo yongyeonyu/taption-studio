@@ -8,6 +8,15 @@ struct EditorSynchronizedTextState: Equatable {
     let selectedRange: NSRange
 }
 
+/// One-shot proof created synchronously at the UIKit responder boundary when
+/// the software-keyboard Hide control is classified as a user action.
+/// Delivery may happen after a SwiftUI remount; consumers must not reclassify
+/// the responder state after this token has been issued.
+nonisolated struct SoftwareKeyboardHideIntentToken: Equatable, Sendable {
+    let id: UUID
+    let source: String
+}
+
 @MainActor
 final class EditorTextSynchronizationStore: ObservableObject {
     @Published private(set) var state: EditorSynchronizedTextState?
@@ -128,6 +137,23 @@ final class EditorTextInputNavigationController: ObservableObject {
     private(set) var activeMode: KeyboardNavigationOverlayMode?
     private(set) var activeSegmentID: UUID?
     private(set) var pendingSubtitleEditorTransferTargetID: UUID?
+    /// Synchronous ownership token for an app-initiated UITextView responder
+    /// replacement. SwiftUI can remount the same subtitle editor while the
+    /// keyboard-driven landscape layout settles; UIKit then asks the outgoing
+    /// view to resign inside the incoming view's `becomeFirstResponder()` call.
+    /// That resign is an internal handoff, never the software-keyboard hide key.
+    private(set) var textViewFocusHandoffTargetID: UUID?
+    /// One-shot proof that a live responder synchronously classified a resign
+    /// as the software-keyboard Hide action. The UITextView delivers its
+    /// callback on the next main-actor turn, when a SwiftUI remount may already
+    /// have replaced the registered responder or armed a transfer shield. That
+    /// later state must not revoke user intent that was valid at the responder
+    /// boundary.
+    private var classifiedResponderKeyboardHideIntent:
+        SoftwareKeyboardHideIntentToken?
+    var hasClassifiedResponderKeyboardHideIntent: Bool {
+        classifiedResponderKeyboardHideIntent != nil
+    }
     private(set) var keyboardNavigationInteractionSourceID: UUID?
     private(set) var keyboardNavigationResignShieldSegmentID: UUID?
     private(set) var keyboardRetentionInputSegmentID: UUID?
@@ -172,27 +198,22 @@ final class EditorTextInputNavigationController: ObservableObject {
     }
     /// Owner 668: "숨김버튼 눌러도 다시 나온다" / "숨김버튼으로 키보드가 숨겨지지 않음".
     ///
-    /// The owner contract keeps the editing session ALIVE across an explicit
-    /// hide — the session, its caret target, and "tap a row and the caret moves
-    /// there" all survive. Every existing suppression that stops something
+    /// A responder-confirmed Hide now ends the canonical editing session. The
+    /// responder teardown still spans several UIKit/SwiftUI callbacks, though,
+    /// and every short-lived suppression that stops a remounted view from
     /// re-summoning the keyboard is on a CLOCK: the request expires after
     /// `explicitKeyboardHideIntentLifetime` (2s), the latch after
     /// `explicitKeyboardHideLatchLifetime` (5s). The editing session has no
-    /// clock. So the moment those expire the app is back in "a live editing
-    /// session, therefore the keyboard belongs on screen", and the next
-    /// responder claim — `activateKeyboardRetention`, a rebuilt text view's
-    /// `becomeFirstResponder`, `preserveKeyboardForLockedEditingIfNeeded` —
-    /// puts it back up.
+    /// clock. A delayed teardown or remount can outlive both clocks and make a
+    /// stale responder claim before normal-mode cleanup has fully settled.
     ///
     /// Build 668 (`33d1b25ec`) made that reachable with NO user action: the
     /// layout mode now derives from keyboard height, so the hide itself swaps
     /// the whole editor view branch, SwiftUI rebuilds the focused text view,
-    /// and the rebuilt view re-acquires first responder. The same re-acquisition
-    /// is what makes `isUserInitiatedKeyboardHide` false on the next press,
-    /// which is why the hide key then looks dead.
+    /// and the rebuilt view re-acquires first responder.
     ///
-    /// This intent records the opposite fact and has no clock: *this editing
-    /// session does not ask for the software keyboard*. It is NOT the
+    /// This intent records the opposite fact and has no clock: *the exiting
+    /// editing lifetime no longer asks for the software keyboard*. It is NOT the
     /// clock-less-blocker anti-pattern, because it gates only UNSOLICITED
     /// raises and every clearer is a user-initiated edit request that this
     /// flag does not gate — `resumeTextEditingAfterExplicitKeyboardHide()`
@@ -299,7 +320,7 @@ final class EditorTextInputNavigationController: ObservableObject {
     var onMoveUp: (() -> Void)?
     var onMoveDown: (() -> Void)?
     var onKeyboardRetentionTextInput: ((UUID, String) -> Void)?
-    var onSoftwareKeyboardDismissRequested: ((String) -> Void)?
+    var onSoftwareKeyboardDismissRequested: ((SoftwareKeyboardHideIntentToken) -> Void)?
 
     func register(
         textView: SubtitleMultilineUITextView,
@@ -652,17 +673,69 @@ final class EditorTextInputNavigationController: ObservableObject {
         onMoveDown = nil
         onKeyboardRetentionTextInput = nil
         onSoftwareKeyboardDismissRequested = nil
+        classifiedResponderKeyboardHideIntent = nil
+    }
+
+    /// Runs synchronously inside the responder's `resignFirstResponder()`
+    /// override, before that override decides whether to queue a Hide callback.
+    /// Internal focus handoffs are rejected here and therefore queue nothing.
+    /// A successful classification creates a durable, one-shot intent for the
+    /// callback that arrives on the next main-actor turn.
+    func classifySoftwareKeyboardDismissFromResponder(source: String) -> Bool {
+        let _ = logKeyboardLifecycleFunction()
+        guard shouldClassifyBlockedResignAsUserKeyboardDismiss else {
+            logLifecycle(
+                phase: "software_keyboard_dismiss_classification_rejected_internal_handoff",
+                fields: ["source": .string(source)],
+                flush: true
+            )
+            return false
+        }
+
+        if classifiedResponderKeyboardHideIntent == nil {
+            classifiedResponderKeyboardHideIntent = .init(
+                id: UUID(),
+                source: source
+            )
+        }
+        markExplicitKeyboardHideRequestOrigin(source: source)
+        logLifecycle(
+            phase: "software_keyboard_dismiss_intent_classified",
+            fields: [
+                "source": .string(source),
+                "intent_id": .string(
+                    classifiedResponderKeyboardHideIntent?.id.uuidString ?? ""
+                )
+            ],
+            flush: true
+        )
+        return true
     }
 
     func requestSoftwareKeyboardDismissFromResponder(source: String) {
         let _ = logKeyboardLifecycleFunction()
-        markExplicitKeyboardHideRequestOrigin(source: source)
+        // Do not re-read responder ownership or focus-transfer shields here.
+        // A remount may legitimately change both after the synchronous Hide
+        // classification but before this queued callback runs.
+        guard let intent = classifiedResponderKeyboardHideIntent else {
+            logLifecycle(
+                phase: "software_keyboard_dismiss_ignored_without_classified_intent",
+                fields: ["source": .string(source)],
+                flush: true
+            )
+            return
+        }
+        classifiedResponderKeyboardHideIntent = nil
         logLifecycle(
             phase: "software_keyboard_dismiss_requested_from_responder",
-            fields: ["source": .string(source)],
+            fields: [
+                "source": .string(intent.source),
+                "callback_source": .string(source),
+                "intent_id": .string(intent.id.uuidString)
+            ],
             flush: true
         )
-        onSoftwareKeyboardDismissRequested?(source)
+        onSoftwareKeyboardDismissRequested?(intent)
     }
 
     /// B-6 measurement. Stamp the moment the user's hide press reached the app
@@ -1268,13 +1341,29 @@ final class EditorTextInputNavigationController: ObservableObject {
     /// keyboard, explicit hide is the only path that must tear it down.
     private var isPerformingExplicitKeyboardHideResign = false
 
+    /// Runs the one UIKit responder transaction that replaces a subtitle text
+    /// view. The token is deliberately scoped to the synchronous
+    /// `becomeFirstResponder()` call, so it cannot strand a keyboard-preserving
+    /// latch or suppress a later, genuine hide-key request.
+    @discardableResult
+    func performTextViewFocusHandoff(
+        to segmentID: UUID,
+        _ claimFocus: () -> Bool
+    ) -> Bool {
+        let previousTargetID = textViewFocusHandoffTargetID
+        textViewFocusHandoffTargetID = segmentID
+        defer { textViewFocusHandoffTargetID = previousTargetID }
+        return claimFocus()
+    }
+
     func shouldBlockKeyboardResignDuringNavigation(
         for segmentID: UUID,
         keepsPersistentSoftwareKeyboardSession: Bool = false
     ) -> Bool {
         let _ = logKeyboardLifecycleFunction()
         guard !isPerformingEditExitRetentionClaim,
-              !isPerformingExplicitKeyboardHideResign else {
+              !isPerformingExplicitKeyboardHideResign,
+              textViewFocusHandoffTargetID == nil else {
             return false
         }
         if keepsPersistentSoftwareKeyboardSession {
@@ -1300,7 +1389,8 @@ final class EditorTextInputNavigationController: ObservableObject {
     /// settled shield cannot make the user wait out a two-second clock before
     /// the hide key is even recognised. The other two terms are unchanged.
     var shouldClassifyBlockedResignAsUserKeyboardDismiss: Bool {
-        !isKeyboardNavigationInteractionActive
+        textViewFocusHandoffTargetID == nil
+            && !isKeyboardNavigationInteractionActive
             && pendingSubtitleEditorTransferTargetID == nil
             && !isBlockingFocusAcquisitionForUserKeyboardHideClassification
     }
@@ -1757,6 +1847,7 @@ final class EditorTextInputNavigationController: ObservableObject {
     func shouldIgnoreFocusLossDuringSubtitleEditorAcquisition(for segmentID: UUID) -> Bool {
         let _ = logKeyboardLifecycleFunction()
         return focusAcquisitionShieldSegmentID == segmentID
+            || textViewFocusHandoffTargetID == segmentID
     }
 
     func isFastNavigationFocusTarget(_ segmentID: UUID) -> Bool {
@@ -2157,7 +2248,8 @@ final class EditorTextInputNavigationController: ObservableObject {
               keyboardRetentionTextField.isFirstResponder else {
             return
         }
-        let resigned = keyboardRetentionTextField.resignFirstResponder()
+        let resigned = keyboardRetentionTextField
+            .resignFirstResponderForControllerTransition()
         logLifecycle(
             phase: "keyboard_retention_deactivated",
             fields: ["resign_first_responder_result": .bool(resigned)],

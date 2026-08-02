@@ -1139,7 +1139,45 @@ enum PlaybackShuttleGuidePlacement {
     }
 
     var verticalOffset: CGFloat {
-        self == .above ? -28 : 28
+        PlaybackShuttleGuideLayoutPolicy.verticalOffset(
+            isAbove: self == .above
+        )
+    }
+}
+
+/// Pure geometry shared by the transport chrome and its shuttle guide.
+///
+/// The guide is an overlay, so it does not participate in the transport's
+/// intrinsic measurement. Deriving its width from the same button count,
+/// button size, spacing and chrome padding keeps both edges exact at every
+/// compact/full-size call site. Its offset clears the complete guide height
+/// plus a visible margin, making overlap impossible above or below.
+nonisolated enum PlaybackShuttleGuideLayoutPolicy {
+    static let transportButtonCount = 9
+    static let transportHorizontalPadding = TaptionDesignMetrics.compactSpacing
+    static let guideHeight: CGFloat = 38
+    static let guideHorizontalInset: CGFloat = 16
+    static let nonOverlapMargin: CGFloat = 6
+
+    static func transportIntrinsicWidth(
+        buttonSize: CGFloat,
+        buttonSpacing: CGFloat
+    ) -> CGFloat {
+        CGFloat(transportButtonCount) * buttonSize
+            + CGFloat(transportButtonCount - 1) * buttonSpacing
+            + transportHorizontalPadding * 2
+    }
+
+    static func verticalOffset(isAbove: Bool) -> CGFloat {
+        let distance = guideHeight + nonOverlapMargin
+        return isAbove ? -distance : distance
+    }
+
+    static func tickX(index: Int, tickCount: Int, guideWidth: CGFloat) -> CGFloat {
+        guard tickCount > 1 else { return guideWidth / 2 }
+        let usableWidth = max(0, guideWidth - guideHorizontalInset * 2)
+        return guideHorizontalInset
+            + CGFloat(index) * usableWidth / CGFloat(tickCount - 1)
     }
 }
 
@@ -1147,24 +1185,34 @@ enum PlaybackShuttleGuidePlacement {
 /// shuttle detents. It observes the step-only publication channel, so it never
 /// joins the display-link/frame-advance path.
 private struct PlaybackShuttleSpeedGuideView: View {
+    let width: CGFloat
     @ObservedObject private var knobModeStore = TimelinePlayheadKnobModeStore.shared
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
-
-    private let tickSpacing: CGFloat = 27
 
     var body: some View {
         if knobModeStore.isShuttling {
             let activeMagnitude = abs(knobModeStore.shuttleRate)
+            let rates = TrackpadShuttleGesturePolicy.speedSteps
+            let axisY = PlaybackShuttleGuideLayoutPolicy.guideHeight / 2
             ZStack {
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
                     .fill(editorInterfaceSettings.palette.controlIslandBackground.opacity(0.92))
 
                 Path { path in
-                    let axisY: CGFloat = 19
-                    path.move(to: CGPoint(x: 16, y: axisY))
+                    let startX = PlaybackShuttleGuideLayoutPolicy.tickX(
+                        index: 0,
+                        tickCount: rates.count,
+                        guideWidth: width
+                    )
+                    let endX = PlaybackShuttleGuideLayoutPolicy.tickX(
+                        index: rates.count - 1,
+                        tickCount: rates.count,
+                        guideWidth: width
+                    )
+                    path.move(to: CGPoint(x: startX, y: axisY))
                     path.addLine(
                         to: CGPoint(
-                            x: 16 + CGFloat(TrackpadShuttleGesturePolicy.speedSteps.count - 1) * tickSpacing,
+                            x: endX,
                             y: axisY
                         )
                     )
@@ -1174,9 +1222,13 @@ private struct PlaybackShuttleSpeedGuideView: View {
                     lineWidth: 1
                 )
 
-                ForEach(Array(TrackpadShuttleGesturePolicy.speedSteps.enumerated()), id: \.offset) { index, rate in
+                ForEach(Array(rates.enumerated()), id: \.offset) { index, rate in
                     let isActive = abs(activeMagnitude - rate) < 0.001
-                    let x = 16 + CGFloat(index) * tickSpacing
+                    let x = PlaybackShuttleGuideLayoutPolicy.tickX(
+                        index: index,
+                        tickCount: rates.count,
+                        guideWidth: width
+                    )
                     let labelY: CGFloat = index.isMultiple(of: 2) ? 6 : 32
                     let color = isActive
                         ? editorInterfaceSettings.palette.accentPrimary
@@ -1185,7 +1237,7 @@ private struct PlaybackShuttleSpeedGuideView: View {
                     Rectangle()
                         .fill(color)
                         .frame(width: isActive ? 2 : 1, height: isActive ? 12 : 8)
-                        .position(x: x, y: 19)
+                        .position(x: x, y: axisY)
 
                     Text(Self.label(for: rate))
                         .font(.system(size: 9, weight: .semibold, design: .monospaced))
@@ -1195,8 +1247,8 @@ private struct PlaybackShuttleSpeedGuideView: View {
                 }
             }
             .frame(
-                width: 32 + CGFloat(TrackpadShuttleGesturePolicy.speedSteps.count - 1) * tickSpacing,
-                height: 38
+                width: width,
+                height: PlaybackShuttleGuideLayoutPolicy.guideHeight
             )
             .allowsHitTesting(false)
             .accessibilityElement(children: .ignore)
@@ -1428,10 +1480,10 @@ struct FooterVideoTransportControlsView: View {
     var onSlice: () -> Void = {}
     var isSliceEnabled: Bool = false
     var onToggleSliceTarget: (() -> Void)? = nil
-    /// Owner (07-18, KEYBOARD_INPUT_SCENES.md): the pencil button is the ONLY
-    /// editing entry (with hardware F2) — tap to edit the playhead segment,
-    /// tap again to commit and exit. Owner 2026-07-25: the pencil sits
-    /// immediately right of the play button in every mode.
+    /// Owner (08-02, KEYBOARD_INPUT_SCENES.md): the pencil is the only
+    /// bidirectional edit control — tap to edit the playhead segment, tap again
+    /// to commit and exit. Hardware F2 is entry-only. Owner 2026-07-25: the
+    /// pencil sits immediately right of the play button in every mode.
     var isEditActionEnabled: Bool = false
     var isEditModeActive: Bool = false
     var onToggleEditMode: (() -> Void)? = nil
@@ -1461,6 +1513,17 @@ struct FooterVideoTransportControlsView: View {
         repositionPlan != nil && repositionController.isActive(.playbackWidget)
     }
 
+    private var resolvedButtonSize: CGFloat {
+        size ?? (compact ? 30 : 32)
+    }
+
+    private var transportIntrinsicWidth: CGFloat {
+        PlaybackShuttleGuideLayoutPolicy.transportIntrinsicWidth(
+            buttonSize: resolvedButtonSize,
+            buttonSpacing: buttonSpacing
+        )
+    }
+
     var body: some View {
         HStack(spacing: buttonSpacing) {
             VideoTransportButton(
@@ -1470,7 +1533,7 @@ struct FooterVideoTransportControlsView: View {
                 isEnabled: isVideoLoaded,
                 accentColor: NLEClipStripVisualStyle.selectedClipBoxStroke,
                 showsAccent: true,
-                size: size ?? (compact ? 30 : 32),
+                size: resolvedButtonSize,
                 iconFontSize: iconFontSize,
                 iconScale: 0.62,
                 action: onJumpBackward
@@ -1480,7 +1543,7 @@ struct FooterVideoTransportControlsView: View {
                 symbolName: "chevron.left",
                 accessibilityID: "button.video.prevFrame",
                 isEnabled: isVideoLoaded,
-                size: size ?? (compact ? 30 : 32),
+                size: resolvedButtonSize,
                 iconFontSize: iconFontSize,
                 iconScale: 0.66,
                 longPressAction: onStepBackwardFrame,
@@ -1498,7 +1561,7 @@ struct FooterVideoTransportControlsView: View {
                 // re-renders regardless of which ancestor re-evaluated.
                 showsAccent: true,
                 tintFollowsPlayheadSliceAction: true,
-                size: size ?? (compact ? 30 : 32),
+                size: resolvedButtonSize,
                 iconFontSize: iconFontSize,
                 iconScale: 0.64,
                 longPressToggle: onToggleSliceTarget,
@@ -1513,7 +1576,7 @@ struct FooterVideoTransportControlsView: View {
                     : isEraseSubtitleActionEnabled,
                 showsAccent: true,
                 eraserTarget: eraseTarget,
-                size: size ?? (compact ? 30 : 32),
+                size: resolvedButtonSize,
                 iconFontSize: iconFontSize,
                 iconScale: 0.64,
                 longPressToggle: {
@@ -1539,7 +1602,7 @@ struct FooterVideoTransportControlsView: View {
                     ? editorInterfaceSettings.palette.playbackStopAccent
                     : editorInterfaceSettings.palette.playbackPlayAccent,
                 showsAccent: true,
-                size: size ?? (compact ? 30 : 32),
+                size: resolvedButtonSize,
                 iconFontSize: iconFontSize,
                 iconScale: 0.70,
                 // Owner 07-29: the play button is the ONLY reposition entry.
@@ -1554,9 +1617,10 @@ struct FooterVideoTransportControlsView: View {
                 symbolName: "pencil",
                 accessibilityID: "button.video.editSubtitle",
                 isEnabled: isEditActionEnabled,
-                accentColor: editorInterfaceSettings.palette.accentAlert,
+                accentColor: editorInterfaceSettings.palette.accentPrimary,
                 showsAccent: isEditModeActive,
-                size: size ?? (compact ? 30 : 32),
+                inactiveIconColor: .white,
+                size: resolvedButtonSize,
                 iconFontSize: iconFontSize,
                 iconScale: 0.66,
                 onContactBegan: {
@@ -1593,7 +1657,7 @@ struct FooterVideoTransportControlsView: View {
                     whiteModeEnabled: editorInterfaceSettings.whiteModeEnabled
                 ),
                 showsAccent: false,
-                size: size ?? (compact ? 30 : 32),
+                size: resolvedButtonSize,
                 iconFontSize: iconFontSize,
                 iconScale: 0.72,
                 action: onTabTiming
@@ -1603,7 +1667,7 @@ struct FooterVideoTransportControlsView: View {
                 symbolName: "chevron.right",
                 accessibilityID: "button.video.nextFrame",
                 isEnabled: isVideoLoaded,
-                size: size ?? (compact ? 30 : 32),
+                size: resolvedButtonSize,
                 iconFontSize: iconFontSize,
                 iconScale: 0.66,
                 longPressAction: onStepForwardFrame,
@@ -1616,13 +1680,16 @@ struct FooterVideoTransportControlsView: View {
                 isEnabled: isVideoLoaded,
                 accentColor: NLEClipStripVisualStyle.selectedClipBoxStroke,
                 showsAccent: true,
-                size: size ?? (compact ? 30 : 32),
+                size: resolvedButtonSize,
                 iconFontSize: iconFontSize,
                 iconScale: 0.62,
                 action: onJumpForward
             )
         }
-        .padding(.horizontal, TaptionDesignMetrics.compactSpacing)
+        .padding(
+            .horizontal,
+            PlaybackShuttleGuideLayoutPolicy.transportHorizontalPadding
+        )
         .padding(.vertical, 5)
         .background(
             RoundedRectangle(
@@ -1655,7 +1722,7 @@ struct FooterVideoTransportControlsView: View {
             alignment: shuttleGuidePlacement?.alignment ?? .center
         ) {
             if let shuttleGuidePlacement {
-                PlaybackShuttleSpeedGuideView()
+                PlaybackShuttleSpeedGuideView(width: transportIntrinsicWidth)
                     .offset(y: shuttleGuidePlacement.verticalOffset)
             }
         }
@@ -1872,6 +1939,9 @@ struct VideoTransportButton: View {
     var showsTabTimingIcon = false
     var accentColor: Color? = nil
     var showsAccent = false
+    /// Optional mode-off tint. The subtitle pencil is explicitly white while
+    /// inactive, independent of the light/dark control appearance.
+    var inactiveIconColor: Color? = nil
     /// Resolve the accent from this button's own environment settings
     /// (scissors: playheadSliceAction → blue/yellow) so the tint tracks
     /// settings changes even when an ancestor's body did not re-evaluate.
@@ -2144,6 +2214,11 @@ struct VideoTransportButton: View {
             if longPressToggle != nil {
                 return accentColor.opacity(0.45)
             }
+        }
+        if !showsAccent, let inactiveIconColor {
+            return isEnabled
+                ? inactiveIconColor
+                : inactiveIconColor.opacity(0.38)
         }
         if editorInterfaceSettings.palette.usesLightControlAppearance {
             return isEnabled

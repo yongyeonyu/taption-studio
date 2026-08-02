@@ -106,7 +106,13 @@ struct StyledSubtitleTextView: View {
         if settings.fontFamily == "System" {
             return .system(size: size, weight: weight)
         }
-        return .custom(settings.fontFamily, size: size).weight(weight)
+        return .custom(
+            SubtitleStyleFontCatalog.presentationFontName(
+                for: settings.fontFamily,
+                isBold: settings.isBold
+            ),
+            size: size
+        ).weight(weight)
     }
 
     private func overlayFontSize(for settings: SubtitleStyleSettings) -> CGFloat {

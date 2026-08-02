@@ -14,17 +14,22 @@ extension EditorCanvasView {
 
     func beginTimelineSubtitleTextEditing(_ segmentID: UUID) {
         let _ = logKeyboardLifecycleFunction()
+        let admission: SubtitleEditingAdmission = editorMode.isEditing
+            ? .retarget(.sessionContinuation)
+            : .entry(.textTap)
         beginTimelineSubtitleTextEditing(
             segmentID,
             syncPlayback: false,
-            recenterSelection: false
+            recenterSelection: false,
+            admission: admission
         )
     }
 
     func beginTimelineSubtitleTextEditing(
         _ segmentID: UUID,
         syncPlayback: Bool,
-        recenterSelection: Bool
+        recenterSelection: Bool,
+        admission: SubtitleEditingAdmission = .retarget(.sessionContinuation)
     ) {
         let _ = logKeyboardLifecycleFunction()
         guard allowsSubtitleTimelineEditingAtCurrentZoom else { return }
@@ -35,6 +40,7 @@ extension EditorCanvasView {
             recenterSelection: recenterSelection,
             focusTokenPrefix: "timeline-edit",
             mode: .editingTimeline(segmentID: segmentID),
+            admission: admission,
             onPrepare: {
                 self.handleTimelineUserNavigationStarted(cancelsPendingTextEditingTransfer: false)
             }
@@ -61,10 +67,10 @@ extension EditorCanvasView {
         pendingSubtitleMergeProposal = nil
         pendingSubtitleSelectionAction = nil
         activeSubtitleSelectionMove = nil
-        if keepsKeyboardLockedDuringTextEditing {
+        if editorMode.activeEditingSession != nil {
             preserveKeyboardForLockedEditingIfNeeded()
-        } else {
-            editorMode = .normal(selectedID: selectedSubtitleID)
+        } else if !editorMode.isEditing {
+            editorModeTransitionStore.updateNormalSelection(selectedSubtitleID)
         }
         pendingVideoFrameJumpDraft = nil
     }

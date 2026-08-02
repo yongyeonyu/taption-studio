@@ -4,13 +4,10 @@ import Testing
 
 @testable import Taption
 
-/// Owner directive (2026-07-29) item 2: "계산은 전량, 반영은 차분".
-///
-/// Subtitle geometry moved from an object walk over `[TimelineSnapshot.Segment]`
-/// to one flat-array pass over the whole document. The switch is only allowed if
-/// the produced x/width values are **bit-identical** to the shipped scalar path,
-/// so these tests compare raw `CGFloat` bit patterns — not `==` on rounded
-/// values, and not a tolerance.
+/// Subtitle frame columns are prepared for the complete document, while each
+/// input/display sample projects only its binary-searched visible window. The
+/// produced x/width values must remain **bit-identical** to the scalar path, so
+/// these tests compare raw `CGFloat` bit patterns rather than rounded values.
 struct TimelineSegmentFlatGeometryProjectionTests {
 
     // MARK: - Helpers
@@ -179,13 +176,11 @@ struct TimelineSegmentFlatGeometryProjectionTests {
         }
     }
 
-    // MARK: - 2. Whole-document computation, no window
+    // MARK: - 2. Visible-window computation
 
-    /// Every segment is projected, including the ones far outside the viewport.
-    /// A window-limited producer would leave off-screen entries at their
-    /// initial value, so an off-screen segment whose projected edge differs from
-    /// the scalar path proves the window came back.
-    @Test func everySegmentIsProjectedIncludingOffScreenOnes() {
+    /// Production projects only the prepared visible range. Off-screen columns
+    /// stay untouched until a later viewport selects them.
+    @Test func visibleWindowProjectionDoesNotTouchOffScreenColumns() throws {
         let totalFrames = 200_000
         let segments = (0..<1_000).map { index in
             Self.segment(startFrame: index * 180, endFrame: index * 180 + 90)
@@ -199,29 +194,31 @@ struct TimelineSegmentFlatGeometryProjectionTests {
             viewportWidth: 1_366,
             projectFrame: 100_000
         )
-        buffer.project(using: projection)
-
-        let visibleRange = TimelineSegmentVectorSurfacePlan.visibleSegmentIndexRange(
+        let visibleRange = try #require(
+            TimelineSegmentVectorSurfacePlan.visibleSegmentIndexRange(
             segments: ordered,
             frameRange: projection.visibleFrameRange
+            )
         )
-        #expect(visibleRange != nil)
         // The presentation window is genuinely much smaller than the document —
         // otherwise this test would prove nothing.
-        #expect((visibleRange?.count ?? 0) < ordered.count / 4)
+        #expect(visibleRange.count < ordered.count / 4)
+        buffer.project(indices: visibleRange, using: projection)
 
-        var offScreenChecked = 0
-        for index in ordered.indices where !(visibleRange?.contains(index) ?? false) {
+        for index in visibleRange {
             let edges = projection.edgeX(
                 startFrame: ordered[index].startFrame,
                 endFrame: ordered[index].endFrame
             )
             #expect(Self.bits(buffer.minX[index]) == Self.bits(edges.minimumX))
             #expect(Self.bits(buffer.maxX[index]) == Self.bits(edges.maximumX))
-            #expect(!buffer.geometry(at: index, projection: projection).isVisible)
-            offScreenChecked += 1
         }
-        #expect(offScreenChecked > 500)
+        let untouchedIndices = ordered.indices.filter { !visibleRange.contains($0) }
+        #expect(untouchedIndices.count > 500)
+        for index in untouchedIndices {
+            #expect(buffer.minX[index] == 0)
+            #expect(buffer.maxX[index] == 0)
+        }
     }
 
     // MARK: - 3. Fail-closed alignment
@@ -263,19 +260,12 @@ struct TimelineSegmentFlatGeometryProjectionTests {
         #expect(!buffer.isGap(at: 99))
     }
 
-    // MARK: - 4. Cost of the whole-document pass
+    // MARK: - 4. Cost of the visible-window pass
 
-    /// The owner accepted whole-document recomputation on the explicit condition
-    /// that it costs microseconds at 1,000 subtitles.
-    ///
-    /// Measured 2026-07-29, unoptimized test build on the iPad Pro 13 M5
-    /// simulator: **99.98 µs per 1,000-segment pass** (500 passes after a
-    /// 50-pass warm-up), i.e. 2.4% of the 4.166 ms 240 Hz interaction budget,
-    /// with no optimizer applied. The gate below is 5× that value so it fails on
-    /// an algorithmic regression rather than on machine noise, and it is a
-    /// ceiling only — the shipped Release build is faster and is not measured
-    /// here.
-    @Test func thousandSegmentWholeDocumentPassCostsMicroseconds() {
+    /// A 1,000-caption document still performs O(visible) projection inside an
+    /// input callback. The generous ceiling detects a return to expensive work
+    /// without treating host-machine noise as a product regression.
+    @Test func thousandSegmentVisibleWindowPassCostsMicroseconds() throws {
         let totalFrames = 216_000
         let segments = (0..<1_000).map { index in
             Self.segment(startFrame: index * 200, endFrame: index * 200 + 120)
@@ -289,17 +279,28 @@ struct TimelineSegmentFlatGeometryProjectionTests {
             viewportWidth: 1_366,
             projectFrame: 108_000
         )
+        let visibleRange = try #require(
+            TimelineSegmentVectorSurfacePlan.visibleSegmentIndexRange(
+                segments: ordered,
+                frameRange: projection.visibleFrameRange
+            )
+        )
+        #expect(visibleRange.count < 100)
         // Warm up so the measurement excludes first-touch page faults.
-        for _ in 0..<50 { buffer.project(using: projection) }
+        for _ in 0..<50 {
+            buffer.project(indices: visibleRange, using: projection)
+        }
 
         let passes = 500
         let began = Date()
-        for _ in 0..<passes { buffer.project(using: projection) }
+        for _ in 0..<passes {
+            buffer.project(indices: visibleRange, using: projection)
+        }
         let millisecondsPerPass = Date().timeIntervalSince(began) * 1_000 / Double(passes)
 
         #expect(
             millisecondsPerPass < 0.5,
-            "1,000-segment whole-document projection took \(millisecondsPerPass) ms per pass"
+            "visible-window projection took \(millisecondsPerPass) ms per pass"
         )
         // Sanity: the loop really ran over every segment.
         #expect(buffer.count == 1_000)
@@ -313,17 +314,21 @@ struct TimelineSegmentFlatGeometryProjectionTests {
     @Test func renderPathConsumesTheFlatColumns() throws {
         let host = try sourceText("Taption/UI/Release/TimelineTrackHostView.swift")
 
-        #expect(host.contains("flatGeometry.project(using: projection)"))
+        #expect(
+            host.contains(
+                "flatGeometry.project(indices: candidateRange, using: projection)"
+            )
+        )
         #expect(host.contains("if !flatGeometry.describes("))
         #expect(host.contains("flatGeometry.startFrame(at: index)"))
         #expect(host.contains("flatGeometry.endFrame(at: index)"))
         #expect(host.contains("flatGeometry.isGap(at: index)"))
         #expect(host.contains("let geometry = flatGeometry.geometry("))
-        // The whole-document pass must precede the presentation loop.
+        // The visible-window pass must precede the presentation loop.
         #expect(
             sourceOrder(
                 in: host,
-                first: "flatGeometry.project(using: projection)",
+                first: "flatGeometry.project(indices: candidateRange, using: projection)",
                 second: "if let candidateRange {"
             )
         )

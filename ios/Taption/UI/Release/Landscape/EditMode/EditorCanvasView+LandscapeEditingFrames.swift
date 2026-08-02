@@ -470,7 +470,7 @@ extension EditorCanvasView {
                 isEditActionEnabled: isVideoLoaded || !editorSubtitles.isEmpty,
                 isEditModeActive: editorMode.activeEditingSession != nil,
                 onToggleEditMode: {
-                    handleEditModeTogglePressed(source: "landscape_transport_pencil")
+                    handlePencilEditModeButtonPressed(entrySurface: .timeline)
                 },
                 isEraseClipActionEnabled: playheadEraseResolution.isClipDeleteEnabled,
                 isEraseSubtitleActionEnabled: playheadEraseResolution.isSubtitleDeleteEnabled,
@@ -794,9 +794,11 @@ extension EditorCanvasView {
             hasEditableTarget: editableTimelineTextTargetID(targetID) != nil
         )
         if targetHasFocusedRegistration {
-            editorMode = editorMode.updatingEditingTarget(
-                targetID,
-                focusState: .keyboardRetained
+            editorModeTransitionStore.updateEditingSession(
+                editorMode.updatingEditingTarget(
+                    targetID,
+                    focusState: .keyboardRetained
+                )
             )
         } else {
             if caretDecision.requestsCaret {
@@ -805,11 +807,13 @@ extension EditorCanvasView {
                 )
             }
             textInputNavigationController.prepareFastNavigationFocusAcquisition(to: targetID)
-            editorMode = editorMode
-                .updatingEditingTarget(targetID, focusState: .pendingAcquisition)
-                .updatingKeyboardNavigation(
-                    active: textInputNavigationController.isKeyboardNavigationInteractionActive
-                )
+            editorModeTransitionStore.updateEditingSession(
+                editorMode
+                    .updatingEditingTarget(targetID, focusState: .pendingAcquisition)
+                    .updatingKeyboardNavigation(
+                        active: textInputNavigationController.isKeyboardNavigationInteractionActive
+                    )
+            )
         }
         logEditorInteractionTrace(
             action: "nle_boundary_jump_editing_sync",

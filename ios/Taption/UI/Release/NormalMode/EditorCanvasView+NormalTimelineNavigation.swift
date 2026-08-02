@@ -77,39 +77,25 @@ extension EditorCanvasView {
             )
             return false
         }
-        guard !hasActiveTextEditingRegistrationForKeyboardPreservation else {
-            return false
-        }
-
-        let previousMode = editorMode
-        let previousSelectedID = editorMode.selectedSubtitleID ?? selectedSubtitleID
-        let hadSuppressedInlineFocus = suppressTimelineInlineTextFocusDuringUserNavigation
-        let releasedControllerState =
-            textInputNavigationController.releaseTransientStateForNormalTimelineNavigation(
-                reason: reason
+        editorModeTransitionStore.updateEditingSession(
+            editorMode.updatingFocusState(
+                hasActiveTextEditingRegistrationForKeyboardPreservation
+                    ? editorMode.activeEditingSession?.focusState ?? .keyboardRetained
+                    : .keyboardRetained
             )
-        cancelDeferredSubtitleEditTextFocus()
-        subtitleEditTextFocusTargetID = nil
-        suppressTimelineInlineTextFocusDuringUserNavigation = false
-        keyboardHideBeganWithActiveTextInput = false
-        keyboardWasVisibleDuringTextEditingSession = false
-        editorMode = .normal(selectedID: previousSelectedID)
+        )
         logEditorInteractionTrace(
             action: "stale_text_editing_state_reset",
-            phase: "released",
+            phase: "preserved_non_terminal",
             source: source,
             fields: [
                 "reason": .string(reason),
-                "released_controller_state": .bool(releasedControllerState),
-                "had_suppressed_inline_focus": .bool(hadSuppressedInlineFocus),
-                "previous_surface": .string(previousMode.activeEditingSession.map { "\($0.surface)" } ?? "normal"),
-                "previous_focus_state": .string(previousMode.activeEditingSession.map { "\($0.focusState)" } ?? ""),
-                "previous_selected_subtitle_id": .string(previousSelectedID?.uuidString ?? ""),
-                "cleared_subtitle_edit_focus_target": .bool(true)
+                "terminal_exit": .bool(false),
+                "editing_session_preserved": .bool(true)
             ],
             flush: true
         )
-        return true
+        return false
     }
 
     func togglePlaybackFromNormalTimeline(source: String = "timeline") {

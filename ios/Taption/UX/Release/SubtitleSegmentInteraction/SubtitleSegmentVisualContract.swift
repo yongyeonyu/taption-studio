@@ -22,6 +22,7 @@ nonisolated enum SubtitleSegmentVisualContract {
     static let selectedSegmentZ: CGFloat = 20
     static let movingSegmentZ: CGFloat = 40
     static let overwriteBoundaryZ: CGFloat = 50
+    static let inactiveHandleZ: CGFloat = 55
     static let activeHandleZ: CGFloat = 60
     static let boundaryDashPattern: [CGFloat] = [4, 3]
     static let diamondGuideDashPattern: [CGFloat] = [2, 4]

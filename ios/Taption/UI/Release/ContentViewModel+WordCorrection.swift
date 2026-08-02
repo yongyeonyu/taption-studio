@@ -171,7 +171,12 @@ extension ContentViewModel {
             }
             return
         }
-        guard case let .replacement(beforeRange) = resolvedEditScript else {
+        let beforeRange: Range<Int>
+        switch resolvedEditScript {
+        case .replacement(let range),
+             .replacementWithIndexNormalization(let range):
+            beforeRange = range
+        default:
             return
         }
         let commonSuffixCount = before.count - beforeRange.upperBound
@@ -251,7 +256,7 @@ extension ContentViewModel {
         let affectedIDs: Set<UUID>
         let replacesWholeSnapshot: Bool
         switch editScript ?? Self.timelineSpliceEditScript(before: before, after: after) {
-        case .unchanged:
+        case .unchanged, .indexOnly:
             return
         case .textOnly(let offset):
             // Identical neighbourhood to the one-row `.replacement` this shape
@@ -271,6 +276,17 @@ extension ContentViewModel {
             affectedIDs = Set(lintSegments.map(\.id))
             replacesWholeSnapshot = false
         case .replacement(let beforeRange):
+            let commonSuffixCount = before.count - beforeRange.upperBound
+            let afterUpperBound = max(beforeRange.lowerBound, after.count - commonSuffixCount)
+            let lowerBound = max(0, beforeRange.lowerBound - 1)
+            let upperBound = min(after.count, max(lowerBound, afterUpperBound + 1))
+            lintSegments = Array(after[lowerBound..<upperBound])
+            let oldLowerBound = max(0, beforeRange.lowerBound - 1)
+            let oldUpperBound = min(before.count, beforeRange.upperBound + 1)
+            affectedIDs = Set(before[oldLowerBound..<oldUpperBound].map(\.id))
+                .union(lintSegments.map(\.id))
+            replacesWholeSnapshot = false
+        case .replacementWithIndexNormalization(let beforeRange):
             let commonSuffixCount = before.count - beforeRange.upperBound
             let afterUpperBound = max(beforeRange.lowerBound, after.count - commonSuffixCount)
             let lowerBound = max(0, beforeRange.lowerBound - 1)

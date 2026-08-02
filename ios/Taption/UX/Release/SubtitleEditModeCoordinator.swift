@@ -173,6 +173,7 @@ extension EditorCanvasView {
         _ direction: KeyboardNavigationOverlayVerticalDirection
     ) -> Bool {
         let _ = logKeyboardLifecycleFunction()
+        guard editorMode.activeEditingSession != nil else { return false }
         beginKeyboardNavigationInteraction()
         let subtitles = subtitleEditModeNavigationSubtitles
         let index = SubtitleEditModeCoordinator.navigationIndex(
@@ -194,7 +195,13 @@ extension EditorCanvasView {
         )
         cancelDeferredSubtitleEditTextFocus()
         subtitleEditTextFocusTargetID = nil
-        editorMode = .editingTimeline(segmentID: targetID)
+        guard editorModeTransitionStore.retargetEditing(
+            .editingTimeline(segmentID: targetID),
+            trigger: .sessionContinuation
+        ) else {
+            textInputNavigationController.endKeyboardNavigationInteraction()
+            return false
+        }
         if index.isGap(targetID) {
             textInputNavigationController.armKeyboardRetentionInput(for: targetID)
         } else {

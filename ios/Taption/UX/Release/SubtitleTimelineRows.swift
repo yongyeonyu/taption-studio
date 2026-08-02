@@ -53,10 +53,10 @@ enum SubtitleTimelineRows {
         fps: Double,
         includeLeading: Bool = true,
         includeTrailing: Bool = false,
-        assumeSortedByStartTime: Bool = false
+        assumeSortedByStartTime: Bool = false,
+        precomputedFrameRate: FrameTimeRate? = nil
     ) -> ProjectedRows {
-        let normalizedFPS = FrameClockSync.normalizeFPS(fps)
-        let frameRate = FrameTimeQuantizer.rate(for: normalizedFPS)
+        let frameRate = precomputedFrameRate ?? FrameTimeQuantizer.rate(for: fps)
         // Cold-rebuild reduction: callers that already proved start-time order
         // (one shared check per rebuild) pass the hint so each stage skips its
         // own O(n) re-verification. `false` preserves the legacy behavior.
@@ -72,10 +72,14 @@ enum SubtitleTimelineRows {
             sourceFrameRanges = precomputedFrameRanges
         } else {
             sourceFrameRanges = segments.map {
-                FrameClockSync.segmentFrameRange(for: $0, fps: normalizedFPS)
+                FrameClockSync.segmentFrameRange(for: $0, rate: frameRate)
             }
         }
-        let durationFrames = FrameClockSync.frameCount(duration: duration, fps: normalizedFPS)
+        let durationFrames = FrameTimeQuantizer.frame(
+            for: duration,
+            rate: frameRate,
+            mode: .nearest
+        )
 
         var displayRows: [SubtitleSegment] = []
         displayRows.reserveCapacity(segments.count * 2 + (includeTrailing ? 1 : 0))
@@ -142,13 +146,13 @@ enum SubtitleTimelineRows {
         let normalizedStartFrame = max(0, startFrame)
         let normalizedEndFrame = max(normalizedStartFrame + 1, endFrame)
         return SubtitleSegment(
-            id: stableSilenceID(startFrame: normalizedStartFrame, endFrame: normalizedEndFrame),
+            timelineSilenceID: stableSilenceID(
+                startFrame: normalizedStartFrame,
+                endFrame: normalizedEndFrame
+            ),
             index: index,
             start: FrameTimeQuantizer.time(for: normalizedStartFrame, rate: rate),
             end: FrameTimeQuantizer.time(for: normalizedEndFrame, rate: rate),
-            text: "",
-            speaker: nil,
-            isGap: true,
             source: silenceSource
         )
     }
@@ -512,18 +516,24 @@ enum SubtitleTimelineRows {
 
     private static func stableSilenceID(startFrame: Int, endFrame: Int) -> UUID {
         var hash: UInt64 = 0xcbf29ce484222325
-        var remaining = UInt64(max(0, startFrame))
-        for _ in 0..<8 {
-            hash ^= remaining & 0xff
-            hash &*= 0x100000001b3
-            remaining >>= 8
-        }
-        remaining = UInt64(max(0, endFrame))
-        for _ in 0..<8 {
-            hash ^= remaining & 0xff
-            hash &*= 0x100000001b3
-            remaining >>= 8
-        }
+        let start = UInt64(max(0, startFrame))
+        hash ^= start & 0xff; hash &*= 0x100000001b3
+        hash ^= (start >> 8) & 0xff; hash &*= 0x100000001b3
+        hash ^= (start >> 16) & 0xff; hash &*= 0x100000001b3
+        hash ^= (start >> 24) & 0xff; hash &*= 0x100000001b3
+        hash ^= (start >> 32) & 0xff; hash &*= 0x100000001b3
+        hash ^= (start >> 40) & 0xff; hash &*= 0x100000001b3
+        hash ^= (start >> 48) & 0xff; hash &*= 0x100000001b3
+        hash ^= (start >> 56) & 0xff; hash &*= 0x100000001b3
+        let end = UInt64(max(0, endFrame))
+        hash ^= end & 0xff; hash &*= 0x100000001b3
+        hash ^= (end >> 8) & 0xff; hash &*= 0x100000001b3
+        hash ^= (end >> 16) & 0xff; hash &*= 0x100000001b3
+        hash ^= (end >> 24) & 0xff; hash &*= 0x100000001b3
+        hash ^= (end >> 32) & 0xff; hash &*= 0x100000001b3
+        hash ^= (end >> 40) & 0xff; hash &*= 0x100000001b3
+        hash ^= (end >> 48) & 0xff; hash &*= 0x100000001b3
+        hash ^= (end >> 56) & 0xff; hash &*= 0x100000001b3
 
         // Preserve the historical `00000000-0000-4000-8000-XXXXXXXXXXXX`
         // identity byte-for-byte without allocating a formatted String and
@@ -541,6 +551,29 @@ enum SubtitleTimelineRows {
             UInt8(truncatingIfNeeded: suffix >> 8),
             UInt8(truncatingIfNeeded: suffix)
         ))
+    }
+}
+
+private extension SubtitleSegment {
+    /// Synthetic timeline gaps have no speaker payload by construction. Assign
+    /// that canonical representation directly instead of routing every cold
+    /// cache gap through the general imported-caption speaker normalizer.
+    nonisolated init(
+        timelineSilenceID: UUID,
+        index: Int,
+        start: TimeInterval,
+        end: TimeInterval,
+        source: String
+    ) {
+        id = timelineSilenceID
+        self.index = index
+        self.start = start
+        self.end = end
+        text = ""
+        speaker = nil
+        speakerLineAssignments = nil
+        isGap = true
+        self.source = source
     }
 }
 

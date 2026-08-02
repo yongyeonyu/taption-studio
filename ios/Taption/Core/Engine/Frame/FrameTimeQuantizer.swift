@@ -42,33 +42,40 @@ nonisolated enum FrameTimeQuantizer {
     private static let minimumFPS: Double = 1
     private static let maximumFPS: Double = 240
     private static let decimalRateScale: Int64 = 1_000_000
+    private static let canonicalRates: [(
+        value: Double,
+        numerator: Int32,
+        denominator: Int32
+    )] = [
+        (24_000.0 / 1_001.0, 24_000, 1_001),
+        (30_000.0 / 1_001.0, 30_000, 1_001),
+        (48_000.0 / 1_001.0, 48_000, 1_001),
+        (60_000.0 / 1_001.0, 60_000, 1_001),
+        (120_000.0 / 1_001.0, 120_000, 1_001)
+    ]
 
     /// Resolves common fractional rates exactly and preserves uncommon rates as
     /// reduced millionth-resolution rational values.
     static func rate(for fps: Double) -> FrameTimeRate {
         let normalizedInput = normalizedInputFPS(fps)
 
-        let canonicalRates: [(value: Double, numerator: Int32, denominator: Int32)] = [
-            (24_000.0 / 1_001.0, 24_000, 1_001),
-            (30_000.0 / 1_001.0, 30_000, 1_001),
-            (48_000.0 / 1_001.0, 48_000, 1_001),
-            (60_000.0 / 1_001.0, 60_000, 1_001),
-            (120_000.0 / 1_001.0, 120_000, 1_001)
-        ]
-        if let canonical = canonicalRates.first(where: {
-            abs(normalizedInput - $0.value) <= max(0.000_001, $0.value * 0.000_002)
-        }) {
-            return FrameTimeRate(
-                numerator: canonical.numerator,
-                denominator: canonical.denominator
-            )
-        }
-
+        // Integer frame rates dominate editor interaction. Resolve that exact
+        // case before scanning fractional NTSC aliases; none of those aliases
+        // can fall inside the integer tolerance below.
         let roundedInteger = normalizedInput.rounded()
         if abs(normalizedInput - roundedInteger) <= max(0.000_001, normalizedInput * 0.000_002) {
             return FrameTimeRate(
                 numerator: Int32(clamping: Int64(roundedInteger)),
                 denominator: 1
+            )
+        }
+
+        if let canonical = Self.canonicalRates.first(where: {
+            abs(normalizedInput - $0.value) <= max(0.000_001, $0.value * 0.000_002)
+        }) {
+            return FrameTimeRate(
+                numerator: canonical.numerator,
+                denominator: canonical.denominator
             )
         }
 
@@ -103,11 +110,21 @@ nonisolated enum FrameTimeQuantizer {
         fps: Double,
         mode: FrameRoundingMode = .nearest
     ) -> Int {
+        frame(for: time, rate: rate(for: fps), mode: mode)
+    }
+
+    /// Dense timeline projections resolve the exact rate once, then quantize
+    /// every caption edge with it. This preserves the identical rational math
+    /// while avoiding two canonical-rate searches per subtitle.
+    static func frame(
+        for time: TimeInterval,
+        rate: FrameTimeRate,
+        mode: FrameRoundingMode = .nearest
+    ) -> Int {
         guard time.isFinite, time > 0 else { return 0 }
-        let resolvedRate = rate(for: fps)
         let frameValue = time
-            * Double(resolvedRate.numerator)
-            / Double(resolvedRate.denominator)
+            * Double(rate.numerator)
+            / Double(rate.denominator)
         return roundedFrame(frameValue, mode: mode)
     }
 

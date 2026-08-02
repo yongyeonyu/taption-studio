@@ -62,6 +62,76 @@ extension ContentViewModel.TimelineCache {
         )
     }
 
+    /// Source-backed projection normalizes presentation indexes after an edit.
+    /// Those indexes do not change timing, gaps, overlap membership or the
+    /// video envelope, so refresh only segment metadata and the two immutable
+    /// lookup indexes instead of paying the O(document) row-build pipeline.
+    func replacingPersistentIndices(
+        rawSubtitles: [SubtitleSegment],
+        normalizedFPS: Double,
+        rawCanvasTotalFrames: Int,
+        sourceFingerprint: Int
+    ) -> ContentViewModel.TimelineCache? {
+        let fpsSignature = Int((FrameClockSync.normalizeFPS(normalizedFPS) * 1_000).rounded())
+        guard signature.fpsMilliframe == fpsSignature,
+              signature.totalFrames == max(1, rawCanvasTotalFrames),
+              rawSubtitles.count == displayedSubtitles.count else {
+            return nil
+        }
+        var displayed = displayedSubtitles
+        var indexByID: [UUID: Int] = [:]
+        indexByID.reserveCapacity(rawSubtitles.count)
+        for position in rawSubtitles.indices {
+            let previous = displayedSubtitles[position]
+            let current = rawSubtitles[position]
+            guard ContentViewModel.timelineSpliceContentEqualIgnoringIndex(
+                previous,
+                current
+            ) else {
+                return nil
+            }
+            indexByID[current.id] = current.index
+            if displayed[position].index != current.index {
+                displayed[position] = displayed[position].updatingIndex(current.index)
+            }
+        }
+
+        var rows = timelineSubtitles
+        for position in rows.indices {
+            guard let index = indexByID[rows[position].id],
+                  rows[position].index != index else {
+                continue
+            }
+            rows[position] = rows[position].updatingIndex(index)
+        }
+        let displayedFrameIndex = FrameClockSegmentIndex(
+            subtitles: displayed,
+            fps: normalizedFPS
+        )
+        let timelineFrameIndex = FrameClockSegmentIndex(
+            subtitles: rows,
+            fps: normalizedFPS
+        )
+        return ContentViewModel.TimelineCache(
+            signature: ContentViewModel.TimelineCacheSignature(
+                sourceFingerprint: sourceFingerprint,
+                fpsMilliframe: signature.fpsMilliframe,
+                totalFrames: signature.totalFrames
+            ),
+            displayedSubtitles: displayed,
+            timelineTotalFrames: timelineTotalFrames,
+            timelineDurationFrameTime: timelineDurationFrameTime,
+            editorSubtitles: rows,
+            timelineSubtitles: rows,
+            displayedSubtitleFrameIndex: displayedFrameIndex,
+            timelineSubtitleFrameIndex: timelineFrameIndex,
+            playbackBoundarySnapshot: PlaybackSubtitleSync.PlaybackBoundarySnapshot(
+                frameIndex: timelineFrameIndex
+            ),
+            overlappingSubtitleIDs: overlappingSubtitleIDs
+        )
+    }
+
     /// Splices a contiguous span of timing-only changes into this cache.
     /// `rawSubtitles` is the POST-edit canonical source array (same order,
     /// count and IDs as `displayedSubtitles`); correction is re-derived locally
@@ -378,7 +448,8 @@ extension ContentViewModel.TimelineCache {
         normalizedFPS: Double,
         quantizationCorrectionFPS: Double?,
         rawCanvasTotalFrames: Int,
-        sourceFingerprint: Int
+        sourceFingerprint: Int,
+        normalizesPersistentIndices: Bool = false
     ) -> ContentViewModel.TimelineCache? {
         let fpsSignature = Int((FrameClockSync.normalizeFPS(normalizedFPS) * 1_000).rounded())
         guard signature.fpsMilliframe == fpsSignature,
@@ -474,6 +545,24 @@ extension ContentViewModel.TimelineCache {
         }
         displayedAfter.append(contentsOf: displayedSubtitles[beforeRange.upperBound..<beforeCount])
         guard displayedAfter.count == afterCount else { return nil }
+        var indexByID: [UUID: Int] = [:]
+        var requiresGlobalIndexRefresh = false
+        if normalizesPersistentIndices {
+            indexByID.reserveCapacity(afterCount)
+            for position in displayedAfter.indices {
+                guard displayedAfter[position].id == rawSubtitles[position].id else {
+                    return nil
+                }
+                let currentIndex = rawSubtitles[position].index
+                indexByID[rawSubtitles[position].id] = currentIndex
+                if displayedAfter[position].index != currentIndex {
+                    displayedAfter[position] = displayedAfter[position].updatingIndex(currentIndex)
+                    if position < windowLower || position >= correctedApplyEnd {
+                        requiresGlobalIndexRefresh = true
+                    }
+                }
+            }
+        }
 
         let recomputedTotalFrames = max(
             max(1, rawCanvasTotalFrames),
@@ -615,23 +704,76 @@ extension ContentViewModel.TimelineCache {
                 }
             }
         }
+        // Source projection can normalize persistent indexes outside the
+        // timing/order neighborhood. Synchronize those canonical rows without
+        // rebuilding any gap topology.
+        if normalizesPersistentIndices {
+            for position in rows.indices {
+                guard let currentIndex = indexByID[rows[position].id],
+                      rows[position].index != currentIndex else {
+                    continue
+                }
+                rows[position] = rows[position].updatingIndex(currentIndex)
+            }
+        }
 
         // Frame indexes: prefix preserved, replaced region + shifted tail rebuilt.
-        guard let displayedFrameIndex = displayedSubtitleFrameIndex.rebuildingTail(
-            replacingOffsets: windowLower..<beforeRange.upperBound,
-            with: Array(displayedAfter[windowLower..<afterEnd]),
-            suffixSegments: displayedAfter[afterEnd...],
-            fps: normalizedFPS
-        ) else {
-            return nil
-        }
-        guard let timelineFrameIndex = timelineSubtitleFrameIndex.rebuildingTail(
-            replacingOffsets: anchorRowOffset..<endRowExclusive,
-            with: newNeighborhood,
-            suffixSegments: rows[suffixRowStart...],
-            fps: normalizedFPS
-        ) else {
-            return nil
+        let displayedFrameIndex: FrameClockSegmentIndex
+        let timelineFrameIndex: FrameClockSegmentIndex
+        if requiresGlobalIndexRefresh {
+            // Index is part of the immutable lookup entry's tie-break and
+            // payload. Recreate just the two indexes when projection changed
+            // metadata outside the local replacement; row/gap/overlap work is
+            // still retained.
+            displayedFrameIndex = FrameClockSegmentIndex(
+                subtitles: displayedAfter,
+                fps: normalizedFPS
+            )
+            timelineFrameIndex = FrameClockSegmentIndex(
+                subtitles: rows,
+                fps: normalizedFPS
+            )
+        } else if beforeCount == afterCount,
+                  beforeRange.count == afterEnd - beforeRange.lowerBound,
+                  windowLower < afterEnd,
+                  endRowExclusive - anchorRowOffset == newNeighborhood.count,
+                  !newNeighborhood.isEmpty,
+                  let localDisplayedFrameIndex = displayedSubtitleFrameIndex
+                    .replacingContiguousEntries(
+                        atSortedOffsets: windowLower...(afterEnd - 1),
+                        with: Array(displayedAfter[windowLower..<afterEnd]),
+                        fps: normalizedFPS
+                    ),
+                  let localTimelineFrameIndex = timelineSubtitleFrameIndex
+                    .replacingContiguousEntries(
+                        atSortedOffsets: anchorRowOffset...(endRowExclusive - 1),
+                        with: newNeighborhood,
+                        fps: normalizedFPS
+                    ) {
+            // Same-count reorder: both canonical and gap-row offsets outside
+            // the neighborhood stay fixed. Patch only the local immutable
+            // entries instead of rebuilding a 1,290-caption tail.
+            displayedFrameIndex = localDisplayedFrameIndex
+            timelineFrameIndex = localTimelineFrameIndex
+        } else {
+            guard let rebuiltDisplayedFrameIndex = displayedSubtitleFrameIndex.rebuildingTail(
+                replacingOffsets: windowLower..<beforeRange.upperBound,
+                with: Array(displayedAfter[windowLower..<afterEnd]),
+                suffixSegments: displayedAfter[afterEnd...],
+                fps: normalizedFPS
+            ) else {
+                return nil
+            }
+            guard let rebuiltTimelineFrameIndex = timelineSubtitleFrameIndex.rebuildingTail(
+                replacingOffsets: anchorRowOffset..<endRowExclusive,
+                with: newNeighborhood,
+                suffixSegments: rows[suffixRowStart...],
+                fps: normalizedFPS
+            ) else {
+                return nil
+            }
+            displayedFrameIndex = rebuiltDisplayedFrameIndex
+            timelineFrameIndex = rebuiltTimelineFrameIndex
         }
 
         let overlappingIDs: Set<UUID>
@@ -710,6 +852,9 @@ extension ContentViewModel.TimelineCache {
 enum TimelineSpliceEditScript: Equatable {
     /// Arrays are element-wise identical (only the revision advanced).
     case unchanged
+    /// Timing/content/order are identical; source projection only normalized
+    /// the persistent presentation indexes.
+    case indexOnly
     /// One segment changed its text and nothing else. Frame projections, rows,
     /// gaps, overlaps and the video envelope are all timing-derived, so the
     /// whole cache survives an in-place text swap on that one entry.
@@ -719,6 +864,9 @@ enum TimelineSpliceEditScript: Equatable {
     /// A bounded middle region was replaced (count change, reorder, field
     /// rewrite — add/delete/split/merge and neighbor-crossing moves).
     case replacement(beforeRange: Range<Int>)
+    /// Same bounded content replacement, accompanied by legacy source-
+    /// projection normalization of persistent indexes outside that region.
+    case replacementWithIndexNormalization(beforeRange: Range<Int>)
     /// The edit is too wide (ripple/renumber/bulk) or otherwise out of scope.
     case unsupported
 }
@@ -729,6 +877,20 @@ extension ContentViewModel {
     /// sweeps rewrite most of the document — splicing them would just be a
     /// worse rebuild).
     nonisolated static let timelineSpliceMaximumReplacementWidth = 64
+
+    nonisolated static func timelineSpliceContentEqualIgnoringIndex(
+        _ lhs: SubtitleSegment,
+        _ rhs: SubtitleSegment
+    ) -> Bool {
+        lhs.id == rhs.id
+            && lhs.start == rhs.start
+            && lhs.end == rhs.end
+            && lhs.text == rhs.text
+            && lhs.speaker == rhs.speaker
+            && lhs.speakerLineAssignments == rhs.speakerLineAssignments
+            && lhs.isGap == rhs.isGap
+            && lhs.source == rhs.source
+    }
 
     /// Commits a structural edit whose exact bounded replacement is already
     /// known by the owner. The Published property still performs every cache,
@@ -752,26 +914,37 @@ extension ContentViewModel {
         let afterCount = after.count
         let sharedLimit = min(beforeCount, afterCount)
         var prefixCount = 0
-        while prefixCount < sharedLimit, before[prefixCount] == after[prefixCount] {
+        while prefixCount < sharedLimit,
+              timelineSpliceContentEqualIgnoringIndex(
+                before[prefixCount],
+                after[prefixCount]
+              ) {
             prefixCount += 1
         }
         var suffixCount = 0
         while suffixCount < sharedLimit - prefixCount,
-              before[beforeCount - 1 - suffixCount] == after[afterCount - 1 - suffixCount] {
+              timelineSpliceContentEqualIgnoringIndex(
+                before[beforeCount - 1 - suffixCount],
+                after[afterCount - 1 - suffixCount]
+              ) {
             suffixCount += 1
         }
         let beforeMiddle = prefixCount..<(beforeCount - suffixCount)
         let afterMiddle = prefixCount..<(afterCount - suffixCount)
         if beforeMiddle.isEmpty && afterMiddle.isEmpty {
-            return .unchanged
+            return before == after ? .unchanged : .indexOnly
         }
+        let hasIndexNormalization = beforeCount == afterCount
+            && before.indices.contains { position in
+                before[position].id == after[position].id
+                    && before[position].index != after[position].index
+            }
         if beforeMiddle.count == afterMiddle.count {
             var timingOnly = true
             for offset in 0..<beforeMiddle.count {
                 let previous = before[beforeMiddle.lowerBound + offset]
                 let current = after[afterMiddle.lowerBound + offset]
                 guard current.id == previous.id,
-                      current.index == previous.index,
                       current.text == previous.text,
                       current.speaker == previous.speaker,
                       current.speakerLineAssignments == previous.speakerLineAssignments,
@@ -781,7 +954,7 @@ extension ContentViewModel {
                     break
                 }
             }
-            if timingOnly {
+            if timingOnly, !hasIndexNormalization {
                 return .timingOnly(span: beforeMiddle.lowerBound...(beforeMiddle.upperBound - 1))
             }
         }
@@ -795,21 +968,23 @@ extension ContentViewModel {
             let previous = before[beforeMiddle.lowerBound]
             let current = after[afterMiddle.lowerBound]
             if current.id == previous.id,
-               current.index == previous.index,
                current.start == previous.start,
                current.end == previous.end,
                current.speaker == previous.speaker,
                current.speakerLineAssignments == previous.speakerLineAssignments,
                current.isGap == previous.isGap,
                current.source == previous.source,
-               current.text != previous.text {
+               current.text != previous.text,
+               !hasIndexNormalization {
                 return .textOnly(offset: afterMiddle.lowerBound)
             }
         }
         guard max(beforeMiddle.count, afterMiddle.count) <= maximumReplacementWidth else {
             return .unsupported
         }
-        return .replacement(beforeRange: beforeMiddle)
+        return hasIndexNormalization
+            ? .replacementWithIndexNormalization(beforeRange: beforeMiddle)
+            : .replacement(beforeRange: beforeMiddle)
     }
 
     /// Pure routing from a classified edit script to the matching bounded
@@ -831,6 +1006,13 @@ extension ContentViewModel {
             // Identical content — only the source revision advanced (e.g. a
             // drag released without change). Reinstall under the new revision.
             return previousTimelineCache.updatingSourceFingerprint(sourceFingerprint)
+        case .indexOnly:
+            return previousTimelineCache.replacingPersistentIndices(
+                rawSubtitles: after,
+                normalizedFPS: normalizedFPS,
+                rawCanvasTotalFrames: rawCanvasTotalFrames,
+                sourceFingerprint: sourceFingerprint
+            )
         case .textOnly(let offset):
             guard after.indices.contains(offset) else { return nil }
             return previousTimelineCache.replacingText(
@@ -856,6 +1038,16 @@ extension ContentViewModel {
                 rawCanvasTotalFrames: rawCanvasTotalFrames,
                 sourceFingerprint: sourceFingerprint
             )
+        case .replacementWithIndexNormalization(let beforeRange):
+            return previousTimelineCache.replacingSegments(
+                beforeRange: beforeRange,
+                rawSubtitles: after,
+                normalizedFPS: normalizedFPS,
+                quantizationCorrectionFPS: quantizationCorrectionFPS,
+                rawCanvasTotalFrames: rawCanvasTotalFrames,
+                sourceFingerprint: sourceFingerprint,
+                normalizesPersistentIndices: true
+            )
         case .unsupported:
             return nil
         }
@@ -870,11 +1062,13 @@ extension ContentViewModel {
         switch editScript {
         case .unchanged:
             return .subtitleUnchangedReinstallDeclined
+        case .indexOnly:
+            return .subtitleReplacementSpliceDeclined
         case .textOnly:
             return .subtitleTextSpliceDeclined
         case .timingOnly:
             return .subtitleTimingSpliceDeclined
-        case .replacement:
+        case .replacement, .replacementWithIndexNormalization:
             return .subtitleReplacementSpliceDeclined
         case .unsupported:
             return .subtitleEditUnsupportedShape

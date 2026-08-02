@@ -18,9 +18,10 @@ nonisolated enum WaveformMemoryCacheSheddingPolicy {
     }
 }
 
-private actor WaveformAsyncPeakMemoizer {
+actor WaveformAsyncPeakMemoizer {
     static let shared = WaveformAsyncPeakMemoizer()
     private static let maxEntries = 8
+    private let byteLimitProvider: @Sendable () -> Int
 
     struct SharedTask: Sendable {
         let key: String
@@ -36,10 +37,23 @@ private actor WaveformAsyncPeakMemoizer {
     }
 
     private var storage: [String: WaveformPeakResult] = [:]
+    private var entryCosts: [String: Int] = [:]
+    private var residentByteCount = 0
     private var accessOrder: [String] = []
     private var inFlight: [String: InFlightExtraction] = [:]
 
+    init(
+        byteLimitProvider: @escaping @Sendable () -> Int = {
+            AdaptiveCacheByteAllocationPolicy.currentByteLimit(
+                for: .waveformPeaks
+            )
+        }
+    ) {
+        self.byteLimitProvider = byteLimitProvider
+    }
+
     func result(for key: String) -> WaveformPeakResult? {
+        enforceByteLimit()
         guard let result = storage[key] else {
             return nil
         }
@@ -49,22 +63,29 @@ private actor WaveformAsyncPeakMemoizer {
 
     func store(_ result: WaveformPeakResult, for key: String) {
         guard !result.waveform.isEmpty else { return }
+        let cost = Self.byteCount(result: result, key: key)
+        let byteLimit = max(0, byteLimitProvider())
+        removeStoredValue(for: key)
+        guard cost <= byteLimit else { return }
         storage[key] = result
+        entryCosts[key] = cost
+        residentByteCount += cost
         touch(key)
-        while accessOrder.count > Self.maxEntries {
-            let removedKey = accessOrder.removeFirst()
-            storage.removeValue(forKey: removedKey)
-        }
+        enforceByteLimit(byteLimit: byteLimit)
     }
 
     func shedMemory(_ level: AdaptiveCacheSheddingLevel) {
+        // A live byte-cap reduction may keep the same pressure-stage label and
+        // therefore arrives as `.none`. Enforce the concrete cap before any
+        // optional stage-based shedding.
+        enforceByteLimit()
         let removalCount = WaveformMemoryCacheSheddingPolicy.removalCount(
             entryCount: accessOrder.count,
             level: level
         )
         if removalCount > 0 {
             for key in accessOrder.prefix(removalCount) {
-                storage.removeValue(forKey: key)
+                removeStoredValue(for: key, removesAccessOrder: false)
             }
             accessOrder.removeFirst(removalCount)
         }
@@ -130,6 +151,42 @@ private actor WaveformAsyncPeakMemoizer {
     private func touch(_ key: String) {
         accessOrder.removeAll { $0 == key }
         accessOrder.append(key)
+    }
+
+    private func enforceByteLimit(byteLimit: Int? = nil) {
+        let limit = byteLimit
+            ?? max(0, byteLimitProvider())
+        while accessOrder.count > Self.maxEntries
+                || residentByteCount > max(0, limit),
+              let oldest = accessOrder.first {
+            removeStoredValue(for: oldest)
+        }
+    }
+
+    private func removeStoredValue(
+        for key: String,
+        removesAccessOrder: Bool = true
+    ) {
+        storage.removeValue(forKey: key)
+        residentByteCount = max(
+            0,
+            residentByteCount - (entryCosts.removeValue(forKey: key) ?? 0)
+        )
+        if removesAccessOrder {
+            accessOrder.removeAll { $0 == key }
+        }
+    }
+
+    private static func byteCount(
+        result: WaveformPeakResult,
+        key: String
+    ) -> Int {
+        128 + key.utf8.count
+            + result.waveform.count * MemoryLayout<Float>.stride
+    }
+
+    func cacheSnapshotForTesting() -> (entryCount: Int, residentBytes: Int) {
+        (storage.count, residentByteCount)
     }
 }
 

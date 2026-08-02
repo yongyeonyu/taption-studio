@@ -407,10 +407,30 @@ final class ContentViewModel: ObservableObject {
             let timelineSpliceStartedAt = profilesTimingCommit
                 ? ProcessInfo.processInfo.systemUptime
                 : 0
-            let timelineSpliceInstalled = installTimelineTimingSpliceAfterCommit(
-                previousTimelineCache: previousTimelineCache,
-                editScript: timelineEditScript
-            )
+            let preparedProjectOpenPresentation =
+                pendingPreparedProjectOpenTimelinePresentation
+            pendingPreparedProjectOpenTimelinePresentation = nil
+            let timelineSpliceInstalled: Bool
+            if let preparedProjectOpenPresentation {
+                let normalizedFPS = canvasVideoState.normalizedFPS
+                let signature = TimelineCacheSignature(
+                    sourceFingerprint: subtitleSourceRevision,
+                    fpsMilliframe: Int(
+                        (FrameClockSync.normalizeFPS(normalizedFPS) * 1_000)
+                            .rounded()
+                    ),
+                    totalFrames: max(1, canvasVideoState.totalFrames)
+                )
+                timelineCache = preparedProjectOpenPresentation.cache
+                    .replacingSignature(signature)
+                pendingTimelineCacheRebuildReason = nil
+                timelineSpliceInstalled = true
+            } else {
+                timelineSpliceInstalled = installTimelineTimingSpliceAfterCommit(
+                    previousTimelineCache: previousTimelineCache,
+                    editScript: timelineEditScript
+                )
+            }
             let timelineSpliceFinishedAt = profilesTimingCommit
                 ? ProcessInfo.processInfo.systemUptime
                 : 0
@@ -424,7 +444,8 @@ final class ContentViewModel: ObservableObject {
             publishCommittedSubtitlePresentation(
                 revision: subtitleSourceRevision,
                 editScript: timelineEditScript,
-                timelineSpliceInstalled: timelineSpliceInstalled
+                timelineSpliceInstalled: timelineSpliceInstalled,
+                preparedSnapshot: preparedProjectOpenPresentation?.snapshot
             )
             recordCorrectionSuggestionsFromLocalEdit(
                 before: oldValue,
@@ -820,13 +841,13 @@ final class ContentViewModel: ObservableObject {
     private var progressObserver: Any?
     private var waveformProgressObserver: Any?
 
-    struct TimelineCacheSignature: Equatable {
+    nonisolated struct TimelineCacheSignature: Equatable, Sendable {
         let sourceFingerprint: Int
         let fpsMilliframe: Int
         let totalFrames: Int
     }
 
-    struct TimelineCache: Equatable {
+    nonisolated struct TimelineCache: Equatable, Sendable {
         let signature: TimelineCacheSignature
         let displayedSubtitles: [SubtitleSegment]
         let timelineTotalFrames: Int
@@ -837,6 +858,21 @@ final class ContentViewModel: ObservableObject {
         let timelineSubtitleFrameIndex: FrameClockSegmentIndex
         let playbackBoundarySnapshot: PlaybackSubtitleSync.PlaybackBoundarySnapshot
         let overlappingSubtitleIDs: Set<UUID>
+
+        func replacingSignature(_ signature: TimelineCacheSignature) -> TimelineCache {
+            TimelineCache(
+                signature: signature,
+                displayedSubtitles: displayedSubtitles,
+                timelineTotalFrames: timelineTotalFrames,
+                timelineDurationFrameTime: timelineDurationFrameTime,
+                editorSubtitles: editorSubtitles,
+                timelineSubtitles: timelineSubtitles,
+                displayedSubtitleFrameIndex: displayedSubtitleFrameIndex,
+                timelineSubtitleFrameIndex: timelineSubtitleFrameIndex,
+                playbackBoundarySnapshot: playbackBoundarySnapshot,
+                overlappingSubtitleIDs: overlappingSubtitleIDs
+            )
+        }
 
         func replacingText(
             segmentID: UUID,
@@ -1169,6 +1205,8 @@ final class ContentViewModel: ObservableObject {
     var selectedSubtitleLoopTimeRange: ClosedRange<TimeInterval>?
     var subtitleSourceRevision = 0
     var timelineCache: TimelineCache?
+    var pendingPreparedProjectOpenTimelinePresentation:
+        PreparedProjectOpenTimelinePresentation?
     var latestSubtitleTimingCommitProfile: SubtitleTimingCommitProfile?
     /// One-shot classification supplied by bounded structural edit owners.
     /// `subtitles` remains the single side-effect seam; this hint only avoids
@@ -1699,19 +1737,31 @@ final class ContentViewModel: ObservableObject {
     private func publishCommittedSubtitlePresentation(
         revision: Int,
         editScript: TimelineSpliceEditScript,
-        timelineSpliceInstalled: Bool
+        timelineSpliceInstalled: Bool,
+        preparedSnapshot: TimelineSnapshot?
     ) {
         guard subtitleSourceRevision == revision else { return }
         let cache = timelineDerivedState()
         let normalizedFPS = canvasVideoState.normalizedFPS
         let mutationID = "subtitle-r\(revision)"
-        let snapshot = TimelineSnapshot.build(
-            documentVersion: UInt64(max(1, revision)),
-            subtitles: cache.timelineSubtitles,
-            clips: [],
-            totalFrames: cache.timelineTotalFrames,
-            fps: normalizedFPS
-        )
+        let snapshot: TimelineSnapshot
+        if let preparedSnapshot {
+            snapshot = TimelineSnapshot(
+                documentVersion: UInt64(max(1, revision)),
+                totalFrames: preparedSnapshot.totalFrames,
+                fps: preparedSnapshot.fps,
+                segments: preparedSnapshot.segments,
+                clips: preparedSnapshot.clips
+            )
+        } else {
+            snapshot = TimelineSnapshot.build(
+                documentVersion: UInt64(max(1, revision)),
+                subtitles: cache.timelineSubtitles,
+                clips: [],
+                totalFrames: cache.timelineTotalFrames,
+                fps: normalizedFPS
+            )
+        }
         let packet = SubtitleTimelineCommittedPresentationPacket(
             revision: revision,
             mutationID: mutationID,
@@ -1762,7 +1812,9 @@ final class ContentViewModel: ObservableObject {
         return scriptEditableSegmentsCache?.indexByID[segmentID]
     }
 
-    static func timelineSourceFingerprint(for subtitles: [SubtitleSegment]) -> Int {
+    nonisolated static func timelineSourceFingerprint(
+        for subtitles: [SubtitleSegment]
+    ) -> Int {
         var hasher = Hasher()
         hasher.combine(subtitles.count)
         for subtitle in subtitles {
@@ -1901,7 +1953,7 @@ final class ContentViewModel: ObservableObject {
     /// from `timelineDerivedState()` unchanged so the timing-splice equivalence
     /// tests can compare a spliced cache against a fresh rebuild without a view
     /// model.
-    static func buildTimelineCache(
+    nonisolated static func buildTimelineCache(
         sourceSubtitles: [SubtitleSegment],
         signature: TimelineCacheSignature,
         normalizedFPS: Double,
@@ -1911,6 +1963,11 @@ final class ContentViewModel: ObservableObject {
     ) -> TimelineCache {
         var profiler = TimelineCacheBuildProfiler(enabled: profileRecorder != nil)
         let expectedTotalFrames = max(1, rawCanvasTotalFrames)
+        // One exact rational rate is shared by every dense seconds->frame
+        // projection below. Resolving it per edge made a 1,000-caption cold
+        // cache perform 2,000 identical canonical-rate searches on the main
+        // actor before the first interaction-ready frame.
+        let frameRate = FrameTimeQuantizer.rate(for: normalizedFPS)
         // One shared order check per cold rebuild; every downstream stage skips
         // its own O(n) re-verification. Correction only trims segment ends, so
         // `correctedSubtitles` preserves the source order and the same hint
@@ -1928,17 +1985,28 @@ final class ContentViewModel: ObservableObject {
             } ?? sourceSubtitles
         }
         let (displayedFrameRanges, timelineTotalFrames, timelineDurationFrameTime) = profiler.measure(\.timelineExtentMilliseconds) {
-            let frameRanges = correctedSubtitles.map {
-                FrameClockSync.segmentFrameRange(for: $0, fps: normalizedFPS)
+            var frameRanges: [ClosedRange<Int>] = []
+            frameRanges.reserveCapacity(correctedSubtitles.count)
+            var maximumSubtitleFrame = 0
+            for subtitle in correctedSubtitles {
+                let range = FrameClockSync.segmentFrameRange(
+                    for: subtitle,
+                    rate: frameRate
+                )
+                frameRanges.append(range)
+                maximumSubtitleFrame = max(
+                    maximumSubtitleFrame,
+                    range.upperBound
+                )
             }
             let totalFrames = max(
                 expectedTotalFrames,
-                frameRanges.lazy.map(\.upperBound).max() ?? 0
+                maximumSubtitleFrame
             )
             return (
                 frameRanges,
                 totalFrames,
-                FrameClockSync.time(for: totalFrames, fps: normalizedFPS)
+                FrameTimeQuantizer.time(for: totalFrames, rate: frameRate)
             )
         }
         let projectedRows: SubtitleTimelineRows.ProjectedRows = profiler.measure(\.timelineRowsMilliseconds) {
@@ -1954,7 +2022,8 @@ final class ContentViewModel: ObservableObject {
                 fps: normalizedFPS,
                 includeLeading: true,
                 includeTrailing: true,
-                assumeSortedByStartTime: sourceIsSortedByStartTime
+                assumeSortedByStartTime: sourceIsSortedByStartTime,
+                precomputedFrameRate: frameRate
             )
         }
         let rows = projectedRows.rows

@@ -269,7 +269,8 @@ struct SubtitleSegmentInteractionContractTests {
         #expect(SubtitleSegmentVisualContract.normalSegmentZ < SubtitleSegmentVisualContract.sourceGhostZ)
         #expect(SubtitleSegmentVisualContract.sourceGhostZ < SubtitleSegmentVisualContract.movingSegmentZ)
         #expect(SubtitleSegmentVisualContract.movingSegmentZ < SubtitleSegmentVisualContract.overwriteBoundaryZ)
-        #expect(SubtitleSegmentVisualContract.overwriteBoundaryZ < SubtitleSegmentVisualContract.activeHandleZ)
+        #expect(SubtitleSegmentVisualContract.overwriteBoundaryZ < SubtitleSegmentVisualContract.inactiveHandleZ)
+        #expect(SubtitleSegmentVisualContract.inactiveHandleZ < SubtitleSegmentVisualContract.activeHandleZ)
         #expect(SubtitleSegmentVisualContract.boundaryDashPattern == [4, 3])
 
         let left = UUID()
@@ -404,6 +405,7 @@ struct SubtitleSegmentInteractionContractTests {
         let host = try sourceText("Taption/UI/Release/TimelineTrackHostView.swift")
         #expect(host.contains("SubtitleSegmentVisualContract.sourceGhostOpacity"))
         #expect(host.contains("SubtitleSegmentVisualContract.boundaryLayerDashPattern"))
+        #expect(host.contains("SubtitleSegmentVisualContract.inactiveHandleZ"))
         #expect(host.contains("SubtitleSegmentVisualContract.activeHandleZ"))
         #expect(!host.contains("withAlphaComponent(0.30)"))
         #expect(!host.contains("lineDashPattern = [4, 3]"))
@@ -411,8 +413,21 @@ struct SubtitleSegmentInteractionContractTests {
         let swiftUISurface = try sourceText(
             "Taption/UI/Release/SubtitleFrameTrackView.swift"
         )
+        #expect(swiftUISurface.contains("SubtitleSegmentVisualContract.inactiveHandleZ"))
         #expect(swiftUISurface.contains("SubtitleSegmentVisualContract.activeHandleZ"))
         #expect(swiftUISurface.contains("SubtitleSegmentVisualContract.movingSegmentZ"))
+        #expect(swiftUISurface.contains("allowsSubtitleSegmentMovement"))
+        #expect(swiftUISurface.contains("usesZoomIndependentMoveOverlay"))
+        #expect(
+            swiftUISurface.contains(
+                "promoteBoundaryHandleDragToSegmentReorder("
+            )
+        )
+        #expect(
+            swiftUISurface.contains(
+                "boundaryHandleSegmentReorderTargetStartFrame("
+            )
+        )
 
         let gestureOwner = try sourceText(
             "Taption/UX/Release/SubtitleFrameTrackGestureManager+Drag.swift"
@@ -429,7 +444,15 @@ struct SubtitleSegmentInteractionContractTests {
         let popupOwner = try sourceText(
             "Taption/UI/Release/EditorCanvasView+Popups.swift"
         )
-        #expect(popupOwner.contains("proposal.presentation == .overwriteSweep"))
+        let cancelPopup = try #require(
+            popupOwner.components(
+                separatedBy: "func cancelSubtitleMergeProposalPopup()"
+            ).last?.components(
+                separatedBy: "func confirmSubtitleMergeProposal("
+            ).first
+        )
+        #expect(cancelPopup.contains("publishCanonicalRestore("))
+        #expect(!cancelPopup.contains("proposal.presentation == .overwriteSweep"))
         #expect(popupOwner.contains("phase: .cancelled"))
 
         let controller = try sourceText(
@@ -465,6 +488,37 @@ struct SubtitleSegmentInteractionContractTests {
         )
         #expect(!viewModel.contains("DeferredSourceSubtitlePresentation"))
         #expect(!viewModel.contains("pendingDeferredSourceSubtitlePresentation"))
+    }
+
+    @Test func lowZoomKeepsOnlyWholeSubtitleMovementInteractive() throws {
+        let source = try sourceText(
+            "Taption/UI/Release/SubtitleFrameTrackView.swift"
+        )
+        let partition = try #require(
+            source.components(separatedBy: "let c114PrimitivePartition:")
+                .last?.components(
+                    separatedBy: "let c114InteractiveBlockLayouts"
+                ).first
+        )
+        #expect(partition.contains("allowsSubtitleSegmentMovement ? visibleBlockLayouts : []"))
+
+        let overlay = try #require(
+            source.components(separatedBy: "if usesC137TrackHitTestOverlay {")
+                .last?.components(
+                    separatedBy: "ForEach(c114ChromeOverlayBlockLayouts)"
+                ).first
+        )
+        let singleTap = try #require(
+            overlay.components(separatedBy: "onSingleTap:").last?
+                .components(separatedBy: "onDoubleTap:").first
+        )
+        let longPress = try #require(
+            overlay.components(separatedBy: "onLongPressBegan:").last?
+                .components(separatedBy: "onLongPressCancelled:").first
+        )
+        #expect(singleTap.contains("guard allowsTimelineEditing else"))
+        #expect(longPress.contains("guard allowsSubtitleSegmentMovement"))
+        #expect(!longPress.contains("guard allowsTimelineEditing"))
     }
 
     private func segment(

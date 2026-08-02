@@ -96,6 +96,93 @@ struct SubtitleFrameTrackGestureManagerTests {
         #expect(!manager.isSegmentReordering(pressed.id))
     }
 
+    @Test func heldBoundaryArrowPromotesTrimIntoIndependentSegmentReorder() throws {
+        let first = SubtitleSegment(index: 1, start: 0, end: 1, text: "First")
+        let moving = SubtitleSegment(index: 2, start: 1, end: 2, text: "Moving")
+        let third = SubtitleSegment(index: 3, start: 2, end: 3, text: "Third")
+        let subtitles = [first, moving, third]
+        let videoState = VideoPresentationState(
+            currentTime: 1.5,
+            duration: 6,
+            currentFrame: 45,
+            totalFrames: 180,
+            fps: 30,
+            resolution: .zero,
+            sourceName: "arrow-reorder.mp4"
+        )
+        let manager = SubtitleFrameTrackGestureManager()
+        let coordinator = SubtitleTimelineCommittedPresentationCoordinator()
+        let liveProbe = LivePresentationProbe()
+        coordinator.register(liveProbe)
+        manager.configureLivePresentationCoordinator(coordinator)
+        var cancelledBoundaryCount = 0
+        var beganSegmentIDs: [UUID] = []
+        var requestedProposalCount = 0
+        manager.configureCallbacks(
+            Self.callbacks(
+                onCancelSubtitleBoundaryDrag: {
+                    cancelledBoundaryCount += 1
+                },
+                onRequestSubtitleMergeProposal: { _ in
+                    requestedProposalCount += 1
+                },
+                onBeginSubtitleSegmentMove: { segmentID in
+                    beganSegmentIDs.append(segmentID)
+                }
+            )
+        )
+
+        manager.beginBoundaryDrag(
+            segmentID: moving.id,
+            edge: .end,
+            behavior: .singleEdge,
+            subtitles: subtitles,
+            videoState: videoState
+        )
+        manager.promoteBoundaryHandleDragToSegmentReorder(
+            segmentID: moving.id,
+            edge: .end,
+            subtitles: subtitles,
+            videoState: videoState
+        )
+
+        #expect(cancelledBoundaryCount == 1)
+        #expect(beganSegmentIDs == [moving.id])
+        #expect(manager.activeBoundaryDragKey == nil)
+        #expect(manager.isSegmentReordering(moving.id))
+        #expect(manager.isBoundaryHandleSegmentReordering(moving.id, edge: .end))
+        #expect(!manager.isBoundaryHandleSegmentReordering(moving.id, edge: .start))
+        #expect(!liveProbe.phases.contains(.cancelled))
+        let promotedPacket = try #require(liveProbe.livePackets.last)
+        #expect(promotedPacket.visualKind == .segmentReorder)
+        #expect(promotedPacket.sourceGhostFrameRanges.isEmpty)
+
+        let targetStartFrame = manager.boundaryHandleSegmentReorderTargetStartFrame(
+            segmentID: moving.id,
+            edge: .end,
+            boundaryTargetFrame: 150,
+            subtitles: subtitles,
+            fps: 30
+        )
+        #expect(targetStartFrame == 120)
+        _ = manager.updateSegmentMove(
+            segmentID: moving.id,
+            targetStartFrame: targetStartFrame,
+            subtitles: subtitles,
+            videoState: videoState,
+            totalFrames: 180,
+            enableMagnetSnapping: false
+        )
+
+        let preview = manager.boundaryDragPreviewFrameRanges ?? [:]
+        #expect(preview[third.id]?.startFrame == 30)
+        #expect(preview[moving.id]?.startFrame == 60)
+        #expect(requestedProposalCount == 0)
+
+        manager.cancelSegmentMove()
+        #expect(manager.activeBoundaryHandleSegmentReorderEdge == nil)
+    }
+
     @Test func unchangedGeometryPublishesTrimToMoveChromeTransition() {
         let segmentID = UUID()
         let ranges = [
@@ -2329,8 +2416,10 @@ struct SubtitleFrameTrackGestureManagerTests {
     private static func callbacks(
         onBeginSubtitleBoundaryDrag: @escaping (UUID, SubtitleBoundaryEdge, SubtitleBoundaryDragBehavior) -> Void = { _, _, _ in },
         onFinishSubtitleBoundaryDrag: @escaping (UUID, SubtitleBoundaryEdge, SubtitleBoundaryDragBehavior, Int) -> Void = { _, _, _, _ in },
+        onCancelSubtitleBoundaryDrag: @escaping () -> Void = {},
         onRequestSubtitleMergeProposal: @escaping (SubtitleSegmentMergeProposal) -> Void = { _ in },
         onApplySubtitleSegmentUXCommitPlan: @escaping (SubtitleSegmentUXCommitPlan, SubtitleBoundaryEdge) -> Void = { _, _ in },
+        onBeginSubtitleSegmentMove: @escaping (UUID) -> Void = { _ in },
         onFinishSubtitleSegmentMove: @escaping (UUID, Int) -> Void = { _, _ in },
         onFinishSubtitleSelectionMove: @escaping (SubtitleSegmentSelectionActionState, Int) -> Void = { _, _ in },
         onUserNavigationStarted: @escaping () -> Void = {}
@@ -2339,12 +2428,12 @@ struct SubtitleFrameTrackGestureManagerTests {
             onCancelSubtitleSelectionMove: {},
             onBeginSubtitleBoundaryDrag: onBeginSubtitleBoundaryDrag,
             onFinishSubtitleBoundaryDrag: onFinishSubtitleBoundaryDrag,
-            onCancelSubtitleBoundaryDrag: {},
+            onCancelSubtitleBoundaryDrag: onCancelSubtitleBoundaryDrag,
             onRequestSubtitleMergeProposal: onRequestSubtitleMergeProposal,
             onApplySubtitleSegmentUXCommitPlan: onApplySubtitleSegmentUXCommitPlan,
             onBeginSubtitleSelectionMove: { _ in },
             onFinishSubtitleSelectionMove: onFinishSubtitleSelectionMove,
-            onBeginSubtitleSegmentMove: { _ in },
+            onBeginSubtitleSegmentMove: onBeginSubtitleSegmentMove,
             onFinishSubtitleSegmentMove: onFinishSubtitleSegmentMove,
             onTouchSelectSubtitleSegment: { _ in },
             onCancelSubtitleSelectionAction: {},

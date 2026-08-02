@@ -129,6 +129,45 @@ struct SubtitleStyleSettingsTests {
         #expect(SubtitleStyleSettings(fontFamily: "Avenir Next").normalized.fontFamily == "Avenir Next")
     }
 
+    @Test func builtInPresentationFontsUseExactPostScriptNames() {
+        #expect(
+            SubtitleStyleFontCatalog.presentationFontName(
+                for: "Apple SD Gothic Neo",
+                isBold: false
+            ) == "AppleSDGothicNeo-Regular"
+        )
+        #expect(
+            SubtitleStyleFontCatalog.presentationFontName(
+                for: "Apple SD Gothic Neo",
+                isBold: true
+            ) == "AppleSDGothicNeo-Bold"
+        )
+        #expect(
+            SubtitleStyleFontCatalog.presentationFontName(
+                for: "Helvetica Neue",
+                isBold: true
+            ) == "HelveticaNeue-Bold"
+        )
+        #expect(
+            SubtitleStyleFontCatalog.presentationFontName(
+                for: "Avenir Next",
+                isBold: false
+            ) == "AvenirNext-Regular"
+        )
+        #expect(
+            SubtitleStyleFontCatalog.presentationFontName(
+                for: "Courier New",
+                isBold: false
+            ) == "CourierNewPSMT"
+        )
+        #expect(
+            SubtitleStyleFontCatalog.presentationFontName(
+                for: "CreatorDisplay-Regular",
+                isBold: true
+            ) == "CreatorDisplay-Regular"
+        )
+    }
+
     @Test func backgroundFitPresetsCover50Through100InTenPointSteps() {
         #expect(
             SubtitleBackgroundFitPreset.allCases.map(\.rawValue) == [50, 60, 70, 80, 90, 100]

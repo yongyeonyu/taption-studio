@@ -64,6 +64,10 @@ struct TimelineViewportGestureModifier: ViewModifier {
     /// movement fast path forever.
     private func cancelPinch() {
         guard isPinching else { return }
+        PerformanceInteractionIntervalRecorder.shared.cancel(
+            .pinch,
+            source: surfaceRole
+        )
         TimelinePinchSurfaceCoordinator.shared.cancel(sourceRole: surfaceRole)
         zoomState.cancelPinch()
         isPinching = false
@@ -71,6 +75,10 @@ struct TimelineViewportGestureModifier: ViewModifier {
 
     private func cancelPan() {
         guard hasActivePan else { return }
+        PerformanceInteractionIntervalRecorder.shared.cancel(
+            .navigation,
+            source: surfaceRole
+        )
         if panAnchorFrame != nil {
             panAnchorFrame = nil
             onPanActivityChanged?(false)
@@ -101,6 +109,10 @@ struct TimelineViewportGestureModifier: ViewModifier {
     private func handleUIKitPinch(_ phase: UIGestureRecognizer.State, _ scale: CGFloat) {
         switch phase {
         case .began:
+            PerformanceInteractionIntervalRecorder.shared.begin(
+                .pinch,
+                source: surfaceRole
+            )
             let baseScale = zoomState.scale
             zoomState.beginPinch()
             viewportState.releasePlaybackFollow()
@@ -129,6 +141,12 @@ struct TimelineViewportGestureModifier: ViewModifier {
             )
         case .ended:
             guard isPinching else { return }
+            defer {
+                PerformanceInteractionIntervalRecorder.shared.end(
+                    .pinch,
+                    source: surfaceRole
+                )
+            }
             let targetScale = zoomState.detailedPinchEndScale(
                 magnification: scale
             )
@@ -165,6 +183,10 @@ struct TimelineViewportGestureModifier: ViewModifier {
     private func handleUIKitPan(_ phase: UIGestureRecognizer.State, _ translation: CGPoint) {
         switch phase {
         case .began:
+            PerformanceInteractionIntervalRecorder.shared.begin(
+                .navigation,
+                source: surfaceRole
+            )
             onUserNavigationStarted(); viewportState.releasePlaybackFollow()
             if usesFixedCenterNavigation {
                 panAnchorFrame = panAnchorFrameForGestureStart()
@@ -194,6 +216,12 @@ struct TimelineViewportGestureModifier: ViewModifier {
             }
         case .ended:
             guard hasActivePan else { return }
+            defer {
+                PerformanceInteractionIntervalRecorder.shared.end(
+                    .navigation,
+                    source: surfaceRole
+                )
+            }
             if let panAnchorFrame {
                 onPanFrameNavigation?(
                     panTargetFrame(translationX: translation.x, anchorFrame: panAnchorFrame),

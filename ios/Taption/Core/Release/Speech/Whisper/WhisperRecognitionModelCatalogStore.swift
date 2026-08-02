@@ -703,6 +703,25 @@ nonisolated struct WhisperRecognitionPerformanceProfile: Equatable, Sendable {
         return makeFirstProof(for: profile, effectiveTier: .medium)
     }
 
+    /// Stable hardware baseline for a live adaptive job. Transient thermal/LPM
+    /// limits are applied by `WhisperRecognitionResourceGovernor` at every
+    /// decode boundary, so a job that began while hot can recover after the
+    /// shared ten-second recovery window instead of remaining medium forever.
+    static func adaptiveRuntimeProgressiveProof(
+        for profile: DeviceResourceProfile,
+        modelID: WhisperRecognitionModelID,
+        duration: TimeInterval
+    ) -> WhisperRecognitionPerformanceProfile {
+        let hardwareTier = profile.hardwarePerformanceTier
+        let base = makeFirstProof(for: profile, effectiveTier: hardwareTier)
+        guard modelID == .mediumMultilingual,
+              duration > base.firstProofClipLimit,
+              hardwareTier == .high else {
+            return base
+        }
+        return makeFirstProof(for: profile, effectiveTier: .medium)
+    }
+
     func accuracyFirstLiveDraftPublishing(modelID: WhisperRecognitionModelID) -> WhisperRecognitionPerformanceProfile {
         WhisperRecognitionPerformanceProfile(
             deviceTier: deviceTier,
@@ -799,17 +818,26 @@ nonisolated struct WhisperRecognitionResourceGovernorDecision: Equatable, Sendab
 nonisolated struct WhisperRecognitionResourceGovernorState: Equatable, Sendable {
     let playbackActive: Bool
     let editActive: Bool
+    let interactionActive: Bool
+    let thermalState: ProcessInfo.ThermalState
+    let lowPowerModeEnabled: Bool
     let memoryPressureStage: String
     let prefersMaximumPerformance: Bool
 
     init(
         playbackActive: Bool,
         editActive: Bool,
+        interactionActive: Bool = false,
+        thermalState: ProcessInfo.ThermalState = .nominal,
+        lowPowerModeEnabled: Bool = false,
         memoryPressureStage: String = "normal",
         prefersMaximumPerformance: Bool = false
     ) {
         self.playbackActive = playbackActive
         self.editActive = editActive
+        self.interactionActive = interactionActive
+        self.thermalState = thermalState
+        self.lowPowerModeEnabled = lowPowerModeEnabled
         self.memoryPressureStage = Self.normalizedMemoryPressureStage(memoryPressureStage)
         self.prefersMaximumPerformance = prefersMaximumPerformance
     }
@@ -817,6 +845,9 @@ nonisolated struct WhisperRecognitionResourceGovernorState: Equatable, Sendable 
     nonisolated static let idle = WhisperRecognitionResourceGovernorState(
         playbackActive: false,
         editActive: false,
+        interactionActive: false,
+        thermalState: .nominal,
+        lowPowerModeEnabled: false,
         memoryPressureStage: "normal",
         prefersMaximumPerformance: false
     )
@@ -834,26 +865,33 @@ nonisolated struct WhisperRecognitionResourceGovernorState: Equatable, Sendable 
 nonisolated enum WhisperRecognitionResourceGovernor {
     static func governedProfile(
         baseProfile: WhisperRecognitionPerformanceProfile,
-        modelID: WhisperRecognitionModelID,
+        modelID _: WhisperRecognitionModelID,
         playbackActive: Bool,
         editActive: Bool,
+        interactionActive: Bool = false,
+        thermalState: ProcessInfo.ThermalState = .nominal,
+        lowPowerModeEnabled: Bool = false,
         memoryPressureStage: String = "normal",
         prefersMaximumPerformance: Bool = false
     ) -> WhisperRecognitionResourceGovernorDecision {
-        let modelNeedsThrottle = modelID == .mediumMultilingual || modelID == .largeMultilingual
-        let interactiveThrottle = editActive || (playbackActive && modelNeedsThrottle)
+        let interactiveThrottle = editActive || interactionActive || playbackActive
         let normalizedMemoryPressureStage =
             WhisperRecognitionResourceGovernorState.normalizedMemoryPressureStage(memoryPressureStage)
         let memoryPressureThrottle =
             normalizedMemoryPressureStage == "warning" || normalizedMemoryPressureStage == "critical"
-        if prefersMaximumPerformance && normalizedMemoryPressureStage != "critical" {
+        let thermalThrottle = thermalState != .nominal
+        let powerThrottle = lowPowerModeEnabled
+        let shouldThrottle = interactiveThrottle
+            || thermalThrottle
+            || powerThrottle
+            || memoryPressureThrottle
+        if prefersMaximumPerformance && !shouldThrottle {
             return WhisperRecognitionResourceGovernorDecision(
                 profile: baseProfile,
                 policyID: "foreground_concurrent_max",
                 isThrottled: false
             )
         }
-        let shouldThrottle = interactiveThrottle || memoryPressureThrottle
         guard shouldThrottle else {
             return WhisperRecognitionResourceGovernorDecision(
                 profile: baseProfile,
@@ -863,9 +901,45 @@ nonisolated enum WhisperRecognitionResourceGovernor {
         }
         return WhisperRecognitionResourceGovernorDecision(
             profile: baseProfile.throttledForInteractivePlayback(),
-            policyID: interactiveThrottle ? "interactive_throttle" : "memory_pressure_throttle",
+            policyID: policyID(
+                interactive: interactiveThrottle,
+                thermal: thermalThrottle,
+                lowPower: powerThrottle,
+                memory: memoryPressureThrottle
+            ),
             isThrottled: true
         )
+    }
+
+    static func governedProfile(
+        baseProfile: WhisperRecognitionPerformanceProfile,
+        modelID: WhisperRecognitionModelID,
+        state: WhisperRecognitionResourceGovernorState
+    ) -> WhisperRecognitionResourceGovernorDecision {
+        governedProfile(
+            baseProfile: baseProfile,
+            modelID: modelID,
+            playbackActive: state.playbackActive,
+            editActive: state.editActive,
+            interactionActive: state.interactionActive,
+            thermalState: state.thermalState,
+            lowPowerModeEnabled: state.lowPowerModeEnabled,
+            memoryPressureStage: state.memoryPressureStage,
+            prefersMaximumPerformance: state.prefersMaximumPerformance
+        )
+    }
+
+    private static func policyID(
+        interactive: Bool,
+        thermal: Bool,
+        lowPower: Bool,
+        memory: Bool
+    ) -> String {
+        if interactive { return "interactive_throttle" }
+        if thermal { return "thermal_throttle" }
+        if lowPower { return "low_power_throttle" }
+        if memory { return "memory_pressure_throttle" }
+        return "standard"
     }
 }
 

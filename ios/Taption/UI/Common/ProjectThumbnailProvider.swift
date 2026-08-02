@@ -62,17 +62,22 @@ final class ProjectThumbnailProvider {
     private init() {
         cache.countLimit = 64
         stripCache.countLimit = 24
+        applyLiveCostLimits()
     }
 
     /// Synchronous cache peek — safe to call from a view body / `.task` prologue.
     func cachedThumbnail(forVideoPath path: String, frame: Int?) -> UIImage? {
-        cache.object(forKey: Self.cacheKey(path: path, frame: frame) as NSString)
+        applyLiveCostLimits()
+        return cache.object(
+            forKey: Self.cacheKey(path: path, frame: frame) as NSString
+        )
     }
 
     /// Returns the cached poster frame, generating (and caching) it off the main
     /// actor on first request. Returns `nil` when the media is absent/unreadable
     /// or generation fails — callers then fall back to the document icon.
     func thumbnail(forVideoPath path: String, frame: Int?) async -> UIImage? {
+        applyLiveCostLimits()
         let cacheKey = Self.cacheKey(path: path, frame: frame)
         if let cached = cache.object(forKey: cacheKey as NSString) {
             return cached
@@ -87,20 +92,24 @@ final class ProjectThumbnailProvider {
         let image = await task.value
         inFlight[cacheKey] = nil
         if let image {
-            cache.setObject(image, forKey: cacheKey as NSString)
+            storePoster(image, forKey: cacheKey)
         }
         return image
     }
 
     /// Synchronous cache peek for a committed poster JPEG file.
     func cachedThumbnail(forPosterImagePath path: String) -> UIImage? {
-        cache.object(forKey: Self.posterFileCacheKey(path: path) as NSString)
+        applyLiveCostLimits()
+        return cache.object(
+            forKey: Self.posterFileCacheKey(path: path) as NSString
+        )
     }
 
     /// Loads a committed edit-point poster JPEG (`HomeProjectPosterStore`)
     /// off the main actor. The cache key includes the file's mtime so an
     /// exit-time re-commit at the same frame is never served stale.
     func thumbnail(forPosterImagePath path: String) async -> UIImage? {
+        applyLiveCostLimits()
         let cacheKey = Self.posterFileCacheKey(path: path)
         if let cached = cache.object(forKey: cacheKey as NSString) {
             return cached
@@ -115,16 +124,23 @@ final class ProjectThumbnailProvider {
         let image = await task.value
         inFlight[cacheKey] = nil
         if let image {
-            cache.setObject(image, forKey: cacheKey as NSString)
+            storePoster(image, forKey: cacheKey)
         }
         return image
     }
 
     func cachedThumbnail(forPhotoLibraryIdentifier identifier: String, frame: Int?) -> UIImage? {
-        cache.object(forKey: Self.photoCacheKey(identifier: identifier, frame: frame) as NSString)
+        applyLiveCostLimits()
+        return cache.object(
+            forKey: Self.photoCacheKey(
+                identifier: identifier,
+                frame: frame
+            ) as NSString
+        )
     }
 
     func thumbnail(forPhotoLibraryIdentifier identifier: String, frame: Int?) async -> UIImage? {
+        applyLiveCostLimits()
         let cacheKey = Self.photoCacheKey(identifier: identifier, frame: frame)
         if let cached = cache.object(forKey: cacheKey as NSString) {
             return cached
@@ -144,16 +160,20 @@ final class ProjectThumbnailProvider {
         let image = await task.value
         inFlight[cacheKey] = nil
         if let image {
-            cache.setObject(image, forKey: cacheKey as NSString)
+            storePoster(image, forKey: cacheKey)
         }
         return image
     }
 
     func cachedThumbnailStrip(forVideoPath path: String) -> [UIImage?]? {
-        stripCache.object(forKey: Self.stripCacheKey(path: path) as NSString)?.images
+        applyLiveCostLimits()
+        return stripCache.object(
+            forKey: Self.stripCacheKey(path: path) as NSString
+        )?.images
     }
 
     func thumbnailStrip(forVideoPath path: String) async -> [UIImage?] {
+        applyLiveCostLimits()
         let cacheKey = Self.stripCacheKey(path: path)
         if let cached = stripCache.object(forKey: cacheKey as NSString) {
             return cached.images
@@ -167,17 +187,19 @@ final class ProjectThumbnailProvider {
         stripInFlight[cacheKey] = task
         let images = await task.value
         stripInFlight[cacheKey] = nil
-        stripCache.setObject(ThumbnailStripBox(images: images), forKey: cacheKey as NSString)
+        storeStrip(images, forKey: cacheKey)
         return images
     }
 
     func cachedThumbnailStrip(forPhotoLibraryIdentifier identifier: String) -> [UIImage?]? {
-        stripCache.object(
+        applyLiveCostLimits()
+        return stripCache.object(
             forKey: Self.photoStripCacheKey(identifier: identifier) as NSString
         )?.images
     }
 
     func thumbnailStrip(forPhotoLibraryIdentifier identifier: String) async -> [UIImage?] {
+        applyLiveCostLimits()
         let cacheKey = Self.photoStripCacheKey(identifier: identifier)
         if let cached = stripCache.object(forKey: cacheKey as NSString) {
             return cached.images
@@ -199,8 +221,80 @@ final class ProjectThumbnailProvider {
         stripInFlight[cacheKey] = task
         let images = await task.value
         stripInFlight[cacheKey] = nil
-        stripCache.setObject(ThumbnailStripBox(images: images), forKey: cacheKey as NSString)
+        storeStrip(images, forKey: cacheKey)
         return images
+    }
+
+    private func applyLiveCostLimits() {
+        let posterLimit = AdaptiveCacheByteAllocationPolicy.currentByteLimit(
+            for: .previewPosters
+        )
+        let stripLimit = AdaptiveCacheByteAllocationPolicy.currentByteLimit(
+            for: .previewStrips
+        )
+        cache.totalCostLimit = max(1, posterLimit)
+        stripCache.totalCostLimit = max(1, stripLimit)
+        if posterLimit == 0 {
+            cache.removeAllObjects()
+        }
+        if stripLimit == 0 {
+            stripCache.removeAllObjects()
+        }
+    }
+
+    /// Called by the app-wide cache registry whenever the live byte cap drops.
+    /// The currently displayed UIImage remains retained by its view; this only
+    /// constrains inactive browser entries.
+    func applyAdaptiveCacheBudget(_ level: AdaptiveCacheSheddingLevel) {
+        switch level {
+        case .none:
+            cache.countLimit = 64
+            stripCache.countLimit = 24
+        case .trimHalf:
+            cache.countLimit = 32
+            stripCache.countLimit = 12
+        case .purgeAll:
+            cache.removeAllObjects()
+            stripCache.removeAllObjects()
+        }
+        applyLiveCostLimits()
+    }
+
+    private func storePoster(_ image: UIImage, forKey key: String) {
+        let byteLimit = AdaptiveCacheByteAllocationPolicy.currentByteLimit(
+            for: .previewPosters
+        )
+        let cost = Self.imageByteCount(image)
+        guard byteLimit > 0, cost <= byteLimit else { return }
+        cache.setObject(image, forKey: key as NSString, cost: cost)
+    }
+
+    private func storeStrip(_ images: [UIImage?], forKey key: String) {
+        let byteLimit = AdaptiveCacheByteAllocationPolicy.currentByteLimit(
+            for: .previewStrips
+        )
+        let cost = images.reduce(0) { partial, image in
+            partial + (image.map(Self.imageByteCount) ?? 0)
+        }
+        guard byteLimit > 0, cost <= byteLimit else { return }
+        stripCache.setObject(
+            ThumbnailStripBox(images: images),
+            forKey: key as NSString,
+            cost: cost
+        )
+    }
+
+    private static func imageByteCount(_ image: UIImage) -> Int {
+        if let cgImage = image.cgImage {
+            return cgImage.bytesPerRow * cgImage.height
+        }
+        let scale = max(1, image.scale)
+        return max(
+            1,
+            Int((image.size.width * scale).rounded(.up))
+                * Int((image.size.height * scale).rounded(.up))
+                * 4
+        )
     }
 
     nonisolated private static func cacheKey(path: String, frame: Int?) -> String {
@@ -386,6 +480,24 @@ nonisolated enum ProjectBrowserVideoPathResolver {
 
     private static let cache = NSCache<NSString, DescriptorBox>()
 
+    static func applyAdaptiveCacheBudget(_ level: AdaptiveCacheSheddingLevel) {
+        let byteLimit = AdaptiveCacheByteAllocationPolicy.currentByteLimit(
+            for: .previewDescriptors
+        )
+        cache.totalCostLimit = max(1, byteLimit)
+        switch level {
+        case .none:
+            cache.countLimit = 256
+        case .trimHalf:
+            cache.countLimit = 64
+        case .purgeAll:
+            cache.removeAllObjects()
+        }
+        if byteLimit == 0 {
+            cache.removeAllObjects()
+        }
+    }
+
     private struct SidecarClipsProbe: Decodable {
         struct Clip: Decodable {
             let sourceURL: String?
@@ -418,13 +530,32 @@ nonisolated enum ProjectBrowserVideoPathResolver {
         forProjectAt projectPath: String,
         modifiedAt: Date
     ) -> ProjectBrowserMediaDescriptor {
-        let key = "\(projectPath)|\(Int64(modifiedAt.timeIntervalSince1970 * 1000))" as NSString
+        applyAdaptiveCacheBudget(
+            AdaptiveResourceGovernor.shared.currentBudget.cacheSheddingLevel
+        )
+        let keyString = "\(projectPath)|\(Int64(modifiedAt.timeIntervalSince1970 * 1000))"
+        let key = keyString as NSString
         if let cached = cache.object(forKey: key) {
             return cached.value
         }
         let resolved = readMediaDescriptor(forProjectAt: projectPath)
-        cache.setObject(DescriptorBox(resolved), forKey: key)
+        let byteLimit = AdaptiveCacheByteAllocationPolicy.currentByteLimit(
+            for: .previewDescriptors
+        )
+        let cost = descriptorByteCost(resolved, cacheKey: keyString)
+        if byteLimit > 0, cost <= byteLimit {
+            cache.setObject(DescriptorBox(resolved), forKey: key, cost: cost)
+        }
         return resolved
+    }
+
+    private static func descriptorByteCost(
+        _ descriptor: ProjectBrowserMediaDescriptor,
+        cacheKey: String
+    ) -> Int {
+        192 + cacheKey.utf8.count
+            + (descriptor.videoPath?.utf8.count ?? 0)
+            + (descriptor.photoLibraryIdentifier?.utf8.count ?? 0)
     }
 
     private static func readMediaDescriptor(

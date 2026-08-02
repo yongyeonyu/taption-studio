@@ -168,12 +168,12 @@ extension EditorCanvasView {
             onTouchSelectSubtitleSegment: touchSelectTimelineSubtitleSegment,
             onSelectSubtitleSegment: selectTimelineSubtitleSegment,
             onDismissEditingTouch: {
-                guard route.commitsActiveEditingSessionOnDismiss,
-                      editorMode.activeEditingSession != nil else {
-                    dismissActiveSubtitleEditor()
-                    return
+                if route.commitsActiveEditingSessionOnDismiss,
+                   editorMode.activeEditingSession != nil {
+                    commitSubtitleEditingDraftPreservingSession(
+                        source: "editing_dismiss_touch"
+                    )
                 }
-                commitAndExitSubtitleEditing(source: "editing_dismiss_touch")
             },
             onAddSubtitleFromSilenceSegment: onAddSubtitleFromSilenceSegment,
             onBeginSubtitleTextEditing: beginTimelineSubtitleTextEditing,
@@ -270,7 +270,9 @@ extension EditorCanvasView {
             onKeyboardNavigationMoveRight: moveKeyboardNavigationRight,
             onKeyboardEscapePressed: handleKeyboardEscapePressed,
             onKeyboardReturnCommit: {
-                commitAndExitSubtitleEditing(source: route.returnCommitSource)
+                commitSubtitleEditingDraftPreservingSession(
+                    source: route.returnCommitSource
+                )
             },
             onConfirmVoiceInputSpeechSession: onConfirmVoiceInputSpeechSession,
             onPlayheadSnapChanged: onPlayheadSnapChanged,

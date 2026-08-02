@@ -7,7 +7,10 @@ nonisolated enum WaveformParallelDecodeResponsivenessPolicy {
     static let maximumWorkerCount = 8
     static let minimumParallelDuration: TimeInterval = 20
     static let minimumChunkDuration: TimeInterval = 10
-    static let interactionProbeBufferStride = 4
+    // Probe every decoded buffer. Touch ownership can begin between any two
+    // buffers, so a stride larger than one lets background decode run past the
+    // 4.167 ms input-work budget before it notices the interaction gate.
+    static let interactionProbeBufferStride = 1
     static let cooperativeYieldBufferStride = 8
     static let cooperativeYieldSeconds: TimeInterval = 0.001
 
@@ -1538,18 +1541,14 @@ enum AudioWaveformSpeechExtractor {
         var progressPublishState = WaveformProgressPublishState(
             startUptime: ProcessInfo.processInfo.systemUptime
         )
-        var processedBufferCount = 0
-
         var fractionPublishState = WaveformFractionPublishState()
         var coveredSeconds: Double = 0
 
         while reader.status == .reading,
               !Task.isCancelled,
               let sampleBuffer = output.copyNextSampleBuffer() {
-            processedBufferCount += 1
-            if processedBufferCount.isMultiple(of: 8) {
-                BackgroundAnalysisInteractionGate.shared.pauseBackgroundThreadUntilInteractionEnds()
-            }
+            BackgroundAnalysisInteractionGate.shared
+                .pauseBackgroundThreadUntilInteractionEnds()
             autoreleasepool {
                 appendSampleBuffer(
                     sampleBuffer,

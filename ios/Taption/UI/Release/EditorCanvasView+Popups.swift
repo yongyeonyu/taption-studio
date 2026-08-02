@@ -102,7 +102,9 @@ extension EditorCanvasView {
                 .offset(x: frame.minX, y: frame.minY)
                 .contentShape(Rectangle())
                 .onTapGesture {
-                    dismissActiveSubtitleEditor()
+                    commitSubtitleEditingDraftPreservingSession(
+                        source: "phone_outside_keyboard_edit_touch"
+                    )
                 }
                 .accessibilityHidden(true)
         }
@@ -124,7 +126,9 @@ extension EditorCanvasView {
         timelineSelectionFocusToken = nil
         pendingSubtitleSplitDraft = nil
         pendingSilencePlayheadAddDraft = nil
-        editorMode = .normal(selectedID: proposal.draggedSegmentID)
+        if !editorMode.isEditing {
+            editorModeTransitionStore.updateNormalSelection(proposal.draggedSegmentID)
+        }
         pendingVideoFrameJumpDraft = nil
         subtitleMergeKeyboardSelection = proposal.presentation == .overwriteSweep
             ? .overwrite
@@ -193,7 +197,9 @@ extension EditorCanvasView {
         pendingSilencePlayheadAddDraft = nil
         pendingSubtitleMergeProposal = nil
         pendingVideoFrameJumpDraft = nil
-        editorMode = .normal(selectedID: selection.anchorSegmentID)
+        if !editorMode.isEditing {
+            editorModeTransitionStore.updateNormalSelection(selection.anchorSegmentID)
+        }
         pendingSubtitleSelectionAction = selection
         pendingPlayheadSliceAction = nil
         pendingNLEClipMergeProposal = nil
@@ -243,7 +249,9 @@ extension EditorCanvasView {
         pendingPlayheadSliceAction = nil
         activeSubtitleSelectionMove = nil
         pendingVideoFrameJumpDraft = nil
-        editorMode = .normal(selectedID: selectedSubtitleID)
+        if !editorMode.isEditing {
+            editorModeTransitionStore.updateNormalSelection(selectedSubtitleID)
+        }
         pendingNLEClipMergeProposal = proposal
         AutomationLogger.shared.log(
             "nle_clip_merge_proposal_popup_presented",
@@ -279,7 +287,9 @@ extension EditorCanvasView {
         pendingNLEClipMergeProposal = nil
         activeSubtitleSelectionMove = nil
         pendingVideoFrameJumpDraft = nil
-        editorMode = .normal(selectedID: selectedSubtitleID)
+        if !editorMode.isEditing {
+            editorModeTransitionStore.updateNormalSelection(selectedSubtitleID)
+        }
         onSplitSilenceSegmentAtFrame(silence, playheadFrame)
     }
 
@@ -303,7 +313,12 @@ extension EditorCanvasView {
             )
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
-            beginTimelineSubtitleTextEditing(segmentID)
+            beginTimelineSubtitleTextEditing(
+                segmentID,
+                syncPlayback: false,
+                recenterSelection: false,
+                admission: .entry(.pencil)
+            )
         }
     }
 
@@ -327,7 +342,12 @@ extension EditorCanvasView {
             )
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
-            beginSubtitleEditorTextEditing(segmentID)
+            beginSubtitleEditorTextEditing(
+                segmentID,
+                syncPlayback: false,
+                recenterSelection: false,
+                admission: .entry(.pencil)
+            )
         }
     }
 
@@ -607,7 +627,9 @@ extension EditorCanvasView {
         pendingSubtitleMergeProposal = nil
         pendingSubtitleSelectionAction = nil
         pendingNLEClipMergeProposal = nil
-        editorMode = .normal(selectedID: selectedSubtitleID)
+        if !editorMode.isEditing {
+            editorModeTransitionStore.updateNormalSelection(selectedSubtitleID)
+        }
         pendingVideoFrameJumpDraft = VideoFrameJumpDraftState(
             currentFrame: videoState.currentFrame,
             totalFrames: videoState.totalFrames,
@@ -626,7 +648,16 @@ extension EditorCanvasView {
         pendingSubtitleSelectionAction = nil
         pendingNLEClipMergeProposal = nil
         pendingVideoFrameJumpDraft = nil
-        editorMode = VideoInfoPopupFocusPolicy.modeAfterOpeningVideoInfo(currentMode: editorMode)
+        let popupMode = VideoInfoPopupFocusPolicy.modeAfterOpeningVideoInfo(
+            currentMode: editorMode
+        )
+        if popupMode.isEditing {
+            editorModeTransitionStore.updateEditingSession(popupMode)
+        } else {
+            editorModeTransitionStore.updateNormalSelection(
+                popupMode.selectedSubtitleID
+            )
+        }
         isVideoInfoPopupPresented = true
     }
 
@@ -817,45 +848,43 @@ extension EditorCanvasView {
                 "subtitle_merge_proposal_popup_cancelled",
                 fields: AutomationLogger.proposalFields(prefix: "proposal", proposal: proposal)
             )
-            if proposal.presentation == .overwriteSweep {
-                let affectedIDs = Set(
-                    proposal.coveredSegmentIDs + [proposal.draggedSegmentID]
-                )
-                let restoreSummary = committedSubtitlePresentationCoordinator
-                    .publishCanonicalRestore(
-                    segmentIDs: affectedIDs,
-                    selectedSegmentID: proposal.draggedSegmentID
-                )
-                AutomationLogger.shared.log(
-                    "subtitle_overwrite_cancel_restore_published",
-                    fields: [
-                        "proposal_id": .string(proposal.id.uuidString),
-                        "dragged_segment_id": .string(
-                            proposal.draggedSegmentID.uuidString
-                        ),
-                        "affected_segment_count": .int(affectedIDs.count),
-                        "canonical_revision": .int(
-                            committedSubtitlePresentationCoordinator
-                                .latestCommittedPresentation?.revision ?? -1
-                        ),
-                        "consumer_count": .int(
-                            restoreSummary.consumerCount
-                        ),
-                        "applied_consumer_count": .int(
-                            restoreSummary.appliedConsumerCount
-                        ),
-                        "maximum_consumer_ms": .double(
-                            restoreSummary.maximumConsumerMilliseconds
-                        ),
-                        "elapsed_ms": .double(
-                            restoreSummary.elapsedMilliseconds
-                        ),
-                        "all_consumers_applied": .bool(
-                            restoreSummary.allMountedConsumersApplied
-                        )
-                    ]
-                )
-            }
+            let affectedIDs = Set(
+                proposal.coveredSegmentIDs + [proposal.draggedSegmentID]
+            )
+            let restoreSummary = committedSubtitlePresentationCoordinator
+                .publishCanonicalRestore(
+                segmentIDs: affectedIDs,
+                selectedSegmentID: proposal.draggedSegmentID
+            )
+            AutomationLogger.shared.log(
+                "subtitle_overwrite_cancel_restore_published",
+                fields: [
+                    "proposal_id": .string(proposal.id.uuidString),
+                    "dragged_segment_id": .string(
+                        proposal.draggedSegmentID.uuidString
+                    ),
+                    "affected_segment_count": .int(affectedIDs.count),
+                    "canonical_revision": .int(
+                        committedSubtitlePresentationCoordinator
+                            .latestCommittedPresentation?.revision ?? -1
+                    ),
+                    "consumer_count": .int(
+                        restoreSummary.consumerCount
+                    ),
+                    "applied_consumer_count": .int(
+                        restoreSummary.appliedConsumerCount
+                    ),
+                    "maximum_consumer_ms": .double(
+                        restoreSummary.maximumConsumerMilliseconds
+                    ),
+                    "elapsed_ms": .double(
+                        restoreSummary.elapsedMilliseconds
+                    ),
+                    "all_consumers_applied": .bool(
+                        restoreSummary.allMountedConsumersApplied
+                    )
+                ]
+            )
         }
         pendingSubtitleMergeProposal = nil
         subtitleMergeKeyboardSelection = .mergeSingle
@@ -1078,7 +1107,9 @@ extension EditorCanvasView {
         isSubtitleStylePopupPresented = false
         isEditorSettingsPopupPresented = false
         isWhisperRecognitionPopupPresented = false
-        editorMode = .normal(selectedID: selectedSubtitleID)
+        if !editorMode.isEditing {
+            editorModeTransitionStore.updateNormalSelection(selectedSubtitleID)
+        }
         isVideoInfoPopupPresented = false
         pendingVideoFrameJumpDraft = nil
         cancelVoiceInputPanels()

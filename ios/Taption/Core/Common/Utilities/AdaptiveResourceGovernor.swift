@@ -26,6 +26,10 @@ nonisolated struct AdaptiveResourceSignals: Equatable, Sendable {
     /// owns an iOS continued-processing assertion. Backgrounding must not by
     /// itself collapse that job to one worker or purge its live caches.
     var isContinuedProcessingActive: Bool = false
+    /// Available bytes captured with `memoryPressureStage`. Keeping the value in
+    /// the signal snapshot makes byte-budget changes deterministic and lets the
+    /// pure policy be tested without reading process-global memory state.
+    var sampledAvailableMemoryBytes: Int = 0
 }
 
 /// How aggressively registered caches must shed right now.
@@ -66,6 +70,10 @@ nonisolated struct AdaptiveResourceBudget: Equatable, Sendable {
     /// hold (owner item 10); consumers multiply by a live available-bytes
     /// reading, so the byte budget shrinks as the device fills up.
     let cacheBudgetFraction: Double
+    /// Concrete live cap derived from sampled available bytes. Cache consumers
+    /// read this value directly instead of independently sampling memory and
+    /// accidentally applying the fraction to different snapshots.
+    let cacheBudgetBytes: Int
     let cacheSheddingLevel: AdaptiveCacheSheddingLevel
     let editorPresentationQuality: AdaptiveEditorPresentationQuality
 }
@@ -79,7 +87,12 @@ nonisolated enum BackgroundMediaWorkKind: String, Sendable {
 /// owners update it through the existing drag/scrub lifecycle; cut and VAD
 /// workers periodically yield without publishing or mutating document state.
 nonisolated final class BackgroundAnalysisInteractionGate: @unchecked Sendable {
-    static let shared = BackgroundAnalysisInteractionGate()
+    static let shared = BackgroundAnalysisInteractionGate { isActive in
+        AdaptiveResourceGovernor.shared.noteInteractionCritical(
+            isActive,
+            source: "background_analysis_interaction_gate"
+        )
+    }
 
     private struct InteractionSource: Hashable {
         let interaction: PerfSignpost.Interaction
@@ -89,9 +102,18 @@ nonisolated final class BackgroundAnalysisInteractionGate: @unchecked Sendable {
     private let activeInteractions = OSAllocatedUnfairLock(
         initialState: Set<InteractionSource>()
     )
+    private let activityDidChange: @Sendable (Bool) -> Void
+
+    init(activityDidChange: @escaping @Sendable (Bool) -> Void = { _ in }) {
+        self.activityDidChange = activityDidChange
+    }
 
     var isInteractionActive: Bool {
         activeInteractions.withLock { !$0.isEmpty }
+    }
+
+    var currentActiveKinds: Set<RealtimeInteractionKind> {
+        activeInteractions.withLock { Set($0.map(\.interaction)) }
     }
 
     func setActive(
@@ -99,14 +121,27 @@ nonisolated final class BackgroundAnalysisInteractionGate: @unchecked Sendable {
         for interaction: PerfSignpost.Interaction,
         source: String
     ) {
+        // Playback narrows the governor to at most two analysis workers through
+        // `setPlaybackActive`; it must not engage the hard touch gate, which is
+        // reserved for direct/coalesced gestures that require every existing
+        // worker to yield at its next checkpoint.
         guard interaction != .playback else { return }
-        let key = InteractionSource(interaction: interaction, source: source)
-        activeInteractions.withLock { interactions in
+        let key = InteractionSource(
+            interaction: interaction,
+            source: source.isEmpty ? "default" : source
+        )
+        let aggregateTransition = activeInteractions.withLock { interactions -> Bool? in
+            let wasActive = !interactions.isEmpty
             if active {
                 interactions.insert(key)
             } else {
                 interactions.remove(key)
             }
+            let isActive = !interactions.isEmpty
+            return wasActive == isActive ? nil : isActive
+        }
+        if let aggregateTransition {
+            activityDidChange(aggregateTransition)
         }
     }
 
@@ -114,7 +149,9 @@ nonisolated final class BackgroundAnalysisInteractionGate: @unchecked Sendable {
     func waitUntilInteractionEnds() async {
         while isInteractionActive, !Task.isCancelled {
             await Task.yield()
-            try? await Task.sleep(nanoseconds: 4_000_000)
+            try? await Task.sleep(
+                nanoseconds: BackgroundAnalysisCheckpointPolicy.pollNanoseconds
+            )
         }
     }
 
@@ -140,7 +177,9 @@ nonisolated final class BackgroundAnalysisInteractionGate: @unchecked Sendable {
                 }
             }
             await Task.yield()
-            try? await Task.sleep(nanoseconds: 4_000_000)
+            try? await Task.sleep(
+                nanoseconds: BackgroundAnalysisCheckpointPolicy.pollNanoseconds
+            )
         }
     }
 
@@ -149,8 +188,26 @@ nonisolated final class BackgroundAnalysisInteractionGate: @unchecked Sendable {
     /// spinning or competing with the 120 Hz render path.
     func pauseBackgroundThreadUntilInteractionEnds() {
         while isInteractionActive, !Task.isCancelled {
-            Thread.sleep(forTimeInterval: 0.033)
+            Thread.sleep(
+                forTimeInterval: BackgroundAnalysisCheckpointPolicy.pollSeconds
+            )
         }
+    }
+}
+
+/// One checkpoint contract shared by long-running media and speech pipelines.
+/// Work owners call this before starting a new decode/kernel unit; the unit's
+/// canonical output remains untouched while direct input owns the CPU lane.
+nonisolated enum BackgroundAnalysisCheckpointPolicy {
+    /// Fits inside the 4.167 ms synchronous-work budget while avoiding a spin.
+    static let pollNanoseconds: UInt64 = 4_000_000
+    static let pollSeconds: TimeInterval = 0.004
+
+    static func checkpoint() async throws {
+        try Task.checkCancellation()
+        await BackgroundAnalysisInteractionGate.shared.waitUntilInteractionEnds()
+        await Task.yield()
+        try Task.checkCancellation()
     }
 }
 
@@ -199,7 +256,10 @@ nonisolated enum BackgroundMediaExecutionPolicy {
 /// governor's `AISS_FORCE_RESOURCE_STAGE` / `AISS_FORCE_RESOURCE_THERMAL`
 /// overrides).
 nonisolated enum AdaptiveResourceBudgetPolicy {
-    static func budget(for signals: AdaptiveResourceSignals) -> AdaptiveResourceBudget {
+    static func budget(
+        for signals: AdaptiveResourceSignals,
+        sampledAvailableMemoryBytes: Int? = nil
+    ) -> AdaptiveResourceBudget {
         let stage = normalizedMemoryStage(signals.memoryPressureStage)
         let shedding: AdaptiveCacheSheddingLevel
         let cacheFraction: Double
@@ -244,8 +304,28 @@ nonisolated enum AdaptiveResourceBudgetPolicy {
             analysisWorkerCount: workers,
             analysisTaskPriority: priority,
             cacheBudgetFraction: cacheFraction,
+            cacheBudgetBytes: cacheBudgetBytes(
+                sampledAvailableMemoryBytes
+                    ?? signals.sampledAvailableMemoryBytes,
+                fraction: cacheFraction
+            ),
             cacheSheddingLevel: shedding,
             editorPresentationQuality: editorPresentationQuality(for: signals)
+        )
+    }
+
+    static func cacheBudgetBytes(
+        _ sampledAvailableMemoryBytes: Int,
+        fraction: Double
+    ) -> Int {
+        guard sampledAvailableMemoryBytes > 0,
+              fraction.isFinite,
+              fraction > 0 else {
+            return 0
+        }
+        return Int(
+            (Double(sampledAvailableMemoryBytes) * min(1, fraction))
+                .rounded(.down)
         )
     }
 
@@ -347,6 +427,215 @@ nonisolated enum AdaptiveResourceBudgetPolicy {
     }
 }
 
+// MARK: - Pure transient recovery policy
+
+/// Recovery severity is intentionally separate from the immutable hardware
+/// tier. Escalation follows the live signal immediately; recovery requires a
+/// continuous nominal window and advances one level per window.
+nonisolated enum AdaptiveResourceTransientLevel: Int, Comparable, Sendable {
+    case nominal = 0
+    case warning = 1
+    case critical = 2
+
+    nonisolated static func < (lhs: Self, rhs: Self) -> Bool {
+        lhs.rawValue < rhs.rawValue
+    }
+
+    var recoveredOneStep: Self {
+        switch self {
+        case .critical: return .warning
+        case .warning: return .nominal
+        case .nominal: return .nominal
+        }
+    }
+}
+
+nonisolated struct AdaptiveResourceRecoveryState: Equatable, Sendable {
+    var appliedLevel: AdaptiveResourceTransientLevel
+    var consecutiveNominalSeconds: TimeInterval
+}
+
+nonisolated enum AdaptiveResourceRecoveryPolicy {
+    static let sustainedNominalSeconds: TimeInterval = 10
+
+    static func sampledLevel(
+        for signals: AdaptiveResourceSignals
+    ) -> AdaptiveResourceTransientLevel {
+        let memoryStage = AdaptiveResourceBudgetPolicy.normalizedMemoryStage(
+            signals.memoryPressureStage
+        )
+        if signals.lowPowerModeEnabled
+            || signals.thermalState == .serious
+            || signals.thermalState == .critical
+            || memoryStage == "critical" {
+            return .critical
+        }
+        if signals.thermalState == .fair || memoryStage == "warning" {
+            return .warning
+        }
+        return .nominal
+    }
+
+    static func sampledMemoryLevel(
+        for signals: AdaptiveResourceSignals
+    ) -> AdaptiveResourceTransientLevel {
+        switch AdaptiveResourceBudgetPolicy.normalizedMemoryStage(
+            signals.memoryPressureStage
+        ) {
+        case "critical": return .critical
+        case "warning": return .warning
+        default: return .nominal
+        }
+    }
+
+    /// Pure state transition. Any higher stress level applies immediately.
+    /// Lower non-nominal readings never count as recovery; only ten continuous
+    /// nominal seconds advance one step, and a non-nominal sample resets them.
+    static func updatedState(
+        _ state: AdaptiveResourceRecoveryState,
+        sampledLevel: AdaptiveResourceTransientLevel,
+        elapsedSeconds: TimeInterval
+    ) -> AdaptiveResourceRecoveryState {
+        if sampledLevel > state.appliedLevel {
+            return AdaptiveResourceRecoveryState(
+                appliedLevel: sampledLevel,
+                consecutiveNominalSeconds: 0
+            )
+        }
+        guard sampledLevel == .nominal else {
+            return AdaptiveResourceRecoveryState(
+                appliedLevel: state.appliedLevel,
+                consecutiveNominalSeconds: 0
+            )
+        }
+        guard state.appliedLevel != .nominal else {
+            return AdaptiveResourceRecoveryState(
+                appliedLevel: .nominal,
+                consecutiveNominalSeconds: 0
+            )
+        }
+
+        let continuousSeconds = state.consecutiveNominalSeconds
+            + max(0, elapsedSeconds.isFinite ? elapsedSeconds : 0)
+        guard continuousSeconds >= sustainedNominalSeconds else {
+            return AdaptiveResourceRecoveryState(
+                appliedLevel: state.appliedLevel,
+                consecutiveNominalSeconds: continuousSeconds
+            )
+        }
+        return AdaptiveResourceRecoveryState(
+            appliedLevel: state.appliedLevel.recoveredOneStep,
+            consecutiveNominalSeconds: 0
+        )
+    }
+
+    /// Applies a retained compute/presentation/cache constraint without
+    /// rewriting the sampled hardware tier. Thermal, Low Power Mode and memory
+    /// pressure all recover one level per sustained nominal window.
+    static func effectiveSignals(
+        sampled signals: AdaptiveResourceSignals,
+        appliedLevel: AdaptiveResourceTransientLevel,
+        appliedMemoryLevel: AdaptiveResourceTransientLevel = .nominal
+    ) -> AdaptiveResourceSignals {
+        var effective = signals
+        switch appliedLevel {
+        case .critical:
+            if sampledLevel(for: signals) != .critical {
+                effective.thermalState = .serious
+            }
+        case .warning:
+            if sampledLevel(for: signals) == .nominal {
+                effective.thermalState = .fair
+            }
+        case .nominal:
+            break
+        }
+        switch appliedMemoryLevel {
+        case .critical:
+            effective.memoryPressureStage = "critical"
+        case .warning:
+            if AdaptiveResourceBudgetPolicy.normalizedMemoryStage(
+                effective.memoryPressureStage
+            ) == "normal" {
+                effective.memoryPressureStage = "warning"
+            }
+        case .nominal:
+            break
+        }
+        return effective
+    }
+}
+
+/// Cache owners must react to byte-cap movement even when the pressure-stage
+/// label did not change. A lower live cap requires immediate trimming; a higher
+/// cap is a material policy update but does not evict useful warm entries.
+nonisolated enum AdaptiveCacheBudgetTransitionPolicy {
+    static func isMaterial(
+        old: AdaptiveResourceBudget,
+        new: AdaptiveResourceBudget
+    ) -> Bool {
+        old.cacheBudgetBytes != new.cacheBudgetBytes
+            || old.cacheBudgetFraction != new.cacheBudgetFraction
+            || old.cacheSheddingLevel != new.cacheSheddingLevel
+    }
+
+    static func requiresTrim(
+        old: AdaptiveResourceBudget,
+        new: AdaptiveResourceBudget
+    ) -> Bool {
+        new.cacheBudgetBytes < old.cacheBudgetBytes
+            || new.cacheSheddingLevel > old.cacheSheddingLevel
+    }
+}
+
+/// Prevents the one-second memory sampler's harmless drift from rewriting the
+/// applied cap, trimming caches and emitting a log every tick. The comparison
+/// is always against the last *applied* cap, so ignored samples accumulate and
+/// eventually cross the absolute/relative material threshold.
+nonisolated enum AdaptiveCacheBudgetStabilityPolicy {
+    static let minimumMaterialDeltaBytes = 8 * 1_024 * 1_024
+
+    static func materialDeltaBytes(appliedCacheBudgetBytes: Int) -> Int {
+        let applied = max(0, appliedCacheBudgetBytes)
+        let relativeTwoPercent = (applied / 100) * 2
+            + (((applied % 100) * 2) + 99) / 100
+        return max(minimumMaterialDeltaBytes, relativeTwoPercent)
+    }
+
+    static func shouldApplyCacheBudget(
+        previous: AdaptiveResourceBudget,
+        candidate: AdaptiveResourceBudget
+    ) -> Bool {
+        if previous.cacheBudgetFraction != candidate.cacheBudgetFraction
+            || previous.cacheSheddingLevel != candidate.cacheSheddingLevel {
+            return true
+        }
+        let lower = min(previous.cacheBudgetBytes, candidate.cacheBudgetBytes)
+        let upper = max(previous.cacheBudgetBytes, candidate.cacheBudgetBytes)
+        let delta = upper - lower
+        return delta >= materialDeltaBytes(
+            appliedCacheBudgetBytes: previous.cacheBudgetBytes
+        )
+    }
+
+    static func stabilizedBudget(
+        previous: AdaptiveResourceBudget,
+        candidate: AdaptiveResourceBudget
+    ) -> AdaptiveResourceBudget {
+        guard !shouldApplyCacheBudget(previous: previous, candidate: candidate) else {
+            return candidate
+        }
+        return AdaptiveResourceBudget(
+            analysisWorkerCount: candidate.analysisWorkerCount,
+            analysisTaskPriority: candidate.analysisTaskPriority,
+            cacheBudgetFraction: candidate.cacheBudgetFraction,
+            cacheBudgetBytes: previous.cacheBudgetBytes,
+            cacheSheddingLevel: candidate.cacheSheddingLevel,
+            editorPresentationQuality: candidate.editorPresentationQuality
+        )
+    }
+}
+
 // MARK: - Runtime governor
 
 /// App-wide REAL-TIME resource governor (owner mandate 2026-07-11, items
@@ -363,6 +652,10 @@ nonisolated final class AdaptiveResourceGovernor: @unchecked Sendable {
     private struct MutableState {
         var signals: AdaptiveResourceSignals
         var budget: AdaptiveResourceBudget
+        var recoveryState: AdaptiveResourceRecoveryState
+        var memoryRecoveryState: AdaptiveResourceRecoveryState
+        var lastRecoveryUpdateUptime: TimeInterval
+        var interactionCriticalSources: Set<String> = []
         var cacheTrims: [UUID: @Sendable (AdaptiveCacheSheddingLevel) -> Void] = [:]
         var started = false
     }
@@ -392,10 +685,28 @@ nonisolated final class AdaptiveResourceGovernor: @unchecked Sendable {
             isInteractionCritical: false,
             isAppActive: true
         )
+        let recoveryState = AdaptiveResourceRecoveryState(
+            appliedLevel: AdaptiveResourceRecoveryPolicy.sampledLevel(for: signals),
+            consecutiveNominalSeconds: 0
+        )
+        let memoryRecoveryState = AdaptiveResourceRecoveryState(
+            appliedLevel: AdaptiveResourceRecoveryPolicy.sampledMemoryLevel(
+                for: signals
+            ),
+            consecutiveNominalSeconds: 0
+        )
+        let effectiveSignals = AdaptiveResourceRecoveryPolicy.effectiveSignals(
+            sampled: signals,
+            appliedLevel: recoveryState.appliedLevel,
+            appliedMemoryLevel: memoryRecoveryState.appliedLevel
+        )
         state = OSAllocatedUnfairLock(
             initialState: MutableState(
                 signals: signals,
-                budget: AdaptiveResourceBudgetPolicy.budget(for: signals)
+                budget: AdaptiveResourceBudgetPolicy.budget(for: effectiveSignals),
+                recoveryState: recoveryState,
+                memoryRecoveryState: memoryRecoveryState,
+                lastRecoveryUpdateUptime: ProcessInfo.processInfo.systemUptime
             )
         )
     }
@@ -412,6 +723,19 @@ nonisolated final class AdaptiveResourceGovernor: @unchecked Sendable {
     /// force a state to exercise the throttle without physically overheating.
     var currentThermalState: ProcessInfo.ThermalState {
         state.withLock { $0.signals.thermalState }
+    }
+
+    /// Signals after the retained ten-second recovery policy is applied. Live
+    /// adaptive jobs use this snapshot; diagnostics that need the raw sensor
+    /// reading continue to use `currentThermalState`.
+    var currentEffectiveSignals: AdaptiveResourceSignals {
+        state.withLock { mutableState in
+            AdaptiveResourceRecoveryPolicy.effectiveSignals(
+                sampled: mutableState.signals,
+                appliedLevel: mutableState.recoveryState.appliedLevel,
+                appliedMemoryLevel: mutableState.memoryRecoveryState.appliedLevel
+            )
+        }
     }
 
     /// Installs the main-actor device snapshot before runtime observers start.
@@ -439,17 +763,23 @@ nonisolated final class AdaptiveResourceGovernor: @unchecked Sendable {
         memorySource.setEventHandler { [weak self] in
             guard let self else { return }
             let stage = memorySource.data.contains(.critical) ? "critical" : "warning"
+            let sample = PlaybackResourceSampler.memoryOnlySample()
             self.refreshSignals(reason: "kernel_memory_pressure") {
                 $0.memoryPressureStage = stage
+                $0.sampledAvailableMemoryBytes = sample.availableMemoryBytes
             }
         }
         memorySource.activate()
 
-        // Slow decay/recovery re-sample: pressure sources only fire on
-        // escalation, so a timer re-reads the real stage to recover budgets
-        // (and to follow thermal recovery) once stress clears.
+        // Pressure sources only fire on escalation. A lightweight one-second
+        // sample observes the full ten-second nominal recovery window without
+        // delaying a stage by the former twenty-second polling interval.
         let decayTimer = DispatchSource.makeTimerSource(queue: signalQueue)
-        decayTimer.schedule(deadline: .now() + 20, repeating: 20, leeway: .seconds(5))
+        decayTimer.schedule(
+            deadline: .now() + 1,
+            repeating: 1,
+            leeway: .milliseconds(250)
+        )
         decayTimer.setEventHandler { [weak self] in
             self?.resampleEnvironmentSignals()
         }
@@ -478,10 +808,12 @@ nonisolated final class AdaptiveResourceGovernor: @unchecked Sendable {
             queue: nil
         ) { [weak self] _ in
             self?.signalQueue.async {
+                let sample = PlaybackResourceSampler.memoryOnlySample()
                 self?.refreshSignals(reason: "application_memory_warning") { signals in
                     if AdaptiveResourceBudgetPolicy.normalizedMemoryStage(signals.memoryPressureStage) == "normal" {
                         signals.memoryPressureStage = "warning"
                     }
+                    signals.sampledAvailableMemoryBytes = sample.availableMemoryBytes
                 }
             }
         }
@@ -522,13 +854,22 @@ nonisolated final class AdaptiveResourceGovernor: @unchecked Sendable {
         logBudget(reason: "start")
     }
 
-    /// Playback/scrub interaction gate — narrows the analysis core budget while
-    /// the user is actively interacting.
-    func noteInteractionCritical(_ isActive: Bool) {
-        signalQueue.async { [weak self] in
-            self?.refreshSignals(reason: "interaction_critical_changed") {
-                $0.isInteractionCritical = isActive
+    /// Source-counted interaction gate. Begin/end is synchronous so background
+    /// workers yield and recover before the owning input lifecycle callback
+    /// continues; one playback source cannot clear an active touch source.
+    func noteInteractionCritical(
+        _ isActive: Bool,
+        source: String = "legacy"
+    ) {
+        let source = source.isEmpty ? "legacy" : source
+        refreshState(reason: "interaction_critical_changed") { mutableState in
+            if isActive {
+                mutableState.interactionCriticalSources.insert(source)
+            } else {
+                mutableState.interactionCriticalSources.remove(source)
             }
+            mutableState.signals.isInteractionCritical =
+                !mutableState.interactionCriticalSources.isEmpty
         }
     }
 
@@ -584,15 +925,17 @@ nonisolated final class AdaptiveResourceGovernor: @unchecked Sendable {
         isAppActive: Bool
     ) -> AdaptiveResourceSignals {
         let processInfo = ProcessInfo.processInfo
+        let memorySample = PlaybackResourceSampler.memoryOnlySample()
         return AdaptiveResourceSignals(
             activeProcessorCount: processInfo.activeProcessorCount,
             performanceTier: performanceTier,
             thermalState: forcedThermalState ?? processInfo.thermalState,
             lowPowerModeEnabled: processInfo.isLowPowerModeEnabled,
             memoryPressureStage: forcedMemoryStage
-                ?? PlaybackResourceSampler.memoryOnlySample().pressureStage,
+                ?? memorySample.pressureStage,
             isInteractionCritical: isInteractionCritical,
-            isAppActive: isAppActive
+            isAppActive: isAppActive,
+            sampledAvailableMemoryBytes: memorySample.availableMemoryBytes
         )
     }
 
@@ -611,6 +954,7 @@ nonisolated final class AdaptiveResourceGovernor: @unchecked Sendable {
             signals.thermalState = sampled.thermalState
             signals.lowPowerModeEnabled = sampled.lowPowerModeEnabled
             signals.memoryPressureStage = sampled.memoryPressureStage
+            signals.sampledAvailableMemoryBytes = sampled.sampledAvailableMemoryBytes
         }
     }
 
@@ -618,25 +962,81 @@ nonisolated final class AdaptiveResourceGovernor: @unchecked Sendable {
         reason: String,
         _ mutate: @Sendable (inout AdaptiveResourceSignals) -> Void
     ) {
+        refreshState(reason: reason) { mutableState in
+            mutate(&mutableState.signals)
+        }
+    }
+
+    private func refreshState(
+        reason: String,
+        _ mutate: @Sendable (inout MutableState) -> Void
+    ) {
         let transition: (old: AdaptiveResourceBudget, new: AdaptiveResourceBudget)? = state.withLock { mutableState in
-            var signals = mutableState.signals
-            mutate(&signals)
+            mutate(&mutableState)
             if let forcedMemoryStage {
-                signals.memoryPressureStage = forcedMemoryStage
+                mutableState.signals.memoryPressureStage = forcedMemoryStage
             }
             if let forcedThermalState {
-                signals.thermalState = forcedThermalState
+                mutableState.signals.thermalState = forcedThermalState
             }
-            guard signals != mutableState.signals else { return nil }
-            let newBudget = AdaptiveResourceBudgetPolicy.budget(for: signals)
+
+            let now = ProcessInfo.processInfo.systemUptime
+            let elapsedSeconds = max(
+                0,
+                now - mutableState.lastRecoveryUpdateUptime
+            )
+            mutableState.lastRecoveryUpdateUptime = now
+            mutableState.recoveryState = AdaptiveResourceRecoveryPolicy.updatedState(
+                mutableState.recoveryState,
+                sampledLevel: AdaptiveResourceRecoveryPolicy.sampledLevel(
+                    for: mutableState.signals
+                ),
+                elapsedSeconds: elapsedSeconds
+            )
+            mutableState.memoryRecoveryState = AdaptiveResourceRecoveryPolicy.updatedState(
+                mutableState.memoryRecoveryState,
+                sampledLevel: AdaptiveResourceRecoveryPolicy.sampledMemoryLevel(
+                    for: mutableState.signals
+                ),
+                elapsedSeconds: elapsedSeconds
+            )
+            let effectiveSignals = AdaptiveResourceRecoveryPolicy.effectiveSignals(
+                sampled: mutableState.signals,
+                appliedLevel: mutableState.recoveryState.appliedLevel,
+                appliedMemoryLevel: mutableState.memoryRecoveryState.appliedLevel
+            )
+            let candidateBudget = AdaptiveResourceBudgetPolicy.budget(
+                for: effectiveSignals
+            )
             let oldBudget = mutableState.budget
-            mutableState.signals = signals
+            let newBudget = AdaptiveCacheBudgetStabilityPolicy.stabilizedBudget(
+                previous: oldBudget,
+                candidate: candidateBudget
+            )
             mutableState.budget = newBudget
             return oldBudget == newBudget ? nil : (oldBudget, newBudget)
         }
         guard let transition else { return }
-        if transition.new.cacheSheddingLevel > transition.old.cacheSheddingLevel {
+        let cachePolicyChanged = AdaptiveCacheBudgetTransitionPolicy.isMaterial(
+            old: transition.old,
+            new: transition.new
+        )
+        if cachePolicyChanged {
             dispatchShedding(transition.new.cacheSheddingLevel)
+        }
+        if cachePolicyChanged {
+            let oldBytes = transition.old.cacheBudgetBytes
+            let newBytes = transition.new.cacheBudgetBytes
+            DispatchQueue.main.async {
+                NotificationCenter.default.post(
+                    name: .taptionAdaptiveCacheBudgetDidChange,
+                    object: nil,
+                    userInfo: [
+                        AdaptiveCacheBudgetNotificationKey.oldBytes: oldBytes,
+                        AdaptiveCacheBudgetNotificationKey.newBytes: newBytes
+                    ]
+                )
+            }
         }
         if transition.new.editorPresentationQuality != transition.old.editorPresentationQuality {
             DispatchQueue.main.async {
@@ -646,11 +1046,29 @@ nonisolated final class AdaptiveResourceGovernor: @unchecked Sendable {
                 )
             }
         }
-        logBudget(reason: reason)
+        let materialPolicyChanged =
+            transition.old.analysisWorkerCount != transition.new.analysisWorkerCount
+            || transition.old.analysisTaskPriority != transition.new.analysisTaskPriority
+            || transition.old.cacheBudgetFraction != transition.new.cacheBudgetFraction
+            || cachePolicyChanged
+            || transition.old.cacheSheddingLevel != transition.new.cacheSheddingLevel
+            || transition.old.editorPresentationQuality
+                != transition.new.editorPresentationQuality
+        if materialPolicyChanged {
+            logBudget(reason: reason)
+        }
     }
 
     private func logBudget(reason: String) {
-        let snapshot = state.withLock { (signals: $0.signals, budget: $0.budget) }
+        let snapshot = state.withLock {
+            (
+                signals: $0.signals,
+                budget: $0.budget,
+                recovery: $0.recoveryState,
+                memoryRecovery: $0.memoryRecoveryState,
+                interactionSourceCount: $0.interactionCriticalSources.count
+            )
+        }
         // Budget transitions are infrequent. Capture the same raw memory
         // sample used by the periodic classifier so a future device package
         // can distinguish an actual kernel/application warning from a sampled
@@ -667,6 +1085,7 @@ nonisolated final class AdaptiveResourceGovernor: @unchecked Sendable {
                     )
                 ),
                 "cache_budget_fraction": .double(snapshot.budget.cacheBudgetFraction),
+                "cache_budget_bytes": .int(snapshot.budget.cacheBudgetBytes),
                 "cache_shedding_level": .int(snapshot.budget.cacheSheddingLevel.rawValue),
                 "device_performance_tier": .string(snapshot.signals.performanceTier.rawValue),
                 "editor_presentation_tier": .string(
@@ -691,8 +1110,18 @@ nonisolated final class AdaptiveResourceGovernor: @unchecked Sendable {
                     snapshot.budget.editorPresentationQuality.preservesMaximumRefreshRate
                 ),
                 "memory_pressure_stage": .string(snapshot.signals.memoryPressureStage),
+                "resource_transient_level": .int(snapshot.recovery.appliedLevel.rawValue),
+                "nominal_recovery_seconds": .double(
+                    snapshot.recovery.consecutiveNominalSeconds
+                ),
+                "memory_resource_transient_level": .int(
+                    snapshot.memoryRecovery.appliedLevel.rawValue
+                ),
+                "memory_nominal_recovery_seconds": .double(
+                    snapshot.memoryRecovery.consecutiveNominalSeconds
+                ),
                 "sampled_available_memory_bytes": .int(
-                    resourceSample.availableMemoryBytes
+                    snapshot.signals.sampledAvailableMemoryBytes
                 ),
                 "sampled_available_memory_ratio": .double(
                     resourceSample.availableMemoryRatio
@@ -709,6 +1138,9 @@ nonisolated final class AdaptiveResourceGovernor: @unchecked Sendable {
                 "thermal_state": .int(Int(snapshot.signals.thermalState.rawValue)),
                 "low_power_mode": .bool(snapshot.signals.lowPowerModeEnabled),
                 "interaction_critical": .bool(snapshot.signals.isInteractionCritical),
+                "interaction_critical_source_count": .int(
+                    snapshot.interactionSourceCount
+                ),
                 "app_active": .bool(snapshot.signals.isAppActive),
                 "continued_processing_active": .bool(snapshot.signals.isContinuedProcessingActive),
                 "active_processor_count": .int(snapshot.signals.activeProcessorCount),
@@ -723,4 +1155,12 @@ extension Notification.Name {
     static let taptionAdaptiveEditorPresentationQualityDidChange = Notification.Name(
         "TaptionAdaptiveEditorPresentationQualityDidChange"
     )
+    static let taptionAdaptiveCacheBudgetDidChange = Notification.Name(
+        "TaptionAdaptiveCacheBudgetDidChange"
+    )
+}
+
+nonisolated enum AdaptiveCacheBudgetNotificationKey {
+    static let oldBytes = "old_cache_budget_bytes"
+    static let newBytes = "new_cache_budget_bytes"
 }

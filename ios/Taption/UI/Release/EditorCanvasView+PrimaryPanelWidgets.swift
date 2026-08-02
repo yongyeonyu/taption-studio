@@ -87,7 +87,12 @@ extension EditorCanvasView {
             onSplitSilenceSegment: onSplitSilenceSegment,
             onAddSubtitleFromSilenceSegment: onAddSubtitleFromSilenceSegment,
             onCloseSubtitles: {
-                dismissActiveSubtitleEditor()
+                guard editorMode.activeEditingSession == nil else {
+                    commitSubtitleEditingDraftPreservingSession(
+                        source: "subtitle_editor_close_blocked_while_editing"
+                    )
+                    return
+                }
                 onCloseSubtitlesForRegeneration()
             },
             activeEditingSubtitleEditorID: editingSubtitleEditorID ?? editingTimelineSubtitleID,
@@ -107,16 +112,18 @@ extension EditorCanvasView {
                         flush: true
                     )
                 } else if editorMode.activeEditingSession != nil {
-                    commitAndExitSubtitleEditing(source: "editing_dismiss_touch")
-                } else {
-                    dismissActiveSubtitleEditor()
+                    commitSubtitleEditingDraftPreservingSession(
+                        source: "editing_dismiss_touch"
+                    )
                 }
             },
             onBeginTextEditing: beginSubtitleEditorTextEditing,
             onTextFocusChanged: handleSubtitleEditorTextFocusChanged,
             onKeyboardEscapePressed: handleKeyboardEscapePressed,
             onKeyboardReturnCommit: {
-                commitAndExitSubtitleEditing(source: "return_key_subtitle_editor")
+                commitSubtitleEditingDraftPreservingSession(
+                    source: "return_key_subtitle_editor"
+                )
             },
             onSubtitleListScrollActivity: {
                 textInputNavigationController.noteSubtitleListScrollActivity()

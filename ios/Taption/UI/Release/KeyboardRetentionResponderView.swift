@@ -16,6 +16,25 @@ struct KeyboardRetentionResponderView: UIViewRepresentable {
         configureDiagnostics(on: textField)
         textField.suppressesSoftwareKeyboard = suppressesSoftwareKeyboard
         controller.registerKeyboardRetentionTextField(textField)
+        textField.onInsertedText = { [weak controller] text in
+            controller?.handleKeyboardRetentionTextInput(text)
+        }
+        textField.onUserRequestedKeyboardDismiss = { [weak controller] in
+            controller?.requestSoftwareKeyboardDismissFromResponder(
+                source: "keyboard_retention_text_field"
+            )
+        }
+        textField.shouldTreatResignAsUserKeyboardDismiss = {
+            [weak textField, weak controller] in
+            guard let textField, let controller else { return false }
+            return UIApplication.shared.applicationState == .active
+                && textField.window != nil
+                && textField.isFirstResponder
+                && controller.isKeyboardRetentionActive
+                && controller.classifySoftwareKeyboardDismissFromResponder(
+                    source: "keyboard_retention_text_field"
+                )
+        }
         controller.logKeyboardResponderLifecycle(
             phase: "keyboard_retention_field_created",
             fields: retentionFields(textField),
@@ -31,6 +50,22 @@ struct KeyboardRetentionResponderView: UIViewRepresentable {
         controller.registerKeyboardRetentionTextField(uiView)
         uiView.onInsertedText = { [weak controller] text in
             controller?.handleKeyboardRetentionTextInput(text)
+        }
+        uiView.onUserRequestedKeyboardDismiss = { [weak controller] in
+            controller?.requestSoftwareKeyboardDismissFromResponder(
+                source: "keyboard_retention_text_field"
+            )
+        }
+        uiView.shouldTreatResignAsUserKeyboardDismiss = {
+            [weak uiView, weak controller] in
+            guard let uiView, let controller else { return false }
+            return UIApplication.shared.applicationState == .active
+                && uiView.window != nil
+                && uiView.isFirstResponder
+                && controller.isKeyboardRetentionActive
+                && controller.classifySoftwareKeyboardDismissFromResponder(
+                    source: "keyboard_retention_text_field"
+                )
         }
 
         let updateState = [
@@ -58,7 +93,10 @@ struct KeyboardRetentionResponderView: UIViewRepresentable {
     static func dismantleUIView(_ uiView: KeyboardRetentionUITextField, coordinator: Coordinator) {
         let _ = logKeyboardLifecycleFunction()
         let wasFirstResponder = uiView.isFirstResponder
-        let resigned = !wasFirstResponder || uiView.resignFirstResponder()
+        uiView.onUserRequestedKeyboardDismiss = nil
+        uiView.shouldTreatResignAsUserKeyboardDismiss = nil
+        let resigned = !wasFirstResponder
+            || uiView.resignFirstResponderForControllerTransition()
         uiView.onResponderTransition = nil
         uiView.onSoftwareKeyboardSuppressionChanged = nil
         InteractionDiagnosticsLogger.shared.log(
@@ -134,6 +172,10 @@ final class KeyboardRetentionUITextField: UITextField {
     var diagnosticLifecycleID: UUID?
     var onResponderTransition: ((String, Bool) -> Void)?
     var onSoftwareKeyboardSuppressionChanged: ((Bool) -> Void)?
+    var onUserRequestedKeyboardDismiss: (() -> Void)?
+    var shouldTreatResignAsUserKeyboardDismiss: (() -> Bool)?
+    private var isControllerResponderTransition = false
+    private var isUserKeyboardDismissCallbackPending = false
 
     /// Mirrors `SubtitleMultilineUITextView.suppressesSoftwareKeyboard` —
     /// with a hardware keyboard attached, retention transfers must not flash
@@ -234,9 +276,31 @@ final class KeyboardRetentionUITextField: UITextField {
 
     override func resignFirstResponder() -> Bool {
         let _ = logKeyboardLifecycleFunction()
+        if !isControllerResponderTransition,
+           shouldTreatResignAsUserKeyboardDismiss?() == true,
+           !isUserKeyboardDismissCallbackPending,
+           let onUserRequestedKeyboardDismiss {
+            isUserKeyboardDismissCallbackPending = true
+            onResponderTransition?(
+                "keyboard_retention_field_user_keyboard_hide_requested",
+                false
+            )
+            DispatchQueue.main.async { [weak self] in
+                self?.isUserKeyboardDismissCallbackPending = false
+                onUserRequestedKeyboardDismiss()
+            }
+            return false
+        }
         let result = super.resignFirstResponder()
         onResponderTransition?("keyboard_retention_field_resign_forwarded", result)
         return result
+    }
+
+    @discardableResult
+    func resignFirstResponderForControllerTransition() -> Bool {
+        isControllerResponderTransition = true
+        defer { isControllerResponderTransition = false }
+        return resignFirstResponder()
     }
 
     override func insertText(_ text: String) {

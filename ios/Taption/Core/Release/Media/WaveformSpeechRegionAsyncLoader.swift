@@ -19,18 +19,21 @@ actor WaveformAsyncSpeechRegionMemoizer {
     }
 
     private var storage: [String: AudioSpeechRegionExtractionResult] = [:]
+    private var entryCosts: [String: Int] = [:]
+    private var residentByteCount = 0
     private var accessOrder: [String] = []
     private var inFlight: [String: InFlightExtraction] = [:]
     private static let extractionPriority: TaskPriority = .utility
 
     func shedMemory(_ level: AdaptiveCacheSheddingLevel) {
+        enforceByteLimit()
         let removalCount = WaveformMemoryCacheSheddingPolicy.removalCount(
             entryCount: accessOrder.count,
             level: level
         )
         if removalCount > 0 {
             for key in accessOrder.prefix(removalCount) {
-                storage.removeValue(forKey: key)
+                removeStoredValue(for: key, removesAccessOrder: false)
             }
             accessOrder.removeFirst(removalCount)
         }
@@ -51,6 +54,7 @@ actor WaveformAsyncSpeechRegionMemoizer {
     #endif
 
     func result(for key: String) -> AudioSpeechRegionExtractionResult? {
+        enforceByteLimit()
         guard let result = storage[key] else {
             return nil
         }
@@ -60,12 +64,17 @@ actor WaveformAsyncSpeechRegionMemoizer {
 
     func store(_ result: AudioSpeechRegionExtractionResult, for key: String) {
         guard !result.speechRanges.isEmpty else { return }
+        let cost = Self.byteCount(result: result, key: key)
+        let byteLimit = AdaptiveCacheByteAllocationPolicy.currentByteLimit(
+            for: .waveformSpeech
+        )
+        removeStoredValue(for: key)
+        guard cost <= byteLimit else { return }
         storage[key] = result
+        entryCosts[key] = cost
+        residentByteCount += cost
         touch(key)
-        while accessOrder.count > Self.maxEntries {
-            let removedKey = accessOrder.removeFirst()
-            storage.removeValue(forKey: removedKey)
-        }
+        enforceByteLimit(byteLimit: byteLimit)
     }
 
     func extractionTask(
@@ -129,6 +138,44 @@ actor WaveformAsyncSpeechRegionMemoizer {
     private func touch(_ key: String) {
         accessOrder.removeAll { $0 == key }
         accessOrder.append(key)
+    }
+
+    private func enforceByteLimit(byteLimit: Int? = nil) {
+        let limit = byteLimit
+            ?? AdaptiveCacheByteAllocationPolicy.currentByteLimit(
+                for: .waveformSpeech
+            )
+        while accessOrder.count > Self.maxEntries
+                || residentByteCount > max(0, limit),
+              let oldest = accessOrder.first {
+            removeStoredValue(for: oldest)
+        }
+    }
+
+    private func removeStoredValue(
+        for key: String,
+        removesAccessOrder: Bool = true
+    ) {
+        storage.removeValue(forKey: key)
+        residentByteCount = max(
+            0,
+            residentByteCount - (entryCosts.removeValue(forKey: key) ?? 0)
+        )
+        if removesAccessOrder {
+            accessOrder.removeAll { $0 == key }
+        }
+    }
+
+    private static func byteCount(
+        result: AudioSpeechRegionExtractionResult,
+        key: String
+    ) -> Int {
+        192 + key.utf8.count
+            + result.speechRanges.count
+                * MemoryLayout<WaveformSpeechRange>.stride
+            + result.detectorLabel.utf8.count
+            + result.detectorSource.utf8.count
+            + (result.failureDescription?.utf8.count ?? 0)
     }
 }
 

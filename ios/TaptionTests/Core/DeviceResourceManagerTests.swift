@@ -64,6 +64,7 @@ struct DeviceResourceManagerTests {
         )
 
         #expect(profile.performanceTier == .high)
+        #expect(profile.hardwarePerformanceTier == .high)
         #expect(profile.preferredPreviewMaximumResolution == .zero)
         #expect(profile.preferredWaveformResolution == .high)
         #expect(profile.preferredForwardBufferDuration == 0.45)
@@ -71,6 +72,23 @@ struct DeviceResourceManagerTests {
         #expect(profile.deferredWaveformLoadDelayNanoseconds == 0)
         #expect(profile.waveformExtractionPointsPerSecond == 96)
         #expect(profile.waveformExtractionFrameStride == 2)
+    }
+
+    @Test func transientLaunchStressDoesNotEraseHighTierHardwareBaseline() {
+        let profile = DeviceResourceManager.currentProfile(
+            processInfo: StubProcessInfo(
+                physicalMemory: 12_000_000_000,
+                processorCount: 10,
+                activeProcessorCount: 8,
+                lowPowerModeEnabled: true,
+                thermalState: .serious
+            ),
+            device: StubDevice(idiom: .pad, systemVersion: "18.0")
+        )
+
+        #expect(profile.performanceTier == .medium)
+        #expect(profile.hardwarePerformanceTier == .high)
+        #expect(profile.preferredPreviewMaximumResolution == CGSize(width: 1280, height: 720))
     }
 
     @Test func videoPreviewPolicyStartsWaveformImmediatelyAndKeepsVADTierDelay() {

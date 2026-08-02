@@ -10,6 +10,45 @@ extension ContentViewModel {
         let highSignalCaseCount: Int
     }
 
+    /// The strongest presentation generation currently exposed to this
+    /// model-owned runner without reaching into a view/controller instance.
+    /// `sampleCount` advances only when the mounted retained subtitle surface
+    /// actually applies a new layer transform, while the product transaction
+    /// generation binds that transform to the exact measured input action. A
+    /// CADisplayLink tick, unrelated playback tick, wrong surface or unchanged
+    /// target leaves at least one side unchanged and cannot pass Tier B.
+    /// Lanes that mutate another surface intentionally remain OPEN until that
+    /// owner exposes its own provider (Metal can also supply presentedTime).
+    func makeEditingLatencyTierBProbe(
+        caseID: String,
+        maximumFramesPerSecond: Int? = nil
+    ) -> EditingLatencyTierBProbe {
+        EditingLatencyTierBProbe(
+            caseID: caseID,
+            maximumFramesPerSecond:
+                maximumFramesPerSecond
+                ?? UIScreen.main.maximumFramesPerSecond,
+            presentationGenerationProvider: {
+                let snapshot =
+                    TimelineRetainedContentPresentationProbe.shared.snapshot(
+                        surfaceRole: "subtitle_frame_track"
+                    )
+                guard snapshot.sampleCount > 0
+                        || snapshot.liveTickCallCount > 0
+                        || snapshot.settleTransformCount > 0 else {
+                    return nil
+                }
+                return EditingLatencyPresentedGenerationObservation(
+                    source:
+                        "retained_subtitle_frame_track_transform+timeline_input_transaction",
+                    generation: snapshot.sampleCount,
+                    inputPublicationGeneration:
+                        snapshot.appliedInputPresentationGeneration
+                )
+            }
+        )
+    }
+
     func performEditingLatencyTierBSeedCases(
         segment: SubtitleSegment,
         sourceRows: [SubtitleSegment],
@@ -83,7 +122,9 @@ extension ContentViewModel {
             "case_count": .int(2),
             "open_case_count": .int(openCaseCount),
             "high_signal_case_count": .int(highSignalCaseCount),
-            "tier_b_proxy": .string("event_to_next_cadisplaylink"),
+            "tier_b_proxy": .string(
+                "input_to_retained_surface_generation_at_display_boundary"
+            ),
             "manual_photon_confirmation_required": .bool(true),
             "status": .string(openCaseCount == 0 ? "ok" : "open")
         ]
@@ -103,10 +144,7 @@ extension ContentViewModel {
         viewportWidth: CGFloat,
         layout: TimelineViewportLayout
     ) async -> EditingLatencyTierBResult {
-        let probe = EditingLatencyTierBProbe(
-            caseID: "E1",
-            maximumFramesPerSecond: UIScreen.main.maximumFramesPerSecond
-        )
+        let probe = makeEditingLatencyTierBProbe(caseID: "E1")
         await probe.start()
         let manager = SubtitleFrameTrackGestureManager()
         manager.beginBoundaryDrag(
@@ -136,6 +174,11 @@ extension ContentViewModel {
                 enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping,
                 magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep
             )
+            probe.bindInputToPresentationGeneration(
+                inputGeneration: expected,
+                targetInputPublicationGeneration:
+                    TimelineInputFramePresentationTransaction.shared.generation
+            )
             _ = await probe.waitForInputCommit(expectedSampleCount: expected)
         }
         manager.cancelBoundaryDrag()
@@ -149,10 +192,7 @@ extension ContentViewModel {
         viewportWidth: CGFloat,
         layout: TimelineViewportLayout
     ) async -> EditingLatencyTierBResult {
-        let probe = EditingLatencyTierBProbe(
-            caseID: "E2",
-            maximumFramesPerSecond: UIScreen.main.maximumFramesPerSecond
-        )
+        let probe = makeEditingLatencyTierBProbe(caseID: "E2")
         await probe.start()
         let manager = SubtitleFrameTrackGestureManager()
         manager.beginSegmentMove(
@@ -175,6 +215,11 @@ extension ContentViewModel {
                 totalFrames: totalFrames,
                 enableMagnetSnapping: editorInterfaceSettings.enableMagnetSnapping,
                 magnetSnappingStrengthStep: editorInterfaceSettings.magnetSnappingStrengthStep
+            )
+            probe.bindInputToPresentationGeneration(
+                inputGeneration: expected,
+                targetInputPublicationGeneration:
+                    TimelineInputFramePresentationTransaction.shared.generation
             )
             _ = await probe.waitForInputCommit(expectedSampleCount: expected)
         }
@@ -200,11 +245,15 @@ extension ContentViewModel {
         proofLogger: BetaDeviceTestFileEventLogger
     ) -> Bool {
         let tierA = EditingLatencyDistributionSummary.make(samplesMS: tierASamplesMS)
-        let tierAPassed = tierA.sampleCount > 0 && tierA.p95Milliseconds <= (1_000.0 / 120.0)
-        let tierBPassed = tierB.inputLatency.sampleCount == inputTickCount
-            && tierB.inputTimeoutCount == 0
+        let tierAPassed = tierA.sampleCount > 0
+            && tierA.p95Milliseconds
+                <= InteractionFrameBudgetPolicy.budgetMilliseconds()
+        let tierBPassed = tierB.passesVisiblePresentation(
+            expectedInputCount: inputTickCount
+        )
             && tierB.frameTiming.overBudgetCount == 0
-            && tierB.maximumFramesPerSecond >= 120
+            && tierB.maximumFramesPerSecond
+                >= InteractionFrameBudgetPolicy.visiblePresentationRefreshHz
         let passed = tierAPassed
             && tierBPassed
             && documentMutationCount == 0
@@ -231,13 +280,51 @@ extension ContentViewModel {
             "tier_a_max_ms": .double(tierA.maximumMilliseconds),
             "tier_a_budget_ms": .double(InteractionFrameBudgetPolicy.budgetMilliseconds()),
             "tier_a_passed": .bool(tierAPassed),
-            "tier_b_proxy": .string("event_to_next_cadisplaylink"),
+            "tier_b_proxy": .string(
+                "input_to_retained_surface_generation_at_display_boundary"
+            ),
             "tier_b_input_sample_count": .int(tierB.inputLatency.sampleCount),
             "tier_b_input_p50_ms": .double(tierB.inputLatency.p50Milliseconds),
             "tier_b_input_p95_ms": .double(tierB.inputLatency.p95Milliseconds),
             "tier_b_input_max_ms": .double(tierB.inputLatency.maximumMilliseconds),
             "tier_b_worst_hitch_ms": .double(tierB.inputLatency.maximumMilliseconds),
             "tier_b_input_timeout_count": .int(tierB.inputTimeoutCount),
+            "tier_b_visible_budget_ms": .double(
+                InteractionFrameBudgetPolicy.visiblePresentationMilliseconds
+            ),
+            "tier_b_visible_p95_passed": .bool(
+                tierB.inputLatency.p95Milliseconds
+                    <= InteractionFrameBudgetPolicy.visiblePresentationMilliseconds
+            ),
+            "tier_b_input_over_budget_count": .int(
+                tierB.inputPresentationOverBudgetCount
+            ),
+            "tier_b_generation_source": .string(
+                tierB.presentationGenerationSource.isEmpty
+                    ? "unavailable"
+                    : tierB.presentationGenerationSource
+            ),
+            "tier_b_issued_generation_count": .int(
+                tierB.issuedInputGenerationCount
+            ),
+            "tier_b_presentation_acknowledged_generation_count": .int(
+                tierB.displayBoundaryAcknowledgedGenerationCount
+            ),
+            "tier_b_unacknowledged_generation_count": .int(
+                tierB.unacknowledgedGenerationCount
+            ),
+            "tier_b_generation_mismatch_count": .int(
+                tierB.displayBoundaryGenerationMismatchCount
+            ),
+            "tier_b_generation_unavailable_count": .int(
+                tierB.presentationGenerationUnavailableCount
+            ),
+            "tier_b_input_bound_generation_unavailable_count": .int(
+                tierB.inputBoundGenerationUnavailableCount
+            ),
+            "tier_b_generation_presentation_matched": .bool(
+                tierB.displayBoundaryGenerationMatched
+            ),
             "tier_b_dropped_frame_count": .int(
                 tierB.inputPresentationOverBudgetCount
             ),

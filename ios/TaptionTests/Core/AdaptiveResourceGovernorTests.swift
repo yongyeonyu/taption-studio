@@ -1,4 +1,5 @@
 import Foundation
+import os
 import Testing
 @testable import Taption
 
@@ -11,7 +12,8 @@ struct AdaptiveResourceGovernorTests {
         stage: String = "normal",
         interaction: Bool = false,
         active: Bool = true,
-        continuedProcessing: Bool = false
+        continuedProcessing: Bool = false,
+        availableMemoryBytes: Int = 0
     ) -> AdaptiveResourceSignals {
         AdaptiveResourceSignals(
             activeProcessorCount: cores,
@@ -21,7 +23,8 @@ struct AdaptiveResourceGovernorTests {
             memoryPressureStage: stage,
             isInteractionCritical: interaction,
             isAppActive: active,
-            isContinuedProcessingActive: continuedProcessing
+            isContinuedProcessingActive: continuedProcessing,
+            sampledAvailableMemoryBytes: availableMemoryBytes
         )
     }
 
@@ -180,6 +183,309 @@ struct AdaptiveResourceGovernorTests {
         #expect(budget.cacheBudgetFraction == 0.02)
     }
 
+    @Test func cacheByteBudgetUsesTheSameLiveAvailableMemorySample() {
+        let availableBytes = 1_000_000
+        let normal = AdaptiveResourceBudgetPolicy.budget(
+            for: signals(stage: "normal"),
+            sampledAvailableMemoryBytes: availableBytes
+        )
+        let warning = AdaptiveResourceBudgetPolicy.budget(
+            for: signals(stage: "warning"),
+            sampledAvailableMemoryBytes: availableBytes
+        )
+        let critical = AdaptiveResourceBudgetPolicy.budget(
+            for: signals(stage: "critical"),
+            sampledAvailableMemoryBytes: availableBytes
+        )
+
+        #expect(normal.cacheBudgetBytes == 250_000)
+        #expect(warning.cacheBudgetBytes == 100_000)
+        #expect(critical.cacheBudgetBytes == 20_000)
+        #expect(AdaptiveResourceBudgetPolicy.budget(
+            for: signals(availableMemoryBytes: availableBytes)
+        ).cacheBudgetBytes == 250_000)
+        #expect(AdaptiveResourceBudgetPolicy.budget(
+            for: signals(availableMemoryBytes: -1)
+        ).cacheBudgetBytes == 0)
+    }
+
+    @Test func transientRecoveryRequiresTenContinuousNominalSecondsPerStep() {
+        var state = AdaptiveResourceRecoveryState(
+            appliedLevel: .critical,
+            consecutiveNominalSeconds: 0
+        )
+
+        state = AdaptiveResourceRecoveryPolicy.updatedState(
+            state,
+            sampledLevel: .nominal,
+            elapsedSeconds: 9.99
+        )
+        #expect(state.appliedLevel == .critical)
+
+        state = AdaptiveResourceRecoveryPolicy.updatedState(
+            state,
+            sampledLevel: .warning,
+            elapsedSeconds: 1
+        )
+        #expect(state == AdaptiveResourceRecoveryState(
+            appliedLevel: .critical,
+            consecutiveNominalSeconds: 0
+        ))
+
+        state = AdaptiveResourceRecoveryPolicy.updatedState(
+            state,
+            sampledLevel: .nominal,
+            elapsedSeconds: 10
+        )
+        #expect(state.appliedLevel == .warning)
+        state = AdaptiveResourceRecoveryPolicy.updatedState(
+            state,
+            sampledLevel: .nominal,
+            elapsedSeconds: 10
+        )
+        #expect(state.appliedLevel == .nominal)
+    }
+
+    @Test func transientStressEscalatesImmediatelyAndRecoveryIsStaged() {
+        let escalated = AdaptiveResourceRecoveryPolicy.updatedState(
+            AdaptiveResourceRecoveryState(
+                appliedLevel: .nominal,
+                consecutiveNominalSeconds: 0
+            ),
+            sampledLevel: .critical,
+            elapsedSeconds: 0
+        )
+        #expect(escalated.appliedLevel == .critical)
+
+        let highSignals = signals(tier: .high)
+        let critical = AdaptiveResourceBudgetPolicy.editorPresentationQuality(
+            for: AdaptiveResourceRecoveryPolicy.effectiveSignals(
+                sampled: highSignals,
+                appliedLevel: .critical
+            )
+        )
+        let warning = AdaptiveResourceBudgetPolicy.editorPresentationQuality(
+            for: AdaptiveResourceRecoveryPolicy.effectiveSignals(
+                sampled: highSignals,
+                appliedLevel: .warning
+            )
+        )
+        let recovered = AdaptiveResourceBudgetPolicy.editorPresentationQuality(
+            for: AdaptiveResourceRecoveryPolicy.effectiveSignals(
+                sampled: highSignals,
+                appliedLevel: .nominal
+            )
+        )
+        #expect(critical.effectiveTier == .low)
+        #expect(warning.effectiveTier == .medium)
+        #expect(recovered.effectiveTier == .high)
+    }
+
+    @Test func cacheBudgetRecoveryFollowsTheSameCriticalWarningNominalSteps() {
+        let nominalSignals = signals(
+            tier: .high,
+            stage: "normal",
+            availableMemoryBytes: 1_000_000
+        )
+        let critical = AdaptiveResourceBudgetPolicy.budget(
+            for: AdaptiveResourceRecoveryPolicy.effectiveSignals(
+                sampled: nominalSignals,
+                appliedLevel: .critical,
+                appliedMemoryLevel: .critical
+            )
+        )
+        let warning = AdaptiveResourceBudgetPolicy.budget(
+            for: AdaptiveResourceRecoveryPolicy.effectiveSignals(
+                sampled: nominalSignals,
+                appliedLevel: .warning,
+                appliedMemoryLevel: .warning
+            )
+        )
+        let recovered = AdaptiveResourceBudgetPolicy.budget(
+            for: AdaptiveResourceRecoveryPolicy.effectiveSignals(
+                sampled: nominalSignals,
+                appliedLevel: .nominal
+            )
+        )
+
+        #expect(critical.cacheBudgetBytes == 20_000)
+        #expect(critical.cacheSheddingLevel == .purgeAll)
+        #expect(warning.cacheBudgetBytes == 100_000)
+        #expect(warning.cacheSheddingLevel == .trimHalf)
+        #expect(recovered.cacheBudgetBytes == 250_000)
+        #expect(recovered.cacheSheddingLevel == .none)
+    }
+
+    @Test func thermalOrPowerRecoveryDoesNotInventMemoryPressure() {
+        let effective = AdaptiveResourceRecoveryPolicy.effectiveSignals(
+            sampled: signals(
+                thermal: .nominal,
+                lowPower: false,
+                stage: "normal",
+                availableMemoryBytes: 1_000_000
+            ),
+            appliedLevel: .critical,
+            appliedMemoryLevel: .nominal
+        )
+        let budget = AdaptiveResourceBudgetPolicy.budget(for: effective)
+
+        #expect(effective.thermalState == .serious)
+        #expect(effective.memoryPressureStage == "normal")
+        #expect(budget.analysisWorkerCount == 1)
+        #expect(budget.cacheBudgetBytes == 250_000)
+    }
+
+    @Test func byteOnlyCacheBudgetMovementIsMaterialAndTrimsOnlyWhenShrinking() {
+        let large = AdaptiveResourceBudgetPolicy.budget(
+            for: signals(stage: "normal", availableMemoryBytes: 1_000_000)
+        )
+        let small = AdaptiveResourceBudgetPolicy.budget(
+            for: signals(stage: "normal", availableMemoryBytes: 500_000)
+        )
+
+        #expect(large.cacheSheddingLevel == small.cacheSheddingLevel)
+        #expect(AdaptiveCacheBudgetTransitionPolicy.isMaterial(old: large, new: small))
+        #expect(AdaptiveCacheBudgetTransitionPolicy.requiresTrim(old: large, new: small))
+        #expect(!AdaptiveCacheBudgetTransitionPolicy.requiresTrim(old: small, new: large))
+    }
+
+    @Test func tinyCacheByteDriftKeepsTheLastAppliedCap() {
+        let gibibyte = 1_024 * 1_024 * 1_024
+        let mebibyte = 1_024 * 1_024
+        let applied = AdaptiveResourceBudgetPolicy.budget(
+            for: signals(
+                stage: "normal",
+                availableMemoryBytes: 4 * gibibyte
+            )
+        )
+        let tinyCandidate = AdaptiveResourceBudgetPolicy.budget(
+            for: signals(
+                stage: "normal",
+                availableMemoryBytes: 4 * gibibyte + 16 * mebibyte
+            )
+        )
+        let stabilized = AdaptiveCacheBudgetStabilityPolicy.stabilizedBudget(
+            previous: applied,
+            candidate: tinyCandidate
+        )
+
+        #expect(tinyCandidate.cacheBudgetBytes - applied.cacheBudgetBytes == 4 * mebibyte)
+        #expect(stabilized.cacheBudgetBytes == applied.cacheBudgetBytes)
+        #expect(!AdaptiveCacheBudgetTransitionPolicy.isMaterial(old: applied, new: stabilized))
+    }
+
+    @Test func ignoredCacheDriftAccumulatesAgainstTheAppliedCapUntilMaterial() {
+        let gibibyte = 1_024 * 1_024 * 1_024
+        let mebibyte = 1_024 * 1_024
+        let baseAvailable = 4 * gibibyte
+        let base = AdaptiveResourceBudgetPolicy.budget(
+            for: signals(stage: "normal", availableMemoryBytes: baseAvailable)
+        )
+        var applied = base
+
+        for availableDelta in [16, 32, 64] {
+            let candidate = AdaptiveResourceBudgetPolicy.budget(
+                for: signals(
+                    stage: "normal",
+                    availableMemoryBytes: baseAvailable + availableDelta * mebibyte
+                )
+            )
+            applied = AdaptiveCacheBudgetStabilityPolicy.stabilizedBudget(
+                previous: applied,
+                candidate: candidate
+            )
+            #expect(applied.cacheBudgetBytes == base.cacheBudgetBytes)
+        }
+
+        let materialCandidate = AdaptiveResourceBudgetPolicy.budget(
+            for: signals(
+                stage: "normal",
+                availableMemoryBytes: baseAvailable + 96 * mebibyte
+            )
+        )
+        applied = AdaptiveCacheBudgetStabilityPolicy.stabilizedBudget(
+            previous: applied,
+            candidate: materialCandidate
+        )
+
+        #expect(applied.cacheBudgetBytes == materialCandidate.cacheBudgetBytes)
+        #expect(applied.cacheBudgetBytes - base.cacheBudgetBytes == 24 * mebibyte)
+    }
+
+    @Test func cacheStageChangeAppliesImmediatelyEvenWhenByteCapIsEqual() {
+        let normal = AdaptiveResourceBudgetPolicy.budget(
+            for: signals(
+                stage: "normal",
+                availableMemoryBytes: 1_000_000_000
+            )
+        )
+        let warning = AdaptiveResourceBudgetPolicy.budget(
+            for: signals(
+                stage: "warning",
+                availableMemoryBytes: 2_500_000_000
+            )
+        )
+        let stabilized = AdaptiveCacheBudgetStabilityPolicy.stabilizedBudget(
+            previous: normal,
+            candidate: warning
+        )
+
+        #expect(normal.cacheBudgetBytes == warning.cacheBudgetBytes)
+        #expect(AdaptiveCacheBudgetStabilityPolicy.shouldApplyCacheBudget(
+            previous: normal,
+            candidate: warning
+        ))
+        #expect(AdaptiveCacheBudgetTransitionPolicy.isMaterial(
+            old: normal,
+            new: stabilized
+        ))
+        #expect(stabilized.cacheSheddingLevel == .trimHalf)
+        #expect(stabilized.cacheBudgetFraction == 0.10)
+    }
+
+    @Test func cacheByteDriftUsesEightMiBAbsoluteFloor() {
+        let mebibyte = 1_024 * 1_024
+        let baseAvailable = 400 * mebibyte
+        let base = AdaptiveResourceBudgetPolicy.budget(
+            for: signals(stage: "normal", availableMemoryBytes: baseAvailable)
+        )
+        let sevenMiBCandidate = AdaptiveResourceBudgetPolicy.budget(
+            for: signals(
+                stage: "normal",
+                availableMemoryBytes: baseAvailable + 28 * mebibyte
+            )
+        )
+        let eightMiBCandidate = AdaptiveResourceBudgetPolicy.budget(
+            for: signals(
+                stage: "normal",
+                availableMemoryBytes: baseAvailable + 32 * mebibyte
+            )
+        )
+
+        #expect(AdaptiveCacheBudgetStabilityPolicy.materialDeltaBytes(
+            appliedCacheBudgetBytes: base.cacheBudgetBytes
+        ) == 8 * mebibyte)
+        #expect(!AdaptiveCacheBudgetStabilityPolicy.shouldApplyCacheBudget(
+            previous: base,
+            candidate: sevenMiBCandidate
+        ))
+        #expect(AdaptiveCacheBudgetStabilityPolicy.shouldApplyCacheBudget(
+            previous: base,
+            candidate: eightMiBCandidate
+        ))
+    }
+
+    @Test func commonBackgroundCheckpointPollFitsInsideSynchronousWorkBudget() {
+        #expect(BackgroundAnalysisCheckpointPolicy.pollNanoseconds == 4_000_000)
+        #expect(BackgroundAnalysisCheckpointPolicy.pollSeconds == 0.004)
+        #expect(
+            BackgroundAnalysisCheckpointPolicy.pollSeconds
+                < InteractionFrameBudgetPolicy.budgetMilliseconds(
+                    displayFPS: 120
+                ) / 1_000
+        )
+    }
+
     @Test func dualCoreDeviceKeepsMinimumBurstWidthAndInteractionFloor() {
         let idle = AdaptiveResourceBudgetPolicy.budget(for: signals(cores: 2))
         #expect(idle.analysisWorkerCount == 2)
@@ -262,6 +568,44 @@ struct AdaptiveResourceGovernorTests {
 
         gate.setActive(true, for: .playback, source: "playback")
         #expect(!gate.isInteractionActive)
+        #expect(gate.currentActiveKinds.isEmpty)
+        gate.setActive(false, for: .playback, source: "playback")
+        #expect(!gate.isInteractionActive)
+    }
+
+    @Test func interactionGateNotifiesOnlyAggregateSourceCountTransitions() {
+        final class Recorder: @unchecked Sendable {
+            let values = OSAllocatedUnfairLock(initialState: [Bool]())
+        }
+        let recorder = Recorder()
+        let gate = BackgroundAnalysisInteractionGate { isActive in
+            recorder.values.withLock { $0.append(isActive) }
+        }
+
+        gate.setActive(true, for: .drag, source: "touch")
+        gate.setActive(true, for: .scrub, source: "trackpad")
+        gate.setActive(false, for: .drag, source: "touch")
+        #expect(recorder.values.withLock { $0 } == [true])
+        gate.setActive(false, for: .scrub, source: "trackpad")
+        #expect(recorder.values.withLock { $0 } == [true, false])
+    }
+
+    @Test func governorInteractionSourcesYieldAndRecoverWorkersSynchronously() {
+        let governor = AdaptiveResourceGovernor(
+            environment: [
+                "AISS_FORCE_RESOURCE_STAGE": "normal",
+                "AISS_FORCE_RESOURCE_THERMAL": "nominal"
+            ]
+        )
+        let idleWorkers = governor.currentBudget.analysisWorkerCount
+
+        governor.noteInteractionCritical(true, source: "touch")
+        #expect(governor.currentBudget.analysisWorkerCount <= 2)
+        governor.noteInteractionCritical(true, source: "playback")
+        governor.noteInteractionCritical(false, source: "touch")
+        #expect(governor.currentBudget.analysisWorkerCount <= 2)
+        governor.noteInteractionCritical(false, source: "playback")
+        #expect(governor.currentBudget.analysisWorkerCount == idleWorkers)
     }
 
     @Test func cacheTrimRegistryFiresRegisteredTrimsAndHonorsUnregister() {

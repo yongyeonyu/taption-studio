@@ -1536,7 +1536,7 @@ private struct VideoCanvasGuideOverlay: View {
 
 private struct VideoCanvasAdjustmentGestureLayer: View {
     private let dragAxisLockThreshold: CGFloat = 4
-    private let previewMinimumInterval: TimeInterval = 1.0 / 60.0
+    private let previewMinimumInterval: TimeInterval = 1.0 / 120.0
     let settings: VideoCanvasDisplaySettings
     let sourceSize: CGSize
     let guideRect: CGRect
@@ -1559,12 +1559,26 @@ private struct VideoCanvasAdjustmentGestureLayer: View {
             .simultaneousGesture(pinchGesture)
             .gesture(dragGesture)
             .accessibilityIdentifier("overlay.video.canvas_adjust")
+            .onDisappear {
+                PerformanceInteractionIntervalRecorder.shared.cancel(
+                    .pinch,
+                    source: "video_canvas_adjust_pinch"
+                )
+                PerformanceInteractionIntervalRecorder.shared.cancel(
+                    .drag,
+                    source: "video_canvas_adjust_drag"
+                )
+            }
     }
 
     private var pinchGesture: some Gesture {
         MagnificationGesture(minimumScaleDelta: 0.01)
             .onChanged { magnification in
                 if pinchStartScale == nil {
+                    PerformanceInteractionIntervalRecorder.shared.begin(
+                        .pinch,
+                        source: "video_canvas_adjust_pinch"
+                    )
                     pinchStartScale = settings.linkedScale
                 }
                 let baseScale = pinchStartScale ?? settings.linkedScale
@@ -1574,6 +1588,12 @@ private struct VideoCanvasAdjustmentGestureLayer: View {
                 emitPreview(next)
             }
             .onEnded { magnification in
+                defer {
+                    PerformanceInteractionIntervalRecorder.shared.end(
+                        .pinch,
+                        source: "video_canvas_adjust_pinch"
+                    )
+                }
                 let baseScale = pinchStartScale ?? settings.linkedScale
                 let next = updatedCustom {
                     $0.linkedScale = VideoCanvasDisplaySettings.clampedScale(baseScale * Double(magnification))
@@ -1590,6 +1610,10 @@ private struct VideoCanvasAdjustmentGestureLayer: View {
         DragGesture(minimumDistance: 0)
             .onChanged { value in
                 if dragStartPosition == nil {
+                    PerformanceInteractionIntervalRecorder.shared.begin(
+                        .drag,
+                        source: "video_canvas_adjust_drag"
+                    )
                     dragStartPosition = settings.effectivePosition
                 }
                 let basePosition = dragStartPosition ?? settings.effectivePosition
@@ -1600,6 +1624,12 @@ private struct VideoCanvasAdjustmentGestureLayer: View {
                 emitPreview(next)
             }
             .onEnded { value in
+                defer {
+                    PerformanceInteractionIntervalRecorder.shared.end(
+                        .drag,
+                        source: "video_canvas_adjust_drag"
+                    )
+                }
                 let basePosition = dragStartPosition ?? settings.effectivePosition
                 let lockedAxis = axis(for: value.translation)
                 let snap = snapResult(for: value.translation, from: basePosition, axis: lockedAxis)

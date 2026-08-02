@@ -1095,6 +1095,7 @@ extension ContentViewModelTests {
         let model = ContentViewModel(previewMode: false, automationLogger: { _, _ in })
         model.loadFCPXMLProject(from: url)
         #expect(model.fcpxmlOpenParseInvocations == 0)
+        #expect(model.betaDeviceTimelineFullRebuildCount == 0)
 
         // Three indexes installed on the real properties: TimelineCache (which
         // carries the FrameClockSegmentIndex) and the SyncedClipIndex.
@@ -1117,6 +1118,54 @@ extension ContentViewModelTests {
         #expect(model.betaDeviceTimelineFullRebuildCount == 0)
         // Playhead sync reuses the prewarmed synced-clip index.
         #expect(model.syncedNLEClipID(at: 8) != nil)
+    }
+
+    @Test func fcpxmlFastPathPreparesTimelinePresentationOffMain() async throws {
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory
+            .appendingPathComponent(
+                "FCPXMLFastPathPrepared-\(UUID().uuidString)",
+                isDirectory: true
+            )
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: dir) }
+        let videoURL = dir.appendingPathComponent("prepared_source.mov")
+        func atFrame(_ frame: Int) -> TimeInterval {
+            (Double(frame) + 0.5) / 30.0
+        }
+        let subtitles = (0..<64).map { index in
+            SubtitleSegment(
+                index: index + 1,
+                start: atFrame(index * 8),
+                end: atFrame(index * 8 + 6),
+                text: "prepared \(index)"
+            )
+        }
+        let (url, expected) = try stageValidatedFrameSidecarProject(
+            dir: dir,
+            videoURL: videoURL,
+            clipCount: 4,
+            framesPerClip: 128,
+            subtitles: subtitles,
+            selectedClipIndex: 1,
+            playheadFrame: 120
+        )
+
+        let resolution = await Task.detached(priority: .userInitiated) {
+            ContentViewModel.resolveValidatedFrameSidecarOpenPlan(url: url)
+        }.value
+        guard case .opened(let plan, _) = resolution else {
+            Issue.record("validated sidecar must resolve off-main")
+            return
+        }
+        let prepared = try #require(plan.preparedTimelinePresentation)
+        #expect(plan.importedSubtitles == expected.subtitles)
+        #expect(prepared.cache.displayedSubtitles == expected.subtitles)
+        #expect(prepared.snapshot.segments.count >= expected.subtitles.count)
+        #expect(
+            prepared.snapshot.segments.map(\.id)
+                == prepared.cache.timelineSubtitles.map(\.id)
+        )
     }
 
     /// 30-minute-scale proof: 1,000 subtitles + 314 clips hydrate with zero
@@ -1156,6 +1205,7 @@ extension ContentViewModelTests {
         #expect(model.nleTimelineClips.count == 314)
         #expect(model.subtitles == expected.subtitles)
         #expect(model.nleTimelineClips == expected.clips)
+        #expect(model.betaDeviceTimelineFullRebuildCount == 0)
         // Three indexes prewarmed.
         #expect(model.timelineCache != nil)
         #expect(model.nleSyncedClipIndex != nil)

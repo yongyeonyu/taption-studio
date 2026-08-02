@@ -8,9 +8,10 @@ Newer instructions in `KPD_OWNER_DIRECTIVES.md` may change edit-mode behavior.
 ## Interaction model
 
 1. A single tap selects a subtitle segment.
-2. Holding a selected segment body for `0.4 s` enters Move mode.
-3. Dragging a boundary arrow enters Trim mode. Holding it until the arrow turns
-   yellow enters the dedicated overwrite sweep instead of Trim or Move.
+2. Every real subtitle segment is an independent drag-and-drop item. Holding
+   either its body or an active boundary arrow for `0.4 s` lifts that complete
+   item into Reorder mode.
+3. Dragging a boundary arrow before the hold threshold enters Trim mode.
 4. A selection sweep selects multiple segments and exposes one horizontal
    `Merge | Overwrite | Delete` menu.
 5. Multi-selected blocks move directly by drag; there is no separate Move
@@ -18,9 +19,11 @@ Newer instructions in `KPD_OWNER_DIRECTIVES.md` may change edit-mode behavior.
 6. An outside tap clears the applicable popup, proposal or selection state.
 7. Text editing starts and ends only through `KEYBOARD_INPUT_SCENES.md`.
 
-Move preserves segment duration. Trim changes only the selected boundary.
-Selection, Move, Trim, overwrite sweep and popup handling are mutually
-exclusive, with priority `Popup > Overwrite sweep > Trim > Move > Select`.
+Reorder preserves the dragged segment's duration and identity. As its insertion
+slot changes, every crossed segment shifts immediately into the vacated slot;
+release commits the displayed order once. Trim changes only the selected
+boundary. Selection, Reorder, Trim and popup handling are mutually exclusive,
+with priority `Popup > Trim > Reorder > Select`.
 
 ## Gesture limits
 
@@ -79,11 +82,18 @@ The visual stack is fixed from back to front:
 4. red dashed boundary guides;
 5. diamonds and active arrows.
 
-The original subtitle or boundary is shown at `30%` opacity or as a red dashed
-guide, while the subtitle being moved remains a `100%`-opaque solid shape.
-Diamonds and active arrows are retained top-level chrome rather than segment
-children. Both diamonds for the selected subtitle are recalculated on every
-live delta.
+Independent Reorder hides the canonical pixels for the moving subtitle and
+every crossed subtitle whose frame range changes. It then shows exactly one
+`100%`-opaque lifted moving item with a black fill, white current subtitle text
+and one solid red outline. The old text, old-position body, secondary body
+outline and extended boundary guide lines are absent. Every crossed subtitle
+moves to its new slot in the same input callback. Cancelling removes the live
+item and restores the complete canonical A/B/C order in that callback; release
+publishes the final delta, commits once and exposes the committed order before
+the release callback returns. Boundary operations may show the original
+boundary at `30%` opacity or as a red dashed guide. Diamonds and active arrows
+are retained top-level chrome rather than segment children. Both diamonds for
+the selected subtitle are recalculated on every live delta.
 
 Two attached subtitles share one seam. The selected subtitle owns it when
 applicable; otherwise the earlier subtitle owns it. The seam is drawn and hit
@@ -140,20 +150,17 @@ product change and focused tests.
   silence row lies between the two subtitles, the proposal is mandatory and
   exposes `Merge | Overwrite | Delete`. The model must not remove or overwrite
   that real subtitle before the user chooses an action.
-- A yellow-arrow overwrite sweep is a separate protected state. It accumulates
-  only real subtitle IDs and their crossed boundary frames; gap rows contribute
-  distance but are never deletion targets. Reversing the drag immediately
-  removes no-longer-crossed targets and red dashed guides.
-- Releasing a yellow-arrow sweep never deletes automatically. It exposes the
-  dedicated `Overwrite | Cancel` confirmation. Overwrite keeps the dragged
-  subtitle and applies all covered-subtitle changes in one transaction; Cancel
-  restores the source presentation.
-- Once yellow, the gesture cannot transition to Trim, Move or Merge.
+- Reorder never creates an overwrite proposal and never deletes a crossed
+  subtitle. It only changes independent item order and exact frame ranges.
+- Releasing a boundary operation never deletes automatically. Any resulting
+  overwrite confirmation keeps the dragged subtitle and applies covered
+  changes in one transaction; Cancel restores the complete source presentation.
 
-The two rules above are a protected distinction. Do not use “a silence row is
-present” as a general proposal-suppression condition. Any alternative must
-distinguish boundary-only gap closure from complete real-subtitle coverage and
-retain the same focused tests.
+The gap-close and real-subtitle-coverage rules above are a protected
+distinction. Do not use “a silence row is present” as a general
+proposal-suppression condition. Any alternative must distinguish boundary-only
+gap closure from complete real-subtitle coverage and retain the same focused
+tests.
 
 ## Zoom range
 
@@ -234,7 +241,9 @@ receives a deterministic numeric suffix instead of being overwritten.
 
 Prove on the current representative project that:
 
-- tap, long-press Move and arrow Trim do not trigger one another;
+- tap, long-press Reorder and quick arrow Trim do not trigger one another;
+- body and held-arrow Reorder both show one lifted item and shift every crossed
+  segment before release, without an overwrite popup;
 - snap, merge, overwrite and delete select the intended segment;
 - an exact one-gap close stays popup-free, while fully covering a real segment
   across that gap opens the three-action proposal before any model deletion;
@@ -247,11 +256,14 @@ Prove on the current representative project that:
 - attached seams draw once, detached seams remain independent, and the selected
   subtitle's two diamonds stay topmost and active through every live delta in
   normal and edit mode;
-- moving previews keep the source at `30%`, the moving subtitle at full
-  strength and every crossed overwrite seam as a red dashed guide;
-- yellow-arrow overwrite sweeps cover 0, 1, 3 and 10 real subtitles in both
-  directions, exclude gaps, reverse cleanly and require explicit Cancel or
-  Overwrite confirmation;
+- reorder previews hide every affected canonical body/text, show one
+  black/white/red lifted current item and shift every crossed item into its new
+  slot without old text, a source ghost or an overwrite seam;
+- reorder cancellation restores the complete canonical order in the same
+  callback, and release exposes the committed order before returning while the
+  retained live path stays within the `4.167 ms` budget;
+- cancelling any boundary overwrite proposal restores every source frame,
+  highlight, ghost and guide in the same callback;
 - block text remains present and correctly wrapped at every zoom;
 - timeline width continues to grow at every displayed step from `77%` through
   `100%` on a 1,366-pt iPad viewport;

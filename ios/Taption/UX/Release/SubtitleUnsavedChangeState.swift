@@ -45,22 +45,18 @@ struct SubtitleSavedChangeBaseline: Equatable, Sendable {
     private let snapshotsByID: [UUID: SubtitleSavedChangeSnapshot]
 
     init(_ subtitles: [SubtitleSegment]) {
-        snapshotsByID = Dictionary(
-            uniqueKeysWithValues: subtitles
-                .filter { !$0.isGap }
-                .map { segment in
-                    (
-                        segment.id,
-                        SubtitleSavedChangeSnapshot(
-                            start: segment.start,
-                            end: segment.end,
-                            text: segment.text,
-                            speaker: segment.speaker,
-                            speakerLineAssignments: segment.speakerLineAssignments
-                        )
-                    )
-                }
-        )
+        var snapshots: [UUID: SubtitleSavedChangeSnapshot] = [:]
+        snapshots.reserveCapacity(subtitles.count)
+        for segment in subtitles where !segment.isGap {
+            snapshots[segment.id] = SubtitleSavedChangeSnapshot(
+                start: segment.start,
+                end: segment.end,
+                text: segment.text,
+                speaker: segment.speaker,
+                speakerLineAssignments: segment.speakerLineAssignments
+            )
+        }
+        snapshotsByID = snapshots
     }
 
     func changes(

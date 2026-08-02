@@ -1,9 +1,9 @@
 import CoreGraphics
 import Foundation
 
-/// Owner directive (2026-07-29, "계산은 전량, 반영은 차분"): subtitle geometry is
-/// produced by one flat-array pass over the **whole** document, and only the
-/// diff is written to Core Animation by the existing 662 write-skipping path.
+/// Subtitle frame data is prepared once at document cadence, then only the
+/// current visible-window indices are projected for an input/display sample.
+/// The retained Core Animation scene still applies only changed nodes.
 ///
 /// ## Why flat arrays
 ///
@@ -29,12 +29,12 @@ import Foundation
 /// the vector unit here, and the measured scalar cost is already microseconds
 /// for 1,000 segments.
 ///
-/// ## No window limitation
+/// ## Visible-window projection
 ///
-/// The buffer covers every segment in the document. The visible-range binary
-/// search still decides which retained nodes are *presented*, but nothing about
-/// the geometry computation is windowed, so a pan can never reveal a segment
-/// whose geometry was never computed.
+/// The exact frame columns cover every segment, so a binary search can select
+/// any viewport without rebuilding the document. Screen-space columns are
+/// projected only for that selected range. This keeps drag, scrub, playback
+/// and pinch work O(visible) while preserving exact frame arithmetic.
 nonisolated struct TimelineSegmentFlatGeometryBuffer: Sendable {
     /// Document revision the frame columns were built from.
     private(set) var documentVersion: UInt64
@@ -138,15 +138,29 @@ nonisolated struct TimelineSegmentFlatGeometryBuffer: Sendable {
     mutating func project(
         using projection: TimelineSegmentVectorSurfacePlan.Projection
     ) {
+        guard !startFrames.isEmpty else { return }
+        project(indices: 0...(startFrames.count - 1), using: projection)
+    }
+
+    /// Projects only the prepared indices needed by the current viewport.
+    /// The range is clamped fail-closed to the backing columns and allocates
+    /// nothing. Callers must only read geometry for indices included here.
+    mutating func project(
+        indices requestedIndices: ClosedRange<Int>?,
+        using projection: TimelineSegmentVectorSurfacePlan.Projection
+    ) {
         let count = startFrames.count
-        guard count > 0 else { return }
+        guard count > 0, let requestedIndices else { return }
         if minX.count != count { minX = [CGFloat](repeating: 0, count: count) }
         if maxX.count != count { maxX = [CGFloat](repeating: 0, count: count) }
+        let lowerBound = max(0, requestedIndices.lowerBound)
+        let upperBound = min(count - 1, requestedIndices.upperBound)
+        guard lowerBound <= upperBound else { return }
         startFrames.withUnsafeBufferPointer { starts in
             endFrames.withUnsafeBufferPointer { ends in
                 minX.withUnsafeMutableBufferPointer { lefts in
                     maxX.withUnsafeMutableBufferPointer { rights in
-                        for index in 0..<count {
+                        for index in lowerBound...upperBound {
                             let edges = projection.edgeX(
                                 startFrame: Int(starts[index]),
                                 endFrame: Int(ends[index])

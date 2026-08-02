@@ -770,9 +770,9 @@ private nonisolated final class NLESeekOptimizedPreviewSamplePump:
             if Task.isCancelled {
                 throw CancellationError()
             }
-            if sampleCount.isMultiple(of: 8) {
-                await BackgroundAnalysisInteractionGate.shared
-                    .waitUntilInteractionEnds()
+            if BackgroundAnalysisInteractionGate.shared.isInteractionActive
+                || sampleCount.isMultiple(of: 8) {
+                try await BackgroundAnalysisCheckpointPolicy.checkpoint()
             }
             guard input.isReadyForMoreMediaData else {
                 try await Task.sleep(nanoseconds: 2_000_000)

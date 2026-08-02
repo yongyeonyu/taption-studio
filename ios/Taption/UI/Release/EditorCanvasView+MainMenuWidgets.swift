@@ -168,7 +168,11 @@ extension EditorCanvasView {
             isEditActionEnabled: isVideoLoaded || !editorSubtitles.isEmpty,
             isEditModeActive: editorMode.activeEditingSession != nil,
             onToggleEditMode: {
-                handleEditModeTogglePressed(source: "transport_pencil")
+                handlePencilEditModeButtonPressed(
+                    entrySurface: editorUIMode?.isLandscape == true
+                        ? .timeline
+                        : .subtitleEditor
+                )
             },
             // Owner 2026-07-31: the long-press eraser mode button wires the
             // existing playhead-target delete commands only.

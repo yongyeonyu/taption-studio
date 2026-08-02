@@ -61,27 +61,33 @@ struct EditorKeyboardSuppressionClockTests {
         )
     }
 
-    @Test func editModeToggleClearsExplicitHideLatchBeforeTheZoomGate() throws {
+    @Test func editModeToggleClearsExplicitHideLatchAfterPreflightBeforeEntry() throws {
         let source = try sourceFile(
             "Taption/UI/Release/EditMode/EditorCanvasView+SubtitleEditorEditMode.swift"
         )
         let body = try sourceSlice(
             source,
             from: "func handleEditModeTogglePressed(",
-            to: "func dismissActiveSubtitleEditor()"
+            to: "private func transitionSubtitleEditingToNormal("
         )
 
-        // Candidate 3: the latch's only production clearer used to run below the
-        // zoom gate, so a press taken at a non-editable zoom returned with the
-        // latch still armed and every later text-editing entry blocked.
+        // A deliberate pencil press reconciles the keyboard environment before
+        // zoom preparation, but only a fully preflighted request may release a
+        // terminal user-hide latch. Stale representable callbacks must remain
+        // blocked until every no-op return has been passed.
         try expect(
-            "resumeTextEditingAfterExplicitKeyboardHide()",
-            before: "guard allowsSubtitleTimelineEditingAtCurrentZoom else {",
+            "guard allowsSubtitleTimelineEditingAtCurrentZoom else {",
+            before: "resumeTextEditingAfterExplicitKeyboardHide()",
             in: body
         )
         try expect(
             "reconcileHardwareKeyboardPresumptionIfExpired(",
             before: "guard allowsSubtitleTimelineEditingAtCurrentZoom else {",
+            in: body
+        )
+        try expect(
+            "resumeTextEditingAfterExplicitKeyboardHide()",
+            before: "if isPlaying {",
             in: body
         )
     }
@@ -417,7 +423,7 @@ struct EditorKeyboardSuppressionClockTests {
 
         let representable = try sourceFile("Taption/UI/Release/SubtitleMultilineTextInputView.swift")
         #expect(representable.contains(".requestSoftwareKeyboardDismissFromResponder("))
-        #expect(representable.contains(".shouldClassifyBlockedResignAsUserKeyboardDismiss"))
+        #expect(representable.contains(".classifySoftwareKeyboardDismissFromResponder("))
 
         let controller = try sourceFile("Taption/UX/Release/EditorTextInputNavigationController.swift")
         let classifier = try sourceSlice(
@@ -438,9 +444,39 @@ struct EditorKeyboardSuppressionClockTests {
             from: "func handleSoftwareKeyboardDismissRequestedFromResponder(",
             to: "func handleKeyboardEscapePressed()"
         )
-        #expect(handler.contains("beginExplicitKeyboardHideRequest(for: targetID)"))
+        #expect(handler.contains("token: SoftwareKeyboardHideIntentToken"))
+        #expect(!handler.contains("shouldClassifyBlockedResignAsUserKeyboardDismiss"))
         #expect(handler.contains("commitAndExitSubtitleEditing("))
-        #expect(handler.contains("keepsSoftwareKeyboardOverride: false"))
+        #expect(handler.contains("trigger: .softwareKeyboardHide"))
+    }
+
+    @Test func textViewRemountClaimsFocusThroughTheScopedInternalHandoff() throws {
+        let representable = try sourceFile(
+            "Taption/UI/Release/SubtitleMultilineTextInputView.swift"
+        )
+        let focusRetry = try sourceSlice(
+            representable,
+            from: "let wasWindowAttached = textView.window != nil",
+            to: "phase: \"become_first_responder_attempt_completed\""
+        )
+        #expect(focusRetry.contains("performTextViewFocusHandoff(to: segmentID)"))
+        #expect(focusRetry.contains("textView.becomeFirstResponder()"))
+
+        let controller = try sourceFile(
+            "Taption/UX/Release/EditorTextInputNavigationController.swift"
+        )
+        let resignGate = try sourceSlice(
+            controller,
+            from: "func shouldBlockKeyboardResignDuringNavigation(",
+            to: "var shouldClassifyBlockedResignAsUserKeyboardDismiss: Bool {"
+        )
+        #expect(resignGate.contains("textViewFocusHandoffTargetID == nil"))
+        let classifier = try sourceSlice(
+            controller,
+            from: "var shouldClassifyBlockedResignAsUserKeyboardDismiss: Bool {",
+            to: "func hasActiveTextInputRegistration("
+        )
+        #expect(classifier.contains("textViewFocusHandoffTargetID == nil"))
     }
 
     /// Owner contract: the hide button is terminal. Nothing the hide itself
@@ -585,12 +621,16 @@ struct EditorKeyboardSuppressionClockTests {
         let controller = try sourceFile(
             "Taption/UX/Release/EditorTextInputNavigationController.swift"
         )
-        let responderRequest = try sourceSlice(
+        let responderClassification = try sourceSlice(
             controller,
-            from: "func requestSoftwareKeyboardDismissFromResponder(",
-            to: "private func clearActiveRegistration()"
+            from: "func classifySoftwareKeyboardDismissFromResponder(",
+            to: "func requestSoftwareKeyboardDismissFromResponder("
         )
-        #expect(responderRequest.contains("markExplicitKeyboardHideRequestOrigin(source: source)"))
+        #expect(
+            responderClassification.contains(
+                "markExplicitKeyboardHideRequestOrigin(source: source)"
+            )
+        )
 
         let hide = try sourceSlice(
             controller,
@@ -609,9 +649,11 @@ struct EditorKeyboardSuppressionClockTests {
         let escape = try sourceSlice(
             editor,
             from: "func handleKeyboardEscapePressed()",
-            to: "func suppressKeyboardHideForEscapeIfNeeded("
+            to: "func preserveKeyboardForLockedEditingIfNeeded("
         )
-        #expect(escape.contains("markExplicitKeyboardHideRequestOrigin("))
+        // Escape is explicitly non-terminal. It must not manufacture a Hide
+        // origin that a later responder callback could consume.
+        #expect(!escape.contains("markExplicitKeyboardHideRequestOrigin("))
     }
 
     /// Owner report: the special widget's `←` / `→` caret buttons do nothing.
