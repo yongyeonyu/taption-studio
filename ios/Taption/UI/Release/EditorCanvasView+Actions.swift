@@ -1070,7 +1070,15 @@ extension EditorCanvasView {
         return timelineMarkers
             .filter { $0.frame != frame }
             .sorted { lhs, rhs in
-                lhs.frame == rhs.frame ? lhs.id < rhs.id : lhs.frame < rhs.frame
+                let lhsDistance = abs(lhs.frame - frame)
+                let rhsDistance = abs(rhs.frame - frame)
+                if lhsDistance != rhsDistance {
+                    return lhsDistance < rhsDistance
+                }
+                if lhs.frame != rhs.frame {
+                    return lhs.frame < rhs.frame
+                }
+                return lhs.id < rhs.id
             }
     }
 

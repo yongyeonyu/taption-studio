@@ -50,8 +50,7 @@ struct TimelineTrackpadView: View {
     @State private var lastNotifiedFocusFrame: Int?
     @State private var lastNotifiedFocusCommandFrame: Int?
     @State private var panGlobalCanvasAnchor: (frame: Int, x: CGFloat)?
-    @State private var playheadDetailDragAnchor: (frame: Int, x: CGFloat, y: CGFloat)?
-    @State private var preciseScrubRate: CGFloat = 1
+    @State private var playheadDetailDragAnchor: (frame: Int, x: CGFloat)?
     @State private var trackpadPinchAnchor: (projectFrame: Int, baseScale: Double)?
     @State private var playheadDragFrameJitterFilter = PlayheadDragFrameJitterFilter.immediateResponse()
     @State private var automationTwoFingerSliceReplayToken = 0
@@ -636,13 +635,9 @@ struct TimelineTrackpadView: View {
         }
         playheadDetailDragAnchor = (
             frame: anchorFrame,
-            x: Self.clampedTouchX(location.x, touchSurfaceWidth: touchSurfaceWidth),
-            y: location.y
+            x: Self.clampedTouchX(location.x, touchSurfaceWidth: touchSurfaceWidth)
         )
-        preciseScrubRate = TrackpadPreciseScrubRatePolicy.initialRate
-        TimelinePlayheadKnobModeStore.shared.setPreciseScrubRate(
-            TrackpadPreciseScrubRatePolicy.initialRate
-        )
+        TimelinePlayheadKnobModeStore.shared.setPreciseScrubRate(1)
         playheadDragFrameJitterFilter.reset(anchorFrame: anchorFrame)
         frameDetentEmitter.begin(atFrame: anchorFrame)
     }
@@ -698,27 +693,11 @@ struct TimelineTrackpadView: View {
         }
         let anchor = playheadDetailDragAnchor ?? (
             frame: resolvedAnchorFrame,
-            x: touchX,
-            y: location.y
+            x: touchX
         )
         if playheadDetailDragAnchor == nil {
             playheadDetailDragAnchor = anchor
         }
-        let nextRate = TrackpadPreciseScrubRatePolicy.rate(
-            forVerticalTranslation: anchor.y - location.y
-        )
-        if preciseScrubRate != nextRate {
-            preciseScrubRate = nextRate
-            TimelinePlayheadKnobModeStore.shared.setPreciseScrubRate(nextRate)
-        }
-        // Owner 668: "정밀모드에서도 설정에 트랙패드 반대방향이면 거기에 맞춰서
-        // 방향 반전해줘". The precise scrub used to derive its translation from
-        // `viewportX`, whose `isInverted` argument is ignored (it is a position
-        // map, and the double-tap marker action depends on that), so this mode ran
-        // OPPOSITE to panning whenever the setting was on — which is the
-        // default. It now consumes the exact same signed translation function
-        // as `navigateTrackpadLikeGlobalCanvas`, so the two can never split
-        // again.
         let viewportTranslationX = TimelineTrackpadPanDirection.viewportDelta(
             forTouchTranslation: touchX - anchor.x,
             touchWidth: touchSurfaceWidth,
@@ -731,6 +710,10 @@ struct TimelineTrackpadView: View {
         // points-per-frame, and the detent count is derived from the PUBLISHED
         // frames, so widening it stretches the detent spacing without changing
         // the one-tick-per-frame contract.
+        let pointsPerFrame = TrackpadPreciseScrubRatePolicy.pointsPerFrame(
+            base: TrackpadFrameDetentPolicy.preciseScrubPointsPerFrame,
+            rate: 1
+        )
         // The shipped zoom-dependent mapping stays as the fail-closed fallback
         // and is used verbatim whenever the fixed mapping cannot be trusted
         // (flag off, non-finite translation, empty timeline).
@@ -738,10 +721,7 @@ struct TimelineTrackpadView: View {
             anchorFrame: anchor.frame,
             translationX: viewportTranslationX,
             totalFrames: resolvedTotalFrames,
-            pointsPerFrame: TrackpadPreciseScrubRatePolicy.pointsPerFrame(
-                base: TrackpadFrameDetentPolicy.preciseScrubPointsPerFrame,
-                rate: preciseScrubRate
-            )
+            pointsPerFrame: pointsPerFrame
         ) ?? NLEDragSkimmingPolicy.widgetPlayheadFrame(
             anchorFrame: anchor.frame,
             viewportTranslationX: viewportTranslationX,
@@ -771,7 +751,6 @@ struct TimelineTrackpadView: View {
         if finished {
             frameDetentEmitter.end()
             playheadDetailDragAnchor = nil
-            preciseScrubRate = 1
             TimelinePlayheadKnobModeStore.shared.setPreciseScrubRate(1)
         }
     }

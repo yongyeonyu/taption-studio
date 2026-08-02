@@ -472,19 +472,10 @@ struct WaveformPanelView: View {
                             retainedPixelWindow: retainedPixelWindow
                         )
                         ZStack(alignment: .topLeading) {
-                            // Keep the clip background behind the waveform;
-                            // the retained clip host and interactive overlay
-                            // above still own its border, title, selection and
-                            // trim chrome.  Splitting the layers prevents any
-                            // visual trade-off between waveform visibility and
-                            // clip affordance visibility.
-                            nleClipBackgroundSegmentBoxes(
-                                blocks: displayNLEClipBlocks,
-                                totalFrames: totalFrames,
-                                layout: layout,
-                                widgetHeight: waveformPanelHeight,
-                                retainedPixelWindow: retainedPixelWindow
-                            )
+                            // Keep clip interaction above the waveform; the
+                            // retained clip host and interactive overlay above
+                            // still own border, title, selection, and trim
+                            // chrome.
                             waveformLayer(
                                 layout: layout,
                                 totalFrames: totalFrames,
@@ -1398,49 +1389,6 @@ struct WaveformPanelView: View {
         .offset(x: renderStartX)
     }
 
-    /// The clip fill is intentionally independent of the clip chrome.  The
-    /// latter is retained above the waveform for readable titles and trim
-    /// affordances; this background layer remains below it so waveform samples
-    /// never disappear behind a selected clip.
-    @ViewBuilder
-    private func nleClipBackgroundSegmentBoxes(
-        blocks: [NLEMulticlipTimelinePlanner.ClipStripBlock],
-        totalFrames: Int,
-        layout: TimelineViewportLayout,
-        widgetHeight: CGFloat,
-        retainedPixelWindow: WaveformRetainedPixelWindow?
-    ) -> some View {
-        if NLEClipStripPresentationPolicy.showsClipEditing(clipCount: blocks.count) {
-            let retainedWindow = retainedPixelWindow.flatMap {
-                WaveformRetainedRenderWindowPolicy.frameWindow(
-                    pixelWindow: $0,
-                    contentWidth: layout.contentWidth,
-                    totalFrames: totalFrames
-                )
-            }
-            let renderStartX = retainedWindow?.startX ?? 0
-            let renderWidth = retainedWindow?.width ?? layout.contentWidth
-            let renderBlocks = blocks.filter { block in
-                guard let frameRange = retainedWindow?.frameRange else { return true }
-                return block.timelineEndFrame >= frameRange.lowerBound
-                    && block.timelineStartFrame <= frameRange.upperBound
-            }
-            NLEClipSegmentBoxesLayer(
-                blocks: renderBlocks,
-                totalFrames: totalFrames,
-                contentWidth: layout.contentWidth,
-                viewportWidth: layout.viewportWidth,
-                renderStartX: renderStartX,
-                renderWidth: renderWidth,
-                usesResidentStaticSurface: retainedWindow != nil,
-                widgetHeight: widgetHeight,
-                drawsStrokes: false
-            )
-            .equatable()
-            .offset(x: renderStartX)
-            .allowsHitTesting(false)
-        }
-    }
 }
 
 /// Retained clip segment boxes over the waveform band. Only a four-viewport

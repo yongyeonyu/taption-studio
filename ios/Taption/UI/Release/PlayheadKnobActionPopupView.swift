@@ -77,10 +77,11 @@ struct PlayheadKnobActionPopupView: View {
                             .font(.system(size: 11, weight: .medium))
                             .foregroundStyle(editorInterfaceSettings.palette.destructiveAccent)
                             .padding(.leading, 32)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
 
-                    if showsMoveMarkerList {
-                        HStack(alignment: .top, spacing: 10) {
+                if showsMoveMarkerList {
+                    HStack(alignment: .top, spacing: 10) {
                             VStack(alignment: .leading, spacing: 3) {
                                 Text(appUILocalization.text(AppUIStrings.playheadKnobMoveMarkerHint))
                                     .font(.system(size: 11, weight: .medium))
@@ -94,8 +95,8 @@ struct PlayheadKnobActionPopupView: View {
 
                             ScrollView(.vertical, showsIndicators: movableMarkers.count > 2) {
                                 LazyVStack(alignment: .leading, spacing: 5) {
-                                    ForEach(movableMarkers) { marker in
-                                        markerMovePreviewCard(marker)
+                                    ForEach(Array(movableMarkers.enumerated()), id: \.element.id) { index, marker in
+                                        markerMovePreviewCard(marker, isHighlighted: index == 0)
                                     }
                                 }
                             }
@@ -159,7 +160,10 @@ struct PlayheadKnobActionPopupView: View {
         .accessibilityIdentifier(identifier)
     }
 
-    private func markerMovePreviewCard(_ marker: TimelineMarker) -> some View {
+    private func markerMovePreviewCard(
+        _ marker: TimelineMarker,
+        isHighlighted: Bool
+    ) -> some View {
         Button {
             guard !destinationOccupied else { return }
             _ = onMoveMarker(marker)
@@ -185,11 +189,20 @@ struct PlayheadKnobActionPopupView: View {
             }
             .padding(.horizontal, 6)
             .padding(.vertical, 5)
-            .background(editorInterfaceSettings.palette.warningPreviewDimmedBackground)
+            .background(
+                isHighlighted
+                    ? editorInterfaceSettings.palette.warningPreviewDimmedBackground
+                    : editorInterfaceSettings.palette.warningPreviewDimmedBackground.opacity(0.80)
+            )
             .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
             .overlay(
                 RoundedRectangle(cornerRadius: 5, style: .continuous)
-                    .stroke(editorInterfaceSettings.palette.cardBorder, lineWidth: 0.8)
+                    .stroke(
+                        isHighlighted
+                            ? editorInterfaceSettings.palette.accentPrimary
+                            : editorInterfaceSettings.palette.cardBorder,
+                        lineWidth: isHighlighted ? 1 : 0.8
+                    )
             )
         }
         .buttonStyle(.plain)

@@ -92,6 +92,30 @@ private struct SubtitleEditorRowReorderModifier: ViewModifier {
     }
 }
 
+private enum SubtitleEditorPanelCoordinateSpace {
+    static let name = "subtitle_editor_panel"
+}
+
+private struct SubtitleSpeakerFilterMenuButtonFramePreferenceKey: PreferenceKey {
+    static var defaultValue: CGRect? = nil
+    static func reduce(
+        value: inout CGRect?,
+        nextValue: () -> CGRect?
+    ) {
+        value = nextValue() ?? value
+    }
+}
+
+private struct SubtitleSpeakerFilterMenuPopoverFramePreferenceKey: PreferenceKey {
+    static var defaultValue: CGRect? = nil
+    static func reduce(
+        value: inout CGRect?,
+        nextValue: () -> CGRect?
+    ) {
+        value = nextValue() ?? value
+    }
+}
+
 struct SubtitleEditorPanelView: View {
     @Environment(\.appUILocalization) private var appUILocalization
     let subtitles: [SubtitleSegment]
@@ -190,6 +214,9 @@ struct SubtitleEditorPanelView: View {
     /// never filtered or re-indexed, which keeps edit/selection/playhead truth
     /// stable when a row is temporarily hidden and restored.
     @State private var selectedSpeakerFilterID: String?
+    @State private var isSpeakerFilterMenuPresented = false
+    @State private var speakerFilterButtonFrame: CGRect?
+    @State private var speakerFilterPopoverFrame: CGRect?
     @FocusState private var isSearchFieldFocused: Bool
     @StateObject private var viewportWindowCache = SubtitleEditorViewportWindowCache()
     @StateObject private var rowTextLayoutCache = SubtitleEditorRowTextLayoutCache()
@@ -603,6 +630,15 @@ struct SubtitleEditorPanelView: View {
                 }
             }
         }
+        .overlay(alignment: .topLeading) {
+            if isSpeakerFilterMenuPresented,
+               let excludedFrame = speakerFilterMenuInteractionFrame {
+                speakerFilterOutsideDismissOverlay(excludedRect: excludedFrame) {
+                    isSpeakerFilterMenuPresented = false
+                }
+                .zIndex(59)
+            }
+        }
         .overlay(alignment: .topTrailing) {
             if !hidesTopActions && !subtitles.isEmpty && !isSearchPresented {
                 subtitleEditorTopActions
@@ -789,7 +825,20 @@ struct SubtitleEditorPanelView: View {
             searchQuery = ""
             isSearchPresented = false
             isSearchFieldFocused = false
+            isSpeakerFilterMenuPresented = false
         }
+        .onChange(of: isSearchPresented) { _, isPresented in
+            if isPresented {
+                isSpeakerFilterMenuPresented = false
+            }
+        }
+        .coordinateSpace(name: SubtitleEditorPanelCoordinateSpace.name)
+        .onPreferenceChange(
+            SubtitleSpeakerFilterMenuButtonFramePreferenceKey.self
+        ) { speakerFilterButtonFrame = $0 }
+        .onPreferenceChange(
+            SubtitleSpeakerFilterMenuPopoverFramePreferenceKey.self
+        ) { speakerFilterPopoverFrame = $0 }
     }
 
     /// The active row the panel renders and follows: the bus-delivered playback
@@ -1527,40 +1576,173 @@ struct SubtitleEditorPanelView: View {
         ).count
     }
 
+    private var speakerFilterMenuInteractionFrame: CGRect? {
+        guard let buttonFrame = speakerFilterButtonFrame else { return nil }
+        guard let popoverFrame = speakerFilterPopoverFrame else {
+            return buttonFrame
+        }
+        return buttonFrame.union(popoverFrame)
+    }
+
     private var speakerFilterMenu: some View {
-        Menu {
-            Button(appUILocalization.text(AppUIStrings.subtitleSpeakerFilterAllTitle)) {
-                selectedSpeakerFilterID = nil
-            }
-            ForEach(SpeakerPresentation.slots) { slot in
-                Button(slot.shortLabel) {
-                    selectedSpeakerFilterID = slot.id
-                }
-            }
-        } label: {
-            let label = selectedSpeakerFilterID.flatMap { selectedID in
-                SpeakerPresentation.slots.first(where: { $0.id == selectedID })?.shortLabel
-            } ?? appUILocalization.text(AppUIStrings.subtitleSpeakerFilterAllTitle)
+        Button(action: {
+            isSpeakerFilterMenuPresented.toggle()
+        }) {
             HStack(spacing: 2) {
-                Text(label)
+                Text(speakerFilterMenuLabelText)
                     .font(.system(size: 11, weight: .semibold, design: .monospaced))
                 Image(systemName: "chevron.down")
                     .font(.system(size: 8, weight: .bold))
             }
             .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+            .padding(.horizontal, 8)
             .frame(
-                minWidth: EditorCloseIndicatorVisualContract.hitTargetSize,
-                minHeight: EditorCloseIndicatorVisualContract.hitTargetSize
+                width: 86,
+                height: 22,
+                alignment: .center
             )
             .contentShape(Rectangle())
+            .clipShape(
+                RoundedRectangle(
+                    cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                    style: .continuous
+                )
+            )
+            .background(editorInterfaceSettings.palette.chromeChipSurface(darkBlackWash: 0.50))
+            .overlay(
+                RoundedRectangle(
+                    cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                    style: .continuous
+                )
+                    .stroke(
+                        editorInterfaceSettings.palette.chromeControlBorder(darkBorderWash: 1),
+                        lineWidth: 1
+                    )
+            )
+            .background {
+                speakerFilterButtonFrameReporter
+            }
         }
+        .buttonStyle(.plain)
+        .overlay(alignment: .topLeading) {
+            if isSpeakerFilterMenuPresented {
+                speakerFilterPopover
+                    .offset(y: 23)
+                    .padding(.top, 2)
+                    .zIndex(100_000)
+            }
+        }
+        .animation(.easeOut(duration: 0.12), value: isSpeakerFilterMenuPresented)
         .accessibilityLabel(appUILocalization.text(AppUIStrings.subtitleSpeakerFilterTitle))
-        .accessibilityValue(
-            selectedSpeakerFilterID.flatMap { selectedID in
-                SpeakerPresentation.slots.first(where: { $0.id == selectedID })?.shortLabel
-            } ?? appUILocalization.text(AppUIStrings.subtitleSpeakerFilterAllTitle)
-        )
+        .accessibilityValue(speakerFilterMenuLabelText)
         .accessibilityIdentifier("menu.subtitle_editor.speaker_filter")
+    }
+
+    private var speakerFilterMenuLabelText: String {
+        selectedSpeakerFilterID.flatMap { selectedID in
+            SpeakerPresentation.slots.first(where: { $0.id == selectedID })?.shortLabel
+        } ?? appUILocalization.text(AppUIStrings.subtitleSpeakerFilterAllTitle)
+    }
+
+    private var speakerFilterPopover: some View {
+        VStack(spacing: 0) {
+            speakerFilterOptionButton(
+                title: appUILocalization.text(AppUIStrings.subtitleSpeakerFilterAllTitle),
+                isSelected: selectedSpeakerFilterID == nil
+            ) {
+                selectedSpeakerFilterID = nil
+                isSpeakerFilterMenuPresented = false
+            }
+            ForEach(SpeakerPresentation.slots) { slot in
+                speakerFilterOptionButton(
+                    title: slot.shortLabel,
+                    isSelected: selectedSpeakerFilterID == slot.id
+                ) {
+                    selectedSpeakerFilterID = slot.id
+                    isSpeakerFilterMenuPresented = false
+                }
+            }
+        }
+        .frame(width: 132)
+        .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
+        .background {
+            speakerFilterPopoverFrameReporter
+        }
+        .padding(.horizontal, 4)
+        .padding(.top, 2)
+        .zIndex(100_001)
+    }
+
+    private func speakerFilterOptionButton(
+        title: String,
+        isSelected: Bool,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(title)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .minimumScaleFactor(0.85)
+                    .lineLimit(1)
+                if isSelected {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(editorInterfaceSettings.palette.accentPrimary)
+                }
+            }
+            .contentShape(Rectangle())
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier(
+            isSelected
+                ? "button.subtitle_editor.speaker_filter.current"
+                : "button.subtitle_editor.speaker_filter.option"
+        )
+    }
+
+    private var speakerFilterButtonFrameReporter: some View {
+        GeometryReader { proxy in
+            Color.clear.preference(
+                key: SubtitleSpeakerFilterMenuButtonFramePreferenceKey.self,
+                value: proxy.frame(in: .named(SubtitleEditorPanelCoordinateSpace.name))
+            )
+        }
+    }
+
+    private var speakerFilterPopoverFrameReporter: some View {
+        GeometryReader { proxy in
+            Color.clear.preference(
+                key: SubtitleSpeakerFilterMenuPopoverFramePreferenceKey.self,
+                value: proxy.frame(in: .named(SubtitleEditorPanelCoordinateSpace.name))
+            )
+        }
+    }
+
+    private func speakerFilterOutsideDismissOverlay(
+        excludedRect: CGRect,
+        action: @escaping () -> Void
+    ) -> some View {
+        GeometryReader { proxy in
+            let regions = EditorOutsideRectDismissLayoutPolicy.dismissRegions(
+                canvasSize: proxy.size,
+                excludedRect: excludedRect
+            )
+            ZStack(alignment: .topLeading) {
+                ForEach(Array(regions.enumerated()), id: \.offset) { _, region in
+                    Color.black.opacity(0.001)
+                        .frame(width: region.width, height: region.height)
+                        .position(x: region.midX, y: region.midY)
+                        .contentShape(Rectangle())
+                        .onTapGesture(perform: action)
+                }
+            }
+        }
+        .accessibilityHidden(true)
     }
 
     /// Owner (07-29, build 667): "자막 파일 이름이 잘리지 않고 전체가 나오게 해주고

@@ -252,18 +252,14 @@ struct NLEClipStripTimelineLayoutTests {
         let waveformSource = try sourceText("Taption/UI/Release/WaveformPanelView.swift")
         let stackedSurface = try sourceSlice(
             in: waveformSource,
-            from: "ZStack(alignment: .topLeading) {\n                            // Keep the clip background behind the waveform",
+            from: "ZStack(alignment: .topLeading) {",
             to: ".id(waveformRenderIdentity)"
         )
 
-        let backgroundIndex = try #require(
-            stackedSurface.range(of: "nleClipBackgroundSegmentBoxes(")
-        )
-        let waveformIndex = try #require(stackedSurface.range(of: "waveformLayer("))
-        #expect(backgroundIndex.lowerBound < waveformIndex.lowerBound)
+        #expect(!stackedSurface.contains("nleClipBackgroundSegmentBoxes("))
+        _ = try #require(stackedSurface.range(of: "waveformLayer("))
         #expect(waveformSource.contains("regularFillColor: UIColor.clear"))
         #expect(waveformSource.contains("selectedFillColor: UIColor.clear"))
-        #expect(waveformSource.contains("drawsStrokes: false"))
         #expect(waveformSource.contains("drawsStrokes: true"))
     }
 

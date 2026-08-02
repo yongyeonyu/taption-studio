@@ -27,16 +27,13 @@ struct SubtitleEditorMarkerPreviewPopupView: View {
         ScrollView(.vertical, showsIndicators: true) {
             VStack(alignment: .leading, spacing: 4) {
                 if let marker {
-                    fieldLine(
-                        systemImage: TimelineMarker.iconSystemName,
-                        value: marker.chapterTitle,
-                        tint: settings.palette.markerFlagAccent(for: marker.contentKind)
-                    )
-                    fieldLine(
-                        systemImage: "note.text",
-                        value: marker.label,
-                        tint: settings.palette.markerFlagAccent(for: marker.contentKind)
-                    )
+                    ForEach(Array(markerLines(for: marker).enumerated()), id: \.offset) { _, line in
+                        fieldLine(
+                            systemImage: line.systemImage,
+                            value: line.value,
+                            tint: settings.palette.markerFlagAccent(for: marker.contentKind)
+                        )
+                    }
                 }
                 ForEach(Array(warningDetails.enumerated()), id: \.offset) { _, detail in
                     diagnosticLine(detail)
@@ -72,8 +69,42 @@ struct SubtitleEditorMarkerPreviewPopupView: View {
         .accessibilityIdentifier("popup.subtitle_editor_marker_preview")
     }
 
-    /// Compact two-line preview beside the owning subtitle row. Empty values
-    /// keep their line with an em dash so the popup does not resize.
+    /// Compact preview beside the owning subtitle row. When marker data is empty,
+    /// show only one placeholder line so the popup keeps a compact height.
+    private var markerEmptyPlaceholder: String {
+        "—"
+    }
+
+    private func markerLines(for marker: TimelineMarker) -> [MarkerPreviewLine] {
+        let chapter = normalized(marker.chapterTitle)
+        let memo = normalized(marker.label)
+        if chapter == markerEmptyPlaceholder && memo == markerEmptyPlaceholder {
+            return [MarkerPreviewLine(
+                systemImage: TimelineMarker.iconSystemName,
+                value: markerEmptyPlaceholder
+            )]
+        }
+
+        var lines: [MarkerPreviewLine] = []
+        if chapter != markerEmptyPlaceholder {
+            lines.append(
+                MarkerPreviewLine(
+                    systemImage: TimelineMarker.iconSystemName,
+                    value: chapter
+                )
+            )
+        }
+        if memo != markerEmptyPlaceholder {
+            lines.append(
+                MarkerPreviewLine(
+                    systemImage: "note.text",
+                    value: memo
+                )
+            )
+        }
+        return lines
+    }
+
     private func fieldLine(systemImage: String, value: String, tint: Color) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 4) {
             Image(systemName: systemImage)
@@ -84,7 +115,6 @@ struct SubtitleEditorMarkerPreviewPopupView: View {
                 .font(.system(size: 10, weight: .medium))
                 .foregroundStyle(settings.palette.primaryText)
                 .lineLimit(nil)
-                .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
@@ -108,9 +138,13 @@ struct SubtitleEditorMarkerPreviewPopupView: View {
             .font(.system(size: 10, weight: .medium))
             .foregroundStyle(settings.palette.primaryText)
             .lineLimit(nil)
-            .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
+    }
+
+    private struct MarkerPreviewLine {
+        let systemImage: String
+        let value: String
     }
 
     private func normalized(_ value: String) -> String {
