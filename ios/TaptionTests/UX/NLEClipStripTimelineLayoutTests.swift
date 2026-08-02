@@ -248,6 +248,25 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(stripSource.contains(".interactiveSpring(response: 0.20, dampingFraction: 0.76)"))
     }
 
+    @Test func waveformRemainsAboveClipFillWhileClipChromeStaysAboveTheWaveform() throws {
+        let waveformSource = try sourceText("Taption/UI/Release/WaveformPanelView.swift")
+        let stackedSurface = try sourceSlice(
+            in: waveformSource,
+            from: "ZStack(alignment: .topLeading) {\n                            // Keep the clip background behind the waveform",
+            to: ".id(waveformRenderIdentity)"
+        )
+
+        let backgroundIndex = try #require(
+            stackedSurface.range(of: "nleClipBackgroundSegmentBoxes(")
+        )
+        let waveformIndex = try #require(stackedSurface.range(of: "waveformLayer("))
+        #expect(backgroundIndex.lowerBound < waveformIndex.lowerBound)
+        #expect(waveformSource.contains("regularFillColor: UIColor.clear"))
+        #expect(waveformSource.contains("selectedFillColor: UIColor.clear"))
+        #expect(waveformSource.contains("drawsStrokes: false"))
+        #expect(waveformSource.contains("drawsStrokes: true"))
+    }
+
     @Test func singleClipKeepsTrimAndSelectionSurfaceReachable() {
         #expect(NLEClipStripPresentationPolicy.showsClipEditing(clipCount: 1))
         #expect(NLEClipStripPresentationPolicy.showsClipEditing(clipCount: 300))
@@ -906,7 +925,7 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(playerSource.contains("? chromeStyle.panelBackgroundAlt"))
         #expect(playerSource.contains(": chromeStyle.panelBackground"))
         #expect(playerSource.contains(
-            "EditorLayoutSplitHandleMetrics.videoBadgeBottomInset"
+            "EditorLayoutSplitHandleMetrics.videoBadgeInsets("
         ))
         #expect(!helpSource.contains("Color(red: 0.02, green: 0.022, blue: 0.026)"))
     }
@@ -1298,7 +1317,7 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(panelSource.contains("private func flushPendingCanvasAdjustmentCommit"))
         #expect(panelSource.contains("private func emitPreview"))
         #expect(panelSource.contains("private func shouldEmitPreview"))
-        #expect(panelSource.contains("private let previewMinimumInterval: TimeInterval = 1.0 / 60.0"))
+        #expect(panelSource.contains("private let previewMinimumInterval: TimeInterval = 1.0 / 120.0"))
         #expect(panelSource.contains("private let dragAxisLockThreshold: CGFloat = 4"))
         #expect(panelSource.contains("guard max(horizontalDistance, verticalDistance) >= dragAxisLockThreshold else"))
         #expect(String(overflowSource).contains("contentRect: committedAdjustedVideoContentRect"))
@@ -1815,7 +1834,9 @@ struct NLEClipStripTimelineLayoutTests {
         #expect(waveformSource.contains("let clipIndex = NLEMulticlipTimelinePlanner.SyncedClipIndex("))
         #expect(waveformSource.contains("private func playheadClipWaveformRange("))
         #expect(waveformSource.contains("clipIndex.syncedClipID(at: currentFrame)"))
-        #expect(waveformRenderSource.contains("NLEClipStripVisualStyle.playheadFill.opacity"))
+        #expect(waveformRenderSource.contains("editorInterfaceSettings.palette.waveformAccent.opacity"))
+        #expect(waveformRenderSource.contains("editorInterfaceSettings.palette.inactiveWaveformAccent.opacity"))
+        #expect(!waveformRenderSource.contains("NLEClipStripVisualStyle.playheadFill"))
         #expect(!waveformRenderSource.contains("isSelectedClip"))
         #expect(waveformRenderSource.contains("if isPlayheadClip"))
         #expect(clipLabelSource.contains("Text(block.displayName)"))

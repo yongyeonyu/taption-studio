@@ -747,11 +747,16 @@ enum SubtitleSegmentTrackStaticFillPrimitiveFactory {
             .resolvedColor(with: traitCollection)
         let plainInactiveFillColor = UIColor(palette.inactiveSegmentFill)
             .resolvedColor(with: traitCollection)
+        let denseLineColor = UIColor(palette.inactiveSegmentStroke)
+            .resolvedColor(with: traitCollection)
         let signatureModeSuffix = usesWhiteMode ? ":white" : ":normal"
         let gapFillSignature = gapFillColor.rgbaDiagnosticsSignature + signatureModeSuffix
         let mergePreviewFillSignature = mergePreviewFillColor.rgbaDiagnosticsSignature + signatureModeSuffix
         let aggregatedFillSignature = aggregatedFillColor.rgbaDiagnosticsSignature + signatureModeSuffix
         let plainInactiveFillSignature = plainInactiveFillColor.rgbaDiagnosticsSignature + signatureModeSuffix
+        let denseLineFillSignature = denseLineColor.rgbaDiagnosticsSignature
+            + signatureModeSuffix
+            + ":dense-line"
         let separatorColor = UIColor(palette.appBackground.opacity(0.92))
             .resolvedColor(with: traitCollection)
         let separatorFillSignature = separatorColor.rgbaDiagnosticsSignature
@@ -788,12 +793,31 @@ enum SubtitleSegmentTrackStaticFillPrimitiveFactory {
                 isGap: block.segment.isGap,
                 isMergePreview: isMergePreview
             )
+            let visualLOD = SegmentTimelineSubtitleVisualLODPolicy.style(
+                renderWidth: block.rect.width,
+                displayScale: displayScale,
+                segmentHeight: block.rect.height
+            )
+            let primitiveRect: CGRect
+            if block.segment.isGap || visualLOD.mode != .line {
+                primitiveRect = block.rect
+            } else {
+                primitiveRect = CGRect(
+                    x: block.rect.minX,
+                    y: block.rect.midY - visualLOD.lineThickness / 2,
+                    width: block.rect.width,
+                    height: visualLOD.lineThickness
+                )
+            }
             if block.segment.isGap {
                 fillColor = gapFillColor
                 fillColorSignature = gapFillSignature
             } else if isMergePreview {
                 fillColor = mergePreviewFillColor
                 fillColorSignature = mergePreviewFillSignature
+            } else if visualLOD.mode == .line {
+                fillColor = denseLineColor
+                fillColorSignature = denseLineFillSignature
             } else if usesAggregatedFill {
                 fillColor = aggregatedFillColor
                 fillColorSignature = aggregatedFillSignature
@@ -803,7 +827,7 @@ enum SubtitleSegmentTrackStaticFillPrimitiveFactory {
             }
             primitives.append(SegmentTimelineStaticFillPrimitive(
                 id: block.id,
-                rect: block.rect,
+                rect: primitiveRect,
                 fillColor: fillColor,
                 fillColorSignature: fillColorSignature,
                 // Bake the neutral one-pixel border into the resident static
@@ -816,8 +840,10 @@ enum SubtitleSegmentTrackStaticFillPrimitiveFactory {
                 strokeColorSignature: block.segment.isGap
                     ? gapBoundarySignature
                     : subtitleBoundarySignature,
-                strokeWidth: subtitleBoundaryWidth,
-                strokeRect: block.rect
+                strokeWidth: visualLOD.mode == .line
+                    ? min(primitiveRect.height, subtitleBoundaryWidth)
+                    : subtitleBoundaryWidth,
+                strokeRect: visualLOD.mode == .line ? primitiveRect : block.rect
             ))
             for separatorX in block.internalSeparatorXs where separatorX.isFinite {
                 primitives.append(

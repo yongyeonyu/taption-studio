@@ -1,13 +1,23 @@
 import CoreGraphics
 import Foundation
+import SwiftUI
 
 nonisolated enum EditorLayoutSplitHandleMetrics {
     static let thickness: CGFloat = 2
     static let handleSize: CGFloat = 30
-    /// The normal-mode video badge sits directly above the visible vertical
-    /// stroke of the ㄴ handle. The handle touch target begins 26pt above the
-    /// player bottom and its visible stroke begins 6pt inside that target.
-    static let videoBadgeBottomInset: CGFloat = 20
+    /// The normal-mode video badge sits in the player, one physical pixel away
+    /// from the visible ㄴ handle rather than from its much larger touch target.
+    /// The handle's horizontal stroke is centered 2pt above the player bottom
+    /// with a 4pt width, so the badge clears its top edge by exactly one pixel.
+    static func videoBadgeInsets(displayScale: CGFloat) -> EdgeInsets {
+        let onePhysicalPixel = 1 / max(1, displayScale)
+        return EdgeInsets(
+            top: 0,
+            leading: 1 + onePhysicalPixel,
+            bottom: 4 + onePhysicalPixel,
+            trailing: 0
+        )
+    }
     /// Owner 2026-07-18 absolute center contract: the normal-mode "ㄴ" corner,
     /// subtitle split/scroll rail and fixed playhead tail all share the exact
     /// screen 50% X. `videoPlayerMinX` is one divider half-width to the right

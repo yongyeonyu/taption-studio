@@ -452,13 +452,11 @@ struct SubtitleGlobalCanvasView: View, Equatable {
         guard totalFrames > 0, !timelineMarkers.isEmpty else { return }
         // Owner (07-18): the 4px tick was invisible on the wide mini-map.
         // Draw a high-contrast pole + a flag pennant so a marker reads like a
-        // bookmark. A marker carrying a chapter title flies the accent color;
-        // a memo-only marker uses the destructive (red) accent.
+        // bookmark. The palette maps the marker's trimmed chapter/memo content
+        // to one shared semantic color across all marker surfaces.
         let poleWidth: CGFloat = 2
         let flagWidth = max(7, min(11, bandRect.height * 0.7))
         let flagHeight = max(5, bandRect.height * 0.42)
-        let redAccent = editorInterfaceSettings.palette.destructiveAccent
-        let chapterAccent = editorInterfaceSettings.palette.accentPrimary
         let transform = TimelineFrameXTransform(
             contentWidth: bandRect.width,
             totalFrames: totalFrames
@@ -467,7 +465,9 @@ struct SubtitleGlobalCanvasView: View, Equatable {
             guard marker.frame >= 0, marker.frame <= totalFrames else { continue }
             let rawX = bandRect.minX + transform.contentX(forFrame: marker.frame)
             let x = min(max(bandRect.minX + poleWidth / 2, rawX), bandRect.maxX - poleWidth / 2 - flagWidth)
-            let color = marker.hasChapterTitle ? chapterAccent : redAccent
+            let color = editorInterfaceSettings.palette.markerFlagAccent(
+                for: marker.contentKind
+            )
             // Pole: full band height.
             let pole = CGRect(
                 x: x - poleWidth / 2,

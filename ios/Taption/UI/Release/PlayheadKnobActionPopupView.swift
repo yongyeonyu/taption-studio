@@ -6,12 +6,17 @@ import SwiftUI
 /// re-recognition engine, which does not exist yet, so they render disabled.
 struct PlayheadKnobActionPopupView: View {
     let frame: Int
+    let fps: Double
     let hasMarkerAtPlayhead: Bool
+    let movableMarkers: [TimelineMarker]
+    let destinationOccupied: Bool
     let onOpenMarkerMemo: () -> Void
+    let onMoveMarker: (TimelineMarker) -> Bool
     let onDismiss: () -> Void
 
     @Environment(\.appUILocalization) private var appUILocalization
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    @State private var showsMoveMarkerList = false
 
     var body: some View {
         ZStack {
@@ -35,7 +40,7 @@ struct PlayheadKnobActionPopupView: View {
                                 weight: .semibold
                             ))
                             .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
-                        Text(appUILocalization.text("Frame \(frame)"))
+                        Text(projectTimecode(frame: frame))
                             .font(.system(
                                 size: TaptionTypographyMetrics.timecodeFontSize,
                                 weight: .semibold,
@@ -57,6 +62,56 @@ struct PlayheadKnobActionPopupView: View {
                     identifier: "button.playhead_knob.marker_memo"
                 )
 
+                if !movableMarkers.isEmpty {
+                    actionButton(
+                        title: appUILocalization.text(AppUIStrings.playheadKnobMoveMarkerTitle),
+                        systemImage: "arrow.left.arrow.right",
+                        tint: editorInterfaceSettings.palette.markerChapterAccent,
+                        action: { showsMoveMarkerList = true },
+                        identifier: "button.playhead_knob.move_marker",
+                        isEnabled: !destinationOccupied
+                    )
+
+                    if destinationOccupied {
+                        Text(appUILocalization.text(AppUIStrings.playheadKnobMoveMarkerCollisionMessage))
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(editorInterfaceSettings.palette.destructiveAccent)
+                            .padding(.leading, 32)
+                    }
+
+                    if showsMoveMarkerList {
+                        HStack(alignment: .top, spacing: 10) {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(appUILocalization.text(AppUIStrings.playheadKnobMoveMarkerHint))
+                                    .font(.system(size: 11, weight: .medium))
+                                    .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+                                    .fixedSize(horizontal: false, vertical: true)
+                                Text(projectTimecode(frame: frame))
+                                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                                    .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+
+                            ScrollView(.vertical, showsIndicators: movableMarkers.count > 2) {
+                                LazyVStack(alignment: .leading, spacing: 5) {
+                                    ForEach(movableMarkers) { marker in
+                                        markerMovePreviewCard(marker)
+                                    }
+                                }
+                            }
+                            .frame(width: 156, height: min(156, CGFloat(max(1, movableMarkers.count)) * 48))
+                        }
+                        .padding(8)
+                        .background(editorInterfaceSettings.palette.subtleControlFill)
+                        .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                .stroke(editorInterfaceSettings.palette.cardBorder, lineWidth: 1)
+                        )
+                        .accessibilityIdentifier("list.playhead_knob.move_marker")
+                    }
+                }
+
                 Rectangle()
                     .fill(editorInterfaceSettings.palette.chromeInk(0.14))
                     .frame(height: 1)
@@ -67,7 +122,7 @@ struct PlayheadKnobActionPopupView: View {
                 disabledActionRow(appUILocalization.text(AppUIStrings.playheadKnobReRecognizeVADTitle))
             }
             .padding(16)
-            .frame(maxWidth: 340)
+            .frame(maxWidth: showsMoveMarkerList ? 490 : 340)
             .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
             .padding(.horizontal, 20)
         }
@@ -80,7 +135,8 @@ struct PlayheadKnobActionPopupView: View {
         systemImage: String,
         tint: Color,
         action: @escaping () -> Void,
-        identifier: String
+        identifier: String,
+        isEnabled: Bool = true
     ) -> some View {
         Button(action: action) {
             HStack(spacing: 10) {
@@ -98,7 +154,63 @@ struct PlayheadKnobActionPopupView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .disabled(!isEnabled)
+        .opacity(isEnabled ? 1 : 0.48)
         .accessibilityIdentifier(identifier)
+    }
+
+    private func markerMovePreviewCard(_ marker: TimelineMarker) -> some View {
+        Button {
+            guard !destinationOccupied else { return }
+            _ = onMoveMarker(marker)
+        } label: {
+            HStack(alignment: .firstTextBaseline, spacing: 5) {
+                Image(systemName: TimelineMarker.iconSystemName)
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(
+                        editorInterfaceSettings.palette.markerFlagAccent(for: marker.contentKind)
+                    )
+                    .frame(width: 12)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(projectTimecode(frame: marker.frame))
+                        .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                    Text(markerCardText(marker))
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 6)
+            .padding(.vertical, 5)
+            .background(editorInterfaceSettings.palette.warningPreviewDimmedBackground)
+            .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                    .stroke(editorInterfaceSettings.palette.cardBorder, lineWidth: 0.8)
+            )
+        }
+        .buttonStyle(.plain)
+        .disabled(destinationOccupied)
+        .accessibilityIdentifier("button.playhead_knob.move_marker.\(marker.id)")
+    }
+
+    private func projectTimecode(frame: Int) -> String {
+        SubtitleTimeEditing.displayString(
+            for: FrameClockSync.time(for: frame, fps: fps),
+            includesCentiseconds: true
+        )
+    }
+
+    private func markerCardText(_ marker: TimelineMarker) -> String {
+        let chapter = marker.chapterTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !chapter.isEmpty { return chapter }
+        let memo = marker.label
+            .replacingOccurrences(of: "\n", with: " ")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        return memo.isEmpty ? "—" : memo
     }
 
     private func disabledActionRow(_ title: String) -> some View {

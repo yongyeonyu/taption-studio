@@ -85,6 +85,20 @@
       "key": "chapters.copied"
     },
     {
+      "variable": "chapterNavigationListCopiedMessage",
+      "source": "Chapter list copied.",
+      "eng": "Chapter list copied.",
+      "kor": "챕터 목록을 복사했습니다.",
+      "jpn": "チャプターリストをコピーしました。",
+      "spa": "Lista de capítulos copiada.",
+      "fra": "Liste des chapitres copiée.",
+      "deu": "Kapitelliste kopiert.",
+      "por": "Lista de capítulos copiada.",
+      "hin": "अध्याय सूची कॉपी की गई।",
+      "zho": "已复制章节列表。",
+      "key": "chapters.navigation_list.copied"
+    },
+    {
       "variable": "chapterDefaultTitlePrefix",
       "source": "Chapter",
       "jpn": "チャプター",

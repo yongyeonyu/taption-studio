@@ -235,7 +235,7 @@ struct DetailedWaveformView: View {
         isPlayheadClip: Bool
     ) -> Color {
         if isPlayheadClip {
-            return NLEClipStripVisualStyle.playheadFill.opacity(
+            return editorInterfaceSettings.palette.waveformAccent.opacity(
                 editorInterfaceSettings.whiteModeEnabled
                     ? (0.50 + 0.24 * Double(peak))
                     : (0.54 + 0.32 * Double(peak))

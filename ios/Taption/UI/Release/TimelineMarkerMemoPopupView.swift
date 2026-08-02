@@ -2,26 +2,33 @@ import SwiftUI
 
 struct TimelineMarkerMemoPopupView: View {
     let marker: TimelineMarker
+    let fps: Double
     let keyboardHeight: CGFloat
     let onCancel: () -> Void
     let onSave: (_ memo: String, _ chapterTitle: String) -> Void
+    let onDelete: () -> Void
 
     @Environment(\.appUILocalization) private var appUILocalization
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @State private var memo: String
     @State private var chapterTitle: String
+    @State private var isDeleteConfirmationPresented = false
     @FocusState private var isMemoFocused: Bool
 
     init(
         marker: TimelineMarker,
+        fps: Double,
         keyboardHeight: CGFloat,
         onCancel: @escaping () -> Void,
-        onSave: @escaping (_ memo: String, _ chapterTitle: String) -> Void
+        onSave: @escaping (_ memo: String, _ chapterTitle: String) -> Void,
+        onDelete: @escaping () -> Void
     ) {
         self.marker = marker
+        self.fps = fps
         self.keyboardHeight = keyboardHeight
         self.onCancel = onCancel
         self.onSave = onSave
+        self.onDelete = onDelete
         _memo = State(initialValue: marker.label)
         _chapterTitle = State(initialValue: marker.chapterTitle)
     }
@@ -52,11 +59,7 @@ struct TimelineMarkerMemoPopupView: View {
                                     weight: .semibold
                                 ))
                                 .foregroundStyle(palette.primaryText)
-                            Text(
-                                appUILocalization.text(
-                                    "Frame \(marker.frame)"
-                                )
-                            )
+                            Text(markerProjectTimecode)
                                 .font(.system(size: 11, weight: .medium, design: .monospaced))
                                 .foregroundStyle(palette.mutedText)
                         }
@@ -142,6 +145,34 @@ struct TimelineMarkerMemoPopupView: View {
                     )
 
                     HStack(spacing: 10) {
+                        Button {
+                            isDeleteConfirmationPresented = true
+                        } label: {
+                            Text(appUILocalization.text(AppUIStrings.segmentContextMenuDeleteMarkerTitle))
+                                .font(.system(
+                                    size: TaptionControlMetrics.textButtonFontSize,
+                                    weight: .semibold
+                                ))
+                                .foregroundStyle(palette.destructiveAccent)
+                                .frame(minWidth: 82, minHeight: TaptionControlMetrics.textButtonVisibleHeight)
+                                .background(palette.subtleControlFill)
+                                .clipShape(
+                                    RoundedRectangle(
+                                        cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                                        style: .continuous
+                                    )
+                                )
+                                .overlay(
+                                    RoundedRectangle(
+                                        cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                                        style: .continuous
+                                    )
+                                    .stroke(palette.cardBorder, lineWidth: 1)
+                                )
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("button.timeline_marker.memo.delete")
+
                         Spacer(minLength: 0)
                         Button(appUILocalization.text(AppUIStrings.markerMemoCancelTitle), action: onCancel)
                             .buttonStyle(.plain)
@@ -198,6 +229,18 @@ struct TimelineMarkerMemoPopupView: View {
             }
             .frame(width: proxy.size.width, height: proxy.size.height, alignment: .top)
         }
+        .confirmationDialog(
+            appUILocalization.text(AppUIStrings.segmentContextMenuDeleteMarkerTitle),
+            isPresented: $isDeleteConfirmationPresented,
+            titleVisibility: .visible
+        ) {
+            Button(
+                appUILocalization.text(AppUIStrings.segmentContextMenuDeleteMarkerTitle),
+                role: .destructive,
+                action: onDelete
+            )
+            Button(appUILocalization.text(AppUIStrings.markerMemoCancelTitle), role: .cancel) {}
+        }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("popup.timeline_marker.memo")
     }
@@ -210,7 +253,16 @@ struct TimelineMarkerMemoPopupView: View {
                 size: TaptionTypographyMetrics.standardIconSize,
                 weight: .semibold
             ))
-            .foregroundStyle(editorInterfaceSettings.palette.markerInformationAccent)
+            .foregroundStyle(
+                editorInterfaceSettings.palette.markerFlagAccent(for: marker.contentKind)
+            )
             .frame(width: 30, height: 30)
+    }
+
+    private var markerProjectTimecode: String {
+        SubtitleTimeEditing.displayString(
+            for: FrameClockSync.time(for: marker.frame, fps: fps),
+            includesCentiseconds: true
+        )
     }
 }

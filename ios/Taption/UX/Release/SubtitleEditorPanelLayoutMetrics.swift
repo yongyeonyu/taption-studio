@@ -323,10 +323,11 @@ enum SubtitleEditorPanelLayoutMetrics {
         rowLaneSpacing
         // content → Spacer(minLength: 8) → trailing lane
         + rowLaneSpacing + 8 + rowLaneSpacing
-        // reserved warning slot (kept reserved so the trailing lane cannot
-        // shift between a warned and an unwarned row)
-        + SubtitleEditorRowWarningPresentation.reservedWidth
-        + rowLaneSpacing
+        // fixed marker/warning cluster: the two slots stay present even when
+        // only one glyph is visible, so a lone icon owns the right-most slot
+        // on both the shipping and retained surfaces.
+        + SubtitleEditorRowWarningPresentation.reservedWidth * 2
+        + rowLaneSpacing * 2
         + SubtitleEditorDeleteControlVisualContract.hitTargetSize
         + 2
 

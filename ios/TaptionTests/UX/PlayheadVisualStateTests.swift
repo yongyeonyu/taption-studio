@@ -1,4 +1,5 @@
 import CoreGraphics
+import SwiftUI
 import Testing
 @testable import Taption
 
@@ -544,7 +545,7 @@ struct PlayheadVisualStateTests {
 
         #expect(
             layout.topY
-                == 100 + TimelineWaveformPlayheadMetrics.waveformAreaTopY()
+                == 100 + TimelineWaveformPlayheadMetrics.rulerSecondMarkTopY
         )
         #expect(
             layout.bottomY
@@ -845,5 +846,37 @@ struct PlayheadVisualStateTests {
         #expect(diagnostic.isAnomalous == true)
         #expect(diagnostic.automationFields["current_frame"] == .int(360))
         #expect(diagnostic.automationFields["slice_visual_offset_y"] == .double(-12))
+    }
+
+    @Test func videoPositionBadgeClearsTheVisibleHandleByOnePhysicalPixel() {
+        let scale2 = EditorLayoutSplitHandleMetrics.videoBadgeInsets(displayScale: 2)
+        let scale3 = EditorLayoutSplitHandleMetrics.videoBadgeInsets(displayScale: 3)
+
+        #expect(scale2.leading == 1.5)
+        #expect(scale2.bottom == 4.5)
+        #expect(abs(scale3.leading - (1 + 1 / 3)) < 0.000_001)
+        #expect(abs(scale3.bottom - (4 + 1 / 3)) < 0.000_001)
+    }
+
+    @Test func playheadBridgeStartsAtTheRulerSecondMarkRatherThanBelowTheRuler() {
+        let geometry = TimelineSubtitleTrackGeometry(
+            segmentBlockHeight: 36,
+            trackHeight: 42,
+            trackpadHeight: 80,
+            segmentTopY: 210,
+            segmentKnobCenterY: 228
+        )
+        let bridge = TimelinePlayheadBridgeLayout.resolve(
+            waveformFrame: CGRect(x: 0, y: 100, width: 800, height: 128),
+            subtitleSegmentsFrame: CGRect(x: 0, y: 200, width: 800, height: 150),
+            trackGeometry: geometry
+        )
+
+        #expect(
+            bridge?.topY
+                == 100 + TimelineWaveformPlayheadMetrics.rulerSecondMarkTopY
+        )
+        #expect(bridge?.topY ?? .greatestFiniteMagnitude < 100 + 44)
+        #expect(bridge?.bottomY == 246)
     }
 }

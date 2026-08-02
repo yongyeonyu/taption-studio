@@ -31,6 +31,7 @@ final class TimelinePlayheadKnobModeStore: ObservableObject {
     @Published private(set) var isShuttling = false
     @Published private(set) var shuttleRate: Double = 0
     @Published private(set) var isPreciseScrubbing = false
+    @Published private(set) var preciseScrubRate: CGFloat = 1
 
     private init() {}
 
@@ -49,15 +50,35 @@ final class TimelinePlayheadKnobModeStore: ObservableObject {
     }
 
     func setPreciseScrubbing(_ isPreciseScrubbing: Bool) {
+        let restingRate = isPreciseScrubbing
+            ? TrackpadPreciseScrubRatePolicy.initialRate
+            : 1
+        if preciseScrubRate != restingRate {
+            preciseScrubRate = restingRate
+        }
         guard self.isPreciseScrubbing != isPreciseScrubbing else { return }
         self.isPreciseScrubbing = isPreciseScrubbing
+    }
+
+    func setPreciseScrubRate(_ rate: CGFloat) {
+        let resolvedRate = isPreciseScrubbing && rate.isFinite
+            ? max(
+                TrackpadPreciseScrubRatePolicy.rates.first
+                    ?? TrackpadPreciseScrubRatePolicy.initialRate,
+                min(1, rate)
+            )
+            : 1
+        guard preciseScrubRate != resolvedRate else { return }
+        preciseScrubRate = resolvedRate
     }
 
     /// The single resolved shape every renderer must use.
     var knobShape: PlayheadKnobShape {
         PlayheadKnobShapePolicy.shape(
             isShuttling: isShuttling,
-            isPreciseScrubbing: isPreciseScrubbing
+            isPreciseScrubbing: isPreciseScrubbing,
+            shuttleRate: shuttleRate,
+            preciseScrubRate: preciseScrubRate
         )
     }
 }

@@ -4,6 +4,9 @@
 "chapterCopiedForYouTubeMessage" = "已复制 YouTube 章节。";
 "chapters.copied" = "已复制 YouTube 章节。";
 "Chapters copied for YouTube." = "已复制 YouTube 章节。";
+"chapterNavigationListCopiedMessage" = "已复制章节列表。";
+"chapters.navigation_list.copied" = "已复制章节列表。";
+"Chapter list copied." = "已复制章节列表。";
 "chapterDefaultTitlePrefix" = "章节";
 "chapters.default_title_prefix" = "章节";
 "chapterListAddAtPlayheadTitle" = "在此添加章节";

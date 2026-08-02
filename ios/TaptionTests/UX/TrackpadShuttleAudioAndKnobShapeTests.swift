@@ -47,8 +47,24 @@ struct TrackpadShuttleAudioAndKnobShapeTests {
             PlayheadKnobShapePolicy.size(for: .circle)
                 == CGSize(width: 8, height: 8)
         )
-        // Shuttle: a HORIZONTAL ellipse — strictly wider than tall.
-        let shuttleSize = PlayheadKnobShapePolicy.size(for: .horizontalEllipse)
+        // At 1x the shuttle deliberately begins circular; the shape then
+        // flattens continuously to the full horizontal ellipse at 6x.
+        let shuttleAtOne = PlayheadKnobShapePolicy.size(
+            for: .horizontalEllipse,
+            shuttleRate: 1
+        )
+        let shuttleAtThree = PlayheadKnobShapePolicy.size(
+            for: .horizontalEllipse,
+            shuttleRate: 3
+        )
+        let shuttleSize = PlayheadKnobShapePolicy.size(
+            for: .horizontalEllipse,
+            shuttleRate: 6
+        )
+        #expect(shuttleAtOne == CGSize(width: 8, height: 8))
+        #expect(shuttleAtThree.height < shuttleAtOne.height)
+        #expect(shuttleAtThree.height > shuttleSize.height)
+        // Shuttle: a HORIZONTAL ellipse — strictly wider than tall at 6x.
         #expect(shuttleSize.width > shuttleSize.height)
         // Owner, 671 device pass: the ellipse keeps the circle's width and
         // flattens vertically instead of widening past it.
@@ -59,6 +75,61 @@ struct TrackpadShuttleAudioAndKnobShapeTests {
         #expect(preciseSize.width == preciseSize.height)
         #expect(preciseSize == CGSize(width: 9, height: 9))
         #expect(PlayheadKnobShapePolicy.noModeShapeOutgrowsTheRestingFootprint)
+    }
+
+    @Test func preciseScrubRatesClimbUpwardAndDescendDownwardWithoutLosingFrameExactness() {
+        #expect(TrackpadPreciseScrubRatePolicy.initialRate == 0.25)
+        #expect(TrackpadPreciseScrubRatePolicy.rate(forVerticalTranslation: 0) == 0.25)
+        #expect(
+            TrackpadPreciseScrubRatePolicy.rate(
+                forVerticalTranslation: TrackpadPreciseScrubRatePolicy.verticalDetentDistance
+            ) == 0.5
+        )
+        #expect(
+            TrackpadPreciseScrubRatePolicy.rate(
+                forVerticalTranslation: TrackpadPreciseScrubRatePolicy.verticalDetentDistance * 2
+            ) == 0.7
+        )
+        #expect(
+            TrackpadPreciseScrubRatePolicy.rate(
+                forVerticalTranslation: TrackpadPreciseScrubRatePolicy.verticalDetentDistance * 3
+            ) == 1
+        )
+        #expect(TrackpadPreciseScrubRatePolicy.rate(forVerticalTranslation: -100) == 0.25)
+        #expect(
+            TrackpadPreciseScrubRatePolicy.pointsPerFrame(base: 16, rate: 0.25)
+                == 64
+        )
+        #expect(
+            TrackpadPreciseScrubRatePolicy.pointsPerFrame(base: 16, rate: 1)
+                == 16
+        )
+    }
+
+    @Test func preciseKnobCornersFollowThePublishedRateLadder() {
+        #expect(
+            PlayheadKnobShapePolicy.shape(
+                isShuttling: false,
+                isPreciseScrubbing: true,
+                preciseScrubRate: 0.25
+            ) == .square
+        )
+        #expect(PlayheadKnobShape.square.cornerRadius(preciseScrubRate: 0.25) == 0)
+        #expect(
+            PlayheadKnobShape.square.cornerRadius(preciseScrubRate: 0.5)
+                > PlayheadKnobShape.square.cornerRadius(preciseScrubRate: 0.25)
+        )
+        #expect(
+            PlayheadKnobShape.square.cornerRadius(preciseScrubRate: 0.7)
+                > PlayheadKnobShape.square.cornerRadius(preciseScrubRate: 0.5)
+        )
+        #expect(
+            PlayheadKnobShapePolicy.shape(
+                isShuttling: false,
+                isPreciseScrubbing: true,
+                preciseScrubRate: 1
+            ) == .circle
+        )
     }
 
     @Test func theKnobIsSmallerThanTheMarkerItSitsUnder() {
@@ -79,6 +150,7 @@ struct TrackpadShuttleAudioAndKnobShapeTests {
         #expect(store.knobShape == .circle)
         store.setPreciseScrubbing(true)
         #expect(store.knobShape == .square)
+        #expect(store.preciseScrubRate == TrackpadPreciseScrubRatePolicy.initialRate)
         store.setShuttling(true)
         #expect(store.knobShape == .horizontalEllipse)
         store.setShuttling(false)
@@ -125,7 +197,9 @@ struct TrackpadShuttleAudioAndKnobShapeTests {
         #expect(!store.contains("engagementDeadZone"))
         // The renderer reads the resolved shape; it does not re-decide it.
         #expect(overlay.contains("knobModeStore.knobShape"))
-        #expect(overlay.contains("PlayheadKnobShapePolicy.size(for: gripShape)"))
+        #expect(overlay.contains("PlayheadKnobShapePolicy.size("))
+        #expect(overlay.contains("shuttleRate: knobModeStore.shuttleRate"))
+        #expect(overlay.contains("preciseScrubRate: knobModeStore.preciseScrubRate"))
         #expect(!overlay.contains("let gripDiameter: CGFloat = 8"))
     }
 
@@ -138,7 +212,7 @@ struct TrackpadShuttleAudioAndKnobShapeTests {
         let moved = try Self.slice(
             surface,
             from: "override func touchesMoved(",
-            to: "guard suppressedTouchSequence == .none else { return }"
+            to: "// PencilInputPolicy arms mid-gesture"
         )
         #expect(moved.contains("if suppressedTouchSequence == .doubleTap {"))
         #expect(moved.contains("handleShuttleMove(touches)"))
@@ -243,9 +317,12 @@ struct TrackpadShuttleAudioAndKnobShapeTests {
         controller.begin(fromFrame: 100, fps: 30, totalFrames: 100_000)
         #expect(audio.rateCommands.isEmpty)
 
-        // Dead zone 24pt, 16pt bands: 64pt is the middle of band 3,
-        // which resolves to the 2x step.
-        controller.update(displacement: 64)
+        // Select the middle of the third band through the live policy. The
+        // owner-approved longer drag range must not silently change the 2x
+        // semantic that this audio assertion exercises.
+        let twoXDisplacement = TrackpadShuttleGesturePolicy.engagementDeadZone
+            + TrackpadShuttleGesturePolicy.stepBandWidth * 2.5
+        controller.update(displacement: twoXDisplacement)
         #expect(controller.rate == 2)
         #expect(audio.rateCommands.map(\.rate) == [2])
         #expect(audio.rateCommands.last?.frame == 100)
@@ -280,7 +357,7 @@ struct TrackpadShuttleAudioAndKnobShapeTests {
         let controller = TrackpadShuttleController(audio: audio)
         controller.configure(onAdvance: { _ in }, onDetent: {})
         controller.begin(fromFrame: 5_000, fps: 30, totalFrames: 100_000)
-        controller.update(displacement: -200)
+        controller.update(displacement: -TrackpadShuttleGesturePolicy.maximumRateReachTravel)
         #expect(controller.rate == -6)
         for _ in 0..<120 {
             controller.tickForTesting(deltaTime: 1.0 / 240.0)
@@ -297,8 +374,10 @@ struct TrackpadShuttleAudioAndKnobShapeTests {
         let controller = TrackpadShuttleController(audio: audio)
         controller.configure(onAdvance: { _ in }, onDetent: {})
         controller.begin(fromFrame: 98, fps: 30, totalFrames: 100)
-        // 64pt is the middle of band 3 on the current ladder -> 2x.
-        controller.update(displacement: 64)
+        // The middle of the third current-policy band resolves to 2x.
+        let twoXDisplacement = TrackpadShuttleGesturePolicy.engagementDeadZone
+            + TrackpadShuttleGesturePolicy.stepBandWidth * 2.5
+        controller.update(displacement: twoXDisplacement)
         #expect(audio.rateCommands.map(\.rate) == [2])
         // Runs into the last frame and stays there.
         for _ in 0..<60 {
@@ -431,8 +510,11 @@ struct TrackpadShuttleAudioAndKnobShapeTests {
         )
         // Same store-resolved shape as the red grip ("빨콩"), not a second
         // circle-only literal, and not a second store.
-        #expect(greenBeanBlock.contains("gripShape.swiftUIShape"))
+        #expect(greenBeanBlock.contains("RoundedRectangle("))
+        #expect(greenBeanBlock.contains("gripShape.cornerRadius("))
         #expect(greenBeanBlock.contains("scaledToRestingDiameter: knobDiameter"))
+        #expect(greenBeanBlock.contains("shuttleRate: knobModeStore.shuttleRate"))
+        #expect(greenBeanBlock.contains("preciseScrubRate: knobModeStore.preciseScrubRate"))
         #expect(!greenBeanBlock.contains("Circle()"))
         #expect(!greenBeanBlock.contains("TimelinePlayheadKnobModeStore.shared"))
         // Only one store instance backs `gripShape` for the whole overlay.

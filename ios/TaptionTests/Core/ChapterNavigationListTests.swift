@@ -42,6 +42,24 @@ struct ChapterNavigationListTests {
         )
     }
 
+    @Test func panelCopyPreservesTheFirstMarkerProjectTimestamp() {
+        let markers = [
+            TimelineMarker(id: "a", frame: 900, chapterTitle: "Intro"),
+            TimelineMarker(id: "b", frame: 3_690, chapterTitle: "Topic")
+        ]
+        let entries = ChapterNavigationList.entries(markers: markers, fps: fps)
+
+        #expect(
+            ChapterNavigationList.copyText(entries: entries)
+                == "0:30 Intro\n2:03 Topic"
+        )
+        // The externally exported YouTube text remains deliberately zero-based.
+        #expect(
+            YouTubeChapterExport.chapterLines(markers: markers, fps: fps)
+                == ["0:00 Intro", "2:03 Topic"]
+        )
+    }
+
     @Test func seekTargetIsTheMarkerFrameForEveryRow() {
         let markers = [
             TimelineMarker(id: "a", frame: 901, chapterTitle: "Intro"),
@@ -130,17 +148,19 @@ struct ChapterNavigationListTests {
     }
 
     @Test func chapterListPanelIsASeparateSurfaceFromTheExportPopup() throws {
-        // The subtitle editor panel is owner-frozen and the export popup must
-        // not regress, so the list lives in its own file/surface.
+        // The subtitle editor panel is owner-frozen and the external YouTube
+        // export must not regress, so the ordinary panel copy has its own
+        // explicit path.
         let panel = try Self.sourceText("Taption/UI/Release/ChapterNavigationListPanelView.swift")
         #expect(panel.contains("panel.chapters"))
         #expect(panel.contains("list.chapters"))
         #expect(panel.contains("row.chapter.\\(entry.index)"))
 
-        let exportPopup = try Self.sourceText("Taption/UI/Release/ChapterExportShareSheet.swift")
-        #expect(exportPopup.contains("popup.chapter_export"))
-        #expect(exportPopup.contains("button.chapter_export.copy"))
-        #expect(!exportPopup.contains("ChapterNavigationEntry"))
+        let export = try Self.sourceText("Taption/UI/Release/ContentViewModel+ChapterExport.swift")
+        #expect(export.contains("func copyYouTubeChaptersToClipboard"))
+        #expect(export.contains("YouTubeChapterExport.chapterText"))
+        #expect(export.contains("func copyChapterNavigationListToClipboard"))
+        #expect(export.contains("ChapterNavigationList.copyText"))
     }
 
     @Test func chapterRowSeekReusesTheExistingMarkerJumpPath() throws {

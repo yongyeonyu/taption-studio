@@ -191,44 +191,30 @@ struct EditorKeyboardSuppressionClockTests {
         // A bare activity notification (software-keyboard Return/Escape/undo all
         // publish one) is a presumption, not a fact.
         #expect(
-            HardwareKeyboardPresumptionPolicy.presumptionSource(
-                coalescedHardwareKeyboardPresent: false
-            ) == .notificationActivity
-        )
-        #expect(
-            HardwareKeyboardPresumptionPolicy.presumptionSource(
-                coalescedHardwareKeyboardPresent: true
-            ) == .hardwareDevicePresent
+            HardwareKeyboardPresumptionPolicy.presumptionSource()
+                == .notificationActivity
         )
 
         // Stale presumption with no device present -> retire.
         #expect(HardwareKeyboardPresumptionPolicy.shouldRetireHardwareKeyboardPresumption(
             isHardwareKeyboardConnected: true,
             presumptionSource: .notificationActivity,
-            presumptionAge: lifetime + 0.5,
-            coalescedHardwareKeyboardPresent: false
+            presumptionAge: lifetime + 0.5
         ))
 
         // Fresh presumption -> keep.
         #expect(!HardwareKeyboardPresumptionPolicy.shouldRetireHardwareKeyboardPresumption(
             isHardwareKeyboardConnected: true,
             presumptionSource: .notificationActivity,
-            presumptionAge: lifetime - 0.5,
-            coalescedHardwareKeyboardPresent: false
+            presumptionAge: lifetime - 0.5
         ))
 
-        // A real device is never demoted, however old the stamp is.
-        #expect(!HardwareKeyboardPresumptionPolicy.shouldRetireHardwareKeyboardPresumption(
-            isHardwareKeyboardConnected: true,
-            presumptionSource: .hardwareDevicePresent,
-            presumptionAge: lifetime * 100,
-            coalescedHardwareKeyboardPresent: true
-        ))
-        #expect(!HardwareKeyboardPresumptionPolicy.shouldRetireHardwareKeyboardPresumption(
+        // A GameController registry entry can be a mouse, so it cannot keep a
+        // keyboard-routing presumption alive.
+        #expect(HardwareKeyboardPresumptionPolicy.shouldRetireHardwareKeyboardPresumption(
             isHardwareKeyboardConnected: true,
             presumptionSource: .notificationActivity,
-            presumptionAge: lifetime * 100,
-            coalescedHardwareKeyboardPresent: true
+            presumptionAge: lifetime * 100
         ))
     }
 

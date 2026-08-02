@@ -218,10 +218,9 @@ extension SubtitleEditorRowView {
 
             Spacer(minLength: 8)
 
-            // Owner (07-29) 1-C — B-3 mismatch #9b resolved in favour of the
-            // trailing anchor: marker flag, then the warning triangle, then Del.
-            // `SubtitleEditorRowTrailingLanePolicy.order` is the single source
-            // of truth both surfaces follow.
+            // The marker/warning pair is a fixed two-slot cluster.  A lone
+            // glyph occupies the right-most slot; both surfaces read the same
+            // pure policy so release from a drag cannot shift it sideways.
             //
             // Owner (07-29) 3 — "자막로그가 팝업으로 빠졌으니 자막을 더 길게
             // 표시해": the edit-log column is no longer drawn per row. It stays
@@ -232,9 +231,16 @@ extension SubtitleEditorRowView {
             // dropping it on one surface only would re-open mismatch #9b, where
             // releasing a drag made the label appear out of nowhere.
             HStack(spacing: SubtitleEditorRowTrailingLanePolicy.elementSpacing) {
-                markerFlagBadge
-
-                subtitleWarningTriangleButton
+                ForEach(
+                    Array(
+                        SubtitleEditorMarkerWarningTrailingClusterPolicy.slots(
+                            hasMarker: !markerFramesInSegment.isEmpty,
+                            hasWarning: !segment.isGap && !warningDetails.isEmpty
+                        ).enumerated()),
+                    id: \.offset
+                ) { _, slot in
+                    markerWarningTrailingSlot(slot)
+                }
 
                 SubtitleEditorCircularDeleteButton(
                     isEnabled: selectionChromeRole == .selected || selectionChromeRole == .overlapSelected,
@@ -245,6 +251,22 @@ extension SubtitleEditorRowView {
                 )
             }
             .padding(.trailing, 2)
+        }
+    }
+
+    @ViewBuilder
+    private func markerWarningTrailingSlot(
+        _ slot: SubtitleEditorMarkerWarningTrailingClusterPolicy.Slot
+    ) -> some View {
+        switch slot {
+        case .markerFlag:
+            markerFlagBadge
+        case .warningIcon:
+            subtitleWarningTriangleButton
+        case .empty:
+            Color.clear
+                .frame(width: SubtitleEditorRowWarningPresentation.reservedWidth, height: 1)
+                .accessibilityHidden(true)
         }
     }
 
@@ -262,7 +284,7 @@ extension SubtitleEditorRowView {
             HStack(spacing: 2) {
                 Image(systemName: TimelineMarker.iconSystemName)
                     .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(editorInterfaceSettings.palette.markerInformationAccent)
+                    .foregroundStyle(markerFlagColor)
                 if let badgeCount {
                     Text("\(badgeCount)")
                         .font(.system(size: 10, weight: .semibold, design: .rounded))
@@ -270,7 +292,7 @@ extension SubtitleEditorRowView {
                         .foregroundStyle(Color.white)
                         .padding(.horizontal, 4)
                         .padding(.vertical, 1)
-                        .background(Capsule().fill(editorInterfaceSettings.palette.markerInformationAccent))
+                        .background(Capsule().fill(markerFlagColor))
                 }
             }
             // The flag owns the same fixed trailing column as the overlap/lint
@@ -310,6 +332,12 @@ extension SubtitleEditorRowView {
             .accessibilityLabel(appUILocalization.text(AppUIStrings.subtitleRowMarkerFlagTitle))
             .accessibilityIdentifier("button.subtitle_segment_marker_flag.\(displayIndex)")
         }
+    }
+
+    var markerFlagColor: Color {
+        editorInterfaceSettings.palette.markerFlagAccent(
+            for: markerForSegment?.contentKind ?? .unannotated
+        )
     }
 
     /// Owner (07-29) 1-C: the warning triangle now sits directly ahead of the

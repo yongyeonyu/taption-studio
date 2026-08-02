@@ -173,8 +173,18 @@ struct TimelineRulerView: View {
                                 lineWidth: 1,
                                 displayScale: displayScale
                             )
-                            secondTickPath.move(to: CGPoint(x: centerX, y: 26))
-                            secondTickPath.addLine(to: CGPoint(x: centerX, y: 43.5))
+                            secondTickPath.move(
+                                to: CGPoint(
+                                    x: centerX,
+                                    y: TimelineWaveformPlayheadMetrics.rulerSecondMarkTopY
+                                )
+                            )
+                            secondTickPath.addLine(
+                                to: CGPoint(
+                                    x: centerX,
+                                    y: TimelineWaveformPlayheadMetrics.rulerSecondMarkBottomY
+                                )
+                            )
                         }
                         context.stroke(
                             secondTickPath,
@@ -201,7 +211,7 @@ struct TimelineRulerView: View {
                 .allowsHitTesting(false)
 
                 ForEach(markers) { marker in
-                    TimelineMarkerPin()
+                    TimelineMarkerPin(marker: marker)
                         .position(x: markerX(frame: marker.frame), y: 30)
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
@@ -410,13 +420,16 @@ struct TimelineRulerView: View {
 /// drawn at the top of the timeline ruler. Owner P6 unifies every marker
 /// surface on the `flag.checkered` glyph; P1 keeps the tint red.
 private struct TimelineMarkerPin: View {
+    let marker: TimelineMarker
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
     var body: some View {
         let quality = AdaptiveResourceGovernor.shared.currentBudget.editorPresentationQuality
         Image(systemName: TimelineMarker.iconSystemName)
             .font(.system(size: 11, weight: .bold))
-            .foregroundStyle(editorInterfaceSettings.palette.destructiveAccent)
+            .foregroundStyle(
+                editorInterfaceSettings.palette.markerFlagAccent(for: marker.contentKind)
+            )
             .frame(width: 12, height: 12)
             .shadow(
                 color: quality.decorativeOverlayEffectsEnabled

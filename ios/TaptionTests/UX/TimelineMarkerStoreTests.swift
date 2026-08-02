@@ -73,6 +73,50 @@ struct TimelineMarkerStoreTests {
         #expect(memoEdited.marker(withID: "a")?.label == "note v2")
     }
 
+    @Test func movingPreservesIdentityAndContentAtTheExactDestinationFrame() {
+        let marker = TimelineMarker(
+            id: "move",
+            frame: 10,
+            label: " memo ",
+            colorHex: "#123456",
+            chapterTitle: " Chapter "
+        )
+        let result = TimelineMarkerStore(markers: [marker]).moving(
+            id: marker.id,
+            toFrame: 80,
+            totalFrames: 120
+        )
+
+        #expect(result.result == .moved)
+        #expect(result.store.marker(withID: marker.id)?.frame == 80)
+        #expect(result.store.marker(withID: marker.id)?.label == marker.label)
+        #expect(result.store.marker(withID: marker.id)?.chapterTitle == marker.chapterTitle)
+        #expect(result.store.marker(withID: marker.id)?.colorHex == marker.colorHex)
+    }
+
+    @Test func movingNeverReplacesAnOccupiedDestination() {
+        let store = TimelineMarkerStore(markers: [
+            TimelineMarker(id: "source", frame: 10, label: "source"),
+            TimelineMarker(id: "destination", frame: 80, chapterTitle: "destination")
+        ])
+        let result = store.moving(id: "source", toFrame: 80, totalFrames: 120)
+
+        #expect(result.result == .destinationOccupied)
+        #expect(result.store == store)
+        #expect(result.store.marker(withID: "source")?.frame == 10)
+        #expect(result.store.marker(withID: "destination")?.frame == 80)
+    }
+
+    @Test func markerContentKindUsesTrimmedChapterAndMemoFields() {
+        #expect(TimelineMarker(id: "none", frame: 0).contentKind == .unannotated)
+        #expect(TimelineMarker(id: "chapter", frame: 0, chapterTitle: " Intro ").contentKind == .chapter)
+        #expect(TimelineMarker(id: "memo", frame: 0, label: " Note ").contentKind == .memo)
+        #expect(
+            TimelineMarker(id: "both", frame: 0, label: " Note ", chapterTitle: " Intro ").contentKind
+                == .chapterAndMemo
+        )
+    }
+
     @Test func markersPersistedBeforeTheKindSplitDecodeAsMemos() throws {
         // A marker JSON written before `kind` existed must load, not fail,
         // and must classify as a plain memo.

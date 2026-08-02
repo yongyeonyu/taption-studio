@@ -11,13 +11,13 @@ import Foundation
 /// the caret look correct while the software keyboard never appears.
 ///
 /// The fix keeps the flag but distinguishes evidence:
-/// * `.hardwareDevicePresent` — corroborated by `GCKeyboard.coalesced`. Never
-///   expires; a real keyboard stays a real keyboard between key presses.
-/// * `.notificationActivity` — a presumption only. It expires on a clock, and
-///   expiry is only honoured while no hardware device is actually present.
+/// * `.notificationActivity` — a presumption only. It expires on a clock.
+///
+/// `GCKeyboard.coalesced` is intentionally not evidence in this policy. The
+/// GameController registry can include a pointer-only accessory, so treating
+/// it as an external typing keyboard suppresses the iPad software keyboard.
 enum HardwareKeyboardPresumptionSource: String {
     case none
-    case hardwareDevicePresent = "gc_hardware_device"
     case notificationActivity = "notification_activity"
 }
 
@@ -28,27 +28,26 @@ enum HardwareKeyboardPresumptionPolicy {
     /// this window.
     static let notificationPresumptionLifetime: TimeInterval = 3.0
 
-    /// Evidence class for one activity notification.
-    static func presumptionSource(
-        coalescedHardwareKeyboardPresent: Bool
-    ) -> HardwareKeyboardPresumptionSource {
-        coalescedHardwareKeyboardPresent ? .hardwareDevicePresent : .notificationActivity
+    /// A keyboard action can originate from an external key command or from a
+    /// software-keyboard bridge, so it remains a clocked presumption. A
+    /// connection candidate never reaches this function.
+    static func presumptionSource() -> HardwareKeyboardPresumptionSource {
+        .notificationActivity
     }
 
     /// Whether a latched hardware-keyboard belief must be retired.
     ///
-    /// Only a notification-only presumption can expire, and only while no
-    /// hardware device is present — so a connected keyboard is never demoted.
+    /// Every routing presumption expires. A real external keyboard refreshes
+    /// this stamp with every keyboard command; a mouse-only GameController
+    /// registration cannot keep the software keyboard suppressed.
     static func shouldRetireHardwareKeyboardPresumption(
         isHardwareKeyboardConnected: Bool,
         presumptionSource: HardwareKeyboardPresumptionSource,
         presumptionAge: TimeInterval,
-        coalescedHardwareKeyboardPresent: Bool,
         lifetime: TimeInterval = notificationPresumptionLifetime
     ) -> Bool {
         guard isHardwareKeyboardConnected,
-              presumptionSource == .notificationActivity,
-              !coalescedHardwareKeyboardPresent else {
+              presumptionSource == .notificationActivity else {
             return false
         }
         return presumptionAge > lifetime

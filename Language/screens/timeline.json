@@ -706,6 +706,45 @@
       "zho": "N/A"
     },
     {
+      "variable": "playheadKnobMoveMarkerCollisionMessage",
+      "source": "A marker already exists at this frame.",
+      "eng": "A marker already exists at this frame.",
+      "kor": "이 프레임에는 이미 마커가 있습니다.",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "playheadKnobMoveMarkerHint",
+      "source": "Choose a marker to move here.",
+      "eng": "Choose a marker to move here.",
+      "kor": "여기로 옮길 마커를 선택하세요.",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
+      "variable": "playheadKnobMoveMarkerTitle",
+      "source": "Move Marker",
+      "eng": "Move Marker",
+      "kor": "마커 이동",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A"
+    },
+    {
       "variable": "playheadKnobReRecognizeClipBoundariesTitle",
       "source": "Re-recognize clip boundaries from here",
       "eng": "Re-recognize clip boundaries from here",

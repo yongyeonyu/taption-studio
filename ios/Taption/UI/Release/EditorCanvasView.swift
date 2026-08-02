@@ -31,6 +31,7 @@ extension Notification.Name {
 }
 
 private struct EditorHardwareKeyboardObserverModifier: ViewModifier {
+    let onConnectionCandidate: () -> Void
     let onActivity: (String) -> Void
     let onDisconnect: () -> Void
 
@@ -38,7 +39,11 @@ private struct EditorHardwareKeyboardObserverModifier: ViewModifier {
         let _ = logKeyboardLifecycleFunction()
         return content
             .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name.GCKeyboardDidConnect)) { _ in
-                onActivity("gc_keyboard_connected")
+                // `GCKeyboardDidConnect` is an input-device notification, not
+                // proof that a typing keyboard is attached. In particular,
+                // iPadOS can emit it for a pointer-only accessory. Keep it as
+                // diagnostics until an actual keyboard action arrives.
+                onConnectionCandidate()
             }
             .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name.GCKeyboardDidDisconnect)) { _ in
                 onDisconnect()
@@ -157,6 +162,7 @@ struct EditorCanvasView: View {
     var onCreateTimelineMarkerAtFrame: (_ frame: Int) -> TimelineMarker? = { _ in nil }
     var onRemoveTimelineMarker: (_ markerID: String) -> Void = { _ in }
     var onUpdateTimelineMarkerMemo: (_ markerID: String, _ memo: String, _ chapterTitle: String) -> Void = { _, _, _ in }
+    var onMoveTimelineMarker: (_ markerID: String, _ destinationFrame: Int) -> TimelineMarkerMoveResult = { _, _ in .missing }
     var cutBoundaryEditingEnabled = false
     var onCutBoundaryDragEnded: (_ fromFrame: Int, _ toFrame: Int) -> Void = { _, _ in }
     var onCutBoundaryAdd: (_ frame: Int) -> Void = { _ in }
@@ -286,15 +292,14 @@ struct EditorCanvasView: View {
     let betaDeviceTestVideoInfoProbeRequestID: UUID?
     let onBetaDeviceTestVideoInfoProbeResolved: (UUID, Bool, String) -> Void
     @State var keyboardHeight: CGFloat = 0
-    @State var isHardwareKeyboardConnected = EditorCanvasDebugOverrides.resolvedHardwareKeyboardConnection(
-        coalescedHardwareKeyboardPresent: GCKeyboard.coalesced != nil,
-        forcesSoftwareKeyboardConnectionContract:
-            EditorCanvasDebugOverrides.current.forceSoftwareKeyboardConnectionContract
-    )
+    /// Routing changes only after actual keyboard activity. `GCKeyboard` is a
+    /// GameController registry and is deliberately not used here: a mouse can
+    /// be registered there without providing a hardware typing keyboard.
+    @State var isHardwareKeyboardConnected = false
     /// B-4: how `isHardwareKeyboardConnected` came to be true, plus the stamp
     /// that gives a notification-only presumption its clock.
     @State var hardwareKeyboardPresumptionSource: HardwareKeyboardPresumptionSource =
-        GCKeyboard.coalesced != nil ? .hardwareDevicePresent : .none
+        .none
     @State var hardwareKeyboardPresumptionUptime: TimeInterval = 0
     var hardwareKeyboardPresumptionAge: TimeInterval {
         guard hardwareKeyboardPresumptionUptime > 0 else { return 0 }
@@ -302,8 +307,7 @@ struct EditorCanvasView: View {
     }
     var isHardwareKeyboardActiveForInputRouting: Bool {
         EditorCanvasDebugOverrides.resolvedHardwareKeyboardConnection(
-            coalescedHardwareKeyboardPresent:
-                isHardwareKeyboardConnected || GCKeyboard.coalesced != nil,
+            observedKeyboardActivity: isHardwareKeyboardConnected,
             forcesSoftwareKeyboardConnectionContract:
                 EditorCanvasDebugOverrides.current.forceSoftwareKeyboardConnectionContract
         )
@@ -897,7 +901,7 @@ struct EditorCanvasView: View {
                     .accessibilityElement()
                     .accessibilityIdentifier("debug.external_keyboard_layout_contract")
                     .accessibilityValue(
-                        "hardwareKeyboard \(isHardwareKeyboardConnected ? 1 : 0) | "
+                        "hardwareKeyboard \(isHardwareKeyboardActiveForInputRouting ? 1 : 0) | "
                             + "layoutKeyboardHeight \(Int(layoutKeyboardHeight.rounded())) | "
                             + "uiMode \(editorUIMode?.logValue ?? "fallback") | "
                             + "textEntryMode \(editorTextEntryMode.rawValue) | "
@@ -1079,7 +1083,7 @@ struct EditorCanvasView: View {
         // the software keyboard can never appear in external scenes.
         .environment(
             \.suppressesSoftwareKeyboardForHardwareKeyboard,
-            isHardwareKeyboardConnected
+            isHardwareKeyboardActiveForInputRouting
         )
         .environment(
             \.locksSoftwareKeyboardForPersistentEditing,
@@ -1102,6 +1106,7 @@ struct EditorCanvasView: View {
         }
         .modifier(
             EditorHardwareKeyboardObserverModifier(
+                onConnectionCandidate: recordHardwareKeyboardConnectionCandidate,
                 onActivity: recordHardwareKeyboardActivity,
                 onDisconnect: recordHardwareKeyboardDisconnect
             )
@@ -1266,7 +1271,7 @@ struct EditorCanvasView: View {
             "focusedReg \(textInputNavigationController.hasFocusedTextInputRegistration ? 1 : 0)",
             "textResponder \(textInputNavigationController.activeTextViewIsFirstResponderForDiagnostics ? 1 : 0)",
             "visibleSession \(keyboardWasVisibleDuringTextEditingSession ? 1 : 0)",
-            "hardwareKeyboard \(isHardwareKeyboardConnected ? 1 : 0)",
+            "hardwareKeyboard \(isHardwareKeyboardActiveForInputRouting ? 1 : 0)",
             "layoutKeyboardHeight \(Int(layoutKeyboardHeight.rounded()))",
             "pending \(textInputNavigationController.pendingSubtitleEditorTransferTargetID != nil ? 1 : 0)",
             "acquire \(textInputNavigationController.hasPendingSubtitleEditorFocusAcquisition ? 1 : 0)",

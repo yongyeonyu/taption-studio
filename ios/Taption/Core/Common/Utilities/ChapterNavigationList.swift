@@ -54,6 +54,17 @@ nonisolated enum ChapterNavigationList {
         }
     }
 
+    /// Copy text for the in-app chapter panel.  This is intentionally distinct
+    /// from `YouTubeChapterExport.chapterLines`: the panel represents real
+    /// project locations, so its first row must retain the marker timestamp
+    /// rather than being rewritten to YouTube's required `0:00` origin.
+    static func copyText(entries: [ChapterNavigationEntry]) -> String? {
+        guard !entries.isEmpty else { return nil }
+        return entries
+            .map { "\($0.timestamp) \($0.title)" }
+            .joined(separator: "\n")
+    }
+
     /// Index of the chapter the playhead currently sits in, or `nil` when there
     /// are no chapters.
     ///

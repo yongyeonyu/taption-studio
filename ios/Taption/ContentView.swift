@@ -508,7 +508,7 @@ struct ContentView: View {
                         )
                     },
                     onCopyChapters: {
-                        model.copyYouTubeChaptersToClipboard(
+                        model.copyChapterNavigationListToClipboard(
                             titlePrefix: appUILocalization.text(AppUIStrings.chapterDefaultTitlePrefix)
                         )
                     }
@@ -950,6 +950,9 @@ struct ContentView: View {
             },
             onUpdateTimelineMarkerMemo: { markerID, memo, chapterTitle in
                 model.updateMarkerMemo(id: markerID, memo: memo, chapterTitle: chapterTitle)
+            },
+            onMoveTimelineMarker: { markerID, destinationFrame in
+                model.moveMarker(id: markerID, toFrame: destinationFrame)
             },
             cutBoundaryEditingEnabled: TimelineRulerCutBoundaryEditingPolicy.isEnabled,
             onCutBoundaryDragEnded: { fromFrame, toFrame in

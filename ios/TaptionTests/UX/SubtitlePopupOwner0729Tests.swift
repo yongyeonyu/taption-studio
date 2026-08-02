@@ -121,6 +121,23 @@ struct SubtitlePopupOwner0729Tests {
     }
 
     @Test
+    func longMarkerWarningPreviewKeepsItsTopAnchorAndScrollsInsideTheSafeViewport() throws {
+        let preview = try Self.source("Taption/UI/Release/SubtitleEditorMarkerPreviewPopupView.swift")
+        let panel = try Self.source("Taption/UI/Release/SubtitleEditorPanelView.swift")
+        let palette = try Self.source("Taption/UX/Common/EditorChromePalette.swift")
+
+        #expect(preview.contains("ScrollView(.vertical, showsIndicators: true)"))
+        #expect(preview.contains(".lineLimit(nil)"))
+        #expect(preview.contains(".frame(maxHeight: maximumContentHeight"))
+        #expect(preview.contains("warningPreviewDimmedBackground"))
+        #expect(panel.contains("maximumContentHeight: max("))
+        #expect(panel.contains("scrollViewportHeight"))
+        #expect(panel.contains("y: max(0, topOffset)"))
+        #expect(palette.contains("var warningPreviewDimmedBackground"))
+        #expect(palette.contains("popupBackground.opacity(0.70)"))
+    }
+
+    @Test
     func warningPopupIsAttachedToTheRowNotToTheTriangle() throws {
         let rowSource = try Self.source("Taption/UI/Release/SubtitleEditorRowView.swift")
         let componentsSource = try Self.source(

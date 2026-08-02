@@ -64,9 +64,9 @@
     },
     {
       "variable": "help-clip-cut-editing-slide-1.description",
-      "source": "Tap a timeline clip to show vertically centered trim arrows. The selected clip gets an emphasized outline, while only the clip under the playhead has a yellow waveform. << and >> visit the nearest subtitle or clip boundary.",
-      "eng": "Tap a timeline clip to show vertically centered trim arrows. The selected clip gets an emphasized outline, while only the clip under the playhead has a yellow waveform. << and >> visit the nearest subtitle or clip boundary.",
-      "kor": "타임라인의 클립을 탭하면 길이 조절 화살표가 세로 가운데에 표시되고 선택 클립에는 강조 테두리가 생깁니다. 플레이헤드가 놓인 클립의 파형만 노란색으로 표시됩니다. << >> 버튼은 가장 가까운 자막 시작·끝 또는 클립 경계로 이동합니다.",
+      "source": "Tap a timeline clip to show vertically centered trim arrows. The selected clip gets an emphasized outline, while waveform states stay blue. << and >> visit the nearest subtitle or clip boundary.",
+      "eng": "Tap a timeline clip to show vertically centered trim arrows. The selected clip gets an emphasized outline, while waveform states stay blue. << and >> visit the nearest subtitle or clip boundary.",
+      "kor": "타임라인의 클립을 탭하면 길이 조절 화살표가 세로 가운데에 표시되고 선택 클립에는 강조 테두리가 생깁니다. 파형은 모든 상태에서 파란색으로 유지됩니다. << >> 버튼은 가장 가까운 자막 시작·끝 또는 클립 경계로 이동합니다.",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",

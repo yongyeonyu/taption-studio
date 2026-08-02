@@ -39,6 +39,9 @@ extension AppUIStrings {
     static let playheadKnobActionTitle = "Playhead Actions"
     static let playheadKnobAddMarkerMemoTitle = "Add Marker & Memo"
     static let playheadKnobEditMarkerMemoTitle = "Edit Marker & Memo"
+    static let playheadKnobMoveMarkerTitle = "Move Marker"
+    static let playheadKnobMoveMarkerHint = "Choose a marker to move here."
+    static let playheadKnobMoveMarkerCollisionMessage = "A marker already exists at this frame."
     static let playheadKnobReRecognizeSubtitlesTitle = "Re-recognize subtitles from here"
     static let playheadKnobReRecognizeClipBoundariesTitle = "Re-recognize clip boundaries from here"
     static let playheadKnobReRecognizeVADTitle = "Re-recognize VAD from here"
@@ -59,4 +62,5 @@ extension AppUIStrings {
     static let chapterListAddAtPlayheadTitle = "Add chapter here"
     static let chapterDefaultTitlePrefix = "Chapter"
     static let chapterCopiedForYouTubeMessage = "Chapters copied for YouTube."
+    static let chapterNavigationListCopiedMessage = "Chapter list copied."
 }

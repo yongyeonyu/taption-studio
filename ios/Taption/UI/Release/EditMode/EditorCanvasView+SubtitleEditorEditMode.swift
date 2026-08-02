@@ -70,7 +70,7 @@ extension EditorCanvasView {
     var editorInputScene: EditorInputScene {
         let _ = logKeyboardLifecycleFunction()
         return EditorInputScene.resolve(
-            hardwareKeyboardConnected: isHardwareKeyboardConnected,
+            hardwareKeyboardConnected: isHardwareKeyboardActiveForInputRouting,
             hasActiveEditingSession: editorMode.activeEditingSession != nil
         )
     }

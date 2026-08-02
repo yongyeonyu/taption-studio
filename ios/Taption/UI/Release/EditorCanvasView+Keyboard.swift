@@ -1002,7 +1002,7 @@ extension EditorCanvasView {
 
     func updateKeyboardHeight(from notification: Notification) {
         let _ = logKeyboardLifecycleFunction()
-        guard !isHardwareKeyboardConnected else {
+        guard !isHardwareKeyboardActiveForInputRouting else {
             let staleHeight = keyboardHeight
             keyboardHeight = 0
             logEditorInteractionTrace(
@@ -1538,7 +1538,7 @@ extension EditorCanvasView {
                 && !textInputNavigationController.isEditExitKeyboardRetentionHoldActive
             )
         let sessionMode = EditorSoftwareKeyboardSessionMode.resolve(
-            hardwareKeyboardConnected: isHardwareKeyboardConnected,
+            hardwareKeyboardConnected: isHardwareKeyboardActiveForInputRouting,
             hasPersistentSubtitleEditingSession: hasPersistentSubtitleEditingSession
         )
         // Owner 668: `hasPersistentSubtitleEditingSession` stays true for the
@@ -1553,26 +1553,21 @@ extension EditorCanvasView {
     func recordHardwareKeyboardActivity(source: String) {
         let _ = logKeyboardLifecycleFunction()
         // ui358 XCUI fixture (test-only): when the software-keyboard connection
-        // contract is forced, GCKeyboard connect + physical UIPress fallbacks
-        // must not promote the editor to hardware-keyboard mode, so the on-screen
-        // keyboard the two edit-mode contracts drive stays present. Production
-        // default leaves the flag unset and behavior unchanged.
+        // contract is forced, even observed key activity must not promote the
+        // editor to hardware-keyboard mode, so the on-screen keyboard the two
+        // edit-mode contracts drive stays present. Production default leaves the
+        // flag unset and behavior unchanged.
         guard !EditorCanvasDebugOverrides.current.forceSoftwareKeyboardConnectionContract else {
             return
         }
         let wasHardwareKeyboardConnected = isHardwareKeyboardConnected
         let shouldLogTransition = !wasHardwareKeyboardConnected || keyboardHeight > 0
-        // B-4 (clock-less blocker): record HOW we came to believe a hardware
-        // keyboard is attached. Return/Escape/undo/redo publish this
-        // notification from the software keyboard's own key commands too, so a
-        // bare notification is a presumption with a clock, not a fact. Only
-        // `GCKeyboard.coalesced` is hard evidence, and only that class of
-        // evidence is allowed to latch indefinitely.
-        let coalescedHardwareKeyboardPresent = GCKeyboard.coalesced != nil
+        // B-4: Return/Escape/undo/redo can publish this notification from the
+        // software keyboard too. Keep it clocked. `GCKeyboard.coalesced` is
+        // deliberately excluded: the iPad can register a mouse there, which
+        // must not turn off the software keyboard.
         hardwareKeyboardPresumptionSource =
-            HardwareKeyboardPresumptionPolicy.presumptionSource(
-                coalescedHardwareKeyboardPresent: coalescedHardwareKeyboardPresent
-            )
+            HardwareKeyboardPresumptionPolicy.presumptionSource()
         hardwareKeyboardPresumptionUptime = ProcessInfo.processInfo.systemUptime
         isHardwareKeyboardConnected = true
         keyboardHeight = 0
@@ -1604,6 +1599,26 @@ extension EditorCanvasView {
         )
     }
 
+    /// Records an input-device connection without promoting it to keyboard
+    /// routing. iPadOS can issue this notification for a mouse, so using it as
+    /// proof of a typing keyboard leaves Pencil entry with no software keyboard.
+    func recordHardwareKeyboardConnectionCandidate() {
+        let _ = logKeyboardLifecycleFunction()
+        logEditorInteractionTrace(
+            action: "hardware_keyboard_activity",
+            phase: "connection_candidate_not_promoted",
+            source: "gc_keyboard_connected",
+            fields: [
+                "hardware_keyboard_present": .bool(false),
+                "coalesced_input_device_present": .bool(
+                    GCKeyboard.coalesced != nil
+                ),
+                "software_keyboard_routing_preserved": .bool(true)
+            ],
+            flush: true
+        )
+    }
+
     /// Unconditional upstream release for the hardware-keyboard presumption.
     ///
     /// B-4 invariant: a suppression state may not depend on a clearer that sits
@@ -1614,13 +1629,11 @@ extension EditorCanvasView {
     /// edit-mode toggle, ahead of every gate either path can hit.
     func reconcileHardwareKeyboardPresumptionIfExpired(source: String) {
         let _ = logKeyboardLifecycleFunction()
-        let coalescedHardwareKeyboardPresent = GCKeyboard.coalesced != nil
         let age = hardwareKeyboardPresumptionAge
         guard HardwareKeyboardPresumptionPolicy.shouldRetireHardwareKeyboardPresumption(
             isHardwareKeyboardConnected: isHardwareKeyboardConnected,
             presumptionSource: hardwareKeyboardPresumptionSource,
-            presumptionAge: age,
-            coalescedHardwareKeyboardPresent: coalescedHardwareKeyboardPresent
+            presumptionAge: age
         ) else {
             return
         }
@@ -1633,8 +1646,7 @@ extension EditorCanvasView {
             source: source,
             fields: [
                 "hardware_keyboard_present": .bool(false),
-                "hardware_keyboard_presumption_age_ms": .int(Int((age * 1000).rounded())),
-                "coalesced_hardware_keyboard_present": .bool(coalescedHardwareKeyboardPresent)
+                "hardware_keyboard_presumption_age_ms": .int(Int((age * 1000).rounded()))
             ],
             flush: true
         )
@@ -1642,16 +1654,6 @@ extension EditorCanvasView {
 
     func recordHardwareKeyboardDisconnect() {
         let _ = logKeyboardLifecycleFunction()
-        guard GCKeyboard.coalesced == nil else {
-            logEditorInteractionTrace(
-                action: "hardware_keyboard_activity",
-                phase: "stale_disconnect_ignored",
-                source: "gc_keyboard_disconnected",
-                fields: ["hardware_keyboard_present": .bool(true)],
-                flush: true
-            )
-            return
-        }
         let wasEditing = editorMode.isEditing
             || editingTimelineSubtitleID != nil
             || editingSubtitleEditorID != nil
@@ -1679,7 +1681,10 @@ extension EditorCanvasView {
                 "editing_session_preserved": .bool(wasEditing),
                 "had_editing_session": .bool(wasEditing),
                 "had_keyboard_retention": .bool(hadKeyboardRetention),
-                "had_pending_transfer": .bool(hadPendingTransfer)
+                "had_pending_transfer": .bool(hadPendingTransfer),
+                "coalesced_input_device_present": .bool(
+                    GCKeyboard.coalesced != nil
+                )
             ],
             flush: true
         )
@@ -1843,7 +1848,7 @@ extension EditorCanvasView {
             navigationModeBeforeCreation == .timeline
             || (
                 navigationModeBeforeCreation == nil
-                && isHardwareKeyboardConnected
+                && isHardwareKeyboardActiveForInputRouting
             )
         guard let createdID =
             onAddSubtitleFromSilenceSegmentReturningID(silence)
@@ -1866,7 +1871,7 @@ extension EditorCanvasView {
                     usesTimelineEditing ? "timeline" : "subtitle_editor"
                 ),
                 "hardware_keyboard_present": .bool(
-                    isHardwareKeyboardConnected
+                    isHardwareKeyboardActiveForInputRouting
                 )
             ],
             flush: true

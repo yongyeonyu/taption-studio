@@ -106,6 +106,9 @@ struct SubtitleEditorRowView: View, Equatable {
     // non-empty the row shows a checkered flag; a tap jumps the playhead to the
     // earliest marker, a long-press opens the delete confirmation.
     let markerFramesInSegment: [Int]
+    /// The earliest marker represented by the row flag.  Its trimmed content
+    /// owns the semantic flag color across the shipping and retained surfaces.
+    var markerForSegment: TimelineMarker? = nil
     var onMarkerFlagTap: (Int) -> Void = { _ in }
     var onMarkerFlagDelete: (SubtitleSegment) -> Void = { _ in }
     // Owner B2: timeline fps, used to render row time labels as frame numbers
@@ -194,6 +197,7 @@ struct SubtitleEditorRowView: View, Equatable {
         onContextAction: @escaping (SubtitleSegment, SubtitleEditorRowContextAction) -> Void = { _, _ in },
         onShowWarnings: @escaping (UUID, Int, [String]) -> Void = { _, _, _ in },
         markerFramesInSegment: [Int] = [],
+        markerForSegment: TimelineMarker? = nil,
         onMarkerFlagTap: @escaping (Int) -> Void = { _ in },
         onMarkerFlagDelete: @escaping (SubtitleSegment) -> Void = { _ in },
         fps: Double = FrameClockSync.defaultFPS
@@ -237,6 +241,7 @@ struct SubtitleEditorRowView: View, Equatable {
         self.onContextAction = onContextAction
         self.onShowWarnings = onShowWarnings
         self.markerFramesInSegment = markerFramesInSegment
+        self.markerForSegment = markerForSegment
         self.onMarkerFlagTap = onMarkerFlagTap
         self.onMarkerFlagDelete = onMarkerFlagDelete
         self.fps = fps
@@ -272,6 +277,7 @@ struct SubtitleEditorRowView: View, Equatable {
             lhs.forceTextFocus == rhs.forceTextFocus &&
             lhs.suppressTextFocus == rhs.suppressTextFocus &&
             lhs.markerFramesInSegment == rhs.markerFramesInSegment &&
+            lhs.markerForSegment == rhs.markerForSegment &&
             lhs.fps == rhs.fps &&
             (lhs.onTabPressed != nil) == (rhs.onTabPressed != nil) &&
             ObjectIdentifier(lhs.keyboardNavigationController) == ObjectIdentifier(rhs.keyboardNavigationController)

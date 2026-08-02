@@ -1181,18 +1181,25 @@ nonisolated enum PlaybackShuttleGuideLayoutPolicy {
     }
 }
 
-/// The main playback transport is the single visual owner of the 1x...6x
-/// shuttle detents. It observes the step-only publication channel, so it never
-/// joins the display-link/frame-advance path.
+/// The main playback transport is the single visual owner of both the
+/// double-tap shuttle and held precise-scrub detents. It observes only the
+/// step-level publication channel, so it never joins the display-link/frame-
+/// advance path.
 private struct PlaybackShuttleSpeedGuideView: View {
     let width: CGFloat
     @ObservedObject private var knobModeStore = TimelinePlayheadKnobModeStore.shared
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
 
     var body: some View {
-        if knobModeStore.isShuttling {
-            let activeMagnitude = abs(knobModeStore.shuttleRate)
-            let rates = TrackpadShuttleGesturePolicy.speedSteps
+        if knobModeStore.isShuttling || knobModeStore.isPreciseScrubbing {
+            let isPrecise = knobModeStore.isPreciseScrubbing
+                && !knobModeStore.isShuttling
+            let activeMagnitude = isPrecise
+                ? Double(knobModeStore.preciseScrubRate)
+                : abs(knobModeStore.shuttleRate)
+            let rates: [Double] = isPrecise
+                ? TrackpadPreciseScrubRatePolicy.rates.map(Double.init)
+                : TrackpadShuttleGesturePolicy.speedSteps
             let axisY = PlaybackShuttleGuideLayoutPolicy.guideHeight / 2
             ZStack {
                 RoundedRectangle(cornerRadius: 8, style: .continuous)
@@ -1256,7 +1263,11 @@ private struct PlaybackShuttleSpeedGuideView: View {
             // control. Keep it out of the accessibility tree instead of
             // shipping a second, hard-coded English label.
             .accessibilityHidden(true)
-            .accessibilityIdentifier("guide.video.shuttle_speed")
+            .accessibilityIdentifier(
+                isPrecise
+                    ? "guide.video.precise_scrub_speed"
+                    : "guide.video.shuttle_speed"
+            )
         }
     }
 
@@ -1506,6 +1517,7 @@ struct FooterVideoTransportControlsView: View {
     @Environment(\.appUILocalization) private var appUILocalization
     @Environment(\.displayScale) private var displayScale
     @ObservedObject private var repositionController = EditorWidgetRepositionController.shared
+    @ObservedObject private var knobModeStore = TimelinePlayheadKnobModeStore.shared
     @State private var repositionTranslation: CGFloat = 0
     @State private var eraseTarget: TimelineSliceEditTarget = .clip
 
@@ -1522,6 +1534,16 @@ struct FooterVideoTransportControlsView: View {
             buttonSize: resolvedButtonSize,
             buttonSpacing: buttonSpacing
         )
+    }
+
+    /// A held detailed search is always read below the main playback widget.
+    /// Shuttle placement retains the established top/bottom collision policy.
+    private var activeSpeedGuidePlacement: PlaybackShuttleGuidePlacement? {
+        guard shuttleGuidePlacement != nil else { return nil }
+        if knobModeStore.isPreciseScrubbing && !knobModeStore.isShuttling {
+            return .below
+        }
+        return shuttleGuidePlacement
     }
 
     var body: some View {
@@ -1719,11 +1741,11 @@ struct FooterVideoTransportControlsView: View {
             y: TaptionDesignMetrics.cardShadowOffsetY
         )
         .overlay(
-            alignment: shuttleGuidePlacement?.alignment ?? .center
+            alignment: activeSpeedGuidePlacement?.alignment ?? .center
         ) {
-            if let shuttleGuidePlacement {
+            if let activeSpeedGuidePlacement {
                 PlaybackShuttleSpeedGuideView(width: transportIntrinsicWidth)
-                    .offset(y: shuttleGuidePlacement.verticalOffset)
+                    .offset(y: activeSpeedGuidePlacement.verticalOffset)
             }
         }
         .overlay {

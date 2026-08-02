@@ -65,15 +65,16 @@ nonisolated struct EditorCanvasDebugOverrides: Equatable, Sendable {
         )
     }
 
-    /// Resolves whether the editor should treat a hardware keyboard as
-    /// connected. `forcesSoftwareKeyboardConnectionContract` (ui358 XCUI
-    /// fixture) forces the software-keyboard contract by reporting
-    /// no hardware keyboard regardless of the coalesced `GCKeyboard` signal.
+    /// Resolves whether editor input routing should suppress the software
+    /// keyboard. A GameController connection alone is intentionally not an
+    /// input here: pointer-only accessories may be registered as
+    /// `GCKeyboard` on iPadOS. Only observed keyboard activity can promote
+    /// this routing state.
     nonisolated static func resolvedHardwareKeyboardConnection(
-        coalescedHardwareKeyboardPresent: Bool,
+        observedKeyboardActivity: Bool,
         forcesSoftwareKeyboardConnectionContract: Bool
     ) -> Bool {
-        forcesSoftwareKeyboardConnectionContract ? false : coalescedHardwareKeyboardPresent
+        forcesSoftwareKeyboardConnectionContract ? false : observedKeyboardActivity
     }
 
     private static func boolFlag(_ key: String, in environment: [String: String]) -> Bool {

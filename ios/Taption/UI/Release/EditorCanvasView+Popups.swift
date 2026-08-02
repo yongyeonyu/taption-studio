@@ -1162,12 +1162,17 @@ extension EditorCanvasView {
             if let marker = pendingTimelineMarkerMemo {
                 TimelineMarkerMemoPopupView(
                     marker: marker,
+                    fps: videoState.normalizedFPS,
                     keyboardHeight: layoutKeyboardHeight,
                     onCancel: {
                         pendingTimelineMarkerMemo = nil
                     },
                     onSave: { memo, chapterTitle in
                         onUpdateTimelineMarkerMemo(marker.id, memo, chapterTitle)
+                        pendingTimelineMarkerMemo = nil
+                    },
+                    onDelete: {
+                        onRemoveTimelineMarker(marker.id)
                         pendingTimelineMarkerMemo = nil
                     }
                 )
@@ -1185,8 +1190,12 @@ extension EditorCanvasView {
             if let frame = playheadKnobActionFrame {
                 PlayheadKnobActionPopupView(
                     frame: frame,
+                    fps: videoState.normalizedFPS,
                     hasMarkerAtPlayhead: playheadKnobMarkerAtFrame != nil,
+                    movableMarkers: playheadKnobMovableMarkers,
+                    destinationOccupied: playheadKnobMoveDestinationIsOccupied,
                     onOpenMarkerMemo: editPlayheadKnobMarkerMemo,
+                    onMoveMarker: moveMarkerFromPlayheadKnobPopup,
                     onDismiss: { playheadKnobActionFrame = nil }
                 )
             }
@@ -1360,7 +1369,8 @@ extension EditorCanvasView {
                 subtitleSplitDraft: pendingSubtitleSplitDraft,
                 subtitleMergeProposal: pendingSubtitleMergeProposal,
                 subtitleMergeKeyboardSelection: subtitleMergeKeyboardSelection,
-                showsSubtitleMergeKeyboardNavigation: isHardwareKeyboardConnected,
+                showsSubtitleMergeKeyboardNavigation:
+                    isHardwareKeyboardActiveForInputRouting,
                 subtitleSelectionActionState: pendingSubtitleSelectionAction,
                 subtitleSelectionRangeStepAvailability: subtitleSelectionRangeStepAvailability,
                 onStepSubtitleSelectionRange: stepPendingSubtitleSelectionRange,

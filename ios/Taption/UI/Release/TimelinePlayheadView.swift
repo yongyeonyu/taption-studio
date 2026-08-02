@@ -843,7 +843,11 @@ struct PlayheadInteractiveSliceOverlay: View {
         )
         let knobDiameter = CGFloat(PlayheadVisualState.subtitleTrackMarkerDiameter)
         let gripShape = knobModeStore.knobShape
-        let gripSize = PlayheadKnobShapePolicy.size(for: gripShape)
+        let gripSize = PlayheadKnobShapePolicy.size(
+            for: gripShape,
+            shuttleRate: knobModeStore.shuttleRate,
+            preciseScrubRate: knobModeStore.preciseScrubRate
+        )
         let guideStyle = currentGuideStyle
         let guideColor = currentGuideColor
 
@@ -885,11 +889,21 @@ struct PlayheadInteractiveSliceOverlay: View {
             // runs with `transaction.disablesAnimations`, and an implicit
             // animation here would also animate the per-input-frame position
             // updates it shares a transaction with.
-            gripShape.swiftUIShape
+            RoundedRectangle(
+                cornerRadius: gripShape.cornerRadius(
+                    preciseScrubRate: knobModeStore.preciseScrubRate
+                ),
+                style: .continuous
+            )
                 .fill(editorInterfaceSettings.palette.destructiveAccent)
                 .frame(width: gripSize.width, height: gripSize.height)
                 .overlay(
-                    gripShape.swiftUIShape
+                    RoundedRectangle(
+                        cornerRadius: gripShape.cornerRadius(
+                            preciseScrubRate: knobModeStore.preciseScrubRate
+                        ),
+                        style: .continuous
+                    )
                         .stroke(editorInterfaceSettings.palette.chromeInk(0.88), lineWidth: 0.8)
                 )
                 .position(x: xPosition, y: redKnobCenterY)
@@ -897,9 +911,11 @@ struct PlayheadInteractiveSliceOverlay: View {
                 .zIndex(2.4)
                 .opacity(redKnobOpacity)
 
-            if let shuttleRateText = PlayheadShuttleRateLabelPolicy.text(
-                rate: knobModeStore.shuttleRate,
-                isShuttling: knobModeStore.isShuttling
+            if let shuttleRateText = PlayheadKnobRateLabelPolicy.text(
+                shuttleRate: knobModeStore.shuttleRate,
+                isShuttling: knobModeStore.isShuttling,
+                preciseScrubRate: knobModeStore.preciseScrubRate,
+                isPreciseScrubbing: knobModeStore.isPreciseScrubbing
             ) {
                 Text(shuttleRateText)
                     .font(.system(size: 9, weight: .semibold, design: .monospaced))
@@ -933,13 +949,25 @@ struct PlayheadInteractiveSliceOverlay: View {
             if showsRestingSelectionBean {
                 let greenBeanSize = PlayheadKnobShapePolicy.size(
                     for: gripShape,
-                    scaledToRestingDiameter: knobDiameter
+                    scaledToRestingDiameter: knobDiameter,
+                    shuttleRate: knobModeStore.shuttleRate,
+                    preciseScrubRate: knobModeStore.preciseScrubRate
                 )
-                gripShape.swiftUIShape
+                RoundedRectangle(
+                    cornerRadius: gripShape.cornerRadius(
+                        preciseScrubRate: knobModeStore.preciseScrubRate
+                    ) * knobDiameter / max(1, PlayheadKnobShapePolicy.restingDiameter),
+                    style: .continuous
+                )
                     .fill(restingSelectionBeanAccent)
                     .frame(width: greenBeanSize.width, height: greenBeanSize.height)
                     .overlay(
-                        gripShape.swiftUIShape
+                        RoundedRectangle(
+                            cornerRadius: gripShape.cornerRadius(
+                                preciseScrubRate: knobModeStore.preciseScrubRate
+                            ) * knobDiameter / max(1, PlayheadKnobShapePolicy.restingDiameter),
+                            style: .continuous
+                        )
                             .stroke(editorInterfaceSettings.palette.chromeInk(0.86), lineWidth: 1)
                     )
                     .shadow(color: restingSelectionBeanAccent.opacity(0.5), radius: 6, y: 1)

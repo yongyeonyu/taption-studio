@@ -186,6 +186,10 @@ struct SubtitleEditorPanelView: View {
     /// computed only while the overlay is open (see `searchOverlay`).
     @State private var searchQuery = ""
     @State private var isSearchPresented = false
+    /// Local presentation only.  The source subtitle array is intentionally
+    /// never filtered or re-indexed, which keeps edit/selection/playhead truth
+    /// stable when a row is temporarily hidden and restored.
+    @State private var selectedSpeakerFilterID: String?
     @FocusState private var isSearchFieldFocused: Bool
     @StateObject private var viewportWindowCache = SubtitleEditorViewportWindowCache()
     @StateObject private var rowTextLayoutCache = SubtitleEditorRowTextLayoutCache()
@@ -194,11 +198,20 @@ struct SubtitleEditorPanelView: View {
 
     var body: some View {
         let _ = logKeyboardLifecycleFunction()
+        let displayedSubtitles = SubtitleEditorSpeakerFilterPolicy.filtered(
+            subtitles: subtitles,
+            speakerID: selectedSpeakerFilterID
+        )
         let rowTextLayoutWidth = SubtitleEditorPanelLayoutMetrics.rowTextLayoutWidth(
             scrollViewportWidth: scrollViewportWidth,
             renderedTimeTagColumnWidth: renderedTimeTagColumnWidth
         )
         let requiredEditingFocusRowID: UUID? = activeEditingSubtitleEditorID.flatMap { segmentID in
+            guard displayedSubtitles.contains(where: { $0.id == segmentID }) else {
+                // Keep the real edit session alive while the local filter hides
+                // its row.  Do not manufacture a replacement focus target.
+                return nil
+            }
             guard visibleTarget?.id == segmentID,
                   let reason = visibleTarget?.reason,
                   SubtitleEditorFocusCenteringPolicy.requiresTargetMaterialization(
@@ -215,7 +228,7 @@ struct SubtitleEditorPanelView: View {
         }
         let viewportResolution = viewportWindowCache.resolve(
             subtitlesRevision: subtitlesRevision,
-            subtitles: subtitles,
+            subtitles: displayedSubtitles,
             settings: editorInterfaceSettings,
             maxLineCount: subtitleEditorDisplayMaxLineCount,
             layoutWidth: rowTextLayoutWidth,
@@ -233,7 +246,7 @@ struct SubtitleEditorPanelView: View {
                 "required_row_materialized": .bool(
                     requiredEditingFocusRowID.map { requiredID in
                         viewportResolution.range.contains { index in
-                            subtitles[index].id == requiredID
+                            displayedSubtitles[index].id == requiredID
                         }
                     } ?? false
                 ),
@@ -263,7 +276,7 @@ struct SubtitleEditorPanelView: View {
                         .accessibilityHidden(true)
                 }
                 Group {
-                    if subtitles.isEmpty {
+                    if displayedSubtitles.isEmpty {
                         Text(appUILocalization.text(AppUIStrings.emptySubtitlesMessage))
                             .font(.system(size: 18, weight: .medium))
                             .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
@@ -288,7 +301,7 @@ struct SubtitleEditorPanelView: View {
                                                 Color.clear
                                                     .frame(height: viewportResolution.topSpacerHeight)
                                                     .accessibilityHidden(true)
-                                                ForEach(subtitles[viewportResolution.range]) { segment in
+                                                ForEach(displayedSubtitles[viewportResolution.range]) { segment in
                                                     rowView(for: segment)
                                                 }
                                                 Color.clear
@@ -905,6 +918,7 @@ struct SubtitleEditorPanelView: View {
             allMarkerFrames: timelineMarkerFrames,
             fps: timelineMarkersFPS
         )
+        let primaryMarker = timelineMarkers.first { markerFrames.contains($0.frame) }
         let speakerBadges: [SubtitleEditorScrubTranscriptSpeakerBadge]
         if showsSpeakerIcon, !segment.isGap {
             speakerBadges = segment.resolvedSpeakerLineAssignments(
@@ -1079,7 +1093,9 @@ struct SubtitleEditorPanelView: View {
             markerColor: markerFrames.isEmpty
                 ? nil
                 : UIColor(
-                    editorInterfaceSettings.palette.destructiveAccent
+                    editorInterfaceSettings.palette.markerFlagAccent(
+                        for: primaryMarker?.contentKind ?? .unannotated
+                    )
                 ),
             markerBadgeText: SubtitleRowMarkerPresentationPolicy.badgeCount(
                 forMarkerFrames: markerFrames
@@ -1154,6 +1170,9 @@ struct SubtitleEditorPanelView: View {
             allMarkerFrames: timelineMarkerFrames,
             fps: timelineMarkersFPS
         )
+        let markerForSegment = timelineMarkers.first {
+            markerFramesInSegment.contains($0.frame)
+        }
         ZStack {
             SubtitleEditorRowView(
                 segment: segment,
@@ -1206,6 +1225,7 @@ struct SubtitleEditorPanelView: View {
                 onContextAction: onSegmentContextAction,
                 onShowWarnings: onShowSubtitleWarnings,
                 markerFramesInSegment: markerFramesInSegment,
+                markerForSegment: markerForSegment,
                 onMarkerFlagTap: onMarkerFlagTap,
                 onMarkerFlagDelete: onDeleteMarkersInSegment,
                 fps: timelineMarkersFPS
@@ -1361,6 +1381,12 @@ struct SubtitleEditorPanelView: View {
                 isCriticalWarning: effectiveActiveSubtitleID.map {
                     overlappingSubtitleIDs.contains($0)
                 } ?? false,
+                maximumContentHeight: max(
+                    48,
+                    scrollViewportHeight
+                        - max(0, topOffset)
+                        - SubtitleEditorMarkerPreviewPopupPolicy.outerMargin
+                ),
                 onTap: {
                     if let marker {
                         onMarkerFlagTap(marker.frame)
@@ -1461,7 +1487,7 @@ struct SubtitleEditorPanelView: View {
     private var subtitleEditorTopActions: some View {
         HStack(spacing: 4) {
             // Owner (07-29) 1-F(2): +2pt over the previous 9pt readout.
-            Text(appUILocalization.text(AppUIStrings.subtitleEditorCount(subtitles.count)))
+            Text(appUILocalization.text(AppUIStrings.subtitleEditorCount(displayedSubtitleCount)))
                 .font(.system(
                     size: EditorSourceTitleTypography.subtitleCountFontSize,
                     weight: .medium,
@@ -1470,6 +1496,7 @@ struct SubtitleEditorPanelView: View {
                 .foregroundStyle(editorInterfaceSettings.palette.mutedText)
                 .lineLimit(1)
                 .accessibilityIdentifier("label.subtitle_editor.count")
+            speakerFilterMenu
             searchToggleButton
             closeSubtitlesButton
         }
@@ -1491,6 +1518,49 @@ struct SubtitleEditorPanelView: View {
             )
         )
         .zIndex(60)
+    }
+
+    private var displayedSubtitleCount: Int {
+        SubtitleEditorSpeakerFilterPolicy.filtered(
+            subtitles: subtitles,
+            speakerID: selectedSpeakerFilterID
+        ).count
+    }
+
+    private var speakerFilterMenu: some View {
+        Menu {
+            Button(appUILocalization.text(AppUIStrings.subtitleSpeakerFilterAllTitle)) {
+                selectedSpeakerFilterID = nil
+            }
+            ForEach(SpeakerPresentation.slots) { slot in
+                Button(slot.shortLabel) {
+                    selectedSpeakerFilterID = slot.id
+                }
+            }
+        } label: {
+            let label = selectedSpeakerFilterID.flatMap { selectedID in
+                SpeakerPresentation.slots.first(where: { $0.id == selectedID })?.shortLabel
+            } ?? appUILocalization.text(AppUIStrings.subtitleSpeakerFilterAllTitle)
+            HStack(spacing: 2) {
+                Text(label)
+                    .font(.system(size: 11, weight: .semibold, design: .monospaced))
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 8, weight: .bold))
+            }
+            .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+            .frame(
+                minWidth: EditorCloseIndicatorVisualContract.hitTargetSize,
+                minHeight: EditorCloseIndicatorVisualContract.hitTargetSize
+            )
+            .contentShape(Rectangle())
+        }
+        .accessibilityLabel(appUILocalization.text(AppUIStrings.subtitleSpeakerFilterTitle))
+        .accessibilityValue(
+            selectedSpeakerFilterID.flatMap { selectedID in
+                SpeakerPresentation.slots.first(where: { $0.id == selectedID })?.shortLabel
+            } ?? appUILocalization.text(AppUIStrings.subtitleSpeakerFilterAllTitle)
+        )
+        .accessibilityIdentifier("menu.subtitle_editor.speaker_filter")
     }
 
     /// Owner (07-29, build 667): "자막 파일 이름이 잘리지 않고 전체가 나오게 해주고
@@ -1661,6 +1731,15 @@ struct SubtitleEditorPanelView: View {
     private var searchOverlay: some View {
         let _ = logKeyboardLifecycleFunction()
         let matches = SubtitleEditorSearchPolicy.matches(query: searchQuery, in: subtitles)
+            .filter { match in
+                guard let segment = subtitles.first(where: { $0.id == match.id }) else {
+                    return false
+                }
+                return SubtitleEditorSpeakerFilterPolicy.includes(
+                    segment,
+                    speakerID: selectedSpeakerFilterID
+                )
+            }
         let hasQuery = !searchQuery.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         return VStack(spacing: 0) {
             HStack(spacing: 8) {

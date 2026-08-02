@@ -53,6 +53,14 @@ nonisolated struct TimelineMarker: Equatable, Sendable, Identifiable, Codable {
         !chapterTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
+    /// Presentation derives the marker flag from the content the marker
+    /// actually carries.  Keep this next to the persisted fields so every
+    /// renderer makes the same trimmed-content decision instead of rechecking
+    /// raw strings independently.
+    nonisolated var contentKind: TimelineMarkerContentKind {
+        TimelineMarkerContentKind(marker: self)
+    }
+
     /// Tolerant decode across all three generations: pre-kind (label only),
     /// kind-split (label + kind — a chapter kind migrates its label into
     /// `chapterTitle`), and the current two-field form.
@@ -82,6 +90,41 @@ nonisolated struct TimelineMarker: Equatable, Sendable, Identifiable, Codable {
     /// reads identically wherever it appears. Kept as a plain SF Symbol name
     /// here so the value-typed model stays free of any SwiftUI dependency.
     nonisolated static let iconSystemName = "flag.checkered"
+}
+
+/// The four semantic marker states used by the ruler, mini-map, editor row
+/// and popup surfaces.  This intentionally has no SwiftUI dependency: the
+/// theme palette maps the state to a contrast-safe color role.
+nonisolated enum TimelineMarkerContentKind: String, Equatable, Sendable, CaseIterable {
+    case unannotated
+    case chapter
+    case memo
+    case chapterAndMemo = "chapter_and_memo"
+
+    nonisolated init(marker: TimelineMarker) {
+        let hasChapter = !marker.chapterTitle
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .isEmpty
+        let hasMemo = !marker.label
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .isEmpty
+        switch (hasChapter, hasMemo) {
+        case (false, false): self = .unannotated
+        case (true, false): self = .chapter
+        case (false, true): self = .memo
+        case (true, true): self = .chapterAndMemo
+        }
+    }
+}
+
+/// Result of a marker move.  A move never shares the add-marker replacement
+/// semantics: an occupied destination preserves both markers and reports the
+/// collision to the caller.
+nonisolated enum TimelineMarkerMoveResult: String, Equatable, Sendable {
+    case moved
+    case unchanged
+    case missing
+    case destinationOccupied = "destination_occupied"
 }
 
 /// Immutable-ish ordered collection of markers with insertion, removal and
@@ -140,6 +183,42 @@ nonisolated struct TimelineMarkerStore: Equatable, Sendable {
                 )
             }
         )
+    }
+
+    /// Moves one existing marker to one exact project frame.  Unlike
+    /// `adding`, this is deliberately collision-safe: moving must never erase
+    /// an unrelated marker that already owns the destination frame.
+    nonisolated func moving(
+        id: String,
+        toFrame frame: Int,
+        totalFrames: Int
+    ) -> (store: TimelineMarkerStore, result: TimelineMarkerMoveResult) {
+        guard let marker = marker(withID: id) else {
+            return (self, .missing)
+        }
+        let destination = FrameClockSync.clampedFrame(
+            frame,
+            totalFrames: max(1, totalFrames)
+        )
+        guard destination != marker.frame else {
+            return (self, .unchanged)
+        }
+        guard !markers.contains(where: { $0.id != marker.id && $0.frame == destination }) else {
+            return (self, .destinationOccupied)
+        }
+
+        let next = markers.map { candidate -> TimelineMarker in
+            guard candidate.id == marker.id else { return candidate }
+            return TimelineMarker(
+                id: candidate.id,
+                frame: destination,
+                label: candidate.label,
+                colorHex: candidate.colorHex,
+                chapterTitle: candidate.chapterTitle,
+                kind: candidate.kind
+            )
+        }
+        return (TimelineMarkerStore(markers: next), .moved)
     }
 
     nonisolated func removingNearest(to frame: Int, maximumDistance: Int) -> TimelineMarkerStore {

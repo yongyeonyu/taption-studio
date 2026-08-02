@@ -9,14 +9,14 @@ extension EditorCanvasView {
                 || textInputNavigationController.hasAnyActiveTextInputRegistration
                 || textInputNavigationController.isKeyboardRetentionActive
                 || textInputNavigationController.shouldRouteSpecialNavigationToTextEditing,
-            isHardwareKeyboardActive: isHardwareKeyboardConnected
+            isHardwareKeyboardActive: isHardwareKeyboardActiveForInputRouting
         )
     }
 
     var layoutKeyboardHeight: CGFloat {
         EditorKeyboardLayoutPolicy.effectiveSoftwareKeyboardHeight(
             measuredHeight: keyboardHeight,
-            isHardwareKeyboardActive: isHardwareKeyboardConnected
+            isHardwareKeyboardActive: isHardwareKeyboardActiveForInputRouting
         )
     }
 
@@ -26,7 +26,7 @@ extension EditorCanvasView {
     var isLayoutSoftwareKeyboardPresented: Bool {
         EditorKeyboardLayoutPolicy.isSoftwareKeyboardPresented(
             measuredHeight: keyboardHeight,
-            isHardwareKeyboardActive: isHardwareKeyboardConnected
+            isHardwareKeyboardActive: isHardwareKeyboardActiveForInputRouting
         )
     }
 
@@ -59,7 +59,7 @@ extension EditorCanvasView {
             keyboardFocus: keyboardFocus,
             routesTextNavigation: textInputNavigationController.shouldRouteSpecialNavigationToTextEditing,
             isSoftwareKeyboardPresented: isLayoutSoftwareKeyboardPresented,
-            isHardwareKeyboardActive: isHardwareKeyboardConnected
+            isHardwareKeyboardActive: isHardwareKeyboardActiveForInputRouting
         )
     }
 

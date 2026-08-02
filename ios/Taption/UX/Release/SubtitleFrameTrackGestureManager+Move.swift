@@ -70,6 +70,7 @@ extension SubtitleFrameTrackGestureManager {
     ) {
         subtitleSegmentUXController.cancel()
         activeOverwriteSweepResolution = nil
+        clearLiveWholeSegmentMoveReplacementSegmentIDs()
         let anchorFrame = segmentStartAnchorFrame(segmentID: segmentID, subtitles: subtitles, videoState: videoState)
         activeSegmentMoveDragKey = "\(segmentID.uuidString)-center"
         activeSegmentMoveVisualKind = visualKind
@@ -801,6 +802,7 @@ extension SubtitleFrameTrackGestureManager {
     ) {
         subtitleSegmentUXController.cancel()
         activeOverwriteSweepResolution = nil
+        clearLiveWholeSegmentMoveReplacementSegmentIDs()
         activeSelectionMoveDragKey = "\(selection.anchorSegmentID.uuidString)-selection"
         lastPublishedLiveVisualKind = .none
         lastPublishedLiveSelectedSegmentID = nil

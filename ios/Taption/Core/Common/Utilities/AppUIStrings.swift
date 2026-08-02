@@ -422,6 +422,8 @@ enum AppUIStrings {
     static let subtitleSegmentOverwriteAppliedMessage = "Covered subtitle deleted."
     static let subtitleSelectionDeletedMessage = "Selected subtitles deleted."
     static let subtitleSpeakerAssignedMessage = "Subtitle speaker assigned."
+    static let subtitleSpeakerFilterAllTitle = "All"
+    static let subtitleSpeakerFilterTitle = "Speaker filter"
     static let voiceInputPendingText = "Voice input pending"
     static let voiceSegmentRouteTitle = "Voice Segment"
     static let voiceScriptRouteTitle = "Script Authoring"

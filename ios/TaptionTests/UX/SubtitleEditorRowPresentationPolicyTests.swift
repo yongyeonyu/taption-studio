@@ -539,4 +539,31 @@ struct SubtitleEditorRowPresentationPolicyTests {
             }
         }
     }
+
+    @Test func markerAndWarningAlwaysOccupyTheSharedTwoSlotTrailingCluster() {
+        #expect(
+            SubtitleEditorMarkerWarningTrailingClusterPolicy.slots(
+                hasMarker: false,
+                hasWarning: false
+            ) == [.empty, .empty]
+        )
+        #expect(
+            SubtitleEditorMarkerWarningTrailingClusterPolicy.slots(
+                hasMarker: true,
+                hasWarning: false
+            ) == [.empty, .markerFlag]
+        )
+        #expect(
+            SubtitleEditorMarkerWarningTrailingClusterPolicy.slots(
+                hasMarker: false,
+                hasWarning: true
+            ) == [.empty, .warningIcon]
+        )
+        #expect(
+            SubtitleEditorMarkerWarningTrailingClusterPolicy.slots(
+                hasMarker: true,
+                hasWarning: true
+            ) == [.markerFlag, .warningIcon]
+        )
+    }
 }

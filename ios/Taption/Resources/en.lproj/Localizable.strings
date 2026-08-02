@@ -15,6 +15,9 @@
 "chapterCopiedForYouTubeMessage" = "Chapters copied for YouTube.";
 "chapters.copied" = "Chapters copied for YouTube.";
 "Chapters copied for YouTube." = "Chapters copied for YouTube.";
+"chapterNavigationListCopiedMessage" = "Chapter list copied.";
+"chapters.navigation_list.copied" = "Chapter list copied.";
+"Chapter list copied." = "Chapter list copied.";
 "chapterDefaultTitlePrefix" = "Chapter";
 "chapters.default_title_prefix" = "Chapter";
 "chapterListAddAtPlayheadTitle" = "Add chapter here";
@@ -298,8 +301,8 @@
 "contextHelp.trackpad.label" = "Touch widget help";
 "contextHelpVideoPlayerLabel" = "Video and subtitle editor help";
 "contextHelp.videoPlayer.label" = "Video and subtitle editor help";
-"help-clip-cut-editing-slide-1.description" = "Tap a timeline clip to show vertically centered trim arrows. The selected clip gets an emphasized outline, while only the clip under the playhead has a yellow waveform. << and >> visit the nearest subtitle or clip boundary.";
-"Tap a timeline clip to show vertically centered trim arrows. The selected clip gets an emphasized outline, while only the clip under the playhead has a yellow waveform. << and >> visit the nearest subtitle or clip boundary." = "Tap a timeline clip to show vertically centered trim arrows. The selected clip gets an emphasized outline, while only the clip under the playhead has a yellow waveform. << and >> visit the nearest subtitle or clip boundary.";
+"help-clip-cut-editing-slide-1.description" = "Tap a timeline clip to show vertically centered trim arrows. The selected clip gets an emphasized outline, while waveform states stay blue. << and >> visit the nearest subtitle or clip boundary.";
+"Tap a timeline clip to show vertically centered trim arrows. The selected clip gets an emphasized outline, while waveform states stay blue. << and >> visit the nearest subtitle or clip boundary." = "Tap a timeline clip to show vertically centered trim arrows. The selected clip gets an emphasized outline, while waveform states stay blue. << and >> visit the nearest subtitle or clip boundary.";
 "help-clip-cut-editing-slide-2.description" = "Swipe up with two fingers over the clip area to catch at the 50% split detent. Hold there for 0.5 seconds to arm merge; a hard sweep before the hold remains pinned to split. Returning to center catches for 0.5 seconds, and releasing at center does nothing. Drag a selected clip left or right to reorder it.";
 "Swipe up with two fingers over the clip area to catch at the 50% split detent. Hold there for 0.5 seconds to arm merge; a hard sweep before the hold remains pinned to split. Returning to center catches for 0.5 seconds, and releasing at center does nothing. Drag a selected clip left or right to reorder it." = "Swipe up with two fingers over the clip area to catch at the 50% split detent. Hold there for 0.5 seconds to arm merge; a hard sweep before the hold remains pinned to split. Returning to center catches for 0.5 seconds, and releasing at center does nothing. Drag a selected clip left or right to reorder it.";
 "help-clip-cut-editing-slide-3.description" = "Use the ✕ button on the video frame to delete the current clip. Running Cut Analysis from Video Analysis splits clips automatically at the detected cut boundaries.";
@@ -1837,6 +1840,10 @@
 "Selected subtitles deleted." = "Selected subtitles deleted.";
 "subtitleSpeakerAssignedMessage" = "Subtitle speaker assigned.";
 "Subtitle speaker assigned." = "Subtitle speaker assigned.";
+"subtitleSpeakerFilterAllTitle" = "All";
+"All" = "All";
+"subtitleSpeakerFilterTitle" = "Speaker filter";
+"Speaker filter" = "Speaker filter";
 "subtitleSplitMessage" = "Subtitle split.";
 "Subtitle split." = "Subtitle split.";
 "subtitleSplitUnavailableMessage" = "Subtitle split unavailable.";
@@ -2007,6 +2014,12 @@
 "playheadKnobEditMarkerMemoTitle" = "Edit Marker & Memo";
 "Edit Marker & Memo" = "Edit Marker & Memo";
 "playheadKnobMemoTitle" = "Memo";
+"playheadKnobMoveMarkerCollisionMessage" = "A marker already exists at this frame.";
+"A marker already exists at this frame." = "A marker already exists at this frame.";
+"playheadKnobMoveMarkerHint" = "Choose a marker to move here.";
+"Choose a marker to move here." = "Choose a marker to move here.";
+"playheadKnobMoveMarkerTitle" = "Move Marker";
+"Move Marker" = "Move Marker";
 "playheadKnobReRecognizeClipBoundariesTitle" = "Re-recognize clip boundaries from here";
 "Re-recognize clip boundaries from here" = "Re-recognize clip boundaries from here";
 "playheadKnobReRecognizeSubtitlesTitle" = "Re-recognize subtitles from here";

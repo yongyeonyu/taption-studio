@@ -633,6 +633,7 @@ struct VideoPlayerPanelView: View {
     @State private var transientCenterOverlayScale: CGFloat = 0.82
     @State private var centerOverlaySequence = 0
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    @Environment(\.displayScale) private var displayScale
     @State private var volume: Float = 1.0
     @State private var isVolumeInteracting = false
     @State private var isKeyboardPreservingTouchActive = false
@@ -973,16 +974,16 @@ struct VideoPlayerPanelView: View {
                             compact: compact,
                             onRequestFrameJump: onRequestFrameJump
                         )
-                        // In normal mode the ㄴ resize handle owns the player's
-                        // lower-left corner. Align the badge bottom with the
-                        // top of its visible vertical stroke, not with the full
-                        // 30pt handle frame (which left a 10pt visual gap).
-                        // Edit mode uses a mirrored lower-right handle.
+                        // The badge is a player-owned widget. In normal mode
+                        // it clears the visible ㄴ stroke by exactly one
+                        // physical pixel, not the handle's invisible 44pt hit
+                        // target; edit mode has no leading handle.
                         .padding(
-                            .bottom,
                             videoHorizontalAlignment == .leading
-                                ? EditorLayoutSplitHandleMetrics.videoBadgeBottomInset
-                                : 2
+                                ? EditorLayoutSplitHandleMetrics.videoBadgeInsets(
+                                    displayScale: displayScale
+                                )
+                                : EdgeInsets(top: 0, leading: 1 / max(1, displayScale), bottom: 1 / max(1, displayScale), trailing: 0)
                         )
                     }
                 }

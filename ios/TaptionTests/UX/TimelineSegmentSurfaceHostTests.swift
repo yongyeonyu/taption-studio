@@ -1058,8 +1058,9 @@ struct TimelineSegmentSurfaceHostTests {
     }
 
     /// A whole-segment move has one visible replacement style. Crossed
-    /// subtitles must not retain a blue body, gray text, or old source ghost.
-    @Test func wholeSegmentMoveReplacesCrossedBodiesWithBlackRedWhiteStyle() throws {
+    /// subtitles must not retain a blue body, gray text, or old source ghost,
+    /// even after a later drag sample no longer overrides their geometry.
+    @Test func wholeSegmentMoveRetainsEveryCrossedBodyAcrossPreviewSteps() throws {
         let movingID = UUID()
         let firstCrossedID = UUID()
         let secondCrossedID = UUID()
@@ -1110,7 +1111,7 @@ struct TimelineSegmentSurfaceHostTests {
 
         let coordinator = SubtitleTimelineCommittedPresentationCoordinator()
         host.bindCommittedSubtitlePresentationCoordinator(coordinator)
-        let summary = coordinator.publishLive(
+        let firstStepSummary = coordinator.publishLive(
             phase: .changed,
             visualKind: .segmentMove,
             frameRanges: [
@@ -1127,9 +1128,41 @@ struct TimelineSegmentSurfaceHostTests {
             ],
             overwriteBoundaryFrames: [350, 500, 650],
             sharpSegmentIDs: [movingID],
-            // A malformed overlap must still resolve in favour of the moving
-            // caption's explicit sharp state.
-            dimmedSegmentIDs: [movingID, firstCrossedID, secondCrossedID]
+            dimmedSegmentIDs: [firstCrossedID],
+            wholeSegmentMoveReplacementSegmentIDs: [
+                movingID,
+                firstCrossedID
+            ]
+        )
+        #expect(firstStepSummary.allMountedConsumersApplied)
+
+        let summary = coordinator.publishLive(
+            phase: .changed,
+            visualKind: .segmentMove,
+            frameRanges: [
+                movingID: SubtitleBoundaryFrameRange(
+                    startFrame: 500,
+                    endFrame: 650
+                ),
+                secondCrossedID: SubtitleBoundaryFrameRange(
+                    startFrame: 350,
+                    endFrame: 500
+                )
+            ],
+            sourceGhostFrameRanges: [
+                movingID: SubtitleBoundaryFrameRange(
+                    startFrame: 200,
+                    endFrame: 350
+                )
+            ],
+            overwriteBoundaryFrames: [350, 500, 650],
+            sharpSegmentIDs: [movingID],
+            dimmedSegmentIDs: [secondCrossedID],
+            wholeSegmentMoveReplacementSegmentIDs: [
+                movingID,
+                firstCrossedID,
+                secondCrossedID
+            ]
         )
 
         #expect(summary.allMountedConsumersApplied)
@@ -1692,6 +1725,44 @@ struct TimelineSegmentSurfaceHostTests {
         host.beginTimelinePinchGeometry(scaleX: 1, projectFrame: settledFrame)
         #expect(host.visibleNodeCount == 1)
         #expect(host.fixedArrowNodeCount == 2)
+    }
+
+    /// Pencil entry remounts the retained subtitle host. Its render clock can
+    /// synchronously emit an empty bootstrap packet before the new viewport
+    /// geometry has arrived. That packet must not reproject the already visible
+    /// subtitle document at zero width.
+    @Test func zeroGeometryRenderClockPacketPreservesTheVisibleSubtitleScene() {
+        let host = TimelineSegmentSurfaceHostUIView(
+            frame: CGRect(x: 0, y: 0, width: 400, height: 80)
+        )
+        host.configure(config(subtitleFill: .systemBlue))
+        host.applyFrame(snapshot: snapshot, frameInput: pausedFrameInput)
+        let beforeDigest = host.visibleNodeGeometryDigestForTesting
+        let beforeRange = host.frameRangeForTesting(segmentID: snapshot.segments[0].id)
+
+        host.applyRenderClockFrame(
+            snapshot: TimelineSnapshot(
+                documentVersion: 0,
+                totalFrames: 0,
+                fps: 30,
+                segments: [],
+                clips: []
+            ),
+            frameInput: TimelineFrameInput(
+                playheadTime: 0,
+                playheadFrame: 0,
+                contentOffsetX: 0,
+                contentWidth: 0,
+                viewportWidth: 0,
+                isPlaying: false
+            )
+        )
+
+        #expect(host.visibleNodeGeometryDigestForTesting == beforeDigest)
+        #expect(
+            host.frameRangeForTesting(segmentID: snapshot.segments[0].id)
+                == beforeRange
+        )
     }
 
     /// At a fixed zoom, ordinary drag input moves the persistent base by

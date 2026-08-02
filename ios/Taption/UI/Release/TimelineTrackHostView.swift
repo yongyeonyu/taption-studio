@@ -4858,6 +4858,10 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
     private var liveMergePreviewOverridesConfig = false
     private var liveSharpSegmentIDs: Set<UUID> = []
     private var liveDimmedSegmentIDs: Set<UUID> = []
+    /// Session-scoped whole-segment replacements. Unlike frame overrides,
+    /// this includes captions crossed in earlier drag samples whose current
+    /// geometry is canonical again but whose canonical pixels must remain off.
+    private var liveWholeSegmentMoveReplacementSegmentIDs: Set<UUID> = []
     private var liveSourceGhostFrameRanges: [UUID: SubtitleBoundaryFrameRange] = [:]
     private var liveOverwriteBoundaryFrames: [Int] = []
     private let sourceGhostLayer = CAShapeLayer()
@@ -5312,6 +5316,12 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         frameInput: TimelineFrameInput,
         committedSubtitleRevision: Int? = nil
     ) {
+        // A newly mounted/reconciled SwiftUI host can receive an old render
+        // clock packet with a 0×0 viewport. Rendering that packet against the
+        // still-visible UIKit view projects the whole document at zero width,
+        // which looks exactly like a broken subtitle move after Pencil entry.
+        // Preserve the last valid retained scene until a real viewport arrives.
+        guard Self.hasRenderableProjectionGeometry(frameInput) else { return }
         applyFrame(
             snapshot: snapshot,
             frameInput: frameInput,
@@ -5331,6 +5341,10 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         snapshot: TimelineSnapshot,
         frameInput: TimelineFrameInput
     ) {
+        // Render-clock consumers are registered before their newly mounted
+        // canvas has published geometry. Do not let that 0×0 bootstrap packet
+        // overwrite an already visible subtitle surface.
+        guard Self.hasRenderableProjectionGeometry(frameInput) else { return }
         guard let mountedSnapshot = lastSnapshot else {
             applyFrame(
                 snapshot: snapshot,
@@ -5423,6 +5437,16 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
 
         seed(snapshot: effectiveSnapshot, frameInput: frameInput)
         applyFrameOnlyGeometry(frameInput: frameInput)
+    }
+
+    private static func hasRenderableProjectionGeometry(
+        _ frameInput: TimelineFrameInput
+    ) -> Bool {
+        frameInput.contentOffsetX.isFinite
+            && frameInput.contentWidth.isFinite
+            && frameInput.contentWidth > 1
+            && frameInput.viewportWidth.isFinite
+            && frameInput.viewportWidth > 1
     }
 
     private func applyFrameOnlyGeometry(frameInput: TimelineFrameInput) {
@@ -5695,6 +5719,19 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         liveMergePreviewOverridesConfig = true
         liveSharpSegmentIDs = packet.sharpSegmentIDs
         liveDimmedSegmentIDs = packet.dimmedSegmentIDs
+        liveWholeSegmentMoveReplacementSegmentIDs =
+            packet.visualKind.isWholeSegmentMove
+            ? packet.wholeSegmentMoveReplacementSegmentIDs.union(
+                SubtitleWholeSegmentMoveVisualPolicy.replacementSegmentIDs(
+                    visualKind: packet.visualKind,
+                    previewSegmentIDs: Set(
+                        packet.frameRanges.keys
+                    ),
+                    sharpSegmentIDs: packet.sharpSegmentIDs,
+                    dimmedSegmentIDs: packet.dimmedSegmentIDs
+                )
+            )
+            : []
         lastLivePresentationGeneration = packet.generation
         renderCurrentGeometryIfNeeded()
         let elapsedMilliseconds = max(
@@ -5757,6 +5794,7 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         liveOverwriteBoundaryFrames = []
         liveSharpSegmentIDs = []
         liveDimmedSegmentIDs = []
+        liveWholeSegmentMoveReplacementSegmentIDs = []
     }
 
     func applyCommittedSubtitlePresentation(
@@ -5792,6 +5830,7 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         liveMergePreviewOverridesConfig = false
         liveSharpSegmentIDs = []
         liveDimmedSegmentIDs = []
+        liveWholeSegmentMoveReplacementSegmentIDs = []
         lastCommittedSubtitleSnapshot = packet.snapshot
         lastCommittedMutationID = packet.mutationID
         committedSnapshotNeedsSwiftUIReconciliation = true
@@ -6169,18 +6208,7 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             selectedSegmentID: effectiveSelectedSegmentID
         )
         let liveWholeSegmentMoveReplacementSegmentIDs =
-            SubtitleWholeSegmentMoveVisualPolicy.replacementSegmentIDs(
-                visualKind: livePreviewVisualKind,
-                previewSegmentIDs: Set(
-                    livePreviewSegmentIndices.compactMap { index in
-                        visibilityOrderedSegments.indices.contains(index)
-                            ? visibilityOrderedSegments[index].id
-                            : nil
-                    }
-                ),
-                sharpSegmentIDs: liveSharpSegmentIDs,
-                dimmedSegmentIDs: liveDimmedSegmentIDs
-            )
+            self.liveWholeSegmentMoveReplacementSegmentIDs
         if let candidateRange {
             for index in candidateRange {
                 // IMPORTANT!! The scan reads the POD columns only. Loading

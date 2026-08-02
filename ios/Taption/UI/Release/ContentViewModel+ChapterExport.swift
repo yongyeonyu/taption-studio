@@ -143,4 +143,29 @@ extension ContentViewModel {
         )
         return true
     }
+
+    /// The chapter navigation panel is a project-navigation surface, not an
+    /// external YouTube export.  Keep its first marker at the exact project
+    /// timestamp while the dedicated export path above retains its zero-origin
+    /// contract.
+    @discardableResult
+    func copyChapterNavigationListToClipboard(
+        titlePrefix: String = YouTubeChapterExport.defaultTitlePrefix
+    ) -> Bool {
+        let entries = chapterNavigationEntries(titlePrefix: titlePrefix)
+        guard let text = ChapterNavigationList.copyText(entries: entries) else {
+            return false
+        }
+        UIPasteboard.general.string = text
+        statusMessage = AppUIStrings.chapterNavigationListCopiedMessage
+        logAutomation(
+            "chapter_navigation_list_copied",
+            fields: [
+                "marker_count": .int(entries.count),
+                "first_frame": .int(entries.first?.frame ?? -1),
+                "first_timestamp": .string(entries.first?.timestamp ?? "")
+            ]
+        )
+        return true
+    }
 }

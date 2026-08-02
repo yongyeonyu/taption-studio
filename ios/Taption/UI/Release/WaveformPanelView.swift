@@ -193,14 +193,13 @@ struct WaveformPanelView: View {
                         return TimelineClipSurfaceLayerConfig(
                             topY: rulerHeight + rulerDividerHeight,
                             height: waveformPanelHeight,
-                            regularFillColor: UIColor(
-                                NLEClipStripVisualStyle
-                                    .inactiveClipWaveformSurface
-                            ).resolvedColor(with: traits),
-                            selectedFillColor: UIColor(
-                                NLEClipStripVisualStyle
-                                    .selectedClipWaveformSurface
-                            ).resolvedColor(with: traits),
+                            // The clip fill is a distinct retained layer below
+                            // the waveform.  This vector host owns only the
+                            // clip chrome above it (border/title/selection/
+                            // trim controls), otherwise an opaque clip fill
+                            // would hide the waveform during playback.
+                            regularFillColor: UIColor.clear,
+                            selectedFillColor: UIColor.clear,
                             regularStrokeColor: UIColor(
                                 NLEClipStripVisualStyle.clipBoxStroke
                             ).resolvedColor(with: traits),
@@ -283,7 +282,7 @@ struct WaveformPanelView: View {
                                 palette.inactiveWaveformAccent
                             ).resolvedColor(with: traits),
                             activeWaveformColor: UIColor(
-                                NLEClipStripVisualStyle.playheadFill
+                                palette.waveformAccent
                             ).resolvedColor(with: traits),
                             speechFillColor: UIColor(
                                 palette.destructiveAccent.opacity(0.20)
@@ -472,22 +471,37 @@ struct WaveformPanelView: View {
                             dividerHeight: rulerDividerHeight,
                             retainedPixelWindow: retainedPixelWindow
                         )
-                        waveformLayer(
-                            layout: layout,
-                            totalFrames: totalFrames,
-                            waveformHeight: waveformPanelHeight,
-                            retainedPixelWindow: retainedPixelWindow,
-                            usesLegacyWaveform:
-                                TimelineWaveformGPUScenePlan
-                                    .shouldKeepLegacyWaveformResident(
-                                        isGPUSceneEnabled:
-                                            TimelineWaveformGPUScenePolicy
-                                                .isEnabled,
-                                        isGPUSceneReady:
-                                            gpuWaveformReady,
-                                        cacheIsEmpty: cache.isEmpty
-                                    )
-                        )
+                        ZStack(alignment: .topLeading) {
+                            // Keep the clip background behind the waveform;
+                            // the retained clip host and interactive overlay
+                            // above still own its border, title, selection and
+                            // trim chrome.  Splitting the layers prevents any
+                            // visual trade-off between waveform visibility and
+                            // clip affordance visibility.
+                            nleClipBackgroundSegmentBoxes(
+                                blocks: displayNLEClipBlocks,
+                                totalFrames: totalFrames,
+                                layout: layout,
+                                widgetHeight: waveformPanelHeight,
+                                retainedPixelWindow: retainedPixelWindow
+                            )
+                            waveformLayer(
+                                layout: layout,
+                                totalFrames: totalFrames,
+                                waveformHeight: waveformPanelHeight,
+                                retainedPixelWindow: retainedPixelWindow,
+                                usesLegacyWaveform:
+                                    TimelineWaveformGPUScenePlan
+                                        .shouldKeepLegacyWaveformResident(
+                                            isGPUSceneEnabled:
+                                                TimelineWaveformGPUScenePolicy
+                                                    .isEnabled,
+                                            isGPUSceneReady:
+                                                gpuWaveformReady,
+                                            cacheIsEmpty: cache.isEmpty
+                                        )
+                            )
+                        }
                         .id(waveformRenderIdentity)
                     }
                     .frame(width: layout.contentWidth, height: size.height, alignment: .topLeading)
@@ -1377,10 +1391,55 @@ struct WaveformPanelView: View {
             renderStartX: renderStartX,
             renderWidth: renderWidth,
             usesResidentStaticSurface: retainedWindow != nil,
-            widgetHeight: widgetHeight
+            widgetHeight: widgetHeight,
+            drawsStrokes: true
         )
         .equatable()
         .offset(x: renderStartX)
+    }
+
+    /// The clip fill is intentionally independent of the clip chrome.  The
+    /// latter is retained above the waveform for readable titles and trim
+    /// affordances; this background layer remains below it so waveform samples
+    /// never disappear behind a selected clip.
+    @ViewBuilder
+    private func nleClipBackgroundSegmentBoxes(
+        blocks: [NLEMulticlipTimelinePlanner.ClipStripBlock],
+        totalFrames: Int,
+        layout: TimelineViewportLayout,
+        widgetHeight: CGFloat,
+        retainedPixelWindow: WaveformRetainedPixelWindow?
+    ) -> some View {
+        if NLEClipStripPresentationPolicy.showsClipEditing(clipCount: blocks.count) {
+            let retainedWindow = retainedPixelWindow.flatMap {
+                WaveformRetainedRenderWindowPolicy.frameWindow(
+                    pixelWindow: $0,
+                    contentWidth: layout.contentWidth,
+                    totalFrames: totalFrames
+                )
+            }
+            let renderStartX = retainedWindow?.startX ?? 0
+            let renderWidth = retainedWindow?.width ?? layout.contentWidth
+            let renderBlocks = blocks.filter { block in
+                guard let frameRange = retainedWindow?.frameRange else { return true }
+                return block.timelineEndFrame >= frameRange.lowerBound
+                    && block.timelineStartFrame <= frameRange.upperBound
+            }
+            NLEClipSegmentBoxesLayer(
+                blocks: renderBlocks,
+                totalFrames: totalFrames,
+                contentWidth: layout.contentWidth,
+                viewportWidth: layout.viewportWidth,
+                renderStartX: renderStartX,
+                renderWidth: renderWidth,
+                usesResidentStaticSurface: retainedWindow != nil,
+                widgetHeight: widgetHeight,
+                drawsStrokes: false
+            )
+            .equatable()
+            .offset(x: renderStartX)
+            .allowsHitTesting(false)
+        }
     }
 }
 
@@ -1397,6 +1456,9 @@ private struct NLEClipSegmentBoxesLayer: View, Equatable {
     let renderWidth: CGFloat
     let usesResidentStaticSurface: Bool
     let widgetHeight: CGFloat
+    /// The fill lives under the waveform.  Borders are drawn by the vector
+    /// chrome host above it so no border can be occluded by a waveform bar.
+    let drawsStrokes: Bool
     @Environment(\.displayScale) private var displayScale
 
     static func == (lhs: Self, rhs: Self) -> Bool {
@@ -1407,6 +1469,7 @@ private struct NLEClipSegmentBoxesLayer: View, Equatable {
             lhs.renderWidth == rhs.renderWidth &&
             lhs.usesResidentStaticSurface == rhs.usesResidentStaticSurface &&
             lhs.widgetHeight == rhs.widgetHeight &&
+            lhs.drawsStrokes == rhs.drawsStrokes &&
             lhs.blocks == rhs.blocks
     }
 
@@ -1456,7 +1519,8 @@ private struct NLEClipSegmentBoxesLayer: View, Equatable {
                     regularFillPath.addRect(fillRect)
                 }
 
-                guard strokeRect.width > 0,
+                guard drawsStrokes,
+                      strokeRect.width > 0,
                       strokeRect.height > 0 else {
                     continue
                 }

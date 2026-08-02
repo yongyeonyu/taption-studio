@@ -120,6 +120,11 @@ nonisolated enum TimelineSliceEditTarget: String, Equatable, Sendable, Codable {
 nonisolated enum TimelineWaveformPlayheadMetrics {
     static let rulerHeight: CGFloat = 46
     static let rulerDividerHeight: CGFloat = 1
+    /// Shared ruler geometry. The ruler's one-second tick and the global
+    /// playhead tail read these exact endpoints so a change cannot leave the
+    /// tail starting below the visible ruler mark.
+    static let rulerSecondMarkTopY: CGFloat = 26
+    static let rulerSecondMarkBottomY: CGFloat = 43.5
 
     static var waveformAreaTopY: CGFloat {
         rulerHeight + rulerDividerHeight
@@ -502,10 +507,14 @@ struct TimelinePlayheadBridgeLayout: Equatable, Sendable {
         // the clip/waveform lane and continuing through the subtitle body.
         // Lane-local playhead lines stay disabled so no independently updated
         // SwiftUI tail can lag this retained overlay during live touch input.
+        // The tail starts at the solid one-second-mark span in the ruler,
+        // then continues into waveform and subtitle geometry. Previously it
+        // began below the ruler divider, which made the playhead look severed
+        // from its time scale even though every lane used the same frame.
+        let scaledRulerScale = max(0.25, min(1, waveformVerticalScale))
         let topY = waveformFrame.minY
-            + TimelineWaveformPlayheadMetrics.waveformAreaTopY(
-                verticalScale: waveformVerticalScale
-            )
+            + TimelineWaveformPlayheadMetrics.rulerSecondMarkTopY
+                * scaledRulerScale
         let bottomY = max(
             subtitleSegmentsFrame.minY,
             trackGeometry.segmentTopY + trackGeometry.segmentBlockHeight

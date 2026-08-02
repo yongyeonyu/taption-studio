@@ -17,34 +17,52 @@ struct SubtitleEditorMarkerPreviewPopupView: View {
     let marker: TimelineMarker?
     let warningDetails: [SubtitleWarningDetail]
     let isCriticalWarning: Bool
+    var maximumContentHeight: CGFloat = .greatestFiniteMagnitude
     let onTap: () -> Void
 
     @Environment(\.editorInterfaceSettings) private var settings
     @Environment(\.appUILocalization) private var appUILocalization
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            if let marker {
-                fieldLine(
-                    systemImage: TimelineMarker.iconSystemName,
-                    value: marker.chapterTitle
-                )
-                fieldLine(
-                    systemImage: "note.text",
-                    value: marker.label
-                )
+        ScrollView(.vertical, showsIndicators: true) {
+            VStack(alignment: .leading, spacing: 4) {
+                if let marker {
+                    fieldLine(
+                        systemImage: TimelineMarker.iconSystemName,
+                        value: marker.chapterTitle,
+                        tint: settings.palette.markerFlagAccent(for: marker.contentKind)
+                    )
+                    fieldLine(
+                        systemImage: "note.text",
+                        value: marker.label,
+                        tint: settings.palette.markerFlagAccent(for: marker.contentKind)
+                    )
+                }
+                ForEach(Array(warningDetails.enumerated()), id: \.offset) { _, detail in
+                    diagnosticLine(detail)
+                }
             }
-            ForEach(Array(warningDetails.enumerated()), id: \.offset) { _, detail in
-                diagnosticLine(detail)
-            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.horizontal, 6)
         .padding(.vertical, 3)
-        .frame(
-            width: SubtitleEditorMarkerPreviewPopupPolicy.popupWidth,
-            alignment: .leading
+        .frame(width: SubtitleEditorMarkerPreviewPopupPolicy.popupWidth, alignment: .leading)
+        .frame(maxHeight: maximumContentHeight, alignment: .topLeading)
+        .background(settings.palette.warningPreviewDimmedBackground)
+        .clipShape(
+            RoundedRectangle(
+                cornerRadius: SubtitleEditorMarkerPreviewPopupPolicy.popupCornerRadius,
+                style: .continuous
+            )
         )
-        .taptionMainScreenPopupChrome(palette: settings.palette)
+        .overlay(
+            RoundedRectangle(
+                cornerRadius: SubtitleEditorMarkerPreviewPopupPolicy.popupCornerRadius,
+                style: .continuous
+            )
+            .stroke(settings.palette.cardBorder, lineWidth: 1)
+        )
+        .shadow(color: settings.palette.floatingCardShadow, radius: 3, y: 1)
         .contentShape(Rectangle())
         .onTapGesture {
             guard marker != nil else { return }
@@ -56,17 +74,17 @@ struct SubtitleEditorMarkerPreviewPopupView: View {
 
     /// Compact two-line preview beside the owning subtitle row. Empty values
     /// keep their line with an em dash so the popup does not resize.
-    private func fieldLine(systemImage: String, value: String) -> some View {
+    private func fieldLine(systemImage: String, value: String, tint: Color) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 4) {
             Image(systemName: systemImage)
                 .font(.system(size: 9, weight: .semibold))
-                .foregroundStyle(settings.palette.markerInformationAccent)
+                .foregroundStyle(tint)
                 .frame(width: 12)
             Text(normalized(value))
                 .font(.system(size: 10, weight: .medium))
                 .foregroundStyle(settings.palette.primaryText)
-                .lineLimit(1)
-                .truncationMode(.tail)
+                .lineLimit(nil)
+                .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
@@ -89,8 +107,8 @@ struct SubtitleEditorMarkerPreviewPopupView: View {
             )
             .font(.system(size: 10, weight: .medium))
             .foregroundStyle(settings.palette.primaryText)
-            .lineLimit(1)
-            .truncationMode(.tail)
+            .lineLimit(nil)
+            .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
     }

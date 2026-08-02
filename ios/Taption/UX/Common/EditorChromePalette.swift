@@ -816,19 +816,21 @@ struct EditorChromePalette {
         accentAlert
     }
 
-    var waveformAccent: Color {
-        accentPrimary
+    /// One blue waveform family across idle, touch, drag, release and
+    /// playback. Opacity may communicate amplitude, but no interaction state
+    /// is allowed to swap the waveform to yellow or another theme accent.
+    var waveformBlueAccent: Color {
+        isWhiteModeEnabled
+            ? Color(red: 0.00, green: 0.33, blue: 0.78)
+            : Color(red: 0.19, green: 0.68, blue: 1.00)
     }
 
-    /// Waveform columns outside the selected/playhead clip. Kept separate from
-    /// the selected accent so every palette can provide a readable two-family
-    /// waveform instead of falling back to the legacy fixed blue/gray pair.
-    var inactiveWaveformAccent: Color {
-        accentTheme.subtitleCutTint
-    }
+    var waveformAccent: Color { waveformBlueAccent }
+
+    var inactiveWaveformAccent: Color { waveformBlueAccent }
 
     var inactiveClipWaveformSurface: Color {
-        accentTheme.subtitleCutTint.opacity(isWhiteModeEnabled ? 0.10 : 0.055)
+        waveformBlueAccent.opacity(isWhiteModeEnabled ? 0.10 : 0.055)
     }
 
     var accentOnPrimary: Color {
@@ -1101,6 +1103,54 @@ struct EditorChromePalette {
     /// reserved for delete and error actions.
     var markerInformationAccent: Color {
         infoAccentColor
+    }
+
+    // MARK: - Timeline marker content roles
+
+    /// Marker flags communicate persisted content, not the selected theme's
+    /// primary accent.  Keeping the four roles here gives dark, light and
+    /// split themes one contrast-reviewed owner while preserving the semantic
+    /// red / blue / yellow / green meaning across every marker surface.
+    var markerUnannotatedAccent: Color {
+        destructiveAccent
+    }
+
+    var markerChapterAccent: Color {
+        isWhiteModeEnabled
+            ? Color(red: 0.00, green: 0.29, blue: 0.74)
+            : Color(red: 0.32, green: 0.65, blue: 1.00)
+    }
+
+    var markerMemoAccent: Color {
+        isWhiteModeEnabled
+            ? Color(red: 0.56, green: 0.38, blue: 0.00)
+            : Color(red: 1.00, green: 0.80, blue: 0.24)
+    }
+
+    var markerChapterAndMemoAccent: Color {
+        isWhiteModeEnabled
+            ? Color(red: 0.00, green: 0.42, blue: 0.20)
+            : Color(red: 0.29, green: 0.84, blue: 0.49)
+    }
+
+    func markerFlagAccent(for contentKind: TimelineMarkerContentKind) -> Color {
+        switch contentKind {
+        case .unannotated:
+            markerUnannotatedAccent
+        case .chapter:
+            markerChapterAccent
+        case .memo:
+            markerMemoAccent
+        case .chapterAndMemo:
+            markerChapterAndMemoAccent
+        }
+    }
+
+    /// Warning preview cards intentionally dim their own raised surface to
+    /// 70%, rather than borrowing a generic black scrim.  The role keeps text
+    /// contrast and theme ownership intact in white, dark and split modes.
+    var warningPreviewDimmedBackground: Color {
+        popupBackground.opacity(0.70)
     }
 
     var floatingCardShadow: Color {

@@ -34,25 +34,27 @@ struct EditorCanvasDebugOverridesTests {
         #expect(!unset.forceSoftwareKeyboardConnectionContract)
     }
 
-    @Test func forcedSoftwareKeyboardContractReportsNoHardwareKeyboard() {
-        // Default: the coalesced GCKeyboard signal passes through unchanged.
+    @Test func mouseOnlyConnectionDoesNotPromoteHardwareKeyboardRouting() {
+        // A GameController connection candidate (including a mouse) is not
+        // routing evidence. Only actual keyboard activity can suppress the
+        // iPad software keyboard.
         #expect(
-            EditorCanvasDebugOverrides.resolvedHardwareKeyboardConnection(
-                coalescedHardwareKeyboardPresent: true,
+            !EditorCanvasDebugOverrides.resolvedHardwareKeyboardConnection(
+                observedKeyboardActivity: false,
                 forcesSoftwareKeyboardConnectionContract: false
             )
         )
         #expect(
-            !EditorCanvasDebugOverrides.resolvedHardwareKeyboardConnection(
-                coalescedHardwareKeyboardPresent: false,
+            EditorCanvasDebugOverrides.resolvedHardwareKeyboardConnection(
+                observedKeyboardActivity: true,
                 forcesSoftwareKeyboardConnectionContract: false
             )
         )
         // Forced fixture: hardware keyboard promotion is ignored even when the
-        // simulator reports a coalesced GCKeyboard.
+        // input bridge reports actual keyboard activity.
         #expect(
             !EditorCanvasDebugOverrides.resolvedHardwareKeyboardConnection(
-                coalescedHardwareKeyboardPresent: true,
+                observedKeyboardActivity: true,
                 forcesSoftwareKeyboardConnectionContract: true
             )
         )

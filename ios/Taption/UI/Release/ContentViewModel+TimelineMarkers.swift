@@ -128,6 +128,42 @@ extension ContentViewModel {
         refreshMarkerUnsavedChanges()
     }
 
+    /// Moves an existing marker without borrowing add-marker replacement
+    /// behavior.  A destination collision is a visible refusal: neither the
+    /// source marker nor the existing destination marker is deleted.
+    @discardableResult
+    func moveMarker(id: String, toFrame frame: Int) -> TimelineMarkerMoveResult {
+        let markersBeforeEdit = timelineMarkers.markers
+        let move = timelineMarkers.moving(
+            id: id,
+            toFrame: frame,
+            totalFrames: max(1, videoState.totalFrames)
+        )
+        guard move.result == .moved else {
+            logAutomation(
+                "timeline_marker_move_rejected",
+                fields: [
+                    "marker_id": .string(id),
+                    "target_frame": .int(frame),
+                    "result": .string(move.result.rawValue)
+                ]
+            )
+            return move.result
+        }
+        timelineMarkers = move.store
+        logAutomation(
+            "timeline_marker_moved",
+            fields: [
+                "marker_id": .string(id),
+                "target_frame": .int(frame),
+                "result": .string(move.result.rawValue)
+            ]
+        )
+        registerMarkerEdit(before: markersBeforeEdit)
+        refreshMarkerUnsavedChanges()
+        return move.result
+    }
+
     func jumpToMarker(id: String) {
         guard let marker = timelineMarkers.marker(withID: id) else { return }
         jumpToFrame(marker.frame)

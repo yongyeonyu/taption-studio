@@ -4,6 +4,9 @@
 "chapterCopiedForYouTubeMessage" = "Chapitres copiés pour YouTube.";
 "chapters.copied" = "Chapitres copiés pour YouTube.";
 "Chapters copied for YouTube." = "Chapitres copiés pour YouTube.";
+"chapterNavigationListCopiedMessage" = "Liste des chapitres copiée.";
+"chapters.navigation_list.copied" = "Liste des chapitres copiée.";
+"Chapter list copied." = "Liste des chapitres copiée.";
 "chapterDefaultTitlePrefix" = "Chapitre";
 "chapters.default_title_prefix" = "Chapitre";
 "chapterListAddAtPlayheadTitle" = "Ajouter un chapitre ici";

@@ -166,6 +166,42 @@ struct SubtitleSegmentRenderWindowTests {
         )
     }
 
+    @Test func wholeSegmentMoveAccumulatesEveryCrossedSegmentUntilRelease() {
+        let moving = UUID()
+        let firstCrossed = UUID()
+        let secondCrossed = UUID()
+        let firstStep = SubtitleWholeSegmentMoveVisualPolicy
+            .accumulatedReplacementSegmentIDs(
+                previousSegmentIDs: [],
+                visualKind: .segmentReorder,
+                previewSegmentIDs: [moving, firstCrossed],
+                sharpSegmentIDs: [moving],
+                dimmedSegmentIDs: [firstCrossed]
+            )
+        let secondStep = SubtitleWholeSegmentMoveVisualPolicy
+            .accumulatedReplacementSegmentIDs(
+                previousSegmentIDs: firstStep,
+                visualKind: .segmentReorder,
+                previewSegmentIDs: [moving, secondCrossed],
+                sharpSegmentIDs: [moving],
+                dimmedSegmentIDs: [secondCrossed]
+            )
+
+        #expect(firstStep == [moving, firstCrossed])
+        #expect(secondStep == [moving, firstCrossed, secondCrossed])
+        #expect(
+            SubtitleWholeSegmentMoveVisualPolicy
+                .accumulatedReplacementSegmentIDs(
+                    previousSegmentIDs: secondStep,
+                    visualKind: .boundaryTrim,
+                    previewSegmentIDs: [],
+                    sharpSegmentIDs: [],
+                    dimmedSegmentIDs: []
+                )
+                .isEmpty
+        )
+    }
+
     @Test func c115HighZoomPrewarmsRetainedPlaybackWindowBeforePlayback() {
         let normalLayout = TimelineViewportLayout(
             viewportWidth: 1_366,

@@ -325,6 +325,37 @@ struct SegmentTimelineChromeStyleResolverTests {
         #expect(rect.height > 0)
     }
 
+    @Test func subtitleVisualLODTransitionsBoxToContinuousLineToFilledArea() {
+        let box = SegmentTimelineSubtitleVisualLODPolicy.style(
+            renderWidth: 6,
+            displayScale: 2,
+            segmentHeight: 20
+        )
+        let wideLine = SegmentTimelineSubtitleVisualLODPolicy.style(
+            renderWidth: 5,
+            displayScale: 2,
+            segmentHeight: 20
+        )
+        let denseLine = SegmentTimelineSubtitleVisualLODPolicy.style(
+            renderWidth: 2,
+            displayScale: 2,
+            segmentHeight: 20
+        )
+        let filled = SegmentTimelineSubtitleVisualLODPolicy.style(
+            renderWidth: 0.7,
+            displayScale: 2,
+            segmentHeight: 20
+        )
+
+        #expect(box.mode == .box)
+        #expect(wideLine.mode == .line)
+        #expect(denseLine.mode == .line)
+        #expect(filled.mode == .filledArea)
+        #expect(denseLine.lineThickness > wideLine.lineThickness)
+        #expect(wideLine.lineThickness >= 0.5)
+        #expect(denseLine.lineThickness <= 2)
+    }
+
     private func rgba(_ color: Color) -> (CGFloat, CGFloat, CGFloat, CGFloat) {
         let uiColor = UIColor(color)
         var red: CGFloat = 0

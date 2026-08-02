@@ -65,6 +65,34 @@ nonisolated enum SubtitleEditorRowTrailingLanePolicy {
     }
 }
 
+/// The marker flag and warning icon occupy a fixed two-slot cluster directly
+/// before the delete control.  A lone item always takes the right-most slot;
+/// when both exist the marker is leading and the warning remains trailing.
+///
+/// Shipping SwiftUI rows and the retained scrub transcript both consume this
+/// pure policy.  That prevents a drag release from moving a lone icon sideways
+/// when one surface hands back to the other.
+nonisolated enum SubtitleEditorMarkerWarningTrailingClusterPolicy {
+    enum Slot: String, Equatable, Sendable {
+        case empty
+        case markerFlag
+        case warningIcon
+    }
+
+    static func slots(hasMarker: Bool, hasWarning: Bool) -> [Slot] {
+        switch (hasMarker, hasWarning) {
+        case (false, false):
+            [.empty, .empty]
+        case (true, false):
+            [.empty, .markerFlag]
+        case (false, true):
+            [.empty, .warningIcon]
+        case (true, true):
+            [.markerFlag, .warningIcon]
+        }
+    }
+}
+
 /// Owner (07-29) 1-A: in edit mode the subtitle row shows the START time only,
 /// independent of the interface settings. Normal mode keeps honoring the
 /// user's start/end switches exactly as before.

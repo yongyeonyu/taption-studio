@@ -43,18 +43,33 @@ nonisolated enum PlayheadKnobShapePolicy {
     /// exactly why it is defined instead of left to whichever writer ran last.
     /// The shuttle wins because it is the mode that keeps moving the timeline
     /// on its own.
-    static func shape(isShuttling: Bool, isPreciseScrubbing: Bool) -> PlayheadKnobShape {
+    static func shape(
+        isShuttling: Bool,
+        isPreciseScrubbing: Bool,
+        shuttleRate: Double = 0,
+        preciseScrubRate: CGFloat = TrackpadPreciseScrubRatePolicy.initialRate
+    ) -> PlayheadKnobShape {
         if isShuttling { return .horizontalEllipse }
-        if isPreciseScrubbing { return .square }
+        if isPreciseScrubbing, preciseScrubRate < 0.999 { return .square }
         return .circle
     }
 
-    static func size(for shape: PlayheadKnobShape) -> CGSize {
+    static func size(
+        for shape: PlayheadKnobShape,
+        shuttleRate: Double = 0,
+        preciseScrubRate: CGFloat = 1
+    ) -> CGSize {
         switch shape {
         case .circle:
             return CGSize(width: restingDiameter, height: restingDiameter)
         case .horizontalEllipse:
-            return CGSize(width: shuttleWidth, height: shuttleHeight)
+            // 1x starts circular; rate growth progressively flattens to the
+            // full 6x ellipse without growing outside the resting footprint.
+            let progress = max(0, min(1, (abs(shuttleRate) - 1) / 5))
+            return CGSize(
+                width: shuttleWidth,
+                height: restingDiameter - (restingDiameter - shuttleHeight) * CGFloat(progress)
+            )
         case .square:
             return CGSize(width: preciseSide, height: preciseSide)
         }
@@ -72,10 +87,16 @@ nonisolated enum PlayheadKnobShapePolicy {
     /// proportions.
     static func size(
         for shape: PlayheadKnobShape,
-        scaledToRestingDiameter targetRestingDiameter: CGFloat
+        scaledToRestingDiameter targetRestingDiameter: CGFloat,
+        shuttleRate: Double = 0,
+        preciseScrubRate: CGFloat = 1
     ) -> CGSize {
         let scale = targetRestingDiameter / restingDiameter
-        let base = size(for: shape)
+        let base = size(
+            for: shape,
+            shuttleRate: shuttleRate,
+            preciseScrubRate: preciseScrubRate
+        )
         return CGSize(width: base.width * scale, height: base.height * scale)
     }
 
@@ -91,6 +112,16 @@ nonisolated enum PlayheadKnobShapePolicy {
     }
 }
 
+extension PlayheadKnobShape {
+    func cornerRadius(preciseScrubRate: CGFloat) -> CGFloat {
+        guard self == .square else { return 99 }
+        return TrackpadPreciseScrubRatePolicy.cornerRadius(
+            for: preciseScrubRate,
+            side: PlayheadKnobShapePolicy.preciseSide
+        )
+    }
+}
+
 nonisolated enum PlayheadShuttleRateLabelPolicy {
     static func text(rate: Double, isShuttling: Bool) -> String? {
         guard isShuttling, rate.isFinite, rate != 0 else { return nil }
@@ -100,5 +131,26 @@ nonisolated enum PlayheadShuttleRateLabelPolicy {
             return "x\(halfSteps / 2)"
         }
         return "x\(halfSteps / 2).5"
+    }
+}
+
+/// One visible rate label for both playhead-motion modes.  The transport guide
+/// and the red knob read the same store, so a rate can never be shown for one
+/// mode while geometry follows the other.
+nonisolated enum PlayheadKnobRateLabelPolicy {
+    static func text(
+        shuttleRate: Double,
+        isShuttling: Bool,
+        preciseScrubRate: CGFloat,
+        isPreciseScrubbing: Bool
+    ) -> String? {
+        if let shuttle = PlayheadShuttleRateLabelPolicy.text(
+            rate: shuttleRate,
+            isShuttling: isShuttling
+        ) {
+            return shuttle
+        }
+        guard isPreciseScrubbing else { return nil }
+        return TrackpadPreciseScrubRatePolicy.label(for: preciseScrubRate)
     }
 }

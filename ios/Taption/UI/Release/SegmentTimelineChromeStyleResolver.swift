@@ -7,6 +7,61 @@ struct SegmentTimelineChromeStyle {
     let stroke: Color
     let lineWidth: CGFloat
     let usesDashedStroke: Bool
+    let visualLOD: SegmentTimelineSubtitleVisualLODStyle
+}
+
+/// Continuous visual-detail policy for dense subtitle segments. Geometry,
+/// timing, hit targets and document rows remain exact; only paint primitives
+/// change as a segment occupies fewer screen pixels.
+nonisolated struct SegmentTimelineSubtitleVisualLODStyle: Equatable, Sendable {
+    enum Mode: String, Equatable, Sendable {
+        case box
+        case line
+        case filledArea = "filled_area"
+    }
+
+    let mode: Mode
+    let lineThickness: CGFloat
+}
+
+nonisolated enum SegmentTimelineSubtitleVisualLODPolicy {
+    static let boxMinimumPixels: CGFloat = 12
+    static let filledAreaMaximumPixels: CGFloat = 1.5
+
+    /// The intermediate colored line gets progressively thicker as density
+    /// increases. It is monotonic, so neither the line nor its border blinks
+    /// off at a zoom threshold.
+    static func style(
+        renderWidth: CGFloat,
+        displayScale: CGFloat,
+        segmentHeight: CGFloat
+    ) -> SegmentTimelineSubtitleVisualLODStyle {
+        let scale = displayScale.isFinite && displayScale > 0 ? displayScale : 1
+        let pixels = max(0, renderWidth.isFinite ? renderWidth * scale : 0)
+        let minimumLine = 1 / scale
+        let maximumLine = max(minimumLine, min(segmentHeight, 4 / scale))
+        guard pixels < boxMinimumPixels else {
+            return SegmentTimelineSubtitleVisualLODStyle(
+                mode: .box,
+                lineThickness: minimumLine
+            )
+        }
+        guard pixels >= filledAreaMaximumPixels else {
+            return SegmentTimelineSubtitleVisualLODStyle(
+                mode: .filledArea,
+                lineThickness: maximumLine
+            )
+        }
+        // Zooming out lowers `pixels`, so the intermediate line thickens
+        // continuously toward the filled-area regime.  Reversing this would
+        // make a denser row thinner immediately before it becomes filled.
+        let progress = (boxMinimumPixels - pixels)
+            / max(0.001, boxMinimumPixels - filledAreaMaximumPixels)
+        return SegmentTimelineSubtitleVisualLODStyle(
+            mode: .line,
+            lineThickness: minimumLine + (maximumLine - minimumLine) * progress
+        )
+    }
 }
 
 nonisolated struct SegmentTimelineStaticRenderSignature: Equatable {

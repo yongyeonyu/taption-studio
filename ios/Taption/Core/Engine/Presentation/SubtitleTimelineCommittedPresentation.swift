@@ -66,6 +66,10 @@ struct SubtitleTimelineLivePresentationPacket {
     /// Canonical segments crossed by an overwrite sweep. Their retained body
     /// and text are dimmed without rebuilding the document snapshot.
     let dimmedSegmentIDs: Set<UUID>
+    /// Every subtitle body that has participated in the current whole-segment
+    /// move. This is session-scoped rather than sample-scoped: once a segment
+    /// is crossed, its canonical pixels stay suppressed until release/cancel.
+    let wholeSegmentMoveReplacementSegmentIDs: Set<UUID>
     let createdUptime: TimeInterval
 }
 
@@ -208,7 +212,8 @@ final class SubtitleTimelineCommittedPresentationCoordinator {
         selectedSegmentID: UUID? = nil,
         mergePreviewSegmentIDs: Set<UUID> = [],
         sharpSegmentIDs: Set<UUID> = [],
-        dimmedSegmentIDs: Set<UUID> = []
+        dimmedSegmentIDs: Set<UUID> = [],
+        wholeSegmentMoveReplacementSegmentIDs: Set<UUID> = []
     ) -> PublishSummary {
         let startedAt = ProcessInfo.processInfo.systemUptime
         liveGeneration = liveGeneration == UInt64.max
@@ -225,6 +230,8 @@ final class SubtitleTimelineCommittedPresentationCoordinator {
             mergePreviewSegmentIDs: mergePreviewSegmentIDs,
             sharpSegmentIDs: sharpSegmentIDs,
             dimmedSegmentIDs: dimmedSegmentIDs,
+            wholeSegmentMoveReplacementSegmentIDs:
+                wholeSegmentMoveReplacementSegmentIDs,
             createdUptime: startedAt
         )
         removeReleasedConsumers()

@@ -311,9 +311,9 @@ private final class SubtitleEditorScrubTranscriptRowDrawingView: UIView {
             enabled: showsFocusChrome && presentation.drawsSelectionChrome
         )
 
-        // Owner (07-29) 1-C — unified trailing lane, leading to trailing:
-        // marker flag, warning triangle, Del
-        // (`SubtitleEditorRowTrailingLanePolicy.order`).
+        // Fixed two-slot marker/warning cluster.  A lone icon is always drawn
+        // in the slot nearest Del; with both, the marker leads the warning.
+        // The shipping row reads this identical pure policy.
         //
         // Owner (07-29) 3: the edit-log column is gone from BOTH editor
         // surfaces — it moved into the highlight popup and its width went to
@@ -323,38 +323,36 @@ private final class SubtitleEditorScrubTranscriptRowDrawingView: UIView {
         // it. The warning slot stays reserved even without a warning so the
         // trailing lane cannot shift between a warned and an unwarned row.
         var trailingX = deleteFrame.minX - Self.trailingLaneSpacing
-        trailingX -= SubtitleEditorRowWarningPresentation.reservedWidth
-        if let warningColor = presentation.warningColor {
-            drawSymbol(
-                Self.warningImage,
-                color: warningColor,
-                in: CGRect(
-                    x: trailingX,
-                    y: (rect.height - 14) / 2,
-                    width: 14,
-                    height: 14
-                )
-            )
-        }
-        trailingX -= Self.trailingLaneSpacing
-        if let markerColor = presentation.markerColor {
+        let markerWarningSlots = SubtitleEditorMarkerWarningTrailingClusterPolicy.slots(
+            hasMarker: presentation.markerColor != nil,
+            hasWarning: presentation.warningColor != nil
+        )
+        for slot in markerWarningSlots.reversed() {
             trailingX -= SubtitleEditorRowWarningPresentation.reservedWidth
-            drawSymbol(
-                Self.markerImage,
-                color: markerColor,
-                in: CGRect(
-                    x: trailingX,
-                    y: (rect.height - 14) / 2,
-                    width: 14,
-                    height: 14
-                )
+            let symbolFrame = CGRect(
+                x: trailingX,
+                y: (rect.height - 14) / 2,
+                width: 14,
+                height: 14
             )
-            if let markerBadgeText = presentation.markerBadgeText {
-                drawMarkerCount(
-                    markerBadgeText,
-                    color: markerColor,
-                    origin: CGPoint(x: trailingX + 8, y: rect.midY - 11)
-                )
+            switch slot {
+            case .markerFlag:
+                if let markerColor = presentation.markerColor {
+                    drawSymbol(Self.markerImage, color: markerColor, in: symbolFrame)
+                    if let markerBadgeText = presentation.markerBadgeText {
+                        drawMarkerCount(
+                            markerBadgeText,
+                            color: markerColor,
+                            origin: CGPoint(x: trailingX + 8, y: rect.midY - 11)
+                        )
+                    }
+                }
+            case .warningIcon:
+                if let warningColor = presentation.warningColor {
+                    drawSymbol(Self.warningImage, color: warningColor, in: symbolFrame)
+                }
+            case .empty:
+                break
             }
             trailingX -= Self.trailingLaneSpacing
         }

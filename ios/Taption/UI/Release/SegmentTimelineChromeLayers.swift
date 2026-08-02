@@ -12,7 +12,10 @@ enum SegmentTimelineChromeStyleResolver {
         boundaryDragAdjustedSegmentIDs: Set<UUID>,
         longPressSelectedSegmentIDs: Set<UUID>,
         mergePreviewCandidateSegmentIDs: Set<UUID>,
-        palette: EditorChromePalette
+        palette: EditorChromePalette,
+        renderWidth: CGFloat = .greatestFiniteMagnitude,
+        displayScale: CGFloat = 1,
+        segmentHeight: CGFloat = 1
     ) -> SegmentTimelineChromeStyle {
         let _ = longPressSelectedSegmentIDs
         let segmentID = segment.id
@@ -72,7 +75,12 @@ enum SegmentTimelineChromeStyleResolver {
             fill: fill,
             stroke: stroke,
             lineWidth: lineWidth,
-            usesDashedStroke: isBoundaryAdjusted
+            usesDashedStroke: isBoundaryAdjusted,
+            visualLOD: SegmentTimelineSubtitleVisualLODPolicy.style(
+                renderWidth: renderWidth,
+                displayScale: displayScale,
+                segmentHeight: segmentHeight
+            )
         )
     }
 
@@ -100,49 +108,68 @@ struct SegmentTimelineChromeOverlayView: View {
     var drawsStartEdge = true
     var drawsEndEdge = true
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    @Environment(\.displayScale) private var displayScale
 
     var body: some View {
-        let style = SegmentTimelineChromeStyleResolver.resolve(
-            segment: segment,
-            activeSubtitleID: activeSubtitleID,
-            selectedSubtitleID: selectedSubtitleID,
-            editingSubtitleID: editingSubtitleID,
-            overlappingSubtitleIDs: overlappingSubtitleIDs,
-            boundaryDragAdjustedSegmentIDs: boundaryDragAdjustedSegmentIDs,
-            longPressSelectedSegmentIDs: longPressSelectedSegmentIDs,
-            mergePreviewCandidateSegmentIDs: mergePreviewCandidateSegmentIDs,
-            palette: editorInterfaceSettings.palette
-        )
-
         GeometryReader { proxy in
+            let style = SegmentTimelineChromeStyleResolver.resolve(
+                segment: segment,
+                activeSubtitleID: activeSubtitleID,
+                selectedSubtitleID: selectedSubtitleID,
+                editingSubtitleID: editingSubtitleID,
+                overlappingSubtitleIDs: overlappingSubtitleIDs,
+                boundaryDragAdjustedSegmentIDs: boundaryDragAdjustedSegmentIDs,
+                longPressSelectedSegmentIDs: longPressSelectedSegmentIDs,
+                mergePreviewCandidateSegmentIDs: mergePreviewCandidateSegmentIDs,
+                palette: editorInterfaceSettings.palette,
+                renderWidth: proxy.size.width,
+                displayScale: displayScale,
+                segmentHeight: proxy.size.height
+            )
             let inset = style.lineWidth / 2
             let minX = inset
             let maxX = max(inset, proxy.size.width - inset)
             let minY = inset
             let maxY = max(inset, proxy.size.height - inset)
-            Path { path in
-                path.move(to: CGPoint(x: minX, y: minY))
-                path.addLine(to: CGPoint(x: maxX, y: minY))
-                if drawsEndEdge {
-                    path.addLine(to: CGPoint(x: maxX, y: maxY))
-                } else {
-                    path.move(to: CGPoint(x: maxX, y: maxY))
-                }
-                path.addLine(to: CGPoint(x: minX, y: maxY))
-                if drawsStartEdge {
-                    path.addLine(to: CGPoint(x: minX, y: minY))
+            Group {
+                switch style.visualLOD.mode {
+                case .box:
+                    Path { path in
+                        path.move(to: CGPoint(x: minX, y: minY))
+                        path.addLine(to: CGPoint(x: maxX, y: minY))
+                        if drawsEndEdge {
+                            path.addLine(to: CGPoint(x: maxX, y: maxY))
+                        } else {
+                            path.move(to: CGPoint(x: maxX, y: maxY))
+                        }
+                        path.addLine(to: CGPoint(x: minX, y: maxY))
+                        if drawsStartEdge {
+                            path.addLine(to: CGPoint(x: minX, y: minY))
+                        }
+                    }
+                    .stroke(
+                        style.stroke,
+                        style: StrokeStyle(
+                            lineWidth: style.lineWidth,
+                            dash: style.usesDashedStroke
+                                ? SubtitleSegmentVisualContract.boundaryDashPattern
+                                : [],
+                            dashPhase: 0
+                        )
+                    )
+                case .line:
+                    Rectangle()
+                        .fill(style.stroke)
+                        .frame(height: style.visualLOD.lineThickness)
+                        .position(x: proxy.size.width / 2, y: proxy.size.height / 2)
+                case .filledArea:
+                    Rectangle()
+                        .stroke(
+                            style.stroke,
+                            lineWidth: max(1 / max(1, displayScale), style.lineWidth)
+                        )
                 }
             }
-            .stroke(
-                style.stroke,
-                style: StrokeStyle(
-                    lineWidth: style.lineWidth,
-                    dash: style.usesDashedStroke
-                        ? SubtitleSegmentVisualContract.boundaryDashPattern
-                        : [],
-                    dashPhase: 0
-                )
-            )
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
@@ -267,10 +294,24 @@ struct SubtitleSegmentTrackCanvasLayer: View {
             displayScale: displayScale
         )
         guard fillRect.minX <= size.width, fillRect.maxX >= 0 else { return }
-        let path = Path(fillRect)
-        let style = visualStyle(for: block.segment)
+        let style = visualStyle(
+            for: block.segment,
+            renderWidth: fillRect.width,
+            segmentHeight: fillRect.height
+        )
+        let drawRect: CGRect = style.visualLOD.mode == .line
+            ? CGRect(
+                x: fillRect.minX,
+                y: fillRect.midY - style.visualLOD.lineThickness / 2,
+                width: fillRect.width,
+                height: style.visualLOD.lineThickness
+            )
+            : fillRect
+        let path = Path(drawRect)
         let fill: Color
-        if SegmentTimelineLowZoomVisibilityPolicy.usesAggregatedSubtitleFill(
+        if style.visualLOD.mode == .line, !block.segment.isGap {
+            fill = editorInterfaceSettings.palette.inactiveSegmentStroke
+        } else if SegmentTimelineLowZoomVisibilityPolicy.usesAggregatedSubtitleFill(
             showsBoundaryArrows: showsBoundaryArrows,
             allowsTimelineEditing: allowsTimelineEditing,
             isGap: block.segment.isGap,
@@ -281,9 +322,9 @@ struct SubtitleSegmentTrackCanvasLayer: View {
             fill = style.fill
         }
         context.fill(path, with: .color(fill))
-        if !allowsTimelineEditing, !block.segment.isGap {
+        if (!allowsTimelineEditing || style.visualLOD.mode == .line), !block.segment.isGap {
             let boundaryWidth = 1 / max(1, displayScale)
-            let boundaryRect = fillRect.insetBy(
+            let boundaryRect = drawRect.insetBy(
                 dx: boundaryWidth / 2,
                 dy: boundaryWidth / 2
             )
@@ -327,7 +368,11 @@ struct SubtitleSegmentTrackCanvasLayer: View {
         context.draw(image, in: rect)
     }
 
-    private func visualStyle(for segment: SubtitleSegment) -> BlockVisualStyle {
+    private func visualStyle(
+        for segment: SubtitleSegment,
+        renderWidth: CGFloat,
+        segmentHeight: CGFloat
+    ) -> BlockVisualStyle {
         let chromeStyle = SegmentTimelineChromeStyleResolver.resolve(
             segment: segment,
             activeSubtitleID: nil,
@@ -337,12 +382,16 @@ struct SubtitleSegmentTrackCanvasLayer: View {
             boundaryDragAdjustedSegmentIDs: boundaryDragAdjustedSegmentIDs,
             longPressSelectedSegmentIDs: longPressSelectedSegmentIDs,
             mergePreviewCandidateSegmentIDs: mergePreviewCandidateSegmentIDs,
-            palette: editorInterfaceSettings.palette
+            palette: editorInterfaceSettings.palette,
+            renderWidth: renderWidth,
+            displayScale: displayScale,
+            segmentHeight: segmentHeight
         )
-        return BlockVisualStyle(fill: chromeStyle.fill)
+        return BlockVisualStyle(fill: chromeStyle.fill, visualLOD: chromeStyle.visualLOD)
     }
 
     struct BlockVisualStyle {
         let fill: Color
+        let visualLOD: SegmentTimelineSubtitleVisualLODStyle
     }
 }

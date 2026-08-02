@@ -210,6 +210,54 @@ struct SubtitleFrameTrackGestureManagerTests {
         #expect(manager.boundaryDragPreviewFrameRanges == ranges)
     }
 
+    @Test func wholeSegmentMovePublishesEveryReplacementAcrossPreviewSteps() throws {
+        let movingID = UUID()
+        let firstCrossedID = UUID()
+        let secondCrossedID = UUID()
+        let manager = SubtitleFrameTrackGestureManager()
+        let coordinator = SubtitleTimelineCommittedPresentationCoordinator()
+        let liveProbe = LivePresentationProbe()
+        coordinator.register(liveProbe)
+        manager.configureLivePresentationCoordinator(coordinator)
+        manager.activeSegmentMoveDragKey = "\(movingID.uuidString)-center"
+        manager.activeSegmentMoveVisualKind = .segmentReorder
+
+        manager.applyBoundaryPreviewFrameRanges([
+            movingID: SubtitleBoundaryFrameRange(startFrame: 300, endFrame: 400),
+            firstCrossedID: SubtitleBoundaryFrameRange(startFrame: 100, endFrame: 200)
+        ])
+        let firstStep = try #require(liveProbe.livePackets.last)
+        #expect(firstStep.wholeSegmentMoveReplacementSegmentIDs == [
+            movingID,
+            firstCrossedID
+        ])
+
+        manager.applyBoundaryPreviewFrameRanges([
+            movingID: SubtitleBoundaryFrameRange(startFrame: 400, endFrame: 500),
+            secondCrossedID: SubtitleBoundaryFrameRange(startFrame: 200, endFrame: 300)
+        ])
+        let secondStep = try #require(liveProbe.livePackets.last)
+        let expectedReplacementIDs: Set<UUID> = [
+            movingID,
+            firstCrossedID,
+            secondCrossedID
+        ]
+        #expect(
+            manager.liveWholeSegmentMoveReplacementSegmentIDs
+                == expectedReplacementIDs
+        )
+        #expect(
+            secondStep.wholeSegmentMoveReplacementSegmentIDs
+                == expectedReplacementIDs
+        )
+
+        manager.activeSegmentMoveDragKey = nil
+        manager.applyBoundaryPreviewFrameRanges([:])
+        let cancellation = try #require(liveProbe.livePackets.last)
+        #expect(manager.liveWholeSegmentMoveReplacementSegmentIDs.isEmpty)
+        #expect(cancellation.wholeSegmentMoveReplacementSegmentIDs.isEmpty)
+    }
+
     @Test func preparedMultiSelectionPreviewMatchesBaselineAcrossDenseThirtyMinuteTimeline() {
         let fps = 30.0
         let totalFrames = 54_000

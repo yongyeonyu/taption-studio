@@ -1062,6 +1062,32 @@ extension EditorCanvasView {
             .flatMap { abs($0.frame - frame) <= playheadKnobMarkerTolerance ? $0 : nil }
     }
 
+    /// Markers that can be offered by the playhead popup's move action.  The
+    /// destination is captured when the popup opens, so a playback tick cannot
+    /// retarget a card while the user is choosing it.
+    var playheadKnobMovableMarkers: [TimelineMarker] {
+        guard let frame = playheadKnobActionFrame else { return [] }
+        return timelineMarkers
+            .filter { $0.frame != frame }
+            .sorted { lhs, rhs in
+                lhs.frame == rhs.frame ? lhs.id < rhs.id : lhs.frame < rhs.frame
+            }
+    }
+
+    var playheadKnobMoveDestinationIsOccupied: Bool {
+        guard let frame = playheadKnobActionFrame else { return false }
+        return timelineMarkers.contains { $0.frame == frame }
+    }
+
+    @discardableResult
+    func moveMarkerFromPlayheadKnobPopup(_ marker: TimelineMarker) -> Bool {
+        guard let frame = playheadKnobActionFrame else { return false }
+        let result = onMoveTimelineMarker(marker.id, frame)
+        guard result == .moved else { return false }
+        playheadKnobActionFrame = nil
+        return true
+    }
+
     /// The knob has one marker action: create the marker when needed and open
     /// its chapter/memo editor. Deletion remains on the marker itself (ruler
     /// hold / subtitle-row context), so "marker" and "memo" can never diverge.

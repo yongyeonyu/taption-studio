@@ -127,3 +127,50 @@ nonisolated enum TrackpadFrameDetentPolicy {
         return detentCount
     }
 }
+
+/// Vertical detents for a held precise scrub.  Horizontal movement remains
+/// frame-exact; vertical movement only changes the published sensitivity when
+/// the finger crosses a stable detent, never once per touch sample.
+nonisolated enum TrackpadPreciseScrubRatePolicy {
+    static let rates: [CGFloat] = [0.25, 0.5, 0.7, 1]
+    /// A held detailed search opens at the slowest, square-knob rate. Moving
+    /// upward then climbs the published ladder; returning downward descends it.
+    static let initialRate: CGFloat = 0.25
+    static let verticalDetentDistance: CGFloat = 28
+
+    static func rate(forVerticalTranslation translationY: CGFloat) -> CGFloat {
+        guard translationY.isFinite else { return initialRate }
+        // `TimelineTrackpadView` supplies anchor.y - current.y, so up is
+        // positive.  Up increases through .25 → .5 → .7 → 1; down decreases
+        // the same captured gesture back toward .25.
+        let steps = Int((translationY / verticalDetentDistance).rounded(.towardZero))
+        let initialIndex = rates.firstIndex(of: initialRate) ?? 0
+        let index = max(0, min(rates.count - 1, initialIndex + steps))
+        return rates[index]
+    }
+
+    static func pointsPerFrame(base: CGFloat, rate: CGFloat) -> CGFloat {
+        let resolvedRate = max(rates.first ?? 0.25, min(1, rate))
+        return base / resolvedRate
+    }
+
+    static func label(for rate: CGFloat) -> String {
+        if rate == rate.rounded() {
+            return "x\(Int(rate))"
+        }
+        return String(format: "x%.2g", Double(rate))
+    }
+
+    static func cornerRadius(for rate: CGFloat, side: CGFloat) -> CGFloat {
+        switch rate {
+        case ..<0.375:
+            return 0
+        case ..<0.6:
+            return side * 0.18
+        case ..<0.85:
+            return side * 0.34
+        default:
+            return side / 2
+        }
+    }
+}

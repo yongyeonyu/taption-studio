@@ -64,6 +64,28 @@ nonisolated enum SubtitleWholeSegmentMoveVisualPolicy {
             .union(sharpSegmentIDs)
             .union(dimmedSegmentIDs)
     }
+
+    /// A reorder's visible replacement set must outlive an individual preview
+    /// sample. A later cursor position can return an earlier crossed segment
+    /// to its canonical geometry, but its canonical artwork must not reappear
+    /// mid-drag beneath the still-live reorder presentation.
+    static func accumulatedReplacementSegmentIDs(
+        previousSegmentIDs: Set<UUID>,
+        visualKind: SubtitleTimelineLivePresentationPacket.VisualKind,
+        previewSegmentIDs: Set<UUID>,
+        sharpSegmentIDs: Set<UUID>,
+        dimmedSegmentIDs: Set<UUID>
+    ) -> Set<UUID> {
+        guard visualKind.isWholeSegmentMove else { return [] }
+        return previousSegmentIDs.union(
+            replacementSegmentIDs(
+                visualKind: visualKind,
+                previewSegmentIDs: previewSegmentIDs,
+                sharpSegmentIDs: sharpSegmentIDs,
+                dimmedSegmentIDs: dimmedSegmentIDs
+            )
+        )
+    }
 }
 
 /// Exactly one subtitle owns the pixels and hit chrome at an attached seam.

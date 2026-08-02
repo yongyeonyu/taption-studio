@@ -408,7 +408,10 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
         }()
         let dimmedSegmentIDs = protectedDelta?.dimmedSegmentIDs ?? []
         let wholeSegmentMoveReplacementSegmentIDs =
-            SubtitleWholeSegmentMoveVisualPolicy.replacementSegmentIDs(
+            SubtitleWholeSegmentMoveVisualPolicy
+            .accumulatedReplacementSegmentIDs(
+                previousSegmentIDs:
+                    liveWholeSegmentMoveReplacementSegmentIDs,
                 visualKind: visualKind,
                 previewSegmentIDs: Set(ranges.keys),
                 sharpSegmentIDs: sharpSegmentIDs,
@@ -449,7 +452,9 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
             selectedSegmentID: selectedSegmentID,
             mergePreviewSegmentIDs: mergePreviewSegmentIDs,
             sharpSegmentIDs: sharpSegmentIDs,
-            dimmedSegmentIDs: dimmedSegmentIDs
+            dimmedSegmentIDs: dimmedSegmentIDs,
+            wholeSegmentMoveReplacementSegmentIDs:
+                wholeSegmentMoveReplacementSegmentIDs
         )
         guard rangesChanged || replacementSegmentIDsChanged else { return }
         var transaction = Transaction(animation: nil)
