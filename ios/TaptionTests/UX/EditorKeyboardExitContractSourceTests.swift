@@ -87,6 +87,8 @@ struct EditorKeyboardExitContractSourceTests {
             from: "func classifySoftwareKeyboardDismissFromResponder(",
             to: "func requestSoftwareKeyboardDismissFromResponder("
         )
+        #expect(classifierBody.contains("isAuthoritativeSubtitleTextInputFocusOwner"))
+        #expect(classifierBody.contains("software_keyboard_dismiss_classification_rejected_stale_focus_owner"))
         #expect(classifierBody.contains("guard shouldClassifyBlockedResignAsUserKeyboardDismiss else"))
         #expect(classifierBody.contains("software_keyboard_dismiss_intent_classified"))
 
@@ -111,6 +113,27 @@ struct EditorKeyboardExitContractSourceTests {
         #expect(visibleSource.contains("requestSoftwareKeyboardDismissFromResponder"))
         #expect(retentionSource.contains("requestSoftwareKeyboardDismissFromResponder"))
         #expect(retentionSource.contains("resignFirstResponderForControllerTransition"))
+    }
+
+    @Test func subtitleDoubleTapHasNoTerminalExitRoute() throws {
+        let timelineGestureSource = try sourceFile(
+            "Taption/UI/Release/SegmentTimelineBlockView+Gestures.swift"
+        )
+        let timelineBlockSource = try sourceFile(
+            "Taption/UI/Release/SegmentTimelineBlockView.swift"
+        )
+        let subtitleRowSource = try sourceFile(
+            "Taption/UI/Release/SubtitleEditorRowView.swift"
+        )
+        for source in [
+            timelineGestureSource,
+            timelineBlockSource,
+            subtitleRowSource
+        ] {
+            #expect(!source.contains("commitAndExitSubtitleEditing("))
+            #expect(!source.contains("exitEditing("))
+            #expect(!source.contains("editorMode = .normal"))
+        }
     }
 
     @Test func keyboardNotificationsNeverCreateTerminalExitIntent() throws {

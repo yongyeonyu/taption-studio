@@ -17,6 +17,30 @@ nonisolated struct SoftwareKeyboardHideIntentToken: Equatable, Sendable {
     let source: String
 }
 
+/// Concrete UIKit surface competing for the one subtitle-text responder.
+///
+/// Landscape editing replaces the inline timeline field with the video-overlay
+/// field after the keyboard changes the layout. Both fields can coexist for a
+/// few SwiftUI transactions, so navigation mode and segment ID alone cannot
+/// arbitrate responder ownership. The overlay is the authoritative landscape
+/// host; the inline field remains the fallback until that host is mounted.
+nonisolated enum SubtitleTextInputSurface: String, Equatable, Sendable {
+    case timelineBlock
+    case editModeOverlay
+    case subtitleEditor
+
+    fileprivate var focusPriority: Int {
+        switch self {
+        case .timelineBlock:
+            return 10
+        case .editModeOverlay:
+            return 20
+        case .subtitleEditor:
+            return 30
+        }
+    }
+}
+
 @MainActor
 final class EditorTextSynchronizationStore: ObservableObject {
     @Published private(set) var state: EditorSynchronizedTextState?
@@ -120,6 +144,20 @@ final class EditorTextInputNavigationController: ObservableObject {
     nonisolated static let keyboardNavigationInteractionLatchMaximumAge: TimeInterval = 1.2
 
     private weak var activeTextView: SubtitleMultilineUITextView?
+    /// The sole responder candidate allowed to acquire focus or classify a
+    /// blocked resign as the software-keyboard Hide key. This is deliberately
+    /// separate from `activeTextView`: ownership must be established before
+    /// `textViewDidBeginEditing`, while registration happens afterwards.
+    private weak var authoritativeTextInputFocusOwnerView:
+        SubtitleMultilineUITextView?
+    private(set) var authoritativeTextInputFocusOwnerID: UUID?
+    private(set) var authoritativeTextInputFocusSurface:
+        SubtitleTextInputSurface?
+    private(set) var authoritativeTextInputFocusSegmentID: UUID?
+    /// Logical edit target published synchronously by the entry/retarget path.
+    /// Stale rows for a previous segment may remain mounted, but they cannot
+    /// reclaim responder ownership after this target changes.
+    private(set) var subtitleTextInputFocusTargetID: UUID?
     private weak var keyboardRetentionTextField: KeyboardRetentionUITextField?
     private var pendingKeyboardRetentionReleaseTask: Task<Void, Never>?
     private var pendingBoundaryDragKeyboardPreservationReleaseTask: Task<Void, Never>?
@@ -346,6 +384,117 @@ final class EditorTextInputNavigationController: ObservableObject {
         )
     }
 
+    /// Claims the one subtitle responder candidate for the active edit target.
+    ///
+    /// A higher-priority surface replaces a lower-priority fallback. Two
+    /// instances of the same surface never steal focus from a live responder;
+    /// a remounted instance takes over only after the old one is no longer
+    /// focused. This makes layout-driven timeline -> overlay replacement a
+    /// deterministic handoff instead of a focus retry race.
+    @discardableResult
+    func claimSubtitleTextInputFocusOwner(
+        id: UUID,
+        textView: SubtitleMultilineUITextView,
+        surface: SubtitleTextInputSurface,
+        mode: KeyboardNavigationOverlayMode,
+        segmentID: UUID
+    ) -> Bool {
+        let _ = logKeyboardLifecycleFunction()
+        if let subtitleTextInputFocusTargetID,
+           subtitleTextInputFocusTargetID != segmentID {
+            logLifecycle(
+                phase: "text_input_focus_owner_rejected_stale_target",
+                fields: [
+                    "candidate_owner_id": .string(id.uuidString),
+                    "candidate_surface": .string(surface.rawValue),
+                    "candidate_segment_id": .string(segmentID.uuidString),
+                    "focus_target_segment_id": .string(
+                        subtitleTextInputFocusTargetID.uuidString
+                    )
+                ],
+                flush: true
+            )
+            return false
+        }
+        if authoritativeTextInputFocusOwnerID == id {
+            authoritativeTextInputFocusOwnerView = textView
+            return true
+        }
+
+        if let currentID = authoritativeTextInputFocusOwnerID,
+           let currentSurface = authoritativeTextInputFocusSurface,
+           authoritativeTextInputFocusSegmentID == segmentID {
+            let currentIsFocused =
+                authoritativeTextInputFocusOwnerView?.isFirstResponder == true
+            let currentOwnerViewIsAlive =
+                authoritativeTextInputFocusOwnerView != nil
+            let currentIsWindowAttached =
+                authoritativeTextInputFocusOwnerView?.window != nil
+            let candidateIsWindowAttached = textView.window != nil
+            let candidateOutranksCurrent =
+                surface.focusPriority > currentSurface.focusPriority
+            let sameSurfaceCanReplaceDormantOwner =
+                surface == currentSurface
+                && !currentIsFocused
+                && (
+                    !currentOwnerViewIsAlive
+                    || (!currentIsWindowAttached && candidateIsWindowAttached)
+                )
+            guard candidateOutranksCurrent || sameSurfaceCanReplaceDormantOwner else {
+                logLifecycle(
+                    phase: "text_input_focus_owner_rejected_competing_surface",
+                    fields: [
+                        "candidate_owner_id": .string(id.uuidString),
+                        "candidate_surface": .string(surface.rawValue),
+                        "candidate_segment_id": .string(segmentID.uuidString),
+                        "current_owner_id": .string(currentID.uuidString),
+                        "current_surface": .string(currentSurface.rawValue),
+                        "current_owner_focused": .bool(currentIsFocused),
+                        "current_owner_view_alive": .bool(
+                            currentOwnerViewIsAlive
+                        ),
+                        "current_owner_window_attached": .bool(
+                            currentIsWindowAttached
+                        ),
+                        "candidate_window_attached": .bool(
+                            candidateIsWindowAttached
+                        )
+                    ],
+                    flush: true
+                )
+                return false
+            }
+        }
+
+        authoritativeTextInputFocusOwnerID = id
+        authoritativeTextInputFocusOwnerView = textView
+        authoritativeTextInputFocusSurface = surface
+        authoritativeTextInputFocusSegmentID = segmentID
+        logLifecycle(
+            phase: "text_input_focus_owner_claimed",
+            fields: [
+                "focus_owner_id": .string(id.uuidString),
+                "focus_owner_surface": .string(surface.rawValue),
+                "focus_owner_mode": .string("\(mode)"),
+                "focus_owner_segment_id": .string(segmentID.uuidString)
+            ]
+        )
+        return true
+    }
+
+    func isAuthoritativeSubtitleTextInputFocusOwner(id: UUID) -> Bool {
+        authoritativeTextInputFocusOwnerID == id
+    }
+
+    func releaseSubtitleTextInputFocusOwner(id: UUID) {
+        guard authoritativeTextInputFocusOwnerID == id else { return }
+        clearSubtitleTextInputFocusOwner()
+        logLifecycle(
+            phase: "text_input_focus_owner_released",
+            fields: ["focus_owner_id": .string(id.uuidString)]
+        )
+    }
+
     @discardableResult
     func unregister(
         textView: SubtitleMultilineUITextView,
@@ -520,6 +669,8 @@ final class EditorTextInputNavigationController: ObservableObject {
         pendingDocumentEndFocusSegmentID = nil
         clearFocusAcquisitionShield()
         clearBoundaryDragKeyboardPreservation()
+        subtitleTextInputFocusTargetID = nil
+        clearSubtitleTextInputFocusOwner()
         if !preservingExplicitKeyboardHide {
             clearExplicitKeyboardHideRequest()
             disarmExplicitKeyboardHideLatch()
@@ -681,8 +832,29 @@ final class EditorTextInputNavigationController: ObservableObject {
     /// Internal focus handoffs are rejected here and therefore queue nothing.
     /// A successful classification creates a durable, one-shot intent for the
     /// callback that arrives on the next main-actor turn.
-    func classifySoftwareKeyboardDismissFromResponder(source: String) -> Bool {
+    func classifySoftwareKeyboardDismissFromResponder(
+        source: String,
+        focusOwnerID: UUID? = nil
+    ) -> Bool {
         let _ = logKeyboardLifecycleFunction()
+        if let focusOwnerID,
+           !isAuthoritativeSubtitleTextInputFocusOwner(id: focusOwnerID) {
+            logLifecycle(
+                phase: "software_keyboard_dismiss_classification_rejected_stale_focus_owner",
+                fields: [
+                    "source": .string(source),
+                    "candidate_owner_id": .string(focusOwnerID.uuidString),
+                    "authoritative_owner_id": .string(
+                        authoritativeTextInputFocusOwnerID?.uuidString ?? ""
+                    ),
+                    "authoritative_surface": .string(
+                        authoritativeTextInputFocusSurface?.rawValue ?? ""
+                    )
+                ],
+                flush: true
+            )
+            return false
+        }
         guard shouldClassifyBlockedResignAsUserKeyboardDismiss else {
             logLifecycle(
                 phase: "software_keyboard_dismiss_classification_rejected_internal_handoff",
@@ -779,6 +951,13 @@ final class EditorTextInputNavigationController: ObservableObject {
         activeTextView = nil
         activeMode = nil
         activeSegmentID = nil
+    }
+
+    private func clearSubtitleTextInputFocusOwner() {
+        authoritativeTextInputFocusOwnerView = nil
+        authoritativeTextInputFocusOwnerID = nil
+        authoritativeTextInputFocusSurface = nil
+        authoritativeTextInputFocusSegmentID = nil
     }
 
     private func shouldPreserveStateForStaleUnregister(segmentID: UUID) -> Bool {
@@ -1043,6 +1222,7 @@ final class EditorTextInputNavigationController: ObservableObject {
 
     func prepareSubtitleEditorTransfer(to segmentID: UUID, preserveKeyboard: Bool = true) {
         let _ = logKeyboardLifecycleFunction()
+        subtitleTextInputFocusTargetID = segmentID
         cancelPendingFocusAcquisitionShieldRelease()
         keyboardRetentionInputSegmentID = nil
         pendingSubtitleEditorTransferTargetID = segmentID
@@ -1080,6 +1260,7 @@ final class EditorTextInputNavigationController: ObservableObject {
             )
             return
         }
+        subtitleTextInputFocusTargetID = segmentID
         cancelPendingFocusAcquisitionShieldRelease()
         pendingSubtitleEditorTransferTargetID = nil
         keyboardRetentionInputSegmentID = nil
@@ -1108,6 +1289,7 @@ final class EditorTextInputNavigationController: ObservableObject {
             )
             return
         }
+        subtitleTextInputFocusTargetID = segmentID
         if isBoundaryDragKeyboardPreservationActive {
             markRecentKeyboardPreservingTarget(segmentID)
             activateKeyboardRetention()
@@ -1297,6 +1479,7 @@ final class EditorTextInputNavigationController: ObservableObject {
     /// but NOT the resign block, and it expires on its own clock.
     func syncNavigationTargetForEditingEntry(to segmentID: UUID, isGap: Bool) {
         let _ = logKeyboardLifecycleFunction()
+        subtitleTextInputFocusTargetID = segmentID
         pendingSubtitleEditorTransferTargetID = nil
         // B-6: the second gate where "a different row is now editing" is proven.
         // This is the exact step that stranded the shield in the field
@@ -2356,6 +2539,18 @@ final class EditorTextInputNavigationController: ObservableObject {
             "active_text_view_window_attached": .bool(activeTextViewWindowAttached),
             "visible_text_input_available": .bool(activeTextViewWindowAttached),
             "active_text_input_segment_id": .string(activeSegmentID?.uuidString ?? ""),
+            "focus_owner_id": .string(
+                authoritativeTextInputFocusOwnerID?.uuidString ?? ""
+            ),
+            "focus_owner_surface": .string(
+                authoritativeTextInputFocusSurface?.rawValue ?? ""
+            ),
+            "focus_owner_segment_id": .string(
+                authoritativeTextInputFocusSegmentID?.uuidString ?? ""
+            ),
+            "focus_target_segment_id": .string(
+                subtitleTextInputFocusTargetID?.uuidString ?? ""
+            ),
             "keyboard_retention_text_field_is_first_responder": .bool(retentionTextFieldIsFirstResponder),
             "keyboard_retention_text_field_window_attached": .bool(retentionTextFieldWindowAttached),
             "boundary_preservation_elapsed_ms": .int(

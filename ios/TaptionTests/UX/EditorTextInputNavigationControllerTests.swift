@@ -1163,6 +1163,90 @@ struct EditorTextInputNavigationControllerTests {
         #expect(receivedSources.isEmpty)
     }
 
+    /// Device log 2026-08-02 14:13 showed the inline timeline field reacquiring
+    /// first responder after the landscape overlay field had already focused.
+    /// Its later blocked resign was then misclassified as the keyboard Hide key
+    /// and terminated edit mode. The overlay must permanently outrank the stale
+    /// inline candidate for that edit target, including Hide classification.
+    @MainActor
+    @Test func landscapeOverlayOwnsFocusAndRejectsStaleTimelineHide() {
+        let controller = EditorTextInputNavigationController()
+        let segmentID = UUID()
+        let timelineOwnerID = UUID()
+        let overlayOwnerID = UUID()
+        let timelineView = SubtitleMultilineUITextView()
+        let overlayView = SubtitleMultilineUITextView()
+
+        controller.syncNavigationTargetForEditingEntry(
+            to: segmentID,
+            isGap: false
+        )
+        #expect(
+            controller.claimSubtitleTextInputFocusOwner(
+                id: timelineOwnerID,
+                textView: timelineView,
+                surface: .timelineBlock,
+                mode: .timeline,
+                segmentID: segmentID
+            )
+        )
+        #expect(
+            controller.claimSubtitleTextInputFocusOwner(
+                id: overlayOwnerID,
+                textView: overlayView,
+                surface: .editModeOverlay,
+                mode: .timeline,
+                segmentID: segmentID
+            )
+        )
+        #expect(
+            !controller.claimSubtitleTextInputFocusOwner(
+                id: timelineOwnerID,
+                textView: timelineView,
+                surface: .timelineBlock,
+                mode: .timeline,
+                segmentID: segmentID
+            )
+        )
+        #expect(
+            !controller.classifySoftwareKeyboardDismissFromResponder(
+                source: "subtitle_text_view",
+                focusOwnerID: timelineOwnerID
+            )
+        )
+        #expect(!controller.hasClassifiedResponderKeyboardHideIntent)
+        #expect(
+            controller.classifySoftwareKeyboardDismissFromResponder(
+                source: "subtitle_text_view",
+                focusOwnerID: overlayOwnerID
+            )
+        )
+        #expect(controller.hasClassifiedResponderKeyboardHideIntent)
+    }
+
+    @MainActor
+    @Test func staleSubtitleRowCannotCompeteWithCurrentEditTarget() {
+        let controller = EditorTextInputNavigationController()
+        let targetID = UUID()
+        let staleID = UUID()
+
+        controller.syncNavigationTargetForEditingEntry(
+            to: targetID,
+            isGap: false
+        )
+
+        #expect(
+            !controller.claimSubtitleTextInputFocusOwner(
+                id: UUID(),
+                textView: SubtitleMultilineUITextView(),
+                surface: .subtitleEditor,
+                mode: .subtitleEditor,
+                segmentID: staleID
+            )
+        )
+        #expect(controller.authoritativeTextInputFocusOwnerID == nil)
+    }
+
     /// Sync's contract after the swallowed-hide-press fix: it clears stale
     /// transfer state and resolves the entry through the CALLER'S FALLBACK —
     /// every production caller passes one rooted in selectedSubtitleID /

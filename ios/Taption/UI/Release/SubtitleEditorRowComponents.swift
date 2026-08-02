@@ -137,6 +137,7 @@ extension SubtitleEditorRowView {
                             keyboardNavigationController: keyboardNavigationController,
                             keyboardNavigationMode: .subtitleEditor,
                             keyboardNavigationSegmentID: segment.id,
+                            textInputSurface: .subtitleEditor,
                             editEntryCorrelationID: PencilEditEntryDiagnostics
                                 .correlationID(for: segment.id),
                             onTextChanged: { newValue in

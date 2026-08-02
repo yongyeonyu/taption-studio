@@ -274,7 +274,7 @@ struct TimelineSegmentSurfaceHostTests {
         #expect(host.frameRangeForTesting(segmentID: c) ==
             SubtitleBoundaryFrameRange(startFrame: 100, endFrame: 200))
         #expect(
-            host.livePreviewNodeCountForTesting(kind: .segmentReorder) == 1
+            host.livePreviewNodeCountForTesting(kind: .segmentReorder) == 2
         )
         let movingPreviewStyle = try #require(
             host.livePreviewStyleForTesting(segmentID: b)
@@ -283,7 +283,13 @@ struct TimelineSegmentSurfaceHostTests {
             host.livePreviewStyleForTesting(segmentID: c)
         )
         #expect(movingPreviewStyle.kind == .segmentReorder)
-        #expect(crossedPreviewStyle.kind == .none)
+        #expect(crossedPreviewStyle.kind == .segmentReorder)
+        #expect(crossedPreviewStyle.dashPattern == movingPreviewStyle.dashPattern)
+        #expect(crossedPreviewStyle.shadowOpacity == movingPreviewStyle.shadowOpacity)
+        #expect(
+            crossedPreviewStyle.hasPinnedShadowPath
+                == movingPreviewStyle.hasPinnedShadowPath
+        )
         let liveAStyle = try #require(
             host.bodyTextOpacityForTesting(segmentID: a)
         )
@@ -297,7 +303,7 @@ struct TimelineSegmentSurfaceHostTests {
         #expect(liveBStyle.bodyOutline == 0)
         #expect(liveCStyle.bodyOutline == 0)
         #expect(host.usesExclusiveReorderPresentationForTesting(segmentID: b))
-        #expect(!host.usesExclusiveReorderPresentationForTesting(segmentID: c))
+        #expect(host.usesExclusiveReorderPresentationForTesting(segmentID: c))
         #expect(!host.sourceGhostIsVisibleForTesting)
 
         _ = coordinator.publishLive(phase: .cancelled, frameRanges: [:])

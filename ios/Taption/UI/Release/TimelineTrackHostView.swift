@@ -6214,13 +6214,14 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                     && livePreviewVisualKind == .segmentReorder
                 let isLiveMoveSegment =
                     isAffectedReorderSegment
-                    && segment.id == effectiveSelectedSegmentID
                 let presentedLiveVisualKind:
                     SubtitleTimelineLivePresentationPacket.VisualKind
                 if isAffectedReorderSegment {
-                    presentedLiveVisualKind = isLiveMoveSegment
-                        ? .segmentReorder
-                        : .none
+                    // Every range changed by reorder is a live replacement,
+                    // not a canonical blue neighbour. The moving item and all
+                    // crossed items therefore share the black/white/red style
+                    // while they settle into their preview slots.
+                    presentedLiveVisualKind = .segmentReorder
                 } else if livePreviewSegmentIndices.contains(index) {
                     presentedLiveVisualKind = livePreviewVisualKind
                 } else {

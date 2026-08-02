@@ -44,6 +44,7 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
     @ObservedObject private var textSynchronizationStore: EditorTextSynchronizationStore
     var keyboardNavigationMode: KeyboardNavigationOverlayMode?
     var keyboardNavigationSegmentID: UUID?
+    var textInputSurface: SubtitleTextInputSurface
     /// Correlates the physical pencil contact and logical edit entry with this
     /// concrete UIKit responder. It is diagnostics-only and never participates
     /// in focus admission or responder ownership.
@@ -82,6 +83,7 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
         keyboardNavigationController: EditorTextInputNavigationController,
         keyboardNavigationMode: KeyboardNavigationOverlayMode? = nil,
         keyboardNavigationSegmentID: UUID? = nil,
+        textInputSurface: SubtitleTextInputSurface = .subtitleEditor,
         editEntryCorrelationID: UUID? = nil,
         onTextChanged: @escaping (String) -> Void = { _ in },
         onReturnWithoutShift: @escaping () -> Void = {},
@@ -108,6 +110,7 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
         )
         self.keyboardNavigationMode = keyboardNavigationMode
         self.keyboardNavigationSegmentID = keyboardNavigationSegmentID
+        self.textInputSurface = textInputSurface
         self.editEntryCorrelationID = editEntryCorrelationID
         self.onTextChanged = onTextChanged
         self.onReturnWithoutShift = onReturnWithoutShift
@@ -235,7 +238,9 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
                 && uiView.isFirstResponder
                 && keyboardNavigationController
                     .classifySoftwareKeyboardDismissFromResponder(
-                        source: "subtitle_text_view"
+                        source: "subtitle_text_view",
+                        focusOwnerID:
+                            context.coordinator.diagnosticTextInputID
                     )
         }
         uiView.shouldBlockResignFirstResponder = {
@@ -379,6 +384,9 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
                 segmentID: segmentID
             )
         }
+        controller.releaseSubtitleTextInputFocusOwner(
+            id: coordinator.diagnosticTextInputID
+        )
     }
 
     final class Coordinator: NSObject, UITextViewDelegate {
@@ -455,6 +463,19 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
                     phase: "focus_request_rejected_disallowed_acquisition",
                     textView: textView,
                     fields: ["request_stage": .string("request_focus")],
+                    flush: true
+                )
+                return
+            }
+            guard claimFocusOwnership(for: textView) else {
+                logTextFocusEvent(
+                    phase: "focus_request_rejected_competing_surface",
+                    textView: textView,
+                    fields: [
+                        "text_input_surface": .string(
+                            parent.textInputSurface.rawValue
+                        )
+                    ],
                     flush: true
                 )
                 return
@@ -606,6 +627,23 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
                     )
                     return
                 }
+                guard self.claimFocusOwnership(for: textView) else {
+                    self.logTextFocusEvent(
+                        phase: "focus_retry_cancelled_competing_surface",
+                        textView: textView,
+                        fields: [
+                            "focus_attempt_sequence": .int(
+                                self.focusAttemptSequence
+                            ),
+                            "focus_retry_attempt": .int(attemptNumber),
+                            "text_input_surface": .string(
+                                self.parent.textInputSurface.rawValue
+                            )
+                        ],
+                        flush: true
+                    )
+                    return
+                }
                 guard !self.shouldSuppressFocusForExplicitKeyboardHide() else {
                     self.parent.isFocused = false
                     self.logTextFocusEvent(
@@ -690,6 +728,23 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
             )
         }
 
+        private func claimFocusOwnership(
+            for textView: SubtitleMultilineUITextView
+        ) -> Bool {
+            guard let mode = parent.keyboardNavigationMode,
+                  let segmentID = parent.keyboardNavigationSegmentID else {
+                return true
+            }
+            return parent.keyboardNavigationController
+                .claimSubtitleTextInputFocusOwner(
+                    id: diagnosticTextInputID,
+                    textView: textView,
+                    surface: parent.textInputSurface,
+                    mode: mode,
+                    segmentID: segmentID
+                )
+        }
+
         func logTextFocusEvent(
             phase: String,
             textView: UITextView,
@@ -711,6 +766,7 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
                     parent.editEntryCorrelationID?.uuidString ?? ""
                 ),
                 "keyboard_navigation_mode": .string(parent.keyboardNavigationMode.map { "\($0)" } ?? ""),
+                "text_input_surface": .string(parent.textInputSurface.rawValue),
                 "is_window_attached": .bool(textView.window != nil),
                 "is_first_responder": .bool(textView.isFirstResponder),
                 "is_parent_focused": .bool(parent.isFocused),
@@ -736,6 +792,16 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
             if let textView = textView as? SubtitleMultilineUITextView,
                let keyboardNavigationMode = parent.keyboardNavigationMode,
                let keyboardNavigationSegmentID = parent.keyboardNavigationSegmentID {
+                guard claimFocusOwnership(for: textView) else {
+                    parent.isFocused = false
+                    _ = textView.resignFirstResponderForFocusStateUpdate()
+                    logTextFocusEvent(
+                        phase: "did_begin_rejected_competing_surface",
+                        textView: textView,
+                        flush: true
+                    )
+                    return
+                }
                 parent.keyboardNavigationController.register(
                     textView: textView,
                     mode: keyboardNavigationMode,
@@ -866,6 +932,19 @@ struct SubtitleMultilineTextInputView: UIViewRepresentable {
         func textViewShouldBeginEditing(_ textView: UITextView) -> Bool {
             let _ = logKeyboardLifecycleFunction()
             guard let subtitleTextView = textView as? SubtitleMultilineUITextView else {
+                return false
+            }
+            guard claimFocusOwnership(for: subtitleTextView) else {
+                logTextFocusEvent(
+                    phase: "should_begin_rejected_competing_surface",
+                    textView: subtitleTextView,
+                    fields: [
+                        "text_input_surface": .string(
+                            parent.textInputSurface.rawValue
+                        )
+                    ],
+                    flush: true
+                )
                 return false
             }
             let decision = focusAdmissionDecision(for: subtitleTextView)

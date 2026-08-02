@@ -84,11 +84,12 @@ The visual stack is fixed from back to front:
 
 Independent Reorder hides the canonical pixels for the moving subtitle and
 every crossed subtitle whose frame range changes. It then shows exactly one
-`100%`-opaque lifted moving item with a black fill, white current subtitle text
-and one solid red outline. The old text, old-position body, secondary body
-outline and extended boundary guide lines are absent. Every crossed subtitle
-moves to its new slot in the same input callback. Cancelling removes the live
-item and restores the complete canonical A/B/C order in that callback; release
+`100%`-opaque live replacement per changed subtitle. The moving item and every
+crossed item use the same black fill, white current subtitle text and solid red
+outline. Old text, old-position bodies, secondary body outlines and extended
+boundary guide lines are absent. Every crossed subtitle moves to its new slot
+in the same input callback. Cancelling removes the live replacements and
+restores the complete canonical A/B/C order in that callback; release
 publishes the final delta, commits once and exposes the committed order before
 the release callback returns. Boundary operations may show the original
 boundary at `30%` opacity or as a red dashed guide. Diamonds and active arrows
@@ -256,9 +257,9 @@ Prove on the current representative project that:
 - attached seams draw once, detached seams remain independent, and the selected
   subtitle's two diamonds stay topmost and active through every live delta in
   normal and edit mode;
-- reorder previews hide every affected canonical body/text, show one
-  black/white/red lifted current item and shift every crossed item into its new
-  slot without old text, a source ghost or an overwrite seam;
+- reorder previews hide every affected canonical body/text, show each changed
+  item with the same black/white/red live style and shift every crossed item
+  into its new slot without old text, a source ghost or an overwrite seam;
 - reorder cancellation restores the complete canonical order in the same
   callback, and release exposes the committed order before returning while the
   retained live path stays within the `4.167 ms` budget;

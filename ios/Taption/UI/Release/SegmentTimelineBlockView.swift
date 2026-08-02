@@ -653,6 +653,7 @@ struct SegmentTimelineBlockView: View, Equatable {
                         keyboardNavigationController: keyboardNavigationController,
                         keyboardNavigationMode: .timeline,
                         keyboardNavigationSegmentID: segment.id,
+                        textInputSurface: .timelineBlock,
                         editEntryCorrelationID: PencilEditEntryDiagnostics
                             .correlationID(for: segment.id),
                         onTextChanged: { newValue in
