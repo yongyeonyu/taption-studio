@@ -12,7 +12,7 @@ set -euo pipefail
 #   Documents/TaptionTests/Runs/<run_id>/run.json manifest (files[].md5 etc.)
 #
 # This script pulls index.jsonl plus the selected run director(ies) via
-# `xcrun devicectl`, using the same appDataContainer / com.taption.app domain
+# `xcrun devicectl`, using the same appDataContainer / com.taption.studio domain
 # idiom as run_beta_device_test.sh, then verifies integrity (recompute each
 # manifest md5, KPD-149) and runs the zero-execution gate (a 0-assertion run is
 # never a PASS) via taption_tests_run_store.py.
@@ -46,7 +46,7 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 RUN_STORE_PY="$ROOT_DIR/Scripts/taption_tests_run_store.py"
 
-BUNDLE_ID="${BUNDLE_ID:-com.taption.app}"
+BUNDLE_ID="${BUNDLE_ID:-com.taption.studio}"
 DOMAIN_TYPE="appDataContainer"
 REMOTE_ROOT="Documents/TaptionTests"
 INDEX_FILENAME="index.jsonl"

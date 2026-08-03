@@ -57,7 +57,7 @@ def load_plist(path: Path) -> dict[str, Any]:
 def release_app_targeted_device_families(project_text: str) -> list[str]:
     values: list[str] = []
     for chunk in project_text.split("isa = XCBuildConfiguration;"):
-        if "PRODUCT_BUNDLE_IDENTIFIER = com.taption.app;" not in chunk:
+        if "PRODUCT_BUNDLE_IDENTIFIER = com.taption.studio;" not in chunk:
             continue
         if not re.search(r"\bname\s*=\s*Release\s*;", chunk):
             continue

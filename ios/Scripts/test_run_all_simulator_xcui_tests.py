@@ -48,7 +48,7 @@ class RunAllSimulatorXCUITestsContractTests(unittest.TestCase):
     def test_privacy_preflight_grants_only_named_services(self) -> None:
         self.assertIn("for service in photos microphone", self.source)
         self.assertIn(
-            'simctl privacy "$simulator_udid" grant "$service" com.taption.app',
+            'simctl privacy "$simulator_udid" grant "$service" com.taption.studio',
             self.source,
         )
         self.assertNotIn("privacy booted grant all", self.source)
@@ -150,10 +150,10 @@ class RunAllSimulatorXCUITestsContractTests(unittest.TestCase):
                 f"{derived_data}/Build/Products/Debug-iphonesimulator/Taption.app"
             )
             photos_index = commands.index(
-                "xcrun simctl privacy FIXTURE-UDID grant photos com.taption.app"
+                "xcrun simctl privacy FIXTURE-UDID grant photos com.taption.studio"
             )
             microphone_index = commands.index(
-                "xcrun simctl privacy FIXTURE-UDID grant microphone com.taption.app"
+                "xcrun simctl privacy FIXTURE-UDID grant microphone com.taption.studio"
             )
             test_index = next(
                 index

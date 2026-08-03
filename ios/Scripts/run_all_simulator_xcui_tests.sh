@@ -120,7 +120,7 @@ pregrant_simulator_privacy() {
   xcrun simctl bootstatus "$simulator_udid" -b
   xcrun simctl install "$simulator_udid" "$app_path"
   for service in photos microphone; do
-    xcrun simctl privacy "$simulator_udid" grant "$service" com.taption.app
+    xcrun simctl privacy "$simulator_udid" grant "$service" com.taption.studio
   done
 }
 

@@ -24,13 +24,13 @@ SCRIPT = Path(__file__).with_name("analyze_beta_device_test.py")
 MINIMAL_COMPLETED_RECORD = {"event": "beta_device_test_completed", "status": "ok"}
 
 CONSOLE_SESSION_MARKERS_ONLY = (
-    "Launched application with com.taption.app bundle identifier.\n"
+    "Launched application with com.taption.studio bundle identifier.\n"
     "Waiting for the application to terminate...\n"
     "App terminated due to signal 15.\n"
 )
 
 CONSOLE_SESSION_WITH_TWO_WARNINGS = (
-    "Launched application with com.taption.app bundle identifier.\n"
+    "Launched application with com.taption.studio bundle identifier.\n"
     "Waiting for the application to terminate...\n"
     "2026-07-29 19:37:29.417 Taption[851:63624] Modifying state during view "
     "update, this will cause undefined behavior.\n"

@@ -3,22 +3,22 @@ import UIKit
 
 extension Notification.Name {
     static let taptionHardwareKeyboardActivity = Notification.Name(
-        "com.taption.app.hardware-keyboard-activity"
+        "com.taption.studio.hardware-keyboard-activity"
     )
     static let taptionSubtitleSliceShortcutRequested = Notification.Name(
-        "com.taption.app.subtitle-slice-shortcut-requested"
+        "com.taption.studio.subtitle-slice-shortcut-requested"
     )
     static let taptionAdvanceSubtitleEditingRequested = Notification.Name(
-        "com.taption.app.advance-subtitle-editing-requested"
+        "com.taption.studio.advance-subtitle-editing-requested"
     )
     static let taptionSubtitleUndoRequested = Notification.Name(
-        "com.taption.app.subtitle-undo-requested"
+        "com.taption.studio.subtitle-undo-requested"
     )
     static let taptionSubtitleRedoRequested = Notification.Name(
-        "com.taption.app.subtitle-redo-requested"
+        "com.taption.studio.subtitle-redo-requested"
     )
     static let taptionNLEClipKeyboardCommandRequested = Notification.Name(
-        "com.taption.app.nle-clip-keyboard-command-requested"
+        "com.taption.studio.nle-clip-keyboard-command-requested"
     )
 }
 

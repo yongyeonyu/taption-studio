@@ -44,7 +44,7 @@ class DeviceSurfaceReleaseScopeAuditTests(unittest.TestCase):
                 ABCD /* Release */ = {{
                     isa = XCBuildConfiguration;
                     buildSettings = {{
-                        PRODUCT_BUNDLE_IDENTIFIER = com.taption.app;
+                        PRODUCT_BUNDLE_IDENTIFIER = com.taption.studio;
                         TARGETED_DEVICE_FAMILY = {project_device_family};
                     }};
                     name = Release;

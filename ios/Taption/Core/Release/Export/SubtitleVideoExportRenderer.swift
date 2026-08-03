@@ -195,7 +195,7 @@ nonisolated final class ExportAvatarImageCache: @unchecked Sendable {
 
 enum SubtitleVideoExportRenderer {
     private nonisolated static let logger = Logger(
-        subsystem: "com.taption.app",
+        subsystem: "com.taption.studio",
         category: "SubtitleVideoExportRenderer"
     )
 

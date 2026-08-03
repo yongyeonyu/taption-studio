@@ -244,7 +244,7 @@ struct AutomationLoggerTests {
         let baseDirectory = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
         let containerURL = baseDirectory
-            .appendingPathComponent("iCloud.com.taption.app", isDirectory: true)
+            .appendingPathComponent("iCloud.com.taption.studio", isDirectory: true)
         let packageURL = baseDirectory
             .appendingPathComponent("TaptionLogs-20260617-010203.txt")
         try FileManager.default.createDirectory(

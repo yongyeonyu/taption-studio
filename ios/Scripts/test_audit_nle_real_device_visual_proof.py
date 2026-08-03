@@ -61,7 +61,7 @@ class NLERealDeviceVisualProofAuditTests(unittest.TestCase):
         termination_ref = self.write_ref(
             root,
             "ios/Reports/Logs/visual-device-terminate-status.txt",
-            "reason=after_test\npid=123\nbundle_id=com.taption.app\nstatus=terminated\n",
+            "reason=after_test\npid=123\nbundle_id=com.taption.studio\nstatus=terminated\n",
         )
         scenarios = {}
         for scenario_id in REQUIRED_SCENARIOS:

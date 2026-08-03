@@ -2,7 +2,7 @@ import Foundation
 
 enum AppStoreSubmissionMetadata {
     static let displayName = "taption editor"
-    static let bundleIdentifier = "com.taption.app"
+    static let bundleIdentifier = "com.taption.studio"
     static let sku = "taption-ios-001"
     static let publicReleaseDeviceFamily = "iPad and iPhone"
     static let publicReleaseOrientation = "Landscape and portrait integrated edit mode"

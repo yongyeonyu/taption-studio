@@ -129,7 +129,7 @@ prepare_simulator_destination() {
 
   xcrun simctl boot "$udid" >/dev/null 2>&1 || true
   xcrun simctl bootstatus "$udid" -b >/dev/null 2>&1 || true
-  xcrun simctl terminate "$udid" com.taption.app >/dev/null 2>&1 || true
+  xcrun simctl terminate "$udid" com.taption.studio >/dev/null 2>&1 || true
   sleep "$settle_seconds"
 }
 

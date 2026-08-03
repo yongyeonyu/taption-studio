@@ -5,7 +5,7 @@ import MediaPlayer
 import UIKit
 import os
 
-let videoPlayerPanelLogger = Logger(subsystem: "com.taption.app", category: "VideoPlayerPanel")
+let videoPlayerPanelLogger = Logger(subsystem: "com.taption.studio", category: "VideoPlayerPanel")
 
 nonisolated enum VideoPlayerPanelHorizontalAlignment: Equatable, Sendable {
     case leading

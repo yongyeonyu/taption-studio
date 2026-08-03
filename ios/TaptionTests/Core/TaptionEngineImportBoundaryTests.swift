@@ -94,6 +94,48 @@ struct TaptionEngineImportBoundaryTests {
         #expect(playbackBridge.contains("PlaybackRefreshRatePolicy.observerFPS"))
     }
 
+    @Test func localCoreEnginePackageOwnsFrameIndexBudgetAndCacheKernels() throws {
+        let packageSources = [
+            "Sources/TaptionCoreEngine/Frame/FrameTimeQuantizer.swift",
+            "Sources/TaptionCoreEngine/Frame/TimelineIntervalIndex.swift",
+            "Sources/TaptionCoreEngine/Performance/InteractionFrameBudgetPolicy.swift",
+            "Sources/TaptionCoreEngine/Performance/AdaptiveCacheByteAllocationPolicy.swift"
+        ]
+        for relativePath in packageSources {
+            let source = try String(
+                contentsOf: Self.coreEnginePackageRootURL.appendingPathComponent(relativePath),
+                encoding: .utf8
+            )
+            for token in Self.forbiddenImportTokens + [
+                "import AVFoundation",
+                "import CoreMedia",
+                "import Taption"
+            ] {
+                #expect(!source.contains(token), "Package kernel imports forbidden dependency: \(relativePath): \(token)")
+            }
+        }
+
+        let frameAdapter = try Self.sourceFile(
+            "Taption/Core/Engine/Frame/FrameTimeQuantizer.swift"
+        )
+        let intervalAdapter = try Self.sourceFile(
+            "Taption/Core/Engine/Frame/TimelineIntervalIndex.swift"
+        )
+        let budgetAdapter = try Self.sourceFile(
+            "Taption/Core/Engine/Policy/InteractionFrameBudgetPolicy.swift"
+        )
+        let cacheAdapter = try Self.sourceFile(
+            "Taption/Core/Engine/Policy/AdaptiveCacheByteAllocationPolicy.swift"
+        )
+
+        #expect(frameAdapter.contains("TaptionCoreEngine.FrameTimeQuantizer.rate"))
+        #expect(frameAdapter.contains("TaptionCoreEngine.FrameTimeQuantizer.frame"))
+        #expect(intervalAdapter.contains("TaptionCoreEngine.TimelineIntervalIndex"))
+        #expect(budgetAdapter.contains("TaptionCoreEngine.InteractionFrameBudgetPolicy"))
+        #expect(cacheAdapter.contains("TaptionCoreEngine.AdaptiveCacheByteAllocationPolicy"))
+        #expect(cacheAdapter.contains("AdaptiveResourceGovernor.shared.currentBudget"))
+    }
+
     @Test func engineFolderIsTheOnlyDeclarationSiteForItsAnchorTypes() throws {
         let anchors: [String: [String]] = [
             "Frame": [

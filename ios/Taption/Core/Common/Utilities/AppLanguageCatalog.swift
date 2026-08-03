@@ -2,7 +2,7 @@ import Foundation
 import OSLog
 
 private let appLanguageCatalogLogger = Logger(
-    subsystem: "com.taption.app",
+    subsystem: "com.taption.studio",
     category: "AppLanguageCatalog"
 )
 

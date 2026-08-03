@@ -48,5 +48,21 @@ struct TaptionCoreEnginePublicAPIContractTests {
                 displayFPS: 120
             ) == 60
         )
+
+        let rate = FrameTimeQuantizer.rate(for: 29.97)
+        #expect(rate.signature == "30000/1001")
+        #expect(FrameTimeQuantizer.frame(for: 1, rate: rate) == 30)
+
+        let intervals = TimelineIntervalIndex([
+            (id: "subtitle", start: 10, end: 20)
+        ])
+        #expect(intervals.first(containing: 15)?.id == "subtitle")
+        #expect(InteractionFrameBudgetPolicy.budgetHz(displayFPS: 120) == 240)
+        #expect(
+            AdaptiveCacheByteAllocationPolicy.byteLimit(
+                for: .waveformPeaks,
+                totalBudgetBytes: 10_000
+            ) == 1_500
+        )
     }
 }

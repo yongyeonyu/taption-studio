@@ -23,7 +23,7 @@ struct TaptionTemporaryWorkspaceUsage: Equatable, Sendable {
 
 enum TaptionManagedCacheWorkspace {
     nonisolated static let betaDeviceTestFolderName = "TaptionBetaDeviceTest"
-    nonisolated static let applicationCacheFolderName = "com.taption.app"
+    nonisolated static let applicationCacheFolderName = "com.taption.studio"
     nonisolated static let e5rtCacheFolderName = "com.apple.e5rt.e5bundlecache"
     nonisolated static let encodedMediaCacheFolderName = "TaptionEncodedMedia"
     nonisolated static let previewProxyCacheFolderName = "TaptionPreviewProxies"

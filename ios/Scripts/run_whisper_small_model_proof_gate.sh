@@ -6,7 +6,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 IOS_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 REPO_ROOT="$(cd "$IOS_ROOT/.." && pwd)"
 
-BUNDLE_ID="${BUNDLE_ID:-com.taption.app}"
+BUNDLE_ID="${BUNDLE_ID:-com.taption.studio}"
 DEVICE_ID="${DEVICE_ID:-4CEC6BE9-E528-52A1-AB94-654A6CDA7E5E}"
 PROXY_PATH="${PROXY_PATH:-/tmp/taption-heydealer-first60s.mp4}"
 PROXY_FILENAME="${PROXY_FILENAME:-taption-heydealer-first60s.mp4}"

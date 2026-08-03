@@ -1,8 +1,9 @@
 # TaptionCoreEngine public API contract
 
 `TaptionCoreEngine` is the UI-free Swift Package boundary for deterministic
-waveform and playback policy calculations. It must not import UIKit, SwiftUI,
-AppKit, AVFoundation, CoreMedia, or the application target.
+frame, interval, interaction-budget, cache-allocation, waveform and playback
+policy calculations. It must not import UIKit, SwiftUI, AppKit, AVFoundation,
+CoreMedia, or the application target.
 
 ## Contract version
 
@@ -24,11 +25,20 @@ performance improvements do not require a version bump.
 - `WaveformPeakPersistenceCapPolicy`: persisted-peak byte and cap policy.
 - `PlaybackRefreshRatePolicy`: display cadence normalization and observer rate
   policy.
+- `FrameRoundingMode`, `FrameTimeRate`, `FrameTimeQuantizer`: exact rational
+  frame-rate and Foundation-time conversion. CoreMedia conversion remains in
+  the app adapter.
+- `TimelineIntervalIndex`: immutable frame-domain overlap and point queries.
+- `InteractionFrameBudgetPolicy`: synchronous work, presentation and stall
+  budget calculations.
+- `AdaptiveCacheConsumer`, `AdaptiveCacheCategory`,
+  `AdaptiveCacheByteAllocationPolicy`: deterministic cache-byte partition and
+  retained-LOD selection. The live resource governor remains in the app.
 
-Callers should use these types directly and keep media extraction, caching,
-logging, display rendering, AVPlayer, CoreMedia and feature-store ownership in
-the app adapters. The app adapters are source-compatible migration seams, not
-additional package API declarations.
+Callers should use these types directly and keep media extraction, cache
+storage, live resource reads, logging, display rendering, AVPlayer, CoreMedia
+and feature-store ownership in the app adapters. The app adapters are
+source-compatible migration seams, not additional package API declarations.
 
 ## Compatibility rules
 

@@ -78,7 +78,7 @@ record_lane() {
 
   xcrun devicectl device process terminate \
     --device "$DEVICE_ID" \
-    com.taption.app >/dev/null 2>&1 || true
+    com.taption.studio >/dev/null 2>&1 || true
   sleep 1
 
   DEVICE_ID="$DEVICE_ID" \

@@ -13,7 +13,7 @@
 #   LANE A (real-touch) run_connected_ipad_taption_ui_tests.py --lane real-touch
 #                       (finger/drag XCUITests: playback, cut-boundary, project
 #                       open, scrub, keyboard, multitouch, ...).
-# then, unless KEEP_RUNNER=1, UNINSTALL the com.taption.appUITests xctrunner so
+# then, unless KEEP_RUNNER=1, UNINSTALL the com.taption.studioUITests xctrunner so
 # the iPad's steady state shows only "Taption Tests" (the consolidation ask —
 # the runner is required by iOS *during* a real-touch run, never after).
 #
@@ -35,8 +35,8 @@
 #   REQUEST_FROM_APP    1 = pull the in-app selection saved from the Taption Tests
 #                       tiles (Documents/TaptionTests/real-touch-requested.json)
 #                       and run exactly those. TESTS overrides this.
-#   APP_BUNDLE_ID       app hosting the console        (default com.taption.app)
-#   RUNNER_BUNDLE_ID    xctrunner to remove after      (default com.taption.appUITests)
+#   APP_BUNDLE_ID       app hosting the console        (default com.taption.studio)
+#   RUNNER_BUNDLE_ID    xctrunner to remove after      (default com.taption.studioUITests)
 #   CONSOLE_AUTORUN     autorun selector               (default all)
 #   CONSOLE_TIMEOUT     max seconds to wait for autorun (default 1800)
 #   CONSOLE_POLL_SECS   poll interval                  (default 20)
@@ -54,8 +54,8 @@ TS="$(date -u +%Y%m%dT%H%M%SZ)"
 RUN_ID="${RUN_ID:-${TS}-all-taption-tests}"
 REPORT_ROOT="${REPORT_ROOT:-$ROOT_DIR/Reports/AllTaptionTests/$RUN_ID}"
 LANES="${LANES:-both}"
-APP_BUNDLE_ID="${APP_BUNDLE_ID:-com.taption.app}"
-RUNNER_BUNDLE_ID="${RUNNER_BUNDLE_ID:-com.taption.appUITests}"
+APP_BUNDLE_ID="${APP_BUNDLE_ID:-com.taption.studio}"
+RUNNER_BUNDLE_ID="${RUNNER_BUNDLE_ID:-com.taption.studioUITests}"
 CONSOLE_AUTORUN="${CONSOLE_AUTORUN:-all}"
 CONSOLE_TIMEOUT="${CONSOLE_TIMEOUT:-1800}"
 CONSOLE_POLL_SECS="${CONSOLE_POLL_SECS:-20}"

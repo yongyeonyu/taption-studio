@@ -13,7 +13,7 @@ nonisolated struct WaveformCacheDescriptor: Equatable, Sendable {
 
 nonisolated struct WaveformTimelineCoverageDiagnostics: Equatable, Sendable {
     private static let logger = Logger(
-        subsystem: "com.taption.app",
+        subsystem: "com.taption.studio",
         category: "WaveformCoverage"
     )
 

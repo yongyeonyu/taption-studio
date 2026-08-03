@@ -4,10 +4,10 @@
 <dict>
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
 	<array>
-		<string>com.taption.app.combined-analysis.*</string>
+		<string>com.taption.studio.combined-analysis.*</string>
 	</array>
 	<key>CFBundleDisplayName</key>
-	<string>taption</string>
+	<string>Taption Studio</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -34,12 +34,12 @@
 	<string>taption uses Apple Speech to turn selected audio into editable subtitle text.</string>
 	<key>NSUbiquitousContainers</key>
 	<dict>
-		<key>iCloud.com.taption.app</key>
+		<key>iCloud.com.taption.studio</key>
 		<dict>
 			<key>NSUbiquitousContainerIsDocumentScopePublic</key>
 			<true/>
 			<key>NSUbiquitousContainerName</key>
-			<string>Taption</string>
+			<string>Taption Studio</string>
 			<key>NSUbiquitousContainerSupportedFolderLevels</key>
 			<string>Any</string>
 		</dict>

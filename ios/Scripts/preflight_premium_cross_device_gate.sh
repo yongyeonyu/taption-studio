@@ -4,7 +4,7 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT_DIR"
 
-EXPECTED_BUNDLE_ID="${EXPECTED_BUNDLE_ID:-com.taption.app}"
+EXPECTED_BUNDLE_ID="${EXPECTED_BUNDLE_ID:-com.taption.studio}"
 EXPECTED_PRODUCT_ID="${EXPECTED_PRODUCT_ID:-com.soseolgayumossi.easycaption.removeads}"
 RUNBOOK="Reports/ReleaseGates/premium_cross_device_purchase_restore_2026-06-02.md"
 COLLECTOR="Scripts/collect_device_automation_log.sh"

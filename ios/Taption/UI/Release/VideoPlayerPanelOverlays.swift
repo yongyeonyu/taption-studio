@@ -8,7 +8,7 @@ nonisolated enum EditorCanvasRootCoordinateSpace {
 
 extension Notification.Name {
     static let taptionDismissVideoCanvasControls = Notification.Name(
-        "com.taption.app.dismiss-video-canvas-controls"
+        "com.taption.studio.dismiss-video-canvas-controls"
     )
 }
 

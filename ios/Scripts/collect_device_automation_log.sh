@@ -2,7 +2,7 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-BUNDLE_ID="${BUNDLE_ID:-com.taption.app}"
+BUNDLE_ID="${BUNDLE_ID:-com.taption.studio}"
 OUTPUT_DIR="${OUTPUT_DIR:-$ROOT_DIR/Reports/Automation}"
 REMOTE_AUTOMATION_DIR="${REMOTE_AUTOMATION_DIR:-tmp/TaptionTemporaryWorkspace/Diagnostics/Automation}"
 REMOTE_LOG_PATH="${REMOTE_LOG_PATH:-$REMOTE_AUTOMATION_DIR/latest.jsonl}"

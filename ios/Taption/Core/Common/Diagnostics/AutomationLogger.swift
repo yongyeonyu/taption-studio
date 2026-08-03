@@ -2,7 +2,7 @@ import Foundation
 import OSLog
 
 nonisolated private let automationLoggerDiagnostics = Logger(
-    subsystem: "com.taption.app",
+    subsystem: "com.taption.studio",
     category: "AutomationLogger"
 )
 
@@ -89,7 +89,7 @@ nonisolated final class AutomationLogger: @unchecked Sendable {
     private let outputURL: URL
     private let clock: () -> Date
     private let writeQueue = DispatchQueue(
-        label: "com.taption.app.automation-log-writer",
+        label: "com.taption.studio.automation-log-writer",
         qos: .utility
     )
     private let encoder: JSONEncoder

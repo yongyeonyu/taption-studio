@@ -16,5 +16,14 @@ func verifyTaptionCoreEngineBinaryConsumer() {
     _ = WaveformPeaks.displayDownsample(result.waveform, maxPoints: 1)
     _ = WaveformPeakPersistenceCapPolicy.persistedPeakBytes(peakCount: 2)
     _ = PlaybackRefreshRatePolicy.observerFPS(forSourceFPS: 29.97, displayFPS: 120)
+    let rate = FrameTimeQuantizer.rate(for: 29.97)
+    _ = FrameTimeQuantizer.frame(for: 1, rate: rate)
+    let intervals = TimelineIntervalIndex([(id: 1, start: 0, end: 10)])
+    _ = intervals.first(containing: 5)
+    _ = InteractionFrameBudgetPolicy.budgetMilliseconds(displayFPS: 120)
+    _ = AdaptiveCacheByteAllocationPolicy.byteLimit(
+        for: .waveformPeaks,
+        totalBudgetBytes: 10_000
+    )
     _ = TaptionCoreEngineVersion.contractTag
 }

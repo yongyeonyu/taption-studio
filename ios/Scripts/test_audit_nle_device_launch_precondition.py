@@ -51,7 +51,7 @@ class NLEDeviceLaunchPreconditionAuditTests(unittest.TestCase):
         )
         install_log = log_dir / "device-install.log"
         install_log.write_text(
-            "App installed:\n• bundleID: com.taption.app\n",
+            "App installed:\n• bundleID: com.taption.studio\n",
             encoding="utf-8",
         )
         launch_log = log_dir / "device-launch.log"
@@ -65,7 +65,7 @@ class NLEDeviceLaunchPreconditionAuditTests(unittest.TestCase):
             self.write_logs(
                 root,
                 git_sha,
-                "Launched application with com.taption.app bundle identifier.\n",
+                "Launched application with com.taption.studio bundle identifier.\n",
             )
 
             result = self.run_script(root, "--require-launched")
@@ -83,7 +83,7 @@ class NLEDeviceLaunchPreconditionAuditTests(unittest.TestCase):
             self.write_logs(
                 root,
                 git_sha,
-                "Unable to launch com.taption.app because the device was not, or could not be, unlocked.\n",
+                "Unable to launch com.taption.studio because the device was not, or could not be, unlocked.\n",
             )
 
             result = self.run_script(root, "--require-launched")
@@ -102,7 +102,7 @@ class NLEDeviceLaunchPreconditionAuditTests(unittest.TestCase):
             self.write_logs(
                 root,
                 "stale-sha",
-                "Launched application with com.taption.app bundle identifier.\n",
+                "Launched application with com.taption.studio bundle identifier.\n",
             )
 
             result = self.run_script(root, "--require-launched")
@@ -134,7 +134,7 @@ class NLEDeviceLaunchPreconditionAuditTests(unittest.TestCase):
             self.write_logs(
                 root,
                 git_sha,
-                "Unable to launch com.taption.app because the device was not, or could not be, unlocked.\n",
+                "Unable to launch com.taption.studio because the device was not, or could not be, unlocked.\n",
             )
             noisy_log = root / "ios/Reports/Logs/nle-c63-device-launch-precondition-tests.log"
             noisy_log.write_text("test transcript that mentions device-launch but is not devicectl output\n", encoding="utf-8")

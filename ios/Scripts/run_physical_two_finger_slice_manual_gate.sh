@@ -2,7 +2,7 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-BUNDLE_ID="${BUNDLE_ID:-com.taption.app}"
+BUNDLE_ID="${BUNDLE_ID:-com.taption.studio}"
 LOG_DIR="$ROOT_DIR/Reports/Logs"
 MEDIA_PATH="${MEDIA_PATH:-$ROOT_DIR/Reports/Fixtures/no_audio_fallback_8s.mp4}"
 MEDIA_FILENAME="${MEDIA_FILENAME:-$(basename "$MEDIA_PATH")}"

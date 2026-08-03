@@ -1,12 +1,6 @@
 import Foundation
 
-/// Deterministic partition of the governor's one live in-memory cache budget.
-///
-/// Each concrete owner receives a disjoint share, so applying the same budget
-/// to several caches cannot accidentally multiply the app-wide cap. Active
-/// frame surfaces are not caches: owners may keep the object currently being
-/// presented, but every inactive/warm entry must fit its assigned share.
-nonisolated enum AdaptiveCacheConsumer: CaseIterable, Sendable {
+public enum AdaptiveCacheConsumer: CaseIterable, Sendable {
     case timelineFrameTicks
     case timelineSecondMarks
     case textLayout
@@ -21,7 +15,7 @@ nonisolated enum AdaptiveCacheConsumer: CaseIterable, Sendable {
     case rasterTextPages
     case metalWaveform
 
-    var category: AdaptiveCacheCategory {
+    public var category: AdaptiveCacheCategory {
         switch self {
         case .timelineFrameTicks, .timelineSecondMarks:
             return .timeline
@@ -39,8 +33,7 @@ nonisolated enum AdaptiveCacheConsumer: CaseIterable, Sendable {
         }
     }
 
-    /// Basis points of the single app-wide cache budget. These add to 10,000.
-    var basisPoints: Int {
+    public var basisPoints: Int {
         switch self {
         case .timelineFrameTicks: return 600
         case .timelineSecondMarks: return 400
@@ -59,7 +52,7 @@ nonisolated enum AdaptiveCacheConsumer: CaseIterable, Sendable {
     }
 }
 
-nonisolated enum AdaptiveCacheCategory: CaseIterable, Sendable {
+public enum AdaptiveCacheCategory: CaseIterable, Sendable {
     case timeline
     case text
     case waveform
@@ -68,10 +61,12 @@ nonisolated enum AdaptiveCacheCategory: CaseIterable, Sendable {
     case metal
 }
 
-nonisolated enum AdaptiveCacheByteAllocationPolicy {
-    static let totalBasisPoints = 10_000
+/// Pure byte apportionment and LOD-retention policy. The live device governor
+/// remains in the app adapter and supplies only the current total budget.
+public enum AdaptiveCacheByteAllocationPolicy {
+    public static let totalBasisPoints = 10_000
 
-    static func byteLimit(
+    public static func byteLimit(
         for consumer: AdaptiveCacheConsumer,
         totalBudgetBytes: Int
     ) -> Int {
@@ -81,7 +76,7 @@ nonisolated enum AdaptiveCacheByteAllocationPolicy {
         )
     }
 
-    static func byteLimit(
+    public static func byteLimit(
         for category: AdaptiveCacheCategory,
         totalBudgetBytes: Int
     ) -> Int {
@@ -94,18 +89,7 @@ nonisolated enum AdaptiveCacheByteAllocationPolicy {
         )
     }
 
-    static func currentByteLimit(for consumer: AdaptiveCacheConsumer) -> Int {
-        byteLimit(
-            for: consumer,
-            totalBudgetBytes: AdaptiveResourceGovernor.shared.currentBudget
-                .cacheBudgetBytes
-        )
-    }
-
-    /// Selects LOD entries under a hard byte cap. Later indices are the
-    /// cheapest/coarsest waveform levels and are admitted first; the returned
-    /// indices retain source order so render-plan indices stay exact.
-    static func retainedLODIndices(
+    public static func retainedLODIndices(
         byteCounts: [Int],
         byteLimit: Int
     ) -> [Int] {
@@ -129,8 +113,6 @@ nonisolated enum AdaptiveCacheByteAllocationPolicy {
     ) -> Int {
         let total = max(0, totalBudgetBytes)
         let points = min(totalBasisPoints, max(0, basisPoints))
-        // Quotient/remainder form avoids overflowing Int for large device
-        // memory samples while preserving deterministic floor rounding.
         return (total / totalBasisPoints) * points
             + ((total % totalBasisPoints) * points) / totalBasisPoints
     }

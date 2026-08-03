@@ -5,7 +5,7 @@
 
   Deliberately minimal:
     * NO iCloud / ubiquity containers — the main app's
-      iCloud.com.taption.app entitlements are intentionally dropped. The run
+      iCloud.com.taption.studio entitlements are intentionally dropped. The run
       store writes to the app's own Documents container, so no iCloud is needed
       and adding it would only invite provisioning + sync failures.
     * NO com.apple.security.application-groups — the run store writes to THIS

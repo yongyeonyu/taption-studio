@@ -70,7 +70,7 @@ class PrintCommandsRunIdTests(unittest.TestCase):
             "--reports-dir", "/work/Reports/TaptionTests",
         )
         self.assertEqual(plan["device_id"], "DEV123")
-        self.assertEqual(plan["bundle_id"], "com.taption.app")
+        self.assertEqual(plan["bundle_id"], "com.taption.studio")
         self.assertEqual(plan["domain_type"], "appDataContainer")
         self.assertEqual(plan["select"], "one")
         self.assertEqual(plan["run_ids"], ["20260711T045500Z"])
@@ -97,7 +97,7 @@ class PrintCommandsRunIdTests(unittest.TestCase):
                 "xcrun", "devicectl", "device", "copy", "from",
                 "--device", "DEV9",
                 "--domain-type", "appDataContainer",
-                "--domain-identifier", "com.taption.app",
+                "--domain-identifier", "com.taption.studio",
                 "--source", "Documents/TaptionTests/Runs/R1",
                 "--destination", "/r/.R1.partial",
             ],

@@ -16,7 +16,7 @@ nonisolated enum TimelineDragPerformanceTrace {
     }
 
     private static let signpostLog = OSLog(
-        subsystem: "com.taption.app",
+        subsystem: "com.taption.studio",
         category: "TimelineDragPerformance"
     )
     private static let sampleStride = 16

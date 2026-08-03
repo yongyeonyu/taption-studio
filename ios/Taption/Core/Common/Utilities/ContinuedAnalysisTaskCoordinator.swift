@@ -47,8 +47,8 @@ nonisolated enum ContinuedAnalysisComponent: String, CaseIterable, Hashable, Sen
 @MainActor
 final class ContinuedAnalysisTaskCoordinator {
     static let shared = ContinuedAnalysisTaskCoordinator()
-    static let permittedIdentifier = "com.taption.app.combined-analysis.*"
-    private static let submittedIdentifierPrefix = "com.taption.app.combined-analysis"
+    static let permittedIdentifier = "com.taption.studio.combined-analysis.*"
+    private static let submittedIdentifierPrefix = "com.taption.studio.combined-analysis"
 
     private var sessionIdentifier: String?
     private var pendingComponents: Set<ContinuedAnalysisComponent> = []

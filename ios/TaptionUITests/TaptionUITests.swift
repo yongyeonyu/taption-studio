@@ -7801,7 +7801,7 @@ final class TaptionUITests: XCTestCase {
 
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         let hiddenWindowsPill = springboard.descendants(matching: .any)
-            .matching(identifier: "hidden-windows-pill:com.taption.app")
+            .matching(identifier: "hidden-windows-pill:com.taption.studio")
             .firstMatch
         let hiddenWindowsRemoved = XCTNSPredicateExpectation(
             predicate: NSPredicate(format: "exists == false"),
@@ -7809,7 +7809,7 @@ final class TaptionUITests: XCTestCase {
         )
         XCTAssertEqual(XCTWaiter.wait(for: [hiddenWindowsRemoved], timeout: 8), .completed)
         let appSwitcherCards = springboard.descendants(matching: .any).matching(
-            NSPredicate(format: "identifier BEGINSWITH %@", "card:com.taption.app:sceneID:")
+            NSPredicate(format: "identifier BEGINSWITH %@", "card:com.taption.studio:sceneID:")
         )
         XCTAssertEqual(appSwitcherCards.count, 1, "App switcher must retain exactly one Taption card")
 

@@ -10,7 +10,7 @@ import subprocess
 from typing import Any
 
 
-DEFAULT_BUNDLE_ID = "com.taption.app"
+DEFAULT_BUNDLE_ID = "com.taption.studio"
 
 
 def read_text(path: Path | None) -> str:
@@ -148,7 +148,7 @@ def audit(
     if install_log_path is None or not install_log_path.exists():
         missing.append("device install log is missing")
     elif not install_succeeded:
-        missing.append("device install log does not prove App installed for com.taption.app")
+        missing.append("device install log does not prove App installed for com.taption.studio")
     if launch_log_path is None or not launch_log_path.exists():
         missing.append("device launch log is missing")
     elif not launch_succeeded:

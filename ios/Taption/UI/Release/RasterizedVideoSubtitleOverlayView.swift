@@ -125,7 +125,7 @@ struct VideoPlayerStyledSubtitleFallbackView: View {
 /// identity changes, not on every display frame.
 struct RasterizedVideoSubtitleOverlayView: View {
     private static let logger = Logger(
-        subsystem: "com.taption.app",
+        subsystem: "com.taption.studio",
         category: "VideoPlayerSubtitleOverlay"
     )
 

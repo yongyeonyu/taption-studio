@@ -62,7 +62,7 @@ class ReleaseBinarySizeObservationsTests(unittest.TestCase):
             plistlib.dump(
                 {
                     "CFBundleExecutable": "Taption",
-                    "CFBundleIdentifier": "com.taption.app",
+                    "CFBundleIdentifier": "com.taption.studio",
                     "CFBundleShortVersionString": "01.00.17",
                     "CFBundleVersion": "73",
                 },

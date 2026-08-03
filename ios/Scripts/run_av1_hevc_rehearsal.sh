@@ -77,7 +77,7 @@ prepare_simulator() {
 
   xcrun simctl boot "$SIMULATOR_ID" >/dev/null 2>&1 || true
   xcrun simctl bootstatus "$SIMULATOR_ID" -b >/dev/null 2>&1 || true
-  xcrun simctl terminate "$SIMULATOR_ID" com.taption.app >/dev/null 2>&1 || true
+  xcrun simctl terminate "$SIMULATOR_ID" com.taption.studio >/dev/null 2>&1 || true
   sleep "$settle_seconds"
 }
 

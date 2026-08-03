@@ -4,7 +4,7 @@ import SwiftUI
 
 #if DEBUG
 private let appUILocalizationLogger = Logger(
-    subsystem: "com.taption.app",
+    subsystem: "com.taption.studio",
     category: "AppUILocalization"
 )
 #endif
@@ -52,7 +52,7 @@ struct AppUILocalization: Equatable, Sendable {
         }
         #endif
         var bundles = [Bundle.main]
-        if let appBundle = Bundle(identifier: "com.taption.app") {
+        if let appBundle = Bundle(identifier: "com.taption.studio") {
             bundles.append(appBundle)
         }
         bundles += Bundle.allBundles

@@ -6,7 +6,7 @@ struct AppStoreProductPageCopyTests {
     @Test func submissionMetadataMatchesCurrentReleaseDecisions() async throws {
         #expect(AppStoreSubmissionMetadata.displayName == "taption editor")
         #expect(AppStoreSubmissionMetadata.displayName == AppStoreProductPageCopy.appName)
-        #expect(AppStoreSubmissionMetadata.bundleIdentifier == "com.taption.app")
+        #expect(AppStoreSubmissionMetadata.bundleIdentifier == "com.taption.studio")
         #expect(AppStoreSubmissionMetadata.sku == "taption-ios-001")
         #expect(AppStoreSubmissionMetadata.publicReleaseDeviceFamily == "iPad and iPhone")
         #expect(AppStoreSubmissionMetadata.publicReleaseOrientation == "Landscape and portrait integrated edit mode")

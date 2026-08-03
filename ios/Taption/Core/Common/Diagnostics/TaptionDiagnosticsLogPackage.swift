@@ -231,7 +231,7 @@ enum TaptionDiagnosticsLogPackageBuilder {
 }
 
 enum TaptionDiagnosticsLogICloudExporter {
-    static let containerIdentifier = "iCloud.com.taption.app"
+    static let containerIdentifier = "iCloud.com.taption.studio"
     static let folderName = "TaptionLogs"
 
     struct ExportResult: Equatable {

@@ -2,7 +2,7 @@ import Foundation
 import OSLog
 
 private let interactionDiagnosticsLogger = Logger(
-    subsystem: "com.taption.app",
+    subsystem: "com.taption.studio",
     category: "InteractionDiagnostics"
 )
 
@@ -16,7 +16,7 @@ final class InteractionDiagnosticsLogger: @unchecked Sendable {
     private let outputURL: URL
     private let clock: () -> Date
     private let lock = NSLock()
-    private let writeQueue = DispatchQueue(label: "com.taption.app.interaction-diagnostics-writer")
+    private let writeQueue = DispatchQueue(label: "com.taption.studio.interaction-diagnostics-writer")
     private let encoder: JSONEncoder
     private var pendingRecords: [AutomationLogRecord] = []
     private var hotPathLastSampleUptimeByKey: [String: TimeInterval] = [:]

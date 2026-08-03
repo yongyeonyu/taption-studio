@@ -99,7 +99,7 @@ class AppStoreConnectAccountProbeAuditTests(unittest.TestCase):
             json.dumps({
                 "probe_mode": "read_only",
                 "apple_id": "6776651515",
-                "bundle_id": "com.taption.app",
+                "bundle_id": "com.taption.studio",
                 "version": version,
                 "build": build,
                 "delivery_uuid": delivery_uuid,

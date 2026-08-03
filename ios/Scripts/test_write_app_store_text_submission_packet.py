@@ -117,7 +117,7 @@ class AppStoreTextSubmissionPacketWriterTests(unittest.TestCase):
         self.assertEqual(packet["target_source"], "xcode_project")
         self.assertFalse(packet["account_probe_matches_target"])
         self.assertIsNone(packet["delivery_uuid"])
-        self.assertEqual(packet["bundle_id"], "com.taption.app")
+        self.assertEqual(packet["bundle_id"], "com.taption.studio")
         self.assertEqual(
             packet["metadata"]["marketing_url"],
             "https://yongyeonyu.github.io/taption-support/",
