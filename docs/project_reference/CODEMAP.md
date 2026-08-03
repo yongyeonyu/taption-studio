@@ -37,7 +37,7 @@ No file under either engine root may import UIKit, SwiftUI or AppKit.
 | Shuttle/playhead knob | `TrackpadShuttle*.swift`, `PlayheadKnobShapePolicy.swift`, `TimelinePlayheadKnobModeStore.swift` | shuttle, audio-policy and knob-shape tests |
 | Subtitle-video export | `Core/Release/Export/`, `ContentViewModel+Export*.swift` | export renderer/encoding tests |
 | Codec route | `Core/Release/Media/*Transcod*.swift`, `Core/Codecs/`, `Packages/TaptionDav1d/`, `Packages/TaptionWebMCodecs/` | codec registration and route audits |
-| Auto Caption | `Core/Release/Speech/`, `ContentViewModel+*Recognition.swift`, `+Whisper*.swift` | speech runtime/model tests |
+| Auto Caption | `Core/Release/Speech/`, `Packages/TaptionSpeechPolicy/`, `ContentViewModel+*Recognition.swift`, `+Whisper*.swift` | speech runtime/model tests and `TaptionSpeechPolicyTests` |
 | Speaker recognition | `SpeakerDiarization*.swift`, `ContentViewModel+SpeakerDiarization.swift` | `SpeakerDiarizationTests` |
 | Monetization/Help | `Core/Common/Monetization/`, `Components/Help/`, `Language/screens/help.json` | paid-release and Help tests |
 | Diagnostics/device harness | `InteractionDiagnosticsLogger.swift`, `ios/Taption/test/`, `ios/Scripts/run_*device*` | script unit tests and dry runs |
@@ -111,6 +111,9 @@ measurement contract. The app-wide publication order is defined in
 
 ## Speech and AI
 
+- UI-free recording-quality policy:
+  `Packages/TaptionSpeechPolicy/`; app adapter:
+  `Core/Release/Speech/VoiceInputRecordingQualityPolicy.swift`
 - Apple Speech plan/runtime:
   `AppleSpeechAutoCaptionPlan.swift`,
   `AppleSpeechTranscriberRecognitionRuntime.swift`
