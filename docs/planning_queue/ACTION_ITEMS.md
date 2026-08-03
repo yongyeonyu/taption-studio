@@ -333,6 +333,32 @@ kept in the physical closure and P1 sections below.
 
 ## P1 — planned development, source maintenance and release gates
 
+### Theme-specific chrome contrast and waveform identity — PLANNED
+
+- Give the annotated editor chrome its own semantic palette roles instead of
+  reusing the current blue/cyan/white treatment: subtitle-editor selection
+  stripe, selected-row trailing close control, editor scroll thumb, ruler
+  labels and major ticks, timeline-overview marks, and the pencil/edit control.
+  Apply the role separation to every supported accent theme and to both iPad
+  and iPhone layouts without changing hit targets, selection, scrolling,
+  editing or accessibility behavior.
+- Assign every accent theme a visibly distinct waveform color through one
+  theme-owned waveform role shared by idle, playback, drag, pinch, retained
+  GPU and fallback surfaces. This owner decision supersedes the completed
+  single-blue waveform appearance, but not its high-resolution and
+  state-invariant rendering contract.
+- Pure white is forbidden in white-theme surfaces and foregrounds. Build the
+  white variants from an ordered warm-white ramp with enough separation to
+  distinguish adjacent panels without excessive brightness. Dark-theme
+  foregrounds that currently read as pure white must use a very lightly gray
+  off-white while preserving readable contrast.
+- Resolve icon foregrounds from the actual control background, not a generic
+  white token. In every white or split-theme polarity, the pencil and all
+  other annotated icons must remain visible and meet the existing contrast
+  contract; white-on-warm-white or white-on-light-accent states are forbidden.
+  Keep semantic warning, destructive, marker, selection and playback meanings
+  intact and avoid hard-coded per-view color exceptions.
+
 ### Opt-in speech-detail timeline visualization — PLANNED
 
 Use this item as the development prompt for the next owner-authorized feature
