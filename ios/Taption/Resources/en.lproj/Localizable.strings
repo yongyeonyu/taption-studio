@@ -1094,10 +1094,10 @@
 "Right" = "Right";
 "derived_taptiondiagnosticslogpackage_250_2ad22204" = "iCloud Drive is unavailable. Check iCloud Drive is enabled for Taption on this iPad.";
 "iCloud Drive is unavailable. Check iCloud Drive is enabled for Taption on this iPad." = "iCloud Drive is unavailable. Check iCloud Drive is enabled for Taption on this iPad.";
-"diagnosticsLogICloudExportedTemplate" = "Log uploaded to iCloud Drive/TaptionLogs: {filename}";
-"Log uploaded to iCloud Drive/TaptionLogs: {filename}" = "Log uploaded to iCloud Drive/TaptionLogs: {filename}";
-"diagnosticsLogPackageCompletedTitle" = "Log Uploaded";
-"Log Uploaded" = "Log Uploaded";
+"diagnosticsLogICloudExportedTemplate" = "Log queued for iCloud Drive/Taption Studio/TaptionLogs: {filename}";
+"Log queued for iCloud Drive/Taption Studio/TaptionLogs: {filename}" = "Log queued for iCloud Drive/Taption Studio/TaptionLogs: {filename}";
+"diagnosticsLogPackageCompletedTitle" = "Log Queued";
+"Log Queued" = "Log Queued";
 "diagnosticsLogPackageFailedTemplate" = "Log export failed: {reason}";
 "Log export failed: {reason}" = "Log export failed: {reason}";
 "diagnosticsLogPackageFailedTitle" = "Log Export Failed";

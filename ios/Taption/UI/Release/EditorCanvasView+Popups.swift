@@ -1136,23 +1136,26 @@ extension EditorCanvasView {
     }
 
     func prepareDiagnosticsLogPackageForSharing() {
-        do {
-            let logPackageURL = try onPrepareDiagnosticsLogPackage()
-            diagnosticsLogExportSuccessMessage = AppUIStrings.diagnosticsLogICloudExportedMessage(
-                filename: logPackageURL.lastPathComponent
-            )
-            isDiagnosticsLogExportSuccessPresented = true
-        } catch {
-            let reason = error.localizedDescription
-            diagnosticsLogExportErrorMessage = AppUIStrings.diagnosticsLogPackageFailed(reason)
-            isDiagnosticsLogExportErrorPresented = true
-            AutomationLogger.shared.log(
-                "diagnostics_log_package_failed",
-                fields: [
-                    "reason": .string(reason),
-                    "status": .string("failed")
-                ]
-            )
+        Task { @MainActor in
+            do {
+                let logPackageURL = try await onPrepareDiagnosticsLogPackage()
+                // Keep only data in state. Localize the message at the view
+                // boundary so a runtime language change cannot leave a stale
+                // English success string in the alert.
+                diagnosticsLogExportSuccessMessage = logPackageURL.lastPathComponent
+                isDiagnosticsLogExportSuccessPresented = true
+            } catch {
+                let reason = error.localizedDescription
+                diagnosticsLogExportErrorMessage = AppUIStrings.diagnosticsLogPackageFailed(reason)
+                isDiagnosticsLogExportErrorPresented = true
+                AutomationLogger.shared.log(
+                    "diagnostics_log_package_failed",
+                    fields: [
+                        "reason": .string(reason),
+                        "status": .string("failed")
+                    ]
+                )
+            }
         }
     }
 

@@ -230,14 +230,36 @@ enum TaptionDiagnosticsLogPackageBuilder {
     }
 }
 
-enum TaptionDiagnosticsLogICloudExporter {
+nonisolated enum TaptionDiagnosticsLogICloudExporter {
     static let containerIdentifier = "iCloud.com.taption.studio"
     static let folderName = "TaptionLogs"
 
-    struct ExportResult: Equatable {
+    typealias UbiquityTransfer = @Sendable (
+        _ sourceURL: URL,
+        _ destinationURL: URL
+    ) throws -> Void
+
+    struct ExportResult: Equatable, Sendable {
         let packageURL: URL
         let destinationURL: URL
         let folderURL: URL
+    }
+
+    enum UploadState: String, Equatable, Sendable {
+        case queued
+        case uploading
+        case uploaded
+        case failed
+        case notUbiquitous = "not_ubiquitous"
+        case statusUnavailable = "status_unavailable"
+    }
+
+    struct UploadStatus: Equatable, Sendable {
+        let state: UploadState
+        let isUbiquitousItem: Bool
+        let isUploading: Bool
+        let isUploaded: Bool
+        let errorDescription: String?
     }
 
     enum ExportError: LocalizedError {
@@ -254,7 +276,9 @@ enum TaptionDiagnosticsLogICloudExporter {
     static func export(
         packageURL: URL,
         fileManager: FileManager = .default,
-        ubiquityContainerURL: URL? = nil
+        ubiquityContainerURL: URL? = nil,
+        stagingDirectoryURL: URL? = nil,
+        transferItem: UbiquityTransfer? = nil
     ) throws -> ExportResult {
         let containerURL: URL
         if let ubiquityContainerURL {
@@ -275,16 +299,134 @@ enum TaptionDiagnosticsLogICloudExporter {
             withIntermediateDirectories: true
         )
 
-        let destinationURL = folderURL
-            .appendingPathComponent(packageURL.lastPathComponent, isDirectory: false)
-        if fileManager.fileExists(atPath: destinationURL.path) {
-            try fileManager.removeItem(at: destinationURL)
+        let destinationURL = availableDestinationURL(
+            for: packageURL,
+            in: folderURL,
+            fileManager: fileManager
+        )
+
+        // `copyItem` into the ubiquity container only proves a local container
+        // write. It does not request the document's ubiquitous transition and
+        // the previous UI therefore reported "uploaded" even when no file ever
+        // reached iCloud Drive. Keep the generated package intact, move a
+        // staging copy with `setUbiquitous`, and report completion separately
+        // from the later network upload state.
+        let resolvedStagingDirectoryURL = stagingDirectoryURL
+            ?? fileManager.temporaryDirectory
+                .appendingPathComponent("TaptionDiagnosticsUpload", isDirectory: true)
+        try fileManager.createDirectory(
+            at: resolvedStagingDirectoryURL,
+            withIntermediateDirectories: true
+        )
+        let stagingURL = resolvedStagingDirectoryURL
+            .appendingPathComponent(
+                ".icloud-upload-\(UUID().uuidString)-\(packageURL.lastPathComponent)",
+                isDirectory: false
+            )
+        try fileManager.copyItem(at: packageURL, to: stagingURL)
+        defer {
+            if fileManager.fileExists(atPath: stagingURL.path) {
+                try? fileManager.removeItem(at: stagingURL)
+            }
         }
-        try fileManager.copyItem(at: packageURL, to: destinationURL)
+        if let transferItem {
+            try transferItem(stagingURL, destinationURL)
+        } else {
+            try fileManager.setUbiquitous(
+                true,
+                itemAt: stagingURL,
+                destinationURL: destinationURL
+            )
+        }
         return ExportResult(
             packageURL: packageURL,
             destinationURL: destinationURL,
             folderURL: folderURL
         )
+    }
+
+    /// An export must never delete an earlier remote log before the new
+    /// ubiquitous transfer succeeds. Package names have one-second precision,
+    /// so a quick retry can legitimately collide; keep both with a stable
+    /// numeric suffix instead.
+    private static func availableDestinationURL(
+        for packageURL: URL,
+        in folderURL: URL,
+        fileManager: FileManager
+    ) -> URL {
+        let preferredURL = folderURL.appendingPathComponent(
+            packageURL.lastPathComponent,
+            isDirectory: false
+        )
+        guard fileManager.fileExists(atPath: preferredURL.path) else {
+            return preferredURL
+        }
+
+        let originalFilename = packageURL.lastPathComponent
+        let completeExtension: String
+        if originalFilename.hasSuffix(".txt.gz") {
+            completeExtension = ".txt.gz"
+        } else if packageURL.pathExtension.isEmpty {
+            completeExtension = ""
+        } else {
+            completeExtension = ".\(packageURL.pathExtension)"
+        }
+        let stem = String(originalFilename.dropLast(completeExtension.count))
+        var suffix = 2
+        while true {
+            let filename = "\(stem)-\(suffix)\(completeExtension)"
+            let candidate = folderURL.appendingPathComponent(
+                filename,
+                isDirectory: false
+            )
+            if !fileManager.fileExists(atPath: candidate.path) {
+                return candidate
+            }
+            suffix += 1
+        }
+    }
+
+    static func uploadStatus(at destinationURL: URL) -> UploadStatus {
+        do {
+            let values = try destinationURL.resourceValues(
+                forKeys: [
+                    .isUbiquitousItemKey,
+                    .ubiquitousItemIsUploadingKey,
+                    .ubiquitousItemIsUploadedKey,
+                    .ubiquitousItemUploadingErrorKey
+                ]
+            )
+            let isUbiquitousItem = values.isUbiquitousItem ?? false
+            let isUploading = values.ubiquitousItemIsUploading ?? false
+            let isUploaded = values.ubiquitousItemIsUploaded ?? false
+            let uploadingError = values.ubiquitousItemUploadingError
+            let state: UploadState
+            if uploadingError != nil {
+                state = .failed
+            } else if isUploaded {
+                state = .uploaded
+            } else if isUploading {
+                state = .uploading
+            } else if isUbiquitousItem {
+                state = .queued
+            } else {
+                state = .notUbiquitous
+            }
+            return UploadStatus(
+                state: state,
+                isUbiquitousItem: isUbiquitousItem,
+                isUploading: isUploading,
+                isUploaded: isUploaded,
+                errorDescription: uploadingError?.localizedDescription
+            )
+        } catch {
+            return UploadStatus(
+                state: .statusUnavailable,
+                isUbiquitousItem: false,
+                isUploading: false,
+                isUploaded: false,
+                errorDescription: error.localizedDescription
+            )
+        }
     }
 }

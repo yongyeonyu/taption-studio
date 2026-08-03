@@ -95,6 +95,7 @@ final class SubtitleEditorViewportWindowCache: ObservableObject {
     func resolve(
         subtitlesRevision: Int,
         subtitles: [SubtitleSegment],
+        projectionKey: SubtitleEditorSpeakerFilterProjectionKey = .all,
         settings: EditorInterfaceSettings,
         maxLineCount: Int,
         layoutWidth: CGFloat,
@@ -129,6 +130,7 @@ final class SubtitleEditorViewportWindowCache: ObservableObject {
         let signature = SubtitleEditorViewportIndexInvalidationPolicy.Signature(
             subtitlesRevision: subtitlesRevision,
             subtitleCount: subtitles.count,
+            projectionKey: projectionKey,
             displayScale: displayScale,
             metrics: buildMetrics
         )

@@ -676,6 +676,11 @@ nonisolated enum SubtitleEditorViewportIndexInvalidationPolicy {
     nonisolated struct Signature: Equatable, Sendable {
         let subtitlesRevision: Int
         let subtitleCount: Int
+        /// Presentation-only speaker/search projection. Two projections can
+        /// contain the same number of rows while referring to different IDs;
+        /// the viewport index must never reuse the first projection for the
+        /// second one.
+        let projectionKey: SubtitleEditorSpeakerFilterProjectionKey
         let displayScale: CGFloat
         let metrics: SubtitleEditorViewportIndexBuildMetrics
     }

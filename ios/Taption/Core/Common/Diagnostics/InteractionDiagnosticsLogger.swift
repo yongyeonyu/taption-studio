@@ -14,11 +14,18 @@ final class InteractionDiagnosticsLogger: @unchecked Sendable {
     static let hotPathMinimumSampleInterval: TimeInterval = 0.1
 
     private let outputURL: URL
-    private let clock: () -> Date
+    private let clock: @Sendable () -> Date
+    private let timestampString: @Sendable (Date) -> String
     private let lock = NSLock()
     private let writeQueue = DispatchQueue(label: "com.taption.studio.interaction-diagnostics-writer")
     private let encoder: JSONEncoder
-    private var pendingRecords: [AutomationLogRecord] = []
+    private struct PendingRecord: Sendable {
+        let event: String
+        let timestamp: Date
+        let fields: [String: AutomationLogValue]
+    }
+
+    private var pendingRecords: [PendingRecord] = []
     private var hotPathLastSampleUptimeByKey: [String: TimeInterval] = [:]
     private var lastFlushDate: Date
     private var nextSequence = 0
@@ -28,10 +35,21 @@ final class InteractionDiagnosticsLogger: @unchecked Sendable {
     private static let retainedTailBytes = 4_000_000
     private static let rotationCheckByteInterval = 262_144
     private var bytesWrittenSinceRotationCheck = 0
+    /// Writer-owned retry prefix. A failed batch stays ahead of every later
+    /// batch, preserving log_sequence order without putting file I/O back on
+    /// the input callback.
+    private var retryRecords: [PendingRecord] = []
 
-    init(outputURL: URL, clock: @escaping () -> Date = Date.init) {
+    init(
+        outputURL: URL,
+        clock: @escaping @Sendable () -> Date = Date.init,
+        timestampString: @escaping @Sendable (Date) -> String = {
+            AutomationLogger.timestampString(from: $0)
+        }
+    ) {
         self.outputURL = outputURL
         self.clock = clock
+        self.timestampString = timestampString
         self.lastFlushDate = clock()
         self.encoder = JSONEncoder()
         self.encoder.outputFormatting = [.sortedKeys]
@@ -67,17 +85,23 @@ final class InteractionDiagnosticsLogger: @unchecked Sendable {
 
     func log(_ event: String, fields: [String: AutomationLogValue] = [:], flush: Bool = false) {
         let now = clock()
-        lock.lock()
         var resolvedFields = fields
         if resolvedFields["automation_session_id"] == nil {
             resolvedFields["automation_session_id"] = .string(AutomationLogger.automationSessionID)
         }
-        resolvedFields["log_sequence"] = .int(nextSequence)
         resolvedFields["process_uptime_ms"] = .int(Int((ProcessInfo.processInfo.systemUptime * 1000).rounded()))
+
+        // Build only the ordering envelope under the lock. ISO-8601 timestamp
+        // formatting contends with the automation logger's formatter lock and
+        // was observed inside a 99.10 ms first-pan blind window on build 23.
+        // Formatting and JSON encoding now happen on `writeQueue`, never in the
+        // 240 Hz input callback.
+        lock.lock()
+        resolvedFields["log_sequence"] = .int(nextSequence)
         nextSequence += 1
-        let record = AutomationLogRecord(
+        let record = PendingRecord(
             event: event,
-            timestamp: AutomationLogger.timestampString(from: now),
+            timestamp: now,
             fields: resolvedFields
         )
         pendingRecords.append(record)
@@ -85,17 +109,23 @@ final class InteractionDiagnosticsLogger: @unchecked Sendable {
             || pendingRecords.count >= Self.flushRecordThreshold
             || now.timeIntervalSince(lastFlushDate) >= Self.flushInterval
         let recordsToWrite = shouldFlush ? drainPendingRecordsLocked(now: now) : []
-        lock.unlock()
+        // Enqueue before releasing the ordering lock. Otherwise a concurrent
+        // caller could drain a later sequence and reach the serial writer
+        // first even though this record owns the earlier log_sequence.
         enqueueWrite(recordsToWrite)
+        lock.unlock()
     }
 
     func flush() {
-        let recordsToWrite: [AutomationLogRecord]
+        let recordsToWrite: [PendingRecord]
         lock.lock()
         recordsToWrite = drainPendingRecordsLocked(now: clock())
+        enqueueWrite(recordsToWrite)
         lock.unlock()
         writeQueue.sync {
-            write(recordsToWrite)
+            // Retry a preceding failed batch even when this flush had no new
+            // records of its own. Earlier queued writes run before this block.
+            write([])
         }
     }
 
@@ -104,7 +134,9 @@ final class InteractionDiagnosticsLogger: @unchecked Sendable {
         pendingRecords.removeAll(keepingCapacity: true)
         lastFlushDate = clock()
         lock.unlock()
-        writeQueue.sync {}
+        writeQueue.sync {
+            retryRecords.removeAll(keepingCapacity: true)
+        }
     }
 
     static func defaultOutputURL() -> URL {
@@ -118,7 +150,7 @@ final class InteractionDiagnosticsLogger: @unchecked Sendable {
             .appendingPathComponent("input.jsonl", isDirectory: false)
     }
 
-    private func drainPendingRecordsLocked(now: Date) -> [AutomationLogRecord] {
+    private func drainPendingRecordsLocked(now: Date) -> [PendingRecord] {
         guard !pendingRecords.isEmpty else {
             lastFlushDate = now
             return []
@@ -140,19 +172,26 @@ final class InteractionDiagnosticsLogger: @unchecked Sendable {
         try? tail.write(to: outputURL, options: .atomic)
     }
 
-    private func enqueueWrite(_ records: [AutomationLogRecord]) {
+    private func enqueueWrite(_ records: [PendingRecord]) {
         guard !records.isEmpty else { return }
         writeQueue.async {
             self.write(records)
         }
     }
 
-    private func write(_ records: [AutomationLogRecord]) {
-        guard !records.isEmpty else { return }
+    private func write(_ records: [PendingRecord]) {
+        let recordsToWrite = retryRecords + records
+        guard !recordsToWrite.isEmpty else { return }
+        retryRecords.removeAll(keepingCapacity: true)
         do {
             try prepareDirectory()
             var data = Data()
-            for record in records {
+            for pendingRecord in recordsToWrite {
+                let record = AutomationLogRecord(
+                    event: pendingRecord.event,
+                    timestamp: timestampString(pendingRecord.timestamp),
+                    fields: pendingRecord.fields
+                )
                 var line = try encoder.encode(record)
                 line.append(0x0A)
                 data.append(line)
@@ -173,9 +212,7 @@ final class InteractionDiagnosticsLogger: @unchecked Sendable {
                 rotateIfOversized()
             }
         } catch {
-            lock.lock()
-            pendingRecords.insert(contentsOf: records, at: 0)
-            lock.unlock()
+            retryRecords = recordsToWrite
             #if DEBUG
             interactionDiagnosticsLogger.error("InteractionDiagnosticsLogger failed: \(error.localizedDescription, privacy: .public)")
             #endif

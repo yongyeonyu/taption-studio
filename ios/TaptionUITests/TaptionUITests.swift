@@ -9032,7 +9032,7 @@ final class TaptionUITests: XCTestCase {
         let sendLogsButton = app.buttons["button.settings.send_logs"].firstMatch
         XCTAssertTrue(sendLogsButton.waitForExistence(timeout: 5), "Missing Send Logs button")
         sendLogsButton.tap()
-        let logReadyAlert = app.alerts["Log Uploaded"].firstMatch
+        let logReadyAlert = app.alerts["Log Queued"].firstMatch
         XCTAssertTrue(logReadyAlert.waitForExistence(timeout: 60), "Diagnostics log package was not prepared")
         attachDeviceScreenshot(name: "kpd070-s1-storage-audit-log-ready")
         logReadyAlert.buttons["OK"].tap()

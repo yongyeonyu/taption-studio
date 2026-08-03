@@ -92,4 +92,18 @@ struct SubtitleEditorSpeakerFilterPolicyTests {
         #expect(filtered.map(\.id) == [selected.id])
         #expect(source.map(\.id) == [selected.id, wrongSpeaker.id, wrongText.id])
     }
+
+    @Test func projectionKeyNormalizesSpeakerAliasesAndSearchWhitespace() {
+        let first = SubtitleEditorSpeakerFilterPolicy.projectionKey(
+            speakerID: "S1",
+            query: "  TARGET  "
+        )
+        let second = SubtitleEditorSpeakerFilterPolicy.projectionKey(
+            speakerID: "00",
+            query: "target"
+        )
+
+        #expect(first == second)
+        #expect(first != .all)
+    }
 }

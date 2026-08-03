@@ -1219,7 +1219,7 @@ struct ContentView: View {
                 model.clearTemporaryWorkspace()
             },
             onPrepareDiagnosticsLogPackage: {
-                try model.exportDiagnosticsLogPackageToICloud().destinationURL
+                try await model.exportDiagnosticsLogPackageToICloud().destinationURL
             },
             onHelp: { presentHelp() },
             onExit: { model.handleExitRequest(source: "editor_bottom_menu_exit") },

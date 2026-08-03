@@ -33,12 +33,14 @@ struct SubtitleEditorViewportInvalidationPolicyTests {
     private func signature(
         revision: Int = 7,
         count: Int = 648,
+        projectionKey: SubtitleEditorSpeakerFilterProjectionKey = .all,
         displayScale: CGFloat = 2,
         metrics: SubtitleEditorViewportIndexBuildMetrics? = nil
     ) -> SubtitleEditorViewportIndexInvalidationPolicy.Signature {
         SubtitleEditorViewportIndexInvalidationPolicy.Signature(
             subtitlesRevision: revision,
             subtitleCount: count,
+            projectionKey: projectionKey,
             displayScale: displayScale,
             metrics: metrics ?? self.metrics()
         )
@@ -52,6 +54,25 @@ struct SubtitleEditorViewportInvalidationPolicyTests {
                 next: signature(),
                 installedRowCount: 648
             ) == .keepInstalledIndex
+        )
+    }
+
+    @Test func equalCountSpeakerProjectionChangeInvalidatesInstalledIndex() {
+        let s1 = SubtitleEditorSpeakerFilterPolicy.projectionKey(
+            speakerID: "S1",
+            query: ""
+        )
+        let s2 = SubtitleEditorSpeakerFilterPolicy.projectionKey(
+            speakerID: "S2",
+            query: ""
+        )
+
+        #expect(
+            SubtitleEditorViewportIndexInvalidationPolicy.action(
+                previous: signature(count: 1, projectionKey: s1),
+                next: signature(count: 1, projectionKey: s2),
+                installedRowCount: 1
+            ) == .preserveInstalledIndexAndRebuild
         )
     }
 
@@ -559,12 +580,14 @@ struct SubtitleEditorViewportIndexRebuildPolicyTests {
     private func signature(
         revision: Int = 7,
         count: Int = 646,
+        projectionKey: SubtitleEditorSpeakerFilterProjectionKey = .all,
         displayScale: CGFloat = 2,
         metrics: SubtitleEditorViewportIndexBuildMetrics? = nil
     ) -> SubtitleEditorViewportIndexInvalidationPolicy.Signature {
         SubtitleEditorViewportIndexInvalidationPolicy.Signature(
             subtitlesRevision: revision,
             subtitleCount: count,
+            projectionKey: projectionKey,
             displayScale: displayScale,
             metrics: metrics ?? self.metrics()
         )

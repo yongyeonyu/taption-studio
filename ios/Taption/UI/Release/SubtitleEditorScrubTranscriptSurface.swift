@@ -4,6 +4,10 @@ import UIKit
 
 struct SubtitleEditorScrubTranscriptLayoutKey: Equatable {
     let subtitlesRevision: Int
+    /// The promoted UIKit transcript is visually above the shipping SwiftUI
+    /// list. It must rebuild for the exact same speaker/search projection or
+    /// stale unfiltered rows remain visible over a correctly filtered list.
+    let projectionKey: SubtitleEditorSpeakerFilterProjectionKey
     let panelWidthPixels: Int
     let textSizeStep: Int
     let hidesTimeTags: Bool
@@ -917,6 +921,10 @@ final class SubtitleEditorScrubTranscriptHostView:
 
     var hasExposureMaskForTesting: Bool {
         layer.mask != nil
+    }
+
+    var renderedSubtitleIDsForTesting: [UUID] {
+        presentations.map(\.id)
     }
 
     override init(frame: CGRect) {

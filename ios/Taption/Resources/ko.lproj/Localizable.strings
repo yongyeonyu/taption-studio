@@ -975,10 +975,10 @@
 "Right" = "오른쪽";
 "derived_taptiondiagnosticslogpackage_250_2ad22204" = "iCloud Drive를 사용할 수 없습니다. 이 iPad에서 Taption의 iCloud Drive가 켜져 있는지 확인하세요.";
 "iCloud Drive is unavailable. Check iCloud Drive is enabled for Taption on this iPad." = "iCloud Drive를 사용할 수 없습니다. 이 iPad에서 Taption의 iCloud Drive가 켜져 있는지 확인하세요.";
-"diagnosticsLogICloudExportedTemplate" = "iCloud Drive/TaptionLogs에 로그 업로드됨: {filename}";
-"Log uploaded to iCloud Drive/TaptionLogs: {filename}" = "iCloud Drive/TaptionLogs에 로그 업로드됨: {filename}";
-"diagnosticsLogPackageCompletedTitle" = "로그 업로드됨";
-"Log Uploaded" = "로그 업로드됨";
+"diagnosticsLogICloudExportedTemplate" = "iCloud Drive/Taption Studio/TaptionLogs에 로그 업로드 대기열 추가됨: {filename}";
+"Log queued for iCloud Drive/Taption Studio/TaptionLogs: {filename}" = "iCloud Drive/Taption Studio/TaptionLogs에 로그 업로드 대기열 추가됨: {filename}";
+"diagnosticsLogPackageCompletedTitle" = "로그 업로드 대기 중";
+"Log Queued" = "로그 업로드 대기 중";
 "diagnosticsLogPackageFailedTemplate" = "로그 내보내기 실패: {reason}";
 "Log export failed: {reason}" = "로그 내보내기 실패: {reason}";
 "diagnosticsLogPackageFailedTitle" = "로그 내보내기 실패";

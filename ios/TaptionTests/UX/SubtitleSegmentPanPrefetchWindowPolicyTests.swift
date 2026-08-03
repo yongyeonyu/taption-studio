@@ -21,7 +21,7 @@ struct SubtitleSegmentPanPrefetchWindowPolicyTests {
     }
 
     @Test func escapeTowardLaterFramesPrefetchesAheadWithTrailingRetention() {
-        // span 1000: lead = 1.5 viewports (1500), trail = 0.5 viewports (500).
+        // Normal-memory runway: visible 1 + trailing 1.5 + leading 5.5 = 8.
         let resolution = Policy.movementWindow(
             visibleRange: 10_000...10_999,
             previousWindow: nil,
@@ -29,7 +29,7 @@ struct SubtitleSegmentPanPrefetchWindowPolicyTests {
             recentCenterFrameDelta: 0,
             totalFrames: 108_000
         )
-        #expect(resolution.range == 9_500...12_499)
+        #expect(resolution.range == 8_500...16_499)
         #expect(!resolution.reusedPreviousWindow)
     }
 
@@ -41,7 +41,7 @@ struct SubtitleSegmentPanPrefetchWindowPolicyTests {
             recentCenterFrameDelta: 0,
             totalFrames: 108_000
         )
-        #expect(resolution.range == 8_500...11_499)
+        #expect(resolution.range == 4_500...12_499)
     }
 
     @Test func stationaryEscapeUsesSymmetricWindow() {
@@ -52,12 +52,12 @@ struct SubtitleSegmentPanPrefetchWindowPolicyTests {
             recentCenterFrameDelta: 0,
             totalFrames: 108_000
         )
-        #expect(resolution.range == 9_000...11_999)
+        #expect(resolution.range == 6_500...14_499)
     }
 
     @Test func fastDragScalesPrefetchWithVelocityUpToTheCap() {
         // delta 300/tick → velocity lead 7200, capped to
-        // maxSpan - visibleSpan = 5000; the cap then trims the trailing side.
+        // maxSpan - visibleSpan = 7000; the cap then trims the trailing side.
         let resolution = Policy.movementWindow(
             visibleRange: 10_000...10_999,
             previousWindow: nil,
@@ -65,18 +65,19 @@ struct SubtitleSegmentPanPrefetchWindowPolicyTests {
             recentCenterFrameDelta: 300,
             totalFrames: 108_000
         )
-        #expect(resolution.range == 10_000...15_999)
+        #expect(resolution.range == 10_000...17_999)
         // Prefetch reaches at least velocity * lookahead ahead of the
         // viewport, subject to the span cap.
         let leadAhead = resolution.range.upperBound - 10_999
-        #expect(leadAhead == 5_000)
+        #expect(leadAhead == 7_000)
         let span = resolution.range.upperBound - resolution.range.lowerBound + 1
         #expect(span <= Int(Double(1_000) * Policy.maximumWindowViewportSpans))
     }
 
     @Test func escapeUnionsWithPreviousWindowSoJustSeenContentStaysMounted() {
-        // Previous window sits behind the drag; the new window must keep it
-        // (continuity) while extending ahead.
+        // Previous content participates in the continuity union, then the
+        // bounded runway trims only the far trailing side while keeping the
+        // viewport and its directional leading pages resident.
         let resolution = Policy.movementWindow(
             visibleRange: 10_000...10_999,
             previousWindow: 7_000...9_999,
@@ -84,13 +85,13 @@ struct SubtitleSegmentPanPrefetchWindowPolicyTests {
             recentCenterFrameDelta: 10,
             totalFrames: 108_000
         )
-        #expect(resolution.range == 7_000...12_499)
-        #expect(resolution.range.lowerBound <= 7_000)
-        #expect(resolution.range.upperBound >= 12_499)
+        #expect(resolution.range == 8_500...16_499)
+        #expect(resolution.range.lowerBound <= 9_999)
+        #expect(resolution.range.upperBound >= 16_499)
     }
 
     @Test func capTrimsTheSideOppositeTheDragDirection() {
-        // Long accumulated union exceeds 6 viewports → trailing side drops,
+        // Long accumulated union exceeds 8 viewports → trailing side drops,
         // fresh leading prefetch and the visible range survive.
         let resolution = Policy.movementWindow(
             visibleRange: 10_000...10_999,
@@ -99,11 +100,69 @@ struct SubtitleSegmentPanPrefetchWindowPolicyTests {
             recentCenterFrameDelta: 200,
             totalFrames: 108_000
         )
-        #expect(resolution.range == 9_800...15_799)
+        #expect(resolution.range == 8_500...16_499)
         let span = resolution.range.upperBound - resolution.range.lowerBound + 1
         #expect(span == Int(Double(1_000) * Policy.maximumWindowViewportSpans))
         #expect(resolution.range.lowerBound <= 10_000)
         #expect(resolution.range.upperBound > 10_999)
+    }
+
+    @Test func directionalSafetyRefillEvictsAndAddsExactlyOneViewport() {
+        let resolution = Policy.movementWindow(
+            visibleRange: 15_000...15_999,
+            previousWindow: 8_000...15_999,
+            direction: .towardLaterFrames,
+            recentCenterFrameDelta: 120,
+            totalFrames: 108_000
+        )
+
+        #expect(resolution.range == 9_000...16_999)
+        #expect(resolution.evictedRange == 8_000...8_999)
+        #expect(resolution.refilledRange == 16_000...16_999)
+        #expect(resolution.didRefillDirectionalPage)
+        #expect(!resolution.reusedPreviousWindow)
+    }
+
+    @Test func directionalSafetyRefillMirrorsTowardEarlierFrames() {
+        let resolution = Policy.movementWindow(
+            visibleRange: 8_000...8_999,
+            previousWindow: 8_000...15_999,
+            direction: .towardEarlierFrames,
+            recentCenterFrameDelta: -120,
+            totalFrames: 108_000
+        )
+
+        #expect(resolution.range == 7_000...14_999)
+        #expect(resolution.evictedRange == 15_000...15_999)
+        #expect(resolution.refilledRange == 7_000...7_999)
+        #expect(resolution.didRefillDirectionalPage)
+    }
+
+    @Test func adaptiveMemoryBudgetKeepsFiveToEightPagesWhenCapacityAllows() {
+        #expect(
+            Policy.maximumWindowViewportSpans(cacheSheddingLevel: .none) == 8
+        )
+        #expect(
+            Policy.maximumWindowViewportSpans(cacheSheddingLevel: .trimHalf) == 5
+        )
+        #expect(
+            Policy.maximumWindowViewportSpans(cacheSheddingLevel: .purgeAll) == 2
+        )
+    }
+
+    @Test func memoryPressureShrinksAnExistingEightPageWindowImmediately() {
+        let resolution = Policy.movementWindow(
+            visibleRange: 12_000...12_999,
+            previousWindow: 8_000...15_999,
+            direction: .towardLaterFrames,
+            recentCenterFrameDelta: 20,
+            totalFrames: 108_000,
+            maximumWindowViewportSpans: Policy.warningWindowViewportSpans
+        )
+
+        #expect(resolution.range.count == 5_000)
+        #expect(resolution.range.contains(12_000))
+        #expect(resolution.range.contains(12_999))
     }
 
     @Test func windowClampsToTimelineBoundsAndAlwaysContainsVisibleRange() {
@@ -114,7 +173,7 @@ struct SubtitleSegmentPanPrefetchWindowPolicyTests {
             recentCenterFrameDelta: 0,
             totalFrames: 108_000
         )
-        #expect(nearStart.range == 0...1_599)
+        #expect(nearStart.range == 0...7_999)
 
         let nearEnd = Policy.movementWindow(
             visibleRange: 100...1_099,

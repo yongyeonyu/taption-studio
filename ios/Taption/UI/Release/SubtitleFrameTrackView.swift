@@ -1318,6 +1318,7 @@ struct SubtitleFrameTrackView: View, Equatable {
     @State private var staticRenderSurfaceDiagnostics = StaticRenderSurfaceDiagnosticsRecorder()
     @State private var lastRenderPacketSampleUptime: TimeInterval = 0
     @State private var renderPacketSampleCount = 0
+    @State private var adaptiveCacheBudgetGeneration = 0
     @StateObject private var retainedRenderWindowCache = SubtitleSegmentRetainedRenderWindowCache()
     @StateObject private var materializationWindowCache = SubtitleSegmentMaterializationWindowCache()
     @StateObject private var blockCollectionCache = SubtitleFrameTrackBlockCollectionCache()
@@ -1418,6 +1419,7 @@ struct SubtitleFrameTrackView: View, Equatable {
 
     var body: some View {
         let fps = context.videoState.normalizedFPS
+        let _ = adaptiveCacheBudgetGeneration
         let _ = NLEReactiveBodyInstrumentationPolicy.logReactiveBodyEval(
             surface: "subtitleFrameTrackView",
             playbackClockIsPlaying: context.isPlaying
@@ -1791,6 +1793,8 @@ struct SubtitleFrameTrackView: View, Equatable {
             let usesGPUResidentSubtitlePage = TimelineRenderSpinePolicy.isEnabled
                 && TimelineRenderSpinePolicy.retainedPlayheadPresentationProven
                 && showsTimelineSegmentBlocks
+            let cacheSheddingLevel = AdaptiveResourceGovernor.shared
+                .currentBudget.cacheSheddingLevel
             let isGPUResidentPageMovementInFlight = context.isPlaying
                 || context.zoomState.wrappedValue.isPinchInteractionActive
                 || context.viewportState.wrappedValue.isPanInteractionActive
@@ -1806,18 +1810,21 @@ struct SubtitleFrameTrackView: View, Equatable {
                     allowsTimelineEditing: allowsTimelineEditing,
                     isPinchInteractionActive: context.zoomState.wrappedValue.isPinchInteractionActive,
                     contentWidth: layout.contentWidth,
-                    cacheSheddingLevel: AdaptiveResourceGovernor.shared.currentBudget
-                        .cacheSheddingLevel
+                    cacheSheddingLevel: cacheSheddingLevel
                 )
+            let usesAdaptiveMaterializationWindow =
+                EditorViewportWindowingFeature.isEnabled
+                && !usesLowZoomFullRangeRenderWindow
             let normalRenderFrameRange: ClosedRange<Int> = {
                 if usesLowZoomFullRangeRenderWindow {
                     return 0...max(1, totalFrames)
                 }
-                if EditorViewportWindowingFeature.isEnabled {
+                if usesAdaptiveMaterializationWindow {
                     return materializationWindowCache.resolve(
                         layout: layout,
                         totalFrames: totalFrames,
-                        isMovementInFlight: isSegmentMaterializationMovementInFlight
+                        isMovementInFlight: isSegmentMaterializationMovementInFlight,
+                        cacheSheddingLevel: cacheSheddingLevel
                     )
                 }
                 return SubtitleSegmentRenderWindow.visibleFrameRangeWithViewportPadding(
@@ -1830,9 +1837,11 @@ struct SubtitleFrameTrackView: View, Equatable {
                 layout: layout,
                 totalFrames: totalFrames,
                 retainsDuringPlayback: usesGPUResidentSubtitlePage
+                    && !usesAdaptiveMaterializationWindow
                     && context.followsPlaybackCentered
                     && context.isPlaying,
                 prewarmsRetainedPlaybackWindow: usesGPUResidentSubtitlePage
+                    && !usesAdaptiveMaterializationWindow
                     && SubtitleSegmentRenderWindow.prewarmsRetainedPlaybackWindow(for: layout),
                 isMovementInFlight: EditorViewportWindowingFeature.isEnabled
                     && isGPUResidentPageMovementInFlight
@@ -4166,6 +4175,13 @@ struct SubtitleFrameTrackView: View, Equatable {
                     }
                 )
             )
+            .onReceive(
+                NotificationCenter.default.publisher(
+                    for: .taptionAdaptiveCacheBudgetDidChange
+                )
+            ) { _ in
+                adaptiveCacheBudgetGeneration &+= 1
+            }
         }
     }
 

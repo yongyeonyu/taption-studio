@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "signature": "6bd88e8c51224721ed61fa24",
+  "signature": "6aa917ef70d49f9bb2d3405f",
   "languageFields": [
     "eng",
     "kor",
@@ -8512,9 +8512,9 @@
     },
     {
       "variable": "diagnosticsLogICloudExportedTemplate",
-      "source": "Log uploaded to iCloud Drive/TaptionLogs: {filename}",
-      "eng": "Log uploaded to iCloud Drive/TaptionLogs: {filename}",
-      "kor": "iCloud Drive/TaptionLogs에 로그 업로드됨: {filename}",
+      "source": "Log queued for iCloud Drive/Taption Studio/TaptionLogs: {filename}",
+      "eng": "Log queued for iCloud Drive/Taption Studio/TaptionLogs: {filename}",
+      "kor": "iCloud Drive/Taption Studio/TaptionLogs에 로그 업로드 대기열 추가됨: {filename}",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",
@@ -8526,9 +8526,9 @@
     },
     {
       "variable": "diagnosticsLogPackageCompletedTitle",
-      "source": "Log Uploaded",
-      "eng": "Log Uploaded",
-      "kor": "로그 업로드됨",
+      "source": "Log Queued",
+      "eng": "Log Queued",
+      "kor": "로그 업로드 대기 중",
       "jpn": "N/A",
       "spa": "N/A",
       "fra": "N/A",

@@ -144,6 +144,37 @@ struct AutomationLoggerTests {
         #expect(records[1]["log_sequence"] as? Int == 1)
     }
 
+    @Test func interactionTimestampFormattingStaysOffCallingThread() throws {
+        let url = temporaryLogURL(filename: "input.jsonl")
+        let formatterEntered = DispatchSemaphore(value: 0)
+        let allowFormatterToFinish = DispatchSemaphore(value: 0)
+        let logger = InteractionDiagnosticsLogger(
+            outputURL: url,
+            timestampString: { date in
+                formatterEntered.signal()
+                _ = allowFormatterToFinish.wait(timeout: .now() + 1)
+                return AutomationLogger.timestampString(from: date)
+            }
+        )
+
+        let logCallReturned = DispatchSemaphore(value: 0)
+        DispatchQueue.global(qos: .userInteractive).async {
+            logger.log("input_touch_trackpad", flush: true)
+            logCallReturned.signal()
+        }
+        #expect(formatterEntered.wait(timeout: .now() + 1) == .success)
+        #expect(
+            logCallReturned.wait(timeout: .now() + 1) == .success,
+            "log() must return while the writer-only formatter is still blocked"
+        )
+        allowFormatterToFinish.signal()
+        logger.flush()
+
+        let records = try readRecords(from: url)
+        #expect(records.count == 1)
+        #expect((records[0]["timestamp"] as? String)?.isEmpty == false)
+    }
+
     @Test func interactionHotPathSamplerAdmitsTenHertzAndAlwaysAdmitsFinalRecord() {
         let logger = InteractionDiagnosticsLogger(
             outputURL: temporaryLogURL(filename: "input.jsonl")
@@ -240,7 +271,7 @@ struct AutomationLoggerTests {
         #expect(restored == original)
     }
 
-    @Test func diagnosticsLogICloudExportCopiesPackageIntoTaptionLogsFolder() throws {
+    @Test func diagnosticsLogICloudExportRequestsUbiquitousTransferIntoTaptionLogsFolder() throws {
         let baseDirectory = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString, isDirectory: true)
         let containerURL = baseDirectory
@@ -253,15 +284,105 @@ struct AutomationLoggerTests {
         )
         try Data("sample log".utf8).write(to: packageURL)
 
+        let transferRequest = DiagnosticsTransferRequestRecorder()
         let result = try TaptionDiagnosticsLogICloudExporter.export(
             packageURL: packageURL,
-            ubiquityContainerURL: containerURL
+            ubiquityContainerURL: containerURL,
+            stagingDirectoryURL: baseDirectory,
+            transferItem: { stagingURL, destinationURL in
+                transferRequest.record()
+                #expect(stagingURL != packageURL)
+                try FileManager.default.copyItem(
+                    at: stagingURL,
+                    to: destinationURL
+                )
+            }
         )
 
+        #expect(transferRequest.wasRequested)
         #expect(result.folderURL.lastPathComponent == "TaptionLogs")
         #expect(result.destinationURL.lastPathComponent == packageURL.lastPathComponent)
+        #expect(FileManager.default.fileExists(atPath: packageURL.path))
         #expect(FileManager.default.fileExists(atPath: result.destinationURL.path))
         #expect(try String(contentsOf: result.destinationURL, encoding: .utf8) == "sample log")
+        let stagingFiles = try FileManager.default.contentsOfDirectory(
+            at: baseDirectory,
+            includingPropertiesForKeys: nil
+        ).filter { $0.lastPathComponent.hasPrefix(".icloud-upload-") }
+        #expect(stagingFiles.isEmpty)
+    }
+
+    @Test func diagnosticsLogICloudExportPreservesExistingRemoteLogOnNameCollision() throws {
+        let baseDirectory = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let containerURL = baseDirectory
+            .appendingPathComponent("iCloudContainer", isDirectory: true)
+        let folderURL = containerURL
+            .appendingPathComponent("Documents", isDirectory: true)
+            .appendingPathComponent("TaptionLogs", isDirectory: true)
+        try FileManager.default.createDirectory(
+            at: folderURL,
+            withIntermediateDirectories: true
+        )
+        let packageURL = baseDirectory.appendingPathComponent(
+            "TaptionLogs-20260803-234500.txt.gz",
+            isDirectory: false
+        )
+        try Data("new log".utf8).write(to: packageURL)
+        let existingURL = folderURL.appendingPathComponent(
+            packageURL.lastPathComponent,
+            isDirectory: false
+        )
+        try Data("existing remote log".utf8).write(to: existingURL)
+
+        let result = try TaptionDiagnosticsLogICloudExporter.export(
+            packageURL: packageURL,
+            ubiquityContainerURL: containerURL,
+            stagingDirectoryURL: baseDirectory,
+            transferItem: { stagingURL, destinationURL in
+                try FileManager.default.copyItem(
+                    at: stagingURL,
+                    to: destinationURL
+                )
+            }
+        )
+
+        #expect(result.destinationURL.lastPathComponent == "TaptionLogs-20260803-234500-2.txt.gz")
+        #expect(try String(contentsOf: existingURL, encoding: .utf8) == "existing remote log")
+        #expect(try String(contentsOf: result.destinationURL, encoding: .utf8) == "new log")
+    }
+
+    @Test func diagnosticsLogICloudTransferFailureCleansStagingAndPreservesPackage() throws {
+        let baseDirectory = FileManager.default.temporaryDirectory
+            .appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let containerURL = baseDirectory
+            .appendingPathComponent("iCloudContainer", isDirectory: true)
+        let packageURL = baseDirectory
+            .appendingPathComponent("TaptionLogs-failed.txt.gz", isDirectory: false)
+        try FileManager.default.createDirectory(
+            at: baseDirectory,
+            withIntermediateDirectories: true
+        )
+        try Data("source log".utf8).write(to: packageURL)
+
+        #expect(throws: DiagnosticsTransferTestError.rejected) {
+            _ = try TaptionDiagnosticsLogICloudExporter.export(
+                packageURL: packageURL,
+                ubiquityContainerURL: containerURL,
+                stagingDirectoryURL: baseDirectory,
+                transferItem: { _, _ in
+                    throw DiagnosticsTransferTestError.rejected
+                }
+            )
+        }
+
+        #expect(FileManager.default.fileExists(atPath: packageURL.path))
+        #expect(try String(contentsOf: packageURL, encoding: .utf8) == "source log")
+        let stagingFiles = try FileManager.default.contentsOfDirectory(
+            at: baseDirectory,
+            includingPropertiesForKeys: nil
+        ).filter { $0.lastPathComponent.hasPrefix(".icloud-upload-") }
+        #expect(stagingFiles.isEmpty)
     }
 
     @Test func tailPolicyReturnsWholeDataWhenUnderLimit() {
@@ -319,5 +440,26 @@ struct AutomationLoggerTests {
             let object = try JSONSerialization.jsonObject(with: Data(line.utf8))
             return object as? [String: Any] ?? [:]
         }
+    }
+}
+
+private enum DiagnosticsTransferTestError: Error, Equatable {
+    case rejected
+}
+
+private final class DiagnosticsTransferRequestRecorder: @unchecked Sendable {
+    private let lock = NSLock()
+    private var requested = false
+
+    var wasRequested: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return requested
+    }
+
+    func record() {
+        lock.lock()
+        requested = true
+        lock.unlock()
     }
 }

@@ -221,6 +221,67 @@ struct SubtitleEditorScrubSurfacePromotionTests {
         #expect(fixture.builtPacketCount == 5)
     }
 
+    /// Regression: the retained transcript is opaque and rests above the
+    /// shipping list. All -> S1 used to leave every unfiltered packet visible
+    /// even though the SwiftUI list and dropdown count correctly reported one.
+    @MainActor
+    @Test func SpeakerProjectionReplacesRetainedPacketsAtTheSameRevision() {
+        let fixture = HostFixture(subtitleCount: 4)
+        fixture.configure(revision: 1)
+        #expect(fixture.host.renderedSubtitleIDsForTesting == fixture.segments.map(\.id))
+        #expect(fixture.builtPacketCount == 4)
+
+        let s1Projection = SubtitleEditorSpeakerFilterPolicy.projectionKey(
+            speakerID: "S1",
+            query: ""
+        )
+        fixture.configure(
+            revision: 1,
+            projectionKey: s1Projection,
+            visibleSegments: [fixture.segments[1]]
+        )
+
+        #expect(fixture.host.renderedSubtitleIDsForTesting == [fixture.segments[1].id])
+        #expect(fixture.host.packetRebuildCount == 2)
+        #expect(fixture.builtPacketCount == 5)
+
+        // Same projection is a cache hit.
+        fixture.configure(
+            revision: 1,
+            projectionKey: s1Projection,
+            visibleSegments: [fixture.segments[1]]
+        )
+        #expect(fixture.host.packetRebuildCount == 2)
+        #expect(fixture.builtPacketCount == 5)
+    }
+
+    /// S1 and S2 can have the same result count. The projection identity, not
+    /// row count, must replace the retained packet IDs.
+    @MainActor
+    @Test func EqualCountSpeakerProjectionStillReplacesRetainedPacketIDs() {
+        let fixture = HostFixture(subtitleCount: 4)
+        fixture.configure(
+            revision: 1,
+            projectionKey: SubtitleEditorSpeakerFilterPolicy.projectionKey(
+                speakerID: "S1",
+                query: ""
+            ),
+            visibleSegments: [fixture.segments[0]]
+        )
+        fixture.configure(
+            revision: 1,
+            projectionKey: SubtitleEditorSpeakerFilterPolicy.projectionKey(
+                speakerID: "S2",
+                query: ""
+            ),
+            visibleSegments: [fixture.segments[3]]
+        )
+
+        #expect(fixture.host.renderedSubtitleIDsForTesting == [fixture.segments[3].id])
+        #expect(fixture.host.packetRebuildCount == 2)
+        #expect(fixture.builtPacketCount == 2)
+    }
+
     // MARK: - Accessibility transparency (661 keyboard-lane occlusion)
 
     /// 661 device regression: the promoted surface — an opaque full-panel
@@ -402,13 +463,17 @@ private final class HostFixture {
     func configure(
         revision: Int,
         editMode: Bool = false,
-        sourceName: String = "fixture-source"
+        sourceName: String = "fixture-source",
+        projectionKey: SubtitleEditorSpeakerFilterProjectionKey = .all,
+        visibleSegments: [SubtitleSegment]? = nil
     ) {
+        let renderedSegments = visibleSegments ?? segments
         host.configure(
             sourceName: sourceName,
-            subtitles: segments,
+            subtitles: renderedSegments,
             layoutKey: SubtitleEditorScrubTranscriptLayoutKey(
                 subtitlesRevision: revision,
+                projectionKey: projectionKey,
                 panelWidthPixels: 640,
                 textSizeStep: 0,
                 hidesTimeTags: false,

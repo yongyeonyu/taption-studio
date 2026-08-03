@@ -225,6 +225,10 @@ struct SubtitleEditorPanelView: View {
 
     var body: some View {
         let _ = logKeyboardLifecycleFunction()
+        let speakerFilterProjectionKey = SubtitleEditorSpeakerFilterPolicy.projectionKey(
+            speakerID: selectedSpeakerFilterID,
+            query: searchQuery
+        )
         let displayedSubtitles = SubtitleEditorSpeakerFilterPolicy.filtered(
             subtitles: subtitles,
             speakerID: selectedSpeakerFilterID,
@@ -257,6 +261,7 @@ struct SubtitleEditorPanelView: View {
         let viewportResolution = viewportWindowCache.resolve(
             subtitlesRevision: subtitlesRevision,
             subtitles: displayedSubtitles,
+            projectionKey: speakerFilterProjectionKey,
             settings: editorInterfaceSettings,
             maxLineCount: subtitleEditorDisplayMaxLineCount,
             layoutWidth: rowTextLayoutWidth,
@@ -521,9 +526,14 @@ struct SubtitleEditorPanelView: View {
                                             ) {
                                             SubtitleEditorScrubTranscriptView(
                                                 sourceName: sourceName,
-                                                subtitles: subtitles,
+                                                // This retained UIKit surface
+                                                // sits above the shipping list.
+                                                // Feed it the same projection,
+                                                // never the unfiltered document.
+                                                subtitles: displayedSubtitles,
                                                 layoutKey: SubtitleEditorScrubTranscriptLayoutKey(
                                                     subtitlesRevision: subtitlesRevision,
+                                                    projectionKey: speakerFilterProjectionKey,
                                                     panelWidthPixels: Int(
                                                         (
                                                             max(0, geometry.size.width)
@@ -834,6 +844,12 @@ struct SubtitleEditorPanelView: View {
             if isPresented {
                 isSpeakerFilterMenuPresented = false
             }
+        }
+        .onChange(of: speakerFilterProjectionKey) { _, _ in
+            // The old document offset can be far beyond a one-row projection.
+            // Publish the new projection at its first result immediately and
+            // mirror that offset to the retained transcript in the same turn.
+            scrollToContentOffset(0, animated: false)
         }
         .coordinateSpace(name: SubtitleEditorPanelCoordinateSpace.name)
         .onPreferenceChange(

@@ -44,24 +44,56 @@ struct TimelineSegmentMaterializationWindowCacheTests {
         #expect(moved.upperBound >= visible.upperBound)
     }
 
-    @Test func settledWindowReturnsExistingDirectionalWarmPolicy() {
+    @Test func movementWindowRetainsEightViewportsAtNormalMemoryBudget() {
         let cache = SubtitleSegmentMaterializationWindowCache()
         let targetLayout = layout(offsetX: -3_000)
-        _ = cache.resolve(
+        let resolved = cache.resolve(
             layout: targetLayout,
             totalFrames: 108_000,
-            isMovementInFlight: true
+            isMovementInFlight: true,
+            cacheSheddingLevel: .none
         )
+        let visible = targetLayout.visibleFrameRange(totalFrames: 108_000)
+
+        #expect(resolved.count == visible.count * 8)
+    }
+
+    @Test func warningMemoryBudgetRetainsFiveViewports() {
+        let cache = SubtitleSegmentMaterializationWindowCache()
+        let targetLayout = layout(offsetX: -3_000)
+        let resolved = cache.resolve(
+            layout: targetLayout,
+            totalFrames: 108_000,
+            isMovementInFlight: true,
+            cacheSheddingLevel: .trimHalf
+        )
+        let visible = targetLayout.visibleFrameRange(totalFrames: 108_000)
+
+        #expect(resolved.count == visible.count * 5)
+    }
+
+    @Test func settledWindowKeepsEightPageRunwayWarmBeforeFirstDrag() {
+        let cache = SubtitleSegmentMaterializationWindowCache()
+        let targetLayout = layout(offsetX: -3_000)
         let settled = cache.resolve(
             layout: targetLayout,
             totalFrames: 108_000,
-            isMovementInFlight: false
+            isMovementInFlight: false,
+            cacheSheddingLevel: .none
         )
         let visible = targetLayout.visibleFrameRange(totalFrames: 108_000)
 
         #expect(settled.lowerBound <= visible.lowerBound)
         #expect(settled.upperBound >= visible.upperBound)
-        #expect(settled.count > visible.count)
+        #expect(settled.count == visible.count * 8)
+
+        let firstDrag = cache.resolve(
+            layout: targetLayout,
+            totalFrames: 108_000,
+            isMovementInFlight: true,
+            cacheSheddingLevel: .none
+        )
+        #expect(firstDrag == settled)
     }
 
     private func layout(offsetX: CGFloat) -> TimelineViewportLayout {

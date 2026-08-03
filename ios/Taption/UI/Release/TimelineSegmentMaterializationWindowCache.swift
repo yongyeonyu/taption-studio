@@ -7,8 +7,9 @@ import CoreGraphics
 /// owned by `SubtitleSegmentPanPrefetchWindowPolicy` (owner 2026-07-26:
 /// segments stay continuously visible while dragging): reuse while the
 /// visible range stays inside, velocity/direction-biased prefetch plus a
-/// continuity union on escape. Settled behavior keeps the existing
-/// one-screen warm-margin policy.
+/// continuity union on escape. The same adaptive 5–8 page runway stays warm
+/// while settled, so the first fast drag does not synchronously build its
+/// cache after touch-down.
 final class SubtitleSegmentMaterializationWindowCache: ObservableObject {
     private var lastCenterFrame: Int?
     private var lastDirection = SubtitleSegmentMaterializationDirection.stationary
@@ -17,7 +18,8 @@ final class SubtitleSegmentMaterializationWindowCache: ObservableObject {
     func resolve(
         layout: TimelineViewportLayout,
         totalFrames: Int,
-        isMovementInFlight: Bool
+        isMovementInFlight: Bool,
+        cacheSheddingLevel: AdaptiveCacheSheddingLevel = .none
     ) -> ClosedRange<Int> {
         let trace = TimelineDragPerformanceTrace.begin("materialization_window_resolve")
         let resolvedTotalFrames = max(1, totalFrames)
@@ -32,26 +34,20 @@ final class SubtitleSegmentMaterializationWindowCache: ObservableObject {
         lastCenterFrame = centerFrame
 
         let resolvedRange: ClosedRange<Int>
-        if isMovementInFlight {
-            let resolution = SubtitleSegmentPanPrefetchWindowPolicy.movementWindow(
-                visibleRange: visibleRange,
-                previousWindow: retainedMovementRange,
-                direction: lastDirection,
-                recentCenterFrameDelta: centerFrameDelta,
-                totalFrames: resolvedTotalFrames
-            )
-            resolvedRange = resolution.range
-            retainedMovementRange = resolution.range
-        } else {
-            retainedMovementRange = nil
-            resolvedRange = SubtitleSegmentRenderWindow.materializationFrameRange(
-                visibleFrameRange: visibleRange,
-                for: layout,
-                totalFrames: resolvedTotalFrames,
-                isMovementInFlight: false,
-                lastMovementDirection: lastDirection
-            )
-        }
+        let resolution = SubtitleSegmentPanPrefetchWindowPolicy.movementWindow(
+            visibleRange: visibleRange,
+            previousWindow: retainedMovementRange,
+            direction: isMovementInFlight ? lastDirection : .stationary,
+            recentCenterFrameDelta: isMovementInFlight ? centerFrameDelta : 0,
+            totalFrames: resolvedTotalFrames,
+            maximumWindowViewportSpans:
+                SubtitleSegmentPanPrefetchWindowPolicy
+                    .maximumWindowViewportSpans(
+                        cacheSheddingLevel: cacheSheddingLevel
+                    )
+        )
+        resolvedRange = resolution.range
+        retainedMovementRange = resolution.range
 
         TimelineDragPerformanceTrace.end(
             trace,
@@ -60,7 +56,36 @@ final class SubtitleSegmentMaterializationWindowCache: ObservableObject {
                 "visible_upper_frame": .int(visibleRange.upperBound),
                 "materialized_lower_frame": .int(resolvedRange.lowerBound),
                 "materialized_upper_frame": .int(resolvedRange.upperBound),
-                "movement_in_flight": .bool(isMovementInFlight)
+                "movement_in_flight": .bool(isMovementInFlight),
+                "resident_page_refilled": .bool(
+                    resolution.didRefillDirectionalPage
+                ),
+                "resident_page_reused": .bool(
+                    resolution.reusedPreviousWindow
+                ),
+                "resident_viewport_span_count": .double(
+                    Double(resolvedRange.count)
+                        / Double(max(1, visibleRange.count))
+                ),
+                "resident_viewport_target_span_count": .double(
+                    SubtitleSegmentPanPrefetchWindowPolicy
+                        .maximumWindowViewportSpans(
+                            cacheSheddingLevel: cacheSheddingLevel
+                        )
+                ),
+                "evicted_lower_frame": .int(
+                    resolution.evictedRange?.lowerBound ?? -1
+                ),
+                "evicted_upper_frame": .int(
+                    resolution.evictedRange?.upperBound ?? -1
+                ),
+                "refilled_lower_frame": .int(
+                    resolution.refilledRange?.lowerBound ?? -1
+                ),
+                "refilled_upper_frame": .int(
+                    resolution.refilledRange?.upperBound ?? -1
+                ),
+                "cache_shedding_level": .int(cacheSheddingLevel.rawValue)
             ]
         )
         return resolvedRange

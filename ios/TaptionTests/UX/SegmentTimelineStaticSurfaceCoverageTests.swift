@@ -236,6 +236,7 @@ struct SegmentTimelineStaticSurfaceCoverageTests {
         func layoutKey(panelWidthPixels: Int = 1_280) -> SubtitleEditorScrubTranscriptLayoutKey {
             SubtitleEditorScrubTranscriptLayoutKey(
                 subtitlesRevision: 7,
+                projectionKey: .all,
                 panelWidthPixels: panelWidthPixels,
                 textSizeStep: 0,
                 hidesTimeTags: false,

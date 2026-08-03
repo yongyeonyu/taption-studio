@@ -2924,23 +2924,94 @@ final class ContentViewModel: ObservableObject {
         return packageURL
     }
 
-    func exportDiagnosticsLogPackageToICloud() throws -> TaptionDiagnosticsLogICloudExporter.ExportResult {
+    func exportDiagnosticsLogPackageToICloud() async throws -> TaptionDiagnosticsLogICloudExporter.ExportResult {
         let packageURL = try TaptionDiagnosticsLogPackageBuilder.makePackage()
-        let result = try TaptionDiagnosticsLogICloudExporter.export(packageURL: packageURL)
+        let (result, initialUploadStatus) = try await Task.detached(priority: .utility) {
+            let result = try TaptionDiagnosticsLogICloudExporter.export(
+                packageURL: packageURL
+            )
+            return (
+                result,
+                TaptionDiagnosticsLogICloudExporter.uploadStatus(
+                    at: result.destinationURL
+                )
+            )
+        }.value
         temporaryWorkspaceUsage = TaptionTemporaryWorkspace.usage()
         statusMessage = AppUIStrings.diagnosticsLogICloudExportedMessage(
             filename: result.destinationURL.lastPathComponent
         )
         AutomationLogger.shared.log(
-            "diagnostics_log_icloud_exported",
+            "diagnostics_log_icloud_export_queued",
             fields: [
                 "filename": .string(result.destinationURL.lastPathComponent),
                 "folder": .string(TaptionDiagnosticsLogICloudExporter.folderName),
                 "container": .string(TaptionDiagnosticsLogICloudExporter.containerIdentifier),
-                "status": .string("ok")
+                "upload_state": .string(initialUploadStatus.state.rawValue),
+                "is_ubiquitous_item": .bool(initialUploadStatus.isUbiquitousItem),
+                "is_uploading": .bool(initialUploadStatus.isUploading),
+                "is_uploaded": .bool(initialUploadStatus.isUploaded),
+                "status": .string("queued")
             ]
         )
+        Self.monitorDiagnosticsLogICloudUpload(at: result.destinationURL)
         return result
+    }
+
+    private nonisolated static func monitorDiagnosticsLogICloudUpload(
+        at destinationURL: URL
+    ) {
+        Task.detached(priority: .utility) {
+            let startedAt = ProcessInfo.processInfo.systemUptime
+            var lastUploadStatus: TaptionDiagnosticsLogICloudExporter.UploadStatus?
+            for delaySeconds in [1, 2, 7] {
+                try? await Task.sleep(
+                    nanoseconds: UInt64(delaySeconds) * 1_000_000_000
+                )
+                let uploadStatus = TaptionDiagnosticsLogICloudExporter
+                    .uploadStatus(at: destinationURL)
+                lastUploadStatus = uploadStatus
+                let elapsedSeconds = Int(
+                    (ProcessInfo.processInfo.systemUptime - startedAt).rounded()
+                )
+                AutomationLogger.shared.log(
+                    "diagnostics_log_icloud_upload_status",
+                    fields: [
+                        "filename": .string(destinationURL.lastPathComponent),
+                        "elapsed_seconds": .int(elapsedSeconds),
+                        "upload_state": .string(uploadStatus.state.rawValue),
+                        "is_ubiquitous_item": .bool(uploadStatus.isUbiquitousItem),
+                        "is_uploading": .bool(uploadStatus.isUploading),
+                        "is_uploaded": .bool(uploadStatus.isUploaded),
+                        "upload_error": .string(
+                            uploadStatus.errorDescription ?? ""
+                        )
+                    ]
+                )
+                if uploadStatus.state == .uploaded
+                    || uploadStatus.state == .failed {
+                    break
+                }
+            }
+            if let lastUploadStatus,
+               lastUploadStatus.state != .uploaded,
+               lastUploadStatus.state != .failed {
+                AutomationLogger.shared.log(
+                    "diagnostics_log_icloud_upload_pending_after_timeout",
+                    fields: [
+                        "filename": .string(destinationURL.lastPathComponent),
+                        "elapsed_seconds": .int(
+                            Int(
+                                (ProcessInfo.processInfo.systemUptime - startedAt)
+                                    .rounded()
+                            )
+                        ),
+                        "upload_state": .string(lastUploadStatus.state.rawValue),
+                        "status": .string("pending")
+                    ]
+                )
+            }
+        }
     }
 
     func flushAutosaveBackupIfNeeded(reason: String = SubtitleAutosaveTrigger.background.rawValue) {

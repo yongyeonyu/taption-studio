@@ -273,7 +273,7 @@ struct EditorCanvasView: View {
     let onDeleteUnusedWhisperModels: () -> Void
     let onRefreshTemporaryWorkspaceUsage: () -> Void
     let onClearTemporaryWorkspace: () -> Void
-    let onPrepareDiagnosticsLogPackage: () throws -> URL
+    let onPrepareDiagnosticsLogPackage: () async throws -> URL
     let onHelp: () -> Void
     let onExit: () -> Void
     let onAdjustSubtitleBoundary: (UUID, SubtitleBoundaryEdge, Int) -> SubtitleSegmentMergeProposal?

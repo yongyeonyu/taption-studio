@@ -649,7 +649,7 @@ final class TimelineTrackpadUIView: UIView {
         lastPanLocation = currentSingleTouchPoint() ?? .zero
         panTranslationCarryoverX = 0
         logTouchMode("pan")
-        onPanBegan(currentSingleTouchPoint() ?? lastPanLocation)
+        emitMeasuredPanBegan(currentSingleTouchPoint() ?? lastPanLocation)
     }
 
     private func ensurePinchMode() {
@@ -733,7 +733,7 @@ final class TimelineTrackpadUIView: UIView {
         lastPanTranslationX = resolvedPanVisualTranslationX()
         lastPanLocation = currentSingleFingerVisualPoint() ?? lastPanLocation
         logTouchMode("pan")
-        onPanBegan(lastPanLocation)
+        emitMeasuredPanBegan(lastPanLocation)
         logFirstPreviewLatencyIfNeeded(kind: "pan_initial")
         // Closes the "project open -> first real pan callback" window at the
         // exact moment the product is about to move the timeline, not when the
@@ -743,6 +743,20 @@ final class TimelineTrackpadUIView: UIView {
         onPanChanged(lastPanTranslationX, lastPanLocation)
         TimelineDragPerformanceTrace.end(trace)
         recordVisualDragCallback()
+    }
+
+    /// The begin callback owns navigation-state preparation before the first
+    /// retained-surface preview. Build 23 proved this unmeasured interval could
+    /// hide a 99.10 ms pause, so keep it inside the same stall attribution and
+    /// drag trace used by changed callbacks.
+    private func emitMeasuredPanBegan(_ location: CGPoint) {
+        let trace = TimelineDragPerformanceTrace.begin(
+            "touch_surface_pan_begin_callback"
+        )
+        MainActorStallProbe.measure("trackpad_pan_begin_callback") {
+            onPanBegan(location)
+        }
+        TimelineDragPerformanceTrace.end(trace)
     }
 
     private func beginPlayheadDragFromSingleFingerPending(at point: CGPoint, emitCurrentLocation: Bool) {

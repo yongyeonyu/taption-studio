@@ -38,7 +38,15 @@ struct DiagnosticsLogSharePresentationModifier: ViewModifier {
                     isSuccessPresented = false
                 }
             } message: {
-                Text(successMessage ?? "")
+                Text(
+                    appUILocalization.text(
+                        AppUIStrings.diagnosticsLogICloudExportedTemplate
+                    )
+                    .replacingOccurrences(
+                        of: "{filename}",
+                        with: successMessage ?? ""
+                    )
+                )
             }
             .alert(
                 appUILocalization.text(AppUIStrings.diagnosticsLogPackageFailedTitle),
