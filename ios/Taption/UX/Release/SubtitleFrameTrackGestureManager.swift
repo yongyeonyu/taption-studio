@@ -230,13 +230,13 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
     @Published var segmentMovePauseLock = SubtitleMagneticPauseLock()
     @Published var segmentMoveSuppressesGapCandidateAttachment = false
     var lastSegmentMoveResolution: SubtitleSegmentMoveResolutionCache?
-    var lastSegmentMoveDiagnosticSignature: String?
     /// Diagnostics-only session state. The revision is the durable correlation
     /// key; these sets record what the resolver claimed before the packet was
     /// delivered to retained and SwiftUI fallback surfaces.
     var wholeSegmentMoveObservedAffectedSegmentIDs: Set<UUID> = []
     var wholeSegmentMovePresentationPublishCount = 0
     var lastWholeSegmentMovePresentationDiagnosticIDs: Set<UUID> = []
+    var lastWholeSegmentMovePresentationCheapAnomaly = false
     var segmentMoveContext: SubtitleBoundaryDragContext?
     var segmentMoveBoundaryIndex: SubtitleSegmentMoveBoundaryIndex?
     /// Prepared once at gesture begin. Preview samples must not scan the full
@@ -262,6 +262,7 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
     @Published var selectionMoveFrameSmoother = SubtitleDragFrameSmoother.wholeSegmentMove()
     @Published var selectionMoveOriginalSubtitles: [SubtitleSegment]?
     var lastSelectionMoveDiagnosticSignature: String?
+    var lastSelectionMoveDiagnosticUptime: TimeInterval = 0
     var selectionMoveContext: SubtitleBoundaryDragContext?
     var selectionMovePreviewContext: SubtitleSelectionMovePreviewContext?
 
@@ -518,6 +519,32 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
     ) {
         guard visualKind.isWholeSegmentMove else { return }
         wholeSegmentMovePresentationPublishCount += 1
+        let selectedMissingReplacement = selectedSegmentID.map {
+            !replacementSegmentIDs.contains($0)
+        } ?? false
+        let cheapAnomaly = publishSummary == nil
+            || publishSummary?.allMountedConsumersApplied == false
+            || publishSummary?.consumerCount == 0
+            || selectedMissingReplacement
+            || !sourceGhostFrameRanges.isEmpty
+        let identityAnomaly = ranges.keys.contains {
+            !replacementSegmentIDs.contains($0)
+        } || wholeSegmentMoveObservedAffectedSegmentIDs.contains {
+            !replacementSegmentIDs.contains($0)
+        } || replacementSegmentIDs
+            != liveWholeSegmentMoveReplacementSegmentIDs
+        let anomaly = cheapAnomaly || identityAnomaly
+        let anomalyChanged = anomaly
+            != lastWholeSegmentMovePresentationCheapAnomaly
+        let shouldRecord = anomaly
+            && (anomalyChanged
+                || replacementSegmentIDsChanged
+                || replacementSegmentIDs
+                    != lastWholeSegmentMovePresentationDiagnosticIDs)
+        lastWholeSegmentMovePresentationCheapAnomaly = anomaly
+        guard shouldRecord else {
+            return
+        }
         let frameRangeIDs = Set(ranges.keys)
         let missingFrameReplacementIDs = frameRangeIDs.subtracting(
             replacementSegmentIDs
@@ -531,26 +558,12 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
         let fallbackMismatchIDs = replacementSegmentIDs.symmetricDifference(
             fallbackSuppressionIDs
         )
-        let selectedMissingReplacement = selectedSegmentID.map {
-            !replacementSegmentIDs.contains($0)
-        } ?? false
-        let hasAnomaly = publishSummary == nil
-            || publishSummary?.allMountedConsumersApplied == false
-            || publishSummary?.consumerCount == 0
+        let hasAnomaly = anomaly
             || !missingFrameReplacementIDs.isEmpty
             || !missingAffectedReplacementIDs.isEmpty
             || !fallbackMismatchIDs.isEmpty
             || selectedMissingReplacement
             || !sourceGhostFrameRanges.isEmpty
-        let isPeriodicSample = wholeSegmentMovePresentationPublishCount == 1
-            || wholeSegmentMovePresentationPublishCount.isMultiple(of: 8)
-        guard replacementSegmentIDsChanged
-                || replacementSegmentIDs
-                    != lastWholeSegmentMovePresentationDiagnosticIDs
-                || isPeriodicSample
-                || hasAnomaly else {
-            return
-        }
         lastWholeSegmentMovePresentationDiagnosticIDs = replacementSegmentIDs
 
         let sourceRangeMap = segmentMoveContext?.ranges

@@ -1,6 +1,22 @@
 import Combine
 import SwiftUI
 
+enum TimelinePresentationLayoutMode: Equatable, Sendable {
+    case embedded
+    case landscapeEditing
+}
+
+struct TimelineModeTransitionPresentationPacket {
+    let transitionGeneration: UInt64
+    let previousMode: TimelinePresentationLayoutMode
+    let currentMode: TimelinePresentationLayoutMode
+    let normalViewportWidth: CGFloat
+    let editingViewportWidth: CGFloat
+    let resolvedViewportWidth: CGFloat
+    let zoomState: TimelineZoomState
+    let viewportState: TimelineViewportState
+}
+
 /// Slice-6 NLE interaction-state owner.
 ///
 /// The editor root used to own `TimelineZoomState`/`TimelineViewportState`
@@ -15,8 +31,37 @@ import SwiftUI
 /// non-reactively at event time.
 @MainActor
 final class TimelineInteractionStateStore: ObservableObject {
-    @Published var zoomState = TimelineZoomState()
-    @Published var viewportState = TimelineViewportState()
+    @Published private var committedZoomState = TimelineZoomState()
+    @Published private var committedViewportState = TimelineViewportState()
+
+    /// A branch transition is resolved before the incoming SwiftUI subtree is
+    /// constructed. These overrides are deliberately non-published: the body
+    /// that creates them immediately reads the packet through the existing
+    /// bindings, then the adjacent mode-change callback commits it once.
+    private var preparedModeTransitionPacket:
+        TimelineModeTransitionPresentationPacket?
+    private var lastPreparedLayoutMode: TimelinePresentationLayoutMode?
+    private var lastNormalViewportWidth: CGFloat?
+    private var lastLandscapeEditingViewportWidth: CGFloat?
+
+    var zoomState: TimelineZoomState {
+        get { preparedModeTransitionPacket?.zoomState ?? committedZoomState }
+        set {
+            preparedModeTransitionPacket = nil
+            committedZoomState = newValue
+        }
+    }
+
+    var viewportState: TimelineViewportState {
+        get {
+            preparedModeTransitionPacket?.viewportState
+                ?? committedViewportState
+        }
+        set {
+            preparedModeTransitionPacket = nil
+            committedViewportState = newValue
+        }
+    }
 
     private var pendingZoomScalePropagation: Task<Void, Never>?
     private var pendingViewportOffsetPropagation: Task<Void, Never>?
@@ -35,6 +80,92 @@ final class TimelineInteractionStateStore: ObservableObject {
             get: { self.viewportState },
             set: { self.viewportState = $0 }
         )
+    }
+
+    /// Resolves the first incoming host's logical width and centered offset
+    /// before that host is built. Waiting for SwiftUI's `onChange` effect made
+    /// the new branch seed once with the old viewport geometry and redraw on
+    /// the next reconciliation, which looked like overlapping subtitle widths.
+    @discardableResult
+    func prepareModeTransitionPresentationIfNeeded(
+        transitionGeneration: UInt64,
+        layoutMode: TimelinePresentationLayoutMode,
+        normalViewportWidth: CGFloat,
+        landscapeEditingViewportWidth: CGFloat?,
+        playheadFrame: Int,
+        totalFrames: Int
+    ) -> TimelineModeTransitionPresentationPacket? {
+        if normalViewportWidth.isFinite, normalViewportWidth > 1 {
+            lastNormalViewportWidth = normalViewportWidth
+        }
+        if let landscapeEditingViewportWidth,
+           landscapeEditingViewportWidth.isFinite,
+           landscapeEditingViewportWidth > 1 {
+            lastLandscapeEditingViewportWidth =
+                landscapeEditingViewportWidth
+        }
+
+        guard let previousMode = lastPreparedLayoutMode else {
+            lastPreparedLayoutMode = layoutMode
+            return nil
+        }
+        guard previousMode != layoutMode else {
+            return preparedModeTransitionPacket
+        }
+        lastPreparedLayoutMode = layoutMode
+
+        guard let normalWidth = lastNormalViewportWidth,
+              let editingWidth = lastLandscapeEditingViewportWidth else {
+            preparedModeTransitionPacket = nil
+            return nil
+        }
+        let resolvedViewportWidth = layoutMode == .landscapeEditing
+            ? editingWidth
+            : normalWidth
+
+        var preparedZoomState = committedZoomState
+        preparedZoomState.preserveLogicalPresentationWidth(
+            viewportWidth: normalWidth
+        )
+        let contentWidth = preparedZoomState.contentWidth(
+            fitting: resolvedViewportWidth
+        )
+        var preparedViewportState = committedViewportState
+        preparedViewportState.centerOnFrame(
+            playheadFrame,
+            totalFrames: max(totalFrames, 1),
+            viewportWidth: resolvedViewportWidth,
+            contentWidth: contentWidth
+        )
+        let packet = TimelineModeTransitionPresentationPacket(
+            transitionGeneration: transitionGeneration,
+            previousMode: previousMode,
+            currentMode: layoutMode,
+            normalViewportWidth: normalWidth,
+            editingViewportWidth: editingWidth,
+            resolvedViewportWidth: resolvedViewportWidth,
+            zoomState: preparedZoomState,
+            viewportState: preparedViewportState
+        )
+        preparedModeTransitionPacket = packet
+        return packet
+    }
+
+    /// Publishes the already-presented packet without recomputing geometry.
+    /// The incoming host and the durable interaction state therefore cross the
+    /// mode boundary with the exact same values.
+    @discardableResult
+    func commitPreparedModeTransitionPresentation(
+        transitionGeneration: UInt64
+    ) -> TimelineModeTransitionPresentationPacket? {
+        guard let packet = preparedModeTransitionPacket,
+              packet.transitionGeneration == transitionGeneration else {
+            return nil
+        }
+        preparedModeTransitionPacket = nil
+        committedZoomState = packet.zoomState
+        committedViewportState = packet.viewportState
+        return packet
     }
 
     func zoomToScale(_ scale: Double, probeSource: String = "unspecified") {
@@ -84,11 +215,11 @@ final class TimelineInteractionStateStore: ObservableObject {
     /// Preformed distinct publisher so `onReceive` call sites stay trivially
     /// type-checkable inside large SwiftUI bodies.
     var zoomStateDistinctPublisher: AnyPublisher<TimelineZoomState, Never> {
-        $zoomState.removeDuplicates().eraseToAnyPublisher()
+        $committedZoomState.removeDuplicates().eraseToAnyPublisher()
     }
 
     var viewportStateDistinctPublisher: AnyPublisher<TimelineViewportState, Never> {
-        $viewportState.removeDuplicates().eraseToAnyPublisher()
+        $committedViewportState.removeDuplicates().eraseToAnyPublisher()
     }
 
     /// Debounced zoom publish into the observable view model (moved here from

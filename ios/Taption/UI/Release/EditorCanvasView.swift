@@ -824,6 +824,32 @@ struct EditorCanvasView: View {
             let activeSubtitleSegmentsWidgetFrame = landscapeEditingFrameLayout?
                 .slot(for: .timelineStack)?
                 .frame ?? subtitleSegmentsWidgetFrame
+            let normalTransitionViewportWidth = padLandscapeLayout?
+                .canvasSize.width
+                ?? waveformWidgetFrame?.width
+                ?? subtitleSegmentsWidgetFrame?.width
+                ?? proxy.size.width
+            let landscapeEditingTransitionViewportWidth =
+                landscapeEditingFrameLayout?
+                    .slot(for: .timelineStack)?.frame.width
+            // Resolve the incoming branch's logical frame-to-X geometry before
+            // SwiftUI constructs its retained timeline host.  Waiting for the
+            // adjacent `onChange` let the new host seed once with the outgoing
+            // viewport width, then redraw at the preserved width, which looked
+            // like two subtitle timelines overlapping during either handoff.
+            let _ = timelineInteraction
+                .prepareModeTransitionPresentationIfNeeded(
+                    transitionGeneration:
+                        editorModeTransitionStore.transitionGeneration,
+                    layoutMode: editorUIMode == .landscapeEditing
+                        ? .landscapeEditing
+                        : .embedded,
+                    normalViewportWidth: normalTransitionViewportWidth,
+                    landscapeEditingViewportWidth:
+                        landscapeEditingTransitionViewportWidth,
+                    playheadFrame: videoState.currentFrame,
+                    totalFrames: timelineTotalFrames
+                )
 
             ZStack(alignment: .topLeading) {
                 if let landscapeEditingFrameLayout {
@@ -1031,13 +1057,11 @@ struct EditorCanvasView: View {
                             // density before this onChange runs. The normal
                             // logical owner is the unmodified landscape canvas,
                             // not that incoming edit-lane width.
-                            normalViewportWidth: padLandscapeLayout?.canvasSize.width
-                                ?? waveformWidgetFrame?.width
-                                ?? subtitleSegmentsWidgetFrame?.width
-                                ?? proxy.size.width,
-                            landscapeEditingViewportWidth: landscapeEditingFrameLayout?
-                                .slot(for: .timelineStack)?.frame.width
-                                ?? proxy.size.width
+                            normalViewportWidth:
+                                normalTransitionViewportWidth,
+                            landscapeEditingViewportWidth:
+                                landscapeEditingTransitionViewportWidth
+                                    ?? proxy.size.width
                         )
                     }
             }

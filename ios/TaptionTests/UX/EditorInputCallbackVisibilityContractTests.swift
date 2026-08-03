@@ -64,18 +64,23 @@ struct EditorInputCallbackVisibilityContractTests {
         #expect(!body.contains("handleEditModeTogglePressed(source: source)"))
     }
 
-    @Test func modeTransitionUsesUnmodifiedNormalTimelineWidth() throws {
+    @Test func modeTransitionPreparesUnmodifiedNormalTimelineWidthBeforeBranchMount() throws {
         let source = try sourceFile("Taption/UI/Release/EditorCanvasView.swift")
         let body = try sourceSlice(
             source,
-            from: ".onChange(of: editorUIMode)",
-            to: "landscapeEditingViewportWidth:"
+            from: "let normalTransitionViewportWidth",
+            to: "ZStack(alignment: .topLeading)"
         )
 
         try expect(
-            "padLandscapeLayout?.canvasSize.width",
+            "padLandscapeLayout?",
             before: "waveformWidgetFrame?.width",
             in: body
+        )
+        try expect(
+            "prepareModeTransitionPresentationIfNeeded(",
+            before: "ZStack(alignment: .topLeading)",
+            in: source
         )
     }
 
@@ -91,7 +96,7 @@ struct EditorInputCallbackVisibilityContractTests {
 
         try expect(
             "renderClock.updateViewportGeometry(",
-            before: "renderClock.setSegmentSurfaceConsumer(owner: view)",
+            before: "renderClock.setSegmentSurfaceConsumer(",
             in: body
         )
     }

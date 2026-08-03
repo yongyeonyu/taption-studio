@@ -45,6 +45,55 @@ struct SubtitleCommittedPresentationCoordinatorTests {
         }
     }
 
+    private final class ExclusiveProbeConsumer:
+        SubtitleTimelineCommittedPresentationConsumer {
+        let subtitlePresentationTransitionGeneration: UInt64
+        var subtitlePresentationExclusiveRole: String? {
+            "subtitle_segment_surface"
+        }
+        private(set) var isActive = true
+        private(set) var activeTransitions: [Bool] = []
+        private(set) var committedPackets: [
+            SubtitleTimelineCommittedPresentationPacket
+        ] = []
+        private(set) var livePackets: [
+            SubtitleTimelineLivePresentationPacket
+        ] = []
+
+        init(generation: UInt64) {
+            subtitlePresentationTransitionGeneration = generation
+        }
+
+        func setSubtitlePresentationActive(_ isActive: Bool) {
+            self.isActive = isActive
+            activeTransitions.append(isActive)
+        }
+
+        func applyCommittedSubtitlePresentation(
+            _ packet: SubtitleTimelineCommittedPresentationPacket
+        ) -> SubtitleTimelineCommittedPresentationReceipt {
+            committedPackets.append(packet)
+            return .init(
+                applied: true,
+                revision: packet.revision,
+                elapsedMilliseconds: 0.01,
+                visibleNodeCount: packet.snapshot.segments.count
+            )
+        }
+
+        func applyLiveSubtitlePresentation(
+            _ packet: SubtitleTimelineLivePresentationPacket
+        ) -> SubtitleTimelineLivePresentationReceipt {
+            livePackets.append(packet)
+            return .init(
+                applied: true,
+                generation: packet.generation,
+                elapsedMilliseconds: 0.01,
+                visibleNodeCount: packet.frameRanges.count
+            )
+        }
+    }
+
     @Test func coordinatorPublishesEveryMountedConsumerInline() {
         let coordinator = SubtitleTimelineCommittedPresentationCoordinator()
         let first = ProbeConsumer()
@@ -100,6 +149,91 @@ struct SubtitleCommittedPresentationCoordinatorTests {
             coordinator.latestCommittedPresentation?
                 .allMountedConsumersApplied == true
         )
+    }
+
+    @Test func newerExclusiveHostReplacesOldAndReplaysActiveMoveInline() {
+        let coordinator = SubtitleTimelineCommittedPresentationCoordinator()
+        let oldHost = ExclusiveProbeConsumer(generation: 10)
+        let newHost = ExclusiveProbeConsumer(generation: 11)
+        let segmentID = UUID()
+        coordinator.register(oldHost)
+
+        let initial = coordinator.publishLive(
+            phase: .changed,
+            visualKind: .segmentReorder,
+            frameRanges: [
+                segmentID: .init(startFrame: 40, endFrame: 80)
+            ],
+            selectedSegmentID: segmentID,
+            wholeSegmentMoveReplacementSegmentIDs: [segmentID]
+        )
+        #expect(initial.consumerCount == 1)
+        #expect(oldHost.livePackets.count == 1)
+
+        coordinator.register(newHost)
+
+        #expect(!oldHost.isActive)
+        #expect(newHost.isActive)
+        #expect(coordinator.mountedConsumerCount == 1)
+        #expect(newHost.livePackets.count == 1)
+        #expect(newHost.livePackets[0].generation == initial.liveGeneration)
+        #expect(
+            newHost.livePackets[0]
+                .wholeSegmentMoveReplacementSegmentIDs == [segmentID]
+        )
+
+        _ = coordinator.publishLive(
+            phase: .changed,
+            visualKind: .segmentReorder,
+            frameRanges: [
+                segmentID: .init(startFrame: 50, endFrame: 90)
+            ],
+            selectedSegmentID: segmentID,
+            wholeSegmentMoveReplacementSegmentIDs: [segmentID]
+        )
+        #expect(oldHost.livePackets.count == 1)
+        #expect(newHost.livePackets.count == 2)
+    }
+
+    @Test func staleExclusiveHostCannotReplaceNewerGeneration() {
+        let coordinator = SubtitleTimelineCommittedPresentationCoordinator()
+        let currentHost = ExclusiveProbeConsumer(generation: 20)
+        let staleHost = ExclusiveProbeConsumer(generation: 19)
+        coordinator.register(currentHost)
+
+        coordinator.register(staleHost)
+
+        #expect(currentHost.isActive)
+        #expect(!staleHost.isActive)
+        #expect(coordinator.mountedConsumerCount == 1)
+        let summary = coordinator.publishLive(
+            phase: .changed,
+            frameRanges: [:]
+        )
+        #expect(summary.consumerCount == 1)
+        #expect(currentHost.livePackets.count == 1)
+        #expect(staleHost.livePackets.isEmpty)
+    }
+
+    @Test func cancelledLivePacketIsNotReplayedToReplacementHost() {
+        let coordinator = SubtitleTimelineCommittedPresentationCoordinator()
+        let firstHost = ExclusiveProbeConsumer(generation: 30)
+        let replacementHost = ExclusiveProbeConsumer(generation: 31)
+        coordinator.register(firstHost)
+        _ = coordinator.publishLive(
+            phase: .changed,
+            visualKind: .segmentMove,
+            frameRanges: [:]
+        )
+        _ = coordinator.publishLive(
+            phase: .cancelled,
+            frameRanges: [:]
+        )
+
+        coordinator.register(replacementHost)
+
+        #expect(replacementHost.livePackets.isEmpty)
+        #expect(coordinator.mountedConsumerCount == 1)
     }
 
     @Test func modelRetimeMoveAndDeleteReachPresentationBeforeSetterReturns() {

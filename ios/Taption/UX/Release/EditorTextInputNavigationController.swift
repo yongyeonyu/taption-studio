@@ -201,6 +201,7 @@ final class EditorTextInputNavigationController: ObservableObject {
     /// `textViewFocusHandoffTargetID` token because the device callback arrives
     /// after that transaction has completed.
     private(set) var responderReplacementHideShieldSegmentID: UUID?
+    private(set) var responderReplacementHideShieldOutgoingOwnerID: UUID?
     private(set) var responderReplacementHideShieldArmedUptime: TimeInterval = 0
     /// One-shot proof that a live responder synchronously classified a resign
     /// as the software-keyboard Hide action. The UITextView delivers its
@@ -476,10 +477,15 @@ final class EditorTextInputNavigationController: ObservableObject {
             let candidateIsWindowAttached = textView.window != nil
             let candidateOutranksCurrent =
                 surface.focusPriority > currentSurface.focusPriority
+            let isPreparedSameSegmentReplacement =
+                pendingSubtitleEditorTransferTargetID == segmentID
+                || effectiveFocusAcquisitionShieldSegmentID == segmentID
             let sameSurfaceCanReplaceDormantOwner =
                 surface == currentSurface
                 && !currentIsFocused
                 && (
+                    isPreparedSameSegmentReplacement
+                    ||
                     !currentOwnerViewIsAlive
                     || (!currentIsWindowAttached && candidateIsWindowAttached)
                 )
@@ -884,6 +890,16 @@ final class EditorTextInputNavigationController: ObservableObject {
         focusOwnerID: UUID? = nil
     ) -> Bool {
         let _ = logKeyboardLifecycleFunction()
+        // A delayed resign from the outgoing UIKit view can arrive after the
+        // incoming view has become authoritative.  Consume that exact owner
+        // before the stale-owner gate; the incoming owner's real Hide must
+        // never be mistaken for the remount callback.
+        if rejectInternalResponderReplacementDismissIfNeeded(
+            source: source,
+            focusOwnerID: focusOwnerID
+        ) {
+            return false
+        }
         if let focusOwnerID,
            !isAuthoritativeSubtitleTextInputFocusOwner(id: focusOwnerID) {
             logLifecycle(
@@ -902,13 +918,21 @@ final class EditorTextInputNavigationController: ObservableObject {
             )
             return false
         }
-        if rejectInternalResponderReplacementDismissIfNeeded(
-            source: source,
-            focusOwnerID: focusOwnerID
-        ) {
-            return false
-        }
-        guard shouldClassifyBlockedResignAsUserKeyboardDismiss else {
+        // Once the incoming view owns the completed handoff, its resign is a
+        // real Hide request even while the short acquisition grace still
+        // protects the outgoing view.  The owner-specific replacement shield
+        // remains armed only for the outgoing UUID and cannot swallow this
+        // authoritative responder's user action.
+        let isSettledIncomingReplacementOwner =
+            focusOwnerID != nil
+            && focusOwnerID == authoritativeTextInputFocusOwnerID
+            && focusOwnerID != responderReplacementHideShieldOutgoingOwnerID
+            && responderReplacementHideShieldOutgoingOwnerID != nil
+            && textViewFocusHandoffTargetID == nil
+            && !isKeyboardNavigationInteractionActive
+            && pendingSubtitleEditorTransferTargetID == nil
+        guard shouldClassifyBlockedResignAsUserKeyboardDismiss
+                || isSettledIncomingReplacementOwner else {
             logLifecycle(
                 phase: "software_keyboard_dismiss_classification_rejected_internal_handoff",
                 fields: ["source": .string(source)],
@@ -2510,13 +2534,23 @@ final class EditorTextInputNavigationController: ObservableObject {
     }
 
     private func armResponderReplacementHideShield(for segmentID: UUID) {
-        responderReplacementHideShieldSegmentID = segmentID
+        guard let outgoingOwnerID = authoritativeTextInputFocusOwnerID else {
+            clearResponderReplacementHideShield()
+            return
+        }
+        responderReplacementHideShieldSegmentID =
+            authoritativeTextInputFocusSegmentID ?? activeSegmentID ?? segmentID
+        responderReplacementHideShieldOutgoingOwnerID = outgoingOwnerID
         responderReplacementHideShieldArmedUptime =
             ProcessInfo.processInfo.systemUptime
         logLifecycle(
             phase: "responder_replacement_hide_shield_armed",
             fields: [
-                "segment_id": .string(segmentID.uuidString)
+                "segment_id": .string(
+                    responderReplacementHideShieldSegmentID?.uuidString ?? ""
+                ),
+                "target_segment_id": .string(segmentID.uuidString),
+                "outgoing_owner_id": .string(outgoingOwnerID.uuidString)
             ],
             flush: true
         )
@@ -2524,6 +2558,7 @@ final class EditorTextInputNavigationController: ObservableObject {
 
     private func clearResponderReplacementHideShield() {
         responderReplacementHideShieldSegmentID = nil
+        responderReplacementHideShieldOutgoingOwnerID = nil
         responderReplacementHideShieldArmedUptime = 0
     }
 
@@ -2550,6 +2585,9 @@ final class EditorTextInputNavigationController: ObservableObject {
 
         guard source == "subtitle_text_view",
               let shieldSegmentID = responderReplacementHideShieldSegmentID,
+              let shieldOutgoingOwnerID =
+                  responderReplacementHideShieldOutgoingOwnerID,
+              focusOwnerID == shieldOutgoingOwnerID,
               responderReplacementHideShieldArmedUptime > 0 else {
             return false
         }
@@ -2563,25 +2601,13 @@ final class EditorTextInputNavigationController: ObservableObject {
             return false
         }
 
-        let candidateSegmentID: UUID?
-        if focusOwnerID != nil {
-            candidateSegmentID = authoritativeTextInputFocusSegmentID
-        } else {
-            candidateSegmentID = authoritativeTextInputFocusSegmentID
-                ?? activeSegmentID
-                ?? subtitleTextInputFocusTargetID
-        }
-        guard candidateSegmentID == shieldSegmentID else {
-            return false
-        }
-
         clearResponderReplacementHideShield()
         logLifecycle(
             phase: "software_keyboard_dismiss_classification_rejected_delayed_remount_resign",
             fields: [
                 "source": .string(source),
                 "segment_id": .string(shieldSegmentID.uuidString),
-                "candidate_owner_id": .string(focusOwnerID?.uuidString ?? ""),
+                "candidate_owner_id": .string(shieldOutgoingOwnerID.uuidString),
                 "replacement_shield_age_ms": .int(
                     Int((shieldAge * 1000).rounded())
                 )
@@ -2812,6 +2838,9 @@ final class EditorTextInputNavigationController: ObservableObject {
             ),
             "responder_replacement_hide_shield_id": .string(
                 responderReplacementHideShieldSegmentID?.uuidString ?? ""
+            ),
+            "responder_replacement_hide_shield_outgoing_owner_id": .string(
+                responderReplacementHideShieldOutgoingOwnerID?.uuidString ?? ""
             ),
             "responder_replacement_hide_shield_age_ms": .int(
                 responderReplacementHideShieldArmedUptime > 0

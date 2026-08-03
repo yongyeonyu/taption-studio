@@ -189,6 +189,62 @@ extension EditorCanvasView {
         landscapeEditingViewportWidth: CGFloat
     ) {
         guard previousMode != currentMode else { return }
+        if let packet = timelineInteraction
+            .commitPreparedModeTransitionPresentation(
+                transitionGeneration:
+                    editorModeTransitionStore.transitionGeneration
+            ) {
+            let contentWidth = packet.zoomState.contentWidth(
+                fitting: packet.resolvedViewportWidth
+            )
+            AutomationLogger.shared.log(
+                "subtitle_mode_transition_geometry",
+                fields: [
+                    "transition_generation": .string(
+                        String(packet.transitionGeneration)
+                    ),
+                    "previous_mode": .string(
+                        previousMode?.logValue ?? "none"
+                    ),
+                    "current_mode": .string(
+                        currentMode?.logValue ?? "none"
+                    ),
+                    "geometry_source": .string("prebranch_packet"),
+                    "timeline_zoom_scale": .double(packet.zoomState.scale),
+                    "timeline_zoom_percent": .int(
+                        packet.zoomState.displayPercent
+                    ),
+                    "normal_viewport_width": .double(
+                        Double(packet.normalViewportWidth)
+                    ),
+                    "editing_viewport_width": .double(
+                        Double(packet.editingViewportWidth)
+                    ),
+                    "resolved_viewport_width": .double(
+                        Double(packet.resolvedViewportWidth)
+                    ),
+                    "logical_content_width_after": .double(
+                        Double(
+                            packet.zoomState
+                                .logicalPresentationContentWidth ?? -1
+                        )
+                    ),
+                    "incoming_content_width_after_lease": .double(
+                        Double(contentWidth)
+                    ),
+                    "content_width_changed_by_late_lease": .bool(false),
+                    "content_offset_x_after": .double(
+                        Double(packet.viewportState.contentOffsetX)
+                    ),
+                    "preserved_playhead_frame": .int(
+                        videoState.currentFrame
+                    ),
+                    "total_frames": .int(max(timelineTotalFrames, 1)),
+                    "status": .string("published_before_branch")
+                ]
+            )
+            return
+        }
         let viewportWidth = currentMode == .landscapeEditing
             ? landscapeEditingViewportWidth
             : normalViewportWidth

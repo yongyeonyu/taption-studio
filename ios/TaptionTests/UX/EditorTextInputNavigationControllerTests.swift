@@ -197,8 +197,10 @@ struct EditorTextInputNavigationControllerTests {
     @Test func delayedSameSegmentReplacementResignIsRejectedExactlyOnce() async {
         let controller = EditorTextInputNavigationController()
         let segmentID = UUID()
-        let ownerID = UUID()
-        let textView = SubtitleMultilineUITextView()
+        let outgoingOwnerID = UUID()
+        let incomingOwnerID = UUID()
+        let outgoingTextView = SubtitleMultilineUITextView()
+        let incomingTextView = SubtitleMultilineUITextView()
 
         controller.syncNavigationTargetForEditingEntry(
             to: segmentID,
@@ -207,19 +209,33 @@ struct EditorTextInputNavigationControllerTests {
         )
         #expect(
             controller.claimSubtitleTextInputFocusOwner(
-                id: ownerID,
-                textView: textView,
+                id: outgoingOwnerID,
+                textView: outgoingTextView,
                 surface: .editModeOverlay,
                 mode: .timeline,
                 segmentID: segmentID
             )
         )
         controller.register(
-            textView: textView,
+            textView: outgoingTextView,
             mode: .timeline,
             segmentID: segmentID
         )
         controller.prepareSubtitleEditorTransfer(to: segmentID)
+        #expect(
+            controller.claimSubtitleTextInputFocusOwner(
+                id: incomingOwnerID,
+                textView: incomingTextView,
+                surface: .editModeOverlay,
+                mode: .timeline,
+                segmentID: segmentID
+            )
+        )
+        controller.register(
+            textView: incomingTextView,
+            mode: .timeline,
+            segmentID: segmentID
+        )
         controller.completeSubtitleEditorTransferIfNeeded(
             focusedSegmentID: segmentID
         )
@@ -229,15 +245,74 @@ struct EditorTextInputNavigationControllerTests {
         #expect(
             !controller.classifySoftwareKeyboardDismissFromResponder(
                 source: "subtitle_text_view",
-                focusOwnerID: ownerID
+                focusOwnerID: outgoingOwnerID
             )
         )
         #expect(controller.responderReplacementHideShieldSegmentID == nil)
         #expect(
             controller.classifySoftwareKeyboardDismissFromResponder(
                 source: "subtitle_text_view",
-                focusOwnerID: ownerID
+                focusOwnerID: incomingOwnerID
             )
+        )
+    }
+
+    @MainActor
+    @Test func incomingOwnerHideIsImmediateBeforeOutgoingDelayedResign() {
+        let controller = EditorTextInputNavigationController()
+        let segmentID = UUID()
+        let outgoingOwnerID = UUID()
+        let incomingOwnerID = UUID()
+        let outgoingTextView = SubtitleMultilineUITextView()
+        let incomingTextView = SubtitleMultilineUITextView()
+
+        controller.syncNavigationTargetForEditingEntry(
+            to: segmentID,
+            isGap: false,
+            mode: .timeline
+        )
+        #expect(
+            controller.claimSubtitleTextInputFocusOwner(
+                id: outgoingOwnerID,
+                textView: outgoingTextView,
+                surface: .editModeOverlay,
+                mode: .timeline,
+                segmentID: segmentID
+            )
+        )
+        controller.register(
+            textView: outgoingTextView,
+            mode: .timeline,
+            segmentID: segmentID
+        )
+        controller.prepareSubtitleEditorTransfer(to: segmentID)
+        #expect(
+            controller.claimSubtitleTextInputFocusOwner(
+                id: incomingOwnerID,
+                textView: incomingTextView,
+                surface: .editModeOverlay,
+                mode: .timeline,
+                segmentID: segmentID
+            )
+        )
+        controller.register(
+            textView: incomingTextView,
+            mode: .timeline,
+            segmentID: segmentID
+        )
+        controller.completeSubtitleEditorTransferIfNeeded(
+            focusedSegmentID: segmentID
+        )
+
+        #expect(
+            controller.classifySoftwareKeyboardDismissFromResponder(
+                source: "subtitle_text_view",
+                focusOwnerID: incomingOwnerID
+            )
+        )
+        #expect(
+            controller.responderReplacementHideShieldOutgoingOwnerID
+                == outgoingOwnerID
         )
     }
 

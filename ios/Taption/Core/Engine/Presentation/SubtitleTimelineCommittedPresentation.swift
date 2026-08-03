@@ -84,6 +84,12 @@ struct SubtitleTimelineLivePresentationReceipt {
 protocol SubtitleTimelineCommittedPresentationConsumer: AnyObject {
     var subtitlePresentationConsumerDiagnosticID: String { get }
     var subtitlePresentationConsumerDiagnosticRole: String { get }
+    /// Retained surfaces that render the same lane declare one exclusive role.
+    /// A newly mounted generation replaces the older surface synchronously.
+    var subtitlePresentationExclusiveRole: String? { get }
+    var subtitlePresentationTransitionGeneration: UInt64 { get }
+
+    func setSubtitlePresentationActive(_ isActive: Bool)
 
     func applyCommittedSubtitlePresentation(
         _ packet: SubtitleTimelineCommittedPresentationPacket
@@ -102,6 +108,11 @@ extension SubtitleTimelineCommittedPresentationConsumer {
     var subtitlePresentationConsumerDiagnosticRole: String {
         String(reflecting: type(of: self))
     }
+
+    var subtitlePresentationExclusiveRole: String? { nil }
+    var subtitlePresentationTransitionGeneration: UInt64 { 0 }
+
+    func setSubtitlePresentationActive(_ isActive: Bool) {}
 }
 
 /// Per-editor synchronous bridge from canonical subtitle mutations to every
@@ -148,17 +159,26 @@ final class SubtitleTimelineCommittedPresentationCoordinator {
 
     private final class WeakConsumer {
         weak var value: (any SubtitleTimelineCommittedPresentationConsumer)?
+        let exclusiveRole: String?
+        let transitionGeneration: UInt64
 
         init(_ value: any SubtitleTimelineCommittedPresentationConsumer) {
             self.value = value
+            exclusiveRole = value.subtitlePresentationExclusiveRole
+            transitionGeneration =
+                value.subtitlePresentationTransitionGeneration
         }
     }
 
     private var consumers: [ObjectIdentifier: WeakConsumer] = [:]
+    private var consumerRegistryGeneration: UInt64 = 0
     private var liveGeneration: UInt64 = 0
+    private var latestActiveLivePacket:
+        SubtitleTimelineLivePresentationPacket?
     private var wholeMoveDiagnosticPacketCount = 0
     private var lastWholeMoveDiagnosticReplacementIDs: Set<UUID> = []
-    private var lastWholeMoveDiagnosticConsumerIDs: Set<String> = []
+    private var lastWholeMoveDiagnosticConsumerRegistryGeneration: UInt64 = 0
+    private var lastWholeMoveDiagnosticCheapAnomaly = false
     private(set) var latestCommittedPresentation:
         LatestCommittedPresentation?
 
@@ -169,7 +189,46 @@ final class SubtitleTimelineCommittedPresentationCoordinator {
 
     func register(_ consumer: any SubtitleTimelineCommittedPresentationConsumer) {
         removeReleasedConsumers()
-        consumers[ObjectIdentifier(consumer)] = WeakConsumer(consumer)
+        let identifier = ObjectIdentifier(consumer)
+        let incoming = WeakConsumer(consumer)
+        if let exclusiveRole = incoming.exclusiveRole {
+            let sameRoleConsumers = consumers.filter {
+                $0.value.exclusiveRole == exclusiveRole
+            }
+            if sameRoleConsumers.contains(where: {
+                $0.value.transitionGeneration > incoming.transitionGeneration
+            }) {
+                consumer.setSubtitlePresentationActive(false)
+                AutomationLogger.shared.log(
+                    "subtitle_live_presentation_consumer_registered",
+                    fields: [
+                        "consumer_id": .string(
+                            consumer.subtitlePresentationConsumerDiagnosticID
+                        ),
+                        "consumer_role": .string(
+                            consumer.subtitlePresentationConsumerDiagnosticRole
+                        ),
+                        "exclusive_role": .string(exclusiveRole),
+                        "transition_generation": .string(
+                            String(incoming.transitionGeneration)
+                        ),
+                        "mounted_consumer_count": .int(consumers.count),
+                        "status": .string("rejected_stale_generation")
+                    ]
+                )
+                return
+            }
+            for (existingID, existing) in sameRoleConsumers {
+                existing.value?.setSubtitlePresentationActive(false)
+                consumers.removeValue(forKey: existingID)
+            }
+        }
+        consumer.setSubtitlePresentationActive(true)
+        consumers[identifier] = incoming
+        consumerRegistryGeneration &+= 1
+        let replayReceipt = latestActiveLivePacket.map {
+            consumer.applyLiveSubtitlePresentation($0)
+        }
         AutomationLogger.shared.log(
             "subtitle_live_presentation_consumer_registered",
             fields: [
@@ -179,6 +238,13 @@ final class SubtitleTimelineCommittedPresentationCoordinator {
                 "consumer_role": .string(
                     consumer.subtitlePresentationConsumerDiagnosticRole
                 ),
+                "exclusive_role": .string(incoming.exclusiveRole ?? ""),
+                "transition_generation": .string(
+                    String(incoming.transitionGeneration)
+                ),
+                "replayed_live_generation": .string(
+                    replayReceipt.map { String($0.generation) } ?? ""
+                ),
                 "mounted_consumer_count": .int(consumers.count),
                 "status": .string("registered")
             ]
@@ -186,7 +252,9 @@ final class SubtitleTimelineCommittedPresentationCoordinator {
     }
 
     func unregister(_ consumer: any SubtitleTimelineCommittedPresentationConsumer) {
-        consumers.removeValue(forKey: ObjectIdentifier(consumer))
+        if consumers.removeValue(forKey: ObjectIdentifier(consumer)) != nil {
+            consumerRegistryGeneration &+= 1
+        }
         AutomationLogger.shared.log(
             "subtitle_live_presentation_consumer_unregistered",
             fields: [
@@ -209,6 +277,7 @@ final class SubtitleTimelineCommittedPresentationCoordinator {
         _ packet: SubtitleTimelineCommittedPresentationPacket
     ) -> PublishSummary {
         let startedAt = ProcessInfo.processInfo.systemUptime
+        latestActiveLivePacket = nil
         removeReleasedConsumers()
         let liveConsumers = consumers.values.compactMap(\.value)
         var appliedConsumerCount = 0
@@ -281,14 +350,15 @@ final class SubtitleTimelineCommittedPresentationCoordinator {
                 wholeSegmentMoveReplacementSegmentIDs,
             createdUptime: startedAt
         )
+        latestActiveLivePacket = packet.phase == .cancelled ? nil : packet
         removeReleasedConsumers()
         let liveConsumers = consumers.compactMap { _, weakConsumer in
             weakConsumer.value
         }
         var appliedConsumerCount = 0
         var maximumConsumerMilliseconds = 0.0
-        var receiptDiagnostics: [String] = []
-        receiptDiagnostics.reserveCapacity(liveConsumers.count)
+        var receipts: [SubtitleTimelineLivePresentationReceipt] = []
+        receipts.reserveCapacity(liveConsumers.count)
 
         for consumer in liveConsumers {
             let receipt = consumer.applyLiveSubtitlePresentation(packet)
@@ -299,18 +369,10 @@ final class SubtitleTimelineCommittedPresentationCoordinator {
                 maximumConsumerMilliseconds,
                 receipt.elapsedMilliseconds
             )
-            receiptDiagnostics.append(
-                [
-                    consumer.subtitlePresentationConsumerDiagnosticID,
-                    consumer.subtitlePresentationConsumerDiagnosticRole,
-                    receipt.applied ? "applied" : "rejected",
-                    String(format: "%.3f", receipt.elapsedMilliseconds),
-                    String(receipt.visibleNodeCount)
-                ].joined(separator: "|")
-            )
+            receipts.append(receipt)
         }
 
-        let summary = PublishSummary(
+        let preDiagnosticSummary = PublishSummary(
             liveGeneration: packet.generation,
             consumerCount: liveConsumers.count,
             appliedConsumerCount: appliedConsumerCount,
@@ -323,10 +385,23 @@ final class SubtitleTimelineCommittedPresentationCoordinator {
         recordWholeSegmentMoveFanoutIfNeeded(
             packet: packet,
             consumers: liveConsumers,
-            receiptDiagnostics: receiptDiagnostics,
-            summary: summary
+            receipts: receipts,
+            summary: preDiagnosticSummary
         )
-        return summary
+        // The public budget result includes the bounded audit work too.  The
+        // old timestamp stopped before diagnostics, so a frame could be logged
+        // as passing even though its actual main-actor callback exceeded the
+        // 4.167-ms contract.
+        return PublishSummary(
+            liveGeneration: packet.generation,
+            consumerCount: liveConsumers.count,
+            appliedConsumerCount: appliedConsumerCount,
+            maximumConsumerMilliseconds: maximumConsumerMilliseconds,
+            elapsedMilliseconds: max(
+                0,
+                ProcessInfo.processInfo.systemUptime - startedAt
+            ) * 1_000
+        )
     }
 
     /// Restores a cancelled proposal from the newest post-cache canonical
@@ -357,61 +432,89 @@ final class SubtitleTimelineCommittedPresentationCoordinator {
     }
 
     private func removeReleasedConsumers() {
+        let previousCount = consumers.count
         consumers = consumers.filter { $0.value.value != nil }
+        if consumers.count != previousCount {
+            consumerRegistryGeneration &+= 1
+        }
     }
 
     private func recordWholeSegmentMoveFanoutIfNeeded(
         packet: SubtitleTimelineLivePresentationPacket,
         consumers: [any SubtitleTimelineCommittedPresentationConsumer],
-        receiptDiagnostics: [String],
+        receipts: [SubtitleTimelineLivePresentationReceipt],
         summary: PublishSummary
     ) {
         guard packet.visualKind.isWholeSegmentMove else {
             if packet.phase != .changed {
                 wholeMoveDiagnosticPacketCount = 0
                 lastWholeMoveDiagnosticReplacementIDs = []
-                lastWholeMoveDiagnosticConsumerIDs = []
+                lastWholeMoveDiagnosticConsumerRegistryGeneration =
+                    consumerRegistryGeneration
+                lastWholeMoveDiagnosticCheapAnomaly = false
             }
             return
         }
 
         wholeMoveDiagnosticPacketCount += 1
-        let consumerIDs = Set(
-            consumers.map(\.subtitlePresentationConsumerDiagnosticID)
-        )
         let replacementIDsChanged =
             packet.wholeSegmentMoveReplacementSegmentIDs
                 != lastWholeMoveDiagnosticReplacementIDs
-        let consumerSetChanged = consumerIDs
-            != lastWholeMoveDiagnosticConsumerIDs
-        let missingReplacementIDs = Set(packet.frameRanges.keys)
-            .subtracting(packet.wholeSegmentMoveReplacementSegmentIDs)
+        let consumerSetChanged = consumerRegistryGeneration
+            != lastWholeMoveDiagnosticConsumerRegistryGeneration
         let selectedMissingReplacement = packet.selectedSegmentID.map {
             !packet.wholeSegmentMoveReplacementSegmentIDs.contains($0)
         } ?? false
         let overBudget = summary.elapsedMilliseconds
             > InteractionFrameBudgetPolicy.budgetMilliseconds()
-        let hasAnomaly = summary.consumerCount == 0
+        let cheapAnomaly = summary.consumerCount == 0
             || !summary.allMountedConsumersApplied
-            || !missingReplacementIDs.isEmpty
             || selectedMissingReplacement
             || !packet.sourceGhostFrameRanges.isEmpty
             || packet.wholeSegmentMoveReplacementSegmentIDs.isEmpty
             || overBudget
+        let cheapAnomalyChanged =
+            cheapAnomaly != lastWholeMoveDiagnosticCheapAnomaly
         let isPeriodicSample = wholeMoveDiagnosticPacketCount == 1
-            || wholeMoveDiagnosticPacketCount.isMultiple(of: 8)
-        guard replacementIDsChanged
+            || wholeMoveDiagnosticPacketCount.isMultiple(of: 32)
+        let shouldRecord = replacementIDsChanged
                 || consumerSetChanged
                 || isPeriodicSample
-                || hasAnomaly else {
+                || cheapAnomalyChanged
+                || packet.phase != .changed
+        lastWholeMoveDiagnosticCheapAnomaly = cheapAnomaly
+        guard shouldRecord else {
             return
+        }
+        let diagnosticStartedAt = ProcessInfo.processInfo.systemUptime
+        let missingReplacementIDs = Set(packet.frameRanges.keys)
+            .subtracting(packet.wholeSegmentMoveReplacementSegmentIDs)
+        let detailedHasAnomaly = cheapAnomaly
+            || !missingReplacementIDs.isEmpty
+        let consumerIDs = consumers.map(
+            \.subtitlePresentationConsumerDiagnosticID
+        )
+        let receiptDiagnostics = zip(consumers, receipts).map {
+            consumer, receipt in
+            [
+                consumer.subtitlePresentationConsumerDiagnosticID,
+                consumer.subtitlePresentationConsumerDiagnosticRole,
+                receipt.applied ? "applied" : "rejected",
+                String(format: "%.3f", receipt.elapsedMilliseconds),
+                String(receipt.visibleNodeCount)
+            ].joined(separator: "|")
         }
         lastWholeMoveDiagnosticReplacementIDs =
             packet.wholeSegmentMoveReplacementSegmentIDs
-        lastWholeMoveDiagnosticConsumerIDs = consumerIDs
+        lastWholeMoveDiagnosticConsumerRegistryGeneration =
+            consumerRegistryGeneration
+        let diagnosticPrepareElapsedMilliseconds = max(
+            0,
+            ProcessInfo.processInfo.systemUptime - diagnosticStartedAt
+        ) * 1_000
 
         AutomationLogger.shared.log(
-            hasAnomaly
+            detailedHasAnomaly
                 ? "subtitle_whole_move_packet_fanout_anomaly"
                 : "subtitle_whole_move_packet_fanout",
             fields: [
@@ -478,11 +581,18 @@ final class SubtitleTimelineCommittedPresentationCoordinator {
                 "maximum_consumer_ms": .double(
                     summary.maximumConsumerMilliseconds
                 ),
-                "fanout_elapsed_ms": .double(summary.elapsedMilliseconds),
+                "pre_diagnostic_fanout_elapsed_ms": .double(
+                    summary.elapsedMilliseconds
+                ),
+                "diagnostic_prepare_elapsed_ms": .double(
+                    diagnosticPrepareElapsedMilliseconds
+                ),
                 "frame_budget_ms": .double(
                     InteractionFrameBudgetPolicy.budgetMilliseconds()
                 ),
-                "status": .string(hasAnomaly ? "anomaly" : "sampled")
+                "status": .string(
+                    detailedHasAnomaly ? "anomaly" : "sampled"
+                )
             ]
         )
     }

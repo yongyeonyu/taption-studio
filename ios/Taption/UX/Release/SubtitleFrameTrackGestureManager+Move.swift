@@ -103,10 +103,10 @@ extension SubtitleFrameTrackGestureManager {
         )
         segmentMoveSourceSessionRevision &+= 1
         lastSegmentMoveResolution = nil
-        lastSegmentMoveDiagnosticSignature = nil
         wholeSegmentMoveObservedAffectedSegmentIDs = [segmentID]
         wholeSegmentMovePresentationPublishCount = 0
         lastWholeSegmentMovePresentationDiagnosticIDs = []
+        lastWholeSegmentMovePresentationCheapAnomaly = false
         resetSegmentMoveTargetStartFrameContinuity()
         if let anchorFrame {
             recordSegmentMoveTargetStartFrame(anchorFrame)
@@ -211,65 +211,10 @@ extension SubtitleFrameTrackGestureManager {
         applySegmentMoveInsertionCursorFrame(resolution.cursorFrame)
         applySegmentMoveInsertionCursorRange(resolution.cursorRange)
         applyBoundarySnapFeedback(resolution.snapFeedback)
-        // Diagnostic fields are only consumed by the signature-deduplicated log
-        // below, but `segmentMoveFields` runs 3× O(n) over the full source
-        // (`first(where:)` + two `filter { … }.count`) plus allocations. Build
-        // the field dictionary only when the log actually fires, so a paused or
-        // micro-moving finger (unchanged signature) pays nothing per tick.
-        let signature = [
-            String(Self.diagnosticFrameBucket(smoothedTargetStartFrame)),
-            String(resolution.cursorFrame),
-            String(resolution.commitTargetStartFrame),
-            Self.moveDirectionName(resolution.direction),
-            String(resolution.suppressesGapCandidateAttachment),
-            resolution.snapFeedback?.candidateKind ?? "",
-            String(resolution.snapFeedback?.snapFrame ?? -1)
-        ].joined(separator: "|")
-        if signature != lastSegmentMoveDiagnosticSignature {
-            lastSegmentMoveDiagnosticSignature = signature
-            var fields = segmentMoveFields(
-                segmentID: segmentID,
-                source: source,
-                videoState: videoState,
-                totalFrames: totalFrames
-            )
-            fields["raw_target_start_frame"] = .int(targetStartFrame)
-            fields["accepted_target_start_frame"] = .int(acceptedTargetStartFrame)
-            fields["smoothed_target_start_frame"] = .int(smoothedTargetStartFrame)
-            fields["preview_start_frame"] = .int(resolution.previewStartFrame)
-            fields["commit_target_start_frame"] = .int(resolution.commitTargetStartFrame)
-            fields["cursor_frame"] = .int(resolution.cursorFrame)
-            fields["direction"] = .string(Self.moveDirectionName(resolution.direction))
-            fields["moved_range_count"] = .int(resolution.movedFrameRanges.count)
-            fields["affected_segment_count"] = .int(resolution.affectedSegmentIDs.count)
-            fields["affected_segment_ids"] = .string(
-                AutomationLogger.sortedIDList(resolution.affectedSegmentIDs)
-            )
-            fields["preview_overlay_range_count"] = .int(previewOverlay.count)
-            fields["preview_overlay_ranges"] = .string(
-                AutomationLogger.sortedFrameRangeMap(previewOverlay)
-            )
-            fields["moved_frame_ranges"] = .string(
-                AutomationLogger.sortedFrameRangeMap(
-                    resolution.movedFrameRanges
-                )
-            )
-            fields["replacement_segment_ids"] = .string(
-                AutomationLogger.sortedIDList(
-                    liveWholeSegmentMoveReplacementSegmentIDs
-                )
-            )
-            fields["move_session_revision"] = .string(
-                String(segmentMoveSourceSessionRevision)
-            )
-            fields["suppresses_gap_candidate_attachment"] = .bool(resolution.suppressesGapCandidateAttachment)
-            fields["enable_magnet_snapping"] = .bool(enableMagnetSnapping)
-            fields["magnet_snapping_strength_step"] = .int(magnetSnappingStrengthStep)
-            fields.merge(AutomationLogger.rangeFields(prefix: "cursor_range", range: resolution.cursorRange), uniquingKeysWith: { _, new in new })
-            fields.merge(AutomationLogger.rangeFields(prefix: "moved_segment_range", range: resolution.movedFrameRanges[segmentID]), uniquingKeysWith: { _, new in new })
-            fields.merge(AutomationLogger.snapFields(prefix: "snap", feedback: resolution.snapFeedback), uniquingKeysWith: { _, new in new })
-            AutomationLogger.shared.log("subtitle_segment_move_preview_updated", fields: fields)
-        }
+        // Detailed source/range diagnostics are emitted at gesture begin and
+        // release. The previous 8-Hz preview logger rescanned the full subtitle
+        // document and sorted IDs inside the touch callback, causing avoidable
+        // frame spikes without adding a distinct state transition.
         return resolution.previewStartFrame
     }
 
@@ -409,7 +354,6 @@ extension SubtitleFrameTrackGestureManager {
             segmentMoveInsertionCursorRange = nil
             segmentMoveSuppressesGapCandidateAttachment = false
             lastSegmentMoveResolution = nil
-            lastSegmentMoveDiagnosticSignature = nil
             resetSegmentMoveTargetStartFrameContinuity()
             boundaryDragPreviewFrameRanges = nil
             clearLiveWholeSegmentMoveReplacementSegmentIDs()
@@ -429,6 +373,7 @@ extension SubtitleFrameTrackGestureManager {
         wholeSegmentMoveObservedAffectedSegmentIDs = []
         wholeSegmentMovePresentationPublishCount = 0
         lastWholeSegmentMovePresentationDiagnosticIDs = []
+        lastWholeSegmentMovePresentationCheapAnomaly = false
     }
 
     func resolveSegmentMove(
@@ -847,6 +792,8 @@ extension SubtitleFrameTrackGestureManager {
 
     func cancelSegmentMove() {
         let previousSegmentMoveKey = activeSegmentMoveDragKey
+        let canonicalRestoreSegmentIDs =
+            liveWholeSegmentMoveReplacementSegmentIDs
         AutomationLogger.shared.log(
             "subtitle_segment_move_session_cancelled",
             fields: [
@@ -878,7 +825,6 @@ extension SubtitleFrameTrackGestureManager {
             segmentMoveInsertionCursorRange = nil
             segmentMoveSuppressesGapCandidateAttachment = false
             lastSegmentMoveResolution = nil
-            lastSegmentMoveDiagnosticSignature = nil
             resetSegmentMoveTargetStartFrameContinuity()
             boundaryDragPreviewFrameRanges = nil
             clearLiveWholeSegmentMoveReplacementSegmentIDs()
@@ -888,9 +834,8 @@ extension SubtitleFrameTrackGestureManager {
         lastPublishedLiveMergePreviewSegmentIDs = []
         dragPreviewClock.clearBoundaryFrameRanges()
         dragPreviewClock.endInteraction()
-        _ = livePresentationCoordinator?.publishLive(
-            phase: .cancelled,
-            frameRanges: [:],
+        _ = livePresentationCoordinator?.publishCanonicalRestore(
+            segmentIDs: canonicalRestoreSegmentIDs,
             selectedSegmentID: dragSegmentID(from: previousSegmentMoveKey)
         )
         segmentMoveFrameSmoother.reset()
@@ -898,6 +843,7 @@ extension SubtitleFrameTrackGestureManager {
         wholeSegmentMoveObservedAffectedSegmentIDs = []
         wholeSegmentMovePresentationPublishCount = 0
         lastWholeSegmentMovePresentationDiagnosticIDs = []
+        lastWholeSegmentMovePresentationCheapAnomaly = false
     }
 
     func beginSelectionMove(
@@ -914,6 +860,7 @@ extension SubtitleFrameTrackGestureManager {
         )
         wholeSegmentMovePresentationPublishCount = 0
         lastWholeSegmentMovePresentationDiagnosticIDs = []
+        lastWholeSegmentMovePresentationCheapAnomaly = false
         activeSelectionMoveDragKey = "\(selection.anchorSegmentID.uuidString)-selection"
         lastPublishedLiveVisualKind = .none
         lastPublishedLiveSelectedSegmentID = nil
@@ -937,6 +884,7 @@ extension SubtitleFrameTrackGestureManager {
             )
         }
         lastSelectionMoveDiagnosticSignature = nil
+        lastSelectionMoveDiagnosticUptime = 0
         segmentMovePauseLock.reset()
         dragPreviewClock.beginInteraction()
         callbacks?.onUserNavigationStarted()
@@ -1053,29 +1001,68 @@ extension SubtitleFrameTrackGestureManager {
                 endFrame: selectionMaxEnd
             )
         )
-        let signature = [
-            String(Self.diagnosticFrameBucket(smoothedTargetStartFrame)),
-            String(Self.diagnosticFrameBucket(effectiveTargetStartFrame)),
-            String(insertionCursorFrame),
-            requestedSnapFeedback?.candidateKind ?? "",
-            String(requestedSnapFeedback?.snapFrame ?? -1),
-            "\(segmentMoveInsertionCursorRange?.startFrame ?? -1)-\(segmentMoveInsertionCursorRange?.endFrame ?? -1)"
-        ].joined(separator: "|")
-        if signature != lastSelectionMoveDiagnosticSignature {
-            lastSelectionMoveDiagnosticSignature = signature
-            var fields = AutomationLogger.selectionFields(prefix: "selection", selection: selection)
-            fields["raw_target_start_frame"] = .int(targetStartFrame)
-            fields["smoothed_target_start_frame"] = .int(smoothedTargetStartFrame)
-            fields["effective_target_start_frame"] = .int(effectiveTargetStartFrame)
-            fields["insertion_cursor_frame"] = .int(insertionCursorFrame)
-            fields["moved_range_count"] = .int(movedFrameRangeDelta.count)
-            fields["preview_overlay_range_count"] = .int(movedFrameRangeDelta.count)
-            fields["enable_magnet_snapping"] = .bool(enableMagnetSnapping)
-            fields["magnet_snapping_strength_step"] = .int(magnetSnappingStrengthStep)
-            fields.merge(AutomationLogger.snapFields(prefix: "requested_snap", feedback: requestedSnapFeedback), uniquingKeysWith: { _, new in new })
-            fields.merge(AutomationLogger.snapFields(prefix: "active_snap", feedback: activeBoundarySnapFeedback), uniquingKeysWith: { _, new in new })
-            fields.merge(AutomationLogger.rangeFields(prefix: "cursor_range", range: segmentMoveInsertionCursorRange), uniquingKeysWith: { _, new in new })
-            AutomationLogger.shared.log("subtitle_selection_move_preview_updated", fields: fields)
+        let diagnosticUptime = ProcessInfo.processInfo.systemUptime
+        if lastSelectionMoveDiagnosticUptime == 0
+            || diagnosticUptime - lastSelectionMoveDiagnosticUptime >= 0.125 {
+            lastSelectionMoveDiagnosticUptime = diagnosticUptime
+            let signature = [
+                String(Self.diagnosticFrameBucket(smoothedTargetStartFrame)),
+                String(Self.diagnosticFrameBucket(effectiveTargetStartFrame)),
+                String(insertionCursorFrame),
+                requestedSnapFeedback?.candidateKind ?? "",
+                String(requestedSnapFeedback?.snapFrame ?? -1),
+                "\(segmentMoveInsertionCursorRange?.startFrame ?? -1)-\(segmentMoveInsertionCursorRange?.endFrame ?? -1)"
+            ].joined(separator: "|")
+            if signature != lastSelectionMoveDiagnosticSignature {
+                lastSelectionMoveDiagnosticSignature = signature
+                var fields = AutomationLogger.selectionFields(
+                    prefix: "selection",
+                    selection: selection
+                )
+                fields["raw_target_start_frame"] = .int(targetStartFrame)
+                fields["smoothed_target_start_frame"] = .int(
+                    smoothedTargetStartFrame
+                )
+                fields["effective_target_start_frame"] = .int(
+                    effectiveTargetStartFrame
+                )
+                fields["insertion_cursor_frame"] = .int(insertionCursorFrame)
+                fields["moved_range_count"] = .int(movedFrameRangeDelta.count)
+                fields["preview_overlay_range_count"] = .int(
+                    movedFrameRangeDelta.count
+                )
+                fields["enable_magnet_snapping"] = .bool(
+                    enableMagnetSnapping
+                )
+                fields["magnet_snapping_strength_step"] = .int(
+                    magnetSnappingStrengthStep
+                )
+                fields.merge(
+                    AutomationLogger.snapFields(
+                        prefix: "requested_snap",
+                        feedback: requestedSnapFeedback
+                    ),
+                    uniquingKeysWith: { _, new in new }
+                )
+                fields.merge(
+                    AutomationLogger.snapFields(
+                        prefix: "active_snap",
+                        feedback: activeBoundarySnapFeedback
+                    ),
+                    uniquingKeysWith: { _, new in new }
+                )
+                fields.merge(
+                    AutomationLogger.rangeFields(
+                        prefix: "cursor_range",
+                        range: segmentMoveInsertionCursorRange
+                    ),
+                    uniquingKeysWith: { _, new in new }
+                )
+                AutomationLogger.shared.log(
+                    "subtitle_selection_move_preview_updated",
+                    fields: fields
+                )
+            }
         }
         return selectionMinStart
     }
@@ -1142,6 +1129,7 @@ extension SubtitleFrameTrackGestureManager {
             segmentMoveInsertionCursorFrame = nil
             segmentMoveInsertionCursorRange = nil
             lastSelectionMoveDiagnosticSignature = nil
+            lastSelectionMoveDiagnosticUptime = 0
             boundaryDragPreviewFrameRanges = nil
             clearLiveWholeSegmentMoveReplacementSegmentIDs()
         }
@@ -1160,6 +1148,7 @@ extension SubtitleFrameTrackGestureManager {
         wholeSegmentMoveObservedAffectedSegmentIDs = []
         wholeSegmentMovePresentationPublishCount = 0
         lastWholeSegmentMovePresentationDiagnosticIDs = []
+        lastWholeSegmentMovePresentationCheapAnomaly = false
     }
 
     func cancelSelectionMove() {
@@ -1183,6 +1172,7 @@ extension SubtitleFrameTrackGestureManager {
             segmentMoveInsertionCursorFrame = nil
             segmentMoveInsertionCursorRange = nil
             lastSelectionMoveDiagnosticSignature = nil
+            lastSelectionMoveDiagnosticUptime = 0
             boundaryDragPreviewFrameRanges = nil
             clearLiveWholeSegmentMoveReplacementSegmentIDs()
         }
@@ -1201,6 +1191,7 @@ extension SubtitleFrameTrackGestureManager {
         wholeSegmentMoveObservedAffectedSegmentIDs = []
         wholeSegmentMovePresentationPublishCount = 0
         lastWholeSegmentMovePresentationDiagnosticIDs = []
+        lastWholeSegmentMovePresentationCheapAnomaly = false
     }
 
     func segmentStartAnchorFrame(

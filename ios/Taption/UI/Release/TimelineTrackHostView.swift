@@ -3749,6 +3749,8 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         private var isHighlighted = false
         private var resolvedText = ""
         private var lineTextStyle: LineTextStyle?
+        private var configuredLiveEditPreviewColor =
+            UIColor.systemRed.cgColor
         /// Wrapped lines currently presented. Frozen for the whole gesture:
         /// see `wrappedLinesGeneration`.
         private var displayLines: [String] = []
@@ -3978,7 +3980,7 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                 previewOutlineVisible: !livePreviewOutlineLayer.isHidden,
                 previewOutlineIsRed:
                     livePreviewOutlineLayer.strokeColor
-                        == UIColor.systemRed.cgColor,
+                        == configuredLiveEditPreviewColor,
                 presentedTextIsWhite: presentedTextIsWhite,
                 visibleArrowCount: fixedArrowNodeCount,
                 visibleDiamondCount: fixedDiamondNodeCount,
@@ -4060,13 +4062,11 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                   allPresentedTextLinesUseLiveMoveStyleForTesting else {
                 return false
             }
-            // `systemRed` is a dynamic UIColor. Re-wrapping its resolved
-            // CGColor creates a fixed UIColor that is not `isEqual` to the
-            // dynamic source even when the presented RGBA values are exact.
-            // Compare the colors actually owned by the layers instead.
+            // Compare against the configured destructive theme token. Every
+            // palette resolves its own red RGBA values.
             return backgroundColor == UIColor.black.cgColor
                 && foregroundColor == UIColor.white.cgColor
-                && previewOutlineColor == UIColor.systemRed.cgColor
+                && previewOutlineColor == configuredLiveEditPreviewColor
                 && bodyOutlineLayer.opacity == 0
                 && !livePreviewOutlineLayer.isHidden
                 && livePreviewStartBoundaryLayer.isHidden
@@ -4203,6 +4203,8 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             presentedSegment = segment
             self.documentVersion = documentVersion
             self.configurationGeneration = configurationGeneration
+            configuredLiveEditPreviewColor =
+                config.liveEditPreviewColor.cgColor
             isGap = segment.isGap
             applyHighlight(
                 false,
@@ -5031,10 +5033,13 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
     private final class DensityStripNode {
         let containerLayer = CALayer()
         private let imageLayer = CALayer()
+        private let visibilityMaskLayer = CAShapeLayer()
         private var textureKey: SubtitleDensityStripPolicy.TextureKey?
         private var textureFrameExtent = 0
         private var appliedContainerRect: CGRect?
         private var appliedImageRect: CGRect?
+        private var appliedHiddenFrameRanges: [ClosedRange<Int>] = []
+        private var appliedMaskPointsPerFrame: CGFloat = 0
 
         init(parentLayer: CALayer) {
             containerLayer.anchorPoint = .zero
@@ -5048,11 +5053,25 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             imageLayer.magnificationFilter = .nearest
             imageLayer.minificationFilter = .nearest
             imageLayer.actions = Self.disabledActions
+            visibilityMaskLayer.fillRule = .evenOdd
+            visibilityMaskLayer.fillColor = UIColor.black.cgColor
+            visibilityMaskLayer.actions = Self.disabledActions
             containerLayer.addSublayer(imageLayer)
             parentLayer.addSublayer(containerLayer)
         }
 
         var isPresented: Bool { !containerLayer.isHidden }
+
+        #if DEBUG
+        var hasVisibilityMaskForTesting: Bool {
+            imageLayer.mask === visibilityMaskLayer
+                && visibilityMaskLayer.path != nil
+        }
+
+        var hiddenFrameRangesForTesting: [ClosedRange<Int>] {
+            appliedHiddenFrameRanges
+        }
+        #endif
 
         /// `true` when this call rebuilt the texture.
         @discardableResult
@@ -5085,7 +5104,8 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             pointsPerFrame: CGFloat,
             topY: CGFloat,
             height: CGFloat,
-            displayScale: CGFloat
+            displayScale: CGFloat,
+            hiddenFrameRanges: [ClosedRange<Int>]
         ) {
             let containerRect = SegmentTimelineStaticFillRectPolicy.pixelAlignedRect(
                 CGRect(
@@ -5123,6 +5143,51 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                 imageLayer.position = imageRect.origin
                 imageLayer.bounds = CGRect(origin: .zero, size: imageRect.size)
             }
+            applyVisibilityMaskIfNeeded(
+                hiddenFrameRanges: hiddenFrameRanges,
+                pointsPerFrame: pointsPerFrame,
+                imageRect: imageRect
+            )
+        }
+
+        private func applyVisibilityMaskIfNeeded(
+            hiddenFrameRanges: [ClosedRange<Int>],
+            pointsPerFrame: CGFloat,
+            imageRect: CGRect
+        ) {
+            guard !hiddenFrameRanges.isEmpty else {
+                imageLayer.mask = nil
+                appliedHiddenFrameRanges = []
+                appliedMaskPointsPerFrame = 0
+                return
+            }
+            guard appliedHiddenFrameRanges != hiddenFrameRanges
+                    || appliedMaskPointsPerFrame != pointsPerFrame
+                    || visibilityMaskLayer.bounds.size != imageRect.size else {
+                return
+            }
+            appliedHiddenFrameRanges = hiddenFrameRanges
+            appliedMaskPointsPerFrame = pointsPerFrame
+            visibilityMaskLayer.frame = CGRect(
+                origin: .zero,
+                size: imageRect.size
+            )
+            let path = CGMutablePath()
+            path.addRect(visibilityMaskLayer.bounds)
+            for range in hiddenFrameRanges {
+                let minX = CGFloat(range.lowerBound) * pointsPerFrame
+                let maxX = CGFloat(range.upperBound) * pointsPerFrame
+                path.addRect(
+                    CGRect(
+                        x: minX,
+                        y: 0,
+                        width: max(1, maxX - minX),
+                        height: imageRect.height
+                    )
+                )
+            }
+            visibilityMaskLayer.path = path
+            imageLayer.mask = visibilityMaskLayer
         }
 
         func hide() {
@@ -5214,6 +5279,10 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
     private var lastStaleSnapshotDiagnosticKey:
         StaleSnapshotDiagnosticKey?
     private var visibilityOrderedSegments: [TimelineSnapshot.Segment] = []
+    /// UUID-only companion column keeps the density-strip input path from
+    /// materializing full Segment values (and their Strings) before deciding
+    /// whether a retained node is needed.
+    private var visibilityOrderedSegmentIDs: [UUID] = []
     private var segmentIndexByID: [UUID: Int] = [:]
     private var livePreviewSegmentIndices: Set<Int> = []
     private var livePreviewVisualKind:
@@ -5244,6 +5313,8 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         RejectedProjectionDiagnosticKey?
     private var wholeMoveLayerAuditSampleCount = 0
     private var lastWholeMoveLayerAuditReplacementIDs: Set<UUID> = []
+    private var lastWholeMoveLayerAuditCheapAnomaly = false
+    private var wholeMoveRejectedPacketCount = 0
     private let sourceGhostLayer = CAShapeLayer()
     private let overwriteBoundaryLayer = CAShapeLayer()
     private let activeDiamondGuideLayer = CAShapeLayer()
@@ -5259,6 +5330,10 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
     private var densityStripNode: DensityStripNode?
     private var densityStripBands: [SubtitleDensityStripPolicy.DensityBand] = []
     private var densityStripBandFrameSpan = 0
+    private var densityStripHiddenReplacementIDs: Set<UUID> = []
+    private var densityStripHiddenDocumentVersion: UInt64?
+    private var cachedDensityStripHiddenCanonicalRanges: [ClosedRange<Int>] = []
+    private var densityStripHiddenRangeBuildCount = 0
     private var usesDensityStrip = false
     private var densityStripEvaluationCount: UInt64 = 0
     private var densityStripOwnershipSuppressedCount = 0
@@ -5301,7 +5376,36 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         "timeline_segment_surface_host"
     }
 
+    var subtitlePresentationExclusiveRole: String? {
+        "subtitle_segment_surface"
+    }
+
+    var subtitlePresentationTransitionGeneration: UInt64 {
+        config?.editorModeTransitionGenerationDiagnostic ?? 0
+    }
+
+    func setSubtitlePresentationActive(_ isActive: Bool) {
+        guard isHidden == isActive else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        isHidden = !isActive
+        layer.isHidden = !isActive
+        CATransaction.commit()
+    }
+
     #if DEBUG
+    var densityStripHasVisibilityMaskForTesting: Bool {
+        densityStripNode?.hasVisibilityMaskForTesting == true
+    }
+
+    var densityStripHiddenFrameRangesForTesting: [ClosedRange<Int>] {
+        densityStripNode?.hiddenFrameRangesForTesting ?? []
+    }
+
+    var densityStripHiddenRangeBuildCountForTesting: Int {
+        densityStripHiddenRangeBuildCount
+    }
+
     var firstVisibleNodeWidthForTesting: CGFloat {
         visibleNodes.first?.visibleWidthForTesting ?? 0
     }
@@ -5836,6 +5940,8 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
 
     func configure(_ config: TimelineSegmentSurfaceLayerConfig) {
         guard config != self.config else { return }
+        let previousTransitionGeneration = self.config?
+            .editorModeTransitionGenerationDiagnostic
         let sourceChanged = self.config?.sourceName != config.sourceName
         let selectedSegmentConfigChanged =
             self.config?.selectedSegmentID != config.selectedSegmentID
@@ -5863,6 +5969,15 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         self.config = config
         configurationGeneration &+= 1
         renderCurrentGeometryIfNeeded()
+        if let previousTransitionGeneration,
+           previousTransitionGeneration
+            != config.editorModeTransitionGenerationDiagnostic {
+            // `updateUIView` can advance a retained host without changing the
+            // coordinator instance. Refresh its cached exclusive-generation
+            // claim now; relying only on `bind` leaves the old generation in
+            // the registry and permits the previous mode's host to coexist.
+            committedSubtitlePresentationCoordinator?.register(self)
+        }
     }
 
     private func consumeActiveSubtitleVisualTransaction(
@@ -5961,6 +6076,7 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                 )
             }
             visibilityOrderedSegments = nextVisibilityOrderedSegments
+            visibilityOrderedSegmentIDs = nextVisibilityOrderedSegments.map(\.id)
             rebuildDocumentGeometryColumns(snapshot: snapshot)
             requiresDocumentGeometryRebuild = false
         }
@@ -5977,6 +6093,7 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
     /// plain numbers: the flat geometry columns and the merged subtitle runs the
     /// density strip shades.
     private func rebuildDocumentGeometryColumns(snapshot: TimelineSnapshot) {
+        visibilityOrderedSegmentIDs = visibilityOrderedSegments.map(\.id)
         flatGeometry.rebuild(
             segments: visibilityOrderedSegments,
             documentVersion: snapshot.documentVersion
@@ -6461,30 +6578,40 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
               lastSnapshot != nil,
               lastFrameInput != nil else {
             if packet.visualKind.isWholeSegmentMove {
-                AutomationLogger.shared.log(
-                    "subtitle_whole_move_retained_packet_rejected",
-                    fields: [
-                        "surface_id": .string(
-                            subtitlePresentationDiagnosticID
-                        ),
-                        "generation": .string(String(packet.generation)),
-                        "last_applied_generation": .string(
-                            String(lastLivePresentationGeneration)
-                        ),
-                        "has_snapshot": .bool(lastSnapshot != nil),
-                        "has_frame_input": .bool(lastFrameInput != nil),
-                        "replacement_segment_ids": .string(
-                            AutomationLogger.sortedIDList(
-                                packet
-                                    .wholeSegmentMoveReplacementSegmentIDs
-                            )
-                        ),
-                        "host_window_present": .bool(window != nil),
-                        "host_hidden": .bool(isHidden),
-                        "host_alpha": .double(Double(alpha)),
-                        "status": .string("rejected")
-                    ]
-                )
+                wholeMoveRejectedPacketCount += 1
+                let shouldRecord = wholeMoveRejectedPacketCount == 1
+                    || wholeMoveRejectedPacketCount.isMultiple(of: 32)
+                    || packet.phase != .changed
+                if shouldRecord {
+                    AutomationLogger.shared.log(
+                        "subtitle_whole_move_retained_packet_rejected",
+                        fields: [
+                            "surface_id": .string(
+                                subtitlePresentationDiagnosticID
+                            ),
+                            "generation": .string(
+                                String(packet.generation)
+                            ),
+                            "last_applied_generation": .string(
+                                String(lastLivePresentationGeneration)
+                            ),
+                            "has_snapshot": .bool(lastSnapshot != nil),
+                            "has_frame_input": .bool(lastFrameInput != nil),
+                            "replacement_segment_ids": .string(
+                                AutomationLogger.sortedIDList(
+                                    packet
+                                        .wholeSegmentMoveReplacementSegmentIDs
+                                )
+                            ),
+                            "host_window_present": .bool(window != nil),
+                            "host_hidden": .bool(isHidden),
+                            "host_alpha": .double(Double(alpha)),
+                            "status": .string("rejected")
+                        ]
+                    )
+                }
+            } else {
+                wholeMoveRejectedPacketCount = 0
             }
             return SubtitleTimelineLivePresentationReceipt(
                 applied: false,
@@ -6496,6 +6623,7 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                 visibleNodeCount: visibleNodeCount
             )
         }
+        wholeMoveRejectedPacketCount = 0
 
         restoreCanonicalLivePreviewRanges()
         livePreviewSegmentIndices.reserveCapacity(packet.frameRanges.count)
@@ -6536,7 +6664,15 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             : []
         lastLivePresentationGeneration = packet.generation
         renderCurrentGeometryIfNeeded()
-        let elapsedMilliseconds = max(
+        let renderElapsedMilliseconds = max(
+            0,
+            ProcessInfo.processInfo.systemUptime - startedAt
+        ) * 1_000
+        recordWholeSegmentMoveLayerAuditIfNeeded(
+            packet: packet,
+            applyElapsedMilliseconds: renderElapsedMilliseconds
+        )
+        let callbackElapsedMilliseconds = max(
             0,
             ProcessInfo.processInfo.systemUptime - startedAt
         ) * 1_000
@@ -6559,12 +6695,13 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                         packet.mergePreviewSegmentIDs.count
                     ),
                     "visible_node_count": .int(visibleNodeCount),
-                    "apply_elapsed_ms": .double(elapsedMilliseconds),
+                    "apply_elapsed_ms": .double(callbackElapsedMilliseconds),
                     "frame_budget_ms": .double(
                         InteractionFrameBudgetPolicy.budgetMilliseconds()
                     ),
                     "status": .string(
-                        elapsedMilliseconds <= InteractionFrameBudgetPolicy
+                        callbackElapsedMilliseconds
+                            <= InteractionFrameBudgetPolicy
                             .budgetMilliseconds()
                             ? "pass"
                             : "fail"
@@ -6572,18 +6709,19 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                 ]
             )
         }
-        recordWholeSegmentMoveLayerAuditIfNeeded(
-            packet: packet,
-            applyElapsedMilliseconds: elapsedMilliseconds
-        )
         if packet.phase != .changed {
             wholeMoveLayerAuditSampleCount = 0
             lastWholeMoveLayerAuditReplacementIDs = []
+            lastWholeMoveLayerAuditCheapAnomaly = false
         }
+        let completedCallbackElapsedMilliseconds = max(
+            0,
+            ProcessInfo.processInfo.systemUptime - startedAt
+        ) * 1_000
         return SubtitleTimelineLivePresentationReceipt(
             applied: true,
             generation: packet.generation,
-            elapsedMilliseconds: elapsedMilliseconds,
+            elapsedMilliseconds: completedCallbackElapsedMilliseconds,
             visibleNodeCount: visibleNodeCount
         )
     }
@@ -6614,6 +6752,26 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         guard packet.visualKind.isWholeSegmentMove else { return }
         wholeMoveLayerAuditSampleCount += 1
         let replacementIDs = liveWholeSegmentMoveReplacementSegmentIDs
+        let replacementIDsChanged = replacementIDs
+            != lastWholeMoveLayerAuditReplacementIDs
+        let overBudget = applyElapsedMilliseconds
+            > InteractionFrameBudgetPolicy.budgetMilliseconds()
+        let cheapAnomaly = !packet.sourceGhostFrameRanges.isEmpty
+            || replacementIDs.isEmpty
+            || overBudget
+        let cheapAnomalyChanged =
+            cheapAnomaly != lastWholeMoveLayerAuditCheapAnomaly
+        let isPeriodicSample = wholeMoveLayerAuditSampleCount == 1
+            || wholeMoveLayerAuditSampleCount.isMultiple(of: 32)
+        let shouldRecord = replacementIDsChanged
+            || isPeriodicSample
+            || cheapAnomalyChanged
+            || packet.phase != .changed
+        lastWholeMoveLayerAuditCheapAnomaly = cheapAnomaly
+        guard shouldRecord else {
+            return
+        }
+        let diagnosticStartedAt = ProcessInfo.processInfo.systemUptime
         let packetMismatchIDs = replacementIDs.symmetricDifference(
             packet.wholeSegmentMoveReplacementSegmentIDs
         )
@@ -6643,7 +6801,21 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                 endFrame: flatGeometry.endFrame(at: index)
             )
             guard let node = nodesBySegmentID[segmentID] else {
-                missingNodeIDs.insert(segmentID)
+                if flatGeometry.geometry(
+                    at: index,
+                    projection: TimelineSegmentVectorSurfacePlan.projection(
+                        totalFrames: lastSnapshot?.totalFrames ?? 1,
+                        contentWidth: lastFrameInput?.contentWidth ?? 1,
+                        viewportWidth: lastFrameInput?.viewportWidth ?? 1,
+                        projectFrame: lastFrameInput?.playheadFrame ?? 0,
+                        topY: config?.topY ?? 0,
+                        height: config?.height ?? 1,
+                        sharedContentOffsetX:
+                            lastFrameInput?.contentOffsetX
+                    )
+                ).isVisible {
+                    missingNodeIDs.insert(segmentID)
+                }
                 continue
             }
             let state = node.wholeMoveLayerDiagnosticState
@@ -6668,24 +6840,20 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             && alpha > 0.001
         let sourceGhostVisible = !sourceGhostLayer.isHidden
             && sourceGhostLayer.path != nil
-        let replacementIDsChanged = replacementIDs
-            != lastWholeMoveLayerAuditReplacementIDs
-        let overBudget = applyElapsedMilliseconds
-            > InteractionFrameBudgetPolicy.budgetMilliseconds()
         let hasAnomaly = !packetMismatchIDs.isEmpty
             || !missingIndexIDs.isEmpty
+            || !missingNodeIDs.isEmpty
             || !visibleCanonicalOutlineIDs.isEmpty
             || !visibleNonExclusiveStyleIDs.isEmpty
             || sourceGhostVisible
             || !packet.sourceGhostFrameRanges.isEmpty
             || replacementIDs.isEmpty
             || overBudget
-        let isPeriodicSample = wholeMoveLayerAuditSampleCount == 1
-            || wholeMoveLayerAuditSampleCount.isMultiple(of: 8)
-        guard replacementIDsChanged || isPeriodicSample || hasAnomaly else {
-            return
-        }
         lastWholeMoveLayerAuditReplacementIDs = replacementIDs
+        let diagnosticPrepareElapsedMilliseconds = max(
+            0,
+            ProcessInfo.processInfo.systemUptime - diagnosticStartedAt
+        ) * 1_000
 
         AutomationLogger.shared.log(
             hasAnomaly
@@ -6784,7 +6952,12 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                             - packet.createdUptime
                     ) * 1_000
                 ),
-                "apply_elapsed_ms": .double(applyElapsedMilliseconds),
+                "pre_audit_apply_elapsed_ms": .double(
+                    applyElapsedMilliseconds
+                ),
+                "diagnostic_prepare_elapsed_ms": .double(
+                    diagnosticPrepareElapsedMilliseconds
+                ),
                 "frame_budget_ms": .double(
                     InteractionFrameBudgetPolicy.budgetMilliseconds()
                 ),
@@ -7155,7 +7328,8 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         if !flatGeometry.describes(
             segmentCount: visibilityOrderedSegments.count,
             documentVersion: snapshot.documentVersion
-        ) {
+        ) || visibilityOrderedSegmentIDs.count
+            != visibilityOrderedSegments.count {
             rebuildDocumentGeometryColumns(snapshot: snapshot)
         }
         flatGeometry.project(indices: candidateRange, using: projection)
@@ -7221,24 +7395,30 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                         endFrame: flatGeometry.endFrame(at: index),
                         totalFrames: snapshot.totalFrames
                     )
-                // Strip mode still presents the highlighted/selected subtitle as
-                // its own block so the owner never loses the current position.
-                if usesDensityStrip, !isHighlighted { continue }
+                let segmentID = visibilityOrderedSegmentIDs[index]
+                let isLiveWholeSegmentMoveReplacement =
+                    liveWholeSegmentMoveReplacementSegmentIDs.contains(segmentID)
+                // Strip mode still presents the highlighted subtitle and every
+                // whole-move replacement as retained blocks.  Skipping the
+                // replacement here left its canonical strip/outline visible.
+                if usesDensityStrip,
+                   !isHighlighted,
+                   !isLiveWholeSegmentMoveReplacement {
+                    continue
+                }
                 let geometry = flatGeometry.geometry(
                     at: index,
                     projection: projection
                 )
                 guard geometry.isVisible else { continue }
                 let segment = visibilityOrderedSegments[index]
-                let node = node(for: segment.id)
+                let node = node(for: segmentID)
                 node.configureIfNeeded(
                     segment: segment,
                     documentVersion: snapshot.documentVersion,
                     config: config,
                     configurationGeneration: configurationGeneration
                 )
-                let isLiveWholeSegmentMoveReplacement =
-                    liveWholeSegmentMoveReplacementSegmentIDs.contains(segment.id)
                 let bodyContentOpacity: Float
                 if isLiveWholeSegmentMoveReplacement
                     || liveSharpSegmentIDs.contains(segment.id) {
@@ -7774,6 +7954,9 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             densityStripNode = created
             return created
         }()
+        let hiddenCanonicalRanges = densityStripHiddenCanonicalRanges(
+            snapshot: snapshot
+        )
         let textureKey = SubtitleDensityStripPolicy.TextureKey(
             documentVersion: snapshot.documentVersion,
             bandFrameSpan: span,
@@ -7797,8 +7980,67 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             pointsPerFrame: projection.transform.pointsPerFrame,
             topY: config.topY,
             height: config.height,
-            displayScale: config.displayScale
+            displayScale: config.displayScale,
+            hiddenFrameRanges: hiddenCanonicalRanges
         )
+    }
+
+    /// Canonical source pixels behind whole-move replacements are hidden by an
+    /// even-odd mask. Overlapping ranges must be merged first: adding two
+    /// overlapping holes to an even-odd path inverts their intersection twice
+    /// and exposes the exact stale border this mask exists to suppress.
+    ///
+    /// The result is keyed by document generation and replacement IDs so an
+    /// unchanged drag sample performs no full-array collection or sort.
+    private func densityStripHiddenCanonicalRanges(
+        snapshot: TimelineSnapshot
+    ) -> [ClosedRange<Int>] {
+        let replacementIDs = liveWholeSegmentMoveReplacementSegmentIDs
+        if densityStripHiddenDocumentVersion == snapshot.documentVersion,
+           densityStripHiddenReplacementIDs == replacementIDs {
+            return cachedDensityStripHiddenCanonicalRanges
+        }
+
+        densityStripHiddenDocumentVersion = snapshot.documentVersion
+        densityStripHiddenReplacementIDs = replacementIDs
+        densityStripHiddenRangeBuildCount += 1
+        guard !replacementIDs.isEmpty else {
+            cachedDensityStripHiddenCanonicalRanges = []
+            return []
+        }
+
+        let sortedRanges = replacementIDs.compactMap {
+            segmentID -> ClosedRange<Int>? in
+            guard let index = segmentIndexByID[segmentID],
+                  visibilityOrderedSegments.indices.contains(index) else {
+                return nil
+            }
+            let segment = visibilityOrderedSegments[index]
+            return min(segment.startFrame, segment.endFrame)
+                ... max(segment.startFrame, segment.endFrame)
+        }.sorted {
+            if $0.lowerBound == $1.lowerBound {
+                return $0.upperBound < $1.upperBound
+            }
+            return $0.lowerBound < $1.lowerBound
+        }
+
+        var mergedRanges: [ClosedRange<Int>] = []
+        mergedRanges.reserveCapacity(sortedRanges.count)
+        for range in sortedRanges {
+            guard let previous = mergedRanges.last,
+                  range.lowerBound <= previous.upperBound else {
+                mergedRanges.append(range)
+                continue
+            }
+            mergedRanges[mergedRanges.count - 1] =
+                previous.lowerBound ... max(
+                    previous.upperBound,
+                    range.upperBound
+                )
+        }
+        cachedDensityStripHiddenCanonicalRanges = mergedRanges
+        return mergedRanges
     }
 
     /// Reconcile only already-resident ids. Added/off-screen rows stay as frame

@@ -34,6 +34,80 @@ final class TimelineInteractionStateStoreTests: XCTestCase {
         XCTAssertEqual(store.viewportState, viewport)
     }
 
+    func testModeTransitionPacketIsVisibleBeforeIncomingBranchAndCommitsOnce() {
+        let store = TimelineInteractionStateStore()
+        store.zoomToScale(3)
+
+        XCTAssertNil(
+            store.prepareModeTransitionPresentationIfNeeded(
+                transitionGeneration: 1,
+                layoutMode: .embedded,
+                normalViewportWidth: 1_200,
+                landscapeEditingViewportWidth: nil,
+                playheadFrame: 500,
+                totalFrames: 1_000
+            )
+        )
+        let editingPacket = store.prepareModeTransitionPresentationIfNeeded(
+            transitionGeneration: 2,
+            layoutMode: .landscapeEditing,
+            normalViewportWidth: 1_200,
+            landscapeEditingViewportWidth: 700,
+            playheadFrame: 500,
+            totalFrames: 1_000
+        )
+
+        XCTAssertNotNil(editingPacket)
+        XCTAssertEqual(
+            store.zoomStateBinding.wrappedValue.contentWidth(fitting: 700),
+            3_600,
+            accuracy: 0.001,
+            "the first editing host must use the normal lane's logical width"
+        )
+        XCTAssertEqual(
+            store.viewportStateBinding.wrappedValue.contentOffsetX,
+            -1_450,
+            accuracy: 0.001
+        )
+
+        let committedEditing = store
+            .commitPreparedModeTransitionPresentation(
+                transitionGeneration: 2
+            )
+        XCTAssertNotNil(committedEditing)
+        XCTAssertNil(
+            store.commitPreparedModeTransitionPresentation(
+                transitionGeneration: 2
+            ),
+            "one transition packet may be consumed only once"
+        )
+        XCTAssertEqual(
+            store.zoomState.contentWidth(fitting: 700),
+            3_600,
+            accuracy: 0.001
+        )
+
+        let normalPacket = store.prepareModeTransitionPresentationIfNeeded(
+            transitionGeneration: 3,
+            layoutMode: .embedded,
+            normalViewportWidth: 1_200,
+            landscapeEditingViewportWidth: nil,
+            playheadFrame: 500,
+            totalFrames: 1_000
+        )
+        XCTAssertNotNil(normalPacket)
+        XCTAssertEqual(
+            store.zoomStateBinding.wrappedValue.contentWidth(fitting: 1_200),
+            3_600,
+            accuracy: 0.001
+        )
+        XCTAssertEqual(
+            store.viewportStateBinding.wrappedValue.contentOffsetX,
+            -1_200,
+            accuracy: 0.001
+        )
+    }
+
     func testScheduleCoalescesToSingleSettledCallback() async {
         let store = TimelineInteractionStateStore()
         var settledScales: [Double] = []

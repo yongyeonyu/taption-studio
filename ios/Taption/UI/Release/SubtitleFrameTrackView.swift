@@ -1651,7 +1651,7 @@ struct SubtitleFrameTrackView: View, Equatable {
                     ? UIColor.black
                     : UIColor.white).withAlphaComponent(0.34),
                 liveEditPreviewColor: UIColor(
-                    editorInterfaceSettings.palette.accentAlert
+                    editorInterfaceSettings.palette.destructiveAccent
                 ).resolvedColor(with: traitCollection),
                 diamondShadowsEnabled:
                     presentationQuality.decorativeOverlayEffectsEnabled,
@@ -2844,18 +2844,39 @@ struct SubtitleFrameTrackView: View, Equatable {
                     cacheKey: surface.cacheKey
                 )
             }
+            // Decide ownership before building any fallback density geometry.
+            // A ready retained surface masks canonical whole-move pixels itself;
+            // rescanning every subtitle for an artwork page that will not draw
+            // wasted the same touch-frame budget the retained path saved.
+            let retainedVectorGeometryIsReady =
+                TimelineSegmentSurfaceLayerPolicy.isEnabled
+                && layout.viewportWidth > 1
+                && layout.contentWidth > 1
+                && segmentBlockHeight > 1
+            let swiftUIPageBuildsBaseArtwork =
+                SubtitleLaneBasePresentationOwnerPolicy
+                    .swiftUIPageBuildsBaseArtwork(
+                        vectorSceneEnabled:
+                            retainedVectorGeometryIsReady
+                    )
             // Owner A1: below the block-materialization threshold the boxes are
             // suppressed; draw an FCP-style density strip (thin shaded bars over
             // merged subtitle regions) so the subtitle distribution stays legible.
             let densityStripBars: [CGRect] = {
-                guard !showsTimelineSegmentBlocks else { return [] }
+                guard swiftUIPageBuildsBaseArtwork,
+                      !showsTimelineSegmentBlocks else { return [] }
                 let mergeGap = SubtitleDensityStripPolicy.mergeGapFrames(
                     contentWidth: layout.contentWidth,
                     totalFrames: totalFrames,
                     pixelSpan: 2
                 )
                 let ranges = SubtitleDensityStripPolicy.mergedFrameRanges(
-                    subtitles: displaySubtitles,
+                    subtitles: wholeSegmentMoveCanonicalHiddenSegmentIDs.isEmpty
+                        ? displaySubtitles
+                        : displaySubtitles.filter {
+                            !wholeSegmentMoveCanonicalHiddenSegmentIDs
+                                .contains($0.id)
+                        },
                     fps: fps,
                     mergeGapFrames: mergeGap
                 )
@@ -2868,22 +2889,6 @@ struct SubtitleFrameTrackView: View, Equatable {
                     return CGRect(x: startX, y: stripY, width: max(1, endX - startX), height: stripHeight)
                 }
             }()
-            // A freshly remounted retained host can briefly receive a 0x0
-            // viewport during pencil/zoom transition. It owns no visible
-            // pixels in that state, so keep the SwiftUI fallback alive until
-            // non-zero projection geometry exists; otherwise every subtitle
-            // text layer disappears at once.
-            let retainedVectorGeometryIsReady =
-                TimelineSegmentSurfaceLayerPolicy.isEnabled
-                && layout.viewportWidth > 1
-                && layout.contentWidth > 1
-                && segmentBlockHeight > 1
-            let swiftUIPageBuildsBaseArtwork =
-                SubtitleLaneBasePresentationOwnerPolicy
-                    .swiftUIPageBuildsBaseArtwork(
-                        vectorSceneEnabled:
-                            retainedVectorGeometryIsReady
-                    )
             let modeTransitionOwnershipSignature =
                 SubtitleModeTransitionPresentationOwnershipSignature(
                     editorMode:
@@ -3489,6 +3494,10 @@ struct SubtitleFrameTrackView: View, Equatable {
                     let isSegmentReorder = gestureManager.isSegmentReordering(
                         block.segment.id
                     )
+                    let hidesCanonicalWholeMoveChrome =
+                        wholeSegmentMoveCanonicalHiddenSegmentIDs.contains(
+                            block.segment.id
+                        )
                     // Arrow availability is geometry-based at every zoom level.
                     // A segment hides both when its own pair cannot fit, except
                     // for the selected exterior pair. Touching neighbours do
@@ -3720,7 +3729,7 @@ struct SubtitleFrameTrackView: View, Equatable {
                         )
                     }
 
-                    if (!isSegmentReorder
+                    if !hidesCanonicalWholeMoveChrome && ((!isSegmentReorder
                         || gestureManager.isBoundaryHandleSegmentReordering(
                             block.segment.id,
                             edge: .start
@@ -3731,7 +3740,7 @@ struct SubtitleFrameTrackView: View, Equatable {
                             isGap: block.segment.isGap,
                             allowsEditingBoundaryControls: preservesKeyboardOnTouch
                         ) || gestureManager.isSegmentMovingAsWhole(block.segment.id)
-                    ) {
+                    )) {
                     SubtitleBoundaryArrowHandleView(
                         segmentID: block.segment.id,
                         edge: .start,
@@ -3921,7 +3930,7 @@ struct SubtitleFrameTrackView: View, Equatable {
                                 : Double(SubtitleSegmentVisualContract.inactiveHandleZ)
                         )
                     }
-                    if (!isSegmentReorder
+                    if !hidesCanonicalWholeMoveChrome && ((!isSegmentReorder
                         || gestureManager.isBoundaryHandleSegmentReordering(
                             block.segment.id,
                             edge: .end
@@ -3932,7 +3941,7 @@ struct SubtitleFrameTrackView: View, Equatable {
                             isGap: block.segment.isGap,
                             allowsEditingBoundaryControls: preservesKeyboardOnTouch
                         ) || gestureManager.isSegmentMovingAsWhole(block.segment.id)
-                    ) {
+                    )) {
                     SubtitleBoundaryArrowHandleView(
                         segmentID: block.segment.id,
                         edge: .end,

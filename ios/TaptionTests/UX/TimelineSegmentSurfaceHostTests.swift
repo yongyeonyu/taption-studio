@@ -121,7 +121,8 @@ struct TimelineSegmentSurfaceHostTests {
     private func config(
         subtitleFill: UIColor,
         selectedSegmentID: UUID? = nil,
-        sourceName: String = ""
+        sourceName: String = "",
+        transitionGeneration: UInt64 = 0
     ) -> TimelineSegmentSurfaceLayerConfig {
         TimelineSegmentSurfaceLayerConfig(
             topY: 10,
@@ -142,8 +143,36 @@ struct TimelineSegmentSurfaceHostTests {
             arrowInset: 6,
             displayScale: 2,
             sourceName: sourceName,
-            selectedSegmentID: selectedSegmentID
+            selectedSegmentID: selectedSegmentID,
+            editorModeTransitionGenerationDiagnostic: transitionGeneration
         )
+    }
+
+    @Test func updatedHostRefreshesExclusiveTransitionGeneration() {
+        let coordinator = SubtitleTimelineCommittedPresentationCoordinator()
+        let outgoingHost = TimelineSegmentSurfaceHostUIView()
+        let incomingHost = TimelineSegmentSurfaceHostUIView()
+
+        outgoingHost.configure(
+            config(subtitleFill: .systemBlue, transitionGeneration: 1)
+        )
+        outgoingHost.bindCommittedSubtitlePresentationCoordinator(coordinator)
+        incomingHost.configure(
+            config(subtitleFill: .systemBlue, transitionGeneration: 2)
+        )
+        incomingHost.bindCommittedSubtitlePresentationCoordinator(coordinator)
+
+        #expect(outgoingHost.isHidden)
+        #expect(!incomingHost.isHidden)
+
+        outgoingHost.configure(
+            config(subtitleFill: .systemBlue, transitionGeneration: 3)
+        )
+
+        #expect(!outgoingHost.isHidden)
+        #expect(incomingHost.isHidden)
+        outgoingHost.bindCommittedSubtitlePresentationCoordinator(nil)
+        incomingHost.bindCommittedSubtitlePresentationCoordinator(nil)
     }
 
     @Test func bodyReorderReplacesCanonicalBodyWithOneBlackWhitePreview() throws {
@@ -206,6 +235,155 @@ struct TimelineSegmentSurfaceHostTests {
         #expect(host.frameRangeForTesting(segmentID: movingID) ==
             SubtitleBoundaryFrameRange(startFrame: 200, endFrame: 400))
         #expect(!host.usesExclusiveReorderPresentationForTesting(segmentID: movingID))
+        host.bindCommittedSubtitlePresentationCoordinator(nil)
+    }
+
+    @Test func lowZoomMoveMasksCanonicalDensityStripAtSource() throws {
+        let segmentIDs = (0..<240).map { _ in UUID() }
+        let segments = segmentIDs.enumerated().map { index, id in
+            TimelineSnapshot.Segment(
+                id: id,
+                startFrame: index * 10,
+                endFrame: index * 10 + 8,
+                isGap: false,
+                text: "Dense \(index)"
+            )
+        }
+        let movingID = segmentIDs[120]
+        let snapshot = TimelineSnapshot(
+            documentVersion: 2,
+            totalFrames: 2_400,
+            fps: 30,
+            segments: segments,
+            clips: []
+        )
+        let host = TimelineSegmentSurfaceHostUIView(
+            frame: CGRect(x: 0, y: 0, width: 120, height: 80)
+        )
+        host.configure(config(subtitleFill: .systemBlue))
+        host.applyFrame(
+            snapshot: snapshot,
+            frameInput: TimelineFrameInput(
+                playheadTime: 0,
+                playheadFrame: 0,
+                contentOffsetX: 0,
+                contentWidth: 120,
+                viewportWidth: 120,
+                isPlaying: false
+            )
+        )
+        let coordinator = SubtitleTimelineCommittedPresentationCoordinator()
+        host.bindCommittedSubtitlePresentationCoordinator(coordinator)
+
+        let summary = coordinator.publishLive(
+            phase: .changed,
+            visualKind: .segmentReorder,
+            frameRanges: [
+                movingID: .init(startFrame: 1_600, endFrame: 1_608)
+            ],
+            selectedSegmentID: movingID,
+            sharpSegmentIDs: [movingID],
+            wholeSegmentMoveReplacementSegmentIDs: [movingID]
+        )
+
+        #expect(summary.allMountedConsumersApplied)
+        #expect(host.densityStripHasVisibilityMaskForTesting)
+        #expect(
+            host.livePreviewNodeCountForTesting(kind: .segmentReorder) == 1
+        )
+        #expect(host.bodyTextOpacityForTesting(segmentID: movingID)?.bodyOutline == 0)
+
+        _ = coordinator.publishLive(
+            phase: .cancelled,
+            frameRanges: [:]
+        )
+        #expect(!host.densityStripHasVisibilityMaskForTesting)
+        host.bindCommittedSubtitlePresentationCoordinator(nil)
+    }
+
+    @Test func lowZoomMoveMergesOverlappingCanonicalMaskRangesOnce() {
+        let segmentIDs = (0..<240).map { _ in UUID() }
+        var segments = segmentIDs.enumerated().map { index, id in
+            TimelineSnapshot.Segment(
+                id: id,
+                startFrame: index * 10,
+                endFrame: index * 10 + 8,
+                isGap: false,
+                text: "Dense \(index)"
+            )
+        }
+        let firstID = segmentIDs[120]
+        let secondID = segmentIDs[121]
+        segments[120] = .init(
+            id: firstID,
+            startFrame: 1_200,
+            endFrame: 1_215,
+            isGap: false,
+            text: "Overlapping A"
+        )
+        segments[121] = .init(
+            id: secondID,
+            startFrame: 1_210,
+            endFrame: 1_225,
+            isGap: false,
+            text: "Overlapping B"
+        )
+        let snapshot = TimelineSnapshot(
+            documentVersion: 3,
+            totalFrames: 2_400,
+            fps: 30,
+            segments: segments,
+            clips: []
+        )
+        let host = TimelineSegmentSurfaceHostUIView(
+            frame: CGRect(x: 0, y: 0, width: 120, height: 80)
+        )
+        host.configure(config(subtitleFill: .systemBlue))
+        host.applyFrame(
+            snapshot: snapshot,
+            frameInput: TimelineFrameInput(
+                playheadTime: 0,
+                playheadFrame: 0,
+                contentOffsetX: 0,
+                contentWidth: 120,
+                viewportWidth: 120,
+                isPlaying: false
+            )
+        )
+        let coordinator = SubtitleTimelineCommittedPresentationCoordinator()
+        host.bindCommittedSubtitlePresentationCoordinator(coordinator)
+
+        _ = coordinator.publishLive(
+            phase: .changed,
+            visualKind: .segmentMove,
+            frameRanges: [
+                firstID: .init(startFrame: 1_600, endFrame: 1_615),
+                secondID: .init(startFrame: 1_615, endFrame: 1_630)
+            ],
+            wholeSegmentMoveReplacementSegmentIDs: [firstID, secondID]
+        )
+
+        #expect(
+            host.densityStripHiddenFrameRangesForTesting
+                == [1_200 ... 1_225]
+        )
+        let initialBuildCount =
+            host.densityStripHiddenRangeBuildCountForTesting
+
+        _ = coordinator.publishLive(
+            phase: .changed,
+            visualKind: .segmentMove,
+            frameRanges: [
+                firstID: .init(startFrame: 1_620, endFrame: 1_635),
+                secondID: .init(startFrame: 1_635, endFrame: 1_650)
+            ],
+            wholeSegmentMoveReplacementSegmentIDs: [firstID, secondID]
+        )
+
+        #expect(
+            host.densityStripHiddenRangeBuildCountForTesting
+                == initialBuildCount
+        )
         host.bindCommittedSubtitlePresentationCoordinator(nil)
     }
 
