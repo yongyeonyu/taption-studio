@@ -211,15 +211,20 @@ struct EditorAccentThemePaletteTests {
         }
         let waveformSignatures = EditorAccentTheme.allCases.map { theme in
             let palette = EditorInterfaceSettings().updatingAccentTheme(theme).palette
+            #expect(palette.waveformAccent == palette.inactiveWaveformAccent)
             return "\(palette.waveformAccent)|\(palette.inactiveWaveformAccent)"
         }
 
         #expect(Set(handleSignatures).count == EditorAccentTheme.allCases.count)
-        // The waveform intentionally preserves one blue contrast family in
-        // dark and light modes. That keeps its retained Canvas and Metal
-        // renderer visually identical while the editor accent still themes
-        // every segment handle.
-        #expect(Set(waveformSignatures).count == 2)
+        // Standard palettes preserve one blue contrast family in dark and
+        // light modes. The two explicit low-blue palettes use their warm
+        // accessible alternatives, while still keeping active/idle rendering
+        // identical so Canvas and Metal cannot flash across interaction state.
+        let standardWaveforms = zip(EditorAccentTheme.allCases, waveformSignatures)
+            .filter { !LowBlueChromeContract.themes.contains($0.0) }
+            .map(\.1)
+        #expect(Set(standardWaveforms).count == 2)
+        #expect(Set(waveformSignatures).count == 4)
     }
 
     @Test func codableRoundTripPreservesAccentTheme() throws {

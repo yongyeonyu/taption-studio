@@ -3402,6 +3402,16 @@ struct TimelineSegmentSurfaceHostView: UIViewRepresentable {
             committedSubtitlePresentationCoordinator
         )
         TimelinePinchSurfaceCoordinator.shared.registerGeometrySurface(view)
+        // A replacement retained host must seed its materialized geometry
+        // before subscribing. Otherwise the synchronous settling tick below
+        // replays the outgoing host's still-valid, non-zero content width into
+        // this new view and briefly paints both zoom projections.
+        renderClock.updateViewportGeometry(
+            contentOffsetX: initialFrameInput.contentOffsetX,
+            contentWidth: initialFrameInput.contentWidth,
+            viewportWidth: initialFrameInput.viewportWidth,
+            isPlaying: initialFrameInput.isPlaying
+        )
         renderClock.setSegmentSurfaceConsumer(owner: view) { [weak view] snapshot, frameInput in
             view?.applyRenderClockFrame(
                 snapshot: snapshot,

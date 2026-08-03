@@ -32,7 +32,14 @@ extension EditorCanvasView {
         ) {
             return
         }
-        guard allowsSubtitleTimelineEditingAtCurrentZoom else { return }
+        // Text-entry intent is the canonical normal -> editing admission. It
+        // must not rewrite zoom merely to pass the normal-mode detail gate;
+        // once the session is published the edit surface owns its interaction
+        // availability at the existing presentation scale.
+        guard allowsSubtitleTimelineEditingAtCurrentZoom
+            || editorModeTransitionStore.canAdmitEditing(admission) else {
+            return
+        }
         focusSubtitleSliceEditTarget(source: "subtitle_editor_text_edit")
         beginSubtitleTextEditingCommon(
             segmentID,
@@ -471,55 +478,11 @@ extension EditorCanvasView {
                 return
             }
 
-            let zoomBeforeEntry = timelineZoomState
             let wasPlayingBeforeEntry = isPlaying
-            // Owner input-callback visibility contract: the pencil and F2 enter
-            // edit mode at every zoom level. Preparing the editable detail
-            // window mutates TimelineZoomState synchronously, so this same input
-            // continues into edit entry instead of scheduling a second toggle on
-            // a later run-loop turn.
-            if !allowsSubtitleTimelineEditingAtCurrentZoom {
-                let scaleBeforePreparation = timelineZoomState.scale
-                let duration = videoState.duration > 0
-                    ? videoState.duration
-                    : Double(max(timelineTotalFrames, 1)) / max(videoState.normalizedFPS, 0.001)
-                timelineZoomState.setVisibleDuration(
-                    seconds: editorInterfaceSettings.zoomWindowDurationSeconds,
-                    totalDuration: duration,
-                    probeSource: "edit_mode_toggle.\(source)"
-                )
-                logEditorInteractionTrace(
-                    action: "edit_mode_toggle",
-                    phase: "editable_zoom_prepared",
-                    source: source,
-                    fields: [
-                        "edit_entry_correlation_id": .string(correlationID.uuidString),
-                        "input_scene": .string(resolvedInputScene.rawValue),
-                        "zoom_scale_before": .double(scaleBeforePreparation),
-                        "zoom_scale_after": .double(timelineZoomState.scale),
-                        "zoom_preparation_succeeded": .bool(
-                            allowsSubtitleTimelineEditingAtCurrentZoom
-                        )
-                    ],
-                    flush: true
-                )
-                guard allowsSubtitleTimelineEditingAtCurrentZoom else {
-                    timelineZoomState = zoomBeforeEntry
-                    logPencilEditEntry(
-                        phase: "entry_result",
-                        source: source,
-                        correlationID: correlationID,
-                        fields: [
-                            "input_scene": .string(resolvedInputScene.rawValue),
-                            "entry_result": .string("blocked_zoom"),
-                            "logical_session_published": .bool(false),
-                            "zoom_rolled_back": .bool(true),
-                            "state_mutated": .bool(false)
-                        ]
-                    )
-                    return
-                }
-            }
+            // Pencil, F2 and text-tap entry keep the exact presentation zoom.
+            // The previous detail-window preparation changed scale before the
+            // normal host was dismantled, so both outgoing and incoming
+            // retained surfaces materialized at different content widths.
             // Only a fully preflighted request may release terminal keyboard
             // suppression. Stale representable callbacks remain blocked in
             // beginSubtitleTextEditingCommon.
@@ -533,13 +496,9 @@ extension EditorCanvasView {
                 EditorEditingEntryPresentationPolicy.recentersSynchronizedSurfaces(
                     source: source
                 )
-            let restorePreparationIfEntryFailed: (Bool) -> Void = {
+            let restorePlaybackIfEntryFailed: (Bool) -> Void = {
                 entered in
                 guard !entered else { return }
-                let zoomChanged = timelineZoomState != zoomBeforeEntry
-                if zoomChanged {
-                    timelineZoomState = zoomBeforeEntry
-                }
                 let playbackChanged = wasPlayingBeforeEntry != isPlaying
                 if playbackChanged {
                     onTogglePlayback()
@@ -549,7 +508,6 @@ extension EditorCanvasView {
                     source: source,
                     correlationID: correlationID,
                     fields: [
-                        "zoom_rolled_back": .bool(zoomChanged),
                         "playback_rolled_back": .bool(playbackChanged),
                         "logical_session_published": .bool(false)
                     ]
@@ -560,7 +518,7 @@ extension EditorCanvasView {
                 // mode is then published in this same input callback; only the
                 // new row's responder acquisition is allowed to wait for mount.
                 guard let createdID = onAddSubtitleFromSilenceSegmentReturningID(entrySegment) else {
-                    restorePreparationIfEntryFailed(false)
+                    restorePlaybackIfEntryFailed(false)
                     logPencilEditEntry(
                         phase: "entry_result",
                         source: source,
@@ -582,7 +540,7 @@ extension EditorCanvasView {
                     recentersSynchronizedSurfaces: recentersSynchronizedSurfaces,
                     targetSource: "playhead_gap_created"
                 )
-                restorePreparationIfEntryFailed(entered)
+                restorePlaybackIfEntryFailed(entered)
             } else if let entrySegment {
                 let entered = beginPencilEditingTarget(
                     entrySegment.id,
@@ -593,7 +551,7 @@ extension EditorCanvasView {
                     recentersSynchronizedSurfaces: recentersSynchronizedSurfaces,
                     targetSource: targetSource
                 )
-                restorePreparationIfEntryFailed(entered)
+                restorePlaybackIfEntryFailed(entered)
             } else if createsEmptyProjectTarget {
                 let startFrame = min(
                     max(0, frame),
@@ -612,7 +570,7 @@ extension EditorCanvasView {
                 guard let createdID = onAddSubtitleFromSilenceSegmentReturningID(
                     syntheticGap
                 ) else {
-                    restorePreparationIfEntryFailed(false)
+                    restorePlaybackIfEntryFailed(false)
                     logPencilEditEntry(
                         phase: "entry_result",
                         source: source,
@@ -634,7 +592,7 @@ extension EditorCanvasView {
                     recentersSynchronizedSurfaces: recentersSynchronizedSurfaces,
                     targetSource: "empty_project_playhead"
                 )
-                restorePreparationIfEntryFailed(entered)
+                restorePlaybackIfEntryFailed(entered)
             }
         }
     }

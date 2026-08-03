@@ -4,6 +4,24 @@ import Testing
 @testable import Taption
 
 struct TimelineZoomStateTests {
+    @Test func activeEditingSessionKeepsCurrentZoomWithoutNormalModeGate() {
+        #expect(!TimelineEditingAvailabilityPolicy.isEditingAllowed(
+            showsSegmentBlocks: true,
+            zoomAllowsEditing: false,
+            hasActiveEditingSession: false
+        ))
+        #expect(TimelineEditingAvailabilityPolicy.isEditingAllowed(
+            showsSegmentBlocks: true,
+            zoomAllowsEditing: false,
+            hasActiveEditingSession: true
+        ))
+        #expect(!TimelineEditingAvailabilityPolicy.isEditingAllowed(
+            showsSegmentBlocks: false,
+            zoomAllowsEditing: true,
+            hasActiveEditingSession: true
+        ))
+    }
+
     @Test func frameXCacheDiagnosticsNeverWriteAtPinchInputCadence() {
         #expect(
             TimelineFrameXCacheDiagnosticPolicy.shouldLog(

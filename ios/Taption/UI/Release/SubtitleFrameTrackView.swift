@@ -1436,11 +1436,14 @@ struct SubtitleFrameTrackView: View, Equatable {
         let showsTimelineSegmentBlocks = SegmentTimelineLowZoomBlockVisibilityPolicy.showsBlocks(
             zoomPercent: zoomPercent
         )
-        let allowsTimelineEditing = showsTimelineSegmentBlocks &&
-            context.zoomState.wrappedValue.allowsTimelineEditing(
+        let allowsTimelineEditing = TimelineEditingAvailabilityPolicy.isEditingAllowed(
+            showsSegmentBlocks: showsTimelineSegmentBlocks,
+            zoomAllowsEditing: context.zoomState.wrappedValue.allowsTimelineEditing(
                 totalDuration: timelineDuration,
                 detailWindowDuration: editorInterfaceSettings.zoomWindowDurationSeconds
-            )
+            ),
+            hasActiveEditingSession: context.editingSubtitleID != nil
+        )
         // Whole-subtitle movement is a navigation-grade interaction: unlike
         // text and boundary editing it remains available at every zoom where
         // subtitle blocks are presented.

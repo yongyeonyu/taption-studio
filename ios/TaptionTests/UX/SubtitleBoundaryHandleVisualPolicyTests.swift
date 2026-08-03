@@ -23,12 +23,13 @@ struct SubtitleBoundaryHandleVisualPolicyTests {
         #expect(SubtitleBoundaryArrowMetrics.visibleHeight / (SubtitleBoundaryArrowMetrics.visibleHeight * SubtitleBoundaryArrowMetrics.bodyHeightRatio) == 2)
     }
 
-    @Test func selectedArrowUsesFluorescentPurpleAndSelectedDiamondUsesFluorescentRed() {
+    @Test func redBullDefaultUsesTheThemeBoundaryRoles() {
         let selectedArrow = SubtitleBoundaryHandleVisualState.resolve(kind: .arrow, isSelected: true)
         let selectedDiamond = SubtitleBoundaryHandleVisualState.resolve(kind: .diamond, isSelected: true)
+        let colors = EditorAccentTheme.blue.boundaryHandleColors
 
-        #expect(selectedArrow.fill == .fluorescentPurple)
-        #expect(selectedDiamond.fill == .fluorescentRed)
+        #expect(selectedArrow.fill == colors.arrowSelected)
+        #expect(selectedDiamond.fill == colors.diamondSelected)
         #expect(selectedArrow.isHighlighted)
         #expect(selectedDiamond.isHighlighted)
         #expect(selectedArrow.accessibilityValue == "selected")
@@ -38,8 +39,8 @@ struct SubtitleBoundaryHandleVisualPolicyTests {
     @Test func nonSelectedDiamondUsesGrayFill() {
         let idleDiamond = SubtitleBoundaryHandleVisualState.resolve(kind: .diamond, isSelected: false)
 
-        #expect(idleDiamond.fill == .diamondIdle)
-        #expect(idleDiamond.fill != .fluorescentRed)
+        #expect(idleDiamond.fill == EditorAccentTheme.blue.boundaryHandleColors.diamondIdle)
+        #expect(idleDiamond.fill != EditorAccentTheme.blue.boundaryHandleColors.diamondSelected)
         #expect(!idleDiamond.isHighlighted)
         #expect(idleDiamond.accessibilityValue == "normal")
     }
@@ -56,8 +57,8 @@ struct SubtitleBoundaryHandleVisualPolicyTests {
             isMergePreviewActive: true
         )
 
-        #expect(arrow.fill == .fluorescentGreen)
-        #expect(diamond.fill == .fluorescentGreen)
+        #expect(arrow.fill == EditorAccentTheme.blue.boundaryHandleColors.mergePreview)
+        #expect(diamond.fill == EditorAccentTheme.blue.boundaryHandleColors.mergePreview)
         #expect(arrow.isHighlighted)
         #expect(diamond.isHighlighted)
         #expect(arrow.scale == 1.0)
@@ -65,14 +66,14 @@ struct SubtitleBoundaryHandleVisualPolicyTests {
         #expect(diamond.accessibilityValue == "merge preview")
     }
 
-    @Test func movingArrowUsesFluorescentYellow() {
+    @Test func movingArrowUsesTheRedBullGoldRole() {
         let movingArrow = SubtitleBoundaryHandleVisualState.resolve(
             kind: .arrow,
             isSelected: false,
             isMovingMode: true
         )
 
-        #expect(movingArrow.fill == .fluorescentYellow)
+        #expect(movingArrow.fill == EditorAccentTheme.blue.boundaryHandleColors.moving)
         #expect(movingArrow.isHighlighted)
         #expect(movingArrow.accessibilityValue == "moving")
     }

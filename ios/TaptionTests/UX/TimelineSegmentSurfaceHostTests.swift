@@ -1876,6 +1876,45 @@ struct TimelineSegmentSurfaceHostTests {
         #expect(consumedCount == 1)
     }
 
+    @Test func replacementSegmentConsumerReceivesIncomingHostGeometry() {
+        let clock = TimelineRenderClock()
+        clock.updateSnapshot(snapshot)
+        clock.seedViewport(
+            contentOffsetX: -100,
+            contentWidth: 1_000,
+            viewportWidth: 400,
+            fallbackTime: 10,
+            fallbackFrame: 300,
+            isPlaying: false
+        )
+
+        let outgoingOwner = NSObject()
+        clock.setSegmentSurfaceConsumer(owner: outgoingOwner) { _, _ in }
+        clock.requestSettlingTick()
+
+        // `TimelineSegmentSurfaceHostView.makeUIView` performs this geometry
+        // write before replacing the outgoing consumer.
+        clock.updateViewportGeometry(
+            contentOffsetX: -420,
+            contentWidth: 2_400,
+            viewportWidth: 700,
+            isPlaying: false
+        )
+        let incomingOwner = NSObject()
+        var incomingFrames: [TimelineFrameInput] = []
+        clock.setSegmentSurfaceConsumer(owner: incomingOwner) { _, frameInput in
+            incomingFrames.append(frameInput)
+        }
+        clock.requestSettlingTick()
+
+        // The clock recenters the raw offset around the current playhead. The
+        // replacement contract is that it cannot replay the outgoing host's
+        // width or viewport into the incoming consumer.
+        #expect(incomingFrames.last?.contentOffsetX != -100)
+        #expect(incomingFrames.last?.contentWidth == 2_400)
+        #expect(incomingFrames.last?.viewportWidth == 700)
+    }
+
     @Test func markerPreviewBridgePublishesSynchronouslyWithoutAClockTick() {
         let clock = TimelineRenderClock()
         let owner = NSObject()

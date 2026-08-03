@@ -47,7 +47,7 @@ struct EditorInputCallbackVisibilityContractTests {
         #expect(!body.contains("45_000_000"))
     }
 
-    @Test func lowZoomEditEntryDoesNotScheduleASecondToggle() throws {
+    @Test func lowZoomEditEntryPreservesZoomAndDoesNotScheduleASecondToggle() throws {
         let source = try sourceFile(
             "Taption/UI/Release/EditMode/EditorCanvasView+SubtitleEditorEditMode.swift"
         )
@@ -57,10 +57,43 @@ struct EditorInputCallbackVisibilityContractTests {
             to: "private func transitionSubtitleEditingToNormal("
         )
 
-        #expect(body.contains("timelineZoomState.setVisibleDuration("))
-        #expect(body.contains("guard allowsSubtitleTimelineEditingAtCurrentZoom else"))
+        #expect(!body.contains("timelineZoomState.setVisibleDuration("))
+        #expect(!body.contains("editable_zoom_prepared"))
+        #expect(!body.contains("zoomBeforeEntry"))
         #expect(!body.contains("DispatchQueue.main.asyncAfter"))
         #expect(!body.contains("handleEditModeTogglePressed(source: source)"))
+    }
+
+    @Test func modeTransitionUsesUnmodifiedNormalTimelineWidth() throws {
+        let source = try sourceFile("Taption/UI/Release/EditorCanvasView.swift")
+        let body = try sourceSlice(
+            source,
+            from: ".onChange(of: editorUIMode)",
+            to: "landscapeEditingViewportWidth:"
+        )
+
+        try expect(
+            "padLandscapeLayout?.canvasSize.width",
+            before: "waveformWidgetFrame?.width",
+            in: body
+        )
+    }
+
+    @Test func retainedSegmentHostSeedsIncomingGeometryBeforeConsumerAttachment() throws {
+        let source = try sourceFile(
+            "Taption/UI/Release/TimelineTrackHostView.swift"
+        )
+        let body = try sourceSlice(
+            source,
+            from: "func makeUIView(context: Context) -> TimelineSegmentSurfaceHostUIView",
+            to: "func updateUIView(_ view: TimelineSegmentSurfaceHostUIView"
+        )
+
+        try expect(
+            "renderClock.updateViewportGeometry(",
+            before: "renderClock.setSegmentSurfaceConsumer(owner: view)",
+            in: body
+        )
     }
 
     @Test func pencilEntryUsesTheCanonicalEditingScene() throws {
@@ -231,12 +264,12 @@ struct EditorInputCallbackVisibilityContractTests {
         )
 
         for result in [
-            "blocked_zoom",
             "no_target",
             "target_creation_failed"
         ] {
             #expect(body.contains(#""entry_result": .string("\#(result)")"#))
         }
+        #expect(!body.contains(#""entry_result": .string("blocked_zoom")"#))
         #expect(body.contains(#"result = "entered_focus_pending""#))
         #expect(body.contains(#"result = "stale_scene""#))
         #expect(body.contains(#"result = "focus_failed""#))

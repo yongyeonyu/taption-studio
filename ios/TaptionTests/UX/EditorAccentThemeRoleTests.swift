@@ -5,22 +5,23 @@ import Testing
 
 /// Owner directive: switching accent themes must move whole functional color
 /// families together (old yellow / blue / purple / cyan families), not just
-/// the single accent — with complementary pairing inside each theme. The blue
-/// theme must preserve today's exact colors so the default look (and the
-/// scissors-tint pins) never drift.
+/// the single accent — with complementary pairing inside each theme. The
+/// persisted `.blue` slot is the migration-safe default, now rendered as Red
+/// Bull chrome.
 struct EditorAccentThemeRoleTests {
-    @Test func blueThemePreservesLegacyExactColors() {
+    @Test func blueDefaultUsesRedBullRoleColors() {
         let blue = EditorAccentTheme.blue
-        #expect(blue.clipEmphasis == Color.yellow)
-        #expect(blue.subtitleCutTint == Color.blue)
-        #expect(blue.selectedGapFillBase == Color(red: 1.0, green: 0.93, blue: 0.0))
-        #expect(blue.selectedGapStrokeBase == Color(red: 1.0, green: 0.95, blue: 0.0))
-        #expect(blue.silenceLane == Color(red: 191.0 / 255.0, green: 90.0 / 255.0, blue: 242.0 / 255.0))
-        #expect(blue.infoAccent == Color(red: 0.000, green: 0.920, blue: 1.000))
-        #expect(blue.menuSelectionAccent == Color(red: 1.0, green: 10.0 / 255.0, blue: 168.0 / 255.0))
-        #expect(blue.subtitlePreviewAccent == Color(red: 1.0, green: 242.0 / 255.0, blue: 0.0))
+        #expect(blue.darkAccent == Color(red: 74.0 / 255.0, green: 130.0 / 255.0, blue: 1.0))
+        #expect(blue.clipEmphasis == Color(red: 1.0, green: 210.0 / 255.0, blue: 0.0))
+        #expect(blue.subtitleCutTint == Color(red: 99.0 / 255.0, green: 179.0 / 255.0, blue: 1.0))
+        #expect(blue.selectedGapFillBase == Color(red: 1.0, green: 210.0 / 255.0, blue: 0.0))
+        #expect(blue.selectedGapStrokeBase == Color(red: 1.0, green: 230.0 / 255.0, blue: 109.0 / 255.0))
+        #expect(blue.silenceLane == Color(red: 225.0 / 255.0, green: 6.0 / 255.0, blue: 0.0))
+        #expect(blue.infoAccent == Color(red: 56.0 / 255.0, green: 217.0 / 255.0, blue: 1.0))
+        #expect(blue.menuSelectionAccent == Color(red: 1.0, green: 75.0 / 255.0, blue: 85.0 / 255.0))
+        #expect(blue.subtitlePreviewAccent == Color(red: 1.0, green: 227.0 / 255.0, blue: 71.0 / 255.0))
         #expect(blue.clipPlayheadAccent == Color(red: 1.0, green: 216.0 / 255.0, blue: 74.0 / 255.0))
-        #expect(blue.playheadRestingAccent == Color(red: 68.0 / 255.0, green: 1.0, blue: 136.0 / 255.0))
+        #expect(blue.playheadRestingAccent == Color(red: 66.0 / 255.0, green: 245.0 / 255.0, blue: 123.0 / 255.0))
     }
 
     @Test func everyThemeContrastsClipEmphasisAgainstPrimary() {

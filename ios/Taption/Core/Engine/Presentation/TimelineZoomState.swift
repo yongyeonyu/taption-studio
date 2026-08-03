@@ -2,6 +2,14 @@ import CoreGraphics
 import Foundation
 
 enum TimelineEditingAvailabilityPolicy {
+    static func isEditingAllowed(
+        showsSegmentBlocks: Bool,
+        zoomAllowsEditing: Bool,
+        hasActiveEditingSession: Bool
+    ) -> Bool {
+        showsSegmentBlocks && (zoomAllowsEditing || hasActiveEditingSession)
+    }
+
     static func shouldDismissEditor(
         isEditingAllowed: Bool,
         hasEditingOrKeyboardContext: Bool,

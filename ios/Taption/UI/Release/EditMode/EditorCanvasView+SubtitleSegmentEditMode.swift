@@ -33,7 +33,13 @@ extension EditorCanvasView {
         admission: SubtitleEditingAdmission = .retarget(.sessionContinuation)
     ) {
         let _ = logKeyboardLifecycleFunction()
-        guard allowsSubtitleTimelineEditingAtCurrentZoom else { return }
+        // A canonical edit admission stays valid at the current presentation
+        // zoom. Normal-mode boundary editing remains protected by the detail
+        // gate; entering text edit mode must not mutate zoom to pass it.
+        guard allowsSubtitleTimelineEditingAtCurrentZoom
+            || editorModeTransitionStore.canAdmitEditing(admission) else {
+            return
+        }
         focusSubtitleSliceEditTarget(source: "subtitle_text_edit")
         beginSubtitleTextEditingCommon(
             segmentID,

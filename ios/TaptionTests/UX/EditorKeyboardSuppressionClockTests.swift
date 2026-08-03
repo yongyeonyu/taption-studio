@@ -72,17 +72,17 @@ struct EditorKeyboardSuppressionClockTests {
         )
 
         // A deliberate pencil press reconciles the keyboard environment before
-        // zoom preparation, but only a fully preflighted request may release a
+        // target preflight, but only a fully preflighted request may release a
         // terminal user-hide latch. Stale representable callbacks must remain
         // blocked until every no-op return has been passed.
         try expect(
-            "guard allowsSubtitleTimelineEditingAtCurrentZoom else {",
+            "guard entrySegment != nil || createsEmptyProjectTarget else {",
             before: "resumeTextEditingAfterExplicitKeyboardHide()",
             in: body
         )
         try expect(
             "reconcileHardwareKeyboardPresumptionIfExpired(",
-            before: "guard allowsSubtitleTimelineEditingAtCurrentZoom else {",
+            before: "guard entrySegment != nil || createsEmptyProjectTarget else {",
             in: body
         )
         try expect(

@@ -76,78 +76,78 @@ nonisolated struct SubtitleBoundaryHandleColorPalette: Equatable, Sendable {
     let moving: SubtitleBoundaryHandleRGB
     let error: SubtitleBoundaryHandleRGB
 
-    static let legacyBlue = SubtitleBoundaryHandleColorPalette(
-        arrowIdle: .arrowIdle,
-        diamondIdle: .diamondIdle,
-        arrowSelected: .fluorescentPurple,
-        diamondSelected: .fluorescentRed,
-        mergePreview: .fluorescentGreen,
-        moving: .fluorescentYellow,
-        error: .fluorescentRed
+    static let redBullDefault = SubtitleBoundaryHandleColorPalette(
+        arrowIdle: .hex(0x7D8FA8), diamondIdle: .hex(0x9FB7D6),
+        arrowSelected: .hex(0x4A82FF), diamondSelected: .hex(0xFF5A5F),
+        mergePreview: .hex(0x42F57B), moving: .hex(0xFFD200), error: .hex(0xFF5A5F)
     )
+
+    // Keep the old symbol as an internal compatibility alias for callers that
+    // still resolve the original default palette directly.
+    static let legacyBlue = redBullDefault
 }
 
 extension EditorAccentTheme {
     /// Timeline-handle roles are RGB values because the interaction policy is a
-    /// SwiftUI-free, Sendable UX primitive. Keeping the mapping here removes
-    /// the old fixed fluorescent palette without coupling the policy to Color.
+    /// SwiftUI-free, Sendable UX primitive. Keeping the mapping here lets each
+    /// theme carry its own handle family without coupling the policy to Color.
     nonisolated var boundaryHandleColors: SubtitleBoundaryHandleColorPalette {
         switch self {
         case .blue:
-            return .legacyBlue
+            return .redBullDefault
         case .orange:
             return .init(
-                arrowIdle: .hex(0x8F7F76), diamondIdle: .hex(0xA68F82),
-                arrowSelected: .hex(0x73DACA), diamondSelected: .hex(0xF7768E),
-                mergePreview: .hex(0x7DCFFF), moving: .hex(0xE0AF68), error: .hex(0xF7768E)
+                arrowIdle: .hex(0x9AAEB4), diamondIdle: .hex(0xC5D0D3),
+                arrowSelected: .hex(0x33C4BE), diamondSelected: .hex(0xE77B91),
+                mergePreview: .hex(0x47D7A0), moving: .hex(0xE4B84A), error: .hex(0xFF6B6B)
             )
         case .green:
             return .init(
-                arrowIdle: .hex(0x7C8D78), diamondIdle: .hex(0x91A18C),
-                arrowSelected: .hex(0xBB9AF7), diamondSelected: .hex(0xFF7A6E),
-                mergePreview: .hex(0x73DACA), moving: .hex(0xFFC468), error: .hex(0xFF7A6E)
+                arrowIdle: .hex(0x99B6A3), diamondIdle: .hex(0xC9DED0),
+                arrowSelected: .hex(0x1BCB91), diamondSelected: .hex(0xF18DB1),
+                mergePreview: .hex(0x57E389), moving: .hex(0xD5F76A), error: .hex(0xFF6B6B)
             )
         case .yellow:
             return .init(
-                arrowIdle: .hex(0x91866F), diamondIdle: .hex(0xA89A7F),
-                arrowSelected: .hex(0xFF9E64), diamondSelected: .hex(0xBB568F),
-                mergePreview: .hex(0x2AC3DE), moving: .hex(0xFFCA71), error: .hex(0xD66578)
+                arrowIdle: .hex(0xBFA8AC), diamondIdle: .hex(0xE6CBCD),
+                arrowSelected: .hex(0xFF453A), diamondSelected: .hex(0xF29AAC),
+                mergePreview: .hex(0x66E0A0), moving: .hex(0xF4C45E), error: .hex(0xFF6B6B)
             )
         case .violetNoir:
             return .init(
-                arrowIdle: .hex(0x9B86B4), diamondIdle: .hex(0xB39ACB),
-                arrowSelected: .hex(0x22D3EE), diamondSelected: .hex(0xF472B6),
-                mergePreview: .hex(0x4ADE80), moving: .hex(0xFDE047), error: .hex(0xFB7185)
+                arrowIdle: .hex(0xAAB3BE), diamondIdle: .hex(0xD4D9DF),
+                arrowSelected: .hex(0xFF3B4A), diamondSelected: .hex(0xEB94AF),
+                mergePreview: .hex(0x60D98B), moving: .hex(0xC8D0D6), error: .hex(0xFF6B6B)
             )
         case .arcticBlue:
             return .init(
-                arrowIdle: .hex(0x64748B), diamondIdle: .hex(0x6B7A91),
-                arrowSelected: .hex(0x7C3AED), diamondSelected: .hex(0xC2410C),
-                mergePreview: .hex(0x047857), moving: .hex(0xB45309), error: .hex(0xDC2626)
+                arrowIdle: .hex(0x5D6670), diamondIdle: .hex(0x3D444C),
+                arrowSelected: .hex(0xC65300), diamondSelected: .hex(0xB23A78),
+                mergePreview: .hex(0x267A42), moving: .hex(0xA35A00), error: .hex(0xB91C1C)
             )
         case .rosePaper:
             return .init(
-                arrowIdle: .hex(0x7C6B73), diamondIdle: .hex(0x7A6874),
-                arrowSelected: .hex(0x6D28D9), diamondSelected: .hex(0xBE123C),
-                mergePreview: .hex(0x0F766E), moving: .hex(0xA16207), error: .hex(0xDC2626)
+                arrowIdle: .hex(0x5E6C7D), diamondIdle: .hex(0x38465A),
+                arrowSelected: .hex(0x174EA6), diamondSelected: .hex(0xB4235D),
+                mergePreview: .hex(0x267A4A), moving: .hex(0x8A5A00), error: .hex(0xB91C1C)
             )
         case .sageStudio:
             return .init(
-                arrowIdle: .hex(0x64756B), diamondIdle: .hex(0x6B7F74),
-                arrowSelected: .hex(0x0284C7), diamondSelected: .hex(0xC026D3),
-                mergePreview: .hex(0x177F53), moving: .hex(0xA16207), error: .hex(0xDC2626)
+                arrowIdle: .hex(0x60758A), diamondIdle: .hex(0x405A73),
+                arrowSelected: .hex(0x135D9E), diamondSelected: .hex(0xB4236A),
+                mergePreview: .hex(0x267A42), moving: .hex(0x8A5A00), error: .hex(0xB91C1C)
             )
         case .warmSand:
             return .init(
-                arrowIdle: .hex(0x7C7064), diamondIdle: .hex(0x7C6F5E),
-                arrowSelected: .hex(0x4F46E5), diamondSelected: .hex(0xDB2777),
-                mergePreview: .hex(0x047857), moving: .hex(0xB45309), error: .hex(0xDC2626)
+                arrowIdle: .hex(0x62686F), diamondIdle: .hex(0x464B51),
+                arrowSelected: .hex(0x24272B), diamondSelected: .hex(0xB4232A),
+                mergePreview: .hex(0x267A42), moving: .hex(0x8A5A00), error: .hex(0xB91C1C)
             )
         case .lavenderFog:
             return .init(
-                arrowIdle: .hex(0x766781), diamondIdle: .hex(0x81708D),
-                arrowSelected: .hex(0xBE185D), diamondSelected: .hex(0xC2410C),
-                mergePreview: .hex(0x0369A1), moving: .hex(0xA16207), error: .hex(0xDC2626)
+                arrowIdle: .hex(0x62686D), diamondIdle: .hex(0x464B50),
+                arrowSelected: .hex(0x23272A), diamondSelected: .hex(0x996B00),
+                mergePreview: .hex(0x267A42), moving: .hex(0x8A5A00), error: .hex(0xB91C1C)
             )
         case .auroraContrast:
             return .init(
@@ -188,14 +188,14 @@ extension EditorAccentTheme {
         case .amberShieldLight:
             return .init(
                 arrowIdle: .hex(0x7A6650), diamondIdle: .hex(0x8A7258),
-                arrowSelected: .hex(0x9A3412), diamondSelected: .hex(0xB91C18),
-                mergePreview: .hex(0x4D7C0F), moving: .hex(0xA16207), error: .hex(0xB91C18)
+                arrowSelected: .hex(0xA04424), diamondSelected: .hex(0xB42318),
+                mergePreview: .hex(0x5C7F27), moving: .hex(0xA86F08), error: .hex(0xB42318)
             )
         case .amberShieldDark:
             return .init(
-                arrowIdle: .hex(0xB89A72), diamondIdle: .hex(0xC8AA78),
-                arrowSelected: .hex(0xF0A868), diamondSelected: .hex(0xE88A6A),
-                mergePreview: .hex(0xA8C36A), moving: .hex(0xE8C06A), error: .hex(0xF08A6A)
+                arrowIdle: .hex(0xB79D7F), diamondIdle: .hex(0xC8AB89),
+                arrowSelected: .hex(0xD67A3A), diamondSelected: .hex(0xC86B55),
+                mergePreview: .hex(0xA7C85C), moving: .hex(0xF1B84B), error: .hex(0xE2644F)
             )
         }
     }

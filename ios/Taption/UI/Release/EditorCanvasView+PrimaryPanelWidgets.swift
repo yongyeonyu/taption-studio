@@ -58,7 +58,8 @@ extension EditorCanvasView {
             subtitleStyleSettings: effectiveSubtitleStyleSettings,
             isPremiumActive: isPremiumActive,
             showsSpeakerIcon: featureAccessSnapshot.speakerSettings.isVisible,
-            allowsEditing: timelineEditingGateOverride ?? allowsSubtitleTimelineEditingAtCurrentZoom,
+            allowsEditing: editorMode.isEditing
+                || (timelineEditingGateOverride ?? allowsSubtitleTimelineEditingAtCurrentZoom),
             hidesTopActions: hidesSubtitleEditorTopMenu,
             // Owner (07-29) 1-A: edit mode no longer removes the time column.
             // It keeps it and pins it to the START time alone, settings-

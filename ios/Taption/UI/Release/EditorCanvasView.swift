@@ -1027,7 +1027,12 @@ struct EditorCanvasView: View {
                         preservePlayheadViewportAcrossEditorModeTransition(
                             previousMode: oldValue,
                             currentMode: newValue,
-                            normalViewportWidth: waveformWidgetFrame?.width
+                            // `widgetSpecs` is narrowed for the keyboard/edit
+                            // density before this onChange runs. The normal
+                            // logical owner is the unmodified landscape canvas,
+                            // not that incoming edit-lane width.
+                            normalViewportWidth: padLandscapeLayout?.canvasSize.width
+                                ?? waveformWidgetFrame?.width
                                 ?? subtitleSegmentsWidgetFrame?.width
                                 ?? proxy.size.width,
                             landscapeEditingViewportWidth: landscapeEditingFrameLayout?
