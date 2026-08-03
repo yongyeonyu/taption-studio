@@ -192,7 +192,45 @@ extension EditorCanvasView {
         let viewportWidth = currentMode == .landscapeEditing
             ? landscapeEditingViewportWidth
             : normalViewportWidth
-        guard viewportWidth > 1 else { return }
+        let previousOffsetX = timelineViewportState.contentOffsetX
+        let previousLogicalContentWidth =
+            timelineZoomState.logicalPresentationContentWidth
+        let incomingContentWidthBeforeLease = timelineZoomState.contentWidth(
+            fitting: viewportWidth
+        )
+        let normalContentWidthBeforeLease = timelineZoomState.contentWidth(
+            fitting: normalViewportWidth
+        )
+        guard viewportWidth > 1 else {
+            AutomationLogger.shared.log(
+                "subtitle_mode_transition_geometry",
+                fields: [
+                    "transition_generation": .string(
+                        String(editorModeTransitionStore.transitionGeneration)
+                    ),
+                    "previous_mode": .string(
+                        previousMode?.logValue ?? "none"
+                    ),
+                    "current_mode": .string(
+                        currentMode?.logValue ?? "none"
+                    ),
+                    "normal_viewport_width": .double(
+                        Double(normalViewportWidth)
+                    ),
+                    "editing_viewport_width": .double(
+                        Double(landscapeEditingViewportWidth)
+                    ),
+                    "resolved_viewport_width": .double(
+                        Double(viewportWidth)
+                    ),
+                    "rejection_reason": .string(
+                        "non_renderable_incoming_viewport"
+                    ),
+                    "status": .string("rejected")
+                ]
+            )
+            return
+        }
 
         // Keep the frame-to-X geometry from the normal retained host while
         // the editing host is narrower because of the video player.  The
@@ -201,6 +239,11 @@ extension EditorCanvasView {
         // during the mode handoff.
         timelineZoomState.preserveLogicalPresentationWidth(
             viewportWidth: normalViewportWidth
+        )
+        let preservedLogicalContentWidth =
+            timelineZoomState.logicalPresentationContentWidth
+        let incomingContentWidthAfterLease = timelineZoomState.contentWidth(
+            fitting: viewportWidth
         )
 
         // The incoming host receives its measured width as an argument, so
@@ -213,9 +256,62 @@ extension EditorCanvasView {
             preservedFrame,
             totalFrames: max(timelineTotalFrames, 1),
             viewportWidth: viewportWidth,
-            contentWidth: timelineZoomState.contentWidth(fitting: viewportWidth)
+            contentWidth: incomingContentWidthAfterLease
         )
         timelineViewportState = viewport
+        AutomationLogger.shared.log(
+            "subtitle_mode_transition_geometry",
+            fields: [
+                "transition_generation": .string(
+                    String(editorModeTransitionStore.transitionGeneration)
+                ),
+                "previous_mode": .string(
+                    previousMode?.logValue ?? "none"
+                ),
+                "current_mode": .string(
+                    currentMode?.logValue ?? "none"
+                ),
+                "timeline_zoom_scale": .double(timelineZoomState.scale),
+                "timeline_zoom_percent": .int(
+                    timelineZoomState.displayPercent
+                ),
+                "normal_viewport_width": .double(
+                    Double(normalViewportWidth)
+                ),
+                "editing_viewport_width": .double(
+                    Double(landscapeEditingViewportWidth)
+                ),
+                "resolved_viewport_width": .double(Double(viewportWidth)),
+                "logical_content_width_before": .double(
+                    Double(previousLogicalContentWidth ?? -1)
+                ),
+                "logical_content_width_after": .double(
+                    Double(preservedLogicalContentWidth ?? -1)
+                ),
+                "incoming_content_width_before_lease": .double(
+                    Double(incomingContentWidthBeforeLease)
+                ),
+                "incoming_content_width_after_lease": .double(
+                    Double(incomingContentWidthAfterLease)
+                ),
+                "normal_content_width_before_lease": .double(
+                    Double(normalContentWidthBeforeLease)
+                ),
+                "content_width_changed_by_late_lease": .bool(
+                    abs(
+                        incomingContentWidthAfterLease
+                            - incomingContentWidthBeforeLease
+                    ) > 0.5
+                ),
+                "content_offset_x_before": .double(Double(previousOffsetX)),
+                "content_offset_x_after": .double(
+                    Double(timelineViewportState.contentOffsetX)
+                ),
+                "preserved_playhead_frame": .int(preservedFrame),
+                "total_frames": .int(max(timelineTotalFrames, 1)),
+                "status": .string("published")
+            ]
+        )
     }
 
     private func landscapeEditingRenderedSpecs(

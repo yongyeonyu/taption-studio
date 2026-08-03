@@ -10,6 +10,21 @@ private struct SubtitleFrameTrackRetainedContentIdentity: Hashable {
     let focusedEditingSubtitleID: UUID?
 }
 
+private struct SubtitleModeTransitionPresentationOwnershipSignature:
+    Equatable {
+    let editorMode: String
+    let transitionGeneration: UInt64
+    let contentWidthMilliPoints: Int
+    let viewportWidthMilliPoints: Int
+    let retainedVectorGeometryIsReady: Bool
+    let swiftUIPageBuildsBaseArtwork: Bool
+    let visibleRenderBlockCount: Int
+    let staticFillSurfaceCount: Int
+    let staticTextSurfaceCount: Int
+    let subtitlesRevision: Int
+    let editingSubtitleID: UUID?
+}
+
 private struct SubtitleSegmentRetainedRenderWindowResolution {
     let frameRange: ClosedRange<Int>
     let isRetained: Bool
@@ -1644,7 +1659,11 @@ struct SubtitleFrameTrackView: View, Equatable {
                     presentationQuality.shadowOpacityMultiplier,
                 sourceName: context.videoState.sourceName,
                 selectedSegmentID: context.selectedSubtitleID,
-                mergePreviewSegmentIDs: mergePreviewSegmentIDs
+                mergePreviewSegmentIDs: mergePreviewSegmentIDs,
+                editorModeDiagnosticValue:
+                    context.editorUIMode?.logValue ?? "phone_or_fallback",
+                editorModeTransitionGenerationDiagnostic:
+                    context.editorModeTransitionGeneration
             )
         }()
         // STRICT 240-HZ CONTRACT: the retained surface receives drag geometry
@@ -2865,6 +2884,31 @@ struct SubtitleFrameTrackView: View, Equatable {
                         vectorSceneEnabled:
                             retainedVectorGeometryIsReady
                     )
+            let modeTransitionOwnershipSignature =
+                SubtitleModeTransitionPresentationOwnershipSignature(
+                    editorMode:
+                        context.editorUIMode?.logValue
+                            ?? "phone_or_fallback",
+                    transitionGeneration:
+                        context.editorModeTransitionGeneration,
+                    contentWidthMilliPoints: Int(
+                        (layout.contentWidth * 1_000).rounded()
+                    ),
+                    viewportWidthMilliPoints: Int(
+                        (layout.viewportWidth * 1_000).rounded()
+                    ),
+                    retainedVectorGeometryIsReady:
+                        retainedVectorGeometryIsReady,
+                    swiftUIPageBuildsBaseArtwork:
+                        swiftUIPageBuildsBaseArtwork,
+                    visibleRenderBlockCount: viewportRenderBlocks.count,
+                    staticFillSurfaceCount:
+                        viewportStaticFillSurfaces.count,
+                    staticTextSurfaceCount:
+                        viewportStaticTextSurfaces.count,
+                    subtitlesRevision: context.subtitlesRevision,
+                    editingSubtitleID: context.editingSubtitleID
+                )
             ZStack(alignment: .topLeading) {
                 // Keep truly empty subtitle-lane space navigable too. Segment
                 // bodies use the UIKit/SwiftUI arbitration above; this
@@ -4094,6 +4138,38 @@ struct SubtitleFrameTrackView: View, Equatable {
                     viewportWidth: layout.viewportWidth
                 )
             }
+            .onAppear {
+                recordModeTransitionPresentationOwnership(
+                    phase: "swiftui_lane_appeared",
+                    signature: modeTransitionOwnershipSignature,
+                    layout: layout,
+                    retainedVectorGeometryIsReady:
+                        retainedVectorGeometryIsReady,
+                    swiftUIPageBuildsBaseArtwork:
+                        swiftUIPageBuildsBaseArtwork,
+                    visibleRenderBlockCount: viewportRenderBlocks.count,
+                    staticFillSurfaceCount:
+                        viewportStaticFillSurfaces.count,
+                    staticTextSurfaceCount:
+                        viewportStaticTextSurfaces.count
+                )
+            }
+            .onChange(of: modeTransitionOwnershipSignature) { _, newValue in
+                recordModeTransitionPresentationOwnership(
+                    phase: "swiftui_lane_ownership_changed",
+                    signature: newValue,
+                    layout: layout,
+                    retainedVectorGeometryIsReady:
+                        retainedVectorGeometryIsReady,
+                    swiftUIPageBuildsBaseArtwork:
+                        swiftUIPageBuildsBaseArtwork,
+                    visibleRenderBlockCount: viewportRenderBlocks.count,
+                    staticFillSurfaceCount:
+                        viewportStaticFillSurfaces.count,
+                    staticTextSurfaceCount:
+                        viewportStaticTextSurfaces.count
+                )
+            }
             .onChange(of: context.subtitles) { _, newSubtitles in
                 gestureManager.completeCommittedBoundaryPreviewIfNeeded()
                 gestureManager.refreshSelectionResolutionContext(subtitles: newSubtitles, videoState: context.videoState, force: true)
@@ -4184,6 +4260,20 @@ struct SubtitleFrameTrackView: View, Equatable {
                 )
             }
             .onDisappear {
+                recordModeTransitionPresentationOwnership(
+                    phase: "swiftui_lane_disappeared",
+                    signature: modeTransitionOwnershipSignature,
+                    layout: layout,
+                    retainedVectorGeometryIsReady:
+                        retainedVectorGeometryIsReady,
+                    swiftUIPageBuildsBaseArtwork:
+                        swiftUIPageBuildsBaseArtwork,
+                    visibleRenderBlockCount: viewportRenderBlocks.count,
+                    staticFillSurfaceCount:
+                        viewportStaticFillSurfaces.count,
+                    staticTextSurfaceCount:
+                        viewportStaticTextSurfaces.count
+                )
                 gestureManager.stopDragPreviewClock()
             }
             .simultaneousGesture(segmentSweepSelectionGesture)
@@ -4285,6 +4375,101 @@ struct SubtitleFrameTrackView: View, Equatable {
                 "viewport_width": .double(Double(viewportWidth)),
                 "status": .string(
                     hiddenIDs.isEmpty ? "released" : "suppressed"
+                )
+            ]
+        )
+    }
+
+    private func recordModeTransitionPresentationOwnership(
+        phase: String,
+        signature: SubtitleModeTransitionPresentationOwnershipSignature,
+        layout: TimelineViewportLayout,
+        retainedVectorGeometryIsReady: Bool,
+        swiftUIPageBuildsBaseArtwork: Bool,
+        visibleRenderBlockCount: Int,
+        staticFillSurfaceCount: Int,
+        staticTextSurfaceCount: Int
+    ) {
+        let owner: String
+        if retainedVectorGeometryIsReady && swiftUIPageBuildsBaseArtwork {
+            owner = "both_invalid"
+        } else if retainedVectorGeometryIsReady {
+            owner = "retained_vector"
+        } else if swiftUIPageBuildsBaseArtwork {
+            owner = "swiftui_fallback"
+        } else {
+            owner = "none_invalid"
+        }
+        AutomationLogger.shared.log(
+            "subtitle_mode_transition_presentation_ownership",
+            fields: [
+                "phase": .string(phase),
+                "swiftui_lane_owner_id": .string(
+                    String(describing: ObjectIdentifier(gestureManager))
+                ),
+                "editor_ui_mode": .string(signature.editorMode),
+                "transition_generation": .string(
+                    String(signature.transitionGeneration)
+                ),
+                "subtitles_revision": .int(signature.subtitlesRevision),
+                "editing_subtitle_id": .string(
+                    signature.editingSubtitleID?.uuidString ?? ""
+                ),
+                "selected_subtitle_id": .string(
+                    context.selectedSubtitleID?.uuidString ?? ""
+                ),
+                "active_subtitle_id": .string(
+                    context.activeSubtitleID?.uuidString ?? ""
+                ),
+                "content_offset_x": .double(
+                    Double(layout.contentOffsetX)
+                ),
+                "content_width": .double(Double(layout.contentWidth)),
+                "viewport_width": .double(Double(layout.viewportWidth)),
+                "canonical_lane_viewport_width": .double(
+                    Double(canonicalLaneViewportWidth ?? -1)
+                ),
+                "retained_vector_policy_enabled": .bool(
+                    TimelineSegmentSurfaceLayerPolicy.isEnabled
+                ),
+                "retained_vector_geometry_ready": .bool(
+                    retainedVectorGeometryIsReady
+                ),
+                "swiftui_page_builds_base_artwork": .bool(
+                    swiftUIPageBuildsBaseArtwork
+                ),
+                "resolved_base_artwork_owner": .string(owner),
+                "visible_render_block_count": .int(
+                    visibleRenderBlockCount
+                ),
+                "static_fill_surface_count": .int(
+                    staticFillSurfaceCount
+                ),
+                "static_text_surface_count": .int(
+                    staticTextSurfaceCount
+                ),
+                "signature_visible_render_block_count": .int(
+                    signature.visibleRenderBlockCount
+                ),
+                "signature_static_fill_surface_count": .int(
+                    signature.staticFillSurfaceCount
+                ),
+                "signature_static_text_surface_count": .int(
+                    signature.staticTextSurfaceCount
+                ),
+                "content_width_signature_matches": .bool(
+                    signature.contentWidthMilliPoints
+                        == Int((layout.contentWidth * 1_000).rounded())
+                ),
+                "viewport_width_signature_matches": .bool(
+                    signature.viewportWidthMilliPoints
+                        == Int((layout.viewportWidth * 1_000).rounded())
+                ),
+                "status": .string(
+                    owner == "retained_vector"
+                        || owner == "swiftui_fallback"
+                        ? "single_owner"
+                        : "invalid_owner_count"
                 )
             ]
         )

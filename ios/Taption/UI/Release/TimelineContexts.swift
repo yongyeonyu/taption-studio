@@ -77,6 +77,11 @@ struct TimelinePresentationContext {
     /// Resolved iPad UI mode. Nil means the phone/fallback layout path is active.
     let editorUIMode: EditorUIMode?
 
+    /// Diagnostic join key advanced only when normal/editing ownership crosses
+    /// the mode boundary. It lets retained UIKit hosts, SwiftUI fallback
+    /// ownership, and the transition store be correlated in device logs.
+    let editorModeTransitionGeneration: UInt64
+
     /// Stable text-input ownership derived from the mounted timeline surface
     /// route, not from keyboard height or an animated UI-mode transition.
     let hostsEditModeSubtitleOverlayEditor: Bool
@@ -292,6 +297,8 @@ extension TimelinePresentationContext: Equatable {
             lhs.focusedEditingSubtitleID == rhs.focusedEditingSubtitleID &&
             lhs.unsavedSubtitleChanges == rhs.unsavedSubtitleChanges &&
             lhs.editorUIMode == rhs.editorUIMode &&
+            lhs.editorModeTransitionGeneration ==
+                rhs.editorModeTransitionGeneration &&
             lhs.hostsEditModeSubtitleOverlayEditor == rhs.hostsEditModeSubtitleOverlayEditor &&
             lhs.keepsTouchWidgetVisibleDuringEditing == rhs.keepsTouchWidgetVisibleDuringEditing &&
             lhs.isSoftwareKeyboardVisibleDuringEditing == rhs.isSoftwareKeyboardVisibleDuringEditing &&

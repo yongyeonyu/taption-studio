@@ -3181,6 +3181,11 @@ struct TimelineSegmentSurfaceLayerConfig: Equatable {
     let sourceName: String
     let selectedSegmentID: UUID?
     let mergePreviewSegmentIDs: Set<UUID>
+    /// Diagnostic-only route identity. It never participates in geometry or
+    /// styling, but lets device logs distinguish the normal and editing hosts
+    /// when both are briefly resident during a SwiftUI branch handoff.
+    let editorModeDiagnosticValue: String
+    let editorModeTransitionGenerationDiagnostic: UInt64
 
     init(
         topY: CGFloat,
@@ -3214,7 +3219,9 @@ struct TimelineSegmentSurfaceLayerConfig: Equatable {
         diamondShadowOpacityMultiplier: Double = 1,
         sourceName: String = "",
         selectedSegmentID: UUID? = nil,
-        mergePreviewSegmentIDs: Set<UUID> = []
+        mergePreviewSegmentIDs: Set<UUID> = [],
+        editorModeDiagnosticValue: String = "unknown",
+        editorModeTransitionGenerationDiagnostic: UInt64 = 0
     ) {
         self.topY = topY
         self.height = height
@@ -3246,6 +3253,9 @@ struct TimelineSegmentSurfaceLayerConfig: Equatable {
         self.sourceName = sourceName
         self.selectedSegmentID = selectedSegmentID
         self.mergePreviewSegmentIDs = mergePreviewSegmentIDs
+        self.editorModeDiagnosticValue = editorModeDiagnosticValue
+        self.editorModeTransitionGenerationDiagnostic =
+            editorModeTransitionGenerationDiagnostic
     }
 }
 
@@ -3398,6 +3408,12 @@ struct TimelineSegmentSurfaceHostView: UIViewRepresentable {
             frameInput: initialFrameInput,
             committedSubtitleRevision: initialCommittedSubtitleRevision
         )
+        view.recordModeTransitionHostLifecycle(
+            phase: "make_seeded_before_consumer",
+            renderClockInstanceID: renderClock.instanceID,
+            frameInput: initialFrameInput,
+            force: true
+        )
         view.bindCommittedSubtitlePresentationCoordinator(
             committedSubtitlePresentationCoordinator
         )
@@ -3412,14 +3428,29 @@ struct TimelineSegmentSurfaceHostView: UIViewRepresentable {
             viewportWidth: initialFrameInput.viewportWidth,
             isPlaying: initialFrameInput.isPlaying
         )
-        renderClock.setSegmentSurfaceConsumer(owner: view) { [weak view] snapshot, frameInput in
+        renderClock.setSegmentSurfaceConsumer(
+            owner: view,
+            role: "subtitle_segment_surface"
+        ) { [weak view] snapshot, frameInput in
             view?.applyRenderClockFrame(
                 snapshot: snapshot,
                 frameInput: frameInput
             )
         }
+        view.recordModeTransitionHostLifecycle(
+            phase: "consumer_registered",
+            renderClockInstanceID: renderClock.instanceID,
+            frameInput: initialFrameInput,
+            force: true
+        )
         view.onDismantle = { [renderClock, weak view] in
             guard let view else { return }
+            view.recordModeTransitionHostLifecycle(
+                phase: "dismantle_requested",
+                renderClockInstanceID: renderClock.instanceID,
+                frameInput: nil,
+                force: true
+            )
             TimelinePinchSurfaceCoordinator.shared.unregisterGeometrySurface(view)
             renderClock.removeSegmentSurfaceConsumer(owner: view)
         }
@@ -3442,6 +3473,12 @@ struct TimelineSegmentSurfaceHostView: UIViewRepresentable {
             committedSubtitlePresentationCoordinator
         )
         synchronizeRenderClockGeometry()
+        view.recordModeTransitionHostLifecycle(
+            phase: "swiftui_reconciliation_update",
+            renderClockInstanceID: renderClock.instanceID,
+            frameInput: initialFrameInput,
+            force: false
+        )
     }
 
     /// Hands this canvas's clock the zoom geometry the SwiftUI update was
@@ -3519,6 +3556,50 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         let committedRevision: Int
     }
 
+    private struct HostLifecycleDiagnosticKey: Equatable {
+        let editorMode: String
+        let documentVersion: UInt64
+        let contentWidthMilliPoints: Int
+        let viewportWidthMilliPoints: Int
+        let boundsWidthMilliPoints: Int
+        let boundsHeightMilliPoints: Int
+        let configurationGeneration: Int
+        let textLayoutGeneration: Int
+        let subtitleBlocksPresented: Bool
+        let windowPresent: Bool
+    }
+
+    private struct TextAuditDiagnosticKey: Equatable {
+        let editorMode: String
+        let documentVersion: UInt64
+        let contentWidthMilliPoints: Int
+        let viewportWidthMilliPoints: Int
+        let configurationGeneration: Int
+        let textLayoutGeneration: Int
+        let visibleNodeCount: Int
+        let fixedTextNodeCount: Int
+        let usesDensityStrip: Bool
+    }
+
+    private struct RejectedProjectionDiagnosticKey: Equatable {
+        let source: SnapshotInputSource
+        let contentOffsetMilliPoints: Int
+        let contentWidthMilliPoints: Int
+        let viewportWidthMilliPoints: Int
+        let documentVersion: UInt64
+    }
+
+    private struct HostRegistryEntry {
+        let editorMode: String
+        let clockInstanceID: UInt64
+        let windowPresent: Bool
+    }
+
+    /// Diagnostic registry only. It records identities, not view references,
+    /// so it cannot extend a UIKit host's lifetime. A count above one during a
+    /// normal/editing handoff proves actual retained-host coexistence.
+    private static var hostRegistry: [String: HostRegistryEntry] = [:]
+
     private struct SubtitleSnapshotDifference {
         let mismatchCount: Int
         let mismatchIDs: [UUID]
@@ -3529,6 +3610,44 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
     }
 
     private final class SegmentNode {
+        struct TextLayerDiagnosticState {
+            let segmentID: UUID?
+            let expectsText: Bool
+            let presentsText: Bool
+            let rootHidden: Bool
+            let rootWidth: CGFloat
+            let resolvedCharacterCount: Int
+            let displayLineCount: Int
+            let visibleLineCount: Int
+            let nonemptyVisibleLineCount: Int
+            let configurationGeneration: Int
+            let appliedTextLayoutGeneration: Int?
+            let wrappedLinesGeneration: Int?
+            let reason: String
+
+            var isMissingExpectedText: Bool {
+                expectsText && !presentsText
+            }
+
+            var compactValue: String {
+                [
+                    "id=\(segmentID?.uuidString ?? "none")",
+                    "expects=\(expectsText ? 1 : 0)",
+                    "presents=\(presentsText ? 1 : 0)",
+                    "hidden=\(rootHidden ? 1 : 0)",
+                    "width=\(String(format: "%.2f", rootWidth))",
+                    "chars=\(resolvedCharacterCount)",
+                    "displayLines=\(displayLineCount)",
+                    "visibleLines=\(visibleLineCount)",
+                    "nonemptyLines=\(nonemptyVisibleLineCount)",
+                    "configGen=\(configurationGeneration)",
+                    "appliedTextGen=\(appliedTextLayoutGeneration.map(String.init) ?? "nil")",
+                    "wrappedTextGen=\(wrappedLinesGeneration.map(String.init) ?? "nil")",
+                    "reason=\(reason)"
+                ].joined(separator: ";")
+            }
+        }
+
         struct WholeMoveLayerDiagnosticState {
             let isVisible: Bool
             let liveVisualKind:
@@ -3762,6 +3881,61 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         /// presents. The diagnostic counts nodes, not glyph runs.
         var fixedTextNodeCount: Int {
             presentsTextLines && !rootLayer.isHidden ? 1 : 0
+        }
+
+        var textLayerDiagnosticState: TextLayerDiagnosticState {
+            let allLineLayers = (0...overflowLineLayers.count).map {
+                lineLayer(at: $0)
+            }
+            let visibleLineLayers = allLineLayers.filter { !$0.isHidden }
+            let nonemptyVisibleLineCount = visibleLineLayers.reduce(into: 0) {
+                count, layer in
+                if let string = layer.string as? String, !string.isEmpty {
+                    count += 1
+                }
+            }
+            let rootWidth = appliedRect?.width ?? rootLayer.bounds.width
+            let widthAllowsText = isGap
+                || SubtitleSegmentBlockTextLayoutPolicy.rendersText(
+                    segmentWidth: rootWidth
+                )
+            let expectsText = hasText && widthAllowsText && !rootLayer.isHidden
+            let presentsText = presentsTextLines
+                && !rootLayer.isHidden
+                && nonemptyVisibleLineCount > 0
+            let reason: String
+            if rootLayer.isHidden {
+                reason = "node_hidden"
+            } else if !hasText {
+                reason = "source_text_empty"
+            } else if !widthAllowsText {
+                reason = "below_legibility_width"
+            } else if displayLines.isEmpty {
+                reason = "display_lines_empty"
+            } else if visibleLineLayers.isEmpty {
+                reason = "all_line_layers_hidden"
+            } else if nonemptyVisibleLineCount == 0 {
+                reason = "visible_line_strings_empty"
+            } else if !presentsTextLines {
+                reason = "presentation_flag_false"
+            } else {
+                reason = "presented"
+            }
+            return TextLayerDiagnosticState(
+                segmentID: segmentID,
+                expectsText: expectsText,
+                presentsText: presentsText,
+                rootHidden: rootLayer.isHidden,
+                rootWidth: rootWidth,
+                resolvedCharacterCount: resolvedText.count,
+                displayLineCount: displayLines.count,
+                visibleLineCount: visibleLineLayers.count,
+                nonemptyVisibleLineCount: nonemptyVisibleLineCount,
+                configurationGeneration: configurationGeneration,
+                appliedTextLayoutGeneration: appliedTextLayoutGeneration,
+                wrappedLinesGeneration: wrappedLinesGeneration,
+                reason: reason
+            )
         }
 
         var fixedArrowNodeCount: Int {
@@ -5060,6 +5234,14 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
     private var liveSourceGhostFrameRanges: [UUID: SubtitleBoundaryFrameRange] = [:]
     private var liveOverwriteBoundaryFrames: [Int] = []
     private let subtitlePresentationDiagnosticID = UUID().uuidString
+    private var diagnosticRenderClockInstanceID: UInt64 = 0
+    private var lifecycleDiagnosticSequence: UInt64 = 0
+    private var textAuditDiagnosticSequence: UInt64 = 0
+    private var lastHostLifecycleDiagnosticKey:
+        HostLifecycleDiagnosticKey?
+    private var lastTextAuditDiagnosticKey: TextAuditDiagnosticKey?
+    private var lastRejectedProjectionDiagnosticKey:
+        RejectedProjectionDiagnosticKey?
     private var wholeMoveLayerAuditSampleCount = 0
     private var lastWholeMoveLayerAuditReplacementIDs: Set<UUID> = []
     private let sourceGhostLayer = CAShapeLayer()
@@ -5340,6 +5522,311 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         fatalError("init(coder:) is not supported")
     }
 
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        recordModeTransitionHostLifecycle(
+            phase: window == nil ? "window_detached" : "window_attached",
+            renderClockInstanceID: diagnosticRenderClockInstanceID,
+            frameInput: lastFrameInput,
+            force: true
+        )
+    }
+
+    func recordModeTransitionHostLifecycle(
+        phase: String,
+        renderClockInstanceID: UInt64,
+        frameInput: TimelineFrameInput?,
+        force: Bool
+    ) {
+        if renderClockInstanceID > 0 {
+            diagnosticRenderClockInstanceID = renderClockInstanceID
+        }
+        let resolvedFrameInput = frameInput ?? lastFrameInput
+        let editorMode = config?.editorModeDiagnosticValue ?? "unconfigured"
+        let key = HostLifecycleDiagnosticKey(
+            editorMode: editorMode,
+            documentVersion: lastSnapshot?.documentVersion ?? 0,
+            contentWidthMilliPoints: Self.milliPoints(
+                resolvedFrameInput?.contentWidth ?? -1
+            ),
+            viewportWidthMilliPoints: Self.milliPoints(
+                resolvedFrameInput?.viewportWidth ?? -1
+            ),
+            boundsWidthMilliPoints: Self.milliPoints(bounds.width),
+            boundsHeightMilliPoints: Self.milliPoints(bounds.height),
+            configurationGeneration: configurationGeneration,
+            textLayoutGeneration: textLayoutGeneration,
+            subtitleBlocksPresented: subtitleBlocksPresented,
+            windowPresent: window != nil
+        )
+        guard force || key != lastHostLifecycleDiagnosticKey else { return }
+        lastHostLifecycleDiagnosticKey = key
+        lifecycleDiagnosticSequence &+= 1
+
+        let isDismantling = phase == "dismantle_requested"
+        if !isDismantling {
+            Self.hostRegistry[subtitlePresentationDiagnosticID] =
+                HostRegistryEntry(
+                    editorMode: editorMode,
+                    clockInstanceID: diagnosticRenderClockInstanceID,
+                    windowPresent: window != nil
+                )
+        }
+        let registeredHosts = Self.hostRegistry
+        let coexistingHosts = registeredHosts.filter {
+            $0.key != subtitlePresentationDiagnosticID
+        }
+        let windowResidentHosts = registeredHosts.filter {
+            $0.value.windowPresent
+        }
+        let coexistingWindowHosts = coexistingHosts.filter {
+            $0.value.windowPresent
+        }
+        let presentationFrame = layer.presentation()?.frame
+        AutomationLogger.shared.log(
+            "subtitle_mode_transition_retained_host_lifecycle",
+            fields: [
+                "surface_id": .string(subtitlePresentationDiagnosticID),
+                "lifecycle_sequence": .string(
+                    String(lifecycleDiagnosticSequence)
+                ),
+                "phase": .string(phase),
+                "editor_ui_mode": .string(editorMode),
+                "transition_generation": .string(
+                    String(
+                        config?
+                            .editorModeTransitionGenerationDiagnostic ?? 0
+                    )
+                ),
+                "clock_instance_id": .string(
+                    String(diagnosticRenderClockInstanceID)
+                ),
+                "snapshot_document_version": .string(
+                    String(lastSnapshot?.documentVersion ?? 0)
+                ),
+                "snapshot_segment_count": .int(
+                    lastSnapshot?.segments.count ?? 0
+                ),
+                "committed_subtitles_revision": .int(
+                    lastCommittedSubtitleRevision
+                ),
+                "configuration_generation": .int(
+                    configurationGeneration
+                ),
+                "text_layout_generation": .int(textLayoutGeneration),
+                "subtitle_blocks_presented": .bool(
+                    subtitleBlocksPresented
+                ),
+                "content_offset_x": .double(
+                    Double(resolvedFrameInput?.contentOffsetX ?? -1)
+                ),
+                "content_width": .double(
+                    Double(resolvedFrameInput?.contentWidth ?? -1)
+                ),
+                "viewport_width": .double(
+                    Double(resolvedFrameInput?.viewportWidth ?? -1)
+                ),
+                "playhead_frame": .int(
+                    resolvedFrameInput?.playheadFrame ?? -1
+                ),
+                "frame_input_is_playing": .bool(
+                    resolvedFrameInput?.isPlaying == true
+                ),
+                "host_frame": .string(Self.rectValue(frame)),
+                "host_bounds": .string(Self.rectValue(bounds)),
+                "presentation_frame": .string(
+                    presentationFrame.map(Self.rectValue) ?? "missing"
+                ),
+                "window_present": .bool(window != nil),
+                "superview_present": .bool(superview != nil),
+                "superview_type": .string(
+                    superview.map { String(describing: type(of: $0)) }
+                        ?? "none"
+                ),
+                "host_hidden": .bool(isHidden),
+                "host_alpha": .double(Double(alpha)),
+                "host_sublayer_count": .int(
+                    layer.sublayers?.count ?? 0
+                ),
+                "visible_node_count": .int(visibleNodeCount),
+                "fixed_text_node_count": .int(fixedTextNodeCount),
+                "fixed_arrow_node_count": .int(fixedArrowNodeCount),
+                "fixed_diamond_node_count": .int(fixedDiamondNodeCount),
+                "resident_node_count": .int(nodesBySegmentID.count),
+                "uses_density_strip": .bool(usesDensityStrip),
+                "pinch_active": .bool(isPinchActive),
+                "commit_materialization_pending": .bool(
+                    isCommitMaterializationPending
+                ),
+                "registered_subtitle_host_count": .int(
+                    registeredHosts.count
+                ),
+                "window_resident_subtitle_host_count": .int(
+                    windowResidentHosts.count
+                ),
+                "coexisting_surface_ids": .string(
+                    coexistingHosts.keys.sorted().joined(separator: ",")
+                ),
+                "coexisting_window_surface_ids": .string(
+                    coexistingWindowHosts.keys.sorted().joined(separator: ",")
+                ),
+                "coexisting_modes": .string(
+                    coexistingHosts.values.map(\.editorMode)
+                        .sorted().joined(separator: ",")
+                ),
+                "source_name": .string(config?.sourceName ?? ""),
+                "selected_segment_id": .string(
+                    config?.selectedSegmentID?.uuidString ?? ""
+                ),
+                "status": .string(
+                    coexistingWindowHosts.isEmpty
+                        ? "recorded"
+                        : "overlapping_hosts_detected"
+                )
+            ]
+        )
+        recordModeTransitionTextAuditIfNeeded(
+            frameInput: resolvedFrameInput,
+            phase: phase,
+            force: force
+        )
+        if isDismantling {
+            Self.hostRegistry[subtitlePresentationDiagnosticID] = nil
+        }
+    }
+
+    private func recordModeTransitionTextAuditIfNeeded(
+        frameInput: TimelineFrameInput?,
+        phase: String,
+        force: Bool
+    ) {
+        guard let frameInput else { return }
+        let editorMode = config?.editorModeDiagnosticValue ?? "unconfigured"
+        let key = TextAuditDiagnosticKey(
+            editorMode: editorMode,
+            documentVersion: lastSnapshot?.documentVersion ?? 0,
+            contentWidthMilliPoints: Self.milliPoints(
+                frameInput.contentWidth
+            ),
+            viewportWidthMilliPoints: Self.milliPoints(
+                frameInput.viewportWidth
+            ),
+            configurationGeneration: configurationGeneration,
+            textLayoutGeneration: textLayoutGeneration,
+            visibleNodeCount: visibleNodeCount,
+            fixedTextNodeCount: fixedTextNodeCount,
+            usesDensityStrip: usesDensityStrip
+        )
+        guard force || key != lastTextAuditDiagnosticKey else { return }
+        lastTextAuditDiagnosticKey = key
+        textAuditDiagnosticSequence &+= 1
+
+        let states = visibleNodes.map(\.textLayerDiagnosticState)
+        let missingStates = states.filter(\.isMissingExpectedText)
+        let expectedTextCount = states.reduce(into: 0) { count, state in
+            if state.expectsText { count += 1 }
+        }
+        let presentedTextCount = states.reduce(into: 0) { count, state in
+            if state.presentsText { count += 1 }
+        }
+        var reasonCounts: [String: Int] = [:]
+        for state in states {
+            reasonCounts[state.reason, default: 0] += 1
+        }
+        let orderedSamples = missingStates
+            + states.filter { !$0.isMissingExpectedText }
+        let sampleLimit = 64
+        let status: String
+        if !missingStates.isEmpty {
+            status = "missing_expected_text"
+        } else if usesDensityStrip {
+            status = "density_strip"
+        } else if states.isEmpty {
+            status = "no_visible_nodes"
+        } else {
+            status = "all_expected_text_present"
+        }
+        AutomationLogger.shared.log(
+            "subtitle_mode_transition_retained_text_audit",
+            fields: [
+                "surface_id": .string(subtitlePresentationDiagnosticID),
+                "text_audit_sequence": .string(
+                    String(textAuditDiagnosticSequence)
+                ),
+                "phase": .string(phase),
+                "editor_ui_mode": .string(editorMode),
+                "transition_generation": .string(
+                    String(
+                        config?
+                            .editorModeTransitionGenerationDiagnostic ?? 0
+                    )
+                ),
+                "clock_instance_id": .string(
+                    String(diagnosticRenderClockInstanceID)
+                ),
+                "snapshot_document_version": .string(
+                    String(lastSnapshot?.documentVersion ?? 0)
+                ),
+                "snapshot_segment_count": .int(
+                    lastSnapshot?.segments.count ?? 0
+                ),
+                "content_offset_x": .double(
+                    Double(frameInput.contentOffsetX)
+                ),
+                "content_width": .double(Double(frameInput.contentWidth)),
+                "viewport_width": .double(Double(frameInput.viewportWidth)),
+                "playhead_frame": .int(frameInput.playheadFrame),
+                "configuration_generation": .int(
+                    configurationGeneration
+                ),
+                "text_layout_generation": .int(textLayoutGeneration),
+                "visible_node_count": .int(states.count),
+                "expected_text_node_count": .int(expectedTextCount),
+                "presented_text_node_count": .int(presentedTextCount),
+                "fixed_text_node_count": .int(fixedTextNodeCount),
+                "missing_expected_text_count": .int(
+                    missingStates.count
+                ),
+                "missing_expected_text_ids": .string(
+                    missingStates.compactMap(\.segmentID)
+                        .map(\.uuidString).sorted().joined(separator: ",")
+                ),
+                "text_reason_counts": .string(
+                    reasonCounts.keys.sorted().map {
+                        "\($0)=\(reasonCounts[$0] ?? 0)"
+                    }.joined(separator: ",")
+                ),
+                "sampled_text_layer_states": .string(
+                    orderedSamples.prefix(sampleLimit)
+                        .map(\.compactValue).joined(separator: "||")
+                ),
+                "unsampled_text_layer_state_count": .int(
+                    max(0, orderedSamples.count - sampleLimit)
+                ),
+                "uses_density_strip": .bool(usesDensityStrip),
+                "host_window_present": .bool(window != nil),
+                "host_hidden": .bool(isHidden),
+                "status": .string(status)
+            ]
+        )
+    }
+
+    private static func milliPoints(_ value: CGFloat) -> Int {
+        guard value.isFinite else { return Int.min }
+        return Int((value * 1_000).rounded())
+    }
+
+    private static func rectValue(_ rect: CGRect) -> String {
+        guard !rect.isNull else { return "null" }
+        return String(
+            format: "%.2f/%.2f/%.2f/%.2f",
+            rect.minX,
+            rect.minY,
+            rect.width,
+            rect.height
+        )
+    }
+
     func setSubtitleBlocksPresented(_ isPresented: Bool) {
         guard subtitleBlocksPresented != isPresented else { return }
         subtitleBlocksPresented = isPresented
@@ -5533,7 +6020,14 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         // still-visible UIKit view projects the whole document at zero width,
         // which looks exactly like a broken subtitle move after Pencil entry.
         // Preserve the last valid retained scene until a real viewport arrives.
-        guard Self.hasRenderableProjectionGeometry(frameInput) else { return }
+        guard Self.hasRenderableProjectionGeometry(frameInput) else {
+            recordRejectedProjectionIfNeeded(
+                source: .swiftUIReconciliation,
+                snapshot: snapshot,
+                frameInput: frameInput
+            )
+            return
+        }
         applyFrame(
             snapshot: snapshot,
             frameInput: frameInput,
@@ -5556,7 +6050,14 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         // Render-clock consumers are registered before their newly mounted
         // canvas has published geometry. Do not let that 0×0 bootstrap packet
         // overwrite an already visible subtitle surface.
-        guard Self.hasRenderableProjectionGeometry(frameInput) else { return }
+        guard Self.hasRenderableProjectionGeometry(frameInput) else {
+            recordRejectedProjectionIfNeeded(
+                source: .renderClock,
+                snapshot: snapshot,
+                frameInput: frameInput
+            )
+            return
+        }
         guard let mountedSnapshot = lastSnapshot else {
             applyFrame(
                 snapshot: snapshot,
@@ -5659,6 +6160,69 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             && frameInput.contentWidth > 1
             && frameInput.viewportWidth.isFinite
             && frameInput.viewportWidth > 1
+    }
+
+    private func recordRejectedProjectionIfNeeded(
+        source: SnapshotInputSource,
+        snapshot: TimelineSnapshot,
+        frameInput: TimelineFrameInput
+    ) {
+        let key = RejectedProjectionDiagnosticKey(
+            source: source,
+            contentOffsetMilliPoints: Self.milliPoints(
+                frameInput.contentOffsetX
+            ),
+            contentWidthMilliPoints: Self.milliPoints(
+                frameInput.contentWidth
+            ),
+            viewportWidthMilliPoints: Self.milliPoints(
+                frameInput.viewportWidth
+            ),
+            documentVersion: snapshot.documentVersion
+        )
+        guard key != lastRejectedProjectionDiagnosticKey else { return }
+        lastRejectedProjectionDiagnosticKey = key
+        AutomationLogger.shared.log(
+            "subtitle_mode_transition_projection_rejected",
+            fields: [
+                "surface_id": .string(subtitlePresentationDiagnosticID),
+                "editor_ui_mode": .string(
+                    config?.editorModeDiagnosticValue ?? "unconfigured"
+                ),
+                "transition_generation": .string(
+                    String(
+                        config?
+                            .editorModeTransitionGenerationDiagnostic ?? 0
+                    )
+                ),
+                "clock_instance_id": .string(
+                    String(diagnosticRenderClockInstanceID)
+                ),
+                "presentation_source": .string(source.rawValue),
+                "snapshot_document_version": .string(
+                    String(snapshot.documentVersion)
+                ),
+                "snapshot_segment_count": .int(snapshot.segments.count),
+                "content_offset_x": .double(
+                    Double(frameInput.contentOffsetX)
+                ),
+                "content_width": .double(Double(frameInput.contentWidth)),
+                "viewport_width": .double(Double(frameInput.viewportWidth)),
+                "content_offset_finite": .bool(
+                    frameInput.contentOffsetX.isFinite
+                ),
+                "content_width_finite": .bool(
+                    frameInput.contentWidth.isFinite
+                ),
+                "viewport_width_finite": .bool(
+                    frameInput.viewportWidth.isFinite
+                ),
+                "host_window_present": .bool(window != nil),
+                "host_frame": .string(Self.rectValue(frame)),
+                "host_bounds": .string(Self.rectValue(bounds)),
+                "status": .string("rejected_non_renderable_geometry")
+            ]
+        )
     }
 
     private func applyFrameOnlyGeometry(frameInput: TimelineFrameInput) {
@@ -6800,6 +7364,16 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             fixedArrowNodeCount: fixedArrowNodeCount,
             fixedDiamondNodeCount: fixedDiamondNodeCount
         )
+        // The audit key excludes translation-only offset changes, so ordinary
+        // drag/playback keeps the same zero-log fast path. A new host, a mode
+        // viewport width, a document/config generation or text-layout cadence
+        // change records the exact CATextLayer state needed to explain a blank
+        // subtitle block.
+        recordModeTransitionTextAuditIfNeeded(
+            frameInput: frameInput,
+            phase: "vector_render",
+            force: false
+        )
     }
 
     private func isAttachedStartSeam(at index: Int) -> Bool {
@@ -7347,7 +7921,10 @@ struct TimelineClipSurfaceHostView: UIViewRepresentable {
         TimelineRetainedLaneFrameSyncLedger.shared.registerMountedLane(
             role: TimelineClipSurfaceHostUIView.laneRole
         )
-        renderClock.setSegmentSurfaceConsumer(owner: view) {
+        renderClock.setSegmentSurfaceConsumer(
+            owner: view,
+            role: "clip_surface"
+        ) {
             [weak view, weak clock = renderClock] snapshot, frameInput in
             guard let view else { return }
             view.applyFrame(snapshot: snapshot, frameInput: frameInput)

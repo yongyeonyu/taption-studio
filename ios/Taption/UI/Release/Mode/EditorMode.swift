@@ -291,6 +291,11 @@ extension EditorMode {
 @MainActor
 final class EditorModeTransitionStore: ObservableObject {
     @Published private(set) var mode: EditorMode
+    /// Monotonic identity for actual normal/editing boundary crossings.
+    /// Geometry and retained-host diagnostics read this after `mode` publishes
+    /// so every row from one handoff can be joined without relying on time.
+    private(set) var transitionGeneration: UInt64 = 0
+    private var mutationSequence: UInt64 = 0
 
     init(initialMode: EditorMode = .normal(selectedID: nil)) {
         mode = initialMode
@@ -323,14 +328,31 @@ final class EditorModeTransitionStore: ObservableObject {
         _ requestedMode: EditorMode,
         trigger: SubtitleEditingEntryTrigger
     ) -> Bool {
-        let _ = trigger
         guard requestedMode.activeEditingSession != nil else {
+            recordMutation(
+                operation: "enter_editing",
+                trigger: Self.diagnosticValue(trigger),
+                requestedMode: requestedMode,
+                status: "rejected",
+                rejectionReason: "requested_mode_is_not_editing"
+            )
             return false
         }
         if mode.isEditing {
+            recordMutation(
+                operation: "enter_editing",
+                trigger: Self.diagnosticValue(trigger),
+                requestedMode: requestedMode,
+                status: "rejected",
+                rejectionReason: "already_editing"
+            )
             return false
         }
-        publish(requestedMode)
+        publish(
+            requestedMode,
+            operation: "enter_editing",
+            trigger: Self.diagnosticValue(trigger)
+        )
         return true
     }
 
@@ -339,12 +361,22 @@ final class EditorModeTransitionStore: ObservableObject {
         _ requestedMode: EditorMode,
         trigger: SubtitleEditingRetargetTrigger
     ) -> Bool {
-        let _ = trigger
         guard mode.activeEditingSession != nil,
               requestedMode.activeEditingSession != nil else {
+            recordMutation(
+                operation: "retarget_editing",
+                trigger: Self.diagnosticValue(trigger),
+                requestedMode: requestedMode,
+                status: "rejected",
+                rejectionReason: "missing_editing_session"
+            )
             return false
         }
-        publish(requestedMode)
+        publish(
+            requestedMode,
+            operation: "retarget_editing",
+            trigger: Self.diagnosticValue(trigger)
+        )
         return true
     }
 
@@ -354,16 +386,41 @@ final class EditorModeTransitionStore: ObservableObject {
     func updateEditingSession(_ requestedMode: EditorMode) -> Bool {
         guard mode.activeEditingSession != nil,
               requestedMode.activeEditingSession != nil else {
+            recordMutation(
+                operation: "update_editing_session",
+                trigger: "session_state",
+                requestedMode: requestedMode,
+                status: "rejected",
+                rejectionReason: "boundary_crossing_not_allowed"
+            )
             return false
         }
-        publish(requestedMode)
+        publish(
+            requestedMode,
+            operation: "update_editing_session",
+            trigger: "session_state"
+        )
         return true
     }
 
     @discardableResult
     func updateNormalSelection(_ selectedID: UUID?) -> Bool {
-        guard !mode.isEditing else { return false }
-        publish(.normal(selectedID: selectedID))
+        let requestedMode = EditorMode.normal(selectedID: selectedID)
+        guard !mode.isEditing else {
+            recordMutation(
+                operation: "update_normal_selection",
+                trigger: "selection",
+                requestedMode: requestedMode,
+                status: "rejected",
+                rejectionReason: "editing_boundary_owned_by_terminal_exit"
+            )
+            return false
+        }
+        publish(
+            requestedMode,
+            operation: "update_normal_selection",
+            trigger: "selection"
+        )
         return true
     }
 
@@ -372,14 +429,158 @@ final class EditorModeTransitionStore: ObservableObject {
         reason: SubtitleEditingTerminalExitTrigger,
         selectedID: UUID?
     ) -> Bool {
-        let _ = reason
-        guard mode.activeEditingSession != nil else { return false }
-        publish(.normal(selectedID: selectedID))
+        let requestedMode = EditorMode.normal(selectedID: selectedID)
+        guard mode.activeEditingSession != nil else {
+            recordMutation(
+                operation: "exit_editing",
+                trigger: reason.rawValue,
+                requestedMode: requestedMode,
+                status: "rejected",
+                rejectionReason: "not_editing"
+            )
+            return false
+        }
+        publish(
+            requestedMode,
+            operation: "exit_editing",
+            trigger: reason.rawValue
+        )
         return true
     }
 
-    private func publish(_ newMode: EditorMode) {
-        guard mode != newMode else { return }
+    private func publish(
+        _ newMode: EditorMode,
+        operation: String,
+        trigger: String
+    ) {
+        guard mode != newMode else {
+            recordMutation(
+                operation: operation,
+                trigger: trigger,
+                requestedMode: newMode,
+                status: "no_change",
+                rejectionReason: "equal_mode"
+            )
+            return
+        }
+        let previousMode = mode
+        if previousMode.isEditing != newMode.isEditing {
+            transitionGeneration &+= 1
+        }
         mode = newMode
+        recordMutation(
+            operation: operation,
+            trigger: trigger,
+            previousMode: previousMode,
+            requestedMode: newMode,
+            status: "published",
+            rejectionReason: ""
+        )
+    }
+
+    private func recordMutation(
+        operation: String,
+        trigger: String,
+        previousMode: EditorMode? = nil,
+        requestedMode: EditorMode,
+        status: String,
+        rejectionReason: String
+    ) {
+        mutationSequence &+= 1
+        let previousMode = previousMode ?? mode
+        let previousSession = previousMode.activeEditingSession
+        let requestedSession = requestedMode.activeEditingSession
+        AutomationLogger.shared.log(
+            "subtitle_mode_transition_store",
+            fields: [
+                "transition_generation": .string(
+                    String(transitionGeneration)
+                ),
+                "mutation_sequence": .string(String(mutationSequence)),
+                "operation": .string(operation),
+                "trigger": .string(trigger),
+                "previous_mode": .string(Self.diagnosticMode(previousMode)),
+                "requested_mode": .string(Self.diagnosticMode(requestedMode)),
+                "crosses_mode_boundary": .bool(
+                    previousMode.isEditing != requestedMode.isEditing
+                ),
+                "previous_selected_segment_id": .string(
+                    previousMode.selectedSubtitleID?.uuidString ?? ""
+                ),
+                "requested_selected_segment_id": .string(
+                    requestedMode.selectedSubtitleID?.uuidString ?? ""
+                ),
+                "previous_target_segment_id": .string(
+                    previousSession?.targetSegmentID.uuidString ?? ""
+                ),
+                "requested_target_segment_id": .string(
+                    requestedSession?.targetSegmentID.uuidString ?? ""
+                ),
+                "previous_surface": .string(
+                    Self.diagnosticSurface(previousSession?.surface)
+                ),
+                "requested_surface": .string(
+                    Self.diagnosticSurface(requestedSession?.surface)
+                ),
+                "previous_focus": .string(
+                    Self.diagnosticFocus(previousSession?.focusState)
+                ),
+                "requested_focus": .string(
+                    Self.diagnosticFocus(requestedSession?.focusState)
+                ),
+                "previous_keyboard_navigation": .bool(
+                    previousSession?.isKeyboardNavigationActive == true
+                ),
+                "requested_keyboard_navigation": .bool(
+                    requestedSession?.isKeyboardNavigationActive == true
+                ),
+                "rejection_reason": .string(rejectionReason),
+                "status": .string(status)
+            ]
+        )
+    }
+
+    private static func diagnosticMode(_ mode: EditorMode) -> String {
+        mode.isEditing ? "editing" : "normal"
+    }
+
+    private static func diagnosticValue(
+        _ trigger: SubtitleEditingEntryTrigger
+    ) -> String {
+        switch trigger {
+        case .pencil: return "pencil"
+        case .f2: return "f2"
+        case .textTap: return "text_tap"
+        }
+    }
+
+    private static func diagnosticValue(
+        _ trigger: SubtitleEditingRetargetTrigger
+    ) -> String {
+        switch trigger {
+        case .sessionContinuation: return "session_continuation"
+        }
+    }
+
+    private static func diagnosticSurface(
+        _ surface: EditorEditingSurface?
+    ) -> String {
+        switch surface {
+        case .some(.timeline): return "timeline"
+        case .some(.subtitleEditor): return "subtitle_editor"
+        case .none: return "none"
+        }
+    }
+
+    private static func diagnosticFocus(
+        _ focus: EditorEditingFocusState?
+    ) -> String {
+        switch focus {
+        case .some(.pendingAcquisition): return "pending_acquisition"
+        case .some(.focused): return "focused"
+        case .some(.transferring): return "transferring"
+        case .some(.keyboardRetained): return "keyboard_retained"
+        case .none: return "none"
+        }
     }
 }

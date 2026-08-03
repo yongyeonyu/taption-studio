@@ -615,6 +615,8 @@ final class TimelineRenderClock: SceneDisplayRefreshClient {
     private var consumerOwnerID: ObjectIdentifier?
     private var segmentSurfaceConsumer: FrameConsumer?
     private var segmentSurfaceConsumerOwnerID: ObjectIdentifier?
+    private var segmentSurfaceConsumerOwnerRole = "none"
+    private var segmentSurfaceConsumerWiringGeneration: UInt64 = 0
     /// Direct retained-marker input route. It is deliberately not a display
     /// link consumer: drag input applies the visible frame before the callback
     /// returns, while playback/pinch projection remains clock-driven.
@@ -811,8 +813,22 @@ final class TimelineRenderClock: SceneDisplayRefreshClient {
     /// playhead host stays above it. Same per-vsync contract as
     /// `setConsumer`.
     func setSegmentSurfaceConsumer(_ consumer: FrameConsumer?) {
+        let previousOwnerID = segmentSurfaceConsumerOwnerID
+        let previousRole = segmentSurfaceConsumerOwnerRole
         segmentSurfaceConsumerOwnerID = nil
         self.segmentSurfaceConsumer = consumer
+        segmentSurfaceConsumerOwnerRole = consumer == nil
+            ? "none"
+            : "legacy_unowned"
+        segmentSurfaceConsumerWiringGeneration &+= 1
+        recordSegmentSurfaceConsumerWiring(
+            action: consumer == nil ? "unregistered" : "registered",
+            previousOwnerID: previousOwnerID,
+            previousRole: previousRole,
+            requestedOwnerID: nil,
+            requestedRole: segmentSurfaceConsumerOwnerRole,
+            removalOwnerID: nil
+        )
         if consumer == nil {
             stopIfNoConsumers()
         } else {
@@ -822,20 +838,114 @@ final class TimelineRenderClock: SceneDisplayRefreshClient {
 
     func setSegmentSurfaceConsumer(
         owner: AnyObject,
+        role: String = "unspecified",
         _ consumer: @escaping FrameConsumer
     ) {
-        segmentSurfaceConsumerOwnerID = ObjectIdentifier(owner)
+        let requestedOwnerID = ObjectIdentifier(owner)
+        let previousOwnerID = segmentSurfaceConsumerOwnerID
+        let previousRole = segmentSurfaceConsumerOwnerRole
+        let action: String
+        if previousOwnerID == nil {
+            action = "registered"
+        } else if previousOwnerID == requestedOwnerID {
+            action = "updated"
+        } else {
+            action = "replaced"
+        }
+        segmentSurfaceConsumerOwnerID = requestedOwnerID
+        segmentSurfaceConsumerOwnerRole = role
         segmentSurfaceConsumer = consumer
+        segmentSurfaceConsumerWiringGeneration &+= 1
+        recordSegmentSurfaceConsumerWiring(
+            action: action,
+            previousOwnerID: previousOwnerID,
+            previousRole: previousRole,
+            requestedOwnerID: requestedOwnerID,
+            requestedRole: role,
+            removalOwnerID: nil
+        )
         consumerDidAttach()
     }
 
     func removeSegmentSurfaceConsumer(owner: AnyObject) {
-        guard segmentSurfaceConsumerOwnerID == ObjectIdentifier(owner) else {
+        let removalOwnerID = ObjectIdentifier(owner)
+        let previousOwnerID = segmentSurfaceConsumerOwnerID
+        let previousRole = segmentSurfaceConsumerOwnerRole
+        guard previousOwnerID == removalOwnerID else {
+            segmentSurfaceConsumerWiringGeneration &+= 1
+            recordSegmentSurfaceConsumerWiring(
+                action: "remove_ignored",
+                previousOwnerID: previousOwnerID,
+                previousRole: previousRole,
+                requestedOwnerID: previousOwnerID,
+                requestedRole: previousRole,
+                removalOwnerID: removalOwnerID
+            )
             return
         }
         segmentSurfaceConsumerOwnerID = nil
         segmentSurfaceConsumer = nil
+        segmentSurfaceConsumerOwnerRole = "none"
+        segmentSurfaceConsumerWiringGeneration &+= 1
+        recordSegmentSurfaceConsumerWiring(
+            action: "unregistered",
+            previousOwnerID: previousOwnerID,
+            previousRole: previousRole,
+            requestedOwnerID: nil,
+            requestedRole: "none",
+            removalOwnerID: removalOwnerID
+        )
         stopIfNoConsumers()
+    }
+
+    private func recordSegmentSurfaceConsumerWiring(
+        action: String,
+        previousOwnerID: ObjectIdentifier?,
+        previousRole: String,
+        requestedOwnerID: ObjectIdentifier?,
+        requestedRole: String,
+        removalOwnerID: ObjectIdentifier?
+    ) {
+        AutomationLogger.shared.log(
+            "timeline_render_clock_segment_consumer_wiring",
+            fields: [
+                "clock_instance_id": .string(String(instanceID)),
+                "wiring_generation": .string(
+                    String(segmentSurfaceConsumerWiringGeneration)
+                ),
+                "action": .string(action),
+                "previous_owner_id": .string(
+                    previousOwnerID.map { String(describing: $0) } ?? "none"
+                ),
+                "previous_owner_role": .string(previousRole),
+                "current_owner_id": .string(
+                    requestedOwnerID.map { String(describing: $0) } ?? "none"
+                ),
+                "current_owner_role": .string(requestedRole),
+                "removal_owner_id": .string(
+                    removalOwnerID.map { String(describing: $0) } ?? "none"
+                ),
+                "consumer_present": .bool(segmentSurfaceConsumer != nil),
+                "owner_replaced": .bool(action == "replaced"),
+                "remove_ignored": .bool(action == "remove_ignored"),
+                "snapshot_document_version": .string(
+                    String(snapshot.documentVersion)
+                ),
+                "content_offset_x": .double(Double(contentOffsetX)),
+                "content_width": .double(Double(contentWidth)),
+                "viewport_width": .double(Double(viewportWidth)),
+                "presentation_generation": .string(
+                    String(presentationGeneration)
+                ),
+                "tick_count": .string(String(tickCount)),
+                "display_link_active": .bool(isDisplayLinkActive),
+                "status": .string(
+                    action == "remove_ignored" || action == "replaced"
+                        ? "attention"
+                        : "recorded"
+                )
+            ]
+        )
     }
 
     func setMarkerPreviewConsumer(

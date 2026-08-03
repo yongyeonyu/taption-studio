@@ -60,6 +60,7 @@ struct TimelinePresentationContextEquatableTests {
             editingSubtitleID: editingSubtitleID,
             focusedEditingSubtitleID: nil,
             editorUIMode: nil,
+            editorModeTransitionGeneration: 0,
             hostsEditModeSubtitleOverlayEditor: hostsEditModeSubtitleOverlayEditor,
             keepsTouchWidgetVisibleDuringEditing: false,
             isSoftwareKeyboardVisibleDuringEditing: false,

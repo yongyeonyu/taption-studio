@@ -122,6 +122,8 @@ extension EditorCanvasView {
             editingSubtitleID: editingTimelineSubtitleID ?? editingSubtitleEditorID,
             focusedEditingSubtitleID: focusedTimelineSubtitleID,
             editorUIMode: editorUIMode,
+            editorModeTransitionGeneration:
+                editorModeTransitionStore.transitionGeneration,
             hostsEditModeSubtitleOverlayEditor: route.hostsEditModeSubtitleOverlayEditor,
             keepsTouchWidgetVisibleDuringEditing: isPortraitIntegratedEditMode,
             // Owner 667: derived from the resolved UI mode, not re-measured, so
