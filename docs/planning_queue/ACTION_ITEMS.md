@@ -359,6 +359,35 @@ kept in the physical closure and P1 sections below.
   Keep semantic warning, destructive, marker, selection and playback meanings
   intact and avoid hard-coded per-view color exceptions.
 
+### Adaptive retained-page capacity and I/O throughput — PLANNED
+
+- Increase the current bounded retained timeline-page capacity from its
+  four-viewport baseline to an adaptive target of 5–10 viewports when the
+  active hardware tier and `AdaptiveCacheByteAllocationPolicy` byte budget
+  permit. Ruler, waveform, clip and subtitle surfaces must share the same
+  logical frame interval and generation; the cache must remain byte-capped and
+  must contract immediately under memory or thermal pressure.
+- Maintain directional residency during fast trackpad and direct-touch
+  movement. As a page leaves the retained window, begin filling the next page
+  in the movement direction immediately while preserving a trailing safety
+  page. Publish a completed generation atomically so a gesture never exposes
+  stale geometry, mixed page generations or a cold synchronous rebuild.
+- Improve effective input/output throughput with bounded coalesced reads,
+  reusable larger buffers and resource-tier-aware asynchronous lanes. File
+  I/O, decode, raster preparation and allocation-heavy work must remain outside
+  main-actor input callbacks. Preserve cancellation, backpressure, task
+  expiration, data integrity and progressive recovery instead of raising
+  concurrency without a measured byte budget.
+- Preserve source FPS, frame boundaries, subtitle timing, project data and
+  export output. Visible playhead, ruler, waveform, clip and subtitle surfaces
+  must remain synchronized throughout refill, eviction and pressure recovery.
+- Acceptance requires synchronous input work p95 at or below 4.167 ms and
+  physical-display presentation p95 at or below 8.333 ms on the representative
+  connected iPad project. Record cache hit/miss counts, resident bytes and
+  frame range, eviction/refill latency, queue depth, bytes per second, I/O wait
+  time and stale-generation rejection so capacity and throughput gains are
+  distinguished from hidden visual stalls.
+
 ### Opt-in speech-detail timeline visualization — PLANNED
 
 Use this item as the development prompt for the next owner-authorized feature
