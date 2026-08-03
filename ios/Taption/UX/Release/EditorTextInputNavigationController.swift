@@ -106,6 +106,13 @@ final class EditorTextInputNavigationController: ObservableObject {
     /// `userKeyboardHideClassificationShieldSegmentID`, so a genuinely slow
     /// handoff that still has a driver keeps its shield past this age.
     static let focusAcquisitionShieldUserHideShieldMaximumAge: TimeInterval = 0.4
+    /// UIKit can deliver one delayed `resignFirstResponder()` after SwiftUI has
+    /// replaced a subtitle text view and the replacement has already focused.
+    /// The 2026-08-03 iPad trace delivered that stale resign 1.77 seconds after
+    /// the remount began. Without a separate one-shot shield, the settled-focus
+    /// classifier promotes it to the software-keyboard Hide action and exits
+    /// edit mode even though the user only dragged the timeline.
+    static let responderReplacementHideShieldMaximumAge: TimeInterval = 2.0
     /// How long a stamped explicit-hide press stays the origin for
     /// `explicit_hide_request_to_resign_ms`. Long enough to cover the whole
     /// press → resign wire, short enough that an abandoned press never
@@ -189,6 +196,12 @@ final class EditorTextInputNavigationController: ObservableObject {
     /// view to resign inside the incoming view's `becomeFirstResponder()` call.
     /// That resign is an internal handoff, never the software-keyboard hide key.
     private(set) var textViewFocusHandoffTargetID: UUID?
+    /// One-shot guard for the delayed UIKit resign that can trail a retained
+    /// text-view replacement. It is independent from the short synchronous
+    /// `textViewFocusHandoffTargetID` token because the device callback arrives
+    /// after that transaction has completed.
+    private(set) var responderReplacementHideShieldSegmentID: UUID?
+    private(set) var responderReplacementHideShieldArmedUptime: TimeInterval = 0
     /// One-shot proof that a live responder synchronously classified a resign
     /// as the software-keyboard Hide action. The UITextView delivers its
     /// callback on the next main-actor turn, when a SwiftUI remount may already
@@ -699,6 +712,7 @@ final class EditorTextInputNavigationController: ObservableObject {
         keyboardRetentionInputSegmentID = nil
         pendingDocumentEndFocusSegmentID = nil
         clearFocusAcquisitionShield()
+        clearResponderReplacementHideShield()
         clearBoundaryDragKeyboardPreservation()
         subtitleTextInputFocusTargetID = nil
         subtitleTextInputFocusTargetMode = nil
@@ -829,6 +843,7 @@ final class EditorTextInputNavigationController: ObservableObject {
         keyboardNavigationResignShieldSegmentID = nil
         keyboardRetentionInputSegmentID = nil
         clearFocusAcquisitionShield()
+        clearResponderReplacementHideShield()
         clearBoundaryDragKeyboardPreservation()
         if releasesKeyboardRetention {
             deactivateKeyboardRetentionImmediately()
@@ -885,6 +900,12 @@ final class EditorTextInputNavigationController: ObservableObject {
                 ],
                 flush: true
             )
+            return false
+        }
+        if rejectInternalResponderReplacementDismissIfNeeded(
+            source: source,
+            focusOwnerID: focusOwnerID
+        ) {
             return false
         }
         guard shouldClassifyBlockedResignAsUserKeyboardDismiss else {
@@ -1263,6 +1284,12 @@ final class EditorTextInputNavigationController: ObservableObject {
 
     func prepareSubtitleEditorTransfer(to segmentID: UUID, preserveKeyboard: Bool = true) {
         let _ = logKeyboardLifecycleFunction()
+        let replacesLiveResponder = hasAnyActiveTextInputRegistration
+            || authoritativeTextInputFocusOwnerID != nil
+            || isKeyboardRetentionActive
+        if preserveKeyboard, replacesLiveResponder {
+            armResponderReplacementHideShield(for: segmentID)
+        }
         subtitleTextInputFocusTargetID = segmentID
         cancelPendingFocusAcquisitionShieldRelease()
         keyboardRetentionInputSegmentID = nil
@@ -1301,6 +1328,12 @@ final class EditorTextInputNavigationController: ObservableObject {
             )
             return
         }
+        if sourceSegmentID != nil
+            || activeSegmentID != nil
+            || authoritativeTextInputFocusOwnerID != nil
+            || isKeyboardRetentionActive {
+            armResponderReplacementHideShield(for: segmentID)
+        }
         subtitleTextInputFocusTargetID = segmentID
         cancelPendingFocusAcquisitionShieldRelease()
         pendingSubtitleEditorTransferTargetID = nil
@@ -1329,6 +1362,11 @@ final class EditorTextInputNavigationController: ObservableObject {
                 flush: true
             )
             return
+        }
+        if hasAnyActiveTextInputRegistration
+            || authoritativeTextInputFocusOwnerID != nil
+            || isKeyboardRetentionActive {
+            armResponderReplacementHideShield(for: segmentID)
         }
         subtitleTextInputFocusTargetID = segmentID
         if isBoundaryDragKeyboardPreservationActive {
@@ -1822,6 +1860,7 @@ final class EditorTextInputNavigationController: ObservableObject {
         clearBoundaryJumpKeyboardPreservation()
         keyboardNavigationResignShieldSegmentID = nil
         clearFocusAcquisitionShield()
+        clearResponderReplacementHideShield()
         deactivateKeyboardRetentionImmediately()
         // Do this while `activeTextView` is still registered. `clear()` runs
         // during the subsequent mode transition; clearing the weak pointer
@@ -2470,6 +2509,88 @@ final class EditorTextInputNavigationController: ObservableObject {
         focusAcquisitionShieldArmedUptime = 0
     }
 
+    private func armResponderReplacementHideShield(for segmentID: UUID) {
+        responderReplacementHideShieldSegmentID = segmentID
+        responderReplacementHideShieldArmedUptime =
+            ProcessInfo.processInfo.systemUptime
+        logLifecycle(
+            phase: "responder_replacement_hide_shield_armed",
+            fields: [
+                "segment_id": .string(segmentID.uuidString)
+            ],
+            flush: true
+        )
+    }
+
+    private func clearResponderReplacementHideShield() {
+        responderReplacementHideShieldSegmentID = nil
+        responderReplacementHideShieldArmedUptime = 0
+    }
+
+    /// Rejects only responder resigns that are attributable to a live UIKit
+    /// view replacement. The previous generic settled-focus classifier treated
+    /// the delayed resign as the software-keyboard Hide key and published
+    /// normal mode even though no user input had occurred.
+    private func rejectInternalResponderReplacementDismissIfNeeded(
+        source: String,
+        focusOwnerID: UUID?
+    ) -> Bool {
+        if source == "keyboard_retention_text_field",
+           (
+               pendingSubtitleEditorTransferTargetID != nil
+                   || effectiveFocusAcquisitionShieldSegmentID != nil
+           ) {
+            logLifecycle(
+                phase: "software_keyboard_dismiss_classification_rejected_retention_handoff",
+                fields: ["source": .string(source)],
+                flush: true
+            )
+            return true
+        }
+
+        guard source == "subtitle_text_view",
+              let shieldSegmentID = responderReplacementHideShieldSegmentID,
+              responderReplacementHideShieldArmedUptime > 0 else {
+            return false
+        }
+        let shieldAge = max(
+            0,
+            ProcessInfo.processInfo.systemUptime
+                - responderReplacementHideShieldArmedUptime
+        )
+        guard shieldAge <= Self.responderReplacementHideShieldMaximumAge else {
+            clearResponderReplacementHideShield()
+            return false
+        }
+
+        let candidateSegmentID: UUID?
+        if focusOwnerID != nil {
+            candidateSegmentID = authoritativeTextInputFocusSegmentID
+        } else {
+            candidateSegmentID = authoritativeTextInputFocusSegmentID
+                ?? activeSegmentID
+                ?? subtitleTextInputFocusTargetID
+        }
+        guard candidateSegmentID == shieldSegmentID else {
+            return false
+        }
+
+        clearResponderReplacementHideShield()
+        logLifecycle(
+            phase: "software_keyboard_dismiss_classification_rejected_delayed_remount_resign",
+            fields: [
+                "source": .string(source),
+                "segment_id": .string(shieldSegmentID.uuidString),
+                "candidate_owner_id": .string(focusOwnerID?.uuidString ?? ""),
+                "replacement_shield_age_ms": .int(
+                    Int((shieldAge * 1000).rounded())
+                )
+            ],
+            flush: true
+        )
+        return true
+    }
+
     /// B-5 unconditional upstream release, made IMMEDIATE by B-6.
     ///
     /// The shield guards ONE in-flight acquisition. Once a *different* segment
@@ -2688,6 +2809,20 @@ final class EditorTextInputNavigationController: ObservableObject {
             ),
             "focus_target_mode": .string(
                 subtitleTextInputFocusTargetMode.map { "\($0)" } ?? ""
+            ),
+            "responder_replacement_hide_shield_id": .string(
+                responderReplacementHideShieldSegmentID?.uuidString ?? ""
+            ),
+            "responder_replacement_hide_shield_age_ms": .int(
+                responderReplacementHideShieldArmedUptime > 0
+                    ? Int(
+                        max(
+                            0,
+                            ProcessInfo.processInfo.systemUptime
+                                - responderReplacementHideShieldArmedUptime
+                        ) * 1000
+                    )
+                    : -1
             ),
             "keyboard_retention_text_field_is_first_responder": .bool(retentionTextFieldIsFirstResponder),
             "keyboard_retention_text_field_window_attached": .bool(retentionTextFieldWindowAttached),

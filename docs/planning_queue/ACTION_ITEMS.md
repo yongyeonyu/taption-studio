@@ -331,7 +331,251 @@ kept in the physical closure and P1 sections below.
   passed 11/11 in both arms and proved reverse count zero, but issued no priming
   request and therefore cannot decide this gate.
 
-## P1 — source maintenance and release gates
+## P1 — planned development, source maintenance and release gates
+
+### Opt-in speech-detail timeline visualization — PLANNED
+
+Use this item as the development prompt for the next owner-authorized feature
+branch. The product goal is not to compete with Whisper or VAD accuracy. It is
+to let a subtitle editor visually locate a likely utterance start faster than
+with the amplitude waveform alone, especially around breath, low-energy speech
+and consonant onsets. Do not claim that this visualization identifies a word or
+its lexical boundary.
+
+#### Execution and isolation boundary
+
+1. Do not implement this item directly on `main`. After the owner explicitly
+   authorizes execution, start from the exact clean `main` SHA selected for the
+   experiment, create a separate worktree and use
+   `codex/voice-visualization-lab`. Keep the feature in a Draft PR until the
+   owner accepts its visual usefulness and measured cost; do not merge it as
+   part of unrelated current work.
+2. Default the feature to Off/Standard so the existing waveform-only path,
+   project-open cost and timeline layout remain unchanged. Do not bump the app
+   version merely for a simulator or source prototype. If changed app code is
+   later installed on a physical device, route that cycle through
+   `$taption-release-version` and keep install/readback separate from visible
+   behavior proof.
+3. Keep this branch limited to analysis, cache, rendering, settings,
+   localization and focused proof for this feature. Do not change subtitle
+   text/timing, source FPS, frame quantization, clip mapping, project format,
+   export output, recognition routing or speaker assignments.
+
+#### User setting and display modes
+
+4. Add one localized, accessible timeline-audio visualization setting with
+   these initial modes; layers 1–3 are one product set rather than three
+   independent switches:
+   - `Standard`: existing amplitude Waveform only.
+   - `Speech Detail`: Mel Spectrogram + Spectral Flux Onset Markers + RMS
+     Energy Envelope + existing Waveform.
+   - `Voice Detail`: the complete `Speech Detail` stack + Voice State Strip.
+5. Persist the selection as a user UI preference, not project content. Existing
+   and new installations start in `Standard`; opening or exporting a project
+   must not rewrite it because this preference changed. Put every visible mode,
+   Help and accessibility string through `$taption-localize-ui`; shipping text
+   remains English.
+6. In `Standard`, do not schedule spectrogram, flux or voice-state work. If a
+   cached detail analysis exists, leave it dormant. Selecting a detail mode
+   expands the layout and presents the already-available waveform immediately;
+   missing detail tiles fill progressively without blocking input. Returning to
+   `Standard` restores the exact prior waveform-only geometry immediately and
+   cancels or suspends nonessential analysis according to the current resource
+   policy.
+
+#### Five-layer visual contract
+
+7. Present the final stack in this exact top-to-bottom order:
+   1. **Mel Spectrogram** — time on X, speech-frequency energy on Y; use a dark
+      navy ground with restrained blue/violet, cyan/teal and yellow energy
+      highlights. This is a spectrogram, not a one-instant spectrum graph.
+   2. **Spectral Flux Onset Markers** — thin cyan vertical markers only at
+      thresholded positive spectral-change peaks. Marker height/intensity may
+      encode confidence, but they must not look like confirmed word dividers.
+   3. **RMS Energy Envelope** — one stable orange line showing smoothed loudness
+      over time; keep it visually distinct from both the waveform and onset
+      markers.
+   4. **Amplitude Waveform** — retain the existing theme-owned blue waveform,
+      its source resolution and its GPU/fallback parity.
+   5. **Voice State Strip** — a thin, noninteractive rectangular band:
+      turquoise for voiced-speech evidence, muted violet for unvoiced/noisy or
+      breath-like evidence, and the dark ground for silence/no reliable voice.
+      It is a signal-state aid, not speaker identity or recognized text.
+8. Preserve the latest approved visual proportions as the starting target:
+   make the spectrogram about 30% taller than the earlier compact draft, make
+   the waveform presentation about 20% shorter than the earlier detail draft,
+   and halve the immediately preceding Voice State band so it reads as a thin
+   status strip rather than a sixth track. As a durable approximation, start
+   near a `40 : 54 : 6` height split for spectrogram, combined
+   onset/RMS/waveform region and Voice State Strip, then tune only from an
+   owner-visible comparison. Express the result as display-scale-aware layout
+   tokens; never hard-code pixels sampled from a mock image.
+9. Keep the ruler, subtitle-segment lane, subtitle text, clip chrome, playhead,
+   transport controls and every other UI element at its current size. When a
+   detail mode is enabled, preserve the current waveform center Y and divide
+   the visualization container's added height equally upward and downward.
+   “Equally” describes the container expansion around that center, not equal
+   heights for the five internal layers. Resolve safe-area/compact-layout
+   limits without overlapping or scaling subtitle text and controls; iPad and
+   iPhone must expose the same modes and timing semantics, with only resource
+   and layout tuning allowed to differ.
+10. Every layer, the fixed-center playhead, clips and subtitle segments must use
+    one project-frame/time mapping. Keep `TimelineFrameXTransform` and the
+    current audio/video absolute-frame mapping as the coordinate owners; never
+    derive an independent pixels-per-second path for the spectrogram. Account
+    for analysis-window center latency so an onset is drawn at its compensated
+    source time with no cumulative drift through long media, trims, playback,
+    pan, pinch or zoom.
+
+#### Signal definitions for the first implementation
+
+11. Feed all detail outputs from the same downmixed PCM timeline. Begin the
+    research implementation with a versioned 16 kHz mono analysis branch, a
+    25 ms Hann window, 10 ms hop, 80 Mel bands up to the available Nyquist
+    limit and log-energy compression over a bounded display range. These are
+    prototype defaults, not public file-format constants: record them in the
+    cache schema and change them only with representative voice evidence.
+12. Calculate spectral flux from the half-wave-rectified positive difference
+    between adjacent normalized log-Mel frames. Use a local/adaptive noise
+    floor, local-maximum suppression and a short minimum peak separation so
+    steady vowels do not become dense cyan bars. Preserve a continuous score in
+    analysis data even if rendering shows only accepted peaks. Compensate for
+    window centering before mapping a peak to a project frame.
+13. Reuse the current RMS implementation or its shared primitive rather than
+    creating a conflicting loudness definition. Produce a display envelope at
+    the common analysis timebase with modest attack/release smoothing; smoothing
+    must not move the underlying timestamps or become a second VAD decision.
+14. Derive the first Voice State Strip from current VAD/speech-range evidence
+    plus inexpensive first-party voicing features such as periodicity/HNR,
+    zero-crossing rate and spectral shape. Add hysteresis sufficient to prevent
+    single-column color flicker, while retaining short consonant transitions.
+    Label uncertain unvoiced/noisy/breath-like regions as evidence only; do not
+    promise breath classification.
+15. Do not run speaker embeddings per analysis hop, add a third-party model,
+    upload audio, alter Whisper/VAD output or add word labels in this slice.
+    Speaker-specific highlighting and word-timestamp overlays are separate
+    future candidates that require their own quality, privacy, license,
+    resource and subtitle-truth gates under `$taption-speech-ai`.
+
+#### Analysis, cache and lifecycle architecture
+
+16. Extend or factor the current `AudioWaveformSpeechExtractor` path so one PCM
+    buffer can feed waveform peaks, current speech detection and every enabled
+    detail accumulator. When a detail mode is already selected at project open,
+    do not create a second `AVAssetReader` pass. When the user first enables
+    detail after the existing waveform pass has completed and no detail cache
+    exists, one shared on-demand detail pass is allowed; never perform separate
+    full-file reads for spectrogram, flux, RMS and Voice State.
+17. Keep the feature demand-driven. Do not retain a full-file PCM copy or a
+    whole-media floating-point spectrogram matrix. Stream windows through
+    Accelerate/vDSP or an equivalent first-party path, quantize display-ready
+    Mel energy, and write bounded time tiles. A practical starting tile is four
+    seconds at the 10 ms base hop; derive coarser time levels by deterministic
+    pooling so zoomed-out rendering does not scan every base column.
+18. Version and key the cache by stable media identity, analysis schema and
+    signal parameters, including sample-rate/channel conversion that affects
+    output. Reuse the repository's existing media/cache identity where valid.
+    Cache hits must not decode audio again; media replacement or schema change
+    must invalidate only the affected detail data. Use bounded RAM, bounded
+    disk storage and the existing eviction/resource policy rather than an
+    unbounded feature-specific cache.
+19. Run analysis outside the main actor with explicit progress, cancellation
+    and stale-result rejection. Cooperate with
+    `BackgroundAnalysisInteractionGate` and `AdaptiveResourceGovernor`: yield
+    or pause during touch, drag, pinch and other protected interaction; handle
+    project close/switch, task expiration, memory pressure and thermal changes;
+    never publish tiles belonging to the previously open media.
+20. Publish cache and analysis state through one owner. Mode toggles, scene
+    remounts and project reopen must not create duplicate jobs. Partial tiles
+    may be persisted and resumed only if their schema/media identity is exact;
+    a cancellation must leave a valid cache prefix or remove the incomplete
+    artifact atomically.
+
+#### Timeline rendering architecture
+
+21. Start from `WaveformPanelView`, `TimelineViewportCanvas`,
+    `TimelineTrackHostView` and `TimelineWaveformGPUScene`; choose the smallest
+    design that lets one coordinated retained/GPU surface draw visible detail
+    without adding five independently rebuilding full-width SwiftUI trees.
+    Upload only visible spectrogram tiles plus a small adjacent prefetch margin.
+    Draw RMS, accepted onset markers and Voice State from bounded visible-range
+    buffers or GPU instances.
+22. Pan, pinch, playback and drag may change transforms, visible tile selection
+    and uniforms; they must not rerun FFT/RMS/VAD, decode source audio, rebuild
+    the whole cache or allocate a whole-media texture. Keep texture reuse and
+    upload counts measurable. Missing/evicted tiles fall back to the existing
+    waveform and progressive empty detail ground, never a frozen timeline.
+23. Preserve the existing high-resolution waveform and exact layer order in
+    idle, playback, touch, drag, release and zoom. The retained/Metal and Canvas
+    fallback presentations must use the same analysis revision, geometry,
+    colors and visibility policy; an interaction must not silently remove
+    Speech Detail, substitute a blurred bitmap or lower waveform resolution.
+24. Keep the detail visualization below selection, subtitle text, clip borders,
+    trim handles and other interactive chrome. It must not acquire subtitle or
+    clip gesture ownership, alter hit targets, or add document/undo/save work.
+    Theme colors must come from palette roles and remain legible in every
+    supported Canvas/theme polarity.
+
+#### Incremental delivery
+
+25. Deliver Preview 1 as the complete demand-driven analysis/cache path plus
+    Mel Spectrogram, Spectral Flux Onset Markers, RMS Energy Envelope and the
+    existing Waveform behind the default-Off setting. Establish frame alignment,
+    progressive fill, central expansion and Standard-mode parity before adding
+    the bottom strip.
+26. Deliver Preview 2 by adding the thin Voice State Strip, final proportional
+    tuning and compact iPhone resource/layout tuning. Do not hide performance
+    debt from Preview 1 by lowering waveform quality or deferring visible
+    updates. Keep speaker embedding and semantic word-boundary work out of both
+    previews.
+27. Each preview must be a reviewable checkpoint in the isolated Draft PR.
+    Store generated signal dumps, comparison screenshots, recordings and
+    benchmarks under `ios/Reports/`, never under `docs/`. The owner may accept,
+    revise or discard the experiment without changing `main`.
+
+#### Focused proof and acceptance gates
+
+28. Add deterministic signal tests for silence, an impulse, tone start/stop,
+    chirp, low-energy voiced speech, unvoiced consonant-like noise, breath-like
+    noise, music/noise contamination, stereo downmix and multiple input sample
+    rates. Synthetic inputs are valid for DSP math and cache determinism only;
+    they cannot establish editing usefulness or device performance.
+29. Add exact alignment tests that map known PCM events through the shared
+    audio/video mapper into early, middle and late project frames, including
+    nonzero audio start, trim/in-out mapping and long-duration drift. Verify the
+    same frame-to-X result for spectrogram columns, flux markers, RMS points,
+    waveform samples, Voice State, playhead and subtitle boundaries.
+30. Add focused tests for cache key/version invalidation, cold generation, warm
+    reuse, partial cancellation, project switch, duplicate-job prevention,
+    bounded tile/LOD selection and stale-result rejection. Verify `Standard`
+    schedules no detail analysis and produces the same waveform data and layout
+    as the pre-feature baseline.
+31. Add layout/presentation proof for the `50/50` upward/downward expansion,
+    final layer order, proportional tokens, mode persistence, theme colors,
+    localization/accessibility and iPad/iPhone compact bounds. Confirm ruler,
+    waveform center, subtitle lane/segment height, hit targets and time mapping
+    do not change unexpectedly across mode switches and scene remounts.
+32. Under `$taption-validate-change`, compare feature-Off, cold-On and warm-On
+    runs on the same revision and the owner's representative long real-media,
+    real-subtitle project. Record first-detail-visible latency, full-detail
+    completion, cache bytes/hit provenance, decode count, FFT/tile work, CPU,
+    peak RSS, thermal state, memory-pressure response, cancellation and offline
+    behavior. Keep the current `4.167 ms` synchronous input budget and physical
+    visible-presentation budget as separate gates; analysis must not enter the
+    input callback.
+33. On supported physical iPad and iPhone hardware, record playback, scrub,
+    ruler/trackpad drag, subtitle move/trim, pinch/zoom, edit-mode entry/exit,
+    keyboard-present layouts, mode toggling, background/foreground and reopen.
+    Judge video, ruler, all enabled audio layers, fixed-center playhead, clips,
+    subtitle blocks/text, editor, selection and highlights at one exact project
+    frame. A build, simulator result, static screenshot, one GPU timing number
+    or missing-media fixture cannot close this item.
+34. Reject the candidate if it changes Standard-mode behavior/cost, causes
+    full-file reanalysis during interaction, produces accumulating time drift,
+    freezes/hides/stretches a required timeline surface, loses GPU/fallback
+    parity, creates unbounded cache/RSS growth, mislabels signal evidence as
+    words/speakers, or changes project/export/subtitle truth. Merge remains an
+    explicit owner decision after visual-usefulness and resource gates pass.
 
 ### Current physical candidate
 

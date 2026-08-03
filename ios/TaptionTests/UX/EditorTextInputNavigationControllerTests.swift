@@ -188,6 +188,75 @@ struct EditorTextInputNavigationControllerTests {
         #expect(controller.shouldClassifyBlockedResignAsUserKeyboardDismiss)
     }
 
+    /// Build 24 device trace 20260804-012914: a retained overlay text view
+    /// acquired focus, then UIKit delivered a second resign 1.29 seconds after
+    /// the transfer completed. That app-owned remount must not become the
+    /// terminal software-keyboard Hide action. The guard is one-shot so the
+    /// user's next real Hide request remains immediate.
+    @MainActor
+    @Test func delayedSameSegmentReplacementResignIsRejectedExactlyOnce() async {
+        let controller = EditorTextInputNavigationController()
+        let segmentID = UUID()
+        let ownerID = UUID()
+        let textView = SubtitleMultilineUITextView()
+
+        controller.syncNavigationTargetForEditingEntry(
+            to: segmentID,
+            isGap: false,
+            mode: .timeline
+        )
+        #expect(
+            controller.claimSubtitleTextInputFocusOwner(
+                id: ownerID,
+                textView: textView,
+                surface: .editModeOverlay,
+                mode: .timeline,
+                segmentID: segmentID
+            )
+        )
+        controller.register(
+            textView: textView,
+            mode: .timeline,
+            segmentID: segmentID
+        )
+        controller.prepareSubtitleEditorTransfer(to: segmentID)
+        controller.completeSubtitleEditorTransferIfNeeded(
+            focusedSegmentID: segmentID
+        )
+
+        try? await Task.sleep(nanoseconds: 500_000_000)
+
+        #expect(
+            !controller.classifySoftwareKeyboardDismissFromResponder(
+                source: "subtitle_text_view",
+                focusOwnerID: ownerID
+            )
+        )
+        #expect(controller.responderReplacementHideShieldSegmentID == nil)
+        #expect(
+            controller.classifySoftwareKeyboardDismissFromResponder(
+                source: "subtitle_text_view",
+                focusOwnerID: ownerID
+            )
+        )
+    }
+
+    @MainActor
+    @Test func retentionResponderResignDuringTransferCannotExitEditing() {
+        let controller = EditorTextInputNavigationController()
+        let segmentID = UUID()
+
+        controller.keepKeyboardRetentionActive()
+        controller.prepareSubtitleEditorTransfer(to: segmentID)
+
+        #expect(
+            !controller.classifySoftwareKeyboardDismissFromResponder(
+                source: "keyboard_retention_text_field"
+            )
+        )
+        #expect(!controller.hasClassifiedResponderKeyboardHideIntent)
+    }
+
     @MainActor
     @Test func specialNavigationRouteSurvivesTransientMissingEditingIDDuringRetention() async {
         let controller = EditorTextInputNavigationController()
