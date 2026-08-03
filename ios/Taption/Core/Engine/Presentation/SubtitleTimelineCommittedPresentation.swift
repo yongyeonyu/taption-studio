@@ -82,6 +82,9 @@ struct SubtitleTimelineLivePresentationReceipt {
 
 @MainActor
 protocol SubtitleTimelineCommittedPresentationConsumer: AnyObject {
+    var subtitlePresentationConsumerDiagnosticID: String { get }
+    var subtitlePresentationConsumerDiagnosticRole: String { get }
+
     func applyCommittedSubtitlePresentation(
         _ packet: SubtitleTimelineCommittedPresentationPacket
     ) -> SubtitleTimelineCommittedPresentationReceipt
@@ -91,12 +94,26 @@ protocol SubtitleTimelineCommittedPresentationConsumer: AnyObject {
     ) -> SubtitleTimelineLivePresentationReceipt
 }
 
+extension SubtitleTimelineCommittedPresentationConsumer {
+    var subtitlePresentationConsumerDiagnosticID: String {
+        String(describing: ObjectIdentifier(self))
+    }
+
+    var subtitlePresentationConsumerDiagnosticRole: String {
+        String(reflecting: type(of: self))
+    }
+}
+
 /// Per-editor synchronous bridge from canonical subtitle mutations to every
 /// mounted retained subtitle surface. Consumers are weak so closing a scene
 /// cannot leave presentation ownership alive.
 @MainActor
 final class SubtitleTimelineCommittedPresentationCoordinator {
     struct PublishSummary {
+        /// `nil` for document commits; exact packet generation for live
+        /// previews. Callers use this to correlate resolver, fanout and layer
+        /// audit records without guessing from timestamps.
+        let liveGeneration: UInt64?
         let consumerCount: Int
         let appliedConsumerCount: Int
         let maximumConsumerMilliseconds: Double
@@ -139,6 +156,9 @@ final class SubtitleTimelineCommittedPresentationCoordinator {
 
     private var consumers: [ObjectIdentifier: WeakConsumer] = [:]
     private var liveGeneration: UInt64 = 0
+    private var wholeMoveDiagnosticPacketCount = 0
+    private var lastWholeMoveDiagnosticReplacementIDs: Set<UUID> = []
+    private var lastWholeMoveDiagnosticConsumerIDs: Set<String> = []
     private(set) var latestCommittedPresentation:
         LatestCommittedPresentation?
 
@@ -150,10 +170,36 @@ final class SubtitleTimelineCommittedPresentationCoordinator {
     func register(_ consumer: any SubtitleTimelineCommittedPresentationConsumer) {
         removeReleasedConsumers()
         consumers[ObjectIdentifier(consumer)] = WeakConsumer(consumer)
+        AutomationLogger.shared.log(
+            "subtitle_live_presentation_consumer_registered",
+            fields: [
+                "consumer_id": .string(
+                    consumer.subtitlePresentationConsumerDiagnosticID
+                ),
+                "consumer_role": .string(
+                    consumer.subtitlePresentationConsumerDiagnosticRole
+                ),
+                "mounted_consumer_count": .int(consumers.count),
+                "status": .string("registered")
+            ]
+        )
     }
 
     func unregister(_ consumer: any SubtitleTimelineCommittedPresentationConsumer) {
         consumers.removeValue(forKey: ObjectIdentifier(consumer))
+        AutomationLogger.shared.log(
+            "subtitle_live_presentation_consumer_unregistered",
+            fields: [
+                "consumer_id": .string(
+                    consumer.subtitlePresentationConsumerDiagnosticID
+                ),
+                "consumer_role": .string(
+                    consumer.subtitlePresentationConsumerDiagnosticRole
+                ),
+                "mounted_consumer_count": .int(consumers.count),
+                "status": .string("unregistered")
+            ]
+        )
     }
 
     /// Calls every mounted surface inline. Returning from this function means
@@ -180,6 +226,7 @@ final class SubtitleTimelineCommittedPresentationCoordinator {
         }
 
         let summary = PublishSummary(
+            liveGeneration: nil,
             consumerCount: liveConsumers.count,
             appliedConsumerCount: appliedConsumerCount,
             maximumConsumerMilliseconds: maximumConsumerMilliseconds,
@@ -235,9 +282,13 @@ final class SubtitleTimelineCommittedPresentationCoordinator {
             createdUptime: startedAt
         )
         removeReleasedConsumers()
-        let liveConsumers = consumers.values.compactMap(\.value)
+        let liveConsumers = consumers.compactMap { _, weakConsumer in
+            weakConsumer.value
+        }
         var appliedConsumerCount = 0
         var maximumConsumerMilliseconds = 0.0
+        var receiptDiagnostics: [String] = []
+        receiptDiagnostics.reserveCapacity(liveConsumers.count)
 
         for consumer in liveConsumers {
             let receipt = consumer.applyLiveSubtitlePresentation(packet)
@@ -248,9 +299,19 @@ final class SubtitleTimelineCommittedPresentationCoordinator {
                 maximumConsumerMilliseconds,
                 receipt.elapsedMilliseconds
             )
+            receiptDiagnostics.append(
+                [
+                    consumer.subtitlePresentationConsumerDiagnosticID,
+                    consumer.subtitlePresentationConsumerDiagnosticRole,
+                    receipt.applied ? "applied" : "rejected",
+                    String(format: "%.3f", receipt.elapsedMilliseconds),
+                    String(receipt.visibleNodeCount)
+                ].joined(separator: "|")
+            )
         }
 
-        return PublishSummary(
+        let summary = PublishSummary(
+            liveGeneration: packet.generation,
             consumerCount: liveConsumers.count,
             appliedConsumerCount: appliedConsumerCount,
             maximumConsumerMilliseconds: maximumConsumerMilliseconds,
@@ -259,6 +320,13 @@ final class SubtitleTimelineCommittedPresentationCoordinator {
                 ProcessInfo.processInfo.systemUptime - startedAt
             ) * 1_000
         )
+        recordWholeSegmentMoveFanoutIfNeeded(
+            packet: packet,
+            consumers: liveConsumers,
+            receiptDiagnostics: receiptDiagnostics,
+            summary: summary
+        )
+        return summary
     }
 
     /// Restores a cancelled proposal from the newest post-cache canonical
@@ -290,6 +358,133 @@ final class SubtitleTimelineCommittedPresentationCoordinator {
 
     private func removeReleasedConsumers() {
         consumers = consumers.filter { $0.value.value != nil }
+    }
+
+    private func recordWholeSegmentMoveFanoutIfNeeded(
+        packet: SubtitleTimelineLivePresentationPacket,
+        consumers: [any SubtitleTimelineCommittedPresentationConsumer],
+        receiptDiagnostics: [String],
+        summary: PublishSummary
+    ) {
+        guard packet.visualKind.isWholeSegmentMove else {
+            if packet.phase != .changed {
+                wholeMoveDiagnosticPacketCount = 0
+                lastWholeMoveDiagnosticReplacementIDs = []
+                lastWholeMoveDiagnosticConsumerIDs = []
+            }
+            return
+        }
+
+        wholeMoveDiagnosticPacketCount += 1
+        let consumerIDs = Set(
+            consumers.map(\.subtitlePresentationConsumerDiagnosticID)
+        )
+        let replacementIDsChanged =
+            packet.wholeSegmentMoveReplacementSegmentIDs
+                != lastWholeMoveDiagnosticReplacementIDs
+        let consumerSetChanged = consumerIDs
+            != lastWholeMoveDiagnosticConsumerIDs
+        let missingReplacementIDs = Set(packet.frameRanges.keys)
+            .subtracting(packet.wholeSegmentMoveReplacementSegmentIDs)
+        let selectedMissingReplacement = packet.selectedSegmentID.map {
+            !packet.wholeSegmentMoveReplacementSegmentIDs.contains($0)
+        } ?? false
+        let overBudget = summary.elapsedMilliseconds
+            > InteractionFrameBudgetPolicy.budgetMilliseconds()
+        let hasAnomaly = summary.consumerCount == 0
+            || !summary.allMountedConsumersApplied
+            || !missingReplacementIDs.isEmpty
+            || selectedMissingReplacement
+            || !packet.sourceGhostFrameRanges.isEmpty
+            || packet.wholeSegmentMoveReplacementSegmentIDs.isEmpty
+            || overBudget
+        let isPeriodicSample = wholeMoveDiagnosticPacketCount == 1
+            || wholeMoveDiagnosticPacketCount.isMultiple(of: 8)
+        guard replacementIDsChanged
+                || consumerSetChanged
+                || isPeriodicSample
+                || hasAnomaly else {
+            return
+        }
+        lastWholeMoveDiagnosticReplacementIDs =
+            packet.wholeSegmentMoveReplacementSegmentIDs
+        lastWholeMoveDiagnosticConsumerIDs = consumerIDs
+
+        AutomationLogger.shared.log(
+            hasAnomaly
+                ? "subtitle_whole_move_packet_fanout_anomaly"
+                : "subtitle_whole_move_packet_fanout",
+            fields: [
+                "generation": .string(String(packet.generation)),
+                "packet_sample_index": .int(wholeMoveDiagnosticPacketCount),
+                "phase": .string(packet.phase.rawValue),
+                "visual_kind": .string(packet.visualKind.rawValue),
+                "selected_segment_id": .string(
+                    packet.selectedSegmentID?.uuidString ?? ""
+                ),
+                "frame_range_count": .int(packet.frameRanges.count),
+                "frame_range_ids": .string(
+                    AutomationLogger.sortedIDList(packet.frameRanges.keys)
+                ),
+                "frame_ranges": .string(
+                    AutomationLogger.sortedFrameRangeMap(packet.frameRanges)
+                ),
+                "replacement_segment_count": .int(
+                    packet.wholeSegmentMoveReplacementSegmentIDs.count
+                ),
+                "replacement_segment_ids": .string(
+                    AutomationLogger.sortedIDList(
+                        packet.wholeSegmentMoveReplacementSegmentIDs
+                    )
+                ),
+                "sharp_segment_ids": .string(
+                    AutomationLogger.sortedIDList(packet.sharpSegmentIDs)
+                ),
+                "dimmed_segment_ids": .string(
+                    AutomationLogger.sortedIDList(packet.dimmedSegmentIDs)
+                ),
+                "source_ghost_count": .int(
+                    packet.sourceGhostFrameRanges.count
+                ),
+                "source_ghost_ranges": .string(
+                    AutomationLogger.sortedFrameRangeMap(
+                        packet.sourceGhostFrameRanges
+                    )
+                ),
+                "frame_ids_missing_replacement_ids": .string(
+                    AutomationLogger.sortedIDList(missingReplacementIDs)
+                ),
+                "selected_missing_replacement": .bool(
+                    selectedMissingReplacement
+                ),
+                "mounted_consumer_count": .int(summary.consumerCount),
+                "applied_consumer_count": .int(
+                    summary.appliedConsumerCount
+                ),
+                "consumer_ids": .string(
+                    consumerIDs.sorted().joined(separator: ",")
+                ),
+                "consumer_roles": .string(
+                    consumers.map(\.subtitlePresentationConsumerDiagnosticRole)
+                        .sorted()
+                        .joined(separator: ",")
+                ),
+                "consumer_receipts_id_role_status_ms_visible": .string(
+                    receiptDiagnostics.sorted().joined(separator: ",")
+                ),
+                "multiple_mounted_consumers": .bool(
+                    summary.consumerCount > 1
+                ),
+                "maximum_consumer_ms": .double(
+                    summary.maximumConsumerMilliseconds
+                ),
+                "fanout_elapsed_ms": .double(summary.elapsedMilliseconds),
+                "frame_budget_ms": .double(
+                    InteractionFrameBudgetPolicy.budgetMilliseconds()
+                ),
+                "status": .string(hasAnomaly ? "anomaly" : "sampled")
+            ]
+        )
     }
 }
 

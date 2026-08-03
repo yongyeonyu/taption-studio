@@ -4064,6 +4064,36 @@ struct SubtitleFrameTrackView: View, Equatable {
             .onChange(of: gestureManager.cachedSelectionResolutionRefreshToken) { _, _ in
                 gestureManager.refreshSelectionResolutionContext(subtitles: context.subtitles, videoState: context.videoState)
             }
+            .onChange(
+                of: wholeSegmentMoveCanonicalHiddenSegmentIDs
+            ) { previousIDs, newIDs in
+                recordWholeSegmentMoveFallbackSuppression(
+                    previousIDs: previousIDs,
+                    hiddenIDs: newIDs,
+                    visibleSegmentIDs: Set(
+                        visibleRealBlocks.map(\.segment.id)
+                    ),
+                    interactiveSegmentIDs: Set(
+                        c114InteractiveBlockLayouts.map(\.block.segment.id)
+                    ),
+                    chromeSourceSegmentIDs: Set(
+                        c114ChromeOverlayBlockLayouts.map(
+                            \.block.segment.id
+                        )
+                    ),
+                    boundaryHandleSegmentIDs: Set(
+                        c114BoundaryHandleBlockLayouts.map(
+                            \.block.segment.id
+                        )
+                    ),
+                    swiftUIPageBuildsBaseArtwork:
+                        swiftUIPageBuildsBaseArtwork,
+                    retainedVectorGeometryIsReady:
+                        retainedVectorGeometryIsReady,
+                    contentWidth: layout.contentWidth,
+                    viewportWidth: layout.viewportWidth
+                )
+            }
             .onChange(of: context.subtitles) { _, newSubtitles in
                 gestureManager.completeCommittedBoundaryPreviewIfNeeded()
                 gestureManager.refreshSelectionResolutionContext(subtitles: newSubtitles, videoState: context.videoState, force: true)
@@ -4183,6 +4213,81 @@ struct SubtitleFrameTrackView: View, Equatable {
                 adaptiveCacheBudgetGeneration &+= 1
             }
         }
+    }
+
+    private func recordWholeSegmentMoveFallbackSuppression(
+        previousIDs: Set<UUID>,
+        hiddenIDs: Set<UUID>,
+        visibleSegmentIDs: Set<UUID>,
+        interactiveSegmentIDs: Set<UUID>,
+        chromeSourceSegmentIDs: Set<UUID>,
+        boundaryHandleSegmentIDs: Set<UUID>,
+        swiftUIPageBuildsBaseArtwork: Bool,
+        retainedVectorGeometryIsReady: Bool,
+        contentWidth: CGFloat,
+        viewportWidth: CGFloat
+    ) {
+        let visibleHiddenIDs = hiddenIDs.intersection(visibleSegmentIDs)
+        let interactiveHiddenIDs = hiddenIDs.intersection(
+            interactiveSegmentIDs
+        )
+        let chromeHiddenIDs = hiddenIDs.intersection(
+            chromeSourceSegmentIDs
+        )
+        let boundaryHandleHiddenIDs = hiddenIDs.intersection(
+            boundaryHandleSegmentIDs
+        )
+        AutomationLogger.shared.log(
+            "subtitle_whole_move_swiftui_suppression_reconciled",
+            fields: [
+                "move_session_revision": .string(
+                    String(gestureManager.segmentMoveSourceSessionRevision)
+                ),
+                "active_segment_move_key": .string(
+                    gestureManager.activeSegmentMoveDragKey ?? ""
+                ),
+                "visual_kind": .string(
+                    gestureManager.activeSegmentMoveVisualKind.rawValue
+                ),
+                "previous_hidden_segment_ids": .string(
+                    AutomationLogger.sortedIDList(previousIDs)
+                ),
+                "hidden_segment_count": .int(hiddenIDs.count),
+                "hidden_segment_ids": .string(
+                    AutomationLogger.sortedIDList(hiddenIDs)
+                ),
+                "published_replacement_segment_ids": .string(
+                    AutomationLogger.sortedIDList(
+                        gestureManager
+                            .liveWholeSegmentMoveReplacementSegmentIDs
+                    )
+                ),
+                "visible_hidden_segment_ids": .string(
+                    AutomationLogger.sortedIDList(visibleHiddenIDs)
+                ),
+                "interactive_block_hidden_segment_ids": .string(
+                    AutomationLogger.sortedIDList(interactiveHiddenIDs)
+                ),
+                "chrome_source_hidden_segment_ids": .string(
+                    AutomationLogger.sortedIDList(chromeHiddenIDs)
+                ),
+                "chrome_rendered_hidden_segment_count": .int(0),
+                "boundary_handle_source_hidden_segment_ids": .string(
+                    AutomationLogger.sortedIDList(boundaryHandleHiddenIDs)
+                ),
+                "swiftui_page_builds_base_artwork": .bool(
+                    swiftUIPageBuildsBaseArtwork
+                ),
+                "retained_vector_geometry_ready": .bool(
+                    retainedVectorGeometryIsReady
+                ),
+                "content_width": .double(Double(contentWidth)),
+                "viewport_width": .double(Double(viewportWidth)),
+                "status": .string(
+                    hiddenIDs.isEmpty ? "released" : "suppressed"
+                )
+            ]
+        )
     }
 
     private func resolvedLongPressSelectionIDs(

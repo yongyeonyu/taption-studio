@@ -231,6 +231,12 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
     @Published var segmentMoveSuppressesGapCandidateAttachment = false
     var lastSegmentMoveResolution: SubtitleSegmentMoveResolutionCache?
     var lastSegmentMoveDiagnosticSignature: String?
+    /// Diagnostics-only session state. The revision is the durable correlation
+    /// key; these sets record what the resolver claimed before the packet was
+    /// delivered to retained and SwiftUI fallback surfaces.
+    var wholeSegmentMoveObservedAffectedSegmentIDs: Set<UUID> = []
+    var wholeSegmentMovePresentationPublishCount = 0
+    var lastWholeSegmentMovePresentationDiagnosticIDs: Set<UUID> = []
     var segmentMoveContext: SubtitleBoundaryDragContext?
     var segmentMoveBoundaryIndex: SubtitleSegmentMoveBoundaryIndex?
     /// Prepared once at gesture begin. Preview samples must not scan the full
@@ -424,6 +430,11 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
                 dimmedSegmentIDs: dimmedSegmentIDs,
                 affectedSegmentIDs: wholeSegmentMoveAffectedSegmentIDs
             )
+        if visualKind.isWholeSegmentMove {
+            wholeSegmentMoveObservedAffectedSegmentIDs.formUnion(
+                wholeSegmentMoveAffectedSegmentIDs
+            )
+        }
         let rangesChanged = ranges != boundaryDragPreviewFrameRanges
         let replacementSegmentIDsChanged =
             wholeSegmentMoveReplacementSegmentIDs
@@ -471,7 +482,7 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
         // arrows and attached diamonds inline before this input callback
         // returns.  It shares the already-published suppression state above;
         // no delayed SwiftUI transaction may reveal canonical pixels.
-        _ = livePresentationCoordinator?.publishLive(
+        let publishSummary = livePresentationCoordinator?.publishLive(
             phase: .changed,
             visualKind: visualKind,
             frameRanges: ranges,
@@ -483,6 +494,151 @@ final class SubtitleFrameTrackGestureManager: ObservableObject {
             dimmedSegmentIDs: dimmedSegmentIDs,
             wholeSegmentMoveReplacementSegmentIDs:
                 wholeSegmentMoveReplacementSegmentIDs
+        )
+        recordWholeSegmentMovePresentationPublishIfNeeded(
+            visualKind: visualKind,
+            selectedSegmentID: selectedSegmentID,
+            ranges: ranges,
+            sourceGhostFrameRanges: sourceGhostFrameRanges,
+            replacementSegmentIDs: wholeSegmentMoveReplacementSegmentIDs,
+            replacementSegmentIDsChanged: replacementSegmentIDsChanged,
+            publishSummary: publishSummary
+        )
+    }
+
+    private func recordWholeSegmentMovePresentationPublishIfNeeded(
+        visualKind: SubtitleTimelineLivePresentationPacket.VisualKind,
+        selectedSegmentID: UUID?,
+        ranges: [UUID: SubtitleBoundaryFrameRange],
+        sourceGhostFrameRanges: [UUID: SubtitleBoundaryFrameRange],
+        replacementSegmentIDs: Set<UUID>,
+        replacementSegmentIDsChanged: Bool,
+        publishSummary:
+            SubtitleTimelineCommittedPresentationCoordinator.PublishSummary?
+    ) {
+        guard visualKind.isWholeSegmentMove else { return }
+        wholeSegmentMovePresentationPublishCount += 1
+        let frameRangeIDs = Set(ranges.keys)
+        let missingFrameReplacementIDs = frameRangeIDs.subtracting(
+            replacementSegmentIDs
+        )
+        let missingAffectedReplacementIDs =
+            wholeSegmentMoveObservedAffectedSegmentIDs.subtracting(
+                replacementSegmentIDs
+            )
+        let fallbackSuppressionIDs =
+            liveWholeSegmentMoveReplacementSegmentIDs
+        let fallbackMismatchIDs = replacementSegmentIDs.symmetricDifference(
+            fallbackSuppressionIDs
+        )
+        let selectedMissingReplacement = selectedSegmentID.map {
+            !replacementSegmentIDs.contains($0)
+        } ?? false
+        let hasAnomaly = publishSummary == nil
+            || publishSummary?.allMountedConsumersApplied == false
+            || publishSummary?.consumerCount == 0
+            || !missingFrameReplacementIDs.isEmpty
+            || !missingAffectedReplacementIDs.isEmpty
+            || !fallbackMismatchIDs.isEmpty
+            || selectedMissingReplacement
+            || !sourceGhostFrameRanges.isEmpty
+        let isPeriodicSample = wholeSegmentMovePresentationPublishCount == 1
+            || wholeSegmentMovePresentationPublishCount.isMultiple(of: 8)
+        guard replacementSegmentIDsChanged
+                || replacementSegmentIDs
+                    != lastWholeSegmentMovePresentationDiagnosticIDs
+                || isPeriodicSample
+                || hasAnomaly else {
+            return
+        }
+        lastWholeSegmentMovePresentationDiagnosticIDs = replacementSegmentIDs
+
+        let sourceRangeMap = segmentMoveContext?.ranges
+            ?? selectionMoveContext?.ranges
+            ?? boundaryDragContext?.ranges
+            ?? [:]
+        let sourceRanges = sourceRangeMap.filter {
+            replacementSegmentIDs.contains($0.key)
+        }
+        AutomationLogger.shared.log(
+            hasAnomaly
+                ? "subtitle_whole_move_resolver_packet_anomaly"
+                : "subtitle_whole_move_resolver_packet_published",
+            fields: [
+                "move_session_revision": .string(
+                    String(segmentMoveSourceSessionRevision)
+                ),
+                "publish_sample_index": .int(
+                    wholeSegmentMovePresentationPublishCount
+                ),
+                "live_generation": .string(
+                    publishSummary?.liveGeneration.map { String($0) } ?? ""
+                ),
+                "active_segment_move_key": .string(
+                    activeSegmentMoveDragKey ?? ""
+                ),
+                "visual_kind": .string(visualKind.rawValue),
+                "selected_segment_id": .string(
+                    selectedSegmentID?.uuidString ?? ""
+                ),
+                "resolver_frame_range_count": .int(ranges.count),
+                "resolver_frame_range_ids": .string(
+                    AutomationLogger.sortedIDList(ranges.keys)
+                ),
+                "resolver_frame_ranges": .string(
+                    AutomationLogger.sortedFrameRangeMap(ranges)
+                ),
+                "source_frame_ranges": .string(
+                    AutomationLogger.sortedFrameRangeMap(sourceRanges)
+                ),
+                "observed_affected_segment_count": .int(
+                    wholeSegmentMoveObservedAffectedSegmentIDs.count
+                ),
+                "observed_affected_segment_ids": .string(
+                    AutomationLogger.sortedIDList(
+                        wholeSegmentMoveObservedAffectedSegmentIDs
+                    )
+                ),
+                "replacement_segment_count": .int(
+                    replacementSegmentIDs.count
+                ),
+                "replacement_segment_ids": .string(
+                    AutomationLogger.sortedIDList(replacementSegmentIDs)
+                ),
+                "swiftui_fallback_suppression_ids": .string(
+                    AutomationLogger.sortedIDList(fallbackSuppressionIDs)
+                ),
+                "frame_ids_missing_replacement_ids": .string(
+                    AutomationLogger.sortedIDList(
+                        missingFrameReplacementIDs
+                    )
+                ),
+                "affected_ids_missing_replacement_ids": .string(
+                    AutomationLogger.sortedIDList(
+                        missingAffectedReplacementIDs
+                    )
+                ),
+                "fallback_suppression_mismatch_ids": .string(
+                    AutomationLogger.sortedIDList(fallbackMismatchIDs)
+                ),
+                "selected_missing_replacement": .bool(
+                    selectedMissingReplacement
+                ),
+                "source_ghost_count": .int(sourceGhostFrameRanges.count),
+                "mounted_consumer_count": .int(
+                    publishSummary?.consumerCount ?? 0
+                ),
+                "applied_consumer_count": .int(
+                    publishSummary?.appliedConsumerCount ?? 0
+                ),
+                "fanout_elapsed_ms": .double(
+                    publishSummary?.elapsedMilliseconds ?? -1
+                ),
+                "maximum_consumer_ms": .double(
+                    publishSummary?.maximumConsumerMilliseconds ?? -1
+                ),
+                "status": .string(hasAnomaly ? "anomaly" : "sampled")
+            ]
         )
     }
 

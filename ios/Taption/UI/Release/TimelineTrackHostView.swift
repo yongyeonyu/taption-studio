@@ -3529,6 +3529,57 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
     }
 
     private final class SegmentNode {
+        struct WholeMoveLayerDiagnosticState {
+            let isVisible: Bool
+            let liveVisualKind:
+                SubtitleTimelineLivePresentationPacket.VisualKind
+            let usesLiveMoveStyle: Bool
+            let hidesCanonicalBodyOutline: Bool
+            let bodyOutlineOpacity: Float
+            let rootBorderWidth: CGFloat
+            let previewOutlineVisible: Bool
+            let previewOutlineIsRed: Bool
+            let presentedTextIsWhite: Bool
+            let visibleArrowCount: Int
+            let visibleDiamondCount: Int
+            let frame: CGRect
+
+            var hasVisibleCanonicalOutline: Bool {
+                isVisible && bodyOutlineOpacity > 0.001
+            }
+
+            var hasExclusiveReplacementStyle: Bool {
+                isVisible
+                    && liveVisualKind == .segmentReorder
+                    && usesLiveMoveStyle
+                    && hidesCanonicalBodyOutline
+                    && bodyOutlineOpacity <= 0.001
+                    && rootBorderWidth <= 0.001
+                    && previewOutlineVisible
+                    && previewOutlineIsRed
+                    && presentedTextIsWhite
+                    && visibleArrowCount == 0
+                    && visibleDiamondCount == 0
+            }
+
+            var compactValue: String {
+                [
+                    "visible=\(isVisible ? 1 : 0)",
+                    "kind=\(liveVisualKind.rawValue)",
+                    "move=\(usesLiveMoveStyle ? 1 : 0)",
+                    "hideBody=\(hidesCanonicalBodyOutline ? 1 : 0)",
+                    "bodyOpacity=\(String(format: "%.3f", bodyOutlineOpacity))",
+                    "border=\(String(format: "%.3f", rootBorderWidth))",
+                    "preview=\(previewOutlineVisible ? 1 : 0)",
+                    "red=\(previewOutlineIsRed ? 1 : 0)",
+                    "white=\(presentedTextIsWhite ? 1 : 0)",
+                    "arrows=\(visibleArrowCount)",
+                    "diamonds=\(visibleDiamondCount)",
+                    "rect=\(String(format: "%.1f/%.1f/%.1f/%.1f", frame.minX, frame.minY, frame.width, frame.height))"
+                ].joined(separator: ";")
+            }
+        }
+
         /// Style the line layers are (re)built with. Captured at configure
         /// cadence so growing a line layer mid-gesture never has to look
         /// anything up.
@@ -3727,6 +3778,38 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                 endTopDiamondLayer,
                 endBottomDiamondLayer
             ].reduce(0) { $0 + ($1.isHidden ? 0 : 1) }
+        }
+
+        var wholeMoveLayerDiagnosticState: WholeMoveLayerDiagnosticState {
+            let presentedLines = (0...overflowLineLayers.count).map {
+                lineLayer(at: $0)
+            }.filter {
+                !$0.isHidden && $0.string != nil
+            }
+            let presentedTextIsWhite = presentedLines.isEmpty
+                || presentedLines.allSatisfy {
+                    $0.foregroundColor == UIColor.white.cgColor
+                        && $0.opacity
+                            == SubtitleSegmentVisualContract
+                                .sharpSegmentOpacity
+                }
+            return WholeMoveLayerDiagnosticState(
+                isVisible: !rootLayer.isHidden,
+                liveVisualKind: appliedLiveVisualKind ?? .none,
+                usesLiveMoveStyle: appliedLiveMoveStyle,
+                hidesCanonicalBodyOutline:
+                    appliedHidesCanonicalBodyOutline,
+                bodyOutlineOpacity: bodyOutlineLayer.opacity,
+                rootBorderWidth: rootLayer.borderWidth,
+                previewOutlineVisible: !livePreviewOutlineLayer.isHidden,
+                previewOutlineIsRed:
+                    livePreviewOutlineLayer.strokeColor
+                        == UIColor.systemRed.cgColor,
+                presentedTextIsWhite: presentedTextIsWhite,
+                visibleArrowCount: fixedArrowNodeCount,
+                visibleDiamondCount: fixedDiamondNodeCount,
+                frame: rootLayer.frame
+            )
         }
 
         /// Every line layer shares one identity-transform, top-leading
@@ -4976,6 +5059,9 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
     private var liveWholeSegmentMoveReplacementSegmentIDs: Set<UUID> = []
     private var liveSourceGhostFrameRanges: [UUID: SubtitleBoundaryFrameRange] = [:]
     private var liveOverwriteBoundaryFrames: [Int] = []
+    private let subtitlePresentationDiagnosticID = UUID().uuidString
+    private var wholeMoveLayerAuditSampleCount = 0
+    private var lastWholeMoveLayerAuditReplacementIDs: Set<UUID> = []
     private let sourceGhostLayer = CAShapeLayer()
     private let overwriteBoundaryLayer = CAShapeLayer()
     private let activeDiamondGuideLayer = CAShapeLayer()
@@ -5024,6 +5110,14 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
     private(set) var fixedArrowNodeCount = 0
     private(set) var fixedDiamondNodeCount = 0
     var onDismantle: (() -> Void)?
+
+    var subtitlePresentationConsumerDiagnosticID: String {
+        subtitlePresentationDiagnosticID
+    }
+
+    var subtitlePresentationConsumerDiagnosticRole: String {
+        "timeline_segment_surface_host"
+    }
 
     #if DEBUG
     var firstVisibleNodeWidthForTesting: CGFloat {
@@ -5802,6 +5896,32 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         guard packet.generation >= lastLivePresentationGeneration,
               lastSnapshot != nil,
               lastFrameInput != nil else {
+            if packet.visualKind.isWholeSegmentMove {
+                AutomationLogger.shared.log(
+                    "subtitle_whole_move_retained_packet_rejected",
+                    fields: [
+                        "surface_id": .string(
+                            subtitlePresentationDiagnosticID
+                        ),
+                        "generation": .string(String(packet.generation)),
+                        "last_applied_generation": .string(
+                            String(lastLivePresentationGeneration)
+                        ),
+                        "has_snapshot": .bool(lastSnapshot != nil),
+                        "has_frame_input": .bool(lastFrameInput != nil),
+                        "replacement_segment_ids": .string(
+                            AutomationLogger.sortedIDList(
+                                packet
+                                    .wholeSegmentMoveReplacementSegmentIDs
+                            )
+                        ),
+                        "host_window_present": .bool(window != nil),
+                        "host_hidden": .bool(isHidden),
+                        "host_alpha": .double(Double(alpha)),
+                        "status": .string("rejected")
+                    ]
+                )
+            }
             return SubtitleTimelineLivePresentationReceipt(
                 applied: false,
                 generation: packet.generation,
@@ -5888,6 +6008,14 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                 ]
             )
         }
+        recordWholeSegmentMoveLayerAuditIfNeeded(
+            packet: packet,
+            applyElapsedMilliseconds: elapsedMilliseconds
+        )
+        if packet.phase != .changed {
+            wholeMoveLayerAuditSampleCount = 0
+            lastWholeMoveLayerAuditReplacementIDs = []
+        }
         return SubtitleTimelineLivePresentationReceipt(
             applied: true,
             generation: packet.generation,
@@ -5913,6 +6041,192 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         liveSharpSegmentIDs = []
         liveDimmedSegmentIDs = []
         liveWholeSegmentMoveReplacementSegmentIDs = []
+    }
+
+    private func recordWholeSegmentMoveLayerAuditIfNeeded(
+        packet: SubtitleTimelineLivePresentationPacket,
+        applyElapsedMilliseconds: Double
+    ) {
+        guard packet.visualKind.isWholeSegmentMove else { return }
+        wholeMoveLayerAuditSampleCount += 1
+        let replacementIDs = liveWholeSegmentMoveReplacementSegmentIDs
+        let packetMismatchIDs = replacementIDs.symmetricDifference(
+            packet.wholeSegmentMoveReplacementSegmentIDs
+        )
+        var missingIndexIDs: Set<UUID> = []
+        var missingNodeIDs: Set<UUID> = []
+        var visibleReplacementIDs: Set<UUID> = []
+        var visibleCanonicalOutlineIDs: Set<UUID> = []
+        var visibleNonExclusiveStyleIDs: Set<UUID> = []
+        var canonicalRanges: [UUID: SubtitleBoundaryFrameRange] = [:]
+        var presentedRanges: [UUID: SubtitleBoundaryFrameRange] = [:]
+        var layerStates: [String] = []
+        layerStates.reserveCapacity(min(32, replacementIDs.count))
+
+        for segmentID in replacementIDs {
+            guard let index = segmentIndexByID[segmentID],
+                  visibilityOrderedSegments.indices.contains(index) else {
+                missingIndexIDs.insert(segmentID)
+                continue
+            }
+            let segment = visibilityOrderedSegments[index]
+            canonicalRanges[segmentID] = SubtitleBoundaryFrameRange(
+                startFrame: segment.startFrame,
+                endFrame: segment.endFrame
+            )
+            presentedRanges[segmentID] = SubtitleBoundaryFrameRange(
+                startFrame: flatGeometry.startFrame(at: index),
+                endFrame: flatGeometry.endFrame(at: index)
+            )
+            guard let node = nodesBySegmentID[segmentID] else {
+                missingNodeIDs.insert(segmentID)
+                continue
+            }
+            let state = node.wholeMoveLayerDiagnosticState
+            guard state.isVisible else { continue }
+            visibleReplacementIDs.insert(segmentID)
+            if state.hasVisibleCanonicalOutline {
+                visibleCanonicalOutlineIDs.insert(segmentID)
+            }
+            if !state.hasExclusiveReplacementStyle {
+                visibleNonExclusiveStyleIDs.insert(segmentID)
+            }
+            if layerStates.count < 32 {
+                layerStates.append(
+                    "\(segmentID.uuidString):\(state.compactValue)"
+                )
+            }
+        }
+
+        let hostIsVisible = window != nil
+            && superview != nil
+            && !isHidden
+            && alpha > 0.001
+        let sourceGhostVisible = !sourceGhostLayer.isHidden
+            && sourceGhostLayer.path != nil
+        let replacementIDsChanged = replacementIDs
+            != lastWholeMoveLayerAuditReplacementIDs
+        let overBudget = applyElapsedMilliseconds
+            > InteractionFrameBudgetPolicy.budgetMilliseconds()
+        let hasAnomaly = !packetMismatchIDs.isEmpty
+            || !missingIndexIDs.isEmpty
+            || !visibleCanonicalOutlineIDs.isEmpty
+            || !visibleNonExclusiveStyleIDs.isEmpty
+            || sourceGhostVisible
+            || !packet.sourceGhostFrameRanges.isEmpty
+            || replacementIDs.isEmpty
+            || overBudget
+        let isPeriodicSample = wholeMoveLayerAuditSampleCount == 1
+            || wholeMoveLayerAuditSampleCount.isMultiple(of: 8)
+        guard replacementIDsChanged || isPeriodicSample || hasAnomaly else {
+            return
+        }
+        lastWholeMoveLayerAuditReplacementIDs = replacementIDs
+
+        AutomationLogger.shared.log(
+            hasAnomaly
+                ? "subtitle_whole_move_retained_layer_audit_anomaly"
+                : "subtitle_whole_move_retained_layer_audit",
+            fields: [
+                "surface_id": .string(subtitlePresentationDiagnosticID),
+                "generation": .string(String(packet.generation)),
+                "surface_sample_index": .int(
+                    wholeMoveLayerAuditSampleCount
+                ),
+                "phase": .string(packet.phase.rawValue),
+                "visual_kind": .string(packet.visualKind.rawValue),
+                "selected_segment_id": .string(
+                    packet.selectedSegmentID?.uuidString ?? ""
+                ),
+                "snapshot_document_version": .string(
+                    String(lastSnapshot?.documentVersion ?? 0)
+                ),
+                "replacement_segment_count": .int(replacementIDs.count),
+                "replacement_segment_ids": .string(
+                    AutomationLogger.sortedIDList(replacementIDs)
+                ),
+                "packet_surface_replacement_mismatch_ids": .string(
+                    AutomationLogger.sortedIDList(packetMismatchIDs)
+                ),
+                "packet_frame_ranges": .string(
+                    AutomationLogger.sortedFrameRangeMap(packet.frameRanges)
+                ),
+                "canonical_frame_ranges": .string(
+                    AutomationLogger.sortedFrameRangeMap(canonicalRanges)
+                ),
+                "presented_frame_ranges": .string(
+                    AutomationLogger.sortedFrameRangeMap(presentedRanges)
+                ),
+                "missing_segment_index_ids": .string(
+                    AutomationLogger.sortedIDList(missingIndexIDs)
+                ),
+                "missing_materialized_node_ids": .string(
+                    AutomationLogger.sortedIDList(missingNodeIDs)
+                ),
+                "visible_replacement_ids": .string(
+                    AutomationLogger.sortedIDList(visibleReplacementIDs)
+                ),
+                "visible_canonical_outline_ids": .string(
+                    AutomationLogger.sortedIDList(
+                        visibleCanonicalOutlineIDs
+                    )
+                ),
+                "visible_nonexclusive_style_ids": .string(
+                    AutomationLogger.sortedIDList(
+                        visibleNonExclusiveStyleIDs
+                    )
+                ),
+                "visible_layer_states": .string(
+                    layerStates.sorted().joined(separator: ",")
+                ),
+                "source_ghost_layer_visible": .bool(sourceGhostVisible),
+                "source_ghost_packet_count": .int(
+                    packet.sourceGhostFrameRanges.count
+                ),
+                "active_diamond_segment_id": .string(
+                    activeDiamondSegmentID?.uuidString ?? ""
+                ),
+                "active_diamond_count": .int(activeDiamondCount),
+                "visible_node_count": .int(visibleNodeCount),
+                "materialized_node_count": .int(nodesBySegmentID.count),
+                "uses_density_strip": .bool(usesDensityStrip),
+                "host_window_present": .bool(window != nil),
+                "host_superview_present": .bool(superview != nil),
+                "host_visible": .bool(hostIsVisible),
+                "host_hidden": .bool(isHidden),
+                "host_alpha": .double(Double(alpha)),
+                "host_frame": .string(
+                    String(
+                        format: "%.1f/%.1f/%.1f/%.1f",
+                        frame.minX,
+                        frame.minY,
+                        frame.width,
+                        frame.height
+                    )
+                ),
+                "host_bounds": .string(
+                    String(
+                        format: "%.1f/%.1f/%.1f/%.1f",
+                        bounds.minX,
+                        bounds.minY,
+                        bounds.width,
+                        bounds.height
+                    )
+                ),
+                "packet_age_ms": .double(
+                    max(
+                        0,
+                        ProcessInfo.processInfo.systemUptime
+                            - packet.createdUptime
+                    ) * 1_000
+                ),
+                "apply_elapsed_ms": .double(applyElapsedMilliseconds),
+                "frame_budget_ms": .double(
+                    InteractionFrameBudgetPolicy.budgetMilliseconds()
+                ),
+                "status": .string(hasAnomaly ? "anomaly" : "sampled")
+            ]
+        )
     }
 
     func applyCommittedSubtitlePresentation(

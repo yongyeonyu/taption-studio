@@ -313,6 +313,34 @@ extension AutomationLogger {
         ids.map(\.uuidString).joined(separator: ",")
     }
 
+    /// Stable, bounded UUID diagnostics for gesture packets. Sorting keeps
+    /// adjacent records diffable while the limit prevents a malformed packet
+    /// from flooding the main interaction log.
+    static func sortedIDList<S: Sequence>(
+        _ ids: S,
+        limit: Int = 32
+    ) -> String where S.Element == UUID {
+        ids.map(\.uuidString)
+            .sorted()
+            .prefix(max(0, limit))
+            .joined(separator: ",")
+    }
+
+    /// Stable `id:start-end` map used to correlate the gesture resolver with
+    /// the synchronous retained-surface packet on a physical device.
+    static func sortedFrameRangeMap(
+        _ ranges: [UUID: SubtitleBoundaryFrameRange],
+        limit: Int = 32
+    ) -> String {
+        ranges.map { id, range in
+            (id.uuidString, "\(id.uuidString):\(range.startFrame)-\(range.endFrame)")
+        }
+        .sorted { $0.0 < $1.0 }
+        .prefix(max(0, limit))
+        .map(\.1)
+        .joined(separator: ",")
+    }
+
     static func rangeFields(
         prefix: String,
         range: SubtitleBoundaryFrameRange?
