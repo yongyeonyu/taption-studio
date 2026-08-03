@@ -43,13 +43,20 @@ public struct SubtitleDragFrameSmoother: Equatable, Sendable {
             return requestedFrame
         }
 
-        let delta = requestedFrame - currentFrame
+        let (delta, overflow) = requestedFrame
+            .subtractingReportingOverflow(currentFrame)
+        if overflow {
+            let direction = requestedFrame > currentFrame ? 1 : -1
+            accept(requestedFrame, direction: direction)
+            return requestedFrame
+        }
         guard delta != 0 else {
             clearPendingReverse()
             return currentFrame
         }
 
-        guard abs(delta) >= minimumStepFrames else {
+        let distance = delta.magnitude
+        guard distance >= UInt(minimumStepFrames) else {
             clearPendingReverse()
             return currentFrame
         }
@@ -57,7 +64,7 @@ public struct SubtitleDragFrameSmoother: Equatable, Sendable {
         let direction = delta > 0 ? 1 : -1
         if movementDirection != 0,
            direction != movementDirection,
-           abs(delta) <= jitterFrames,
+           distance <= UInt(jitterFrames),
            !hasEnoughReverseConfirmations(for: requestedFrame) {
             return currentFrame
         }

@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import TaptionSpeechPolicy
 @testable import Taption
 
 struct VoiceInputRecordingQualityPolicyTests {

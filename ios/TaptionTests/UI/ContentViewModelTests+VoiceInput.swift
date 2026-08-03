@@ -3,6 +3,7 @@ import CoreGraphics
 import Foundation
 import UniformTypeIdentifiers
 import Testing
+import TaptionSpeechPolicy
 @testable import Taption
 
 extension ContentViewModelTests {

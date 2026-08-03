@@ -28,11 +28,16 @@ public enum SubtitleRippleTimingPolicy {
         requestedStartFrame: Int
     ) -> Move? {
         let clampedStartFrame = max(0, requestedStartFrame)
-        let deltaFrames = clampedStartFrame - currentStartFrame
+        let (deltaFrames, deltaOverflow) = clampedStartFrame
+            .subtractingReportingOverflow(currentStartFrame)
+        guard !deltaOverflow else { return nil }
         guard deltaFrames != 0 else { return nil }
+        let (movedEndFrame, endOverflow) = currentEndFrame
+            .addingReportingOverflow(deltaFrames)
+        guard !endOverflow else { return nil }
         return Move(
             movedStartFrame: clampedStartFrame,
-            movedEndFrame: currentEndFrame + deltaFrames,
+            movedEndFrame: movedEndFrame,
             deltaFrames: deltaFrames
         )
     }

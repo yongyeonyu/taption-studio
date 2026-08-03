@@ -78,15 +78,16 @@ public enum SubtitleFrameSnapping {
         )
 
         var bestOffset: Int?
-        var bestDistance = Int.max
+        var bestDistance = UInt.max
         var bestPriority = Int.min
+        let threshold = UInt(thresholdFrames)
 
-        func consider(position: Int, distance: Int) {
+        func consider(position: Int, distance: UInt) {
             let offset = order?[position] ?? position
             let candidate = candidates[offset]
-            let maximumDistance = candidate.kind == "vad"
+            let maximumDistance = UInt(candidate.kind == "vad"
                 ? max(4, thresholdFrames / 2)
-                : thresholdFrames
+                : thresholdFrames)
             guard distance <= maximumDistance,
                   candidate.frame >= lower,
                   candidate.frame <= upper,
@@ -105,8 +106,8 @@ public enum SubtitleFrameSnapping {
         var left = startIndex - 1
         while left >= 0 {
             let offset = order?[left] ?? left
-            let distance = requested - candidates[offset].frame
-            if distance > thresholdFrames { break }
+            let distance = frameDistance(requested, candidates[offset].frame)
+            if distance > threshold { break }
             consider(position: left, distance: distance)
             left -= 1
         }
@@ -114,8 +115,8 @@ public enum SubtitleFrameSnapping {
         var right = startIndex
         while right < candidateCount {
             let offset = order?[right] ?? right
-            let distance = candidates[offset].frame - requested
-            if distance > thresholdFrames { break }
+            let distance = frameDistance(candidates[offset].frame, requested)
+            if distance > threshold { break }
             consider(position: right, distance: distance)
             right += 1
         }
@@ -194,6 +195,13 @@ public enum SubtitleFrameSnapping {
             }
         }
         return low
+    }
+
+    private static func frameDistance(_ lhs: Int, _ rhs: Int) -> UInt {
+        let high = max(lhs, rhs)
+        let low = min(lhs, rhs)
+        let (distance, overflow) = high.subtractingReportingOverflow(low)
+        return overflow ? UInt.max : UInt(distance)
     }
 
     private static func candidatePriority(_ kind: String) -> Int {

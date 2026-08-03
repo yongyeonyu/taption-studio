@@ -20,6 +20,19 @@ struct SubtitleEditingCalculationsTests {
         ) == nil)
     }
 
+    @Test func rippleMoveFailsClosedWhenFrameArithmeticOverflows() {
+        #expect(SubtitleRippleTimingPolicy.move(
+            currentStartFrame: Int.min,
+            currentEndFrame: 10,
+            requestedStartFrame: Int.max
+        ) == nil)
+        #expect(SubtitleRippleTimingPolicy.move(
+            currentStartFrame: 0,
+            currentEndFrame: Int.max,
+            requestedStartFrame: 1
+        ) == nil)
+    }
+
     @Test func dragSmootherRetainsTheWholeSegmentProfile() {
         var smoother = SubtitleDragFrameSmoother.wholeSegmentMove()
         smoother.reset(anchorFrame: 100)
@@ -30,6 +43,14 @@ struct SubtitleEditingCalculationsTests {
         #expect(smoother.filteredFrame(100) == 102)
         #expect(smoother.filteredFrame(100) == 102)
         #expect(smoother.filteredFrame(100) == 100)
+    }
+
+    @Test func dragSmootherAcceptsAnUnrepresentablyLargeMoveWithoutTrapping() {
+        var smoother = SubtitleDragFrameSmoother()
+        smoother.reset(anchorFrame: Int.min)
+
+        #expect(smoother.filteredFrame(Int.max) == Int.max)
+        #expect(smoother.acceptedFrame == Int.max)
     }
 
     @Test func rawSnapDTOUsesDistancePriorityAndOriginalFrameExclusion() {
@@ -86,5 +107,21 @@ struct SubtitleEditingCalculationsTests {
         )
         #expect(result.candidateOffset == 2)
         #expect(result.snappedFrame == 45)
+    }
+
+    @Test func rawSnapKernelSkipsAnUnrepresentablyDistantCandidate() {
+        let result = SubtitleFrameSnapping.resolve(
+            requestedFrame: Int.max,
+            candidates: [
+                SubtitleSnapFrameCandidate(frame: Int.min, kind: "subtitle")
+            ],
+            minimumFrame: Int.min,
+            maximumFrame: Int.max,
+            thresholdFrames: Int.max
+        )
+
+        #expect(result.requestedFrame == Int.max)
+        #expect(result.snappedFrame == Int.max)
+        #expect(result.candidateOffset == nil)
     }
 }
