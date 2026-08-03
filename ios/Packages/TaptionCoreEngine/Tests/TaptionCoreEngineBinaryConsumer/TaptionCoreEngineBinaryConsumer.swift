@@ -25,5 +25,24 @@ func verifyTaptionCoreEngineBinaryConsumer() {
         for: .waveformPeaks,
         totalBudgetBytes: 10_000
     )
+    _ = SubtitleRippleTimingPolicy.move(
+        currentStartFrame: 10,
+        currentEndFrame: 20,
+        requestedStartFrame: 15
+    )
+    var smoother = SubtitleDragFrameSmoother.wholeSegmentMove()
+    smoother.reset(anchorFrame: 10)
+    _ = smoother.filteredFrame(12)
+    let snapCandidates = [
+        SubtitleSnapFrameCandidate(frame: 10, kind: "subtitle")
+    ]
+    _ = SubtitleFrameSnapping.resolve(
+        requestedFrame: 9,
+        candidates: snapCandidates,
+        minimumFrame: 0,
+        maximumFrame: 20,
+        thresholdFrames: 2
+    )
+    _ = SubtitleFrameSnapping.deduplicatedCandidateOffsets(snapCandidates)
     _ = TaptionCoreEngineVersion.contractTag
 }

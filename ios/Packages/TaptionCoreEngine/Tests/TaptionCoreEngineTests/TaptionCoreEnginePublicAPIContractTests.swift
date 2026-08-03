@@ -64,5 +64,29 @@ struct TaptionCoreEnginePublicAPIContractTests {
                 totalBudgetBytes: 10_000
             ) == 1_500
         )
+
+        let rippleMove = SubtitleRippleTimingPolicy.move(
+            currentStartFrame: 10,
+            currentEndFrame: 20,
+            requestedStartFrame: 15
+        )
+        #expect(rippleMove?.deltaFrames == 5)
+
+        var smoother = SubtitleDragFrameSmoother.immediateResponse()
+        smoother.reset(anchorFrame: 10)
+        #expect(smoother.filteredFrame(11) == 11)
+
+        let snapCandidates = [
+            SubtitleSnapFrameCandidate(frame: 10, kind: "subtitle")
+        ]
+        let snapResult = SubtitleFrameSnapping.resolve(
+            requestedFrame: 9,
+            candidates: snapCandidates,
+            minimumFrame: 0,
+            maximumFrame: 20,
+            thresholdFrames: 2
+        )
+        #expect(snapResult.snappedFrame == 10)
+        #expect(snapResult.candidateOffset == 0)
     }
 }

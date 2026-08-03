@@ -136,6 +136,49 @@ struct TaptionEngineImportBoundaryTests {
         #expect(cacheAdapter.contains("AdaptiveResourceGovernor.shared.currentBudget"))
     }
 
+    @Test func localCoreEnginePackageOwnsSubtitleEditingCalculationsBehindRawFrames() throws {
+        let packageSources = [
+            "Sources/TaptionCoreEngine/SubtitleEditing/SubtitleRippleTimingPolicy.swift",
+            "Sources/TaptionCoreEngine/SubtitleEditing/SubtitleDragFrameSmoother.swift",
+            "Sources/TaptionCoreEngine/SubtitleEditing/SubtitleFrameSnapping.swift"
+        ]
+        for relativePath in packageSources {
+            let source = try String(
+                contentsOf: Self.coreEnginePackageRootURL.appendingPathComponent(relativePath),
+                encoding: .utf8
+            )
+            for token in Self.forbiddenImportTokens + [
+                "import AVFoundation",
+                "import CoreMedia",
+                "import Taption",
+                "SubtitleSegment",
+                "WaveformSpeechRange",
+                "AISSProject"
+            ] {
+                #expect(
+                    !source.contains(token),
+                    "Package subtitle kernel imports app dependency: \(relativePath): \(token)"
+                )
+            }
+        }
+
+        let rippleAdapter = try Self.sourceFile(
+            "Taption/Core/Engine/Policy/SubtitleRippleTimingPolicy.swift"
+        )
+        let smootherAdapter = try Self.sourceFile(
+            "Taption/Core/Engine/Sync/SubtitleDragFrameSmoothing.swift"
+        )
+        let snapAdapter = try Self.sourceFile(
+            "Taption/Core/Engine/Policy/SubtitleBoundarySnapping.swift"
+        )
+
+        #expect(rippleAdapter.contains("TaptionCoreEngine.SubtitleRippleTimingPolicy.move"))
+        #expect(smootherAdapter.contains("TaptionCoreEngine.SubtitleDragFrameSmoother"))
+        #expect(snapAdapter.contains("SubtitleSnapFrameCandidateProtocol"))
+        #expect(snapAdapter.contains("TaptionCoreEngine.SubtitleFrameSnapping.resolve"))
+        #expect(snapAdapter.contains(".deduplicatedCandidateOffsets(candidates)"))
+    }
+
     @Test func engineFolderIsTheOnlyDeclarationSiteForItsAnchorTypes() throws {
         let anchors: [String: [String]] = [
             "Frame": [

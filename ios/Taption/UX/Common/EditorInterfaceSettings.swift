@@ -110,9 +110,9 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
     // Keep the previous +4 stored value readable so existing users do not lose their actual text size.
     static let maximumTextSizeStep = 4
     static let maximumAdjustableTextSizeStep = maximumDisplayedTextSizeStep - displayedTextSizeBaselineOffset
-    static let displayedMagnetSnappingStrengthBaselineOffset = 5
-    static let minimumDisplayedMagnetSnappingStrengthStep = -10
-    static let maximumDisplayedMagnetSnappingStrengthStep = 10
+    nonisolated static let displayedMagnetSnappingStrengthBaselineOffset = 5
+    nonisolated static let minimumDisplayedMagnetSnappingStrengthStep = -10
+    nonisolated static let maximumDisplayedMagnetSnappingStrengthStep = 10
     static let minimumSilenceRemovalThreshold: Double = 0.1
     static let maximumSilenceRemovalThreshold: Double = 2.0
     static let defaultSilenceRemovalThreshold: Double = 0.2
@@ -130,8 +130,8 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
     static let maximumZoomWindowDurationSeconds: Double = 20
     static let defaultZoomWindowDurationSeconds: Double = 8
     static let zoomWindowDurationStepSeconds: Double = 1
-    static let minimumMagnetSnappingStrengthStep = minimumDisplayedMagnetSnappingStrengthStep - displayedMagnetSnappingStrengthBaselineOffset
-    static let maximumMagnetSnappingStrengthStep = 5
+    nonisolated static let minimumMagnetSnappingStrengthStep = minimumDisplayedMagnetSnappingStrengthStep - displayedMagnetSnappingStrengthBaselineOffset
+    nonisolated static let maximumMagnetSnappingStrengthStep = 5
     nonisolated static let defaultMagnetSnappingStrengthStep = 0
     nonisolated static let minimumVoiceInputMicrophoneGainDecibels: Double = -12
     nonisolated static let maximumVoiceInputMicrophoneGainDecibels: Double = 12
@@ -868,11 +868,11 @@ struct EditorInterfaceSettings: Equatable, Codable, Sendable {
         )
     }
 
-    static func clampedMagnetSnappingStrengthStep(_ step: Int) -> Int {
+    nonisolated static func clampedMagnetSnappingStrengthStep(_ step: Int) -> Int {
         min(max(step, minimumMagnetSnappingStrengthStep), maximumMagnetSnappingStrengthStep)
     }
 
-    static func magnetSnappingStrengthMultiplier(for step: Int) -> Double {
+    nonisolated static func magnetSnappingStrengthMultiplier(for step: Int) -> Double {
         1 + Double(clampedMagnetSnappingStrengthStep(step)) * 0.1
     }
 

@@ -1,12 +1,19 @@
 import Foundation
+import TaptionCoreEngine
 
-struct SubtitleBoundarySnapCandidate: Equatable, Sendable {
+/// App candidate metadata flattened onto the package's raw frame/kind seam.
+/// `segmentID` stays app-owned while the package resolves only frame offsets.
+nonisolated struct SubtitleBoundarySnapCandidate:
+    Equatable,
+    Sendable,
+    SubtitleSnapFrameCandidateProtocol
+{
     let frame: Int
     let segmentID: UUID?
     let kind: String
 }
 
-struct SubtitleBoundarySnapCandidateCache: Equatable, Sendable {
+nonisolated struct SubtitleBoundarySnapCandidateCache: Equatable, Sendable {
     let resolvedTotalFrames: Int?
     let candidates: [SubtitleBoundarySnapCandidate]
     /// Count of `cut_`-kind candidates, computed once at build. The cache is a
@@ -271,7 +278,7 @@ nonisolated struct TimelineCutBoundaryCandidateStore: Equatable, Sendable {
     }
 }
 
-struct SubtitleBoundarySnapResult: Equatable, Sendable {
+nonisolated struct SubtitleBoundarySnapResult: Equatable, Sendable {
     let requestedFrame: Int
     let snappedFrame: Int
     let candidate: SubtitleBoundarySnapCandidate?
@@ -281,7 +288,7 @@ struct SubtitleBoundarySnapResult: Equatable, Sendable {
     }
 }
 
-enum SubtitleBoundarySnapping {
+nonisolated enum SubtitleBoundarySnapping {
     static func snapFrame(
         requestedFrame: Int,
         candidates: [SubtitleBoundarySnapCandidate],
@@ -318,94 +325,31 @@ enum SubtitleBoundarySnapping {
         thresholdFramesOverride: Int? = nil,
         candidatesAreSorted: Bool = false
     ) -> SubtitleBoundarySnapResult {
-        let lower = min(minimumFrame, maximumFrame)
-        let upper = max(minimumFrame, maximumFrame)
-        let requested = max(lower, min(upper, requestedFrame))
-        guard enableMagnetSnapping else {
-            return SubtitleBoundarySnapResult(
-                requestedFrame: requested,
-                snappedFrame: requested,
-                candidate: nil
-            )
-        }
-        let normalizedFPS = FrameClockSync.normalizeFPS(fps)
         // `thresholdFramesOverride` lets zoom-aware callers (clip-trim boundary
         // drags) widen the radius past the fps-based default without forking the
-        // lookup; the VAD half-radius rule below stays relative to whichever
-        // threshold is in effect.
-        let threshold = thresholdFramesOverride ?? snapThresholdFrames(
-            fps: normalizedFPS,
-            magnetSnappingStrengthStep: magnetSnappingStrengthStep
-        )
-        let preparedCandidates = candidatesAreSorted
-            ? candidates
-            : sortedCandidatesIfNeeded(candidates)
-        guard !preparedCandidates.isEmpty, threshold > 0 else {
-            return SubtitleBoundarySnapResult(
-                requestedFrame: requested,
-                snappedFrame: requested,
-                candidate: nil
+        // lookup; the package kernel keeps the VAD half-radius relative to
+        // whichever threshold is in effect.
+        let threshold = enableMagnetSnapping
+            ? thresholdFramesOverride ?? snapThresholdFrames(
+                fps: fps,
+                magnetSnappingStrengthStep: magnetSnappingStrengthStep
             )
-        }
-
-        var best: SubtitleBoundarySnapCandidate?
-        var bestDistance = Int.max
-        var bestPriority = Int.min
-
-        let startIndex = firstCandidateIndex(
-            for: preparedCandidates,
-            atOrAfter: requested
+            : 0
+        let packageResult = TaptionCoreEngine.SubtitleFrameSnapping.resolve(
+            requestedFrame: requestedFrame,
+            candidates: candidates,
+            minimumFrame: minimumFrame,
+            maximumFrame: maximumFrame,
+            thresholdFrames: threshold,
+            excludedOriginalFrames: excludedOriginalFrames,
+            enableSnapping: enableMagnetSnapping,
+            candidatesAreSorted: candidatesAreSorted
         )
-
-        var left = startIndex - 1
-        while left >= 0 {
-            let candidate = preparedCandidates[left]
-            let candidateFrame = candidate.frame
-            let distance = requested - candidateFrame
-            if distance > threshold {
-                break
-            }
-            let maxDistance = candidate.kind == "vad" ? max(4, threshold / 2) : threshold
-            if distance <= maxDistance,
-               candidateFrame >= lower && candidateFrame <= upper,
-               !isExcluded(candidateFrame, by: excludedOriginalFrames) {
-                let priority = candidatePriority(candidate.kind)
-                if distance < bestDistance || (distance == bestDistance && priority > bestPriority) {
-                    best = candidate
-                    bestDistance = distance
-                    bestPriority = priority
-                }
-            }
-            left -= 1
-        }
-
-        var right = startIndex
-        while right < preparedCandidates.count {
-            let candidate = preparedCandidates[right]
-            let candidateFrame = candidate.frame
-            let distance = candidateFrame - requested
-            if distance > threshold {
-                break
-            }
-            let maxDistance = candidate.kind == "vad" ? max(4, threshold / 2) : threshold
-            if distance <= maxDistance,
-               candidateFrame >= lower && candidateFrame <= upper,
-               !isExcluded(candidateFrame, by: excludedOriginalFrames) {
-                let priority = candidatePriority(candidate.kind)
-                if distance < bestDistance || (distance == bestDistance && priority > bestPriority) {
-                    best = candidate
-                    bestDistance = distance
-                    bestPriority = priority
-                }
-            }
-            right += 1
-        }
-
-        let snappedFrame = best.map { max(lower, min(upper, $0.frame)) } ?? requested
+        let candidate = packageResult.candidateOffset.map { candidates[$0] }
         return SubtitleBoundarySnapResult(
-            requestedFrame: requested,
-            snappedFrame: snappedFrame,
-            candidate: best
+            requestedFrame: packageResult.requestedFrame,
+            snappedFrame: packageResult.snappedFrame,
+            candidate: candidate
         )
     }
 
@@ -538,52 +482,6 @@ enum SubtitleBoundarySnapping {
         )
     }
 
-    private static func isExcluded(_ candidateFrame: Int, by excludedOriginalFrames: Set<Int>) -> Bool {
-        // CORE UX FEATURE: 1-frame silence gaps must still be valid magnetic snap targets.
-        // 삭제 금지: excluding +/-1 frames suppresses snap + pause on a real one-frame gap.
-        // Only block the exact original frame so short silence attachments still magnet-stop.
-        excludedOriginalFrames.contains(candidateFrame)
-    }
-
-    private static func sortedCandidatesIfNeeded(_ candidates: [SubtitleBoundarySnapCandidate]) -> [SubtitleBoundarySnapCandidate] {
-        guard candidates.count > 1 else { return candidates }
-        var isSorted = true
-        var previous = candidates[0].frame
-        for index in 1..<candidates.count {
-            if candidates[index].frame < previous {
-                isSorted = false
-                break
-            }
-            previous = candidates[index].frame
-        }
-        if isSorted {
-            return candidates
-        }
-        return candidates.sorted { lhs, rhs in
-            if lhs.frame == rhs.frame {
-                return candidatePriority(lhs.kind) > candidatePriority(rhs.kind)
-            }
-            return lhs.frame < rhs.frame
-        }
-    }
-
-    private static func firstCandidateIndex(
-        for candidates: [SubtitleBoundarySnapCandidate],
-        atOrAfter requestedFrame: Int
-    ) -> Int {
-        var low = 0
-        var high = candidates.count
-        while low < high {
-            let mid = (low + high) >> 1
-            if candidates[mid].frame < requestedFrame {
-                low = mid + 1
-            } else {
-                high = mid
-            }
-        }
-        return low
-    }
-
     private static func inferredTotalFrames(from subtitles: [SubtitleSegment], fps: Double) -> Int {
         var maxFrame = 0
         for subtitle in subtitles where !subtitle.isGap {
@@ -598,45 +496,8 @@ enum SubtitleBoundarySnapping {
     static func deduplicatedCandidates(
         _ candidates: [SubtitleBoundarySnapCandidate]
     ) -> [SubtitleBoundarySnapCandidate] {
-        guard !candidates.isEmpty else {
-            return []
-        }
-        guard candidates.count > 1 else {
-            return candidates
-        }
-        let prepared = sortedCandidatesIfNeeded(candidates)
-        var deduplicated: [SubtitleBoundarySnapCandidate] = []
-        deduplicated.reserveCapacity(prepared.count)
-        for candidate in prepared {
-            if let previous = deduplicated.last, previous.frame == candidate.frame {
-                if candidatePriority(candidate.kind) > candidatePriority(previous.kind) {
-                    deduplicated[deduplicated.count - 1] = candidate
-                }
-                continue
-            }
-            deduplicated.append(candidate)
-        }
-        return deduplicated
-    }
-
-    private static func candidatePriority(_ kind: String) -> Int {
-        switch kind {
-        case "cut_exact":
-            return 13
-        case "playhead":
-            return 12
-        case "subtitle":
-            return 11
-        case "gap":
-            return 8
-        case "cut_detected":
-            return 7
-        case "vad":
-            return 6
-        case "timeline":
-            return 5
-        default:
-            return 0
-        }
+        TaptionCoreEngine.SubtitleFrameSnapping
+            .deduplicatedCandidateOffsets(candidates)
+            .map { candidates[$0] }
     }
 }

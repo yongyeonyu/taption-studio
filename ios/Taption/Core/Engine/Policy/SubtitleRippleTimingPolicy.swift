@@ -1,4 +1,4 @@
-import Foundation
+import TaptionCoreEngine
 
 /// Owner M: computes the frame move for a ripple start-time edit.
 ///
@@ -8,9 +8,21 @@ import Foundation
 /// arithmetic; the view model applies it and drives the ripple + undo.
 nonisolated enum SubtitleRippleTimingPolicy {
     nonisolated struct Move: Equatable, Sendable {
-        var movedStartFrame: Int
-        var movedEndFrame: Int
-        var deltaFrames: Int
+        let movedStartFrame: Int
+        let movedEndFrame: Int
+        let deltaFrames: Int
+
+        fileprivate init(_ packageValue: TaptionCoreEngine.SubtitleRippleTimingPolicy.Move) {
+            movedStartFrame = packageValue.movedStartFrame
+            movedEndFrame = packageValue.movedEndFrame
+            deltaFrames = packageValue.deltaFrames
+        }
+
+        init(movedStartFrame: Int, movedEndFrame: Int, deltaFrames: Int) {
+            self.movedStartFrame = movedStartFrame
+            self.movedEndFrame = movedEndFrame
+            self.deltaFrames = deltaFrames
+        }
     }
 
     /// Returns the resolved move, or `nil` when the effective delta is zero
@@ -22,14 +34,10 @@ nonisolated enum SubtitleRippleTimingPolicy {
         currentEndFrame: Int,
         requestedStartFrame: Int
     ) -> Move? {
-        let clampedStartFrame = max(0, requestedStartFrame)
-        let deltaFrames = clampedStartFrame - currentStartFrame
-        guard deltaFrames != 0 else { return nil }
-        // Length is preserved: movedEnd - movedStart == currentEnd - currentStart.
-        return Move(
-            movedStartFrame: clampedStartFrame,
-            movedEndFrame: currentEndFrame + deltaFrames,
-            deltaFrames: deltaFrames
-        )
+        TaptionCoreEngine.SubtitleRippleTimingPolicy.move(
+            currentStartFrame: currentStartFrame,
+            currentEndFrame: currentEndFrame,
+            requestedStartFrame: requestedStartFrame
+        ).map(Move.init)
     }
 }

@@ -1,9 +1,9 @@
 # TaptionCoreEngine public API contract
 
 `TaptionCoreEngine` is the UI-free Swift Package boundary for deterministic
-frame, interval, interaction-budget, cache-allocation, waveform and playback
-policy calculations. It must not import UIKit, SwiftUI, AppKit, AVFoundation,
-CoreMedia, or the application target.
+frame, interval, subtitle-editing, interaction-budget, cache-allocation,
+waveform and playback policy calculations. It must not import UIKit, SwiftUI,
+AppKit, AVFoundation, CoreMedia, or the application target.
 
 ## Contract version
 
@@ -34,11 +34,19 @@ performance improvements do not require a version bump.
 - `AdaptiveCacheConsumer`, `AdaptiveCacheCategory`,
   `AdaptiveCacheByteAllocationPolicy`: deterministic cache-byte partition and
   retained-LOD selection. The live resource governor remains in the app.
+- `SubtitleRippleTimingPolicy`: frame-exact whole-segment ripple move
+  calculation.
+- `SubtitleDragFrameSmoother`: frame-domain drag jitter filtering profiles.
+- `SubtitleSnapFrameCandidateProtocol`, `SubtitleSnapFrameCandidate`,
+  `SubtitleSnapFrameResult`, `SubtitleFrameSnapping`: raw frame/kind DTO seam,
+  magnetic snap lookup and candidate deduplication. Subtitle, VAD, cut and
+  project-model candidate generation remains in the app adapter.
 
 Callers should use these types directly and keep media extraction, cache
-storage, live resource reads, logging, display rendering, AVPlayer, CoreMedia
-and feature-store ownership in the app adapters. The app adapters are
-source-compatible migration seams, not additional package API declarations.
+storage, live resource reads, logging, display rendering, AVPlayer, CoreMedia,
+subtitle/VAD/project candidate generation and feature-store ownership in the
+app adapters. The app adapters are source-compatible migration seams, not
+additional package API declarations.
 
 ## Compatibility rules
 
