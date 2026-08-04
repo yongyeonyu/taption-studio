@@ -1061,12 +1061,34 @@ nonisolated enum TimelineRetainedContentLayerGeometry {
         return min(centerInset, max(minimum, contentOffsetX))
     }
 
+    /// Placement AND clip of the retained content layer.
+    ///
+    /// `direction`/`recentCenterFrameDelta` are the same live refill signal the
+    /// waveform pixel window consumes, and the split is read from the SAME
+    /// `WaveformRetainedPageRefillDirectionPolicy.refillWindow` table — this
+    /// geometry must not fork it. Before that the layer was rasterised with a
+    /// direction-biased pixel window but still CLIPPED with the symmetric pad,
+    /// so leading runway beyond the symmetric clip was drawn and then thrown
+    /// away.
+    ///
+    /// `direction == nil` with a zero delta resolves to `.stationary`, whose
+    /// trailing pad is exactly `AdaptiveRetainedPageCapacityPolicy
+    /// .trailingPaddingViewportCount(residentViewportCount:)` — the shipping
+    /// symmetric geometry, unchanged for every idle/unknown caller.
+    ///
+    /// Containment is structural, not empirical: the split always satisfies
+    /// `0 <= trailing <= count - 1`, which is exactly the condition under which
+    /// `[originX, originX + width]` contains
+    /// `[visibleOriginX, visibleOriginX + viewportWidth]` for every capacity,
+    /// so no direction — including an instant reversal — can blank the viewport.
     static func residentWindow(
         contentOffsetX: CGFloat,
         contentWidth: CGFloat,
         viewportWidth: CGFloat,
         residentViewportCount resolvedResidentViewportCount: CGFloat =
-            AdaptiveRetainedPageCapacityPolicy.currentResidentViewportCount()
+            AdaptiveRetainedPageCapacityPolicy.currentResidentViewportCount(),
+        direction: SubtitleSegmentMaterializationDirection? = nil,
+        recentCenterFrameDelta: Int = 0
     ) -> TimelineRetainedContentLayerWindow {
         guard contentOffsetX.isFinite,
               contentWidth.isFinite,
@@ -1087,14 +1109,17 @@ nonisolated enum TimelineRetainedContentLayerGeometry {
             max(0, -contentOffsetX),
             max(0, contentWidth - viewportWidth)
         )
+        let refillWindow = WaveformRetainedPageRefillDirectionPolicy
+            .refillWindow(
+                direction: direction,
+                residentViewportCount: residentPageCount,
+                recentCenterFrameDelta: recentCenterFrameDelta
+            )
         let originX = min(
             max(
                 0,
-                visibleOriginX - viewportWidth
-                    * AdaptiveRetainedPageCapacityPolicy
-                    .trailingPaddingViewportCount(
-                        residentViewportCount: residentPageCount
-                    )
+                visibleOriginX
+                    - viewportWidth * refillWindow.trailingViewportCount
             ),
             maximumOriginX
         )
@@ -1240,6 +1265,15 @@ private struct TimelineRetainedContentTranslationHost<Content: View>: UIViewCont
     let materializationIdentity: TimelineLiveSurfaceMaterializationIdentity
     let content: Content
 
+    /// Live pan/scroll direction for this lane's retained page.
+    ///
+    /// Same shape as `WaveformPanelView`'s tracker: one `@State`-held object,
+    /// one stored struct, no publishing and no allocation per sample. It is
+    /// sampled exactly where the resident window is resolved, so the placement,
+    /// the clip and the direction can never disagree.
+    @State private var refillDirectionTracker =
+        WaveformRetainedPageRefillDirectionTracker()
+
     @Environment(\.appUILocalization) private var appUILocalization
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.displayScale) private var displayScale
@@ -1249,7 +1283,7 @@ private struct TimelineRetainedContentTranslationHost<Content: View>: UIViewCont
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     func makeUIViewController(context: Context) -> TimelineRetainedContentHostingController<Content> {
-        let residentWindow = retainedLayerWindow
+        let residentWindow = resolvedRetainedLayerWindow()
         let controller = TimelineRetainedContentHostingController(
             rootView: hostedRoot(residentWindow: residentWindow)
         )
@@ -1324,7 +1358,7 @@ private struct TimelineRetainedContentTranslationHost<Content: View>: UIViewCont
                 || requiresPinchCommitMaterialization else {
             return
         }
-        let residentWindow = retainedLayerWindow
+        let residentWindow = resolvedRetainedLayerWindow()
         // IMPORTANT!! Re-materialization replaces the hosted root view and can
         // change the drawn primitive set: `allowsTimelineEditing` is a ZOOM
         // THRESHOLD (`totalDuration / detailWindowDuration`, 211.577 in the
@@ -1454,11 +1488,21 @@ private struct TimelineRetainedContentTranslationHost<Content: View>: UIViewCont
         controller.renderClock = nil
     }
 
-    private var retainedLayerWindow: TimelineRetainedContentLayerWindow {
+    /// Samples the live direction for this update and resolves the resident
+    /// window from it. A function, not a computed property, because sampling
+    /// advances the tracker's step function — it must run exactly once per
+    /// materialization, which is also the only moment the window is re-placed.
+    private func resolvedRetainedLayerWindow()
+        -> TimelineRetainedContentLayerWindow {
         TimelineRetainedContentLayerGeometry.residentWindow(
             contentOffsetX: restingContentOffsetX,
             contentWidth: contentWidth,
-            viewportWidth: viewportWidth
+            viewportWidth: viewportWidth,
+            direction: refillDirectionTracker.direction(
+                contentOffsetX: restingContentOffsetX,
+                viewportWidth: viewportWidth,
+                contentWidth: contentWidth
+            )
         )
     }
 

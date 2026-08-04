@@ -2939,6 +2939,359 @@ final class TimelineRenderSpineTests: XCTestCase {
         )
     }
 
+    // MARK: - Directional retained content layer geometry
+
+    private static let directionalContentWidth: CGFloat = 96_000
+    private static let directionalViewportWidth: CGFloat = 1_366
+    private static let directionalCapacities: [CGFloat] = [4, 5, 6, 7, 8, 9, 10]
+
+    private static func directionalWindow(
+        contentOffsetX: CGFloat,
+        capacity: CGFloat,
+        direction: SubtitleSegmentMaterializationDirection?
+    ) -> TimelineRetainedContentLayerWindow {
+        TimelineRetainedContentLayerGeometry.residentWindow(
+            contentOffsetX: contentOffsetX,
+            contentWidth: directionalContentWidth,
+            viewportWidth: directionalViewportWidth,
+            residentViewportCount: capacity,
+            direction: direction
+        )
+    }
+
+    /// The one containment predicate every case below is judged by: the visible
+    /// viewport must lie completely inside the retained layer's clip.
+    private static func containsVisibleViewport(
+        _ window: TimelineRetainedContentLayerWindow,
+        contentOffsetX: CGFloat,
+        contentWidth: CGFloat = directionalContentWidth,
+        viewportWidth: CGFloat = directionalViewportWidth
+    ) -> Bool {
+        let visibleOriginX = min(
+            max(0, -contentOffsetX),
+            max(0, contentWidth - viewportWidth)
+        )
+        return window.originX <= visibleOriginX + 0.000_1
+            && window.originX + window.width
+                >= visibleOriginX + viewportWidth - 0.000_1
+    }
+
+    /// Idle/unknown must stay byte-identical to the shipping symmetric
+    /// geometry: no caller that supplies no direction may move by one point.
+    func testRetainedLayerWindowIsByteIdenticalToTheSymmetricPageWhenIdle() {
+        for capacity in Self.directionalCapacities {
+            let symmetricPad = AdaptiveRetainedPageCapacityPolicy
+                .trailingPaddingViewportCount(residentViewportCount: capacity)
+            for contentOffsetX in stride(
+                from: CGFloat(0), through: -95_000, by: -4_750
+            ) {
+                let expectedWidth = min(
+                    Self.directionalContentWidth,
+                    Self.directionalViewportWidth * capacity
+                )
+                let visibleOriginX = min(
+                    max(0, -contentOffsetX),
+                    Self.directionalContentWidth - Self.directionalViewportWidth
+                )
+                let expectedOriginX = min(
+                    max(
+                        0,
+                        visibleOriginX
+                            - Self.directionalViewportWidth * symmetricPad
+                    ),
+                    Self.directionalContentWidth - expectedWidth
+                )
+
+                let idleDirections: [SubtitleSegmentMaterializationDirection?] =
+                    [nil, .stationary]
+                for direction in idleDirections {
+                    let window = Self.directionalWindow(
+                        contentOffsetX: contentOffsetX,
+                        capacity: capacity,
+                        direction: direction
+                    )
+                    XCTAssertEqual(window.originX, expectedOriginX)
+                    XCTAssertEqual(window.width, expectedWidth)
+                }
+            }
+        }
+    }
+
+    /// The placement/clip now moves with the travel direction, and it reads the
+    /// SAME split the waveform pixel window rasterises with. A divergence here
+    /// is exactly the "rasterised then clipped away" defect.
+    func testRetainedLayerWindowMatchesTheWaveformRefillWindowInEveryDirection()
+        throws {
+        for capacity in Self.directionalCapacities {
+            for direction: SubtitleSegmentMaterializationDirection in [
+                .towardLaterFrames, .towardEarlierFrames, .stationary
+            ] {
+                for contentOffsetX in stride(
+                    from: CGFloat(-2_000), through: -93_000, by: -4_550
+                ) {
+                    let window = Self.directionalWindow(
+                        contentOffsetX: contentOffsetX,
+                        capacity: capacity,
+                        direction: direction
+                    )
+                    let pixelWindow = try XCTUnwrap(
+                        WaveformRetainedRenderWindowPolicy
+                            .centeredResidentPixelWindow(
+                                contentOffsetX: contentOffsetX,
+                                viewportWidth: Self.directionalViewportWidth,
+                                contentWidth: Self.directionalContentWidth,
+                                residentViewportCount: capacity,
+                                direction: direction
+                            )
+                    )
+                    XCTAssertEqual(window.originX, pixelWindow.startX)
+                    XCTAssertEqual(window.width, pixelWindow.width)
+                }
+            }
+        }
+    }
+
+    /// Forward spends the budget ahead, backward spends it behind, and neither
+    /// changes how many bytes the page costs.
+    func testRetainedLayerWindowSpendsTheBudgetInTheTravelDirection() {
+        let contentOffsetX: CGFloat = -47_317
+        for capacity in Self.directionalCapacities {
+            let forward = Self.directionalWindow(
+                contentOffsetX: contentOffsetX,
+                capacity: capacity,
+                direction: .towardLaterFrames
+            )
+            let backward = Self.directionalWindow(
+                contentOffsetX: contentOffsetX,
+                capacity: capacity,
+                direction: .towardEarlierFrames
+            )
+            let symmetric = Self.directionalWindow(
+                contentOffsetX: contentOffsetX,
+                capacity: capacity,
+                direction: .stationary
+            )
+
+            XCTAssertEqual(forward.width, symmetric.width)
+            XCTAssertEqual(backward.width, symmetric.width)
+            XCTAssertGreaterThanOrEqual(forward.originX, symmetric.originX)
+            XCTAssertLessThanOrEqual(backward.originX, symmetric.originX)
+            if capacity > AdaptiveRetainedPageCapacityPolicy
+                .minimumResidentViewportCount {
+                XCTAssertGreaterThan(forward.originX, symmetric.originX)
+                XCTAssertLessThan(backward.originX, symmetric.originX)
+            }
+        }
+        // The exact baseline numbers: 1.5 symmetric viewports become 1 trailing
+        // forward viewport and 2 trailing backward viewports.
+        XCTAssertEqual(
+            Self.directionalWindow(
+                contentOffsetX: contentOffsetX,
+                capacity: 4,
+                direction: .towardLaterFrames
+            ).originX,
+            45_951
+        )
+        XCTAssertEqual(
+            Self.directionalWindow(
+                contentOffsetX: contentOffsetX,
+                capacity: 4,
+                direction: .stationary
+            ).originX,
+            45_268
+        )
+        XCTAssertEqual(
+            Self.directionalWindow(
+                contentOffsetX: contentOffsetX,
+                capacity: 4,
+                direction: .towardEarlierFrames
+            ).originX,
+            44_585
+        )
+    }
+
+    /// Nothing may blank: every direction × capacity × offset combination keeps
+    /// the visible viewport inside the clip, including at both content edges.
+    func testRetainedLayerWindowNeverExcludesTheVisibleViewport() {
+        var checkedCombinationCount = 0
+        let allDirections: [SubtitleSegmentMaterializationDirection?] = [
+            nil, .stationary, .towardLaterFrames, .towardEarlierFrames
+        ]
+        for capacity in Self.directionalCapacities {
+            for direction in allDirections {
+                for contentOffsetX in stride(
+                    from: CGFloat(1_000), through: -97_000, by: -700
+                ) {
+                    let window = Self.directionalWindow(
+                        contentOffsetX: contentOffsetX,
+                        capacity: capacity,
+                        direction: direction
+                    )
+                    checkedCombinationCount += 1
+                    XCTAssertTrue(
+                        Self.containsVisibleViewport(
+                            window,
+                            contentOffsetX: contentOffsetX
+                        ),
+                        "capacity=\(capacity) direction=\(String(describing: direction)) offset=\(contentOffsetX)"
+                    )
+                }
+            }
+        }
+        XCTAssertGreaterThan(checkedCombinationCount, 3_000)
+    }
+
+    /// A page narrower than the whole content, and a content narrower than one
+    /// page, are the two clamp edges the bias must not break.
+    func testRetainedLayerWindowClampsAtBothContentEdgesForEveryDirection() {
+        for direction: SubtitleSegmentMaterializationDirection in [
+            .towardLaterFrames, .towardEarlierFrames, .stationary
+        ] {
+            // Content shorter than one resident page: one window, origin 0.
+            let shortWindow = TimelineRetainedContentLayerGeometry.residentWindow(
+                contentOffsetX: -100,
+                contentWidth: 2_000,
+                viewportWidth: 1_366,
+                residentViewportCount: 10,
+                direction: direction
+            )
+            XCTAssertEqual(shortWindow.originX, 0)
+            XCTAssertEqual(shortWindow.width, 2_000)
+            XCTAssertTrue(
+                Self.containsVisibleViewport(
+                    shortWindow,
+                    contentOffsetX: -100,
+                    contentWidth: 2_000,
+                    viewportWidth: 1_366
+                )
+            )
+
+            // Both content extremes of the long timeline.
+            for contentOffsetX: CGFloat in [0, -Self.directionalContentWidth] {
+                let window = Self.directionalWindow(
+                    contentOffsetX: contentOffsetX,
+                    capacity: 10,
+                    direction: direction
+                )
+                XCTAssertTrue(
+                    Self.containsVisibleViewport(
+                        window,
+                        contentOffsetX: contentOffsetX
+                    )
+                )
+            }
+            XCTAssertEqual(
+                Self.directionalWindow(
+                    contentOffsetX: 0,
+                    capacity: 10,
+                    direction: direction
+                ).originX,
+                0
+            )
+            XCTAssertEqual(
+                Self.directionalWindow(
+                    contentOffsetX: -Self.directionalContentWidth,
+                    capacity: 10,
+                    direction: direction
+                ).originX,
+                Self.directionalContentWidth - (Self.directionalViewportWidth * 10)
+            )
+        }
+    }
+
+    /// Instant reversal, driven through the real tracker rather than by naming
+    /// a direction: pan forward until the window commits forward, then reverse
+    /// on the very next sample. The viewport stays inside the clip on every
+    /// sample of both legs.
+    func testRetainedLayerWindowSurvivesAnInstantReversalThroughTheTracker() {
+        for capacity in Self.directionalCapacities {
+            let tracker = WaveformRetainedPageRefillDirectionTracker()
+            var contentOffsetX: CGFloat = -40_000
+            var committedForward = false
+            var committedBackward = false
+
+            func step() {
+                let direction = tracker.direction(
+                    contentOffsetX: contentOffsetX,
+                    viewportWidth: Self.directionalViewportWidth,
+                    contentWidth: Self.directionalContentWidth
+                )
+                if direction == .towardLaterFrames { committedForward = true }
+                if direction == .towardEarlierFrames { committedBackward = true }
+                let window = Self.directionalWindow(
+                    contentOffsetX: contentOffsetX,
+                    capacity: capacity,
+                    direction: direction
+                )
+                XCTAssertTrue(
+                    Self.containsVisibleViewport(
+                        window,
+                        contentOffsetX: contentOffsetX
+                    ),
+                    "capacity=\(capacity) direction=\(direction) offset=\(contentOffsetX)"
+                )
+            }
+
+            for _ in 0..<24 {
+                step()
+                contentOffsetX -= 200
+            }
+            XCTAssertTrue(committedForward, "capacity=\(capacity)")
+            // Instant reversal: no idle samples in between.
+            for _ in 0..<24 {
+                step()
+                contentOffsetX += 200
+            }
+            XCTAssertTrue(committedBackward, "capacity=\(capacity)")
+        }
+    }
+
+    /// The window is only re-placed when the retained page re-materializes, so
+    /// a forward-biased page must also survive a reversal it has not yet been
+    /// told about. The one-viewport trailing safety strip is that budget, and
+    /// it holds for every capacity.
+    func testForwardBiasedWindowKeepsAFullViewportOfStaleReversalRunway() {
+        for capacity in Self.directionalCapacities {
+            let anchorOffsetX: CGFloat = -47_317
+            let staleWindow = Self.directionalWindow(
+                contentOffsetX: anchorOffsetX,
+                capacity: capacity,
+                direction: .towardLaterFrames
+            )
+            let trailingPad = AdaptiveRetainedPageCapacityPolicy
+                .trailingPaddingViewportCount(
+                    residentViewportCount: capacity,
+                    direction: .towardLaterFrames
+                )
+            XCTAssertGreaterThanOrEqual(trailingPad, 1)
+
+            // Reverse a full viewport without re-placing the page.
+            for step in stride(from: CGFloat(0), through: 1, by: 0.05) {
+                let reversedOffsetX = anchorOffsetX
+                    + Self.directionalViewportWidth * step
+                XCTAssertTrue(
+                    Self.containsVisibleViewport(
+                        staleWindow,
+                        contentOffsetX: reversedOffsetX
+                    ),
+                    "capacity=\(capacity) step=\(step)"
+                )
+            }
+            // And a full viewport further forward, which is what the bias buys.
+            for step in stride(from: CGFloat(0), through: 1, by: 0.05) {
+                let advancedOffsetX = anchorOffsetX
+                    - Self.directionalViewportWidth * step
+                XCTAssertTrue(
+                    Self.containsVisibleViewport(
+                        staleWindow,
+                        contentOffsetX: advancedOffsetX
+                    ),
+                    "capacity=\(capacity) step=\(step)"
+                )
+            }
+        }
+    }
+
     func testClockHealthCountersStartCleanAndPausedTickDoesNotCountLate() {
         let clock = TimelineRenderClock()
         clock.setConsumer { _, _ in }
