@@ -628,7 +628,7 @@ extension ContentViewModelTests {
     @Test func whisperMenuDefaultShowsAutomaticVADOnInsteadOfOff() {
         let state = WhisperRecognitionMenuState()
 
-        #expect(state.compactEnsembleStatusText == "STT1 off · STT2 off · VAD on")
+        #expect(state.compactEnsembleStatusText == "STT1 on · STT2 off · VAD on")
         #expect(!state.usesSTT2Candidate)
         #expect(state.ensembleIndicators.contains {
             $0.lane == .vad && $0.status == .on
@@ -649,7 +649,7 @@ extension ContentViewModelTests {
             model.setWhisperRecognitionSTT2CandidateEnabled(true)
 
             #expect(model.whisperRecognitionMenuState.usesSTT2Candidate)
-            #expect(model.whisperRecognitionMenuState.compactEnsembleStatusText == "STT1 off · STT2 queued · VAD on")
+            #expect(model.whisperRecognitionMenuState.compactEnsembleStatusText == "STT1 on · STT2 queued · VAD on")
             #expect(fieldsByEvent["whisper_menu_stt2_candidate_toggled"]?.last?["stt2_candidate_enabled"] == .bool(true))
             #expect(fieldsByEvent["whisper_menu_stt2_candidate_toggled"]?.last?["stt2_candidate_model_id"] == .string(WhisperRecognitionModelID.largeV3TurboSTT2.rawValue))
             #expect(fieldsByEvent["whisper_menu_stt2_candidate_toggled"]?.last?["stt2_candidate_source_model_card_url"] == .string("https://huggingface.co/openai/whisper-large-v3-turbo"))
@@ -679,7 +679,7 @@ extension ContentViewModelTests {
             model.setWhisperRecognitionSTT2CandidateEnabled(false)
 
             #expect(!model.whisperRecognitionMenuState.usesSTT2Candidate)
-            #expect(model.whisperRecognitionMenuState.compactEnsembleStatusText == "STT1 off · STT2 off · VAD on")
+            #expect(model.whisperRecognitionMenuState.compactEnsembleStatusText == "STT1 on · STT2 off · VAD on")
         }
     }
 
@@ -706,7 +706,7 @@ extension ContentViewModelTests {
         model.setWhisperRecognitionSTT2CandidateEnabled(true)
 
         #expect(model.whisperRecognitionMenuState.usesSTT2Candidate)
-        #expect(model.whisperRecognitionMenuState.compactEnsembleStatusText == "STT1 off · STT2 queued · VAD on")
+        #expect(model.whisperRecognitionMenuState.compactEnsembleStatusText == "STT1 on · STT2 queued · VAD on")
         // No "internal_only" rejection is logged any more — nothing is gated.
         #expect(ignoredFields.isEmpty)
     }
@@ -728,7 +728,7 @@ extension ContentViewModelTests {
         model.setWhisperRecognitionSTT2CandidateEnabled(true)
 
         #expect(model.whisperRecognitionMenuState.usesSTT2Candidate)
-        #expect(model.whisperRecognitionMenuState.compactEnsembleStatusText == "STT1 off · STT2 queued · VAD on")
+        #expect(model.whisperRecognitionMenuState.compactEnsembleStatusText == "STT1 on · STT2 queued · VAD on")
     }
 
     @Test func whisperMenuStartShowsProgressAndVADOnImmediately() {
@@ -1263,8 +1263,11 @@ extension ContentViewModelTests {
         #expect(model.whisperModelDownloadTask == nil)
         #expect(model.whisperUserRecognitionTask == nil)
         #expect(events.contains("whisper_menu_model_download_cancelled"))
+        // Nothing resumable was staged, so the dead partial tree is still
+        // reclaimed and the cancel reports zero carried-over bytes.
         #expect(events.contains("whisper_menu_model_partial_download_removed"))
-        #expect(fieldsByEvent["whisper_menu_model_partial_download_removed"]?.last?["reason"] == .string("cancelled"))
+        #expect(fieldsByEvent["whisper_menu_model_partial_download_removed"]?.last?["reason"] == .string("download_cancelled"))
+        #expect(fieldsByEvent["whisper_menu_model_download_cancelled"]?.last?["resumable_byte_count"] == .int(0))
     }
 
     @Test func whisperMenuStoragePressureCleanupRemovesPartialModelArtifacts() throws {
@@ -1573,9 +1576,90 @@ extension ContentViewModelTests {
         }
     }
 
-    /// A user cancel still reclaims everything — preservation is only for a
-    /// failure the user is expected to retry.
-    @Test func whisperMenuCancelPurgesResumableStaging() throws {
+    /// Build-35 field report ("다운로드 취소시에는 이어받기 안됨"): the CANCEL
+    /// button must keep the resume staging a later Download continues from, and
+    /// the free-space preflight must credit those bytes as already downloaded.
+    @Test func whisperMenuCancelPreservesResumableStagingAndCreditsTheRetry() throws {
+        let fileManager = FileManager.default
+        let partialMediumURL = ContentViewModel.whisperMenuModelDirectoryURL(
+            for: .mediumMultilingual,
+            fileManager: fileManager
+        )
+        let stagingURL = ContentViewModel.whisperMenuModelDownloadCacheDirectoryURL(
+            for: .mediumMultilingual,
+            fileManager: fileManager
+        )
+        let incompleteURL = stagingURL.appendingPathComponent("weight.bin.etag.incomplete", isDirectory: false)
+        let stagedByteCount = 512 * 1024
+
+        try? fileManager.removeItem(at: partialMediumURL)
+        try? fileManager.removeItem(at: stagingURL)
+        try fileManager.createDirectory(at: partialMediumURL, withIntermediateDirectories: true)
+        try fileManager.createDirectory(at: stagingURL, withIntermediateDirectories: true)
+        try Data(repeating: 3, count: stagedByteCount).write(to: incompleteURL)
+        defer {
+            try? fileManager.removeItem(at: partialMediumURL)
+            try? fileManager.removeItem(at: stagingURL)
+        }
+
+        var fieldsByEvent: [String: [[String: AutomationLogValue]]] = [:]
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            fieldsByEvent[event, default: []].append(fields)
+        })
+        model.whisperRecognitionMenuState = WhisperRecognitionMenuState(
+            selectedModelID: .mediumMultilingual,
+            phase: .downloading,
+            progressFraction: 0.61,
+            detailText: "Downloading Medium Multilingual"
+        )
+        model.whisperModelDownloadTask = Task { try? await Task.sleep(nanoseconds: 5_000_000_000) }
+
+        model.cancelWhisperRecognitionModelDownload()
+
+        // The resume state HubApi reads survives the cancel untouched.
+        #expect(fileManager.fileExists(atPath: incompleteURL.path))
+        #expect(try Data(contentsOf: incompleteURL).count == stagedByteCount)
+        #expect(fileManager.fileExists(atPath: partialMediumURL.path))
+        #expect(fieldsByEvent["whisper_menu_model_partial_download_removed"] == nil)
+        let preserved = try #require(fieldsByEvent["whisper_menu_model_partial_download_preserved"]?.last)
+        #expect(preserved["reason"] == .string("download_cancelled"))
+        #expect(preserved["status"] == .string("preserved"))
+        let cancelled = try #require(fieldsByEvent["whisper_menu_model_download_cancelled"]?.last)
+
+        let resumableByteCount = ContentViewModel.whisperMenuModelResumableDownloadByteCount(
+            for: .mediumMultilingual,
+            fileManager: fileManager
+        )
+        #expect(resumableByteCount >= Int64(stagedByteCount))
+        #expect(preserved["resumable_byte_count"] == .int(Int(resumableByteCount)))
+        #expect(cancelled["resumable_byte_count"] == .int(Int(resumableByteCount)))
+
+        // A retry re-enters the download path (the partial tree is never
+        // mistaken for an install) and its preflight spends the preserved bytes
+        // as credit: the same volume that would be rejected from byte 0 is
+        // admitted once the staging counts.
+        #expect(model.installedWhisperMenuModelURL(for: .mediumMultilingual, fileManager: fileManager) == nil)
+        let mediumByteCount = try #require(
+            WhisperRecognitionModelCatalog.descriptor(for: .mediumMultilingual)?.expectedByteCount
+        )
+        let availableByteCount = Int64(mediumByteCount)
+            + ContentViewModel.whisperMenuModelDownloadFreeSpaceHeadroomBytes
+            - resumableByteCount
+        #expect(ContentViewModel.whisperMenuModelDownloadSpaceShortfall(
+            for: .mediumMultilingual,
+            availableByteCount: availableByteCount,
+            resumableByteCount: resumableByteCount
+        ) == nil)
+        #expect(ContentViewModel.whisperMenuModelDownloadSpaceShortfall(
+            for: .mediumMultilingual,
+            availableByteCount: availableByteCount,
+            resumableByteCount: 0
+        ) != nil)
+    }
+
+    /// The preserved staging is resume state, not garbage: an explicit model
+    /// delete after a cancel must still reclaim every byte.
+    @Test func whisperMenuDeleteAfterCancelStillPurgesPreservedStaging() async throws {
         let fileManager = FileManager.default
         let partialMediumURL = ContentViewModel.whisperMenuModelDirectoryURL(
             for: .mediumMultilingual,
@@ -1591,21 +1675,69 @@ extension ContentViewModelTests {
         try? fileManager.removeItem(at: stagingURL)
         try fileManager.createDirectory(at: partialMediumURL, withIntermediateDirectories: true)
         try fileManager.createDirectory(at: stagingURL, withIntermediateDirectories: true)
-        try Data(repeating: 3, count: 8 * 1024).write(to: incompleteURL)
+        try Data(repeating: 5, count: 64 * 1024).write(to: incompleteURL)
         defer {
             try? fileManager.removeItem(at: partialMediumURL)
             try? fileManager.removeItem(at: stagingURL)
         }
 
         let model = ContentViewModel(previewMode: false)
-        let removedCount = model.cleanupWhisperMenuPartialDownload(
-            modelID: .mediumMultilingual,
-            reason: "cancelled"
+        model.whisperRecognitionMenuState = WhisperRecognitionMenuState(
+            selectedModelID: .mediumMultilingual,
+            phase: .downloading,
+            progressFraction: 0.5,
+            detailText: "Downloading Medium Multilingual"
         )
+        model.whisperModelDownloadTask = Task { try? await Task.sleep(nanoseconds: 5_000_000_000) }
 
-        #expect(removedCount > 0)
+        model.cancelWhisperRecognitionModelDownload()
+        #expect(fileManager.fileExists(atPath: incompleteURL.path))
+
+        model.deleteWhisperRecognitionModel(.mediumMultilingual)
+        for _ in 0..<40 where fileManager.fileExists(atPath: incompleteURL.path) {
+            try await Task.sleep(nanoseconds: 50_000_000)
+        }
+
         #expect(!fileManager.fileExists(atPath: incompleteURL.path))
+        #expect(!fileManager.fileExists(atPath: stagingURL.path))
         #expect(!fileManager.fileExists(atPath: partialMediumURL.path))
+        #expect(ContentViewModel.whisperMenuModelResumableDownloadByteCount(
+            for: .mediumMultilingual,
+            fileManager: fileManager
+        ) == 0)
+    }
+
+    /// Storage-pressure cleanup ("임시 파일 정리") keeps reclaiming the staging a
+    /// cancel preserved — the user asked for the bytes back.
+    @Test func whisperMenuStoragePressureReclaimStillPurgesPreservedStaging() throws {
+        let fileManager = FileManager.default
+        let stagingURL = ContentViewModel.whisperMenuModelDownloadCacheDirectoryURL(
+            for: .mediumMultilingual,
+            fileManager: fileManager
+        )
+        let incompleteURL = stagingURL.appendingPathComponent("weight.bin.etag.incomplete", isDirectory: false)
+
+        try? fileManager.removeItem(at: stagingURL)
+        try fileManager.createDirectory(at: stagingURL, withIntermediateDirectories: true)
+        try Data(repeating: 9, count: 32 * 1024).write(to: incompleteURL)
+        defer { try? fileManager.removeItem(at: stagingURL) }
+
+        let model = ContentViewModel(previewMode: false)
+        #expect(model.cleanupWhisperMenuPartialDownload(
+            modelID: .mediumMultilingual,
+            reason: "download_cancelled",
+            preservesResumableDownload: true
+        ) == 0)
+        #expect(fileManager.fileExists(atPath: incompleteURL.path))
+
+        let freedByteCount = ContentViewModel.reclaimWhisperMenuDownloadCaches(fileManager: fileManager)
+
+        #expect(freedByteCount > 0)
+        #expect(!fileManager.fileExists(atPath: incompleteURL.path))
+        #expect(ContentViewModel.whisperMenuModelResumableDownloadByteCount(
+            for: .mediumMultilingual,
+            fileManager: fileManager
+        ) == 0)
     }
 
     @Test func whisperMenuModelDownloadSpaceShortfallNamesTheRealPrecondition() {
@@ -1753,4 +1885,108 @@ extension ContentViewModelTests {
         #expect(rejectedFields.last?["manifest_gate_blocks_current_operation"] == .bool(false))
     }
 
+
+    // MARK: - Owner batch 2026-08-04: Auto Caption menu items 4 and 5
+
+    @Test func cutGapAlignmentSwitchPersistsAndIsReadOnceWhenARunStarts() {
+        let defaults = UserDefaults.standard
+        let key = "taption.autoCaption.alignCutsAndGapsOnStart"
+        let restore = defaults.object(forKey: key)
+        defer {
+            if let restore {
+                defaults.set(restore, forKey: key)
+            } else {
+                defaults.removeObject(forKey: key)
+            }
+        }
+
+        AutoCaptionSettingsStore.saveCutGapAlignmentEnabled(false)
+        #expect(!AutoCaptionSettingsStore.loadCutGapAlignmentEnabled())
+
+        var startedFields: [[String: AutomationLogValue]] = []
+        let model = ContentViewModel(previewMode: false, automationLogger: { event, fields in
+            if event == "whisper_menu_recognition_started" {
+                startedFields.append(fields)
+            }
+        })
+        #expect(!model.autoCaptionAlignsCutsAndGapsOnStart)
+
+        model.updateAutoCaptionAlignsCutsAndGapsOnStart(true)
+
+        #expect(model.autoCaptionAlignsCutsAndGapsOnStart)
+        #expect(AutoCaptionSettingsStore.loadCutGapAlignmentEnabled())
+        // Persisted, not project state: a fresh model reads it back.
+        #expect(ContentViewModel(previewMode: false).autoCaptionAlignsCutsAndGapsOnStart)
+
+        model.selectedVideoURL = URL(fileURLWithPath: "/tmp/cut-gap-alignment-source.mp4")
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 120,
+            currentFrame: 0,
+            totalFrames: 3_600,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080),
+            sourceName: "cut-gap-alignment-source.mp4"
+        )
+
+        model.startWhisperRecognition()
+        defer { model.stopWhisperRecognition() }
+
+        #expect(model.autoCaptionRunAlignsCutsAndGaps)
+        #expect(startedFields.last?["cut_gap_alignment_enabled"] == .bool(true))
+
+        // Flipping the switch mid-pass cannot change what the running pass does.
+        model.updateAutoCaptionAlignsCutsAndGapsOnStart(false)
+        #expect(!model.autoCaptionAlignsCutsAndGapsOnStart)
+        #expect(model.autoCaptionRunAlignsCutsAndGaps)
+    }
+
+    @Test func selectingAModelUpdatesTheStatusWindowImmediately() {
+        let model = ContentViewModel(previewMode: false)
+
+        #expect(model.whisperRecognitionMenuState.stt1ModelID == .smallMultilingual)
+        #expect(
+            model.whisperRecognitionMenuState.compactEnsembleStatusText
+                == "STT1 on · STT2 off · VAD on"
+        )
+
+        model.selectWhisperRecognitionModel(.mediumMultilingual)
+        #expect(
+            model.whisperRecognitionMenuState.compactEnsembleStatusText
+                == "STT1 on · STT2 queued · VAD on"
+        )
+
+        // Releasing STT1 promotes STT2; the window follows the same tap.
+        model.selectWhisperRecognitionModel(.smallMultilingual)
+        #expect(model.whisperRecognitionMenuState.stt1ModelID == .mediumMultilingual)
+        #expect(
+            model.whisperRecognitionMenuState.compactEnsembleStatusText
+                == "STT1 on · STT2 off · VAD on"
+        )
+
+        // Deselecting everything is the only way back to `off`.
+        model.selectWhisperRecognitionModel(.mediumMultilingual)
+        #expect(!model.whisperRecognitionMenuState.hasSelectedModel)
+        #expect(
+            model.whisperRecognitionMenuState.compactEnsembleStatusText
+                == "STT1 off · STT2 off · VAD on"
+        )
+
+        // A finished run's lane result cannot leak into the next selection.
+        model.updateWhisperRecognitionMenuState(
+            phase: .installed,
+            progressFraction: 1,
+            detailText: "Auto Caption complete",
+            ensembleIndicators: ContentViewModel.whisperMenuEnsembleIndicators(
+                stt1: .complete,
+                stt2: .complete,
+                vad: .complete
+            )
+        )
+        model.selectWhisperRecognitionModel(.largeMultilingual)
+        #expect(
+            model.whisperRecognitionMenuState.compactEnsembleStatusText
+                == "STT1 on · STT2 off · VAD complete"
+        )
+    }
 }

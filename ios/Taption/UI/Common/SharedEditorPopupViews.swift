@@ -155,6 +155,117 @@ struct SubtitleImportRepairPopupView: View {
     }
 }
 
+/// Project-open damage repair OFFER.
+///
+/// Owner batch 2026-08-04 (L): this was the last app popup still drawn by a
+/// system `.alert`, so it alone ignored the selected theme and the shared popup
+/// chrome. It now uses the same card, type scale, ink weights and button row as
+/// its sibling repair popup; every color resolves through
+/// `editorInterfaceSettings.palette`, so all 15 themes (including the 6 light
+/// ones) carry it. Behavior is unchanged: `[Repair]` and `[Later]` remain the
+/// only two decisions, and each still carries the presented prompt value.
+struct SubtitleDamageRepairPopupView: View {
+    let prompt: SubtitleDamageRepairPromptState
+    let onRepair: () -> Void
+    let onLater: () -> Void
+    @Environment(\.appUILocalization) private var appUILocalization
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 12) {
+                Image(systemName: "exclamationmark.triangle")
+                    .font(.system(
+                        size: TaptionTypographyMetrics.screenTitleFontSize,
+                        weight: .semibold
+                    ))
+                    .foregroundStyle(editorInterfaceSettings.palette.accentPrimary.opacity(0.95))
+                    .frame(width: 32, height: 32)
+
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(uiText(AppUIStrings.subtitleDamageRepairTitle))
+                        .font(.system(
+                            size: TaptionTypographyMetrics.screenTitleFontSize,
+                            weight: .semibold
+                        ))
+                        .foregroundStyle(editorInterfaceSettings.palette.chromeInk(1))
+                    Text(damageRepairDetailText)
+                        .font(.system(
+                            size: TaptionTypographyMetrics.metadataFontSize,
+                            weight: .regular
+                        ))
+                        .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.68))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+
+            HStack(spacing: 10) {
+                Spacer(minLength: 0)
+
+                Button(uiText(AppUIStrings.subtitleDamageRepairLaterTitle), action: onLater)
+                    .buttonStyle(.plain)
+                    .font(.system(
+                        size: TaptionTypographyMetrics.buttonFontSize,
+                        weight: .semibold
+                    ))
+                    .foregroundStyle(editorInterfaceSettings.palette.chromeInk(0.88))
+                    .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
+                    .padding(.horizontal, 20)
+                    .taptionSoftControlChrome(
+                        border: editorInterfaceSettings.palette.chromeOutline(0.22)
+                    )
+                    .accessibilityIdentifier("button.subtitle_damage_repair.later")
+
+                Button(uiText(AppUIStrings.subtitleDamageRepairConfirmTitle), action: onRepair)
+                    .buttonStyle(.plain)
+                    .font(.system(
+                        size: TaptionTypographyMetrics.buttonFontSize,
+                        weight: .semibold
+                    ))
+                    .foregroundStyle(editorInterfaceSettings.palette.accentOnPrimary)
+                    .frame(height: TaptionControlMetrics.minimumTouchTargetHeight)
+                    .padding(.horizontal, 24)
+                    .background(editorInterfaceSettings.palette.accentPrimaryStrongFill)
+                    .clipShape(
+                        RoundedRectangle(
+                            cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                            style: .continuous
+                        )
+                    )
+                    .accessibilityIdentifier("button.subtitle_damage_repair.repair")
+            }
+        }
+        .padding(18)
+        .frame(maxWidth: 450)
+        .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(uiText(AppUIStrings.subtitleDamageRepairTitle))
+        .accessibilityValue(prompt.accessibilityValue)
+        .accessibilityIdentifier("popup.subtitle_damage_repair")
+    }
+
+    /// Same two sentences the alert composed, in the same order: the repairable
+    /// count, then the manual-review count only when there is one.
+    private var damageRepairDetailText: String {
+        var message = appUILocalization.text(
+            AppUIStrings.subtitleDamageRepairDetailTemplate,
+            replacements: ["{count}": "\(prompt.repairableSegmentCount)"]
+        )
+        if prompt.manualReviewSegmentCount > 0 {
+            message += "\n"
+            message += appUILocalization.text(
+                AppUIStrings.subtitleDamageRepairManualReviewDetailTemplate,
+                replacements: ["{count}": "\(prompt.manualReviewSegmentCount)"]
+            )
+        }
+        return message
+    }
+
+    private func uiText(_ source: String) -> String {
+        appUILocalization.text(source)
+    }
+}
+
 struct SubtitleSpeakerSavePopupView: View {
     let prompt: SubtitleSpeakerSavePromptState
     let onSavePlain: () -> Void

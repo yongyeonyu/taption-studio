@@ -9146,11 +9146,12 @@ final class TaptionUITests: XCTestCase {
                 .firstMatch.exists,
             "STT2 Turbo Whisper Model section should be removed"
         )
+        // Owner 2026-08-04 item 3: same switch, renamed to "STT2 교차 검증".
         XCTAssertTrue(
             popup.descendants(matching: .any)
-                .matching(NSPredicate(format: "label == %@", "Full STT2 Comparison"))
+                .matching(NSPredicate(format: "label == %@", "STT2 Cross-Validation"))
                 .firstMatch.exists,
-            "Full STT2 Comparison must stay available"
+            "STT2 Cross-Validation must stay available"
         )
         XCTAssertTrue(
             popup.buttons["row.stt_model.large_v3_turbo_stt2"].exists,

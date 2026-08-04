@@ -9,7 +9,8 @@ import Testing
 /// 2. "선택한 순서로 STT1 / STT2" — the slot follows selection order.
 /// 3. Delete the trailing "STT2 Turbo Whisper..." section text, the duplicated
 ///    "자동 자막" (Auto Caption) section title, and the "Use STT2" switch.
-/// 4. "전체 STT2 비교" (Full STT2 Comparison) stays.
+/// 4. The cross-validation switch stays — owner 2026-08-04 item 3 renamed it
+///    from "전체 STT2 비교" to "STT2 교차 검증".
 ///
 /// The slot arithmetic is pinned by `SpeechRecognitionModelSlotOrderPolicyTests`.
 /// This file pins the panel itself, because the deletions and the single-list
@@ -47,8 +48,9 @@ struct AutoCaptionPanelUnifiedModelListSourceTests {
         #expect(!body.contains("\"Use STT2\""))
         #expect(!body.contains("toggle.stt_popup.use_stt2"))
 
-        // 4) "전체 STT2 비교" stays, and stays identifiable for XCUI.
-        #expect(body.contains("\"Full STT2 Comparison\""))
+        // 4) The cross-validation switch stays, and stays identifiable for XCUI.
+        #expect(body.contains("AppUIStrings.sttSTT2CrossValidationTitle"))
+        #expect(!body.contains("\"Full STT2 Comparison\""))
         #expect(body.contains("toggle.stt_popup.full_stt2_comparison"))
 
         // The panel still names itself once, in its header.

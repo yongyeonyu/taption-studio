@@ -1,0 +1,302 @@
+import CoreGraphics
+import Foundation
+import Testing
+@testable import Taption
+
+/// Owner batch 2026-08-04 for the 자동 자막 (Auto Caption) menu:
+///
+/// 1. An undownloaded model exposes only its Download action; its selection
+///    checkbox is disabled and dimmed.
+/// 2. The row's download/cancel/delete labels drop one point.
+/// 3. "전체 STT2 비교" is renamed "STT2 교차 검증" (STT2 Cross-Validation).
+/// 4. 컷·공백 정렬 becomes a persisted switch that a run reads at start.
+/// 5. DEFECT: the black status window printed `STT1 off` for a selected model.
+///
+/// Policy and state assertions are paired with source assertions on the panel:
+/// a correct policy that the view body ignores would still ship the defect.
+@Suite(.serialized)
+@MainActor
+struct AutoCaptionMenuOwnerBatchTests {
+    private static let panelPath = "Taption/UI/Common/SharedEditorBottomMenuViews.swift"
+
+    // MARK: - 1. Model checkbox gating
+
+    /// The full downloaded x selected truth table. "Selected" stays tappable so
+    /// a restored or deleted-while-selected pick can always be released; every
+    /// other undownloaded row is select-disabled with Download still live.
+    @Test func modelSelectionCheckboxFollowsTheDownloadedBySelectedTruthTable() {
+        // Small holds STT1 but is NOT installed; Medium is installed and free.
+        let mixed = WhisperRecognitionMenuState(
+            selectedModelID: .smallMultilingual,
+            installedModelIDs: [.mediumMultilingual]
+        )
+
+        // not downloaded x not selected -> disabled, download still offered.
+        #expect(mixed.slot(for: .largeMultilingual) == nil)
+        #expect(
+            !WhisperRecognitionMenuPresentation.isModelSelectionEnabled(
+                .largeMultilingual,
+                state: mixed
+            )
+        )
+        #expect(WhisperRecognitionMenuPresentation.canDownloadModel(.largeMultilingual))
+
+        // not downloaded x selected -> stays releasable, never a dead end.
+        #expect(mixed.slot(for: .smallMultilingual) == .stt1)
+        #expect(
+            WhisperRecognitionMenuPresentation.isModelSelectionEnabled(
+                .smallMultilingual,
+                state: mixed
+            )
+        )
+
+        // downloaded x not selected -> enabled.
+        #expect(mixed.slot(for: .mediumMultilingual) == nil)
+        #expect(
+            WhisperRecognitionMenuPresentation.isModelSelectionEnabled(
+                .mediumMultilingual,
+                state: mixed
+            )
+        )
+
+        // downloaded x selected -> enabled.
+        let installedSelection = WhisperRecognitionMenuState(
+            selectedModelID: .smallMultilingual,
+            installedModelIDs: [.smallMultilingual]
+        )
+        #expect(
+            WhisperRecognitionMenuPresentation.isModelSelectionEnabled(
+                .smallMultilingual,
+                state: installedSelection
+            )
+        )
+
+        // The platform gate still wins for the system-managed engine, and it
+        // becomes selectable exactly when the runtime is available.
+        #expect(
+            !WhisperRecognitionMenuPresentation.isModelSelectionEnabled(
+                .appleSpeechTranscriber,
+                state: mixed,
+                appleSpeechStatus: .requiresIOS26
+            )
+        )
+        #expect(
+            WhisperRecognitionMenuPresentation.isModelSelectionEnabled(
+                .appleSpeechTranscriber,
+                state: mixed,
+                appleSpeechStatus: .available
+            )
+        )
+    }
+
+    /// The existing START guard, stated: a selected-but-undownloaded STT1 never
+    /// starts a pass — the panel routes the tap to the download prompt. So the
+    /// selection is kept visually as the user left it instead of being silently
+    /// rewritten to another model.
+    @Test func startPathRefusesAnUndownloadedSTT1SelectionInsteadOfRunningIt() {
+        let undownloaded = WhisperRecognitionMenuState(selectedModelID: .smallMultilingual)
+
+        #expect(
+            STTRecognitionPopupInteractionPolicy.startTap(state: undownloaded)
+                == .promptSTT1Download
+        )
+        #expect(undownloaded.stt1ModelID == .smallMultilingual)
+
+        let downloaded = WhisperRecognitionMenuState(
+            selectedModelID: .smallMultilingual,
+            installedModelIDs: [.smallMultilingual]
+        )
+        #expect(
+            STTRecognitionPopupInteractionPolicy.startTap(state: downloaded)
+                == .startRecognition
+        )
+    }
+
+    @Test func modelRowWiresTheDownloadGateAndDimsOnlyTheSelectionBlock() throws {
+        let popup = try popupBody()
+        #expect(popup.contains("WhisperRecognitionMenuPresentation.isModelSelectionEnabled("))
+        #expect(!popup.contains("isSelectionEnabled: WhisperRecognitionMenuPresentation.isModelSelectable("))
+
+        let row = try managedModelRowBody()
+        // Exactly one selection dim, and it sits on the select button's content
+        // so the Download action of an undownloaded model stays legible.
+        #expect(countOccurrences(of: ".opacity(isSelectionEnabled ? 1 : 0.58)", in: row) == 1)
+        #expect(row.contains(".disabled(!isSelectionEnabled || (isBusy && !isDownloading))"))
+        // The checkbox itself reads as disabled through the shared muted token.
+        #expect(row.contains("selectionCheckboxColor"))
+        #expect(row.contains("return editorInterfaceSettings.palette.mutedText"))
+    }
+
+    // MARK: - 2. Row command label size
+
+    @Test func modelRowCommandLabelsSitOnePointUnderTheSharedMetadataToken() throws {
+        #expect(
+            WhisperRecognitionMenuPresentation.modelRowActionLabelFontSize
+                == TaptionTypographyMetrics.metadataFontSize - 1
+        )
+        #expect(WhisperRecognitionMenuPresentation.modelRowActionLabelFontSize == 10)
+        // The shared token itself is unchanged, so no other metadata label moved.
+        #expect(TaptionTypographyMetrics.metadataFontSize == 11)
+
+        let row = try managedModelRowBody()
+        #expect(
+            row.contains(
+                "size: WhisperRecognitionMenuPresentation.modelRowActionLabelFontSize"
+            )
+        )
+        // The row's other metadata text still uses the shared token.
+        #expect(countOccurrences(of: "TaptionTypographyMetrics.metadataFontSize", in: row) >= 2)
+    }
+
+    // MARK: - 3. STT2 Cross-Validation rename
+
+    @Test func crossValidationSwitchShipsTheRenamedLocalizedTitle() {
+        #expect(AppUIStrings.sttSTT2CrossValidationTitle == "STT2 Cross-Validation")
+        #expect(
+            AppUIStrings.sttSTT2CrossValidationUnavailableTitle
+                == "STT2 Cross-Validation Unavailable"
+        )
+        #expect(
+            AppUILocalization.english.text(AppUIStrings.sttSTT2CrossValidationTitle)
+                == "STT2 Cross-Validation"
+        )
+        #expect(
+            AppUILocalization(language: .korean)
+                .text(AppUIStrings.sttSTT2CrossValidationTitle) == "STT2 교차 검증"
+        )
+        #expect(
+            AppUILocalization(language: .korean)
+                .text(AppUIStrings.sttSTT2CrossValidationPerformanceTierReason)
+                == "STT2 교차 검증은 고성능 iPad에서만 실행됩니다."
+        )
+    }
+
+    // MARK: - 4. Cut-gap alignment switch
+
+    @Test func cutGapAlignmentIsASwitchInThePanelAndAStartPathReadInTheModel() throws {
+        let popup = try popupBody()
+        #expect(popup.contains("toggle.stt_popup.align_cuts_and_gaps"))
+        #expect(popup.contains("alignsCutsAndGapsOnStart"))
+        #expect(popup.contains("onSetAlignCutsAndGapsOnStart"))
+        // The one-shot command button is gone.
+        #expect(!popup.contains("button.stt_popup.align_cuts_and_gaps"))
+        #expect(!popup.contains("onAlignCutsAndGaps()"))
+
+        let execution = try sourceFile(
+            "Taption/UI/Release/ContentViewModel+WhisperRecognitionExecution.swift"
+        )
+        #expect(
+            execution.contains(
+                "autoCaptionRunAlignsCutsAndGaps = autoCaptionAlignsCutsAndGapsOnStart"
+            )
+        )
+        #expect(execution.contains("applyAutoCaptionCutGapAlignmentIfArmedAtStart()"))
+
+        let appleSpeech = try sourceFile(
+            "Taption/UI/Release/ContentViewModel+AppleSpeechTranscriberRecognition.swift"
+        )
+        #expect(
+            appleSpeech.contains(
+                "autoCaptionRunAlignsCutsAndGaps = autoCaptionAlignsCutsAndGapsOnStart"
+            )
+        )
+        #expect(appleSpeech.contains("applyAutoCaptionCutGapAlignmentIfArmedAtStart()"))
+
+        // The alignment behavior itself is untouched: the armed run calls the
+        // same document pass the old button called.
+        let correction = try sourceFile("Taption/UI/Release/ContentViewModel+ImportCorrection.swift")
+        #expect(correction.contains("return alignCurrentSubtitlesToCutsAndGaps()"))
+    }
+
+    // MARK: - 5. Status window mirroring
+
+    /// Root cause: the window printed the stored `ensembleIndicators` verbatim,
+    /// and no write path moved STT1 off its launch `off` outside a running pass.
+    @Test func statusWindowMirrorsTheLiveLaneConfigurationInsteadOfAStoredValue() {
+        // Launch default already owns STT1.
+        #expect(
+            WhisperRecognitionMenuState().compactEnsembleStatusText
+                == "STT1 on · STT2 off · VAD on"
+        )
+        // Nothing selected is the only state that reads `off`.
+        #expect(
+            WhisperRecognitionMenuState(modelSelectionOrder: [])
+                .compactEnsembleStatusText == "STT1 off · STT2 off · VAD on"
+        )
+        // A stale configuration value cannot survive the selection it contradicts.
+        let staleOff = WhisperRecognitionMenuState(
+            modelSelectionOrder: [.mediumMultilingual, .largeMultilingual],
+            ensembleIndicators: WhisperRecognitionMenuState.defaultEnsembleIndicators
+        )
+        #expect(staleOff.compactEnsembleStatusText == "STT1 on · STT2 queued · VAD on")
+        // A runtime status written by an actual pass is preserved.
+        let running = WhisperRecognitionMenuState(
+            phase: .recognizing,
+            ensembleIndicators: [
+                WhisperRecognitionEnsembleIndicator(lane: .stt1, status: .running),
+                WhisperRecognitionEnsembleIndicator(lane: .stt2, status: .queued),
+                WhisperRecognitionEnsembleIndicator(lane: .vad, status: .running)
+            ]
+        )
+        #expect(running.compactEnsembleStatusText == "STT1 running · STT2 queued · VAD running")
+    }
+
+    @Test func statusWindowAlsoReportsTheCutGapSwitch() throws {
+        let popup = try popupBody()
+        #expect(popup.contains("text.stt_popup.cut_gap_alignment_status"))
+        #expect(popup.contains("Text(cutGapAlignmentStatusText)"))
+        #expect(popup.contains("appUILocalization.text(alignsCutsAndGapsOnStart ? \"On\" : \"Off\")"))
+        #expect(popup.contains("state.compactEnsembleStatusText"))
+    }
+
+    // MARK: - Helpers
+
+    private func popupBody() throws -> String {
+        try sourceSlice(
+            sourceFile(Self.panelPath),
+            from: "struct STTRecognitionPopupView: View {",
+            to: "private struct STTRecognitionPopupContentHeightPreferenceKey"
+        )
+    }
+
+    private func managedModelRowBody() throws -> String {
+        try sourceSlice(
+            sourceFile(Self.panelPath),
+            from: "private struct STTManagedModelRow: View {",
+            to: "private struct STTPopupCommandButton"
+        )
+    }
+
+    private func countOccurrences(of needle: String, in haystack: String) -> Int {
+        guard !needle.isEmpty else { return 0 }
+        var count = 0
+        var searchRange = haystack.startIndex..<haystack.endIndex
+        while let found = haystack.range(of: needle, range: searchRange) {
+            count += 1
+            searchRange = found.upperBound..<haystack.endIndex
+        }
+        return count
+    }
+
+    private func sourceFile(_ relativePath: String) throws -> String {
+        let testFileURL = URL(fileURLWithPath: #filePath)
+        let iosRoot = testFileURL
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        return try String(
+            contentsOf: iosRoot.appendingPathComponent(relativePath),
+            encoding: .utf8
+        )
+    }
+
+    private func sourceSlice(
+        _ source: String,
+        from startToken: String,
+        to endToken: String
+    ) throws -> String {
+        let start = try #require(source.range(of: startToken)?.lowerBound)
+        let end = try #require(source[start...].range(of: endToken)?.lowerBound)
+        return String(source[start..<end])
+    }
+}

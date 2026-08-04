@@ -181,6 +181,19 @@ extension ContentViewModel {
         return true
     }
 
+    /// Owner 2026-08-04 item 4. The Auto Caption menu's 컷·공백 정렬 control is a
+    /// persisted switch now: `startWhisperRecognition` /
+    /// `startAppleSpeechTranscriberRecognition` capture its value when the run
+    /// starts, and the completed run applies the exact same alignment pass the
+    /// old one-shot button ran. A run that started with the switch off never
+    /// aligns, even if the switch is flipped while it is running.
+    @discardableResult
+    func applyAutoCaptionCutGapAlignmentIfArmedAtStart() -> Bool {
+        guard autoCaptionRunAlignsCutsAndGaps else { return false }
+        autoCaptionRunAlignsCutsAndGaps = false
+        return alignCurrentSubtitlesToCutsAndGaps()
+    }
+
     func logSubtitleCutGapAlignment(
         _ result: SubtitleCutGapAlignmentResult,
         context: String,

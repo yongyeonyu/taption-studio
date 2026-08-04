@@ -1,4 +1,6 @@
+import Foundation
 import SwiftUI
+import UIKit
 
 /// Mode-aware surface ramp for one editor theme.
 ///
@@ -602,6 +604,38 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
         }
     }
 
+    /// Owner (build 35 device pass): "자막 세그먼트 하이라이트가 반반 마지막
+    /// 테마의 경우 구분이 잘 안됨. 빨강색으로 하이라이트 하자."
+    ///
+    /// A split palette carries ONE accent across two polarities. Bull Split's
+    /// `darkAccent` is the deep navy #2B3A6B because it has to hold a white
+    /// label on the theme's LIGHT lower island — and on the DARK upper editor
+    /// that same navy left the selected subtitle block at 1.20:1 against the
+    /// timeline panel and 1.30:1 against its unselected neighbours. There was
+    /// nothing to see.
+    ///
+    /// This slot lets exactly one theme repaint the subtitle-segment highlight
+    /// without moving `accentPrimary`, which every other surface (including
+    /// that light island) still depends on. `nil` keeps the shipped accent.
+    ///
+    /// The other two split palettes are NOT overridden: Gold Split draws its
+    /// timeline on a light editor, and Petronas Split's teal already clears the
+    /// bar on its graphite lane (`EditorSubtitleSegmentHighlightTests` measures
+    /// all three rather than asserting it).
+    var subtitleSegmentHighlightOverride: Color? {
+        switch self {
+        case .cobaltSplit:
+            // This theme's OWN bull-red selection (#E0304A) at full value:
+            // same hue (351deg) and saturation (0.78), lightness raised until
+            // the outline clears 3:1 on the panel, on the unselected segment
+            // fill and on the gap fill. Not a new red — the existing one, lit
+            // for a dark surface the way every dark theme's accent already is.
+            return Color(red: 1.0, green: 55.0 / 255.0, blue: 84.0 / 255.0) // #FF3754
+        default:
+            return nil
+        }
+    }
+
     /// Three-token preview used by the settings swatch.
     var previewColors: [Color] {
         if appearanceFamily == .split {
@@ -921,9 +955,25 @@ struct EditorChromePalette {
     }
 
     var selectedSubtitleSegmentFill: Color {
-        isWhiteModeEnabled
+        // One theme repaints this highlight red; the wash opacities are
+        // unchanged so the established segment layering keeps its weights.
+        let base = accentTheme.subtitleSegmentHighlightOverride
+        if let base {
+            return base.opacity(isWhiteModeEnabled ? 0.24 : 0.22)
+        }
+        return isWhiteModeEnabled
             ? accentPrimary.opacity(0.24)
             : darkAccent.opacity(0.22)
+    }
+
+    /// The outline that identifies a SELECTED subtitle block. Its fill sits
+    /// within a wash of the lane, so this stroke is what the 3:1 graphic bar
+    /// actually applies to — the same argument `inactiveSegmentStroke` carries
+    /// for unselected blocks. Every surface that draws a selected segment (the
+    /// interactive block, the resolver-driven chrome overlay and the retained
+    /// vector layer) must read this one token.
+    var selectedSubtitleSegmentStroke: Color {
+        accentTheme.subtitleSegmentHighlightOverride ?? accentPrimaryStroke
     }
 
     var selectedGapFill: Color {
@@ -1346,5 +1396,444 @@ struct EditorChromePalette {
 
     var speakerSlotUnmappedChrome: Color {
         SpeakerSlotChromePalette.unmappedSpeakerChrome(isWhiteModeEnabled: isWhiteModeEnabled)
+    }
+
+    // MARK: - Transport pencil ink
+    //
+    // These two are DERIVED from the roles above, never roles themselves —
+    // `EditorPencilInkPolicy.roleColors(of:)` must not list them or the usage
+    // frequency it measures would count its own output.
+
+    /// Pencil glyph while the editor is in NORMAL mode. See
+    /// `EditorPencilInkPolicy`.
+    var pencilNormalInk: Color {
+        EditorPencilInkPolicy.selection(for: accentTheme).normalInk
+    }
+
+    /// Pencil glyph while the editor is in EDIT mode. The icon's own color is
+    /// the mode indicator, so this must stay measurably apart from
+    /// `pencilNormalInk`.
+    var pencilEditInk: Color {
+        EditorPencilInkPolicy.selection(for: accentTheme).editInk
+    }
+}
+
+// MARK: - Pencil ink policy
+
+/// Owner (2026-08-04): "연필 아이콘은 화이트, 다크, 반반 테마에서 각각의 테마에서
+/// 사용 빈도가 가장 낮은 두가지 색으로 적용. 일반, 편집 모드를 두가지 색으로 구분."
+///
+/// The transport pencil (`button.video.editSubtitle`) is the one control whose
+/// OWN color carries the mode: normal mode paints `pencilNormalInk`, edit mode
+/// paints `pencilEditInk`. Both come out of the selected theme's own palette,
+/// so each of the fifteen themes — light, dark and split alike — gets its own
+/// pair instead of sharing one hard-coded white/accent pair.
+///
+/// The policy is stated as numbers so it can be pinned rather than eyeballed:
+///
+/// 1. USAGE FREQUENCY — every zero-argument `Color` role of
+///    `EditorChromePalette` (surfaces, borders, text, accents; `roleColors(of:)`
+///    is the whole list, in declaration order) is resolved to 8-bit sRGB plus
+///    per-mille alpha. Roles that resolve to the same quantized value ARE the
+///    same color, and that color's usage count is how many roles land on it.
+///    Quantizing is what makes "the same color" a measurement instead of a
+///    `Color` identity comparison, which would treat `Color(red: 0.25, …)` and
+///    the identical `Color(red: 64 / 255, …)` as two different colors.
+///
+/// 2. CANDIDATES — opaque colors only (alpha >= 0.999). A translucent ink
+///    renders as whatever sits under it, and the pencil's own button fill
+///    changes with the mode (`controlIslandSubtleFill` ->
+///    `controlIslandSelectedFill`), so a washed ink would not be one stable
+///    pair of colors. The washes stay in the frequency table; they are only
+///    barred from being picked.
+///
+/// 3. RANK — ascending usage count. Ties break on the declaration index of the
+///    first role that references the color, i.e. source order in
+///    `roleColors(of:)`. Most themes have many single-use colors, so the tie
+///    break is what actually decides the pair; it has to be a stable source
+///    order and not a dictionary order.
+///
+/// 4. SELECT — walk that ranking and take the first two colors that both clear
+///    WCAG 2.1 1.4.11's 3:1 graphic bar against the surface the pencil sits on
+///    — `controlIslandBackground`, the transport pill's own fill — and that are
+///    at least `minimumInkChannelDistance` (64 of 255, a quarter of one
+///    channel's range) apart from each other on their strongest channel. The
+///    max-channel distance is deliberately the crude measure rather than ΔE:
+///    it is exactly reproducible from the reported hex pair.
+///
+/// 5. FALLBACK — a theme that cannot produce two qualifying colors keeps its
+///    accent pair (`accentPrimary` / `accentSecondary`) and reports
+///    `usedFallback`. No shipped theme falls back today
+///    (`EditorPencilInkPolicyTests` pins that); the branch exists so a future
+///    palette edit degrades to a legible pair instead of an invisible one.
+///
+/// The whole table is computed once per process, for all fifteen themes, on
+/// first read — not per frame and not per palette value.
+nonisolated enum EditorPencilInkPolicy {
+    /// WCAG 2.1 1.4.11: an icon is a graphic, not text.
+    static let graphicContrastMinimum = 3.0
+
+    /// 8-bit sRGB max-channel distance floor between the two inks.
+    static let minimumInkChannelDistance = 64
+
+    struct RoleColor {
+        let role: String
+        let color: Color
+    }
+
+    /// Quantized sRGB. `red`/`green`/`blue` are 0...255, `alpha` is 0...1000.
+    struct Components: Hashable {
+        let red: Int
+        let green: Int
+        let blue: Int
+        let alpha: Int
+
+        var isOpaque: Bool { alpha >= 999 }
+
+        var hexString: String {
+            String(format: "#%02X%02X%02X", red, green, blue)
+        }
+    }
+
+    struct Candidate: Equatable {
+        let role: String
+        let color: Color
+        let components: Components
+        let usageCount: Int
+        let declarationIndex: Int
+    }
+
+    struct Selection {
+        let normalInk: Color
+        let editInk: Color
+        let normalRole: String
+        let editRole: String
+        let normalHex: String
+        let editHex: String
+        let normalUsageCount: Int
+        let editUsageCount: Int
+        let normalContrast: Double
+        let editContrast: Double
+        let inkChannelDistance: Int
+        let usedFallback: Bool
+    }
+
+    // MARK: Role table
+
+    /// Every zero-argument `Color` role of `EditorChromePalette`, in
+    /// declaration order. Parameterized roles (`chromeInk(_:)`,
+    /// `scrollSurface(replacingDark:)`, `markerFlagAccent(for:)` …) are not
+    /// listed: they have no single value for a theme. `pencilNormalInk` and
+    /// `pencilEditInk` are deliberately absent — they are this table's output.
+    ///
+    /// `EditorPencilInkPolicyTests` re-derives this list from the source file,
+    /// so a new role that is not added here fails the suite instead of silently
+    /// skewing the frequency count.
+    static func roleColors(of palette: EditorChromePalette) -> [RoleColor] {
+        [
+            RoleColor(role: "appBackground", color: palette.appBackground),
+            RoleColor(role: "topMenuBarBackground", color: palette.topMenuBarBackground),
+            RoleColor(role: "panelBackground", color: palette.panelBackground),
+            RoleColor(role: "surfaceRecessed", color: palette.surfaceRecessed),
+            RoleColor(role: "toolbarBackground", color: palette.toolbarBackground),
+            RoleColor(role: "panelBackgroundAlt", color: palette.panelBackgroundAlt),
+            RoleColor(role: "border", color: palette.border),
+            RoleColor(role: "divider", color: palette.divider),
+            RoleColor(role: "primaryText", color: palette.primaryText),
+            RoleColor(role: "secondaryText", color: palette.secondaryText),
+            RoleColor(role: "mutedText", color: palette.mutedText),
+            RoleColor(role: "faintText", color: palette.faintText),
+            RoleColor(role: "overlayScrim", color: palette.overlayScrim),
+            RoleColor(role: "popupBackground", color: palette.popupBackground),
+            RoleColor(role: "popupBorder", color: palette.popupBorder),
+            RoleColor(role: "floatingPopupSurface", color: palette.floatingPopupSurface),
+            RoleColor(role: "accentPrimary", color: palette.accentPrimary),
+            RoleColor(role: "accentSecondary", color: palette.accentSecondary),
+            RoleColor(role: "accentWarning", color: palette.accentWarning),
+            RoleColor(
+                role: "recognizedVoiceInputTextAccent",
+                color: palette.recognizedVoiceInputTextAccent
+            ),
+            RoleColor(role: "infoAccentColor", color: palette.infoAccentColor),
+            RoleColor(role: "clipEmphasisAccent", color: palette.clipEmphasisAccent),
+            RoleColor(role: "accentAlert", color: palette.accentAlert),
+            RoleColor(role: "destructiveAccent", color: palette.destructiveAccent),
+            RoleColor(role: "menuSelectionAccent", color: palette.menuSelectionAccent),
+            RoleColor(role: "timingEditAccent", color: palette.timingEditAccent),
+            RoleColor(role: "playheadRestingAccent", color: palette.playheadRestingAccent),
+            RoleColor(role: "playheadMovingAccent", color: palette.playheadMovingAccent),
+            RoleColor(role: "playbackPlayAccent", color: palette.playbackPlayAccent),
+            RoleColor(role: "playbackStopAccent", color: palette.playbackStopAccent),
+            RoleColor(role: "waveformBlueAccent", color: palette.waveformBlueAccent),
+            RoleColor(role: "waveformAccent", color: palette.waveformAccent),
+            RoleColor(role: "inactiveWaveformAccent", color: palette.inactiveWaveformAccent),
+            RoleColor(
+                role: "inactiveClipWaveformSurface",
+                color: palette.inactiveClipWaveformSurface
+            ),
+            RoleColor(role: "accentOnPrimary", color: palette.accentOnPrimary),
+            RoleColor(role: "accentPrimarySoftFill", color: palette.accentPrimarySoftFill),
+            RoleColor(
+                role: "selectedSubtitleSegmentFill",
+                color: palette.selectedSubtitleSegmentFill
+            ),
+            RoleColor(
+                role: "selectedSubtitleSegmentStroke",
+                color: palette.selectedSubtitleSegmentStroke
+            ),
+            RoleColor(role: "selectedGapFill", color: palette.selectedGapFill),
+            RoleColor(role: "accentPrimaryStrongFill", color: palette.accentPrimaryStrongFill),
+            RoleColor(role: "accentPrimaryBorder", color: palette.accentPrimaryBorder),
+            RoleColor(role: "accentPrimaryStroke", color: palette.accentPrimaryStroke),
+            RoleColor(role: "selectedGapStroke", color: palette.selectedGapStroke),
+            RoleColor(role: "accentPrimaryOutline", color: palette.accentPrimaryOutline),
+            RoleColor(role: "accentTrackpadTouchFill", color: palette.accentTrackpadTouchFill),
+            RoleColor(role: "accentTrackpadTouchStroke", color: palette.accentTrackpadTouchStroke),
+            RoleColor(role: "touchWidgetBase", color: palette.touchWidgetBase),
+            RoleColor(role: "bottomMenuBackground", color: palette.bottomMenuBackground),
+            RoleColor(role: "controlIslandBackground", color: palette.controlIslandBackground),
+            RoleColor(role: "controlIslandPrimaryText", color: palette.controlIslandPrimaryText),
+            RoleColor(role: "controlIslandMutedText", color: palette.controlIslandMutedText),
+            RoleColor(role: "controlIslandDivider", color: palette.controlIslandDivider),
+            RoleColor(role: "controlIslandSubtleFill", color: palette.controlIslandSubtleFill),
+            RoleColor(role: "controlIslandSubtleStroke", color: palette.controlIslandSubtleStroke),
+            RoleColor(role: "controlIslandSelectedFill", color: palette.controlIslandSelectedFill),
+            RoleColor(role: "layoutCornerHandleStroke", color: palette.layoutCornerHandleStroke),
+            RoleColor(role: "touchWidgetBorder", color: palette.touchWidgetBorder),
+            RoleColor(role: "trackpadDot", color: palette.trackpadDot),
+            RoleColor(role: "rowAlternateFill", color: palette.rowAlternateFill),
+            RoleColor(role: "rowSelectionFill", color: palette.rowSelectionFill),
+            RoleColor(role: "rowBaseText", color: palette.rowBaseText),
+            RoleColor(role: "gapStroke", color: palette.gapStroke),
+            RoleColor(role: "inactiveSegmentFill", color: palette.inactiveSegmentFill),
+            RoleColor(
+                role: "lowZoomAggregatedSubtitleFill",
+                color: palette.lowZoomAggregatedSubtitleFill
+            ),
+            RoleColor(role: "inactiveSegmentStroke", color: palette.inactiveSegmentStroke),
+            RoleColor(role: "subtleControlFill", color: palette.subtleControlFill),
+            RoleColor(role: "subtleControlStroke", color: palette.subtleControlStroke),
+            RoleColor(role: "badgeBackground", color: palette.badgeBackground),
+            RoleColor(role: "badgeShadow", color: palette.badgeShadow),
+            RoleColor(role: "cardBackground", color: palette.cardBackground),
+            RoleColor(role: "cardBorder", color: palette.cardBorder),
+            RoleColor(role: "decorativeDivider", color: palette.decorativeDivider),
+            RoleColor(role: "selectedControlFill", color: palette.selectedControlFill),
+            RoleColor(role: "markerInformationAccent", color: palette.markerInformationAccent),
+            RoleColor(role: "markerUnannotatedAccent", color: palette.markerUnannotatedAccent),
+            RoleColor(role: "markerChapterAccent", color: palette.markerChapterAccent),
+            RoleColor(role: "markerMemoAccent", color: palette.markerMemoAccent),
+            RoleColor(
+                role: "markerChapterAndMemoAccent",
+                color: palette.markerChapterAndMemoAccent
+            ),
+            RoleColor(
+                role: "warningPreviewDimmedBackground",
+                color: palette.warningPreviewDimmedBackground
+            ),
+            RoleColor(role: "floatingCardShadow", color: palette.floatingCardShadow),
+            RoleColor(role: "chromeChipActiveSurface", color: palette.chromeChipActiveSurface),
+            RoleColor(role: "boundaryArrowFill", color: palette.boundaryArrowFill),
+            RoleColor(role: "boundaryArrowStroke", color: palette.boundaryArrowStroke),
+            RoleColor(
+                role: "speakerSlotUnassignedChrome",
+                color: palette.speakerSlotUnassignedChrome
+            ),
+            RoleColor(
+                role: "speakerSlotUnassignedGlyph",
+                color: palette.speakerSlotUnassignedGlyph
+            ),
+            RoleColor(role: "speakerSlotUnmappedChrome", color: palette.speakerSlotUnmappedChrome)
+        ]
+    }
+
+    // MARK: Frequency and ranking
+
+    /// Distinct opaque colors of `palette`, ranked ascending by how many roles
+    /// use them, ties broken by first declaration index. Pure function of the
+    /// role table.
+    static func rankedCandidates(of palette: EditorChromePalette) -> [Candidate] {
+        let roles = roleColors(of: palette)
+        var usage: [Components: Int] = [:]
+        var firstAppearance: [Components: (role: String, color: Color, index: Int)] = [:]
+
+        for (index, role) in roles.enumerated() {
+            let key = components(role.color)
+            usage[key, default: 0] += 1
+            if firstAppearance[key] == nil {
+                firstAppearance[key] = (role.role, role.color, index)
+            }
+        }
+
+        return firstAppearance
+            .compactMap { key, first -> Candidate? in
+                guard key.isOpaque else { return nil }
+                return Candidate(
+                    role: first.role,
+                    color: first.color,
+                    components: key,
+                    usageCount: usage[key] ?? 0,
+                    declarationIndex: first.index
+                )
+            }
+            .sorted { lhs, rhs in
+                lhs.usageCount == rhs.usageCount
+                    ? lhs.declarationIndex < rhs.declarationIndex
+                    : lhs.usageCount < rhs.usageCount
+            }
+    }
+
+    /// Walks a ranking and returns the first qualifying pair, or the supplied
+    /// accent pair. Pure function of its arguments — the fallback branch is
+    /// reachable in tests without inventing a broken theme.
+    static func select(
+        from ranked: [Candidate],
+        on surface: Color,
+        fallback: (normal: Color, edit: Color)
+    ) -> Selection {
+        let surfaceComponents = components(surface)
+        var chosen: [(candidate: Candidate, contrast: Double)] = []
+
+        for candidate in ranked {
+            let contrast = contrastRatio(of: candidate.components, on: surfaceComponents)
+            guard contrast >= graphicContrastMinimum else { continue }
+            if let first = chosen.first {
+                let distance = channelDistance(first.candidate.components, candidate.components)
+                guard distance >= minimumInkChannelDistance else { continue }
+            }
+            chosen.append((candidate, contrast))
+            if chosen.count == 2 { break }
+        }
+
+        guard chosen.count == 2 else {
+            let normal = components(fallback.normal)
+            let edit = components(fallback.edit)
+            return Selection(
+                normalInk: fallback.normal,
+                editInk: fallback.edit,
+                normalRole: "accentPrimary",
+                editRole: "accentSecondary",
+                normalHex: normal.hexString,
+                editHex: edit.hexString,
+                normalUsageCount: 0,
+                editUsageCount: 0,
+                normalContrast: contrastRatio(of: normal, on: surfaceComponents),
+                editContrast: contrastRatio(of: edit, on: surfaceComponents),
+                inkChannelDistance: channelDistance(normal, edit),
+                usedFallback: true
+            )
+        }
+
+        return Selection(
+            normalInk: chosen[0].candidate.color,
+            editInk: chosen[1].candidate.color,
+            normalRole: chosen[0].candidate.role,
+            editRole: chosen[1].candidate.role,
+            normalHex: chosen[0].candidate.components.hexString,
+            editHex: chosen[1].candidate.components.hexString,
+            normalUsageCount: chosen[0].candidate.usageCount,
+            editUsageCount: chosen[1].candidate.usageCount,
+            normalContrast: chosen[0].contrast,
+            editContrast: chosen[1].contrast,
+            inkChannelDistance: channelDistance(
+                chosen[0].candidate.components,
+                chosen[1].candidate.components
+            ),
+            usedFallback: false
+        )
+    }
+
+    static func computeSelection(for theme: EditorAccentTheme) -> Selection {
+        // `whiteModeEnabled == prefersLightAppearance` (EditorInterfaceSettings),
+        // so a theme resolves to exactly one palette and therefore one pair.
+        let palette = EditorChromePalette(
+            isWhiteModeEnabled: theme.prefersLightAppearance,
+            accentTheme: theme
+        )
+        return select(
+            from: rankedCandidates(of: palette),
+            // The pencil sits inside the transport pill, whose fill is this
+            // token (`FooterVideoTransportControlsView`'s rounded background).
+            on: palette.controlIslandBackground,
+            fallback: (palette.accentPrimary, palette.accentSecondary)
+        )
+    }
+
+    /// Built once for every theme on first read; `static let` gives the
+    /// one-time, thread-safe initialization this needs.
+    static let selectionByTheme: [EditorAccentTheme: Selection] = {
+        var table: [EditorAccentTheme: Selection] = [:]
+        for theme in EditorAccentTheme.allCases {
+            table[theme] = computeSelection(for: theme)
+        }
+        return table
+    }()
+
+    static func selection(for theme: EditorAccentTheme) -> Selection {
+        selectionByTheme[theme] ?? computeSelection(for: theme)
+    }
+
+    // MARK: Color math
+
+    static func components(_ color: Color) -> Components {
+        var red: CGFloat = 0
+        var green: CGFloat = 0
+        var blue: CGFloat = 0
+        var alpha: CGFloat = 0
+        UIColor(color).getRed(&red, green: &green, blue: &blue, alpha: &alpha)
+        return Components(
+            red: quantize(Double(red), scale: 255),
+            green: quantize(Double(green), scale: 255),
+            blue: quantize(Double(blue), scale: 255),
+            alpha: quantize(Double(alpha), scale: 1000)
+        )
+    }
+
+    static func channelDistance(_ lhs: Components, _ rhs: Components) -> Int {
+        max(
+            abs(lhs.red - rhs.red),
+            max(abs(lhs.green - rhs.green), abs(lhs.blue - rhs.blue))
+        )
+    }
+
+    /// WCAG 2.1 contrast, rounded to two decimals so the pinned table is exact.
+    static func contrastRatio(of foreground: Components, on background: Components) -> Double {
+        let resolved = foreground.isOpaque
+            ? foreground
+            : composite(foreground, over: background)
+        let foregroundLuminance = relativeLuminance(resolved)
+        let backgroundLuminance = relativeLuminance(background)
+        let lighter = max(foregroundLuminance, backgroundLuminance)
+        let darker = min(foregroundLuminance, backgroundLuminance)
+        return (((lighter + 0.05) / (darker + 0.05)) * 100).rounded() / 100
+    }
+
+    static func composite(_ foreground: Components, over background: Components) -> Components {
+        let alpha = Double(foreground.alpha) / 1000
+        func blend(_ front: Int, _ back: Int) -> Int {
+            Int((Double(front) * alpha + Double(back) * (1 - alpha)).rounded())
+        }
+        return Components(
+            red: blend(foreground.red, background.red),
+            green: blend(foreground.green, background.green),
+            blue: blend(foreground.blue, background.blue),
+            alpha: 1000
+        )
+    }
+
+    static func relativeLuminance(_ components: Components) -> Double {
+        func channel(_ value: Int) -> Double {
+            let normalized = Double(value) / 255
+            return normalized <= 0.03928
+                ? normalized / 12.92
+                : pow((normalized + 0.055) / 1.055, 2.4)
+        }
+        return 0.2126 * channel(components.red)
+            + 0.7152 * channel(components.green)
+            + 0.0722 * channel(components.blue)
+    }
+
+    private static func quantize(_ value: Double, scale: Double) -> Int {
+        Int((min(max(value, 0), 1) * scale).rounded())
     }
 }

@@ -5723,6 +5723,10 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
     private var lastTextAuditDiagnosticKey: TextAuditDiagnosticKey?
     private var lastRejectedProjectionDiagnosticKey:
         RejectedProjectionDiagnosticKey?
+    /// Wall time of this host's first `seed` + geometry pass, in milliseconds.
+    /// Negative until that pass runs, so it is written exactly once per host —
+    /// which is exactly once per editor mode transition.
+    private var firstMaterializationElapsedMilliseconds: Double = -1
     private var wholeMoveLayerAuditSampleCount = 0
     private var lastWholeMoveLayerAuditReplacementIDs: Set<UUID> = []
     private var lastWholeMoveLayerAuditCheapAnomaly = false
@@ -6212,6 +6216,12 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                 "host_alpha": .double(Double(alpha)),
                 "host_sublayer_count": .int(
                     layer.sublayers?.count ?? 0
+                ),
+                // The one duration in the mode-transition audit trail: how long
+                // this host's first materialization took, against the node
+                // counts below that explain it.
+                "first_materialization_elapsed_ms": .double(
+                    firstMaterializationElapsedMilliseconds
                 ),
                 "visible_node_count": .int(visibleNodeCount),
                 "fixed_text_node_count": .int(fixedTextNodeCount),
@@ -6734,8 +6744,29 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             }
         }
 
+        // Owner 00.00.34 (35) "편집모드 진입 딜레이 있음": every
+        // `subtitle_mode_transition_*` record carries geometry, ownership and
+        // node counts, and not one carries a duration — so a device log could
+        // say WHAT the transition did but never how long any of it took. This
+        // host is created fresh per mode swap and its first materialization
+        // builds every visible node's layers inside the entry's own
+        // synchronous pass, which makes it the single largest attributable
+        // block. Measure exactly that first pass, once per host.
+        let materializationStart = firstMaterializationElapsedMilliseconds < 0
+            ? CFAbsoluteTimeGetCurrent()
+            : 0
         seed(snapshot: effectiveSnapshot, frameInput: frameInput)
         applyFrameOnlyGeometry(frameInput: frameInput)
+        if firstMaterializationElapsedMilliseconds < 0 {
+            firstMaterializationElapsedMilliseconds =
+                (CFAbsoluteTimeGetCurrent() - materializationStart) * 1_000
+            recordModeTransitionHostLifecycle(
+                phase: "first_materialization",
+                renderClockInstanceID: diagnosticRenderClockInstanceID,
+                frameInput: frameInput,
+                force: true
+            )
+        }
     }
 
     private static func hasRenderableProjectionGeometry(

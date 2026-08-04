@@ -249,6 +249,40 @@ struct ContentView: View {
         }
     }
 
+    /// Project-open damage repair OFFER.
+    ///
+    /// Owner batch 2026-08-04 (L): this was the last popup presented as a system
+    /// alert, so it was the only one that ignored the app's popup chrome and the
+    /// selected theme. It now presents like the Learning popup — one centered
+    /// card on the shared palette scrim — while the offer itself is unchanged.
+    ///
+    /// The prompt travels in as a value, so `[Repair]`/`[Later]` still carry the
+    /// presented state and no dismissal write can swallow the repair. The scrim
+    /// deliberately has no tap-to-dismiss: as with the alert it replaced, this
+    /// offer is closed by exactly one of its two decisions.
+    @ViewBuilder
+    private var subtitleDamageRepairPopupOverlay: some View {
+        if let prompt = model.subtitleDamageRepairPrompt {
+            ZStack {
+                model.editorInterfaceSettings.palette.overlayScrim
+                    .ignoresSafeArea()
+
+                SubtitleDamageRepairPopupView(
+                    prompt: prompt,
+                    onRepair: { model.confirmSubtitleDamageRepair(prompt) },
+                    onLater: { model.declineSubtitleDamageRepair(prompt) }
+                )
+                .environment(\.editorInterfaceSettings, model.editorInterfaceSettings)
+                .environment(\.appUILocalization, appUILocalization)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .transition(.opacity)
+            .zIndex(1_200)
+        }
+    }
+
     /// A chapter row edits the same marker surface used by the editor canvas.
     /// It deliberately sits above (not in place of) the chapter list so its
     /// Cancel has exactly one navigation effect: hide this editor and reveal
@@ -353,38 +387,6 @@ struct ContentView: View {
             get: { model.projectImportErrorMessage != nil },
             set: dismissProjectImportErrorIfNeeded
         )
-    }
-
-    /// Project-open damage repair OFFER. The dismissal writer only clears the
-    /// prompt; the `[Repair]`/`[Later]` decision is carried by the button
-    /// actions with the presented value, so button order versus SwiftUI's
-    /// dismissal write can never swallow the repair.
-    private var subtitleDamageRepairPromptBinding: Binding<Bool> {
-        Binding(
-            get: { model.subtitleDamageRepairPrompt != nil },
-            set: { presented in
-                if !presented {
-                    model.subtitleDamageRepairPrompt = nil
-                }
-            }
-        )
-    }
-
-    private func localizedSubtitleDamageRepairMessage(
-        for prompt: SubtitleDamageRepairPromptState
-    ) -> String {
-        var message = appUILocalization.text(
-            AppUIStrings.subtitleDamageRepairDetailTemplate,
-            replacements: ["{count}": "\(prompt.repairableSegmentCount)"]
-        )
-        if prompt.manualReviewSegmentCount > 0 {
-            message += "\n"
-            message += appUILocalization.text(
-                AppUIStrings.subtitleDamageRepairManualReviewDetailTemplate,
-                replacements: ["{count}": "\(prompt.manualReviewSegmentCount)"]
-            )
-        }
-        return message
     }
 
     private func dismissProjectImportErrorIfNeeded(_ isPresented: Bool) {
@@ -513,23 +515,6 @@ struct ContentView: View {
                     }
                 } message: {
                     Text(localizedProjectImportErrorMessage)
-                }
-                .alert(
-                    appUILocalization.text(AppUIStrings.subtitleDamageRepairTitle),
-                    isPresented: subtitleDamageRepairPromptBinding,
-                    presenting: model.subtitleDamageRepairPrompt
-                ) { prompt in
-                    Button(appUILocalization.text(AppUIStrings.subtitleDamageRepairConfirmTitle)) {
-                        model.confirmSubtitleDamageRepair(prompt)
-                    }
-                    Button(
-                        appUILocalization.text(AppUIStrings.subtitleDamageRepairLaterTitle),
-                        role: .cancel
-                    ) {
-                        model.declineSubtitleDamageRepair(prompt)
-                    }
-                } message: { prompt in
-                    Text(localizedSubtitleDamageRepairMessage(for: prompt))
                 }
                 .chapterNavigationListPresentation(
                     isPresented: $model.isChapterNavigationListPresented,
@@ -660,6 +645,7 @@ struct ContentView: View {
             .overlay { projectBrowserOverlay }
             .overlay { projectExportPopupOverlay }
             .overlay { chapterMarkerMemoPopupOverlay }
+            .overlay { subtitleDamageRepairPopupOverlay }
             .translationTask(appUITranslationConfiguration) { session in
                 await translateMissingAppUIStrings(with: session)
             }
@@ -880,8 +866,9 @@ struct ContentView: View {
             onPrewarmWhisperRecognitionModel: {
                 model.prewarmSelectedWhisperRecognitionModelForMenu()
             },
-            onAlignSubtitleCutsAndGaps: {
-                model.alignCurrentSubtitlesToCutsAndGaps()
+            autoCaptionAlignsCutsAndGapsOnStart: model.autoCaptionAlignsCutsAndGapsOnStart,
+            onSetAutoCaptionAlignsCutsAndGapsOnStart: { enabled in
+                model.updateAutoCaptionAlignsCutsAndGapsOnStart(enabled)
             },
             onStartWhisperRecognition: {
                 model.startWhisperRecognition()

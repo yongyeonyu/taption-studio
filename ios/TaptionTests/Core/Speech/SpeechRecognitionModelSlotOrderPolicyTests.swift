@@ -411,7 +411,8 @@ struct SpeechRecognitionModelSlotOrderPolicyTests {
         #expect(appleInSTT1.usesSTT2Candidate)
     }
 
-    /// "전체 STT2 비교" must keep working after the switch removal: an ordered
+    /// "STT2 교차 검증" (renamed from "전체 STT2 비교", owner 2026-08-04 item 3)
+    /// must keep working after the switch removal: an ordered
     /// two-model selection still arms the full-comparison lane on an eligible
     /// iPad, and a one-model selection still leaves it off.
     @Test func fullSTT2ComparisonStaysArmedBySelectionOrder() {

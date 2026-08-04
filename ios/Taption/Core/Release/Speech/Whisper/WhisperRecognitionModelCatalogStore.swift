@@ -42,6 +42,19 @@ nonisolated enum WhisperRecognitionEnsembleLaneStatus: String, Codable, Sendable
     case complete
     case failed
     case blocked
+
+    /// `off`/`on` describe how the menu is *configured*; every other value
+    /// reports what an actual pass did. The Auto Caption status window may
+    /// re-derive a configuration value from the live selection, but it must
+    /// never overwrite a runtime result.
+    var isConfigurationValue: Bool {
+        switch self {
+        case .off, .on:
+            return true
+        case .queued, .running, .complete, .failed, .blocked:
+            return false
+        }
+    }
 }
 
 nonisolated struct WhisperRecognitionEnsembleIndicator: Equatable, Codable, Sendable {
@@ -186,8 +199,48 @@ nonisolated struct WhisperRecognitionMenuState: Equatable, Sendable {
         WhisperRecognitionEnsembleIndicator(lane: .vad, status: .on)
     ]
 
+    /// STT1 is `on` as soon as a model owns the lane. Selection is the only
+    /// source of that fact, so it is read from `modelSelectionOrder` and never
+    /// from a previously stored indicator.
+    var stt1ConfigurationStatus: WhisperRecognitionEnsembleLaneStatus {
+        stt1ModelID == nil ? .off : .on
+    }
+
+    /// The second pick runs as a refinement pass, so its configured value keeps
+    /// the established `queued` wording instead of `on`.
+    var stt2ConfigurationStatus: WhisperRecognitionEnsembleLaneStatus {
+        stt2ModelID == nil ? .off : .queued
+    }
+
+    /// Owner 2026-08-04 defect ("stt1 선택해도 off로 나옴"): the status window
+    /// used to print the stored `ensembleIndicators` verbatim, and no write path
+    /// ever moved STT1 off its launch `off` value outside a running pass — so a
+    /// selected STT1 model still read `STT1 off`. A lane parked on a
+    /// configuration value is now re-derived from the live selection; a runtime
+    /// status written by an actual pass (queued/running/complete/failed/blocked)
+    /// is preserved, and VAD keeps its own runtime meaning.
+    var mirroredEnsembleIndicators: [WhisperRecognitionEnsembleIndicator] {
+        ensembleIndicators.map { indicator in
+            guard indicator.status.isConfigurationValue else { return indicator }
+            switch indicator.lane {
+            case .stt1:
+                return WhisperRecognitionEnsembleIndicator(
+                    lane: .stt1,
+                    status: stt1ConfigurationStatus
+                )
+            case .stt2:
+                return WhisperRecognitionEnsembleIndicator(
+                    lane: .stt2,
+                    status: stt2ConfigurationStatus
+                )
+            case .vad:
+                return indicator
+            }
+        }
+    }
+
     var compactEnsembleStatusText: String {
-        ensembleIndicators.map(\.compactLabel).joined(separator: " · ")
+        mirroredEnsembleIndicators.map(\.compactLabel).joined(separator: " · ")
     }
 }
 

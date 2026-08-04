@@ -42,6 +42,18 @@ nonisolated enum SubtitleEditorDeleteControlVisualContract {
 /// sat ~52pt left of the live button, which is the same gap the owner reported
 /// as "'+'와 'x' 사이 공백이 넓음". Both surfaces now derive their geometry from
 /// this one enum, so the picture and the button are the same rectangle.
+///
+/// Owner 2026-08-05 (build 35 field report, "+ 가 아예 안 됨"): shared geometry
+/// was NOT enough. The live button also has to be reachable, and the shipping
+/// row hands its whole hit area to the row-select rectangle whenever the panel
+/// is not editable (`SubtitleEditorPanelView.rowView` →
+/// `allowsHitTesting(allowsEditing || allowsSpeakerBadgeInteraction)`, and a
+/// gap row can never satisfy the speaker term). So the surface that PAINTS the
+/// glyph now also OWNS the touch: `SubtitleEditorScrubTranscriptHostView`
+/// hit-tests this exact rectangle out of its own painted row geometry and
+/// passes every other point through untouched. `hitTargetFrame` and
+/// `deleteControlFrame` are the shared anchors that keep the picture, the
+/// touch target and the shipping button one geometry.
 nonisolated enum SubtitleEditorSilenceAddControlSlot {
     /// Layout column — byte-identical to the warning triangle's reserved column.
     static let columnWidth = SubtitleEditorRowWarningPresentation.reservedWidth
@@ -78,6 +90,52 @@ nonisolated enum SubtitleEditorSilenceAddControlSlot {
             width: visualDiameter,
             height: visualDiameter
         )
+    }
+
+    /// The finger target: the delete control's 28pt square centered on the
+    /// 14pt column. The shipping button reaches it through its own
+    /// `.frame(hitTargetSize)`; the retained transcript hit-tests this exact
+    /// rectangle, so a tap on the painted glyph and a tap on the button are
+    /// the same tap.
+    static func hitTargetFrame(inColumn column: CGRect) -> CGRect {
+        CGRect(
+            x: column.midX - hitTargetSize / 2,
+            y: column.midY - hitTargetSize / 2,
+            width: hitTargetSize,
+            height: hitTargetSize
+        )
+    }
+
+    /// Distance from a row's trailing edge to the delete control's right edge:
+    /// the row's own trailing padding plus the trailing lane's 2pt inset. Kept
+    /// as a nonisolated constant so the retained surface can resolve the lane
+    /// inside a hit test without a main-actor hop;
+    /// `SubtitleEditorSilenceAddHitTargetTests` pins it to the layout metrics
+    /// it mirrors.
+    static let deleteControlTrailingInset: CGFloat = 3
+
+    /// The delete control's frame inside `rowRect` — the anchor the whole
+    /// trailing lane is measured back from on both surfaces.
+    static func deleteControlFrame(inRow rowRect: CGRect) -> CGRect {
+        let size = SubtitleEditorDeleteControlVisualContract.hitTargetSize
+        return CGRect(
+            x: rowRect.maxX - deleteControlTrailingInset - size,
+            y: rowRect.minY + (rowRect.height - size) / 2,
+            width: size,
+            height: size
+        )
+    }
+
+    /// Painted glyph + finger target for a silence row occupying `rowRect`.
+    /// One call, one geometry — this is what makes "what you see is what you
+    /// tap" true regardless of which surface drew the row.
+    static func paintedGlyphAndHitTarget(
+        inRow rowRect: CGRect
+    ) -> (glyph: CGRect, hitTarget: CGRect) {
+        let column = columnFrame(
+            deleteControlFrame: deleteControlFrame(inRow: rowRect)
+        )
+        return (visualFrame(inColumn: column), hitTargetFrame(inColumn: column))
     }
 }
 

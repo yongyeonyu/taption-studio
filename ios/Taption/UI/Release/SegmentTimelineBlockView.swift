@@ -546,7 +546,7 @@ struct SegmentTimelineBlockView: View, Equatable {
                     ? editorInterfaceSettings.palette.selectedGapStroke
                     : editorInterfaceSettings.palette.gapStroke
             } else {
-                isActive ? editorInterfaceSettings.palette.accentPrimaryStroke : editorInterfaceSettings.palette.inactiveSegmentStroke
+                isActive ? editorInterfaceSettings.palette.selectedSubtitleSegmentStroke : editorInterfaceSettings.palette.inactiveSegmentStroke
             }
             let overlayLineWidth = SubtitleSegmentVisualContract
                 .segmentOutlineWidth(

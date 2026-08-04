@@ -807,6 +807,13 @@ final class ContentViewModel: ObservableObject {
     @Published var isAV1TranscodingInProgress = false
     @Published var av1TranscodingProgress: Double = 0.0
     @Published var whisperRecognitionMenuState = WhisperRecognitionMenuState()
+    /// Auto Caption menu 컷·공백 정렬 switch (owner 2026-08-04 item 4). Persisted
+    /// like the other menu preferences; a run reads it once when it starts.
+    @Published var autoCaptionAlignsCutsAndGapsOnStart: Bool =
+        AutoCaptionSettingsStore.loadCutGapAlignmentEnabled()
+    /// The value the currently running pass started with. Flipping the switch
+    /// mid-pass must not change what that pass does.
+    var autoCaptionRunAlignsCutsAndGaps = false
     var activeAV1TranscodeTask: Task<Void, Never>? = nil
     var subtitleLintRefreshTask: Task<Void, Never>? = nil
     var bilingualSubtitlePreparationTask: Task<Void, Never>? = nil

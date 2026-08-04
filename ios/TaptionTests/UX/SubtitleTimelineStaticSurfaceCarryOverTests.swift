@@ -172,4 +172,72 @@ struct SubtitleTimelineStaticSurfaceCarryOverTests {
         #expect(adoptions == 3)
         #expect(stores == 3)
     }
+
+    /// Owner 00.00.34 (35) "편집모드 진입 딜레이 있음": the rasters were carried
+    /// but the per-block CoreText wrap was not, so every mode entry still
+    /// re-typeset every visible subtitle inside the transition's own
+    /// synchronous body evaluation. The wrap cache lives on the swapped lane,
+    /// so it must consult the same shared store.
+    @Test func theDisplayLineWrapCacheAlsoConsultsTheCarryOverStore() throws {
+        let iosRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let source = try String(
+            contentsOf: iosRoot.appendingPathComponent(
+                "Taption/UI/Release/SubtitleFrameTrackView.swift"
+            ),
+            encoding: .utf8
+        )
+        #expect(
+            source.contains(
+                "SubtitleTimelineStaticSurfaceCarryOverStore<\n"
+                    + "        SubtitleTimelineDisplayLineCacheKey, [String]\n"
+                    + "    >()"
+            )
+        )
+        #expect(source.contains("Self.carryOver.value("))
+        #expect(source.contains("Self.carryOver.store("))
+        // The wrap batch makes one lookup per visible block, so the resolve
+        // pass has to close on the batch, never on the lookup.
+        #expect(
+            source.contains(
+                "func retainOnly(_ keys: Set<SubtitleTimelineDisplayLineCacheKey>) {"
+            )
+        )
+        #expect(source.contains("hasCompletedFirstResolvePass = true"))
+    }
+
+    /// Wrapped display lines cross a host swap under the same two rules the
+    /// rasters use: identical key only, and only on the first resolve pass.
+    @Test func carriedDisplayLinesAreAdoptedOnceByTheIncomingLane() {
+        let store = SubtitleTimelineStaticSurfaceCarryOverStore<String, [String]>()
+        let lines = ["첫 번째 줄", "두 번째 줄"]
+        store.store(lines, byteCount: 240, for: "seg-0:220pt:15pt", byteBudget: 4_000)
+
+        #expect(
+            store.value(
+                for: "seg-0:220pt:15pt",
+                isFirstResolvePass: true,
+                byteBudget: 4_000
+            ) == lines
+        )
+        // A later width (a real zoom change) is a different key: the incoming
+        // lane re-typesets instead of showing lines wrapped for another width.
+        #expect(
+            store.value(
+                for: "seg-0:180pt:15pt",
+                isFirstResolvePass: true,
+                byteBudget: 4_000
+            ) == nil
+        )
+        // Steady state after the swap never adopts.
+        #expect(
+            store.value(
+                for: "seg-0:220pt:15pt",
+                isFirstResolvePass: false,
+                byteBudget: 4_000
+            ) == nil
+        )
+    }
 }

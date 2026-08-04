@@ -246,6 +246,23 @@ extension ContentViewModel {
             refreshProjectUserSettingsUnsavedChanges()
         }
 
+        /// Auto Caption 컷·공백 정렬 switch. Unlike the clip-analysis pair this is
+        /// a menu preference rather than project state, so it persists
+        /// immediately and survives relaunch with or without an open project.
+        func updateAutoCaptionAlignsCutsAndGapsOnStart(_ enabled: Bool) {
+            guard autoCaptionAlignsCutsAndGapsOnStart != enabled else { return }
+            autoCaptionAlignsCutsAndGapsOnStart = enabled
+            AutoCaptionSettingsStore.saveCutGapAlignmentEnabled(enabled)
+            logAutomation(
+                "auto_caption_cut_gap_alignment_switch_changed",
+                fields: [
+                    "enabled": .bool(enabled),
+                    "applied_at": .string("auto_caption_start"),
+                    "status": .string("ok")
+                ]
+            )
+        }
+
         func updateSubtitleAutoSnapToCutEnabled(_ enabled: Bool) {
             guard subtitleAutoSnapToCutEnabled != enabled else { return }
             subtitleAutoSnapToCutEnabled = enabled

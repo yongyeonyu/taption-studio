@@ -161,6 +161,7 @@ extension EditorCanvasView {
             forceTrackpadPlayheadMovementMode:
                 pendingSubtitleSplitDraft != nil
                 || KeyboardConfig.shared.forcePlayheadMovementLock,
+            homeRecentTrackpadState: homeRecentTrackpadState,
             isVoiceInputPanelVisible: isVoiceInputPanelVisible,
             isVoiceInputBoundaryPanelVisible: isVoiceInputBoundaryPanelVisible,
             voiceInputBoundaryDraft: voiceInputBoundaryDraft,
@@ -269,6 +270,8 @@ extension EditorCanvasView {
                 )
             },
             onSubtitleSplitHandleCursorScrub: updateSubtitleSplitCursorFromTrackpad,
+            onHomeRecentHighlightScrub: moveHomeRecentHighlight(toIndex:),
+            onHomeRecentOpenHighlighted: openHighlightedHomeRecentProject,
             onSelectNLEClip: onSelectNLEClip,
             onMoveNLEClip: onMoveNLEClip,
             onAdjustSelectedNLEClip: requestSelectedNLEClipAdjustment,
@@ -297,5 +300,45 @@ extension EditorCanvasView {
                 )
             }
         )
+    }
+
+    // MARK: - Home recent-project touch-widget routing (owner screenshot)
+
+    /// The Home 최근 프로젝트 card is on screen exactly when the editor sits on
+    /// Home with recorded projects — the same condition the card's own overlay
+    /// is gated on, so the pad and the card can never disagree.
+    var isHomeRecentProjectListVisible: Bool {
+        isHomeScreen && !recentProjects.isEmpty
+    }
+
+    var homeRecentTrackpadState: HomeRecentProjectTrackpadState? {
+        HomeRecentProjectTrackpadRoutingPolicy.trackpadState(
+            isHomeRecentListVisible: isHomeRecentProjectListVisible,
+            entryCount: recentProjects.count,
+            highlightedIndex: homeRecentHighlightIndex
+        )
+    }
+
+    /// Publishes the highlighted row for one input frame. Transient selection
+    /// only — a drag on the Home card commits no document, undo or save state.
+    func moveHomeRecentHighlight(toIndex index: Int) {
+        guard let state = homeRecentTrackpadState else { return }
+        let clamped = max(0, min(state.visibleEntryCount - 1, index))
+        guard clamped != homeRecentHighlightIndex else { return }
+        homeRecentHighlightIndex = clamped
+        EditorHaptics.triggerLightFeedback()
+    }
+
+    /// Opens the highlighted row through the EXACT closure a direct tap on that
+    /// row runs (`onOpenRecentProject`, which the card hands to every row), so
+    /// the trackpad and finger paths cannot diverge.
+    func openHighlightedHomeRecentProject() {
+        guard let entry = HomeRecentProjectTrackpadRoutingPolicy.highlightedEntry(
+            in: recentProjects,
+            state: homeRecentTrackpadState
+        ) else {
+            return
+        }
+        onOpenRecentProject(entry)
     }
 }

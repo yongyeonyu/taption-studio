@@ -107,11 +107,17 @@ struct SubtitleEditorScrubTranscriptView: UIViewRepresentable {
     /// Mirror source: the shipping list's scroll driver. Promoted surfaces
     /// register on it so at-rest scrolling moves both surfaces in one turn.
     let scrollDriver: SubtitleEditorScrollDriver?
+    /// Owner 2026-08-05 defect #5 (build 34 "moved 뒤 안 됨" / build 35 "아예 안
+    /// 됨"): the promoted surface paints the silence row's "+", so it also
+    /// answers for it. Every other point still passes through to the shipping
+    /// list untouched.
+    let onGapAddTapped: (UUID) -> Void
     let rowPresentation:
         SubtitleEditorScrubTranscriptRowPresentationProvider
 
     func makeUIView(context: Context) -> SubtitleEditorScrubTranscriptHostView {
         let view = SubtitleEditorScrubTranscriptHostView()
+        view.onGapAddTapped = onGapAddTapped
         view.configure(
             sourceName: sourceName,
             subtitles: subtitles,
@@ -134,6 +140,7 @@ struct SubtitleEditorScrubTranscriptView: UIViewRepresentable {
         SubtitleEditorScrollNotificationPhaseProbe.withPhase(
             .scrubTranscriptUpdateUIView
         ) {
+            view.onGapAddTapped = onGapAddTapped
             view.configure(
                 sourceName: sourceName,
                 subtitles: subtitles,
@@ -296,18 +303,13 @@ private final class SubtitleEditorScrubTranscriptRowDrawingView: UIView {
             contentX += presentation.speakerLaneWidth + 12
         }
 
-        let deleteSize = SubtitleEditorDeleteControlVisualContract.hitTargetSize
         // Trailing lane geometry mirrors the shipping SwiftUI row: the delete
         // control's right edge sits at `W - rowContentTrailingPadding - 2`,
         // and every gap in the lane is the shared reduced trailing spacing.
-        let deleteFrame = CGRect(
-            x: rect.maxX
-                - SubtitleEditorPanelLayoutMetrics.rowContentTrailingPadding
-                - 2
-                - deleteSize,
-            y: (rect.height - deleteSize) / 2,
-            width: deleteSize,
-            height: deleteSize
+        // The anchor is resolved by the shared slot so this drawing pass and
+        // the host's gap-add hit test cannot drift apart.
+        let deleteFrame = SubtitleEditorSilenceAddControlSlot.deleteControlFrame(
+            inRow: CGRect(origin: .zero, size: rect.size)
         )
         drawDeleteControl(
             presentation,
@@ -905,6 +907,32 @@ final class SubtitleEditorScrubTranscriptHostView:
     /// packet set. Instrumentation only — no visual or layout effect.
     private static let staticSurfaceLedger = SegmentTimelineStaticSurfaceRebuildLedger.shared
 
+    /// Owner 2026-08-05 defect #5. The silence row's "+" is painted here, so
+    /// the tap is answered here — see `gapAddHitTarget(at:)`.
+    var onGapAddTapped: ((UUID) -> Void)?
+    private var trackedGapAdd: GapAddHitTarget?
+    private var trackedGapAddOrigin: CGPoint = .zero
+    private var lastDeclinedGapAddLogTime: CFTimeInterval = 0
+
+    /// Movement past this cancels the press exactly like a UIControl: a finger
+    /// that starts on the glyph and slides away must not create a subtitle.
+    private static let gapAddTouchSlop: CGFloat = 10
+    /// Diagnostic band around the target. A tap inside the silence row's
+    /// trailing lane but outside the glyph is the "미스" the owner asked to
+    /// arbitrate from a device log; farther away it is an ordinary row tap and
+    /// is not logged.
+    private static let gapAddMissDiagnosticMargin: CGFloat = 18
+    private static let gapAddDeclineLogMinimumInterval: CFTimeInterval = 0.25
+
+    nonisolated struct GapAddHitTarget: Equatable {
+        let index: Int
+        let id: UUID
+        /// Finger target in host coordinates.
+        let hitTarget: CGRect
+        /// The circle actually painted for this row, in host coordinates.
+        let paintedGlyph: CGRect
+    }
+
     var restsVisibleForTesting: Bool {
         alpha == 1
     }
@@ -929,7 +957,16 @@ final class SubtitleEditorScrubTranscriptHostView:
         Self.staticSurfaceLedger.registerSurface(role: "subtitle_editor")
         clipsToBounds = true
         isOpaque = true
-        isUserInteractionEnabled = false
+        // Owner 2026-08-05 defect #5. This surface is still visual-only for
+        // every point EXCEPT the silence row's painted "+": `hitTest` returns
+        // `nil` everywhere else, so scrolling, row taps, text editing and the
+        // shipping row's own controls keep reaching the SwiftUI list exactly as
+        // they did while this flag was `false`. The one claimed rectangle is
+        // the glyph this surface drew, resolved from the same row geometry in
+        // the same view — which is the only way the visible "+" can survive a
+        // move, a scroll, a re-promotion or an exposure change and still be the
+        // control the finger activates.
+        isUserInteractionEnabled = true
         alpha = 0
         // 661 regression (device XCUI keyboard lanes): this surface is VISUAL
         // ONLY. Promotion parks an opaque full-panel collection view over the
@@ -1099,9 +1136,12 @@ final class SubtitleEditorScrubTranscriptHostView:
         updateExposureMask()
     }
 
-    /// Even-odd mask that windows the live shipping focus row (edit mode).
-    /// O(1): two rects from the precomputed row offsets.
-    private func updateExposureMask() {
+    /// The transparent window this surface currently opens onto the live
+    /// shipping row (edit mode), in host coordinates. `nil` when the surface
+    /// owns every row. One resolution feeds both the mask and the gap-add hit
+    /// test, so what the finger reaches can never disagree with what the eye
+    /// sees through the window.
+    private func exposureWindowRect() -> CGRect? {
         guard SubtitleEditorScrubSurfacePromotionPolicy.exposesLiveFocusRow(
             isPromoted: isPromoted,
             usesEditModeRowPresentation: usesEditModeRowPresentation
@@ -1111,21 +1151,29 @@ final class SubtitleEditorScrubTranscriptHostView:
         rowHeights.indices.contains(index),
         bounds.width > 0,
         bounds.height > 0 else {
-            if layer.mask != nil {
-                layer.mask = nil
-            }
-            return
+            return nil
         }
         let rowMinY = flowLayout.sectionInset.top
             + rowMidpointOffsets[index]
             - rowHeights[index] / 2
             - collectionView.contentOffset.y
-        let windowRect = CGRect(
+        return CGRect(
             x: 0,
             y: rowMinY,
             width: bounds.width,
             height: rowHeights[index] + max(0, exposedRowExtensionHeight)
         )
+    }
+
+    /// Even-odd mask that windows the live shipping focus row (edit mode).
+    /// O(1): two rects from the precomputed row offsets.
+    private func updateExposureMask() {
+        guard let windowRect = exposureWindowRect() else {
+            if layer.mask != nil {
+                layer.mask = nil
+            }
+            return
+        }
         let path = UIBezierPath(rect: bounds)
         path.append(UIBezierPath(rect: windowRect))
         CATransaction.begin()
@@ -1137,6 +1185,247 @@ final class SubtitleEditorScrubTranscriptHostView:
         if layer.mask !== exposureMaskLayer {
             layer.mask = exposureMaskLayer
         }
+    }
+
+    // MARK: - Silence "+" ownership (owner 2026-08-05 defect #5)
+
+    /// Rows are stacked in one column, so the row under a point is a binary
+    /// search over the precomputed midpoints — no layout query, no O(n) scan,
+    /// safe to run from `hitTest`.
+    private func rowIndex(atContentY contentY: CGFloat) -> Int? {
+        guard !rowMidpointOffsets.isEmpty,
+              rowHeights.count == rowMidpointOffsets.count else { return nil }
+        var low = 0
+        var high = rowMidpointOffsets.count - 1
+        while low <= high {
+            let middle = (low + high) / 2
+            let center = rowMidpointOffsets[middle]
+            let half = rowHeights[middle] / 2
+            if contentY < center - half {
+                high = middle - 1
+            } else if contentY > center + half {
+                low = middle + 1
+            } else {
+                return middle
+            }
+        }
+        return nil
+    }
+
+    /// The painted silence "+" under `point`, or `nil` when this surface must
+    /// stand aside. Resolved from THIS surface's own row geometry — the same
+    /// offsets the cell drew with — so a move, a scroll mirror, a re-promotion
+    /// or a changed exposure window moves the glyph and its touch target
+    /// together by construction.
+    func gapAddHitTarget(at point: CGPoint) -> GapAddHitTarget? {
+        gapAddHitTarget(at: point, reportingMissAs: nil)
+    }
+
+    private func gapAddHitTarget(
+        at point: CGPoint,
+        reportingMissAs missReason: String?
+    ) -> GapAddHitTarget? {
+        guard isPromoted,
+              alpha > 0,
+              bounds.width > 0,
+              bounds.contains(point) else {
+            return nil
+        }
+        let contentY = point.y
+            + collectionView.contentOffset.y
+            - flowLayout.sectionInset.top
+        guard let index = rowIndex(atContentY: contentY),
+              presentations.indices.contains(index),
+              presentations[index].gapPrimaryActionText != nil else {
+            return nil
+        }
+        let rowRect = CGRect(
+            x: 0,
+            y: flowLayout.sectionInset.top
+                + rowMidpointOffsets[index]
+                - rowHeights[index] / 2
+                - collectionView.contentOffset.y,
+            width: bounds.width,
+            height: rowHeights[index]
+        )
+        let slot = SubtitleEditorSilenceAddControlSlot.paintedGlyphAndHitTarget(
+            inRow: rowRect
+        )
+        guard slot.hitTarget.contains(point) else {
+            if let missReason {
+                noteDeclinedGapAddTouch(
+                    at: point,
+                    rowIndex: index,
+                    hitTarget: slot.hitTarget,
+                    reason: missReason
+                )
+            }
+            return nil
+        }
+        // Edit mode windows the live shipping row through the mask. Inside that
+        // window the owner is looking at the real SwiftUI row — not at this
+        // surface's picture — so its own button keeps the tap. Recorded, so a
+        // device log can still name the surface that took it.
+        if let window = exposureWindowRect(), window.contains(point) {
+            if missReason != nil {
+                noteDeclinedGapAddTouch(
+                    at: point,
+                    rowIndex: index,
+                    hitTarget: slot.hitTarget,
+                    reason: "exposed_live_row"
+                )
+            }
+            return nil
+        }
+        return GapAddHitTarget(
+            index: index,
+            id: presentations[index].id,
+            hitTarget: slot.hitTarget,
+            paintedGlyph: slot.glyph
+        )
+    }
+
+    /// Owner-requested arbitration record: a touch that landed on a silence
+    /// row near the painted "+" and was NOT taken by it. Bounded — only inside
+    /// the diagnostic band, and at most one record per
+    /// `gapAddDeclineLogMinimumInterval`.
+    private func noteDeclinedGapAddTouch(
+        at point: CGPoint,
+        rowIndex: Int,
+        hitTarget: CGRect,
+        reason: String
+    ) {
+        guard hitTarget.insetBy(
+            dx: -Self.gapAddMissDiagnosticMargin,
+            dy: -Self.gapAddMissDiagnosticMargin
+        ).contains(point) else {
+            return
+        }
+        let now = CACurrentMediaTime()
+        guard now - lastDeclinedGapAddLogTime
+                >= Self.gapAddDeclineLogMinimumInterval else {
+            return
+        }
+        lastDeclinedGapAddLogTime = now
+        AutomationLogger.shared.log(
+            "silence_add_tap_missed",
+            fields: [
+                "surface": .string("retained_transcript"),
+                "consumed_by": .string(reason),
+                "row_index": .int(rowIndex),
+                "local_x": .double(Double(point.x)),
+                "local_y": .double(Double(point.y)),
+                "target_min_x": .double(Double(hitTarget.minX)),
+                "target_max_x": .double(Double(hitTarget.maxX)),
+                "target_min_y": .double(Double(hitTarget.minY)),
+                "target_max_y": .double(Double(hitTarget.maxY)),
+                "dx_from_target_center": .double(
+                    Double(point.x - hitTarget.midX)
+                ),
+                "dy_from_target_center": .double(
+                    Double(point.y - hitTarget.midY)
+                ),
+                "uses_edit_mode_row_presentation": .bool(
+                    usesEditModeRowPresentation
+                ),
+                "has_exposure_window": .bool(exposureWindowRect() != nil),
+                "content_offset_y": .double(
+                    Double(collectionView.contentOffset.y)
+                )
+            ]
+        )
+    }
+
+    /// Visual-only for every point except a painted silence "+". Returning
+    /// `nil` here is what keeps the shipping list reachable: UIKit continues
+    /// the search into the SwiftUI hierarchy underneath exactly as it did when
+    /// this whole view was non-interactive.
+    override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
+        // Only a real finger arms the arbitration record; pointer hover and
+        // internal probes must not write diagnostics.
+        let missReason = event?.type == .touches ? "row_chrome" : nil
+        guard gapAddHitTarget(at: point, reportingMissAs: missReason) != nil else {
+            return nil
+        }
+        return self
+    }
+
+    override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard let touch = touches.first else {
+            super.touchesBegan(touches, with: event)
+            return
+        }
+        let point = touch.location(in: self)
+        guard let target = gapAddHitTarget(at: point) else {
+            super.touchesBegan(touches, with: event)
+            return
+        }
+        trackedGapAdd = target
+        trackedGapAddOrigin = point
+    }
+
+    override func touchesMoved(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard trackedGapAdd != nil, let touch = touches.first else {
+            super.touchesMoved(touches, with: event)
+            return
+        }
+        let point = touch.location(in: self)
+        if abs(point.x - trackedGapAddOrigin.x) > Self.gapAddTouchSlop
+            || abs(point.y - trackedGapAddOrigin.y) > Self.gapAddTouchSlop {
+            trackedGapAdd = nil
+        }
+    }
+
+    override func touchesEnded(_ touches: Set<UITouch>, with event: UIEvent?) {
+        guard let target = trackedGapAdd, let touch = touches.first else {
+            trackedGapAdd = nil
+            super.touchesEnded(touches, with: event)
+            return
+        }
+        trackedGapAdd = nil
+        let point = touch.location(in: self)
+        guard target.hitTarget.contains(point) else {
+            noteDeclinedGapAddTouch(
+                at: point,
+                rowIndex: target.index,
+                hitTarget: target.hitTarget,
+                reason: "released_outside_target"
+            )
+            return
+        }
+        // The document mutation runs on this input callback's own main-actor
+        // turn (EDITOR_INPUT_CALLBACK_VISIBILITY): one tap, one placeholder,
+        // published before this returns.
+        performGapAdd(target)
+    }
+
+    override func touchesCancelled(_ touches: Set<UITouch>, with event: UIEvent?) {
+        trackedGapAdd = nil
+        super.touchesCancelled(touches, with: event)
+    }
+
+    /// Test seam for the touch-up path; production goes through `touchesEnded`.
+    func performGapAdd(_ target: GapAddHitTarget) {
+        AutomationLogger.shared.log(
+            "silence_add_tap_consumed",
+            fields: [
+                "surface": .string("retained_transcript"),
+                "row_index": .int(target.index),
+                "segment_id": .string(target.id.uuidString),
+                "target_center_x": .double(Double(target.hitTarget.midX)),
+                "target_center_y": .double(Double(target.hitTarget.midY)),
+                "painted_glyph_center_x": .double(
+                    Double(target.paintedGlyph.midX)
+                ),
+                "painted_glyph_center_y": .double(
+                    Double(target.paintedGlyph.midY)
+                ),
+                "uses_edit_mode_row_presentation": .bool(
+                    usesEditModeRowPresentation
+                )
+            ]
+        )
+        onGapAddTapped?(target.id)
     }
 
     override func layoutSubviews() {

@@ -57,7 +57,7 @@ enum SegmentTimelineChromeStyleResolver {
                 return palette.accentPrimary.opacity(0.86)
             }
             return active
-                ? palette.accentPrimaryStroke
+                ? palette.selectedSubtitleSegmentStroke
                 : palette.inactiveSegmentStroke
         }()
 
@@ -118,6 +118,13 @@ struct SegmentTimelineChromeOverlayView: View {
     /// This page must not duplicate that outline, or the duplicate survives the
     /// move at the source frame range.
     var vectorSceneOwnsBaseArtwork = false
+    /// Set only on the chrome pass that is mounted ABOVE the interactive block
+    /// tiles. The editing-session target's tile covers the retained node with an
+    /// opaque fill, so that node's body outline is off screen and this pass is
+    /// the only surface left that can show the edit-mode selection border.
+    /// Overlay passes that sit BELOW the tiles leave this false: their stroke
+    /// would land under the same cover.
+    var drawsEditingSessionCoveredOutline = false
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.displayScale) private var displayScale
 
@@ -129,7 +136,10 @@ struct SegmentTimelineChromeOverlayView: View {
             isBoundaryDragAdjustedSegment:
                 boundaryDragAdjustedSegmentIDs.contains(segment.id),
             isMergePreviewSegment:
-                mergePreviewCandidateSegmentIDs.contains(segment.id)
+                mergePreviewCandidateSegmentIDs.contains(segment.id),
+            isEditingSessionCoveredSegment:
+                drawsEditingSessionCoveredOutline
+                && editingSubtitleID == segment.id
         )
     }
 

@@ -768,8 +768,10 @@ struct STTRecognitionPopupView: View {
     var onUpdateModelID: ((WhisperRecognitionModelID) -> Void)?
     var onDeleteModelID: ((WhisperRecognitionModelID) -> Void)?
     var onToggleSTT2FullComparison: (Bool) -> Void = { _ in }
-    var canAlignCutsAndGaps = false
-    var onAlignCutsAndGaps: () -> Void = {}
+    /// Owner 2026-08-04 item 4: cut-gap alignment is a persisted switch that
+    /// Auto Caption reads when it starts, not a one-shot command button.
+    var alignsCutsAndGapsOnStart = false
+    var onSetAlignCutsAndGapsOnStart: (Bool) -> Void = { _ in }
     let onStartRecognition: () -> Void
     let onStopRecognition: () -> Void
     let onDismiss: () -> Void
@@ -944,8 +946,9 @@ struct STTRecognitionPopupView: View {
                     isDownloading: isRowDownloading,
                     canDownload: WhisperRecognitionMenuPresentation.canDownloadModel(descriptor.id),
                     canDelete: WhisperRecognitionMenuPresentation.canDeleteModel(descriptor.id),
-                    isSelectionEnabled: WhisperRecognitionMenuPresentation.isModelSelectable(
-                        descriptor.id
+                    isSelectionEnabled: WhisperRecognitionMenuPresentation.isModelSelectionEnabled(
+                        descriptor.id,
+                        state: state
                     ),
                     accessibilityID: "row.stt_model.\(descriptor.id.rawValue)",
                     isBusy: state.phase.isBusy || state.isRecognitionRunning,
@@ -991,25 +994,35 @@ struct STTRecognitionPopupView: View {
         }
     }
 
+    /// Owner 2026-08-04 item 4: the one-shot "align now" command became a
+    /// persisted switch. The alignment itself is unchanged — Auto Caption reads
+    /// this value when it starts and applies the same pass to the run's result.
     private var subtitleTimingControls: some View {
-        STTPopupCommandButton(
-            title: AppUIStrings.sttAlignCutsAndGapsTitle,
-            systemImage: "arrow.left.and.right",
-            isEnabled: canAlignCutsAndGaps && !state.phase.isBusy,
-            action: {
-                onAlignCutsAndGaps()
-                onDismiss()
-            }
+        Toggle(
+            appUILocalization.text(AppUIStrings.sttAlignCutsAndGapsTitle),
+            isOn: Binding(
+                get: { alignsCutsAndGapsOnStart },
+                set: { onSetAlignCutsAndGapsOnStart($0) }
+            )
         )
-        .accessibilityIdentifier("button.stt_popup.align_cuts_and_gaps")
+        .toggleStyle(.switch)
+        .font(.system(
+            size: TaptionTypographyMetrics.bodyFontSize,
+            weight: .regular
+        ))
+        .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+        .disabled(state.phase.isBusy)
+        .accessibilityIdentifier("toggle.stt_popup.align_cuts_and_gaps")
     }
 
     // Owner 2026-07-29: the "Use STT2" switch is gone — picking a second model
-    // in the unified list IS enabling STT2. Full comparison stays.
+    // in the unified list IS enabling STT2. The cross-validation switch stays
+    // (owner 2026-08-04 item 3 renamed it from "전체 STT2 비교" to
+    // "STT2 교차 검증"; the run it arms is unchanged).
     private var stt2Controls: some View {
         VStack(alignment: .leading, spacing: 7) {
             Toggle(
-                appUILocalization.text("Full STT2 Comparison"),
+                appUILocalization.text(AppUIStrings.sttSTT2CrossValidationTitle),
                 isOn: Binding(
                     get: { state.usesFullSTT2Comparison },
                     set: { enabled in
@@ -1048,22 +1061,32 @@ struct STTRecognitionPopupView: View {
         )
     }
 
+    /// The refusal reasons name the renamed control (owner 2026-08-04 item 3);
+    /// the resource gates themselves are unchanged.
     private var fullSTT2UnavailableReason: String? {
         let profile = DeviceResourceManager.currentProfile()
-        if profile.idiom == .phone { return "Full comparison is unavailable on iPhone. Selective STT2 remains available." }
-        if profile.performanceTier != .high { return "Full comparison requires a high-performance iPad." }
-        if profile.physicalMemoryBytes < WhisperRecognitionSTT2ExecutionPolicy.minimumPhysicalMemoryBytes {
-            return "Full comparison requires at least 7 GB of physical memory."
+        if profile.idiom == .phone {
+            return AppUIStrings.sttSTT2CrossValidationPhoneUnavailableReason
         }
-        if profile.lowPowerModeEnabled { return "Turn off Low Power Mode before enabling full comparison." }
-        if profile.thermalState != .nominal { return "Wait until the iPad thermal state returns to nominal." }
+        if profile.performanceTier != .high {
+            return AppUIStrings.sttSTT2CrossValidationPerformanceTierReason
+        }
+        if profile.physicalMemoryBytes < WhisperRecognitionSTT2ExecutionPolicy.minimumPhysicalMemoryBytes {
+            return AppUIStrings.sttSTT2CrossValidationMemoryReason
+        }
+        if profile.lowPowerModeEnabled {
+            return AppUIStrings.sttSTT2CrossValidationLowPowerReason
+        }
+        if profile.thermalState != .nominal {
+            return AppUIStrings.sttSTT2CrossValidationThermalReason
+        }
         switch UIDevice.current.batteryState {
         case .charging, .full:
             return nil
         case .unknown, .unplugged:
-            return "Connect the iPad to power before enabling full comparison."
+            return AppUIStrings.sttSTT2CrossValidationPowerReason
         @unknown default:
-            return "Connect the iPad to power before enabling full comparison."
+            return AppUIStrings.sttSTT2CrossValidationPowerReason
         }
     }
 
@@ -1087,6 +1110,10 @@ struct STTRecognitionPopupView: View {
                     .accessibilityIdentifier("text.stt_popup.stt2_lane_notice")
             }
             if showsSTT2CandidateControls {
+                // Owner 2026-08-04 item 5: this line mirrors the live lane
+                // configuration. `compactEnsembleStatusText` re-derives STT1/STT2
+                // from the current selection, so a selected model can no longer
+                // read `off` here.
                 Text(
                     appUILocalization.text(
                         state.compactEnsembleStatusText
@@ -1096,7 +1123,17 @@ struct STTRecognitionPopupView: View {
                     .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
+                    .accessibilityIdentifier("text.stt_popup.ensemble_status")
             }
+            // The cut-gap switch is configuration too, so the same window
+            // reports its live value instead of leaving it invisible until the
+            // next run.
+            Text(cutGapAlignmentStatusText)
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+                .accessibilityIdentifier("text.stt_popup.cut_gap_alignment_status")
             if let modelVersionStatusText {
                 Text(appUILocalization.text(modelVersionStatusText))
                     .font(.system(
@@ -1135,6 +1172,14 @@ struct STTRecognitionPopupView: View {
             ))
             .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
             .textCase(.uppercase)
+    }
+
+    /// Both halves are localized separately: the label owns its catalog entry
+    /// and the state word reuses the shared On/Off pair.
+    private var cutGapAlignmentStatusText: String {
+        let label = appUILocalization.text(AppUIStrings.sttAlignCutsAndGapsTitle)
+        let value = appUILocalization.text(alignsCutsAndGapsOnStart ? "On" : "Off")
+        return "\(label) · \(value)"
     }
 
     private var selectedModelStatusText: String {
@@ -1211,7 +1256,8 @@ struct STTRecognitionPopupView: View {
             appUILocalization.text(AppUIStrings.sttSubtitleTimingSectionTitle),
             appUILocalization.text(state.detailText),
             appUILocalization.text(AppUIStrings.sttAlignCutsAndGapsTitle),
-            appUILocalization.text("Full STT2 Comparison"),
+            cutGapAlignmentStatusText,
+            appUILocalization.text(AppUIStrings.sttSTT2CrossValidationTitle),
             appUILocalization.text("Start"),
             appUILocalization.text("Stop")
         ]
@@ -1355,10 +1401,12 @@ private struct STTPopupGuidance: Identifiable {
         )
     }
 
+    /// Same guidance, renamed with the control it refuses (owner 2026-08-04
+    /// item 3). The id stays stable so existing diagnostics keep matching.
     static func fullSTT2Unavailable(reason: String) -> Self {
         Self(
             id: "full_stt2_unavailable",
-            title: "Full STT2 Comparison Unavailable",
+            title: AppUIStrings.sttSTT2CrossValidationUnavailableTitle,
             message: reason,
             action: .acknowledge
         )
@@ -1402,7 +1450,7 @@ private struct STTManagedModelRow: View {
                             size: TaptionTypographyMetrics.standardIconSize,
                             weight: .semibold
                         ))
-                        .foregroundStyle(isSelected ? editorInterfaceSettings.palette.accentPrimary : editorInterfaceSettings.palette.secondaryText)
+                        .foregroundStyle(selectionCheckboxColor)
                     VStack(alignment: .leading, spacing: 1) {
                         Text(appUILocalization.text(title))
                             .font(.system(
@@ -1456,6 +1504,11 @@ private struct STTManagedModelRow: View {
                     }
                 }
                 .contentShape(Rectangle())
+                // Owner 2026-08-04 item 1: only the selection block carries the
+                // disabled dim. The row's Download action stays fully legible
+                // for an undownloaded model, which is the whole point of the
+                // gate; every disabled action still dims itself.
+                .opacity(isSelectionEnabled ? 1 : 0.58)
             }
             .buttonStyle(.plain)
             .disabled(!isSelectionEnabled || (isBusy && !isDownloading))
@@ -1514,7 +1567,17 @@ private struct STTManagedModelRow: View {
                     lineWidth: 1
                 )
         )
-        .opacity(isSelectionEnabled ? 1 : 0.58)
+    }
+
+    /// The checkbox reads as disabled through the shared muted token, so a
+    /// gated row matches every other disabled control in the app.
+    private var selectionCheckboxColor: Color {
+        guard isSelectionEnabled else {
+            return editorInterfaceSettings.palette.mutedText
+        }
+        return isSelected
+            ? editorInterfaceSettings.palette.accentPrimary
+            : editorInterfaceSettings.palette.secondaryText
     }
 
     private func rowAction(
@@ -1528,9 +1591,11 @@ private struct STTManagedModelRow: View {
             VStack(spacing: 1) {
                 Image(systemName: systemImage)
                     .font(.system(size: 14, weight: .semibold))
+                // Owner 2026-08-04 item 2: one point under the shared metadata
+                // token, local to this row's command labels.
                 Text(title)
                     .font(.system(
-                        size: TaptionTypographyMetrics.metadataFontSize,
+                        size: WhisperRecognitionMenuPresentation.modelRowActionLabelFontSize,
                         weight: .semibold
                     ))
             }
@@ -2126,9 +2191,14 @@ struct FooterVideoTransportControlsView: View {
                 symbolName: "pencil",
                 accessibilityID: "button.video.editSubtitle",
                 isEnabled: isEditActionEnabled,
-                accentColor: editorInterfaceSettings.palette.accentPrimary,
+                // Owner 2026-08-04: the pencil's own ink IS the mode readout.
+                // Both colors are the palette-derived pair of the selected
+                // theme's two least-used colors (EditorPencilInkPolicy); no
+                // literal and no shared accent. Size, hit area and the toggle
+                // behavior are untouched.
+                accentColor: editorInterfaceSettings.palette.pencilEditInk,
                 showsAccent: isEditModeActive,
-                inactiveIconColor: .white,
+                inactiveIconColor: editorInterfaceSettings.palette.pencilNormalInk,
                 size: resolvedButtonSize,
                 iconFontSize: iconFontSize,
                 iconScale: 0.66,

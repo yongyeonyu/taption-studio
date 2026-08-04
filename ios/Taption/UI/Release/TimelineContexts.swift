@@ -154,6 +154,12 @@ struct TimelinePresentationContext {
     /// Locking mode configuration for trackpad playhead scrubbing
     let forceTrackpadPlayheadMovementMode: Bool
 
+    /// The Home 최근 프로젝트 card as the touch widget sees it, or `nil`
+    /// whenever that card is not on screen — which is exactly when every
+    /// shipped trackpad contract stays in force
+    /// (`HomeRecentProjectTrackpadRoutingPolicy`).
+    let homeRecentTrackpadState: HomeRecentProjectTrackpadState?
+
     /// Flag indicating whether the voice input panel is visible
     let isVoiceInputPanelVisible: Bool
 
@@ -322,7 +328,8 @@ extension TimelinePresentationContext: Equatable {
             lhs.trackpadSliceVisualOffsetY == rhs.trackpadSliceVisualOffsetY &&
             lhs.sliceEditTarget == rhs.sliceEditTarget &&
             lhs.isPlayheadSnapped == rhs.isPlayheadSnapped &&
-            lhs.forceTrackpadPlayheadMovementMode == rhs.forceTrackpadPlayheadMovementMode
+            lhs.forceTrackpadPlayheadMovementMode == rhs.forceTrackpadPlayheadMovementMode &&
+            lhs.homeRecentTrackpadState == rhs.homeRecentTrackpadState
     }
 
     private static func isVoiceStateEqual(
@@ -399,6 +406,11 @@ struct TimelineInteractionCallbacks {
     let onTrackpadPlayheadScrubToFrame: (Int, Bool) -> Void
     let onSubtitleSplitDividerScrubToFrame: (Int, Bool) -> Void
     let onSubtitleSplitHandleCursorScrub: (Int) -> Void
+    /// Publishes the row the Home 최근 프로젝트 highlight moved to.
+    let onHomeRecentHighlightScrub: (Int) -> Void
+    /// Opens the highlighted Home recent project through the SAME closure a
+    /// direct tap on that row runs.
+    let onHomeRecentOpenHighlighted: () -> Void
     let onSelectNLEClip: (String) -> Void
     let onMoveNLEClip: (String, Int) -> Bool
     let onAdjustSelectedNLEClip: (

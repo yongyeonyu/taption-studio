@@ -92,12 +92,26 @@ nonisolated enum SubtitleLaneBasePresentationOwnerPolicy {
     /// whole drag. Under vector ownership the page therefore keeps only the
     /// state outlines the vector node never draws — overlap, boundary-drag
     /// adjustment, merge preview and the silence-row stroke.
+    ///
+    /// `isEditingSessionCoveredSegment` is the one state where "the vector node
+    /// strokes it" stops being true on screen. The editing-session target's
+    /// interactive tile paints an OPAQUE cover
+    /// (`SegmentTimelineBlockView.coversRetainedTextForEditingSession`:
+    /// `panelBackground` + `selectedSubtitleSegmentFill`) over the retained node
+    /// so the node's pre-edit glyphs cannot show through the live text input.
+    /// That cover also hides the node's body outline, and the tile itself is
+    /// built with `drawsCanvasChrome == false`, so from the moment this
+    /// suppression shipped the edit-mode selection border had NO owner at all —
+    /// the owner's "편집모드 자막세그먼트 하이라이트 테두리 안보임". The surface
+    /// that covers the node therefore re-owns the outline, at the same rect and
+    /// above the cover.
     static func swiftUIPageDrawsSegmentOutline(
         vectorSceneEnabled: Bool,
         isGap: Bool,
         isOverlappingSegment: Bool,
         isBoundaryDragAdjustedSegment: Bool,
-        isMergePreviewSegment: Bool
+        isMergePreviewSegment: Bool,
+        isEditingSessionCoveredSegment: Bool = false
     ) -> Bool {
         if swiftUIPageBuildsBaseArtwork(vectorSceneEnabled: vectorSceneEnabled) {
             return true
@@ -106,6 +120,7 @@ nonisolated enum SubtitleLaneBasePresentationOwnerPolicy {
             || isOverlappingSegment
             || isBoundaryDragAdjustedSegment
             || isMergePreviewSegment
+            || isEditingSessionCoveredSegment
     }
 
     /// The surface whose pixels the user sees.

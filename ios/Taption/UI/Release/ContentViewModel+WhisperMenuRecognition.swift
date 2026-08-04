@@ -96,8 +96,12 @@ extension ContentViewModel {
                 modelName: descriptor?.displayName ?? modelID.rawValue,
                 slot: slot
             ),
+            // A selection change re-states both recognition lanes from the new
+            // selection. Carrying the previous STT1 status forward is what made
+            // the status window print `STT1 off` for a selected model, and it
+            // would equally carry a finished run's `complete` into a fresh pick.
             ensembleIndicators: Self.whisperMenuEnsembleIndicators(
-                stt1: whisperMenuCurrentLaneStatus(.stt1, fallback: .off),
+                stt1: selection.stt1 == nil ? .off : .on,
                 stt2: selection.stt2 == nil ? .off : .queued,
                 vad: whisperMenuCurrentLaneStatus(.vad, fallback: .on)
             )
@@ -366,7 +370,7 @@ extension ContentViewModel {
             progressFraction: whisperRecognitionMenuState.progressFraction,
             detailText: enabled ? "Selective STT2 enabled" : "STT2 disabled",
             ensembleIndicators: Self.whisperMenuEnsembleIndicators(
-                stt1: whisperMenuCurrentLaneStatus(.stt1, fallback: .off),
+                stt1: whisperRecognitionMenuState.stt1ConfigurationStatus,
                 stt2: enabled ? .queued : .off,
                 vad: whisperMenuCurrentLaneStatus(.vad, fallback: .on)
             )
@@ -578,7 +582,10 @@ extension ContentViewModel {
         whisperModelDownloadModelID = nil
         whisperModelDownloadProgressTask?.cancel()
         whisperModelDownloadProgressTask = nil
-        cleanupWhisperMenuPartialDownload(modelID: modelID, reason: "cancelled")
+        let resumableByteCount = preserveWhisperMenuCancelledDownloadStaging(
+            modelID: modelID,
+            reason: "download_cancelled"
+        )
         updateWhisperRecognitionMenuState(
             phase: .cancelled,
             progressFraction: whisperRecognitionMenuState.progressFraction,
@@ -589,6 +596,7 @@ extension ContentViewModel {
             fields: [
                 "model_id": .string(modelID.rawValue),
                 "progress_fraction": .double(whisperRecognitionMenuState.progressFraction),
+                "resumable_byte_count": .int(Int(resumableByteCount)),
                 "status": .string("cancelled")
             ]
         )
@@ -1125,7 +1133,10 @@ extension ContentViewModel {
                 ]
             )
         } catch is CancellationError {
-            cleanupWhisperMenuPartialDownload(modelID: modelID, reason: "cancelled")
+            let resumableByteCount = preserveWhisperMenuCancelledDownloadStaging(
+                modelID: modelID,
+                reason: "download_cancelled"
+            )
             updateWhisperRecognitionMenuState(
                 phase: .cancelled,
                 progressFraction: whisperRecognitionMenuState.progressFraction,
@@ -1135,6 +1146,7 @@ extension ContentViewModel {
                 "whisper_menu_model_download_cancelled",
                 fields: [
                     "model_id": .string(modelID.rawValue),
+                    "resumable_byte_count": .int(Int(resumableByteCount)),
                     "status": .string("cancelled")
                 ]
             )
@@ -1157,6 +1169,29 @@ extension ContentViewModel {
                 ]
             )
         }
+    }
+
+    /// Build-35 field report ("다운로드 취소시에는 이어받기 안됨"): a user CANCEL
+    /// keeps the same HuggingFace resume staging a failure keeps, so the next
+    /// Download continues from the bytes already on disk instead of restarting
+    /// the 1.53 GB Medium transfer at byte 0. Returns the bytes kept, which the
+    /// free-space preflight then credits as already downloaded. Only an
+    /// explicit model delete and the storage-pressure reclaim still purge it.
+    @discardableResult
+    func preserveWhisperMenuCancelledDownloadStaging(
+        modelID: WhisperRecognitionModelID,
+        reason: String
+    ) -> Int64 {
+        let resumableByteCount = Self.whisperMenuModelResumableDownloadByteCount(
+            for: modelID,
+            fileManager: .default
+        )
+        cleanupWhisperMenuPartialDownload(
+            modelID: modelID,
+            reason: reason,
+            preservesResumableDownload: true
+        )
+        return resumableByteCount
     }
 
     @discardableResult
@@ -1230,14 +1265,15 @@ extension ContentViewModel {
     ) -> Int {
         guard !whisperRecognitionMenuState.installedModelIDs.contains(modelID) else { return 0 }
         let fileManager = FileManager.default
-        // KPD-241: a FAILED attempt must keep whatever the transfer already
-        // earned. The delete candidates include the HuggingFace staging tree
-        // (`.cache/huggingface/download/<variant>`), which is the only state
-        // `HubApi` can resume from, and the partial model tree whose completed
-        // files it skips on the next pass. Purging both turned every transient
+        // KPD-241: an INTERRUPTED attempt must keep whatever the transfer
+        // already earned. The delete candidates include the HuggingFace staging
+        // tree (`.cache/huggingface/download/<variant>`), which is the only
+        // state `HubApi` can resume from, and the partial model tree whose
+        // completed files it skips on the next pass. Purging both turned every
         // interruption of the 1.53 GB Medium artifact into a restart from byte
-        // 0, so the download could never converge. A user cancel and a delete
-        // still reclaim everything.
+        // 0, so the download could never converge. Build-35 field report: a user
+        // CANCEL is an interruption too and now preserves as well; only an
+        // explicit model delete and the storage-pressure reclaim purge.
         if preservesResumableDownload {
             let resumableByteCount = Self.whisperMenuModelResumableDownloadByteCount(
                 for: modelID,
@@ -1620,12 +1656,14 @@ extension ContentViewModel {
             )
             // DEX-194: a cancel that arrives during the async checksum computation
             // above already ran `cancelWhisperRecognitionModelDownload` →
-            // `cleanupWhisperMenuPartialDownload`, which removed the model directory.
-            // Writing the install-info sidecar now would re-create ONE residual file
-            // (`taption-model-install.json`) that outlives that cleanup. Bail before
-            // the write so a cancelled download persists nothing; the cancellation
-            // then propagates to `performWhisperMenuModelDownload`'s CancellationError
-            // path, which is a no-op because the directory is already gone.
+            // `cleanupWhisperMenuPartialDownload`. Writing the install-info sidecar
+            // now would stamp a cancelled, possibly incomplete tree as an install
+            // record — and when nothing resumable was on disk the cleanup removed
+            // the directory, so the write would re-create ONE residual file
+            // (`taption-model-install.json`) that outlives it. Bail before the
+            // write; the cancellation then propagates to
+            // `performWhisperMenuModelDownload`'s CancellationError path, which
+            // preserves whatever resume staging the transfer earned.
             try Task.checkCancellation()
             Self.writeWhisperMenuModelInstallInfo(installInfo, modelURL: finalModelURL, fileManager: .default)
             return WhisperRecognitionModelRecord(

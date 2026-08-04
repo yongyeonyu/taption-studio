@@ -101,6 +101,9 @@ extension ContentViewModel {
         )
         let performanceProfile = resourceGovernorDecision.profile
         let recognitionStartedUptime = ProcessInfo.processInfo.systemUptime
+        // Owner 2026-08-04 item 4: the persisted cut-gap switch is read exactly
+        // here, once, so the pass carries the value the user started it with.
+        autoCaptionRunAlignsCutsAndGaps = autoCaptionAlignsCutsAndGapsOnStart
         let stt2CandidateEnabled = whisperRecognitionMenuState.usesSTT2Candidate
         let stt2Status: WhisperRecognitionEnsembleLaneStatus = stt2CandidateEnabled ? .queued : .off
         updateWhisperRecognitionMenuState(
@@ -157,6 +160,7 @@ extension ContentViewModel {
             "draft_publish_batching_enabled": .bool(performanceProfile.batchesDraftSubtitlePublishes),
             "progress_fraction": .double(Self.whisperMenuInitialRecognitionProgress),
             "progress_visible": .bool(true),
+            "cut_gap_alignment_enabled": .bool(autoCaptionRunAlignsCutsAndGaps),
             "status": .string("started")
         ]
         let vadPreflightStatus = startWhisperRecognitionWaveformVADPreflightIfNeeded(
@@ -683,6 +687,10 @@ extension ContentViewModel {
                 )
                 _ = await applyWordCorrectionsAsync(language: correctionLanguage)
             }
+            // Owner 2026-08-04 item 4: the run consumes the cut-gap switch it
+            // started with, on the finished document, through the same
+            // alignment pass the old one-shot menu button ran.
+            let cutGapAlignmentApplied = applyAutoCaptionCutGapAlignmentIfArmedAtStart()
             let timelinePrewarmFields = prewarmWhisperPostRecognitionPlaybackTimelineCache(
                 modelID: modelID,
                 snapshotCount: snapshotCount
@@ -718,6 +726,7 @@ extension ContentViewModel {
                 "model_prepare_includes_whisperkit_load": .bool(true),
                 "checksum": .string(finalInstallChecksum),
                 "model_install_checksum_source": .string(checksumRefresh.source),
+                "cut_gap_alignment_applied": .bool(cutGapAlignmentApplied),
                 "status": .string("ok")
             ]
             fields.merge(timelinePrewarmFields, uniquingKeysWith: { _, new in new })
@@ -793,7 +802,13 @@ extension ContentViewModel {
             startSourceSubtitleRecognitionIfPossible(reason: "auto_caption_remainder")
         } catch is CancellationError {
             let cancelInstallChecksum = await refreshWhisperMenuModelInstallInfoAfterPrepareIfAvailable(modelID: modelID)
-            cleanupWhisperMenuPartialDownload(modelID: modelID, reason: "recognition_cancelled")
+            // Stopping Auto Caption while it was still fetching the model is the
+            // same user interruption as cancelling the download itself, so it
+            // keeps the same resume staging instead of discarding the transfer.
+            preserveWhisperMenuCancelledDownloadStaging(
+                modelID: modelID,
+                reason: "recognition_cancelled"
+            )
             let removedTemporaryRows = cleanupWhisperProgressiveTemporaryRows(reason: "cancelled")
             updateWhisperRecognitionMenuState(
                 phase: .cancelled,

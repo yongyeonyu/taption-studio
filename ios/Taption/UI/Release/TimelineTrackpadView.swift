@@ -29,11 +29,16 @@ struct TimelineTrackpadView: View {
     /// Live position of the 자막 분할 dialog's diamond handle. Present only while
     /// that dialog is up, which is exactly when a pad drag may claim it.
     let subtitleSplitHandle: SubtitleSplitTrackpadHandleState?
+    /// Live state of the Home 최근 프로젝트 card. Present only while that card
+    /// is on screen, which is exactly when a pad drag / double tap may claim it.
+    var homeRecentList: HomeRecentProjectTrackpadState?
     let touchPointEdgeInset: CGFloat
     let onTouchShouldDismissEditing: () -> Bool
     let onCanonicalPlayheadFrameChanged: (Int, Bool) -> Void
     let onSubtitleSplitDividerFrameChanged: (Int, Bool) -> Void
     let onSubtitleSplitHandleCursorChanged: (Int) -> Void
+    var onHomeRecentHighlightChanged: (Int) -> Void = { _ in }
+    var onHomeRecentOpenHighlighted: () -> Void = {}
     let onTrackpadSingleTap: () -> Void
     let onTrackpadDoubleTap: (Int) -> Void
     let onTrackpadTwoFingerTapTriggered: (String) -> Void
@@ -56,6 +61,7 @@ struct TimelineTrackpadView: View {
     @State private var panGlobalCanvasAnchor: (frame: Int, x: CGFloat)?
     @State private var playheadDetailDragAnchor: (frame: Int, x: CGFloat)?
     @State private var splitHandleDragAnchor: (cursor: Int, x: CGFloat)?
+    @State private var homeRecentSelectionDragAnchor: (index: Int, y: CGFloat)?
     @State private var preciseScrubRate: CGFloat = TrackpadPreciseScrubRatePolicy.initialRate
     @State private var trackpadPinchAnchor: (projectFrame: Int, baseScale: Double)?
     @State private var playheadDragFrameJitterFilter = PlayheadDragFrameJitterFilter.immediateResponse()
@@ -142,6 +148,12 @@ struct TimelineTrackpadView: View {
                         onTrackpadSingleTap()
                     },
                     onDoubleTap: { location in
+                        // Owner (screenshot): on Home the double tap opens the
+                        // highlighted 최근 프로젝트 row. Everywhere else it keeps
+                        // its shipped meaning (Marker & Memo / split confirm).
+                        if routeDoubleTapToHomeRecentOpenIfNeeded() {
+                            return
+                        }
                         let viewportX = TimelineTrackpadPanDirection.viewportX(
                             forTouchX: location.x,
                             touchWidth: touchSurfaceWidth,
@@ -328,6 +340,7 @@ struct TimelineTrackpadView: View {
                 lastNotifiedFocusCommandFrame = nil
                 panGlobalCanvasAnchor = nil
                 playheadDetailDragAnchor = nil
+                homeRecentSelectionDragAnchor = nil
                 preciseScrubRate = TrackpadPreciseScrubRatePolicy.initialRate
                 playheadDragFrameJitterFilter.reset()
                 onTwoFingerSliceVisualOffsetChanged(0)
@@ -518,6 +531,74 @@ struct TimelineTrackpadView: View {
         return true
     }
 
+    // MARK: - Home 최근 프로젝트 routing (owner screenshot)
+
+    /// The Home list as the gate sees it, or `nil` when the pad must keep every
+    /// shipped contract. Reads the presentation state the view already
+    /// publishes, so there is no second source of truth to keep in sync.
+    private var routedHomeRecentList: HomeRecentProjectTrackpadState? {
+        guard HomeRecentProjectTrackpadRoutingPolicy.routesDragToHomeRecentSelection(
+            isHomeRecentListVisible: homeRecentList != nil
+        ),
+              let homeRecentList,
+              homeRecentList.visibleEntryCount > 0 else {
+            return nil
+        }
+        return homeRecentList
+    }
+
+    /// Anchoring on touch-down (not on the first move) keeps the very first
+    /// delivered sample measured from where the finger actually landed, the same
+    /// way the split handle and the precise scrub anchor.
+    ///
+    /// Returns `true` once the drag belongs to the Home list, so the shipped
+    /// frame paths never also run for the same input.
+    private func armHomeRecentSelectionDragAnchorIfNeeded(at location: CGPoint) -> Bool {
+        guard let list = routedHomeRecentList else { return false }
+        homeRecentSelectionDragAnchor = (index: list.highlightedIndex, y: location.y)
+        return true
+    }
+
+    /// Publishes the highlighted row for one input sample. Transient selection
+    /// only — the drag commits nothing, and opening stays a separate gesture.
+    private func routeDragToHomeRecentSelectionIfNeeded(
+        at location: CGPoint,
+        finished: Bool
+    ) -> Bool {
+        guard let list = routedHomeRecentList else { return false }
+        let anchor = homeRecentSelectionDragAnchor
+            ?? (index: list.highlightedIndex, y: location.y)
+        if homeRecentSelectionDragAnchor == nil {
+            homeRecentSelectionDragAnchor = anchor
+        }
+        // Raw view-space Y (down is positive), so dragging down moves the
+        // highlight down the list. The direction-inversion setting belongs to
+        // the frame/X mapping and deliberately does not reach a vertical list.
+        if let targetIndex = HomeRecentProjectTrackpadRoutingPolicy.targetIndex(
+            anchorIndex: anchor.index,
+            translationY: location.y - anchor.y,
+            visibleEntryCount: list.visibleEntryCount
+        ), targetIndex != list.highlightedIndex {
+            onHomeRecentHighlightChanged(targetIndex)
+        }
+        if finished {
+            homeRecentSelectionDragAnchor = nil
+        }
+        return true
+    }
+
+    private func routeDoubleTapToHomeRecentOpenIfNeeded() -> Bool {
+        guard HomeRecentProjectTrackpadRoutingPolicy.routesDoubleTapToHomeRecentOpen(
+            isHomeRecentListVisible: homeRecentList != nil
+        ),
+              let homeRecentList,
+              homeRecentList.visibleEntryCount > 0 else {
+            return false
+        }
+        onHomeRecentOpenHighlighted()
+        return true
+    }
+
     private func beginPan(
         at location: CGPoint,
         touchSurfaceWidth: CGFloat,
@@ -527,6 +608,9 @@ struct TimelineTrackpadView: View {
             at: location,
             touchSurfaceWidth: touchSurfaceWidth
         ) {
+            return
+        }
+        if armHomeRecentSelectionDragAnchorIfNeeded(at: location) {
             return
         }
         // The begin callback's wall/CPU split says whether this body ran the
@@ -723,6 +807,9 @@ struct TimelineTrackpadView: View {
         ) {
             return
         }
+        if armHomeRecentSelectionDragAnchorIfNeeded(at: location) {
+            return
+        }
         if !interactionState.routesTrackpadToIsolatedSubtitleSplit {
             onUserNavigationStarted()
             viewportState.releasePlaybackFollow()
@@ -791,6 +878,9 @@ struct TimelineTrackpadView: View {
             layout: layout,
             finished: finished
         ) {
+            return
+        }
+        if routeDragToHomeRecentSelectionIfNeeded(at: location, finished: finished) {
             return
         }
         let resolvedTotalFrames = max(totalFrames, 1)
@@ -908,6 +998,9 @@ struct TimelineTrackpadView: View {
             layout: layout,
             finished: finished
         ) {
+            return
+        }
+        if routeDragToHomeRecentSelectionIfNeeded(at: location, finished: finished) {
             return
         }
         let trace = TimelineDragPerformanceTrace.begin("trackpad_navigate_global_canvas")

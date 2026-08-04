@@ -62,6 +62,9 @@ extension ContentViewModel {
                 .firstProofClipLimit
         )
         let startedUptime = ProcessInfo.processInfo.systemUptime
+        // Owner 2026-08-04 item 4: same single read of the persisted cut-gap
+        // switch as the Whisper lane, so both engines start with one contract.
+        autoCaptionRunAlignsCutsAndGaps = autoCaptionAlignsCutsAndGapsOnStart
         updateWhisperRecognitionMenuState(
             phase: .recognizing,
             progressFraction: Self.whisperMenuInitialRecognitionProgress,
@@ -102,6 +105,7 @@ extension ContentViewModel {
             "duration_sec": .double(duration),
             "concurrent_cut_analysis_active": .bool(concurrentCutAnalysisActive),
             "progress_fraction": .double(Self.whisperMenuInitialRecognitionProgress),
+            "cut_gap_alignment_enabled": .bool(autoCaptionRunAlignsCutsAndGaps),
             "status": .string("started")
         ]
         fields.merge(
@@ -236,6 +240,7 @@ extension ContentViewModel {
                 )
                 _ = await applyWordCorrectionsAsync(language: correctionLanguage)
             }
+            let cutGapAlignmentApplied = applyAutoCaptionCutGapAlignmentIfArmedAtStart()
             let timelinePrewarmFields = prewarmWhisperPostRecognitionPlaybackTimelineCache(
                 modelID: .appleSpeechTranscriber,
                 snapshotCount: 1
@@ -282,6 +287,7 @@ extension ContentViewModel {
                 "stt2_lane_unavailable_reason": .string(
                     whisperRecognitionMenuState.stt2LaneUnavailability?.rawValue ?? ""
                 ),
+                "cut_gap_alignment_applied": .bool(cutGapAlignmentApplied),
                 "status": .string("ok")
             ]
             fields.merge(

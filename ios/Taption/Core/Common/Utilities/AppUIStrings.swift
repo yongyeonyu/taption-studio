@@ -303,6 +303,22 @@ enum AppUIStrings {
     static let sttMenuTitle = "Auto Caption"
     static let sttSubtitleTimingSectionTitle = "Subtitle Timing"
     static let sttAlignCutsAndGapsTitle = "Align Cuts & Gaps"
+    /// Owner 2026-08-04 item 3: the second-model comparison switch is named for
+    /// what it does — it cross-validates STT1 against STT2 ("STT2 교차 검증").
+    static let sttSTT2CrossValidationTitle = "STT2 Cross-Validation"
+    static let sttSTT2CrossValidationUnavailableTitle = "STT2 Cross-Validation Unavailable"
+    static let sttSTT2CrossValidationPhoneUnavailableReason =
+        "STT2 cross-validation is unavailable on iPhone. Selective STT2 remains available."
+    static let sttSTT2CrossValidationPerformanceTierReason =
+        "STT2 cross-validation requires a high-performance iPad."
+    static let sttSTT2CrossValidationMemoryReason =
+        "STT2 cross-validation requires at least 7 GB of physical memory."
+    static let sttSTT2CrossValidationLowPowerReason =
+        "Turn off Low Power Mode before enabling STT2 cross-validation."
+    static let sttSTT2CrossValidationThermalReason =
+        "Wait until the iPad thermal state returns to nominal."
+    static let sttSTT2CrossValidationPowerReason =
+        "Connect the iPad to power before enabling STT2 cross-validation."
     static let subtitleCutsAndGapsUnavailableMessage = "Load a video and subtitles first."
     static let subtitleCutsAndGapsAlreadyAlignedMessage = "Subtitle timing is already aligned."
     static let subtitleEditorPanelTitle = "Subtitle Editor"

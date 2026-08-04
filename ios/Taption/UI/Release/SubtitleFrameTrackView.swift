@@ -292,9 +292,37 @@ private final class SubtitleTimelineDisplayLineCache: ObservableObject {
         var lastAccess: UInt64
     }
 
+    /// Owner 00.00.34 (35): "편집모드 진입 딜레이 있음".
+    ///
+    /// Every editor mode transition swaps the SwiftUI subtitle lane, so this
+    /// `@StateObject` starts EMPTY on entry and again on exit. The first text
+    /// layout pass then re-typesets every visible block through CoreText
+    /// (`CTTypesetterCreateWithAttributedString` +
+    /// `CTTypesetterSuggestLineBreak` per wrapped line) inside the same
+    /// synchronous body evaluation that mounts the new mode. The static
+    /// rasters already avoid their own `first_render` pass this way; the wrap
+    /// results are host-independent for exactly the same reason — the key
+    /// carries segment id, text, wrapping width, font size and line limit, so
+    /// an adopted value can only belong to an identical layout.
+    ///
+    /// Adoption stays confined to the incoming instance's first resolve pass,
+    /// so steady-state pan/zoom/eviction behaviour is unchanged.
+    private static let carryOver = SubtitleTimelineStaticSurfaceCarryOverStore<
+        SubtitleTimelineDisplayLineCacheKey, [String]
+    >()
+
     private var cache: [SubtitleTimelineDisplayLineCacheKey: Entry] = [:]
     private var residentByteCount = 0
     private var accessCounter: UInt64 = 0
+    private var hasCompletedFirstResolvePass = false
+
+    private var carryOverByteBudget: Int {
+        SubtitleTimelineStaticSurfaceCarryOverPolicy.carryOverByteBudget(
+            roleByteLimit: AdaptiveCacheByteAllocationPolicy.currentByteLimit(
+                for: .textLayout
+            )
+        )
+    }
 
     func displayLines(
         for segment: SubtitleSegment,
@@ -318,12 +346,23 @@ private final class SubtitleTimelineDisplayLineCache: ObservableObject {
                 isHit: true
             )
         }
-        let displayLines = SubtitleEditorLineWrappingPolicy.displayLines(
-            for: segment.text,
-            width: width,
-            fontSize: fontSize,
-            maxLines: maxLines
+        let carryOverBudget = carryOverByteBudget
+        // A carried value is reported as a hit because it is exactly what a hit
+        // means here: no typesetting ran for this key on this pass. That is
+        // also the runtime evidence — the entry pass reports hits instead of a
+        // full miss batch in `displayLineCacheHitCount`.
+        let carried = Self.carryOver.value(
+            for: key,
+            isFirstResolvePass: !hasCompletedFirstResolvePass,
+            byteBudget: carryOverBudget
         )
+        let displayLines = carried
+            ?? SubtitleEditorLineWrappingPolicy.displayLines(
+                for: segment.text,
+                width: width,
+                fontSize: fontSize,
+                maxLines: maxLines
+            )
         let byteCount = Self.byteCount(key: key, displayLines: displayLines)
         let byteLimit = AdaptiveCacheByteAllocationPolicy.currentByteLimit(
             for: .textLayout
@@ -338,13 +377,25 @@ private final class SubtitleTimelineDisplayLineCache: ObservableObject {
             residentByteCount += byteCount
             trimToByteLimit(byteLimit)
         }
+        if carried == nil {
+            Self.carryOver.store(
+                displayLines,
+                byteCount: byteCount,
+                for: key,
+                byteBudget: carryOverBudget
+            )
+        }
         return SubtitleTimelineDisplayLineCacheResult(
             displayLines: displayLines,
-            isHit: false
+            isHit: carried != nil
         )
     }
 
     func retainOnly(_ keys: Set<SubtitleTimelineDisplayLineCacheKey>) {
+        // One `textLayoutPass` batch is one resolve pass. Closing it here — not
+        // per lookup — is what keeps adoption to the single pass that follows a
+        // host swap even though the batch makes one lookup per visible block.
+        hasCompletedFirstResolvePass = true
         guard !cache.isEmpty else { return }
         var removedBytes = 0
         cache = cache.filter { key, entry in
@@ -1682,7 +1733,7 @@ struct SubtitleFrameTrackView: View, Equatable {
                     editorInterfaceSettings.palette.inactiveSegmentStroke
                 ).resolvedColor(with: traitCollection),
                 selectedStrokeColor: UIColor(
-                    editorInterfaceSettings.palette.accentPrimaryStroke
+                    editorInterfaceSettings.palette.selectedSubtitleSegmentStroke
                 ).resolvedColor(with: traitCollection),
                 textColor: UIColor(
                     editorInterfaceSettings.palette.primaryText.opacity(0.90)
@@ -3575,7 +3626,14 @@ struct SubtitleFrameTrackView: View, Equatable {
                             // stayed at the source frame range as an empty blue
                             // box. Keep only the state strokes the node lacks.
                             vectorSceneOwnsBaseArtwork:
-                                !swiftUIPageBuildsBaseArtwork
+                                !swiftUIPageBuildsBaseArtwork,
+                            // This pass is mounted above the interactive block
+                            // tiles, and the editing-session target's tile
+                            // covers the retained node with an opaque fill
+                            // while drawing no chrome of its own. It is
+                            // therefore the only surface that can still show
+                            // that segment's selection border in edit mode.
+                            drawsEditingSessionCoveredOutline: true
                         )
                         .frame(
                             width: blockLayout.block.segment.isGap ? blockLayout.width : blockLayout.visualWidth,

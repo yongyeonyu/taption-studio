@@ -100,7 +100,12 @@ extension ContentViewModelTests {
 
         #expect(try String(contentsOf: finalURL, encoding: .utf8) == "Original final")
         #expect(model.isSRTExportPresented)
-        #expect(model.statusMessage == AppUIStrings.projectSubtitleBackupFailedMessage)
+        #expect(
+            model.statusMessage.hasPrefix(
+                AppUIStrings.projectSubtitleBackupFailed("")
+            ),
+            "backup-failure fallback must surface the templated backup message, got \(model.statusMessage)"
+        )
         let failureEvent = try #require(
             recorder.events.first { $0.0 == "aiss_project_final_srt_save_failed" }
         )
@@ -820,6 +825,74 @@ extension ContentViewModelTests {
             Issue.record("Expected auto-create project_filename string")
         }
         #expect(model.isHomeScreen)
+    }
+
+    /// Owner (2026-08-04): are the five identical Home rows five auto-created
+    /// bundles? No. The auto-create ADOPTS the bundle it just minted
+    /// (`saveProjectAsFCPXML` repoints `loadedAISSProjectURL`), so the session's
+    /// next Home exit takes the `.saveExistingProject` branch and re-saves in
+    /// place. Two exit-session saves, one project on disk, one recent row.
+    @Test func homeExitAutoCreatedProjectIsAdoptedSoTheNextExitReSavesInPlace() async throws {
+        let recorder = AutomationEventRecorder()
+        let localProject = makeLocalProjectStore()
+        defer { try? FileManager.default.removeItem(at: localProject.directory.deletingLastPathComponent()) }
+        let suiteName = "HomeExitAdoption.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let recentStore = RecentProjectStore(defaults: defaults, storageKey: suiteName)
+        let model = ContentViewModel(
+            previewMode: false,
+            recentProjectStore: recentStore,
+            localProjectStore: localProject.store,
+            automationLogger: { event, fields in
+                recorder.append(event, fields: fields)
+            }
+        )
+        model.selectedPhotoLibraryVideoIdentifier = "photos-home-exit-adoption-fixture"
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 3,
+            currentFrame: 0,
+            totalFrames: 90,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080),
+            sourceName: "Home Exit Adoption.mov"
+        )
+        model.subtitles = [
+            SubtitleSegment(index: 1, start: 0, end: 1.2, text: "Adoption line")
+        ]
+        #expect(model.loadedAISSProjectURL == nil)
+        #expect(ContentViewModel.editorHomeExitSaveDecision(
+            isVideoLoaded: true,
+            hasSavedProject: model.loadedAISSProjectURL != nil
+        ) == .autoCreateProject)
+
+        // Exit #1: the exact save the Home exit runs.
+        let firstSaved = await model.saveCurrentProjectAsFCPXMLForSaveAction(reason: "exit_session")
+        #expect(firstSaved)
+        let adopted = try #require(model.loadedAISSProjectURL)
+        #expect(localProject.store.projectFiles().count == 1)
+        // The session now HAS a saved project, so the policy stops auto-creating.
+        #expect(ContentViewModel.editorHomeExitSaveDecision(
+            isVideoLoaded: true,
+            hasSavedProject: model.loadedAISSProjectURL != nil
+        ) == .saveExistingProject)
+
+        // Exit #2 of the same session: re-save in place, no second bundle.
+        let secondSaved = await model.saveCurrentProjectAsFCPXMLForSaveAction(reason: "exit_session")
+        #expect(secondSaved)
+        #expect(model.loadedAISSProjectURL?.standardizedFileURL == adopted.standardizedFileURL)
+        #expect(localProject.store.projectFiles().count == 1)
+        #expect(
+            localProject.store.projectFiles().first?.url.standardizedFileURL
+                == adopted.standardizedFileURL
+        )
+        // Two saves of one project are ONE recent row (owner: five identical
+        // Home rows were duplicate history for a single project).
+        let recents = recentStore.load()
+        #expect(recents.count == 1)
+        #expect(recents.first?.path == adopted.standardizedFileURL.path)
+        #expect(recorder.events.filter { $0.0 == "fcpxml_project_saved" }.count == 2)
     }
 
     @Test func homeExitWithSavedProjectResavesInPlaceWithoutAutoCreateEvent() async throws {

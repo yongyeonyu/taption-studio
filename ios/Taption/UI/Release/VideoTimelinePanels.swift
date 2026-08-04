@@ -632,6 +632,9 @@ struct SubtitleSegmentsPanelView: View {
                 preservesKeyboardOnTouch: context.isTimelineTextEditingOrPreservingKeyboard,
                 subtitleSplitDividerFrame: context.subtitleSplitDraft?.splitFrame,
                 subtitleSplitHandle: context.subtitleSplitDraft?.trackpadHandleState,
+                // Present only while the Home 최근 프로젝트 card is on screen;
+                // `nil` keeps every shipped trackpad contract in force.
+                homeRecentList: context.homeRecentTrackpadState,
                 touchPointEdgeInset: shouldHideLandscapeEditingBoundary
                     ? 0
                     : TimelineTrackpadDotPattern.edgeInset,
@@ -648,6 +651,8 @@ struct SubtitleSegmentsPanelView: View {
                 },
                 onSubtitleSplitDividerFrameChanged: callbacks.onSubtitleSplitDividerScrubToFrame,
                 onSubtitleSplitHandleCursorChanged: callbacks.onSubtitleSplitHandleCursorScrub,
+                onHomeRecentHighlightChanged: callbacks.onHomeRecentHighlightScrub,
+                onHomeRecentOpenHighlighted: callbacks.onHomeRecentOpenHighlighted,
                 onTrackpadSingleTap: {
                     callbacks.onTrackpadSingleTap()
                 },

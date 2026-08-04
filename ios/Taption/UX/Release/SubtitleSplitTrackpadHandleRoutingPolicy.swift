@@ -10,7 +10,12 @@ import Foundation
 /// being left implicit.
 nonisolated enum TouchWidgetTrackpadInputKind: Equatable, Sendable {
     case drag
+    /// One-finger single tap.
     case tap
+    /// One-finger double tap. Spelled separately from `tap` because the Home
+    /// recent-list gate claims it (open the highlighted project) while the
+    /// split-dialog gate must keep leaving it to the shipped contract.
+    case doubleTap
     case twoFinger
 }
 

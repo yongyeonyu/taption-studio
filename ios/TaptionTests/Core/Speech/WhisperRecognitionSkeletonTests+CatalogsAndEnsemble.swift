@@ -69,7 +69,9 @@ extension WhisperRecognitionSkeletonTests {
         let candidate = WhisperRecognitionSTT2Candidate.fixed
 
         #expect(!state.usesSTT2Candidate)
-        #expect(state.compactEnsembleStatusText == "STT1 off · STT2 off · VAD on")
+        // Owner 2026-08-04 item 5: the launch default already owns STT1, so the
+        // status window mirrors that instead of reading `off`.
+        #expect(state.compactEnsembleStatusText == "STT1 on · STT2 off · VAD on")
         #expect(candidate.sourceModelID == "openai/whisper-large-v3-turbo")
         #expect(candidate.sourceModelCardURL == "https://huggingface.co/openai/whisper-large-v3-turbo")
         #expect(candidate.sourceLicense == "mit")

@@ -1457,10 +1457,8 @@ extension EditorCanvasView {
                     onUpdateModelID: onUpdateWhisperRecognitionModelID,
                     onDeleteModelID: onDeleteWhisperRecognitionModelID,
                     onToggleSTT2FullComparison: onToggleWhisperRecognitionSTT2FullComparison,
-                    canAlignCutsAndGaps: isVideoLoaded
-                        && timelineSubtitles.contains(where: { !$0.isGap })
-                        && !whisperRecognitionMenuState.isRecognitionRunning,
-                    onAlignCutsAndGaps: onAlignSubtitleCutsAndGaps,
+                    alignsCutsAndGapsOnStart: autoCaptionAlignsCutsAndGapsOnStart,
+                    onSetAlignCutsAndGapsOnStart: onSetAutoCaptionAlignsCutsAndGapsOnStart,
                     onStartRecognition: {
                         onStartWhisperRecognition()
                         isWhisperRecognitionPopupPresented = false

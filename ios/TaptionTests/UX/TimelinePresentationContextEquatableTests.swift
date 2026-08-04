@@ -84,6 +84,7 @@ struct TimelinePresentationContextEquatableTests {
             selectedNLEClipID: nil,
             isPlayheadSnapped: false,
             forceTrackpadPlayheadMovementMode: false,
+            homeRecentTrackpadState: nil,
             isVoiceInputPanelVisible: false,
             isVoiceInputBoundaryPanelVisible: false,
             voiceInputBoundaryDraft: VoiceInputBoundaryDraftState(

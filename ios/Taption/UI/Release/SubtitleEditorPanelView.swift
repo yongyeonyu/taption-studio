@@ -584,6 +584,20 @@ struct SubtitleEditorPanelView: View {
                                                 promotionState:
                                                     scrubTranscriptPromotionState,
                                                 scrollDriver: scrollDriver,
+                                                // Owner 2026-08-05 defect #5:
+                                                // the surface that paints the
+                                                // silence "+" answers for it,
+                                                // through the same canonical
+                                                // document path the shipping
+                                                // row's button uses.
+                                                onGapAddTapped: { segmentID in
+                                                    guard let segment = displayedSubtitles
+                                                        .first(where: { $0.id == segmentID }),
+                                                          segment.isGap else {
+                                                        return
+                                                    }
+                                                    onAddSubtitleFromSilenceSegment(segment)
+                                                },
                                                 rowPresentation: { segment in
                                                     scrubTranscriptRowPresentation(
                                                         for: segment,
@@ -604,7 +618,17 @@ struct SubtitleEditorPanelView: View {
                                                     .scrollbarClearanceFromRows
                                             )
                                             .frame(maxWidth: .infinity, maxHeight: .infinity)
-                                            .allowsHitTesting(false)
+                                            // Owner 2026-08-05 defect #5: the
+                                            // host's own `hitTest` returns nil
+                                            // for every point except the
+                                            // silence "+" it painted, so the
+                                            // shipping list keeps every other
+                                            // touch. A blanket hit-testing
+                                            // opt-out here would take the
+                                            // glyph's touch away again and
+                                            // leave the visible control dead
+                                            // whenever the row underneath is
+                                            // not editable.
                                             // 661: the promoted surface is
                                             // visual-only. Hiding the SwiftUI
                                             // hosting wrapper keeps the whole

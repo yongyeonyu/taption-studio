@@ -66,6 +66,61 @@ struct TaptionStudioSoftVisualSystemTests {
         ))
     }
 
+    /// Owner defect (build 34): "손상된 자막 복구 팝업 스타일이 혼자 다르네.
+    /// 통일" — the project-open damage repair OFFER was the last popup drawn by
+    /// a system `.alert`, so it was the only one that could not take the shared
+    /// card chrome, the shared type scale or the selected theme.
+    ///
+    /// The alert route is pinned closed and the replacement is pinned to the
+    /// palette: a re-introduced `.alert` or any raw color literal inside the
+    /// popup fails here, on all 15 themes at once, because nothing in the view
+    /// is allowed to name a color the palette does not own.
+    @Test func damagedSubtitleRecoveryPopupUsesTheSharedPopupFamily() throws {
+        let popupSource = try source("Taption/UI/Common/SharedEditorPopupViews.swift")
+        let popup = try #require(
+            slice(of: "SubtitleDamageRepairPopupView", in: popupSource),
+            "SubtitleDamageRepairPopupView moved — this pin is now blind."
+        )
+
+        // One shared container: same card, border, corner and shadow as the
+        // Learning popup and the merge/split popups.
+        #expect(popup.contains(
+            ".taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)"
+        ))
+        // Every visible role resolves through the palette.
+        #expect(popup.contains("editorInterfaceSettings.palette.chromeInk(1)"))
+        #expect(popup.contains("editorInterfaceSettings.palette.chromeInk(0.68)"))
+        #expect(popup.contains("editorInterfaceSettings.palette.chromeInk(0.88)"))
+        #expect(popup.contains("editorInterfaceSettings.palette.chromeOutline(0.22)"))
+        #expect(popup.contains("editorInterfaceSettings.palette.accentPrimaryStrongFill"))
+        #expect(popup.contains("editorInterfaceSettings.palette.accentOnPrimary"))
+        // Shared type scale and touch target, no per-view literals.
+        #expect(popup.contains("TaptionTypographyMetrics.screenTitleFontSize"))
+        #expect(popup.contains("TaptionTypographyMetrics.metadataFontSize"))
+        #expect(popup.contains("TaptionTypographyMetrics.buttonFontSize"))
+        #expect(popup.contains("TaptionControlMetrics.minimumTouchTargetHeight"))
+        #expect(popup.contains("TaptionDesignMetrics.controlCornerRadius"))
+        // No raw color literal may re-enter: that is exactly how the black
+        // scrollbar survived six light themes.
+        for literal in ["Color.black", "Color.white", "Color.gray", "Color(red:", "UIColor("] {
+            #expect(
+                !popup.contains(literal),
+                "SubtitleDamageRepairPopupView hardcodes \(literal) instead of asking the palette"
+            )
+        }
+
+        // The presentation side: centered scrim + shared card, and the system
+        // alert route stays gone.
+        let contentView = try source("Taption/ContentView.swift")
+        #expect(contentView.contains("SubtitleDamageRepairPopupView("))
+        #expect(contentView.contains("model.editorInterfaceSettings.palette.overlayScrim"))
+        #expect(!contentView.contains("isPresented: subtitleDamageRepairPromptBinding"))
+        #expect(!contentView.contains("AppUIStrings.subtitleDamageRepairTitle"))
+        // Style-only: both decisions still carry the presented prompt value.
+        #expect(contentView.contains("model.confirmSubtitleDamageRepair(prompt)"))
+        #expect(contentView.contains("model.declineSubtitleDamageRepair(prompt)"))
+    }
+
     @Test func normalSubtitleSelectionUsesTheThreePointLeadingAccent() throws {
         #expect(
             SubtitleEditorPanelLayoutMetrics.selectionLeadingAccentWidth == 3
@@ -291,6 +346,17 @@ struct TaptionStudioSoftVisualSystemTests {
         .deletingLastPathComponent()
         .deletingLastPathComponent()
         .deletingLastPathComponent()
+
+    /// The declaration body of one `struct`, so a per-view assertion cannot
+    /// false-pass on a neighbour that happens to live in the same file.
+    private func slice(of typeName: String, in fileSource: String) -> String? {
+        guard let start = fileSource.range(of: "struct \(typeName): View {") else {
+            return nil
+        }
+        let rest = fileSource[start.upperBound...]
+        guard let next = rest.range(of: "\nstruct ") else { return String(rest) }
+        return String(rest[rest.startIndex..<next.lowerBound])
+    }
 
     private func source(_ path: String) throws -> String {
         try String(

@@ -480,6 +480,30 @@ enum WhisperRecognitionMenuPresentation {
         return state.installedModelIDs.contains(modelID)
     }
 
+    /// Owner 2026-08-04 item 1: a model that is not downloaded exposes only its
+    /// Download action — its selection checkbox is disabled and dimmed, so an
+    /// undownloaded model can never be put into the STT1/STT2 lanes from the
+    /// panel. A model that already holds a lane stays tappable, otherwise a
+    /// restored or deleted-while-selected pick would be impossible to release.
+    static func isModelSelectionEnabled(
+        _ modelID: WhisperRecognitionModelID,
+        state: WhisperRecognitionMenuState,
+        appleSpeechStatus: AppleSpeechTranscriberModelAvailabilityStatus =
+            AppleSpeechTranscriberModelAvailability.currentStatus
+    ) -> Bool {
+        guard isModelSelectable(modelID, appleSpeechStatus: appleSpeechStatus) else {
+            return false
+        }
+        if state.slot(for: modelID) != nil { return true }
+        return isModelReady(modelID, state: state, appleSpeechStatus: appleSpeechStatus)
+    }
+
+    /// Owner 2026-08-04 item 2: the download/cancel/delete labels in a model row
+    /// sit one point under the shared metadata token. Declared here, and used
+    /// only by that row, so no unrelated metadata label shrinks with it.
+    static let modelRowActionLabelFontSize: CGFloat =
+        TaptionTypographyMetrics.metadataFontSize - 1
+
     static func canDownloadModel(_ modelID: WhisperRecognitionModelID) -> Bool {
         WhisperRecognitionModelCatalog.runtimeDownloadIsSupported(for: modelID)
     }

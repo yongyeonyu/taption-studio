@@ -48,8 +48,15 @@ struct TransportEraserAndPencilPlacementSourceTests {
         #expect(rowBody.contains("size ?? (compact ? 30 : 32)"))
         #expect(pencilBlock.contains("iconScale: 0.66"))
         #expect(pencilBlock.contains("showsAccent: isEditModeActive"))
-        #expect(pencilBlock.contains("accentColor: editorInterfaceSettings.palette.accentPrimary"))
-        #expect(pencilBlock.contains("inactiveIconColor: .white"))
+        // Owner 2026-08-04: the mode is signalled by the pencil's OWN ink —
+        // the palette's two-least-used-colors pair, not the shared accent and
+        // not a white literal. Behavior above is unchanged.
+        #expect(pencilBlock.contains("accentColor: editorInterfaceSettings.palette.pencilEditInk"))
+        #expect(pencilBlock.contains(
+            "inactiveIconColor: editorInterfaceSettings.palette.pencilNormalInk"
+        ))
+        #expect(!pencilBlock.contains("inactiveIconColor: .white"))
+        #expect(!pencilBlock.contains("accentColor: editorInterfaceSettings.palette.accentPrimary"))
 
         let tabTimingBlock = try sourceSlice(
             rowBody,

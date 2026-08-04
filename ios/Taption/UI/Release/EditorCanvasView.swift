@@ -106,7 +106,10 @@ struct EditorCanvasView: View {
     var onDeleteWhisperRecognitionModelID: ((WhisperRecognitionModelID) -> Void)?
     let onToggleWhisperRecognitionSTT2FullComparison: (Bool) -> Void
     let onPrewarmWhisperRecognitionModel: () -> Void
-    let onAlignSubtitleCutsAndGaps: () -> Void
+    /// Owner 2026-08-04 item 4: the Auto Caption 컷·공백 정렬 switch. Persisted,
+    /// and consumed by the recognition start path — not a one-shot command.
+    let autoCaptionAlignsCutsAndGapsOnStart: Bool
+    let onSetAutoCaptionAlignsCutsAndGapsOnStart: (Bool) -> Void
     let onStartWhisperRecognition: () -> Void
     let onStopWhisperRecognition: () -> Void
     let onStartWaveformVADDetection: () -> Void
@@ -390,6 +393,11 @@ struct EditorCanvasView: View {
     @State private var handledBetaDeviceTestEditModeProbeRequestID: UUID?
     @State private var handledBetaDeviceTestVideoInfoProbeRequestID: UUID?
     @State var isPlayheadMovementVisualActive = false
+    /// Owner (screenshot): which Home 최근 프로젝트 row carries the gold
+    /// highlight. Starts on the most recent row — the shipped appearance — and
+    /// only the touch widget's vertical drag moves it, so a project open or a
+    /// hidden card leaves it back at the top.
+    @State var homeRecentHighlightIndex = 0
     @State var isPlayheadSliceDragActive = false
     @State var trackpadSliceVisualOffsetY: CGFloat = 0
     @State var trackpadSliceGestureActions: [PlayheadSliceGestureAction] = []
@@ -994,9 +1002,10 @@ struct EditorCanvasView: View {
             // other popup — applied before the popup overlays so later
             // overlays stack on top.
             .overlay(alignment: .topLeading) {
-                if isHomeScreen && !recentProjects.isEmpty {
+                if isHomeRecentProjectListVisible {
                     HomeRecentProjectsView(
                         entries: recentProjects,
+                        highlightedIndex: homeRecentTrackpadState?.highlightedIndex ?? 0,
                         onOpenProject: onOpenRecentProject
                     )
                     .padding(
@@ -1220,6 +1229,14 @@ struct EditorCanvasView: View {
         }
         .onChange(of: isVideoLoaded) { _, _ in
             requestForcedVideoDependentPopupsIfNeeded()
+        }
+        // Owner (screenshot): the moment a project opens or the Home card
+        // hides, the touch widget returns to its shipped contracts and the
+        // highlight returns to the shipped default row.
+        .onChange(of: isHomeRecentProjectListVisible) { _, isVisible in
+            if !isVisible {
+                homeRecentHighlightIndex = 0
+            }
         }
         .onChange(of: textInputNavigationController.isKeyboardRetentionActive) { oldValue, newValue in
             if oldValue && !newValue {

@@ -27,12 +27,22 @@ nonisolated enum ProjectBrowserCardMetrics {
 struct HomeRecentProjectsView: View {
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     let entries: [RecentProjectEntry]
+    /// Which rendered row carries the gold highlight. Defaults to the most
+    /// recent row, which is exactly the shipped appearance; the touch widget
+    /// moves it on the Home state (`HomeRecentProjectTrackpadRoutingPolicy`).
+    var highlightedIndex: Int = 0
     let onOpenProject: (RecentProjectEntry) -> Void
 
     @Environment(\.appUILocalization) private var appUILocalization
 
     var body: some View {
-        let visibleEntries = Array(entries.prefix(5).enumerated())
+        // The rendered window IS the reachable highlight range, so the
+        // highlighted row is always on screen without this card scrolling.
+        let visibleEntries = Array(
+            entries
+                .prefix(HomeRecentProjectTrackpadRoutingPolicy.visibleEntryLimit)
+                .enumerated()
+        )
 
         VStack(alignment: .leading, spacing: TaptionDesignMetrics.compactSpacing) {
             Text(appUILocalization.text(AppUIStrings.recentProjectsTitle))
@@ -47,7 +57,7 @@ struct HomeRecentProjectsView: View {
                 ForEach(visibleEntries, id: \.element.id) { index, entry in
                     HomeRecentProjectRow(
                         entry: entry,
-                        isMostRecent: index == 0,
+                        isHighlighted: index == highlightedIndex,
                         onOpenProject: onOpenProject
                     )
                     .accessibilityIdentifier("button.recent_project.\(index)")
@@ -96,7 +106,9 @@ nonisolated enum HomeRecentProjectRowMetrics {
 
 private struct HomeRecentProjectRow: View {
     let entry: RecentProjectEntry
-    let isMostRecent: Bool
+    /// The gold-bordered selected row. Shipped default is the most recent row;
+    /// the touch widget can move it on the Home state.
+    let isHighlighted: Bool
     let onOpenProject: (RecentProjectEntry) -> Void
 
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
@@ -157,7 +169,7 @@ private struct HomeRecentProjectRow: View {
             .padding(.horizontal, TaptionDesignMetrics.standardSpacing)
             .frame(height: HomeRecentProjectRowMetrics.height)
             .background(
-                isMostRecent
+                isHighlighted
                     ? palette.selectedControlFill
                     : palette.cardBackground
             )
@@ -173,7 +185,7 @@ private struct HomeRecentProjectRow: View {
                     style: .continuous
                 )
                     .stroke(
-                        isMostRecent
+                        isHighlighted
                             ? palette.accentPrimary.opacity(0.58)
                             : palette.cardBorder,
                         lineWidth: 1
@@ -188,7 +200,7 @@ private struct HomeRecentProjectRow: View {
         .buttonStyle(
             ProjectCardPressedFeedbackButtonStyle(
                 cornerRadius: HomeRecentProjectRowMetrics.cornerRadius,
-                tint: palette.accentPrimary.opacity(isMostRecent ? 0.95 : 0.72),
+                tint: palette.accentPrimary.opacity(isHighlighted ? 0.95 : 0.72),
                 onPressStarted: {
                     projectOpenRowTouchDownHandler(entry, "home_recent")
                 }

@@ -57,7 +57,12 @@ struct RecentProjectStoreTests {
         #expect(entry.folderDisplayName == directory.lastPathComponent)
     }
 
-    @Test func recordProjectKeepsChronologicalHistoryForSameProjectFile() throws {
+    /// Owner (2026-08-04): Home showed FIVE 최근 프로젝트 rows with the same
+    /// name and the same save time. Repeated opens/saves of ONE project each
+    /// minted a fresh history id, and nothing collapsed them, so a single
+    /// project filled every slot. One project is one row; the surviving row is
+    /// the most recent record.
+    @Test func recordProjectCollapsesRepeatedRecordsOfTheSameProjectFile() throws {
         let suiteName = "RecentProjectStoreTests.\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suiteName))
         defer { defaults.removePersistentDomain(forName: suiteName) }
@@ -68,19 +73,112 @@ struct RecentProjectStoreTests {
         let projectURL = directory.appending(path: "Repeat History.aissproj")
         try "{}".write(to: projectURL, atomically: true, encoding: .utf8)
 
-        _ = store.recordProject(url: projectURL, now: Date(timeIntervalSince1970: 1))
-        let entries = store.recordProject(url: projectURL, now: Date(timeIntervalSince1970: 2))
+        // The owner's session: open, save, open, save ... one project.
+        for second in 1...5 {
+            _ = store.recordProject(
+                url: projectURL,
+                now: Date(timeIntervalSince1970: TimeInterval(second))
+            )
+        }
+        let entries = store.load()
 
-        #expect(entries.count == 2)
-        #expect(entries.map(\.path) == [
-            projectURL.standardizedFileURL.path,
-            projectURL.standardizedFileURL.path
-        ])
-        #expect(Set(entries.map(\.id)).count == 2)
-        #expect(entries.map(\.lastOpenedAt) == [
-            Date(timeIntervalSince1970: 2),
-            Date(timeIntervalSince1970: 1)
-        ])
+        #expect(entries.count == 1)
+        #expect(entries.first?.path == projectURL.standardizedFileURL.path)
+        #expect(entries.first?.lastOpenedAt == Date(timeIntervalSince1970: 5))
+        // A re-record still mints a new id (the Home row's metadata cache key
+        // must change so a re-save refreshes the poster/timestamp).
+        #expect(entries.first?.id.hasSuffix("|opened:5000000") == true)
+    }
+
+    /// Already-persisted duplicates must disappear on the next read, not age
+    /// out one slot at a time — the owner's device stored ten rows for one
+    /// project, and the Home card renders the first five of them.
+    @Test func loadCollapsesAlreadyPersistedDuplicateHistoryRows() throws {
+        let suiteName = "RecentProjectStoreTests.\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suiteName))
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let path = "/taption-test-root/project/One Project/One Project.fcpxml"
+        let stored = (1...10).map { index in
+            RecentProjectEntry(
+                id: "\(path)|opened:\(index)",
+                displayName: "One Project",
+                path: path,
+                bookmarkData: nil,
+                lastOpenedAt: Date(timeIntervalSince1970: TimeInterval(index)),
+                sourceKind: .fcpxmlProject
+            )
+        }
+        defaults.set(
+            try JSONEncoder().encode(stored),
+            forKey: RecentProjectStore.defaultStorageKey
+        )
+
+        let entries = RecentProjectStore(defaults: defaults).load()
+
+        #expect(entries.count == 1)
+        #expect(entries.first?.id == "\(path)|opened:10")
+        // The Home card shows `entries.prefix(5)`; one project can no longer
+        // occupy five identical rows.
+        #expect(entries.prefix(5).count == 1)
+    }
+
+    /// A media session and a project bundle are different rows even when their
+    /// stored paths collide, and two Photos videos sharing one subtitle file
+    /// stay two sessions.
+    @Test func collapseKeepsDistinctIdentitiesApart() {
+        let path = "/taption-test-root/Documents/clip.srt"
+        let session = RecentProjectEntry(
+            id: "a",
+            displayName: "clip",
+            path: path,
+            bookmarkData: nil,
+            lastOpenedAt: Date(timeIntervalSince1970: 1),
+            sourceKind: .mediaSession,
+            subtitlePath: path,
+            photoLibraryVideoIdentifier: "photos-A"
+        )
+        let otherPhotoSession = RecentProjectEntry(
+            id: "b",
+            displayName: "clip",
+            path: path,
+            bookmarkData: nil,
+            lastOpenedAt: Date(timeIntervalSince1970: 2),
+            sourceKind: .mediaSession,
+            subtitlePath: path,
+            photoLibraryVideoIdentifier: "photos-B"
+        )
+        let project = RecentProjectEntry(
+            id: "c",
+            displayName: "clip",
+            path: path,
+            bookmarkData: nil,
+            lastOpenedAt: Date(timeIntervalSince1970: 3),
+            sourceKind: .fcpxmlProject
+        )
+
+        #expect(
+            RecentProjectStore.entryIdentity(for: session)
+                != RecentProjectStore.entryIdentity(for: otherPhotoSession)
+        )
+        #expect(
+            RecentProjectStore.entryIdentity(for: session)
+                != RecentProjectStore.entryIdentity(for: project)
+        )
+        #expect(
+            RecentProjectStore.entryIdentity(for: session)
+                == RecentProjectStore.entryIdentity(
+                    for: RecentProjectEntry(
+                        id: "d",
+                        displayName: "clip",
+                        path: path,
+                        bookmarkData: nil,
+                        lastOpenedAt: Date(timeIntervalSince1970: 9),
+                        sourceKind: .mediaSession,
+                        subtitlePath: path,
+                        photoLibraryVideoIdentifier: "photos-A"
+                    )
+                )
+        )
     }
 
     @Test func mergeManagedProjectsAddsProjectFolderFilesAndPreservesExistingRecency() throws {

@@ -332,13 +332,51 @@ struct RecentProjectStore {
         defaults.set(data, forKey: storageKey)
     }
 
+    /// Newest first, ONE row per durable project identity, then capped.
+    ///
+    /// Owner (2026-08-04, screenshot): Home showed five 최근 프로젝트 rows with
+    /// the same name and the same save time. Every open and every save calls
+    /// `recordProject` / `recordMediaSession`, and each call minted a fresh
+    /// history id (`historyID` embeds the timestamp) for the SAME project path.
+    /// Nothing collapsed them, so one project silently filled all ten slots —
+    /// the device log for that session shows 30 `fcpxml_project_saved` rows for
+    /// a single `.fcpxml` and `recent_count` saturated at 10. The rows looked
+    /// identical because `HomeRecentProjectMetadataResolver` reads the PROJECT
+    /// FILE's modification date, so every duplicate reported the last save.
+    ///
+    /// Collapsing here (rather than only in `recordProject`) is deliberate:
+    /// `normalized` runs on both `save` and `load`, so already-persisted
+    /// duplicates disappear on the next read instead of aging out one slot at
+    /// a time. The surviving row is the most recent one, which carries the
+    /// freshest bookmark and autosave context.
     private func normalized(_ entries: [RecentProjectEntry]) -> [RecentProjectEntry] {
+        var seenIdentities = Set<String>()
         return entries
             .sorted { lhs, rhs in
-                lhs.lastOpenedAt > rhs.lastOpenedAt
+                // Deterministic tiebreak: two rows recorded in the same
+                // microsecond must not order differently between runs.
+                if lhs.lastOpenedAt == rhs.lastOpenedAt {
+                    return lhs.id < rhs.id
+                }
+                return lhs.lastOpenedAt > rhs.lastOpenedAt
             }
+            .filter { seenIdentities.insert(Self.entryIdentity(for: $0)).inserted }
             .prefix(limit)
             .map { $0 }
+    }
+
+    /// What makes two recent rows the SAME project to the user. A media session
+    /// keeps its subtitle/video/photo identity (two Photos videos sharing one
+    /// subtitle file are different sessions); everything else is the project
+    /// file itself. The source kind is part of the key because the two rows
+    /// open through different routes.
+    static func entryIdentity(for entry: RecentProjectEntry) -> String {
+        switch entry.sourceKind {
+        case .mediaSession:
+            return "\(entry.sourceKind.rawValue)|\(mediaSessionIdentity(for: entry))"
+        case .aissProject, .fcpxmlProject:
+            return "\(entry.sourceKind.rawValue)|\(entry.path)"
+        }
     }
 
     private func makeBookmarkData(for url: URL) -> Data? {
