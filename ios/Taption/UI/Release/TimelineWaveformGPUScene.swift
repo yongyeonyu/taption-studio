@@ -373,6 +373,28 @@ nonisolated enum TimelineWaveformGPUSceneRenderExitReason: Int, CaseIterable,
         case .encoderUnavailable: return "encoder_unavailable"
         }
     }
+
+    /// Whether this exit leaves a replay owing, i.e. the newest packet is
+    /// already scheduled to be rendered again from a GPU completion, a drawable
+    /// acquisition or a presentation acknowledgement.
+    ///
+    /// IMPORTANT!! The interaction fallback hides `metalLayer` and hands the
+    /// visible waveform to the resident Canvas until a NEW drawable is
+    /// acknowledged. Every exit below that is NOT replayable therefore strands
+    /// that hidden layer: nothing else will present, so the hand-off never
+    /// completes. Build 30 field records show exactly that, with fallbacks that
+    /// outlive their gesture by seconds — 7379.1 ms at 05:20:46.599Z and
+    /// 3523.8 ms at 05:21:25.315Z, both far longer than any drag.
+    var replaysLatestPresentation: Bool {
+        switch self {
+        case .drawableAcquisitionPending,
+             .inFlightBackpressure,
+             .presentedDrawableBackpressure:
+            return true
+        default:
+            return false
+        }
+    }
 }
 
 /// Lossless log identity for the 64-bit waveform fingerprint.
@@ -1525,15 +1547,16 @@ final class TimelineWaveformGPUSceneUIView: UIView,
         }
     }
 
-    private func renderLastPresentation() {
-        guard let lastScene, let lastPacket else { return }
+    @discardableResult
+    private func renderLastPresentation()
+        -> TimelineWaveformGPUSceneRenderExitReason? {
+        guard let lastScene, let lastPacket else { return nil }
         if isPinchActive {
             if let latestPinchPresentation {
-                render(
+                return render(
                     scene: latestPinchPresentation.scene,
                     packet: latestPinchPresentation.packet
                 )
-                return
             }
             applyTimelinePinchGeometry(
                 scaleX: activeScaleX,
@@ -1541,9 +1564,9 @@ final class TimelineWaveformGPUSceneUIView: UIView,
                     ? activeProjectFrame
                     : lastPacket.projectFrame
             )
-        } else {
-            present(scene: lastScene, packet: lastPacket)
+            return nil
         }
+        return present(scene: lastScene, packet: lastPacket)
     }
 
     /// A drawable acquisition completes off the input callback.  During a
@@ -1565,10 +1588,11 @@ final class TimelineWaveformGPUSceneUIView: UIView,
     /// so the final packet can arrive before `touchesEnded` clears the gate.
     /// `armInteractionFallbackExitCheck()` waits for that exact lifecycle edge
     /// and replays `lastPacket`; no release publish or guessed delay is needed.
+    @discardableResult
     private func present(
         scene: TimelineSceneSnapshot,
         packet: TimelinePresentationPacket
-    ) {
+    ) -> TimelineWaveformGPUSceneRenderExitReason? {
         let presentsRetainedCanvas =
             TimelineWaveformInteractionFallbackPolicy
                 .presentsRetainedCanvas(
@@ -1581,13 +1605,13 @@ final class TimelineWaveformGPUSceneUIView: UIView,
                 )
         if presentsRetainedCanvas {
             beginInteractionFallback(packet: packet)
-            return
+            return nil
         }
         if isInteractionFallbackActive {
             pendingInteractionFallbackExitGeneration = packet.generation
             pendingInteractionFallbackExitProjectFrame = packet.projectFrame
         }
-        render(scene: scene, packet: packet)
+        return render(scene: scene, packet: packet)
     }
 
     private func beginInteractionFallback(
@@ -1620,8 +1644,51 @@ final class TimelineWaveformGPUSceneUIView: UIView,
                 .waitUntilInteractionEnds()
             guard !Task.isCancelled, let self else { return }
             self.interactionFallbackExitTask = nil
-            self.renderLastPresentation()
+            let exitReason = self.renderLastPresentation()
+            self.restoreMetalIfInteractionFallbackIsStranded(
+                exitReason: exitReason
+            )
         }
+    }
+
+    /// Fail-closed end of the hand-off.
+    ///
+    /// The gesture is over and this exit will not be replayed, so no drawable
+    /// acknowledgement is coming and `finishInteractionFallbackIfPossible` can
+    /// never run. The hidden `metalLayer` still holds the last complete
+    /// waveform frame, so restoring it is strictly better than leaving the lane
+    /// with no GPU pixels at all for an unbounded time. This is the exact
+    /// gesture-end edge, not a timer or a later unrelated event.
+    private func restoreMetalIfInteractionFallbackIsStranded(
+        exitReason: TimelineWaveformGPUSceneRenderExitReason?
+    ) {
+        guard isInteractionFallbackActive,
+              let exitReason,
+              !exitReason.replaysLatestPresentation,
+              !BackgroundAnalysisInteractionGate.shared.isInteractionActive,
+              !isPinchActive else {
+            return
+        }
+        pendingInteractionFallbackExitGeneration = nil
+        pendingInteractionFallbackExitProjectFrame = nil
+        isInteractionFallbackActive = false
+        let now = CACurrentMediaTime()
+        let fallbackDurationMilliseconds =
+            interactionFallbackBeganAt.map { (now - $0) * 1_000 } ?? 0
+        interactionFallbackBeganAt = nil
+        setMetalLayerHidden(false)
+        metalLayerVisibleSince = now
+        AutomationLogger.shared.log(
+            "timeline_gpu_waveform_interaction_fallback",
+            fields: [
+                "exit_reason": .string(exitReason.logName),
+                "fallback_duration_ms": .double(
+                    fallbackDurationMilliseconds
+                ),
+                "project_frame": .int(lastPacket?.projectFrame ?? 0),
+                "status": .string("metal_restored_after_stranded_exit")
+            ]
+        )
     }
 
     private func finishInteractionFallbackIfPossible(
@@ -1694,12 +1761,13 @@ final class TimelineWaveformGPUSceneUIView: UIView,
         CATransaction.commit()
     }
 
+    @discardableResult
     private func render(
         scene: TimelineSceneSnapshot,
         packet: TimelinePresentationPacket,
         acquiredDrawable initialAcquiredDrawable:
             TimelineWaveformGPUSceneDrawableAcquirer.Result? = nil
-    ) {
+    ) -> TimelineWaveformGPUSceneRenderExitReason? {
         let renderBeganAt = CACurrentMediaTime()
         _ = telemetry.beginRender()
         var acquiredDrawable = initialAcquiredDrawable
@@ -1713,25 +1781,25 @@ final class TimelineWaveformGPUSceneUIView: UIView,
         }
         guard let configuration else {
             telemetry.recordExit(.notConfigured)
-            return
+            return .notConfigured
         }
         guard let commandQueue,
               let waveformPipeline,
               let speechPipeline else {
             telemetry.recordExit(.pipelineUnavailable)
-            return
+            return .pipelineUnavailable
         }
         guard preparedWaveformRevision == configuration.waveformRevision else {
             telemetry.recordExit(.waveformNotResident)
-            return
+            return .waveformNotResident
         }
         guard !residentLevels.isEmpty else {
             telemetry.recordExit(.residentLevelsEmpty)
-            return
+            return .residentLevelsEmpty
         }
         guard bounds.width > 0, bounds.height > 0 else {
             telemetry.recordExit(.zeroBounds)
-            return
+            return .zeroBounds
         }
         guard let residentWaveformCache,
               let drawPlan = TimelineWaveformGPUScenePlan.drawPlan(
@@ -1742,11 +1810,11 @@ final class TimelineWaveformGPUSceneUIView: UIView,
             displayScale: configuration.displayScale
         ) else {
             telemetry.recordExit(.drawPlanUnavailable)
-            return
+            return .drawPlanUnavailable
         }
         guard residentLevels.indices.contains(drawPlan.levelIndex) else {
             telemetry.recordExit(.residentLevelOutOfRange)
-            return
+            return .residentLevelOutOfRange
         }
         let drawableSize: CGSize
         if let texture = acquiredDrawable?.drawable?.texture {
@@ -1771,7 +1839,18 @@ final class TimelineWaveformGPUSceneUIView: UIView,
             // Identical pixels: layout, configuration and resident-buffer
             // callbacks re-enter this path many times per input frame.
             telemetry.recordExit(.duplicateSubmission)
-            return
+            // IMPORTANT!! `metalLayer` ALREADY holds exactly these pixels, so
+            // an active interaction fallback has nothing left to wait for.
+            // Without this, every gesture that ends on the packet it started
+            // from (a tap, a micro-drag, a segment drag that lands back on the
+            // same project frame) leaves the layer hidden with no drawable
+            // acknowledgement ever coming, and the waveform lane stays blank
+            // until some later input happens to differ.
+            finishInteractionFallbackIfPossible(
+                presentedGeneration: packet.generation,
+                presentedProjectFrame: packet.projectFrame
+            )
+            return .duplicateSubmission
         }
         if acquiredDrawable == nil, isDrawableAcquisitionPending {
             // Exactly one render-thread acquisition is allowed at a time. Its
@@ -1779,7 +1858,7 @@ final class TimelineWaveformGPUSceneUIView: UIView,
             // intervening input is coalesced without blocking or publishing a
             // stale packet.
             telemetry.recordExit(.drawableAcquisitionPending)
-            return
+            return .drawableAcquisitionPending
         }
         if acquiredDrawable == nil,
            let denial = telemetry.submissionDenialReason() {
@@ -1794,10 +1873,11 @@ final class TimelineWaveformGPUSceneUIView: UIView,
             switch denial {
             case .inFlightBackpressure:
                 telemetry.recordExit(.inFlightBackpressure)
+                return .inFlightBackpressure
             default:
                 telemetry.recordExit(.presentedDrawableBackpressure)
+                return .presentedDrawableBackpressure
             }
-            return
         }
         guard acquiredDrawable != nil else {
             isDrawableAcquisitionPending = true
@@ -1828,17 +1908,18 @@ final class TimelineWaveformGPUSceneUIView: UIView,
                     acquiredDrawable: result
                 )
             }
-            return
+            // A replay is owed from the acquisition completion above.
+            return .drawableAcquisitionPending
         }
         guard let commandBuffer = commandQueue.makeCommandBuffer() else {
             telemetry.recordExit(.commandBufferUnavailable)
-            return
+            return .commandBufferUnavailable
         }
         let drawableWaitMilliseconds =
             acquiredDrawable?.waitMilliseconds ?? 0
         guard let drawable = acquiredDrawable?.drawable else {
             telemetry.recordExit(.drawableUnavailable)
-            return
+            return .drawableUnavailable
         }
         // Ownership moves into the command-buffer presentation path. The
         // deferred discard above now applies only to early exits.
@@ -1860,7 +1941,7 @@ final class TimelineWaveformGPUSceneUIView: UIView,
             commandBuffer.commit()
             telemetry.recordDrawableDiscarded()
             telemetry.recordExit(.encoderUnavailable)
-            return
+            return .encoderUnavailable
         }
         encoder.label = "Timeline waveform persistent scene"
 
@@ -2136,6 +2217,7 @@ final class TimelineWaveformGPUSceneUIView: UIView,
             inFlightFrameCount: inFlightFrameCount,
             drawableSize: drawableSize
         )
+        return nil
     }
 
     /// Main-actor tail of the atomic legacy -> GPU (and GPU -> GPU) swap.

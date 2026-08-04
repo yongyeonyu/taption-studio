@@ -62,6 +62,8 @@ enum AppUIStrings {
     static let subtitleWarningDetailTextAndTimingChangedTemplate =
         "Text and timing edited — both the text and the start/end times no longer match the recognized or imported source and have not been saved yet. Save the project to keep the edits."
     static let settingsMenuTitle = "Settings"
+    /// Phone Phase 1 tab bar (batch 2026-08-04 #10): the 더보기 tab/popup.
+    static let moreMenuTitle = "More"
     static let speakerMenuTitle = "Speaker"
     static let videoMenuTitle = "Video"
     static let voiceMenuTitle = "Voice"

@@ -1,128 +1,32 @@
 import SwiftUI
 
-/// Phone-only main menu shown before Canvas in the video widget. It owns the
-/// same project/editor actions as the footer menu, but lives in the topmost
-/// video overlay so playback gestures can never intercept its first touch.
-struct PhoneVideoOverlayMainMenuButton: View {
-    let onOpenFiles: () -> Void
-    let onOpenVideo: () -> Void
-    let onOpenProjectFile: () -> Void
-    var onImportProjectFile: () -> Void = {}
-    var onPresentProjectExport: () -> Void = {}
-    let onSave: () -> Void
-    let showsFCPXMLMenu: Bool
-    let onExportFCPXML: (FinalCutProjectExportVideoMode) -> Void
-    let showsLumaMenu: Bool
-    let onExportLuma: () -> Void
-    var onShowChapterList: () -> Void = {}
-    let showsVoiceMenu: Bool
-    let isVoiceEnabled: Bool
-    let onVoice: () -> Void
-    let onStyle: () -> Void
-    let onAutoCaption: () -> Void
-    let onVideoAnalysis: () -> Void
-    let onSettings: () -> Void
-    let onHelp: () -> Void
-    let onExit: () -> Void
-
-    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
-    @Environment(\.appUILocalization) private var appUILocalization
-
-    var body: some View {
-        Menu {
-            Button(text(AppUIStrings.openFilesMenuTitle, key: "menu.file"), action: onOpenFiles)
-            Button(text(AppUIStrings.openVideoMenuTitle, key: "menu.video"), action: onOpenVideo)
-            projectMenu
-            Button(text(AppUIStrings.saveMenuTitle, key: "menu.save"), action: onSave)
-            if showsFCPXMLMenu {
-                Menu(text(AppUIStrings.fcpxmlExportMenuTitle)) {
-                    Button(text(AppUIStrings.fcpxmlExportIPadMenuTitle)) { onExportFCPXML(.ipad) }
-                    Button(text(AppUIStrings.fcpxmlExportMacBookMenuTitle)) { onExportFCPXML(.macbook) }
-                    Button(text(AppUIStrings.fcpxmlExportExcludeVideoMenuTitle)) { onExportFCPXML(.excludeVideo) }
-                }
-            }
-            if showsLumaMenu {
-                Button(text(AppUIStrings.lumaMenuTitle), action: onExportLuma)
-            }
-            Divider()
-            if showsVoiceMenu {
-                Button(text(AppUIStrings.voiceMenuTitle), action: onVoice)
-                    .disabled(!isVoiceEnabled)
-            }
-            // Owner 07-29: directly after 음성, and never conditional.
-            // Owner 07-30: one tap straight to the chapter list — the YouTube
-            // copy-out lives inside that list now, not as a sibling menu row.
-            Button(text(AppUIStrings.youTubeChaptersMenuTitle), action: onShowChapterList)
-                .accessibilityIdentifier("button.youtube_chapters")
-            Button(text(AppUIStrings.styleMenuTitle, key: "menu.caption"), action: onStyle)
-            Button(text(AppUIStrings.sttMenuTitle, key: "menu.stt"), action: onAutoCaption)
-            Button(text(AppUIStrings.videoAnalysisMenuTitle), action: onVideoAnalysis)
-            Button(
-                text(AppUIStrings.editorHomeMenuTitle, key: "menu.home"),
-                action: onExit
-            )
-            Divider()
-            Button(text(AppUIStrings.settingsMenuTitle, key: "menu.settings"), action: onSettings)
-            Button(text(AppUIStrings.helpMenuTitle, key: "menu.help"), action: onHelp)
-        } label: {
-            Image(systemName: "line.3.horizontal")
-                .font(.system(size: 17, weight: .bold))
-                .foregroundStyle(editorInterfaceSettings.palette.primaryText)
-                .frame(
-                    width: EditorCloseIndicatorVisualContract.hitTargetSize,
-                    height: EditorCloseIndicatorVisualContract.hitTargetSize
-                )
-                .background(editorInterfaceSettings.palette.panelBackground.opacity(0.92))
-                .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
-                .contentShape(Rectangle())
-        }
-        .menuOrder(.fixed)
-        .accessibilityLabel(appUILocalization.text("Menu"))
-        .accessibilityIdentifier("button.phone.video_overlay_menu")
-    }
-
-    private func text(_ source: String, key: String? = nil) -> String {
-        guard let key else { return appUILocalization.text(source) }
-        return appUILocalization.text(key: key, source: source)
-    }
-
-    private var projectMenu: some View {
-        Menu(text(AppUIStrings.projectMenuTitle, key: "menu.project")) {
-            Button(text(AppUIStrings.projectMenuExport), action: onPresentProjectExport)
-            Button(text(AppUIStrings.projectMenuImport), action: onImportProjectFile)
-            Button(text(AppUIStrings.projectMenuOpen), action: onOpenProjectFile)
-        }
-    }
-}
-
+/// Phone bottom bar, Phase 1 of the owner-approved portrait restructure
+/// (batch 2026-08-04 #10): the overflow/exit row is replaced by a tab bar —
+/// 파일·음성·챕터·자막·자동 + 더보기 — whose action set and identifiers come
+/// from `PhoneTabBarCatalog`. 더보기 opens the in-canvas
+/// `PhoneMoreMenuPopupView`, which absorbed 영상 분석·설정·도움말·저장 and every
+/// item of the retired video-overlay hamburger (1:1 reachability pinned by
+/// `PhoneTabBarCatalogTests`). The persistent status log left this bar too:
+/// phone status messages ride the shared center-toast lane. Transport chrome
+/// and geometry are untouched (Phase 2 owns the pill).
 struct PhoneBottomMenuBarView: View {
-    private enum MainMenuTranslationKey {
+    private enum TabTranslationKey {
         static let file = "menu.file"
-        static let video = "menu.video"
-        static let project = "menu.project"
-        static let save = "menu.save"
+        static let voice = "menu.voice"
         static let caption = "menu.caption"
-        static let settings = "menu.settings"
-        static let help = "menu.help"
-        static let home = "menu.home"
+        static let stt = "menu.stt"
+        static let more = "menu.more"
     }
 
-    let statusMessage: String
-    var isPortraitMode = false
     let onOpenFiles: () -> Void
-    let onOpenVideo: () -> Void
-    let onOpenProjectFile: () -> Void
-    var onImportProjectFile: () -> Void = {}
-    var onPresentProjectExport: () -> Void = {}
-    let onSTTRecognitionMenu: () -> Void
-    let onVADMenu: () -> Void
-    var isVideoAnalysisRunning = false
     let onVoice: () -> Void
-    let onSettings: () -> Void
+    var onShowChapterList: () -> Void = {}
+    let onStyle: () -> Void
+    let onSTTRecognitionMenu: () -> Void
+    var onMoreMenu: () -> Void = {}
+    var isVideoAnalysisRunning = false
     let isVoiceEnabled: Bool
     let showsVoiceMenu: Bool
-    let showsFCPXMLMenu: Bool
-    let showsLumaMenu: Bool
     let isVoiceScriptModeActive: Bool
     let isVoiceScriptRecordingActive: Bool
     let isVideoLoaded: Bool
@@ -145,18 +49,11 @@ struct PhoneBottomMenuBarView: View {
     var onEraseClipSegment: (() -> Void)? = nil
     var onEraseSubtitleSegment: (() -> Void)? = nil
     var onEraserTargetChanged: ((TimelineSliceEditTarget) -> Void)? = nil
-    let onSaveSRT: () -> Void
-    let onExportFCPXML: (FinalCutProjectExportVideoMode) -> Void
-    let onExportLuma: () -> Void
-    var onShowChapterList: () -> Void = {}
-    let onStyle: () -> Void
     let transportLiftAdjustment: CGFloat
     var prospectiveTopTransportLiftAdjustment: CGFloat = 0
     var onCommitPlaybackWidgetPosition: ((EditorInterfaceSettings.PlaybackWidgetPosition) -> Void)? = nil
     let locksPlaybackTransportToKeyboardEdge: Bool
     var selectedMenuID: BottomMenuItemID?
-    let onHelp: () -> Void
-    let onExit: () -> Void
 
     @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
     @Environment(\.appUILocalization) private var appUILocalization
@@ -181,7 +78,7 @@ struct PhoneBottomMenuBarView: View {
     private let expandedTransportVerticalLift: CGFloat = 12 * 0.7 + 12
     private let compactTransportHorizontalSpacing: CGFloat = 5 * 0.7
     private let expandedTransportHorizontalSpacing: CGFloat = 6 * 0.7
-    private let footerSideButtonSize: CGFloat = 30
+    private let tabFontSize: CGFloat = 12
 
     var body: some View {
         GeometryReader { proxy in
@@ -245,104 +142,47 @@ struct PhoneBottomMenuBarView: View {
             let chromeStyle = editorInterfaceSettings.palette
 
             ZStack {
-                BottomMenuStatusLogView(
-                    statusMessage: statusMessage,
-                    isPortraitMode: isPortraitMode
+                // Phase 1 tab bar spans the full width, so unlike the old
+                // File/Exit corner buttons it stays UNDER the lifted transport:
+                // where the nine compact transport buttons overlap the band on
+                // short devices, playback keeps the touch.
+                tabBarRow
+                    .padding(.horizontal, compact ? 12 : 16)
+                    .padding(.top, 2)
+                    .padding(.bottom, menuBottomPadding)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+
+                FooterVideoTransportControlsView(
+                    isVideoLoaded: isVideoLoaded,
+                    isPlaying: isPlaying,
+                    isClipEditTargetActive: isClipEditTargetActive,
+                    compact: compact,
+                    size: transportButtonSize,
+                    iconFontSize: transportIconSize,
+                    buttonSpacing: compact ? compactTransportHorizontalSpacing : expandedTransportHorizontalSpacing,
+                    onJumpBackward: onJumpBackward,
+                    onStepBackwardFrame: onStepBackwardFrame,
+                    onTogglePlayback: onTogglePlayback,
+                    onTabTiming: onTabTiming,
+                    onStepForwardFrame: onStepForwardFrame,
+                    onJumpForward: onJumpForward,
+                    onSlice: onSlice,
+                    isSliceEnabled: isSliceEnabled,
+                    onToggleSliceTarget: onToggleSliceTarget,
+                    isEditActionEnabled: isEditActionEnabled,
+                    isEditModeActive: isEditModeActive,
+                    onToggleEditMode: onToggleEditMode,
+                    isEraseClipActionEnabled: isEraseClipActionEnabled,
+                    isEraseSubtitleActionEnabled: isEraseSubtitleActionEnabled,
+                    onEraseClipSegment: onEraseClipSegment,
+                    onEraseSubtitleSegment: onEraseSubtitleSegment,
+                    onEraserTargetChanged: onEraserTargetChanged,
+                    shuttleGuidePlacement: usesTopPlaybackLane ? .below : .above,
+                    repositionPlan: repositionPlan
                 )
-
-                if compact {
-                    ZStack {
-                        HStack {
-                            overflowMenuButton
-                            Spacer(minLength: 0)
-                            footerExitButton
-                        }
-                        .padding(.horizontal, 12)
-                        .padding(.top, 2)
-                        .padding(.bottom, menuBottomPadding)
-                        // Nine compact transport buttons span beneath the side
-                        // controls on narrow phones. Keep File / Exit as the
-                        // touch owner where those frames overlap.
-                        .zIndex(1)
-
-                        FooterVideoTransportControlsView(
-                            isVideoLoaded: isVideoLoaded,
-                            isPlaying: isPlaying,
-                            isClipEditTargetActive: isClipEditTargetActive,
-                            compact: true,
-                            size: transportButtonSize,
-                            iconFontSize: transportIconSize,
-                            buttonSpacing: compact ? compactTransportHorizontalSpacing : expandedTransportHorizontalSpacing,
-                            onJumpBackward: onJumpBackward,
-                            onStepBackwardFrame: onStepBackwardFrame,
-                            onTogglePlayback: onTogglePlayback,
-                            onTabTiming: onTabTiming,
-                            onStepForwardFrame: onStepForwardFrame,
-                            onJumpForward: onJumpForward,
-                            onSlice: onSlice,
-                            isSliceEnabled: isSliceEnabled,
-                            onToggleSliceTarget: onToggleSliceTarget,
-                            isEditActionEnabled: isEditActionEnabled,
-                            isEditModeActive: isEditModeActive,
-                            onToggleEditMode: onToggleEditMode,
-                            isEraseClipActionEnabled: isEraseClipActionEnabled,
-                            isEraseSubtitleActionEnabled: isEraseSubtitleActionEnabled,
-                            onEraseClipSegment: onEraseClipSegment,
-                            onEraseSubtitleSegment: onEraseSubtitleSegment,
-                            onEraserTargetChanged: onEraserTargetChanged,
-                            shuttleGuidePlacement: usesTopPlaybackLane ? .below : .above,
-                            repositionPlan: repositionPlan
-                        )
-                        .frame(width: transportReservedWidth, alignment: .center)
-                        .offset(y: -transportVerticalLift)
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                } else {
-                    ZStack {
-                        HStack {
-                            overflowMenuButton
-                            Spacer(minLength: 0)
-                            footerExitButton
-                        }
-                        .padding(.horizontal, 16)
-                        .padding(.top, 2)
-                        .padding(.bottom, menuBottomPadding)
-                        .frame(maxWidth: .infinity, alignment: .bottom)
-                        .zIndex(1)
-
-                        FooterVideoTransportControlsView(
-                            isVideoLoaded: isVideoLoaded,
-                            isPlaying: isPlaying,
-                            isClipEditTargetActive: isClipEditTargetActive,
-                            compact: false,
-                            size: transportButtonSize,
-                            iconFontSize: transportIconSize,
-                            buttonSpacing: compact ? compactTransportHorizontalSpacing : expandedTransportHorizontalSpacing,
-                            onJumpBackward: onJumpBackward,
-                            onStepBackwardFrame: onStepBackwardFrame,
-                            onTogglePlayback: onTogglePlayback,
-                            onTabTiming: onTabTiming,
-                            onStepForwardFrame: onStepForwardFrame,
-                            onJumpForward: onJumpForward,
-                            onSlice: onSlice,
-                            isSliceEnabled: isSliceEnabled,
-                            onToggleSliceTarget: onToggleSliceTarget,
-                            isEditActionEnabled: isEditActionEnabled,
-                            isEditModeActive: isEditModeActive,
-                            onToggleEditMode: onToggleEditMode,
-                            isEraseClipActionEnabled: isEraseClipActionEnabled,
-                            isEraseSubtitleActionEnabled: isEraseSubtitleActionEnabled,
-                            onEraseClipSegment: onEraseClipSegment,
-                            onEraseSubtitleSegment: onEraseSubtitleSegment,
-                            onEraserTargetChanged: onEraserTargetChanged,
-                            shuttleGuidePlacement: usesTopPlaybackLane ? .below : .above,
-                            repositionPlan: repositionPlan
-                        )
-                        .frame(width: transportReservedWidth, alignment: .center)
-                        .offset(y: -transportVerticalLift)
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                }
+                .frame(width: transportReservedWidth, alignment: .center)
+                .offset(y: -transportVerticalLift)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
             }
             .padding(.horizontal, compact ? 14 : 28)
             .padding(.top, barVerticalPadding)
@@ -369,83 +209,104 @@ struct PhoneBottomMenuBarView: View {
         return appUILocalization.text(key: key, source: source)
     }
 
-    private var overflowMenuButton: some View {
-        Menu {
-            Button(uiText(AppUIStrings.openFilesMenuTitle, key: MainMenuTranslationKey.file), action: onOpenFiles)
-            Button(uiText(AppUIStrings.openVideoMenuTitle, key: MainMenuTranslationKey.video), action: onOpenVideo)
-            Menu(uiText(AppUIStrings.projectMenuTitle, key: MainMenuTranslationKey.project)) {
-                Button(uiText(AppUIStrings.projectMenuExport), action: onPresentProjectExport)
-                Button(uiText(AppUIStrings.projectMenuImport), action: onImportProjectFile)
-                Button(uiText(AppUIStrings.projectMenuOpen), action: onOpenProjectFile)
-            }
-            Button(uiText(AppUIStrings.saveMenuTitle, key: MainMenuTranslationKey.save), action: onSaveSRT)
-            if showsFCPXMLMenu {
-                Menu(uiText(AppUIStrings.fcpxmlExportMenuTitle)) {
-                    Button(uiText(AppUIStrings.fcpxmlExportIPadMenuTitle)) {
-                        onExportFCPXML(.ipad)
-                    }
-                    Button(uiText(AppUIStrings.fcpxmlExportMacBookMenuTitle)) {
-                        onExportFCPXML(.macbook)
-                    }
-                    Button(uiText(AppUIStrings.fcpxmlExportExcludeVideoMenuTitle)) {
-                        onExportFCPXML(.excludeVideo)
-                    }
-                }
-            }
-            if showsLumaMenu {
-                Button(uiText(AppUIStrings.lumaMenuTitle), action: onExportLuma)
-            }
-            Divider()
+    /// 파일·음성·챕터·자막·자동 + 더보기. Every tab is a quiet text button on
+    /// the shared bottom-menu chrome: the ACTIVE tab promotes to primary ink
+    /// with the 2pt palette-accent underline (batch #9d polish), and every hit
+    /// target spans at least `TaptionControlMetrics.minimumTouchTargetHeight`.
+    private var tabBarRow: some View {
+        HStack(spacing: 2) {
+            tabButton(
+                .openFiles,
+                title: uiText(AppUIStrings.openFilesMenuTitle, key: TabTranslationKey.file),
+                action: onOpenFiles
+            )
             if showsVoiceMenu {
-                Button(uiText(AppUIStrings.voiceMenuTitle), action: onVoice)
-                    .disabled(!isVoiceEnabled)
+                tabButton(
+                    .voice,
+                    title: uiText(AppUIStrings.voiceMenuTitle, key: TabTranslationKey.voice),
+                    isEnabled: isVoiceEnabled,
+                    overrideColor: voiceIndicatorColor,
+                    action: onVoice
+                )
             }
-            // Owner 07-29: directly after 음성, and never conditional.
-            // Owner 07-30: one tap straight to the chapter list — the YouTube
-            // copy-out lives inside that list now, not as a sibling menu row.
-            Button(uiText(AppUIStrings.youTubeChaptersMenuTitle), action: onShowChapterList)
-                .accessibilityIdentifier("button.youtube_chapters")
-            Button(uiText(AppUIStrings.styleMenuTitle, key: MainMenuTranslationKey.caption), action: onStyle)
-            Button(uiText(AppUIStrings.sttMenuTitle, key: "menu.stt"), action: onSTTRecognitionMenu)
-            Button(uiText(AppUIStrings.videoAnalysisMenuTitle), action: onVADMenu)
-            Button(
-                uiText(AppUIStrings.editorHomeMenuTitle, key: MainMenuTranslationKey.home),
-                action: onExit
+            tabButton(
+                .youTubeChapters,
+                title: uiText(AppUIStrings.youTubeChaptersMenuTitle),
+                action: onShowChapterList
             )
-            Divider()
-            Button(uiText(AppUIStrings.settingsMenuTitle, key: MainMenuTranslationKey.settings), action: onSettings)
-            Button(uiText(AppUIStrings.helpMenuTitle, key: MainMenuTranslationKey.help), action: onHelp)
-        } label: {
-            VStack(spacing: 1) {
-                Image(systemName: "folder")
-                    .font(.system(size: 14, weight: .semibold))
-                Text(uiText(AppUIStrings.openFilesMenuTitle, key: MainMenuTranslationKey.file))
-                    .font(.system(size: 8, weight: .bold))
-                    .lineLimit(1)
-            }
-            .foregroundStyle(
-                menuIconAccentColor
-                    ?? editorInterfaceSettings.palette.controlIslandPrimaryText
+            tabButton(
+                .style,
+                title: uiText(AppUIStrings.styleMenuTitle, key: TabTranslationKey.caption),
+                action: onStyle
             )
-            .frame(width: 44, height: footerSideButtonSize)
-            .contentShape(Rectangle())
-        } primaryAction: {
-            onOpenFiles()
+            tabButton(
+                .stt,
+                title: uiText(AppUIStrings.sttMenuTitle, key: TabTranslationKey.stt),
+                action: onSTTRecognitionMenu
+            )
+            moreTabButton
         }
-        .accessibilityLabel(uiText(AppUIStrings.openFilesMenuTitle, key: MainMenuTranslationKey.file))
-        .accessibilityIdentifier(AppUIStrings.openFilesMenuTitle)
     }
 
-    private var footerExitButton: some View {
+    private func tabButton(
+        _ actionID: PhoneTabBarActionID,
+        title: String,
+        isEnabled: Bool = true,
+        overrideColor: Color? = nil,
+        action: @escaping () -> Void
+    ) -> some View {
         BottomMenuTextButton(
-            itemID: .exit,
-            title: uiText(AppUIStrings.editorHomeMenuTitle, key: MainMenuTranslationKey.home),
+            itemID: PhoneTabBarCatalog.bottomMenuItemID(for: actionID),
+            title: title,
+            isEnabled: isEnabled,
+            overrideColor: overrideColor,
             selectedMenuID: selectedMenuID,
-            accessibilityID: "button.exit",
-            compactMenuFontSize: 15,
-            minHeight: footerSideButtonSize,
-            action: onExit
+            accessibilityID: PhoneTabBarCatalog.accessibilityID(for: actionID),
+            compactMenuFontSize: tabFontSize,
+            minHeight: TaptionControlMetrics.minimumTouchTargetHeight,
+            action: action
         )
+        .frame(maxWidth: .infinity)
+    }
+
+    /// 더보기 lights up while any popup it absorbed is the active bottom-menu
+    /// selection, and inherits the old hamburger's activity tints (video
+    /// analysis running, dirty save).
+    private var moreTabButton: some View {
+        Button(action: onMoreMenu) {
+            BottomMenuTextLabel(
+                title: uiText(AppUIStrings.moreMenuTitle, key: TabTranslationKey.more),
+                fontSize: tabFontSize,
+                minWidth: 44,
+                minHeight: TaptionControlMetrics.minimumTouchTargetHeight
+            )
+            .foregroundStyle(
+                moreOverrideColor
+                    ?? BottomMenuItemPresentation.foregroundColor(
+                        isSelected: isMoreSelected,
+                        whiteModeEnabled: editorInterfaceSettings.palette.usesLightControlAppearance
+                    ).opacity(BottomMenuItemPresentation.foregroundOpacity(isEnabled: true))
+            )
+            .overlay(alignment: .bottom) {
+                if isMoreSelected {
+                    Capsule(style: .continuous)
+                        .fill(editorInterfaceSettings.palette.accentPrimary)
+                        .frame(height: BottomMenuItemPresentation.activeUnderlineThickness)
+                        .padding(.horizontal, BottomMenuItemPresentation.activeUnderlineHorizontalInset)
+                }
+            }
+        }
+        .buttonStyle(.plain)
+        .frame(maxWidth: .infinity)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(uiText(AppUIStrings.moreMenuTitle, key: TabTranslationKey.more))
+        .accessibilityIdentifier(PhoneTabBarCatalog.moreButtonAccessibilityID)
+        .accessibilityValue(isMoreSelected ? "selected" : "normal")
+    }
+
+    private var isMoreSelected: Bool {
+        guard let selectedMenuID else { return false }
+        return PhoneTabBarCatalog.moreMenuHighlightSelectionIDs.contains(selectedMenuID)
     }
 
     private var voiceIndicatorColor: Color? {
@@ -457,20 +318,14 @@ struct PhoneBottomMenuBarView: View {
         return base.opacity(voiceBlinkActive ? 0.98 : 0.52)
     }
 
-    private var menuIconAccentColor: Color? {
-        if isVoiceScriptModeActive {
-            return voiceIndicatorColor
-        }
+    private var moreOverrideColor: Color? {
         if isVideoAnalysisRunning {
             return editorInterfaceSettings.palette.accentPrimary
         }
         if selectedMenuID == .save {
             return BottomMenuSavePresentation.dirtyColor()
         }
-        guard let selectedMenuID, selectedMenuID != .exit else { return nil }
-        return BottomMenuItemPresentation.selectedColor(
-            whiteModeEnabled: editorInterfaceSettings.palette.usesLightControlAppearance
-        )
+        return nil
     }
 
     private func updateVoiceBlinking() {

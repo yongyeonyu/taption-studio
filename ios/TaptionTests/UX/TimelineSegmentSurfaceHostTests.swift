@@ -517,6 +517,225 @@ struct TimelineSegmentSurfaceHostTests {
         host.bindCommittedSubtitlePresentationCoordinator(nil)
     }
 
+    /// Owner 00.00.29 (30): the replacement body/outline is correct but every
+    /// wrapped line below line 0 rendered in canonical gray. Line 0 and every
+    /// overflow line share one live-move style, in the live packet and across
+    /// every regeneration that can land while the packet is still live.
+    @Test func bodyReorderKeepsEveryWrappedLineWhiteAcrossRegenerations() throws {
+        let movingID = UUID()
+        let neighbourID = UUID()
+        let wrappedText = "나이가 많은 우리 부모들이 다 이걸 하라고 하는 거 보면"
+        let canonicalSnapshot = TimelineSnapshot(
+            documentVersion: 1,
+            totalFrames: 1_000,
+            fps: 30,
+            segments: [
+                .init(
+                    id: movingID,
+                    startFrame: 200,
+                    endFrame: 400,
+                    isGap: false,
+                    text: wrappedText
+                ),
+                .init(
+                    id: neighbourID,
+                    startFrame: 500,
+                    endFrame: 700,
+                    isGap: false,
+                    text: "되지만 일단 참고한다"
+                )
+            ],
+            clips: []
+        )
+        let host = TimelineSegmentSurfaceHostUIView(
+            frame: CGRect(x: 0, y: 0, width: 800, height: 80)
+        )
+        host.configure(config(subtitleFill: .systemBlue))
+        let frameInput = TimelineFrameInput(
+            playheadTime: 1,
+            playheadFrame: 300,
+            contentOffsetX: 0,
+            contentWidth: 1_000,
+            viewportWidth: 800,
+            isPlaying: false
+        )
+        host.applyFrame(snapshot: canonicalSnapshot, frameInput: frameInput)
+        // The bug only exists for blocks that actually grow overflow layers.
+        #expect(host.presentedTextLinesForTesting(segmentID: movingID).count >= 2)
+
+        let coordinator = SubtitleTimelineCommittedPresentationCoordinator()
+        host.bindCommittedSubtitlePresentationCoordinator(coordinator)
+
+        func expectEveryLineIsLiveMoveWhite(_ stage: Comment) {
+            let movingStyles = host.presentedTextLineStylesForTesting(
+                segmentID: movingID
+            )
+            #expect(movingStyles.count >= 2, stage)
+            for id in [movingID, neighbourID] {
+                let styles = host.presentedTextLineStylesForTesting(
+                    segmentID: id
+                )
+                #expect(!styles.isEmpty, stage)
+                #expect(
+                    styles.allSatisfy {
+                        $0.color == UIColor.white.cgColor
+                            && $0.opacity == SubtitleSegmentVisualContract
+                            .sharpSegmentOpacity
+                    },
+                    stage
+                )
+            }
+        }
+
+        let summary = coordinator.publishLive(
+            phase: .changed,
+            visualKind: .segmentReorder,
+            frameRanges: [
+                movingID: .init(startFrame: 500, endFrame: 700),
+                neighbourID: .init(startFrame: 200, endFrame: 400)
+            ],
+            selectedSegmentID: movingID,
+            sharpSegmentIDs: [movingID, neighbourID],
+            wholeSegmentMoveReplacementSegmentIDs: [movingID, neighbourID]
+        )
+        #expect(summary.allMountedConsumersApplied)
+        expectEveryLineIsLiveMoveWhite("live packet")
+
+        // A replacement that crosses the legibility width mid-move hides and
+        // then re-shows its overflow lines without a new wrap.
+        _ = coordinator.publishLive(
+            phase: .changed,
+            visualKind: .segmentReorder,
+            frameRanges: [
+                movingID: .init(startFrame: 500, endFrame: 512),
+                neighbourID: .init(startFrame: 200, endFrame: 212)
+            ],
+            selectedSegmentID: movingID,
+            sharpSegmentIDs: [movingID, neighbourID],
+            wholeSegmentMoveReplacementSegmentIDs: [movingID, neighbourID]
+        )
+        _ = coordinator.publishLive(
+            phase: .changed,
+            visualKind: .segmentReorder,
+            frameRanges: [
+                movingID: .init(startFrame: 500, endFrame: 700),
+                neighbourID: .init(startFrame: 200, endFrame: 400)
+            ],
+            selectedSegmentID: movingID,
+            sharpSegmentIDs: [movingID, neighbourID],
+            wholeSegmentMoveReplacementSegmentIDs: [movingID, neighbourID]
+        )
+        expectEveryLineIsLiveMoveWhite("legibility width round trip")
+
+        // A text-layout generation mid-move re-wraps and can grow new overflow
+        // line layers underneath the live packet.
+        host.beginTimelinePinchGeometry(scaleX: 1, projectFrame: 300)
+        expectEveryLineIsLiveMoveWhite("pinch text-layout generation")
+        host.finishTimelinePinchGeometry(scaleX: 1, projectFrame: 300)
+        host.resetTimelinePinchGeometry()
+        expectEveryLineIsLiveMoveWhite("pinch commit text-layout generation")
+
+        // A configuration generation (theme/selection/mode config) mid-move
+        // reconfigures every node while the packet is still live.
+        host.configure(
+            config(subtitleFill: .systemBlue, selectedSegmentID: movingID)
+        )
+        expectEveryLineIsLiveMoveWhite("configuration generation")
+
+        // The committed document lands while the packet is still live: this is
+        // the exact ordering the owner screenshotted at release.
+        let committedSnapshot = TimelineSnapshot(
+            documentVersion: 2,
+            totalFrames: 1_000,
+            fps: 30,
+            segments: [
+                .init(
+                    id: neighbourID,
+                    startFrame: 200,
+                    endFrame: 400,
+                    isGap: false,
+                    text: "되지만 일단 참고한다"
+                ),
+                .init(
+                    id: movingID,
+                    startFrame: 500,
+                    endFrame: 700,
+                    isGap: false,
+                    text: wrappedText
+                )
+            ],
+            clips: []
+        )
+        host.applyFrame(snapshot: committedSnapshot, frameInput: frameInput)
+        expectEveryLineIsLiveMoveWhite("committed document during live packet")
+
+        _ = coordinator.publishLive(phase: .cancelled, frameRanges: [:])
+        host.bindCommittedSubtitlePresentationCoordinator(nil)
+    }
+
+    /// Owner 00.00.29 (30): entering edit mode with a carried-over selection
+    /// showed no selection outline until a later interaction moved the
+    /// playhead into that segment. The vector node is the only body-outline
+    /// owner left, so it must stroke the selection itself.
+    @Test func freshHostStrokesTheSelectionOutlineOnItsFirstFrame() throws {
+        let selectedID = UUID()
+        let otherID = UUID()
+        let snapshot = TimelineSnapshot(
+            documentVersion: 1,
+            totalFrames: 900,
+            fps: 30,
+            segments: [
+                .init(
+                    id: otherID,
+                    startFrame: 0,
+                    endFrame: 100,
+                    isGap: false,
+                    text: "Playhead segment"
+                ),
+                .init(
+                    id: selectedID,
+                    startFrame: 400,
+                    endFrame: 500,
+                    isGap: false,
+                    text: "Carried selection"
+                )
+            ],
+            clips: []
+        )
+        let host = TimelineSegmentSurfaceHostUIView(
+            frame: CGRect(x: 0, y: 0, width: 900, height: 80)
+        )
+        // Mode entry order: the carried host is configured with the selection
+        // and receives its first frame with the playhead outside it.
+        host.configure(
+            config(subtitleFill: .systemBlue, selectedSegmentID: selectedID)
+        )
+        host.applyFrame(
+            snapshot: snapshot,
+            frameInput: TimelineFrameInput(
+                playheadTime: 0,
+                playheadFrame: 50,
+                contentOffsetX: 0,
+                contentWidth: 900,
+                viewportWidth: 900,
+                isPlaying: false
+            )
+        )
+
+        #expect(host.isHighlightedForTesting(segmentID: selectedID))
+        let selectedOutline = try #require(
+            host.bodyOutlineStyleForTesting(segmentID: selectedID)
+        )
+        let playheadOutline = try #require(
+            host.bodyOutlineStyleForTesting(segmentID: otherID)
+        )
+        #expect(selectedOutline.opacity > 0)
+        #expect(selectedOutline.lineWidth == playheadOutline.lineWidth)
+        #expect(
+            selectedOutline.strokeColor == UIColor.cyan.cgColor
+        )
+    }
+
     @Test func retainedSubtitleLODMatchesTheStaticContinuousPolicy() throws {
         let segmentID = UUID()
         let snapshot = TimelineSnapshot(

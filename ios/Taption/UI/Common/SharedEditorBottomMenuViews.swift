@@ -201,6 +201,9 @@ struct BottomMenuBarView: View {
     let onExportLuma: () -> Void
     var onShowChapterList: () -> Void = {}
     let onStyle: () -> Void
+    /// Phone Phase 1 (batch 2026-08-04 #10): opens the 더보기 popup that
+    /// absorbed the retired video-overlay hamburger. Unused on iPad.
+    var onPhoneMoreMenu: () -> Void = {}
     let isPremiumActive: Bool
     let transportLiftAdjustment: CGFloat
     /// Owner 07-29 reposition guide: the lift the TOP lane would use regardless
@@ -271,23 +274,20 @@ struct BottomMenuBarView: View {
                     onExit: onExit
                 )
             } else {
+                // Phone Phase 1: the tab bar owns only its five tab actions
+                // plus 더보기 — everything else (project, exports, settings,
+                // help, exit …) reaches the phone user through the canvas-level
+                // PhoneMoreMenuPopupView, so it is not threaded through here.
                 PhoneBottomMenuBarView(
-                    statusMessage: statusMessage,
-                    isPortraitMode: isPortraitMode,
                     onOpenFiles: onOpenFiles,
-                    onOpenVideo: onOpenVideo,
-                    onOpenProjectFile: onOpenProjectFile,
-                    onImportProjectFile: onImportProjectFile,
-                    onPresentProjectExport: onPresentProjectExport,
-                    onSTTRecognitionMenu: onSTTRecognitionMenu,
-                    onVADMenu: onVADMenu,
-                    isVideoAnalysisRunning: isVideoAnalysisRunning,
                     onVoice: onVoice,
-                    onSettings: onSettings,
+                    onShowChapterList: onShowChapterList,
+                    onStyle: onStyle,
+                    onSTTRecognitionMenu: onSTTRecognitionMenu,
+                    onMoreMenu: onPhoneMoreMenu,
+                    isVideoAnalysisRunning: isVideoAnalysisRunning,
                     isVoiceEnabled: isVoiceEnabled,
                     showsVoiceMenu: showsVoiceMenu,
-                    showsFCPXMLMenu: showsFCPXMLMenu,
-                    showsLumaMenu: showsLumaMenu,
                     isVoiceScriptModeActive: isVoiceScriptModeActive,
                     isVoiceScriptRecordingActive: isVoiceScriptRecordingActive,
                     isVideoLoaded: isVideoLoaded,
@@ -310,18 +310,11 @@ struct BottomMenuBarView: View {
                     onEraseClipSegment: onEraseClipSegment,
                     onEraseSubtitleSegment: onEraseSubtitleSegment,
                     onEraserTargetChanged: onEraserTargetChanged,
-                    onSaveSRT: onSaveSRT,
-                    onExportFCPXML: onExportFCPXML,
-                    onExportLuma: onExportLuma,
-                    onShowChapterList: onShowChapterList,
-                    onStyle: onStyle,
                     transportLiftAdjustment: transportLiftAdjustment,
                     prospectiveTopTransportLiftAdjustment: prospectiveTopTransportLiftAdjustment,
                     onCommitPlaybackWidgetPosition: onCommitPlaybackWidgetPosition,
                     locksPlaybackTransportToKeyboardEdge: locksPlaybackTransportToKeyboardEdge,
-                    selectedMenuID: selectedMenuID,
-                    onHelp: onHelp,
-                    onExit: onExit
+                    selectedMenuID: selectedMenuID
                 )
             }
         }
@@ -423,6 +416,252 @@ struct ProjectMenuPopupView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("popup.project_menu")
+    }
+}
+
+/// Phone Phase 1 (batch 2026-08-04 #10): the 더보기 tab opens this in-canvas
+/// popup. It absorbed 영상 분석·설정·도움말·저장 plus every action of the
+/// retired video-overlay hamburger; the row set and order are declared by
+/// `PhoneTabBarCatalog.moreMenuActionIDs` so this surface and the 1:1
+/// reachability test (`PhoneTabBarCatalogTests`) cannot drift apart.
+struct PhoneMoreMenuPopupView: View {
+    let showsFCPXMLMenu: Bool
+    let showsLumaMenu: Bool
+    let onVideoAnalysis: () -> Void
+    let onSave: () -> Void
+    let onOpenVideo: () -> Void
+    let onPresentProjectExport: () -> Void
+    let onImportProjectFile: () -> Void
+    let onOpenProjectFile: () -> Void
+    let onExportFCPXML: (FinalCutProjectExportVideoMode) -> Void
+    let onExportLuma: () -> Void
+    let onExit: () -> Void
+    let onSettings: () -> Void
+    let onHelp: () -> Void
+    let onDismiss: () -> Void
+
+    @Environment(\.editorInterfaceSettings) private var editorInterfaceSettings
+    @Environment(\.appUILocalization) private var appUILocalization
+
+    var body: some View {
+        // Same anchored-near-its-button placement as ProjectMenuPopupView: the
+        // card rises from the bottom bar that opened it.
+        ZStack(alignment: .bottom) {
+            editorInterfaceSettings.palette.overlayScrim
+                .ignoresSafeArea()
+                .onTapGesture(perform: onDismiss)
+
+            GeometryReader { proxy in
+                VStack(alignment: .leading, spacing: TaptionDesignMetrics.compactSpacing) {
+                    header
+
+                    Divider()
+                        .overlay(editorInterfaceSettings.palette.decorativeDivider)
+
+                    ScrollView(.vertical, showsIndicators: true) {
+                        VStack(alignment: .leading, spacing: TaptionDesignMetrics.compactSpacing) {
+                            ForEach(PhoneTabBarCatalog.moreMenuActionIDs, id: \.rawValue) { actionID in
+                                row(for: actionID)
+                            }
+                        }
+                    }
+                }
+                .padding(TaptionDesignMetrics.standardPadding)
+                .frame(width: 300, alignment: .topLeading)
+                .frame(
+                    maxHeight: max(
+                        TaptionControlMetrics.minimumTouchTargetHeight * 3,
+                        proxy.size.height
+                            - TaptionControlMetrics.minimumTouchTargetHeight
+                            - TaptionDesignMetrics.standardPadding * 2
+                    )
+                )
+                .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
+                .frame(
+                    maxWidth: .infinity,
+                    maxHeight: .infinity,
+                    alignment: .bottom
+                )
+                .padding(.bottom, TaptionControlMetrics.minimumTouchTargetHeight
+                    + TaptionDesignMetrics.standardPadding)
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("popup.phone_more_menu")
+    }
+
+    private var header: some View {
+        HStack(spacing: TaptionDesignMetrics.standardSpacing) {
+            Image(systemName: "ellipsis.circle.fill")
+                .font(.system(
+                    size: TaptionTypographyMetrics.standardIconSize,
+                    weight: .semibold
+                ))
+                .foregroundStyle(editorInterfaceSettings.palette.accentPrimary)
+
+            Text(appUILocalization.text(key: "menu.more", source: AppUIStrings.moreMenuTitle))
+                .font(.system(
+                    size: TaptionTypographyMetrics.screenTitleFontSize,
+                    weight: .semibold
+                ))
+                .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                .lineLimit(1)
+
+            Spacer(minLength: 4)
+
+            Button(action: onDismiss) {
+                Image(systemName: "xmark")
+                    .font(.system(size: 14, weight: .bold))
+                    .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+                    .frame(
+                        width: TaptionControlMetrics.minimumTouchTargetHeight,
+                        height: TaptionControlMetrics.minimumTouchTargetHeight
+                    )
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(appUILocalization.text("Close"))
+            .accessibilityIdentifier("button.phone_more_menu.close")
+        }
+    }
+
+    /// One row per catalog action, in catalog order. FCPXML/Luma keep exactly
+    /// the visibility gates the hamburger applied.
+    @ViewBuilder
+    private func row(for actionID: PhoneTabBarActionID) -> some View {
+        switch actionID {
+        case .videoAnalysis:
+            commandRow(
+                actionID,
+                title: AppUIStrings.videoAnalysisMenuTitle,
+                systemImage: "waveform.path.ecg",
+                action: onVideoAnalysis
+            )
+        case .save:
+            commandRow(
+                actionID,
+                title: AppUIStrings.saveMenuTitle,
+                systemImage: "square.and.arrow.down.on.square",
+                action: onSave
+            )
+        case .openVideo:
+            commandRow(
+                actionID,
+                title: AppUIStrings.openVideoMenuTitle,
+                systemImage: "film",
+                action: onOpenVideo
+            )
+        case .projectExport:
+            commandRow(
+                actionID,
+                title: AppUIStrings.projectMenuExport,
+                systemImage: "square.and.arrow.up",
+                action: onPresentProjectExport
+            )
+        case .projectImport:
+            commandRow(
+                actionID,
+                title: AppUIStrings.projectMenuImport,
+                systemImage: "square.and.arrow.down",
+                action: onImportProjectFile
+            )
+        case .projectOpen:
+            commandRow(
+                actionID,
+                title: AppUIStrings.projectMenuOpen,
+                systemImage: "folder",
+                action: onOpenProjectFile
+            )
+        case .fcpxmlIPad:
+            if showsFCPXMLMenu {
+                sectionLabel(AppUIStrings.fcpxmlExportMenuTitle)
+                commandRow(
+                    actionID,
+                    title: AppUIStrings.fcpxmlExportIPadMenuTitle,
+                    systemImage: "ipad",
+                    action: { onExportFCPXML(.ipad) }
+                )
+            }
+        case .fcpxmlMacBook:
+            if showsFCPXMLMenu {
+                commandRow(
+                    actionID,
+                    title: AppUIStrings.fcpxmlExportMacBookMenuTitle,
+                    systemImage: "laptopcomputer",
+                    action: { onExportFCPXML(.macbook) }
+                )
+            }
+        case .fcpxmlExcludeVideo:
+            if showsFCPXMLMenu {
+                commandRow(
+                    actionID,
+                    title: AppUIStrings.fcpxmlExportExcludeVideoMenuTitle,
+                    systemImage: "video.slash",
+                    action: { onExportFCPXML(.excludeVideo) }
+                )
+            }
+        case .luma:
+            if showsLumaMenu {
+                commandRow(
+                    actionID,
+                    title: AppUIStrings.lumaMenuTitle,
+                    systemImage: "circle.lefthalf.filled",
+                    action: onExportLuma
+                )
+            }
+        case .exit:
+            commandRow(
+                actionID,
+                title: AppUIStrings.editorHomeMenuTitle,
+                systemImage: "house",
+                action: onExit
+            )
+        case .settings:
+            commandRow(
+                actionID,
+                title: AppUIStrings.settingsMenuTitle,
+                systemImage: "gearshape",
+                action: onSettings
+            )
+        case .help:
+            commandRow(
+                actionID,
+                title: AppUIStrings.helpMenuTitle,
+                systemImage: "questionmark.circle",
+                action: onHelp
+            )
+        case .openFiles, .voice, .youTubeChapters, .style, .stt:
+            // Tab-bar actions never render here; the catalog keeps the two
+            // surfaces disjoint and the mapping test enforces it.
+            EmptyView()
+        }
+    }
+
+    private func commandRow(
+        _ actionID: PhoneTabBarActionID,
+        title: String,
+        systemImage: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        STTPopupCommandButton(
+            title: title,
+            systemImage: systemImage,
+            action: action
+        )
+        .accessibilityIdentifier(PhoneTabBarCatalog.accessibilityID(for: actionID))
+    }
+
+    private func sectionLabel(_ title: String) -> some View {
+        Text(appUILocalization.text(title))
+            .font(.system(
+                size: TaptionTypographyMetrics.metadataFontSize,
+                weight: .semibold
+            ))
+            .foregroundStyle(editorInterfaceSettings.palette.secondaryText)
+            .textCase(.uppercase)
+            .padding(.top, 2)
     }
 }
 

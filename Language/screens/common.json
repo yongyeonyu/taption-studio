@@ -1560,6 +1560,20 @@
       "key": "menu.file"
     },
     {
+      "variable": "moreMenuTitle",
+      "source": "More",
+      "eng": "More",
+      "kor": "더보기",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "menu.more"
+    },
+    {
       "variable": "pairedFilesMessage",
       "source": "{value1} matching filename pair{value2} opened together.",
       "eng": "{value1} matching filename pair{value2} opened together.",

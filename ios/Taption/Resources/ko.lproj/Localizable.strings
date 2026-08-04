@@ -200,6 +200,9 @@
 "openFilesMenuTitle" = "파일";
 "menu.file" = "파일";
 "File" = "파일";
+"moreMenuTitle" = "더보기";
+"menu.more" = "더보기";
+"More" = "더보기";
 "pauseTitle" = "일시정지";
 "Pause" = "일시정지";
 "playTitle" = "재생";

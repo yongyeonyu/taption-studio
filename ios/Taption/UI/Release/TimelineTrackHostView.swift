@@ -3802,6 +3802,14 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         private var appliedLiveVisualKind:
             SubtitleTimelineLivePresentationPacket.VisualKind?
         private var appliedLiveMoveStyle = false
+        /// Line style actually written to the layer pool, plus the pool and
+        /// presented-line counts it was written for. `assertLineTextStyleIfNeeded`
+        /// compares these instead of trusting writer ordering.
+        private var appliedLineStyleIsLiveMove: Bool?
+        private var appliedLineStyleForegroundColor: CGColor?
+        private var appliedLineStyleOpacity: Float?
+        private var appliedStyledLineLayerCount: Int?
+        private var appliedPresentedLineCount: Int?
         private var appliedHidesCanonicalBodyOutline = false
         private var appliedVisualLOD: SegmentTimelineSubtitleVisualLODStyle?
         /// Body/text emphasis is live interaction state, independent from
@@ -4067,6 +4075,18 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             rootLayer.isHidden ? nil : appliedVisualLOD
         }
 
+        var bodyOutlineStyleForTesting: (
+            lineWidth: CGFloat,
+            opacity: Float,
+            strokeColor: CGColor?
+        ) {
+            (
+                lineWidth: bodyOutlineLayer.lineWidth,
+                opacity: bodyOutlineLayer.opacity,
+                strokeColor: bodyOutlineLayer.strokeColor
+            )
+        }
+
         var usesExclusiveReorderPresentationForTesting: Bool {
             guard appliedLiveMoveStyle,
                   let backgroundColor = rootLayer.backgroundColor,
@@ -4147,6 +4167,18 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
 
         var textAlignmentModesForTesting: [CATextLayerAlignmentMode] {
             (0...overflowLineLayers.count).map { lineLayer(at: $0).alignmentMode }
+        }
+
+        /// Per-line foreground colour and opacity of every presented line, in
+        /// line order. A whole-move replacement must report the identical pair
+        /// for line 0 and every overflow line.
+        var presentedTextLineStylesForTesting: [(color: CGColor?, opacity: Float)] {
+            guard presentsTextLines, !rootLayer.isHidden else { return [] }
+            return (0...overflowLineLayers.count).compactMap { index in
+                let layer = lineLayer(at: index)
+                guard !layer.isHidden, layer.string != nil else { return nil }
+                return (color: layer.foregroundColor, opacity: layer.opacity)
+            }
         }
 
         /// Core Animation write accounting for the D-1 node-count cost curve.
@@ -4372,6 +4404,44 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                 layer.alignmentMode = lineTextStyle.alignment
                 layer.opacity = resolvedOpacity
             }
+            appliedLineStyleIsLiveMove = appliedLiveMoveStyle
+            appliedLineStyleForegroundColor = resolvedForegroundColor
+            appliedLineStyleOpacity = resolvedOpacity
+            appliedStyledLineLayerCount = overflowLineLayers.count + 1
+        }
+
+        /// Fail-closed re-assertion of the line style.
+        ///
+        /// Every writer above styles the layer pool it can see at the moment it
+        /// runs, so a layer that is grown, un-hidden or newly filled *later in
+        /// the same pass* — which is exactly what happens when a whole-move
+        /// replacement changes its presented line count — could keep the style
+        /// of the previous presentation. Line 0 is written on every pass and
+        /// the overflow lines are not, so that hole is only ever visible below
+        /// the first line: the canonical gray tail under a white moving
+        /// caption. This makes the node's final state a function of its current
+        /// presentation rather than of the order the writers happened to run
+        /// in. It compares four scalars and does nothing in the common pass.
+        private func assertLineTextStyleIfNeeded(presentedLineCount: Int) {
+            guard lineTextStyle != nil else { return }
+            let resolvedForegroundColor = appliedLiveMoveStyle
+                ? UIColor.white.cgColor
+                : lineTextStyle?.foregroundColor
+            let resolvedOpacity: Float = appliedLiveMoveStyle
+                ? SubtitleSegmentVisualContract.sharpSegmentOpacity
+                : (appliedBodyContentOpacity
+                    ?? SubtitleSegmentVisualContract.sharpSegmentOpacity)
+            guard appliedLineStyleIsLiveMove != appliedLiveMoveStyle
+                    || appliedLineStyleForegroundColor
+                        != resolvedForegroundColor
+                    || appliedLineStyleOpacity != resolvedOpacity
+                    || appliedStyledLineLayerCount
+                        != overflowLineLayers.count + 1
+                    || appliedPresentedLineCount != presentedLineCount else {
+                return
+            }
+            appliedPresentedLineCount = presentedLineCount
+            applyLineTextStyle()
         }
 
         private func syncLineLayerStrings() {
@@ -4627,6 +4697,7 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                     height: textHeight
                 )
                 hideLineLayers(from: 1)
+                assertLineTextStyleIfNeeded(presentedLineCount: hasText ? 1 : 0)
             } else {
                 // IMPORTANT!! One presentation for every zoom, identical to the
                 // settled page: top-aligned at `topInset`, leading-aligned at
@@ -4672,6 +4743,7 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                     )
                 }
                 hideLineLayers(from: lineCount)
+                assertLineTextStyleIfNeeded(presentedLineCount: lineCount)
             }
             // IMPORTANT!! Root bounds change with the new time projection.
             // Text, arrows and diamonds remain fixed-size children: their
@@ -5476,6 +5548,26 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
 
     var visibleNodeTextAlignmentModesForTesting: [CATextLayerAlignmentMode] {
         visibleNodes.flatMap(\.textAlignmentModesForTesting)
+    }
+
+    func presentedTextLineStylesForTesting(
+        segmentID: UUID
+    ) -> [(color: CGColor?, opacity: Float)] {
+        nodesBySegmentID[segmentID]?.presentedTextLineStylesForTesting ?? []
+    }
+
+    func presentedTextLinesForTesting(segmentID: UUID) -> [String] {
+        nodesBySegmentID[segmentID]?.presentedTextLinesForTesting ?? []
+    }
+
+    func isHighlightedForTesting(segmentID: UUID) -> Bool {
+        nodesBySegmentID[segmentID]?.isHighlightedForTesting == true
+    }
+
+    func bodyOutlineStyleForTesting(
+        segmentID: UUID
+    ) -> (lineWidth: CGFloat, opacity: Float, strokeColor: CGColor?)? {
+        nodesBySegmentID[segmentID]?.bodyOutlineStyleForTesting
     }
 
     /// Presented geometry of every visible node, in presentation order. Two
@@ -7499,10 +7591,19 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                     // A reorder replacement owns the full black/red body.
                     // Do not retain a selected-blue fill beneath it merely
                     // because the playhead still falls in the source range.
+                    //
+                    // The explicit selection is highlighted too. The SwiftUI
+                    // page stopped stroking the plain body outline when the
+                    // vector node took sole ownership of it, so a selection
+                    // whose range does not contain the playhead — the state a
+                    // carried-over selection lands in on the first edit-mode
+                    // entry — had no outline owner left at all.
                     isHighlighted:
                         isLiveWholeSegmentMoveReplacement
                         ? false
-                        : isHighlighted,
+                        : (isHighlighted
+                            || (!flatGeometry.isGap(at: index)
+                                && segment.id == effectiveSelectedSegmentID)),
                     // The body-reorder preview owns the whole visible block.
                     // Do not leave the source boundary arrows over the lifted
                     // black/white block; the normal arrows return on release.

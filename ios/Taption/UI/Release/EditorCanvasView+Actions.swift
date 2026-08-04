@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 extension EditorCanvasView {
     func selectSubtitleFromEditor(_ segmentID: UUID) {
@@ -434,17 +435,47 @@ extension EditorCanvasView {
     /// Owner (07-18): 1-second centered toast for mode toggles that need
     /// an unmissable cue (scissors subtitle/clip switch).
     func presentCenterToast(_ message: String) {
+        presentCenterToast(message, replacements: [:], duration: 1)
+    }
+
+    /// The ONE toast lane. Phone Phase 1 (batch 2026-08-04 #10) extends it
+    /// with a dwell parameter and post-localization replacements so status
+    /// traffic can ride the existing mechanism instead of a second system.
+    func presentCenterToast(
+        _ message: String,
+        replacements: [String: String],
+        duration: TimeInterval
+    ) {
         centerToastDismissTask?.cancel()
         withAnimation(.easeOut(duration: 0.12)) {
             centerToastMessage = message
+            centerToastReplacements = replacements
         }
         centerToastDismissTask = Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 1_000_000_000)
+            try? await Task.sleep(nanoseconds: UInt64(max(0.1, duration) * 1_000_000_000))
             guard !Task.isCancelled else { return }
             withAnimation(.easeOut(duration: 0.2)) {
                 centerToastMessage = nil
             }
         }
+    }
+
+    /// Phone status-toast entry point: on iPhone the persistent footer status
+    /// log is replaced by transient toasts on the shared center-toast lane.
+    /// Admission and dwell come from `PhoneStatusToastPresentation`; on iPad
+    /// this is a no-op so the persistent `BottomMenuStatusLogView` stays the
+    /// sole status surface there.
+    func presentPhoneStatusToast(
+        _ message: String,
+        replacements: [String: String] = [:]
+    ) {
+        guard UIDevice.current.userInterfaceIdiom == .phone else { return }
+        guard PhoneStatusToastPresentation.shouldPresent(message) else { return }
+        presentCenterToast(
+            message,
+            replacements: replacements,
+            duration: PhoneStatusToastPresentation.visibleDuration(for: message)
+        )
     }
 
     func focusSubtitleSliceEditTarget(source: String) {

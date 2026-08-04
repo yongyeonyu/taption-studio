@@ -7,6 +7,8 @@ private enum EditorMainMenuPopup: Equatable {
     case subtitleStyle
     case whisperRecognition
     case waveformVAD
+    /// Phone Phase 1 (batch 2026-08-04 #10): the tab bar's 더보기 popup.
+    case phoneMoreMenu
 }
 
 extension EditorCanvasView {
@@ -234,6 +236,14 @@ extension EditorCanvasView {
                 )
                 isSubtitleStylePopupPresented = true
             },
+            onPhoneMoreMenu: {
+                prepareNonTextPopupPresentation("phone_more_menu")
+                prepareBottomMenuPopupAction(
+                    preserving: .phoneMoreMenu,
+                    clearsActiveSubtitleSelectionMove: true
+                )
+                isPhoneMoreMenuPopupPresented = true
+            },
             isPremiumActive: isPremiumActive,
             transportLiftAdjustment: playbackTransportLiftAdjustment,
             prospectiveTopTransportLiftAdjustment: prospectiveTopPlaybackTransportLiftAdjustment,
@@ -250,99 +260,6 @@ extension EditorCanvasView {
             },
             onExit: {
                 prepareBottomMenuAuxiliaryAction()
-                persistCurrentTimelineWorkspace()
-                onExit()
-            }
-        )
-        .environment(\.editorInterfaceSettings, editorInterfaceSettings)
-    }
-
-    func phoneVideoOverlayMainMenuButton() -> some View {
-        PhoneVideoOverlayMainMenuButton(
-            onOpenFiles: {
-                preparePhoneMainMenuAction()
-                onOpenFiles()
-            },
-            onOpenVideo: {
-                preparePhoneMainMenuAction()
-                onOpenVideo()
-            },
-            onOpenProjectFile: {
-                preparePhoneMainMenuAction()
-                onOpenProjectFile()
-            },
-            onImportProjectFile: {
-                preparePhoneMainMenuAction()
-                onImportProjectFile()
-            },
-            onPresentProjectExport: {
-                preparePhoneMainMenuAction()
-                onPresentProjectExport()
-            },
-            onSave: {
-                NotificationCenter.default.post(
-                    name: .taptionCommitPendingSubtitleTextEdits,
-                    object: nil
-                )
-                preparePhoneMainMenuAction()
-                persistCurrentTimelineWorkspace()
-                onSaveSRT()
-            },
-            showsFCPXMLMenu: featureAccessSnapshot.finalCutProjectExport.isVisible,
-            onExportFCPXML: { mode in
-                preparePhoneMainMenuAction()
-                guard isPremiumActive else {
-                    presentPremiumFeaturePrompt(.finalCutProjectExport)
-                    return
-                }
-                persistCurrentTimelineWorkspace()
-                onExportFCPXML(mode)
-            },
-            showsLumaMenu: featureAccessSnapshot.lumaTools.isVisible,
-            onExportLuma: {
-                preparePhoneMainMenuAction()
-                guard isPremiumActive else {
-                    presentPremiumFeaturePrompt(.lumaTools)
-                    return
-                }
-                onExportLuma()
-            },
-            onShowChapterList: {
-                preparePhoneMainMenuAction()
-                onShowYouTubeChapterList()
-            },
-            showsVoiceMenu: featureAccessSnapshot.voiceTools.isVisible,
-            isVoiceEnabled: featureAccessSnapshot.voiceTools.isEnabled,
-            onVoice: handlePrimaryVoiceToolbarAction,
-            onStyle: {
-                preparePhoneMainMenuAction()
-                prepareNonTextPopupPresentation("subtitle_style")
-                isSubtitleStylePopupPresented = true
-            },
-            onAutoCaption: {
-                preparePhoneMainMenuAction()
-                prepareNonTextPopupPresentation("stt_recognition")
-                onPrewarmWhisperRecognitionModel()
-                isWhisperRecognitionPopupPresented = true
-            },
-            onVideoAnalysis: {
-                preparePhoneMainMenuAction()
-                prepareNonTextPopupPresentation("waveform_vad")
-                isWaveformVADPopupPresented = true
-            },
-            onSettings: {
-                preparePhoneMainMenuAction()
-                prepareNonTextPopupPresentation("editor_settings")
-                editorSettingsInitialCategory = .control
-                onRefreshTemporaryWorkspaceUsage()
-                isEditorSettingsPopupPresented = true
-            },
-            onHelp: {
-                preparePhoneMainMenuAction()
-                onHelp()
-            },
-            onExit: {
-                preparePhoneMainMenuAction()
                 persistCurrentTimelineWorkspace()
                 onExit()
             }
@@ -396,11 +313,6 @@ extension EditorCanvasView {
         dismissTransientMainMenuPopups()
     }
 
-    private func preparePhoneMainMenuAction() {
-        prepareMainMenuAction(clearsActiveSubtitleSelectionMove: true)
-        dismissTransientMainMenuPopups()
-    }
-
     private func prepareMainMenuAction(
         clearsActiveSubtitleSelectionMove: Bool
     ) {
@@ -429,6 +341,9 @@ extension EditorCanvasView {
         }
         if popup != .waveformVAD {
             isWaveformVADPopupPresented = false
+        }
+        if popup != .phoneMoreMenu {
+            isPhoneMoreMenuPopupPresented = false
         }
     }
 }

@@ -1,0 +1,232 @@
+import Foundation
+import Testing
+@testable import Taption
+
+/// Phase 1 of the iPhone portrait restructure (owner batch 2026-08-04 #10):
+/// the phone bottom bar becomes a tab bar (파일·음성·챕터·자막·자동 + 더보기)
+/// and 더보기 absorbs 영상 분석·설정·도움말·저장 plus every action the retired
+/// video-overlay hamburger carried. These tests pin the owner-confirmed 1:1
+/// mapping: every menu action reachable on phone BEFORE the restructure
+/// appears exactly once across the tab bar + 더보기 popup afterwards.
+struct PhoneTabBarCatalogTests {
+    /// The complete pre-restructure phone action surface, enumerated
+    /// explicitly. This is the union of:
+    /// - the footer overflow menu (File, Video, Project ×3, Save, FCPXML ×3,
+    ///   Luma, Voice, Chapters, Caption, Auto Caption, Video Analysis, Home,
+    ///   Settings, Help),
+    /// - the footer Home button (same `exit` action), and
+    /// - the video-overlay hamburger (same action set as the overflow menu).
+    /// Duplicates across those three surfaces shared one action closure, so
+    /// the reachable-action union is these 18 ids.
+    private static let legacyPhoneActionIDs: Set<PhoneTabBarActionID> = [
+        .openFiles, .openVideo,
+        .projectExport, .projectImport, .projectOpen,
+        .save,
+        .fcpxmlIPad, .fcpxmlMacBook, .fcpxmlExcludeVideo,
+        .luma,
+        .voice, .youTubeChapters, .style, .stt,
+        .videoAnalysis,
+        .exit, .settings, .help
+    ]
+
+    @Test func legacyCatalogEnumeratesEveryPreRestructurePhoneAction() {
+        #expect(PhoneTabBarCatalog.legacyReachableActionIDs == Self.legacyPhoneActionIDs)
+        #expect(Set(PhoneTabBarActionID.allCases) == Self.legacyPhoneActionIDs)
+    }
+
+    /// The owner-approved 1:1 mapping: no legacy action lost, none duplicated
+    /// between the tab bar and the 더보기 popup, none invented.
+    @Test func everyLegacyActionAppearsExactlyOnceAcrossTabBarAndMoreMenu() {
+        let combined = PhoneTabBarCatalog.tabActionIDs + PhoneTabBarCatalog.moreMenuActionIDs
+        #expect(combined.count == Set(combined).count, "an action is mapped twice")
+        #expect(Set(combined) == PhoneTabBarCatalog.legacyReachableActionIDs)
+        for actionID in Self.legacyPhoneActionIDs {
+            let occurrences = combined.filter { $0 == actionID }.count
+            #expect(occurrences == 1, "\(actionID.rawValue) appears \(occurrences) times")
+        }
+    }
+
+    @Test func tabsAreTheApprovedFiveAndMoreMenuAbsorbsTheNamedQuartet() {
+        // 파일·음성·챕터·자막·자동, with 챕터 immediately right of 음성
+        // (owner placement preserved from the pre-restructure menus).
+        #expect(
+            PhoneTabBarCatalog.tabActionIDs
+                == [.openFiles, .voice, .youTubeChapters, .style, .stt]
+        )
+        // 더보기 holds 영상 분석·설정·도움말·저장 …
+        for actionID in [PhoneTabBarActionID.videoAnalysis, .settings, .help, .save] {
+            #expect(PhoneTabBarCatalog.moreMenuActionIDs.contains(actionID))
+        }
+        // … plus every remaining hamburger item, including Home.
+        for actionID in [
+            PhoneTabBarActionID.openVideo, .projectExport, .projectImport,
+            .projectOpen, .fcpxmlIPad, .fcpxmlMacBook, .fcpxmlExcludeVideo,
+            .luma, .exit
+        ] {
+            #expect(PhoneTabBarCatalog.moreMenuActionIDs.contains(actionID))
+        }
+    }
+
+    /// Owner constraint: every accessibilityIdentifier already targeted by
+    /// automation keeps its exact value across the restructure.
+    @Test func preservedAccessibilityIdentifiersSurviveTheRestructure() {
+        #expect(
+            PhoneTabBarCatalog.accessibilityID(for: .openFiles)
+                == AppUIStrings.openFilesMenuTitle
+        )
+        #expect(
+            PhoneTabBarCatalog.accessibilityID(for: .youTubeChapters)
+                == "button.youtube_chapters"
+        )
+        #expect(PhoneTabBarCatalog.accessibilityID(for: .exit) == "button.exit")
+
+        // Identifiers stay unique across the whole surface (tab bar + 더보기
+        // + the 더보기 button itself), so XCUI queries are unambiguous.
+        var identifiers = PhoneTabBarActionID.allCases.map {
+            PhoneTabBarCatalog.accessibilityID(for: $0)
+        }
+        identifiers.append(PhoneTabBarCatalog.moreButtonAccessibilityID)
+        #expect(identifiers.count == Set(identifiers).count)
+    }
+
+    @Test func selectionIdentityRoutesAbsorbedPopupsToTheMoreTab() {
+        // The 더보기 tab lights up exactly for the selection ids of actions it
+        // absorbed; tab actions keep their own underline identity.
+        for actionID in PhoneTabBarCatalog.moreMenuActionIDs {
+            #expect(
+                PhoneTabBarCatalog.moreMenuHighlightSelectionIDs.contains(
+                    PhoneTabBarCatalog.bottomMenuItemID(for: actionID)
+                )
+            )
+        }
+        for actionID in PhoneTabBarCatalog.tabActionIDs {
+            #expect(
+                !PhoneTabBarCatalog.moreMenuHighlightSelectionIDs.contains(
+                    PhoneTabBarCatalog.bottomMenuItemID(for: actionID)
+                ),
+                "\(actionID.rawValue) is a tab and must not light 더보기"
+            )
+        }
+    }
+
+    // MARK: - the views actually consume the mapping
+
+    @Test func tabBarConsumesTheCatalogAndTheHamburgerIsRetired() throws {
+        let phone = try Self.sourceText(
+            "Taption/UI/Release/Phone/PhoneBottomMenuBarView.swift"
+        )
+        // Mapping proven above ⇒ the hamburger and its overlay mount are gone.
+        #expect(!phone.contains("PhoneVideoOverlayMainMenuButton"))
+        #expect(phone.contains("PhoneTabBarCatalog"))
+        // Phase 1 hit-target floor for the new tabs.
+        #expect(phone.contains("TaptionControlMetrics.minimumTouchTargetHeight"))
+        // Transport chrome untouched (Phase 2 owns the pill).
+        #expect(phone.contains("FooterVideoTransportControlsView"))
+        #expect(phone.contains("shuttleGuidePlacement: usesTopPlaybackLane ? .below : .above"))
+
+        for path in [
+            "Taption/UI/Release/EditorCanvasView+MainMenuWidgets.swift",
+            "Taption/UI/Release/EditorCanvasView+PrimaryPanelWidgets.swift"
+        ] {
+            #expect(
+                try !Self.sourceText(path).contains("PhoneVideoOverlayMainMenuButton"),
+                "\(path) still mounts the retired hamburger"
+            )
+        }
+
+        let shared = try Self.sourceText(
+            "Taption/UI/Common/SharedEditorBottomMenuViews.swift"
+        )
+        #expect(shared.contains("struct PhoneMoreMenuPopupView: View"))
+        #expect(shared.contains("popup.phone_more_menu"))
+        #expect(shared.contains("PhoneTabBarCatalog.moreMenuActionIDs"))
+    }
+
+    // MARK: - phone status toasts ride the ONE center-toast lane
+
+    @Test func phoneStatusToastsExtendTheExistingCenterToastLane() throws {
+        let actions = try Self.sourceText(
+            "Taption/UI/Release/EditorCanvasView+Actions.swift"
+        )
+        let statusToastBody = try Self.sourceSlice(
+            in: actions,
+            from: "func presentPhoneStatusToast(",
+            to: "func focusSubtitleSliceEditTarget("
+        )
+        // The entry point delegates to the shared lane — no parallel state,
+        // no second toast system.
+        #expect(statusToastBody.contains("presentCenterToast("))
+        #expect(statusToastBody.contains("PhoneStatusToastPresentation"))
+        #expect(statusToastBody.contains("userInterfaceIdiom == .phone"))
+        #expect(!statusToastBody.contains("centerToastMessage ="))
+
+        // The phone bottom bar no longer hosts the persistent status log; the
+        // shared view itself survives for iPad, whose statusMessage source is
+        // untouched.
+        let phone = try Self.sourceText(
+            "Taption/UI/Release/Phone/PhoneBottomMenuBarView.swift"
+        )
+        #expect(!phone.contains("BottomMenuStatusLogView"))
+        #expect(!phone.contains("statusMessage"))
+        let shared = try Self.sourceText(
+            "Taption/UI/Common/SharedEditorBottomMenuViews.swift"
+        )
+        #expect(shared.contains("struct BottomMenuStatusLogView: View"))
+        let pad = try Self.sourceText(
+            "Taption/UI/Release/Pad/PadBottomMenuBarView.swift"
+        )
+        #expect(pad.contains("BottomMenuStatusLogView"))
+    }
+
+    @Test func statusToastPolicyFiltersIdleTextAndScalesDwellBySeverity() {
+        // Same admission rule as the iPad footer log.
+        #expect(!PhoneStatusToastPresentation.shouldPresent("  \n"))
+        #expect(!PhoneStatusToastPresentation.shouldPresent(AppUIStrings.defaultStatusMessage))
+        #expect(!PhoneStatusToastPresentation.shouldPresent(AppUIStrings.previewStatusMessage))
+        #expect(PhoneStatusToastPresentation.shouldPresent(AppUIStrings.localProjectSavingMessage))
+
+        // Failures linger, progress ticks stay brief, info sits between.
+        let failure = PhoneStatusToastPresentation.visibleDuration(
+            for: AppUIStrings.autosaveFailedMessage
+        )
+        let info = PhoneStatusToastPresentation.visibleDuration(for: "Subtitles closed.")
+        let progress = PhoneStatusToastPresentation.visibleDuration(
+            for: AppUIStrings.loadingWaveformProgressMessage
+        )
+        #expect(failure > info)
+        #expect(info > progress)
+        // Transient by contract: even a failure toast dwells for bounded time.
+        #expect(failure <= BottomMenuStatusPresentation.failureVisibleDuration)
+    }
+
+    // MARK: - helpers
+
+    private static func sourceText(_ path: String) throws -> String {
+        let testFile = URL(fileURLWithPath: #filePath)
+        let iosDirectory = testFile
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        return try String(
+            contentsOf: iosDirectory.appendingPathComponent(path),
+            encoding: .utf8
+        )
+    }
+
+    private static func sourceSlice(
+        in source: String,
+        from start: String,
+        to end: String
+    ) throws -> String {
+        guard let startRange = source.range(of: start),
+              let endRange = source.range(of: end, range: startRange.upperBound..<source.endIndex)
+        else {
+            throw NSError(
+                domain: "PhoneTabBarCatalogTests",
+                code: 1,
+                userInfo: [NSLocalizedDescriptionKey: "Missing source slice markers"]
+            )
+        }
+        return String(source[startRange.lowerBound..<endRange.lowerBound])
+    }
+}

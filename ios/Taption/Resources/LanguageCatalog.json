@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "signature": "6aa917ef70d49f9bb2d3405f",
+  "signature": "1909f1194e45e32a41ae71d3",
   "languageFields": [
     "eng",
     "kor",
@@ -1675,6 +1675,21 @@
       "hin": "N/A",
       "zho": "N/A",
       "key": "menu.file",
+      "screen": "common"
+    },
+    {
+      "variable": "moreMenuTitle",
+      "source": "More",
+      "eng": "More",
+      "kor": "더보기",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
+      "key": "menu.more",
       "screen": "common"
     },
     {

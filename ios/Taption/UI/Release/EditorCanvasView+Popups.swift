@@ -1221,6 +1221,82 @@ extension EditorCanvasView {
                     }
                 )
             }
+            // Phone Phase 1 (batch 2026-08-04 #10): 더보기 popup for the tab
+            // bar. Each row reuses the exact action closure (preparation,
+            // premium gating, workspace persistence) its pre-restructure menu
+            // entry ran, so behavior is unchanged — only the surface moved.
+            if isPhoneMoreMenuPopupPresented {
+                PhoneMoreMenuPopupView(
+                    showsFCPXMLMenu: featureAccessSnapshot.finalCutProjectExport.isVisible,
+                    showsLumaMenu: featureAccessSnapshot.lumaTools.isVisible,
+                    onVideoAnalysis: {
+                        isPhoneMoreMenuPopupPresented = false
+                        prepareNonTextPopupPresentation("waveform_vad")
+                        isWaveformVADPopupPresented = true
+                    },
+                    onSave: {
+                        isPhoneMoreMenuPopupPresented = false
+                        NotificationCenter.default.post(
+                            name: .taptionCommitPendingSubtitleTextEdits,
+                            object: nil
+                        )
+                        persistCurrentTimelineWorkspace()
+                        onSaveSRT()
+                    },
+                    onOpenVideo: {
+                        isPhoneMoreMenuPopupPresented = false
+                        onOpenVideo()
+                    },
+                    onPresentProjectExport: {
+                        isPhoneMoreMenuPopupPresented = false
+                        onPresentProjectExport()
+                    },
+                    onImportProjectFile: {
+                        isPhoneMoreMenuPopupPresented = false
+                        onImportProjectFile()
+                    },
+                    onOpenProjectFile: {
+                        isPhoneMoreMenuPopupPresented = false
+                        onOpenProjectFile()
+                    },
+                    onExportFCPXML: { mode in
+                        isPhoneMoreMenuPopupPresented = false
+                        guard isPremiumActive else {
+                            presentPremiumFeaturePrompt(.finalCutProjectExport)
+                            return
+                        }
+                        persistCurrentTimelineWorkspace()
+                        onExportFCPXML(mode)
+                    },
+                    onExportLuma: {
+                        isPhoneMoreMenuPopupPresented = false
+                        guard isPremiumActive else {
+                            presentPremiumFeaturePrompt(.lumaTools)
+                            return
+                        }
+                        onExportLuma()
+                    },
+                    onExit: {
+                        isPhoneMoreMenuPopupPresented = false
+                        persistCurrentTimelineWorkspace()
+                        onExit()
+                    },
+                    onSettings: {
+                        isPhoneMoreMenuPopupPresented = false
+                        prepareNonTextPopupPresentation("editor_settings")
+                        editorSettingsInitialCategory = .control
+                        onRefreshTemporaryWorkspaceUsage()
+                        isEditorSettingsPopupPresented = true
+                    },
+                    onHelp: {
+                        isPhoneMoreMenuPopupPresented = false
+                        onHelp()
+                    },
+                    onDismiss: {
+                        isPhoneMoreMenuPopupPresented = false
+                    }
+                )
+            }
             if isEditorSettingsPopupPresented {
                 EditorSettingsPopupView(
                     settings: editorInterfaceSettings,

@@ -369,6 +369,8 @@ struct EditorCanvasView: View {
     @State var isSubtitleStylePopupPresented = false
     @State var isEditorSettingsPopupPresented = false
     @State var isProjectMenuPopupPresented = false
+    /// Phone Phase 1 (batch 2026-08-04 #10): 더보기 popup for the tab bar.
+    @State var isPhoneMoreMenuPopupPresented = false
     @State var isSubtitleLearningPresented = false
     @State var isWhisperRecognitionPopupPresented = false
     @State var isWaveformVADPopupPresented = false
@@ -457,6 +459,10 @@ struct EditorCanvasView: View {
     @StateObject var textInputNavigationController = EditorTextInputNavigationController()
     @Environment(\.appUILocalization) var appUILocalization
     @State var centerToastMessage: String?
+    /// Placeholder substitutions applied AFTER localization — phone status
+    /// toasts carry the same template/replacements contract as the iPad
+    /// footer log so catalog lookups keep matching.
+    @State var centerToastReplacements: [String: String] = [:]
     @State var centerToastDismissTask: Task<Void, Never>?
 
     var effectiveSubtitleStyleSettings: SubtitleStyleSettings {
@@ -1110,17 +1116,45 @@ struct EditorCanvasView: View {
         .overlay {
             // Owner (07-18): scissors mode toggle needs an unmissable cue —
             // a centered 1s toast in addition to the bottom status log.
+            // Phone Phase 1 (batch 2026-08-04 #10): status messages ride this
+            // SAME lane as transient toasts, so failures borrow the footer
+            // log's warning ink and templates localize with replacements.
             if let message = centerToastMessage {
-                Text(appUILocalization.text(message))
+                Text(appUILocalization.text(message, replacements: centerToastReplacements))
                     .font(.system(size: 15, weight: .bold))
-                    .foregroundStyle(editorInterfaceSettings.palette.primaryText)
+                    .foregroundStyle(
+                        BottomMenuStatusPresentation.severity(for: message) == .failure
+                            ? editorInterfaceSettings.palette.accentWarning
+                            : editorInterfaceSettings.palette.primaryText
+                    )
+                    .multilineTextAlignment(.center)
                     .padding(.horizontal, 18)
                     .padding(.vertical, 10)
+                    .frame(maxWidth: 420)
                     .taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)
                     .transition(.opacity)
                     .allowsHitTesting(false)
                     .accessibilityIdentifier("toast.editor_center")
             }
+        }
+        // Phone Phase 1: the persistent BottomMenuStatusLogView left the phone
+        // bottom bar, so BOTH status channels (the published `statusMessage`
+        // and the template/replacements notification lane) are routed into the
+        // center-toast lane. `presentPhoneStatusToast` is a no-op on iPad,
+        // whose footer log keeps consuming `statusMessage` untouched.
+        .onChange(of: statusMessage) { _, message in
+            presentPhoneStatusToast(message)
+        }
+        .onReceive(
+            NotificationCenter.default.publisher(for: .taptionEditorStatusEvent)
+        ) { notification in
+            guard let message = notification.userInfo?[EditorStatusEventCenter.messageKey] as? String else {
+                return
+            }
+            let replacements = notification.userInfo?[
+                EditorStatusEventCenter.replacementsKey
+            ] as? [String: String] ?? [:]
+            presentPhoneStatusToast(message, replacements: replacements)
         }
         // Owner (07-18, KEYBOARD_INPUT_SCENES.md): with a hardware keyboard
         // attached, every editor text input swaps in an empty inputView —

@@ -2533,7 +2533,48 @@ struct SubtitleFrameTrackView: View, Equatable {
                 }
                 return ids
             }()
-            let c116StaticTextPrimitives: [SegmentTimelineStaticTextPrimitive] = c125StaticTextSourceResolution.blockLayouts.compactMap { blockLayout in
+            // Resolved BEFORE any raster work so the pass that will never be
+            // drawn is never paid for. Same inputs as the ownership decision
+            // used below to mount the fill/text layers.
+            let retainedVectorGeometryIsReady =
+                TimelineSegmentSurfaceLayerPolicy.isEnabled
+                && layout.viewportWidth > 1
+                && layout.contentWidth > 1
+                && segmentBlockHeight > 1
+            let swiftUIPageBuildsBaseArtwork =
+                SubtitleLaneBasePresentationOwnerPolicy
+                    .swiftUIPageBuildsBaseArtwork(
+                        vectorSceneEnabled:
+                            retainedVectorGeometryIsReady
+                    )
+            // Static-text bodies the retained vector scene owns, i.e. exactly
+            // the segments the c116 raster pass would have produced a tile for.
+            // Counted directly instead of via `tiles.count` so the reducer
+            // partition below keeps its shipping input when the raster pass is
+            // skipped. The A/B-off lane never evaluates it and keeps reading
+            // its own tiles.
+            let c116RetainedStaticTextBodyCount = swiftUIPageBuildsBaseArtwork
+                ? 0
+                : c125StaticTextSourceResolution
+                .blockLayouts
+                .reduce(into: 0) { count, blockLayout in
+                    let segment = blockLayout.block.segment
+                    guard !segment.isGap,
+                          !c116StaticTextLayerExclusionIDs
+                            .contains(segment.id),
+                          resolvedTextLayoutPass
+                            .displayLinesBySegmentID[segment.id] != nil else {
+                        return
+                    }
+                    count += 1
+                }
+            // A/B-off lane only. Under retained vector ownership these tiles
+            // and pages are BUILT and then never drawn (the layers below are
+            // mounted only when `swiftUIPageBuildsBaseArtwork`), so an edit-mode
+            // entry paid a full `first_render` rasterisation for artwork that
+            // has no visible owner.
+            let c116StaticTextPrimitives: [SegmentTimelineStaticTextPrimitive] = swiftUIPageBuildsBaseArtwork
+                ? c125StaticTextSourceResolution.blockLayouts.compactMap { blockLayout in
                 let segment = blockLayout.block.segment
                 guard !segment.isGap,
                       !c116StaticTextLayerExclusionIDs.contains(segment.id),
@@ -2565,6 +2606,10 @@ struct SubtitleFrameTrackView: View, Equatable {
                     edgeInset: textEdgeInset
                 )
             }
+                : []
+            // Passing the empty set keeps the cache instances alive and
+            // releases the raster bytes they can no longer draw, instead of
+            // holding a page nothing composites.
             let c116StaticTextRasterResolution = staticTextRasterCache.resolveTiles(
                 primitives: c116StaticTextPrimitives,
                 fontSize: EditorTextScaleMetrics.timelineFontSize(for: editorInterfaceSettings),
@@ -2577,7 +2622,9 @@ struct SubtitleFrameTrackView: View, Equatable {
                 tiles: c116StaticTextRasterResolution.tiles,
                 displayScale: displayScale
             )
-            let c122StaticFillPrimitives = staticRenderPreparation.payload.staticFillPrimitives
+            let c122StaticFillPrimitives = swiftUIPageBuildsBaseArtwork
+                ? staticRenderPreparation.payload.staticFillPrimitives
+                : []
             // IMPORTANT!! This is settled/fallback artwork only. During pinch
             // the old subtitle page is hidden and the retained vector host
             // redraws block bounds with fixed-size text/arrows. No input frame
@@ -2595,9 +2642,17 @@ struct SubtitleFrameTrackView: View, Equatable {
                     : nil
             )
             let c116StaticTextLayerSegmentIDs = Set(c116StaticTextRasterResolution.tiles.map(\.id))
+            // Retained ownership feeds the reducer the retained-side body
+            // count; the A/B-off lane keeps reading the tiles it actually
+            // rastered, so both arms produce the same partition input.
             let c116SkippedInteractiveTextBodyCount = max(
                 0,
-                textLayoutDiagnostics.staticTextBlockCount - c116StaticTextRasterResolution.tiles.count
+                textLayoutDiagnostics.staticTextBlockCount
+                    - (
+                        swiftUIPageBuildsBaseArtwork
+                            ? c116StaticTextRasterResolution.tiles.count
+                            : c116RetainedStaticTextBodyCount
+                    )
             )
             let viewportStaticTextSourceRect = CGRect(
                 x: viewportLayerOriginX,
@@ -2868,21 +2923,12 @@ struct SubtitleFrameTrackView: View, Equatable {
                     cacheKey: surface.cacheKey
                 )
             }
-            // Decide ownership before building any fallback density geometry.
-            // A ready retained surface masks canonical whole-move pixels itself;
-            // rescanning every subtitle for an artwork page that will not draw
-            // wasted the same touch-frame budget the retained path saved.
-            let retainedVectorGeometryIsReady =
-                TimelineSegmentSurfaceLayerPolicy.isEnabled
-                && layout.viewportWidth > 1
-                && layout.contentWidth > 1
-                && segmentBlockHeight > 1
-            let swiftUIPageBuildsBaseArtwork =
-                SubtitleLaneBasePresentationOwnerPolicy
-                    .swiftUIPageBuildsBaseArtwork(
-                        vectorSceneEnabled:
-                            retainedVectorGeometryIsReady
-                    )
+            // Ownership (`retainedVectorGeometryIsReady` /
+            // `swiftUIPageBuildsBaseArtwork`) is resolved above, before the
+            // static raster pass, because a ready retained surface masks
+            // canonical whole-move pixels itself; rescanning every subtitle for
+            // an artwork page that will not draw wasted the same touch-frame
+            // budget the retained path saved.
             // Owner A1: below the block-materialization threshold the boxes are
             // suppressed; draw an FCP-style density strip (thin shaded bars over
             // merged subtitle regions) so the subtitle distribution stays legible.

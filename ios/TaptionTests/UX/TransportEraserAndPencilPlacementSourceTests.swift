@@ -42,7 +42,10 @@ struct TransportEraserAndPencilPlacementSourceTests {
             to: #"accessibilityID: "button.video.tabTiming""#
         )
         #expect(pencilBlock.contains("isEnabled: isEditActionEnabled"))
-        #expect(pencilBlock.contains("size: size ?? (compact ? 30 : 32)"))
+        // One shared size rule for every transport button: the explicit
+        // override or the 30/32 compact default, resolved once.
+        #expect(pencilBlock.contains("size: resolvedButtonSize"))
+        #expect(rowBody.contains("size ?? (compact ? 30 : 32)"))
         #expect(pencilBlock.contains("iconScale: 0.66"))
         #expect(pencilBlock.contains("showsAccent: isEditModeActive"))
         #expect(pencilBlock.contains("accentColor: editorInterfaceSettings.palette.accentPrimary"))
@@ -56,22 +59,36 @@ struct TransportEraserAndPencilPlacementSourceTests {
         #expect(tabTimingBlock.contains("firesActionOnTouchDown: true"))
         #expect(tabTimingBlock.contains("showsTabTimingIcon: true"))
 
-        // Both pencil buttons call one command and explicitly name the mounted
-        // editing surface. No source string is allowed to guess the layout.
+        // Both pencil buttons call ONE command and explicitly name the mounted
+        // editing surface. The "transport_pencil" source string is defined
+        // exactly once, inside that command — call sites can no longer guess
+        // the layout or fork their own source label.
         let mainMenuSource = try sourceFile("Taption/UI/Release/EditorCanvasView+MainMenuWidgets.swift")
         #expect(mainMenuSource.contains("isEditActionEnabled: isVideoLoaded || !editorSubtitles.isEmpty"))
-        #expect(mainMenuSource.contains(#"source: "transport_pencil""#))
+        #expect(mainMenuSource.contains("handlePencilEditModeButtonPressed("))
         #expect(mainMenuSource.contains("editorUIMode?.isLandscape == true"))
         #expect(mainMenuSource.contains("? .timeline"))
         #expect(mainMenuSource.contains(": .subtitleEditor"))
+        #expect(!mainMenuSource.contains("transport_pencil"))
 
         let landscapeSource = try sourceFile(
             "Taption/UI/Release/Landscape/EditMode/EditorCanvasView+LandscapeEditingFrames.swift"
         )
         #expect(landscapeSource.contains("isEditActionEnabled: isVideoLoaded || !editorSubtitles.isEmpty"))
-        #expect(landscapeSource.contains(#"source: "transport_pencil""#))
-        #expect(landscapeSource.contains("entrySurface: .timeline"))
+        #expect(landscapeSource.contains("handlePencilEditModeButtonPressed(entrySurface: .timeline)"))
+        #expect(!landscapeSource.contains("transport_pencil"))
         #expect(!landscapeSource.contains("landscape_transport_pencil"))
+
+        let editModeSource = try sourceFile(
+            "Taption/UI/Release/EditMode/EditorCanvasView+SubtitleEditorEditMode.swift"
+        )
+        let pencilCommand = try sourceSlice(
+            editModeSource,
+            from: "func handlePencilEditModeButtonPressed(",
+            to: "func handleEditModeTogglePressed("
+        )
+        #expect(pencilCommand.contains("trigger: .pencil"))
+        #expect(pencilCommand.contains(#"source: "transport_pencil""#))
 
         let keyboardSource = try sourceFile(
             "Taption/UI/Release/EditorCanvasView+KeyboardShortcuts.swift"

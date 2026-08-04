@@ -582,11 +582,6 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
         let auxiliaryPreparation = try sourceSlice(
             source,
             from: "private func prepareBottomMenuAuxiliaryAction()",
-            to: "private func preparePhoneMainMenuAction()"
-        )
-        let phonePreparation = try sourceSlice(
-            source,
-            from: "private func preparePhoneMainMenuAction()",
             to: "private func prepareMainMenuAction("
         )
         let sharedPreparation = try sourceSlice(
@@ -600,8 +595,13 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
         #expect(popupPreparation.contains("dismissTransientMainMenuPopups(except: popup)"))
         #expect(auxiliaryPreparation.contains("clearsActiveSubtitleSelectionMove: false"))
         #expect(auxiliaryPreparation.contains("dismissTransientMainMenuPopups()"))
-        #expect(phonePreparation.contains("clearsActiveSubtitleSelectionMove: true"))
-        #expect(phonePreparation.contains("dismissTransientMainMenuPopups()"))
+        // Phone Phase 1 (batch 2026-08-04 #10): the video-overlay hamburger is
+        // retired, and its dedicated phone preparation went with it. Every
+        // phone main-menu route now enters through the SAME bottom-menu
+        // preparations above (the 더보기 popup opens via
+        // prepareBottomMenuPopupAction preserving .phoneMoreMenu, which runs
+        // the shared cleanup before any absorbed action can fire).
+        #expect(!source.contains("preparePhoneMainMenuAction"))
         #expect(sharedPreparation.contains("cancelVoiceInputPanels()"))
         #expect(sharedPreparation.contains("onStopVoiceScriptAuthoring()"))
         #expect(sharedPreparation.contains("pendingSubtitleSelectionAction = nil"))
@@ -614,7 +614,7 @@ struct EditorCanvasPopupKeyboardCleanupSourceTests {
             ).count - 1 == 1
         )
 
-        for popup in ["settings", "subtitleStyle", "whisperRecognition", "waveformVAD"] {
+        for popup in ["settings", "subtitleStyle", "whisperRecognition", "waveformVAD", "phoneMoreMenu"] {
             #expect(source.contains("preserving: .\(popup)"))
             #expect(source.contains("if popup != .\(popup)"))
         }

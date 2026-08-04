@@ -1114,6 +1114,92 @@ final class TimelineWaveformGPUScenePresentationTests: XCTestCase {
         )
     }
 
+    // MARK: - Interaction fallback can never outlive its gesture
+
+    /// Owner report on 00.00.29 (30), edit mode: the waveform lane disappears
+    /// while a drag is in flight and returns on release.
+    ///
+    /// The hand-off that hides `metalLayer` completes ONLY when a new drawable
+    /// is acknowledged for the exact pending `(generation, projectFrame)`. Every
+    /// render exit that neither submits nor owes a replay therefore strands the
+    /// hidden layer with no owner left to un-hide it. Field log
+    /// `TaptionLogs-20260804-142436` (build 30) contains exactly that shape:
+    /// `timeline_gpu_waveform_interaction_fallback` pairs with
+    /// `fallback_duration_ms` 7379.1 (05:20:46.599Z) and 3523.8
+    /// (05:21:25.315Z) — seconds, not gestures.
+    func testNonReplayableRenderExitsDoNotOwnAPendingPresentation() {
+        for reason in TimelineWaveformGPUSceneRenderExitReason.allCases {
+            switch reason {
+            case .drawableAcquisitionPending,
+                 .inFlightBackpressure,
+                 .presentedDrawableBackpressure:
+                XCTAssertTrue(
+                    reason.replaysLatestPresentation,
+                    "\(reason.logName) owes a replay from a completion, "
+                        + "acquisition or presentation acknowledgement"
+                )
+            default:
+                XCTAssertFalse(
+                    reason.replaysLatestPresentation,
+                    "\(reason.logName) presents nothing further, so the "
+                        + "interaction fallback must not keep waiting on it"
+                )
+            }
+        }
+    }
+
+    func testInteractionFallbackEndsWithTheGestureOnEveryExitPath() throws {
+        let source = try sourceText(
+            "Taption/UI/Release/TimelineWaveformGPUScene.swift"
+        )
+        // 1. Identical pixels: the hidden layer ALREADY holds this frame, so
+        //    the hand-off is complete without any new drawable. This is the
+        //    gesture that ends on the packet it started from.
+        XCTAssertTrue(
+            source.contains(
+                "            telemetry.recordExit(.duplicateSubmission)"
+            )
+        )
+        XCTAssertTrue(
+            source.contains(
+                "            finishInteractionFallbackIfPossible(\n"
+                    + "                presentedGeneration: packet.generation,\n"
+                    + "                presentedProjectFrame: packet.projectFrame\n"
+                    + "            )\n"
+                    + "            return .duplicateSubmission"
+            ),
+            "a duplicate submission must complete an active hand-off"
+        )
+        // 2. Fail-closed at the exact gesture-end edge, not on a timer.
+        XCTAssertTrue(
+            source.contains(
+                "            let exitReason = self.renderLastPresentation()\n"
+                    + "            self.restoreMetalIfInteractionFallbackIsStranded(\n"
+                    + "                exitReason: exitReason\n"
+                    + "            )"
+            )
+        )
+        XCTAssertTrue(
+            source.contains(
+                "        guard isInteractionFallbackActive,\n"
+                    + "              let exitReason,\n"
+                    + "              !exitReason.replaysLatestPresentation,\n"
+                    + "              !BackgroundAnalysisInteractionGate.shared.isInteractionActive,\n"
+                    + "              !isPinchActive else {"
+            ),
+            "the stranded restore stays bounded to a finished, non-pinch gesture"
+        )
+        XCTAssertTrue(
+            source.contains(
+                #""status": .string("metal_restored_after_stranded_exit")"#
+            )
+        )
+        XCTAssertFalse(
+            source.contains("asyncAfter"),
+            "no timer may own waveform visibility"
+        )
+    }
+
     private func sourceText(_ path: String) throws -> String {
         let iosRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()

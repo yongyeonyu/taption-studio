@@ -179,29 +179,38 @@ struct ChapterMenuDiscoverabilityTests {
     }
 
     @Test func phoneMenusPlaceChaptersImmediatelyAfterVoice() throws {
-        let source = try sourceText("Taption/UI/Release/Phone/PhoneBottomMenuBarView.swift")
+        // Phase 1 tab bar (owner batch 2026-08-04 #10): the video-overlay
+        // hamburger and the footer overflow menu are retired; the single phone
+        // entry point is now the 챕터 tab, still 음성 오른쪽 as the owner asked.
+        // PhoneTabBarCatalog is the layout authority the view consumes.
+        let tabs = PhoneTabBarCatalog.tabActionIDs
+        let voice = try #require(tabs.firstIndex(of: .voice))
+        let chapters = try #require(tabs.firstIndex(of: .youTubeChapters))
+        let style = try #require(tabs.firstIndex(of: .style))
+        #expect(chapters == voice + 1)
+        #expect(chapters < style)
+        #expect(
+            PhoneTabBarCatalog.accessibilityID(for: .youTubeChapters)
+                == "button.youtube_chapters"
+        )
 
-        // Both phone entry points: the video-overlay main menu and the footer
-        // overflow menu. Owner asked for 음성 오른쪽 on both.
-        for (start, end) in [
-            ("struct PhoneVideoOverlayMainMenuButton: View {", "private func text(_ source: String"),
-            ("private var overflowMenuButton: some View {", "private var footerExitButton: some View {")
-        ] {
-            let slice = try sourceSlice(in: source, from: start, to: end)
-            let voice = try #require(slice.range(of: "AppUIStrings.voiceMenuTitle"), Comment(rawValue: start))
-            let chapters = try #require(
-                slice.range(of: "AppUIStrings.youTubeChaptersMenuTitle"),
-                Comment(rawValue: start)
-            )
-            let style = try #require(slice.range(of: "AppUIStrings.styleMenuTitle"), Comment(rawValue: start))
-            #expect(voice.lowerBound < chapters.lowerBound, Comment(rawValue: start))
-            #expect(chapters.lowerBound < style.lowerBound, Comment(rawValue: start))
-            #expect(slice.contains("button.youtube_chapters"), Comment(rawValue: start))
-            // Owner 07-30: the duplicate YouTube copy row is gone from the
-            // bottom menus — copying now happens only inside the chapter list.
-            #expect(!slice.contains("button.chapters.copy"), Comment(rawValue: start))
-            #expect(!slice.contains("AppUIStrings.chapterCopyMenuTitle"), Comment(rawValue: start))
-        }
+        let source = try sourceText("Taption/UI/Release/Phone/PhoneBottomMenuBarView.swift")
+        let slice = try sourceSlice(
+            in: source,
+            from: "private var tabBarRow: some View {",
+            to: "private func tabButton("
+        )
+        let voiceTab = try #require(slice.range(of: "AppUIStrings.voiceMenuTitle"))
+        let chaptersTab = try #require(slice.range(of: "AppUIStrings.youTubeChaptersMenuTitle"))
+        let styleTab = try #require(slice.range(of: "AppUIStrings.styleMenuTitle"))
+        #expect(voiceTab.lowerBound < chaptersTab.lowerBound)
+        #expect(chaptersTab.lowerBound < styleTab.lowerBound)
+        // One tap opens the list straight from the tab.
+        #expect(slice.contains("onShowChapterList"))
+        // Owner 07-30: the duplicate YouTube copy row is gone from the
+        // bottom menus — copying now happens only inside the chapter list.
+        #expect(!source.contains("button.chapters.copy"))
+        #expect(!source.contains("AppUIStrings.chapterCopyMenuTitle"))
     }
 
     // MARK: - the empty state is not a dead end

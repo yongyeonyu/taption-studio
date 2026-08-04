@@ -3729,7 +3729,10 @@ final class TaptionUITests: XCTestCase {
     }
 
     @MainActor
-    func testPhoneVideoOverlayMenuPrecedesCanvasAndContainsExit() throws {
+    func testPhoneMoreTabOpensPopupContainingHome() throws {
+        // Phase 1 (owner batch 2026-08-04 #10): the video-overlay hamburger is
+        // retired — the phone bottom bar is a tab bar and 더보기 opens the
+        // in-canvas popup that absorbed Home and the other overflow actions.
         XCUIDevice.shared.orientation = .portrait
         let app = launchAppWithLocalFixture(
             extraEnvironment: [
@@ -3745,19 +3748,18 @@ final class TaptionUITests: XCTestCase {
             editorScreen.waitForExistence(timeout: 8) || globalCanvas.waitForExistence(timeout: 2),
             "Missing phone editor surface"
         )
-        let menuButton = app.buttons["button.phone.video_overlay_menu"].firstMatch
+        let moreTabButton = app.buttons["button.phone.tab.more"].firstMatch
         let canvasButton = app.buttons["button.video.canvas_settings"].firstMatch
         let closeButton = app.buttons["button.video.close"].firstMatch
         let subtitleEditor = app.descendants(matching: .any)["panel.subtitle_editor"].firstMatch
         let playbackTransport = app.descendants(matching: .any)["group.video.transport"].firstMatch
         let trackpadToolbar = app.descendants(matching: .any)["toolbar.trackpad.zoom"].firstMatch
-        XCTAssertTrue(menuButton.waitForExistence(timeout: 8), "Missing phone video-overlay menu")
+        XCTAssertTrue(moreTabButton.waitForExistence(timeout: 8), "Missing phone 더보기 tab")
         XCTAssertTrue(canvasButton.waitForExistence(timeout: 8), "Missing Canvas button")
         XCTAssertTrue(closeButton.waitForExistence(timeout: 8), "Missing video close button")
         XCTAssertTrue(subtitleEditor.waitForExistence(timeout: 8), "Missing phone subtitle editor")
         XCTAssertTrue(playbackTransport.waitForExistence(timeout: 8), "Missing main playback widget")
         XCTAssertTrue(trackpadToolbar.waitForExistence(timeout: 8), "Missing trackpad toolbar")
-        XCTAssertLessThan(menuButton.frame.minX, canvasButton.frame.minX, "Phone menu must sit before Canvas")
         XCTAssertLessThanOrEqual(
             subtitleEditor.frame.height,
             (32 * 3) + 1,
@@ -3774,11 +3776,16 @@ final class TaptionUITests: XCTestCase {
             "Phone main playback widget must not overlap the global canvas"
         )
 
-        menuButton.tap()
-        XCTAssertTrue(app.buttons[exitTitle].waitForExistence(timeout: 5), "Phone overlay menu must include Exit")
+        moreTabButton.tap()
+        let morePopup = app.descendants(matching: .any)["popup.phone_more_menu"].firstMatch
+        XCTAssertTrue(morePopup.waitForExistence(timeout: 5), "더보기 tap must open the more popup")
+        XCTAssertTrue(
+            app.buttons["button.exit"].firstMatch.waitForExistence(timeout: 5),
+            "더보기 popup must include Home (button.exit)"
+        )
 
         let screenshot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-        screenshot.name = "phone-video-overlay-menu-before-canvas"
+        screenshot.name = "phone-more-tab-popup"
         screenshot.lifetime = .keepAlways
         add(screenshot)
     }

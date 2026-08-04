@@ -396,6 +396,88 @@ struct SegmentTimelineStaticSurfaceCoverageTests {
         )
     }
 
+    // MARK: - Raster passes that nothing draws are not paid for
+
+    /// Owner (00.00.29 (30)): edit-mode entry is faster, make it faster still.
+    ///
+    /// Under retained vector ownership `swiftUIPageBuildsBaseArtwork` is false
+    /// everywhere, so the c116 tiles, the c119 composited text pages and the
+    /// c122 fill pages were BUILT on every mode-transition mount and then never
+    /// mounted by any layer. Field log `TaptionLogs-20260804-142436` (build 30)
+    /// shows two of those passes per landscape entry — e.g. 05:20:55.325Z
+    /// `reason=first_render visible_block_count=44 viewport_width=948.98`
+    /// followed 190 ms later by `reason=viewport_size viewport_width=958.22`.
+    ///
+    /// The ownership decision therefore has to be resolved BEFORE the raster
+    /// pass, the A/B-off lane has to keep building exactly as before, and the
+    /// dense-primitive reducer has to keep its shipping partition input.
+    @Test func retainedOwnershipSkipsRasterPassesItWouldNeverDraw() throws {
+        let track = try sourceText(
+            "Taption/UI/Release/SubtitleFrameTrackView.swift"
+        )
+        // Ownership is known before any raster cache is consulted.
+        #expect(
+            sourceOrder(
+                in: track,
+                first: "let swiftUIPageBuildsBaseArtwork =",
+                second: "let c116StaticTextRasterResolution = staticTextRasterCache.resolveTiles("
+            )
+        )
+        // Both raster sources are emptied on the retained arm and untouched on
+        // the A/B-off arm.
+        #expect(
+            track.contains(
+                "let c116StaticTextPrimitives: [SegmentTimelineStaticTextPrimitive] = swiftUIPageBuildsBaseArtwork"
+            )
+        )
+        #expect(
+            track.contains(
+                "            let c122StaticFillPrimitives = swiftUIPageBuildsBaseArtwork\n"
+                    + "                ? staticRenderPreparation.payload.staticFillPrimitives\n"
+                    + "                : []"
+            )
+        )
+        // The reducer partition input keeps a real count on both arms: the
+        // rastered tiles when the page draws them, the retained-side body count
+        // when it does not.
+        #expect(
+            track.contains(
+                "                    - (\n"
+                    + "                        swiftUIPageBuildsBaseArtwork\n"
+                    + "                            ? c116StaticTextRasterResolution.tiles.count\n"
+                    + "                            : c116RetainedStaticTextBodyCount\n"
+                    + "                    )"
+            )
+        )
+        #expect(
+            track.contains(
+                "            let c116RetainedStaticTextBodyCount = swiftUIPageBuildsBaseArtwork\n"
+                    + "                ? 0\n"
+                    + "                : c125StaticTextSourceResolution"
+            )
+        )
+        // The retained-side count applies the same three admissions the c116
+        // primitive builder does, so the two arms cannot drift.
+        #expect(
+            track.contains(
+                "                    guard !segment.isGap,\n"
+                    + "                          !c116StaticTextLayerExclusionIDs\n"
+                    + "                            .contains(segment.id),\n"
+                    + "                          resolvedTextLayoutPass\n"
+                    + "                            .displayLinesBySegmentID[segment.id] != nil else {"
+            )
+        )
+        // Both reducer call sites still read the diagnostics field, not a
+        // freshly invented number.
+        #expect(
+            track.components(
+                separatedBy:
+                    "staticTextBlockCount: retainedStaticTextLayerDiagnostics"
+                    + ".swiftUIStaticTextBodyCount,"
+            ).count - 1 == 2
+        )
+    }
+
     private func sourceText(_ path: String) throws -> String {
         let iosRoot = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent()

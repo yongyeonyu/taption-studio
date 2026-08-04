@@ -218,6 +218,9 @@
 "openFilesMenuTitle" = "File";
 "menu.file" = "File";
 "File" = "File";
+"moreMenuTitle" = "More";
+"menu.more" = "More";
+"More" = "More";
 "pairedFilesMessage" = "{value1} matching filename pair{value2} opened together.";
 "{value1} matching filename pair{value2} opened together." = "{value1} matching filename pair{value2} opened together.";
 "pauseTitle" = "Pause";
