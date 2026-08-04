@@ -6,19 +6,19 @@ import Testing
 /// Owner directive: switching accent themes must move whole functional color
 /// families together (old yellow / blue / purple / cyan families), not just
 /// the single accent — with complementary pairing inside each theme. The
-/// persisted `.blue` slot is the migration-safe default, now rendered as Red
-/// Bull chrome.
+/// persisted `.blue` slot is the migration-safe default, now rendered as
+/// Obsidian Gold chrome.
 struct EditorAccentThemeRoleTests {
-    @Test func blueDefaultUsesRedBullRoleColors() {
+    @Test func blueDefaultUsesObsidianGoldRoleColors() {
         let blue = EditorAccentTheme.blue
-        #expect(blue.darkAccent == Color(red: 74.0 / 255.0, green: 130.0 / 255.0, blue: 1.0))
-        #expect(blue.clipEmphasis == Color(red: 1.0, green: 210.0 / 255.0, blue: 0.0))
-        #expect(blue.subtitleCutTint == Color(red: 99.0 / 255.0, green: 179.0 / 255.0, blue: 1.0))
+        #expect(blue.darkAccent == Color(red: 201.0 / 255.0, green: 162.0 / 255.0, blue: 39.0 / 255.0))
+        #expect(blue.clipEmphasis == Color(red: 239.0 / 255.0, green: 215.0 / 255.0, blue: 120.0 / 255.0))
+        #expect(blue.subtitleCutTint == Color(red: 200.0 / 255.0, green: 207.0 / 255.0, blue: 214.0 / 255.0))
         #expect(blue.selectedGapFillBase == Color(red: 1.0, green: 210.0 / 255.0, blue: 0.0))
         #expect(blue.selectedGapStrokeBase == Color(red: 1.0, green: 230.0 / 255.0, blue: 109.0 / 255.0))
-        #expect(blue.silenceLane == Color(red: 225.0 / 255.0, green: 6.0 / 255.0, blue: 0.0))
-        #expect(blue.infoAccent == Color(red: 56.0 / 255.0, green: 217.0 / 255.0, blue: 1.0))
-        #expect(blue.menuSelectionAccent == Color(red: 1.0, green: 75.0 / 255.0, blue: 85.0 / 255.0))
+        #expect(blue.silenceLane == Color(red: 204.0 / 255.0, green: 122.0 / 255.0, blue: 59.0 / 255.0))
+        #expect(blue.infoAccent == Color(red: 234.0 / 255.0, green: 223.0 / 255.0, blue: 180.0 / 255.0))
+        #expect(blue.menuSelectionAccent == Color(red: 224.0 / 255.0, green: 181.0 / 255.0, blue: 75.0 / 255.0))
         #expect(blue.subtitlePreviewAccent == Color(red: 1.0, green: 227.0 / 255.0, blue: 71.0 / 255.0))
         #expect(blue.clipPlayheadAccent == Color(red: 1.0, green: 216.0 / 255.0, blue: 74.0 / 255.0))
         #expect(blue.playheadRestingAccent == Color(red: 66.0 / 255.0, green: 245.0 / 255.0, blue: 123.0 / 255.0))

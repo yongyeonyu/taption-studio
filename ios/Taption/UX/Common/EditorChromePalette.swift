@@ -73,9 +73,6 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
     case lavenderFog = "lavender-fog"
     case auroraContrast = "aurora-contrast"
     case monoContrast = "mono-contrast"
-    case roseSplit = "rose-split"
-    case sageSplit = "sage-split"
-    case sandSplit = "sand-split"
     case cobaltSplit = "cobalt-split"
     // Owner (666 follow-up): eye-strain palettes. Every surface, ink and
     // accent in these two is drawn from the warm half of the wheel
@@ -84,10 +81,14 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
     case amberShieldLight = "amber-shield-light"
     case amberShieldDark = "amber-shield-dark"
 
-    // Theme-slot references are visual starting points, not persisted names:
-    // blue/Red Bull, orange/Mercedes, green/Aston Martin, yellow/Ferrari,
-    // violet/Audi and the two amber slots are original Copper Ember and Paper
-    // Prism palettes. Each keeps its own semantic color family.
+    // Theme-slot references are visual starting points, not persisted names.
+    // The three mains are blue/Obsidian Gold, arctic/Ivory Gold and
+    // aurora/Gold Split; the rest carry one F1 signature accent each:
+    // orange/Papaya, green/Viper Green, yellow/Sky Blue, violet/Silver Teal,
+    // amber-dark/Scuderia Red, rose/BWT Pink, sage/Racing Green,
+    // sand/Bull Navy, lavender/Enstone Blue, amber-light/Kannapolis Red,
+    // mono/Petronas Split and cobalt/Bull Split. Each keeps its own semantic
+    // color family; former team slots persisting older raw values keep them.
 
     enum AppearanceFamily: String, Sendable {
         case dark
@@ -108,7 +109,7 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
             return .dark
         case .arcticBlue, .rosePaper, .sageStudio, .warmSand, .lavenderFog:
             return .light
-        case .auroraContrast, .monoContrast, .roseSplit, .sageSplit, .sandSplit, .cobaltSplit:
+        case .auroraContrast, .monoContrast, .cobaltSplit:
             return .split
         case .amberShieldLight:
             return .light
@@ -119,9 +120,9 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
 
     var splitArrangement: SplitArrangement? {
         switch self {
-        case .auroraContrast, .roseSplit, .sandSplit:
+        case .auroraContrast:
             return .lightUpperDarkLower
-        case .monoContrast, .sageSplit, .cobaltSplit:
+        case .monoContrast, .cobaltSplit:
             return .darkUpperLightLower
         default:
             return nil
@@ -175,26 +176,28 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
         switch self {
         case .blue:
             return EditorThemeSurfaceDesign(
-                // Red Bull: deep navy bodywork with a blue-red-yellow signal
-                // family. The raw `.blue` id remains the migration-safe
-                // default, while its rendered palette is now Red Bull.
-                app: 0x07111F, panel: 0x0D1B32, elevated: 0x162A4A,
-                recessed: 0x040912, toolbar: 0x0A1527, topRail: 0x050C18,
-                scroll: 0x0D1B32, touchWidget: 0x081323,
-                primaryInk: 0xF5F7FA, secondaryInk: 0xD4DCE8, mutedInk: 0xA2AEC0
+                // Obsidian Gold: deep neutral near-black (never 0x000000) with
+                // warm white ink so the gold family reads as jewelry, not
+                // warning chrome. The raw `.blue` id remains the migration-safe
+                // default.
+                app: 0x141519, panel: 0x1B1D22, elevated: 0x24272E,
+                recessed: 0x0C0D10, toolbar: 0x17191E, topRail: 0x101116,
+                scroll: 0x1B1D22, touchWidget: 0x14161B,
+                primaryInk: 0xF6F4EE, secondaryInk: 0xD8D4C9, mutedInk: 0xA9A69B
             )
         case .orange:
             return EditorThemeSurfaceDesign(
-                // Mercedes: carbon black with silver and PETRONAS teal.
-                app: 0x090D10, panel: 0x11181B, elevated: 0x1B2529,
-                recessed: 0x050708, toolbar: 0x0D1316, topRail: 0x070B0D,
-                scroll: 0x11181B, touchWidget: 0x0A1012,
-                primaryInk: 0xF2F6F7, secondaryInk: 0xCDD9DC, mutedInk: 0x9AAEB4
+                // Papaya: warm anthracite so the papaya signal stays the only
+                // hot element on the surface.
+                app: 0x100D0A, panel: 0x18140F, elevated: 0x231D16,
+                recessed: 0x080605, toolbar: 0x130F0B, topRail: 0x0B0907,
+                scroll: 0x18140F, touchWidget: 0x100D0A,
+                primaryInk: 0xF7F3EE, secondaryInk: 0xDCD2C6, mutedInk: 0xAFA294
             )
         case .green:
             return EditorThemeSurfaceDesign(
-                // Aston Martin: British racing green with a soft mint/lime
-                // signal and a restrained copper-pink secondary.
+                // Viper Green: black-green garage surfaces under a neon green
+                // signature.
                 app: 0x0A1715, panel: 0x10231F, elevated: 0x1A342D,
                 recessed: 0x06100E, toolbar: 0x0B1C18, topRail: 0x07130F,
                 scroll: 0x10231F, touchWidget: 0x0A1915,
@@ -202,16 +205,17 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
             )
         case .yellow:
             return EditorThemeSurfaceDesign(
-                // Ferrari: a warm black-red garage surface that lets the
-                // racing red, gold and cool telemetry colors stay crisp.
-                app: 0x160B0D, panel: 0x251114, elevated: 0x3A1B1E,
-                recessed: 0x0A0506, toolbar: 0x1B0C0F, topRail: 0x0D0607,
-                scroll: 0x251114, touchWidget: 0x14090B,
-                primaryInk: 0xFFF5F4, secondaryInk: 0xE6CBCD, mutedInk: 0xBFA8AC
+                // Sky Blue: deep blue-slate surfaces that keep the sky accent
+                // luminous without turning the chrome navy-on-navy.
+                app: 0x0B1218, panel: 0x121C24, elevated: 0x1C2A35,
+                recessed: 0x060B0F, toolbar: 0x0E171E, topRail: 0x080F14,
+                scroll: 0x121C24, touchWidget: 0x0B141B,
+                primaryInk: 0xF2F7FB, secondaryInk: 0xCCDAE4, mutedInk: 0x9BB0BE
             )
         case .violetNoir:
             return EditorThemeSurfaceDesign(
-                // Audi: carbon black, titanium and lava red.
+                // Silver Teal: carbon black and titanium under the teal
+                // signature.
                 app: 0x0B0C0F, panel: 0x15181D, elevated: 0x242930,
                 recessed: 0x040506, toolbar: 0x101317, topRail: 0x08090B,
                 scroll: 0x15181D, touchWidget: 0x0C0E11,
@@ -219,85 +223,72 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
             )
         case .arcticBlue:
             return EditorThemeSurfaceDesign(
-                // McLaren: papaya accents on a clean, slightly warm white
-                // workspace with anthracite support surfaces.
-                app: 0xF7F5EF, panel: 0xFFFDFC, elevated: 0xFFFFFF,
-                recessed: 0xE8E4DA, toolbar: 0xF1EEE7, topRail: 0xF4F1EA,
-                scroll: 0xF8FAFD, touchWidget: 0xF8FAFD,
-                primaryInk: 0x1B1F24, secondaryInk: 0x3D444C, mutedInk: 0x5D6670
+                // Ivory Gold: warm ivory paper with umber ink; the gold accent
+                // is darkened for white mode. No slot is pure white.
+                app: 0xF6F2E9, panel: 0xFCF9F2, elevated: 0xFDFBF5,
+                recessed: 0xE9E2D2, toolbar: 0xF0EBDF, topRail: 0xF3EEE3,
+                scroll: 0xF9F5EC, touchWidget: 0xF9F5EC,
+                primaryInk: 0x211E18, secondaryInk: 0x453F35, mutedInk: 0x615A4C
             )
         case .rosePaper:
             return EditorThemeSurfaceDesign(
-                // Williams: white, navy and a cool blue track-side signal.
-                app: 0xF4F7FB, panel: 0xFCFDFE, elevated: 0xFFFFFF,
-                recessed: 0xE5EBF3, toolbar: 0xEDF2F8, topRail: 0xEFF4FA,
-                scroll: 0xFAFCFE, touchWidget: 0xFAFCFE,
-                primaryInk: 0x172033, secondaryInk: 0x38465A, mutedInk: 0x5B697A
+                // BWT Pink: warm white with a faint rose cast under the deep
+                // pink signature. No slot is pure white.
+                app: 0xF9F3F1, panel: 0xFDFAF8, elevated: 0xFCF8F5,
+                recessed: 0xEFE3DE, toolbar: 0xF4ECE8, topRail: 0xF6EFEB,
+                scroll: 0xFBF6F3, touchWidget: 0xFBF6F3,
+                primaryInk: 0x231A1E, secondaryInk: 0x4A3D42, mutedInk: 0x655157
             )
         case .sageStudio:
             return EditorThemeSurfaceDesign(
-                // Alpine: blue-white base with a distinct pink signature.
-                app: 0xF5FAFF, panel: 0xFEFFFF, elevated: 0xFFFFFF,
-                recessed: 0xE4EEF7, toolbar: 0xEEF5FB, topRail: 0xF0F7FC,
-                scroll: 0xFAFDFF, touchWidget: 0xFAFDFF,
-                primaryInk: 0x152238, secondaryInk: 0x405A73, mutedInk: 0x586D82
+                // Racing Green: warm white with a faint sage cast under the
+                // racing green signature. No slot is pure white.
+                app: 0xF3F6F0, panel: 0xFBFCF8, elevated: 0xFAFBF6,
+                recessed: 0xE3E9DD, toolbar: 0xEDF1E8, topRail: 0xF0F3EB,
+                scroll: 0xF8FAF4, touchWidget: 0xF8FAF4,
+                primaryInk: 0x1B231D, secondaryInk: 0x3E4A41, mutedInk: 0x59665C
             )
         case .warmSand:
             return EditorThemeSurfaceDesign(
-                // Haas: white and black with a disciplined red accent.
+                // Bull Navy: white and near-black with the navy accent.
                 // Keep this as warm-white rank 1 in the persisted menu.
-                app: 0xF7F7F6, panel: 0xFEFEFD, elevated: 0xFFFFFF,
+                app: 0xF7F7F6, panel: 0xFEFEFD, elevated: 0xFBFAF7,
                 recessed: 0xE8E8E6, toolbar: 0xF1F1EF, topRail: 0xF3F3F1,
                 scroll: 0xFAFAF9, touchWidget: 0xFAFAF9,
                 primaryInk: 0x202327, secondaryInk: 0x464B51, mutedInk: 0x62686F
             )
         case .lavenderFog:
             return EditorThemeSurfaceDesign(
-                // Cadillac: split black/white livery translated into a
-                // neutral porcelain editor with graphite controls.
+                // Enstone Blue: neutral porcelain editor with graphite
+                // controls under the azure signature.
                 // Keep this as warm-white rank 2 in the persisted menu.
-                app: 0xF6F6F2, panel: 0xFEFEFB, elevated: 0xFFFFFF,
+                app: 0xF6F6F2, panel: 0xFEFEFB, elevated: 0xFBFBF6,
                 recessed: 0xE5E5E0, toolbar: 0xF0F0EC, topRail: 0xF2F2EE,
                 scroll: 0xFAFAF7, touchWidget: 0xFAFAF7,
                 primaryInk: 0x202428, secondaryInk: 0x464B50, mutedInk: 0x60666B
             )
         case .auroraContrast:
             return EditorThemeSurfaceDesign(
+                // Gold Split: warm cream editor over a near-black gold-tinted
+                // touch island.
                 app: 0xF6F4ED, panel: 0xFBF8F0, elevated: 0xFCF9F1,
                 recessed: 0xE6E7DE, toolbar: 0xEEF1E9, topRail: 0xE8EBE2,
-                scroll: 0xF9F7F0, touchWidget: 0x1C2527,
+                scroll: 0xF9F7F0, touchWidget: 0x24201A,
                 primaryInk: 0x102125, secondaryInk: 0x405B61, mutedInk: 0x526A70
             )
         case .monoContrast:
             return EditorThemeSurfaceDesign(
+                // Petronas Split: graphite editor over a warm porcelain touch
+                // island.
                 app: 0x181A1F, panel: 0x23262D, elevated: 0x30343D,
                 recessed: 0x101216, toolbar: 0x1E2127, topRail: 0x121419,
                 scroll: 0x23262D, touchWidget: 0xF5F4F1,
                 primaryInk: 0xF8F7F4, secondaryInk: 0xD0D1D3, mutedInk: 0xA3A6AC
             )
-        case .roseSplit:
-            return EditorThemeSurfaceDesign(
-                app: 0xFBF6F1, panel: 0xFDF9F3, elevated: 0xFCF7F1,
-                recessed: 0xF0E6DF, toolbar: 0xF7EFE9, topRail: 0xF1E8E1,
-                scroll: 0xFBF7F1, touchWidget: 0x252023,
-                primaryInk: 0x21161B, secondaryInk: 0x5F4A53, mutedInk: 0x6D5660
-            )
-        case .sageSplit:
-            return EditorThemeSurfaceDesign(
-                app: 0x1B221E, panel: 0x27312B, elevated: 0x344039,
-                recessed: 0x151A17, toolbar: 0x222A25, topRail: 0x171D19,
-                scroll: 0x27312B, touchWidget: 0xF4F0E6,
-                primaryInk: 0xF1FAF4, secondaryInk: 0xC5DACB, mutedInk: 0x93B09D
-            )
-        case .sandSplit:
-            return EditorThemeSurfaceDesign(
-                app: 0xFAF6EF, panel: 0xFFFCF7, elevated: 0xFEFDF9,
-                recessed: 0xEFE4D4, toolbar: 0xF6EEE2, topRail: 0xF0E6D8,
-                scroll: 0xFDF9F3, touchWidget: 0x251A0F,
-                primaryInk: 0x241A10, secondaryInk: 0x5E4B37, mutedInk: 0x6D5943
-            )
         case .cobaltSplit:
             return EditorThemeSurfaceDesign(
+                // Bull Split: navy-dark editor over a warm parchment touch
+                // island, with the flash-yellow signal reserved for accents.
                 app: 0x1D2130, panel: 0x2A3043, elevated: 0x384056,
                 recessed: 0x161923, toolbar: 0x252A3B, topRail: 0x181B28,
                 scroll: 0x2A3043, touchWidget: 0xF3EFE5,
@@ -305,9 +296,9 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
             )
         case .amberShieldLight:
             return EditorThemeSurfaceDesign(
-                // Paper Prism: original warm white / terracotta / mustard /
-                // olive combination. This is the low-blue white option and
-                // remains warm-white rank 3 in the persisted menu.
+                // Kannapolis Red: warm paper white under the racing-red
+                // signature. This is the low-blue white option and remains
+                // warm-white rank 3 in the persisted menu.
                 app: 0xF8E9D0, panel: 0xFFF3D9, elevated: 0xFFF5DF,
                 recessed: 0xE9D3B5, toolbar: 0xF2DFC4, topRail: 0xF5E5CD,
                 scroll: 0xFBEED8, touchWidget: 0xFBEED8,
@@ -315,9 +306,10 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
             )
         case .amberShieldDark:
             return EditorThemeSurfaceDesign(
-                // Copper Ember: original warm charcoal, copper and olive
-                // combination. The complete low-blue contract remains intact.
-                app: 0x1F1A17, panel: 0x2B231E, elevated: 0x3A2F27,
+                // Scuderia Red: warm charcoal under the racing-red signature.
+                // The complete low-blue contract remains intact; the elevated
+                // slot sits low enough that the red clears 3:1 on it.
+                app: 0x1F1A17, panel: 0x2B231E, elevated: 0x322820,
                 recessed: 0x14100D, toolbar: 0x261D18, topRail: 0x18110E,
                 scroll: 0x2B231E, touchWidget: 0x1B1511,
                 primaryInk: 0xF7E8D0, secondaryInk: 0xDEC6A8, mutedInk: 0xB79D7F
@@ -326,61 +318,58 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
     }
 
     /// Primary hue that drives selection chrome in either appearance.
+    /// This slot is also the swatch's signature dot, so every theme carries
+    /// its F1 signature color (or the nearest value its surfaces can hold).
     var darkAccent: Color {
         switch self {
-        case .blue: return Color(red: 74.0 / 255.0, green: 130.0 / 255.0, blue: 255.0 / 255.0) // Red Bull blue
-        case .orange: return Color(red: 51.0 / 255.0, green: 196.0 / 255.0, blue: 190.0 / 255.0) // Mercedes PETRONAS teal
-        case .green: return Color(red: 27.0 / 255.0, green: 203.0 / 255.0, blue: 145.0 / 255.0) // Aston Martin green
-        case .yellow: return Color(red: 255.0 / 255.0, green: 69.0 / 255.0, blue: 58.0 / 255.0) // Ferrari red
-        case .violetNoir: return Color(red: 255.0 / 255.0, green: 59.0 / 255.0, blue: 74.0 / 255.0) // Audi lava red
+        case .blue: return Color(red: 201.0 / 255.0, green: 162.0 / 255.0, blue: 39.0 / 255.0) // Obsidian gold #C9A227
+        case .orange: return Color(red: 255.0 / 255.0, green: 128.0 / 255.0, blue: 0.0) // papaya #FF8000
+        case .green: return Color(red: 82.0 / 255.0, green: 226.0 / 255.0, blue: 82.0 / 255.0) // viper green #52E252
+        case .yellow: return Color(red: 100.0 / 255.0, green: 196.0 / 255.0, blue: 255.0 / 255.0) // sky blue #64C4FF
+        case .violetNoir: return Color(red: 39.0 / 255.0, green: 244.0 / 255.0, blue: 210.0 / 255.0) // silver teal #27F4D2
         // Light-appearance themes are always white mode (`whiteModeEnabled ==
         // prefersLightAppearance`), so their accents are white-mode values and
-        // must clear 3:1 against the light panel/recessed surfaces. Hue family
-        // preserved; lightness lowered only as far as the bar requires.
-        case .arcticBlue: return Color(red: 198.0 / 255.0, green: 83.0 / 255.0, blue: 0.0) // McLaren papaya, darkened for white mode
-        case .rosePaper: return Color(red: 23.0 / 255.0, green: 78.0 / 255.0, blue: 166.0 / 255.0) // Williams navy
-        case .roseSplit: return Color(red: 157.0 / 255.0, green: 23.0 / 255.0, blue: 77.0 / 255.0) // #9D174D
-        case .sageStudio: return Color(red: 19.0 / 255.0, green: 93.0 / 255.0, blue: 158.0 / 255.0) // Alpine blue
-        case .sageSplit: return Color(red: 22.0 / 255.0, green: 101.0 / 255.0, blue: 52.0 / 255.0) // #166534
-        case .warmSand: return Color(red: 36.0 / 255.0, green: 39.0 / 255.0, blue: 43.0 / 255.0) // Haas graphite
-        case .lavenderFog: return Color(red: 35.0 / 255.0, green: 39.0 / 255.0, blue: 42.0 / 255.0) // Cadillac graphite
-        case .sandSplit: return Color(red: 146.0 / 255.0, green: 64.0 / 255.0, blue: 14.0 / 255.0) // #92400E
-        case .auroraContrast: return Color(red: 14.0 / 255.0, green: 116.0 / 255.0, blue: 144.0 / 255.0) // #0E7490
-        case .monoContrast: return Color(red: 15.0 / 255.0, green: 107.0 / 255.0, blue: 115.0 / 255.0) // #0F6B73
-        case .cobaltSplit: return Color(red: 67.0 / 255.0, green: 56.0 / 255.0, blue: 202.0 / 255.0) // #4338CA
-        case .amberShieldLight: return Color(red: 160.0 / 255.0, green: 68.0 / 255.0, blue: 36.0 / 255.0) // Copper Ember, light companion
-        case .amberShieldDark: return Color(red: 214.0 / 255.0, green: 122.0 / 255.0, blue: 58.0 / 255.0) // Copper Ember
+        // must clear 3:1 against the light panel/recessed surfaces plus 4.5:1
+        // under a white label. Hue family preserved; lightness lowered only as
+        // far as the bars require.
+        case .arcticBlue: return Color(red: 143.0 / 255.0, green: 108.0 / 255.0, blue: 0.0) // ivory gold, darkened for white mode
+        case .rosePaper: return Color(red: 214.0 / 255.0, green: 22.0 / 255.0, blue: 158.0 / 255.0) // BWT pink, darkened for white mode
+        case .sageStudio: return Color(red: 28.0 / 255.0, green: 126.0 / 255.0, blue: 93.0 / 255.0) // racing green, darkened for white mode
+        case .warmSand: return Color(red: 30.0 / 255.0, green: 42.0 / 255.0, blue: 82.0 / 255.0) // bull navy #1E2A52
+        case .lavenderFog: return Color(red: 0.0, green: 121.0 / 255.0, blue: 174.0 / 255.0) // enstone blue, darkened for white mode
+        case .auroraContrast: return Color(red: 131.0 / 255.0, green: 98.0 / 255.0, blue: 0.0) // split gold, darkened for its light upper
+        case .monoContrast: return Color(red: 15.0 / 255.0, green: 122.0 / 255.0, blue: 110.0 / 255.0) // petronas teal, deepened for a white label
+        case .cobaltSplit: return Color(red: 43.0 / 255.0, green: 58.0 / 255.0, blue: 107.0 / 255.0) // bull split navy #2B3A6B
+        case .amberShieldLight: return Color(red: 218.0 / 255.0, green: 41.0 / 255.0, blue: 28.0 / 255.0) // kannapolis red #DA291C, low-blue safe
+        case .amberShieldDark: return Color(red: 232.0 / 255.0, green: 48.0 / 255.0, blue: 45.0 / 255.0) // scuderia red, green nudged past blue for the low-blue contract
         }
     }
 
     // MARK: - Per-theme functional color families (owner: switching themes must
     // move whole color families together, complementary-paired — not just the
-    // single accent. The blue slot is the migration-safe Red Bull default.)
+    // single accent. The blue slot is the migration-safe Obsidian Gold default.)
 
     /// The old "clip yellow" family: selected clip box, cut-boundary arrows,
     /// clip-jump transport accents, clip scissors. Complement of the primary.
     var clipEmphasis: Color {
         switch self {
-        case .blue: return Color(red: 1.0, green: 210.0 / 255.0, blue: 0.0) // Red Bull yellow
-        case .orange: return Color(red: 215.0 / 255.0, green: 224.0 / 255.0, blue: 227.0 / 255.0) // Mercedes silver
-        case .green: return Color(red: 199.0 / 255.0, green: 243.0 / 255.0, blue: 107.0 / 255.0) // Aston Martin lime
-        case .yellow: return Color(red: 244.0 / 255.0, green: 196.0 / 255.0, blue: 94.0 / 255.0) // Ferrari gold
-        case .violetNoir: return Color(red: 200.0 / 255.0, green: 208.0 / 255.0, blue: 214.0 / 255.0) // Audi titanium
+        case .blue: return Color(red: 239.0 / 255.0, green: 215.0 / 255.0, blue: 120.0 / 255.0) // champagne gold
+        case .orange: return Color(red: 84.0 / 255.0, green: 199.0 / 255.0, blue: 234.0 / 255.0) // papaya's sky complement
+        case .green: return Color(red: 199.0 / 255.0, green: 243.0 / 255.0, blue: 107.0 / 255.0) // viper lime
+        case .yellow: return Color(red: 255.0 / 255.0, green: 201.0 / 255.0, blue: 100.0 / 255.0) // sky's amber complement
+        case .violetNoir: return Color(red: 200.0 / 255.0, green: 208.0 / 255.0, blue: 214.0 / 255.0) // silver
         case .auroraContrast: return Color(red: 180.0 / 255.0, green: 83.0 / 255.0, blue: 9.0 / 255.0) // #B45309
         // Split/surface themes render global chrome on light panels, so their
         // amber is darkened to clear the 3:1 graphic bar.
-        case .arcticBlue: return Color(red: 0.0, green: 140.0 / 255.0, blue: 153.0 / 255.0) // McLaren teal
-        case .lavenderFog: return Color(red: 153.0 / 255.0, green: 107.0 / 255.0, blue: 0.0) // Cadillac gold
-        case .rosePaper: return Color(red: 11.0 / 255.0, green: 110.0 / 255.0, blue: 143.0 / 255.0) // Williams blue
-        case .roseSplit: return Color(red: 37.0 / 255.0, green: 99.0 / 255.0, blue: 235.0 / 255.0) // #2563EB
-        case .sageStudio: return Color(red: 180.0 / 255.0, green: 35.0 / 255.0, blue: 106.0 / 255.0) // Alpine pink
-        case .sageSplit: return Color(red: 124.0 / 255.0, green: 58.0 / 255.0, blue: 237.0 / 255.0) // #7C3AED
-        case .warmSand: return Color(red: 180.0 / 255.0, green: 35.0 / 255.0, blue: 42.0 / 255.0) // Haas red
-        case .sandSplit: return Color(red: 79.0 / 255.0, green: 70.0 / 255.0, blue: 229.0 / 255.0) // #4F46E5
-        case .monoContrast: return Color(red: 180.0 / 255.0, green: 83.0 / 255.0, blue: 9.0 / 255.0) // #B45309
-        case .cobaltSplit: return Color(red: 180.0 / 255.0, green: 83.0 / 255.0, blue: 9.0 / 255.0) // #B45309
-        case .amberShieldLight: return Color(red: 168.0 / 255.0, green: 111.0 / 255.0, blue: 8.0 / 255.0) // Paper Prism mustard
-        case .amberShieldDark: return Color(red: 241.0 / 255.0, green: 184.0 / 255.0, blue: 75.0 / 255.0) // Copper Ember mustard
+        case .arcticBlue: return Color(red: 15.0 / 255.0, green: 110.0 / 255.0, blue: 102.0 / 255.0) // deep teal against the gold
+        case .lavenderFog: return Color(red: 153.0 / 255.0, green: 107.0 / 255.0, blue: 0.0) // gold against the azure
+        case .rosePaper: return Color(red: 67.0 / 255.0, green: 56.0 / 255.0, blue: 202.0 / 255.0) // BWT indigo #4338CA
+        case .sageStudio: return Color(red: 95.0 / 255.0, green: 122.0 / 255.0, blue: 0.0) // racing lime, darkened for white mode
+        case .warmSand: return Color(red: 138.0 / 255.0, green: 105.0 / 255.0, blue: 0.0) // flash yellow, darkened for white mode
+        case .monoContrast: return Color(red: 213.0 / 255.0, green: 219.0 / 255.0, blue: 222.0 / 255.0) // petronas silver
+        case .cobaltSplit: return Color(red: 255.0 / 255.0, green: 201.0 / 255.0, blue: 6.0 / 255.0) // flash yellow #FFC906
+        case .amberShieldLight: return Color(red: 168.0 / 255.0, green: 111.0 / 255.0, blue: 8.0 / 255.0) // low-blue mustard
+        case .amberShieldDark: return Color(red: 241.0 / 255.0, green: 184.0 / 255.0, blue: 75.0 / 255.0) // low-blue mustard
         }
     }
 
@@ -388,97 +377,88 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
     /// Must contrast with clipEmphasis inside every theme.
     var subtitleCutTint: Color {
         switch self {
-        case .blue: return Color(red: 99.0 / 255.0, green: 179.0 / 255.0, blue: 255.0 / 255.0) // Red Bull sky blue
+        case .blue: return Color(red: 200.0 / 255.0, green: 207.0 / 255.0, blue: 214.0 / 255.0) // platinum against the gold
         // Drives `inactiveWaveformAccent`, which renders on the recessed
         // (darkest light) surface, so the light themes need >= 3:1 there.
-        case .arcticBlue: return Color(red: 27.0 / 255.0, green: 110.0 / 255.0, blue: 121.0 / 255.0) // McLaren teal
-        case .lavenderFog: return Color(red: 52.0 / 255.0, green: 64.0 / 255.0, blue: 72.0 / 255.0) // Cadillac graphite
-        case .rosePaper: return Color(red: 7.0 / 255.0, green: 89.0 / 255.0, blue: 133.0 / 255.0) // Williams blue
-        case .roseSplit: return Color(red: 126.0 / 255.0, green: 34.0 / 255.0, blue: 206.0 / 255.0)
-        case .sageStudio: return Color(red: 15.0 / 255.0, green: 92.0 / 255.0, blue: 135.0 / 255.0) // Alpine blue
-        case .sageSplit: return Color(red: 14.0 / 255.0, green: 116.0 / 255.0, blue: 144.0 / 255.0)
-        case .warmSand: return Color(red: 61.0 / 255.0, green: 65.0 / 255.0, blue: 70.0 / 255.0) // Haas graphite
-        case .sandSplit: return Color(red: 67.0 / 255.0, green: 56.0 / 255.0, blue: 202.0 / 255.0) // #4338CA
-        case .auroraContrast: return Color(red: 29.0 / 255.0, green: 78.0 / 255.0, blue: 216.0 / 255.0)
-        case .monoContrast: return Color(red: 55.0 / 255.0, green: 65.0 / 255.0, blue: 81.0 / 255.0)
-        case .cobaltSplit: return Color(red: 14.0 / 255.0, green: 116.0 / 255.0, blue: 144.0 / 255.0) // #0E7490
-        case .amberShieldLight: return Color(red: 122.0 / 255.0, green: 63.0 / 255.0, blue: 34.0 / 255.0) // Paper Prism terracotta
-        case .amberShieldDark: return Color(red: 231.0 / 255.0, green: 166.0 / 255.0, blue: 109.0 / 255.0) // Copper Ember terracotta
-        case .orange: return Color(red: 159.0 / 255.0, green: 231.0 / 255.0, blue: 225.0 / 255.0) // Mercedes aqua
-        case .green: return Color(red: 129.0 / 255.0, green: 230.0 / 255.0, blue: 181.0 / 255.0) // Aston Martin mint
-        case .yellow: return Color(red: 255.0 / 255.0, green: 141.0 / 255.0, blue: 134.0 / 255.0) // Ferrari coral
-        case .violetNoir: return Color(red: 255.0 / 255.0, green: 138.0 / 255.0, blue: 143.0 / 255.0) // Audi lava highlight
+        case .arcticBlue: return Color(red: 106.0 / 255.0, green: 90.0 / 255.0, blue: 54.0 / 255.0) // bronze umber
+        case .lavenderFog: return Color(red: 0.0, green: 97.0 / 255.0, blue: 143.0 / 255.0) // deep enstone blue
+        case .rosePaper: return Color(red: 142.0 / 255.0, green: 37.0 / 255.0, blue: 100.0 / 255.0) // deep plum pink
+        case .sageStudio: return Color(red: 17.0 / 255.0, green: 102.0 / 255.0, blue: 94.0 / 255.0) // deep green-teal
+        case .warmSand: return Color(red: 43.0 / 255.0, green: 58.0 / 255.0, blue: 107.0 / 255.0) // lighter navy stroke #2B3A6B
+        case .auroraContrast: return Color(red: 107.0 / 255.0, green: 90.0 / 255.0, blue: 46.0 / 255.0) // bronze against the split gold
+        case .monoContrast: return Color(red: 147.0 / 255.0, green: 233.0 / 255.0, blue: 220.0 / 255.0) // pale petronas teal
+        case .cobaltSplit: return Color(red: 92.0 / 255.0, green: 143.0 / 255.0, blue: 230.0 / 255.0) // bull sky blue
+        case .amberShieldLight: return Color(red: 122.0 / 255.0, green: 63.0 / 255.0, blue: 34.0 / 255.0) // low-blue terracotta
+        case .amberShieldDark: return Color(red: 231.0 / 255.0, green: 166.0 / 255.0, blue: 109.0 / 255.0) // low-blue terracotta
+        case .orange: return Color(red: 245.0 / 255.0, green: 180.0 / 255.0, blue: 124.0 / 255.0) // pale papaya
+        case .green: return Color(red: 129.0 / 255.0, green: 230.0 / 255.0, blue: 181.0 / 255.0) // viper mint
+        case .yellow: return Color(red: 168.0 / 255.0, green: 220.0 / 255.0, blue: 255.0 / 255.0) // pale sky
+        case .violetNoir: return Color(red: 165.0 / 255.0, green: 242.0 / 255.0, blue: 228.0 / 255.0) // pale silver teal
         }
     }
 
     /// The old "silence purple" family: silence lanes, secondary structures.
     var silenceLane: Color {
         switch self {
-        case .blue: return Color(red: 225.0 / 255.0, green: 6.0 / 255.0, blue: 0.0) // Red Bull red
-        case .orange: return Color(red: 217.0 / 255.0, green: 88.0 / 255.0, blue: 97.0 / 255.0) // Mercedes red signal
-        case .green: return Color(red: 240.0 / 255.0, green: 154.0 / 255.0, blue: 114.0 / 255.0) // Aston Martin copper
-        case .yellow: return Color(red: 199.0 / 255.0, green: 125.0 / 255.0, blue: 255.0 / 255.0) // Ferrari purple telemetry
-        case .violetNoir: return Color(red: 215.0 / 255.0, green: 125.0 / 255.0, blue: 156.0 / 255.0) // Audi red-magenta
-        case .arcticBlue: return Color(red: 178.0 / 255.0, green: 58.0 / 255.0, blue: 120.0 / 255.0) // McLaren pink
-        case .lavenderFog: return Color(red: 180.0 / 255.0, green: 59.0 / 255.0, blue: 103.0 / 255.0) // Cadillac signal red
-        case .rosePaper, .roseSplit: return Color(red: 180.0 / 255.0, green: 59.0 / 255.0, blue: 93.0 / 255.0) // Williams pink-red
-        case .sageStudio, .sageSplit: return Color(red: 180.0 / 255.0, green: 35.0 / 255.0, blue: 120.0 / 255.0) // Alpine pink
-        case .warmSand, .sandSplit: return Color(red: 124.0 / 255.0, green: 58.0 / 255.0, blue: 237.0 / 255.0) // Haas contrast violet
+        case .blue: return Color(red: 204.0 / 255.0, green: 122.0 / 255.0, blue: 59.0 / 255.0) // burnt bronze
+        case .orange: return Color(red: 224.0 / 255.0, green: 101.0 / 255.0, blue: 63.0 / 255.0) // papaya ember
+        case .green: return Color(red: 240.0 / 255.0, green: 154.0 / 255.0, blue: 114.0 / 255.0) // copper against the green
+        case .yellow: return Color(red: 140.0 / 255.0, green: 158.0 / 255.0, blue: 245.0 / 255.0) // periwinkle shift of the sky
+        case .violetNoir: return Color(red: 215.0 / 255.0, green: 125.0 / 255.0, blue: 156.0 / 255.0) // rose against the teal
+        case .arcticBlue: return Color(red: 156.0 / 255.0, green: 74.0 / 255.0, blue: 33.0 / 255.0) // sienna shift of the gold
+        case .lavenderFog: return Color(red: 180.0 / 255.0, green: 59.0 / 255.0, blue: 103.0 / 255.0) // signal rose
+        case .rosePaper: return Color(red: 180.0 / 255.0, green: 59.0 / 255.0, blue: 93.0 / 255.0) // pink-red
+        case .sageStudio: return Color(red: 180.0 / 255.0, green: 35.0 / 255.0, blue: 120.0 / 255.0) // pink against the green
+        case .warmSand: return Color(red: 166.0 / 255.0, green: 28.0 / 255.0, blue: 51.0 / 255.0) // bull signal red
         case .auroraContrast: return Color(red: 126.0 / 255.0, green: 34.0 / 255.0, blue: 206.0 / 255.0)
-        case .monoContrast: return Color(red: 107.0 / 255.0, green: 33.0 / 255.0, blue: 168.0 / 255.0)
-        case .cobaltSplit: return Color(red: 190.0 / 255.0, green: 24.0 / 255.0, blue: 93.0 / 255.0) // #BE185D
-        case .amberShieldLight: return Color(red: 163.0 / 255.0, green: 74.0 / 255.0, blue: 60.0 / 255.0) // Paper Prism terracotta red
-        case .amberShieldDark: return Color(red: 200.0 / 255.0, green: 107.0 / 255.0, blue: 85.0 / 255.0) // Copper Ember ember
+        case .monoContrast: return Color(red: 217.0 / 255.0, green: 91.0 / 255.0, blue: 102.0 / 255.0) // petronas red signal
+        case .cobaltSplit: return Color(red: 214.0 / 255.0, green: 26.0 / 255.0, blue: 50.0 / 255.0) // bull red
+        case .amberShieldLight: return Color(red: 163.0 / 255.0, green: 74.0 / 255.0, blue: 60.0 / 255.0) // low-blue terracotta red
+        case .amberShieldDark: return Color(red: 200.0 / 255.0, green: 107.0 / 255.0, blue: 85.0 / 255.0) // low-blue ember
         }
     }
 
     /// The old "cyan info" family: zoom badge, recognized-voice text.
     var infoAccent: Color {
         switch self {
-        case .blue: return Color(red: 56.0 / 255.0, green: 217.0 / 255.0, blue: 255.0 / 255.0) // Red Bull telemetry cyan
-        case .orange: return Color(red: 104.0 / 255.0, green: 224.0 / 255.0, blue: 215.0 / 255.0) // Mercedes PETRONAS highlight
-        case .green: return Color(red: 141.0 / 255.0, green: 231.0 / 255.0, blue: 208.0 / 255.0) // Aston Martin mint
-        case .yellow: return Color(red: 127.0 / 255.0, green: 215.0 / 255.0, blue: 255.0 / 255.0) // Ferrari cool telemetry
-        case .violetNoir: return Color(red: 139.0 / 255.0, green: 213.0 / 255.0, blue: 255.0 / 255.0) // Audi telemetry blue
+        case .blue: return Color(red: 234.0 / 255.0, green: 223.0 / 255.0, blue: 180.0 / 255.0) // champagne mist
+        case .orange: return Color(red: 127.0 / 255.0, green: 215.0 / 255.0, blue: 239.0 / 255.0) // cool telemetry against papaya
+        case .green: return Color(red: 141.0 / 255.0, green: 231.0 / 255.0, blue: 208.0 / 255.0) // viper mint telemetry
+        case .yellow: return Color(red: 127.0 / 255.0, green: 227.0 / 255.0, blue: 240.0 / 255.0) // cyan shift of the sky
+        case .violetNoir: return Color(red: 111.0 / 255.0, green: 224.0 / 255.0, blue: 234.0 / 255.0) // cyan shift of the teal
         // Also drives `recognizedVoiceInputTextAccent`, which is TEXT, so the
         // light themes are held to 4.5:1 rather than the 3:1 graphic bar.
-        case .arcticBlue: return Color(red: 0.0, green: 107.0 / 255.0, blue: 122.0 / 255.0) // McLaren teal
-        case .rosePaper: return Color(red: 3.0 / 255.0, green: 107.0 / 255.0, blue: 142.0 / 255.0) // Williams blue-teal
-        case .lavenderFog: return Color(red: 52.0 / 255.0, green: 63.0 / 255.0, blue: 72.0 / 255.0) // Cadillac graphite
-        case .roseSplit: return Color(red: 3.0 / 255.0, green: 105.0 / 255.0, blue: 161.0 / 255.0)
-        case .sageStudio: return Color(red: 3.0 / 255.0, green: 105.0 / 255.0, blue: 145.0 / 255.0) // Alpine blue
-        case .sageSplit: return Color(red: 3.0 / 255.0, green: 105.0 / 255.0, blue: 161.0 / 255.0)
-        case .warmSand: return Color(red: 15.0 / 255.0, green: 107.0 / 255.0, blue: 130.0 / 255.0) // Haas blue-green
-        case .sandSplit: return Color(red: 12.0 / 255.0, green: 107.0 / 255.0, blue: 130.0 / 255.0)
+        case .arcticBlue: return Color(red: 110.0 / 255.0, green: 90.0 / 255.0, blue: 0.0) // deep olive gold
+        case .rosePaper: return Color(red: 157.0 / 255.0, green: 23.0 / 255.0, blue: 77.0 / 255.0) // deep pink #9D174D
+        case .lavenderFog: return Color(red: 15.0 / 255.0, green: 90.0 / 255.0, blue: 128.0 / 255.0) // deep azure
+        case .sageStudio: return Color(red: 21.0 / 255.0, green: 99.0 / 255.0, blue: 83.0 / 255.0) // deep racing green
+        case .warmSand: return Color(red: 39.0 / 255.0, green: 74.0 / 255.0, blue: 143.0 / 255.0) // lifted navy
         case .auroraContrast: return Color(red: 15.0 / 255.0, green: 118.0 / 255.0, blue: 110.0 / 255.0)
-        case .monoContrast: return Color(red: 3.0 / 255.0, green: 105.0 / 255.0, blue: 161.0 / 255.0)
-        case .cobaltSplit: return Color(red: 15.0 / 255.0, green: 118.0 / 255.0, blue: 110.0 / 255.0) // #0F766E
-        case .amberShieldLight: return Color(red: 122.0 / 255.0, green: 91.0 / 255.0, blue: 12.0 / 255.0) // Paper Prism olive
-        case .amberShieldDark: return Color(red: 217.0 / 255.0, green: 180.0 / 255.0, blue: 91.0 / 255.0) // Copper Ember brass
+        case .monoContrast: return Color(red: 98.0 / 255.0, green: 217.0 / 255.0, blue: 238.0 / 255.0) // petronas telemetry cyan
+        case .cobaltSplit: return Color(red: 79.0 / 255.0, green: 200.0 / 255.0, blue: 240.0 / 255.0) // bull telemetry cyan
+        case .amberShieldLight: return Color(red: 122.0 / 255.0, green: 91.0 / 255.0, blue: 12.0 / 255.0) // low-blue olive
+        case .amberShieldDark: return Color(red: 217.0 / 255.0, green: 180.0 / 255.0, blue: 91.0 / 255.0) // low-blue brass
         }
     }
 
     /// Existing hot-pink menu selection family.
     var menuSelectionAccent: Color {
         switch self {
-        case .blue: return Color(red: 1.0, green: 75.0 / 255.0, blue: 85.0 / 255.0) // Red Bull red selection
-        case .orange: return Color(red: 221.0 / 255.0, green: 229.0 / 255.0, blue: 232.0 / 255.0) // Mercedes silver selection
-        case .green: return Color(red: 213.0 / 255.0, green: 247.0 / 255.0, blue: 106.0 / 255.0) // Aston Martin lime selection
-        case .yellow: return Color(red: 1.0, green: 180.0 / 255.0, blue: 169.0 / 255.0) // Ferrari warm red selection
-        case .violetNoir: return Color(red: 240.0 / 255.0, green: 164.0 / 255.0, blue: 173.0 / 255.0) // Audi lava selection
-        case .arcticBlue: return Color(red: 211.0 / 255.0, green: 79.0 / 255.0, blue: 0.0) // McLaren papaya selection
-        case .lavenderFog: return Color(red: 75.0 / 255.0, green: 85.0 / 255.0, blue: 93.0 / 255.0) // Cadillac graphite selection
-        case .rosePaper: return Color(red: 198.0 / 255.0, green: 40.0 / 255.0, blue: 40.0 / 255.0) // Williams red
-        case .roseSplit: return Color(red: 190.0 / 255.0, green: 18.0 / 255.0, blue: 60.0 / 255.0)
-        case .sageStudio: return Color(red: 180.0 / 255.0, green: 35.0 / 255.0, blue: 106.0 / 255.0) // Alpine pink
-        case .sageSplit: return Color(red: 192.0 / 255.0, green: 38.0 / 255.0, blue: 211.0 / 255.0)
-        case .warmSand: return Color(red: 169.0 / 255.0, green: 32.0 / 255.0, blue: 39.0 / 255.0) // Haas red
-        case .sandSplit: return Color(red: 219.0 / 255.0, green: 39.0 / 255.0, blue: 119.0 / 255.0)
+        case .blue: return Color(red: 224.0 / 255.0, green: 181.0 / 255.0, blue: 75.0 / 255.0) // bright gold selection
+        case .orange: return Color(red: 255.0 / 255.0, green: 166.0 / 255.0, blue: 64.0 / 255.0) // light papaya selection
+        case .green: return Color(red: 213.0 / 255.0, green: 247.0 / 255.0, blue: 106.0 / 255.0) // viper lime selection
+        case .yellow: return Color(red: 65.0 / 255.0, green: 167.0 / 255.0, blue: 224.0 / 255.0) // deep sky selection
+        case .violetNoir: return Color(red: 127.0 / 255.0, green: 247.0 / 255.0, blue: 224.0 / 255.0) // bright teal selection
+        case .arcticBlue: return Color(red: 140.0 / 255.0, green: 59.0 / 255.0, blue: 29.0 / 255.0) // russet shift of the gold
+        case .lavenderFog: return Color(red: 0.0, green: 107.0 / 255.0, blue: 166.0 / 255.0) // deep azure selection
+        case .rosePaper: return Color(red: 198.0 / 255.0, green: 40.0 / 255.0, blue: 120.0 / 255.0) // bright plum selection
+        case .sageStudio: return Color(red: 180.0 / 255.0, green: 35.0 / 255.0, blue: 106.0 / 255.0) // pink selection against the green
+        case .warmSand: return Color(red: 176.0 / 255.0, green: 33.0 / 255.0, blue: 47.0 / 255.0) // bull crimson selection
         case .auroraContrast: return Color(red: 190.0 / 255.0, green: 24.0 / 255.0, blue: 93.0 / 255.0)
-        case .monoContrast: return Color(red: 190.0 / 255.0, green: 18.0 / 255.0, blue: 60.0 / 255.0)
-        case .cobaltSplit: return Color(red: 194.0 / 255.0, green: 65.0 / 255.0, blue: 12.0 / 255.0) // #C2410C
-        case .amberShieldLight: return Color(red: 155.0 / 255.0, green: 77.0 / 255.0, blue: 30.0 / 255.0) // Paper Prism terracotta
-        case .amberShieldDark: return Color(red: 233.0 / 255.0, green: 144.0 / 255.0, blue: 85.0 / 255.0) // Copper Ember orange
+        case .monoContrast: return Color(red: 84.0 / 255.0, green: 240.0 / 255.0, blue: 212.0 / 255.0) // bright petronas selection
+        case .cobaltSplit: return Color(red: 224.0 / 255.0, green: 48.0 / 255.0, blue: 74.0 / 255.0) // bull red selection
+        case .amberShieldLight: return Color(red: 155.0 / 255.0, green: 77.0 / 255.0, blue: 30.0 / 255.0) // low-blue terracotta
+        case .amberShieldDark: return Color(red: 233.0 / 255.0, green: 144.0 / 255.0, blue: 85.0 / 255.0) // low-blue orange
         }
     }
 
@@ -486,81 +466,74 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
     /// while tuning its warmth and brightness to its surrounding chrome.
     var destructiveAccent: Color {
         switch self {
-        case .blue: return Color(red: 1.0, green: 90.0 / 255.0, blue: 95.0 / 255.0) // Red Bull error red
-        case .orange: return Color(red: 1.0, green: 107.0 / 255.0, blue: 107.0 / 255.0) // Mercedes error red
-        case .green: return Color(red: 1.0, green: 107.0 / 255.0, blue: 107.0 / 255.0) // Aston Martin error red
-        case .yellow: return Color(red: 1.0, green: 107.0 / 255.0, blue: 107.0 / 255.0) // Ferrari error red
-        case .violetNoir: return Color(red: 1.0, green: 107.0 / 255.0, blue: 107.0 / 255.0) // Audi error red
-        case .arcticBlue, .rosePaper, .sageStudio, .warmSand, .lavenderFog: return Color(red: 185.0 / 255.0, green: 28.0 / 255.0, blue: 28.0 / 255.0) // white-mode team red
-        case .roseSplit, .sageSplit, .sandSplit: return Color(red: 220.0 / 255.0, green: 38.0 / 255.0, blue: 38.0 / 255.0)
+        case .blue: return Color(red: 1.0, green: 90.0 / 255.0, blue: 95.0 / 255.0) // error red against the gold
+        case .orange, .green, .yellow, .violetNoir: return Color(red: 1.0, green: 107.0 / 255.0, blue: 107.0 / 255.0) // dark-theme error red
+        case .arcticBlue, .rosePaper, .sageStudio, .warmSand, .lavenderFog: return Color(red: 185.0 / 255.0, green: 28.0 / 255.0, blue: 28.0 / 255.0) // white-mode error red
         case .auroraContrast: return Color(red: 185.0 / 255.0, green: 28.0 / 255.0, blue: 28.0 / 255.0)
         case .monoContrast: return Color(red: 185.0 / 255.0, green: 28.0 / 255.0, blue: 28.0 / 255.0)
         case .cobaltSplit: return Color(red: 220.0 / 255.0, green: 38.0 / 255.0, blue: 38.0 / 255.0)
-        case .amberShieldLight: return Color(red: 180.0 / 255.0, green: 35.0 / 255.0, blue: 24.0 / 255.0) // Paper Prism error
-        case .amberShieldDark: return Color(red: 226.0 / 255.0, green: 100.0 / 255.0, blue: 79.0 / 255.0) // Copper Ember error
+        // The two racing-red accents keep destructive as a separate darker
+        // red, split by lightness the same way the low-blue #B91C18 pair is.
+        case .amberShieldLight: return Color(red: 180.0 / 255.0, green: 35.0 / 255.0, blue: 24.0 / 255.0)
+        case .amberShieldDark: return Color(red: 226.0 / 255.0, green: 100.0 / 255.0, blue: 79.0 / 255.0)
         }
     }
 
     /// Attention/boundary-adjustment family.
     var alertAccent: Color {
         switch self {
-        case .blue: return Color(red: 1.0, green: 183.0 / 255.0, blue: 3.0 / 255.0) // Red Bull yellow
-        case .orange: return Color(red: 228.0 / 255.0, green: 184.0 / 255.0, blue: 74.0 / 255.0) // Mercedes gold
-        case .green: return Color(red: 240.0 / 255.0, green: 181.0 / 255.0, blue: 90.0 / 255.0) // Aston Martin gold
-        case .yellow: return Color(red: 1.0, green: 180.0 / 255.0, blue: 94.0 / 255.0) // Ferrari amber
-        case .violetNoir: return Color(red: 240.0 / 255.0, green: 179.0 / 255.0, blue: 90.0 / 255.0) // Audi amber
+        case .blue: return Color(red: 1.0, green: 183.0 / 255.0, blue: 3.0 / 255.0) // hot gold
+        case .orange: return Color(red: 228.0 / 255.0, green: 184.0 / 255.0, blue: 74.0 / 255.0) // gold beside the papaya
+        case .green: return Color(red: 240.0 / 255.0, green: 181.0 / 255.0, blue: 90.0 / 255.0) // gold beside the green
+        case .yellow: return Color(red: 1.0, green: 180.0 / 255.0, blue: 94.0 / 255.0) // amber beside the sky
+        case .violetNoir: return Color(red: 240.0 / 255.0, green: 179.0 / 255.0, blue: 90.0 / 255.0) // amber beside the teal
         // Drives the transport stop/pause glyph, so the light themes need the
         // 3:1 graphic bar on both panel and app surfaces.
-        case .arcticBlue: return Color(red: 163.0 / 255.0, green: 90.0 / 255.0, blue: 0.0) // McLaren amber
-        case .lavenderFog: return Color(red: 138.0 / 255.0, green: 90.0 / 255.0, blue: 0.0) // Cadillac amber
-        case .rosePaper: return Color(red: 138.0 / 255.0, green: 90.0 / 255.0, blue: 0.0) // Williams amber
-        case .roseSplit: return Color(red: 194.0 / 255.0, green: 65.0 / 255.0, blue: 12.0 / 255.0)
-        case .sageStudio: return Color(red: 138.0 / 255.0, green: 90.0 / 255.0, blue: 0.0) // Alpine amber
-        case .sageSplit: return Color(red: 194.0 / 255.0, green: 65.0 / 255.0, blue: 12.0 / 255.0)
-        case .warmSand: return Color(red: 138.0 / 255.0, green: 90.0 / 255.0, blue: 0.0) // Haas amber
-        case .sandSplit: return Color(red: 194.0 / 255.0, green: 65.0 / 255.0, blue: 12.0 / 255.0)
+        case .arcticBlue: return Color(red: 163.0 / 255.0, green: 90.0 / 255.0, blue: 0.0) // white-mode amber
+        case .lavenderFog: return Color(red: 138.0 / 255.0, green: 90.0 / 255.0, blue: 0.0) // white-mode amber
+        case .rosePaper: return Color(red: 138.0 / 255.0, green: 90.0 / 255.0, blue: 0.0) // white-mode amber
+        case .sageStudio: return Color(red: 138.0 / 255.0, green: 90.0 / 255.0, blue: 0.0) // white-mode amber
+        case .warmSand: return Color(red: 138.0 / 255.0, green: 90.0 / 255.0, blue: 0.0) // white-mode amber
         case .auroraContrast: return Color(red: 194.0 / 255.0, green: 65.0 / 255.0, blue: 12.0 / 255.0)
         case .monoContrast: return Color(red: 194.0 / 255.0, green: 65.0 / 255.0, blue: 12.0 / 255.0)
         case .cobaltSplit: return Color(red: 194.0 / 255.0, green: 65.0 / 255.0, blue: 12.0 / 255.0)
-        case .amberShieldLight: return Color(red: 166.0 / 255.0, green: 95.0 / 255.0, blue: 12.0 / 255.0) // Paper Prism amber
-        case .amberShieldDark: return Color(red: 232.0 / 255.0, green: 183.0 / 255.0, blue: 91.0 / 255.0) // Copper Ember amber
+        case .amberShieldLight: return Color(red: 166.0 / 255.0, green: 95.0 / 255.0, blue: 12.0 / 255.0) // low-blue amber
+        case .amberShieldDark: return Color(red: 232.0 / 255.0, green: 183.0 / 255.0, blue: 91.0 / 255.0) // low-blue amber
         }
     }
 
     /// Message/unsaved-text family. The hue follows each palette's signal color.
     var warningAccent: Color {
         switch self {
-        case .blue: return Color(red: 1.0, green: 227.0 / 255.0, blue: 71.0 / 255.0) // Red Bull yellow
-        case .orange: return Color(red: 241.0 / 255.0, green: 210.0 / 255.0, blue: 124.0 / 255.0) // Mercedes pale gold
-        case .green: return Color(red: 233.0 / 255.0, green: 243.0 / 255.0, blue: 149.0 / 255.0) // Aston Martin pale lime
-        case .yellow: return Color(red: 1.0, green: 213.0 / 255.0, blue: 138.0 / 255.0) // Ferrari pale amber
-        case .violetNoir: return Color(red: 1.0, green: 210.0 / 255.0, blue: 140.0 / 255.0) // Audi pale amber
-        case .arcticBlue: return Color(red: 163.0 / 255.0, green: 90.0 / 255.0, blue: 0.0) // McLaren amber
-        case .lavenderFog: return Color(red: 138.0 / 255.0, green: 90.0 / 255.0, blue: 0.0) // Cadillac amber
-        case .rosePaper: return Color(red: 138.0 / 255.0, green: 90.0 / 255.0, blue: 0.0) // Williams amber
-        case .roseSplit: return Color(red: 161.0 / 255.0, green: 98.0 / 255.0, blue: 7.0 / 255.0)
-        case .sageStudio: return Color(red: 138.0 / 255.0, green: 90.0 / 255.0, blue: 0.0) // Alpine amber
-        case .sageSplit: return Color(red: 161.0 / 255.0, green: 98.0 / 255.0, blue: 7.0 / 255.0)
-        case .warmSand: return Color(red: 138.0 / 255.0, green: 90.0 / 255.0, blue: 0.0) // Haas amber
-        case .sandSplit: return Color(red: 146.0 / 255.0, green: 64.0 / 255.0, blue: 14.0 / 255.0)
+        case .blue: return Color(red: 1.0, green: 227.0 / 255.0, blue: 71.0 / 255.0) // pale gold
+        case .orange: return Color(red: 241.0 / 255.0, green: 210.0 / 255.0, blue: 124.0 / 255.0) // pale gold
+        case .green: return Color(red: 233.0 / 255.0, green: 243.0 / 255.0, blue: 149.0 / 255.0) // pale lime
+        case .yellow: return Color(red: 1.0, green: 213.0 / 255.0, blue: 138.0 / 255.0) // pale amber
+        case .violetNoir: return Color(red: 1.0, green: 210.0 / 255.0, blue: 140.0 / 255.0) // pale amber
+        case .arcticBlue: return Color(red: 163.0 / 255.0, green: 90.0 / 255.0, blue: 0.0) // white-mode amber
+        case .lavenderFog: return Color(red: 138.0 / 255.0, green: 90.0 / 255.0, blue: 0.0) // white-mode amber
+        case .rosePaper: return Color(red: 138.0 / 255.0, green: 90.0 / 255.0, blue: 0.0) // white-mode amber
+        case .sageStudio: return Color(red: 138.0 / 255.0, green: 90.0 / 255.0, blue: 0.0) // white-mode amber
+        case .warmSand: return Color(red: 138.0 / 255.0, green: 90.0 / 255.0, blue: 0.0) // white-mode amber
         case .auroraContrast: return Color(red: 161.0 / 255.0, green: 98.0 / 255.0, blue: 7.0 / 255.0)
         case .monoContrast: return Color(red: 146.0 / 255.0, green: 64.0 / 255.0, blue: 14.0 / 255.0)
         case .cobaltSplit: return Color(red: 161.0 / 255.0, green: 98.0 / 255.0, blue: 7.0 / 255.0) // #A16207
-        case .amberShieldLight: return Color(red: 138.0 / 255.0, green: 90.0 / 255.0, blue: 0.0) // Paper Prism gold
-        case .amberShieldDark: return Color(red: 240.0 / 255.0, green: 207.0 / 255.0, blue: 120.0 / 255.0) // Copper Ember pale gold
+        case .amberShieldLight: return Color(red: 138.0 / 255.0, green: 90.0 / 255.0, blue: 0.0) // low-blue gold
+        case .amberShieldDark: return Color(red: 240.0 / 255.0, green: 207.0 / 255.0, blue: 120.0 / 255.0) // low-blue pale gold
         }
     }
 
-    /// Red Bull's subtitle-preview yellow is slightly brighter than the generic
-    /// warning family, keeping the preview legible without changing its role.
+    /// Obsidian Gold's subtitle-preview yellow is slightly brighter than the
+    /// generic warning family, keeping the preview legible without changing
+    /// its role.
     var subtitlePreviewAccent: Color {
         self == .blue
             ? Color(red: 1.0, green: 227.0 / 255.0, blue: 71.0 / 255.0)
             : warningAccent
     }
 
-    /// Red Bull's selected-clip playhead keeps a warm gold edge against the
-    /// blue/red editor chrome.
+    /// Obsidian Gold's selected-clip playhead keeps a warm gold edge against
+    /// the near-black editor chrome.
     var clipPlayheadAccent: Color {
         self == .blue
             ? Color(red: 1.0, green: 216.0 / 255.0, blue: 74.0 / 255.0)
@@ -570,47 +543,42 @@ enum EditorAccentTheme: String, CaseIterable, Codable, Sendable {
     /// Existing magenta dirty-timing family.
     var timingEditAccent: Color {
         switch self {
-        case .blue: return Color(red: 1.0, green: 107.0 / 255.0, blue: 138.0 / 255.0) // Red Bull timing pink
-        case .orange: return Color(red: 231.0 / 255.0, green: 123.0 / 255.0, blue: 145.0 / 255.0) // Mercedes red-pink
-        case .green: return Color(red: 241.0 / 255.0, green: 141.0 / 255.0, blue: 177.0 / 255.0) // Aston Martin pink
-        case .yellow: return Color(red: 242.0 / 255.0, green: 154.0 / 255.0, blue: 172.0 / 255.0) // Ferrari pink
-        case .violetNoir: return Color(red: 235.0 / 255.0, green: 148.0 / 255.0, blue: 175.0 / 255.0) // Audi pink
-        case .arcticBlue: return Color(red: 180.0 / 255.0, green: 35.0 / 255.0, blue: 93.0 / 255.0) // McLaren pink
-        case .lavenderFog: return Color(red: 157.0 / 255.0, green: 23.0 / 255.0, blue: 73.0 / 255.0) // Cadillac red-pink
-        case .rosePaper, .roseSplit: return Color(red: 190.0 / 255.0, green: 35.0 / 255.0, blue: 83.0 / 255.0) // Williams pink
-        case .sageStudio: return Color(red: 157.0 / 255.0, green: 23.0 / 255.0, blue: 77.0 / 255.0) // Alpine pink
-        case .sageSplit: return Color(red: 109.0 / 255.0, green: 40.0 / 255.0, blue: 217.0 / 255.0)
-        case .warmSand: return Color(red: 137.0 / 255.0, green: 35.0 / 255.0, blue: 43.0 / 255.0) // Haas red
-        case .sandSplit: return Color(red: 124.0 / 255.0, green: 58.0 / 255.0, blue: 237.0 / 255.0)
+        case .blue: return Color(red: 1.0, green: 107.0 / 255.0, blue: 138.0 / 255.0) // timing pink
+        case .orange: return Color(red: 231.0 / 255.0, green: 123.0 / 255.0, blue: 145.0 / 255.0) // red-pink
+        case .green: return Color(red: 241.0 / 255.0, green: 141.0 / 255.0, blue: 177.0 / 255.0) // pink
+        case .yellow: return Color(red: 242.0 / 255.0, green: 154.0 / 255.0, blue: 172.0 / 255.0) // pink
+        case .violetNoir: return Color(red: 235.0 / 255.0, green: 148.0 / 255.0, blue: 175.0 / 255.0) // pink
+        case .arcticBlue: return Color(red: 180.0 / 255.0, green: 35.0 / 255.0, blue: 93.0 / 255.0) // white-mode pink
+        case .lavenderFog: return Color(red: 157.0 / 255.0, green: 23.0 / 255.0, blue: 73.0 / 255.0) // white-mode red-pink
+        case .rosePaper: return Color(red: 190.0 / 255.0, green: 35.0 / 255.0, blue: 83.0 / 255.0) // white-mode pink
+        case .sageStudio: return Color(red: 157.0 / 255.0, green: 23.0 / 255.0, blue: 77.0 / 255.0) // white-mode pink
+        case .warmSand: return Color(red: 137.0 / 255.0, green: 35.0 / 255.0, blue: 43.0 / 255.0) // white-mode red
         case .auroraContrast: return Color(red: 126.0 / 255.0, green: 34.0 / 255.0, blue: 206.0 / 255.0)
         case .monoContrast: return Color(red: 91.0 / 255.0, green: 33.0 / 255.0, blue: 182.0 / 255.0)
         case .cobaltSplit: return Color(red: 190.0 / 255.0, green: 24.0 / 255.0, blue: 93.0 / 255.0) // #BE185D
-        case .amberShieldLight: return Color(red: 160.0 / 255.0, green: 75.0 / 255.0, blue: 59.0 / 255.0) // Paper Prism timing
-        case .amberShieldDark: return Color(red: 217.0 / 255.0, green: 135.0 / 255.0, blue: 99.0 / 255.0) // Copper Ember timing
+        case .amberShieldLight: return Color(red: 160.0 / 255.0, green: 75.0 / 255.0, blue: 59.0 / 255.0) // low-blue timing
+        case .amberShieldDark: return Color(red: 217.0 / 255.0, green: 135.0 / 255.0, blue: 99.0 / 255.0) // low-blue timing
         }
     }
 
     /// Resting/moving playhead colors keep their blue-theme green/purple identity.
     var playheadRestingAccent: Color {
         switch self {
-        case .blue: return Color(red: 66.0 / 255.0, green: 245.0 / 255.0, blue: 123.0 / 255.0) // Red Bull green signal
-        case .orange: return Color(red: 71.0 / 255.0, green: 215.0 / 255.0, blue: 160.0 / 255.0) // Mercedes green signal
-        case .green: return Color(red: 87.0 / 255.0, green: 227.0 / 255.0, blue: 137.0 / 255.0) // Aston Martin green
-        case .yellow: return Color(red: 102.0 / 255.0, green: 224.0 / 255.0, blue: 160.0 / 255.0) // Ferrari green signal
-        case .violetNoir: return Color(red: 96.0 / 255.0, green: 217.0 / 255.0, blue: 139.0 / 255.0) // Audi green signal
-        case .arcticBlue: return Color(red: 38.0 / 255.0, green: 122.0 / 255.0, blue: 66.0 / 255.0) // McLaren green
-        case .lavenderFog: return Color(red: 38.0 / 255.0, green: 122.0 / 255.0, blue: 66.0 / 255.0) // Cadillac green
-        case .rosePaper: return Color(red: 38.0 / 255.0, green: 122.0 / 255.0, blue: 74.0 / 255.0) // Williams green
-        case .roseSplit: return Color(red: 13.0 / 255.0, green: 148.0 / 255.0, blue: 136.0 / 255.0)
-        case .sageStudio: return Color(red: 38.0 / 255.0, green: 122.0 / 255.0, blue: 66.0 / 255.0) // Alpine green
-        case .sageSplit: return Color(red: 8.0 / 255.0, green: 145.0 / 255.0, blue: 178.0 / 255.0)
-        case .warmSand: return Color(red: 38.0 / 255.0, green: 122.0 / 255.0, blue: 66.0 / 255.0) // Haas green
-        case .sandSplit: return Color(red: 5.0 / 255.0, green: 150.0 / 255.0, blue: 105.0 / 255.0)
+        case .blue: return Color(red: 66.0 / 255.0, green: 245.0 / 255.0, blue: 123.0 / 255.0) // green signal
+        case .orange: return Color(red: 71.0 / 255.0, green: 215.0 / 255.0, blue: 160.0 / 255.0) // green signal
+        case .green: return Color(red: 87.0 / 255.0, green: 227.0 / 255.0, blue: 137.0 / 255.0) // green signal
+        case .yellow: return Color(red: 102.0 / 255.0, green: 224.0 / 255.0, blue: 160.0 / 255.0) // green signal
+        case .violetNoir: return Color(red: 96.0 / 255.0, green: 217.0 / 255.0, blue: 139.0 / 255.0) // green signal
+        case .arcticBlue: return Color(red: 38.0 / 255.0, green: 122.0 / 255.0, blue: 66.0 / 255.0) // white-mode green
+        case .lavenderFog: return Color(red: 38.0 / 255.0, green: 122.0 / 255.0, blue: 66.0 / 255.0) // white-mode green
+        case .rosePaper: return Color(red: 38.0 / 255.0, green: 122.0 / 255.0, blue: 74.0 / 255.0) // white-mode green
+        case .sageStudio: return Color(red: 38.0 / 255.0, green: 122.0 / 255.0, blue: 66.0 / 255.0) // white-mode green
+        case .warmSand: return Color(red: 38.0 / 255.0, green: 122.0 / 255.0, blue: 66.0 / 255.0) // white-mode green
         case .auroraContrast: return Color(red: 4.0 / 255.0, green: 120.0 / 255.0, blue: 87.0 / 255.0)
         case .monoContrast: return Color(red: 4.0 / 255.0, green: 120.0 / 255.0, blue: 87.0 / 255.0)
         case .cobaltSplit: return Color(red: 4.0 / 255.0, green: 120.0 / 255.0, blue: 87.0 / 255.0)
-        case .amberShieldLight: return Color(red: 92.0 / 255.0, green: 127.0 / 255.0, blue: 39.0 / 255.0) // Paper Prism olive
-        case .amberShieldDark: return Color(red: 167.0 / 255.0, green: 200.0 / 255.0, blue: 92.0 / 255.0) // Copper Ember olive
+        case .amberShieldLight: return Color(red: 92.0 / 255.0, green: 127.0 / 255.0, blue: 39.0 / 255.0) // low-blue olive
+        case .amberShieldDark: return Color(red: 167.0 / 255.0, green: 200.0 / 255.0, blue: 92.0 / 255.0) // low-blue olive
         }
     }
 

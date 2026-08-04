@@ -1256,19 +1256,25 @@ struct EditorCanvasView: View {
         )
 
         return editorContent
-        .sheet(
-            isPresented: subtitleLearningPresentationBinding,
-            onDismiss: onRefreshSubtitleLint
-        ) {
-            SubtitleLearningHostView(
-                captions: timelineSubtitles,
-                subtitleSourceRevision: subtitleSourceRevision,
-                currentLanguageTag: editorInterfaceSettings.voiceInputLocaleIdentifier,
-                onApplyWordCorrections: onApplyWordCorrections,
-                onInstallBilingualTrack: onInstallBilingualSubtitleTrack,
-                onDismiss: { isSubtitleLearningPresented = false }
-            )
-            .presentationBackground(.clear)
+        // Owner batch 2026-08-04 #3: Learning was the only editor popup on a
+        // UIKit sheet (system dimming + swipe detents + a second scrim). It
+        // now presents through the same in-canvas overlay family as every
+        // other popup; its own scrim and shared card chrome are the whole
+        // design.
+        .overlay {
+            if subtitleLearningPresentationBinding.wrappedValue {
+                SubtitleLearningHostView(
+                    captions: timelineSubtitles,
+                    subtitleSourceRevision: subtitleSourceRevision,
+                    currentLanguageTag: editorInterfaceSettings.voiceInputLocaleIdentifier,
+                    onApplyWordCorrections: onApplyWordCorrections,
+                    onInstallBilingualTrack: onInstallBilingualSubtitleTrack,
+                    onDismiss: {
+                        isSubtitleLearningPresented = false
+                        onRefreshSubtitleLint()
+                    }
+                )
+            }
         }
         .accessibilityElement(children: .contain)
         .accessibilityValue(editorAccessibilityValue)

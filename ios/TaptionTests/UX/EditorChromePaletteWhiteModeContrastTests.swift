@@ -552,15 +552,17 @@ struct EditorChromePaletteWhiteModeContrastTests {
     }
 
     @Test func lowBlueAndSplitThemePersistenceValuesStayMigrationSafe() {
-        #expect(EditorAccentTheme.allCases.count == 18)
+        #expect(EditorAccentTheme.allCases.count == 15)
         #expect(EditorAccentTheme(rawValue: "violet-noir") == .violetNoir)
         #expect(EditorAccentTheme(rawValue: "lavender-fog") == .lavenderFog)
         #expect(EditorAccentTheme(rawValue: "amber-shield-light") == .amberShieldLight)
         #expect(EditorAccentTheme(rawValue: "amber-shield-dark") == .amberShieldDark)
-        #expect(EditorAccentTheme(rawValue: "rose-split") == .roseSplit)
-        #expect(EditorAccentTheme(rawValue: "sage-split") == .sageSplit)
-        #expect(EditorAccentTheme(rawValue: "sand-split") == .sandSplit)
         #expect(EditorAccentTheme(rawValue: "cobalt-split") == .cobaltSplit)
+        // The three retired split palettes decode to nil, which the settings
+        // decoder already resolves to the `.blue` default — no migration code.
+        #expect(EditorAccentTheme(rawValue: "rose-split") == nil)
+        #expect(EditorAccentTheme(rawValue: "sage-split") == nil)
+        #expect(EditorAccentTheme(rawValue: "sand-split") == nil)
     }
 
     // MARK: - Owner (667): the "ㄴ" layout handles
@@ -772,8 +774,9 @@ struct EditorChromePaletteWhiteModeContrastTests {
             "standard light themes share a scroll surface: \(seen)"
         )
 
-        // Cool default remains a soft near-white, never a glowing pure white.
-        #expect(ContrastMath.hexString(Self.palette(.arcticBlue).touchWidgetBase) == "#F8FAFD")
+        // The Ivory Gold default is a warm near-white, never a glowing pure
+        // white.
+        #expect(ContrastMath.hexString(Self.palette(.arcticBlue).touchWidgetBase) == "#F9F5EC")
 
         // The warm themes are warm here too...
         for theme in [EditorAccentTheme.warmSand, .amberShieldLight] {
@@ -787,7 +790,7 @@ struct EditorChromePaletteWhiteModeContrastTests {
             )
         }
 
-        // Mono Contrast is the inverse split: its upper editor remains dark,
+        // Petronas Split is the inverse split: its upper editor remains dark,
         // while the lower control/trackpad material is a warm porcelain.
         let monoTouch = ContrastMath.components(Self.palette(.monoContrast).touchWidgetBase)
         #expect(monoTouch.blue < monoTouch.red)

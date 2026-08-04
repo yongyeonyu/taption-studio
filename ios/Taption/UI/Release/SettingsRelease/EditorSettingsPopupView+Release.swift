@@ -229,9 +229,6 @@ extension EditorSettingsPopupView {
         case .lavenderFog: return AppUIStrings.settingsAccentThemeLavenderFogTitle
         case .auroraContrast: return AppUIStrings.settingsAccentThemeAuroraContrastTitle
         case .monoContrast: return AppUIStrings.settingsAccentThemeMonoContrastTitle
-        case .roseSplit: return AppUIStrings.settingsAccentThemeRoseSplitTitle
-        case .sageSplit: return AppUIStrings.settingsAccentThemeSageSplitTitle
-        case .sandSplit: return AppUIStrings.settingsAccentThemeSandSplitTitle
         case .cobaltSplit: return AppUIStrings.settingsAccentThemeCobaltSplitTitle
         case .amberShieldLight: return AppUIStrings.settingsAccentThemeAmberShieldLightTitle
         case .amberShieldDark: return AppUIStrings.settingsAccentThemeAmberShieldDarkTitle

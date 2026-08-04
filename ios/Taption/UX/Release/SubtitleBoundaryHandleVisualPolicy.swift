@@ -76,15 +76,15 @@ nonisolated struct SubtitleBoundaryHandleColorPalette: Equatable, Sendable {
     let moving: SubtitleBoundaryHandleRGB
     let error: SubtitleBoundaryHandleRGB
 
-    static let redBullDefault = SubtitleBoundaryHandleColorPalette(
-        arrowIdle: .hex(0x7D8FA8), diamondIdle: .hex(0x9FB7D6),
-        arrowSelected: .hex(0x4A82FF), diamondSelected: .hex(0xFF5A5F),
+    static let obsidianGoldDefault = SubtitleBoundaryHandleColorPalette(
+        arrowIdle: .hex(0x8A8D94), diamondIdle: .hex(0xAAAEB6),
+        arrowSelected: .hex(0xC9A227), diamondSelected: .hex(0xFF5A5F),
         mergePreview: .hex(0x42F57B), moving: .hex(0xFFD200), error: .hex(0xFF5A5F)
     )
 
     // Keep the old symbol as an internal compatibility alias for callers that
     // still resolve the original default palette directly.
-    static let legacyBlue = redBullDefault
+    static let legacyBlue = obsidianGoldDefault
 }
 
 extension EditorAccentTheme {
@@ -94,107 +94,89 @@ extension EditorAccentTheme {
     nonisolated var boundaryHandleColors: SubtitleBoundaryHandleColorPalette {
         switch self {
         case .blue:
-            return .redBullDefault
+            return .obsidianGoldDefault
         case .orange:
             return .init(
-                arrowIdle: .hex(0x9AAEB4), diamondIdle: .hex(0xC5D0D3),
-                arrowSelected: .hex(0x33C4BE), diamondSelected: .hex(0xE77B91),
+                arrowIdle: .hex(0xAFA294), diamondIdle: .hex(0xDCD2C6),
+                arrowSelected: .hex(0xFF8000), diamondSelected: .hex(0xE77B91),
                 mergePreview: .hex(0x47D7A0), moving: .hex(0xE4B84A), error: .hex(0xFF6B6B)
             )
         case .green:
             return .init(
                 arrowIdle: .hex(0x99B6A3), diamondIdle: .hex(0xC9DED0),
-                arrowSelected: .hex(0x1BCB91), diamondSelected: .hex(0xF18DB1),
+                arrowSelected: .hex(0x52E252), diamondSelected: .hex(0xF18DB1),
                 mergePreview: .hex(0x57E389), moving: .hex(0xD5F76A), error: .hex(0xFF6B6B)
             )
         case .yellow:
             return .init(
-                arrowIdle: .hex(0xBFA8AC), diamondIdle: .hex(0xE6CBCD),
-                arrowSelected: .hex(0xFF453A), diamondSelected: .hex(0xF29AAC),
-                mergePreview: .hex(0x66E0A0), moving: .hex(0xF4C45E), error: .hex(0xFF6B6B)
+                arrowIdle: .hex(0x9BB0BE), diamondIdle: .hex(0xCCDAE4),
+                arrowSelected: .hex(0x64C4FF), diamondSelected: .hex(0xF29AAC),
+                mergePreview: .hex(0x66E0A0), moving: .hex(0xFFC964), error: .hex(0xFF6B6B)
             )
         case .violetNoir:
             return .init(
                 arrowIdle: .hex(0xAAB3BE), diamondIdle: .hex(0xD4D9DF),
-                arrowSelected: .hex(0xFF3B4A), diamondSelected: .hex(0xEB94AF),
+                arrowSelected: .hex(0x27F4D2), diamondSelected: .hex(0xEB94AF),
                 mergePreview: .hex(0x60D98B), moving: .hex(0xC8D0D6), error: .hex(0xFF6B6B)
             )
         case .arcticBlue:
             return .init(
-                arrowIdle: .hex(0x5D6670), diamondIdle: .hex(0x3D444C),
-                arrowSelected: .hex(0xC65300), diamondSelected: .hex(0xB23A78),
+                arrowIdle: .hex(0x615A4C), diamondIdle: .hex(0x453F35),
+                arrowSelected: .hex(0x8F6C00), diamondSelected: .hex(0xB23A78),
                 mergePreview: .hex(0x267A42), moving: .hex(0xA35A00), error: .hex(0xB91C1C)
             )
         case .rosePaper:
             return .init(
-                arrowIdle: .hex(0x5E6C7D), diamondIdle: .hex(0x38465A),
-                arrowSelected: .hex(0x174EA6), diamondSelected: .hex(0xB4235D),
+                arrowIdle: .hex(0x655157), diamondIdle: .hex(0x4A3D42),
+                arrowSelected: .hex(0xD6169E), diamondSelected: .hex(0xB4235D),
                 mergePreview: .hex(0x267A4A), moving: .hex(0x8A5A00), error: .hex(0xB91C1C)
             )
         case .sageStudio:
             return .init(
-                arrowIdle: .hex(0x60758A), diamondIdle: .hex(0x405A73),
-                arrowSelected: .hex(0x135D9E), diamondSelected: .hex(0xB4236A),
+                arrowIdle: .hex(0x59665C), diamondIdle: .hex(0x3E4A41),
+                arrowSelected: .hex(0x1C7E5D), diamondSelected: .hex(0xB4236A),
                 mergePreview: .hex(0x267A42), moving: .hex(0x8A5A00), error: .hex(0xB91C1C)
             )
         case .warmSand:
             return .init(
                 arrowIdle: .hex(0x62686F), diamondIdle: .hex(0x464B51),
-                arrowSelected: .hex(0x24272B), diamondSelected: .hex(0xB4232A),
+                arrowSelected: .hex(0x1E2A52), diamondSelected: .hex(0xB4232A),
                 mergePreview: .hex(0x267A42), moving: .hex(0x8A5A00), error: .hex(0xB91C1C)
             )
         case .lavenderFog:
             return .init(
                 arrowIdle: .hex(0x62686D), diamondIdle: .hex(0x464B50),
-                arrowSelected: .hex(0x23272A), diamondSelected: .hex(0x996B00),
+                arrowSelected: .hex(0x0079AE), diamondSelected: .hex(0x996B00),
                 mergePreview: .hex(0x267A42), moving: .hex(0x8A5A00), error: .hex(0xB91C1C)
             )
         case .auroraContrast:
             return .init(
                 arrowIdle: .hex(0x475569), diamondIdle: .hex(0x64748B),
-                arrowSelected: .hex(0x7E22CE), diamondSelected: .hex(0xBE185D),
+                arrowSelected: .hex(0x836200), diamondSelected: .hex(0xBE185D),
                 mergePreview: .hex(0x047857), moving: .hex(0xA16207), error: .hex(0xB91C1C)
             )
         case .monoContrast:
             return .init(
                 arrowIdle: .hex(0x4B5563), diamondIdle: .hex(0x6B7280),
-                arrowSelected: .hex(0x6B21A8), diamondSelected: .hex(0xB91C1C),
+                arrowSelected: .hex(0x0F7A6E), diamondSelected: .hex(0xB91C1C),
                 mergePreview: .hex(0x047857), moving: .hex(0xB45309), error: .hex(0xB91C1C)
-            )
-        case .roseSplit:
-            return .init(
-                arrowIdle: .hex(0x6B5B64), diamondIdle: .hex(0x735D69),
-                arrowSelected: .hex(0x7E22CE), diamondSelected: .hex(0x9F1239),
-                mergePreview: .hex(0x0F766E), moving: .hex(0xA16207), error: .hex(0xB91C1C)
-            )
-        case .sageSplit:
-            return .init(
-                arrowIdle: .hex(0x52675C), diamondIdle: .hex(0x5B7165),
-                arrowSelected: .hex(0x0369A1), diamondSelected: .hex(0xA21CAF),
-                mergePreview: .hex(0x047857), moving: .hex(0xA16207), error: .hex(0xB91C1C)
-            )
-        case .sandSplit:
-            return .init(
-                arrowIdle: .hex(0x716457), diamondIdle: .hex(0x796A59),
-                arrowSelected: .hex(0x4338CA), diamondSelected: .hex(0xBE185D),
-                mergePreview: .hex(0x047857), moving: .hex(0x92400E), error: .hex(0xB91C1C)
             )
         case .cobaltSplit:
             return .init(
                 arrowIdle: .hex(0x91A0C4), diamondIdle: .hex(0xA6B4D4),
-                arrowSelected: .hex(0x0E7490), diamondSelected: .hex(0xC2410C),
+                arrowSelected: .hex(0xFFC906), diamondSelected: .hex(0xC2410C),
                 mergePreview: .hex(0x047857), moving: .hex(0xA16207), error: .hex(0xDC2626)
             )
         case .amberShieldLight:
             return .init(
                 arrowIdle: .hex(0x7A6650), diamondIdle: .hex(0x8A7258),
-                arrowSelected: .hex(0xA04424), diamondSelected: .hex(0xB42318),
+                arrowSelected: .hex(0xDA291C), diamondSelected: .hex(0xB42318),
                 mergePreview: .hex(0x5C7F27), moving: .hex(0xA86F08), error: .hex(0xB42318)
             )
         case .amberShieldDark:
             return .init(
                 arrowIdle: .hex(0xB79D7F), diamondIdle: .hex(0xC8AB89),
-                arrowSelected: .hex(0xD67A3A), diamondSelected: .hex(0xC86B55),
+                arrowSelected: .hex(0xE8302D), diamondSelected: .hex(0xC86B55),
                 mergePreview: .hex(0xA7C85C), moving: .hex(0xF1B84B), error: .hex(0xE2644F)
             )
         }

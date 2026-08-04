@@ -1964,6 +1964,20 @@ struct TimelineViewportCanvas<Content: View>: View {
                     // together. Do not add a second per-input @State write for
                     // a performance cache: the committed-frame onChange below
                     // settles `contentWindowRefreshAnchorFrame` once on release.
+                    //
+                    // Owner P0-1 (device 00.00.26 (27), 09:12 KST): a player
+                    // re-attachment during the edit-mode remount emits a
+                    // time-zero tick while the project sits paused far from
+                    // frame 0. Adopting it recenters every lane on frame 0
+                    // (contentOffsetX == +viewportWidth/2) and paints the
+                    // intro subtitles over the current window. A deliberate
+                    // jump to the start still lands through the
+                    // committed-frame onChange path below.
+                    if timeInfo.currentFrame == 0,
+                       !isInterpolatingPlayback,
+                       videoState.currentFrame != 0 {
+                        break
+                    }
                     localPlayheadFrame = Double(timeInfo.currentFrame)
                 case .retainedSpineLeaf:
                     if TimelinePlaybackContentWindowRefreshPolicy.shouldRefresh(

@@ -23,7 +23,7 @@ struct SubtitleBoundaryHandleVisualPolicyTests {
         #expect(SubtitleBoundaryArrowMetrics.visibleHeight / (SubtitleBoundaryArrowMetrics.visibleHeight * SubtitleBoundaryArrowMetrics.bodyHeightRatio) == 2)
     }
 
-    @Test func redBullDefaultUsesTheThemeBoundaryRoles() {
+    @Test func obsidianGoldDefaultUsesTheThemeBoundaryRoles() {
         let selectedArrow = SubtitleBoundaryHandleVisualState.resolve(kind: .arrow, isSelected: true)
         let selectedDiamond = SubtitleBoundaryHandleVisualState.resolve(kind: .diamond, isSelected: true)
         let colors = EditorAccentTheme.blue.boundaryHandleColors
@@ -66,7 +66,7 @@ struct SubtitleBoundaryHandleVisualPolicyTests {
         #expect(diamond.accessibilityValue == "merge preview")
     }
 
-    @Test func movingArrowUsesTheRedBullGoldRole() {
+    @Test func movingArrowUsesTheObsidianGoldMovingRole() {
         let movingArrow = SubtitleBoundaryHandleVisualState.resolve(
             kind: .arrow,
             isSelected: false,

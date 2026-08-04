@@ -7391,7 +7391,7 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             liveMergePreviewOverridesConfig
             ? liveMergePreviewSegmentIDs
             : config.mergePreviewSegmentIDs
-        let resolvedSelectedSegmentID: UUID? =
+        let effectiveSelectedSegmentID: UUID? =
             if liveSelectedSegmentOverridesConfig {
                 liveSelectedSegmentID
             } else if visualTransactionOverridesConfig {
@@ -7399,22 +7399,6 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             } else {
                 config.selectedSegmentID
             }
-        // Owner P0-2 (device 00.00.26 (27), 09:11 KST screenshot): from the
-        // first move input the moving segment shows ONLY its replacement —
-        // its canonical blue selection chrome at the original frame range
-        // must vanish with the rest of the canonical pixels. A segment that
-        // is part of the live whole-move packet therefore never renders as
-        // "selected"; release/cancel restores selection with the canonical
-        // geometry in the same packet.
-        let effectiveSelectedSegmentID: UUID? = {
-            guard let resolvedSelectedSegmentID else { return nil }
-            if self.liveWholeSegmentMoveReplacementSegmentIDs
-                .contains(resolvedSelectedSegmentID)
-                || self.liveSourceGhostFrameRanges[resolvedSelectedSegmentID] != nil {
-                return nil
-            }
-            return resolvedSelectedSegmentID
-        }()
         applyLiveInteractionOverlays(
             projection: projection,
             config: config,
