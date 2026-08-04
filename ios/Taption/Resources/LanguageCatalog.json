@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "signature": "1909f1194e45e32a41ae71d3",
+  "signature": "1ea0debd09a43e839d334d20",
   "languageFields": [
     "eng",
     "kor",
@@ -16995,6 +16995,20 @@
       "zho": "N/A",
       "sourceFile": "ios/Taption/UI/Release/VideoPlayerPanelVolume.swift",
       "sourceLine": 384,
+      "screen": "video"
+    },
+    {
+      "variable": "videoPanelVolumeToggleTitle",
+      "source": "Show volume",
+      "eng": "Show volume",
+      "kor": "음량 표시",
+      "jpn": "N/A",
+      "spa": "N/A",
+      "fra": "N/A",
+      "deu": "N/A",
+      "por": "N/A",
+      "hin": "N/A",
+      "zho": "N/A",
       "screen": "video"
     },
     {

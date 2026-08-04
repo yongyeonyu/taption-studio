@@ -267,6 +267,9 @@ final class SystemVolumeBridge {
 nonisolated enum VideoVolumeSliderLayoutMetrics {
     static let trailingInset: CGFloat = 6
     static let interactionExclusionWidth: CGFloat = 44
+    /// Phase 2 (batch 2026-08-04 #10): visible glyph circle of the phone
+    /// volume corner toggle (its hit target is the shared 44pt minimum).
+    static let phoneToggleGlyphDimension: CGFloat = 28
     static let trackWidth: CGFloat = 16
     static let trackSideInset: CGFloat = 2
     static let iconDimension: CGFloat = 20

@@ -2243,6 +2243,8 @@
 "Preparing H.265 conversion..." = "Preparing H.265 conversion...";
 "literal_videoplayerpanelvolume_384_d863ef65" = "Toggle mute";
 "Toggle mute" = "Toggle mute";
+"videoPanelVolumeToggleTitle" = "Show volume";
+"Show volume" = "Show volume";
 "literal_videoplayerpanelvolume_476_67c44300" = "Volume slider track";
 "Volume slider track" = "Volume slider track";
 "loadingVideoInfoMessage" = "Loading video metadata...";

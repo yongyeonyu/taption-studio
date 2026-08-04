@@ -211,12 +211,22 @@ extension ContentViewModel {
     /// selection / viewport moves, so a "clean" exit previously skipped the
     /// save and the persisted edit point (`last_playhead_frame`, and with it
     /// the Home thumbnail) stayed stale. A session with a saved project bundle
-    /// therefore always saves on exit; a raw media session (no project bundle
-    /// yet) keeps the pre-existing dirty gate so a mere open/close never mints
-    /// an unwanted project bundle.
+    /// therefore always saves on exit.
+    ///
+    /// Owner (2026-08-04): a live media session with NO saved project no longer
+    /// keeps only the temporary autosave on Home exit — it AUTO-CREATES the
+    /// project ("자동 프로젝트 생성") through the same canonical save path as
+    /// the explicit Save action, so it is named after the media file
+    /// (`localProjectNameCandidate`) and lands in the managed project folder.
+    /// The creates/skips choice is the pure `editorHomeExitSaveDecision` seam
+    /// below; a successful auto-create logs one bounded
+    /// `home_exit_project_auto_created` row.
     func savePendingProjectAndExitEditorSession() {
-        let alwaysSaveOnExit = loadedAISSProjectURL != nil
-        guard isVideoLoaded, hasUnsavedPersistenceMetadataChanges || alwaysSaveOnExit else {
+        let decision = Self.editorHomeExitSaveDecision(
+            isVideoLoaded: isVideoLoaded,
+            hasSavedProject: loadedAISSProjectURL != nil
+        )
+        guard decision != .exitWithoutSave else {
             exitEditorSession()
             return
         }
@@ -248,9 +258,38 @@ extension ContentViewModel {
                 self.pendingExitRequestSource = nil
                 return
             }
+            if decision == .autoCreateProject, let projectURL = self.loadedAISSProjectURL {
+                self.logAutomation(
+                    "home_exit_project_auto_created",
+                    fields: [
+                        "source": .string(source),
+                        "project_filename": .string(AutomationLogger.pathTail(projectURL)),
+                        "status": .string("ok")
+                    ]
+                )
+            }
             self.pendingExitRequestSource = source
             self.exitEditorSession()
         }
+    }
+
+    /// Pure Home-exit save policy (owner 2026-08-04). Given only the session
+    /// state, decides whether leaving the editor exits directly, re-saves the
+    /// existing project bundle, or auto-creates a project for a raw media
+    /// session. Dirty state is deliberately NOT an input: a project session
+    /// always saves (build 670) and a media session always mints its project.
+    nonisolated enum EditorHomeExitSaveDecision: String {
+        case exitWithoutSave = "exit_without_save"
+        case saveExistingProject = "save_existing_project"
+        case autoCreateProject = "auto_create_project"
+    }
+
+    nonisolated static func editorHomeExitSaveDecision(
+        isVideoLoaded: Bool,
+        hasSavedProject: Bool
+    ) -> EditorHomeExitSaveDecision {
+        guard isVideoLoaded else { return .exitWithoutSave }
+        return hasSavedProject ? .saveExistingProject : .autoCreateProject
     }
 
     func exitEditorSession() {

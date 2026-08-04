@@ -400,4 +400,80 @@ struct VideoSurfaceDragOwnershipPolicyTests {
         #expect(source.contains("VideoSurfaceDragOwnershipPolicy.ownsTouchType("))
         #expect(!source.contains("guard touch.type == .direct,"))
     }
+
+    /// Owner build 30 follow-up: "비디오 위젯 위에서 스크롤하면 여전히
+    /// 자막에디터가 스크롤된다." A trackpad two-finger scroll is a `.scroll`
+    /// `UIEvent` with no `UITouch`, so both touch gates were bypassed and the
+    /// stage pan was never a candidate for it.
+    @Test func videoStageEntersTheIndirectScrollContest() {
+        #expect(
+            VideoSurfaceDragOwnershipPolicy.ownedScrollTypesMask
+                .contains(.continuous)
+        )
+        #expect(
+            VideoSurfaceDragOwnershipPolicy.ownedScrollTypesMask
+                .contains(.discrete)
+        )
+        #expect(VideoSurfaceDragOwnershipPolicy.ownedScrollTypesMask == .all)
+    }
+
+    @Test func stageTakesScrollEventsOnlyAsAnEnabledPanCandidate() {
+        #expect(
+            VideoSurfaceDragOwnershipPolicy.ownsEvent(
+                ofType: .scroll, isPanCandidate: true, isEnabled: true
+            )
+        )
+        // Canvas controls / adjust mode own the stage instead.
+        #expect(
+            !VideoSurfaceDragOwnershipPolicy.ownsEvent(
+                ofType: .scroll, isPanCandidate: true, isEnabled: false
+            )
+        )
+        // The playback tap must never consume a scroll.
+        #expect(
+            !VideoSurfaceDragOwnershipPolicy.ownsEvent(
+                ofType: .scroll, isPanCandidate: false, isEnabled: true
+            )
+        )
+    }
+
+    /// This callback runs before `shouldReceive(touch:)`, so refusing a touch
+    /// or press event here would drop the whole physical gesture — including
+    /// the finger and pointer drags already proven to be owned.
+    @Test func eventGateNeverSwallowsTouchOrPressEvents() {
+        for eventType: UIEvent.EventType in [.touches, .presses, .hover, .motion] {
+            #expect(
+                VideoSurfaceDragOwnershipPolicy.ownsEvent(
+                    ofType: eventType, isPanCandidate: false, isEnabled: false
+                )
+            )
+            #expect(
+                VideoSurfaceDragOwnershipPolicy.ownsEvent(
+                    ofType: eventType, isPanCandidate: true, isEnabled: true
+                )
+            )
+        }
+    }
+
+    @Test func stageRecognizerWiresTheScrollMaskAndEventGate() throws {
+        let source = try String(
+            contentsOf: URL(fileURLWithPath: #filePath)
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .deletingLastPathComponent()
+                .appendingPathComponent(
+                    "Taption/UI/Release/VideoPlayerPanelView.swift"
+                ),
+            encoding: .utf8
+        )
+
+        #expect(source.contains("recognizer.allowedScrollTypesMask ="))
+        #expect(
+            source.contains(
+                "VideoSurfaceDragOwnershipPolicy.ownedScrollTypesMask"
+            )
+        )
+        #expect(source.contains("shouldReceive event: UIEvent"))
+        #expect(source.contains("VideoSurfaceDragOwnershipPolicy.ownsEvent("))
+    }
 }

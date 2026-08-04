@@ -136,6 +136,35 @@ nonisolated enum VideoSurfaceDragOwnershipPolicy {
         return other.view is UIScrollView && !(other.view is UITextView)
     }
 
+    /// Indirect scroll — a trackpad two-finger swipe or a wheel notch — is the
+    /// third physical way to move a `UIScrollView`, and it is the one the touch
+    /// gates cannot see: iOS delivers it as a `UIEvent` of type `.scroll` with
+    /// no `UITouch` at all, so `shouldReceive(touch:)` is never consulted and
+    /// the stage pan stayed out of the contest entirely. Without this mask the
+    /// stage pan is not even a candidate for the event, so the subtitle
+    /// editor's scroll view resolved a two-finger scroll that began over the
+    /// video.
+    static let ownedScrollTypesMask: UIScrollTypeMask = .all
+
+    /// Whether the stage pan may see an event at all.
+    ///
+    /// Only a scroll event is filtered here. A scroll carries no location that
+    /// this callback can read on iOS, so the stage takes it as a candidate and
+    /// the existing `ownsStartPoint` geometry gate in `shouldBegin` decides
+    /// ownership one step later; a scroll that began over the subtitle editor
+    /// fails the stage pan there and the editor scrolls as before. Touch and
+    /// press events must pass through untouched — this callback runs before
+    /// `shouldReceive(touch:)`, so refusing one here would drop the whole
+    /// physical touch.
+    static func ownsEvent(
+        ofType eventType: UIEvent.EventType,
+        isPanCandidate: Bool,
+        isEnabled: Bool
+    ) -> Bool {
+        guard eventType == .scroll else { return true }
+        return isPanCandidate && isEnabled
+    }
+
     static func ownsPan(
         translation: CGPoint,
         isEnabled: Bool
@@ -256,6 +285,12 @@ private final class VideoSurfaceDragOwnershipManager: NSObject {
         recognizer.maximumNumberOfTouches = 1
         recognizer.cancelsTouchesInView =
             VideoSurfaceDragOwnershipPolicy.cancelsTouchesInView
+        // Enters the stage pan into the indirect-scroll contest as well, so a
+        // trackpad two-finger scroll that starts over the video is resolved by
+        // the same ownership gates as a finger drag instead of falling straight
+        // through to the subtitle editor's scroll view.
+        recognizer.allowedScrollTypesMask =
+            VideoSurfaceDragOwnershipPolicy.ownedScrollTypesMask
         recognizer.delaysTouchesBegan = false
         recognizer.delaysTouchesEnded = false
         recognizer.delegate = self
@@ -354,6 +389,12 @@ private final class VideoSurfaceDragOwnershipManager: NSObject {
     @objc private func handleWindowPan(_ recognizer: UIPanGestureRecognizer) {
         guard let window = installedWindow else { return }
         let translation = recognizer.translation(in: window)
+        // An indirect scroll drives the pan with no touches attached, so this
+        // separates a trackpad two-finger scroll from a finger/pointer drag in
+        // the device log without changing either path's behavior.
+        let inputKind = recognizer.numberOfTouches == 0
+            ? "indirect_scroll"
+            : "touch_drag"
         switch recognizer.state {
         case .began:
             onTouchBegan?()
@@ -364,6 +405,7 @@ private final class VideoSurfaceDragOwnershipManager: NSObject {
                     "translation_x": .double(Double(translation.x)),
                     "translation_y": .double(Double(translation.y)),
                     "subtitle_scroll_forwarded": .bool(false),
+                    "input_kind": .string(inputKind),
                     "source": .string("window_pan")
                 ]
             )
@@ -378,6 +420,7 @@ private final class VideoSurfaceDragOwnershipManager: NSObject {
                     "translation_x": .double(Double(translation.x)),
                     "translation_y": .double(Double(translation.y)),
                     "subtitle_scroll_forwarded": .bool(false),
+                    "input_kind": .string(inputKind),
                     "source": .string("window_pan")
                 ]
             )
@@ -463,6 +506,22 @@ extension VideoSurfaceDragOwnershipManager: UIGestureRecognizerDelegate {
         guard gestureRecognizer === panGestureRecognizer else { return false }
         return VideoSurfaceDragOwnershipPolicy.stagePanMustBeRequiredToFail(
             by: otherGestureRecognizer
+        )
+    }
+
+    /// Runs once per event, before the touch/press callbacks. Only an indirect
+    /// scroll is decided here; every touch event passes through so the existing
+    /// finger and pointer gates keep owning it.
+    func gestureRecognizer(
+        _ gestureRecognizer: UIGestureRecognizer,
+        shouldReceive event: UIEvent
+    ) -> Bool {
+        VideoSurfaceDragOwnershipPolicy.ownsEvent(
+            ofType: event.type,
+            isPanCandidate: gestureRecognizer === panGestureRecognizer
+                && ownerView?.window != nil
+                && ownerView?.window === installedWindow,
+            isEnabled: isEnabled
         )
     }
 
@@ -685,6 +744,11 @@ struct VideoPlayerPanelView: View {
     @Environment(\.displayScale) private var displayScale
     @State private var volume: Float = 1.0
     @State private var isVolumeInteracting = false
+    /// Phase 2 (batch 2026-08-04 #10): on iPhone the always-mounted volume
+    /// rail becomes a corner speaker toggle; the existing slider overlay
+    /// (VerticalVolumeSlider + VolumeSliderWindowOverlayManager) mounts only
+    /// while this is true. SystemVolumeBridge is unchanged.
+    @State private var isPhoneVolumeSliderPresented = false
     @State private var isKeyboardPreservingTouchActive = false
     @State private var isPhoneSourceStatusVisible = true
     @State private var sourceStatusVisibilitySequence = 0
@@ -1037,7 +1101,10 @@ struct VideoPlayerPanelView: View {
                     }
                 }
                 .overlay(alignment: .trailing) {
-                    if isVideoLoaded {
+                    // Phase 2 (batch 2026-08-04 #10): iPhone presents the same
+                    // slider only while the corner speaker toggle is on; iPad
+                    // keeps the always-mounted rail untouched.
+                    if isVideoLoaded, !isPhone || isPhoneVolumeSliderPresented {
                         VerticalVolumeSlider(
                             player: player,
                             volume: $volume,
@@ -1048,6 +1115,11 @@ struct VideoPlayerPanelView: View {
                             onKeyboardPreservingTouchEnded: onKeyboardPreservingTouchEnded
                         )
                             .padding(.trailing, volumeSliderTrailingPadding)
+                    }
+                }
+                .overlay(alignment: .bottomTrailing) {
+                    if isVideoLoaded, isPhone {
+                        phoneVolumeToggleButton
                     }
                 }
                 .overlay(alignment: .topTrailing) {
@@ -1236,6 +1308,46 @@ struct VideoPlayerPanelView: View {
                 : AppUIStrings.deleteNLEClipButtonTitle
         )
         .accessibilityIdentifier("button.video.close")
+    }
+
+    /// Phase 2 (batch 2026-08-04 #10): the phone volume corner toggle. Tapping
+    /// presents/dismisses the existing volume slider overlay. The visible
+    /// speaker glyph stays compact while the tappable frame spans the shared
+    /// minimum touch target.
+    private var phoneVolumeToggleButton: some View {
+        Button {
+            isPhoneVolumeSliderPresented.toggle()
+            AutomationLogger.shared.log(
+                "video_panel_phone_volume_toggle",
+                fields: ["presented": .bool(isPhoneVolumeSliderPresented)]
+            )
+        } label: {
+            Image(
+                systemName: isPhoneVolumeSliderPresented
+                    ? "speaker.wave.2.fill"
+                    : (volume == 0 ? "speaker.slash.fill" : "speaker.wave.2")
+            )
+                .font(.system(size: 13, weight: .bold))
+                .foregroundStyle(.white)
+                .frame(
+                    width: VideoVolumeSliderLayoutMetrics.phoneToggleGlyphDimension,
+                    height: VideoVolumeSliderLayoutMetrics.phoneToggleGlyphDimension
+                )
+                .background(Color.black.opacity(isPhoneVolumeSliderPresented ? 0.55 : 0.35))
+                .clipShape(Circle())
+                .frame(
+                    width: TaptionControlMetrics.minimumTouchTargetHeight,
+                    height: TaptionControlMetrics.minimumTouchTargetHeight
+                )
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(
+            appUILocalization.text(AppUIStrings.videoPanelVolumeToggleTitle)
+        )
+        .accessibilityIdentifier("button.video_panel.volume_toggle")
+        .accessibilityValue(isPhoneVolumeSliderPresented ? "presented" : "hidden")
     }
 
     private var compactOverlay: Bool {

@@ -744,6 +744,129 @@ extension ContentViewModelTests {
         #expect(homeTimeline.timelineSubtitles.isEmpty)
     }
 
+    // MARK: - Home-exit auto project creation (owner 2026-08-04)
+
+    @Test func homeExitSaveDecisionCoversEverySessionState() {
+        // Pure policy seam: no media loaded exits directly; a loaded session
+        // with a saved project re-saves it; a loaded session WITHOUT a saved
+        // project auto-creates one (owner 2026-08-04, dirty or clean).
+        #expect(ContentViewModel.editorHomeExitSaveDecision(
+            isVideoLoaded: false, hasSavedProject: false
+        ) == .exitWithoutSave)
+        #expect(ContentViewModel.editorHomeExitSaveDecision(
+            isVideoLoaded: false, hasSavedProject: true
+        ) == .exitWithoutSave)
+        #expect(ContentViewModel.editorHomeExitSaveDecision(
+            isVideoLoaded: true, hasSavedProject: false
+        ) == .autoCreateProject)
+        #expect(ContentViewModel.editorHomeExitSaveDecision(
+            isVideoLoaded: true, hasSavedProject: true
+        ) == .saveExistingProject)
+    }
+
+    @Test func homeExitAutoCreatesProjectForCleanUnsavedMediaSession() async throws {
+        let recorder = AutomationEventRecorder()
+        let localProject = makeLocalProjectStore()
+        defer { try? FileManager.default.removeItem(at: localProject.directory.deletingLastPathComponent()) }
+        let model = ContentViewModel(
+            previewMode: false,
+            localProjectStore: localProject.store,
+            automationLogger: { event, fields in
+                recorder.append(event, fields: fields)
+            }
+        )
+        model.selectedPhotoLibraryVideoIdentifier = "photos-home-exit-auto-create-fixture"
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 3,
+            currentFrame: 0,
+            totalFrames: 90,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080),
+            sourceName: "Home Exit Media.mov"
+        )
+        model.subtitles = [
+            SubtitleSegment(index: 1, start: 0, end: 1.2, text: "Media session line")
+        ]
+        // A CLEAN media session (no dirty edits) previously exited without
+        // minting a project; the owner decision makes it auto-create one.
+        model.resetSubtitleSaveBaseline()
+        #expect(!model.hasUnsavedPersistenceMetadataChanges)
+        #expect(model.loadedAISSProjectURL == nil)
+
+        model.handleExitRequest(source: "home_exit_auto_create_test")
+
+        await waitForViewModelTasks(until: {
+            recorder.events.contains { $0.0 == "home_exit_project_auto_created" }
+                && model.isHomeScreen
+        })
+
+        let autoCreated = recorder.events.filter { $0.0 == "home_exit_project_auto_created" }
+        #expect(autoCreated.count == 1)
+        #expect(autoCreated.first?.1["source"] == .string("home_exit_auto_create_test"))
+        #expect(autoCreated.first?.1["status"] == .string("ok"))
+        let saveEvents = recorder.events.filter { $0.0 == "fcpxml_project_saved" }
+        #expect(saveEvents.count == 1)
+        #expect(saveEvents.first?.1["reason"] == .string("exit_session"))
+        // The auto-created bundle exists on disk and is named after the media
+        // file via the canonical save path (`localProjectNameCandidate`).
+        let projects = localProject.store.projectFiles()
+        #expect(projects.count == 1)
+        let projectName = projects.first?.url.deletingPathExtension().lastPathComponent ?? ""
+        #expect(projectName.hasPrefix("Home-Exit-Media"))
+        if case .string(let loggedFilename) = autoCreated.first?.1["project_filename"] {
+            #expect(loggedFilename.contains("Home-Exit-Media"))
+        } else {
+            Issue.record("Expected auto-create project_filename string")
+        }
+        #expect(model.isHomeScreen)
+    }
+
+    @Test func homeExitWithSavedProjectResavesInPlaceWithoutAutoCreateEvent() async throws {
+        let recorder = AutomationEventRecorder()
+        let localProject = makeLocalProjectStore()
+        defer { try? FileManager.default.removeItem(at: localProject.directory.deletingLastPathComponent()) }
+        let model = ContentViewModel(
+            previewMode: false,
+            localProjectStore: localProject.store,
+            automationLogger: { event, fields in
+                recorder.append(event, fields: fields)
+            }
+        )
+        model.selectedPhotoLibraryVideoIdentifier = "photos-home-exit-existing-fixture"
+        model.videoState = VideoPresentationState(
+            currentTime: 0,
+            duration: 3,
+            currentFrame: 0,
+            totalFrames: 90,
+            fps: 30,
+            resolution: CGSize(width: 1920, height: 1080),
+            sourceName: "Home Exit Existing.mov"
+        )
+        model.subtitles = [
+            SubtitleSegment(index: 1, start: 0, end: 1.2, text: "Existing project line")
+        ]
+
+        model.requestProjectSave()
+        await waitForViewModelTasks(until: {
+            model.statusMessage.hasPrefix("Project saved:")
+        })
+        #expect(model.loadedAISSProjectURL != nil)
+
+        model.handleExitRequest(source: "home_exit_existing_project_test")
+        await waitForViewModelTasks(until: { model.isHomeScreen })
+
+        // Existing-project exit keeps the build-670 full save and must never
+        // mint a second bundle or claim an auto-create.
+        #expect(recorder.events.allSatisfy { $0.0 != "home_exit_project_auto_created" })
+        let exitSaves = recorder.events.filter {
+            $0.0 == "fcpxml_project_saved" && $0.1["reason"] == .string("exit_session")
+        }
+        #expect(exitSaves.count == 1)
+        #expect(localProject.store.projectFiles().count == 1)
+        #expect(model.isHomeScreen)
+    }
+
     // MARK: - rev430 atomic D: project-bundled canonical waveform peaks
 
     @Test func projectBundledWaveformPeakSaveWritesAssetAndRestores() throws {

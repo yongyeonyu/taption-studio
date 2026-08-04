@@ -2028,6 +2028,8 @@
 "Preparing H.265 conversion..." = "H.265 변환 준비 중...";
 "literal_videoplayerpanelvolume_384_d863ef65" = "음소거 전환";
 "Toggle mute" = "음소거 전환";
+"videoPanelVolumeToggleTitle" = "음량 표시";
+"Show volume" = "음량 표시";
 "literal_videoplayerpanelvolume_476_67c44300" = "음량 슬라이더 트랙";
 "Volume slider track" = "음량 슬라이더 트랙";
 "loadingVideoInfoMessage" = "영상 정보 불러오는 중...";

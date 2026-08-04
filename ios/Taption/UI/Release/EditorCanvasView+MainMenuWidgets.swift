@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import UIKit
 
 private enum EditorMainMenuPopup: Equatable {
     case settings
@@ -43,6 +44,25 @@ extension EditorCanvasView {
             bottomMenuFrame: bottomMenuCanvasFrame,
             containerHeight: containerHeight
         )
+        // Phase 2 (batch 2026-08-04 #10): iPhone portrait anchors the ONE
+        // floating transport pill above the timeline stack. The branch lives
+        // HERE at the call site — the trackpad-derived transportLiftAdjustment
+        // math above is an iPad contract and must keep returning 0 for the
+        // bottom lane (PhoneBottomMenuBarView infers the lane from that zero).
+        let phoneAnchoredPillLift: CGFloat? = {
+            guard PhoneTransportPillPlacement.isActive(
+                isPhoneIdiom: UIDevice.current.userInterfaceIdiom == .phone,
+                editorUIMode: editorUIMode
+            ) else { return nil }
+            return PhoneTransportPillPlacement.transportLift(
+                waveformFrame: widgetFrame(
+                    for: .waveform,
+                    from: renderedSpecs,
+                    topReservedHeight: topReservedHeight
+                ),
+                bottomMenuFrame: bottomMenuCanvasFrame
+            )
+        }()
 
         return BottomMenuBarView(
             statusMessage: statusMessage,
@@ -247,6 +267,7 @@ extension EditorCanvasView {
             isPremiumActive: isPremiumActive,
             transportLiftAdjustment: playbackTransportLiftAdjustment,
             prospectiveTopTransportLiftAdjustment: prospectiveTopPlaybackTransportLiftAdjustment,
+            phoneAnchoredPillLift: phoneAnchoredPillLift,
             onCommitPlaybackWidgetPosition: { position in
                 onApplyEditorInterfaceSettings(
                     editorInterfaceSettings.updatingPlaybackWidgetPosition(position)

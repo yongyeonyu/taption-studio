@@ -338,6 +338,9 @@ enum AppUIStrings {
     static let subtitleScissorsSelectedMessage = "Subtitle scissors selected."
     static let clipScissorsSelectedMessage = "Clip scissors selected."
     static let videoTransportEraserMenuTitle = "Eraser"
+    /// Phase 2 (batch 2026-08-04 #10): accessibility label of the phone
+    /// video-corner speaker toggle that presents the volume slider.
+    static let videoPanelVolumeToggleTitle = "Show volume"
     static let eraserDeleteClipSegmentTitle = "Delete Clip Segment"
     static let eraserDeleteSubtitleSegmentTitle = "Delete Subtitle Segment"
     static let timelinePanelTitle = "Waveform"

@@ -355,22 +355,21 @@ private final class HomePosterFixtureBundleToken {}
     /// Leaving the editor for Home must run the FULL durable project save for
     /// any session with a saved project bundle — dirty-flagged or not (the
     /// dirty set excludes playhead moves, which was exactly the stale Home
-    /// thumbnail defect: "프로젝트 저장하면 바뀜. 그냥 나오면 안바뀜"). A raw
-    /// media session (no bundle yet) keeps the dirty gate so open/close never
-    /// mints an unwanted project.
+    /// thumbnail defect: "프로젝트 저장하면 바뀜. 그냥 나오면 안바뀜"). Owner
+    /// 2026-08-04: a raw media session (no bundle yet) no longer keeps only the
+    /// temporary autosave — Home exit auto-creates its project through the same
+    /// save path (`editorHomeExitSaveDecision` routes every session state).
     @Test func exitToHomeRunsTheFullDurableSaveForSavedProjectBundles() throws {
         let source = try sourceText("Taption/UI/Release/ContentViewModel+Playback.swift")
         let exitSave = try #require(
             source.range(of: "func savePendingProjectAndExitEditorSession()")
                 .map { String(source[$0.lowerBound...]) }
         )
-        // Unconditional save for saved bundles; dirty gate only for the rest.
-        #expect(exitSave.contains("let alwaysSaveOnExit = loadedAISSProjectURL != nil"))
-        #expect(
-            exitSave.contains(
-                "hasUnsavedPersistenceMetadataChanges || alwaysSaveOnExit"
-            )
-        )
+        // Every exit routes through the pure decision seam — saved bundles
+        // re-save, unsaved media sessions auto-create, empty sessions exit.
+        #expect(exitSave.contains("Self.editorHomeExitSaveDecision("))
+        #expect(exitSave.contains("hasSavedProject: loadedAISSProjectURL != nil"))
+        #expect(exitSave.contains("guard decision != .exitWithoutSave else {"))
         // The exit save is the SAME save path as the explicit Save action —
         // never a diverging exit-only variant.
         #expect(

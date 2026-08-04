@@ -199,9 +199,19 @@ struct SubtitleSegmentsPanelView: View {
                 let isPlaybackWidgetAtTop = editorInterfaceSettings.playbackWidgetPosition == .topOfTouchpad
                 let putsTouchWidgetAboveTimeline = context.keepsTouchWidgetVisibleDuringEditing
                     && editorInterfaceSettings.portraitKeyboardPosition == .aboveTrackpad
+                // Phase 2 (batch 2026-08-04 #10): on restructured phone
+                // portrait the transport pill anchors ABOVE the timeline
+                // (PhoneTransportPillPlacement), so the old in-panel transport
+                // lane is no longer reserved; the inline zoom strip lane below
+                // the global canvas takes its place.
+                let usesPhonePortraitRestructure = PhoneTransportPillPlacement.isActive(
+                    isPhoneIdiom: UIDevice.current.userInterfaceIdiom == .phone,
+                    editorUIMode: context.editorUIMode
+                )
                 let reservesPhonePlaybackTransportLane = UIDevice.current.userInterfaceIdiom == .phone
                     && isPlaybackWidgetAtTop
                     && !putsTouchWidgetAboveTimeline
+                    && !usesPhonePortraitRestructure
                 let usesLandscapeEditingControlColumn = context.showsEmbeddedTouchControls
                     && VideoTimelineModePresentationPolicy.usesLandscapeEditingControlColumn(
                     editorUIMode: context.editorUIMode,
@@ -225,6 +235,21 @@ struct SubtitleSegmentsPanelView: View {
                         trackHeightOverride: segmentBlockHeight + 6
                     )
                 let showsTouchWidgetArea = context.showsEmbeddedTouchControls && metrics.trackpadHeight > 0
+                // Phase 2 inline zoom strip: zoom +/- · window seconds · %
+                // move out of the trackpad control column into one compact
+                // strip directly under the timeline. 0 = inactive (the column
+                // keeps its zoom row, ids stay unique either way).
+                let phoneZoomStripLaneHeight = PhoneTimelineZoomStripPresentation.laneHeight(
+                    isPhoneIdiom: UIDevice.current.userInterfaceIdiom == .phone,
+                    editorUIMode: context.editorUIMode,
+                    // The landscape-editing control column renders its own zoom
+                    // row; never let both mount (duplicate zoom ids).
+                    showsEmbeddedTouchControls: context.showsEmbeddedTouchControls
+                        && !usesLandscapeEditingControlColumn,
+                    putsTouchWidgetAboveTimeline: putsTouchWidgetAboveTimeline,
+                    trackpadHeight: metrics.touchWidgetHeight
+                )
+                let showsPhoneZoomStrip = phoneZoomStripLaneHeight > 0
                 let showsControlColumnOnLeft = TimelineTrackpadControlColumnPolicy.showsControlColumnOnLeft(
                     toolColumnSide: editorInterfaceSettings.trackpadToolColumnSide,
                     forceRightForLandscapeTextEditing: forceRightControlColumnForLandscapeTextEditing
@@ -258,6 +283,13 @@ struct SubtitleSegmentsPanelView: View {
                             .accessibilityHidden(true)
                         globalCanvas(metrics: metrics)
 
+                        if showsPhoneZoomStrip {
+                            phoneZoomStrip(
+                                viewportWidth: timelineContentWidth,
+                                laneHeight: phoneZoomStripLaneHeight
+                            )
+                        }
+
                         if showsTouchWidgetArea, !putsTouchWidgetAboveTimeline {
                             if metrics.playbackTransportLaneHeight > 0 {
                                 Color.clear
@@ -265,9 +297,13 @@ struct SubtitleSegmentsPanelView: View {
                                     .accessibilityHidden(true)
                             }
                             touchWidgetArea(
-                                trackpadHeight: metrics.touchWidgetHeight,
+                                trackpadHeight: max(
+                                    0,
+                                    metrics.touchWidgetHeight - phoneZoomStripLaneHeight
+                                ),
                                 totalWidth: timelineContentWidth,
-                                showsControlColumn: !usesLandscapeEditingControlColumn
+                                showsControlColumn: !usesLandscapeEditingControlColumn,
+                                showsZoomToolbar: !showsPhoneZoomStrip
                             )
                         }
                     }
@@ -387,7 +423,11 @@ struct SubtitleSegmentsPanelView: View {
         context.subtitleSplitDraft != nil || context.silencePlayheadAddDraft != nil
     }
 
-    private func segmentToolButtons(viewportWidth: CGFloat) -> some View {
+    private func segmentToolButtons(
+        viewportWidth: CGFloat,
+        buttonSize: CGFloat = 28,
+        textFontSize: CGFloat = 8
+    ) -> some View {
         let percent: Int = {
             let minScale = TimelineZoomState.fitScale
             let maxScale = TimelineZoomState.maximumScale
@@ -402,7 +442,8 @@ struct SubtitleSegmentsPanelView: View {
             SegmentToolButton(
                 systemName: "plus",
                 accessibilityID: "button.trackpad.zoom_in",
-                accessibilityLabel: "Zoom subtitle segments in"
+                accessibilityLabel: "Zoom subtitle segments in",
+                size: buttonSize
             ) {
                 dismissPortraitEditingForTouchpadInput()
                 updateZoom(viewportWidth: viewportWidth, tool: "zoom_in") {
@@ -412,7 +453,8 @@ struct SubtitleSegmentsPanelView: View {
             SegmentToolButton(
                 systemName: "minus",
                 accessibilityID: "button.trackpad.zoom_out",
-                accessibilityLabel: "Zoom subtitle segments out"
+                accessibilityLabel: "Zoom subtitle segments out",
+                size: buttonSize
             ) {
                 dismissPortraitEditingForTouchpadInput()
                 updateZoom(viewportWidth: viewportWidth, tool: "zoom_out") {
@@ -425,8 +467,8 @@ struct SubtitleSegmentsPanelView: View {
                 accessibilityLabel: "Show \(Int(editorInterfaceSettings.zoomWindowDurationSeconds.rounded())) seconds zoom scale",
                 accentColor: editorInterfaceSettings.palette.accentAlert,
                 borderColor: editorInterfaceSettings.palette.accentAlert,
-                size: 28,
-                fontSize: 8
+                size: buttonSize,
+                fontSize: textFontSize
             ) {
                 dismissPortraitEditingForTouchpadInput()
                 updateZoom(viewportWidth: viewportWidth, tool: "one_frame_scale", forceCenterPlayhead: true) {
@@ -446,8 +488,8 @@ struct SubtitleSegmentsPanelView: View {
                 accessibilityLabel: "Fit timeline",
                 accentColor: editorInterfaceSettings.palette.infoAccentColor,
                 borderColor: editorInterfaceSettings.palette.infoAccentColor,
-                size: 28,
-                fontSize: 8
+                size: buttonSize,
+                fontSize: textFontSize
             ) {
                 dismissPortraitEditingForTouchpadInput()
                 beginZoomToolInteractionIfNeeded()
@@ -458,6 +500,42 @@ struct SubtitleSegmentsPanelView: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("toolbar.trackpad.zoom")
+    }
+
+    /// Phase 2 (batch 2026-08-04 #10): the phone inline zoom strip under the
+    /// timeline. Same four controls, actions and accessibility ids as the
+    /// trackpad control column's zoom row (which is suppressed while this is
+    /// mounted), sized up to the shared minimum touch target and dressed in
+    /// the batch-9 island language (controlIslandBackground + hairline).
+    private func phoneZoomStrip(
+        viewportWidth: CGFloat,
+        laneHeight: CGFloat
+    ) -> some View {
+        segmentToolButtons(
+            viewportWidth: viewportWidth,
+            buttonSize: PhoneTimelineZoomStripPresentation.controlHitTarget,
+            textFontSize: PhoneTimelineZoomStripPresentation.controlFontSize
+        )
+        .padding(.horizontal, TaptionDesignMetrics.compactSpacing)
+        .padding(.vertical, PhoneTimelineZoomStripPresentation.verticalPadding)
+        .background(
+            RoundedRectangle(
+                cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                style: .continuous
+            )
+                .fill(editorInterfaceSettings.palette.controlIslandBackground)
+                .overlay(
+                    RoundedRectangle(
+                        cornerRadius: TaptionDesignMetrics.controlCornerRadius,
+                        style: .continuous
+                    )
+                        .stroke(editorInterfaceSettings.palette.cardBorder, lineWidth: 1)
+                )
+        )
+        .frame(maxWidth: .infinity, alignment: .center)
+        .frame(height: laneHeight)
+        // Same popup gating as the control column's zoom row.
+        .allowsHitTesting(!isTouchWidgetPopupPresented)
     }
 
     private func updateZoom(
@@ -486,7 +564,8 @@ struct SubtitleSegmentsPanelView: View {
     private func touchWidgetArea(
         trackpadHeight: CGFloat,
         totalWidth: CGFloat,
-        showsControlColumn: Bool = true
+        showsControlColumn: Bool = true,
+        showsZoomToolbar: Bool = true
     ) -> some View {
         let layout = TimelineTrackpadSurfaceLayout(
             totalSize: CGSize(width: totalWidth, height: trackpadHeight),
@@ -730,7 +809,12 @@ struct SubtitleSegmentsPanelView: View {
             .frame(width: specialColumnLayout.specialAreaFrame.width, height: specialAreaHeight)
 
         let trackpadControlColumn = VStack(alignment: .trailing, spacing: TimelineTrackpadSurfaceLayout.controlColumnSpacing) {
-            trackpadZoomToolbar
+            // Phase 2: while the phone inline zoom strip is active it owns the
+            // zoom controls (and their accessibility ids); the column keeps
+            // only the special buttons so `button.trackpad.zoom_*` stay unique.
+            if showsZoomToolbar {
+                trackpadZoomToolbar
+            }
             trackpadSpecialArea
             Spacer(minLength: 0)
         }

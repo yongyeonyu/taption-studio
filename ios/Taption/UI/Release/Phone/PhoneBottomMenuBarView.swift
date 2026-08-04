@@ -7,8 +7,11 @@ import SwiftUI
 /// `PhoneMoreMenuPopupView`, which absorbed 영상 분석·설정·도움말·저장 and every
 /// item of the retired video-overlay hamburger (1:1 reachability pinned by
 /// `PhoneTabBarCatalogTests`). The persistent status log left this bar too:
-/// phone status messages ride the shared center-toast lane. Transport chrome
-/// and geometry are untouched (Phase 2 owns the pill).
+/// phone status messages ride the shared center-toast lane. Phase 2 folds the
+/// transport into ONE floating pill anchored above the timeline whenever
+/// `phoneAnchoredPillLift` is supplied (`PhoneTransportPillPlacement`); the
+/// legacy two-lane math below survives only for phone landscape and
+/// keyboard-edge editing.
 struct PhoneBottomMenuBarView: View {
     private enum TabTranslationKey {
         static let file = "menu.file"
@@ -51,6 +54,12 @@ struct PhoneBottomMenuBarView: View {
     var onEraserTargetChanged: ((TimelineSliceEditTarget) -> Void)? = nil
     let transportLiftAdjustment: CGFloat
     var prospectiveTopTransportLiftAdjustment: CGFloat = 0
+    /// Phase 2 (batch 2026-08-04 #10): the ONE floating pill's anchored lift,
+    /// computed by `PhoneTransportPillPlacement` at the canvas call site from
+    /// widget frames. Non-nil folds the two legacy lanes into the single
+    /// anchored placement (reposition disabled); nil keeps the legacy lane
+    /// math untouched (phone landscape, missing frames).
+    var phoneAnchoredPillLift: CGFloat? = nil
     var onCommitPlaybackWidgetPosition: ((EditorInterfaceSettings.PlaybackWidgetPosition) -> Void)? = nil
     let locksPlaybackTransportToKeyboardEdge: Bool
     var selectedMenuID: BottomMenuItemID?
@@ -60,23 +69,30 @@ struct PhoneBottomMenuBarView: View {
     @State private var voiceBlinkActive = false
     @State private var voiceBlinkTimer: Timer?
 
-    private let compactTransportButtonSize: CGFloat = 58 * 0.7
+    // Compact button size/spacing and the bar's bottom content inset are
+    // shared with the Phase 2 pill anchor math (`PhoneTransportPillPlacement`)
+    // so the anchored lift and the rendered chrome cannot drift apart.
+    private let compactTransportButtonSize: CGFloat =
+        PhoneTransportPillPlacement.compactTransportButtonSize
     private let expandedTransportButtonSize: CGFloat = 62 * 0.7
     private let compactTransportIconSize: CGFloat = 42 * 0.7
     private let expandedTransportIconSize: CGFloat = 44 * 0.7
     private let compactBarVerticalPadding: CGFloat = 2
-    private let expandedBarVerticalPadding: CGFloat = 2
-    private let compactBarBottomPadding: CGFloat = 4 + 12
-    private let expandedBarBottomPadding: CGFloat = 4 + 12
+    private let compactBarBottomPadding: CGFloat =
+        PhoneTransportPillPlacement.barBottomContentInset
+    private let expandedBarBottomPadding: CGFloat =
+        PhoneTransportPillPlacement.barBottomContentInset
     private let compactMenuBottomPadding: CGFloat = 4 + 12
     private let expandedMenuBottomPadding: CGFloat = 4 + 12
+    private let expandedBarVerticalPadding: CGFloat = 2
     // Widened per button: 406/430 (6) -> 474/502 (7, scissors) -> 542/574
     // (8, pencil — review C1) -> 610/646 (9, eraser mode button).
     private let compactTransportReserveWidth: CGFloat = 610 * 0.7
     private let expandedTransportReserveWidth: CGFloat = 646 * 0.7
     private let compactTransportVerticalLift: CGFloat = 8 * 0.7 + 12
     private let expandedTransportVerticalLift: CGFloat = 12 * 0.7 + 12
-    private let compactTransportHorizontalSpacing: CGFloat = 5 * 0.7
+    private let compactTransportHorizontalSpacing: CGFloat =
+        PhoneTransportPillPlacement.compactTransportButtonSpacing
     private let expandedTransportHorizontalSpacing: CGFloat = 6 * 0.7
     private let tabFontSize: CGFloat = 12
 
@@ -90,12 +106,20 @@ struct PhoneBottomMenuBarView: View {
             let barBottomPadding: CGFloat = compact ? compactBarBottomPadding : expandedBarBottomPadding
             let menuBottomPadding: CGFloat = compact ? compactMenuBottomPadding : expandedMenuBottomPadding
             let safeBottomInset = max(0, proxy.safeAreaInsets.bottom)
+            // Phase 2: while the anchored pill placement is viable (and the
+            // transport is not locked to the keyboard edge during editing),
+            // the single anchored lift replaces BOTH legacy lanes.
+            let anchoredPillLift = locksPlaybackTransportToKeyboardEdge
+                ? nil
+                : phoneAnchoredPillLift
             // The top-of-touchpad transport already uses the complete trackpad
             // lift. Applying the home-indicator inset again pulls it upward over
             // the global canvas. Bottom/keyboard-edge placement still keeps the
-            // original safe-area lift.
-            let usesTopPlaybackLane = transportLiftAdjustment > 0
-                && !locksPlaybackTransportToKeyboardEdge
+            // original safe-area lift. The anchored pill behaves like the top
+            // lane here: its lift is complete, so no safe-area addition either.
+            let usesTopPlaybackLane = anchoredPillLift != nil
+                || (transportLiftAdjustment > 0
+                    && !locksPlaybackTransportToKeyboardEdge)
             let safeAreaTransportLift = usesTopPlaybackLane
                 ? 0
                 : max(0, safeBottomInset - 2)
@@ -111,9 +135,13 @@ struct PhoneBottomMenuBarView: View {
                         - TimelineTrackpadSurfaceLayout.topPlaybackTransportLiftExtension
                 )
             }()
-            let transportVerticalLift = baseTransportLift
-                + placementTransportLift
-                + safeAreaTransportLift
+            // Phase 2: the anchored pill lift is already complete (derived from
+            // the waveform/bottom-menu widget frames), so it replaces the whole
+            // legacy lane composition rather than adding to it.
+            let transportVerticalLift = anchoredPillLift
+                ?? (baseTransportLift
+                    + placementTransportLift
+                    + safeAreaTransportLift)
             // Owner 07-29 reposition: rebuild BOTH lane lifts with the same
             // formula above so the dashed destination rule is exact from either
             // side. The transport is offset by `-lift`, so a larger lift is a
@@ -126,7 +154,11 @@ struct PhoneBottomMenuBarView: View {
             let bottomLaneLift = (compact ? compactTransportVerticalLift : expandedTransportVerticalLift)
                 + max(0, safeBottomInset - 2)
             let repositionPlan: WidgetRepositionDragPlan? = {
-                guard !locksPlaybackTransportToKeyboardEdge,
+                // One anchored pill = no lane choice left to reposition into
+                // (owner batch #10; the 07-29 two-lane drag stays iPad-only
+                // and phone-landscape-only).
+                guard anchoredPillLift == nil,
+                      !locksPlaybackTransportToKeyboardEdge,
                       let onCommitPlaybackWidgetPosition,
                       abs(topLaneLift - bottomLaneLift) > 1 else {
                     return nil

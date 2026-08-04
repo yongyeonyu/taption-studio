@@ -210,6 +210,9 @@ struct BottomMenuBarView: View {
     /// of the current setting, so the dashed destination rule can be drawn while
     /// the transport still sits in the bottom lane.
     var prospectiveTopTransportLiftAdjustment: CGFloat = 0
+    /// Phase 2 (batch 2026-08-04 #10): the phone portrait pill's anchored lift
+    /// from `PhoneTransportPillPlacement`. iPad ignores it.
+    var phoneAnchoredPillLift: CGFloat? = nil
     /// `nil` disables reposition mode entirely for this bar.
     var onCommitPlaybackWidgetPosition: ((EditorInterfaceSettings.PlaybackWidgetPosition) -> Void)? = nil
     let locksPlaybackTransportToKeyboardEdge: Bool
@@ -312,6 +315,7 @@ struct BottomMenuBarView: View {
                     onEraserTargetChanged: onEraserTargetChanged,
                     transportLiftAdjustment: transportLiftAdjustment,
                     prospectiveTopTransportLiftAdjustment: prospectiveTopTransportLiftAdjustment,
+                    phoneAnchoredPillLift: phoneAnchoredPillLift,
                     onCommitPlaybackWidgetPosition: onCommitPlaybackWidgetPosition,
                     locksPlaybackTransportToKeyboardEdge: locksPlaybackTransportToKeyboardEdge,
                     selectedMenuID: selectedMenuID
