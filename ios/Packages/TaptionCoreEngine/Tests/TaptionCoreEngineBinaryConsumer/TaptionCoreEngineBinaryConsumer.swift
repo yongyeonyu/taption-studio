@@ -44,5 +44,16 @@ func verifyTaptionCoreEngineBinaryConsumer() {
         thresholdFrames: 2
     )
     _ = SubtitleFrameSnapping.deduplicatedCandidateOffsets(snapCandidates)
+    let carryOverBudget = SubtitleTimelineStaticSurfaceCarryOverPolicy
+        .carryOverByteBudget(roleByteLimit: 8_000_000)
+    _ = SubtitleTimelineStaticSurfaceCarryOverPolicy.adopts(
+        keysMatch: true,
+        isFirstResolvePass: true,
+        byteBudget: carryOverBudget
+    )
+    _ = SubtitleTimelineStaticSurfaceCarryOverPolicy.stores(
+        byteCount: 1_000,
+        byteBudget: carryOverBudget
+    )
     _ = TaptionCoreEngineVersion.contractTag
 }

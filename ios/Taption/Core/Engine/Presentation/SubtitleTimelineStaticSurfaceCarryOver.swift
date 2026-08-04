@@ -1,4 +1,5 @@
 import Foundation
+import TaptionCoreEngine
 
 /// Cross-host reuse rule for the subtitle lane's static rasters.
 ///
@@ -18,6 +19,10 @@ import Foundation
 /// This is deliberately *not* a general second-level cache. Adoption is limited
 /// to a cache instance's first resolve pass, so steady-state pan, zoom and
 /// eviction behaviour — and the byte budgets that drive them — are unchanged.
+///
+/// The decision arithmetic itself lives in `TaptionCoreEngine`; this enum is the
+/// source-compatible app seam. The bounded store below stays in the app because
+/// it is `@MainActor` and holds the raster images.
 nonisolated enum SubtitleTimelineStaticSurfaceCarryOverPolicy {
     /// Whether the incoming host may adopt a carried raster.
     ///
@@ -33,7 +38,11 @@ nonisolated enum SubtitleTimelineStaticSurfaceCarryOverPolicy {
         isFirstResolvePass: Bool,
         byteBudget: Int
     ) -> Bool {
-        keysMatch && isFirstResolvePass && byteBudget > 0
+        TaptionCoreEngine.SubtitleTimelineStaticSurfaceCarryOverPolicy.adopts(
+            keysMatch: keysMatch,
+            isFirstResolvePass: isFirstResolvePass,
+            byteBudget: byteBudget
+        )
     }
 
     /// Bytes a role may hold across a host swap.
@@ -41,7 +50,8 @@ nonisolated enum SubtitleTimelineStaticSurfaceCarryOverPolicy {
     /// Half of the owning cache's own limit: enough to cross one transition,
     /// never a second full-size cache generation on top of the live one.
     static func carryOverByteBudget(roleByteLimit: Int) -> Int {
-        max(0, roleByteLimit) / 2
+        TaptionCoreEngine.SubtitleTimelineStaticSurfaceCarryOverPolicy
+            .carryOverByteBudget(roleByteLimit: roleByteLimit)
     }
 
     /// Whether a freshly rendered raster is worth carrying.
@@ -49,7 +59,10 @@ nonisolated enum SubtitleTimelineStaticSurfaceCarryOverPolicy {
     /// An entry larger than the whole budget would evict everything else and
     /// then evict itself, so it is never stored.
     static func stores(byteCount: Int, byteBudget: Int) -> Bool {
-        byteCount > 0 && byteCount <= max(0, byteBudget)
+        TaptionCoreEngine.SubtitleTimelineStaticSurfaceCarryOverPolicy.stores(
+            byteCount: byteCount,
+            byteBudget: byteBudget
+        )
     }
 }
 

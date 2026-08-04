@@ -88,5 +88,24 @@ struct TaptionCoreEnginePublicAPIContractTests {
         )
         #expect(snapResult.snappedFrame == 10)
         #expect(snapResult.candidateOffset == 0)
+
+        #expect(
+            SubtitleTimelineStaticSurfaceCarryOverPolicy.adopts(
+                keysMatch: true,
+                isFirstResolvePass: true,
+                byteBudget: 1_000
+            )
+        )
+        #expect(
+            SubtitleTimelineStaticSurfaceCarryOverPolicy.carryOverByteBudget(
+                roleByteLimit: 8_000_000
+            ) == 4_000_000
+        )
+        #expect(
+            SubtitleTimelineStaticSurfaceCarryOverPolicy.stores(
+                byteCount: 1_000,
+                byteBudget: 1_000
+            )
+        )
     }
 }

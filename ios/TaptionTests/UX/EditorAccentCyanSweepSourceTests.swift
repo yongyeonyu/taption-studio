@@ -17,23 +17,54 @@ struct EditorAccentCyanSweepSourceTests {
 
     /// The old zoom-badge cyan (#00C8FF), written as a numeric literal rather
     /// than `Color.cyan` — it slipped the first sweep because it does not grep
-    /// alike, and one form spanned several lines. Pin the green component alone:
-    /// no other palette color in this app uses 200.
+    /// alike, and one form spanned several lines.
+    ///
+    /// Views still may not spell a 200/255 green component at all: a view has
+    /// no business writing a raw channel. `EditorChromePalette` is the one
+    /// sanctioned home for color literals, and the 15-theme batch legitimately
+    /// gave it two non-cyan 200-greens (cobaltSplit #4FC8F0, amberShieldDark
+    /// #A7C85C), so the green component alone no longer identifies the legacy
+    /// cyan there. The palette is pinned against the exact legacy triple
+    /// instead, so #00C8FF cannot return under a theme name.
     @Test func noViewHardcodesTheLegacyZoomBadgeCyan() throws {
-        let legacyForms = [
+        let legacyGreenForms = [
             "green: 200 / 255",
             "green: 200.0 / 255.0",
             "green: 200/255",
         ]
+        // Pin the matcher first: a pattern that stopped compiling would report
+        // "no offender" for every file and leave the palette unguarded.
+        #expect(containsLegacyZoomBadgeCyan("Color(red: 0, green: 200 / 255, blue: 1)"))
+        #expect(containsLegacyZoomBadgeCyan(
+            "Color(\n    red: 0.0 / 255.0,\n    green: 200.0 / 255.0,\n    blue: 255.0 / 255.0\n)"
+        ))
+        #expect(!containsLegacyZoomBadgeCyan(
+            "Color(red: 79.0 / 255.0, green: 200.0 / 255.0, blue: 240.0 / 255.0)"
+        ))
+
+        let paletteURL = appSource("UX/Common/EditorChromePalette.swift")
+        let palettePath = paletteURL.standardizedFileURL.path
+        var sawPalette = false
+
         for file in try appSourceFiles() {
             let text = try fileText(file)
-            for form in legacyForms {
+            #expect(
+                !containsLegacyZoomBadgeCyan(text),
+                "\(file.lastPathComponent) still hardcodes the legacy zoom-badge cyan #00C8FF"
+            )
+            guard file.standardizedFileURL.path != palettePath else {
+                sawPalette = true
+                continue
+            }
+            for form in legacyGreenForms {
                 #expect(
                     !text.contains(form),
-                    "\(file.lastPathComponent) still hardcodes the legacy cyan: \(form)"
+                    "\(file.lastPathComponent) hardcodes a raw accent channel: \(form)"
                 )
             }
         }
+
+        #expect(sawPalette, "EditorChromePalette.swift moved — the exemption is now blind.")
     }
 
     @Test func themedSurfacesReadTheAccentFromThePalette() throws {
@@ -45,9 +76,20 @@ struct EditorAccentCyanSweepSourceTests {
         )
         #expect(scrollbar.contains("uiView.thumbColor = UIColor(editorInterfaceSettings.palette.infoAccentColor)"))
 
+        // The split popup's confirm button keeps both accent surfaces on the
+        // palette: the fill and the on-accent label. Its container border is no
+        // longer an accent stroke — the popup-styling batch folded every popup
+        // frame into `taptionMainScreenPopupChrome`, which strokes
+        // `palette.cardBorder` — so the frame is pinned through that modifier.
         let splitPopup = try fileText(appSource("UI/Release/TouchWidgetPopupViews.swift"))
         #expect(splitPopup.contains("editorInterfaceSettings.palette.accentPrimaryStrongFill"))
-        #expect(splitPopup.contains("editorInterfaceSettings.palette.accentPrimaryBorder"))
+        #expect(splitPopup.contains("editorInterfaceSettings.palette.accentOnPrimary"))
+        #expect(splitPopup.contains(".taptionMainScreenPopupChrome(palette: editorInterfaceSettings.palette)"))
+
+        // `accentPrimaryBorder` still ships; keep a live pin on it so the token
+        // cannot rot into a hardcoded stroke where it survives.
+        let helpPopup = try fileText(appSource("UI/Release/Components/Help/ContextHelpPopupView.swift"))
+        #expect(helpPopup.contains("Circle().stroke(palette.accentPrimaryBorder, lineWidth: 1)"))
     }
 
     @Test func themeChangesInvalidateEquatableEditorSurfaces() throws {
@@ -76,6 +118,20 @@ struct EditorAccentCyanSweepSourceTests {
 
     private func appSource(_ path: String) -> URL {
         appRoot().appendingPathComponent(path)
+    }
+
+    /// Matches the legacy zoom-badge cyan #00C8FF as a `Color(red:green:blue:)`
+    /// literal in any spelling the codebase uses: `0`/`0.0`, bare or `/ 255`,
+    /// `blue: 255 / 255` or `blue: 1`, on one line or wrapped over several.
+    private func containsLegacyZoomBadgeCyan(_ text: String) -> Bool {
+        let pattern = #"""
+        red:\s*0(?:\.0*)?(?:\s*/\s*255(?:\.0*)?)?\s*,\s*\#
+        green:\s*200(?:\.0*)?\s*/\s*255(?:\.0*)?\s*,\s*\#
+        blue:\s*(?:255(?:\.0*)?\s*/\s*255(?:\.0*)?|1(?:\.0*)?)
+        """#
+        guard let expression = try? NSRegularExpression(pattern: pattern) else { return false }
+        let range = NSRange(text.startIndex..., in: text)
+        return expression.firstMatch(in: text, range: range) != nil
     }
 
     private func fileText(_ url: URL) throws -> String {

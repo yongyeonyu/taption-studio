@@ -80,6 +80,12 @@ struct WaveformPanelView: View {
     @StateObject private var nleClipStripBlockCache = NLEClipStripBlockCacheOwner()
     @StateObject private var nleClipAvailabilityCache = NLEClipAvailabilityCacheOwner()
     @State private var retainedRenderWindowCache = WaveformRetainedRenderWindowCache()
+    /// Live scroll/pan direction of the retained ruler/waveform/clip page,
+    /// sampled from the `contentOffsetX` this lane already receives on every
+    /// input frame. Off-viewport refill is biased ahead of the motion; idle,
+    /// jump and geometry changes fall back to the symmetric centered page.
+    @State private var refillDirectionTracker =
+        WaveformRetainedPageRefillDirectionTracker()
     /// Owner C-2 (remaining): the ruler and waveform now report real
     /// `static_rebuild_count_by_role` numbers instead of `n/a`. The key omits
     /// `contentOffsetX` on purpose — translating the retained page is a
@@ -454,7 +460,12 @@ struct WaveformPanelView: View {
                         contentOffsetX: layout.contentOffsetX,
                         viewportWidth: layout.viewportWidth,
                         contentWidth: layout.contentWidth,
-                        isEnabled: WaveformRetainedRenderWindowPolicy.isEnabled
+                        isEnabled: WaveformRetainedRenderWindowPolicy.isEnabled,
+                        direction: refillDirectionTracker.direction(
+                            contentOffsetX: layout.contentOffsetX,
+                            viewportWidth: layout.viewportWidth,
+                            contentWidth: layout.contentWidth
+                        )
                     )
                     // C-2 instrumentation. This closure IS the retained page's
                     // rebuild, so a key change here is exactly one rebuild of

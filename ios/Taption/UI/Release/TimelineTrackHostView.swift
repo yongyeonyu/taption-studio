@@ -3674,10 +3674,20 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             let presentedTextIsWhite: Bool
             let visibleArrowCount: Int
             let visibleDiamondCount: Int
+            /// Presented text lines that can paint outside this node's own
+            /// replacement block: either the line frame already extends past
+            /// the node bounds, or the line is not containment-configured
+            /// while the node carries the live-move style. Counting is pure
+            /// layer-property arithmetic; it never measures glyphs.
+            let uncontainedTextLineCount: Int
             let frame: CGRect
 
             var hasVisibleCanonicalOutline: Bool {
                 isVisible && bodyOutlineOpacity > 0.001
+            }
+
+            var hasUncontainedTextLine: Bool {
+                isVisible && uncontainedTextLineCount > 0
             }
 
             var hasExclusiveReplacementStyle: Bool {
@@ -3707,6 +3717,7 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                     "white=\(presentedTextIsWhite ? 1 : 0)",
                     "arrows=\(visibleArrowCount)",
                     "diamonds=\(visibleDiamondCount)",
+                    "uncontained=\(uncontainedTextLineCount)",
                     "rect=\(String(format: "%.1f/%.1f/%.1f/%.1f", frame.minX, frame.minY, frame.width, frame.height))"
                 ].joined(separator: ";")
             }
@@ -3990,6 +4001,19 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                             == SubtitleSegmentVisualContract
                                 .sharpSegmentOpacity
                 }
+            let nodeWidth = rootLayer.bounds.width
+            let uncontainedTextLineCount = presentedLines.reduce(into: 0) {
+                count, layer in
+                let extendsPastNodeBounds =
+                    layer.position.x + layer.bounds.width > nodeWidth + 0.5
+                let paintsUnbounded = !layer.masksToBounds
+                    && layer.truncationMode == .none
+                    && !layer.isWrapped
+                if extendsPastNodeBounds
+                    || (appliedLiveMoveStyle && paintsUnbounded) {
+                    count += 1
+                }
+            }
             return WholeMoveLayerDiagnosticState(
                 isVisible: !rootLayer.isHidden,
                 liveVisualKind: appliedLiveVisualKind ?? .none,
@@ -4005,16 +4029,22 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                 presentedTextIsWhite: presentedTextIsWhite,
                 visibleArrowCount: fixedArrowNodeCount,
                 visibleDiamondCount: fixedDiamondNodeCount,
+                uncontainedTextLineCount: uncontainedTextLineCount,
                 frame: rootLayer.frame
             )
         }
 
         /// Every line layer shares one identity-transform, top-leading
         /// configuration. `.center` alignment no longer exists on this surface.
+        ///
+        /// This is the canonical (settled) containment state: one pre-wrapped
+        /// line per layer, drawn whole. `applyLineTextStyle` is the only place
+        /// that may tighten it, and only for a live whole-move replacement.
         private static func prepareLineLayer(_ layer: CATextLayer) {
             layer.anchorPoint = .zero
             layer.alignmentMode = .left
             layer.truncationMode = .none
+            layer.masksToBounds = false
             layer.isWrapped = false
             layer.actions = disabledActions
             layer.setAffineTransform(.identity)
@@ -4163,6 +4193,32 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                 guard !layer.isHidden else { return nil }
                 return layer.string as? String
             }
+        }
+
+        /// Per-line containment of the presented lines, in line order: whether
+        /// the line clips its own box, whether it ellipsizes an over-wide
+        /// string, and whether that box stays inside the node's block.
+        var presentedTextLineContainmentForTesting: [(
+            clipsToBounds: Bool,
+            truncatesTail: Bool,
+            withinNodeBounds: Bool
+        )] {
+            guard presentsTextLines, !rootLayer.isHidden else { return [] }
+            return (0...overflowLineLayers.count).compactMap { index in
+                let layer = lineLayer(at: index)
+                guard !layer.isHidden, layer.string != nil else { return nil }
+                return (
+                    clipsToBounds: layer.masksToBounds,
+                    truncatesTail: layer.truncationMode == .end,
+                    withinNodeBounds: layer.position.x >= -0.01
+                        && layer.position.x + layer.bounds.width
+                            <= rootLayer.bounds.width + 0.01
+                )
+            }
+        }
+
+        var uncontainedTextLineCountForTesting: Int {
+            wholeMoveLayerDiagnosticState.uncontainedTextLineCount
         }
 
         var textAlignmentModesForTesting: [CATextLayerAlignmentMode] {
@@ -4379,8 +4435,45 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             index == 0 ? textLayer : overflowLineLayers[index - 1]
         }
 
+        /// Whether the presented lines must contain themselves inside this
+        /// node's own block for this pass.
+        ///
+        /// `displayLines` are resolved at text-layout generations and stay
+        /// frozen for the whole gesture, while a whole-move packet keeps
+        /// rewriting this node's frame range — so a line wrapped for the OLD
+        /// width is presented at the NEW width. Device log 2026-08-04
+        /// `subtitle_whole_move_retained_layer_audit`: replacement D4151BAE
+        /// reported `width=55.50, chars=22, displayLines=1`, i.e. one line
+        /// holding 22 characters inside a 55.5 pt block. With the canonical
+        /// `isWrapped = false` + `truncationMode = .none` line layer that
+        /// single line paints horizontally outside its black replacement
+        /// block.
+        ///
+        /// Re-wrapping on the live width would put CoreText line breaking in
+        /// the 4.167 ms input path for every affected replacement, which is
+        /// exactly what the wrap freeze exists to avoid. The moving node
+        /// instead clips and ellipsizes its own lines: two layer properties
+        /// per line, no relayout, and no change to the canonical presentation,
+        /// which is restored through this same style path on release/cancel.
+        private var containsTextLinesInsideBlock: Bool {
+            appliedLiveMoveStyle && !isGap
+        }
+
+        /// Height of a clipped live-move line box. The shared line advance is
+        /// `fontSize + 3`, which is tighter than the system font's
+        /// ascent + descent (~1.19x the point size) above ~16 pt, so clipping
+        /// at the bare advance could cut a descender. The extra slack only
+        /// overlaps the next line's own box, which draws its own single line.
+        private static func containmentLineHeight(
+            advance: CGFloat,
+            fontSize: CGFloat
+        ) -> CGFloat {
+            max(advance, ceil(fontSize * 1.3))
+        }
+
         private func applyLineTextStyle() {
             guard let lineTextStyle else { return }
+            let containsTextLines = containsTextLinesInsideBlock
             let bodyContentOpacity = appliedBodyContentOpacity
                 ?? SubtitleSegmentVisualContract.sharpSegmentOpacity
             // A whole-segment reorder owns every line of its replacement, not
@@ -4403,6 +4496,8 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                 layer.contentsScale = lineTextStyle.contentsScale
                 layer.alignmentMode = lineTextStyle.alignment
                 layer.opacity = resolvedOpacity
+                layer.masksToBounds = containsTextLines
+                layer.truncationMode = containsTextLines ? .end : .none
             }
             appliedLineStyleIsLiveMove = appliedLiveMoveStyle
             appliedLineStyleForegroundColor = resolvedForegroundColor
@@ -4500,9 +4595,13 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                     segmentHeight: rect.height
                 )
             let visualLODChanged = appliedVisualLOD != visualLOD
+            // Entering or leaving the live-move replacement changes the text
+            // containment box, so this pass must write line geometry even when
+            // the projected rect happens to be unchanged.
+            let liveMoveStyleChanged = appliedLiveMoveStyle != isLiveMoveSegment
             let bodyContentPresentationChanged =
                 appliedBodyContentOpacity != bodyContentOpacity
-                || appliedLiveMoveStyle != isLiveMoveSegment
+                || liveMoveStyleChanged
                 || appliedHidesCanonicalBodyOutline
                     != hidesCanonicalBodyOutline
                 || visualLODChanged
@@ -4559,6 +4658,7 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                 || diamondPresentationChanged
                 || seamPresentationChanged
                 || visualLODChanged
+                || liveMoveStyleChanged
             appliedTextLayoutGeneration = textLayoutGeneration
             appliedRect = rect
             appliedShowsBoundaryArrows = showsBoundaryArrows
@@ -4726,6 +4826,7 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                 }
                 let lineCount = rendersText ? displayLines.count : 0
                 presentsTextLines = lineCount > 0
+                let containsTextLines = containsTextLinesInsideBlock
                 for index in 0..<lineCount {
                     let frame = SubtitleSegmentBlockTextLayoutPolicy.lineFrame(
                         index: index,
@@ -4737,10 +4838,27 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                     let layer = lineLayer(at: index)
                     layer.isHidden = false
                     layer.position = frame.origin
-                    layer.bounds = CGRect(
-                        origin: .zero,
-                        size: frame.size
-                    )
+                    // Canonical box, or the live-move containment box: same
+                    // glyph origin (lines are leading-aligned from a zero
+                    // anchor point), extended to the block's own trailing edge
+                    // so `truncationMode = .end` and `masksToBounds` bound the
+                    // frozen line to the replacement block instead of to the
+                    // much narrower safe-area box.
+                    layer.bounds = containsTextLines
+                        ? CGRect(
+                            origin: .zero,
+                            size: CGSize(
+                                width: max(
+                                    frame.width,
+                                    rect.width - frame.minX
+                                ),
+                                height: Self.containmentLineHeight(
+                                    advance: frame.height,
+                                    fontSize: config.fontSize
+                                )
+                            )
+                        )
+                        : CGRect(origin: .zero, size: frame.size)
                 }
                 hideLineLayers(from: lineCount)
                 assertLineTextStyleIfNeeded(presentedLineCount: lineCount)
@@ -5558,6 +5676,21 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
 
     func presentedTextLinesForTesting(segmentID: UUID) -> [String] {
         nodesBySegmentID[segmentID]?.presentedTextLinesForTesting ?? []
+    }
+
+    func presentedTextLineContainmentForTesting(
+        segmentID: UUID
+    ) -> [(
+        clipsToBounds: Bool,
+        truncatesTail: Bool,
+        withinNodeBounds: Bool
+    )] {
+        nodesBySegmentID[segmentID]?
+            .presentedTextLineContainmentForTesting ?? []
+    }
+
+    func uncontainedTextLineCountForTesting(segmentID: UUID) -> Int {
+        nodesBySegmentID[segmentID]?.uncontainedTextLineCountForTesting ?? 0
     }
 
     func isHighlightedForTesting(segmentID: UUID) -> Bool {
@@ -6912,6 +7045,8 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
         var visibleReplacementIDs: Set<UUID> = []
         var visibleCanonicalOutlineIDs: Set<UUID> = []
         var visibleNonExclusiveStyleIDs: Set<UUID> = []
+        var uncontainedTextLineIDs: Set<UUID> = []
+        var uncontainedTextLineCount = 0
         var canonicalRanges: [UUID: SubtitleBoundaryFrameRange] = [:]
         var presentedRanges: [UUID: SubtitleBoundaryFrameRange] = [:]
         var layerStates: [String] = []
@@ -6959,6 +7094,10 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             if !state.hasExclusiveReplacementStyle {
                 visibleNonExclusiveStyleIDs.insert(segmentID)
             }
+            if state.hasUncontainedTextLine {
+                uncontainedTextLineIDs.insert(segmentID)
+                uncontainedTextLineCount += state.uncontainedTextLineCount
+            }
             if layerStates.count < 32 {
                 layerStates.append(
                     "\(segmentID.uuidString):\(state.compactValue)"
@@ -6977,6 +7116,7 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
             || !missingNodeIDs.isEmpty
             || !visibleCanonicalOutlineIDs.isEmpty
             || !visibleNonExclusiveStyleIDs.isEmpty
+            || !uncontainedTextLineIDs.isEmpty
             || sourceGhostVisible
             || !packet.sourceGhostFrameRanges.isEmpty
             || replacementIDs.isEmpty
@@ -7039,6 +7179,13 @@ final class TimelineSegmentSurfaceHostUIView: UIView,
                     AutomationLogger.sortedIDList(
                         visibleNonExclusiveStyleIDs
                     )
+                ),
+                // Frozen wrapped lines presented at a live width they were not
+                // wrapped for. Non-zero means a replacement can paint text
+                // outside its own block.
+                "text_layer_exceeds_bounds": .int(uncontainedTextLineCount),
+                "text_layer_exceeds_bounds_ids": .string(
+                    AutomationLogger.sortedIDList(uncontainedTextLineIDs)
                 ),
                 "visible_layer_states": .string(
                     layerStates.sorted().joined(separator: ",")

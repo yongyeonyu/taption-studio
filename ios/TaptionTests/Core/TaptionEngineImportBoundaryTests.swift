@@ -179,6 +179,53 @@ struct TaptionEngineImportBoundaryTests {
         #expect(snapAdapter.contains(".deduplicatedCandidateOffsets(candidates)"))
     }
 
+    /// The static-raster carry-over decision is package-owned arithmetic; only
+    /// the `@MainActor` store that holds the images stays in the app.
+    @Test func localCoreEnginePackageOwnsStaticSurfaceCarryOverArithmetic() throws {
+        let policySource = try String(
+            contentsOf: Self.coreEnginePackageRootURL.appendingPathComponent(
+                "Sources/TaptionCoreEngine/Performance/SubtitleTimelineStaticSurfaceCarryOverPolicy.swift"
+            ),
+            encoding: .utf8
+        )
+        for token in Self.forbiddenImportTokens + [
+            "import AVFoundation",
+            "import CoreMedia",
+            "import Taption",
+            "@MainActor",
+            "CGImage",
+            "SubtitleSegment"
+        ] {
+            #expect(
+                !policySource.contains(token),
+                "Package carry-over kernel imports forbidden dependency: \(token)"
+            )
+        }
+
+        let carryOverAdapter = try Self.sourceFile(
+            "Taption/Core/Engine/Presentation/SubtitleTimelineStaticSurfaceCarryOver.swift"
+        )
+
+        #expect(
+            carryOverAdapter.contains(
+                "TaptionCoreEngine.SubtitleTimelineStaticSurfaceCarryOverPolicy.adopts"
+            )
+        )
+        #expect(
+            carryOverAdapter.contains(".carryOverByteBudget(roleByteLimit: roleByteLimit)")
+        )
+        #expect(
+            carryOverAdapter.contains(
+                "TaptionCoreEngine.SubtitleTimelineStaticSurfaceCarryOverPolicy.stores"
+            )
+        )
+        // The store, its byte accounting and the Release-only explicit `deinit`
+        // stay in the app.
+        #expect(carryOverAdapter.contains("@MainActor"))
+        #expect(carryOverAdapter.contains("final class SubtitleTimelineStaticSurfaceCarryOverStore"))
+        #expect(carryOverAdapter.contains("deinit {"))
+    }
+
     @Test func engineFolderIsTheOnlyDeclarationSiteForItsAnchorTypes() throws {
         let anchors: [String: [String]] = [
             "Frame": [

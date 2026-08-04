@@ -283,12 +283,13 @@ nonisolated enum WaveformRetainedRenderWindowPolicy {
             contentWidth,
             viewportWidth * residentPageCount
         )
-        let trailingPad = AdaptiveRetainedPageCapacityPolicy
-            .trailingPaddingViewportCount(
-                residentViewportCount: residentPageCount,
+        let trailingPad = WaveformRetainedPageRefillDirectionPolicy
+            .refillWindow(
                 direction: direction,
+                residentViewportCount: residentPageCount,
                 recentCenterFrameDelta: recentCenterFrameDelta
             )
+            .trailingViewportCount
         let maximumStartX = max(0, contentWidth - residentWidth)
         let startX = min(
             max(0, visibleLeft - viewportWidth * trailingPad),

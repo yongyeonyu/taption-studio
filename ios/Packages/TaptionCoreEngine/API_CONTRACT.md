@@ -41,6 +41,10 @@ performance improvements do not require a version bump.
   `SubtitleSnapFrameResult`, `SubtitleFrameSnapping`: raw frame/kind DTO seam,
   magnetic snap lookup and candidate deduplication. Subtitle, VAD, cut and
   project-model candidate generation remains in the app adapter.
+- `SubtitleTimelineStaticSurfaceCarryOverPolicy`: deterministic static-raster
+  carry-over adoption rule and per-role carry-over byte budget across a lane
+  host swap. The bounded carry-over store, the raster images and the host
+  lifecycle remain in the app.
 
 Callers should use these types directly and keep media extraction, cache
 storage, live resource reads, logging, display rendering, AVPlayer, CoreMedia,

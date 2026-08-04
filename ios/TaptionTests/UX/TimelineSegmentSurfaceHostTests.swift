@@ -1,4 +1,5 @@
 import CoreGraphics
+import CoreText
 import Foundation
 import Testing
 import UIKit
@@ -670,6 +671,123 @@ struct TimelineSegmentSurfaceHostTests {
         expectEveryLineIsLiveMoveWhite("committed document during live packet")
 
         _ = coordinator.publishLive(phase: .cancelled, frameRanges: [:])
+        host.bindCommittedSubtitlePresentationCoordinator(nil)
+    }
+
+    /// Device log 2026-08-04 `whole_move_retained_layer_audit`: replacement
+    /// D4151BAE reported `width=55.50; chars=22; displayLines=1`. Wrapped
+    /// lines are frozen at text-layout generations while the move packet keeps
+    /// rewriting the node's frame range, so a line wrapped for the OLD width
+    /// is presented at a much narrower LIVE width. With the canonical
+    /// `isWrapped = false` + `truncationMode = .none` line layer that single
+    /// line paints horizontally outside its black replacement block.
+    @Test func wholeMoveContainsFrozenWrappedLinesInsideTheShrunkBlock() throws {
+        let movingID = UUID()
+        let wrappedText = "나이가 많은 우리 부모들이 다 이걸 하라고 하는 거 보면"
+        let canonicalSnapshot = TimelineSnapshot(
+            documentVersion: 1,
+            totalFrames: 1_000,
+            fps: 30,
+            segments: [
+                .init(
+                    id: movingID,
+                    startFrame: 200,
+                    endFrame: 400,
+                    isGap: false,
+                    text: wrappedText
+                )
+            ],
+            clips: []
+        )
+        let host = TimelineSegmentSurfaceHostUIView(
+            frame: CGRect(x: 0, y: 0, width: 800, height: 80)
+        )
+        host.configure(config(subtitleFill: .systemBlue))
+        host.applyFrame(
+            snapshot: canonicalSnapshot,
+            frameInput: TimelineFrameInput(
+                playheadTime: 1,
+                playheadFrame: 300,
+                contentOffsetX: 0,
+                contentWidth: 1_000,
+                viewportWidth: 800,
+                isPlaying: false
+            )
+        )
+        // 1 frame == 1 pt here, so the settled block is 200 pt wide.
+        let settledLines = host.presentedTextLinesForTesting(
+            segmentID: movingID
+        )
+        #expect(settledLines.count >= 2)
+        for line in host.presentedTextLineContainmentForTesting(
+            segmentID: movingID
+        ) {
+            #expect(!line.clipsToBounds)
+            #expect(!line.truncatesTail)
+            #expect(line.withinNodeBounds)
+        }
+
+        let coordinator = SubtitleTimelineCommittedPresentationCoordinator()
+        host.bindCommittedSubtitlePresentationCoordinator(coordinator)
+
+        // The move shrinks the live block to 60 pt: still above the legibility
+        // width, far below the width the frozen lines were wrapped for.
+        let summary = coordinator.publishLive(
+            phase: .changed,
+            visualKind: .segmentReorder,
+            frameRanges: [
+                movingID: .init(startFrame: 500, endFrame: 560)
+            ],
+            selectedSegmentID: movingID,
+            sharpSegmentIDs: [movingID],
+            wholeSegmentMoveReplacementSegmentIDs: [movingID]
+        )
+        #expect(summary.allMountedConsumersApplied)
+
+        let liveLines = host.presentedTextLinesForTesting(segmentID: movingID)
+        // The wrap is frozen: no CoreText line breaking ran in the input path.
+        #expect(liveLines == settledLines)
+        // The first frozen line is genuinely wider than the whole live block,
+        // so this is the exact state the device log captured: without
+        // containment those glyphs paint outside the replacement block.
+        let font = CTFontCreateWithName("HelveticaNeue" as CFString, 15, nil)
+        let frozenLine = CTLineCreateWithAttributedString(
+            NSAttributedString(
+                string: try #require(liveLines.first),
+                attributes: [
+                    NSAttributedString.Key(kCTFontAttributeName as String): font
+                ]
+            )
+        )
+        #expect(CTLineGetTypographicBounds(frozenLine, nil, nil, nil) > 60)
+        let liveContainment = host.presentedTextLineContainmentForTesting(
+            segmentID: movingID
+        )
+        #expect(liveContainment.count == liveLines.count)
+        for line in liveContainment {
+            #expect(line.clipsToBounds)
+            #expect(line.truncatesTail)
+            #expect(line.withinNodeBounds)
+        }
+        #expect(host.uncontainedTextLineCountForTesting(segmentID: movingID) == 0)
+
+        _ = coordinator.publishLive(phase: .cancelled, frameRanges: [:])
+        #expect(host.frameRangeForTesting(segmentID: movingID) ==
+            SubtitleBoundaryFrameRange(startFrame: 200, endFrame: 400))
+        #expect(
+            host.presentedTextLinesForTesting(segmentID: movingID)
+                == settledLines
+        )
+        let restoredContainment = host.presentedTextLineContainmentForTesting(
+            segmentID: movingID
+        )
+        #expect(restoredContainment.count == settledLines.count)
+        for line in restoredContainment {
+            #expect(!line.clipsToBounds)
+            #expect(!line.truncatesTail)
+            #expect(line.withinNodeBounds)
+        }
+        #expect(host.uncontainedTextLineCountForTesting(segmentID: movingID) == 0)
         host.bindCommittedSubtitlePresentationCoordinator(nil)
     }
 
